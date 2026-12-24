@@ -7,6 +7,7 @@ namespace App\Controller;
 use App\Entity\User;
 use App\Module\Chat\ProjectsModule;
 use App\Service\Project\Board\ProjectBoardChanges;
+use App\Service\Project\Board\ProjectBoardFileCatchUp;
 use App\Service\Project\Board\ProjectBoardUndo;
 use App\Service\Project\ProjectException;
 use App\Service\Project\ProjectsAccess;
@@ -37,6 +38,7 @@ final class ProjectBoardController extends AbstractController
         private readonly ProjectBoardUndo $undo,
         private readonly ProjectStatusView $status,
         private readonly ProjectStatusRefresh $refresh,
+        private readonly ProjectBoardFileCatchUp $files,
         private readonly ProjectsAccess $access,
     ) {
     }
@@ -105,6 +107,40 @@ final class ProjectBoardController extends AbstractController
         return $this->respond(fn (): JsonResponse => $this->json([
             'success' => true,
             'queued' => $this->refresh->ask($this->projects->get($uuid, (int) $user->getId()), (int) $user->getId()),
+        ]));
+    }
+
+    #[Route('/board/files', name: 'files', methods: ['POST'])]
+    #[OA\Post(
+        path: '/api/v1/projects/{uuid}/board/files',
+        summary: 'Have the board read the files of the project it has not read yet',
+        description: 'For a page that opens a project: files from before the board was on are read too. Every indexed file the board has not read is queued once; what it says is only ever proposed. Asked again it queues nothing twice, but a file whose obstacle is gone does not wait any longer. The answer says how many files are still open and what they wait for.',
+        tags: ['Projects'],
+        parameters: [new OA\Parameter(name: 'uuid', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
+        responses: [
+            new OA\Response(response: 200, description: 'The files that are not read to their end', content: new OA\JsonContent(
+                required: ['success', 'reading', 'waiting', 'waitsFor'],
+                properties: [
+                    new OA\Property(property: 'success', type: 'boolean', example: true),
+                    new OA\Property(property: 'reading', type: 'integer', example: 3, description: 'Files that are being read or whose turn comes'),
+                    new OA\Property(property: 'waiting', type: 'integer', example: 1, description: 'Files that cannot be read right now; they go on by themselves'),
+                    new OA\Property(property: 'waitsFor', type: 'string', nullable: true, enum: ['budget', 'full', 'model'], example: 'budget', description: 'Why files wait: the usage limit is reached, the project holds as many items as it may, or the model gives no answer. Null when none waits.'),
+                ]
+            )),
+            new OA\Response(response: 401, description: 'Not authenticated'),
+            new OA\Response(response: 404, description: 'No such project, or the board is off (feature_not_configured)'),
+        ]
+    )]
+    public function files(string $uuid, #[CurrentUser] ?User $user): JsonResponse
+    {
+        if (null !== $denied = $this->deny($user)) {
+            return $denied;
+        }
+        \assert($user instanceof User);
+
+        return $this->respond(fn (): JsonResponse => $this->json([
+            'success' => true,
+            ...$this->files->opened($this->projects->get($uuid, (int) $user->getId()), (int) $user->getId()),
         ]));
     }
 

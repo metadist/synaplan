@@ -81,7 +81,7 @@ final readonly class ProjectBoardFileWriter
      */
     public function room(int $projectId): int
     {
-        return $this->config->maxItems() - $this->items->countInProject($projectId);
+        return $this->config->maxItems() - $this->items->countOnBoard($projectId);
     }
 
     private function item(ProjectBoardOp $op, int $projectId, int $userId, int $fileId, \DateTimeZone $zone): ProjectItem

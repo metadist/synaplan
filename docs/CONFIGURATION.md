@@ -1767,7 +1767,7 @@ follow the stored value.
 | `CONFIG_PROJECTS_INSTRUCTIONS_MAX_CHARS` | `4000` | Longest project instructions |
 | `CONFIG_PROJECTS_MAIL_MAX_ATTACHMENTS` | `25` | Most attachments taken from one mail. A higher value stays at `25` |
 | `CONFIG_PROJECTS_MAIL_MAX_DEPTH` | `2` | How deep mails inside mails are opened. A higher value stays at `2` |
-| `CONFIG_PROJECTS_MAX_ITEMS` | `1000` | Most board items one project holds |
+| `CONFIG_PROJECTS_MAX_ITEMS` | `1000` | Most board items one project holds; removed ones do not count |
 | `CONFIG_PROJECTS_BOARD_ITEMS_IN_PROMPT` | `40` | Most board items an answer in a project chat is told of |
 | `CONFIG_PROJECTS_BOARD_PROMPT_MAX_TOKENS` | `2000` | Most tokens those items take in the prompt of an answer, with their introduction; below about 400 nothing is told |
 | `CONFIG_PROJECTS_NOTES_PROMPT_MAX_TOKENS` | not set | A limit of your own, in tokens, for the project notes in the prompt of an answer; not set, only the model's context window limits them |

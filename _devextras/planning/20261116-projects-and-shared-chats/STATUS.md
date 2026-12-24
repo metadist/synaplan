@@ -5457,9 +5457,23 @@ The flag migration that turns projects and mails as files on is #3778.
     pause.
   - **Source link** in five languages at 390 px and English at 1,400 px
     (WebKit); the PDF itself on screen in Chromium.
-  - **Known edges.** Reading files that were in a project before the board
-    was on is not built. The title language of a small model may follow
-    the first file of a drop.
+  - **Files from before the board** (owner, 2026-12-24). Opening a project
+    asks `POST /board/files`; `ProjectBoardFileCatchUp` queues every
+    indexed file nobody queued, and at once those whose obstacle is gone.
+    `BPROJECTFILES.BMETA.boardQueued` holds when a file was queued and what
+    it waits for; a message older than that mark is dropped.
+  - **The Overview says what is going on** (`ProjectBoardFilesLine.vue`):
+    how many files are being read, or that some wait for budget, room or
+    the model. Making room in a full project goes on right away.
+  - **Found on the way.** Removed and turned-down items counted towards
+    `MAX_ITEMS`, so a full project never got room again (`countOnBoard`).
+  - **Walked** (2026-12-24): four files from before the board, once each;
+    budget, full project and outage with their end; the three waiting
+    texts in five languages at 390 px (WebKit), budget also in Firefox;
+    Safari on an iPad simulator (iPadOS 27.3) by touch.
+  - **Known edges.** The title language of a small model may follow the
+    first file of a drop. Not walked: a physical device, an iPhone
+    simulator, Safari on macOS.
 
 - **PJ22: the notes list under AI → Memory** (`feat/pj22-project-notes`,
   built). A project shows what its chats keep in mind, and the person

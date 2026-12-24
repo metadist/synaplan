@@ -1723,7 +1723,13 @@
       "decisions": "Kararlar",
       "allTasks": "Tümü ({count})",
       "showAll": "Tümünü göster ({count})",
-      "showLess": "Daha az göster"
+      "showLess": "Daha az göster",
+      "filesReading": "Yapay zekâ {n} dosyayı okuyor. Buldukları, onaylamanız için burada görünür.",
+      "filesWait": {
+        "budget": "Kullanım bütçeniz tükendiği için {n} dosya henüz okunmadı. Yeniden bütçe olduğunda yapay zekâ kendiliğinden devam eder.",
+        "full": "Bu proje dolu olduğu için {n} dosya sonuna kadar okunmadı. Artık gerekmeyen kayıtları kaldırın, yapay zekâ kendiliğinden devam eder.",
+        "model": "Yapay zekâ şu anda yanıt vermediği için {n} dosya henüz okunmadı. Kendiliğinden yeniden dener."
+      }
     },
     "composer": {
       "inProject": "Projede: {name}",

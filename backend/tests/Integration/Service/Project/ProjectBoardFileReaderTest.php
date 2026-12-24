@@ -184,7 +184,7 @@ final class ProjectBoardFileReaderTest extends KernelTestCase
         }
         $file = $this->newProjectFile($project, 'long.txt', text: $text.'THE VERY END');
 
-        self::assertSame(ProjectBoardFileReading::Failed, $this->read($project, $file, [[self::entry('note', 'From part one')], null]));
+        self::assertSame(ProjectBoardFileReading::NoAnswer, $this->read($project, $file, [[self::entry('note', 'From part one')], null]));
         self::assertNull($this->row($project, $file)->getBoardRead());
         $first = $this->prompts[0];
         $stopped = $this->prompts[1];
@@ -240,7 +240,7 @@ final class ProjectBoardFileReaderTest extends KernelTestCase
 
         $reading = $this->read('project' === $case ? $this->newProject($owner, 'Garden') : $project, $file, [], boardOn: 'board' !== $case, budget: 'budget' !== $case);
 
-        self::assertSame('budget' === $case ? ProjectBoardFileReading::Waits : ProjectBoardFileReading::Done, $reading);
+        self::assertSame('budget' === $case ? ProjectBoardFileReading::NoBudget : ProjectBoardFileReading::Done, $reading);
         self::assertSame([], $this->byTitle($project));
         self::assertSame([], $this->events);
     }
@@ -264,9 +264,9 @@ final class ProjectBoardFileReaderTest extends KernelTestCase
 
         $entries = [self::entry('note', 'A'), self::entry('note', 'B'), self::entry('note', 'C')];
 
-        self::assertSame(ProjectBoardFileReading::Waits, $this->read($project, $file, [$entries], maxItems: 2));
+        self::assertSame(ProjectBoardFileReading::Full, $this->read($project, $file, [$entries], maxItems: 2));
         self::assertSame(['A', 'B'], array_keys($this->byTitle($project)));
-        self::assertSame(ProjectBoardFileReading::Waits, $this->read($project, $file, [], maxItems: 2), 'a full board costs no call');
+        self::assertSame(ProjectBoardFileReading::Full, $this->read($project, $file, [], maxItems: 2), 'a full board costs no call');
 
         self::assertSame(ProjectBoardFileReading::Done, $this->read($project, $file, [$entries]));
         self::assertSame(['A', 'B', 'C'], array_keys($this->byTitle($project)));

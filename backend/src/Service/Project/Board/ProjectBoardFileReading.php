@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace App\Service\Project\Board;
 
-/** How far the board came with a file. */
-enum ProjectBoardFileReading
+/** How far the reading of a file came, and what the rest of it waits for. */
+enum ProjectBoardFileReading: string
 {
-    /** It is read, or it is not for the board. */
-    case Done;
-
-    /** The person's budget is used up or the board is full: the rest is read when there is room again. */
-    case Waits;
-
+    /** Read to its end, or there is nothing to read. */
+    case Done = 'done';
+    /** The person's budget is used up. */
+    case NoBudget = 'budget';
+    /** The board holds as many items as a project may have. */
+    case Full = 'full';
     /** The model gave no answer. */
-    case Failed;
+    case NoAnswer = 'model';
 }

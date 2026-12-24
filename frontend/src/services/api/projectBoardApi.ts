@@ -5,6 +5,7 @@ import {
   GetApiProjectsBoardChangesResponseSchema,
   GetApiProjectsItemsListResponseSchema,
   PatchApiProjectsItemsUpdateResponseSchema,
+  PostApiProjectsBoardFilesResponseSchema,
   PostApiProjectsBoardRefreshResponseSchema,
   PostApiProjectsBoardUndoResponseSchema,
   PostApiProjectsItemsCreateResponseSchema,
@@ -17,6 +18,9 @@ export type BoardItem = z.infer<typeof ProjectBoardItem>
 export type BoardAnswerChanges = z.infer<typeof ProjectBoardAnswerChanges>
 export type BoardChange = BoardAnswerChanges['changes'][number]
 export type BoardStatus = z.infer<typeof GetApiProjectsBoardBoardResponseSchema>
+
+/** The project's files the board has not read to their end, and what they wait for. */
+export type BoardFiles = z.infer<typeof PostApiProjectsBoardFilesResponseSchema>
 
 export interface BoardUndoResult {
   restored: number
@@ -66,6 +70,17 @@ export const projectBoardApi = {
       schema: PostApiProjectsBoardRefreshResponseSchema,
     })
     return data.queued
+  },
+
+  /**
+   * Have the board read the files it has not read yet. It can be asked
+   * again at any time: a file that is queued is not queued twice.
+   */
+  async readFiles(projectId: string): Promise<BoardFiles> {
+    return httpClient(path(projectId, '/board/files'), {
+      method: 'POST',
+      schema: PostApiProjectsBoardFilesResponseSchema,
+    })
   },
 
   /** What the AI wrote on the board after these answers. */

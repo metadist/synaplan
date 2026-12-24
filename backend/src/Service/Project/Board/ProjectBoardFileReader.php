@@ -62,7 +62,7 @@ final readonly class ProjectBoardFileReader
         }
         $user = $this->users->find($row->getAddedBy());
         $text = trim($file->getFileText());
-        if (!$user instanceof User || '' === $text) {
+        if (!$user instanceof User) {
             return ProjectBoardFileReading::Done;
         }
         // The one before may have read the same file while this one waited.
@@ -71,7 +71,7 @@ final readonly class ProjectBoardFileReader
             return ProjectBoardFileReading::Done;
         }
         $hash = hash('sha256', $text);
-        if (!$this->wasRead($projectId, $hash)) {
+        if ('' !== $text && !$this->wasRead($projectId, $hash)) {
             $reading = $this->readParts($project, $user, $file, $row, $text, $alive);
             if (null !== $reading) {
                 return $reading;
@@ -93,15 +93,18 @@ final readonly class ProjectBoardFileReader
         $parts = $this->sections->of((int) $user->getId(), $text);
         $count = \count($parts);
         for ($read = $row->getBoardParts($count); $read < $count; ++$read) {
-            if (!$this->rates->checkCostBudget($user)['allowed'] || !$this->part->hasRoom($project)) {
-                return ProjectBoardFileReading::Waits;
+            if (!$this->part->hasRoom($project)) {
+                return ProjectBoardFileReading::Full;
+            }
+            if (!$this->rates->checkCostBudget($user)['allowed']) {
+                return ProjectBoardFileReading::NoBudget;
             }
             if (!$this->part->read($project, $user, $file, $parts[$read], $read + 1, $count)) {
-                return ProjectBoardFileReading::Failed;
+                return ProjectBoardFileReading::NoAnswer;
             }
             if (!$this->part->hasRoom($project)) {
                 // The board filled up in the middle of this part: it is read again when there is room.
-                return ProjectBoardFileReading::Waits;
+                return ProjectBoardFileReading::Full;
             }
             $row->setBoardParts($read + 1, $count);
             $this->em->flush();

@@ -118,7 +118,7 @@ final readonly class ProjectItemService
 
     public function hasRoom(Project $project, int $more): bool
     {
-        return $this->items->countInProject((int) $project->getId()) + $more <= $this->config->maxItems();
+        return $this->items->countOnBoard((int) $project->getId()) + $more <= $this->config->maxItems();
     }
 
     /** Refuses when the project cannot take this many more items. */

@@ -92,7 +92,7 @@ final readonly class ProjectBoardWriter
             \count($turnedDown),
             $replies,
         );
-        $room = $this->config->maxItems() - $this->items->countInProject($turn->projectId);
+        $room = $this->config->maxItems() - $this->items->countOnBoard($turn->projectId);
         $titles = [];
         $changes = [];
         $this->em->wrapInTransaction(function () use ($ops, $listed, $turn, &$room, &$titles, &$changes): void {

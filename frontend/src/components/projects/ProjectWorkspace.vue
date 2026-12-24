@@ -92,6 +92,7 @@
             :board="board"
             :currency="project.currency"
             :status="status"
+            :files="boardFiles"
             @open="openFrom"
             @open-file="showFile"
           />
@@ -146,6 +147,7 @@ import ProjectOverviewTab from './ProjectOverviewTab.vue'
 import ProjectPaneDivider from './ProjectPaneDivider.vue'
 import { usePageDrop, type PageDrop } from '@/composables/usePageDrop'
 import type { ProjectFiles } from '@/composables/useProjectFiles'
+import { useProjectBoardFiles } from '@/composables/useProjectBoardFiles'
 import { useProjectItems } from '@/composables/useProjectItems'
 import { useProjectQuickAdd } from '@/composables/useProjectQuickAdd'
 import { useProjectSourceFile } from '@/composables/useProjectSourceFile'
@@ -180,6 +182,8 @@ const projectId = toRef(() => props.project.id)
 const board = useProjectItems(projectId)
 /** The written status on top of the Overview; it outlives a change of the tab. */
 const status = useProjectStatus(projectId, board)
+/** The files the board has yet to read; asking has it read them. */
+const boardFiles = useProjectBoardFiles(projectId, props.files, board)
 /** The lines to add a task or a date: what is typed there survives a change of the tab. */
 const quick = useProjectQuickAdd(projectId, board.add)
 

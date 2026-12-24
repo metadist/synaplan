@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\MessageHandler;
 
 use App\Message\ReadProjectFileForBoard;
+use App\Service\Project\Board\ProjectBoardFileCatchUp;
+use App\Service\Project\Board\ProjectBoardFileDispatcher;
 use App\Service\Project\Board\ProjectBoardFileReader;
 use App\Service\Project\Board\ProjectBoardFileReading;
 use Psr\Log\LoggerInterface;
@@ -23,7 +25,9 @@ use Symfony\Component\Messenger\Stamp\DelayStamp;
  * A file that could not be read to its end is not lost: it comes back by
  * itself and goes on where it stopped, every few hours while the person's
  * budget is used up or the board is full, and after a longer and longer
- * pause while the model gives no answer.
+ * pause while the model gives no answer. Its row says what it waits for, so
+ * the page can say it too, and opening the project brings it back earlier
+ * once the obstacle is gone ({@see ProjectBoardFileCatchUp}).
  */
 #[AsMessageHandler]
 final readonly class ReadProjectFileForBoardHandler
@@ -39,9 +43,13 @@ final readonly class ReadProjectFileForBoardHandler
     /** About three days of a provider that does not answer. A file it never answers must not cost a call for ever. */
     private const FAILURES_MAX = 20;
 
+    /** A provider that misses an answer or two is not worth a word on the page. */
+    private const FAILURES_SILENT = 2;
+
     public function __construct(
         private ProjectBoardFileReader $reader,
         private LockFactory $locks,
+        private ProjectBoardFileDispatcher $queue,
         private MessageBusInterface $bus,
         private LoggerInterface $logger,
     ) {
@@ -57,14 +65,17 @@ final readonly class ReadProjectFileForBoardHandler
             return;
         }
         try {
+            if ($this->queue->isSuperseded($message)) {
+                return;
+            }
             $reading = $this->reader->read($message->projectId, $message->fileId, static fn () => $lock->refresh());
         } finally {
             $lock->release();
         }
         match ($reading) {
             ProjectBoardFileReading::Done => null,
-            ProjectBoardFileReading::Waits => $this->again($message, 0, self::WAIT_MS),
-            ProjectBoardFileReading::Failed => $this->afterFailure($message),
+            ProjectBoardFileReading::NoBudget, ProjectBoardFileReading::Full => $this->queue->again($message, $reading, 0, self::WAIT_MS),
+            ProjectBoardFileReading::NoAnswer => $this->afterFailure($message),
         };
     }
 
@@ -72,16 +83,13 @@ final readonly class ReadProjectFileForBoardHandler
     {
         $failures = $message->failures + 1;
         if ($failures > self::FAILURES_MAX) {
-            $this->logger->error('ReadProjectFileForBoard: the model never answered, the file is left out of the board', ['file' => $message->fileId]);
+            $this->logger->error('ReadProjectFileForBoard: the model never answered, the file is left until the project is opened again', ['file' => $message->fileId]);
+            $this->queue->giveUp($message);
 
             return;
         }
         // 30 seconds, 1 minute, 2 minutes ... up to the pause of a file that waits.
-        $this->again($message, $failures, min(self::WAIT_MS, self::FAILED_MS * 2 ** ($failures - 1)));
-    }
-
-    private function again(ReadProjectFileForBoard $message, int $failures, int $inMs): void
-    {
-        $this->bus->dispatch(new ReadProjectFileForBoard($message->projectId, $message->fileId, $failures), [new DelayStamp($inMs)]);
+        $pause = min(self::WAIT_MS, self::FAILED_MS * 2 ** ($failures - 1));
+        $this->queue->again($message, $failures > self::FAILURES_SILENT ? ProjectBoardFileReading::NoAnswer : null, $failures, $pause);
     }
 }

@@ -238,6 +238,30 @@ final class ProjectFileRepository extends ServiceEntityRepository
             ->getSingleScalarResult();
     }
 
+    /**
+     * The files of the project's folder whose text is in the index, the
+     * newest first: IDs only, a text can be megabytes.
+     *
+     * @return list<int>
+     */
+    public function indexedInFolder(int $userId, string $groupKey): array
+    {
+        $ids = $this->getEntityManager()->createQueryBuilder()
+            ->select('f.id')
+            ->from(File::class, 'f')
+            ->where('f.userId = :user')
+            ->andWhere('f.groupKey = :folder')
+            ->andWhere('f.vectorState = :state')
+            ->orderBy('f.id', 'DESC')
+            ->setParameter('user', $userId)
+            ->setParameter('folder', $groupKey)
+            ->setParameter('state', File::VECTOR_STATE_VECTORIZED)
+            ->getQuery()
+            ->getSingleColumnResult();
+
+        return array_map(intval(...), $ids);
+    }
+
     public function deleteByProject(int $projectId): void
     {
         $this->createQueryBuilder('pf')

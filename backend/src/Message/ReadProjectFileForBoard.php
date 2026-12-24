@@ -17,6 +17,8 @@ final readonly class ReadProjectFileForBoard
         public int $fileId,
         /** How often the reading stopped because the model gave no answer. */
         public int $failures = 0,
+        /** The mark on the file's row this message belongs to; a newer mark means a newer message is on its way. */
+        public int $queuedAt = 0,
     ) {
     }
 }

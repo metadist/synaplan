@@ -368,6 +368,12 @@ final class ProjectItemControllerTest extends WebTestCase
         self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->httpStatus());
         self::assertSame('project_full', $this->json()['code']);
         self::assertSame(2, $this->items()->countInProject((int) $project->getId()));
+
+        $this->send('GET', $project, '');
+        $this->send('PATCH', $project, '/'.$this->json()['items'][0]['id'], ['state' => 'dropped']);
+        $this->create($project, ['kind' => 'task', 'title' => 'Three']);
+        $this->send('POST', $project, '', ['kind' => 'task', 'title' => 'Four']);
+        self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->httpStatus(), 'removing one item makes room for one');
     }
 
     public function testSwitchingAllDayNeedsTheTimesAgain(): void

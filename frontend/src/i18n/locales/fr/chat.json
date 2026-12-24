@@ -1782,7 +1782,13 @@
       "decisions": "Décisions",
       "allTasks": "Toutes ({count})",
       "showAll": "Tout afficher ({count})",
-      "showLess": "Afficher moins"
+      "showLess": "Afficher moins",
+      "filesReading": "L’IA lit un fichier. Ce qu’elle trouve apparaît ici pour que vous le confirmiez. | L’IA lit {n} fichiers. Ce qu’elle trouve apparaît ici pour que vous le confirmiez.",
+      "filesWait": {
+        "budget": "Un fichier n’est pas encore lu, car votre budget d’utilisation est épuisé. L’IA reprend d’elle-même dès qu’il y a de nouveau du budget. | {n} fichiers ne sont pas encore lus, car votre budget d’utilisation est épuisé. L’IA reprend d’elle-même dès qu’il y a de nouveau du budget.",
+        "full": "Un fichier n’est pas lu jusqu’au bout, car ce projet est plein. Retirez les entrées dont vous n’avez plus besoin et l’IA reprendra d’elle-même. | {n} fichiers ne sont pas lus jusqu’au bout, car ce projet est plein. Retirez les entrées dont vous n’avez plus besoin et l’IA reprendra d’elle-même.",
+        "model": "Un fichier n’est pas encore lu, car l’IA ne répond pas pour le moment. Elle réessaie d’elle-même. | {n} fichiers ne sont pas encore lus, car l’IA ne répond pas pour le moment. Elle réessaie d’elle-même."
+      }
     },
     "composer": {
       "inProject": "Dans le projet : {name}",

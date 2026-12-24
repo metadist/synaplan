@@ -8,7 +8,9 @@ use App\Entity\ProjectFile;
 use App\Message\ReadProjectFileForBoard;
 use App\Repository\ProjectFileRepository;
 use App\Service\Project\Board\ProjectBoardFileDispatcher;
+use App\Service\Project\Board\ProjectBoardFileReading;
 use App\Service\Project\ProjectsAccess;
+use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -34,7 +36,7 @@ final class ProjectBoardFileDispatcherTest extends TestCase
     public function testWhatIsQueued(?ProjectFile $row, bool $boardOn, int $times): void
     {
         $bus = $this->createMock(MessageBusInterface::class);
-        $bus->expects(self::exactly($times))->method('dispatch')->with(new ReadProjectFileForBoard(1, 2))->willReturn(new Envelope(new \stdClass()));
+        $bus->expects(self::exactly($times))->method('dispatch')->with(self::callback(static fn (ReadProjectFileForBoard $m): bool => [1, 2, 0] === [$m->projectId, $m->fileId, $m->failures] && $m->queuedAt === $row?->getBoardQueuedAt()))->willReturn(new Envelope(new \stdClass()));
 
         $this->dispatcher($row, $boardOn, $bus)->indexed(1, 2);
     }
@@ -43,8 +45,36 @@ final class ProjectBoardFileDispatcherTest extends TestCase
     {
         $bus = $this->createMock(MessageBusInterface::class);
         $bus->expects(self::once())->method('dispatch')->willThrowException(new \RuntimeException('down'));
+        $row = new ProjectFile(2, 1, ProjectFile::ORIGIN_UPLOAD, 7);
 
-        $this->dispatcher(new ProjectFile(2, 1, ProjectFile::ORIGIN_UPLOAD, 7), true, $bus)->indexed(1, 2);
+        $this->dispatcher($row, true, $bus)->indexed(1, 2);
+
+        self::assertNull($row->getBoardQueuedAt(), 'opening the project tries again');
+    }
+
+    public function testAFileThatComesBackSaysWhatItWaitsForAndItsOldMessageIsDropped(): void
+    {
+        $row = (new ProjectFile(2, 1, ProjectFile::ORIGIN_UPLOAD, 7))->setBoardQueued(100);
+        $sent = [];
+        $bus = $this->createStub(MessageBusInterface::class);
+        $bus->method('dispatch')->willReturnCallback(static function (object $message, array $stamps) use (&$sent): Envelope {
+            $sent = [$message, $stamps[0]->getDelay()];
+
+            return new Envelope($message);
+        });
+        $queue = $this->dispatcher($row, true, $bus);
+        $old = new ReadProjectFileForBoard(1, 2, 0, 100);
+        self::assertFalse($queue->isSuperseded($old));
+
+        $queue->again($old, ProjectBoardFileReading::NoBudget, 0, 5000);
+
+        self::assertSame('budget', $row->getBoardWaitsFor());
+        self::assertEquals([new ReadProjectFileForBoard(1, 2, 0, (int) $row->getBoardQueuedAt()), 5000], $sent);
+        self::assertTrue($queue->isSuperseded($old));
+        self::assertFalse($queue->isSuperseded($sent[0]));
+
+        $queue->giveUp($sent[0]);
+        self::assertSame([null, null], [$row->getBoardQueuedAt(), $row->getBoardWaitsFor()]);
     }
 
     private function dispatcher(?ProjectFile $row, bool $boardOn, MessageBusInterface $bus): ProjectBoardFileDispatcher
@@ -54,6 +84,6 @@ final class ProjectBoardFileDispatcherTest extends TestCase
         $rows = $this->createStub(ProjectFileRepository::class);
         $rows->method('findInProject')->willReturn($row);
 
-        return new ProjectBoardFileDispatcher($access, $rows, $bus, new NullLogger());
+        return new ProjectBoardFileDispatcher($access, $rows, $bus, $this->createStub(EntityManagerInterface::class), new NullLogger());
     }
 }

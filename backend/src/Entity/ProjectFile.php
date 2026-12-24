@@ -35,6 +35,7 @@ class ProjectFile
     public const META_READ_QUEUED = 'readQueuedAt';
     private const META_BOARD_READ = 'boardRead';
     private const META_BOARD_PARTS = 'boardParts';
+    private const META_BOARD_QUEUED = 'boardQueued';
 
     #[ORM\Id]
     #[ORM\Column(name: 'BFILEID', type: 'bigint')]
@@ -171,7 +172,7 @@ class ProjectFile
 
     public function finishBoardRead(string $hash): self
     {
-        return $this->mark(self::META_BOARD_PARTS, null)->mark(self::META_BOARD_READ, $hash);
+        return $this->mark(self::META_BOARD_PARTS, null)->mark(self::META_BOARD_QUEUED, null)->mark(self::META_BOARD_READ, $hash);
     }
 
     /** How many of a long file's parts the board has read, when it is split into this many. */
@@ -185,6 +186,27 @@ class ProjectFile
     public function setBoardParts(int $read, int $of): self
     {
         return $this->mark(self::META_BOARD_PARTS, [$read, $of]);
+    }
+
+    /** When the file was last queued to be read for the board, or null while nothing is under way. */
+    public function getBoardQueuedAt(): ?int
+    {
+        $queued = $this->meta[self::META_BOARD_QUEUED] ?? null;
+
+        return \is_array($queued) && \is_int($queued[0] ?? null) ? $queued[0] : null;
+    }
+
+    /** What the reading for the board waits for, or null when its turn simply has not come. */
+    public function getBoardWaitsFor(): ?string
+    {
+        $queued = $this->meta[self::META_BOARD_QUEUED] ?? null;
+
+        return \is_array($queued) && \is_string($queued[1] ?? null) ? $queued[1] : null;
+    }
+
+    public function setBoardQueued(?int $at, ?string $waitsFor = null): self
+    {
+        return $this->mark(self::META_BOARD_QUEUED, null === $at ? null : [$at, $waitsFor]);
     }
 
     private function mark(string $key, mixed $value): self

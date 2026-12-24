@@ -26,6 +26,10 @@ vi.mock('@/composables/useProjectStatus', async () => {
   const { ref: make } = await import('vue')
   return { useProjectStatus: () => ({ text: make(null), at: make(null) }) }
 })
+vi.mock('@/composables/useProjectBoardFiles', async () => {
+  const { ref: make } = await import('vue')
+  return { useProjectBoardFiles: () => make(null) }
+})
 vi.mock('@/composables/useProjectItems', async () => {
   const { ref: make } = await import('vue')
   board.items = make<unknown[]>([])

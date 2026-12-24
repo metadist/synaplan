@@ -6,6 +6,7 @@ namespace App\Tests\Unit\MessageHandler;
 
 use App\Message\ReadProjectFileForBoard;
 use App\MessageHandler\ReadProjectFileForBoardHandler;
+use App\Service\Project\Board\ProjectBoardFileDispatcher;
 use App\Service\Project\Board\ProjectBoardFileReader;
 use App\Service\Project\Board\ProjectBoardFileReading;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -22,35 +23,51 @@ use Symfony\Component\Messenger\Stamp\DelayStamp;
  */
 final class ReadProjectFileForBoardHandlerTest extends TestCase
 {
-    /** @return iterable<string, array{ProjectBoardFileReading, int, ?int, int}> */
+    /** @return iterable<string, array{ProjectBoardFileReading, int, ?array{?ProjectBoardFileReading, int, int}}> */
     public static function readings(): iterable
     {
-        yield 'read to its end' => [ProjectBoardFileReading::Done, 0, null, 0];
-        yield 'no budget or no room' => [ProjectBoardFileReading::Waits, 3, 21_600_000, 0];
-        yield 'no answer, the first time' => [ProjectBoardFileReading::Failed, 0, 30_000, 1];
-        yield 'no answer, the fourth time' => [ProjectBoardFileReading::Failed, 3, 240_000, 4];
-        yield 'no answer, the last time' => [ProjectBoardFileReading::Failed, 19, 21_600_000, 20];
-        yield 'no answer for days' => [ProjectBoardFileReading::Failed, 20, null, 0];
+        yield 'read to its end' => [ProjectBoardFileReading::Done, 0, null];
+        yield 'no budget' => [ProjectBoardFileReading::NoBudget, 3, [ProjectBoardFileReading::NoBudget, 0, 21_600_000]];
+        yield 'no room' => [ProjectBoardFileReading::Full, 0, [ProjectBoardFileReading::Full, 0, 21_600_000]];
+        yield 'no answer, the first time' => [ProjectBoardFileReading::NoAnswer, 0, [null, 1, 30_000]];
+        yield 'no answer, the fourth time' => [ProjectBoardFileReading::NoAnswer, 3, [ProjectBoardFileReading::NoAnswer, 4, 240_000]];
+        yield 'no answer, the last time' => [ProjectBoardFileReading::NoAnswer, 19, [ProjectBoardFileReading::NoAnswer, 20, 21_600_000]];
     }
 
+    /** @param array{?ProjectBoardFileReading, int, int}|null $again */
     #[DataProvider('readings')]
-    public function testAFileThatWasNotReadToItsEndComesBack(ProjectBoardFileReading $reading, int $before, ?int $delay, int $after): void
+    public function testAFileThatWasNotReadToItsEndComesBack(ProjectBoardFileReading $reading, int $before, ?array $again): void
     {
         $store = new InMemoryStore();
-        $reader = $this->createMock(ProjectBoardFileReader::class);
-        $reader->expects(self::once())->method('read')->with(1, 2)->willReturn($reading);
-        $sent = [];
-        $bus = $this->createStub(MessageBusInterface::class);
-        $bus->method('dispatch')->willReturnCallback(static function (object $message, array $stamps) use (&$sent): Envelope {
-            $sent[] = [$message, $stamps[0]->getDelay()];
+        $message = new ReadProjectFileForBoard(1, 2, $before, 50);
+        $queue = $this->createMock(ProjectBoardFileDispatcher::class);
+        $queue->expects(self::never())->method('giveUp');
+        $queue->expects(self::exactly(null === $again ? 0 : 1))->method('again')->with($message, ...($again ?? []));
 
-            return new Envelope($message);
-        });
+        $this->handler($this->reading($reading), $store, $queue)($message);
 
-        (new ReadProjectFileForBoardHandler($reader, new LockFactory($store), $bus, new NullLogger()))(new ReadProjectFileForBoard(1, 2, $before));
-
-        self::assertEquals(null === $delay ? [] : [[new ReadProjectFileForBoard(1, 2, $after), $delay]], $sent);
         self::assertTrue((new LockFactory($store))->createLock(ReadProjectFileForBoardHandler::LOCK_PREFIX.'1')->acquire(), 'the project is free again');
+    }
+
+    public function testAFileNoModelAnswersForDaysIsLeftUntilTheProjectIsOpened(): void
+    {
+        $message = new ReadProjectFileForBoard(1, 2, 20, 50);
+        $queue = $this->createMock(ProjectBoardFileDispatcher::class);
+        $queue->expects(self::once())->method('giveUp')->with($message);
+        $queue->expects(self::never())->method('again');
+
+        $this->handler($this->reading(ProjectBoardFileReading::NoAnswer), new InMemoryStore(), $queue)($message);
+    }
+
+    public function testAMessageANewerOneTookOverFromReadsNothing(): void
+    {
+        $reader = $this->createMock(ProjectBoardFileReader::class);
+        $reader->expects(self::never())->method('read');
+        $queue = $this->createMock(ProjectBoardFileDispatcher::class);
+        $queue->method('isSuperseded')->willReturn(true);
+        $queue->expects(self::never())->method('again');
+
+        $this->handler($reader, new InMemoryStore(), $queue)(new ReadProjectFileForBoard(1, 2, 0, 50));
     }
 
     public function testAFileWhoseTurnHasNotComeGoesBackIntoTheQueue(): void
@@ -66,6 +83,19 @@ final class ReadProjectFileForBoardHandlerTest extends TestCase
             ->with($message, self::callback(static fn (array $stamps): bool => $stamps[0] instanceof DelayStamp && $stamps[0]->getDelay() > 0))
             ->willReturn(new Envelope($message));
 
-        (new ReadProjectFileForBoardHandler($reader, new LockFactory($store), $bus, new NullLogger()))($message);
+        $this->handler($reader, $store, $this->createStub(ProjectBoardFileDispatcher::class), $bus)($message);
+    }
+
+    private function reading(ProjectBoardFileReading $reading): ProjectBoardFileReader
+    {
+        $reader = $this->createMock(ProjectBoardFileReader::class);
+        $reader->expects(self::once())->method('read')->with(1, 2)->willReturn($reading);
+
+        return $reader;
+    }
+
+    private function handler(ProjectBoardFileReader $reader, InMemoryStore $store, ProjectBoardFileDispatcher $queue, ?MessageBusInterface $bus = null): ReadProjectFileForBoardHandler
+    {
+        return new ReadProjectFileForBoardHandler($reader, new LockFactory($store), $queue, $bus ?? $this->createStub(MessageBusInterface::class), new NullLogger());
     }
 }
