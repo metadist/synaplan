@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
 const enabled = { value: true }
@@ -33,7 +34,7 @@ vi.mock('@/stores/auth', async () => {
   return { useAuthStore: () => auth.store }
 })
 
-import { useApprovalsStore, parseChatContinuation } from '@/stores/approvals'
+import { approvalListEpoch, useApprovalsStore, parseChatContinuation } from '@/stores/approvals'
 
 const row = {
   id: 8,
@@ -281,6 +282,59 @@ describe('approvals store', () => {
 
     expect(store.pending).toEqual([])
     expect(store.pendingCount).toBe(0)
+  })
+
+  it('asks for the count when the waiting list is longer than the page it loaded', async () => {
+    // 101 wait, the page holds one of them: the streamed approval may be one of the other hundred.
+    mockList.mockResolvedValue({ pendingCount: 101, approvals: [row] })
+    const store = useApprovalsStore()
+    await store.load('pending')
+
+    store.addFromStream({ ...row, id: 500 })
+    await flushPromises()
+
+    expect(mockList).toHaveBeenCalledTimes(2)
+    expect(store.pendingCount).toBe(101)
+  })
+
+  it('asks for the count after a load of the other list changed it', async () => {
+    const store = useApprovalsStore()
+    await store.load('pending')
+    // Approval 9 was asked for elsewhere: the decided list brings its count, not its row.
+    mockList.mockResolvedValueOnce({ pendingCount: 2, approvals: [] })
+    await store.load('decided')
+    expect(store.pendingCount).toBe(2)
+
+    mockList.mockResolvedValueOnce({ pendingCount: 2, approvals: [{ ...row, id: 9 }, row] })
+    store.addFromStream({ ...row, id: 9 })
+    await flushPromises()
+
+    expect(store.pendingCount).toBe(2)
+    expect(store.pending.map((item) => item.id)).toEqual([9, 8])
+  })
+
+  it('adds a streamed approval to an uncertain count when the server cannot say', async () => {
+    mockList.mockResolvedValueOnce({ pendingCount: 101, approvals: [row] })
+    const store = useApprovalsStore()
+    await store.load('pending')
+
+    mockList.mockRejectedValueOnce(new Error('down'))
+    store.addFromStream({ ...row, id: 500 })
+    await flushPromises()
+
+    // One too many is the smaller mistake; the rows and the tab's state stay.
+    expect(store.pendingCount).toBe(102)
+    expect(store.pending.map((item) => item.id)).toEqual([500, 8])
+    expect(store.loadFailed.pending).toBe(false)
+  })
+
+  it('tells a mounted inbox when the lists are cleared', () => {
+    const store = useApprovalsStore()
+    const before = approvalListEpoch.value
+
+    store.reset()
+
+    expect(approvalListEpoch.value).toBe(before + 1)
   })
 
   it('ignores a duplicate stream card', () => {

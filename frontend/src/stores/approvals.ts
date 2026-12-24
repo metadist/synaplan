@@ -38,7 +38,11 @@ export function parseChatContinuation(data: unknown): ChatContinuation | null {
   return { approvalId, chatId, outcome }
 }
 
-/** Bumps when a list reload fails, so a mounted inbox can drop the previous card. */
+/**
+ * Bumps when a list reload fails and when the lists are cleared for another
+ * account. A mounted inbox then drops the card it still holds, and ignores a
+ * read that is still on its way: it belongs to the state before.
+ */
 export const approvalListEpoch = ref(0)
 
 type ApprovalListStatus = 'pending' | 'decided'
@@ -57,6 +61,12 @@ interface ApprovalListState {
    * approval must not be counted again when a chat stream names it once more.
    */
   counted: Set<number>
+  /**
+   * False while the count includes approvals `counted` cannot name: the
+   * waiting list is longer than the page that was loaded, or a load of the
+   * other list brought a different count without the rows it counts.
+   */
+  countedAll: boolean
 }
 
 /** Nothing is known any more, and an answer still on its way is ignored. */
@@ -67,18 +77,57 @@ function clearApprovalLists(state: ApprovalListState): void {
   state.decided.value = []
   state.pendingCount.value = 0
   state.counted.clear()
+  state.countedAll = true
   state.loading.value = false
   state.loadFailed.value = { pending: false, decided: false }
+  approvalListEpoch.value += 1
 }
 
-/** A waiting approval from a chat stream: shown once and counted once. */
+/** What a load of the waiting list says: its rows, and which approvals the count includes. */
+function applyPendingList(
+  state: ApprovalListState,
+  data: { pendingCount: number; approvals: Approval[] }
+): void {
+  state.pendingCount.value = data.pendingCount
+  state.pending.value = data.approvals
+  state.counted.clear()
+  data.approvals.forEach((row) => state.counted.add(row.id))
+  state.countedAll = data.approvals.length >= data.pendingCount
+}
+
+/**
+ * A waiting approval from a chat stream: shown once and counted once. While
+ * the count includes approvals nobody can name here, this one may be among
+ * them, so the server is asked for the count instead of adding to it.
+ */
 function addStreamedApproval(state: ApprovalListState, approval: Approval): void {
   if (!state.pending.value.some((row) => row.id === approval.id)) {
     state.pending.value = [approval, ...state.pending.value]
   }
-  if (!state.counted.has(approval.id)) {
-    state.counted.add(approval.id)
+  if (state.counted.has(approval.id)) return
+  state.counted.add(approval.id)
+  if (state.countedAll) {
     state.pendingCount.value += 1
+    return
+  }
+  void recountForStreamedApproval(state, approval)
+}
+
+async function recountForStreamedApproval(
+  state: ApprovalListState,
+  approval: Approval
+): Promise<void> {
+  const request = ++state.loads.pending
+  try {
+    const data = await approvalsApi.list('pending')
+    if (state.loads.pending !== request) return
+    applyPendingList(state, data)
+    markLoad(state, 'pending', false)
+  } catch {
+    if (state.loads.pending !== request) return
+    // Nobody could say. One too many on the badge is the smaller mistake:
+    // a waiting approval that is not counted would not be looked for.
+    if (state.counted.has(approval.id)) state.pendingCount.value += 1
   }
 }
 
@@ -109,13 +158,13 @@ async function loadApprovalList(
   try {
     const data = await approvalsApi.list(status)
     if (loads[status] !== request) return
-    pendingCount.value = data.pendingCount
     if (status === 'pending') {
-      pending.value = data.approvals
-      state.counted.clear()
-      data.approvals.forEach((row) => state.counted.add(row.id))
+      applyPendingList(state, data)
     } else {
       decided.value = data.approvals
+      // The count came without the rows it counts.
+      if (data.pendingCount !== pendingCount.value) state.countedAll = false
+      pendingCount.value = data.pendingCount
     }
     markLoad(state, status, false)
   } catch {
@@ -209,6 +258,7 @@ export const useApprovalsStore = defineStore('approvals', () => {
     loadFailed,
     loads: { pending: 0, decided: 0 },
     counted: new Set<number>(),
+    countedAll: true,
   }
 
   const hasPending = computed(() => pendingCount.value > 0)

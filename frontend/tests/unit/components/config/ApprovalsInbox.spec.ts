@@ -788,6 +788,106 @@ describe('ApprovalsInbox', () => {
     expect(mockGetOne).toHaveBeenCalledTimes(2)
   })
 
+  it('tries the list of the open tab again, not the tab of the linked approval', async () => {
+    const linked = {
+      id: 31,
+      tool: 'mcp:1:create',
+      preview: 'Create ticket in Helpdesk',
+      status: 'pending',
+      expiresAt: 1,
+      created: 1,
+      requestedBy: { kind: 'chat' as const },
+      sideEffect: 'write' as const,
+      canAlwaysAllow: false,
+      canDecide: true,
+    }
+    const earlier = { ...linked, id: 7, preview: 'Sent the report', status: 'executed' }
+    let decidedIsDown = true
+    mockGetOne.mockResolvedValue(linked)
+    mockList.mockImplementation(async (status: string) => {
+      if (status === 'pending') return { pendingCount: 1, approvals: [linked] }
+      if (decidedIsDown) throw new Error('down')
+      return { pendingCount: 1, approvals: [earlier] }
+    })
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/approvals', component: { template: '<div />' } }],
+    })
+    await router.push('/approvals?approval=31')
+    const wrapper = mount(ApprovalsInbox, {
+      global: { plugins: [router], stubs: { Icon: true } },
+    })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="approval-row-31"]').text()).toContain('Create ticket')
+
+    await wrapper.get('[data-testid="approvals-tab-decided"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="approvals-load-error"]').exists()).toBe(true)
+
+    decidedIsDown = false
+    await wrapper.get('[data-testid="btn-approvals-retry"]').trigger('click')
+    await flushPromises()
+
+    // The person stays on the earlier decisions, and they are loaded now.
+    expect(wrapper.get('[data-testid="approvals-tab-decided"]').classes()).toContain('btn-primary')
+    expect(wrapper.find('[data-testid="approvals-load-error"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="approval-row-7"]').text()).toContain('Sent the report')
+    expect(wrapper.find('[data-testid="approval-row-31"]').exists()).toBe(false)
+
+    // The linked approval is back on its own tab.
+    await wrapper.get('[data-testid="approvals-tab-pending"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="approval-row-31"]').text()).toContain('Create ticket')
+  })
+
+  it('drops the linked card, and a read on its way, when the lists are cleared for another account', async () => {
+    const linked = {
+      id: 812,
+      tool: 'create_issue',
+      preview: 'Create the issue',
+      status: 'executed',
+      expiresAt: 1,
+      created: 1,
+      requestedBy: { kind: 'chat' as const },
+      sideEffect: 'write' as const,
+      canAlwaysAllow: false,
+      canDecide: true,
+    }
+    mockGetOne.mockResolvedValue(linked)
+    // Older than the page of the decided list: only the card holds it.
+    mockList.mockResolvedValue({ pendingCount: 0, approvals: [] })
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/approvals', component: { template: '<div />' } }],
+    })
+    await router.push('/approvals?approval=812')
+    const wrapper = mount(ApprovalsInbox, {
+      global: { plugins: [router], stubs: { Icon: true } },
+    })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="approval-row-812"]').text()).toContain('Create the issue')
+
+    useApprovalsStore().reset()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="approval-row-812"]').exists()).toBe(false)
+
+    // The next approval is being read for the account before when the lists are cleared.
+    let answer: (approval: typeof linked) => void = () => undefined
+    mockGetOne.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve
+        })
+    )
+    await router.push('/approvals?approval=900')
+    await flushPromises()
+    useApprovalsStore().reset()
+    answer({ ...linked, id: 900 })
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="approval-row-900"]').exists()).toBe(false)
+  })
+
   it('still lists pending approvals when the linked approval cannot be loaded', async () => {
     const pending = {
       id: 4,
