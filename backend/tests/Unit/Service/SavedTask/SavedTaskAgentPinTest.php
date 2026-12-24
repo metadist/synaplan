@@ -9,6 +9,7 @@ use App\Entity\Message;
 use App\Entity\Prompt;
 use App\Entity\SavedTask;
 use App\Entity\SavedTaskRun;
+use App\Entity\User;
 use App\Repository\AgentRepository;
 use App\Repository\MessageRepository;
 use App\Repository\PromptRepository;
@@ -71,13 +72,14 @@ final class SavedTaskAgentPinTest extends TestCase
         $task = self::agentTask();
         (new \ReflectionProperty(SavedTask::class, 'id'))->setValue($task, 5);
 
-        $context = $this->continuation($this->pin($profile, self::prompt('agent:reporter')))->context($run, $task);
+        $context = $this->continuation($this->pin($profile, self::prompt('agent:reporter')))->context($run, $task, (new User())->setUserDetails(['language' => 'de']));
 
         self::assertSame(self::AGENT_ID, $context->options['agentId']);
         self::assertSame($profile, $context->options['runtime_profile']);
         // The options of an unattended run stay as they were.
         self::assertTrue($context->options['saved_task']);
         self::assertSame(5, $context->options['saved_task_id']);
+        self::assertSame('de', $context->options['account_language']);
         self::assertSame($profile, $context->classification['runtime_profile']);
         self::assertSame(31, $context->classification['model_id']);
         self::assertSame(self::PROMPT_ID, $context->classification['prompt_id']);
@@ -91,7 +93,7 @@ final class SavedTaskAgentPinTest extends TestCase
     {
         $task = new SavedTask(self::OWNER_ID, self::PROMPT_ID, 'Weekly report');
 
-        $context = $this->continuation($this->pin(self::profile(), self::prompt('saved-1')))->context(self::waitingRun(), $task);
+        $context = $this->continuation($this->pin(self::profile(), self::prompt('saved-1')))->context(self::waitingRun(), $task, new User());
 
         self::assertNull($this->resolvedWith, 'No agent is resolved for a task that names none.');
         foreach (['agentId', 'runtime_profile'] as $key) {

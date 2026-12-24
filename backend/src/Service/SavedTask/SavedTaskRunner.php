@@ -17,6 +17,7 @@ use App\Repository\SavedTaskRepository;
 use App\Repository\SavedTaskRunRepository;
 use App\Repository\UserRepository;
 use App\Service\Message\MessageProcessor;
+use App\Service\Multitask\Execution\ReplyLanguage;
 use App\Service\Multitask\TaskPlanExecutor;
 use App\Service\Multitask\TaskPlanStore;
 use App\Service\RateLimitService;
@@ -125,7 +126,7 @@ final readonly class SavedTaskRunner
             $this->em->flush();
             $messageId = $message->getId();
 
-            $result = $this->processor->process($message, $this->processorOptions($task, $prompt, (int) $run->getId(), $triggerPayload));
+            $result = $this->processor->process($message, $this->processorOptions($task, $prompt, $user, (int) $run->getId(), $triggerPayload));
 
             $ok = !empty($result['success']);
             $snapshot = null !== $messageId ? $this->planStore->loadCards($messageId) : [];
@@ -219,14 +220,14 @@ final readonly class SavedTaskRunner
      *
      * @return array<string, mixed>
      */
-    private function processorOptions(SavedTask $task, Prompt $prompt, ?int $runId = null, array $triggerPayload = []): array
+    private function processorOptions(SavedTask $task, Prompt $prompt, User $owner, ?int $runId = null, array $triggerPayload = []): array
     {
         $options = [
             'saved_task' => true,
             'saved_task_id' => (int) $task->getId(),
             'saved_task_name' => $task->getName(),
             AiChatUsageMeter::USAGE_SOURCE => 'SAVED_TASK',
-        ];
+        ] + ReplyLanguage::optionFor($owner->getPreferredLanguage());
         if ([] !== $triggerPayload) {
             $options['trigger_payload'] = $triggerPayload;
         }

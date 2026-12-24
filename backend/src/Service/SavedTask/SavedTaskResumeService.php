@@ -104,7 +104,7 @@ final readonly class SavedTaskResumeService
 
         try {
             $plan = $this->planFactory->forRun($task, $run->getPlanSnapshot());
-            $context = $this->steps->context($run, $task);
+            $context = $this->steps->context($run, $task, $user);
             $earlier = $context->getResult($nodeId);
             if (null !== $earlier && !$earlier->isWaitingApproval()) {
                 // An earlier try stopped before the run was recorded. The step may have run, so it never runs again.

@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Service\Multitask\Execution;
 use App\Entity\Message;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeResult;
+use App\Service\Multitask\Execution\ReplyLanguage;
 use App\Service\Multitask\Execution\ResultAssembler;
 use App\Service\Multitask\Plan\TaskPlan;
 use Doctrine\Common\Collections\ArrayCollection;
@@ -27,15 +28,26 @@ final class ResultAssemblerTest extends TestCase
 
     private function context(string $messageText = 'hello', string $language = 'en'): NodeContext
     {
-        $m = $this->createMock(Message::class);
-        $m->method('getText')->willReturn($messageText);
+        return new NodeContext($this->message($messageText, $language), [], 1, ['language' => $language]);
+    }
+
+    /** A run of a Saved Task: its message carries no language, and its owner's account is set to one. */
+    private function taskRunContext(string $accountLanguage): NodeContext
+    {
+        return new NodeContext($this->message('Send the weekly report', 'NN'), [], 1, [], ['saved_task' => true] + ReplyLanguage::optionFor($accountLanguage));
+    }
+
+    private function message(string $text, string $language): Message
+    {
+        $m = $this->createStub(Message::class);
+        $m->method('getText')->willReturn($text);
         $m->method('getFileText')->willReturn('');
         $m->method('getFile')->willReturn(0);
         $m->method('getFilePath')->willReturn('');
         $m->method('getFiles')->willReturn(new ArrayCollection());
         $m->method('getLanguage')->willReturn($language);
 
-        return new NodeContext($m, [], 1, ['language' => $language]);
+        return $m;
     }
 
     private function plan(): TaskPlan
@@ -603,6 +615,57 @@ final class ResultAssemblerTest extends TestCase
         $this->assertStringContainsString("Je n'ai pas pu terminer cette demande entièrement.", $result['content']);
         $this->assertStringContainsString("Une étape n'a pas pu être terminée : Backblaze · s3_head_bucket. outil inconnu", $result['content']);
         $this->assertStringNotContainsString("I couldn't fully complete", $result['content']);
+    }
+
+    public function testATaskRunWaitsInTheAccountLanguageOfItsOwner(): void
+    {
+        $plan = TaskPlan::fromArray([
+            'version' => 1, 'language' => 'en', 'reply_node' => 'n1',
+            'tasks' => [['id' => 'n1', 'capability' => 'email_me']],
+        ]);
+        $run = $this->taskRunContext('de');
+        $run->setResult('n1', NodeResult::waitingApproval(41));
+        $chatTurn = $this->context('envoie le rapport', 'fr');
+        $chatTurn->setResult('n1', NodeResult::waitingApproval(42));
+
+        self::assertSame('Warte auf deine Freigabe. Es wurde noch nichts gesendet.', $this->assembler->assemble($plan, $run)['content']);
+        self::assertSame('En attente de votre approbation. Rien n’a encore été envoyé.', $this->assembler->assemble($plan, $chatTurn)['content']);
+    }
+
+    public function testATaskRunNamesAFailedStepInTheAccountLanguageOfItsOwner(): void
+    {
+        $plan = TaskPlan::fromArray([
+            'version' => 1, 'language' => 'en', 'reply_node' => 'n2',
+            'tasks' => [
+                ['id' => 'n1', 'capability' => 'mcp_fetch'],
+                ['id' => 'n2', 'capability' => 'chat', 'depends_on' => ['n1']],
+            ],
+        ]);
+        $run = $this->taskRunContext('de');
+        $run->setResult('n1', NodeResult::failed('the tool does not exist', ['query' => 'Backblaze · s3_head_bucket']));
+        $run->setResult('n2', NodeResult::skipped("dependency 'n1' did not complete"));
+
+        $content = $this->assembler->assemble($plan, $run)['content'];
+
+        self::assertStringContainsString('Ein Schritt konnte nicht abgeschlossen werden: Backblaze · s3_head_bucket. the tool does not exist', $content);
+        self::assertStringNotContainsString("I couldn't fully complete", $content);
+        self::assertStringNotContainsString('One step could not be completed', $content);
+    }
+
+    public function testATaskRunSaysInTheAccountLanguageThatTheAnswerWasNotFinished(): void
+    {
+        $plan = TaskPlan::fromArray([
+            'version' => 1, 'language' => 'en', 'reply_node' => 'n2',
+            'tasks' => [
+                ['id' => 'n1', 'capability' => 'extract_text'],
+                ['id' => 'n2', 'capability' => 'document_generation', 'depends_on' => ['n1']],
+            ],
+        ]);
+        $run = $this->taskRunContext('es');
+        $run->setResult('n1', NodeResult::ok('ACME, 2026-10-01, 12.00'));
+        $run->setResult('n2', NodeResult::failed('The document could not be created.'));
+
+        self::assertStringEndsWith('No pude terminar la respuesta. The document could not be created.', $this->assembler->assemble($plan, $run)['content']);
     }
 
     /**

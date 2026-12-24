@@ -97,7 +97,7 @@ final readonly class SavedTaskResearchContinuation
         }
 
         try {
-            $assembled = $this->steps->run($run, $plan, $this->steps->context($run, $task), $nodeId, $args);
+            $assembled = $this->steps->run($run, $plan, $this->steps->context($run, $task, $user), $nodeId, $args);
         } catch (SavedTaskRunBusyException $e) {
             throw $e;
         } catch (SavedTaskAgentUnavailableException $e) {
