@@ -268,6 +268,8 @@ const output = computed(() => {
     : { text, link: null }
 })
 const outputText = computed(() => output.value.text)
+// A step after a media step gets that step's token as its input.
+const inputText = computed(() => withoutMediaTokens(props.card.stepInput ?? ''))
 const outputShown = computed(() =>
   showFullOutput.value || outputText.value.length <= 800
     ? outputText.value
@@ -537,14 +539,14 @@ const outputShown = computed(() =>
         {{ $t(`taskPlan.state.${card.state}`) }}
         <span v-if="durationLabel"> · {{ durationLabel }}</span>
       </p>
-      <p v-if="!card.stepInput && !outputText" class="text-sm txt-secondary">
+      <p v-if="!inputText && !outputText" class="text-sm txt-secondary">
         {{ $t('taskPlan.noDetails') }}
       </p>
-      <div v-if="card.stepInput">
+      <div v-if="inputText">
         <p class="text-xs font-medium txt-secondary mb-1">{{ $t('taskPlan.input') }}</p>
         <pre
           class="text-xs txt-primary whitespace-pre-wrap break-words surface-chip p-2 rounded-xl"
-          >{{ card.stepInput }}</pre>
+          >{{ inputText }}</pre>
       </div>
       <div v-if="outputText">
         <p class="text-xs font-medium txt-secondary mb-1">{{ $t('taskPlan.output') }}</p>

@@ -63,17 +63,80 @@ describe('TaskCard media token', () => {
     }
   })
 
+  it('keeps the token of an earlier media step out of the input of the step after it', async () => {
+    const wrapper = mountCard({
+      capability: 'summarize',
+      kind: 'text',
+      text: 'A cat.',
+      stepInput: '__IMAGE_GENERATED__\nDescribe the picture',
+      stepOutput: 'A cat.',
+    })
+
+    await wrapper.get('[data-testid="task-card-details-toggle"]').trigger('click')
+
+    const details = wrapper.get('[data-testid="task-card-details"]').text()
+    expect(details).toContain('Describe the picture')
+    for (const token of TOKENS) {
+      expect(details).not.toContain(token)
+    }
+  })
+
+  it('says that a step has no details when its input is only a token', async () => {
+    const wrapper = mountCard({
+      capability: 'summarize',
+      kind: 'text',
+      state: 'skipped',
+      stepInput: '__IMAGE_GENERATED__',
+    })
+
+    await wrapper.get('[data-testid="task-card-details-toggle"]').trigger('click')
+
+    const details = wrapper.get('[data-testid="task-card-details"]')
+    expect(details.findAll('pre')).toHaveLength(0)
+    expect(details.text()).not.toContain('__IMAGE_GENERATED__')
+  })
+
   it('leaves the text of any other step as it is', () => {
     const wrapper = mountCard({ capability: 'outbound_webhook', kind: 'document', text: 'Sent.' })
 
     expect(wrapper.get('.task-card__body').text()).toBe('Sent.')
   })
+
+  it('keeps the indentation of a code block in the details of a step', async () => {
+    const code = '    print("a")\n    print("b")'
+    const wrapper = mountCard({
+      capability: 'chat',
+      kind: 'text',
+      text: 'Done.',
+      stepInput: code,
+      stepOutput: code,
+    })
+
+    await wrapper.get('[data-testid="task-card-details-toggle"]').trigger('click')
+
+    const blocks = wrapper.get('[data-testid="task-card-details"]').findAll('pre')
+    expect(blocks.map((block) => block.element.textContent)).toEqual([code, code])
+  })
 })
 
 describe('withoutMediaTokens', () => {
-  it('removes every token and the space around what is left', () => {
+  it('is empty for text that is only tokens or only white space', () => {
     expect(withoutMediaTokens(TOKENS.join(' '))).toBe('')
-    expect(withoutMediaTokens('  plain text ')).toBe('plain text')
+    expect(withoutMediaTokens(' __IMAGE_GENERATED__\n')).toBe('')
+    expect(withoutMediaTokens('  \n ')).toBe('')
     expect(withoutMediaTokens('')).toBe('')
+  })
+
+  it('returns text without a token as it is, white space included', () => {
+    expect(withoutMediaTokens('  plain text ')).toBe('  plain text ')
+    expect(withoutMediaTokens('    print("a")\n    print("b")\n')).toBe(
+      '    print("a")\n    print("b")\n'
+    )
+  })
+
+  it('drops the line of a token and keeps the indentation of the text after it', () => {
+    expect(withoutMediaTokens('__IMAGE_GENERATED__\nA cat on a sofa')).toBe('A cat on a sofa')
+    expect(withoutMediaTokens('__IMAGE_GENERATED__\n\n    print("a")\n')).toBe('    print("a")')
+    expect(withoutMediaTokens('See __VIDEO_GENERATED__ above')).toBe('See  above')
   })
 })

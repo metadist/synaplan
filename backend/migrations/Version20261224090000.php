@@ -24,7 +24,9 @@ use Doctrine\Migrations\AbstractMigration;
  *
  *   - Claude Sonnet 5 (`claude-sonnet-5`): price set to 2.00 / 10.00.
  *   - TheHive image models: BPRICEOUT and `mode_prices` set to the per-image
- *     rate.
+ *     rate. A day earlier {@see Version20260712130000} had set `pricing_mode`
+ *     and `mode_prices` on the same rows, also without a fingerprint, so a
+ *     row seeded before that day is rewound past both.
  *   - Groq Whisper and Voxtral Mini Transcribe: `pricing_mode` set to
  *     `per_second`.
  *
@@ -63,7 +65,7 @@ final class Version20261224090000 extends AbstractMigration
 
     private const PER_SECOND = 'per_second';
 
-    private const PRICE_TOLERANCE = 0.000001;
+    private const PER_IMAGE = 'per_image';
 
     /**
      * Per-token rows: provider id => [in, out] the July migration wrote and
@@ -194,6 +196,11 @@ final class Version20261224090000 extends AbstractMigration
      * replaced a `mode_prices` the seed had written, or created the key at the
      * end of the object where an older seed had none.
      *
+     * {@see Version20260712130000} had written the same rows the day before:
+     * `pricing_mode: per_image` and a `mode_prices` at the seeded price. A row
+     * seeded before that migration held neither key and has been frozen since
+     * then, so each state is also tried without `pricing_mode`.
+     *
      * @param array<string, mixed>      $row
      * @param array<string, mixed>      $json
      * @param array{0: float, 1: float} $prices
@@ -207,7 +214,7 @@ final class Version20261224090000 extends AbstractMigration
         if (!$this->isPrice($row['BPRICEOUT'], $price)
             || !is_array($modePrices)
             || ['output_cost_per_image'] !== array_keys($modePrices)
-            || !$this->isPrice($modePrices['output_cost_per_image'], $price)) {
+            || !$this->isJsonPrice($modePrices['output_cost_per_image'], $price)) {
             return [];
         }
         $row['BPRICEOUT'] = $seededPrice;
@@ -215,8 +222,16 @@ final class Version20261224090000 extends AbstractMigration
         $replaced['mode_prices'] = ['output_cost_per_image' => $seededPrice];
         $created = $json;
         unset($created['mode_prices']);
+        $states = [[$row, $replaced], [$row, $created]];
+        if (self::PER_IMAGE !== ($json['pricing_mode'] ?? null)) {
+            return $states;
+        }
+        foreach ([$replaced, $created] as $beforeJuly12) {
+            unset($beforeJuly12['pricing_mode']);
+            $states[] = [$row, $beforeJuly12];
+        }
 
-        return [[$row, $replaced], [$row, $created]];
+        return $states;
     }
 
     /**
@@ -272,9 +287,26 @@ final class Version20261224090000 extends AbstractMigration
         return [$json, $appended, $created];
     }
 
+    /**
+     * Whether a price column holds the price, as the fingerprint sees it: both
+     * rounded to its precision. A looser match would take an administrator's
+     * 0.0030007 for the migration's 0.003 and rewind it out of sight.
+     */
     private function isPrice(mixed $value, float $price): bool
     {
-        return is_numeric($value) && abs((float) $value - $price) < self::PRICE_TOLERANCE;
+        return is_numeric($value)
+            && round((float) $value, self::FINGERPRINT_FLOAT_PRECISION) === round($price, self::FINGERPRINT_FLOAT_PRECISION);
+    }
+
+    /**
+     * Whether a BJSON value is the price. BJSON is hashed as it is written,
+     * without rounding, so only the same number is the price the July
+     * migration wrote.
+     */
+    private function isJsonPrice(mixed $value, float $price): bool
+    {
+        return (is_int($value) || is_float($value) || (is_string($value) && is_numeric($value)))
+            && (float) $value === $price;
     }
 
     /**

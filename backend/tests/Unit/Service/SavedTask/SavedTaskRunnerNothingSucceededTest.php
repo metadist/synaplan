@@ -25,6 +25,7 @@ use App\Service\SavedTask\SavedTaskDelivery;
 use App\Service\SavedTask\SavedTaskReplyFiles;
 use App\Service\SavedTask\SavedTaskResultMail;
 use App\Service\SavedTask\SavedTaskRunner;
+use App\Service\Usage\RecordedUsage;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -45,6 +46,9 @@ final class SavedTaskRunnerNothingSucceededTest extends TestCase
     /** @var list<object> */
     private array $persisted = [];
 
+    /** @var list<string> the usage actions the run recorded */
+    private array $usage = [];
+
     public function testARunWhoseOnlyStepFailedEndsAsFailedAndCounts(): void
     {
         $task = $this->task();
@@ -63,6 +67,8 @@ final class SavedTaskRunnerNothingSucceededTest extends TestCase
         self::assertSame([], $this->mails);
         // The answer in the task's chat stays as it is.
         self::assertSame(['I could not complete this.'], $this->replies());
+        // The run was served: it counts against the message allowance.
+        self::assertSame(['MESSAGES'], $this->usage);
     }
 
     public function testTheThirdRunInARowPausesTheTaskAndMailsTheOwner(): void
@@ -93,6 +99,7 @@ final class SavedTaskRunnerNothingSucceededTest extends TestCase
         self::assertSame('completed', $result['run']->getStatus());
         self::assertNull($result['run']->getError());
         self::assertSame(0, $task->getConsecutiveFailures());
+        self::assertSame(['MESSAGES'], $this->usage);
     }
 
     public function testAFailedRunIsNotMailedAsAResult(): void
@@ -131,7 +138,7 @@ final class SavedTaskRunnerNothingSucceededTest extends TestCase
                     'multitask' => [
                         'node_statuses' => $statuses,
                         'partial_failure' => true,
-                        'all_failed' => $allFailed,
+                        'no_step_succeeded' => $allFailed,
                     ],
                 ],
             ],
@@ -172,6 +179,11 @@ final class SavedTaskRunnerNothingSucceededTest extends TestCase
         $prompts->method('find')->willReturn($prompt);
         $rateLimits = $this->createStub(RateLimitService::class);
         $rateLimits->method('checkLimit')->willReturn(['allowed' => true]);
+        $rateLimits->method('recordUsage')->willReturnCallback(function (User $user, string $action): RecordedUsage {
+            $this->usage[] = $action;
+
+            return new RecordedUsage('0', '0', 0, 0, 0);
+        });
         $processor = $this->createStub(MessageProcessor::class);
         $processor->method('process')->willReturn($processorResult);
 

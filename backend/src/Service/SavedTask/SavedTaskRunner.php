@@ -432,6 +432,8 @@ final readonly class SavedTaskRunner
         if ([] !== $triggerPayload) {
             $waiting['trigger_payload'] = $triggerPayload;
         }
+        // The steps after the pause run with the agent of the steps before it.
+        $waiting += SavedTaskAgentPin::runAgent(is_array($result['classification'] ?? null) ? $result['classification'] : []);
         $definition = $result['response']['metadata'][TaskPlanExecutor::PLAN_DEFINITION_KEY] ?? null;
         if (null === $task->getGraph() && is_array($definition) && [] !== ($definition['tasks'] ?? [])) {
             $waiting[SavedTaskPlanFactory::RUN_PLAN] = $definition;
@@ -522,14 +524,16 @@ final readonly class SavedTaskRunner
      */
     private function completeRun(SavedTask $task, SavedTaskRun $run, User $user, array $result, Chat $chat, string $text, ?int $messageId, array $snapshot): array
     {
+        // The run was served, whatever its steps did: it counts against the
+        // message allowance like every other run.
+        $this->recordRun($user, $result, $chat, $text);
+
         // The reply in the chat already says what went wrong. The run itself
         // must not read as a success: it counts toward the auto-pause.
         $nothingSucceeded = $this->outcomeNarrator->nothingSucceeded($result, $snapshot);
         if (null !== $nothingSucceeded) {
             return $this->fail($task, $run, $nothingSucceeded, $messageId, $snapshot);
         }
-
-        $this->recordRun($user, $result, $chat, $text);
 
         $content = $result['response']['content'] ?? null;
         $mailError = $this->resultMail->deliver($task, $user, is_string($content) ? $content : '');
