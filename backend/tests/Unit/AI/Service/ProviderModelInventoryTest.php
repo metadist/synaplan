@@ -324,6 +324,93 @@ final class ProviderModelInventoryTest extends TestCase
         $this->assertSame(ModelProbeResult::Gone, $result);
     }
 
+    /**
+     * `grok-tts` is xAI's documentation name of `POST /v1/tts` and no id the
+     * API knows. `GET /v1/models/grok-tts` answers 404 while the endpoint
+     * serves, and that 404 retired the row from 2026-08-20 until #4078.
+     */
+    public function testXaiTextToSpeechIsConfirmedThroughTheVoiceRosterAlthoughTheModelEndpointAnswers404(): void
+    {
+        $requested = [];
+        $client = new MockHttpClient(static function (string $method, string $url) use (&$requested): MockResponse {
+            $requested[] = $method.' '.$url;
+
+            return str_ends_with($url, '/tts/voices')
+                ? new MockResponse(json_encode(['voices' => [['voice_id' => 'eve', 'name' => 'Eve']]], \JSON_THROW_ON_ERROR))
+                : new MockResponse('{"code":"not-found"}', ['http_code' => 404]);
+        });
+
+        $result = $this->inventoryWithClient($client, 'xai')->probe('xai', 'grok-tts');
+
+        $this->assertSame(ModelProbeResult::Alive, $result);
+        $this->assertSame(['GET https://api.x.ai/v1/tts/voices'], $requested);
+    }
+
+    /**
+     * What `GET /v1/stt` can answer. Only the refusal for the missing
+     * WebSocket upgrade shows that the path is served; a refused key answers
+     * 400 as well.
+     *
+     * @return iterable<string, array{0: int, 1: string, 2: ModelProbeResult}>
+     */
+    public static function answersOfTheSpeechToTextPath(): iterable
+    {
+        yield 'refused for the missing upgrade, as xAI answers' => [400, "Connection header did not include 'upgrade'", ModelProbeResult::Alive];
+        yield 'refused for the missing upgrade, standard status' => [426, '', ModelProbeResult::Alive];
+        yield 'refused for the missing upgrade, in other words' => [400, 'This endpoint expects a WebSocket upgrade.', ModelProbeResult::Alive];
+        yield 'a refused key' => [400, '{"code":"Client specified an invalid argument","error":"Incorrect API key provided."}', ModelProbeResult::Inconclusive];
+        yield 'a refusal that asks for another plan' => [400, '{"error":"Upgrade your plan to use speech to text."}', ModelProbeResult::Inconclusive];
+        yield 'no key' => [401, '', ModelProbeResult::Inconclusive];
+        yield 'the handshake is not routed' => [404, 'The requested resource was not found.', ModelProbeResult::Inconclusive];
+        yield 'rate limited' => [429, '', ModelProbeResult::Inconclusive];
+        yield 'provider error' => [503, '', ModelProbeResult::Inconclusive];
+        yield 'an answer nobody documented' => [200, '{}', ModelProbeResult::Inconclusive];
+    }
+
+    /**
+     * `grok-stt` names `POST /v1/stt` the same way, and no roster lists
+     * transcription. Its own path is asked, and the row is never called gone:
+     * not for the 404 of the model endpoint, which is not asked at all, and
+     * not for a 404 of the handshake.
+     */
+    #[DataProvider('answersOfTheSpeechToTextPath')]
+    public function testXaiSpeechToTextIsNeverGoneAndAliveOnlyWhenItsPathAnswers(int $status, string $body, ModelProbeResult $expected): void
+    {
+        $requested = [];
+        $client = new MockHttpClient(static function (string $method, string $url) use (&$requested, $status, $body): MockResponse {
+            $requested[] = $method.' '.$url;
+
+            return str_ends_with($url, '/stt')
+                ? new MockResponse($body, ['http_code' => $status])
+                : new MockResponse('{"code":"not-found"}', ['http_code' => 404]);
+        });
+
+        $result = $this->inventoryWithClient($client, 'xai')->probe('xai', 'grok-stt');
+
+        $this->assertSame($expected, $result);
+        $this->assertSame(['GET https://api.x.ai/v1/stt'], $requested, 'GET /v1/models/grok-stt answers 404 for a served endpoint and must not be asked.');
+    }
+
+    public function testXaiSpeechToTextStaysInconclusiveWhenItsPathCannotBeReached(): void
+    {
+        $client = new MockHttpClient(static function (): MockResponse {
+            throw new \RuntimeException('DNS failure');
+        });
+
+        $this->assertSame(ModelProbeResult::Inconclusive, $this->inventoryWithClient($client, 'xai')->probe('xai', 'grok-stt'));
+    }
+
+    /**
+     * A roster that answers 200 with something that is no JSON object says
+     * nothing about the voice product.
+     */
+    public function testXaiVoiceProbeWithAnUnreadableRosterStaysInconclusive(): void
+    {
+        $result = $this->inventory(new MockResponse('<html>maintenance</html>'), 'xai')->probe('xai', 'grok-tts');
+
+        $this->assertSame(ModelProbeResult::Inconclusive, $result);
+    }
+
     public function testXaiChatModelsAreStillAddressedUnderTheListingUrl(): void
     {
         $requested = [];

@@ -173,6 +173,8 @@ final class ModelReleaseMonths
         'xai:grok-imagine-image-quality' => '2026-05', // https://x.ai/news/grok-imagine-quality-mode
         'xai:grok-imagine-video' => '2026-01', // https://x.ai/news/grok-imagine-api
         'xai:grok-imagine-video-1.5' => '2026-06', // https://x.ai/news/grok-imagine-video-1-5
+        'xai:grok-stt' => '2026-04', // https://docs.grok.com/docs/release-notes (Speech to Text, Apr 15; checked 2026-12-24)
+        'xai:grok-tts' => '2026-03', // https://docs.grok.com/docs/release-notes (Text-to-speech, Mar 16; checked 2026-12-24)
         'xai:grok-voice-3.0' => '2026-10', // https://docs.grok.com/docs/release-notes
     ];
 

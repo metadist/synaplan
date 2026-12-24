@@ -634,7 +634,7 @@ class ModelConfigServiceTest extends TestCase
 
     /**
      * `successor: null` is a statement: do not invent a replacement. The
-     * capability default is then the correct fall-through (xAI grok-stt).
+     * capability default is then the correct fall-through.
      */
     public function testResolveUsableModelIdFallsToTheDefaultWhenRetirementRecordedNoSuccessor(): void
     {

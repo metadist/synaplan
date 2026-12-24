@@ -120,8 +120,9 @@ final class ProviderDefaultsServiceTest extends TestCase
      * here — so a recommendation pointing at a model that has since been
      * retired or deactivated would silently bind the install to something that
      * cannot serve a request. That is not hypothetical: the xAI SOUND2TEXT
-     * recommendation outlived `grok-stt` and had to be removed by hand in
-     * #1514, and nothing would have caught it.
+     * recommendation outlived the retirement of `grok-stt` and had to be
+     * removed by hand in #1514, and nothing would have caught it. That
+     * retirement was taken back in #4078; the rule stands.
      */
     public function testNoRecommendedDefaultPointsAtARetiredOrInactiveModel(): void
     {

@@ -129,9 +129,11 @@ final class XaiProvider implements ChatProviderInterface, ToolCallingChatProvide
 
     /**
      * Voice endpoints. Both are xAI-specific paths, NOT the OpenAI-compatible
-     * `/v1/audio/*` ones, and neither takes a `model` field — the endpoint
-     * itself selects the model, so the catalog rows carry the documentation
-     * names `grok-tts` / `grok-stt` purely as identifiers.
+     * `/v1/audio/*` ones, and neither is sent a `model` field: `/v1/tts` has
+     * none, and `/v1/stt` takes an optional one since 2026-09-17 whose
+     * default (`grok-voice-transcribe-2.0`) is the model this class wants.
+     * The catalog rows carry the documentation names `grok-tts` / `grok-stt`
+     * purely as identifiers; the API knows neither as a model id.
      *
      * @see https://docs.x.ai/developers/rest-api-reference/inference/voice
      */

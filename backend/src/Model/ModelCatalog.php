@@ -319,23 +319,6 @@ class ModelCatalog
             'reason' => 'Removed from the Groq production catalog.',
         ],
 
-        // --- 2026-08-20 (Version20260820120000) ---
-        320 => [
-            'providerId' => 'grok-tts',
-            'retiredOn' => '2026-08-20',
-            // xAI retired both speech endpoints without a replacement, and
-            // there is no cross-provider substitute we may pick on the
-            // operator's behalf — that would need an API key they may not hold.
-            'successor' => null,
-            'reason' => 'Retired by xAI with no replacement speech endpoint (#1514).',
-        ],
-        321 => [
-            'providerId' => 'grok-stt',
-            'retiredOn' => '2026-08-20',
-            'successor' => null,
-            'reason' => 'Retired by xAI with no replacement speech endpoint (#1514).',
-        ],
-
         // --- 2026-08-17 (Google Imagen 4 hard shutdown) ---
         // Google deprecated all Imagen 4 IDs on 2026-06-15 and hard-shut them
         // down on 2026-08-17; direct GET now answers 404, so the availability
@@ -5099,6 +5082,13 @@ class ModelCatalog
             ],
         ],
         // ==================== THEHIVE MODELS ====================
+        // The five prices are APPROXIMATE since 2026-12-24 (#4078). They are the
+        // provider's published table of 2026-07-13 (thehive.ai/pricing). That
+        // address now redirects to deploy.com/pricing, which lists no image
+        // generation model, and the model pages answer "Model Not Found". The
+        // endpoints still generate (called 2026-12-24) and name no cost, so
+        // only the account's dashboard shows what an image is billed. The
+        // steps for the account owner are in docs/PRICING_MAINTENANCE.md.
         [
             'id' => 130,
             'service' => 'TheHive',
@@ -6763,14 +6753,15 @@ class ModelCatalog
             'service' => 'xAI',
             'name' => 'Grok TTS',
             'tag' => 'text2sound',
-            // Retired: xAI no longer serves this model (GET /v1/models/grok-tts
-            // answers 404). Deactivated, never deleted — BMESSAGES rows
-            // reference the BID (#1514, see Version20260820120000).
-            'selectable' => 0,
-            'active' => 0,
+            'selectable' => 1,
+            'active' => 1,
             // POST /v1/tts takes no `model` field — the endpoint selects the
             // model. This is xAI's documentation name, kept so the row has a
-            // stable provider key.
+            // stable provider key. It is no id of `/v1/models`, so
+            // GET /v1/models/grok-tts answers 404 while the endpoint serves:
+            // the row was retired for that 404 from 2026-08-20 until
+            // Version20261224110000 brought it back (#4078). The availability
+            // check asks the voice roster instead (ProviderModelInventory).
             'providerId' => 'grok-tts',
             // $15.00 per 1M characters → $0.000015 per character, billed on the
             // input text (media_usage.characters). Mirrors the OpenAI tts-1 rows.
@@ -6802,11 +6793,17 @@ class ModelCatalog
             'service' => 'xAI',
             'name' => 'Grok STT',
             'tag' => 'sound2text',
-            // Retired: xAI no longer serves this model (GET /v1/models/grok-stt
-            // answers 404). Deactivated, never deleted — BMESSAGES rows
-            // reference the BID (#1514, see Version20260820120000).
-            'selectable' => 0,
-            'active' => 0,
+            'selectable' => 1,
+            'active' => 1,
+            // xAI's documentation name of POST /v1/stt, like `grok-tts` above,
+            // and no id the API knows: GET /v1/models/grok-stt answers 404
+            // while the endpoint serves. Retired for that 404 from 2026-08-20
+            // until Version20261224110000 (#4078). The endpoint takes an
+            // optional `model` since 2026-09-17; XaiProvider sends none, which
+            // is xAI's default `grok-voice-transcribe-2.0` at the same price.
+            // No roster lists transcription, so the availability check asks
+            // the endpoint's own path and never calls this row gone; requests
+            // that fail do (ModelHealthRecorder).
             'providerId' => 'grok-stt',
             // REST transcription is $0.10 per hour of audio. (The streaming
             // WebSocket variant costs $0.20/hour and is not implemented, so no

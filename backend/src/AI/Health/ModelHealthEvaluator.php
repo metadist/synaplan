@@ -186,13 +186,18 @@ final readonly class ModelHealthEvaluator
      *
      * An earlier version answered this with a heuristic: a listing was allowed
      * to retire models of a capability once it recognised any other model of
-     * that capability. Measured against the live APIs, that was wrong in both
-     * directions on our own catalog — it reported the three Imagen models as
-     * retired (Google omits them from models.list but serves them, and
-     * `GET /v1beta/models/imagen-4.0-generate-001` answers 200) while excusing
-     * `grok-tts`, which xAI really had removed (404). The heuristic tracked how
-     * our catalog is grouped, not what the provider serves, so it is gone and
-     * the provider itself is asked instead.
+     * that capability. Measured against the live APIs, that was wrong on our
+     * own catalog: it reported the three Imagen models as retired while
+     * Google left them out of models.list and served them
+     * (`GET /v1beta/models/imagen-4.0-generate-001` answered 200). The
+     * heuristic tracked how our catalog is grouped, not what the provider
+     * serves, so it is gone and the provider itself is asked instead.
+     *
+     * That answer is only as good as the address that is asked. xAI's
+     * `grok-tts` and `grok-stt` name endpoints and are no model ids:
+     * `GET /v1/models/grok-tts` answers 404 while `POST /v1/tts` serves, and
+     * that 404 retired both rows from 2026-08-20 until #4078. A name like
+     * these has a check of its own in ProviderModelInventory::probe().
      *
      * @param string             $providerId the id as the row stores it, not the lowercased index
      *                                       key: a provider's single-model address is not always
