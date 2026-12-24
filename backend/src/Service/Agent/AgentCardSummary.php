@@ -14,7 +14,7 @@ use App\Service\SavedTask\SavedTaskDelivery;
  * frontend translates every fragment. A draft is not live, so it says
  * that instead of a schedule it does not run yet.
  */
-final class AgentCardSummary
+final readonly class AgentCardSummary
 {
     public const KEY_DRAFT = 'assistants.cardSummary.draft';
     public const KEY_SENTENCE = 'assistants.cardSummary.sentence';

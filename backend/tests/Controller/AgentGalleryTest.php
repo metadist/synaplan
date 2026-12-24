@@ -62,6 +62,7 @@ final class AgentGalleryTest extends WebTestCase
         self::assertSame(['Review this NDA', 'List the risks', 'Rewrite clause 4'], $card['starterPrompts']);
         self::assertSame('assistants.cardSummary.draft', $card['summary']['key']);
         self::assertSame([], (array) $card['summary']['params']);
+        self::assertStringContainsString('"params":{}', (string) $this->client->getResponse()->getContent());
         self::assertArrayNotHasKey('draft', $card);
         self::assertArrayNotHasKey('promptId', $card);
     }
