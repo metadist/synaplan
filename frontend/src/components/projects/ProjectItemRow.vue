@@ -38,13 +38,23 @@
       </label>
 
       <div class="min-w-0 flex-1" :class="isDate && 'basis-44'">
-        <p
-          class="break-words text-sm"
-          :class="isTask && done ? 'txt-secondary line-through' : 'txt-primary'"
-          data-testid="text-project-item-title"
-        >
-          {{ item.title }}
-        </p>
+        <!-- An amount moves below the title where the two do not fit side by side. -->
+        <div class="flex flex-wrap gap-x-3">
+          <p
+            class="min-w-0 flex-1 basis-40 break-words text-sm"
+            :class="isTask && done ? 'txt-secondary line-through' : 'txt-primary'"
+            data-testid="text-project-item-title"
+          >
+            {{ item.title }}
+          </p>
+          <p
+            v-if="amountText"
+            class="whitespace-nowrap pr-1 text-sm font-medium tabular-nums txt-primary"
+            data-testid="text-project-item-amount"
+          >
+            {{ amountText }}
+          </p>
+        </div>
         <p v-if="item.detail" class="line-clamp-2 break-words text-xs txt-secondary">
           {{ item.detail }}
         </p>
@@ -100,13 +110,6 @@
     </div>
 
     <div class="flex flex-shrink-0 items-center gap-x-1">
-      <p
-        v-if="amountText"
-        class="whitespace-nowrap pr-1 text-sm font-medium tabular-nums txt-primary"
-        data-testid="text-project-item-amount"
-      >
-        {{ amountText }}
-      </p>
       <button
         v-if="proposed"
         type="button"

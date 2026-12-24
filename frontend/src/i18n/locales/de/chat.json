@@ -1743,6 +1743,7 @@
       "note": "Notiz für die KI",
       "fromChat": "Aus dem Chat",
       "fromGoneFile": "Aus einer Datei, die nicht mehr im Projekt ist",
+      "fromPasted": "Aus einem Text oder einer Datei im Chat",
       "addAll": "Alle {count} hinzufügen",
       "rejectAll": "Alle {count} ablehnen",
       "addedAll": "{count} Vorschlag hinzugefügt. | {count} Vorschläge hinzugefügt.",

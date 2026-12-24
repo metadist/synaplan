@@ -10,7 +10,6 @@ use App\Entity\ProjectItemLog;
 use App\Repository\ProjectItemLogRepository;
 use App\Repository\ProjectItemRepository;
 use App\Service\Project\ProjectException;
-use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -56,9 +55,8 @@ final readonly class ProjectItemAnswers
 
         $changed = [];
         $this->em->wrapInTransaction(function () use ($project, $userId, $answer, $uuids, &$changed): void {
-            foreach ($this->items->visibleByUuids((int) $project->getId(), $userId, $uuids) as $item) {
-                // Read again under a lock: two clicks answer a proposal once.
-                $this->em->refresh($item, LockMode::PESSIMISTIC_WRITE);
+            // Under a lock: two clicks answer a proposal once.
+            foreach ($this->items->lockVisibleByUuids((int) $project->getId(), $userId, $uuids) as $item) {
                 $done = self::UNDO === $answer
                     ? $this->takeBack($project, $item, $userId)
                     : $this->decide($project, $item, $userId, self::ACCEPT === $answer);

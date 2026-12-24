@@ -1686,6 +1686,7 @@
       "note": "Nota para la IA",
       "fromChat": "Del chat",
       "fromGoneFile": "De un archivo que ya no está en el proyecto",
+      "fromPasted": "De un texto o un archivo del chat",
       "addAll": "Añadir los {count}",
       "rejectAll": "Rechazar los {count}",
       "addedAll": "{count} sugerencia añadida. | {count} sugerencias añadidas.",

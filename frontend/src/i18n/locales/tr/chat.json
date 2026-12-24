@@ -1686,6 +1686,7 @@
       "note": "Yapay zekâ için not",
       "fromChat": "Sohbetten",
       "fromGoneFile": "Artık projede olmayan bir dosyadan",
+      "fromPasted": "Sohbetteki bir metinden veya dosyadan",
       "addAll": "Tümünü ekle ({count})",
       "rejectAll": "Tümünü reddet ({count})",
       "addedAll": "{count} öneri eklendi. | {count} öneri eklendi.",

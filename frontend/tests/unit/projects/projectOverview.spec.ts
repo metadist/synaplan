@@ -18,12 +18,13 @@ describe('what the Overview shows of a board', () => {
     expect(overviewOf(dropped, NOW).empty).toBe(true)
   })
 
-  it('sorts what waits by file, by files that are gone and by the chats', () => {
+  it('sorts what waits by file, by files that are gone, by pasted text and by the chats', () => {
     const offer = { id: 7, name: 'Offer.pdf' }
     const read = { state: 'proposed', sourceKind: 'file' } as const
     const groups = proposalSources([
       boardItem({ id: 'a', ...read, sourceFile: offer }),
-      boardItem({ id: 'b', ...read }),
+      boardItem({ id: 'b', ...read, sourceFileGone: true }),
+      boardItem({ id: 'f', ...read }),
       boardItem({ id: 'c', state: 'proposed' }),
       // On the board since long: the change was proposed in a chat.
       boardItem({ id: 'd', sourceKind: 'file', sourceFile: offer, proposedChange: { title: 'x' } }),
@@ -32,6 +33,7 @@ describe('what the Overview shows of a board', () => {
     expect(groups.map((group) => [group.key, group.items.map((item) => item.id)])).toEqual([
       ['file-7', ['a', 'e']],
       ['goneFile', ['b']],
+      ['pasted', ['f']],
       ['chat', ['c', 'd']],
     ])
   })

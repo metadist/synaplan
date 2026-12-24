@@ -119,7 +119,8 @@ const sources = computed(() => proposalSources(props.items))
 
 function nameOf(source: ProposalSource): string {
   if (source.file) return t('projects.items.fromFile', { name: source.file.name })
-  return t(source.from === 'chat' ? 'projects.items.fromChat' : 'projects.items.fromGoneFile')
+  if (source.from === 'goneFile') return t('projects.items.fromGoneFile')
+  return t(source.from === 'pasted' ? 'projects.items.fromPasted' : 'projects.items.fromChat')
 }
 
 function waits(source: ProposalSource): boolean {

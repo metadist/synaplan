@@ -53,6 +53,7 @@ export function boardItem(overrides: Partial<BoardItem> = {}): BoardItem {
     sourceKind: 'message',
     sourceChat: null,
     sourceFile: null,
+    sourceFileGone: false,
     proposedChange: null,
     createdAt: '2026-12-01T09:00:00+00:00',
     updatedAt: '2026-12-01T09:00:00+00:00',

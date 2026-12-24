@@ -6,6 +6,8 @@ namespace App\Repository;
 
 use App\Entity\ProjectItem;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\LockMode;
+use Doctrine\ORM\Query;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -246,11 +248,15 @@ final class ProjectItemRepository extends ServiceEntityRepository
     }
 
     /**
+     * Reads the rows under a lock, as they are now. It has to be the first
+     * read of its transaction: MariaDB refuses to lock a row that changed
+     * after the transaction first read something.
+     *
      * @param list<string> $uuids
      *
      * @return list<ProjectItem> those of the items the viewer may see, the oldest first
      */
-    public function visibleByUuids(int $projectId, int $viewerId, array $uuids): array
+    public function lockVisibleByUuids(int $projectId, int $viewerId, array $uuids): array
     {
         if ([] === $uuids) {
             return [];
@@ -261,6 +267,8 @@ final class ProjectItemRepository extends ServiceEntityRepository
             ->setParameter('uuids', $uuids)
             ->orderBy('i.id', 'ASC')
             ->getQuery()
+            ->setLockMode(LockMode::PESSIMISTIC_WRITE)
+            ->setHint(Query::HINT_REFRESH, true)
             ->getResult();
 
         return $rows;

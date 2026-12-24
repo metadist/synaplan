@@ -32,15 +32,17 @@ const oldestFirst = (a: BoardItem, b: BoardItem): number => a.createdAt.localeCo
 /** Proposals that came from the same place, under one heading. */
 export interface ProposalSource {
   key: string
-  /** The file they were read from; null for the chats, and for a file that left the project */
+  /** The file they were read from; null for everything else */
   file: { id: number; name: string } | null
-  from: 'file' | 'goneFile' | 'chat'
+  /** `pasted`: a text or a file inside a chat, so not the person's own words */
+  from: 'file' | 'goneFile' | 'pasted' | 'chat'
   items: BoardItem[]
 }
 
 /**
  * What waits for an answer, by where it came from: one group per file, one
- * for the files that left the project, one for the chats. Only the chats
+ * for the files that left the project, one for what others wrote in a text
+ * or a file inside a chat, one for the chats themselves. Only the chats
  * propose changes to an item that is on the board already, wherever that
  * item came from. Groups and items keep their order.
  */
@@ -49,7 +51,8 @@ export function proposalSources(items: BoardItem[]): ProposalSource[] {
   for (const item of items) {
     const fromFile = item.state === 'proposed' && item.sourceKind === 'file'
     const file = fromFile ? item.sourceFile : null
-    const from = file ? 'file' : fromFile ? 'goneFile' : 'chat'
+    const outside = item.sourceFileGone ? 'goneFile' : 'pasted'
+    const from = file ? 'file' : fromFile ? outside : 'chat'
     const key = file ? `file-${file.id}` : from
     const group = groups.get(key)
     if (group) group.items.push(item)

@@ -1745,6 +1745,7 @@
       "note": "Note for the AI",
       "fromChat": "From the chat",
       "fromGoneFile": "From a file that is no longer in the project",
+      "fromPasted": "From a text or a file in the chat",
       "addAll": "Add all {count}",
       "rejectAll": "Reject all {count}",
       "addedAll": "{count} suggestion added. | {count} suggestions added.",
