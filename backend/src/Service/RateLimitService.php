@@ -320,8 +320,8 @@ final class RateLimitService implements ResetInterface
      */
     public function recordUsage(User $user, string $action, array $metadata = []): RecordedUsage
     {
-        $metadata = Usage\DemoCallContext::apply($metadata);
         $usage = ($metadata['usage'] ?? []) ?: $this->costCalculationService->speechUsage($metadata);
+        $metadata = SpeechTokenUsage::billable(Usage\DemoCallContext::apply($metadata), $usage);
         $promptTokens = $usage['prompt_tokens'] ?? 0;
         $completionTokens = $usage['completion_tokens'] ?? 0;
         $cachedTokens = $usage['cached_tokens'] ?? 0;

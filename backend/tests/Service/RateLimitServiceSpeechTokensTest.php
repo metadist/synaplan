@@ -16,6 +16,7 @@ use App\Service\Billing\StripePriceMap;
 use App\Service\RateLimitService;
 use App\Service\Usage\AiUsageSpecBuilder;
 use App\Service\Usage\CostCalculationService;
+use App\Service\Usage\FacadeMeteredChat;
 use App\Service\Usage\RecordedUsage;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -156,6 +157,69 @@ final class RateLimitServiceSpeechTokensTest extends TestCase
             [$preview->rawCost, $preview->chargedCost, $preview->promptTokens, $preview->completionTokens, $preview->totalTokens],
         );
         self::assertGreaterThan(0.0, (float) $preview->rawCost);
+    }
+
+    /**
+     * A "read this aloud" turn writes more rows that name the speech model
+     * than the one of the speech: the chat row of the turn, and, when a job
+     * in the background makes the audio, a row of the chat stream. Neither
+     * holds speech. Estimated from their text they charged the request three
+     * times: twice here at the text rate, once on the row of the speech.
+     *
+     * @param array<string, mixed> $metadata
+     */
+    #[DataProvider('rowsWithoutSpeech')]
+    public function testARowOfTheSpeechModelWithoutSpeechCostsNothing(string $action, array $metadata): void
+    {
+        $metadata += ['provider' => 'google', 'model' => 'gemini-3.8-flash-tts', 'model_id' => self::GEMINI_TTS];
+
+        $recorded = $this->service->recordUsage($this->user(), $action, $metadata);
+
+        self::assertSame('0.000000', $recorded->rawCost);
+        self::assertSame([0, 0, 0], [$recorded->promptTokens, $recorded->completionTokens, $recorded->totalTokens]);
+        self::assertNotNull($this->row);
+        self::assertSame($action, $this->row['action']);
+        self::assertSame([0, 0, '0.000000'], [$this->row['tokens'], $this->row['estimated'], $this->row['cost']]);
+        self::assertSame($recorded->rawCost, $this->specBuilder->preview($metadata)->rawCost, 'The preview is the charge.');
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, mixed>}>
+     */
+    public static function rowsWithoutSpeech(): iterable
+    {
+        $request = str_repeat('Read this aloud. ', 180);
+
+        yield 'the chat row of the turn' => ['MESSAGES', FacadeMeteredChat::messages(
+            ['provider' => 'google', 'model' => 'gemini-3.8-flash-tts', 'model_id' => self::GEMINI_TTS],
+            'WEB',
+            $request,
+            '__AUDIO_GENERATED__',
+            ['chat_id' => 12],
+        )];
+        yield 'the row of the stream for a job in the background' => ['AUDIOS', [
+            'chat_id' => 12,
+            'source' => 'WEB',
+            'response_bytes' => 0,
+            'input_text' => $request,
+            'media_usage' => [],
+        ]];
+        yield 'a row that knows the size of the audio file only' => ['AUDIOS', ['response_bytes' => 96_000]];
+        yield 'a token count of the old API' => ['AUDIOS', ['tokens' => 750]];
+    }
+
+    /** The same rows on a per-character row are estimated from their text, as they always were. */
+    public function testARowWithoutSpeechOnAPerCharacterRowIsUnchanged(): void
+    {
+        $recorded = $this->service->recordUsage($this->user(), 'MESSAGES', FacadeMeteredChat::messages(
+            ['provider' => 'xai', 'model' => 'grok-tts', 'model_id' => self::GROK_TTS],
+            'WEB',
+            str_repeat('Read this aloud. ', 180),
+            '__AUDIO_GENERATED__',
+        ));
+
+        self::assertSame(770, $recorded->totalTokens);
+        self::assertSame(1, $this->row['estimated'] ?? null);
     }
 
     /** Out of scope of #4034: a provider that bills the characters itself. */

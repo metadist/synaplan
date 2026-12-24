@@ -628,19 +628,19 @@ final readonly class CostCalculationService
     }
 
     /**
-     * The tokens a text-to-speech call on a row with per-token speech rates
-     * is billed by ({@see SpeechTokenUsage}). Empty for every other call.
+     * The tokens a row with per-token speech rates is billed by
+     * ({@see SpeechTokenUsage}): those of the speech in `media_usage`, or a
+     * usage that says the row holds none. Empty for every other row.
      *
      * @param array<mixed> $metadata the metadata of a usage row
      *
-     * @return array{prompt_tokens: int, completion_tokens: int, total_tokens: int, estimated?: true}|array{}
+     * @return array{prompt_tokens: int, completion_tokens: int, total_tokens: int, estimated?: true, without_speech?: true}|array{}
      */
     public function speechUsage(array $metadata): array
     {
-        $mediaUsage = \is_array($metadata['media_usage'] ?? null) ? $metadata['media_usage'] : [];
-        $model = [] !== $mediaUsage && is_numeric($metadata['model_id'] ?? null) ? $this->modelRepository->find((int) $metadata['model_id']) : null;
+        $model = is_numeric($metadata['model_id'] ?? null) ? $this->modelRepository->find((int) $metadata['model_id']) : null;
 
-        return null !== $model ? SpeechTokenUsage::usageFor($model->getJson(), $mediaUsage) : [];
+        return null !== $model ? SpeechTokenUsage::usageFor($model->getJson(), \is_array($metadata['media_usage'] ?? null) ? $metadata['media_usage'] : []) : [];
     }
 
     private function convertToPerToken(float $price, string $unit): float

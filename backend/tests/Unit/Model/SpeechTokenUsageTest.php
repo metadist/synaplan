@@ -142,8 +142,6 @@ final class SpeechTokenUsageTest extends TestCase
         yield 'a row billed per character' => [['audio_tokens_per_second' => 25, 'pricing_mode' => 'per_character'], $call];
         yield 'an audio rate of zero' => [['audio_tokens_per_second' => 0], $call];
         yield 'an audio rate that is not a number' => [['audio_tokens_per_second' => 'fast'], $call];
-        yield 'a call with nothing to count' => [self::ROW, ['characters' => 0]];
-        yield 'another kind of media' => [self::ROW, ['images' => 1]];
     }
 
     /**
@@ -154,6 +152,55 @@ final class SpeechTokenUsageTest extends TestCase
     public function testEveryOtherCallKeepsTheUsageItHas(array $row, array $mediaUsage): void
     {
         self::assertSame([], SpeechTokenUsage::usageFor($row, $mediaUsage));
+    }
+
+    /**
+     * The chat row of a "read this aloud" turn, and the row the chat stream
+     * writes for a job in the background, name the speech model and hold no
+     * speech: a usage of zero tokens, and nothing left to estimate one from.
+     *
+     * @param array<string, mixed> $mediaUsage
+     */
+    #[DataProvider('rowsWithoutSpeech')]
+    public function testARowOfTheSpeechModelWithoutSpeechHasNothingToBill(array $mediaUsage): void
+    {
+        $usage = SpeechTokenUsage::usageFor(self::ROW, $mediaUsage);
+
+        self::assertSame(['prompt_tokens' => 0, 'completion_tokens' => 0, 'total_tokens' => 0, 'without_speech' => true], $usage);
+        self::assertSame(
+            ['provider' => 'google', 'model_id' => 451, 'source' => 'WEB', 'media_usage' => $mediaUsage],
+            SpeechTokenUsage::billable([
+                'provider' => 'google',
+                'model_id' => 451,
+                'source' => 'WEB',
+                'media_usage' => $mediaUsage,
+                'input_text' => 'Read this aloud, please.',
+                'input_bytes' => 24,
+                'response_text' => '__AUDIO_GENERATING__',
+                'response_bytes' => 2048,
+                'tokens' => 12,
+            ], $usage),
+        );
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function rowsWithoutSpeech(): iterable
+    {
+        yield 'no media usage' => [[]];
+        yield 'a call with nothing to count' => [['characters' => 0]];
+        yield 'another kind of media' => [['images' => 1]];
+        yield 'text tokens without audio' => [['speech_tokens' => ['text_in' => 23]]];
+    }
+
+    public function testARowIsEstimatedFromItsTextUnlessItsUsageSaysItHasNoSpeech(): void
+    {
+        $row = ['model_id' => 320, 'input_text' => 'Read this aloud.', 'response_bytes' => 4096, 'tokens' => 12];
+
+        self::assertSame($row, SpeechTokenUsage::billable($row, []));
+        self::assertSame($row, SpeechTokenUsage::billable($row, ['prompt_tokens' => 3, 'completion_tokens' => 7, 'total_tokens' => 10]));
+        self::assertSame($row, SpeechTokenUsage::billable($row, SpeechTokenUsage::usageFor(self::ROW, ['characters' => 150])));
     }
 
     public function testAnExplicitPerTokenModeIsAPerTokenRow(): void

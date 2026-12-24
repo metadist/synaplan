@@ -55,6 +55,17 @@ final readonly class SpeechTokenUsage
     /** Characters of text in a text token, for an answer that did not count them. */
     private const CHARACTERS_PER_TEXT_TOKEN = 4.0;
 
+    /** Set on the usage of a row that names a per-token speech model and holds no speech. */
+    public const WITHOUT_SPEECH_KEY = 'without_speech';
+
+    private const WITHOUT_SPEECH = ['prompt_tokens' => 0, 'completion_tokens' => 0, 'total_tokens' => 0, self::WITHOUT_SPEECH_KEY => true];
+
+    /**
+     * What a usage row is estimated from when it reports no tokens: the text
+     * around the call, its size in bytes, and a token count of the old API.
+     */
+    private const TEXT_KEYS = ['input_text' => true, 'input_bytes' => true, 'response_text' => true, 'response_bytes' => true, 'tokens' => true];
+
     public function __construct(
         public int $textIn = 0,
         public int $audioOut = 0,
@@ -118,12 +129,14 @@ final readonly class SpeechTokenUsage
     /**
      * The `usage` of a usage row for a text-to-speech call on a row billed by
      * speech tokens: text input as prompt tokens, audio output as completion
-     * tokens. Empty for every other row and for a call with nothing to count.
+     * tokens. A row of such a model with no speech to count gets a usage of
+     * zero tokens that says so ({@see billable()}). Empty for a row of every
+     * other model.
      *
      * @param array<mixed> $modelJson  the JSON of the model's catalog row
      * @param array<mixed> $mediaUsage the `media_usage` of the call
      *
-     * @return array{prompt_tokens: int, completion_tokens: int, total_tokens: int, estimated?: true}|array{}
+     * @return array{prompt_tokens: int, completion_tokens: int, total_tokens: int, estimated?: true, without_speech?: true}|array{}
      */
     public static function usageFor(array $modelJson, array $mediaUsage): array
     {
@@ -146,7 +159,7 @@ final readonly class SpeechTokenUsage
             $estimated = true;
         }
         if (0 === $audioOut) {
-            return [];
+            return self::WITHOUT_SPEECH;
         }
 
         $textIn = self::count($reported['text_in'] ?? 0);
@@ -156,6 +169,29 @@ final readonly class SpeechTokenUsage
         $usage = ['prompt_tokens' => $textIn, 'completion_tokens' => $audioOut, 'total_tokens' => $textIn + $audioOut];
 
         return $estimated ? $usage + [self::ESTIMATED_KEY => true] : $usage;
+    }
+
+    /**
+     * A usage row of a model with per-token speech rates is billed by its
+     * speech, and by nothing else.
+     *
+     * A row without speech has nothing to bill. The chat row of a "read this
+     * aloud" turn names the speech model, and so does the row the chat stream
+     * writes when a job in the background makes the audio; all they hold is
+     * the text of the request and of the placeholder answer. Estimated into
+     * tokens, that text would be charged at the speech rates on top of the
+     * row of the speech itself. Such a row keeps nothing to estimate from: it
+     * counts the request and costs nothing. Every other row comes back
+     * unchanged.
+     *
+     * @param array<mixed> $metadata the metadata of the usage row
+     * @param array<mixed> $usage    the usage of the row: its own, or {@see usageFor()}
+     *
+     * @return array<mixed>
+     */
+    public static function billable(array $metadata, array $usage): array
+    {
+        return true === ($usage[self::WITHOUT_SPEECH_KEY] ?? false) ? array_diff_key($metadata, self::TEXT_KEYS) : $metadata;
     }
 
     /**
