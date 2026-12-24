@@ -20,7 +20,14 @@ const router = useRouter()
 const store = useApprovalsStore()
 const { success, error: showError } = useNotification()
 const tab = ref<'pending' | 'decided'>('pending')
-const { focusedApproval, openFocusedApproval, reloadAfterFailure, rows } = useFocusedApproval(tab)
+const {
+  focusedApproval,
+  linkedReadFailed,
+  opening,
+  openFocusedApproval,
+  reloadAfterFailure,
+  rows,
+} = useFocusedApproval(tab)
 const notifyMode = ref<'instant' | 'digest'>('instant')
 const mailConfigured = ref(true)
 
@@ -43,8 +50,16 @@ const switchTab = async (next: 'pending' | 'decided') => {
   await store.load(next)
 }
 
-/** A list that failed to load says so; an empty list after it would read as "nothing waits". */
-const loadFailed = computed(() => store.loadFailed[tab.value])
+/**
+ * A list that failed to load says so; an empty list after it would read as
+ * "nothing waits". So does the approval of the link: the list may not hold it.
+ */
+const listFailed = computed(() => store.loadFailed[tab.value])
+const loadFailed = computed(() => listFailed.value || linkedReadFailed.value)
+const loadFailedKey = computed(() => {
+  if (!listFailed.value) return 'approvals.loadFailedLinked'
+  return tab.value === 'pending' ? 'approvals.loadFailedPending' : 'approvals.loadFailedDecided'
+})
 
 const statusLabel = (status: string): string => {
   const key = `approvals.status.${status}`
@@ -194,7 +209,7 @@ const decidedLine = (row: Approval): string => {
       data-testid="approvals-load-error"
     >
       <p class="txt-primary font-medium">
-        {{ $t(tab === 'pending' ? 'approvals.loadFailedPending' : 'approvals.loadFailedDecided') }}
+        {{ $t(loadFailedKey) }}
       </p>
       <button
         type="button"
@@ -207,7 +222,7 @@ const decidedLine = (row: Approval): string => {
       </button>
     </div>
     <EmptyState
-      v-else-if="tab === 'pending' && rows.length === 0 && !store.loading"
+      v-else-if="tab === 'pending' && rows.length === 0 && !store.loading && !opening"
       :title="$t('approvals.emptyPending')"
       :action-label="isSavedTasksEnabled() ? $t('approvals.openTasks') : undefined"
       to="/tasks"
@@ -215,7 +230,7 @@ const decidedLine = (row: Approval): string => {
       action-test-id="btn-approvals-open-tasks"
     />
     <p
-      v-else-if="tab === 'decided' && rows.length === 0 && !store.loading"
+      v-else-if="tab === 'decided' && rows.length === 0 && !store.loading && !opening"
       class="txt-secondary text-sm"
     >
       {{ $t('approvals.emptyDecided') }}

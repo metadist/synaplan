@@ -313,9 +313,11 @@ final class Version20261224090000 extends AbstractMigration
      * Only the fingerprint changes. The UPDATE matches every catalog-owned
      * column of the row that was read, because addSql runs after up() returns
      * and an edit in between must not be stamped as the catalog's. The text
-     * columns are compared byte for byte: their collation ignores case, and
-     * the fingerprint does not. The numbers are compared as the fingerprint
-     * reads them, rounded to six decimals.
+     * columns and BJSON are compared byte for byte: a collation can ignore
+     * case, and the fingerprint does not. MariaDB creates a JSON column as
+     * `utf8mb4_bin`, but the guard must not depend on how an older install
+     * created it. The numbers are compared as the fingerprint reads them,
+     * rounded to six decimals.
      *
      * @param array<string, mixed> $read raw BMODELS row
      */
@@ -335,7 +337,7 @@ final class Version20261224090000 extends AbstractMigration
                AND ROUND(BPRICEOUT, 6) = ROUND(:priceOut, 6)
                AND ROUND(BQUALITY, 6) = ROUND(:quality, 6)
                AND ROUND(BRATING, 6) = ROUND(:rating, 6)
-               AND BJSON = :prevJson
+               AND BINARY BJSON = :prevJson
             SQL, [
             'json' => $json,
             'id' => (int) $read['BID'],

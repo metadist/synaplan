@@ -1229,6 +1229,7 @@
     "emptyDecided": "Aún no hay decisiones anteriores.",
     "loadFailedPending": "No se pudieron cargar las aprobaciones en espera. Puede que algo siga necesitando tu aprobación.",
     "loadFailedDecided": "No se pudieron cargar las decisiones anteriores.",
+    "loadFailedLinked": "No se pudo cargar la aprobación de este enlace.",
     "loadRetry": "Reintentar",
     "approve": "Aprobar",
     "reject": "Rechazar",

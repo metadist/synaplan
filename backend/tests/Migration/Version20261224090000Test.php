@@ -210,6 +210,47 @@ final class Version20261224090000Test extends KernelTestCase
         self::assertNotSame(ModelCatalog::fingerprint($renamed), $renamed['json']['__catalog_fingerprint']);
     }
 
+    /** An edit that only changes the case of a letter inside BJSON is still an edit. */
+    public function testACaseOnlyEditOfTheJsonAfterTheReadIsNotStamped(): void
+    {
+        $this->givenFrozenInJuly(self::WHISPER);
+        $migration = $this->loadMigration();
+        $migration->up(new Schema());
+        $this->connection->executeStatement("UPDATE BMODELS SET BJSON = JSON_SET(BJSON, '$.description', UPPER(JSON_VALUE(BJSON, '$.description'))) WHERE BID = :id", ['id' => self::WHISPER]);
+        $edited = $this->readRow(self::WHISPER);
+
+        $this->executeQueued($migration);
+
+        self::assertSame($edited, $this->readRow(self::WHISPER));
+        self::assertNotSame(ModelCatalog::fingerprint($edited), $edited['json']['__catalog_fingerprint']);
+    }
+
+    /**
+     * MariaDB creates a JSON column as `utf8mb4_bin`, an older install may hold
+     * BJSON as text in the table's own collation, which ignores case. The guard
+     * compares bytes whatever the column says.
+     */
+    public function testTheGuardComparesTheJsonByteForByteWhateverTheColumnCollationIs(): void
+    {
+        $this->givenFrozenInJuly(self::WHISPER);
+        $migration = $this->loadMigration();
+        $migration->up(new Schema());
+
+        $queued = $migration->getSql();
+        self::assertNotSame([], $queued);
+        foreach ($queued as $query) {
+            self::assertStringContainsString('BINARY BJSON = :prevJson', $query->getStatement());
+        }
+        $textColumn = "(SELECT CONVERT('{\"a\":\"B\"}' USING utf8mb4) COLLATE utf8mb4_unicode_ci AS BJSON) AS legacy";
+        $caseOnlyEdit = ['prevJson' => '{"a":"b"}'];
+        self::assertSame(
+            1,
+            (int) $this->connection->fetchOne('SELECT BJSON = :prevJson FROM '.$textColumn, $caseOnlyEdit),
+            'a text column that ignores case reads a case-only edit as no edit'
+        );
+        self::assertSame(0, (int) $this->connection->fetchOne('SELECT BINARY BJSON = :prevJson FROM '.$textColumn, $caseOnlyEdit));
+    }
+
     public function testRowsTheCatalogAlreadyManagesAreNotWritten(): void
     {
         $migration = $this->loadMigration();

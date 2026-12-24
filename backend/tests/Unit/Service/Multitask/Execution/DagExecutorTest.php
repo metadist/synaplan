@@ -21,6 +21,7 @@ use App\Service\Multitask\Execution\Recovery\QueryRelaxer;
 use App\Service\Multitask\Execution\Recovery\SearchRecovery;
 use App\Service\Multitask\Execution\Recovery\ToolArgumentRepair;
 use App\Service\Multitask\Execution\Recovery\ToolCallRecovery;
+use App\Service\Multitask\Execution\ReplyLanguage;
 use App\Service\Multitask\Execution\ResultAssembler;
 use App\Service\Multitask\Execution\RunnerRegistry;
 use App\Service\Multitask\Execution\TaskRunner;
@@ -121,7 +122,11 @@ final class DagExecutorTest extends TestCase
         return $recovery;
     }
 
-    private function context(string $language = 'en'): NodeContext
+    /**
+     * @param array<string, mixed>      $options
+     * @param array<string, mixed>|null $classification what the sorter said; a resumed run has none
+     */
+    private function context(string $language = 'en', array $options = [], ?array $classification = null): NodeContext
     {
         $m = $this->createMock(Message::class);
         $m->method('getText')->willReturn('Create an image of a dog and summarize the scene as an mp3');
@@ -130,7 +135,7 @@ final class DagExecutorTest extends TestCase
         $m->method('getFilePath')->willReturn('');
         $m->method('getFiles')->willReturn(new ArrayCollection());
 
-        return new NodeContext($m, [], 1, ['language' => $language]);
+        return new NodeContext($m, [], 1, $classification ?? ['language' => $language], $options);
     }
 
     public function testCanonicalDocToMp3Chain(): void
@@ -870,6 +875,60 @@ final class DagExecutorTest extends TestCase
 
         self::assertSame('Übersprungen, weil ein vorheriger Schritt nicht fertig wurde.', $context->getResult('n2')?->error);
         self::assertSame('Übersprungen, weil ein vorheriger Schritt nicht fertig wurde.', $context->getResult('n3')?->error);
+    }
+
+    /**
+     * A Saved Task run has no message of now: the reason follows the account
+     * language of the task's owner, as the rest of its sentences do. A resumed
+     * run has no classification either.
+     *
+     * @param array<string, mixed>|null $classification
+     */
+    #[DataProvider('savedTaskRunsOfAGermanAccount')]
+    public function testASkippedStepOfASavedTaskRunSaysWhyInTheAccountLanguage(bool $parallel, ?array $classification): void
+    {
+        $plan = TaskPlan::fromArray([
+            'version' => 1, 'language' => 'en', 'reply_node' => 'n3',
+            'tasks' => [
+                ['id' => 'n1', 'capability' => 'extract_text'],
+                ['id' => 'n2', 'capability' => 'summarize', 'depends_on' => ['n1']],
+                ['id' => 'n3', 'capability' => 'chat', 'depends_on' => ['n2']],
+            ],
+        ]);
+        $runner = $this->runner(static fn (TaskNode $node): NodeResult => NodeResult::failed('Synaplan found no text in scan.png.'));
+        $context = $this->context('en', ['saved_task' => true] + ReplyLanguage::optionFor('de'), $classification);
+
+        $this->executor($runner, parallel: $parallel)->execute($plan, $context);
+
+        self::assertSame('Übersprungen, weil ein vorheriger Schritt nicht fertig wurde.', $context->getResult('n2')?->error);
+        self::assertSame('Übersprungen, weil ein vorheriger Schritt nicht fertig wurde.', $context->getResult('n3')?->error);
+    }
+
+    /** @return iterable<string, array{bool, array<string, mixed>|null}> */
+    public static function savedTaskRunsOfAGermanAccount(): iterable
+    {
+        yield 'one step after the other, instruction classified as English' => [false, ['language' => 'en']];
+        yield 'side by side, instruction classified as English' => [true, ['language' => 'en']];
+        yield 'one step after the other, resumed without a classification' => [false, []];
+        yield 'side by side, resumed without a classification' => [true, []];
+    }
+
+    public function testASkippedStepOfAChatTurnKeepsTheLanguageOfTheMessage(): void
+    {
+        $plan = TaskPlan::fromArray([
+            'version' => 1, 'language' => 'en', 'reply_node' => 'n2',
+            'tasks' => [
+                ['id' => 'n1', 'capability' => 'extract_text'],
+                ['id' => 'n2', 'capability' => 'summarize', 'depends_on' => ['n1']],
+            ],
+        ]);
+        $runner = $this->runner(static fn (TaskNode $node): NodeResult => NodeResult::failed('Synaplan found no text in scan.png.'));
+        // The account language of a chat turn is not the run's: the person typed the message now.
+        $context = $this->context('en', ReplyLanguage::optionFor('de'));
+
+        $this->executor($runner)->execute($plan, $context);
+
+        self::assertSame('Skipped because an earlier step did not finish.', $context->getResult('n2')?->error);
     }
 
     public function testParallelFailedMediaNodeEmitsRetryPayload(): void

@@ -1286,6 +1286,7 @@
     "emptyDecided": "Noch keine früheren Entscheidungen.",
     "loadFailedPending": "Die wartenden Freigaben konnten nicht geladen werden. Vielleicht braucht noch etwas dein OK.",
     "loadFailedDecided": "Die früheren Entscheidungen konnten nicht geladen werden.",
+    "loadFailedLinked": "Die Freigabe aus diesem Link konnte nicht geladen werden.",
     "loadRetry": "Erneut versuchen",
     "approve": "Freigeben",
     "reject": "Ablehnen",
