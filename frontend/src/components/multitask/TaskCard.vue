@@ -186,7 +186,7 @@ const stateLabel = computed(() =>
 const { success: notifySuccess, error: notifyError } = useNotification()
 const copyContent = computed(() => {
   if (props.card.state !== 'done') return ''
-  if (isProseKind.value) return props.card.text?.trim() ?? ''
+  if (isProseKind.value) return bodyText.value.trim()
   if (!isSearchKind.value) return ''
 
   const content: string[] = []
