@@ -146,17 +146,18 @@ export const useProjectBoardStore = defineStore('projectBoard', () => {
   }
 
   /**
-   * The server says an answer changed the board. It says so once per item,
-   * a few milliseconds apart: they are read in one call.
+   * The server says an answer changed the board, or a file that was read
+   * (then there is no answer). It says so once per item, a few milliseconds
+   * apart: they are read in one call.
    */
-  function changed(projectId: string, messageId: number): void {
-    const key = `${projectId}:${messageId}`
+  function changed(projectId: string, messageId: number | null): void {
+    const key = `${projectId}:${messageId ?? 'file'}`
     window.clearTimeout(settling.get(key))
     settling.set(
       key,
       window.setTimeout(() => {
         settling.delete(key)
-        load(projectId, messageId)
+        if (messageId !== null) load(projectId, messageId)
         revision.value++
       }, SETTLE_MS)
     )

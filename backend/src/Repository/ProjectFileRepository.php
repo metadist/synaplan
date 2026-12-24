@@ -47,6 +47,33 @@ final class ProjectFileRepository extends ServiceEntityRepository
     }
 
     /**
+     * @param list<int> $fileIds
+     *
+     * @return array<int, string> file ID => name, only for files of this project
+     */
+    public function namesInProject(int $projectId, array $fileIds): array
+    {
+        if ([] === $fileIds) {
+            return [];
+        }
+        $rows = $this->createQueryBuilder('pf')
+            ->select('f.id AS id, f.fileName AS name')
+            ->innerJoin(File::class, 'f', 'WITH', 'f.id = pf.fileId')
+            ->where('pf.projectId = :project')
+            ->andWhere('pf.fileId IN (:files)')
+            ->setParameter('project', $projectId)
+            ->setParameter('files', $fileIds)
+            ->getQuery()
+            ->getArrayResult();
+        $names = [];
+        foreach ($rows as $row) {
+            $names[(int) $row['id']] = (string) $row['name'];
+        }
+
+        return $names;
+    }
+
+    /**
      * Moves every file of one group to another; onto an existing name the two
      * merge. The files count as placed by a person.
      */
@@ -209,6 +236,30 @@ final class ProjectFileRepository extends ServiceEntityRepository
             ->setParameter('folder', $groupKey)
             ->getQuery()
             ->getSingleScalarResult();
+    }
+
+    /**
+     * The files of the project's folder whose text is in the index, the
+     * newest first: IDs only, a text can be megabytes.
+     *
+     * @return list<int>
+     */
+    public function indexedInFolder(int $userId, string $groupKey): array
+    {
+        $ids = $this->getEntityManager()->createQueryBuilder()
+            ->select('f.id')
+            ->from(File::class, 'f')
+            ->where('f.userId = :user')
+            ->andWhere('f.groupKey = :folder')
+            ->andWhere('f.vectorState = :state')
+            ->orderBy('f.id', 'DESC')
+            ->setParameter('user', $userId)
+            ->setParameter('folder', $groupKey)
+            ->setParameter('state', File::VECTOR_STATE_VECTORIZED)
+            ->getQuery()
+            ->getSingleColumnResult();
+
+        return array_map(intval(...), $ids);
     }
 
     public function deleteByProject(int $projectId): void

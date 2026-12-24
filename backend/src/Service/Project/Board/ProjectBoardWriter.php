@@ -92,7 +92,7 @@ final readonly class ProjectBoardWriter
             \count($turnedDown),
             $replies,
         );
-        $room = $this->config->maxItems() - $this->items->countInProject($turn->projectId);
+        $room = $this->config->maxItems() - $this->items->countOnBoard($turn->projectId);
         $titles = [];
         $changes = [];
         $this->em->wrapInTransaction(function () use ($ops, $listed, $turn, &$room, &$titles, &$changes): void {
@@ -288,7 +288,8 @@ final readonly class ProjectBoardWriter
         return [...$dropped, ...$onBoard];
     }
 
-    private static function plain(string $title): string
+    /** A title as it is compared: case and spaces do not count. */
+    public static function plain(string $title): string
     {
         return trim((string) preg_replace('/\s+/u', ' ', mb_strtolower($title)));
     }

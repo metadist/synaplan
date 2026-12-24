@@ -40,11 +40,12 @@ final readonly class ProjectBoardCall
     }
 
     /**
-     * @param bool $again the exchange comes with the list of what the person turned down, so an item may name an entry of it
+     * @param bool $again     the exchange comes with the list of what the person turned down, so an item may name an entry of it
+     * @param int  $maxTokens the longest answer; a file holds more than an exchange
      */
-    public function ask(User $user, string $instruction, string $prompt, bool $again = false): ?string
+    public function ask(User $user, string $instruction, string $prompt, bool $again = false, int $maxTokens = self::MAX_TOKENS): ?string
     {
-        return $this->priced($user, $instruction, $prompt, null, $again)['content'] ?? null;
+        return $this->run($user, $instruction, $prompt, null, ProjectBoardSchema::build($again), $maxTokens)['content'] ?? null;
     }
 
     /** The same call for another question about the board, with the shape its answer takes. */
@@ -68,7 +69,7 @@ final readonly class ProjectBoardCall
     /**
      * @return array{content: ?string, cost: float}|null
      */
-    private function run(User $user, string $instruction, string $prompt, ?int $modelId, StructuredOutputSchema $schema): ?array
+    private function run(User $user, string $instruction, string $prompt, ?int $modelId, StructuredOutputSchema $schema, int $maxTokens = self::MAX_TOKENS): ?array
     {
         $userId = (int) $user->getId();
         if (!$this->rates->checkCostBudget($user)['allowed']) {
@@ -86,7 +87,7 @@ final readonly class ProjectBoardCall
             'provider' => $config['provider'],
             'model' => $config['model'],
             'temperature' => self::TEMPERATURE,
-            'max_tokens' => self::MAX_TOKENS,
+            'max_tokens' => $maxTokens,
             'caller_meters' => true,
             'usage_action' => self::USAGE_ACTION,
         ];

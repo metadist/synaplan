@@ -1681,6 +1681,8 @@
       "proposedDone": "Propuesta: marcar como hecha.",
       "proposedChange": "Cambio propuesto: {to}.",
       "proposedPlain": "Hay un cambio propuesto.",
+      "fromFile": "De «{name}»",
+      "fileGone": "Este archivo ya no está en el proyecto.",
       "quick": {
         "placeholder": {
           "task": "Añadir una tarea …",
@@ -1723,7 +1725,13 @@
       "decisions": "Decisiones",
       "allTasks": "Todas ({count})",
       "showAll": "Mostrar las {count}",
-      "showLess": "Mostrar menos"
+      "showLess": "Mostrar menos",
+      "filesReading": "La IA está leyendo un archivo. Lo que encuentre aparecerá aquí para que lo confirmes. | La IA está leyendo {n} archivos. Lo que encuentre aparecerá aquí para que lo confirmes.",
+      "filesWait": {
+        "budget": "Un archivo aún no se ha leído porque tu presupuesto de uso está agotado. La IA sigue sola en cuanto haya presupuesto de nuevo. | {n} archivos aún no se han leído porque tu presupuesto de uso está agotado. La IA sigue sola en cuanto haya presupuesto de nuevo.",
+        "full": "Un archivo no se ha leído hasta el final porque este proyecto está lleno. Quita entradas que ya no necesites y la IA seguirá sola. | {n} archivos no se han leído hasta el final porque este proyecto está lleno. Quita entradas que ya no necesites y la IA seguirá sola.",
+        "model": "Un archivo aún no se ha leído porque la IA no responde en este momento. Lo vuelve a intentar sola. | {n} archivos aún no se han leído porque la IA no responde en este momento. Lo vuelve a intentar sola."
+      }
     },
     "composer": {
       "inProject": "En el proyecto: {name}",
@@ -1758,6 +1766,8 @@
       "emptyHint": "Dilo en el chat o añade una nota aquí.",
       "byYou": "Tú · {day}",
       "fromText": "De un texto pegado o un archivo · {day}",
+      "fromFile": "De un archivo · {day}",
+      "openFile": "Abrir el archivo «{name}»",
       "chat": "«{title}»",
       "openChat": "Abrir el chat «{title}»",
       "edit": "Corregir «{title}»",

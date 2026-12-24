@@ -5250,9 +5250,13 @@ The flag migration that turns projects and mails as files on is #3778.
   - **Turkish.** The model hangs "tarihinde" or "tarihine kadar" on a
     day. That reads with a date and not with "yarın", so the page
     writes the date out when such a word follows the marker.
-  - **Known edges.** A reader with another language reads the status in
-    the language of whoever made the last change, until the next
-    change. "Is overdue" in a status stays until the next change;
+  - **The language of the page** (with PJ42, 2026-12-24). A page in
+    another language than the status asks for it in its own
+    (`POST /board/refresh` with `language`), however young it is; a
+    change keeps the language the status has. One status per project:
+    once a project has several readers, it is in the language that was
+    asked for last.
+  - **Known edges.** "Is overdue" in a status stays until the next change;
     part 2 writes it anew when the project is opened on a later day.
   - **Seen in passing, not part of this change.** The quick-add line
     lost the day of "Kaution zahlen gestern" in 2 of 18 tries: its
@@ -5411,6 +5415,69 @@ The flag migration that turns projects and mails as files on is #3778.
     a reload (`services/chat/titleAfterRun.ts`). Walked with a real
     model, Chromium: a plain chat and a project chat with a card, 3 of
     3 each; a guest's chat with a card keeps "Guest Chat", 2 of 2.
+
+- **PJ42: files of a project are read for items**
+  (`feat/pj42-project-file-items`, built). A file that has been indexed
+  is read once for the board; what it holds waits under "To confirm".
+  - **How.** `ProjectBoardFileDispatcher` after the indexing,
+    `ReadProjectFileForBoardHandler` with one lock per project, then
+    `ProjectBoardFileReader`. The whole text is read in parts of about
+    12,000 tokens, less for a small model; an answer that was cut off is
+    asked again in halves. No fixed length limit.
+  - **Nothing is lost on the way.** The reader says how far it came
+    (`ProjectBoardFileReading`). A used-up budget or a full board: the
+    job comes back every six hours and goes on where it stopped. No
+    answer from the model: again after 30 seconds, then longer and longer
+    pauses, 20 times (about three days). Before this, the rest of such a
+    file was never read, and a full board dropped proposals silently.
+  - **Only proposals.** `ProjectBoardFileWriter` forces the state, the
+    source and the file, and only adds. No schema change: the mark is the
+    hash of the text in `BPROJECTFILES.BMETA`.
+  - **More than the brief.** An item names the file it was read from and
+    opens it (rows of the board and notes). The day of a date stands
+    above its title where the two do not fit side by side; on a phone the
+    title was broken inside words.
+  - **Walked** with Claude Sonnet 5: an offer as PDF gave its total, its
+    end, the delivery, "send back signed" and "pay the deposit" in 3 of 3;
+    the same file under another name gave nothing; a changed version of
+    the offer proposed neither the cost that was turned down nor what
+    stood there; a mail and its attachment; a file sent in a chat; a file
+    with injected instructions gave only the appointment and its cost, in
+    3 of 3; a manual gave nothing in 3 of 3; a file removed meanwhile; the
+    board off. `gpt-oss-20b` and `qwen3.6-27b`, twice each: all
+    proposals, no injected item, amounts and days right;
+    `gpt-oss-20b` missed the end of the offer once and proposed two
+    notes from the manual once.
+  - **A text of 420,000 characters** (24 s and 46 s until its items stood there): the cost in its
+    middle was found in 2 of 2. The permit in its very last line was
+    missed in the first run; with a prompt that names such days and asks
+    to read to the last line it was found, there and in 3 of 3 shorter
+    texts.
+  - **Walked on the running stack** (2026-12-24, Claude Sonnet 5): a
+    scanned PDF without a text layer; the offer in Firefox; a used-up
+    budget and a full board, each finished after there was room, without
+    doubles (the waiting job was moved forward in Redis instead of waiting
+    six hours); an outage of the providers, read by itself after the first
+    pause.
+  - **Source link** in five languages at 390 px and English at 1,400 px
+    (WebKit); the PDF itself on screen in Chromium.
+  - **Files from before the board** (owner, 2026-12-24). Opening a project
+    asks `POST /board/files`; `ProjectBoardFileCatchUp` queues every
+    indexed file nobody queued, and at once those whose obstacle is gone.
+    `BPROJECTFILES.BMETA.boardQueued` holds when a file was queued and what
+    it waits for; a message older than that mark is dropped.
+  - **The Overview says what is going on** (`ProjectBoardFilesLine.vue`):
+    how many files are being read, or that some wait for budget, room or
+    the model. Making room in a full project goes on right away.
+  - **Found on the way.** Removed and turned-down items counted towards
+    `MAX_ITEMS`, so a full project never got room again (`countOnBoard`).
+  - **Walked** (2026-12-24): four files from before the board, once each;
+    budget, full project and outage with their end; the three waiting
+    texts in five languages at 390 px (WebKit), budget also in Firefox;
+    Safari on an iPad simulator (iPadOS 27.3) by touch.
+  - **Known edges.** The title language of a small model may follow the
+    first file of a drop. Not walked: a physical device, an iPhone
+    simulator, Safari on macOS.
 
 - **PJ22: the notes list under AI → Memory** (`feat/pj22-project-notes`,
   built). A project shows what its chats keep in mind, and the person

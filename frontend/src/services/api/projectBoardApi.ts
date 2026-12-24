@@ -5,6 +5,7 @@ import {
   GetApiProjectsBoardChangesResponseSchema,
   GetApiProjectsItemsListResponseSchema,
   PatchApiProjectsItemsUpdateResponseSchema,
+  PostApiProjectsBoardFilesResponseSchema,
   PostApiProjectsBoardRefreshResponseSchema,
   PostApiProjectsBoardUndoResponseSchema,
   PostApiProjectsItemsCreateResponseSchema,
@@ -17,6 +18,9 @@ export type BoardItem = z.infer<typeof ProjectBoardItem>
 export type BoardAnswerChanges = z.infer<typeof ProjectBoardAnswerChanges>
 export type BoardChange = BoardAnswerChanges['changes'][number]
 export type BoardStatus = z.infer<typeof GetApiProjectsBoardBoardResponseSchema>
+
+/** The project's files the board has not read to their end, and what they wait for. */
+export type BoardFiles = z.infer<typeof PostApiProjectsBoardFilesResponseSchema>
 
 export interface BoardUndoResult {
   restored: number
@@ -58,14 +62,26 @@ export const projectBoardApi = {
   /**
    * Ask for the status to be written anew, for a project whose status is of
    * an earlier day. Says whether one is under way: the server asks for none
-   * while there is nothing new to say.
+   * while there is nothing new to say. It is written in the given language.
    */
-  async refresh(projectId: string): Promise<boolean> {
+  async refresh(projectId: string, language: string): Promise<boolean> {
     const data = await httpClient(path(projectId, '/board/refresh'), {
       method: 'POST',
+      body: JSON.stringify({ language }),
       schema: PostApiProjectsBoardRefreshResponseSchema,
     })
     return data.queued
+  },
+
+  /**
+   * Have the board read the files it has not read yet. It can be asked
+   * again at any time: a file that is queued is not queued twice.
+   */
+  async readFiles(projectId: string): Promise<BoardFiles> {
+    return httpClient(path(projectId, '/board/files'), {
+      method: 'POST',
+      schema: PostApiProjectsBoardFilesResponseSchema,
+    })
   },
 
   /** What the AI wrote on the board after these answers. */

@@ -89,6 +89,7 @@
             @answer="(yes) => keepingFocus(note, () => board.answer(note, yes))"
             @remove="keepingFocus(note, () => board.remove(note))"
             @open-chat="(chatId) => emit('openChat', chatId)"
+            @open-file="(fileId) => emit('openFile', fileId)"
           />
         </ul>
       </div>
@@ -113,7 +114,7 @@ import { NOTE_TITLE_MAX, type BoardItem, type NoteFields } from '@/services/api/
  * top for a yes.
  */
 const props = defineProps<{ projectId: string; board: ProjectItems }>()
-const emit = defineEmits<{ openChat: [chatId: number] }>()
+const emit = defineEmits<{ openChat: [chatId: number]; openFile: [fileId: number] }>()
 
 const { t } = useI18n()
 const root = ref<HTMLElement | null>(null)

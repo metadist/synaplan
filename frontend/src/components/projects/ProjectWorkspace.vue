@@ -92,14 +92,23 @@
             :board="board"
             :currency="project.currency"
             :status="status"
+            :files="boardFiles"
             @open="openFrom"
+            @open-file="showFile"
           />
-          <ProjectBoardTab v-else-if="tab === 'tasks'" kind="task" :board="board" :quick="quick" />
+          <ProjectBoardTab
+            v-else-if="tab === 'tasks'"
+            kind="task"
+            :board="board"
+            :quick="quick"
+            @open-file="showFile"
+          />
           <ProjectBoardTab
             v-else-if="tab === 'calendar'"
             kind="date"
             :board="board"
             :quick="quick"
+            @open-file="showFile"
           />
           <ProjectFilesTab v-if="tab === 'files'" :project="project" :files="files" />
           <!-- Stays mounted so an unsaved draft survives a tab switch. -->
@@ -108,10 +117,17 @@
             :project="project"
             :board="board"
             @open-chat="showChat"
+            @open-file="showFile"
           />
         </div>
       </div>
     </section>
+    <ProjectFilePreview
+      :file="sourceFile.file.value"
+      :attachments="sourceFile.attachments.value"
+      @close="sourceFile.close"
+      @open="showFile"
+    />
   </div>
 </template>
 
@@ -124,14 +140,17 @@ import ProjectAiTab from './ProjectAiTab.vue'
 import ProjectBoardTab from './ProjectBoardTab.vue'
 import ProjectChatPane from './ProjectChatPane.vue'
 import ProjectDropOverlay from './ProjectDropOverlay.vue'
+import ProjectFilePreview from './ProjectFilePreview.vue'
 import ProjectFilesTab from './ProjectFilesTab.vue'
 import ProjectHeader from './ProjectHeader.vue'
 import ProjectOverviewTab from './ProjectOverviewTab.vue'
 import ProjectPaneDivider from './ProjectPaneDivider.vue'
 import { usePageDrop, type PageDrop } from '@/composables/usePageDrop'
 import type { ProjectFiles } from '@/composables/useProjectFiles'
+import { useProjectBoardFiles } from '@/composables/useProjectBoardFiles'
 import { useProjectItems } from '@/composables/useProjectItems'
 import { useProjectQuickAdd } from '@/composables/useProjectQuickAdd'
+import { useProjectSourceFile } from '@/composables/useProjectSourceFile'
 import { useProjectStatus } from '@/composables/useProjectStatus'
 import { useProjectWorkspaceTab } from '@/composables/useProjectWorkspaceTab'
 import {
@@ -156,15 +175,21 @@ const PANES_MIN_WIDTH = 800
 /** The chat is never narrower than this many pixels beside the tabs. */
 const CHAT_MIN_WIDTH = 420
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const layout = useProjectLayout()
 /** The board's items, for the Tasks and Calendar tabs and the count on the tab. */
 const projectId = toRef(() => props.project.id)
 const board = useProjectItems(projectId)
 /** The written status on top of the Overview; it outlives a change of the tab. */
-const status = useProjectStatus(projectId, board)
+const status = useProjectStatus(projectId, board, locale)
+/** The files the board has yet to read; asking has it read them. */
+const boardFiles = useProjectBoardFiles(projectId, props.files, board)
 /** The lines to add a task or a date: what is typed there survives a change of the tab. */
 const quick = useProjectQuickAdd(projectId, board.add)
+
+/** The file an item was read from, opened from the item. */
+const sourceFile = useProjectSourceFile(projectId, props.files, () => void board.load())
+const showFile = sourceFile.open
 
 const root = ref<HTMLElement | null>(null)
 const chatPane = ref<InstanceType<typeof ProjectChatPane> | null>(null)

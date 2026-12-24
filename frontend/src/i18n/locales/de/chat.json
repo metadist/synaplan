@@ -1738,6 +1738,8 @@
       "proposedDone": "Vorschlag: als erledigt markieren.",
       "proposedChange": "Vorgeschlagene Änderung: {to}.",
       "proposedPlain": "Eine Änderung ist vorgeschlagen.",
+      "fromFile": "Aus „{name}“",
+      "fileGone": "Diese Datei ist nicht mehr im Projekt.",
       "quick": {
         "placeholder": {
           "task": "Aufgabe hinzufügen …",
@@ -1780,7 +1782,13 @@
       "decisions": "Entscheidungen",
       "allTasks": "Alle {count}",
       "showAll": "Alle {count} anzeigen",
-      "showLess": "Weniger anzeigen"
+      "showLess": "Weniger anzeigen",
+      "filesReading": "Die KI liest gerade eine Datei. Was sie findet, erscheint hier zum Bestätigen. | Die KI liest gerade {n} Dateien. Was sie findet, erscheint hier zum Bestätigen.",
+      "filesWait": {
+        "budget": "Eine Datei ist noch nicht gelesen, weil dein Nutzungsguthaben aufgebraucht ist. Die KI macht von selbst weiter, sobald wieder Guthaben da ist. | {n} Dateien sind noch nicht gelesen, weil dein Nutzungsguthaben aufgebraucht ist. Die KI macht von selbst weiter, sobald wieder Guthaben da ist.",
+        "full": "Eine Datei ist noch nicht zu Ende gelesen, weil dieses Projekt voll ist. Entferne Einträge, die du nicht mehr brauchst, dann macht die KI von selbst weiter. | {n} Dateien sind noch nicht zu Ende gelesen, weil dieses Projekt voll ist. Entferne Einträge, die du nicht mehr brauchst, dann macht die KI von selbst weiter.",
+        "model": "Eine Datei ist noch nicht gelesen, weil die KI gerade nicht antwortet. Sie versucht es von selbst wieder. | {n} Dateien sind noch nicht gelesen, weil die KI gerade nicht antwortet. Sie versucht es von selbst wieder."
+      }
     },
     "composer": {
       "inProject": "Im Projekt: {name}",
@@ -1815,6 +1823,8 @@
       "emptyHint": "Sag es im Chat oder füge hier eine Notiz hinzu.",
       "byYou": "Du · {day}",
       "fromText": "Aus einem eingefügten Text oder einer Datei · {day}",
+      "fromFile": "Aus einer Datei · {day}",
+      "openFile": "Datei „{name}“ öffnen",
       "chat": "„{title}“",
       "openChat": "Chat „{title}“ öffnen",
       "edit": "„{title}“ korrigieren",

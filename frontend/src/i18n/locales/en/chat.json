@@ -1740,6 +1740,8 @@
       "proposedDone": "Proposed: mark as done.",
       "proposedChange": "Proposed change: {to}.",
       "proposedPlain": "A change is proposed.",
+      "fromFile": "From “{name}”",
+      "fileGone": "This file is no longer in the project.",
       "quick": {
         "placeholder": {
           "task": "Add a task …",
@@ -1782,7 +1784,13 @@
       "decisions": "Decisions",
       "allTasks": "All {count}",
       "showAll": "Show all {count}",
-      "showLess": "Show fewer"
+      "showLess": "Show fewer",
+      "filesReading": "The AI is reading a file. What it finds appears here for you to confirm. | The AI is reading {n} files. What it finds appears here for you to confirm.",
+      "filesWait": {
+        "budget": "One file is not read yet because your usage budget is used up. The AI goes on by itself as soon as there is budget again. | {n} files are not read yet because your usage budget is used up. The AI goes on by itself as soon as there is budget again.",
+        "full": "One file is not read to its end because this project is full. Remove entries you no longer need, then the AI goes on by itself. | {n} files are not read to their end because this project is full. Remove entries you no longer need, then the AI goes on by itself.",
+        "model": "One file is not read yet because the AI is not answering right now. It tries again by itself. | {n} files are not read yet because the AI is not answering right now. It tries again by itself."
+      }
     },
     "composer": {
       "inProject": "In project: {name}",
@@ -1817,6 +1825,8 @@
       "emptyHint": "Say it in the chat, or add a note here.",
       "byYou": "You · {day}",
       "fromText": "From a pasted text or a file · {day}",
+      "fromFile": "From a file · {day}",
+      "openFile": "Open the file “{name}”",
       "chat": "“{title}”",
       "openChat": "Open the chat “{title}”",
       "edit": "Correct “{title}”",

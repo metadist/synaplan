@@ -38,7 +38,8 @@ final readonly class RefreshProjectStatusCommandHandler
         try {
             $lock->acquire(true);
             if ($command->opened) {
-                $this->writer->whenOpened($command->projectId, $command->userId);
+                // A message queued before an update has no language yet.
+                $this->writer->whenOpened($command->projectId, $command->userId, $command->language ?? null);
             } else {
                 $this->writer->afterChange($command->projectId, $command->userId, $command->logId);
             }

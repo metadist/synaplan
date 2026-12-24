@@ -43,6 +43,17 @@ describe('a row of the project board', () => {
     expect(w.emitted('done')).toEqual([[false]])
   })
 
+  it('names the file an item was read from and opens it', async () => {
+    const w = row(boardItem({ state: 'proposed', sourceFile: { id: 7, name: 'Offer.pdf' } }))
+    const source = w.get('[data-testid="btn-project-item-file"]')
+
+    expect(source.text()).toBe('From “Offer.pdf”')
+    await source.trigger('click')
+
+    expect(w.emitted('openFile')).toEqual([[7]])
+    expect(row(boardItem()).find('[data-testid="btn-project-item-file"]').exists()).toBe(false)
+  })
+
   it('shows the day of a task, and its time of day when it has one', () => {
     expect(
       row(boardItem({ dueAt: '2026-12-24' }))

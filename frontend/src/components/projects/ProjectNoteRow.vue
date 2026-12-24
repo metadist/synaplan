@@ -98,6 +98,18 @@
               {{ $t('projects.notes.chat', { title: chatTitle }) }}
             </button>
           </template>
+          <template v-else-if="item.sourceFile">
+            <span aria-hidden="true"> · </span>
+            <button
+              type="button"
+              class="max-w-full rounded text-left [overflow-wrap:anywhere] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
+              :aria-label="$t('projects.notes.openFile', { name: item.sourceFile.name })"
+              data-testid="btn-project-note-file"
+              @click="emit('openFile', item.sourceFile.id)"
+            >
+              {{ $t('projects.notes.chat', { title: item.sourceFile.name }) }}
+            </button>
+          </template>
         </p>
         <p
           v-if="proposal"
@@ -195,6 +207,7 @@ const emit = defineEmits<{
   answer: [yes: boolean]
   remove: []
   openChat: [chatId: number]
+  openFile: [fileId: number]
 }>()
 
 const FIELD =
@@ -230,6 +243,7 @@ const chatTitle = computed(() => props.item.sourceChat?.title || t('chat.newChat
 
 const said = computed(() => {
   const day = boardDayText(new Date(props.item.createdAt), locale.value, now.value)
+  if (props.item.sourceFile) return t('projects.notes.fromFile', { day })
   // Read out of a pasted text: not the person's own words.
   return t(props.item.sourceKind === 'file' ? 'projects.notes.fromText' : 'projects.notes.byYou', {
     day,

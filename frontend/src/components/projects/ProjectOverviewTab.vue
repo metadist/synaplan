@@ -5,6 +5,8 @@
     class="focus:outline-none"
     data-testid="section-project-overview"
   >
+    <ProjectBoardFilesLine :files="files ?? null" />
+
     <p v-if="board.loading.value" class="text-sm txt-secondary" role="status">
       {{ $t('projects.items.loading') }}
     </p>
@@ -80,6 +82,7 @@
             @done="(done) => keepingFocus(item, () => board.setDone(item, done))"
             @answer="(yes) => keepingFocus(item, () => board.answer(item, yes))"
             @remove="keepingFocus(item, () => board.remove(item))"
+            @open-file="(fileId) => emit('openFile', fileId)"
           />
         </ul>
         <button
@@ -106,13 +109,14 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PlusIcon, Squares2X2Icon } from '@heroicons/vue/24/outline'
 import EmptyState from '@/components/common/EmptyState.vue'
+import ProjectBoardFilesLine from './ProjectBoardFilesLine.vue'
 import ProjectItemRow from './ProjectItemRow.vue'
 import ProjectStatusLine from './ProjectStatusLine.vue'
 import { readBoardNow, useBoardNow } from '@/composables/useBoardNow'
 import { useBoardRowFocus } from '@/composables/useBoardRowFocus'
 import type { ProjectItems } from '@/composables/useProjectItems'
 import type { ProjectStatus } from '@/composables/useProjectStatus'
-import type { BoardItem } from '@/services/api/projectBoardApi'
+import type { BoardFiles, BoardItem } from '@/services/api/projectBoardApi'
 import { overviewOf } from '@/utils/projectOverview'
 import { statusAsOfText } from '@/utils/projectStatusText'
 
@@ -128,10 +132,13 @@ const props = defineProps<{
   currency?: string | null
   /** The written status of the board, once there is one. */
   status?: ProjectStatus
+  /** The files the board has not read yet, once the server said so. */
+  files?: BoardFiles | null
 }>()
 const emit = defineEmits<{
   /** Go to a tab: to the tab itself, to its line to add something, or to one item in it. */
   open: [tab: 'tasks' | 'calendar', focus: 'tab' | 'line' | 'item', itemId?: string]
+  openFile: [fileId: number]
 }>()
 
 type CardKey = 'confirm' | 'tasks' | 'dates' | 'costs' | 'decisions'

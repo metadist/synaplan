@@ -32,8 +32,19 @@ final readonly class ProjectItemPresenter
         $parents = $this->items->uuidsByIds($projectId, $parentIds);
 
         $chats = $this->sources->chatsOf($projectId, $viewerId, $items);
+        $files = $this->sources->filesOf($projectId, $items);
 
-        return array_map(fn (ProjectItem $item): array => $this->shape($item, $parents, $chats[$item->getSourceId() ?? 0] ?? null), $items);
+        // A message and a file can have the same number: the kind says which of the two is meant.
+        return array_map(function (ProjectItem $item) use ($parents, $chats, $files): array {
+            $source = $item->getSourceId() ?? 0;
+
+            return $this->shape(
+                $item,
+                $parents,
+                ProjectItem::SOURCE_MESSAGE === $item->getSourceKind() ? ($chats[$source] ?? null) : null,
+                ProjectItem::SOURCE_FILE === $item->getSourceKind() ? ($files[$source] ?? null) : null,
+            );
+        }, $items);
     }
 
     /**
@@ -47,10 +58,11 @@ final readonly class ProjectItemPresenter
     /**
      * @param array<int, string>                      $parents
      * @param array{id: int, title: string|null}|null $chat
+     * @param array{id: int, name: string}|null       $file
      *
      * @return array<string, mixed>
      */
-    private function shape(ProjectItem $item, array $parents, ?array $chat): array
+    private function shape(ProjectItem $item, array $parents, ?array $chat, ?array $file): array
     {
         $isTask = ProjectItem::KIND_TASK === $item->getKind();
         $parentId = $item->getParentId();
@@ -75,6 +87,7 @@ final readonly class ProjectItemPresenter
             'estimated' => $item->isEstimated(),
             'sourceKind' => $item->getSourceKind(),
             'sourceChat' => $chat,
+            'sourceFile' => $file,
             'proposedChange' => $item->getProposedChange()['fields'] ?? null,
             'createdAt' => $item->getCreated()->format(\DateTimeInterface::ATOM),
             'updatedAt' => $item->getUpdated()->format(\DateTimeInterface::ATOM),

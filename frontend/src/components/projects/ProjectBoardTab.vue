@@ -74,6 +74,7 @@
             @done="(done) => keepingFocus(item, () => board.setDone(item, done))"
             @answer="(yes) => keepingFocus(item, () => board.answer(item, yes))"
             @remove="keepingFocus(item, () => board.remove(item))"
+            @open-file="(fileId) => emit('openFile', fileId)"
           />
         </ul>
       </div>
@@ -106,6 +107,7 @@ import {
  * in groups by day, with a line to add one and a choice of which ones to show.
  */
 const props = defineProps<{ kind: 'task' | 'date'; board: ProjectItems; quick: QuickAdd }>()
+const emit = defineEmits<{ openFile: [fileId: number] }>()
 
 const { t, locale } = useI18n()
 

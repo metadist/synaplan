@@ -22,6 +22,8 @@ final readonly class RefreshProjectStatusCommand
         public int $logId,
         /** Asked for by someone who opened the project, not by a change. */
         public bool $opened = false,
+        /** The language of the page that asked; null leaves it to the status and the account. */
+        public ?string $language = null,
     ) {
     }
 }

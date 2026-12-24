@@ -156,6 +156,23 @@ final class ProjectItemRepository extends ServiceEntityRepository
         return $titles;
     }
 
+    /**
+     * How many items count towards what a project may hold. An item that was
+     * removed or turned down does not: removing one makes room.
+     */
+    public function countOnBoard(int $projectId): int
+    {
+        return (int) $this->createQueryBuilder('i')
+            ->select('COUNT(i.id)')
+            ->where('i.projectId = :project')
+            ->andWhere('i.state <> :dropped')
+            ->setParameter('project', $projectId)
+            ->setParameter('dropped', ProjectItem::STATE_DROPPED)
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    /** Every item the project ever had, the removed ones too. */
     public function countInProject(int $projectId): int
     {
         return (int) $this->createQueryBuilder('i')

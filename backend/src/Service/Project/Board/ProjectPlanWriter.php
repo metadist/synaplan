@@ -65,7 +65,7 @@ final readonly class ProjectPlanWriter
         $this->em->wrapInTransaction(function () use ($steps, $projectId, $userId, $questionId, $answerId, $runId, $zone, &$titles, &$changes, &$skipped): void {
             $waiting = $this->suggestions->waiting($projectId, $answerId);
             $sort = $this->items->countInProject($projectId);
-            $room = $this->config->maxItems() - $sort;
+            $room = $this->config->maxItems() - $this->items->countOnBoard($projectId);
             // The plan is its tasks and dates: they come first, in their order, on the board, in the line under the answer and when the board runs full.
             usort($steps, static fn (mixed $a, mixed $b): int => self::after($a) <=> self::after($b));
             foreach ($steps as $step) {

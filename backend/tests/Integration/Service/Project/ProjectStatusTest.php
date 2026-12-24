@@ -379,6 +379,39 @@ final class ProjectStatusTest extends KernelTestCase
         self::assertSame('[[lang:en]]Fresh words.', $project->getStatusText());
     }
 
+    public function testAPageInAnotherLanguageGetsAFreshStatusWrittenAnewInItsOwn(): void
+    {
+        [$owner, $project] = $this->kitchen();
+        $this->task($project, $owner, 'Measure');
+        $project->writeStatus('[[lang:en]]Fresh words.', new \DateTimeImmutable('-10 seconds'));
+        $this->em->flush();
+        $id = (int) $owner->getId();
+        $before = \count($this->queued($project));
+        $refresh = $this->refresh('+2 minutes');
+
+        self::assertFalse($refresh->ask($project, $id, 'en'), 'fresh, and in the language of the page');
+        self::assertTrue($refresh->ask($project, $id, 'de'));
+        self::assertFalse($refresh->ask($project, $id, 'de'), 'asked for a moment ago');
+        self::assertTrue($refresh->ask($project, $id, 'fr'), 'the person switched once more');
+        self::assertFalse($this->refresh('now')->ask($project, $id, 'de'), 'a change still waits for its own status');
+        $project->writeStatus('[[lang:en]]Written after the change.', new \DateTimeImmutable('+33 seconds'));
+        $this->em->flush();
+        self::assertTrue($this->refresh('+40 seconds')->ask($project, $id, 'es'), 'the change has its status already');
+        self::assertSame(['de', 'fr', 'es'], array_map(static fn (array $entry): ?string => $entry[0]->language, \array_slice($this->queued($project), $before)));
+
+        $project->writeStatus('[[lang:en]]Fresh words.', new \DateTimeImmutable('2026-12-22 11:58:00'));
+        $this->em->flush();
+        $this->writer('{"status": "Messen ist dran."}', calls: 1)->whenOpened((int) $project->getId(), $id, 'de');
+        self::assertStringContainsString('language with the code "de"', $this->instruction);
+        $this->writer(null, calls: 0)->whenOpened((int) $project->getId(), $id, 'de');
+
+        // A change is not made by a page that names its language: the status keeps the one it has.
+        $this->task($project, $owner, 'Order');
+        $this->writer('{"status": "Bestellen ist dran."}', calls: 1)->afterChange((int) $project->getId(), $id, $this->latestLog($project));
+        $this->em->refresh($project);
+        self::assertSame('[[lang:de]]Bestellen ist dran.', $project->getStatusText());
+    }
+
     /**
      * @return array{User, Project}
      */

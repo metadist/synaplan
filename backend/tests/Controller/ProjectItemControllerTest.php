@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Tests\Controller;
 
 use App\Entity\Chat;
+use App\Entity\File;
 use App\Entity\Message;
 use App\Entity\Project;
+use App\Entity\ProjectFile;
 use App\Entity\ProjectItem;
 use App\Entity\ProjectItemLog;
 use App\Entity\User;
@@ -131,6 +133,34 @@ final class ProjectItemControllerTest extends WebTestCase
         $chat->setProjectId(null);
         $this->em->flush();
         self::assertNull($this->fetch($project, $note->getUuid())['sourceChat'], 'a chat that left the project is not named');
+    }
+
+    public function testAnItemNamesTheFileItWasReadFromOnlyWhileThatFileIsInTheProject(): void
+    {
+        $user = $this->signIn();
+        $project = $this->project($user);
+        $files = [];
+        foreach ([$project, $this->project($user)] as $place) {
+            $file = (new File())->setUserId((int) $user->getId())->setFilePath('')->setFileType('pdf')->setFileName('Offer.pdf')
+                ->setFileSize(1)->setFileMime('application/pdf')->setFileText('x')->setGroupKey($place->getGroupKey())->setStatus('extracted');
+            $this->em->persist($file);
+            $this->em->flush();
+            $this->em->persist(new ProjectFile((int) $file->getId(), (int) $place->getId(), ProjectFile::ORIGIN_UPLOAD, (int) $user->getId()));
+            $files[] = (int) $file->getId();
+        }
+        $items = [];
+        foreach ([[$files[0], 'file'], [$files[1], 'file'], [$files[0], 'message']] as [$source, $kind]) {
+            $item = new ProjectItem(Uuid::v4()->toRfc4122(), (int) $project->getId(), 'note', 'proposed', 'Offer '.\count($items), $kind, (int) $user->getId());
+            $item->setSourceId($source);
+            $this->em->persist($item);
+            $items[] = $item->getUuid();
+        }
+        $this->em->flush();
+
+        self::assertSame(['id' => $files[0], 'name' => 'Offer.pdf'], $this->fetch($project, $items[0])['sourceFile']);
+        self::assertNull($this->fetch($project, $items[0])['sourceChat']);
+        self::assertNull($this->fetch($project, $items[1])['sourceFile'], 'a file of another project is never named');
+        self::assertNull($this->fetch($project, $items[2])['sourceFile'], 'a message with the number of a file is not that file');
     }
 
     public function testAKindRefusesFieldsOfAnotherKindAndMissingRequiredOnes(): void
@@ -303,6 +333,10 @@ final class ProjectItemControllerTest extends WebTestCase
 
         $this->client->request('POST', '/api/v1/projects/'.$project->getUuid().'/board/refresh');
         self::assertSame([Response::HTTP_OK, ['success' => true, 'queued' => false]], [$this->httpStatus(), $this->json()], 'the changes of this minute still wait for their own status: nothing is asked for');
+        foreach (['{"language": "de"}', '{"language": ["de"]}', '{"language": "xx"}'] as $body) {
+            $this->client->request('POST', '/api/v1/projects/'.$project->getUuid().'/board/refresh', server: ['CONTENT_TYPE' => 'application/json'], content: $body);
+            self::assertSame([Response::HTTP_OK, false], [$this->httpStatus(), $this->json()['queued']], $body);
+        }
         $this->client->request('POST', '/api/v1/projects/'.$this->project($this->user())->getUuid().'/board/refresh');
         self::assertSame(Response::HTTP_NOT_FOUND, $this->httpStatus(), 'the board of another person');
     }
@@ -338,6 +372,12 @@ final class ProjectItemControllerTest extends WebTestCase
         self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->httpStatus());
         self::assertSame('project_full', $this->json()['code']);
         self::assertSame(2, $this->items()->countInProject((int) $project->getId()));
+
+        $this->send('GET', $project, '');
+        $this->send('PATCH', $project, '/'.$this->json()['items'][0]['id'], ['state' => 'dropped']);
+        $this->create($project, ['kind' => 'task', 'title' => 'Three']);
+        $this->send('POST', $project, '', ['kind' => 'task', 'title' => 'Four']);
+        self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->httpStatus(), 'removing one item makes room for one');
     }
 
     public function testSwitchingAllDayNeedsTheTimesAgain(): void
