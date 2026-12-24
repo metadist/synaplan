@@ -20,6 +20,7 @@ use App\Service\Agent\Exception\AgentPausedException;
 use App\Service\Message\Classification\AgentPinRoute;
 use App\Service\Message\Classification\SorterInput;
 use App\Service\Message\MessageSorter;
+use App\Service\Message\Processing\TurnDispatcher;
 use App\Service\Multitask\Execution\DagExecutor;
 use App\Service\Multitask\Execution\NodeContextRehydrator;
 use App\Service\Multitask\TaskPlanStore;
@@ -186,9 +187,55 @@ final class SavedTaskAgentPinTest extends TestCase
     public function testAPausingRunKeepsTheAgentOfItsTurn(): void
     {
         self::assertSame(['agent_id' => self::AGENT_ID], SavedTaskAgentPin::runAgent(AgentPinRoute::profileFields(self::profile())));
-        self::assertSame([], SavedTaskAgentPin::runAgent(['topic' => 'general', 'agent_id' => null]));
-        self::assertSame([], SavedTaskAgentPin::runAgent([]));
-        self::assertSame([], SavedTaskAgentPin::runAgent(['agent_id' => 0]));
+        // A turn on the agent's own Task Prompt skips the classifier and is tagged with its agent.
+        self::assertSame(
+            ['agent_id' => self::AGENT_ID],
+            SavedTaskAgentPin::runAgent(TurnDispatcher::tagSavedTaskRun(['topic' => 'agent:reporter'], ['saved_task_id' => 5, 'agentId' => self::AGENT_ID])),
+        );
+    }
+
+    /** The run keeps that it had no agent, so that a later look at the task cannot give it one. */
+    public function testAPausingRunWithoutAnAgentKeepsThatItHadNone(): void
+    {
+        self::assertSame(['agent_id' => null], SavedTaskAgentPin::runAgent(['topic' => 'general', 'agent_id' => null]));
+        self::assertSame(['agent_id' => null], SavedTaskAgentPin::runAgent([]));
+        self::assertSame(['agent_id' => null], SavedTaskAgentPin::runAgent(['agent_id' => 0, TurnDispatcher::SAVED_TASK_AGENT => 0]));
+    }
+
+    /**
+     * Agents is turned on, or the task gets an agent, while a run that
+     * started without one waits. The steps before the pause had no agent, so
+     * the steps after it get none: no other instructions, model, or tool
+     * settings in the middle of a run.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function promptsOfATaskThatNamesAnAgent(): iterable
+    {
+        yield 'a chat instruction' => ['saved-7'];
+        yield "the agent's own Task Prompt" => ['agent:reporter'];
+    }
+
+    #[DataProvider('promptsOfATaskThatNamesAnAgent')]
+    public function testARunThatStartedWithoutAnAgentGoesOnWithoutOne(string $topic): void
+    {
+        // The task names an agent now, and the agent could be resolved.
+        $pin = $this->pin(self::profile(), self::prompt($topic))->forContinuation(self::agentTask(), self::waitingRunWithoutAnAgent(), self::message());
+
+        self::assertSame(['options' => [], 'classification' => []], $pin);
+        self::assertNull($this->resolvedWith, 'The agent of the task is not even looked at.');
+    }
+
+    /** Only a snapshot from before the run kept its agent asks the task. */
+    public function testARunFromBeforeTheAgentWasKeptIsPinnedAsAStartOfTheTaskWouldBe(): void
+    {
+        $profile = self::profile();
+        $run = new SavedTaskRun(5, SavedTask::TRIGGER_SCHEDULE);
+        $run->markWaitingApproval('n2', 70, ['cards' => []]);
+
+        $pin = $this->pin($profile, self::prompt('agent:reporter'))->forContinuation(self::agentTask(), $run, self::message());
+
+        self::assertSame(['agentId' => self::AGENT_ID, 'runtime_profile' => $profile], $pin['options']);
     }
 
     /**
@@ -282,6 +329,14 @@ final class SavedTaskAgentPinTest extends TestCase
         $run = new SavedTaskRun(5, SavedTask::TRIGGER_SCHEDULE);
         $run->markWaitingApproval('n2', 70, null === $startedWith ? null : [SavedTaskAgentPin::RUN_AGENT => $startedWith]);
         (new \ReflectionProperty(SavedTaskRun::class, 'id'))->setValue($run, 8);
+
+        return $run;
+    }
+
+    private static function waitingRunWithoutAnAgent(): SavedTaskRun
+    {
+        $run = new SavedTaskRun(5, SavedTask::TRIGGER_SCHEDULE);
+        $run->markWaitingApproval('n2', 70, SavedTaskAgentPin::runAgent(['topic' => 'general']));
 
         return $run;
     }

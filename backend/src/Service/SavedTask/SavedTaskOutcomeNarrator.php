@@ -16,6 +16,13 @@ final class SavedTaskOutcomeNarrator
     private const MAX_REASON_LENGTH = 500;
 
     /**
+     * Our own refusals end with a link to the page that changes them
+     * ("[Open Skills](/skills)"). A run's error is shown as plain text, where
+     * the link would read as raw Markdown, so the sentence goes without it.
+     */
+    private const REFUSAL_LINK = '/\s\[[^\[\]\n]+\]\(\/[^)\s]*\)$/u';
+
+    /**
      * Why a run in which no step succeeded ended: the step that failed, with
      * its own reason. Null for every other run. A run in which one step
      * finished and another failed stays completed, and its reply names the
@@ -40,7 +47,7 @@ final class SavedTaskOutcomeNarrator
             }
             $nodeId = is_string($card['nodeId'] ?? $card['node_id'] ?? null) ? (string) ($card['nodeId'] ?? $card['node_id']) : '';
             $status = is_string($byNode[$nodeId] ?? null) ? $byNode[$nodeId] : ($card['state'] ?? $card['status'] ?? '');
-            $reason = is_string($card['error'] ?? null) ? HostOnlyAddresses::in(trim($card['error'])) : '';
+            $reason = is_string($card['error'] ?? null) ? $this->plainReason($card['error']) : '';
             // The step that failed explains the run. A skipped step names the
             // step it waited for, so it speaks only when no step failed.
             $rank = ('failed' === $status ? 2 : 0) + ('' !== $reason ? 1 : 0);
@@ -57,6 +64,13 @@ final class SavedTaskOutcomeNarrator
         $reason = mb_strimwidth($named['reason'], 0, self::MAX_REASON_LENGTH, '…');
 
         return $named['label'].' did not complete: '.(1 === preg_match('/[.!?…)]$/u', $reason) ? $reason : $reason.'.');
+    }
+
+    private function plainReason(string $error): string
+    {
+        $text = trim($error);
+
+        return HostOnlyAddresses::in(trim(preg_replace(self::REFUSAL_LINK, '', $text) ?? $text));
     }
 
     /**
