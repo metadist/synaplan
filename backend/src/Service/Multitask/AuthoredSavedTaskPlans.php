@@ -14,8 +14,11 @@ use App\Service\SavedTask\SavedTaskConfig;
 use Psr\Log\LoggerInterface;
 
 /**
- * An enabled Saved Task with an authored graph replaces the planner.
- * No graph leaves the turn on the normal planning path.
+ * A Saved Task with an authored graph replaces the planner. A run of the
+ * task replays its steps whether the task is turned on or off: whether the
+ * run may start is decided where it starts ({@see \App\Service\SavedTask\SavedTaskRunner::run()}).
+ * A chat turn is taken over by an enabled task only. No graph leaves the
+ * turn on the normal planning path.
  */
 final readonly class AuthoredSavedTaskPlans
 {
@@ -78,9 +81,14 @@ final readonly class AuthoredSavedTaskPlans
     }
 
     /**
-     * A Saved Task run names its task via `saved_task_id`. Other turns resolve
-     * through the prompt topic: a saved-task source replays the graph, a chat
-     * turn only pins a chat-trigger task.
+     * A Saved Task run names its task via `saved_task_id`, and gets that
+     * task whatever its switch says: "Run now" tries a task that is turned
+     * off, and a run that waited for an approval goes on with its own steps.
+     * Without the task the instruction would be planned anew, and the run
+     * would end as a success of steps the task does not have (#4118). Other
+     * turns resolve through the prompt topic, and only to an enabled task: a
+     * saved-task source replays the graph, a chat turn only pins a
+     * chat-trigger task.
      *
      * @param array<string, mixed> $classification
      */
@@ -88,9 +96,7 @@ final readonly class AuthoredSavedTaskPlans
     {
         $taskId = $classification['saved_task_id'] ?? null;
         if (is_int($taskId) && $taskId > 0) {
-            $task = $this->savedTasks->findByIdAndOwner($taskId, $userId);
-
-            return null !== $task && $task->isEnabled() ? $task : null;
+            return $this->savedTasks->findByIdAndOwner($taskId, $userId);
         }
 
         $topic = $classification['topic'] ?? null;

@@ -240,6 +240,14 @@ occurrence is skipped. A run cut off by a restart is marked failed after 30
 minutes with a message telling the owner to use **Run now**, instead of
 showing "running" forever.
 
+A Saved Task that is turned off, or that was paused after three failed runs in
+a row, starts only by **Run now**. That run executes the steps of the task and
+counts like any other: a failed one keeps the task paused, a successful one
+clears the failure count, and the task stays off until its owner turns it on.
+Nothing else starts a task that is turned off: not a schedule, a webhook or a
+mailbox, and not a watched Notion page or cloud folder. The watch then says
+that its task did not start.
+
 Check that jobs run:
 
 ```bash

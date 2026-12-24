@@ -463,7 +463,7 @@ final class SavedTaskController extends AbstractController
                 )
             ),
             new OA\Response(response: 400, description: 'Invalid payload'),
-            new OA\Response(response: 403, description: 'Task is disabled'),
+            new OA\Response(response: 403, description: 'Saved Tasks are off for this account, or the agent of the task is paused. A task that is turned off still runs here.'),
             new OA\Response(response: 404, description: 'Not found'),
         ]
     )]
