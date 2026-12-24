@@ -107,6 +107,10 @@ All seeders are idempotent and safe to re-run any number of times:
   Write the full catalog row with a matching fingerprint instead, as
   `Version20261115140000` does. `Version20260902120000` appended `tool_use`
   this way; `Version20261209160000` handed those rows back to the seeder.
+  `Version20260713190000` repriced rows this way; `Version20261224090000`
+  handed back the ones still in the catalog. Such a repair undoes the raw
+  write in memory and refreshes the fingerprint only where the result hashes
+  to the stored one, so a row an administrator edited stays as it is.
 
   An operator disable is one of those toggles. `app:model:disable` (including
   `--provider` and the Helm `models.providers.*` init step) sets `BACTIVE=0`
