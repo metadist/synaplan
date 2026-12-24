@@ -8,6 +8,7 @@ use App\Entity\Agent;
 use App\Entity\Message;
 use App\Entity\Prompt;
 use App\Entity\SavedTask;
+use App\Entity\SavedTaskRun;
 use App\Repository\AgentRepository;
 use App\Repository\PromptRepository;
 use App\Service\Agent\AgentPinResolver;
@@ -31,10 +32,16 @@ use App\Service\Runtime\RuntimeProfile;
  *
  * The profile is resolved again and not stored with the run. The API returns
  * a run's plan snapshot as it is, and an agent that was paused or withdrawn
- * while the run waited must not act.
+ * while the run waited must not act. What the run does keep is the id of the
+ * agent its first steps ran with ({@see RUN_AGENT}): the task may be edited
+ * while the run waits, and the steps after the pause belong to the agent of
+ * the steps before it.
  */
 final readonly class SavedTaskAgentPin
 {
+    /** Key of a waiting run's plan snapshot: the id of the agent the run started with. */
+    public const RUN_AGENT = 'agent_id';
+
     public function __construct(
         private AgentPinResolver $resolver,
         private PromptRepository $prompts,
@@ -66,10 +73,32 @@ final readonly class SavedTaskAgentPin
     }
 
     /**
+     * What a run that pauses keeps about its agent: the id the classifier
+     * pinned the turn to, or nothing for a turn without an agent.
+     *
+     * @param array<string, mixed> $classification the classification of the turn that paused
+     *
+     * @return array{agent_id?: int}
+     */
+    public static function runAgent(array $classification): array
+    {
+        $agentId = $classification['agent_id'] ?? null;
+
+        return is_int($agentId) && $agentId > 0 ? [self::RUN_AGENT => $agentId] : [];
+    }
+
+    /**
      * The pin of the steps after a pause, as the classifier set it for the
-     * steps before it. Both lists are empty for a task without an agent, for
-     * one whose own Task Prompt owns the turn, and while agents are turned
-     * off for the account.
+     * steps before it.
+     *
+     * A run that kept its agent ({@see runAgent()}) goes on with that agent
+     * or not at all: an agent that is archived, withdrawn, or turned off for
+     * the account ends the run, so that no step runs without the agent's
+     * instructions and tool settings. A run that kept none (it started
+     * before the id was kept, or without an agent) is pinned as a start of
+     * the task would be today: both lists are empty for a task without an
+     * agent, for one whose own Task Prompt owns the turn, and while agents
+     * are turned off for the account.
      *
      * @param Message $message the message the run's steps are stored under
      *
@@ -77,15 +106,22 @@ final readonly class SavedTaskAgentPin
      *
      * @throws SavedTaskAgentUnavailableException when the agent is paused or can no longer be used
      */
-    public function forContinuation(SavedTask $task, Message $message): array
+    public function forContinuation(SavedTask $task, SavedTaskRun $run, Message $message): array
     {
         $this->refuseAPausedAgent($task);
 
-        $prompt = $this->prompts->find($task->getPromptId());
-        $pin = $prompt instanceof Prompt ? self::startOptions($task, $prompt) : ['agentId' => (int) ($task->getTriggerConfig()['agentId'] ?? 0)];
-        $agentId = $pin['agentId'] ?? 0;
-        if ($agentId < 1 || TurnClassificationResolver::fixedPromptOwnsTheTurn($pin)) {
+        $kept = $run->getPlanSnapshot()[self::RUN_AGENT] ?? null;
+        $startedWith = is_int($kept) && $kept > 0 ? $kept : 0;
+        $agentId = $startedWith > 0 ? $startedWith : $this->agentOfTheTask($task);
+        if ($agentId < 1) {
             return ['options' => [], 'classification' => []];
+        }
+
+        // An archived agent may finish a chat it already answered in. A run
+        // nobody watches is no such chat: archiving the agent stops it.
+        $agent = $this->agents->find($agentId);
+        if ($agent instanceof Agent && $agent->isArchived()) {
+            throw SavedTaskAgentUnavailableException::gone();
         }
 
         try {
@@ -96,6 +132,10 @@ final readonly class SavedTaskAgentPin
             throw SavedTaskAgentUnavailableException::gone($e);
         }
         if (null === $profile) {
+            if ($startedWith > 0) {
+                throw SavedTaskAgentUnavailableException::gone();
+            }
+
             return ['options' => [], 'classification' => []];
         }
 
@@ -103,6 +143,19 @@ final readonly class SavedTaskAgentPin
             'options' => ['agentId' => $agentId, 'runtime_profile' => $profile],
             'classification' => AgentPinRoute::profileFields($profile),
         ];
+    }
+
+    /**
+     * The agent a start of the task would pin today, or 0: the agent of its
+     * trigger, unless the task's own Task Prompt owns the turn.
+     */
+    private function agentOfTheTask(SavedTask $task): int
+    {
+        $prompt = $this->prompts->find($task->getPromptId());
+        $pin = $prompt instanceof Prompt ? self::startOptions($task, $prompt) : ['agentId' => (int) ($task->getTriggerConfig()['agentId'] ?? 0)];
+        $agentId = $pin['agentId'] ?? 0;
+
+        return $agentId < 1 || TurnClassificationResolver::fixedPromptOwnsTheTurn($pin) ? 0 : $agentId;
     }
 
     /**

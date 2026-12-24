@@ -123,7 +123,7 @@ final class SavedTaskOutcomeNarratorTest extends TestCase
         return ['response' => ['metadata' => ['multitask' => [
             'node_statuses' => $statuses,
             'partial_failure' => true,
-            'all_failed' => $allFailed,
+            'no_step_succeeded' => $allFailed,
         ]]]];
     }
 

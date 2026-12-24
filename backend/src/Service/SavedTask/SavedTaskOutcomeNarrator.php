@@ -19,7 +19,8 @@ final class SavedTaskOutcomeNarrator
      * Why a run in which no step succeeded ended: the step that failed, with
      * its own reason. Null for every other run. A run in which one step
      * finished and another failed stays completed, and its reply names the
-     * failed step.
+     * failed step. The hidden reply step is no step here: a reply that
+     * explains the failure does not make the run a success.
      *
      * @param array<string, mixed>    $result
      * @param array<array-key, mixed> $cards
@@ -27,7 +28,7 @@ final class SavedTaskOutcomeNarrator
     public function nothingSucceeded(array $result, array $cards): ?string
     {
         $multitask = $result['response']['metadata']['multitask'] ?? null;
-        if (!is_array($multitask) || true !== ($multitask['all_failed'] ?? false)) {
+        if (!is_array($multitask) || true !== ($multitask['no_step_succeeded'] ?? false)) {
             return null;
         }
 

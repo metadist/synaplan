@@ -34,7 +34,7 @@ final readonly class SavedTaskContinuation
      */
     public function context(SavedTaskRun $run, SavedTask $task, User $owner): NodeContext
     {
-        $pin = $this->agentPin->forContinuation($task, $this->rehydrator->messageOf($run));
+        $pin = $this->agentPin->forContinuation($task, $run, $this->rehydrator->messageOf($run));
 
         return $this->rehydrator->fromRun($run, $pin['options'] + SavedTaskContinuationOptions::of($run, $task, $owner), $pin['classification']);
     }

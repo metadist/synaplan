@@ -9,6 +9,7 @@ use App\Seed\ModelSeeder;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
+use DoctrineMigrations\Version20260712130000;
 use DoctrineMigrations\Version20260713190000;
 use DoctrineMigrations\Version20260902120000;
 use DoctrineMigrations\Version20261224090000;
@@ -21,7 +22,9 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * the test database (#4077). Each case seeds a row as a seed before
  * 2026-07-13 wrote it, runs the real Version20260713190000 over it (and the
  * real `tool_use` append over a chat row), then runs this migration and
- * ModelSeeder, inside a rolled-back transaction.
+ * ModelSeeder, inside a rolled-back transaction. A TheHive row seeded before
+ * 2026-07-12 gets the real Version20260712130000 first, which wrote the same
+ * rows a day earlier.
  */
 final class Version20261224090000Test extends KernelTestCase
 {
@@ -59,7 +62,7 @@ final class Version20261224090000Test extends KernelTestCase
     /**
      * One row or more per kind of change the July migration made.
      *
-     * @return iterable<string, array{int}>
+     * @return iterable<string, array{0: int, 1?: bool}>
      */
     public static function frozenRows(): iterable
     {
@@ -68,14 +71,16 @@ final class Version20261224090000Test extends KernelTestCase
         yield 'Voxtral: pricing_mode created' => [self::VOXTRAL];
         yield 'TheHive Flux Schnell: price and mode_prices replaced' => [self::FLUX_SCHNELL];
         yield 'TheHive SDXL Enhanced: price and mode_prices replaced' => [self::SDXL_ENHANCED];
+        yield 'TheHive Flux Schnell seeded before July 12: pricing_mode and mode_prices created' => [self::FLUX_SCHNELL, true];
+        yield 'TheHive SDXL Enhanced seeded before July 12: pricing_mode and mode_prices created' => [self::SDXL_ENHANCED, true];
         yield 'Claude Sonnet 5 vision: repriced' => [self::SONNET_VISION];
         yield 'Claude Sonnet 5 chat: repriced, then tool_use appended' => [self::SONNET_CHAT];
     }
 
     #[DataProvider('frozenRows')]
-    public function testTheSeederManagesAFrozenRowAgain(int $bid): void
+    public function testTheSeederManagesAFrozenRowAgain(int $bid, bool $seededBeforeJuly12 = false): void
     {
-        $this->givenFrozenInJuly($bid);
+        $this->givenFrozenInJuly($bid, seededBeforeJuly12: $seededBeforeJuly12);
         self::assertSame(self::FIRST_SEED_DESCRIPTION, $this->seedAndRead($bid)['json']['description'], 'The seeder preserves the frozen row.');
         $frozen = $this->readRow($bid);
 
@@ -115,11 +120,27 @@ final class Version20261224090000Test extends KernelTestCase
         yield 'admin renamed a transcription row' => [self::WHISPER, "BNAME = 'Our Whisper'"];
         yield 'admin changed the description of a transcription row' => [self::VOXTRAL, "BJSON = JSON_SET(BJSON, '$.description', 'Ours')"];
         yield 'admin set an image price' => [self::FLUX_SCHNELL, "BPRICEOUT = 0.005, BJSON = JSON_SET(BJSON, '$.mode_prices', JSON_OBJECT('output_cost_per_image', 0.005))"];
+        // Closer to the July price than a rounding step of the fingerprint, and still another price.
+        yield 'admin set an image price a fraction above the July price' => [self::FLUX_SCHNELL, 'BPRICEOUT = 0.0030007'];
+        yield 'admin set the per-image rate a fraction above the July price' => [self::FLUX_SCHNELL, "BJSON = JSON_SET(BJSON, '$.mode_prices', JSON_OBJECT('output_cost_per_image', 0.0030007))"];
+        yield 'admin set the price of the vision row a fraction above the July price' => [self::SONNET_VISION, 'BPRICEIN = 2.0000007'];
         yield 'admin changed the size of an image row' => [self::SDXL_ENHANCED, "BJSON = JSON_SET(BJSON, '$.params.width', 512)"];
         yield 'admin changed max_tokens of the chat row' => [self::SONNET_CHAT, "BJSON = JSON_SET(BJSON, '$.max_tokens', 1024)"];
         yield 'admin set the price of the vision row' => [self::SONNET_VISION, 'BPRICEIN = 2.5'];
         yield 'price sync wrote the vision row' => [self::SONNET_VISION, "BJSON = JSON_SET(BJSON, '$.cache_read_price_per_1M', 0.2)"];
         yield 'admin changed the quality of the vision row' => [self::SONNET_VISION, 'BQUALITY = 3'];
+    }
+
+    /** A row frozen since 2026-07-12 is rewound past both migrations, and an edit still keeps it. */
+    public function testAnEditOfARowSeededBeforeJuly12KeepsItFrozen(): void
+    {
+        $this->givenFrozenInJuly(self::FLUX_SCHNELL, seededBeforeJuly12: true);
+        $this->connection->executeStatement("UPDATE BMODELS SET BJSON = JSON_SET(BJSON, '$.params.width', 512) WHERE BID = :id", ['id' => self::FLUX_SCHNELL]);
+        $before = $this->readRow(self::FLUX_SCHNELL);
+
+        $this->runMigration();
+
+        self::assertSame($before, $this->readRow(self::FLUX_SCHNELL));
     }
 
     #[DataProvider('editsAfterJuly')]
@@ -160,6 +181,21 @@ final class Version20261224090000Test extends KernelTestCase
         self::assertSame('edited after the read', $this->seedAndRead(self::WHISPER)['json']['description']);
     }
 
+    /** The name's collation ignores case, the fingerprint does not: the rename stays the administrator's. */
+    public function testACaseOnlyRenameAfterTheReadIsNotStamped(): void
+    {
+        $this->givenFrozenInJuly(self::WHISPER);
+        $migration = $this->loadMigration();
+        $migration->up(new Schema());
+        $this->connection->executeStatement('UPDATE BMODELS SET BNAME = UPPER(BNAME) WHERE BID = :id', ['id' => self::WHISPER]);
+        $renamed = $this->readRow(self::WHISPER);
+
+        $this->executeQueued($migration);
+
+        self::assertSame($renamed, $this->readRow(self::WHISPER));
+        self::assertNotSame(ModelCatalog::fingerprint($renamed), $renamed['json']['__catalog_fingerprint']);
+    }
+
     public function testRowsTheCatalogAlreadyManagesAreNotWritten(): void
     {
         $migration = $this->loadMigration();
@@ -185,8 +221,10 @@ final class Version20261224090000Test extends KernelTestCase
      * The row as a seed before 2026-07-13 wrote it, with a description the
      * catalog changed since, then the July migration itself, and for the chat
      * row the `tool_use` append of 2026-09-02.
+     *
+     * @param bool $seededBeforeJuly12 a TheHive row as a seed before 2026-07-12 wrote it, without `pricing_mode` and `mode_prices`: the July 12 migration created both
      */
-    private function givenFrozenInJuly(int $bid, bool $withModePrices = true, ?string $editBeforeJuly = null): void
+    private function givenFrozenInJuly(int $bid, bool $withModePrices = true, ?string $editBeforeJuly = null, bool $seededBeforeJuly12 = false): void
     {
         $seeded = $this->catalogRow($bid);
         $seeded['json']['description'] = self::FIRST_SEED_DESCRIPTION;
@@ -196,8 +234,11 @@ final class Version20261224090000Test extends KernelTestCase
         if (isset(self::SEEDED_IMAGE_PRICES[$bid])) {
             $seeded['priceOut'] = self::SEEDED_IMAGE_PRICES[$bid];
             $seeded['json']['mode_prices'] = ['output_cost_per_image' => self::SEEDED_IMAGE_PRICES[$bid]];
-            if (!$withModePrices) {
+            if (!$withModePrices || $seededBeforeJuly12) {
                 unset($seeded['json']['mode_prices']);
+            }
+            if ($seededBeforeJuly12) {
+                unset($seeded['json']['pricing_mode']);
             }
         }
         if (in_array($bid, [self::SONNET_CHAT, self::SONNET_VISION], true)) {
@@ -212,6 +253,14 @@ final class Version20261224090000Test extends KernelTestCase
             $this->connection->executeStatement('UPDATE BMODELS SET '.$editBeforeJuly.' WHERE BID = :id', ['id' => $bid]);
         }
 
+        if ($seededBeforeJuly12) {
+            require_once dirname(__DIR__, 2).'/migrations/Version20260712130000.php';
+            $this->execute(new Version20260712130000($this->connection, new NullLogger()));
+            $flagged = $this->readRow($bid);
+            self::assertSame('per_image', $flagged['json']['pricing_mode'] ?? null);
+            self::assertEquals(self::SEEDED_IMAGE_PRICES[$bid], $flagged['json']['mode_prices']['output_cost_per_image'] ?? null);
+            self::assertNotSame(ModelCatalog::fingerprint($flagged), $flagged['json']['__catalog_fingerprint'], 'The July 12 migration froze the row.');
+        }
         require_once dirname(__DIR__, 2).'/migrations/Version20260713190000.php';
         $this->execute(new Version20260713190000($this->connection, new NullLogger()));
         if (self::SONNET_CHAT === $bid) {
