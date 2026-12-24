@@ -1229,6 +1229,7 @@
     "emptyDecided": "Henüz önceki karar yok.",
     "loadFailedPending": "Bekleyen onaylar yüklenemedi. Hâlâ onayını bekleyen bir şey olabilir.",
     "loadFailedDecided": "Önceki kararlar yüklenemedi.",
+    "loadFailedLinked": "Bu bağlantıdaki onay yüklenemedi.",
     "loadRetry": "Yeniden dene",
     "approve": "Onayla",
     "reject": "Reddet",
