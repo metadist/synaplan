@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Service\Iam\Erasure;
 
 use App\Entity\Project;
+use App\Entity\ProjectBoardOpens;
 use App\Entity\ProjectBrief;
 use App\Entity\ProjectFile;
 use App\Entity\ProjectItem;
 use App\Entity\ProjectItemLog;
+use App\Repository\ProjectBoardOpensRepository;
 use App\Repository\ProjectBriefRepository;
 use App\Repository\ProjectFileRepository;
 use App\Repository\ProjectItemRepository;
@@ -30,6 +32,7 @@ final readonly class ProjectEraser implements UserDataEraserInterface
         private ProjectItemRepository $items,
         private ProjectFileRepository $files,
         private ProjectBriefRepository $briefs,
+        private ProjectBoardOpensRepository $opens,
     ) {
     }
 
@@ -39,12 +42,13 @@ final readonly class ProjectEraser implements UserDataEraserInterface
             $this->items->deleteByProject((int) $project->getId());
             $this->files->deleteByProject((int) $project->getId());
             $this->briefs->deleteByProject((int) $project->getId());
+            $this->opens->deleteByProject((int) $project->getId());
             $this->em->remove($project);
         }
     }
 
     public static function covers(): array
     {
-        return [Project::class, ProjectItem::class, ProjectItemLog::class, ProjectFile::class, ProjectBrief::class];
+        return [Project::class, ProjectItem::class, ProjectItemLog::class, ProjectFile::class, ProjectBrief::class, ProjectBoardOpens::class];
     }
 }

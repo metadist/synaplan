@@ -72,6 +72,10 @@ function mountView() {
         MainLayout: { template: '<div><slot /></div>' },
         PageHeader: { template: '<div />', props: ['title', 'subtitle', 'icon'] },
         Icon: true,
+        AdminProjectBoardUsage: {
+          props: ['period'],
+          template: '<div data-testid="stub-project-board">{{ period }}</div>',
+        },
       },
     },
   })
@@ -117,6 +121,17 @@ describe('AdminUsageView', () => {
     expect(mockUsers).toHaveBeenLastCalledWith(
       expect.objectContaining({ period: '30d', sort: 'cost', page: 2, perPage: 20 })
     )
+  })
+
+  it('shows the numbers of the project board for the chosen period, also with no model use', async () => {
+    mockUsers.mockResolvedValue({ success: true, users: [], totalUsers: 0, totalPages: 1 })
+    const wrapper = mountView()
+    await flushPromises()
+    const board = wrapper.get('[data-testid="stub-project-board"]')
+    expect(board.text()).toBe('30d')
+
+    await wrapper.get('[data-testid="usage-period-7d"]').trigger('click')
+    expect(board.text()).toBe('7d')
   })
 
   it('expands a row into the individual model requests', async () => {

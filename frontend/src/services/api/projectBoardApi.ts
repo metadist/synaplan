@@ -6,6 +6,7 @@ import {
   GetApiProjectsItemsListResponseSchema,
   PatchApiProjectsItemsUpdateResponseSchema,
   PostApiProjectsBoardFilesResponseSchema,
+  PostApiProjectsBoardOpenedResponseSchema,
   PostApiProjectsBoardRefreshResponseSchema,
   PostApiProjectsBoardUndoResponseSchema,
   PostApiProjectsItemsAnswerResponseSchema,
@@ -67,6 +68,14 @@ export const projectBoardApi = {
   async board(projectId: string): Promise<BoardStatus> {
     return httpClient(path(projectId, '/board'), {
       schema: GetApiProjectsBoardBoardResponseSchema,
+    })
+  },
+
+  /** Count that the board came on screen: the project and the day, not who it was. */
+  async opened(projectId: string): Promise<void> {
+    await httpClient(path(projectId, '/board/opened'), {
+      method: 'POST',
+      schema: PostApiProjectsBoardOpenedResponseSchema,
     })
   },
 

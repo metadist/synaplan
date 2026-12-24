@@ -5635,3 +5635,18 @@ The flag migration that turns projects and mails as files on is #3778.
     JSON before compression, over the 150 KB of the gate. Compressed it
     was 9 KB, but the seeded titles were nearly alike; real ones
     compress less.
+- **PJ55, the numbers of §0 #129 (2026-12-24).** Owner decisions: a table
+  of its own for "board opened" (project, day, count; not who), and the
+  numbers under Admin → Usage.
+  - `BPROJECTBOARDOPENS`, `POST /projects/{uuid}/board/opened`, one count
+    per visit and day once a board tab is really on screen
+    (`useProjectBoardOpened`). Deleted with the project and the account.
+  - `GET /admin/usage/project-board` (`ProjectBoardUsage`,
+    `ProjectBoardRates`): undo rate, accept rate, openings, third week
+    with and without the board. The rates come from the item log.
+  - **What the comparison is not.** Whoever opens the board is more
+    active anyway, so the third week shows a link, not a cause. With the
+    board on for administrators only it says "too few".
+  - Walked in WebKit and Firefox, five languages, dark, 390 px, board on
+    and off, with a real chat and a real file; every answer, Undo and
+    opening moved the numbers as it should.

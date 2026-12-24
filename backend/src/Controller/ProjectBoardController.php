@@ -10,6 +10,7 @@ use App\Module\Chat\ProjectsModule;
 use App\Service\Project\Board\ProjectBoardChanges;
 use App\Service\Project\Board\ProjectBoardFileCatchUp;
 use App\Service\Project\Board\ProjectBoardUndo;
+use App\Service\Project\Board\ProjectBoardUsage;
 use App\Service\Project\ProjectException;
 use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectService;
@@ -40,6 +41,7 @@ final class ProjectBoardController extends AbstractController
         private readonly ProjectStatusView $status,
         private readonly ProjectStatusRefresh $refresh,
         private readonly ProjectBoardFileCatchUp $files,
+        private readonly ProjectBoardUsage $usage,
         private readonly ProjectsAccess $access,
     ) {
     }
@@ -77,6 +79,36 @@ final class ProjectBoardController extends AbstractController
             'success' => true,
             ...$this->status->of($this->projects->get($uuid, (int) $user->getId()), (int) $user->getId()),
         ]));
+    }
+
+    #[Route('/board/opened', name: 'opened', methods: ['POST'])]
+    #[OA\Post(
+        path: '/api/v1/projects/{uuid}/board/opened',
+        summary: 'Count that the board of a project came on screen',
+        description: 'Adds one to the count of this project and day (UTC). Neither the person nor any content is stored. The page calls it once per visit and day; administrators read the sums under Admin, Usage.',
+        tags: ['Projects'],
+        parameters: [new OA\Parameter(name: 'uuid', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
+        responses: [
+            new OA\Response(response: 200, description: 'Counted', content: new OA\JsonContent(
+                required: ['success'],
+                properties: [new OA\Property(property: 'success', type: 'boolean', example: true)]
+            )),
+            new OA\Response(response: 401, description: 'Not authenticated'),
+            new OA\Response(response: 404, description: 'No such project, or the board is off (feature_not_configured)'),
+        ]
+    )]
+    public function opened(string $uuid, #[CurrentUser] ?User $user): JsonResponse
+    {
+        if (null !== $denied = $this->deny($user)) {
+            return $denied;
+        }
+        \assert($user instanceof User);
+
+        return $this->respond(function () use ($uuid, $user): JsonResponse {
+            $this->usage->opened($this->projects->get($uuid, (int) $user->getId()));
+
+            return $this->json(['success' => true]);
+        });
     }
 
     #[Route('/board/refresh', name: 'refresh', methods: ['POST'])]

@@ -30,6 +30,29 @@ final class ProjectItemLogRepository extends ServiceEntityRepository
         return $rows;
     }
 
+    /**
+     * What happened to items since then, one item after the other and each
+     * oldest first, read row by row: only what the board's rates are counted
+     * from, nothing of what an item says.
+     *
+     * @return iterable<array{item: int, action: string, stage: int|null, message: int|null}>
+     */
+    public function eventsSince(\DateTimeImmutable $since): iterable
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            'SELECT BITEMID, BACTION, BSTAGE, BMESSAGEID FROM BPROJECTITEMLOG WHERE BCREATED >= :since ORDER BY BITEMID, BID'
+        );
+        $statement->bindValue('since', $since->format('Y-m-d H:i:s'));
+        foreach ($statement->executeQuery()->iterateAssociative() as $row) {
+            yield [
+                'item' => (int) $row['BITEMID'],
+                'action' => (string) $row['BACTION'],
+                'stage' => null === $row['BSTAGE'] ? null : (int) $row['BSTAGE'],
+                'message' => null === $row['BMESSAGEID'] ? null : (int) $row['BMESSAGEID'],
+            ];
+        }
+    }
+
     /** Whether the extraction of this answer already wrote something: a retried job writes nothing twice. */
     public function hasForMessage(int $projectId, int $messageId): bool
     {
