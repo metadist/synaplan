@@ -175,6 +175,34 @@ final class Version20261224100000Test extends KernelTestCase
         self::assertSame($edited, $this->fetchRow());
     }
 
+    /**
+     * A price that moved by less than 0.000001 is still another price for
+     * the fingerprint once its sixth decimal changes.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function smallEditsAfterTheRead(): iterable
+    {
+        yield 'the output price' => ['BPRICEOUT = BPRICEOUT + 0.0000007'];
+        yield 'the input price' => ['BPRICEIN = BPRICEIN + 0.0000007'];
+        yield 'the quality' => ['BQUALITY = BQUALITY - 0.0000007'];
+        yield 'the rating' => ['BRATING = BRATING + 0.0000007'];
+    }
+
+    #[DataProvider('smallEditsAfterTheRead')]
+    public function testAPriceEditBelowOneMillionthAfterTheReadIsNotOverwritten(string $edit): void
+    {
+        $this->givenPreviousCatalogRow();
+        $migration = $this->loadMigration();
+        $migration->up(new Schema());
+        $this->edit($edit);
+        $edited = $this->fetchRow();
+
+        $this->executeQueued($migration);
+
+        self::assertSame($edited, $this->fetchRow());
+    }
+
     public function testVisibilityFlagsSurviveTheCorrection(): void
     {
         $this->givenPreviousCatalogRow();
