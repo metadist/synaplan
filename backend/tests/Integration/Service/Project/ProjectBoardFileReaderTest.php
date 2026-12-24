@@ -297,6 +297,7 @@ final class ProjectBoardFileReaderTest extends KernelTestCase
         $rates->method('checkCostBudget')->willReturn(['allowed' => $budget]);
         $model = $this->createStub(ProjectSideModel::class);
         $model->method('for')->willReturn(['model' => null, 'provider' => null, 'model_id' => null]);
+        $model->method('answerTokens')->willReturn(2048);
         $publisher = $this->createStub(RealtimePublisherInterface::class);
         $publisher->method('publish')->willReturnCallback(function (ChannelInterface $channel, string $type, array $data): void {
             $this->events[] = $data;

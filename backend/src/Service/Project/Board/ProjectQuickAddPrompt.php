@@ -76,7 +76,9 @@ PROMPT;
   otherwise null.
 - repeat: only when the line says it repeats, as an RFC 5545 rule
   ("FREQ=WEEKLY;BYDAY=MO"), otherwise null. "start" is then the first day
-  from today on.
+  from today on. When the line says how long it goes on ("until the end of
+  March", "bis 31. März"), that last day belongs in the rule and not in
+  "end": "FREQ=WEEKLY;BYDAY=MO;UNTIL=20270331".
 PROMPT;
 
     private const DAYS_BACK = 14;

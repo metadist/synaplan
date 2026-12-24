@@ -23,7 +23,6 @@ final readonly class ProjectBriefCall
     private const USAGE_ACTION = 'MESSAGE_DIGEST';
 
     private const TEMPERATURE = 0.2;
-    private const MAX_TOKENS = 2000;
 
     public function __construct(
         private AiFacade $ai,
@@ -52,7 +51,7 @@ final readonly class ProjectBriefCall
                     'provider' => $config['provider'],
                     'model' => $config['model'],
                     'temperature' => self::TEMPERATURE,
-                    'max_tokens' => self::MAX_TOKENS,
+                    'max_tokens' => $this->models->answerTokens($userId),
                     'caller_meters' => true,
                     'usage_action' => self::USAGE_ACTION,
                 ],

@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Service\Project\Status;
 
 use App\Service\Project\Status\ProjectStatusText;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 final class ProjectStatusTextTest extends TestCase
@@ -115,5 +116,18 @@ final class ProjectStatusTextTest extends TestCase
     public function testAnAnswerCannotBringALanguageOfItsOwn(): void
     {
         self::assertNull(ProjectStatusText::stored('[[lang:de]]Next.', [], new \DateTimeZone('UTC')));
+    }
+
+    /** The page's words for a day bring their "am" or "on" along; one of the model's would stand there twice. */
+    #[TestWith(['de', 'Das Aufmaß ist am [[on:2026-12-29]].', 'Das Aufmaß ist [[on:2026-12-29]].'])]
+    #[TestWith(['de', 'Holz holen bis [[on:2026-12-29]], Anruf um [[on:2026-12-29T14:00:00Z]].', 'Holz holen [[on:2026-12-29]], Anruf [[on:2026-12-29T14:00:00Z]].'])]
+    #[TestWith(['de', 'Im Programm [[on:2026-12-29]].', 'Im Programm [[on:2026-12-29]].'])]
+    #[TestWith(['en', 'The call is scheduled for on [[on:2027-01-08]].', 'The call is scheduled [[on:2027-01-08]].'])]
+    #[TestWith(['fr', 'Le relevé aura lieu le [[on:2026-12-29]], à finir avant [[on:2027-01-08]].', 'Le relevé aura lieu [[on:2026-12-29]], à finir avant [[on:2027-01-08]].'])]
+    #[TestWith(['es', 'Vence antes del [[on:2026-12-28]] o para [[on:2027-01-08]].', 'Vence [[on:2026-12-28]] o para [[on:2027-01-08]].'])]
+    #[TestWith(['tr', 'Ölçüm [[on:2026-12-29]] yapılacak.', 'Ölçüm [[on:2026-12-29]] yapılacak.'])]
+    public function testAWordBeforeADayDoesNotStandTwice(string $locale, string $written, string $expected): void
+    {
+        self::assertSame('[[lang:'.$locale.']]'.$expected, ProjectStatusText::inLanguage($written, $locale));
     }
 }

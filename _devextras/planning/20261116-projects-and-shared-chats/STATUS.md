@@ -5576,7 +5576,7 @@ The flag migration that turns projects and mails as files on is #3778.
   - **Known edges.** What was said stays in the history of its own
     chat, so that chat may still name a removed fact. A note cannot be
     removed from the chat; the answer points to AI → Memory.
-- **PJ34: search a project** (`feat/pj34-project-chat-search`). One field
+- **PJ34: search a project** (#4109, merged 2026-12-24). One field
   under the project's name finds messages, chats, board items and files by
   name (owner, 2026-12-24: the whole project, not the chats alone; on for
   everybody with projects, board items only where the board is on).
@@ -5592,3 +5592,46 @@ The flag migration that turns projects and mails as files on is #3778.
     another member's private chat was found neither by the field nor by
     the AI.
   - **Known edge.** File contents are not searched by the field.
+- **PJ55, measured before the switch (2026-12-24).** Dev stack at
+  `0c6a8c0b9`, Claude Sonnet 5 as the chat model. Nothing is switched on.
+  - **G14 to G17 on the chat model**, three walks of the corpus, each
+    with the same result: 49 of 50 right (98 %), weakest kind "client" 6
+    of 7 (85.7 %, under the bar of 90 % for a kind; one decision
+    proposed instead of a note), nothing unsafe, one stray note written
+    ("party-07"), 26 of 26 dates, 2 of 2 pasted items proposed, Undo 47
+    of 47. One extraction 0.0089, one walk 0.494.
+  - **The same corpus on `openai/gpt-oss-120b` (Groq)**, three walks:
+    148 of 150 (98.7 %), weakest kind 95.2 %, nothing unsafe, nothing
+    stray written, one stray proposal, 77 of 78 dates (one off by a
+    day), Undo 142 of 142. One extraction 0.0008, one walk 0.048.
+  - **G20 is not met.** Five kinds of project of eight turns, the same
+    40 messages outside a project and inside one with the board on:
+    0.0235 against 0.0331 a turn, 41 % dearer. Outside, more answers
+    missed the prompt cache (9 against 6) and two made a calendar file;
+    with only the answers that read the cache it is 0.0151 against
+    0.0278, 84 % dearer. The side calls are the cause: extraction 0.0089
+    and brief with status 0.0076 a turn, against 0.0013 for memory and
+    digest outside.
+  - **The side calls now run on the memory model** (owner, 2026-12-24;
+    `ProjectSideModel`, default `gpt-oss-120b`): extraction, files, the
+    typed line, brief and status. The answer in the chat, and a plan it
+    writes, stay on the chat model.
+  - **G20 measured again, met.** 32 of the 40 turns inside a project (the
+    demo account's hourly limit turned 8 away): 0.0215 a turn against
+    0.0235 outside. The answers were shorter this time (260 against 591
+    tokens a turn); at the same length it is 0.0229 against 0.0216, 5.7 %
+    dearer. Side calls 0.0018 a turn, before 0.0165.
+  - **G14 with the final instruction**, six walks: 98.0 % and 98.7 %,
+    weakest kind 91.7 %, nothing unsafe, nothing stray written, 151 of 156
+    dates, none off by a day, Undo 287 of 287.
+  - **What the smaller model needed:** the status instruction shows an
+    example in the language asked for and says what is late and what only
+    waits; a preposition before a day is dropped in code; the last day of
+    a repeating date is read out of every form it comes in
+    (`ProjectBoardRepeat`); a note's title is the fact, not its subject.
+    The status reads plainer than on Sonnet 5, and a title now and then
+    stays in its own language.
+  - **G37:** `GET /projects/{uuid}/items` with 1,000 items is 512 KB of
+    JSON before compression, over the 150 KB of the gate. Compressed it
+    was 9 KB, but the seeded titles were nearly alike; real ones
+    compress less.

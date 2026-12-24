@@ -3041,7 +3041,8 @@ The board holds five kinds of items:
 - decision: a choice that was made. Fields: title, detail (the reason).
 - cost: an amount of money. Fields: title, detail, amount, estimated.
 - note: a fact or a preference worth remembering for the project ("The
-  niche is 560 x 590 mm", "Ben does not like green"). Fields: title, detail.
+  niche is 560 x 590 mm", "Ben does not like green"). Fields: title (the
+  fact itself, not only its subject), detail.
 How sure the person is does not change the kind. Something the person may
 do is a task ("maybe we hire a DJ", "I should look for a tutor"), a choice
 the person leans to is a decision ("we'll probably take Steinwerk"). A
@@ -3098,7 +3099,10 @@ Fields:
   Never invent a day or a time: without one, a task has no "due", and
   something without a day is no date.
 - repeat: only when the person says it repeats, as an RFC 5545 rule
-  ("FREQ=WEEKLY;BYDAY=MO").
+  ("FREQ=WEEKLY;BYDAY=MO"). "start" is then the first of these days. When
+  the person says how long it goes on ("until the end of March"), the last
+  day belongs in the rule, not in "end" and not in "detail":
+  "FREQ=WEEKLY;BYDAY=MO;UNTIL=20270331".
 - contact: a person or a firm outside the project that the item is with
   ("Mr Vogt, kitchen studio"). waiting: true when the task waits for
   someone else to act; the day they promised to answer by is its "due",

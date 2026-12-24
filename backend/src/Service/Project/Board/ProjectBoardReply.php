@@ -172,6 +172,6 @@ final class ProjectBoardReply
             $fields['contact'] = mb_substr(trim($fields['contact']), 0, ProjectItemInput::CONTACT_MAX);
         }
 
-        return $fields;
+        return ProjectItem::KIND_DATE === $kind ? ProjectBoardRepeat::settle($fields) : $fields;
     }
 }
