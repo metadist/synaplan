@@ -312,7 +312,9 @@ final class Version20261224090000 extends AbstractMigration
     /**
      * Only the fingerprint changes. The UPDATE matches every catalog-owned
      * column of the row that was read, because addSql runs after up() returns
-     * and an edit in between must not be stamped as the catalog's.
+     * and an edit in between must not be stamped as the catalog's. The text
+     * columns are compared byte for byte: their collation ignores case, and
+     * the fingerprint does not.
      *
      * @param array<string, mixed> $read raw BMODELS row
      */
@@ -322,12 +324,12 @@ final class Version20261224090000 extends AbstractMigration
             UPDATE BMODELS
                SET BJSON = :json
              WHERE BID = :id
-               AND BSERVICE = :service
-               AND BNAME = :name
-               AND BTAG = :tag
-               AND BPROVID = :providerId
-               AND BINUNIT = :inUnit
-               AND BOUTUNIT = :outUnit
+               AND BINARY BSERVICE = :service
+               AND BINARY BNAME = :name
+               AND BINARY BTAG = :tag
+               AND BINARY BPROVID = :providerId
+               AND BINARY BINUNIT = :inUnit
+               AND BINARY BOUTUNIT = :outUnit
                AND ABS(BPRICEIN - :priceIn) < 0.000001
                AND ABS(BPRICEOUT - :priceOut) < 0.000001
                AND ABS(BQUALITY - :quality) < 0.000001

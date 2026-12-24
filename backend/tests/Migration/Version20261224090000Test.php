@@ -181,6 +181,21 @@ final class Version20261224090000Test extends KernelTestCase
         self::assertSame('edited after the read', $this->seedAndRead(self::WHISPER)['json']['description']);
     }
 
+    /** The name's collation ignores case, the fingerprint does not: the rename stays the administrator's. */
+    public function testACaseOnlyRenameAfterTheReadIsNotStamped(): void
+    {
+        $this->givenFrozenInJuly(self::WHISPER);
+        $migration = $this->loadMigration();
+        $migration->up(new Schema());
+        $this->connection->executeStatement('UPDATE BMODELS SET BNAME = UPPER(BNAME) WHERE BID = :id', ['id' => self::WHISPER]);
+        $renamed = $this->readRow(self::WHISPER);
+
+        $this->executeQueued($migration);
+
+        self::assertSame($renamed, $this->readRow(self::WHISPER));
+        self::assertNotSame(ModelCatalog::fingerprint($renamed), $renamed['json']['__catalog_fingerprint']);
+    }
+
     public function testRowsTheCatalogAlreadyManagesAreNotWritten(): void
     {
         $migration = $this->loadMigration();
