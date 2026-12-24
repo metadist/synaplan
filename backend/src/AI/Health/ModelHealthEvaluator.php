@@ -310,11 +310,7 @@ final readonly class ModelHealthEvaluator
         }
 
         if ($probe->isFailed()) {
-            $state = FailureKind::Credential === $probe->kind
-                ? ModelHealthState::Offline
-                : ModelHealthState::Degraded;
-
-            return $make($state, $probe->kind, $probe->message, ModelHealth::SOURCE_PROBE);
+            return $this->judgeFailedProbe($service, $probe, $existing, $counters, $make);
         }
 
         // Only the provider's own rejection retires a model. This is the single
@@ -384,19 +380,9 @@ final readonly class ModelHealthEvaluator
      */
     private function judgeUnconfirmedAbsence(string $service, ?ModelHealth $existing, ModelHealthCounters $counters, \Closure $make, bool $listingRead): ?ModelHealthVerdict
     {
-        $confirmedGone = null !== $existing
-            && ModelHealthState::Offline === $existing->getState()
-            && FailureKind::Permanent->value === $existing->getKind()
-            && ModelHealth::SOURCE_PROBE === $existing->getSource();
-        $recovered = $counters->total() >= $this->config->minSampleSize()
-            && $counters->errorRatePercent() < $this->config->errorRatePercent();
-        if ($confirmedGone && !$recovered) {
-            return $make(
-                ModelHealthState::Offline,
-                FailureKind::Permanent,
-                $existing->getMessage() ?? sprintf('%s no longer serves this model.', $this->displayNames->forService($service)),
-                ModelHealth::SOURCE_PROBE,
-            );
+        $kept = $this->keptRetirement($service, $existing, $counters, $make);
+        if (null !== $kept) {
+            return $kept;
         }
         if (!$listingRead || !$counters->isEmpty()) {
             return null;
@@ -406,6 +392,55 @@ final readonly class ModelHealthEvaluator
             ModelHealthState::Unknown,
             null,
             sprintf('%s does not list this model and did not confirm whether it still exists.', $this->displayNames->forService($service)),
+            ModelHealth::SOURCE_PROBE,
+        );
+    }
+
+    /**
+     * The provider's own check failed, so it gave no answer about any model.
+     * A rejected key is a credential problem of the provider, as before. An
+     * outage or a rate limit says nothing about a single model: a retirement
+     * the provider confirmed on an earlier run stands
+     * ({@see self::keptRetirement()}), so routing keeps avoiding the dead
+     * model while the provider is down. Every other row is degraded until
+     * the provider answers again.
+     *
+     * @param \Closure(ModelHealthState, ?FailureKind, string, string, bool=): ModelHealthVerdict $make
+     */
+    private function judgeFailedProbe(string $service, ProbeResult $probe, ?ModelHealth $existing, ModelHealthCounters $counters, \Closure $make): ModelHealthVerdict
+    {
+        if (FailureKind::Credential === $probe->kind) {
+            return $make(ModelHealthState::Offline, $probe->kind, $probe->message, ModelHealth::SOURCE_PROBE);
+        }
+
+        return $this->keptRetirement($service, $existing, $counters, $make)
+            ?? $make(ModelHealthState::Degraded, $probe->kind, $probe->message, ModelHealth::SOURCE_PROBE);
+    }
+
+    /**
+     * The retirement the provider itself confirmed on an earlier run, for a
+     * run in which the provider says nothing about the model. Null when the
+     * row has no such verdict, or when enough calls went through of which
+     * enough succeeded: then the model evidently answers again.
+     *
+     * @param \Closure(ModelHealthState, ?FailureKind, string, string, bool=): ModelHealthVerdict $make
+     */
+    private function keptRetirement(string $service, ?ModelHealth $existing, ModelHealthCounters $counters, \Closure $make): ?ModelHealthVerdict
+    {
+        $confirmedGone = null !== $existing
+            && ModelHealthState::Offline === $existing->getState()
+            && FailureKind::Permanent->value === $existing->getKind()
+            && ModelHealth::SOURCE_PROBE === $existing->getSource();
+        $recovered = $counters->total() >= $this->config->minSampleSize()
+            && $counters->errorRatePercent() < $this->config->errorRatePercent();
+        if (!$confirmedGone || $recovered) {
+            return null;
+        }
+
+        return $make(
+            ModelHealthState::Offline,
+            FailureKind::Permanent,
+            $existing->getMessage() ?? sprintf('%s no longer serves this model.', $this->displayNames->forService($service)),
             ModelHealth::SOURCE_PROBE,
         );
     }
