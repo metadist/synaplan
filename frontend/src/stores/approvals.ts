@@ -72,6 +72,8 @@ interface ApprovalListState {
    * may include them already, or not. The next load of the waiting list says.
    */
   unsure: Set<number>
+  /** How often the lists were cleared: an answer from before belongs to the account before. */
+  clears: number
 }
 
 /** Nothing is known any more, and an answer still on its way is ignored. */
@@ -86,6 +88,7 @@ function clearApprovalLists(state: ApprovalListState): void {
   state.unsure.clear()
   state.loading.value = false
   state.loadFailed.value = { pending: false, decided: false }
+  state.clears += 1
   approvalListEpoch.value += 1
 }
 
@@ -140,6 +143,21 @@ function dropAnsweredApproval(state: ApprovalListState, id: number): void {
   state.pendingCount.value = Math.max(0, state.pendingCount.value - 1)
 }
 
+/**
+ * Approve or reject, then take the approval off the list and the count. An
+ * answer that comes back after the lists were cleared finds another account's
+ * lists: the approval is not on them, and their count never included it.
+ */
+async function answerAndDrop(
+  state: ApprovalListState,
+  id: number,
+  send: () => Promise<unknown>
+): Promise<void> {
+  const clears = state.clears
+  await send()
+  if (clears === state.clears) dropAnsweredApproval(state, id)
+}
+
 function markLoad(state: ApprovalListState, status: ApprovalListStatus, failed: boolean): void {
   if (state.loadFailed.value[status] !== failed) {
     state.loadFailed.value = { ...state.loadFailed.value, [status]: failed }
@@ -157,6 +175,7 @@ async function loadApprovalList(
   }
   loading.value = true
   const request = ++loads[status]
+  const unsureBefore = [...state.unsure]
   try {
     const data = await approvalsApi.list(status)
     if (loads[status] !== request) return
@@ -167,6 +186,9 @@ async function loadApprovalList(
       // The count came without the rows it counts.
       if (data.pendingCount !== pendingCount.value) state.countedAll = false
       pendingCount.value = data.pendingCount
+      // It includes what a stream named before the request. Only an approval
+      // that came while the request was on its way is still open.
+      unsureBefore.forEach((id) => state.unsure.delete(id))
     }
     markLoad(state, status, false)
   } catch {
@@ -266,6 +288,7 @@ export const useApprovalsStore = defineStore('approvals', () => {
     counted: new Set<number>(),
     countedAll: true,
     unsure: new Set<number>(),
+    clears: 0,
   }
 
   const hasPending = computed(() => pendingCount.value > 0)
@@ -284,13 +307,11 @@ export const useApprovalsStore = defineStore('approvals', () => {
   const addFromStream = (approval: Approval): void => addStreamedApproval(lists, approval)
 
   async function approve(id: number, alwaysAllow = false, assistantKey?: string): Promise<void> {
-    await approvalsApi.approve(id, alwaysAllow, assistantKey)
-    dropAnsweredApproval(lists, id)
+    await answerAndDrop(lists, id, () => approvalsApi.approve(id, alwaysAllow, assistantKey))
   }
 
   async function reject(id: number, reason?: string): Promise<void> {
-    await approvalsApi.reject(id, reason)
-    dropAnsweredApproval(lists, id)
+    await answerAndDrop(lists, id, () => approvalsApi.reject(id, reason))
   }
 
   async function subscribe(userId: number | null | undefined): Promise<void> {
