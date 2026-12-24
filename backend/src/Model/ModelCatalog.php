@@ -6256,8 +6256,9 @@ class ModelCatalog
         // Snapshot 2026-12-24 from https://a2agent.me/models (USD per 1M, public
         // group rate; final billing follows the key's group — see PRICING_MAINTENANCE.md).
         // The page prints two figures per model: struck through the vendor's own
-        // price, bold "what your key pays". The rows hold the bold figure. Until
-        // 2026-12-24 they held the vendor's price, 10 to 50 percent above it (#4078).
+        // price, bold "what your key pays". The rows hold the bold figure, which
+        // is 10 to 50 percent below the vendor's price. Until 2026-12-24 they held
+        // the vendor's price, 11 to 100 percent above what the key pays (#4078).
         // OpenAI-compatible API at https://a2agent.me/v1; model ids are
         // case-sensitive (MiniMax is `MiniMax-M3`, not `minimax-m3`). Not covered
         // by LiteLLM sync — verify manually against

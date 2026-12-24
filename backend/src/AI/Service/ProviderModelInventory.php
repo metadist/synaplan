@@ -389,6 +389,12 @@ final readonly class ProviderModelInventory implements ProviderModelInventoryInt
      * `POST /v1/tts` reads its voices from it. An empty or unreadable roster
      * says nothing, so it stays inconclusive.
      *
+     * A roster that is not there retires a Grok Voice id: the roster is the
+     * voice product. It never retires text to speech. That row is called at
+     * `POST /v1/tts`, and the roster is its neighbour: a provider may move
+     * the list and keep the endpoint. Requests that fail are what takes the
+     * row offline then (ModelHealthRecorder), as for speech to text.
+     *
      * @param array<string, string> $headers
      */
     private function probeXaiVoice(string $provider, string $providerModelId, string $listingUrl, array $headers): ModelProbeResult
@@ -407,9 +413,13 @@ final readonly class ProviderModelInventory implements ProviderModelInventoryInt
                 : ModelProbeResult::Inconclusive;
         }
 
-        // A missing roster means the voice product itself is gone. Auth and
-        // rate-limit answers still say nothing about the model.
-        return 404 === $status ? ModelProbeResult::Gone : ModelProbeResult::Inconclusive;
+        // Auth and rate-limit answers say nothing about the model, and a
+        // missing roster says nothing about the endpoint next to it.
+        if (404 !== $status || self::XAI_TEXT_TO_SPEECH === mb_strtolower($providerModelId)) {
+            return ModelProbeResult::Inconclusive;
+        }
+
+        return ModelProbeResult::Gone;
     }
 
     /**

@@ -325,6 +325,19 @@ final class ProviderModelInventoryTest extends TestCase
     }
 
     /**
+     * Text to speech is called at `POST /v1/tts`, and the roster is only its
+     * neighbour. A roster that is gone does not say the endpoint is: the row
+     * must not be retired on it a second time. Failing requests decide.
+     */
+    public function testXaiTextToSpeechIsNeverRetiredOnAMissingRoster(): void
+    {
+        $inventory = $this->inventory(new MockResponse('{"code":"not-found"}', ['http_code' => 404]), 'xai');
+
+        $this->assertSame(ModelProbeResult::Inconclusive, $inventory->probe('xai', 'grok-tts'));
+        $this->assertSame(ModelProbeResult::Inconclusive, $this->inventory(new MockResponse('{"code":"not-found"}', ['http_code' => 404]), 'xai')->probe('xai', 'Grok-TTS'));
+    }
+
+    /**
      * `grok-tts` is xAI's documentation name of `POST /v1/tts` and no id the
      * API knows. `GET /v1/models/grok-tts` answers 404 while the endpoint
      * serves, and that 404 retired the row from 2026-08-20 until #4078.

@@ -1288,6 +1288,7 @@
     "emptyDecided": "No earlier decisions yet.",
     "loadFailedPending": "The waiting approvals could not be loaded. Something may still need your OK.",
     "loadFailedDecided": "The earlier decisions could not be loaded.",
+    "loadFailedLinked": "The approval this link names could not be loaded.",
     "loadRetry": "Try again",
     "approve": "Approve",
     "reject": "Reject",
