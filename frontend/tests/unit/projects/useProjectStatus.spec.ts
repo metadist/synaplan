@@ -16,14 +16,14 @@ describe('the written status of a project', () => {
   const refresh = vi.spyOn(projectBoardApi, 'refresh')
   let scope = effectScope()
 
-  function status(project = ref('p1'), items = ref<BoardItem[]>([])) {
+  function status(project = ref('p1'), items = ref<BoardItem[]>([]), language = ref('en')) {
     const loading = ref(false)
     const load = vi.fn(async () => {
       items.value = [...items.value, boardItem({ id: 'from-elsewhere' })]
     })
-    const read = scope.run(() => useProjectStatus(project, { items, loading, load }))
+    const read = scope.run(() => useProjectStatus(project, { items, loading, load }, language))
     if (!read) throw new Error('no scope')
-    return { ...read, project, items, loading, load }
+    return { ...read, project, items, loading, load, language }
   }
 
   beforeEach(() => {
@@ -153,7 +153,7 @@ describe('the written status of a project', () => {
     const { text } = status()
     await flushPromises()
 
-    expect(refresh).toHaveBeenCalledExactlyOnceWith('p1')
+    expect(refresh).toHaveBeenCalledExactlyOnceWith('p1', 'en')
     expect(text.value).toBe('Due tomorrow.')
 
     // The page missed the server's word: it reads once more by itself.
@@ -176,11 +176,14 @@ describe('the written status of a project', () => {
     await flushPromises()
     noteUserChannelEvent({ type: 'project.status', data: { projectId: 'p1' } } as never)
     await flushPromises()
-    expect(refresh.mock.calls).toEqual([['p1']])
+    expect(refresh.mock.calls).toEqual([['p1', 'en']])
 
     project.value = 'p2'
     await flushPromises()
-    expect(refresh.mock.calls).toEqual([['p1'], ['p2']])
+    expect(refresh.mock.calls).toEqual([
+      ['p1', 'en'],
+      ['p2', 'en'],
+    ])
     expect(board).toHaveBeenCalledTimes(3)
   })
 
@@ -192,7 +195,56 @@ describe('the written status of a project', () => {
 
     await vi.advanceTimersByTimeAsync(12 * 60 * 60 * 1000 + 60000)
 
-    expect(refresh).toHaveBeenCalledExactlyOnceWith('p1')
+    expect(refresh).toHaveBeenCalledExactlyOnceWith('p1', 'en')
+  })
+
+  const today = new Date(2026, 11, 22, 9, 0).toISOString()
+
+  it('asks for a status of today in the language of the page, once', async () => {
+    board.mockResolvedValue(answer('[[lang:en]]Due today.', today))
+    refresh.mockResolvedValue(true)
+    status(undefined, undefined, ref('de'))
+    await flushPromises()
+    expect(refresh).toHaveBeenCalledExactlyOnceWith('p1', 'de')
+
+    // It came in another language again, asked for by another page: the two do not take turns.
+    noteUserChannelEvent({ type: 'project.status', data: { projectId: 'p1' } } as never)
+    await flushPromises()
+    expect(board).toHaveBeenCalledTimes(2)
+    expect(refresh).toHaveBeenCalledOnce()
+  })
+
+  it('asks for none while the status is in the language of the page', async () => {
+    board.mockResolvedValue(answer('[[lang:de]]Heute fällig.', today))
+    status(undefined, undefined, ref('de'))
+    await flushPromises()
+
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it('asks when the person switches the language', async () => {
+    board.mockResolvedValue(answer('[[lang:en]]Due today.', today))
+    refresh.mockResolvedValue(true)
+    const { language } = status()
+    await flushPromises()
+    expect(refresh).not.toHaveBeenCalled()
+
+    language.value = 'fr'
+    await flushPromises()
+    expect(refresh).toHaveBeenCalledExactlyOnceWith('p1', 'fr')
+  })
+
+  it('asks for the language again when a change was still waiting for its status', async () => {
+    board.mockResolvedValue(answer('[[lang:en]]Due today.', today))
+    refresh.mockResolvedValueOnce(false).mockResolvedValue(true)
+    status(undefined, undefined, ref('de'))
+    await flushPromises()
+    expect(refresh).toHaveBeenCalledOnce()
+
+    await vi.advanceTimersByTimeAsync(45000)
+    expect(refresh).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(120000)
+    expect(refresh).toHaveBeenCalledTimes(2)
   })
 
   it('keeps the status it has when asking fails', async () => {

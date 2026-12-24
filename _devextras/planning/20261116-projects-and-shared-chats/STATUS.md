@@ -5250,9 +5250,13 @@ The flag migration that turns projects and mails as files on is #3778.
   - **Turkish.** The model hangs "tarihinde" or "tarihine kadar" on a
     day. That reads with a date and not with "yarın", so the page
     writes the date out when such a word follows the marker.
-  - **Known edges.** A reader with another language reads the status in
-    the language of whoever made the last change, until the next
-    change. "Is overdue" in a status stays until the next change;
+  - **The language of the page** (with PJ42, 2026-12-24). A page in
+    another language than the status asks for it in its own
+    (`POST /board/refresh` with `language`), however young it is; a
+    change keeps the language the status has. One status per project:
+    once a project has several readers, it is in the language that was
+    asked for last.
+  - **Known edges.** "Is overdue" in a status stays until the next change;
     part 2 writes it anew when the project is opened on a later day.
   - **Seen in passing, not part of this change.** The quick-add line
     lost the day of "Kaution zahlen gestern" in 2 of 18 tries: its

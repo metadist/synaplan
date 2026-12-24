@@ -48,6 +48,23 @@ final class ProjectStatusText
         return 1 === preg_match('/^[a-z]{2}$/', $locale) ? '[[lang:'.$locale.']]'.$text : $text;
     }
 
+    /** The language a stored status names in front of its text, or null when it names none. */
+    public static function languageOf(?string $stored): ?string
+    {
+        return 1 === preg_match('/^\[\[lang:([a-z]{2})\]\]/', $stored ?? '', $match) ? $match[1] : null;
+    }
+
+    /**
+     * Whether a reader of this language finds the status in another one. A
+     * status that names no language is taken as it is.
+     */
+    public static function isForeignTo(?string $stored, ?string $language): bool
+    {
+        $written = self::languageOf($stored);
+
+        return null !== $language && null !== $written && $written !== $language;
+    }
+
     /**
      * @param array<int, string> $uuids the items the model was given: number => uuid
      * @param \DateTimeZone      $zone  the zone the model was given times in

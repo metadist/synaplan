@@ -62,11 +62,12 @@ export const projectBoardApi = {
   /**
    * Ask for the status to be written anew, for a project whose status is of
    * an earlier day. Says whether one is under way: the server asks for none
-   * while there is nothing new to say.
+   * while there is nothing new to say. It is written in the given language.
    */
-  async refresh(projectId: string): Promise<boolean> {
+  async refresh(projectId: string, language: string): Promise<boolean> {
     const data = await httpClient(path(projectId, '/board/refresh'), {
       method: 'POST',
+      body: JSON.stringify({ language }),
       schema: PostApiProjectsBoardRefreshResponseSchema,
     })
     return data.queued

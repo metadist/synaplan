@@ -41,6 +41,15 @@ final class ProjectStatusTextTest extends TestCase
         self::assertSame('See [[item:'.self::NOTARY.'|a b]].', $this->stored('See [[item:1|a|b]].'));
     }
 
+    public function testAStatusIsForeignOnlyWhenBothLanguagesAreKnownAndDiffer(): void
+    {
+        self::assertTrue(ProjectStatusText::isForeignTo('[[lang:en]]Next.', 'de'));
+        self::assertFalse(ProjectStatusText::isForeignTo('[[lang:de]]Weiter.', 'de'));
+        self::assertFalse(ProjectStatusText::isForeignTo('[[lang:en]]Next.', null));
+        self::assertFalse(ProjectStatusText::isForeignTo('Next. [[lang:en]]', 'de'), 'a status from before the language was stored');
+        self::assertFalse(ProjectStatusText::isForeignTo(null, 'de'));
+    }
+
     public function testLineBreaksAndControlCharactersBecomeOneSpace(): void
     {
         self::assertSame('One. Two.', $this->stored("One.\n\n\tTwo.\u{0007}"));

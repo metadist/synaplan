@@ -333,6 +333,10 @@ final class ProjectItemControllerTest extends WebTestCase
 
         $this->client->request('POST', '/api/v1/projects/'.$project->getUuid().'/board/refresh');
         self::assertSame([Response::HTTP_OK, ['success' => true, 'queued' => false]], [$this->httpStatus(), $this->json()], 'the changes of this minute still wait for their own status: nothing is asked for');
+        foreach (['{"language": "de"}', '{"language": ["de"]}', '{"language": "xx"}'] as $body) {
+            $this->client->request('POST', '/api/v1/projects/'.$project->getUuid().'/board/refresh', server: ['CONTENT_TYPE' => 'application/json'], content: $body);
+            self::assertSame([Response::HTTP_OK, false], [$this->httpStatus(), $this->json()['queued']], $body);
+        }
         $this->client->request('POST', '/api/v1/projects/'.$this->project($this->user())->getUuid().'/board/refresh');
         self::assertSame(Response::HTTP_NOT_FOUND, $this->httpStatus(), 'the board of another person');
     }

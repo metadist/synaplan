@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Entity\User;
+use App\Model\AccountLanguage;
 use App\Module\Chat\ProjectsModule;
 use App\Service\Project\Board\ProjectBoardChanges;
 use App\Service\Project\Board\ProjectBoardFileCatchUp;
@@ -82,7 +83,12 @@ final class ProjectBoardController extends AbstractController
     #[OA\Post(
         path: '/api/v1/projects/{uuid}/board/refresh',
         summary: 'Ask for the status of a project\'s board to be written anew',
-        description: 'For a page that opens a project and finds its status of an earlier day, or none although something is open. The status is written in the background and announced on the user channel (`project.status`); the model call is counted to the signed-in person. Nothing is queued while the status is younger than five minutes, while a change of the last minute still waits for its own status, when no task or date is open, or when it was asked for within the last five minutes.',
+        description: 'For a page that opens a project and finds its status of an earlier day, or none although something is open, or whose language is not the one the status is written in. The status is written in the background and announced on the user channel (`project.status`); the model call is counted to the signed-in person. Nothing is queued while the status is younger than five minutes and in the language of the page, while a change of the last minute still waits for its own status, when no task or date is open, or when it was asked for within the last five minutes (within the last minute for another language).',
+        requestBody: new OA\RequestBody(required: false, content: new OA\JsonContent(
+            properties: [
+                new OA\Property(property: 'language', type: 'string', enum: AccountLanguage::SUPPORTED, example: 'de', description: 'The language of the page: the status is written in it. Without it the status keeps its language.'),
+            ]
+        )),
         tags: ['Projects'],
         parameters: [new OA\Parameter(name: 'uuid', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
         responses: [
@@ -97,7 +103,7 @@ final class ProjectBoardController extends AbstractController
             new OA\Response(response: 404, description: 'No such project, or the board is off (feature_not_configured)'),
         ]
     )]
-    public function refresh(string $uuid, #[CurrentUser] ?User $user): JsonResponse
+    public function refresh(string $uuid, Request $request, #[CurrentUser] ?User $user): JsonResponse
     {
         if (null !== $denied = $this->deny($user)) {
             return $denied;
@@ -106,7 +112,11 @@ final class ProjectBoardController extends AbstractController
 
         return $this->respond(fn (): JsonResponse => $this->json([
             'success' => true,
-            'queued' => $this->refresh->ask($this->projects->get($uuid, (int) $user->getId()), (int) $user->getId()),
+            'queued' => $this->refresh->ask(
+                $this->projects->get($uuid, (int) $user->getId()),
+                (int) $user->getId(),
+                AccountLanguage::normalize($request->getPayload()->all()['language'] ?? null),
+            ),
         ]));
     }
 

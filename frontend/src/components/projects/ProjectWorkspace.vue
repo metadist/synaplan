@@ -175,13 +175,13 @@ const PANES_MIN_WIDTH = 800
 /** The chat is never narrower than this many pixels beside the tabs. */
 const CHAT_MIN_WIDTH = 420
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const layout = useProjectLayout()
 /** The board's items, for the Tasks and Calendar tabs and the count on the tab. */
 const projectId = toRef(() => props.project.id)
 const board = useProjectItems(projectId)
 /** The written status on top of the Overview; it outlives a change of the tab. */
-const status = useProjectStatus(projectId, board)
+const status = useProjectStatus(projectId, board, locale)
 /** The files the board has yet to read; asking has it read them. */
 const boardFiles = useProjectBoardFiles(projectId, props.files, board)
 /** The lines to add a task or a date: what is typed there survives a change of the tab. */

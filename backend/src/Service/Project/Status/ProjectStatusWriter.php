@@ -29,6 +29,10 @@ use Psr\Clock\ClockInterface;
  * only its author sees. A project with nothing to say gets no status and
  * no call. No model, no room in the budget, a failed call or a text that
  * cannot be read: the status stays as it is.
+ *
+ * It is written in the language of the page that asked for it. After a
+ * change no page asks, so it keeps the language it has; the first one is
+ * in the account's language.
  */
 final readonly class ProjectStatusWriter
 {
@@ -68,9 +72,10 @@ final readonly class ProjectStatusWriter
     /**
      * Someone opened the project and its status is of an earlier day: the
      * same text would say "is due tomorrow" of a day that has come. Two
-     * people who open it at the same moment pay for one call.
+     * people who open it at the same moment pay for one call. A status in
+     * another language than the page is written anew however young it is.
      */
-    public function whenOpened(int $projectId, int $userId): void
+    public function whenOpened(int $projectId, int $userId, ?string $language = null): void
     {
         $project = $this->projects->findById($projectId);
         $user = $this->users->find($userId);
@@ -78,14 +83,16 @@ final readonly class ProjectStatusWriter
             return;
         }
         $at = $project->getStatusAt();
-        if (null !== $at && $at->getTimestamp() > $this->clock->now()->getTimestamp() - ProjectStatusRefresh::FRESH_SECONDS) {
+        $foreign = ProjectStatusText::isForeignTo($project->getStatusText(), $language);
+        if (!$foreign && null !== $at && $at->getTimestamp() > $this->clock->now()->getTimestamp() - ProjectStatusRefresh::FRESH_SECONDS) {
             return;
         }
-        $this->write($project, $user);
+        $this->write($project, $user, $language);
     }
 
-    private function write(Project $project, User $user): void
+    private function write(Project $project, User $user, ?string $language = null): void
     {
+        $language ??= ProjectStatusText::languageOf($project->getStatusText()) ?? $user->getLocale();
         $projectId = (int) $project->getId();
         $open = $this->items->openForStatus($projectId, self::MAX_OPEN);
         $decisions = $this->items->latestDecisions($projectId, self::DECISIONS);
@@ -98,10 +105,10 @@ final readonly class ProjectStatusWriter
 
         $zone = $this->zone->of($project);
         $input = ProjectStatusPrompt::of($project->getName(), $open, $decisions, $zone, \DateTimeImmutable::createFromInterface($this->clock->now()));
-        $answer = $this->call->askFor($user, ProjectStatusPrompt::instruction($user->getLocale()), $input['prompt'], ProjectStatusSchema::build());
+        $answer = $this->call->askFor($user, ProjectStatusPrompt::instruction($language), $input['prompt'], ProjectStatusSchema::build());
         $text = null === $answer ? null : $this->read($answer, $input['uuids'], $zone);
         if (null !== $text) {
-            $this->store($project, ProjectStatusText::inLanguage($text, $user->getLocale()));
+            $this->store($project, ProjectStatusText::inLanguage($text, $language));
         }
     }
 
