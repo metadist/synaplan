@@ -20,7 +20,7 @@ const router = useRouter()
 const store = useApprovalsStore()
 const { success, error: showError } = useNotification()
 const tab = ref<'pending' | 'decided'>('pending')
-const { focusedApproval, openFocusedApproval, rows } = useFocusedApproval(tab)
+const { focusedApproval, openFocusedApproval, reloadAfterFailure, rows } = useFocusedApproval(tab)
 const notifyMode = ref<'instant' | 'digest'>('instant')
 const mailConfigured = ref(true)
 
@@ -201,7 +201,7 @@ const decidedLine = (row: Approval): string => {
         class="btn-primary px-4 py-2.5 text-sm font-medium"
         :disabled="store.loading"
         data-testid="btn-approvals-retry"
-        @click="store.load(tab)"
+        @click="reloadAfterFailure"
       >
         {{ $t('approvals.loadRetry') }}
       </button>

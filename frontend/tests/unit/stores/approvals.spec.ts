@@ -26,6 +26,13 @@ vi.mock('@/services/api/httpClient', () => ({
   getConfigSync: () => ({ realtime: { enabled: false } }),
 }))
 
+const auth = vi.hoisted(() => ({ store: { user: null as { id: number } | null } }))
+vi.mock('@/stores/auth', async () => {
+  const { reactive } = await import('vue')
+  auth.store = reactive(auth.store)
+  return { useAuthStore: () => auth.store }
+})
+
 import { useApprovalsStore, parseChatContinuation } from '@/stores/approvals'
 
 const row = {
@@ -45,6 +52,7 @@ describe('approvals store', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     enabled.value = true
+    auth.store.user = { id: 1 }
     mockList.mockResolvedValue({ pendingCount: 1, approvals: [row] })
     mockApprove.mockResolvedValue(row)
     mockReject.mockResolvedValue(row)
@@ -162,6 +170,116 @@ describe('approvals store', () => {
     enabled.value = false
     await store.load('pending')
     expect(store.loadFailed).toEqual({ pending: false, decided: false })
+    expect(store.pendingCount).toBe(0)
+  })
+
+  it('counts a stream card once when it comes again after a failed reload', async () => {
+    const store = useApprovalsStore()
+    await store.load('pending')
+    mockList.mockRejectedValueOnce(new Error('down'))
+    await store.load('pending')
+    expect(store.pending).toEqual([])
+
+    store.addFromStream(row)
+    expect(store.pending).toHaveLength(1)
+    expect(store.pendingCount).toBe(1)
+
+    await store.approve(row.id)
+    expect(store.pendingCount).toBe(0)
+    expect(store.hasPending).toBe(false)
+  })
+
+  it('counts an approval the failed reload did not know', async () => {
+    const store = useApprovalsStore()
+    await store.load('pending')
+    mockList.mockRejectedValueOnce(new Error('down'))
+    await store.load('pending')
+
+    store.addFromStream({ ...row, id: 9 })
+    expect(store.pendingCount).toBe(2)
+  })
+
+  it('counts a stream card again once a successful load no longer lists it', async () => {
+    const store = useApprovalsStore()
+    await store.load('pending')
+    mockList.mockResolvedValueOnce({ pendingCount: 0, approvals: [] })
+    await store.load('pending')
+
+    store.addFromStream(row)
+    expect(store.pendingCount).toBe(1)
+  })
+
+  it('forgets the lists, the count and the errors on reset', async () => {
+    const store = useApprovalsStore()
+    await store.load('pending')
+    await store.load('decided')
+    mockList.mockRejectedValueOnce(new Error('down'))
+    await store.load('pending')
+    expect(store.pendingCount).toBe(1)
+
+    store.reset()
+
+    expect(store.pending).toEqual([])
+    expect(store.decided).toEqual([])
+    expect(store.pendingCount).toBe(0)
+    expect(store.loadFailed).toEqual({ pending: false, decided: false })
+    // The count of the previous account is not what a stream card adds to.
+    store.addFromStream(row)
+    expect(store.pendingCount).toBe(1)
+  })
+
+  it("does not show the previous account's count to the next one", async () => {
+    const store = useApprovalsStore()
+    await store.load('pending')
+    expect(store.pendingCount).toBe(1)
+
+    auth.store.user = { id: 2 }
+    expect(store.pending).toEqual([])
+    expect(store.pendingCount).toBe(0)
+
+    // The first load of the new account fails: nothing of the old one is kept.
+    mockList.mockRejectedValueOnce(new Error('down'))
+    await store.load('pending')
+    expect(store.pendingCount).toBe(0)
+    expect(store.loadFailed.pending).toBe(true)
+  })
+
+  it('forgets the lists when the account signs out', async () => {
+    const store = useApprovalsStore()
+    await store.load('pending')
+
+    auth.store.user = null
+    expect(store.pending).toEqual([])
+    expect(store.pendingCount).toBe(0)
+  })
+
+  it('keeps the lists while the same account stays signed in', async () => {
+    const store = useApprovalsStore()
+    await store.load('pending')
+
+    auth.store.user = { id: 1 }
+    expect(store.pendingCount).toBe(1)
+  })
+
+  it('ignores a load that was on its way when the store was reset', async () => {
+    let answer: (data: { pendingCount: number; approvals: (typeof row)[] }) => void = () =>
+      undefined
+    mockList.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve
+        })
+    )
+    const store = useApprovalsStore()
+    const previousAccount = store.load('pending')
+    expect(store.loading).toBe(true)
+
+    store.reset()
+    expect(store.loading).toBe(false)
+    answer({ pendingCount: 4, approvals: [row] })
+    await previousAccount
+
+    expect(store.pending).toEqual([])
     expect(store.pendingCount).toBe(0)
   })
 
