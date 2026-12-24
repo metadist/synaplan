@@ -248,6 +248,14 @@ Nothing else starts a task that is turned off: not a schedule, a webhook or a
 mailbox, and not a watched Notion page or cloud folder. The watch then says
 that its task did not start.
 
+A schedule or a mail rule of a published agent is a Saved Task of the agent's
+owner. It stays the agent's task when its owner changes on the tasks page when
+it runs: its runs still count for the agent, the next publish updates the same
+task and adds no second one, and archiving the agent turns the task off.
+Unarchiving the agent does not turn it on again. Its owner does that on the
+tasks page, or publishes the agent again. A copy of such a task belongs to no
+agent.
+
 Check that jobs run:
 
 ```bash

@@ -442,7 +442,9 @@ final readonly class SavedTaskService
                 $config['hmacSecret'] = $existing['hmacSecret'];
             }
         }
-        $task->setTrigger($type, $this->delivery->keepChoice($task, $config));
+        // A new trigger replaces the config: where the result goes and which
+        // agent the task belongs to are not part of when it runs.
+        $task->setTrigger($type, SavedTaskAgentPin::keepLink($task, $this->delivery->keepChoice($task, $config)));
     }
 
     private function randomToken(): string

@@ -48,11 +48,46 @@ final readonly class SavedTaskAgentPin
      */
     public const RUN_AGENT = 'agent_id';
 
+    /**
+     * Keys of a task's trigger config that tie the task to its agent:
+     * `agentId` is the agent its runs belong to, `agentTrigger` names the
+     * schedule or mail rule of the agent the task was made for.
+     */
+    private const LINK_KEYS = ['agentId', 'agentTrigger'];
+
     public function __construct(
         private AgentPinResolver $resolver,
         private PromptRepository $prompts,
         private AgentRepository $agents,
     ) {
+    }
+
+    /**
+     * The link between a task and its agent lives in the trigger config, and
+     * a new trigger (another time, a webhook, a watch, no schedule) replaces
+     * that config. Carries the link into the new config unless that names the
+     * key itself, so changing when a task runs never takes it from its agent
+     * (#4119): its runs still count for the agent, a publish finds the task
+     * again and writes no second one, and archiving the agent turns it off.
+     * A copy, an export and an import build their config elsewhere and drop
+     * the link on purpose.
+     *
+     * @param array<string, mixed>|null $config the config the new trigger brings
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function keepLink(SavedTask $task, ?array $config): ?array
+    {
+        $stored = $task->getTriggerConfig() ?? [];
+        foreach (self::LINK_KEYS as $key) {
+            if (!array_key_exists($key, $stored) || (null !== $config && array_key_exists($key, $config))) {
+                continue;
+            }
+            $config ??= [];
+            $config[$key] = $stored[$key];
+        }
+
+        return $config;
     }
 
     /**
