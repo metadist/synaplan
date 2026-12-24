@@ -300,9 +300,10 @@ class ModelCatalog
         17 => [
             'providerId' => 'meta-llama/llama-4-scout-17b-16e-instruct',
             'retiredOn' => '2026-08-19',
-            // Stays on the Preview row: Groq has no other model that takes
-            // images, so there is nothing more durable to point at.
-            'successor' => 'groq:qwen/qwen3.6-27b:pic2text',
+            // Stays on a Preview row: Groq has no other model that takes
+            // images, so there is nothing more durable to point at. Qwen 3.6
+            // 27B, the first successor, was itself retired (BID 325).
+            'successor' => 'groq:qwen/qwen3.8-27b:pic2text',
             'reason' => 'Removed from the Groq production catalog.',
         ],
         53 => [
@@ -831,6 +832,94 @@ class ModelCatalog
             'retiredOn' => '2026-12-10',
             'successor' => 'huggingface:moonshotai/kimi-k2.6-deepinfra:pic2text',
             'reason' => 'A request to the DeepInfra pin with a valid key answers HTTP 400 model_not_supported, and the HuggingFace router no longer lists DeepInfra as a partner for the model (https://router.huggingface.co/v1/models, read 2026-12-10). DeepInfra marks Kimi-K2.7-Code deprecated since 2026-09-29 and names Kimi-K3 as the replacement (https://api.deepinfra.com/models/moonshotai/Kimi-K2.7-Code, read 2026-12-10). Migrate to Kimi K2.6, priced like K2.7 Code; Kimi K3 costs about four times as much.',
+        ],
+
+        // --- 2026-12-24 (provider deprecation notices, #4030) ---
+        // Each provider lists these models as deprecated and still serves
+        // them, so no detector moves a binding. Every `reason` names the
+        // provider's dates, its page and the day the page was read.
+        //
+        // Groq: the date is Groq's shutdown date for the free and developer
+        // tier. Qwen 3.8 27B (BIDs 483/484) is the replacement Groq names:
+        // same 131K context, output limit, image input and tool use, at
+        // $0.80 / $4.00 per 1M tokens against $0.60 / $3.00.
+        324 => [
+            'providerId' => 'qwen/qwen3.6-27b',
+            'retiredOn' => '2026-09-14',
+            'successor' => 'groq:qwen/qwen3.8-27b:chat',
+            'reason' => 'Deprecated by Groq in favor of qwen/qwen3.8-27b; shutdown date 2026-09-14 for the free and developer tier (https://console.groq.com/docs/deprecations, read 2026-12-24). Migrate to Qwen 3.8 27B, which costs $0.80 / $4.00 per 1M tokens against $0.60 / $3.00.',
+        ],
+        325 => [
+            'providerId' => 'qwen/qwen3.6-27b',
+            'retiredOn' => '2026-09-14',
+            'successor' => 'groq:qwen/qwen3.8-27b:pic2text',
+            'reason' => 'Deprecated by Groq in favor of qwen/qwen3.8-27b; shutdown date 2026-09-14 for the free and developer tier (https://console.groq.com/docs/deprecations, read 2026-12-24). Migrate to Qwen 3.8 27B, which costs $0.80 / $4.00 per 1M tokens against $0.60 / $3.00.',
+        ],
+        // Mistral: "Deprecated & retired models" lists all four models with
+        // deprecation 2026-10-31 and retirement 2027-04-30. After the
+        // retirement a request fails or is answered by the alternative and
+        // billed at its price (https://docs.mistral.ai/inference/model-lifecycle).
+        // Mistral Large 4 (BIDs 387/388) is the alternative Mistral names for
+        // Medium 3.5 and Large 3. It is not an equal swap: Large 4 always
+        // reasons, and at $0.70 / $2.10 per 1M tokens it costs less than
+        // Medium 3.5 ($1.50 / $7.50) and more than Large 3 ($0.50 / $1.50).
+        // The Voxtral rows follow to the Voxtral 3 models (BIDs 485/486).
+        244 => [
+            'providerId' => 'mistral-medium-latest',
+            'retiredOn' => '2026-12-24',
+            'successor' => 'mistral:mistral-large-4:chat',
+            'reason' => 'Deprecated by Mistral on 2026-10-31; retirement on 2027-04-30 (https://docs.mistral.ai/models, read 2026-12-24). Migrate to Mistral Large 4, the alternative Mistral names.',
+        ],
+        248 => [
+            'providerId' => 'mistral-medium-latest',
+            'retiredOn' => '2026-12-24',
+            'successor' => 'mistral:mistral-large-4:pic2text',
+            'reason' => 'Deprecated by Mistral on 2026-10-31; retirement on 2027-04-30 (https://docs.mistral.ai/models, read 2026-12-24). Migrate to Mistral Large 4, the alternative Mistral names.',
+        ],
+        245 => [
+            'providerId' => 'mistral-large-2512',
+            'retiredOn' => '2026-12-24',
+            'successor' => 'mistral:mistral-large-4:chat',
+            'reason' => 'Deprecated by Mistral on 2026-10-31; retirement on 2027-04-30 (https://docs.mistral.ai/models, read 2026-12-24). Migrate to Mistral Large 4, the alternative Mistral names; it costs $0.70 / $2.10 per 1M tokens against $0.50 / $1.50.',
+        ],
+        246 => [
+            'providerId' => 'voxtral-mini-latest',
+            'retiredOn' => '2026-12-24',
+            'successor' => 'mistral:voxtral-mini-transcribe-3-0:sound2text',
+            'reason' => 'Voxtral Mini Transcribe 2 is deprecated by Mistral since 2026-10-31; retirement on 2027-04-30 (https://docs.mistral.ai/models, read 2026-12-24). Migrate to Voxtral Mini Transcribe 3, which costs $0.0035 per minute against $0.003.',
+        ],
+        247 => [
+            'providerId' => 'voxtral-mini-tts-2603',
+            'retiredOn' => '2026-12-24',
+            'successor' => 'mistral:voxtral-mini-tts-3-0:text2sound',
+            'reason' => 'Deprecated by Mistral on 2026-10-31; retirement on 2027-04-30 (https://docs.mistral.ai/models, read 2026-12-24). Migrate to Voxtral Mini TTS 3, which costs $13 per 1M characters against $16.',
+        ],
+        // OpenAI: GPT-Live 1.1 (BID 459) runs on the same Live sessions
+        // endpoint at the same per-minute price.
+        389 => [
+            'providerId' => 'gpt-live-1',
+            'retiredOn' => '2026-12-24',
+            'successor' => 'openai:gpt-live-1.1:voice2voice',
+            'reason' => 'Deprecated by OpenAI on 2026-12-01; access ends on 2027-06-01 (https://developers.openai.com/api/docs/deprecations, read 2026-12-24). Migrate to GPT-Live 1.1.',
+        ],
+        // Perplexity: the date is the day support for Sonar Chat Completions
+        // ended. Requests are still answered, reformulated as Agent API
+        // requests, and the pricing page names no price for them any more, so
+        // the rows cannot be billed from a published rate. No successor: the
+        // catalog has no other Perplexity chat row, so a stored binding falls
+        // to the capability default. The provider stays; its key also serves
+        // the web search.
+        342 => [
+            'providerId' => 'sonar',
+            'retiredOn' => '2026-09-27',
+            'successor' => null,
+            'reason' => 'Perplexity ended support for Sonar Chat Completions on 2026-09-27 (https://docs.perplexity.ai/docs/agent-api/migrate-from-sonar/overview, read 2026-12-24) and publishes no price for it any more. The catalog has no Agent API row to move to.',
+        ],
+        343 => [
+            'providerId' => 'sonar-pro',
+            'retiredOn' => '2026-09-27',
+            'successor' => null,
+            'reason' => 'Perplexity ended support for Sonar Chat Completions on 2026-09-27 (https://docs.perplexity.ai/docs/agent-api/migrate-from-sonar/overview, read 2026-12-24) and publishes no price for it any more. The catalog has no Agent API row to move to.',
         ],
     ];
 
@@ -1789,14 +1878,16 @@ class ModelCatalog
         //   - BID 236 llama-3.1-8b-instant                       (chat)     → 75
         // Deactivated in existing installs by Version20260819080000; the BIDs
         // must never be reused (BMESSAGES rows reference them).
+        // Retired 2026-12 (same page): BIDs 324/325 qwen/qwen3.6-27b → 483/484.
         [
             // Snapshot 2026-08-19 (https://console.groq.com/docs/model/qwen/qwen3.6-27b).
             'id' => 324,
             'service' => 'Groq',
             'name' => 'Qwen 3.6 27B',
             'tag' => 'chat',
-            'selectable' => 1,
-            'active' => 1,
+            // Retired: Groq replaced it with Qwen 3.8 27B. See ModelCatalog::RETIREMENTS[324].
+            'selectable' => 0,
+            'active' => 0,
             'providerId' => 'qwen/qwen3.6-27b',
             'priceIn' => 0.60,
             'inUnit' => 'per1M',
@@ -1811,10 +1902,6 @@ class ModelCatalog
                     'model' => 'qwen/qwen3.6-27b',
                     'reasoning_format' => 'hidden',
                 ],
-                // groq_tier: Groq's own lifecycle class. "preview" carries an
-                // explicit "may be discontinued at short notice" warning, which
-                // is why this row is selectable but is not a recommended text
-                // default (see ProviderDefaultsService).
                 'meta' => ['context_window' => '131072', 'max_output' => '16384', 'quantization' => 'TruePoint Numerics', 'groq_tier' => 'preview'],
                 'features' => ['tool_use'],
             ],
@@ -1826,8 +1913,9 @@ class ModelCatalog
             'service' => 'Groq',
             'name' => 'Qwen 3.6 27B Vision',
             'tag' => 'pic2text',
-            'selectable' => 1,
-            'active' => 1,
+            // Retired with BID 324. See ModelCatalog::RETIREMENTS[325].
+            'selectable' => 0,
+            'active' => 0,
             'providerId' => 'qwen/qwen3.6-27b',
             'priceIn' => 0.60,
             'inUnit' => 'per1M',
@@ -1839,6 +1927,68 @@ class ModelCatalog
                 'description' => 'Groq Qwen 3.6 27B vision - 131K context, up to 3 images (20 MB each), supports tool use and JSON mode. Replaces Llama 4 Scout.',
                 'params' => [
                     'model' => 'qwen/qwen3.6-27b',
+                    'max_completion_tokens' => 1024,
+                ],
+                'features' => ['vision'],
+                'meta' => ['groq_tier' => 'preview'],
+            ],
+        ],
+        [
+            // Snapshot 2026-12-24 (https://console.groq.com/docs/model/qwen/qwen3.8-27b):
+            // $0.80 / $4.00 per 1M tokens, 131,072 context, 16,384 output
+            // tokens, Preview. The replacement Groq names for Qwen 3.6 27B
+            // (https://console.groq.com/docs/deprecations). The id is in
+            // GET /openai/v1/models, and a chat request with
+            // `reasoning_format: hidden` was answered on the same day.
+            'id' => 483,
+            'service' => 'Groq',
+            'name' => 'Qwen 3.8 27B',
+            'tag' => 'chat',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'qwen/qwen3.8-27b',
+            'priceIn' => 0.80,
+            'inUnit' => 'per1M',
+            'priceOut' => 4.00,
+            'outUnit' => 'per1M',
+            'quality' => 9,
+            'rating' => 5,
+            'json' => [
+                'description' => 'Groq Qwen 3.8 27B - reasoning and agentic coding in a compact dense model (~450 t/s). Successor to Qwen 3.6 27B on Groq. Supports tool use and JSON mode; reasoning is hidden from the output.',
+                'max_tokens' => 16384,
+                'params' => [
+                    'model' => 'qwen/qwen3.8-27b',
+                    'reasoning_format' => 'hidden',
+                ],
+                // groq_tier: Groq's own lifecycle class. "preview" carries an
+                // explicit "may be discontinued at short notice" warning, which
+                // is why this row is selectable but is not a recommended text
+                // default (see ProviderDefaultsService).
+                'meta' => ['context_window' => '131072', 'max_output' => '16384', 'quantization' => 'TruePoint Numerics', 'groq_tier' => 'preview'],
+                'features' => ['tool_use'],
+            ],
+        ],
+        [
+            // Vision variant of the row above (same upstream model id): text
+            // and images in, up to 3 images of 20 MB per request. An image
+            // request was answered on 2026-12-24.
+            'id' => 484,
+            'service' => 'Groq',
+            'name' => 'Qwen 3.8 27B Vision',
+            'tag' => 'pic2text',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'qwen/qwen3.8-27b',
+            'priceIn' => 0.80,
+            'inUnit' => 'per1M',
+            'priceOut' => 4.00,
+            'outUnit' => 'per1M',
+            'quality' => 8,
+            'rating' => 0,
+            'json' => [
+                'description' => 'Groq Qwen 3.8 27B vision - 131K context, up to 3 images (20 MB each), supports tool use and JSON mode. Replaces Qwen 3.6 27B Vision.',
+                'params' => [
+                    'model' => 'qwen/qwen3.8-27b',
                     'max_completion_tokens' => 1024,
                 ],
                 'features' => ['vision'],
@@ -5398,8 +5548,9 @@ class ModelCatalog
             'service' => 'Mistral',
             'name' => 'Mistral Medium 3.5',
             'tag' => 'chat',
-            'selectable' => 1,
-            'active' => 1,
+            // Retired: deprecated by Mistral. See ModelCatalog::RETIREMENTS[244].
+            'selectable' => 0,
+            'active' => 0,
             'providerId' => 'mistral-medium-latest',
             'priceIn' => 1.50,
             'inUnit' => 'per1M',
@@ -5430,8 +5581,9 @@ class ModelCatalog
             'service' => 'Mistral',
             'name' => 'Mistral Large 3',
             'tag' => 'chat',
-            'selectable' => 1,
-            'active' => 1,
+            // Retired: deprecated by Mistral. See ModelCatalog::RETIREMENTS[245].
+            'selectable' => 0,
+            'active' => 0,
             'providerId' => 'mistral-large-2512',
             'priceIn' => 0.50,
             'inUnit' => 'per1M',
@@ -5516,8 +5668,9 @@ class ModelCatalog
             'service' => 'Mistral',
             'name' => 'Voxtral Mini Transcribe',
             'tag' => 'sound2text',
-            'selectable' => 1,
-            'active' => 1,
+            // Retired: deprecated by Mistral. See ModelCatalog::RETIREMENTS[246].
+            'selectable' => 0,
+            'active' => 0,
             'providerId' => 'voxtral-mini-latest',
             // Voxtral Mini Transcribe V2 is billed per minute of input audio.
             'priceIn' => 0.003,
@@ -5539,8 +5692,9 @@ class ModelCatalog
             'service' => 'Mistral',
             'name' => 'Voxtral TTS',
             'tag' => 'text2sound',
-            'selectable' => 1,
-            'active' => 1,
+            // Retired: deprecated by Mistral. See ModelCatalog::RETIREMENTS[247].
+            'selectable' => 0,
+            'active' => 0,
             'providerId' => 'voxtral-mini-tts-2603',
             // Voxtral TTS is billed at $16 / 1M input characters
             // ($0.016 / 1k chars) via Mistral /v1/audio/speech.
@@ -5566,8 +5720,9 @@ class ModelCatalog
             'service' => 'Mistral',
             'name' => 'Mistral Medium 3.5 (Vision)',
             'tag' => 'pic2text',
-            'selectable' => 1,
-            'active' => 1,
+            // Retired with BID 244. See ModelCatalog::RETIREMENTS[248].
+            'selectable' => 0,
+            'active' => 0,
             'providerId' => 'mistral-medium-latest',
             'priceIn' => 1.50,
             'inUnit' => 'per1M',
@@ -5583,6 +5738,65 @@ class ModelCatalog
                 // Cached input, Standard tier —
                 // https://docs.mistral.ai/inference/pricing (2026-09-24).
                 'cache_read_price_per_1M' => 0.15,
+            ],
+        ],
+        // Voxtral 3, Public Preview since 2026-10-20: the alternatives Mistral
+        // names for Voxtral Mini Transcribe 2 (BID 246) and Voxtral TTS
+        // (BID 247). Pinned ids; `voxtral-mini-transcribe-3` and
+        // `voxtral-mini-tts-3` are aliases of the same models. Standard tier,
+        // read 2026-12-24:
+        // https://docs.mistral.ai/inference/pricing
+        // https://docs.mistral.ai/models/voxtral-mini-transcribe-3-0
+        // https://docs.mistral.ai/models/voxtral-mini-tts-3-0
+        // Both ids are in GET /v1/models, and both answered a request in the
+        // shape MistralProvider sends (multipart file, `voice_id` with
+        // `response_format`) on the same day. Voxtral 3.1 has ids of its own
+        // (`-3-1`) and no row here.
+        [
+            'id' => 485,
+            'service' => 'Mistral',
+            'name' => 'Voxtral Mini Transcribe 3',
+            'tag' => 'sound2text',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'voxtral-mini-transcribe-3-0',
+            // Billed per minute of input audio.
+            'priceIn' => 0.0035,
+            'inUnit' => 'permin',
+            'priceOut' => 0,
+            'outUnit' => '-',
+            'quality' => 8,
+            'rating' => 2,
+            'json' => [
+                'description' => 'Voxtral Mini Transcribe 3 - low-latency speech-to-text via Mistral /v1/audio/transcriptions. Multilingual transcription in over 50 languages.',
+                // Billed on audio duration (permin → per-second at bill time, #1314).
+                'pricing_mode' => 'per_second',
+                'params' => ['model' => 'voxtral-mini-transcribe-3-0'],
+                'features' => ['multilingual', 'diarization', 'timestamps'],
+            ],
+        ],
+        [
+            'id' => 486,
+            'service' => 'Mistral',
+            'name' => 'Voxtral Mini TTS 3',
+            'tag' => 'text2sound',
+            'selectable' => 1,
+            'active' => 1,
+            'providerId' => 'voxtral-mini-tts-3-0',
+            // $13 / 1M input characters ($0.013 / 1k chars) via Mistral
+            // /v1/audio/speech.
+            'priceIn' => 0.000013,
+            'inUnit' => 'perChar',
+            'priceOut' => 0,
+            'outUnit' => 'perChar',
+            'quality' => 8,
+            'rating' => 2,
+            'json' => [
+                'description' => 'Voxtral Mini TTS 3 - expressive text-to-speech with voice cloning across 35+ languages via Mistral /v1/audio/speech.',
+                'pricing_mode' => 'per_character',
+                'mode_prices' => ['input_cost_per_character' => 0.000013],
+                'params' => ['model' => 'voxtral-mini-tts-3-0'],
+                'features' => ['voice-cloning', 'multilingual', 'streaming'],
             ],
         ],
         // Mistral 5 Flash and Nano, Public Preview since 2026-12-17. Pinned ids;
@@ -7100,8 +7314,9 @@ class ModelCatalog
             'service' => 'Perplexity',
             'name' => 'Sonar',
             'tag' => 'chat',
+            // Retired: Sonar Chat Completions support ended. See ModelCatalog::RETIREMENTS[342].
             'selectable' => 0,
-            'active' => 1,
+            'active' => 0,
             'providerId' => 'sonar',
             'priceIn' => 1.00,
             'inUnit' => 'per1M',
@@ -7122,8 +7337,9 @@ class ModelCatalog
             'service' => 'Perplexity',
             'name' => 'Sonar Pro',
             'tag' => 'chat',
+            // Retired with BID 342. See ModelCatalog::RETIREMENTS[343].
             'selectable' => 0,
-            'active' => 1,
+            'active' => 0,
             'providerId' => 'sonar-pro',
             'priceIn' => 3.00,
             'inUnit' => 'per1M',
@@ -7238,8 +7454,9 @@ class ModelCatalog
             'service' => 'OpenAI',
             'name' => 'GPT-Live',
             'tag' => 'voice2voice',
-            'selectable' => 1,
-            'active' => 1,
+            // Retired: deprecated by OpenAI. See ModelCatalog::RETIREMENTS[389].
+            'selectable' => 0,
+            'active' => 0,
             'providerId' => 'gpt-live-1',
             'priceIn' => 0.05,
             'inUnit' => 'permin',

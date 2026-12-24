@@ -30,7 +30,7 @@ class ModelDisableCommand extends Command
     {
         $this
             ->addArgument('models', InputArgument::IS_ARRAY,
-                'Model keys to disable (e.g. groq:qwen/qwen3.6-27b ollama:bge-m3)')
+                'Model keys to disable (e.g. groq:openai/gpt-oss-120b ollama:bge-m3)')
             ->addOption('provider', 'p', InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY,
                 'Disable every catalog model of a provider (e.g. --provider openai). Repeatable.')
             ->setHelp(

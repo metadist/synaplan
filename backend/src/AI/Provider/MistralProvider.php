@@ -48,8 +48,9 @@ class MistralProvider implements ChatProviderInterface, ToolCallingChatProviderI
     private const SPEECH_ENDPOINT = 'https://api.mistral.ai/v1/audio/speech';
     private const VOICES_ENDPOINT = 'https://api.mistral.ai/v1/audio/voices';
 
-    private const DEFAULT_TRANSCRIBE_MODEL = 'voxtral-mini-latest';
-    private const DEFAULT_TTS_MODEL = 'voxtral-mini-tts-2603';
+    private const DEFAULT_CHAT_MODEL = 'mistral-large-4';
+    private const DEFAULT_TRANSCRIBE_MODEL = 'voxtral-mini-transcribe-3-0';
+    private const DEFAULT_TTS_MODEL = 'voxtral-mini-tts-3-0';
     private const DEFAULT_TTS_FORMAT = 'mp3';
 
     // Hosted Voxtral TTS has NO implicit default voice (unlike the open-weights
@@ -57,7 +58,7 @@ class MistralProvider implements ChatProviderInterface, ToolCallingChatProviderI
     // `voice_id` nor `ref_audio`. This documented preset is the last-resort
     // fallback when the live voices catalog can't be reached.
     private const DEFAULT_TTS_VOICE = 'fr_marie_neutral';
-    private const DEFAULT_VISION_MODEL = 'mistral-medium-latest';
+    private const DEFAULT_VISION_MODEL = 'mistral-large-4';
     private const VISION_MAX_TOKENS = 2048;
     /**
      * A model that always thinks spends part of the budget on its trace, also
@@ -116,7 +117,7 @@ class MistralProvider implements ChatProviderInterface, ToolCallingChatProviderI
 
     public function getDescription(): string
     {
-        return 'Mistral AI — chat (Mistral Medium/Large, Large 4 and Mistral 5 Flash/Nano), transcription (Voxtral Mini Transcribe) and text-to-speech (Voxtral TTS).';
+        return 'Mistral AI — chat (Mistral Large 4 and Mistral 5 Flash/Nano), transcription (Voxtral Mini Transcribe 3) and text-to-speech (Voxtral Mini TTS 3).';
     }
 
     public function getCapabilities(): array
@@ -127,7 +128,7 @@ class MistralProvider implements ChatProviderInterface, ToolCallingChatProviderI
     public function getDefaultModels(): array
     {
         return [
-            'chat' => 'mistral-medium-latest',
+            'chat' => self::DEFAULT_CHAT_MODEL,
             'vision' => self::DEFAULT_VISION_MODEL,
             'speech_to_text' => self::DEFAULT_TRANSCRIBE_MODEL,
             'text_to_speech' => self::DEFAULT_TTS_MODEL,
@@ -365,7 +366,10 @@ class MistralProvider implements ChatProviderInterface, ToolCallingChatProviderI
             return [
                 'text' => $data['text'] ?? '',
                 'language' => $data['language'] ?? 'unknown',
-                'duration' => $data['usage']['audio_duration'] ?? ($data['duration'] ?? 0),
+                // The audio length the call is billed on. Mistral reports it as
+                // `usage.prompt_audio_seconds` (read live on 2026-12-24 for
+                // voxtral-mini-latest and voxtral-mini-transcribe-3-0).
+                'duration' => $data['usage']['prompt_audio_seconds'] ?? $data['usage']['audio_duration'] ?? ($data['duration'] ?? 0),
                 'segments' => $data['segments'] ?? [],
             ];
         } catch (ProviderException $e) {

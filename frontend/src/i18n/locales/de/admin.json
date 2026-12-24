@@ -1259,7 +1259,7 @@
     },
     "perplexity": {
       "title": "Perplexity-API-Schlüssel",
-      "message": "Erstelle einen API-Schlüssel in deinem Perplexity-Konto und füge ihn hier ein, um Sonar-Modelle zu nutzen. Derselbe Schlüssel gilt für die Websuche, wenn du Perplexity unter Systemkonfiguration › Websuche wählst."
+      "message": "Erstelle einen API-Schlüssel in deinem Perplexity-Konto und füge ihn hier ein. Er gilt für die Websuche, wenn du Perplexity unter Systemkonfiguration › Websuche wählst. Die Sonar-Chatmodelle werden nicht mehr angeboten."
     },
     "ollama": {
       "title": "Lokale KI mit Ollama",

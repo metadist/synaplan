@@ -1259,7 +1259,7 @@
     },
     "perplexity": {
       "title": "Perplexity API key",
-      "message": "Create an API key in your Perplexity account, then paste it here to use Sonar models. The same key is used for web search if you pick Perplexity under System configuration › Web search."
+      "message": "Create an API key in your Perplexity account, then paste it here. It is used for web search when you pick Perplexity under System configuration › Web search. The Sonar chat models are no longer offered."
     },
     "ollama": {
       "title": "Local AI with Ollama",

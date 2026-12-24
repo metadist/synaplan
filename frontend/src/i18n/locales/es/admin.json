@@ -1255,7 +1255,7 @@
     },
     "perplexity": {
       "title": "Clave API de Perplexity",
-      "message": "Crea una clave API en tu cuenta de Perplexity y pégala aquí para usar los modelos Sonar. La misma clave sirve para la búsqueda web si eliges Perplexity en Configuración del sistema › Búsqueda web."
+      "message": "Crea una clave API en tu cuenta de Perplexity y pégala aquí. Sirve para la búsqueda web si eliges Perplexity en Configuración del sistema › Búsqueda web. Los modelos de chat Sonar ya no se ofrecen."
     },
     "ollama": {
       "title": "IA local con Ollama",

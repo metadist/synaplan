@@ -1347,8 +1347,9 @@ Under Admin, **AI infrastructure** (`/admin/setup`) is the page. The
 family chain, and offers **Test with a file**; below it, **Reading
 services** holds the URL, timeout and a connection test for Tika and
 Docling (plus Docling max file size), the PDF rasterizer and Whisper.
-**Providers & keys** holds the provider key cards (Perplexity included as
-an optional chat provider). **Knowledge search** holds embeddings, the
+**Providers & keys** holds the provider key cards (Perplexity included:
+its key serves the Perplexity web search, and its Sonar chat models are
+retired). **Knowledge search** holds embeddings, the
 vector database, the search thresholds and the rerank settings and test.
 The web search picker is a platform setting on **System configuration →
 Web search**.

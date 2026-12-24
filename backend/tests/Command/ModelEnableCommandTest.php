@@ -57,7 +57,7 @@ class ModelEnableCommandTest extends TestCase
     {
         $this->givenModelsAreMissing();
 
-        $this->commandTester->execute(['models' => ['groq:qwen/qwen3.6-27b:chat']]);
+        $this->commandTester->execute(['models' => ['groq:openai/gpt-oss-120b:chat']]);
 
         $this->assertSame(Command::SUCCESS, $this->commandTester->getStatusCode());
         $this->assertStringContainsString('Enabled 1 model(s)', $this->commandTester->getDisplay());
@@ -70,7 +70,7 @@ class ModelEnableCommandTest extends TestCase
     {
         $this->givenModelsExist();
 
-        $this->commandTester->execute(['models' => ['groq:qwen/qwen3.6-27b:chat']]);
+        $this->commandTester->execute(['models' => ['groq:openai/gpt-oss-120b:chat']]);
 
         $this->assertSame(Command::SUCCESS, $this->commandTester->getStatusCode());
         $this->assertCount(1, $this->statements);
@@ -83,7 +83,7 @@ class ModelEnableCommandTest extends TestCase
     {
         $this->givenModelsAreMissing();
 
-        $this->commandTester->execute(['models' => ['groq:qwen/qwen3.6-27b:chat', 'ollama:bge-m3']]);
+        $this->commandTester->execute(['models' => ['groq:openai/gpt-oss-120b:chat', 'ollama:bge-m3']]);
 
         $this->assertSame(Command::SUCCESS, $this->commandTester->getStatusCode());
         $this->assertStringContainsString('Enabled 2 model(s)', $this->commandTester->getDisplay());
@@ -175,7 +175,7 @@ class ModelEnableCommandTest extends TestCase
     {
         $this->givenModelsAreMissing();
 
-        $this->commandTester->execute(['models' => ['groq:qwen/qwen3.6-27b:chat', 'fake:nope']]);
+        $this->commandTester->execute(['models' => ['groq:openai/gpt-oss-120b:chat', 'fake:nope']]);
 
         $this->assertSame(Command::FAILURE, $this->commandTester->getStatusCode());
         $output = $this->commandTester->getDisplay();

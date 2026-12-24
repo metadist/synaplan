@@ -70,6 +70,7 @@ final class ModelReleaseMonths
         'groq:openai/gpt-oss-120b' => '2025-08', // https://openai.com/index/introducing-gpt-oss
         'groq:openai/gpt-oss-20b' => '2025-08', // https://openai.com/index/introducing-gpt-oss
         'groq:qwen/qwen3.6-27b' => '2026-04', // https://rits.shanghai.nyu.edu/ai/qwen3-6-27b-a-dense-27b-model-that-beats-a-397b-moe-on-coding
+        'groq:qwen/qwen3.8-27b' => '2026-08', // https://www.alibabacloud.com/blog/alibaba-unveils-qwen3-8-27b_603463
         'groq:whisper-large-v3' => '2023-11', // https://huggingface.co/openai/whisper-large-v3
         'groq:whisper-large-v3-turbo' => '2024-10', // https://huggingface.co/openai/whisper-large-v3-turbo
         'hetzner:aleph-alpha/bienenelfe-1' => '2026-10', // https://innfactory.ai/en/ai-models/aleph-alpha-bienenelfe
@@ -100,7 +101,9 @@ final class ModelReleaseMonths
         'mistral:mistral-large-4' => '2026-10', // https://docs.mistral.ai/resources/release-note/2026-10-06-mistral-large-4-public-preview
         'mistral:mistral-medium-latest' => '2026-04', // https://docs.mistral.ai/resources/release-notes/2026-04-28-mistral-medium-3-5-release
         'mistral:voxtral-mini-latest' => '2026-02', // https://docs.mistral.ai/resources/release-notes/2026-02-04-voxtral-mini-transcribe-2-and-realtime
+        'mistral:voxtral-mini-transcribe-3-0' => '2026-10', // https://docs.mistral.ai/resources/release-notes/2026-10-20-voxtral-3-audio-family-release
         'mistral:voxtral-mini-tts-2603' => '2026-03', // https://mistral.ai/news/voxtral-tts
+        'mistral:voxtral-mini-tts-3-0' => '2026-10', // https://docs.mistral.ai/resources/release-notes/2026-10-20-voxtral-3-audio-family-release
         'ollama:bge-m3' => '2024-01', // https://huggingface.co/BAAI/bge-m3
         'ollama:gpt-oss-120b' => '2025-08', // https://openai.com/index/introducing-gpt-oss
         'ollama:gpt-oss-20b' => '2025-08', // https://openai.com/index/introducing-gpt-oss

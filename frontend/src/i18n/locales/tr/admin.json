@@ -1255,7 +1255,7 @@
     },
     "perplexity": {
       "title": "Perplexity API anahtarı",
-      "message": "Perplexity hesabınızda bir API anahtarı oluşturun ve Sonar modellerini kullanmak için buraya yapıştırın. Sistem yapılandırması › Web araması altında Perplexity seçerseniz aynı anahtar web araması için de kullanılır."
+      "message": "Perplexity hesabınızda bir API anahtarı oluşturun ve buraya yapıştırın. Sistem yapılandırması › Web araması altında Perplexity seçerseniz web araması için kullanılır. Sonar sohbet modelleri artık sunulmuyor."
     },
     "ollama": {
       "title": "Ollama ile yerel AI",

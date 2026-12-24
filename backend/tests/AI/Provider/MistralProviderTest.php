@@ -433,6 +433,56 @@ class MistralProviderTest extends TestCase
         $this->assertContains('Authorization: Bearer test-key', $captured['opts']['headers']);
     }
 
+    /**
+     * A transcription is billed on the audio length alone, so a length that
+     * is not read is a call that costs nothing. Mistral reports it as
+     * `usage.prompt_audio_seconds`; this is the response of
+     * voxtral-mini-transcribe-3-0 as read on 2026-12-24.
+     */
+    public function testTranscribeReportsTheAudioSecondsMistralBillsOn(): void
+    {
+        $audioFile = $this->tempDir.'/sample.mp3';
+        file_put_contents($audioFile, 'FAKEAUDIO');
+
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse(json_encode([
+            'model' => 'voxtral-mini-transcribe-3-0',
+            'text' => 'Hello, this is a short test of the speech model.',
+            'language' => null,
+            'segments' => [],
+            'usage' => [
+                'prompt_audio_seconds' => 42,
+                'prompt_tokens' => 3,
+                'total_tokens' => 391,
+                'completion_tokens' => 13,
+            ],
+        ]), ['response_headers' => ['content-type' => 'application/json']]));
+
+        $result = $this->makeProvider(httpClient: $client)->transcribe($audioFile);
+
+        $this->assertSame(42, $result['duration']);
+        $this->assertSame('unknown', $result['language']);
+    }
+
+    /**
+     * Without a model in the options the provider names its own, and the
+     * usage row is priced from that id. Each one is a live catalog row of
+     * the capability it serves, also after Mistral deprecated Medium 3.5,
+     * Voxtral Mini Transcribe 2 and Voxtral TTS.
+     */
+    public function testEveryDefaultModelIsALiveCatalogRowOfItsCapability(): void
+    {
+        $tags = ['chat' => 'chat', 'vision' => 'pic2text', 'speech_to_text' => 'sound2text', 'text_to_speech' => 'text2sound'];
+        $defaults = $this->makeProvider()->getDefaultModels();
+
+        $this->assertSame(array_keys($tags), array_keys($defaults));
+        foreach ($tags as $capability => $tag) {
+            $bid = ModelCatalog::findBidByKey('mistral:'.$defaults[$capability].':'.$tag);
+            $this->assertNotNull($bid, $capability.' default '.$defaults[$capability].' has no '.$tag.' row');
+            $this->assertFalse(ModelCatalog::isRetired($bid), $capability.' default '.$defaults[$capability].' is retired');
+            $this->assertSame(1, ModelCatalog::entry($bid)['active'] ?? null, $capability.' default '.$defaults[$capability].' is inactive');
+        }
+    }
+
     public function testTranscribeWrapsHttpErrors(): void
     {
         $audioFile = $this->tempDir.'/sample.mp3';

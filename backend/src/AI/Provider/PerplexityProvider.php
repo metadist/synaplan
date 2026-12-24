@@ -9,7 +9,6 @@ use App\AI\Catalog\DescribesProviderInterface;
 use App\AI\Catalog\ModelListing;
 use App\AI\Catalog\ProviderBranding;
 use App\AI\Catalog\ProviderCapability;
-use App\AI\Catalog\ProviderDefaults;
 use App\AI\Catalog\ProviderDescriptor;
 use App\AI\Catalog\ProviderDialects;
 use App\AI\Catalog\ProviderEndpoint;
@@ -36,7 +35,6 @@ final class PerplexityProvider implements ChatProviderInterface, DescribesProvid
     private const DISPLAY_NAME = 'Perplexity';
     private const ENV_VAR = 'PERPLEXITY_API_KEY';
     private const BASE_URI = 'https://api.perplexity.ai';
-    private const DEFAULT_CHAT_MODEL = 'sonar';
 
     private ?OpenAI\Client $client = null;
     private ?string $clientKey = null;
@@ -66,12 +64,16 @@ final class PerplexityProvider implements ChatProviderInterface, DescribesProvid
                 validation: ProviderKeyValidation::bearer(self::BASE_URI.'/models'),
                 listOrder: 12,
                 modelListing: ModelListing::Lists,
+                // No catalog chat row is left (see `defaults`), so saving this
+                // key never makes the install leave the demo or apply defaults.
+                servesChat: false,
             ),
             // Sonar answers from live search; no schema mode, no tool routing.
             dialects: new ProviderDialects(),
-            // A chat default, never auto-picked on first run: Sonar is a web answer
-            // engine, not a general assistant.
-            defaults: new ProviderDefaults(bindings: ['CHAT' => 'perplexity:sonar:chat'], preferenceRank: null),
+            // No recommended model: the Sonar rows are retired (support for Sonar
+            // Chat Completions ended on 2026-09-27) and the catalog has no other
+            // Perplexity chat row. The key still serves the web search.
+            defaults: null,
             pricing: ProviderPricing::byServiceName(),
             liveVoiceSessions: null,
             branding: new ProviderBranding(icon: 'mdi:robot', helpKey: 'perplexity'),
@@ -90,7 +92,7 @@ final class PerplexityProvider implements ChatProviderInterface, DescribesProvid
 
     public function getDescription(): string
     {
-        return 'Perplexity Sonar models with live web-grounded chat';
+        return 'Perplexity web-grounded chat; the same key serves the Perplexity web search';
     }
 
     public function getCapabilities(): array
@@ -100,7 +102,7 @@ final class PerplexityProvider implements ChatProviderInterface, DescribesProvid
 
     public function getDefaultModels(): array
     {
-        return ['chat' => self::DEFAULT_CHAT_MODEL];
+        return [];
     }
 
     public function getStatus(): array
