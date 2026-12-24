@@ -153,10 +153,8 @@ final class ResultAssembler
 
         $partialFailure = $failureCount > 0 || (null !== $replyResult && !$replyResult->isSuccessful());
 
-        $metadata['multitask'] = [
-            'node_statuses' => $statuses,
-            'partial_failure' => $partialFailure,
-        ];
+        // `all_failed` rides along for a caller that gets the handler result only (a Saved Task run).
+        $metadata['multitask'] = ['node_statuses' => $statuses, 'partial_failure' => $partialFailure, 'all_failed' => $allFailed];
 
         // Issue #1197: the reply node is frequently `compose_reply`, whose
         // runner carries NO provider/model metadata, so the inference provider

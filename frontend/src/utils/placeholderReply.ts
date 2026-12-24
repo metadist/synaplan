@@ -28,6 +28,17 @@ export const MEDIA_GENERATED_TOKENS = [
   '__AUDIO_GENERATED__',
 ] as const
 
+const MEDIA_TOKENS: readonly string[] = [...MEDIA_GENERATING_TOKENS, ...MEDIA_GENERATED_TOKENS]
+
+/**
+ * A step's text without the media tokens. A media step stores its token as
+ * its text for the steps after it; the card shows the picture, the player or
+ * the skeleton instead, never the token itself.
+ */
+export function withoutMediaTokens(text: string): string {
+  return MEDIA_TOKENS.reduce((rest, token) => rest.split(token).join(''), text).trim()
+}
+
 const MEDIA_CARD_KINDS = new Set(['image', 'video', 'audio'])
 
 function isMediaCard(card: TaskCard): boolean {

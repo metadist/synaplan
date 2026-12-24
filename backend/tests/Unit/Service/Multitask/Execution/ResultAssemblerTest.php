@@ -322,6 +322,8 @@ final class ResultAssemblerTest extends TestCase
         $result = $this->assembler->assemble($plan, $ctx);
 
         $this->assertTrue($result['all_failed']);
+        // The handler result keeps the metadata only, and a Saved Task run reads the flag there.
+        $this->assertTrue($result['metadata']['multitask']['all_failed']);
     }
 
     /**
@@ -340,6 +342,7 @@ final class ResultAssemblerTest extends TestCase
         $result = $this->assembler->assemble($plan, $ctx);
 
         $this->assertFalse($result['all_failed']);
+        $this->assertFalse($result['metadata']['multitask']['all_failed']);
     }
 
     /**

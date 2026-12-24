@@ -14,6 +14,7 @@ import TaskCardMedia from '@/components/multitask/TaskCardMedia.vue'
 import ComputeRunCard from '@/components/multitask/ComputeRunCard.vue'
 import FolderFetchCard from '@/components/multitask/FolderFetchCard.vue'
 import { refusalText } from '@/services/chat/run/runSteps'
+import { withoutMediaTokens } from '@/utils/placeholderReply'
 
 const props = defineProps<{
   card: TaskCard
@@ -143,6 +144,9 @@ const isProseKind = computed(() => ['text', 'extract'].includes(props.card.kind)
 // The full results are available via the Sources dropdown on the message body.
 const isSearchKind = computed(() => props.card.kind === 'search')
 
+/** What the card prints. A media step's text is an internal token (#2281). */
+const bodyText = computed(() => withoutMediaTokens(props.card.text ?? ''))
+
 // Done prose that is already in the chat answer stays in Details only.
 // Unique card content, media and streaming cards still show their body.
 const hideDuplicateBody = computed(
@@ -258,7 +262,7 @@ const durationLabel = computed(() => {
 // The output of any other step is text the step produced, and stays as it is.
 const refusal = computed(() => refusalText(props.card.error ?? ''))
 const output = computed(() => {
-  const text = props.card.stepOutput ?? ''
+  const text = withoutMediaTokens(props.card.stepOutput ?? '')
   return props.card.state === 'failed' || props.card.state === 'skipped'
     ? refusalText(text)
     : { text, link: null }
@@ -496,16 +500,16 @@ const outputShown = computed(() =>
 
       <!-- Streaming / unique text. Duplicate answer text lives under Details. -->
       <div
-        v-if="!isSearchKind && card.text && !hideDuplicateBody"
+        v-if="!isSearchKind && bodyText && !hideDuplicateBody"
         class="task-card__body text-sm txt-primary break-words"
       >
         <MessageText
           v-if="isProseKind"
-          :content="card.text"
+          :content="bodyText"
           :is-streaming="card.state === 'running'"
           :readonly="isReadonly"
         />
-        <p v-else class="whitespace-pre-wrap">{{ card.text }}</p>
+        <p v-else class="whitespace-pre-wrap">{{ bodyText }}</p>
         <span v-if="card.state === 'running'" class="task-card__cursor" aria-hidden="true">▍</span>
       </div>
 
