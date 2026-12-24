@@ -13,6 +13,7 @@ use App\Service\Tool\ApprovalNotFoundException;
 use App\Service\Tool\ApprovalRealtimeNotifier;
 use App\Service\Tool\ApprovalService;
 use App\Service\Tool\ToolsConfig;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class ApprovalServiceFindForViewerTest extends TestCase
@@ -80,6 +81,43 @@ final class ApprovalServiceFindForViewerTest extends TestCase
 
         self::assertStringContainsString('"headers":{"Accept":"text\/plain","X-Api-Key":"[redacted]"}', (string) json_encode($row));
         self::assertStringNotContainsString('secret-header', (string) json_encode($row));
+    }
+
+    /**
+     * The person who calls a shared tool sees its approval, not the person who wrote the header into the tool.
+     *
+     * @param array<array-key, string> $headers
+     */
+    #[DataProvider('headersThatSignTheCallerIn')]
+    public function testAHeaderThatSignsTheCallerInIsMaskedByItsName(array $headers, string $name): void
+    {
+        $row = $this->service($headers)->findForViewer($this->user(7, 'PRO'), 12);
+
+        self::assertSame('[redacted]', ((array) $row['resolvedRequest']['headers'])[$name] ?? null);
+        self::assertStringNotContainsString('secret-header', (string) json_encode($row));
+    }
+
+    /** @return iterable<string, array{0: array<array-key, string>, 1: string}> */
+    public static function headersThatSignTheCallerIn(): iterable
+    {
+        yield 'a cookie line' => [['Cookie: session=secret-header'], 'Cookie'];
+        yield 'cookie lines that add up' => [['Cookie: a=secret-header', 'Cookie: b=secret-header'], 'Cookie'];
+        yield 'a named cookie' => [['cookie' => 'session=secret-header'], 'cookie'];
+        yield 'Set-Cookie' => [['Set-Cookie' => 'session=secret-header'], 'Set-Cookie'];
+        yield 'Proxy-Authorization' => [['Proxy-Authorization' => 'Basic secret-header'], 'Proxy-Authorization'];
+        yield 'X-Auth-Key' => [['X-Auth-Key: secret-header'], 'X-Auth-Key'];
+        yield 'a subscription key' => [['Ocp-Apim-Subscription-Key' => 'secret-header'], 'Ocp-Apim-Subscription-Key'];
+        yield 'a session id' => [['X-Session-Id' => 'secret-header'], 'X-Session-Id'];
+        yield 'a signature' => [['X-Hub-Signature-256' => 'sha256=secret-header'], 'X-Hub-Signature-256'];
+        yield 'a password' => [['X-Passwd' => 'secret-header'], 'X-Passwd'];
+    }
+
+    public function testAHeaderThatDescribesTheRequestStaysReadable(): void
+    {
+        $headers = ['Accept' => 'application/json', 'Content-Type' => 'application/json', 'User-Agent' => 'acme/1.0', 'X-Tenant' => 'acme', 'Keep-Alive' => 'timeout=5'];
+        $row = $this->service($headers)->findForViewer($this->user(7, 'PRO'), 12);
+
+        self::assertSame($headers, (array) $row['resolvedRequest']['headers']);
     }
 
     public function testAListThatNamesNoHeaderIsAnEmptyObject(): void

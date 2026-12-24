@@ -76,7 +76,7 @@ export function useFocusedApproval(tab: Ref<'pending' | 'decided'>) {
     } else {
       const request = ++focusRequest
       statusRequest += 1
-      await reloadOnTheOpenTab(id, tab, store, focusedApproval, () => request === focusRequest)
+      await reloadOnTheOpenTab(id, book, () => request === focusRequest)
     }
   }
 
@@ -118,24 +118,29 @@ export function useFocusedApproval(tab: Ref<'pending' | 'decided'>) {
  * shows on the tab it belongs to. The tab stays where the person put it: only
  * an arrival that never got as far as opening the approval's own tab
  * (`arrivedAt`) is done again as a whole.
+ *
+ * The approval and the list are read side by side, so another session can
+ * decide it between the two answers. The card is put back after the list
+ * watchers ran, so it is checked against the lists here, as an arrival does.
  */
 async function reloadOnTheOpenTab(
   id: number,
-  tab: Ref<'pending' | 'decided'>,
-  store: ReturnType<typeof useApprovalsStore>,
-  focused: Ref<Approval | null>,
+  book: () => FocusState,
   isCurrent: () => boolean
 ): Promise<void> {
+  const before = book()
   const [approval] = await Promise.all([
     approvalsApi.get(id).catch(() => null),
-    store.load(tab.value),
+    before.load(before.tab.value),
   ])
   if (!isCurrent() || approval === null) return
-  const source = approval.status === 'pending' ? store.pending : store.decided
-  focused.value = preferFresh(
+  const state: FocusState = { ...book(), keepTab: true }
+  const source = approval.status === 'pending' ? state.pending : state.decided
+  state.focused.value = preferFresh(
     source.find((row) => row.id === approval.id),
     approval
   )
+  await rereadIfDecidedElsewhere(state)
 }
 
 interface FocusState {
@@ -147,6 +152,8 @@ interface FocusState {
   openedAt: number
   beginRead: () => number
   isCurrent: (request: number, openedAt: number) => boolean
+  /** A retry: the card follows the approval, the tab stays where the person put it. */
+  keepTab?: boolean
 }
 
 async function rereadIfStillUnsettled(state: FocusState): Promise<void> {
@@ -169,10 +176,7 @@ async function rereadIfDecidedElsewhere(state: FocusState): Promise<void> {
   if (known === 'skip') return
   if (known !== 'fetch') {
     state.focused.value = known
-    if (known.status !== 'pending' && state.tab.value === 'pending') {
-      state.tab.value = 'decided'
-      await state.load('decided')
-    }
+    await followToDecided(state, known)
     return
   }
   const focused = state.focused.value
@@ -187,10 +191,14 @@ async function rereadIfDecidedElsewhere(state: FocusState): Promise<void> {
   if (!state.isCurrent(request, state.openedAt)) return
   if (state.focused.value?.id !== again.id || state.focused.value.status !== 'pending') return
   state.focused.value = keepTerminal(state.focused.value, again)
-  if (again.status !== 'pending' && state.tab.value === 'pending') {
-    state.tab.value = 'decided'
-    await state.load('decided')
-  }
+  await followToDecided(state, again)
+}
+
+/** A card that turned out decided takes the person to the decided tab, unless they chose the tab. */
+async function followToDecided(state: FocusState, approval: Approval): Promise<void> {
+  if (approval.status === 'pending' || state.tab.value !== 'pending' || state.keepTab) return
+  state.tab.value = 'decided'
+  await state.load('decided')
 }
 
 const TERMINAL_STATUS = new Set(['executed', 'failed', 'rejected', 'expired'])

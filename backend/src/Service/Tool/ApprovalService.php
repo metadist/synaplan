@@ -20,6 +20,15 @@ final readonly class ApprovalService
     /** The "Always allow" key of the web chat's runs; their approvals are requested as `chat_run:<run>`. */
     public const CHAT_RUN_KEY = 'chat_run';
     private const CHAT_RUN_PREFIX = 'chat_run:';
+    /**
+     * A header whose name says its value signs the caller in. The card shows
+     * the name and a mask: a shared tool is called by someone other than the
+     * person who wrote the value into it. Wide on purpose, a mask on a harmless
+     * `Idempotency-Key` costs nothing: `auth` covers Authorization,
+     * Proxy-Authorization and X-Auth-Key, `cookie` covers Cookie and
+     * Set-Cookie, `key` covers X-Api-Key and Ocp-Apim-Subscription-Key.
+     */
+    private const SECRET_HEADER = '/auth|cookie|token|secret|passw(?:or)?d|key|credential|session|signature/i';
 
     public function __construct(
         private ApprovalRepository $approvals,
@@ -254,7 +263,7 @@ final readonly class ApprovalService
         // lines (`["Authorization: Bearer …"]`), so a secret is masked by its
         // header name and the card never gets a JSON list.
         foreach (HeaderMap::of($request['headers'] ?? null) as $header => $text) {
-            if (1 === preg_match('/authorization|token|secret|password|api[_-]?key|credential/i', (string) $header)) {
+            if (1 === preg_match(self::SECRET_HEADER, (string) $header)) {
                 $text = '[redacted]';
             }
             $headers[$header] = $text;

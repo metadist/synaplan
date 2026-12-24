@@ -375,10 +375,13 @@ final readonly class ModelHealthEvaluator
      * Missing from a complete listing, and the provider would not confirm
      * either way (a rate limit, an outage). A retirement the provider itself
      * confirmed on an earlier run stands until something speaks for the model
-     * again: the listing, the confirmation, or enough calls that went through.
-     * A rate limit is no recovery, and Unknown would send traffic to a model
-     * that is gone. Without such a verdict and without any call, the honest
-     * answer is that we do not know. Null lets the traffic counters decide.
+     * again: the listing, the confirmation, or enough calls of which enough
+     * went through. A rate limit is no recovery, and neither are calls that
+     * failed, however many: they would turn the retirement into a passing
+     * fault, and routing avoids only the retirement. Unknown would send
+     * traffic to a model that is gone. Without such a verdict and without any
+     * call, the honest answer is that we do not know. Null lets the traffic
+     * counters decide.
      *
      * @param \Closure(ModelHealthState, ?FailureKind, string, string, bool=): ModelHealthVerdict $make
      */
@@ -388,7 +391,9 @@ final readonly class ModelHealthEvaluator
             && ModelHealthState::Offline === $existing->getState()
             && FailureKind::Permanent->value === $existing->getKind()
             && ModelHealth::SOURCE_PROBE === $existing->getSource();
-        if ($confirmedGone && $counters->total() < $this->config->minSampleSize()) {
+        $recovered = $counters->total() >= $this->config->minSampleSize()
+            && $counters->errorRatePercent() < $this->config->errorRatePercent();
+        if ($confirmedGone && !$recovered) {
             return $make(
                 ModelHealthState::Offline,
                 FailureKind::Permanent,

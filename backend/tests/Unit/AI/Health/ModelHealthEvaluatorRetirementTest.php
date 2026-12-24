@@ -60,8 +60,9 @@ final class ModelHealthEvaluatorRetirementTest extends TestCase
      * @param array<string, ModelProbeResult> $confirmations provider model id => what the provider says
      * @param list<string>                    $listed        model ids the bulk listing returns
      * @param array<int, ModelHealth>         $healthByModel stored health rows, by model id
+     * @param ArrayAdapter|null               $calls         where the calls of the current window are counted
      */
-    private function evaluatorFor(Model|array $catalog, array $listed, array $confirmations, bool $authoritative = false, array $healthByModel = []): ModelHealthEvaluator
+    private function evaluatorFor(Model|array $catalog, array $listed, array $confirmations, bool $authoritative = false, array $healthByModel = [], ?ArrayAdapter $calls = null): ModelHealthEvaluator
     {
         $rows = $catalog instanceof Model ? [$catalog] : $catalog;
         $indexed = [];
@@ -121,7 +122,7 @@ final class ModelHealthEvaluatorRetirementTest extends TestCase
         $models->method('findByServiceIndexedByProviderId')->willReturn($indexed);
 
         $recorder = new ModelHealthRecorder(
-            new ArrayAdapter(),
+            $calls ?? new ArrayAdapter(),
             $config,
             new FailureClassifier(),
             $models,
@@ -157,6 +158,41 @@ final class ModelHealthEvaluatorRetirementTest extends TestCase
             new ProviderDisplayNames($this->createStub(ProviderRegistry::class)),
             new NullLogger(),
         );
+    }
+
+    /** The calls of the current window for one model, as the providers' callers record them. */
+    private function callsOf(int $modelId, int $succeeded, int $failed): ArrayAdapter
+    {
+        $calls = new ArrayAdapter();
+        $models = $this->createStub(ModelRepository::class);
+        $models->method('findIdByServiceProviderIdAndTag')->willReturn($modelId);
+        $recorder = new ModelHealthRecorder(
+            $calls,
+            new ModelHealthConfig($this->createStub(ConfigRepository::class)),
+            new FailureClassifier(),
+            $models,
+            $this->createStub(UsageFailureLogger::class),
+            new NullLogger(),
+        );
+        for ($i = 0; $i < $failed; ++$i) {
+            $recorder->recordFailure('chat', 'Groq', 'llama-3.3-70b-versatile', new \RuntimeException('HTTP 500 upstream error'));
+        }
+        for ($i = 0; $i < $succeeded; ++$i) {
+            $recorder->recordSuccess('chat', 'Groq', 'llama-3.3-70b-versatile');
+        }
+        self::assertSame($succeeded + $failed, $recorder->snapshot($modelId)->total());
+
+        return $calls;
+    }
+
+    /** The health row of a model whose retirement the provider confirmed on an earlier run. */
+    private static function confirmedGone(int $modelId): ModelHealth
+    {
+        return (new ModelHealth())->setModelId($modelId)
+            ->setState(ModelHealthState::Offline)
+            ->setKind(FailureKind::Permanent->value)
+            ->setSource(ModelHealth::SOURCE_PROBE)
+            ->setMessage('Groq no longer serves this model.');
     }
 
     private static function model(int $id, string $service, string $providerId, string $tag): Model
@@ -392,6 +428,73 @@ final class ModelHealthEvaluatorRetirementTest extends TestCase
         self::assertSame(2, $this->lastProbe->confirmCalls);
         self::assertSame(ModelHealthState::Online, $fresh->verdicts[0]->state);
         self::assertFalse($fresh->verdicts[0]->safeToDisable);
+    }
+
+    /**
+     * Calls to a model the provider retired fail, and a window full of them is
+     * no word of the provider. Counted as traffic they would turn the
+     * retirement into a passing fault, and routing avoids only the retirement.
+     */
+    public function testCallsThatFailedDoNotEndAKeptRetirement(): void
+    {
+        $run = $this->evaluatorFor(
+            self::model(9, 'Groq', 'llama-3.3-70b-versatile', 'chat'),
+            ['openai/gpt-oss-120b'],
+            ['llama-3.3-70b-versatile' => ModelProbeResult::Inconclusive],
+            healthByModel: [9 => self::confirmedGone(9)],
+            calls: $this->callsOf(9, succeeded: 0, failed: 6),
+        )->run(dryRun: true);
+
+        $verdict = $run->verdicts[0];
+        self::assertSame(ModelHealthState::Offline, $verdict->state);
+        self::assertSame(FailureKind::Permanent, $verdict->kind);
+        self::assertSame(ModelHealth::SOURCE_PROBE, $verdict->source);
+        self::assertSame('Groq no longer serves this model.', $verdict->message);
+    }
+
+    /** Half of the calls failing is the rate at which a model counts as faulty: no recovery either. */
+    public function testAWindowAtTheErrorRateDoesNotEndAKeptRetirement(): void
+    {
+        $run = $this->evaluatorFor(
+            self::model(9, 'Groq', 'llama-3.3-70b-versatile', 'chat'),
+            ['openai/gpt-oss-120b'],
+            ['llama-3.3-70b-versatile' => ModelProbeResult::Inconclusive],
+            healthByModel: [9 => self::confirmedGone(9)],
+            calls: $this->callsOf(9, succeeded: 3, failed: 3),
+        )->run(dryRun: true);
+
+        self::assertSame(ModelHealthState::Offline, $run->verdicts[0]->state);
+        self::assertSame(FailureKind::Permanent, $run->verdicts[0]->kind);
+    }
+
+    /** Enough calls of which enough went through speak for the model: it is served again. */
+    public function testCallsThatWentThroughEndAKeptRetirement(): void
+    {
+        $run = $this->evaluatorFor(
+            self::model(9, 'Groq', 'llama-3.3-70b-versatile', 'chat'),
+            ['openai/gpt-oss-120b'],
+            ['llama-3.3-70b-versatile' => ModelProbeResult::Inconclusive],
+            healthByModel: [9 => self::confirmedGone(9)],
+            calls: $this->callsOf(9, succeeded: 5, failed: 1),
+        )->run(dryRun: true);
+
+        self::assertSame(ModelHealthState::Online, $run->verdicts[0]->state);
+        self::assertSame(ModelHealth::SOURCE_TRAFFIC, $run->verdicts[0]->source);
+    }
+
+    /** A few calls that went through are noise, as they are for every other verdict. */
+    public function testTooFewCallsThatWentThroughDoNotEndAKeptRetirement(): void
+    {
+        $run = $this->evaluatorFor(
+            self::model(9, 'Groq', 'llama-3.3-70b-versatile', 'chat'),
+            ['openai/gpt-oss-120b'],
+            ['llama-3.3-70b-versatile' => ModelProbeResult::Inconclusive],
+            healthByModel: [9 => self::confirmedGone(9)],
+            calls: $this->callsOf(9, succeeded: 4, failed: 0),
+        )->run(dryRun: true);
+
+        self::assertSame(ModelHealthState::Offline, $run->verdicts[0]->state);
+        self::assertSame(FailureKind::Permanent, $run->verdicts[0]->kind);
     }
 
     /**
