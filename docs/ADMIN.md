@@ -255,10 +255,20 @@ imported task starts turned off.
 A schedule or a mail rule of a published agent is a Saved Task of the agent's
 owner. It stays the agent's task when its owner changes on the tasks page when
 it runs: its runs still count for the agent, the next publish updates the same
-task and adds no second one, and archiving the agent turns the task off.
-Unarchiving the agent does not turn it on again. Its owner does that on the
-tasks page, or publishes the agent again. A copy of such a task belongs to no
-agent.
+task and adds no second one, and archiving the agent turns the task off. A
+publish writes the agent's own schedule into the task again and turns it on,
+so a change made on the tasks page lasts until the next publish.
+
+Unarchiving the agent does not turn its tasks on again. The owner does that on
+the tasks page; a publish of a changed draft does it too. The agent's page
+lists a schedule by the agent's setting, not by the switch of its task, so it
+can show a schedule as on while the task is off.
+
+A task that a watched cloud folder starts keeps its agent, but it is no longer
+the agent's schedule: the next publish leaves it alone and writes a new task
+for the schedule. A copy of an agent's task is a task of its own. It runs with
+the agent where the person who copied it may use that agent. A publish does not
+change it, and archiving the agent does not turn it off.
 
 Check that jobs run:
 

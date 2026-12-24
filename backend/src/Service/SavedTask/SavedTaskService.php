@@ -366,6 +366,19 @@ final readonly class SavedTaskService
     }
 
     /**
+     * Turns a task off and checks nothing else. {@see update()} also asks
+     * whether the task may run on its own and whether its schedule can be
+     * read, and refuses the whole change when not. Both questions are about a
+     * task that runs. A task whose agent was archived, or whose schedule the
+     * agent no longer has, must go off whatever state it is in.
+     */
+    public function turnOff(SavedTask $task): void
+    {
+        $task->setEnabled(false);
+        $this->tasks->save($task);
+    }
+
+    /**
      * Like {@see update()}, but also returns a freshly minted HMAC secret exactly
      * once, on the response that created it. It is never serialized afterwards.
      *
