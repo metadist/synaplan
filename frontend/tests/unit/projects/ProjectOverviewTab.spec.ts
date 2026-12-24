@@ -18,6 +18,7 @@ function boardOf(items: BoardItem[], state: { loading?: boolean; failed?: boolea
     add: vi.fn(),
     setDone: vi.fn<ProjectItems['setDone']>(async () => undefined),
     answer: vi.fn<ProjectItems['answer']>(async () => undefined),
+    answerAll: vi.fn<ProjectItems['answerAll']>(async () => undefined),
     remove: vi.fn<ProjectItems['remove']>(async () => undefined),
     edit: vi.fn(async () => true),
   } satisfies ProjectItems
@@ -224,6 +225,50 @@ describe('the Overview tab of a project', () => {
     expect(decision.get('[data-testid="text-project-item-title"]').classes()).not.toContain(
       'line-through'
     )
+  })
+
+  it('groups what waits by its source and answers a whole source, hidden entries included', async () => {
+    const offer = { id: 7, name: 'Offer.pdf' }
+    const read = [1, 2, 3, 4, 5, 6].map((n) =>
+      boardItem({
+        id: id(n),
+        kind: n === 6 ? 'note' : 'task',
+        title: `Read ${n}`,
+        state: 'proposed',
+        sourceKind: 'file',
+        sourceFile: offer,
+      })
+    )
+    const said = boardItem({ id: id(9), title: 'Said', state: 'proposed' })
+    const board = boardOf([...read, said])
+    board.answerAll.mockImplementation(async (items) => {
+      board.items.value = board.items.value.filter((item) => !items.includes(item))
+    })
+    const w = overview(board)
+
+    expect(w.get(`${card('confirm')} h3`).text()).toBe('To confirm · 7')
+    const group = w.get('[data-testid="group-project-confirm-file-7"]')
+    expect(group.findAll('li')).toHaveLength(5)
+    // The heading names the file, so the rows do not repeat it.
+    expect(group.find('[data-testid="btn-project-item-file"]').exists()).toBe(false)
+    await group.get('[data-testid="btn-project-confirm-file"]').trigger('click')
+    expect(w.emitted('openFile')).toEqual([[7]])
+    await group.get('[data-testid="btn-project-confirm-more"]').trigger('click')
+    expect(group.text()).toContain('Note for the AI')
+
+    const chat = w.get('[data-testid="group-project-confirm-chat"]')
+    expect(chat.text()).toContain('From the chat')
+    expect(chat.find('[data-testid="btn-project-confirm-reject-all"]').exists()).toBe(false)
+
+    const add = group.get('[data-testid="btn-project-confirm-add-all"]')
+    expect(add.text()).toBe('Add all 6')
+    const reject = group.get('[data-testid="btn-project-confirm-reject-all"]')
+    ;(reject.element as HTMLElement).focus()
+    await reject.trigger('click')
+    await flushPromises()
+    expect(board.answerAll).toHaveBeenCalledExactlyOnceWith(read, false)
+    expect(w.find('[data-testid="group-project-confirm-file-7"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(w.element)
   })
 
   it('starts a long list short and opens the rest on request', async () => {

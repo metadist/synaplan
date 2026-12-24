@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { overviewOf } from '@/utils/projectOverview'
+import { overviewOf, proposalSources } from '@/utils/projectOverview'
 import { boardAmountText } from '@/utils/projectBoardText'
 import { boardItem } from './fixtures'
 
@@ -12,8 +12,30 @@ describe('what the Overview shows of a board', () => {
     expect(overviewOf([], NOW).empty).toBe(true)
     const noteOnly = [boardItem({ kind: 'note', title: 'The gate code is 4711' })]
     expect(overviewOf(noteOnly, NOW).empty).toBe(true)
+    const waiting = [boardItem({ kind: 'note', state: 'proposed' })]
+    expect(overviewOf(waiting, NOW).empty).toBe(false)
     const dropped = [boardItem({ state: 'dropped' })]
     expect(overviewOf(dropped, NOW).empty).toBe(true)
+  })
+
+  it('sorts what waits by file, by files that are gone, by pasted text and by the chats', () => {
+    const offer = { id: 7, name: 'Offer.pdf' }
+    const read = { state: 'proposed', sourceKind: 'file' } as const
+    const groups = proposalSources([
+      boardItem({ id: 'a', ...read, sourceFile: offer }),
+      boardItem({ id: 'b', ...read, sourceFileGone: true }),
+      boardItem({ id: 'f', ...read }),
+      boardItem({ id: 'c', state: 'proposed' }),
+      // On the board since long: the change was proposed in a chat.
+      boardItem({ id: 'd', sourceKind: 'file', sourceFile: offer, proposedChange: { title: 'x' } }),
+      boardItem({ id: 'e', ...read, sourceFile: offer }),
+    ])
+    expect(groups.map((group) => [group.key, group.items.map((item) => item.id)])).toEqual([
+      ['file-7', ['a', 'e']],
+      ['goneFile', ['b']],
+      ['pasted', ['f']],
+      ['chat', ['c', 'd']],
+    ])
   })
 
   it('is not empty when everything is done', () => {
@@ -84,7 +106,12 @@ describe('what the Overview shows of a board', () => {
       ],
       NOW
     )
-    expect(titles(view.toConfirm)).toEqual(['Proposed cost', 'Changed task', 'Proposed task'])
+    expect(titles(view.toConfirm)).toEqual([
+      'Proposed cost',
+      'Proposed note',
+      'Changed task',
+      'Proposed task',
+    ])
     expect(titles(view.nextTasks)).toEqual(['Plain task'])
     expect(view.costs).toEqual([])
     expect(view.openTasks).toBe(2)

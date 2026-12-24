@@ -94,7 +94,7 @@ final readonly class ProjectItemChanger
         $days = $this->dayShift($oldStart, $newStart, $date->isAllDay() ? new \DateTimeZone(self::UTC) : $zone);
 
         $moved = [];
-        foreach ($this->items->findChildren($date->getProjectId(), (int) $date->getId()) as $child) {
+        foreach ($this->items->lockChildren($date->getProjectId(), [(int) $date->getId()]) as $child) {
             $due = $child->getEndAt();
             if (null === $due || ProjectItem::KIND_TASK !== $child->getKind()) {
                 continue;

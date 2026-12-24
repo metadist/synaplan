@@ -1740,6 +1740,16 @@
       "proposedPlain": "Eine Änderung ist vorgeschlagen.",
       "fromFile": "Aus „{name}“",
       "fileGone": "Diese Datei ist nicht mehr im Projekt.",
+      "note": "Notiz für die KI",
+      "fromChat": "Aus dem Chat",
+      "fromGoneFile": "Aus einer Datei, die nicht mehr im Projekt ist",
+      "fromPasted": "Aus einem Text oder einer Datei im Chat",
+      "addAll": "Alle {count} hinzufügen",
+      "rejectAll": "Alle {count} ablehnen",
+      "addedAll": "{count} Vorschlag hinzugefügt. | {count} Vorschläge hinzugefügt.",
+      "rejectedAll": "{count} Vorschlag abgelehnt. | {count} Vorschläge abgelehnt.",
+      "rejected": "„{title}“ abgelehnt.",
+      "answerKept": "{count} Eintrag wurde inzwischen geändert und bleibt, wie er ist. | {count} Einträge wurden inzwischen geändert und bleiben, wie sie sind.",
       "quick": {
         "placeholder": {
           "task": "Aufgabe hinzufügen …",

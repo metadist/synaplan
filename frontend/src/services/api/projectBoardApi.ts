@@ -8,6 +8,7 @@ import {
   PostApiProjectsBoardFilesResponseSchema,
   PostApiProjectsBoardRefreshResponseSchema,
   PostApiProjectsBoardUndoResponseSchema,
+  PostApiProjectsItemsAnswerResponseSchema,
   PostApiProjectsItemsCreateResponseSchema,
   PostApiProjectsItemsQuickResponseSchema,
   ProjectBoardAnswerChanges,
@@ -40,6 +41,16 @@ export interface NoteFields {
 /** What a person does with an item: answer a proposal, finish it, open it again, remove it, correct it. */
 export type BoardItemChange =
   { state: 'open' | 'done' | 'dropped' } | { proposedChange: 'accept' | 'reject' } | NoteFields
+
+/** One answer to several proposals; `undo` makes what was answered wait again. */
+export type BoardAnswer = 'accept' | 'reject' | 'undo'
+
+export interface BoardAnswerResult {
+  /** The items the answer changed, as they are now */
+  items: BoardItem[]
+  /** How many were left alone: answered elsewhere, or changed since */
+  kept: number
+}
 
 /** What a typed line became: its items, and whether it had to be taken as typed. */
 export interface QuickAddResult {
@@ -139,5 +150,17 @@ export const projectBoardApi = {
       schema: PatchApiProjectsItemsUpdateResponseSchema,
     })
     return data.item
+  },
+
+  async answer(
+    projectId: string,
+    itemIds: string[],
+    answer: BoardAnswer
+  ): Promise<BoardAnswerResult> {
+    return httpClient(path(projectId, '/items/answer'), {
+      method: 'POST',
+      body: JSON.stringify({ items: itemIds, answer }),
+      schema: PostApiProjectsItemsAnswerResponseSchema,
+    })
   },
 }

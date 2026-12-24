@@ -62,8 +62,9 @@ final readonly class ProjectPlanWriter
         $changes = [];
         $skipped = [];
 
-        $this->em->wrapInTransaction(function () use ($steps, $projectId, $userId, $questionId, $answerId, $runId, $zone, &$titles, &$changes, &$skipped): void {
-            $waiting = $this->suggestions->waiting($projectId, $answerId);
+        $made = $this->suggestions->made($projectId, $answerId);
+        $this->em->wrapInTransaction(function () use ($made, $steps, $projectId, $userId, $questionId, $answerId, $runId, $zone, &$titles, &$changes, &$skipped): void {
+            $waiting = $this->suggestions->waiting($projectId, $made);
             $sort = $this->items->countInProject($projectId);
             $room = $this->config->maxItems() - $this->items->countOnBoard($projectId);
             // The plan is its tasks and dates: they come first, in their order, on the board, in the line under the answer and when the board runs full.

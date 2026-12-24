@@ -88,6 +88,8 @@ final readonly class ProjectItemPresenter
             'sourceKind' => $item->getSourceKind(),
             'sourceChat' => $chat,
             'sourceFile' => $file,
+            // Without a number it was read out of a text or a file inside a chat.
+            'sourceFileGone' => null === $file && ProjectItem::SOURCE_FILE === $item->getSourceKind() && null !== $item->getSourceId(),
             'proposedChange' => $item->getProposedChange()['fields'] ?? null,
             'createdAt' => $item->getCreated()->format(\DateTimeInterface::ATOM),
             'updatedAt' => $item->getUpdated()->format(\DateTimeInterface::ATOM),

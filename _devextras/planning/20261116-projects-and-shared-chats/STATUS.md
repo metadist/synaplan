@@ -5416,8 +5416,38 @@ The flag migration that turns projects and mails as files on is #3778.
     model, Chromium: a plain chat and a project chat with a card, 3 of
     3 each; a guest's chat with a card keeps "Guest Chat", 2 of 2.
 
+- **PJ43: "To confirm"** (`feat/pj43-to-confirm-card`, #4100, open). What waits
+  for an answer stands on top of the Overview by the file it came from,
+  one group for the chats, one for a text or a file inside a chat (not the
+  person's own words) and one for files that left the project
+  (`sourceFileGone` tells the last two apart).
+  - **Owner, 2026-12-24:** "Add all" and "Reject all" per source, both
+    with Undo; proposed notes stand in the card too.
+  - **How.** `POST …/items/answer` (`ProjectItemAnswers`) answers under a
+    lock per item and in one transaction. An item that does not wait any
+    more, or a change that breaks a rule, is left alone and counted, and
+    the page says so. Undo takes back only this person's answer, and only
+    while nothing happened to the item since. The lock is the first read of
+    the transaction: MariaDB answers 1020 when a row it has to lock changed
+    after the first read, so two tabs at once got a 500. The same hit the
+    assistant's own writing (PJ31), its Undo and a plan: a click in that
+    moment threw away everything the answer had to write. All of them lock
+    their items first now (`ProjectItemRepository::lockInProject`,
+    `ProjectBoardConcurrencyTest`).
+  - **More than the brief.** A single ✕ on a proposal has an Undo too: a
+    turned-down item is never proposed again, so a slip was final.
+  - **Walked** (WebKit and Firefox, Claude Sonnet 5 read two offers; notes, chat
+    proposals and a removed file's items were seeded): both buttons and
+    their Undo, by mouse and keyboard, a failed request, an item answered
+    elsewhere meanwhile, five languages at 390 px, dark. Also real chat
+    proposals, 405 proposals at once, three answers at the same time, the
+    other tabs, and Safari on a simulated iPhone 17. Not walked: a physical
+    phone and Safari on macOS.
+  - **E2E.** J-PJ-25 runs with the two proposals faked in the browser,
+    because the CI stack has no model that proposes.
+
 - **PJ42: files of a project are read for items**
-  (`feat/pj42-project-file-items`, built). A file that has been indexed
+  (merged, #4097). A file that has been indexed
   is read once for the board; what it holds waits under "To confirm".
   - **How.** `ProjectBoardFileDispatcher` after the indexing,
     `ReadProjectFileForBoardHandler` with one lock per project, then

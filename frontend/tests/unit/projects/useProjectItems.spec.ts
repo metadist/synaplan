@@ -8,8 +8,14 @@ import { useProjectBoardStore } from '@/stores/projectBoard'
 import { noteUserChannelEvent } from '@/stores/userChannelEvents'
 import { boardItem, englishI18n } from './fixtures'
 
-const api = vi.hoisted(() => ({ items: vi.fn(), decide: vi.fn(), changes: vi.fn(), undo: vi.fn() }))
-const toast = vi.hoisted(() => ({ push: vi.fn(), error: vi.fn() }))
+const api = vi.hoisted(() => ({
+  items: vi.fn(),
+  decide: vi.fn(),
+  answer: vi.fn(),
+  changes: vi.fn(),
+  undo: vi.fn(),
+}))
+const toast = vi.hoisted(() => ({ push: vi.fn(), error: vi.fn(), warning: vi.fn() }))
 
 vi.mock('@/services/api/projectBoardApi', () => ({ projectBoardApi: api }))
 vi.mock('@/composables/useNotification', () => ({ useNotification: () => toast }))
@@ -199,7 +205,13 @@ describe('the items of a project board', () => {
     expect(api.decide).toHaveBeenCalledWith(KITCHEN, 'yes', { state: 'open' })
     expect(api.decide).toHaveBeenCalledWith(KITCHEN, 'no', { state: 'dropped' })
     expect(items.items.value.map((item) => [item.id, item.state])).toEqual([['yes', 'open']])
-    expect(toast.push).not.toHaveBeenCalled()
+    // A yes stays on the page; a no can be taken back.
+    expect(toast.push).toHaveBeenCalledOnce()
+    api.answer.mockResolvedValue({ items: [boardItem({ id: 'no', state: 'proposed' })], kept: 0 })
+    toast.push.mock.calls[0][0].action.onClick()
+    await flushPromises()
+    expect(api.answer).toHaveBeenCalledExactlyOnceWith(KITCHEN, ['no'], 'undo')
+    expect(items.items.value.find((item) => item.id === 'no')?.state).toBe('proposed')
   })
 
   it('accepts or rejects a change proposed to an item', async () => {
@@ -212,6 +224,51 @@ describe('the items of a project board', () => {
     expect(api.decide).toHaveBeenLastCalledWith(KITCHEN, 'a', { proposedChange: 'accept' })
     await items.answer(items.items.value[0], false)
     expect(api.decide).toHaveBeenLastCalledWith(KITCHEN, 'a', { proposedChange: 'reject' })
+  })
+
+  it('answers several proposals in one call, with one Undo for all', async () => {
+    const waiting = [
+      boardItem({ id: 'a', state: 'proposed' }),
+      boardItem({ id: 'b', state: 'proposed' }),
+    ]
+    api.items.mockResolvedValue(waiting)
+    const items = mountItems(ref(KITCHEN))
+    await flushPromises()
+
+    api.answer.mockResolvedValueOnce({
+      items: waiting.map((item) => ({ ...item, state: 'dropped' })),
+      kept: 0,
+    })
+    const answering = items.answerAll(items.items.value, false)
+    expect([...items.busy.value]).toEqual(['a', 'b'])
+    await answering
+    expect(api.answer).toHaveBeenCalledExactlyOnceWith(KITCHEN, ['a', 'b'], 'reject')
+    expect(items.items.value).toEqual([])
+    expect(items.busy.value.size).toBe(0)
+    expect(toast.push.mock.calls[0][0].message).toBe('2 suggestions rejected.')
+
+    api.answer.mockResolvedValueOnce({ items: waiting, kept: 0 })
+    toast.push.mock.calls[0][0].action.onClick()
+    await flushPromises()
+    expect(api.answer).toHaveBeenLastCalledWith(KITCHEN, ['a', 'b'], 'undo')
+    expect(items.items.value).toHaveLength(2)
+  })
+
+  it('reads the list again and says so when some had changed, and when the answer failed', async () => {
+    const items = mountItems(ref(KITCHEN))
+    await flushPromises()
+
+    api.answer.mockResolvedValueOnce({ items: [], kept: 2 })
+    await items.answerAll(items.items.value, true)
+    expect(toast.warning).toHaveBeenCalledOnce()
+    expect(toast.push).not.toHaveBeenCalled()
+    expect(api.items).toHaveBeenCalledTimes(2)
+
+    api.answer.mockRejectedValueOnce(new Error('offline'))
+    await items.answerAll(items.items.value, true)
+    expect(toast.error).toHaveBeenCalledOnce()
+    expect(items.items.value).toHaveLength(2)
+    expect(items.busy.value.size).toBe(0)
   })
 
   it('removes an item and puts it back as it was with Undo', async () => {

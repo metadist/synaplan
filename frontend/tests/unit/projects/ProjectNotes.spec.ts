@@ -34,6 +34,7 @@ function boardOf(items: BoardItem[], state: { loading?: boolean; failed?: boolea
     }),
     setDone: vi.fn<ProjectItems['setDone']>(async () => undefined),
     answer: vi.fn<ProjectItems['answer']>(async () => undefined),
+    answerAll: vi.fn<ProjectItems['answerAll']>(async () => undefined),
     remove: vi.fn<ProjectItems['remove']>(async (item) => {
       list.value = list.value.filter((other) => other.id !== item.id)
     }),

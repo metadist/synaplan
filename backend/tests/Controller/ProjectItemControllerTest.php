@@ -149,7 +149,7 @@ final class ProjectItemControllerTest extends WebTestCase
             $files[] = (int) $file->getId();
         }
         $items = [];
-        foreach ([[$files[0], 'file'], [$files[1], 'file'], [$files[0], 'message']] as [$source, $kind]) {
+        foreach ([[$files[0], 'file'], [$files[1], 'file'], [$files[0], 'message'], [null, 'file']] as [$source, $kind]) {
             $item = new ProjectItem(Uuid::v4()->toRfc4122(), (int) $project->getId(), 'note', 'proposed', 'Offer '.\count($items), $kind, (int) $user->getId());
             $item->setSourceId($source);
             $this->em->persist($item);
@@ -161,6 +161,8 @@ final class ProjectItemControllerTest extends WebTestCase
         self::assertNull($this->fetch($project, $items[0])['sourceChat']);
         self::assertNull($this->fetch($project, $items[1])['sourceFile'], 'a file of another project is never named');
         self::assertNull($this->fetch($project, $items[2])['sourceFile'], 'a message with the number of a file is not that file');
+        $gone = array_map(fn (string $item): bool => $this->fetch($project, $item)['sourceFileGone'], $items);
+        self::assertSame([false, true, false, false], $gone, 'only a file that was in the project can be gone, not a text pasted into a chat');
     }
 
     public function testAKindRefusesFieldsOfAnotherKindAndMissingRequiredOnes(): void

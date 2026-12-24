@@ -5,9 +5,9 @@ wins over everything below it; inside it, "Update 2026-12-23" wins, then
 "Update 2026-12-21", then "Update 2026-12-18", then the older updates in
 the order of their dates. Start with "Update 2026-12-23": it says what
 is merged, what is next and what to watch. PJ29, PJ31, PJ32 (four parts)
-and PJ33 (three parts) are merged. PJ22 is merged (#4092). PJ42 is built on
-`feat/pj42-project-file-items`; check whether its pull request is merged.
-Next is PJ43, then PJ34, and PJ55 turns the board on.**
+and PJ33 (three parts) are merged. PJ22 (#4092) and PJ42 (#4097) are merged.
+PJ43 is built on `feat/pj43-to-confirm-card`; check whether its pull
+request is merged. Next is PJ34, and PJ55 turns the board on.**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -65,9 +65,10 @@ walking them.
 | A chat title stays in the language the person writes in | #4084 |
 | A chat whose first answer starts with a question card gets its title | #4085 |
 
-PJ22 is merged (#4092, 2026-12-23). PJ42 (`feat/pj42-project-file-items`)
-is the only open pull request of this track. Everything is still behind `PROJECTS_BOARD_ENABLED`; in
-production the board is off.
+PJ22 (#4092, 2026-12-23) and PJ42 (#4097, 2026-12-24) are merged. PJ43
+(`feat/pj43-to-confirm-card`) is the only open pull request of this track.
+Everything is still behind `PROJECTS_BOARD_ENABLED`; in production the
+board is off.
 
 **What a project does now** (board on), on top of "What the project
 page is now" in the update of 2026-12-21
@@ -118,7 +119,8 @@ page is now" in the update of 2026-12-21
 **Next, in this order** (one step, one pull request; ask the owner
 before the first one when its brief leaves a question open)
 
-1. **PJ43: "To confirm"** — add, doesn't work, ignore.
+1. **PJ43: "To confirm"** — built, `feat/pj43-to-confirm-card`; "Doesn't
+   work" comes with PJ38.
 2. **PJ34: search all chats of a project** (`GET
    /projects/{uuid}/search`; a hit in a member's private chat is never
    shown to another member).
