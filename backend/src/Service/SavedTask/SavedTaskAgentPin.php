@@ -25,9 +25,12 @@ use App\Service\Runtime\RuntimeProfile;
 /**
  * The agent a Saved Task runs with.
  *
- * A run that starts hands `agentId` to the classifier, which pins the turn to
- * the agent ({@see AgentPinRoute::pin()}). The steps after a pause never pass
- * the classifier. They get the same pin from here: the agent is resolved
+ * A run that starts hands `agentId` to the message processor. A chat
+ * instruction is sorted, and the classifier pins the turn to the agent
+ * ({@see AgentPinRoute::pin()}). A run on the agent's own Task Prompt skips
+ * the classifier and gets the agent's profile with the pin
+ * ({@see TurnClassificationResolver::pinAgent()}). The steps after a pause
+ * never pass either. They get the same pin from here: the agent is resolved
  * again, and its profile and fields go into the options and the
  * classification of the continued run (#4095).
  *
