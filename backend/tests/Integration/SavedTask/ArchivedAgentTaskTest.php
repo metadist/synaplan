@@ -9,6 +9,7 @@ use App\Entity\SavedTask;
 use App\Entity\SavedTaskRun;
 use App\Entity\User;
 use App\Repository\SavedTaskRepository;
+use App\Service\SavedTask\MailTaskStarter;
 use App\Service\SavedTask\SavedTaskDisabledException;
 use App\Service\SavedTask\SavedTaskRunner;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -91,6 +92,41 @@ final class ArchivedAgentTaskTest extends KernelTestCase
         self::assertNotContains($paused->getId(), $found);
         self::assertContains($live->getId(), $found);
         self::assertContains($plain->getId(), $found);
+    }
+
+    /** A mail does not even try the task of a paused or archived agent (#4133). */
+    public function testAMailLeavesOutTheTaskOfAStoppedAgentAndStartsTheOthers(): void
+    {
+        $owner = $this->taskOwner('mail');
+        $mailbox = 4133;
+        $tasks = [];
+        foreach ([Agent::STATUS_PAUSED, Agent::STATUS_ARCHIVED, Agent::STATUS_DRAFT, null] as $status) {
+            $task = $this->taskWithSteps($owner, 'Mail task '.($status ?? 'plain'), self::STEPS, null);
+            $task->setTrigger(SavedTask::TRIGGER_INBOUND_EMAIL, ['accountId' => $mailbox]);
+            $this->em->flush();
+            if (null !== $status) {
+                $this->agentOn($task, $owner, $status);
+            }
+            $tasks[$status ?? 'plain'] = $task;
+        }
+
+        $found = array_map(
+            static fn (SavedTask $task): ?int => $task->getId(),
+            static::getContainer()->get(SavedTaskRepository::class)->findEnabledInboundEmailTasks((int) $owner->getId(), $mailbox),
+        );
+        self::assertEqualsCanonicalizing([$tasks[Agent::STATUS_DRAFT]->getId(), $tasks['plain']->getId()], $found);
+
+        $started = static::getContainer()->get(MailTaskStarter::class)->start(
+            (int) $owner->getId(),
+            $mailbox,
+            'Invoice 12',
+            ['from' => 'ada@example.org', 'subject' => 'Invoice 12', 'body' => 'Please pay by Friday.'],
+        );
+
+        self::assertSame(2, $started);
+        $runs = $this->em->getRepository(SavedTaskRun::class);
+        self::assertCount(1, $runs->findBy(['savedTaskId' => $tasks['plain']->getId()]));
+        self::assertSame([], $runs->findBy(['savedTaskId' => $tasks[Agent::STATUS_PAUSED]->getId()]));
     }
 
     private function agentOn(SavedTask $task, User $owner, string $status): Agent

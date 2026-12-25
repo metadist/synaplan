@@ -156,12 +156,17 @@ class SavedTaskRepository extends ServiceEntityRepository
 
     public function findEnabledInboundEmailTasks(int $ownerId, int $accountId): array
     {
+        // A task on the prompt of a paused or archived agent is left out, as
+        // findDueScheduled() leaves it out: a mail does not even try it.
         $tasks = $this->createQueryBuilder('t')
+            ->leftJoin(Agent::class, 'agent', 'WITH', 'agent.promptId = t.promptId AND agent.ownerId = t.ownerId')
             ->where('t.ownerId = :ownerId')
             ->andWhere('t.enabled = true')
             ->andWhere('t.triggerType = :type')
+            ->andWhere('agent.id IS NULL OR agent.status NOT IN (:stoppedAgent)')
             ->setParameter('ownerId', $ownerId)
             ->setParameter('type', SavedTask::TRIGGER_INBOUND_EMAIL)
+            ->setParameter('stoppedAgent', [Agent::STATUS_PAUSED, Agent::STATUS_ARCHIVED])
             ->getQuery()
             ->getResult();
 

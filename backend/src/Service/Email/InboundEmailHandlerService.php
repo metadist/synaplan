@@ -6,13 +6,10 @@ use App\AI\Service\AiFacade;
 use App\Entity\InboundEmailHandler;
 use App\Repository\InboundEmailHandlerRepository;
 use App\Repository\PromptRepository;
-use App\Repository\SavedTaskRepository;
 use App\Repository\UserRepository;
 use App\Service\ModelConfigService;
 use App\Service\RateLimitService;
-use App\Service\SavedTask\InboundEmailFilter;
-use App\Service\SavedTask\SavedTaskConfig;
-use App\Service\SavedTask\SavedTaskRunner;
+use App\Service\SavedTask\MailTaskStarter;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Mailer\Transport;
 use Symfony\Component\Mime\Email;
@@ -38,9 +35,7 @@ final readonly class InboundEmailHandlerService
         private MailServerAccess $mailServers,
         private MailHandlerLogService $activityLog,
         private LoggerInterface $logger,
-        private ?SavedTaskRepository $savedTasks = null,
-        private ?SavedTaskRunner $savedTaskRunner = null,
-        private ?SavedTaskConfig $savedTaskConfig = null,
+        private ?MailTaskStarter $mailTasks = null,
     ) {
     }
 
@@ -637,7 +632,7 @@ final readonly class InboundEmailHandlerService
                     $rawSubject = (string) ($header->subject ?? '');
                     $subject = '' === $rawSubject ? '(no subject)' : $this->decodeMimeHeader($rawSubject);
                     $from = $header->from[0]->mailbox.'@'.$header->from[0]->host;
-                    $this->runMatchingSavedTasks($handler, $from, $subject, $body);
+                    $this->mailTasks?->start($handler->getUserId(), (int) $handler->getId(), trim($subject."\n\n".$body), ['from' => $from, 'subject' => $subject, 'body' => $body]);
 
                     // Route email to department
                     $routedEmail = $this->routeEmailToDepartment($handler, $subject, $body);
@@ -911,29 +906,5 @@ final readonly class InboundEmailHandlerService
         }
 
         return null;
-    }
-
-    private function runMatchingSavedTasks(InboundEmailHandler $handler, string $from, string $subject, string $body): void
-    {
-        if (null === $this->savedTasks || null === $this->savedTaskRunner || null === $this->savedTaskConfig) {
-            return;
-        }
-        $ownerId = $handler->getUserId();
-        $accountId = (int) $handler->getId();
-        if ($accountId < 1 || !$this->savedTaskConfig->isEnabled($ownerId)) {
-            return;
-        }
-        $text = trim($subject."\n\n".$body);
-        foreach ($this->savedTasks->findEnabledInboundEmailTasks($ownerId, $accountId) as $task) {
-            $id = $task->getId();
-            if (null === $id) {
-                continue;
-            }
-            $filter = $task->getTriggerConfig()['filter'] ?? null;
-            if (!InboundEmailFilter::matches(is_array($filter) ? $filter : null, $from, $subject, $body)) {
-                continue;
-            }
-            $this->savedTaskRunner->run($ownerId, $id, $text, 'inbound_email');
-        }
     }
 }
