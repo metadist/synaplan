@@ -97,9 +97,10 @@ final readonly class MediaTurnBudget
      */
     private function withJobsBeingMade(User $user, string $kind, array $check): array
     {
-        $left = \is_int($check['remaining'] ?? null) ? $check['remaining'] : \PHP_INT_MAX;
-        $hourly = \is_array($check['hourly'] ?? null) ? ($check['hourly']['remaining'] ?? null) : null;
-        $left = \is_int($hourly) ? min($left, $hourly) : $left;
+        $monthlyLeft = \is_int($check['remaining'] ?? null) ? $check['remaining'] : \PHP_INT_MAX;
+        $hourly = \is_array($check['hourly'] ?? null) ? $check['hourly'] : [];
+        $hourlyLeft = \is_int($hourly['remaining'] ?? null) ? $hourly['remaining'] : \PHP_INT_MAX;
+        $left = min($monthlyLeft, $hourlyLeft);
         if (!($check['allowed'] ?? false) || \PHP_INT_MAX === $left) {
             return $check;
         }
@@ -112,6 +113,9 @@ final readonly class MediaTurnBudget
             return $check;
         }
 
-        return ['allowed' => false, 'used' => (int) ($check['used'] ?? 0) + $beingMade] + $check;
+        // The refusal names the limit that is used up: the hour's when it is the tighter one.
+        $reached = $hourlyLeft < $monthlyLeft ? $hourly + $check : $check;
+
+        return ['allowed' => false, 'used' => (int) ($reached['used'] ?? 0) + $beingMade, 'remaining' => 0] + $reached;
     }
 }
