@@ -214,6 +214,52 @@ final class AgentPublishFlowTest extends WebTestCase
     }
 
     /**
+     * The trigger list says what will happen: "off" while the task of a
+     * schedule is turned off. Restoring the agent turns the task on again,
+     * the way a publish does (#4130).
+     */
+    public function testAfterArchiveAndRestoreTheScheduleRunsAgainAndTheListSaysSo(): void
+    {
+        $owner = $this->createUser('agent-restore-'.uniqid().'@synaplan.internal');
+        static::getContainer()->get(ConfigRepository::class)->setValue((int) $owner->getId(), SavedTaskConfig::CONFIG_GROUP, SavedTaskConfig::KEY_ENABLED, '1');
+        $this->em->flush();
+        $this->authenticateClient($this->client, $owner);
+        $this->postJson('/api/v1/agents', ['name' => 'Daily briefing', 'draft' => ['triggers' => $this->dailyAt('0 7 * * *')]]);
+        $id = (int) $this->json()['agent']['id'];
+        $this->postJson('/api/v1/agents/'.$id.'/publish', ['changelog' => 'First cut']);
+        self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
+        self::assertSame('on', $this->scheduleRow($id)['status']);
+
+        $this->patchJson('/api/v1/agents/'.$id, ['status' => 'archived']);
+        self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
+        self::assertFalse($this->tasksOfTheOwner()[0]['enabled']);
+        self::assertSame('off', $this->scheduleRow($id)['status'], 'The list says "on" for a schedule whose task is turned off.');
+
+        // The way the app restores an agent.
+        $this->patchJson('/api/v1/agents/'.$id, ['status' => 'published']);
+        self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
+
+        $tasks = $this->tasksOfTheOwner();
+        self::assertCount(1, $tasks, 'The restore wrote a second task for the same schedule.');
+        self::assertTrue($tasks[0]['enabled'], 'The schedule of a restored agent stays off and never runs.');
+        self::assertNotNull($tasks[0]['nextRunAt'] ?? null, 'The restored schedule has no next run.');
+        self::assertSame('on', $this->scheduleRow($id)['status']);
+    }
+
+    /** @return array<string, mixed> */
+    private function scheduleRow(int $agentId): array
+    {
+        $this->client->request('GET', '/api/v1/agents/'.$agentId.'/triggers');
+        self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
+        foreach ($this->json()['rows'] as $row) {
+            if ('schedule' === $row['kind']) {
+                return $row;
+            }
+        }
+        self::fail('The trigger list holds no schedule.');
+    }
+
+    /**
      * @return array{events: list<mixed>, schedules: list<array<string, mixed>>}
      */
     private function dailyAt(string $cron): array

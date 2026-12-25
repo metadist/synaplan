@@ -139,18 +139,20 @@ final readonly class AgentService
         if (array_key_exists('routable', $patch)) {
             $agent->setRoutable((bool) $patch['routable']);
         }
-        $archivedNow = false;
+        $wasArchived = $agent->isArchived();
         if (isset($patch['status']) && is_string($patch['status'])) {
-            $wasArchived = Agent::STATUS_ARCHIVED === $agent->getStatus();
             $this->applyStatus($agent, $patch['status']);
-            $archivedNow = !$wasArchived && Agent::STATUS_ARCHIVED === $agent->getStatus();
         }
 
         $this->agents->save($agent);
-        // The app archives through this patch: the schedules and mail rules
-        // of an archived agent are turned off, as archive() does.
-        if ($archivedNow) {
+        // The app archives and restores through this patch. The schedules and
+        // mail rules of an archived agent are turned off, as archive() does;
+        // a restore brings them back to what the published version says.
+        if (!$wasArchived && $agent->isArchived()) {
             $this->materializer?->disable($agent);
+        }
+        if ($wasArchived && !$agent->isArchived()) {
+            $this->materializer?->sync($agent);
         }
 
         return $agent;
@@ -167,8 +169,12 @@ final readonly class AgentService
 
     public function unarchive(Agent $agent): Agent
     {
+        $wasArchived = $agent->isArchived();
         $this->applyStatus($agent, Agent::STATUS_PUBLISHED);
         $this->agents->save($agent);
+        if ($wasArchived) {
+            $this->materializer?->sync($agent);
+        }
 
         return $agent;
     }

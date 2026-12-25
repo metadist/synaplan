@@ -130,10 +130,7 @@ final readonly class AgentTriggerResolver
         $kind = (string) ($event['kind'] ?? '');
         $id = (string) ($event['id'] ?? '');
         $task = $this->savedTasks->findAgentTrigger($agent->getOwnerId(), $agent->getPromptId(), $agent->getSlug().':'.$id);
-        $status = false === ($event['enabled'] ?? true) ? 'off' : 'on';
-        if ($task instanceof SavedTask && $task->isAutoPaused()) {
-            $status = 'paused_auto';
-        }
+        $status = $this->status($event, $task);
 
         return [
             'id' => $id,
@@ -161,10 +158,7 @@ final readonly class AgentTriggerResolver
     {
         $id = (string) ($schedule['id'] ?? '');
         $task = $this->savedTasks->findAgentTrigger($agent->getOwnerId(), $agent->getPromptId(), $agent->getSlug().':'.$id);
-        $status = false === ($schedule['enabled'] ?? true) ? 'off' : 'on';
-        if ($task instanceof SavedTask && $task->isAutoPaused()) {
-            $status = 'paused_auto';
-        }
+        $status = $this->status($schedule, $task);
 
         return [
             'id' => $id,
@@ -183,6 +177,24 @@ final readonly class AgentTriggerResolver
                 'id' => $id,
             ],
         ];
+    }
+
+    /**
+     * What will happen, not what the draft asks for: the task does the work,
+     * so a schedule or mail rule whose task is turned off reads "off".
+     *
+     * @param array<string, mixed> $trigger the schedule or event of the draft
+     */
+    private function status(array $trigger, ?SavedTask $task): string
+    {
+        if ($task instanceof SavedTask && $task->isAutoPaused()) {
+            return 'paused_auto';
+        }
+        if (false === ($trigger['enabled'] ?? true)) {
+            return 'off';
+        }
+
+        return $task instanceof SavedTask && !$task->isEnabled() ? 'off' : 'on';
     }
 
     /**
