@@ -225,9 +225,11 @@ const onRunNow = async () => {
       }
     }
   } catch (err) {
-    // A start the server refuses says why in the person's language: the
-    // agent is paused or archived, Saved Tasks are off.
-    showError(getRefusalMessage(err) || t('config.savedTasks.runFailed'))
+    // A start the server refuses (403) says why in the person's language:
+    // the agent is paused or archived, Saved Tasks are off. Every other
+    // answer, a 404 included, has no sentence meant for the person.
+    const refused = err instanceof Error && 'status' in err && err.status === 403
+    showError((refused && getRefusalMessage(err)) || t('config.savedTasks.runFailed'))
   } finally {
     running.value = false
   }
