@@ -21,9 +21,11 @@ use App\Service\Message\MessageProcessor;
 use App\Service\Multitask\TaskPlanStore;
 use App\Service\RateLimitService;
 use App\Service\SavedTask\SavedTaskConfig;
+use App\Service\SavedTask\SavedTaskOutcomeNarrator;
 use App\Service\SavedTask\SavedTaskReplyFiles;
 use App\Service\SavedTask\SavedTaskResultMail;
 use App\Service\SavedTask\SavedTaskRunner;
+use App\Tests\Support\ApprovalsTranslator;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -93,8 +95,9 @@ final class SavedTaskRunnerTest extends TestCase
             $rateLimits,
             $this->createStub(TaskPlanStore::class),
             $this->createStub(SavedTaskReplyFiles::class),
-            new SavedTaskResultMail($this->createStub(InternalEmailService::class), new NullLogger()),
+            new SavedTaskResultMail($this->createStub(InternalEmailService::class), new NullLogger(), ApprovalsTranslator::taskWording()),
             $this->createStub(LoggerInterface::class),
+            new SavedTaskOutcomeNarrator(ApprovalsTranslator::taskWording()),
         );
 
         $result = $runner->run(9, 11, 'Look into my mail', 'manual');
@@ -226,8 +229,9 @@ final class SavedTaskRunnerTest extends TestCase
             $rateLimits,
             $this->createStub(TaskPlanStore::class),
             new SavedTaskReplyFiles($registrar, $this->createStub(FileRepository::class)),
-            new SavedTaskResultMail($this->createStub(InternalEmailService::class), new NullLogger()),
+            new SavedTaskResultMail($this->createStub(InternalEmailService::class), new NullLogger(), ApprovalsTranslator::taskWording()),
             $this->createStub(LoggerInterface::class),
+            new SavedTaskOutcomeNarrator(ApprovalsTranslator::taskWording()),
         );
 
         $result = $runner->run(9, 11, '', 'manual');
@@ -363,8 +367,9 @@ final class SavedTaskRunnerTest extends TestCase
             $rateLimits,
             $this->createStub(TaskPlanStore::class),
             $this->createStub(SavedTaskReplyFiles::class),
-            new SavedTaskResultMail($this->createStub(InternalEmailService::class), new NullLogger()),
+            new SavedTaskResultMail($this->createStub(InternalEmailService::class), new NullLogger(), ApprovalsTranslator::taskWording()),
             $this->createStub(LoggerInterface::class),
+            new SavedTaskOutcomeNarrator(ApprovalsTranslator::taskWording()),
         );
 
         $result = $runner->run(9, 12, 'Look into my mail', 'manual');
@@ -441,8 +446,9 @@ final class SavedTaskRunnerTest extends TestCase
             $rateLimits,
             $this->createStub(TaskPlanStore::class),
             $this->createStub(SavedTaskReplyFiles::class),
-            new SavedTaskResultMail($this->createStub(InternalEmailService::class), new NullLogger()),
+            new SavedTaskResultMail($this->createStub(InternalEmailService::class), new NullLogger(), ApprovalsTranslator::taskWording()),
             $this->createStub(LoggerInterface::class),
+            new SavedTaskOutcomeNarrator(ApprovalsTranslator::taskWording()),
         );
 
         $result = $runner->run(9, 13, 'Websuche: briefing', 'schedule');
@@ -508,8 +514,9 @@ final class SavedTaskRunnerTest extends TestCase
             $rateLimits,
             $this->createStub(TaskPlanStore::class),
             $this->createStub(SavedTaskReplyFiles::class),
-            new SavedTaskResultMail($this->createStub(InternalEmailService::class), new NullLogger()),
+            new SavedTaskResultMail($this->createStub(InternalEmailService::class), new NullLogger(), ApprovalsTranslator::taskWording()),
             $this->createStub(LoggerInterface::class),
+            new SavedTaskOutcomeNarrator(ApprovalsTranslator::taskWording()),
         );
 
         $result = $runner->run(9, 14, 'A new mail arrived', 'inbound_email');

@@ -44,13 +44,27 @@ final class ApprovalsCatalogTest extends TestCase
     private static function texts(string $locale): array
     {
         $catalog = Yaml::parseFile(dirname(__DIR__, 4).'/translations/approvals.'.$locale.'.yaml');
+        $texts = self::flatten($catalog['approval'], '');
+        ksort($texts);
+
+        return $texts;
+    }
+
+    /**
+     * @param array<array-key, mixed> $entries
+     *
+     * @return array<string, string>
+     */
+    private static function flatten(array $entries, string $prefix): array
+    {
         $texts = [];
-        foreach ($catalog['approval'] as $group => $entries) {
-            foreach ($entries as $key => $text) {
-                $texts[$group.'.'.$key] = (string) $text;
+        foreach ($entries as $key => $entry) {
+            if (is_array($entry)) {
+                $texts += self::flatten($entry, $prefix.$key.'.');
+            } else {
+                $texts[$prefix.$key] = (string) $entry;
             }
         }
-        ksort($texts);
 
         return $texts;
     }

@@ -44,7 +44,17 @@ final readonly class SavedTaskResumeReply
         private ToolExecutionGate $executionGate,
         private MessageRepository $messages,
         private SavedTaskReplyFiles $files,
+        private SavedTaskWording $wording,
     ) {
+    }
+
+    /**
+     * How a run that went on after its research ended, in the owner's account
+     * language; English when the owner is gone.
+     */
+    public function afterResearch(?User $owner, string $sentence): string
+    {
+        return $this->wording->say('research.'.$sentence, $owner?->getLocale());
     }
 
     /**

@@ -91,12 +91,10 @@ final readonly class WatchPromoter
             $item->setRunId($result['run']->getId());
             $watch->setLastRunAt($now);
             $watch->addCount($failed ? 'failed' : 'done');
-        } catch (\Throwable) {
-            // A start that is refused for a task its owner turned off, or for
-            // a paused agent, is no failed run: the file is listed as not
-            // started and is no part of the failing. One that is refused
-            // because failed runs paused the task is.
-            $failed = $this->tasks->pausedAutomatically($watch);
+        } catch (\Throwable $error) {
+            // A refused start is listed as not started and is no part of the
+            // failing; an error that is no refusal is a failed run.
+            $failed = RefusedStart::isAFailedRun($error, $this->tasks->pausedAutomatically($watch));
             $item->mark(CloudWatchItem::STATE_FAILED, $failed ? CloudWatchItem::REASON_FAILED_RUN : CloudWatchItem::REASON_NOT_STARTED);
             $watch->addCount('failed');
         }

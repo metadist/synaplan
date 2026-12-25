@@ -11,6 +11,48 @@ approval:
     rejected: 'L''étape a été refusée et n''a pas été exécutée.'
     expired: 'Personne n''a approuvé à temps, l''étape n''a donc pas été exécutée.'
     run_ended: 'L''exécution s''est terminée avant que cette étape ne soit exécutée.'
+    stopped_before: 'Cette exécution s’est arrêtée avant que quoi que ce soit ne soit envoyé ou enregistré.'
+    step_failed: 'Non terminé : %step%.'
+    step_failed_because: 'Non terminé : %step%. Raison : %reason%'
+    finished_and_failed: 'Terminé : %done%. Non terminé : %failed%.'
+    finished_unconfirmed: 'Terminé : %done%. L’exécution n’a toutefois pas pu être confirmée comme terminée.'
+    list: '%first% et %last%'
+    step:
+      email_me: 'l’e-mail'
+      save_to_folder: 'l’enregistrement du fichier'
+      save_to_notion: 'l’enregistrement dans Notion'
+      outbound_webhook: 'l’envoi à l’autre système'
+      connected_action: 'l’action connectée'
+      email_search: 'la recherche dans la boîte mail'
+      answer: 'la réponse écrite'
+      calendar_event: 'l’entrée d’agenda'
+      folder_fetch: 'la lecture du dossier'
+      other: 'une étape'
+    not_started:
+      usage_limit: 'Votre limite d’utilisation est atteinte, cette exécution a donc été ignorée.'
+      instruction_missing: 'L’instruction IA de cette tâche est absente ou désactivée.'
+      instruction_empty: 'L’instruction IA de cette tâche est vide.'
+    refused:
+      feature_off: 'Les tâches enregistrées sont désactivées'
+      task_off: 'Cette tâche est désactivée.'
+      agent_paused: 'Cet agent est en pause.'
+      agent_archived: 'Cet agent est archivé.'
+    mail:
+      no_address: 'Cette tâche doit envoyer son résultat par e-mail, mais ce compte n’a pas d’adresse e-mail.'
+      not_verified: 'Cette tâche doit envoyer son résultat par e-mail, mais l’adresse e-mail du compte n’est pas encore vérifiée.'
+      not_sent: 'Le résultat n’a pas pu être envoyé par e-mail. Il est enregistré dans le chat de la tâche.'
+    paused_mail:
+      subject: 'Tâche enregistrée en pause : %name%'
+      body: "La tâche enregistrée « %name% » a été mise en pause automatiquement après des échecs répétés.\n\nRaison : %reason%\n\nRendez-vous dans Instructions IA pour la reprendre."
+    interrupted: 'Cette exécution a été interrompue, par exemple par un redémarrage du serveur, et ne s’est pas terminée. Ce qu’elle avait déjà fait reste fait. Utilisez « Lancer maintenant » pour la relancer.'
+    research:
+      could_not_continue: 'Cette tâche enregistrée n’a pas pu continuer après la recherche. Le résultat de la recherche se trouve dans le chat.'
+      usage_limit: 'Votre limite d’utilisation est atteinte, les étapes après la recherche n’ont donc pas été exécutées. Le résultat de la recherche se trouve dans le chat.'
+      not_a_research_step: 'Cette étape n’est plus une étape de recherche, la tâche enregistrée s’est donc arrêtée. Le résultat de la recherche se trouve dans le chat.'
+      next_step_did_not_run: 'La recherche est terminée, mais l’étape suivante n’a pas été exécutée. Le résultat de la recherche se trouve dans le chat.'
+      result_not_saved: 'Les étapes après la recherche ont été exécutées, mais leur résultat n’a pas été enregistré. Vérifiez le chat avant de relancer la tâche.'
+      did_not_finish: 'La recherche ne s’est pas terminée, l’étape suivante n’a donc pas été exécutée.'
+      step_failed: 'Une étape a échoué après la fin de la recherche. Le résultat de la recherche se trouve dans le chat.'
   refusal:
     admin_off: 'Je ne peux pas faire cela. Un administrateur l''a désactivé.'
     skill_off: 'Je ne peux pas faire cela. Cette compétence est désactivée dans vos réglages. [Ouvrir Compétences](/skills)'

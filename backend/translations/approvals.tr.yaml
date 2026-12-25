@@ -11,6 +11,48 @@ approval:
     rejected: 'Adım reddedildi ve çalıştırılmadı.'
     expired: 'Kimse zamanında onaylamadı, bu yüzden adım çalıştırılmadı.'
     run_ended: 'Çalıştırma, bu adım çalıştırılmadan önce sona erdi.'
+    stopped_before: 'Bu çalıştırma, herhangi bir şey gönderilmeden veya kaydedilmeden önce durdu.'
+    step_failed: 'Tamamlanmadı: %step%.'
+    step_failed_because: 'Tamamlanmadı: %step%. Neden: %reason%'
+    finished_and_failed: 'Tamamlandı: %done%. Tamamlanmadı: %failed%.'
+    finished_unconfirmed: 'Tamamlandı: %done%. Ancak çalıştırmanın tamamlandığı doğrulanamadı.'
+    list: '%first% ve %last%'
+    step:
+      email_me: 'e-posta'
+      save_to_folder: 'dosyanın kaydedilmesi'
+      save_to_notion: 'Notion’a kaydetme'
+      outbound_webhook: 'diğer sisteme gönderme'
+      connected_action: 'bağlı işlem'
+      email_search: 'posta kutusu araması'
+      answer: 'yazılı yanıt'
+      calendar_event: 'takvim kaydı'
+      folder_fetch: 'klasörün okunması'
+      other: 'bir adım'
+    not_started:
+      usage_limit: 'Kullanım sınırınıza ulaşıldı, bu yüzden bu çalıştırma atlandı.'
+      instruction_missing: 'Bu görevin AI talimatı eksik veya kapalı.'
+      instruction_empty: 'Bu görevin AI talimatı boş.'
+    refused:
+      feature_off: 'Kayıtlı görevler kapalı'
+      task_off: 'Bu görev kapalı.'
+      agent_paused: 'Bu ajan duraklatıldı.'
+      agent_archived: 'Bu ajan arşivlendi.'
+    mail:
+      no_address: 'Bu görev sonucunu e-postayla göndermeli, ancak bu hesabın e-posta adresi yok.'
+      not_verified: 'Bu görev sonucunu e-postayla göndermeli, ancak hesabın e-posta adresi henüz doğrulanmadı.'
+      not_sent: 'Sonuç e-postayla gönderilemedi. Görevin sohbetinde kayıtlı.'
+    paused_mail:
+      subject: 'Kayıtlı görev duraklatıldı: %name%'
+      body: "“%name%” adlı kayıtlı görev, tekrarlanan hatalardan sonra otomatik olarak duraklatıldı.\n\nNeden: %reason%\n\nDevam ettirmek için AI Talimatları bölümüne gidin."
+    interrupted: 'Bu çalıştırma, örneğin sunucunun yeniden başlatılması nedeniyle kesildi ve tamamlanmadı. O ana kadar yaptıkları geçerli kalır. Yeniden başlatmak için “Şimdi çalıştır” düğmesini kullanın.'
+    research:
+      could_not_continue: 'Bu kayıtlı görev araştırmadan sonra devam edemedi. Araştırma sonucu sohbette.'
+      usage_limit: 'Kullanım sınırınıza ulaşıldı, bu yüzden araştırmadan sonraki adımlar çalıştırılmadı. Araştırma sonucu sohbette.'
+      not_a_research_step: 'Bu adım artık bir araştırma adımı değil, bu yüzden kayıtlı görev durduruldu. Araştırma sonucu sohbette.'
+      next_step_did_not_run: 'Araştırma tamamlandı, ancak sonraki adım çalıştırılmadı. Araştırma sonucu sohbette.'
+      result_not_saved: 'Araştırmadan sonraki adımlar çalıştırıldı, ancak sonuçları kaydedilmedi. Görevi yeniden başlatmadan önce sohbeti kontrol edin.'
+      did_not_finish: 'Araştırma tamamlanmadı, bu yüzden sonraki adım çalıştırılmadı.'
+      step_failed: 'Araştırma tamamlandıktan sonra bir adım başarısız oldu. Araştırma sonucu sohbette.'
   refusal:
     admin_off: 'Bunu yapamam. Bir yönetici bunu kapattı.'
     skill_off: 'Bunu yapamam. Bu beceriyi kapattınız. [Becerileri aç](/skills)'

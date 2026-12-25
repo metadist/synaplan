@@ -8,10 +8,13 @@ use App\Entity\SavedTask;
 use App\Entity\SavedTaskRun;
 use App\Repository\SavedTaskRepository;
 use App\Repository\SavedTaskRunRepository;
+use App\Repository\UserRepository;
+use App\Service\SavedTask\SavedTaskAbandonedRuns;
 use App\Service\SavedTask\SavedTaskConfig;
 use App\Service\SavedTask\SavedTaskRunner;
 use App\Service\SavedTask\SavedTaskTickService;
 use App\Service\SavedTask\Schedule\ScheduleParser;
+use App\Tests\Support\ApprovalsTranslator;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -25,11 +28,12 @@ final class SavedTaskTickServiceTest extends TestCase
         $tasks = $this->createStub(SavedTaskRepository::class);
         $tasks->method('findDueScheduled')->willReturn([]);
         $runs = $this->createMock(SavedTaskRunRepository::class);
+        $runs->method('ownersOfAbandoned')->willReturn([]);
         $runs->expects(self::once())
             ->method('failAbandoned')
             ->with(
                 self::callback(static fn (\DateTimeImmutable $cutoff): bool => $cutoff->getTimestamp() === $now->getTimestamp() - SavedTaskTickService::ABANDONED_RUN_SECONDS),
-                SavedTaskTickService::ABANDONED_RUN_ERROR,
+                self::stringStartsWith('This run was interrupted'),
             )
             ->willReturn(2);
 
@@ -95,6 +99,7 @@ final class SavedTaskTickServiceTest extends TestCase
             $runner,
             new ScheduleParser(),
             new NullLogger(),
+            new SavedTaskAbandonedRuns($runs, $this->createStub(UserRepository::class), ApprovalsTranslator::taskWording()),
         );
     }
 

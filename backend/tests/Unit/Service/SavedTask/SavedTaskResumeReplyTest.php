@@ -16,6 +16,7 @@ use App\Service\Media\GeneratedFileRegistrar;
 use App\Service\SavedTask\SavedTaskReplyFiles;
 use App\Service\SavedTask\SavedTaskResultMail;
 use App\Service\SavedTask\SavedTaskResumeReply;
+use App\Tests\Support\ApprovalsTranslator;
 use App\Tests\Support\ToolGateDoubles;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -231,6 +232,6 @@ final class SavedTaskResumeReplyTest extends TestCase
         });
         $files->method('findAllFilesByMessageIds')->willReturnCallback(static fn (int $userId, array $ids): array => [] === $ids ? [] : array_merge(...array_map(static fn (Message $message): array => $message->getFiles()->toArray(), $shown)));
 
-        return new SavedTaskResumeReply($chats, $em, new NullLogger(), $this->createStub(SavedTaskResultMail::class), $this->openToolGate(), $messages, new SavedTaskReplyFiles($registrar, $files));
+        return new SavedTaskResumeReply($chats, $em, new NullLogger(), $this->createStub(SavedTaskResultMail::class), $this->openToolGate(), $messages, new SavedTaskReplyFiles($registrar, $files), ApprovalsTranslator::taskWording());
     }
 }

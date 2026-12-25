@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Repository;
 
 use App\Entity\Approval;
+use App\Entity\SavedTask;
 use App\Entity\SavedTaskRun;
 use App\Repository\ApprovalRepository;
 use App\Repository\SavedTaskRunRepository;
@@ -46,6 +47,53 @@ final class SavedTaskRunRepositoryTest extends KernelTestCase
 
         $connection->executeStatement('DELETE FROM BSAVEDTASK_RUNS WHERE BSAVEDTASKID = :task', ['task' => $taskId]);
         self::assertFalse($repo->hasActiveRunForTask($taskId));
+    }
+
+    public function testAbandonedRunsCanBeEndedOwnerByOwner(): void
+    {
+        self::bootKernel();
+        $container = static::getContainer();
+        $repo = $container->get(SavedTaskRunRepository::class);
+        $connection = $container->get(Connection::class);
+        $em = $container->get('doctrine')->getManager();
+        [$ada, $ben] = [random_int(900_000_000, 949_999_999), random_int(950_000_000, 999_999_999)];
+        $runs = [];
+        foreach (['ada' => $ada, 'ben' => $ben] as $name => $ownerId) {
+            $task = new SavedTask($ownerId, 1, 'Abandoned run of '.$name);
+            $em->persist($task);
+            $em->flush();
+            $runs[$name] = $this->runningRun($repo, (int) $task->getId());
+        }
+        // A run whose task was deleted has no owner.
+        $runs['nobody'] = $this->runningRun($repo, random_int(900_000_000, 999_999_999));
+        $connection->executeStatement(
+            'UPDATE BSAVEDTASK_RUNS SET BSTARTED = :started WHERE BID IN (:ada, :ben, :nobody)',
+            ['started' => gmdate('Y-m-d H:i:s', time() - 3600)] + $runs,
+        );
+        $cutoff = new \DateTimeImmutable('-30 minutes', new \DateTimeZone('UTC'));
+
+        try {
+            $owners = $repo->ownersOfAbandoned($cutoff);
+            self::assertContains($ada, $owners);
+            self::assertContains($ben, $owners);
+
+            self::assertSame(0, $repo->failAbandoned($cutoff, 'nobody asked', []));
+            self::assertSame(1, $repo->failAbandoned($cutoff, 'unterbrochen', [$ada]));
+            self::assertSame(1, $repo->failAbandoned($cutoff, 'interrupted', [$ben]));
+            self::assertSame(1, $repo->failAbandoned($cutoff, 'left over'));
+
+            self::assertSame(
+                ['ada' => 'unterbrochen', 'ben' => 'interrupted', 'nobody' => 'left over'],
+                array_map(static fn (int $id): string => (string) $connection->fetchOne(
+                    'SELECT BERROR FROM BSAVEDTASK_RUNS WHERE BID = :id AND BSTATUS = :failed',
+                    ['id' => $id, 'failed' => SavedTaskRun::STATUS_FAILED],
+                ), $runs),
+            );
+            self::assertNotContains($ada, $repo->ownersOfAbandoned($cutoff));
+        } finally {
+            $connection->executeStatement('DELETE FROM BSAVEDTASK_RUNS WHERE BID IN (:ada, :ben, :nobody)', $runs);
+            $connection->executeStatement('DELETE FROM BSAVEDTASKS WHERE BOWNERID IN (:ada, :ben)', ['ada' => $ada, 'ben' => $ben]);
+        }
     }
 
     public function testExpireIfPendingWinsOnlyOnce(): void

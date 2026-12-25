@@ -198,7 +198,7 @@
         "src/Service/Research/UrlContentService.php::UrlContentService::fetchForCrawling": 153,
         "src/Service/Research/UrlContentService.php::UrlContentService::fetchForReading": 122,
         "src/Service/Research/WebResearchService.php::WebResearchService::deepen": 122,
-        "src/Service/SavedTask/SavedTaskRunner.php::SavedTaskRunner::run": 136,
+        "src/Service/SavedTask/SavedTaskRunner.php::SavedTaskRunner::run": 133,
         "src/Service/SelfAware/Docs/PlatformDocsSyncService.php::PlatformDocsSyncService::sync": 117,
         "src/Service/SelfAware/PlatformCapabilityInventory.php::PlatformCapabilityInventory::build": 350,
         "src/Service/Usage/CostCalculationService.php::CostCalculationService::calculateCost": 123,

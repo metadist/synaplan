@@ -59,7 +59,7 @@ trait PausedRunDoubles
             $approvals,
             $plans,
             $this->stepCardsOn($plans, $messages),
-            new SavedTaskResultMail($mail ?? $this->createStub(InternalEmailService::class), new NullLogger()),
+            new SavedTaskResultMail($mail ?? $this->createStub(InternalEmailService::class), new NullLogger(), ApprovalsTranslator::taskWording()),
             $realtime ?? $this->createStub(ApprovalRealtimeNotifier::class),
             ApprovalsTranslator::create(),
         );

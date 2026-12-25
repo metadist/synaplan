@@ -72,7 +72,7 @@ final readonly class SavedTaskResumeService
         }
         $user = $this->users->find($task->getOwnerId());
         if (!$user instanceof User) {
-            throw new SavedTaskDisabledException('This account cannot run Saved Tasks');
+            throw new SavedTaskDisabledException(SavedTaskDisabledException::NO_ACCOUNT);
         }
         $approval = $this->approvedFor($run, $task, $runId, $nodeId, $approvalId);
         $lost = $this->pausedRun->lostStep($run);

@@ -9,8 +9,10 @@ use App\Service\Multitask\Execution\HostOnlyAddresses;
 /**
  * Turns a failed Saved Task run into one honest sentence: what finished,
  * and what did not. Avoids "Nothing was sent or saved" after a later step fails.
+ * The sentence is in the owner's account language; a step's own reason stays
+ * as the tool or the provider wrote it.
  */
-final class SavedTaskOutcomeNarrator
+final readonly class SavedTaskOutcomeNarrator
 {
     /** A step's own error can be a whole answer of the other system. */
     private const MAX_REASON_LENGTH = 500;
@@ -22,6 +24,20 @@ final class SavedTaskOutcomeNarrator
      */
     private const REFUSAL_LINK = '/\s\[[^\[\]\n]+\]\(\/[^)\s]*\)$/u';
 
+    public function __construct(
+        private SavedTaskWording $wording,
+    ) {
+    }
+
+    /**
+     * Why a run ended before its first step: `usage_limit`,
+     * `instruction_missing` or `instruction_empty`.
+     */
+    public function notStarted(string $why, ?string $locale): string
+    {
+        return $this->wording->say('not_started.'.$why, $locale);
+    }
+
     /**
      * Why a run in which no step succeeded ended: the step that failed, with
      * its own reason. Null for every other run. A run in which one step
@@ -31,8 +47,9 @@ final class SavedTaskOutcomeNarrator
      *
      * @param array<string, mixed>    $result
      * @param array<array-key, mixed> $cards
+     * @param string|null             $locale the owner's account language
      */
-    public function nothingSucceeded(array $result, array $cards): ?string
+    public function nothingSucceeded(array $result, array $cards, ?string $locale = null): ?string
     {
         $multitask = $result['response']['metadata']['multitask'] ?? null;
         if (!is_array($multitask) || true !== ($multitask['no_step_succeeded'] ?? false)) {
@@ -52,18 +69,21 @@ final class SavedTaskOutcomeNarrator
             // step it waited for, so it speaks only when no step failed.
             $rank = ('failed' === $status ? 2 : 0) + ('' !== $reason ? 1 : 0);
             if (null === $named || $rank > $named['rank']) {
-                $named = ['rank' => $rank, 'label' => $this->label(is_string($card['capability'] ?? null) ? $card['capability'] : 'step'), 'reason' => $reason];
+                $named = ['rank' => $rank, 'label' => $this->label(is_string($card['capability'] ?? null) ? $card['capability'] : 'step', $locale), 'reason' => $reason];
             }
         }
         if (null === $named) {
-            return 'This run stopped before anything was sent or saved.';
+            return $this->wording->say('stopped_before', $locale);
         }
         if ('' === $named['reason']) {
-            return $named['label'].' did not complete.';
+            return $this->wording->say('step_failed', $locale, ['step' => $named['label']]);
         }
         $reason = mb_strimwidth($named['reason'], 0, self::MAX_REASON_LENGTH, '…');
 
-        return $named['label'].' did not complete: '.(1 === preg_match('/[.!?…)]$/u', $reason) ? $reason : $reason.'.');
+        return $this->wording->say('step_failed_because', $locale, [
+            'step' => $named['label'],
+            'reason' => 1 === preg_match('/[.!?…)]$/u', $reason) ? $reason : $reason.'.',
+        ]);
     }
 
     private function plainReason(string $error): string
@@ -76,13 +96,14 @@ final class SavedTaskOutcomeNarrator
     /**
      * @param array<string, mixed>       $result
      * @param list<array<string, mixed>> $cards
+     * @param string|null                $locale the owner's account language
      */
-    public function failureMessage(array $result, array $cards, ?string $processorError = null): string
+    public function failureMessage(array $result, array $cards, ?string $processorError = null, ?string $locale = null): string
     {
         $done = [];
         $failed = [];
         foreach ($this->statuses($result, $cards) as [$capability, $status]) {
-            $label = $this->label($capability);
+            $label = $this->label($capability, $locale);
             if ('done' === $status || 'stopped' === $status) {
                 $done[$label] = true;
             } elseif ('failed' === $status) {
@@ -93,21 +114,20 @@ final class SavedTaskOutcomeNarrator
         $doneLabels = array_values(array_diff(array_keys($done), array_keys($failed)));
         $failedLabels = array_keys($failed);
         if ([] !== $doneLabels && [] !== $failedLabels) {
-            return sprintf(
-                '%s finished. %s did not complete.',
-                $this->join($doneLabels),
-                $this->join($failedLabels),
-            );
+            return $this->wording->say('finished_and_failed', $locale, [
+                'done' => $this->join($doneLabels, $locale),
+                'failed' => $this->join($failedLabels, $locale),
+            ]);
         }
         if ([] !== $doneLabels) {
-            return $this->join($doneLabels).' finished, but the run could not be confirmed as complete.';
+            return $this->wording->say('finished_unconfirmed', $locale, ['done' => $this->join($doneLabels, $locale)]);
         }
         if (is_string($processorError) && '' !== trim($processorError)
             && !str_contains($processorError, 'Nothing was sent or saved')) {
             return $processorError;
         }
 
-        return 'This run stopped before anything was sent or saved.';
+        return $this->wording->say('stopped_before', $locale);
     }
 
     /**
@@ -145,32 +165,26 @@ final class SavedTaskOutcomeNarrator
         return $out;
     }
 
-    private function label(string $capability): string
+    private function label(string $capability, ?string $locale): string
     {
-        return match ($capability) {
-            'email_me' => 'The email',
-            'save_to_folder' => 'Saving the file',
-            'save_to_notion' => 'Saving to Notion',
-            'outbound_webhook' => 'Sending to the other system',
-            'tool_call', 'mcp_action' => 'The connected action',
-            'email_search' => 'The mailbox search',
-            'chat', 'summarize' => 'The written answer',
-            'calendar_event' => 'The calendar entry',
-            'folder_fetch' => 'Reading the folder',
-            default => 'A step',
-        };
+        return $this->wording->say('step.'.match ($capability) {
+            'email_me', 'save_to_folder', 'save_to_notion', 'outbound_webhook', 'email_search', 'calendar_event', 'folder_fetch' => $capability,
+            'tool_call', 'mcp_action' => 'connected_action',
+            'chat', 'summarize' => 'answer',
+            default => 'other',
+        }, $locale);
     }
 
     /**
      * @param list<string> $parts
      */
-    private function join(array $parts): string
+    private function join(array $parts, ?string $locale): string
     {
         if (1 === count($parts)) {
             return $parts[0];
         }
         $last = array_pop($parts);
 
-        return implode(', ', $parts).' and '.$last;
+        return $this->wording->say('list', $locale, ['first' => implode(', ', $parts), 'last' => $last]);
     }
 }

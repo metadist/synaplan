@@ -11,6 +11,48 @@ approval:
     rejected: 'The step was rejected, so it did not run.'
     expired: 'Nobody approved in time, so the step did not run.'
     run_ended: 'The run ended before this step ran.'
+    stopped_before: 'This run stopped before anything was sent or saved.'
+    step_failed: '%step% did not complete.'
+    step_failed_because: '%step% did not complete: %reason%'
+    finished_and_failed: '%done% finished. %failed% did not complete.'
+    finished_unconfirmed: '%done% finished, but the run could not be confirmed as complete.'
+    list: '%first% and %last%'
+    step:
+      email_me: 'The email'
+      save_to_folder: 'Saving the file'
+      save_to_notion: 'Saving to Notion'
+      outbound_webhook: 'Sending to the other system'
+      connected_action: 'The connected action'
+      email_search: 'The mailbox search'
+      answer: 'The written answer'
+      calendar_event: 'The calendar entry'
+      folder_fetch: 'Reading the folder'
+      other: 'A step'
+    not_started:
+      usage_limit: 'Your usage limit was reached, so this run was skipped.'
+      instruction_missing: 'The AI instruction for this task is missing or turned off.'
+      instruction_empty: 'The AI instruction for this task is empty.'
+    refused:
+      feature_off: 'Saved Tasks are turned off'
+      task_off: 'This task is turned off.'
+      agent_paused: 'This agent is paused.'
+      agent_archived: 'This agent is archived.'
+    mail:
+      no_address: 'This task should mail its result, but this account has no email address.'
+      not_verified: 'This task should mail its result, but the account email address is not verified yet.'
+      not_sent: 'The result could not be emailed. It is saved in the task chat.'
+    paused_mail:
+      subject: 'Saved Task paused: %name%'
+      body: "The Saved Task “%name%” was paused automatically after repeated failures.\n\nReason: %reason%\n\nGo to AI Instructions to resume it."
+    interrupted: 'This run was interrupted, for example by a server restart, and did not finish. Anything it had already done stays done. Use Run now to start it again.'
+    research:
+      could_not_continue: 'This saved task could not continue after the research. The research result is in the chat.'
+      usage_limit: 'Your usage limit was reached, so the steps after the research did not run. The research result is in the chat.'
+      not_a_research_step: 'This step is no longer a research step, so the saved task stopped. The research result is in the chat.'
+      next_step_did_not_run: 'The research finished, but the next step did not run. The research result is in the chat.'
+      result_not_saved: 'The steps after the research ran, but their result was not saved. Check the chat before you start the task again.'
+      did_not_finish: 'The research did not finish, so the next step did not run.'
+      step_failed: 'A step failed after the research finished. The research result is in the chat.'
   refusal:
     admin_off: 'I cannot do that. An administrator has turned this off.'
     skill_off: 'I cannot do that. You switched this skill off. [Open Skills](/skills)'

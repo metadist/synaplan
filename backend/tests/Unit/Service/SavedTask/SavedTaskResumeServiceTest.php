@@ -44,6 +44,7 @@ use App\Service\Tool\Policy\ApprovalPolicy;
 use App\Service\Tool\Policy\PolicyOutcome;
 use App\Service\Tool\ToolDescriptor;
 use App\Service\Tool\ToolRegistry;
+use App\Tests\Support\ApprovalsTranslator;
 use App\Tests\Support\PausedRunDoubles;
 use App\Tests\Support\ToolGateDoubles;
 use Doctrine\ORM\EntityManagerInterface;
@@ -185,10 +186,11 @@ final class SavedTaskResumeServiceTest extends TestCase
             $this->createStub(ChatRepository::class),
             $this->createStub(EntityManagerInterface::class),
             new NullLogger(),
-            new SavedTaskResultMail($mail, new NullLogger()),
+            new SavedTaskResultMail($mail, new NullLogger(), ApprovalsTranslator::taskWording()),
             $this->openToolGate(),
             $this->createStub(MessageRepository::class),
             $this->createStub(SavedTaskReplyFiles::class),
+            ApprovalsTranslator::taskWording(),
         );
 
         $this->resumeService($run, $task, $approval, $reply, $owner)->resume(8, 'n2', 1);
@@ -436,7 +438,7 @@ final class SavedTaskResumeServiceTest extends TestCase
             $mail->method('sendTaskResultEmail')->willThrowException($mailError);
         }
 
-        return new SavedTaskResumeReply($chats, $em, new NullLogger(), new SavedTaskResultMail($mail, new NullLogger()), $this->openToolGate(), $messages ?? $this->createStub(MessageRepository::class), new SavedTaskReplyFiles($this->createStub(GeneratedFileRegistrar::class), $this->createStub(FileRepository::class)));
+        return new SavedTaskResumeReply($chats, $em, new NullLogger(), new SavedTaskResultMail($mail, new NullLogger(), ApprovalsTranslator::taskWording()), $this->openToolGate(), $messages ?? $this->createStub(MessageRepository::class), new SavedTaskReplyFiles($this->createStub(GeneratedFileRegistrar::class), $this->createStub(FileRepository::class)), ApprovalsTranslator::taskWording());
     }
 
     /** Message 70 asked for the report, and the reply at the pause shows this text. */
@@ -595,6 +597,7 @@ final class SavedTaskResumeServiceTest extends TestCase
             $this->openToolGate(),
             $this->createStub(MessageRepository::class),
             $this->createStub(SavedTaskReplyFiles::class),
+            ApprovalsTranslator::taskWording(),
         );
 
         $users = $this->accountsSpeaking($locale, 9);
