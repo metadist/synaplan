@@ -1,0 +1,152 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Service\Tool\Custom;
+
+use App\Service\Tool\Custom\CustomToolBody;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * The body of a custom tool keeps its JSON objects as objects, and an empty
+ * body is no body (#4143).
+ */
+final class CustomToolBodyTest extends TestCase
+{
+    /** @return iterable<string, array{0: string}> */
+    public static function emptyBodies(): iterable
+    {
+        yield 'an empty object, as the editor used to send it' => ['{}'];
+        yield 'an empty list' => ['[]'];
+        yield 'an empty text' => ['""'];
+        yield 'null' => ['null'];
+    }
+
+    #[DataProvider('emptyBodies')]
+    public function testAnEmptyBodyInARequestIsNoBody(string $body): void
+    {
+        $payload = CustomToolBody::decodeRequest('{"name":"crm_note","spec":{"method":"GET","url":"https://api.example.com/notes","body":'.$body.'}}');
+
+        self::assertSame(['method' => 'GET', 'url' => 'https://api.example.com/notes'], $payload['spec']);
+    }
+
+    public function testAStructuredBodyIsKeptAsItsJsonText(): void
+    {
+        $payload = CustomToolBody::decodeRequest('{"spec":{"url":"https://api.example.com/notes","body":{"filter":{},"ids":[],"note":{"text":"{{input.text}}","tags":["a","ü/b"]}}}}');
+
+        self::assertSame('{"filter":{},"ids":[],"note":{"text":"{{input.text}}","tags":["a","ü/b"]}}', $payload['spec']['body']);
+    }
+
+    public function testAListAsBodyKeepsTheObjectsInIt(): void
+    {
+        $payload = CustomToolBody::decodeRequest('{"spec":{"body":[{"id":1,"meta":{}},{"id":2}]}}');
+
+        self::assertSame('[{"id":1,"meta":{}},{"id":2}]', $payload['spec']['body']);
+    }
+
+    public function testATextOrANumberAsBodyStaysWhatItIs(): void
+    {
+        self::assertSame('name={{input.name}}', CustomToolBody::decodeRequest('{"spec":{"body":"name={{input.name}}"}}')['spec']['body']);
+        self::assertSame(5, CustomToolBody::decodeRequest('{"spec":{"body":5}}')['spec']['body']);
+        self::assertFalse(CustomToolBody::decodeRequest('{"spec":{"body":false}}')['spec']['body']);
+    }
+
+    public function testARequestWithoutABodyOrWithoutASpecIsDecodedAsBefore(): void
+    {
+        self::assertSame(['name' => 'crm_note', 'spec' => ['method' => 'GET']], CustomToolBody::decodeRequest('{"name":"crm_note","spec":{"method":"GET"}}'));
+        self::assertSame(['title' => 'CRM note', 'enabled' => false], CustomToolBody::decodeRequest('{"title":"CRM note","enabled":false}'));
+        self::assertSame(['input' => ['filter' => []]], CustomToolBody::decodeRequest('{"input":{"filter":{}}}'));
+        self::assertSame(['spec' => 'none'], CustomToolBody::decodeRequest('{"spec":"none"}'));
+        self::assertSame([], CustomToolBody::decodeRequest(''));
+        self::assertSame([], CustomToolBody::decodeRequest('not json'));
+        self::assertSame([], CustomToolBody::decodeRequest('"text"'));
+    }
+
+    public function testAnEmptyBodyIsTakenOutOfASpec(): void
+    {
+        foreach ([[], '', null] as $empty) {
+            self::assertSame(['method' => 'GET'], CustomToolBody::withoutEmptyBody(['method' => 'GET', 'body' => $empty]));
+        }
+        self::assertSame(['method' => 'GET', 'body' => 0], CustomToolBody::withoutEmptyBody(['method' => 'GET', 'body' => 0]));
+        self::assertSame(['method' => 'GET', 'body' => ['a' => []]], CustomToolBody::withoutEmptyBody(['method' => 'GET', 'body' => ['a' => []]]));
+        self::assertSame(['method' => 'GET'], CustomToolBody::withoutEmptyBody(['method' => 'GET']));
+    }
+
+    public function testTheEditorGetsTheObjectThatWasSent(): void
+    {
+        $shown = CustomToolBody::shown(['method' => 'POST', 'body' => '{"filter":{},"ids":[],"note":{"text":"{{input.text}}"}}']);
+
+        self::assertSame('{"method":"POST","body":{"filter":{},"ids":[],"note":{"text":"{{input.text}}"}}}', json_encode($shown));
+    }
+
+    public function testTheEditorGetsATemplateOfTheWholeBodyAsText(): void
+    {
+        self::assertSame(['body' => 'name={{input.name}}'], CustomToolBody::shown(['body' => 'name={{input.name}}']));
+        self::assertSame(['body' => '{"count": {{input.count}}}'], CustomToolBody::shown(['body' => '{"count": {{input.count}}}']), 'no JSON until it is rendered');
+        self::assertSame(['body' => '"quoted"'], CustomToolBody::shown(['body' => '"quoted"']));
+    }
+
+    public function testAToolStoredWithAnEmptyListAsBodyIsShownWithoutABody(): void
+    {
+        self::assertSame(['method' => 'GET'], CustomToolBody::shown(['method' => 'GET', 'body' => []]));
+    }
+
+    public function testNoBodyIsSentForAnEmptyOne(): void
+    {
+        $render = static fn (string $text): string => self::fail('nothing to render');
+
+        foreach ([null, '', [], new \stdClass()] as $empty) {
+            self::assertNull(CustomToolBody::sent($empty, $render));
+        }
+    }
+
+    public function testAnObjectInsideABodyIsSentAsAnObject(): void
+    {
+        $sent = CustomToolBody::sent('{"filter":{},"ids":[],"note":{"text":"{{input.text}}","done":false,"count":3}}', self::fills(['text' => 'Call back']));
+
+        self::assertSame('{"filter":{},"ids":[],"note":{"text":"Call back","done":false,"count":3}}', $sent);
+    }
+
+    public function testWhatATemplatePutsIntoAStructuredBodyIsEscaped(): void
+    {
+        $sent = CustomToolBody::sent('{"text":"{{input.text}}"}', self::fills(['text' => 'He said "no", then'."\n".'left']));
+
+        self::assertSame(['text' => 'He said "no", then'."\n".'left'], json_decode((string) $sent, true));
+    }
+
+    public function testATemplateOfTheWholeBodyIsSentAsRendered(): void
+    {
+        self::assertSame('name=Ada', CustomToolBody::sent('name={{input.name}}', self::fills(['name' => 'Ada'])));
+        self::assertSame('{"count": 3}', CustomToolBody::sent('{"count": {{input.count}}}', self::fills(['count' => '3'])));
+    }
+
+    public function testABodyStoredAsAnArrayIsSentAsBefore(): void
+    {
+        $sent = CustomToolBody::sent(['title' => '{{input.title}}', 'tags' => ['a', 'b'], 'priority' => 2], self::fills(['title' => 'Printer']));
+
+        self::assertSame('{"title":"Printer","tags":["a","b"],"priority":2}', $sent);
+    }
+
+    public function testANumberAsBodyIsSentAsJson(): void
+    {
+        self::assertSame('5', CustomToolBody::sent(5, self::fills([])));
+        self::assertSame('false', CustomToolBody::sent(false, self::fills([])));
+    }
+
+    /**
+     * @param array<string, string> $input
+     *
+     * @return callable(string): string
+     */
+    private static function fills(array $input): callable
+    {
+        return static function (string $text) use ($input): string {
+            foreach ($input as $name => $value) {
+                $text = str_replace('{{input.'.$name.'}}', $value, $text);
+            }
+
+            return $text;
+        };
+    }
+}

@@ -55,7 +55,7 @@ final readonly class CustomToolsBundleSection implements BundleSectionInterface
             return [];
         }
         $items = [];
-        foreach ($this->customTools->listFor($user) as $tool) {
+        foreach ($this->customTools->exportFor($user) as $tool) {
             unset($tool['credentialId'], $tool['id'], $tool['created'], $tool['updated'], $tool['registryName']);
             $spec = is_array($tool['spec'] ?? null) ? $tool['spec'] : [];
             $needsCredential = $this->specNeedsCredential($spec);

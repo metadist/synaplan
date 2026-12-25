@@ -9,6 +9,7 @@ use App\DTO\Tool\OpenApiOperationPreview;
 use App\Entity\CustomTool;
 use App\Entity\User;
 use App\Repository\CustomToolRepository;
+use App\Service\Tool\Custom\CustomToolBody;
 use App\Service\Tool\Custom\CustomToolService;
 use App\Service\Tool\Custom\InvalidToolTemplateException;
 use App\Service\Tool\ToolsConfig;
@@ -28,8 +29,9 @@ final class CustomToolController extends AbstractController
 {
     /**
      * The headers of a resolved request are a JSON object also when there are
-     * none. Without this the serializer writes an empty object as a list, and
-     * the client's schema refuses the response.
+     * none, and so is an empty object inside the body of a tool. Without this
+     * the serializer writes an empty object as a list, and the client's
+     * schema refuses the response.
      */
     private const KEEP_EMPTY_MAPS = [AbstractObjectNormalizer::PRESERVE_EMPTY_OBJECTS => true];
 
@@ -69,7 +71,7 @@ final class CustomToolController extends AbstractController
         }
         \assert($user instanceof User);
 
-        return $this->json(['success' => true, 'tools' => $this->service->listFor($user)]);
+        return $this->json(['success' => true, 'tools' => $this->service->listFor($user)], context: self::KEEP_EMPTY_MAPS);
     }
 
     #[Route('', name: 'create', methods: ['POST'])]
@@ -117,7 +119,7 @@ final class CustomToolController extends AbstractController
             return $this->json(['success' => false, 'error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
         }
 
-        return $this->json(['success' => true, 'tool' => $this->service->toArray($tool)], Response::HTTP_CREATED);
+        return $this->json(['success' => true, 'tool' => $this->service->toArray($tool)], Response::HTTP_CREATED, context: self::KEEP_EMPTY_MAPS);
     }
 
     #[Route('/import-openapi/preview', name: 'import_preview', methods: ['POST'])]
@@ -198,7 +200,7 @@ final class CustomToolController extends AbstractController
         return $this->json([
             'success' => true,
             'tools' => array_map(fn (CustomTool $tool): array => $this->service->toArray($tool), $created),
-        ], Response::HTTP_CREATED);
+        ], Response::HTTP_CREATED, context: self::KEEP_EMPTY_MAPS);
     }
 
     #[Route('/{id}', name: 'get', methods: ['GET'], requirements: ['id' => '\d+'])]
@@ -233,7 +235,7 @@ final class CustomToolController extends AbstractController
             return $this->json(['success' => false, 'error' => 'Not found'], Response::HTTP_NOT_FOUND);
         }
 
-        return $this->json(['success' => true, 'tool' => $this->service->toArray($tool)]);
+        return $this->json(['success' => true, 'tool' => $this->service->toArray($tool)], context: self::KEEP_EMPTY_MAPS);
     }
 
     #[Route('/{id}', name: 'update', methods: ['PATCH'], requirements: ['id' => '\d+'])]
@@ -274,7 +276,7 @@ final class CustomToolController extends AbstractController
             return $this->json(['success' => false, 'error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
         }
 
-        return $this->json(['success' => true, 'tool' => $this->service->toArray($updated)]);
+        return $this->json(['success' => true, 'tool' => $this->service->toArray($updated)], context: self::KEEP_EMPTY_MAPS);
     }
 
     #[Route('/{id}', name: 'delete', methods: ['DELETE'], requirements: ['id' => '\d+'])]
@@ -365,9 +367,7 @@ final class CustomToolController extends AbstractController
      */
     private function payload(Request $request): array
     {
-        $decoded = json_decode($request->getContent() ?: '{}', true);
-
-        return is_array($decoded) ? $decoded : [];
+        return CustomToolBody::decodeRequest($request->getContent());
     }
 
     private function owned(int $id, User $user): ?CustomTool

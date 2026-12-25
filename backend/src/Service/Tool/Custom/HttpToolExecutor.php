@@ -147,17 +147,14 @@ final readonly class HttpToolExecutor
             $headers[$headerName] = $includeSecret ? $credentialHeader : self::REDACTED;
         }
 
-        $body = null;
-        if (isset($spec['body'])) {
-            $rendered = $this->renderBody($spec['body'], $input, $secretForTemplates);
-            $body = is_string($rendered) ? $rendered : json_encode($rendered, \JSON_THROW_ON_ERROR);
-        }
-
         return [
             'method' => strtoupper((string) ($spec['method'] ?? 'GET')),
             'url' => $url,
             'headers' => $headers,
-            'body' => $body,
+            'body' => CustomToolBody::sent(
+                $spec['body'] ?? null,
+                fn (string $text): string => $this->templates->render($text, $input, [], $secretForTemplates),
+            ),
         ];
     }
 
@@ -308,25 +305,5 @@ final readonly class HttpToolExecutor
         }
 
         return $out;
-    }
-
-    /**
-     * @param array<string, mixed> $input
-     */
-    private function renderBody(mixed $body, array $input, ?string $credentialHeader): mixed
-    {
-        if (is_string($body)) {
-            return $this->templates->render($body, $input, [], $credentialHeader);
-        }
-        if (is_array($body)) {
-            $out = [];
-            foreach ($body as $key => $value) {
-                $out[$key] = $this->renderBody($value, $input, $credentialHeader);
-            }
-
-            return $out;
-        }
-
-        return $body;
     }
 }

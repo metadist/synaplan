@@ -39,6 +39,23 @@ final readonly class CustomToolService
     }
 
     /**
+     * The tools with their specs as they are stored, for a bundle: a
+     * structured body stays the JSON text it is kept as, so its objects
+     * survive the bundle ({@see CustomToolBody}).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function exportFor(User $user): array
+    {
+        $rows = [];
+        foreach ($this->tools->findByOwner((int) $user->getId()) as $tool) {
+            $rows[] = ['spec' => CustomToolBody::withoutEmptyBody($tool->getSpec())] + $this->toArray($tool);
+        }
+
+        return $rows;
+    }
+
+    /**
      * @param array<string, mixed> $payload
      */
     public function create(User $user, array $payload): CustomTool
@@ -186,6 +203,8 @@ final readonly class CustomToolService
     }
 
     /**
+     * The tool as the editor and the API read it.
+     *
      * @return array<string, mixed>
      */
     public function toArray(CustomTool $tool): array
@@ -197,7 +216,7 @@ final readonly class CustomToolService
             'description' => $tool->getDescription(),
             'type' => $tool->getType(),
             'sideEffect' => $tool->getSideEffect(),
-            'spec' => $tool->getSpec(),
+            'spec' => CustomToolBody::shown($tool->getSpec()),
             'inputSchema' => $tool->getInputSchema(),
             'credentialId' => $tool->getCredentialId(),
             'enabled' => $tool->isEnabled(),

@@ -29,11 +29,20 @@ const description = ref(props.tool?.description ?? '')
 const sideEffect = ref(props.tool?.sideEffect ?? 'write')
 const method = ref(String(props.tool?.spec?.method ?? 'GET'))
 const url = ref(String(props.tool?.spec?.url ?? ''))
-const body = ref(
-  typeof props.tool?.spec?.body === 'string'
-    ? props.tool.spec.body
-    : JSON.stringify(props.tool?.spec?.body ?? {}, null, 2)
-)
+// A tool without a body leaves the field empty. An empty object or list is no body either.
+const bodyText = (stored: unknown): string => {
+  if (typeof stored === 'string') {
+    return stored
+  }
+  if (stored === undefined || stored === null) {
+    return ''
+  }
+  if (typeof stored === 'object' && Object.keys(stored).length === 0) {
+    return ''
+  }
+  return JSON.stringify(stored, null, 2)
+}
+const body = ref(bodyText(props.tool?.spec?.body))
 
 const methods = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE']
 
@@ -68,7 +77,7 @@ const payload = computed(() => {
     spec: {
       method: method.value,
       url: url.value,
-      body: parsedBody,
+      ...(parsedBody === undefined ? {} : { body: parsedBody }),
     },
   }
 })
@@ -143,7 +152,13 @@ const save = async () => {
     </label>
     <label class="block text-sm txt-primary">
       {{ $t('customTools.body') }}
-      <textarea v-model="body" rows="4" :class="fieldClass" />
+      <textarea
+        v-model="body"
+        rows="4"
+        :class="fieldClass"
+        placeholder="{}"
+        data-testid="custom-tool-body"
+      />
     </label>
     <p v-if="bodyError" class="text-sm text-red-600 dark:text-red-400">{{ bodyError }}</p>
     <CustomToolTryPanel v-if="tool" :tool="tool" />
@@ -151,6 +166,7 @@ const save = async () => {
       <button
         type="button"
         class="btn-primary px-4 py-2.5 rounded-xl text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+        data-testid="btn-custom-tool-save"
         :disabled="saving || !!bodyError"
         @click="save"
       >

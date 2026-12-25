@@ -87,6 +87,28 @@ final class CustomToolSpecValidatorTest extends TestCase
     }
 
     /** A tool saved before the rule is still renamed or switched off; the list is refused when it is sent again. */
+    /** `{}` and `[]` decode alike, and neither is a body to send (#4143). */
+    public function testAnEmptyBodyIsNotPartOfTheSpec(): void
+    {
+        $validator = new CustomToolSpecValidator(new TemplateRenderer());
+
+        foreach ([[], '', null] as $empty) {
+            $spec = $validator->validate(['method' => 'get', 'url' => 'https://api.example.com/notes', 'body' => $empty], 'read', 'list_notes');
+            self::assertSame(['method' => 'GET', 'url' => 'https://api.example.com/notes'], $spec);
+        }
+
+        $spec = $validator->validate(['method' => 'POST', 'url' => 'https://api.example.com/notes', 'body' => '{"filter":{}}'], 'write', 'find_notes');
+        self::assertSame('{"filter":{}}', $spec['body']);
+    }
+
+    public function testATemplateInABodyKeptAsTextIsChecked(): void
+    {
+        $validator = new CustomToolSpecValidator(new TemplateRenderer());
+
+        $this->expectException(InvalidToolTemplateException::class);
+        $validator->validate(['method' => 'POST', 'url' => 'https://api.example.com/notes', 'body' => '{"title":"{{secret.token}}"}'], 'write', 'find_notes');
+    }
+
     public function testASavedSpecWithLinesIsKeptByAnUpdateThatBringsNone(): void
     {
         $saved = ['method' => 'GET', 'url' => 'https://example.com/', 'headers' => ['X-Tenant: acme'], 'query' => ['q=1']];

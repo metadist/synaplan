@@ -13,6 +13,7 @@ use App\Service\Iam\SharedResourceIds;
 use App\Service\RateLimitService;
 use App\Service\Security\SsrfGuard;
 use App\Service\Tool\Custom\CustomToolAccess;
+use App\Service\Tool\Custom\CustomToolBody;
 use App\Service\Tool\Custom\CustomToolService;
 use App\Service\Tool\Custom\CustomToolSpecValidator;
 use App\Service\Tool\Custom\HttpToolExecutor;
@@ -111,6 +112,81 @@ final class CustomToolServiceTest extends TestCase
         self::assertSame('Open a ticket', $tool->getTitle());
         self::assertFalse($tool->isEnabled());
         self::assertSame(['X-Tenant: acme'], $tool->getSpec()['headers']);
+    }
+
+    /** The editor used to send `{}` for a body nobody typed (#4143). */
+    public function testAToolSavedWithAnEmptyBodyHasNoneAndSendsNone(): void
+    {
+        $tool = $this->service()->create($this->owner(), CustomToolBody::decodeRequest(
+            '{"name":"list_tickets","sideEffect":"write","spec":{"method":"GET","url":"'.self::URL.'","body":{}}}',
+        ));
+
+        self::assertSame(['method' => 'GET', 'url' => self::URL], $tool->getSpec());
+        self::assertNull($this->service()->try($tool, [], $this->owner())['request']['body']);
+    }
+
+    /** Stored before the change: `{}` had become `[]` and went out as the body of every call. */
+    public function testAToolStoredWithAnEmptyListAsBodySendsNoBody(): void
+    {
+        $tool = new CustomTool(self::OWNER_ID, 'list_tickets', 'List tickets');
+        $tool->setSpec(['method' => 'GET', 'url' => self::URL, 'body' => []]);
+        $tool->setSideEffect('write');
+
+        self::assertNull($this->service()->try($tool, [], $this->owner())['request']['body']);
+        self::assertArrayNotHasKey('body', $this->service()->toArray($tool)['spec']);
+    }
+
+    public function testAnUpdateWithoutASpecDropsAStoredEmptyBody(): void
+    {
+        $tool = new CustomTool(self::OWNER_ID, 'list_tickets', 'List tickets');
+        $tool->setSpec(['method' => 'GET', 'url' => self::URL, 'body' => []]);
+
+        $this->service()->update($tool, ['title' => 'All tickets'], self::OWNER_ID);
+
+        self::assertSame(['method' => 'GET', 'url' => self::URL], $tool->getSpec());
+    }
+
+    public function testAnObjectInsideABodyStaysAnObjectFromTheRequestToTheWire(): void
+    {
+        $tool = $this->service()->create($this->owner(), CustomToolBody::decodeRequest(
+            '{"name":"find_tickets","sideEffect":"write","spec":{"method":"POST","url":"'.self::URL.'","body":{"filter":{},"ids":[],"title":"{{input.title}}"}}}',
+        ));
+
+        self::assertSame('{"filter":{},"ids":[],"title":"{{input.title}}"}', $tool->getSpec()['body'], 'stored as the text that was sent');
+        self::assertSame(
+            '{"filter":{},"ids":[],"title":"{{input.title}}"}',
+            json_encode($this->service()->toArray($tool)['spec']['body']),
+            'the editor gets the object back',
+        );
+        self::assertSame(
+            '{"filter":{},"ids":[],"title":"Printer"}',
+            $this->service()->try($tool, ['title' => 'Printer'], $this->owner())['request']['body'],
+        );
+    }
+
+    public function testABundleCarriesTheBodyAsItIsStored(): void
+    {
+        $withObjects = new CustomTool(self::OWNER_ID, 'find_tickets', 'Find tickets');
+        $withObjects->setSpec(['method' => 'POST', 'url' => self::URL, 'body' => '{"filter":{}}']);
+        $emptied = new CustomTool(self::OWNER_ID, 'list_tickets', 'List tickets');
+        $emptied->setSpec(['method' => 'GET', 'url' => self::URL, 'body' => []]);
+        $tools = $this->createStub(CustomToolRepository::class);
+        $tools->method('findByOwner')->willReturn([$withObjects, $emptied]);
+
+        $exported = $this->service($tools)->exportFor($this->owner());
+
+        self::assertSame('{"filter":{}}', $exported[0]['spec']['body'], 'text survives the decode of a bundle; an object in an array would not');
+        self::assertArrayNotHasKey('body', $exported[1]['spec']);
+        self::assertSame('find_tickets', $exported[0]['name']);
+    }
+
+    public function testATemplateInAStoredBodyTextIsCheckedLikeAnyOther(): void
+    {
+        $this->expectException(InvalidToolTemplateException::class);
+
+        $this->service()->create($this->owner(), CustomToolBody::decodeRequest(
+            '{"name":"find_tickets","sideEffect":"write","spec":{"method":"POST","url":"'.self::URL.'","body":{"title":"{{secret.token}}"}}}',
+        ));
     }
 
     private function service(?CustomToolRepository $tools = null): CustomToolService
