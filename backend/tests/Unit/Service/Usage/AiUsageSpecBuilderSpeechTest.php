@@ -16,6 +16,7 @@ use App\AI\Pipeline\AiCallTimings;
 use App\AI\Pipeline\AiCapability;
 use App\AI\Pipeline\AiUsage;
 use App\AI\Service\SpeechCallUsage;
+use App\AI\Service\SpeechStreamUsage;
 use App\Model\SpeechTokenUsage;
 use App\Repository\ModelRepository;
 use App\Service\RateLimitService;
@@ -46,6 +47,38 @@ final class AiUsageSpecBuilderSpeechTest extends TestCase
             'model_id' => 451,
             'media_usage' => ['characters' => 22, 'speech_tokens' => ['text_in' => 6, 'audio_out' => 45], 'audio_seconds' => 1.8],
         ]], $spec);
+    }
+
+    /**
+     * Speech that is streamed is billed like stored speech, under its own
+     * action: it is read aloud a sentence at a time, and every sentence would
+     * use up one of the few audios a plan allows (#4138).
+     */
+    public function testAStreamedCallIsAReadAloudRowWithTheSameUsage(): void
+    {
+        $usage = SpeechCallUsage::of($this->provider(new SpeechTokenUsage(6, 45, 1.8)), self::TEXT);
+        $stored = $this->builder()->build($this->call(), $this->answered($usage));
+
+        $streamed = $this->builder()->build($this->call(AiCapability::SynthesizeStream), $this->answered($usage));
+
+        self::assertNotNull($stored);
+        self::assertSame(['READ_ALOUD', $stored[1]], $streamed);
+    }
+
+    /**
+     * The row the caller writes for a stream when the hook does not, and the
+     * row the hook writes: the same metadata, so shadow mode finds no
+     * difference and the three modes store the same row.
+     */
+    public function testTheCallersRowOfAStreamIsTheRowOfTheHook(): void
+    {
+        $kept = new SpeechStreamUsage('google', 'gemini-3.8-flash-tts', 451, mb_strlen(self::TEXT));
+        $usage = $kept->keep(SpeechCallUsage::of($this->provider(new SpeechTokenUsage(6, 45, 1.8)), self::TEXT));
+
+        $spec = $this->builder()->build($this->call(AiCapability::SynthesizeStream), $this->answered($usage));
+
+        self::assertNotNull($spec);
+        self::assertSame($spec[1], $kept->rowMetadata());
     }
 
     public function testTheHookAndTheCallersWriterRecordTheSameUsage(): void
@@ -103,10 +136,10 @@ final class AiUsageSpecBuilderSpeechTest extends TestCase
         );
     }
 
-    private function call(): AiCall
+    private function call(AiCapability $capability = AiCapability::Synthesize): AiCall
     {
         return new AiCall(
-            capability: AiCapability::Synthesize,
+            capability: $capability,
             provider: 'google',
             model: 'gemini-3.8-flash-tts',
             context: new AiCallContext(userId: 7, source: AiCallSource::Media),

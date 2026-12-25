@@ -1016,6 +1016,7 @@
         "message_digest": "Uzun süreli bellek",
         "voice_live": "Canlı sohbet",
         "transcription": "Transkripsiyon",
+        "read_aloud": "Sesli okuma",
         "vision": "Görsel analizi",
         "demo": "Demo"
       },

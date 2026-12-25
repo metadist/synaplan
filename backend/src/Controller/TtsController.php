@@ -3,8 +3,10 @@
 namespace App\Controller;
 
 use App\AI\Exception\NoSpeakableTextException;
-use App\AI\Service\AiFacade;
 use App\Entity\User;
+use App\Service\Exception\BudgetExhaustedException;
+use App\Service\Exception\RateLimitExceededException;
+use App\Service\Media\ReadAloud;
 use App\Service\Media\TtsTextSanitizer;
 use OpenApi\Attributes as OA;
 use Psr\Log\LoggerInterface;
@@ -20,7 +22,7 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 class TtsController extends AbstractController
 {
     public function __construct(
-        private AiFacade $aiFacade,
+        private ReadAloud $readAloud,
         private LoggerInterface $logger,
     ) {
     }
@@ -38,6 +40,7 @@ class TtsController extends AbstractController
     #[OA\Parameter(name: 'voice', in: 'query', required: false, schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'format', in: 'query', required: false, description: 'Requested audio format (mp3, opus, aac, flac). Providers fall back to their own default when omitted. Piper streams audio/webm by default or for webm/opus, answers mp3 with one complete audio/mpeg body, and any other format with one complete audio/wav body. Always read the response Content-Type.', schema: new OA\Schema(type: 'string', example: 'mp3'))]
     #[OA\Parameter(name: 'speed', in: 'query', required: false, schema: new OA\Schema(type: 'number', default: 1.0))]
+    #[OA\Response(response: 429, description: 'The cost budget of the account is used up, or a limit on read-aloud requests is reached. Nothing was synthesized.')]
     public function streamAudio(Request $request, #[CurrentUser] ?User $user): Response
     {
         if (!$user) {
@@ -71,23 +74,23 @@ class TtsController extends AbstractController
         ], fn ($v) => null !== $v);
 
         try {
-            $result = $this->aiFacade->synthesizeStream((string) $text, $language, $user->getId(), $options);
-            $generator = $result['generator'];
-            $contentType = $result['contentType'];
+            $result = $this->readAloud->open($user, (string) $text, $language, $options);
 
-            return new StreamedResponse(function () use ($generator) {
-                foreach ($generator as $chunk) {
+            return new StreamedResponse(function () use ($result) {
+                foreach ($result['generator'] as $chunk) {
                     echo $chunk;
                     flush();
                 }
             }, 200, [
-                'Content-Type' => $contentType,
+                'Content-Type' => $result['contentType'],
                 'X-Accel-Buffering' => 'no',
                 'Cache-Control' => 'no-cache',
                 'X-TTS-Provider' => $result['provider'],
             ]);
         } catch (NoSpeakableTextException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
+        } catch (RateLimitExceededException|BudgetExhaustedException $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_TOO_MANY_REQUESTS, $e instanceof RateLimitExceededException ? $e->headers() : []);
         } catch (\Throwable $e) {
             $this->logger->error('TTS audio streaming failed', [
                 'exception' => $e,

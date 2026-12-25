@@ -944,7 +944,7 @@ class AiFacade
     }
 
     /**
-     * @return array{generator: \Generator, contentType: string, provider: string, supportsStreaming: bool}
+     * @return array{generator: \Generator, contentType: string, provider: string, supportsStreaming: bool, usage: SpeechStreamUsage}
      */
     public function synthesizeStream(string $text, string $language, ?int $userId = null, array $options = []): array
     {
@@ -991,18 +991,20 @@ class AiFacade
             model: $this->reportedModel($provider, $options, 'text_to_speech'),
             context: new AiCallContext(userId: $userId, source: AiCallSource::Media),
             payload: AiCallPayload::speechText($text),
-            options: AiCallOptions::fromArray($options + ['skip_model_health' => true], stream: true),
+            options: AiCallOptions::fromArray($options + ['skip_model_health' => true, 'model_id' => ($ttsModelId ?? null) ?: null], stream: true),
         );
+        $usage = new SpeechStreamUsage($call->provider, (string) $call->model, $call->options->modelId, mb_strlen($text));
         $streamedGenerator = $this->pipeline()->streamGenerator(
             $call,
             static function (AiCall $c) use ($provider): \Generator {
-                return $provider->synthesizeStream((string) $c->payload->prompt, array_diff_key($c->options->providerOptions, ['skip_model_health' => true]));
+                return $provider->synthesizeStream((string) $c->payload->prompt, array_diff_key($c->options->providerOptions, ['skip_model_health' => true, 'model_id' => true]));
             },
-            static fn (): AiUsage => SpeechCallUsage::of($provider instanceof ReportsSpeechUsageInterface ? $provider : null, $text),
+            static fn (): AiUsage => $usage->keep(SpeechCallUsage::of($provider instanceof ReportsSpeechUsageInterface ? $provider : null, $text)),
         );
 
         return [
             'generator' => $streamedGenerator,
+            'usage' => $usage,
             'contentType' => $provider->getStreamContentType($options),
             'provider' => $provider->getName(),
             'supportsStreaming' => $provider->supportsStreaming(),

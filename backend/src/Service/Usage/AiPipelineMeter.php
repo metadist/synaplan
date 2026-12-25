@@ -609,7 +609,8 @@ final class AiPipelineMeter implements ResetInterface
             AiCapability::Image => AiAction::Images->value,
             AiCapability::VideoStart => AiAction::Videos->value,
             AiCapability::Transcribe => AiAction::Transcription->value,
-            AiCapability::Synthesize, AiCapability::SynthesizeStream => AiAction::Audios->value,
+            AiCapability::Synthesize => AiAction::Audios->value,
+            AiCapability::SynthesizeStream => AiAction::ReadAloud->value,
             default => null,
         };
     }
