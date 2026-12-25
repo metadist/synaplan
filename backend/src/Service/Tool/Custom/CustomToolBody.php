@@ -17,9 +17,10 @@ namespace App\Service\Tool\Custom;
  *
  * - An empty body (`{}`, `[]`, `""`, `null`, and the text `"{}"` or `"[]"`)
  *   is no body: nothing is stored and nothing is sent.
- * - A stored text that is a JSON object or list is rendered text by text
+ * - A stored text that is a JSON object or list is rendered string by string
  *   (every string value and every property name), so what a template puts
- *   into one is escaped, and encoded again with its objects as objects.
+ *   into one is escaped. All that is no string is sent as it is stored: an
+ *   empty object stays one, and a number keeps every digit.
  * - Any other text is a template of the whole body and is sent as rendered.
  * - A body stored as an array before this is sent as it was, and no longer
  *   when it is empty.
@@ -27,6 +28,9 @@ namespace App\Service\Tool\Custom;
 final class CustomToolBody
 {
     private const TEXT_FLAGS = \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE;
+
+    /** One string of a JSON text. No quote stands outside a string, so every match is one. */
+    private const STRING = '/"(?:[^"\\\\]++|\\\\.)*+"/s';
 
     private function __construct()
     {
@@ -90,9 +94,14 @@ final class CustomToolBody
      */
     public static function checked(array $spec): array
     {
-        $structure = \is_string($spec['body'] ?? null) ? self::structure($spec['body']) : null;
-        if (null !== $structure) {
-            $spec['body'] = self::texts($structure);
+        if (\is_string($spec['body'] ?? null) && null !== self::structure($spec['body'])) {
+            $texts = [];
+            self::filled($spec['body'], static function (string $text) use (&$texts): string {
+                $texts[] = $text;
+
+                return $text;
+            });
+            $spec['body'] = $texts;
         }
 
         return $spec;
@@ -128,14 +137,28 @@ final class CustomToolBody
             return null;
         }
         if (\is_string($body)) {
-            $structure = self::structure($body);
-            if (null === $structure) {
-                return $render($body);
-            }
-            $body = $structure;
+            return null === self::structure($body) ? $render($body) : self::filled($body, $render);
         }
 
         return json_encode(self::rendered($body, $render), \JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * A JSON text with every string in it rendered. A string the templates
+     * leave as it is, and all that stands between the strings, is not
+     * touched: decoding a number would make a float of an integer past 64
+     * bits, and an empty list of an empty object.
+     *
+     * @param callable(string): string $render
+     */
+    private static function filled(string $json, callable $render): string
+    {
+        return preg_replace_callback(self::STRING, static function (array $match) use ($render): string {
+            $text = (string) json_decode($match[0], false, 512, \JSON_THROW_ON_ERROR);
+            $filled = $render($text);
+
+            return $filled === $text ? $match[0] : json_encode($filled, self::TEXT_FLAGS);
+        }, $json) ?? throw new \JsonException('The body of the tool could not be rendered.');
     }
 
     /** The stored form of a body decoded with objects as objects; null for none. */
@@ -185,41 +208,14 @@ final class CustomToolBody
             return array_map(static fn (mixed $item): mixed => self::rendered($item, $render), $value);
         }
         if ($value instanceof \stdClass) {
-            // A property name is a text of the body like a value: a body
-            // sent as one template had its names filled, and still has.
             $out = new \stdClass();
             foreach (get_object_vars($value) as $name => $item) {
-                $out->{$render((string) $name)} = self::rendered($item, $render);
+                $out->{$name} = self::rendered($item, $render);
             }
 
             return $out;
         }
 
         return $value;
-    }
-
-    /**
-     * Every text of a structure that is rendered, in the order it stands.
-     *
-     * @return list<string>
-     */
-    private static function texts(mixed $value): array
-    {
-        if (\is_string($value)) {
-            return [$value];
-        }
-        if (!\is_array($value) && !$value instanceof \stdClass) {
-            return [];
-        }
-
-        $texts = [];
-        foreach ($value instanceof \stdClass ? get_object_vars($value) : $value as $name => $item) {
-            if ($value instanceof \stdClass) {
-                $texts[] = (string) $name;
-            }
-            array_push($texts, ...self::texts($item));
-        }
-
-        return $texts;
     }
 }
