@@ -85,6 +85,34 @@ final class CustomToolBodyTest extends TestCase
         self::assertSame('{"method":"POST","body":{"filter":{},"ids":[],"note":{"text":"{{input.text}}"}}}', json_encode($shown));
     }
 
+    /**
+     * As an object such a body would be answered with other digits
+     * (an integer past 64 bits is a float in PHP) or not at all (a number
+     * past the range of a float is infinite, which no JSON can say).
+     */
+    public function testABodyWithANumberPhpCannotHoldIsShownAsItsText(): void
+    {
+        foreach ([
+            '{"id":18446744073709551615,"filter":{}}',
+            '{"id":-18446744073709551615}',
+            '{"big":1e400}',
+            '[{"deep":{"big":-1E400}}]',
+        ] as $text) {
+            self::assertSame(['body' => $text], CustomToolBody::shown(['body' => $text]), $text);
+        }
+    }
+
+    public function testANumberInsideAStringOrOneThatPhpHoldsDoesNotMakeABodyText(): void
+    {
+        foreach ([
+            '{"id":9223372036854775807,"price":1.10,"small":1e-7,"neg":-12,"exp":2E3}',
+            '{"id":"18446744073709551615","big":"1e400"}',
+            '{"18446744073709551615":"a property name is a string too"}',
+        ] as $text) {
+            self::assertIsNotString(CustomToolBody::shown(['body' => $text])['body'], $text);
+        }
+    }
+
     public function testTheEditorGetsATemplateOfTheWholeBodyAsText(): void
     {
         self::assertSame(['body' => 'name={{input.name}}'], CustomToolBody::shown(['body' => 'name={{input.name}}']));
