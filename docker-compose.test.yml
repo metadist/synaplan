@@ -138,7 +138,7 @@ services:
   # collections (the backend auto-creates them on first use). Not published
   # to a host port; only app_test talks to it.
   qdrant_test:
-    image: qdrant/qdrant:v1.20.4@sha256:82ffd84c4e2fff9634e7d2ef1e48c17f397585e0f96e6d90362b95c89d8e6439
+    image: qdrant/qdrant:v1.21.0@sha256:2cbc4543e574deb7df55e41eea0acfe577765ed5c3eebd850e9b6000466aeb23
     container_name: synaplan-qdrant-test
     restart: "no"
     networks:
