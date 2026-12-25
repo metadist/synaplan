@@ -5812,16 +5812,16 @@
         },
         {
             "name": "netflie/whatsapp-cloud-api",
-            "version": "4.1.0",
+            "version": "4.1.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/netflie/whatsapp-cloud-api.git",
-                "reference": "0af076c7bc217ecdfe94f51ff623c1618d6de935"
+                "reference": "6db2be40aa03158641d178f4f0e23d04286694fb"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/netflie/whatsapp-cloud-api/zipball/0af076c7bc217ecdfe94f51ff623c1618d6de935",
-                "reference": "0af076c7bc217ecdfe94f51ff623c1618d6de935",
+                "url": "https://api.github.com/repos/netflie/whatsapp-cloud-api/zipball/6db2be40aa03158641d178f4f0e23d04286694fb",
+                "reference": "6db2be40aa03158641d178f4f0e23d04286694fb",
                 "shasum": ""
             },
             "require": {
@@ -5861,7 +5861,7 @@
             "description": "The first PHP SDK to send and receive messages using a cloud-hosted version of the WhatsApp Business Platform",
             "support": {
                 "issues": "https://github.com/netflie/whatsapp-cloud-api/issues",
-                "source": "https://github.com/netflie/whatsapp-cloud-api/tree/4.1.0"
+                "source": "https://github.com/netflie/whatsapp-cloud-api/tree/4.1.1"
             },
             "funding": [
                 {
@@ -5869,8 +5869,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-12-17T13:15:39+00:00",
-            "published-time": "2026-12-17T13:17:53+00:00"
+            "time": "2026-12-22T18:28:08+00:00",
+            "published-time": "2026-12-22T18:30:23+00:00"
         },
         {
             "name": "nikic/php-parser",
