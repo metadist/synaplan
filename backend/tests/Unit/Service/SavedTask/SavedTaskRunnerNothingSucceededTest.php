@@ -134,7 +134,8 @@ final class SavedTaskRunnerNothingSucceededTest extends TestCase
         $result = $runner->run(self::OWNER_ID, self::TASK_ID, '', SavedTask::TRIGGER_MANUAL);
 
         self::assertSame('failed', $result['run']->getStatus());
-        self::assertSame(SavedTask::AUTO_PAUSE_AFTER + 1, $task->getConsecutiveFailures());
+        // A try by hand on a task that is off does not count (#4132).
+        self::assertSame(SavedTask::AUTO_PAUSE_AFTER, $task->getConsecutiveFailures());
         self::assertTrue($task->isAutoPaused());
         self::assertFalse($task->isEnabled());
         // The run names its task, so the steps of the task are the ones that ran.

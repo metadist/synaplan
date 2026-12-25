@@ -23,6 +23,8 @@ class SavedTaskRunRepository extends ServiceEntityRepository
     }
 
     /**
+     * Newest first. Two runs of one second keep the order they were made in.
+     *
      * @return list<SavedTaskRun>
      */
     public function findRecentForTask(int $savedTaskId, int $limit = 20, int $offset = 0): array
@@ -31,10 +33,31 @@ class SavedTaskRunRepository extends ServiceEntityRepository
             ->where('r.savedTaskId = :taskId')
             ->setParameter('taskId', $savedTaskId)
             ->orderBy('r.created', 'DESC')
+            ->addOrderBy('r.id', 'DESC')
             ->setFirstResult($offset)
             ->setMaxResults($limit)
             ->getQuery()
             ->getResult();
+    }
+
+    /**
+     * The run of the task that ended last, by the time it ended. A run that
+     * waits for an approval can end after one that was started later, so the
+     * order the runs were made in does not say this.
+     */
+    public function findLastEndedForTask(int $savedTaskId): ?SavedTaskRun
+    {
+        return $this->createQueryBuilder('r')
+            ->where('r.savedTaskId = :taskId')
+            ->andWhere('r.status IN (:ended)')
+            ->andWhere('r.finished IS NOT NULL')
+            ->setParameter('taskId', $savedTaskId)
+            ->setParameter('ended', [SavedTaskRun::STATUS_COMPLETED, SavedTaskRun::STATUS_FAILED])
+            ->orderBy('r.finished', 'DESC')
+            ->addOrderBy('r.id', 'DESC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
     }
 
     public function countForTask(int $savedTaskId): int

@@ -289,6 +289,105 @@ describe('SavedTaskCard', () => {
     expect(mockPush).toHaveBeenCalledWith({ path: '/', query: { chat: '44' } })
   })
 
+  it('names the schedule its agent set instead of a blank select', () => {
+    const wrapper = mountCard(
+      task({
+        triggerType: 'schedule',
+        triggerConfig: {
+          kind: 'cron',
+          expression: '0 8 * * 1-5',
+          tz: 'Europe/Berlin',
+          agentId: 7,
+          agentTrigger: 'daily-briefing:morning',
+        },
+      })
+    )
+
+    expect(wrapper.get('[data-testid="saved-task-fixed-trigger"]').text()).toBe(
+      'Its agent set this schedule: 0 8 * * 1-5 (Europe/Berlin). Change it on the agent.'
+    )
+    expect(wrapper.find('[data-testid="saved-task-schedule"]').exists()).toBe(false)
+  })
+
+  it('names a cron schedule that no agent set', () => {
+    const wrapper = mountCard(
+      task({ triggerType: 'schedule', triggerConfig: { kind: 'cron', expression: '*/15 * * * *' } })
+    )
+
+    expect(wrapper.get('[data-testid="saved-task-fixed-trigger"]').text()).toBe(
+      'Custom schedule: */15 * * * * (UTC)'
+    )
+  })
+
+  // No agent to change it on: the card is the only place to replace it or turn it off.
+  it('keeps the select for a cron schedule that no agent set', async () => {
+    const wrapper = mountCard(
+      task({ triggerType: 'schedule', triggerConfig: { kind: 'cron', expression: '*/15 * * * *' } })
+    )
+    const select = wrapper.get('[data-testid="saved-task-schedule"]')
+
+    expect((select.element as HTMLSelectElement).value).toBe('cron')
+    expect(select.get('option[value="cron"]').text()).toBe('Custom schedule')
+    expect(select.get('option[value="cron"]').attributes('disabled')).toBeDefined()
+
+    await select.setValue('off')
+    await flushPromises()
+
+    expect(mockUpdate).toHaveBeenCalledWith(7, { triggerType: 'manual', triggerConfig: null })
+  })
+
+  // The scheduler takes the schedule from `cron` when `expression` is missing.
+  it('names a cron schedule that is stored in the cron field', () => {
+    const wrapper = mountCard(
+      task({ triggerType: 'schedule', triggerConfig: { kind: 'cron', cron: '0 8 * * 1-5' } })
+    )
+
+    expect(wrapper.get('[data-testid="saved-task-fixed-trigger"]').text()).toBe(
+      'Custom schedule: 0 8 * * 1-5 (UTC)'
+    )
+  })
+
+  it('says that a watched file or folder starts the task', () => {
+    const wrapper = mountCard(
+      task({
+        triggerType: 'file_event',
+        triggerConfig: { watch_id: 3 },
+        summary: { key: 'config.savedTasks.summary.simple', params: { when: 'fileEvent' } },
+      })
+    )
+
+    expect(wrapper.get('[data-testid="saved-task-fixed-trigger"]').text()).toContain(
+      'A watched file or folder in your cloud starts this task.'
+    )
+    expect(wrapper.find('[data-testid="saved-task-schedule"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Runs when a watched file or folder in your cloud changes.')
+  })
+
+  it('keeps the select for a schedule it can offer', () => {
+    const wrapper = mountCard(
+      task({ triggerType: 'schedule', triggerConfig: { kind: 'daily', at: '08:00', tz: 'UTC' } })
+    )
+
+    expect(wrapper.find('[data-testid="saved-task-fixed-trigger"]').exists()).toBe(false)
+    expect(
+      (wrapper.get('[data-testid="saved-task-schedule"]').element as HTMLSelectElement).value
+    ).toBe('daily')
+  })
+
+  // A watched Notion page starts its run with the same trigger as a watched folder.
+  it('names the watched file, folder or page as what started a run', async () => {
+    mockRuns.mockResolvedValue({ runs: [run({ trigger: 'file_event' })], retention: '' })
+    const wrapper = mountCard(task())
+
+    await wrapper.get('[data-testid="btn-view-runs"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="saved-task-runs"]').text()).toContain(
+      'change in a watched file, folder or page'
+    )
+    expect(wrapper.get('[data-testid="saved-task-runs"]').text()).not.toContain('file_event')
+  })
+
   it('says why the server refused to turn a task on', async () => {
     const reason = 'This schedule would send or save files on its own.'
     mockUpdate.mockRejectedValueOnce(Object.assign(new Error(reason), { status: 400 }))

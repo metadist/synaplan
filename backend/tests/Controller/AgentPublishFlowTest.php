@@ -8,6 +8,7 @@ use App\Entity\Agent;
 use App\Entity\Group;
 use App\Entity\GroupMember;
 use App\Entity\SavedTask;
+use App\Entity\SavedTaskRun;
 use App\Entity\Share;
 use App\Entity\User;
 use App\Repository\ConfigRepository;
@@ -246,6 +247,74 @@ final class AgentPublishFlowTest extends WebTestCase
         self::assertTrue($tasks[0]['enabled'], 'The schedule of a restored agent stays off and never runs.');
         self::assertNotNull($tasks[0]['nextRunAt'] ?? null, 'The restored schedule has no next run.');
         self::assertSame('on', $this->scheduleRow($id)['status']);
+    }
+
+    /**
+     * The list says how the newest run that ended went. The failure count
+     * does not say it: a run of a task that is turned off is not counted, and
+     * turning the task on starts the count anew.
+     */
+    public function testTheTriggerListSaysHowTheLastRunWent(): void
+    {
+        $owner = $this->createUser('agent-last-run-'.uniqid().'@synaplan.internal');
+        static::getContainer()->get(ConfigRepository::class)->setValue((int) $owner->getId(), SavedTaskConfig::CONFIG_GROUP, SavedTaskConfig::KEY_ENABLED, '1');
+        $this->em->flush();
+        $this->authenticateClient($this->client, $owner);
+        $this->postJson('/api/v1/agents', ['name' => 'Daily briefing', 'draft' => ['triggers' => $this->dailyAt('0 7 * * *')]]);
+        $id = (int) $this->json()['agent']['id'];
+        $this->postJson('/api/v1/agents/'.$id.'/publish', ['changelog' => 'First cut']);
+        self::assertNull($this->scheduleRow($id)['lastRun'], 'A schedule that never ran has a last run.');
+        $task = $this->em->getRepository(SavedTask::class)->find((int) $this->tasksOfTheOwner()[0]['id']);
+        self::assertInstanceOf(SavedTask::class, $task);
+
+        // Turned off, then tried by hand: the run failed and is not counted.
+        $task->setEnabled(false);
+        $this->endedRun($task, failed: true);
+        self::assertSame(0, $task->getConsecutiveFailures());
+        self::assertSame('failed', $this->scheduleRow($id)['lastRun']['status'], 'A failed try of a task that is off reads as fine.');
+
+        // Turned on again: the count starts anew, the last run stays failed.
+        $task->setEnabled(true);
+        $this->em->flush();
+        self::assertSame('failed', $this->scheduleRow($id)['lastRun']['status']);
+
+        $this->endedRun($task, failed: false);
+        // A run that still works says nothing about the last one.
+        $running = new SavedTaskRun((int) $task->getId(), SavedTask::TRIGGER_SCHEDULE);
+        $running->markRunning();
+        $this->em->persist($running);
+        $this->em->flush();
+        self::assertSame('ok', $this->scheduleRow($id)['lastRun']['status']);
+
+        // The run that waited for an approval was made first and ends last:
+        // it is the last run, whatever was started after it.
+        $ended = new \DateTimeImmutable('+1 minute', new \DateTimeZone('UTC'));
+        $waited = $this->endedRun($task, failed: true, finished: $ended);
+        $later = $this->endedRun($task, failed: false, finished: $ended->modify('-30 seconds'));
+        self::assertLessThan($later->getId(), $waited->getId());
+        $last = $this->scheduleRow($id)['lastRun'];
+        self::assertSame('failed', $last['status'], 'The run that was made last is read as the one that ended last.');
+        self::assertSame($ended->getTimestamp(), $last['at'], 'The time is the one of the same run.');
+    }
+
+    private function endedRun(SavedTask $task, bool $failed, ?\DateTimeImmutable $finished = null): SavedTaskRun
+    {
+        $run = new SavedTaskRun((int) $task->getId(), SavedTask::TRIGGER_MANUAL);
+        $run->markRunning();
+        if ($failed) {
+            $run->markFailed('The step did not complete.');
+            $task->recordFailure();
+        } else {
+            $run->markCompleted(null, null);
+            $task->recordSuccess();
+        }
+        if (null !== $finished) {
+            (new \ReflectionProperty(SavedTaskRun::class, 'finished'))->setValue($run, $finished);
+        }
+        $this->em->persist($run);
+        $this->em->flush();
+
+        return $run;
     }
 
     /**

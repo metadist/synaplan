@@ -77,23 +77,26 @@ final class UnapprovedTaskRunTest extends TestCase
     {
         yield 'the second one' => [1, true, 0];
         yield 'the third one pauses the task' => [2, true, 1];
-        yield 'the task was paused before' => [2, false, 0];
+        yield 'its owner turned the task off before' => [2, false, 0];
     }
 
     #[DataProvider('failuresInARow')]
     public function testTheOwnerHearsThatTheTaskIsPaused(int $before, bool $enabled, int $mails): void
     {
-        $task = (new SavedTask(self::OWNER, 1, 'Weekly digest'))->setEnabled($enabled);
+        $task = new SavedTask(self::OWNER, 1, 'Weekly digest');
         for ($i = 0; $i < $before; ++$i) {
             $task->recordFailure();
         }
+        $task->setEnabled($enabled);
         $this->mail = $this->createMock(InternalEmailService::class);
         $this->mail->expects(self::exactly($mails))->method('sendTaskResultEmail')
             ->with(self::anything(), 'Saved Task paused: Weekly digest', self::stringContains('The step was rejected, so it did not run.'));
 
         $this->service($this->waitingRun(), $task)->rejected($this->approval('task_run:'.self::RUN.':n2'));
 
-        self::assertSame($before + 1, $task->getConsecutiveFailures());
+        // A run that ends on a task that is off does not count towards the automatic pause (#4132).
+        self::assertSame($enabled ? $before + 1 : $before, $task->getConsecutiveFailures());
+        self::assertSame($enabled && SavedTask::AUTO_PAUSE_AFTER === $before + 1, $task->isAutoPaused());
     }
 
     /** The worker that has the run takes the answer up when it is done. */
