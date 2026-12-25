@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Service\SavedTask;
 
-use App\Entity\User;
 use App\Repository\SavedTaskRunRepository;
 use App\Repository\UserRepository;
 
@@ -31,10 +30,17 @@ final readonly class SavedTaskAbandonedRuns
      */
     public function end(\DateTimeImmutable $cutoff): int
     {
+        $ownerIds = $this->runs->ownersOfAbandoned($cutoff);
+        // One query for every owner, however many runs a restart left behind.
+        $locales = [];
+        foreach ([] === $ownerIds ? [] : $this->users->findBy(['id' => $ownerIds]) as $owner) {
+            $locales[(int) $owner->getId()] = $owner->getLocale();
+        }
+
         $ownersByLanguage = [];
-        foreach ($this->runs->ownersOfAbandoned($cutoff) as $ownerId) {
-            $owner = $this->users->find($ownerId);
-            $ownersByLanguage[$owner instanceof User ? $owner->getLocale() : 'en'][] = $ownerId;
+        foreach ($ownerIds as $ownerId) {
+            // An owner whose account is gone reads English.
+            $ownersByLanguage[$locales[$ownerId] ?? 'en'][] = $ownerId;
         }
 
         $ended = 0;

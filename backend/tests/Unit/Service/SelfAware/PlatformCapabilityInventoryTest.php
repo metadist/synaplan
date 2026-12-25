@@ -39,7 +39,7 @@ use Symfony\Component\DependencyInjection\ServiceLocator;
 
 final class PlatformCapabilityInventoryTest extends TestCase
 {
-    /** @var array<string, string|false> */
+    /** @var array<string, array{list<mixed>, list<mixed>, string|false}> what `$_ENV`, `$_SERVER` and the process held before: a list with the value, or an empty one */
     private array $envBackup = [];
 
     protected function tearDown(): void
@@ -51,15 +51,18 @@ final class PlatformCapabilityInventoryTest extends TestCase
     /** Puts back every variable {@see setEnv()} changed, to what it was before the test. */
     private function restoreEnv(): void
     {
-        foreach ($this->envBackup as $key => $value) {
-            if (false === $value) {
-                unset($_ENV[$key], $_SERVER[$key]);
-                putenv($key);
+        foreach ($this->envBackup as $key => [$env, $server, $process]) {
+            if ([] === $env) {
+                unset($_ENV[$key]);
             } else {
-                $_ENV[$key] = $value;
-                $_SERVER[$key] = $value;
-                putenv($key.'='.$value);
+                $_ENV[$key] = $env[0];
             }
+            if ([] === $server) {
+                unset($_SERVER[$key]);
+            } else {
+                $_SERVER[$key] = $server[0];
+            }
+            putenv(false === $process ? $key : $key.'='.$process);
         }
         $this->envBackup = [];
     }
@@ -352,6 +355,33 @@ final class PlatformCapabilityInventoryTest extends TestCase
         $this->assertSame($before, [$_ENV['MAILER_DSN'] ?? null, $_SERVER['MAILER_DSN'] ?? null, getenv('MAILER_DSN')]);
     }
 
+    /** The three places a variable lives in need not agree: each gets its own value back, and one that had none has none again. */
+    public function testEachPlaceOfAVariableIsPutBackToItsOwnValue(): void
+    {
+        $key = 'SYNAPLAN_TEST_ENV_'.bin2hex(random_bytes(4));
+        $other = $key.'_OTHER';
+        $_ENV[$key] = 'in env';
+        putenv($key.'=in the process');
+        $_SERVER[$other] = 'in server';
+        try {
+            $this->setEnv($key, 'changed');
+            $this->setEnv($key, 'changed again');
+            $this->setEnv($other, 'changed');
+            $this->restoreEnv();
+
+            $this->assertSame('in env', $_ENV[$key] ?? null);
+            $this->assertArrayNotHasKey($key, $_SERVER);
+            $this->assertSame('in the process', getenv($key));
+            $this->assertArrayNotHasKey($other, $_ENV);
+            $this->assertSame('in server', $_SERVER[$other] ?? null);
+            $this->assertFalse(getenv($other));
+        } finally {
+            unset($_ENV[$key], $_SERVER[$key], $_ENV[$other], $_SERVER[$other]);
+            putenv($key);
+            putenv($other);
+        }
+    }
+
     /**
      * @param array<string, int>                $models
      * @param list<\App\Entity\Connection>|null $ownedConnections
@@ -475,9 +505,13 @@ final class PlatformCapabilityInventoryTest extends TestCase
 
     private function setEnv(string $key, string $value): void
     {
+        // The three places a variable lives in can differ: each is put back to its own value.
         if (!array_key_exists($key, $this->envBackup)) {
-            $existing = $_ENV[$key] ?? $_SERVER[$key] ?? getenv($key);
-            $this->envBackup[$key] = is_string($existing) ? $existing : false;
+            $this->envBackup[$key] = [
+                array_key_exists($key, $_ENV) ? [$_ENV[$key]] : [],
+                array_key_exists($key, $_SERVER) ? [$_SERVER[$key]] : [],
+                getenv($key),
+            ];
         }
         $_ENV[$key] = $value;
         $_SERVER[$key] = $value;
