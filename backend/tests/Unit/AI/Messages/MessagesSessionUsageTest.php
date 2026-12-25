@@ -73,6 +73,7 @@ final class MessagesSessionUsageTest extends TestCase
     private const ANSWERS = 'answers';
     private const THROWS = 'throws';
     private const ANSWERS_AN_ERROR = 'answers an error';
+    private const ANSWERS_UNREADABLE_TEXT = 'answers text that is no JSON';
     private const FAILURE = 'The upstream closed the connection.';
 
     /** @var list<array{action: string, cost: string, prompt: int, completion: int, tokens: int, status: string}> */
@@ -305,6 +306,23 @@ final class MessagesSessionUsageTest extends TestCase
             $executed = $gateway->executeComplete($prepared, $user);
 
             self::assertSame(500, $executed['status'], $mode->value);
+            $this->assertOneInterruptedRowOfTwoRounds($mode);
+        }
+    }
+
+    /** An upstream can answer HTTP 200 with a body that is no JSON: the translator hands the text on. */
+    public function testARunALaterRoundAnswersUnreadableTextInIsBilledForTheRoundsBeforeIt(): void
+    {
+        foreach ([UsageHookMode::Legacy, UsageHookMode::Shadow, UsageHookMode::On] as $mode) {
+            UsageHookConfig::setModeOverride($mode);
+            [$gateway, , $user] = $this->build(providerCalls: 2, ends: self::ANSWERS_UNREADABLE_TEXT);
+            $prepared = $gateway->prepare($this->request(), $user);
+            self::assertTrue($prepared['ok']);
+
+            $executed = $gateway->executeComplete($prepared, $user);
+
+            self::assertSame(200, $executed['status'], $mode->value);
+            self::assertSame('<html>bad gateway</html>', $executed['body'], $mode->value);
             $this->assertOneInterruptedRowOfTwoRounds($mode);
         }
     }
@@ -607,6 +625,9 @@ final class MessagesSessionUsageTest extends TestCase
                     }
                     if (self::ANSWERS_AN_ERROR === $ends) {
                         return ['status' => 500, 'headers' => [], 'body' => ['type' => 'error', 'error' => ['type' => 'api_error', 'message' => self::FAILURE]], 'usage' => $used];
+                    }
+                    if (self::ANSWERS_UNREADABLE_TEXT === $ends) {
+                        return ['status' => 200, 'headers' => [], 'body' => '<html>bad gateway</html>', 'usage' => $used];
                     }
 
                     return $result;
