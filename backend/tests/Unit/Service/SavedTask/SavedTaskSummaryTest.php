@@ -45,6 +45,14 @@ final class SavedTaskSummaryTest extends TestCase
         );
     }
 
+    public function testATaskOfAWatchedFolderSaysSo(): void
+    {
+        $task = new SavedTask(1, 42, 'Contract check');
+        $task->setTrigger(SavedTask::TRIGGER_FILE_EVENT, ['watch_id' => 7]);
+
+        self::assertSame('fileEvent', $this->summary->describe($task)['params']['when'], 'The card reads "when you start it" for a task a watched folder starts (#4132).');
+    }
+
     public function testIntervalScheduleEmitsMinutes(): void
     {
         $task = new SavedTask(1, 12, 'Hourly check');

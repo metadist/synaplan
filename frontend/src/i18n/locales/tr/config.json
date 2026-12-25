@@ -40,7 +40,8 @@
         "schedule": "zamanlanmış",
         "chat": "sohbetten",
         "inbound_email": "gelen e-posta",
-        "webhook": "başka bir sistem tarafından başlatıldı"
+        "webhook": "başka bir sistem tarafından başlatıldı",
+        "file_event": "izlenen bir klasörde yeni dosya"
       },
       "autoPauseTitle": "Otomatik olarak duraklatıldı",
       "autoPauseBody": "Bu görev üst üste üç kez başarısız oldu. Sorunu gider, sonra devam et.",
@@ -109,7 +110,10 @@
         "hourly": "Her saat",
         "daily": "Her gün",
         "weekdays": "Her iş günü",
-        "webhook": "Başka bir sistem başlatsın"
+        "webhook": "Başka bir sistem başlatsın",
+        "setByAgent": "Bu zamanlamayı ajanı belirledi: {expression} ({tz}). Ajan üzerinden değiştir.",
+        "custom": "Özel zamanlama: {expression} ({tz})",
+        "watchedFolder": "Bulutundaki izlenen bir klasör bu görevi başlatır. Bunu değiştirmek için klasörü orada izlemeyi bırak."
       },
       "summary": {
         "simple": "Ne zaman çalışır: {when}.",
@@ -122,7 +126,8 @@
           "schedule": "zamanlamaya göre",
           "inboundEmail": "yeni e-posta gelince",
           "chat": "eşleşen bir sohbet mesajı gelince",
-          "webhook": "başka bir sistem çağırınca"
+          "webhook": "başka bir sistem çağırınca",
+          "fileEvent": "izlenen bir klasöre yeni dosya gelince"
         },
         "reads": {
           "instruction": "bu talimat",

@@ -100,6 +100,42 @@ final class SavedTaskAgentLinkTest extends TestCase
         self::assertSame($task, $service->findAgentTrigger(self::OWNER, self::PROMPT, self::KEY));
     }
 
+    /**
+     * What the tasks page sends for "No schedule": the new trigger with a
+     * null config. The task keeps its agent and where its result goes, and
+     * nothing of the schedule it had (#4132).
+     */
+    public function testNoScheduleLeavesNoScheduleFieldsAndNoNextRun(): void
+    {
+        $service = $this->service();
+        $task = $this->publishedTask($service);
+        $service->update($task, ['triggerType' => 'schedule', 'triggerConfig' => ['kind' => 'weekly', 'at' => '08:00', 'tz' => 'Europe/Berlin', 'days' => [1, 2, 3, 4, 5]], 'allowUnattended' => true, 'delivery' => 'email']);
+        self::assertNotNull($task->getNextRunAt());
+
+        $service->update($task, ['triggerType' => 'manual', 'triggerConfig' => null]);
+
+        self::assertSame(SavedTask::TRIGGER_MANUAL, $task->getTriggerType());
+        self::assertEqualsCanonicalizing(
+            ['agentId' => self::AGENT, 'agentTrigger' => self::KEY, 'delivery' => SavedTaskDelivery::EMAIL],
+            $task->getTriggerConfig(),
+            'A task its owner starts still holds fields of the schedule it had.',
+        );
+        self::assertNull($task->getNextRunAt(), 'The card would announce a first run that nothing starts.');
+    }
+
+    public function testATriggerSentWithoutAConfigKeepsTheStoredOne(): void
+    {
+        $service = $this->service();
+        $task = $this->publishedTask($service);
+        $before = $task->getTriggerConfig();
+
+        // What the card sends to mint a new webhook address or to save "runs on its own".
+        $service->update($task, ['triggerType' => 'schedule', 'allowUnattended' => true]);
+
+        self::assertSame($before, $task->getTriggerConfig());
+        self::assertNotNull($task->getNextRunAt());
+    }
+
     public function testTheNewTimeIsTheOneThatIsStored(): void
     {
         $service = $this->service();

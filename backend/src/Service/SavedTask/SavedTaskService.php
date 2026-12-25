@@ -340,6 +340,12 @@ final readonly class SavedTaskService
         }
         if (isset($data['triggerType']) && is_string($data['triggerType'])) {
             $config = is_array($data['triggerConfig'] ?? null) ? $data['triggerConfig'] : $task->getTriggerConfig();
+            // "No schedule" on the tasks page sends the new trigger with a
+            // null config. That asks for an empty one, not for the stored
+            // schedule: a task its owner starts must not keep `at` and `tz`.
+            if (array_key_exists('triggerConfig', $data) && null === $data['triggerConfig']) {
+                $config = [];
+            }
             $this->applyTrigger($task, $data['triggerType'], $config, $data);
         } elseif (isset($data['triggerConfig']) && is_array($data['triggerConfig'])) {
             $this->applyTrigger($task, $task->getTriggerType(), $data['triggerConfig'], $data);
@@ -674,6 +680,10 @@ final readonly class SavedTaskService
     private function refreshSchedule(SavedTask $task, bool $persistNull = true): void
     {
         if (SavedTask::TRIGGER_SCHEDULE !== $task->getTriggerType()) {
+            // No schedule, no next run: the card would announce a first run
+            // that nothing starts.
+            $task->setNextRunAt(null);
+
             return;
         }
         try {

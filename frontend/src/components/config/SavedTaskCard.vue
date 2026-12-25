@@ -107,6 +107,26 @@ function applyScheduleFromTask(task: SavedTask): void {
 
 watch(() => props.task, applyScheduleFromTask, { immediate: true })
 
+/**
+ * A trigger the select cannot offer: the cron an agent wrote, or a watched
+ * folder. The select would be blank and any choice would replace the
+ * trigger, so the card says in words what starts the task.
+ */
+const fixedTrigger = computed((): string => {
+  const config = props.task.triggerConfig ?? {}
+  if (props.task.triggerType === 'file_event') {
+    return t('config.savedTasks.schedule.watchedFolder')
+  }
+  if (props.task.triggerType !== 'schedule' || config.kind !== 'cron') return ''
+  const params = {
+    expression: typeof config.expression === 'string' ? config.expression : '',
+    tz: typeof config.tz === 'string' && config.tz ? config.tz : 'UTC',
+  }
+  return typeof config.agentTrigger === 'string'
+    ? t('config.savedTasks.schedule.setByAgent', params)
+    : t('config.savedTasks.schedule.custom', params)
+})
+
 onMounted(() => {
   if (!props.sharedView) {
     void ensureAccountTimezone().then((ensured) => {
@@ -544,8 +564,15 @@ const onRunCopy = async () => {
       >
         {{ $t('config.savedTasks.delete') }}
       </button>
+      <p
+        v-if="!sharedView && fixedTrigger"
+        class="text-sm txt-secondary"
+        data-testid="saved-task-fixed-trigger"
+      >
+        {{ fixedTrigger }}
+      </p>
       <select
-        v-if="!sharedView"
+        v-if="!sharedView && !fixedTrigger"
         v-model="scheduleKind"
         class="px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)] disabled:opacity-50 disabled:cursor-not-allowed"
         data-testid="saved-task-schedule"
