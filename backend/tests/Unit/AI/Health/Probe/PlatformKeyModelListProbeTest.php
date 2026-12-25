@@ -246,10 +246,10 @@ final class PlatformKeyModelListProbeTest extends TestCase
         self::assertFalse($result->listingAuthoritative);
         self::assertTrue($result->offers('moonshotai/Kimi-K2.6:deepinfra'));
         self::assertFalse($result->offers('moonshotai/Kimi-K2.5:deepinfra'));
-        // The probe checks the token, and the inventory checks it before it reads the public list.
-        self::assertSame([HuggingFaceRouterStub::WHOAMI_URL, HuggingFaceRouterStub::WHOAMI_URL, HuggingFaceRouterPins::MODELS_URL], $router->urls());
+        // The probe checks the token, once: the inventory is told and reads the public list (#4147).
+        self::assertSame([HuggingFaceRouterStub::WHOAMI_URL, HuggingFaceRouterPins::MODELS_URL], $router->urls());
         self::assertSame('Bearer '.HuggingFaceRouterStub::FAKE_TOKEN, $router->requests[0]['authorization']);
-        self::assertNull($router->requests[2]['authorization'], 'the token goes to the token check only');
+        self::assertNull($router->requests[1]['authorization'], 'the token goes to the token check only');
     }
 
     /**
@@ -362,9 +362,9 @@ final class PlatformKeyModelListProbeTest extends TestCase
         self::assertFalse($result->offers('z-ai/glm-5.4:nitro'));
         self::assertFalse($result->offers('moonshotai/kimi-k2.6'));
         self::assertSame(
-            [OpenRouterStub::KEY_URL, OpenRouterStub::KEY_URL, OpenRouterServedModels::MODELS_URL],
+            [OpenRouterStub::KEY_URL, OpenRouterServedModels::MODELS_URL],
             $openRouter->urls(),
-            'the probe proves the key, then the inventory proves it for itself and reads the list',
+            'the probe proves the key, once, and the inventory reads the list (#4147)',
         );
     }
 
