@@ -17,9 +17,9 @@ namespace App\Service\Tool\Custom;
  *
  * - An empty body (`{}`, `[]`, `""`, `null`, and the text `"{}"` or `"[]"`)
  *   is no body: nothing is stored and nothing is sent.
- * - A stored text that is a JSON object or list is rendered value by value,
- *   so what a template puts into a string is escaped, and encoded again with
- *   its objects as objects.
+ * - A stored text that is a JSON object or list is rendered text by text
+ *   (every string value and every property name), so what a template puts
+ *   into one is escaped, and encoded again with its objects as objects.
  * - Any other text is a template of the whole body and is sent as rendered.
  * - A body stored as an array before this is sent as it was, and no longer
  *   when it is empty.
@@ -78,10 +78,11 @@ final class CustomToolBody
     }
 
     /**
-     * A spec as the template check reads it: a structured body value by
-     * value, the way it is rendered, and not as the one text it is stored as.
-     * In one text only the first template would be checked, and what JSON
-     * escapes (a line break in a value) would be read as written.
+     * A spec as the template check reads it: a structured body as the texts
+     * that are rendered (its string values and its property names), and not
+     * as the one text it is stored as. In one text only the first template
+     * would be checked, and what JSON escapes (a line break in a value) would
+     * be read as written.
      *
      * @param array<string, mixed> $spec
      *
@@ -89,8 +90,9 @@ final class CustomToolBody
      */
     public static function checked(array $spec): array
     {
-        if (\is_string($spec['body'] ?? null) && null !== self::structure($spec['body'])) {
-            $spec['body'] = json_decode($spec['body'], true);
+        $structure = \is_string($spec['body'] ?? null) ? self::structure($spec['body']) : null;
+        if (null !== $structure) {
+            $spec['body'] = self::texts($structure);
         }
 
         return $spec;
@@ -183,14 +185,41 @@ final class CustomToolBody
             return array_map(static fn (mixed $item): mixed => self::rendered($item, $render), $value);
         }
         if ($value instanceof \stdClass) {
+            // A property name is a text of the body like a value: a body
+            // sent as one template had its names filled, and still has.
             $out = new \stdClass();
             foreach (get_object_vars($value) as $name => $item) {
-                $out->{$name} = self::rendered($item, $render);
+                $out->{$render((string) $name)} = self::rendered($item, $render);
             }
 
             return $out;
         }
 
         return $value;
+    }
+
+    /**
+     * Every text of a structure that is rendered, in the order it stands.
+     *
+     * @return list<string>
+     */
+    private static function texts(mixed $value): array
+    {
+        if (\is_string($value)) {
+            return [$value];
+        }
+        if (!\is_array($value) && !$value instanceof \stdClass) {
+            return [];
+        }
+
+        $texts = [];
+        foreach ($value instanceof \stdClass ? get_object_vars($value) : $value as $name => $item) {
+            if ($value instanceof \stdClass) {
+                $texts[] = (string) $name;
+            }
+            array_push($texts, ...self::texts($item));
+        }
+
+        return $texts;
     }
 }

@@ -126,6 +126,8 @@ final class CustomToolSpecValidatorTest extends TestCase
             '{"title":"{{input.title}}","auth":"{{credential.token}}"}',
             '{"title":"{{input.title}}","nested":{"list":[{"auth":"{{credential.token}}"}]}}',
             '[{"title":"{{input.title}}"},"{{secret.token}}"]',
+            '{"title":"{{input.title}}","{{credential.token}}":"a property name is a text of the body too"}',
+            '{"list":[{"{{input.title | upper}}":1}]}',
         ] as $body) {
             try {
                 $validator->validate(['method' => 'POST', 'url' => $url, 'body' => $body], 'write', 'find_notes');
