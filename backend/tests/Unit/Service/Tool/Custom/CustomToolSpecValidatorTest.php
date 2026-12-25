@@ -92,7 +92,7 @@ final class CustomToolSpecValidatorTest extends TestCase
     {
         $validator = new CustomToolSpecValidator(new TemplateRenderer());
 
-        foreach ([[], '', null] as $empty) {
+        foreach ([[], '', null, '{}', '[]'] as $empty) {
             $spec = $validator->validate(['method' => 'get', 'url' => 'https://api.example.com/notes', 'body' => $empty], 'read', 'list_notes');
             self::assertSame(['method' => 'GET', 'url' => 'https://api.example.com/notes'], $spec);
         }
@@ -107,6 +107,33 @@ final class CustomToolSpecValidatorTest extends TestCase
 
         $this->expectException(InvalidToolTemplateException::class);
         $validator->validate(['method' => 'POST', 'url' => 'https://api.example.com/notes', 'body' => '{"title":"{{secret.token}}"}'], 'write', 'find_notes');
+    }
+
+    /**
+     * Each value of a structured body is rendered by itself, so each is
+     * checked by itself: a credential other than the header is refused when
+     * the tool is saved, not on every call, wherever in the body it stands.
+     */
+    public function testEveryValueOfAStructuredBodyIsChecked(): void
+    {
+        $validator = new CustomToolSpecValidator(new TemplateRenderer());
+        $url = 'https://api.example.com/notes';
+
+        $spec = $validator->validate(['method' => 'POST', 'url' => $url, 'body' => '{"title":"{{input.title}}","auth":"{{credential.header}}","note":"line one\\n\\tline two {{input.note}}"}'], 'write', 'find_notes');
+        self::assertSame('{"title":"{{input.title}}","auth":"{{credential.header}}","note":"line one\\n\\tline two {{input.note}}"}', $spec['body'], 'the stored text is not changed by the check');
+
+        foreach ([
+            '{"title":"{{input.title}}","auth":"{{credential.token}}"}',
+            '{"title":"{{input.title}}","nested":{"list":[{"auth":"{{credential.token}}"}]}}',
+            '[{"title":"{{input.title}}"},"{{secret.token}}"]',
+        ] as $body) {
+            try {
+                $validator->validate(['method' => 'POST', 'url' => $url, 'body' => $body], 'write', 'find_notes');
+                self::fail('accepted: '.$body);
+            } catch (InvalidToolTemplateException) {
+                $this->addToAssertionCount(1);
+            }
+        }
     }
 
     public function testASavedSpecWithLinesIsKeptByAnUpdateThatBringsNone(): void

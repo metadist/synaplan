@@ -15,8 +15,8 @@ namespace App\Service\Tool\Custom;
  * sent. Text survives every decode on the way: the request, the `json`
  * column, a bundle.
  *
- * - An empty body (`{}`, `[]`, `""`, `null`) is no body: nothing is stored
- *   and nothing is sent.
+ * - An empty body (`{}`, `[]`, `""`, `null`, and the text `"{}"` or `"[]"`)
+ *   is no body: nothing is stored and nothing is sent.
  * - A stored text that is a JSON object or list is rendered value by value,
  *   so what a template puts into a string is escaped, and encoded again with
  *   its objects as objects.
@@ -78,6 +78,25 @@ final class CustomToolBody
     }
 
     /**
+     * A spec as the template check reads it: a structured body value by
+     * value, the way it is rendered, and not as the one text it is stored as.
+     * In one text only the first template would be checked, and what JSON
+     * escapes (a line break in a value) would be read as written.
+     *
+     * @param array<string, mixed> $spec
+     *
+     * @return array<string, mixed>
+     */
+    public static function checked(array $spec): array
+    {
+        if (\is_string($spec['body'] ?? null) && null !== self::structure($spec['body'])) {
+            $spec['body'] = json_decode($spec['body'], true);
+        }
+
+        return $spec;
+    }
+
+    /**
      * A spec as the editor and the API read it: a structured body is the
      * object or list that was sent, not its stored text.
      *
@@ -129,6 +148,11 @@ final class CustomToolBody
 
     private static function isEmpty(mixed $body): bool
     {
+        if (\is_string($body)) {
+            // The text of an empty object or list is as empty as the object.
+            $body = self::structure($body) ?? $body;
+        }
+
         return null === $body || '' === $body || [] === $body || ($body instanceof \stdClass && [] === get_object_vars($body));
     }
 

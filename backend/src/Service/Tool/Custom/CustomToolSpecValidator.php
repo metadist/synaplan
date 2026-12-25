@@ -55,7 +55,7 @@ final readonly class CustomToolSpecValidator
             }
         }
         $spec = CustomToolBody::withoutEmptyBody($spec);
-        $this->templates->walk($spec);
+        $this->templates->walk(CustomToolBody::checked($spec));
         $spec['method'] = $method;
         $spec['url'] = $url;
 

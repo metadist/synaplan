@@ -29,8 +29,14 @@ use Symfony\Component\Clock\Clock;
  * - A call whose context can pass the model's long-context limit
  *   ({@see ModelCatalog::contextPricing()}) is priced at the rates above it,
  *   input and answer. The limit is compared at {@see TIER_CHARS_PER_TOKEN}
- *   characters per token, fewer than the estimate counts with, so dense text
- *   reaches the higher rates in the estimate before it does in the bill.
+ *   characters per token, fewer than the estimate counts with, so text of
+ *   three to four characters a token reaches the higher rates in the
+ *   estimate before it does in the bill.
+ *
+ * Characters stand in for tokens, four to one, as they did before. Text
+ * denser than that (Chinese or Japanese, long numbers, some code) holds more
+ * tokens than the estimate counts, at any rate: for such text the estimate
+ * is no ceiling.
  */
 final readonly class ChatRunRates
 {
@@ -119,6 +125,17 @@ final readonly class ChatRunRates
         return $micro * $this->tierAnswerMicro / $this->answerMicro;
     }
 
+    /**
+     * What an answer of this many characters costs in a call of `$callChars`.
+     * Thinking is not in the characters, so this is the least it cost.
+     */
+    public function answerOf(int $chars, int $callChars): float
+    {
+        $answer = $this->aboveTheLimit($callChars) ? $this->tierAnswerMicro : $this->answerMicro;
+
+        return max(0, $chars) / self::CHARS_PER_TOKEN * $answer / self::ANSWER_TOKENS;
+    }
+
     /** One call that sends this many characters and writes a full answer. */
     public function call(int $chars): int
     {
@@ -128,8 +145,9 @@ final readonly class ChatRunRates
     /**
      * The characters this much pays for in a call that already sends
      * `$sent`; null without an input price. Where they would take the call
-     * past the limit, they cost the higher rate: the result is what that rate
-     * pays for, or all that still fits under the limit when that is more.
+     * past the limit, the whole call costs the higher rate, what it already
+     * sends included: the result is what is left for new characters after
+     * that rise, or all that still fits under the limit when that is more.
      */
     public function charsFor(float $micro, int $sent = 0): ?int
     {
@@ -140,7 +158,8 @@ final readonly class ChatRunRates
         $sent = max(0, $sent);
         $chars = floor($micro / $this->inMicroPerChar);
         if ($this->tierChars > 0 && $sent + $chars >= $this->tierChars) {
-            $chars = max($this->tierChars - 1 - $sent, floor($micro / $this->tierInMicroPerChar));
+            $rise = $sent >= $this->tierChars ? 0.0 : $sent * ($this->tierInMicroPerChar - $this->inMicroPerChar);
+            $chars = max($this->tierChars - 1 - $sent, floor(($micro - $rise) / $this->tierInMicroPerChar));
         }
 
         return (int) min(\PHP_INT_MAX, $chars);
