@@ -12,9 +12,11 @@ use App\Message\AdvanceMediaJobCommand;
 use App\MessageHandler\AdvanceMediaJobCommandHandler;
 use App\Realtime\Channel\ChannelInterface;
 use App\Realtime\Publisher\RealtimePublisherInterface;
+use App\Service\Infrastructure\RedisService;
 use App\Service\Media\ContentCredentialsMark;
 use App\Service\Media\GeneratedFileRegistrar;
 use App\Service\Media\MediaJob;
+use App\Service\Media\MediaJobBillingReceipt;
 use App\Service\Media\MediaJobCanceller;
 use App\Service\Media\MediaJobConfig;
 use App\Service\Media\MediaJobDispatcher;
@@ -80,6 +82,7 @@ final class AsyncMediaJobLifecycleIntegrationTest extends KernelTestCase
     private MediaJobConfig $config;
     private RealtimePublisherInterface&MockObject $realtimePublisher;
     private RateLimitService&MockObject $rateLimitService;
+    private RedisService $redis;
 
     /** @var list<array{channel: string, event: string, payload: array<string, mixed>}> */
     private array $publishedEvents = [];
@@ -132,11 +135,13 @@ final class AsyncMediaJobLifecycleIntegrationTest extends KernelTestCase
             }
         );
 
+        $this->redis = $container->get(RedisService::class);
         $usageRecorder = new MediaJobUsageRecorder(
             $this->rateLimitService,
             $container->get(\App\Repository\UserRepository::class),
             $this->jobService,
             $jobLogger,
+            new MediaJobBillingReceipt($this->redis),
         );
 
         $this->messageSync = new MediaJobMessageSync(
@@ -225,6 +230,7 @@ final class AsyncMediaJobLifecycleIntegrationTest extends KernelTestCase
 
         // Clean Redis snapshots so re-runs don't pile up.
         foreach ($this->createdJobKeys as $jobKey) {
+            $this->redis->delete('mediajob:billed:'.$jobKey);
             $job = $this->store->find($jobKey);
             if (null !== $job && !$job->isTerminal()) {
                 $job->setStatus(MediaJob::STATUS_CANCELLED);
@@ -471,6 +477,103 @@ final class AsyncMediaJobLifecycleIntegrationTest extends KernelTestCase
             static fn (array $e): bool => 'media_job.update' === $e['event'] && ($e['payload']['message_id'] ?? null) === $incoming->getId(),
         ));
         self::assertSame([], $pushedForIncoming, 'no media_job.update may be pushed for the IN message');
+    }
+
+    /**
+     * A finished job is synced more than once: by the worker that finished
+     * it, and by every status poll of its owner, which loads it from the
+     * store again. The store keeps no mark on a finished job, so the usage
+     * row is written by the one sync that holds the job's receipt.
+     */
+    public function testAFinishedJobSyncedAgainFromTheStoreIsBilledOnce(): void
+    {
+        $user = $this->createUser();
+        $outgoing = $this->createMessage($user);
+        $job = $this->jobService->create([
+            'userId' => $user->getId(),
+            'type' => MediaJob::TYPE_IMAGE,
+            'provider' => 'openai',
+            'prompt' => 'a cat',
+            'model' => 'gpt-image-1',
+            'messageId' => $outgoing->getId(),
+            'options' => ['lang' => 'en'],
+        ]);
+        $this->createdJobKeys[] = $job->getJobKey();
+        $this->jobService->markCompleted($job, ['provider' => 'openai', 'model' => 'gpt-image-1']);
+
+        $this->messageSync->syncTerminalState($job);
+        foreach ([1, 2, 3] as $poll) {
+            $polled = $this->store->find($job->getJobKey());
+            self::assertInstanceOf(MediaJob::class, $polled);
+            self::assertArrayNotHasKey('_usage_recorded', $polled->getOptions(), 'the store keeps no mark on a finished job');
+            $this->messageSync->syncTerminalState($polled);
+        }
+
+        self::assertCount(1, $this->recordedUsage);
+        self::assertSame('IMAGES', $this->recordedUsage[0]['action']);
+    }
+
+    /**
+     * A job that finished while it was bound to the incoming message is
+     * billed there and shown nowhere. The sync after the rebind loads it from
+     * the store: it must not bill again, and it still writes what the job
+     * cost onto the answer.
+     */
+    public function testTheSyncAfterARebindWritesTheCostWithoutBillingAgain(): void
+    {
+        $user = $this->createUser();
+        $incoming = $this->createIncomingMessage($user, 'draw a cat');
+        $outgoing = $this->createMessage($user);
+        $job = $this->jobService->create([
+            'userId' => $user->getId(),
+            'type' => MediaJob::TYPE_IMAGE,
+            'provider' => 'openai',
+            'prompt' => 'a cat',
+            'model' => 'gpt-image-1',
+            'messageId' => $incoming->getId(),
+            'options' => ['lang' => 'en'],
+        ]);
+        $this->createdJobKeys[] = $job->getJobKey();
+        $this->jobService->markCompleted($job, ['provider' => 'openai', 'model' => 'gpt-image-1']);
+        $this->messageSync->syncTerminalState($job);
+        self::assertCount(1, $this->recordedUsage);
+
+        $rebound = $this->jobService->rebindMessage($job->getJobKey(), $outgoing->getId());
+        self::assertInstanceOf(MediaJob::class, $rebound);
+        self::assertArrayNotHasKey('_usage_charged_cost', $rebound->getOptions(), 'the store kept nothing of the first sync');
+        $this->messageSync->syncTerminalState($rebound);
+
+        self::assertCount(1, $this->recordedUsage);
+        $this->em->refresh($outgoing);
+        $extra = json_decode((string) $outgoing->getMeta('ai_usage_extra'), true);
+        self::assertIsArray($extra);
+        self::assertSame([$job->getJobKey()], array_column($extra, 'jobId'));
+    }
+
+    /** The chat was deleted while the job ran: its row is still written, and still once (#4139). */
+    public function testAFinishedJobWhoseChatIsGoneIsBilledOnceHoweverOftenItIsPolled(): void
+    {
+        $user = $this->createUser();
+        $job = $this->jobService->create([
+            'userId' => $user->getId(),
+            'type' => MediaJob::TYPE_AUDIO,
+            'provider' => 'openai',
+            'prompt' => 'Good morning.',
+            'model' => 'tts-1',
+            'messageId' => 2_000_000_000,
+            'options' => ['lang' => 'en'],
+        ]);
+        $this->createdJobKeys[] = $job->getJobKey();
+        $this->jobService->markCompleted($job, ['provider' => 'openai', 'model' => 'tts-1']);
+
+        foreach ([1, 2, 3] as $poll) {
+            $polled = $this->store->find($job->getJobKey());
+            self::assertInstanceOf(MediaJob::class, $polled);
+            $this->messageSync->syncTerminalState($polled);
+        }
+
+        self::assertCount(1, $this->recordedUsage);
+        self::assertSame('AUDIOS', $this->recordedUsage[0]['action']);
     }
 
     public function testTerminalJobLateRebindSyncsOutMessageAndHealsTaskCard(): void
