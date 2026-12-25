@@ -439,11 +439,19 @@ final readonly class AgentService
         return $slug;
     }
 
+    /**
+     * A prompt is one assistant's. The tasks of an assistant are found by its
+     * owner and its prompt, and its prompt is deleted with it: two assistants
+     * on one prompt would turn off each other's schedules (#4147).
+     */
     private function assertOwnedPrompt(int $promptId, int $ownerId): int
     {
         $prompt = $this->prompts->find($promptId);
         if (!$prompt instanceof Prompt || $prompt->getOwnerId() !== $ownerId) {
             $this->failField('promptId', 'promptId was not found');
+        }
+        if (null !== $this->agents->findByPromptIdAndOwner($promptId, $ownerId)) {
+            $this->failField('promptId', 'promptId is already the prompt of another assistant');
         }
 
         return $promptId;
