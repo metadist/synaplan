@@ -123,8 +123,10 @@ final class CustomToolBody
     public static function shown(array $spec): array
     {
         $spec = self::withoutEmptyBody($spec);
-        $structure = \is_string($spec['body'] ?? null) && self::holdsItsNumbers($spec['body']) ? self::structure($spec['body']) : null;
-        if (null !== $structure) {
+        $body = $spec['body'] ?? null;
+        // Read as JSON first: only a text that is JSON is searched for its numbers.
+        $structure = \is_string($body) ? self::structure($body) : null;
+        if (\is_string($body) && null !== $structure && self::holdsItsNumbers($body)) {
             $spec['body'] = $structure;
         }
 
@@ -132,21 +134,46 @@ final class CustomToolBody
     }
 
     /**
-     * Whether every number of a JSON text is in PHP what it is in the text.
-     * An integer past 64 bits becomes a float with other digits, and a number
-     * past the range of a float becomes infinite, which no JSON can say.
+     * Whether every number of a JSON text is in PHP the number that is
+     * written. An integer past 64 bits becomes a float with other digits, a
+     * fraction with more digits than a float holds loses them, a number past
+     * the range of a float becomes zero or infinite, and a zero loses its
+     * sign. How a number is written may change (`1.10` and `1.1`, `2E3` and
+     * `2000`): that is the same number.
      */
     private static function holdsItsNumbers(string $json): bool
     {
         preg_match_all(self::NUMBER, (string) preg_replace(self::STRING, '""', $json), $numbers);
-        foreach ($numbers[0] as $number) {
+        foreach (array_unique($numbers[0]) as $number) {
             $value = json_decode($number);
-            if (\is_float($value) && (!is_finite($value) || ctype_digit(ltrim($number, '-')))) {
+            $held = \is_int($value) || (\is_float($value) && is_finite($value)) ? json_encode($value) : false;
+            $written = self::decimal($number);
+            if (false === $held || '-0' === $written || self::decimal($held) !== $written) {
                 return false;
             }
         }
 
         return true;
+    }
+
+    /**
+     * A JSON number as its sign, its digits without the zeros around them,
+     * and the power of ten of its last digit: one text for every way of
+     * writing the same number.
+     */
+    private static function decimal(string $number): string
+    {
+        if (1 !== preg_match('/^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/', $number, $part)) {
+            return $number;
+        }
+        $fraction = $part[3] ?? '';
+        $digits = ltrim($part[2].$fraction, '0');
+        $kept = rtrim($digits, '0');
+        if ('' === $kept) {
+            return $part[1].'0';
+        }
+
+        return $part[1].$kept.'e'.((int) ($part[4] ?? 0) - \strlen($fraction) + \strlen($digits) - \strlen($kept));
     }
 
     /**

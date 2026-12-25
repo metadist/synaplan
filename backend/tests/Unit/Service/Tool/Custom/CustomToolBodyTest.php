@@ -86,9 +86,11 @@ final class CustomToolBodyTest extends TestCase
     }
 
     /**
-     * As an object such a body would be answered with other digits
-     * (an integer past 64 bits is a float in PHP) or not at all (a number
-     * past the range of a float is infinite, which no JSON can say).
+     * As an object such a body would be answered with other digits (an
+     * integer past 64 bits is a float in PHP, and a float holds about 17
+     * digits), as another number (past the range of a float a number is
+     * zero, and a zero has no sign once it is sent again) or not at all (a
+     * number that is infinite, which no JSON can say).
      */
     public function testABodyWithANumberPhpCannotHoldIsShownAsItsText(): void
     {
@@ -97,6 +99,14 @@ final class CustomToolBodyTest extends TestCase
             '{"id":-18446744073709551615}',
             '{"big":1e400}',
             '[{"deep":{"big":-1E400}}]',
+            '{"id":18446744073709551615.0}',
+            '{"id":1.8446744073709551615e19}',
+            '{"id":9007199254740993.0}',
+            '{"rate":0.1234567890123456789012345}',
+            '{"tiny":1e-400}',
+            '{"zero":-0}',
+            '{"zero":-0.0}',
+            '{"fine":1.5,"list":[1,2,{"off":123456789012345678901234567890}]}',
         ] as $text) {
             self::assertSame(['body' => $text], CustomToolBody::shown(['body' => $text]), $text);
         }
@@ -108,9 +118,27 @@ final class CustomToolBodyTest extends TestCase
             '{"id":9223372036854775807,"price":1.10,"small":1e-7,"neg":-12,"exp":2E3}',
             '{"id":"18446744073709551615","big":"1e400"}',
             '{"18446744073709551615":"a property name is a string too"}',
+            '{"a":0,"b":0.0,"c":0e5,"d":100,"e":1.0e2,"f":-2.50,"g":1E+3,"h":0.30000000000000004,"i":-9223372036854775808}',
+            '{"a":1.7976931348623157e308,"b":0.000001,"c":123456.789e-3,"d":12345678901234567}',
         ] as $text) {
             self::assertIsNotString(CustomToolBody::shown(['body' => $text])['body'], $text);
         }
+    }
+
+    /**
+     * Only a text that is JSON is searched for its numbers. In a text that is
+     * none, a quote need not close: every one after it would be read to the
+     * end of the text, which took 13 seconds for this body.
+     */
+    public function testATextThatIsNoJsonIsNotSearchedForNumbers(): void
+    {
+        $text = 'q="'.str_repeat('\\"', 200_000);
+
+        $start = hrtime(true);
+        $shown = CustomToolBody::shown(['body' => $text]);
+
+        self::assertSame(['body' => $text], $shown);
+        self::assertLessThan(2.0, (hrtime(true) - $start) / 1e9);
     }
 
     public function testTheEditorGetsATemplateOfTheWholeBodyAsText(): void
