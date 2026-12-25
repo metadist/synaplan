@@ -1,0 +1,114 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Integration\SavedTask;
+
+use App\Entity\Agent;
+use App\Entity\SavedTask;
+use App\Entity\SavedTaskRun;
+use App\Entity\User;
+use App\Repository\SavedTaskRepository;
+use App\Service\SavedTask\SavedTaskDisabledException;
+use App\Service\SavedTask\SavedTaskRunner;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+
+/**
+ * Archiving an agent turns off the tasks its triggers made. A task on its
+ * prompt must not start either: not by "Run now", not after its owner turned
+ * it on again, and not when it never named the agent (#4129).
+ */
+final class ArchivedAgentTaskTest extends KernelTestCase
+{
+    use SavedTaskRunFixtures;
+
+    private const array STEPS = [['id' => 'step_1', 'capability' => 'chat', 'depends_on' => [], 'params' => []]];
+
+    protected function setUp(): void
+    {
+        self::bootKernel();
+        $this->em = static::getContainer()->get('doctrine')->getManager();
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function starts(): iterable
+    {
+        yield 'Run now' => [SavedTask::TRIGGER_MANUAL];
+        yield 'a schedule' => [SavedTask::TRIGGER_SCHEDULE];
+        yield 'a mail' => [SavedTask::TRIGGER_INBOUND_EMAIL];
+        yield 'a watched folder' => [SavedTask::TRIGGER_FILE_EVENT];
+    }
+
+    #[DataProvider('starts')]
+    public function testNoStartReachesATaskOnThePromptOfAnArchivedAgent(string $trigger): void
+    {
+        $owner = $this->taskOwner('archived');
+        $task = $this->taskWithSteps($owner, 'Write the weekly note', self::STEPS, null);
+        $this->agentOn($task, $owner, Agent::STATUS_ARCHIVED);
+
+        try {
+            static::getContainer()->get(SavedTaskRunner::class)->run($task->getOwnerId(), (int) $task->getId(), '', $trigger);
+            self::fail('The task started although the agent of its prompt is archived.');
+        } catch (SavedTaskDisabledException $e) {
+            self::assertSame('This agent is archived.', $e->getMessage());
+        }
+
+        self::assertSame([], $this->em->getRepository(SavedTaskRun::class)->findBy(['savedTaskId' => $task->getId()]), 'A refused start must leave no run.');
+        $this->em->clear();
+        self::assertSame(0, $this->em->find(SavedTask::class, $task->getId())?->getConsecutiveFailures(), 'A refused start must not count as a failed run.');
+    }
+
+    public function testTheSameTaskStartsWhileTheAgentIsLive(): void
+    {
+        $owner = $this->taskOwner('live');
+        $task = $this->taskWithSteps($owner, 'Write the weekly note', self::STEPS, null);
+        $this->agentOn($task, $owner, Agent::STATUS_DRAFT);
+
+        $run = $this->runTask($task);
+
+        self::assertSame(SavedTaskRun::STATUS_COMPLETED, $run->getStatus(), (string) $run->getError());
+    }
+
+    public function testTheTickLeavesOutADueTaskOnThePromptOfAnArchivedAgent(): void
+    {
+        $owner = $this->taskOwner('tick');
+        $due = new \DateTimeImmutable('-5 minutes', new \DateTimeZone('UTC'));
+        $archived = $this->scheduled($this->taskWithSteps($owner, 'Archived agent', self::STEPS, null), $due);
+        $this->agentOn($archived, $owner, Agent::STATUS_ARCHIVED);
+        $paused = $this->scheduled($this->taskWithSteps($owner, 'Paused agent', self::STEPS, null), $due);
+        $this->agentOn($paused, $owner, Agent::STATUS_PAUSED);
+        $live = $this->scheduled($this->taskWithSteps($owner, 'Live agent', self::STEPS, null), $due);
+        $this->agentOn($live, $owner, Agent::STATUS_DRAFT);
+        $plain = $this->scheduled($this->taskWithSteps($owner, 'No agent', self::STEPS, null), $due);
+
+        $found = array_map(
+            static fn (SavedTask $task): ?int => $task->getId(),
+            static::getContainer()->get(SavedTaskRepository::class)->findDueScheduled(500, new \DateTimeImmutable('now', new \DateTimeZone('UTC'))),
+        );
+
+        self::assertNotContains($archived->getId(), $found, 'The tick still claims a task whose agent is archived.');
+        self::assertNotContains($paused->getId(), $found);
+        self::assertContains($live->getId(), $found);
+        self::assertContains($plain->getId(), $found);
+    }
+
+    private function agentOn(SavedTask $task, User $owner, string $status): Agent
+    {
+        $agent = new Agent((int) $owner->getId(), $task->getPromptId(), 'agent-'.bin2hex(random_bytes(4)), 'Weekly writer', ['schema' => 'agent.v1']);
+        $agent->setStatus($status);
+        $this->em->persist($agent);
+        $this->em->flush();
+
+        return $agent;
+    }
+
+    private function scheduled(SavedTask $task, \DateTimeImmutable $due): SavedTask
+    {
+        $task->setTrigger(SavedTask::TRIGGER_SCHEDULE, ['kind' => 'daily', 'at' => '08:00', 'tz' => 'UTC']);
+        $task->setNextRunAt($due);
+        $this->em->flush();
+
+        return $task;
+    }
+}
