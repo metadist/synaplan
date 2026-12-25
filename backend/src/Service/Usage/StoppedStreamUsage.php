@@ -99,11 +99,14 @@ final class StoppedStreamUsage
 
     /**
      * The request ends in a breakpoint when it declares tools the model may
-     * call, or when its last message is the result of one.
+     * call, or when its last message is the result of one. Tools next to a
+     * requested schema count too: a model that refuses a forced tool keeps
+     * them, and where the schema does replace them the row is a little
+     * high, never low.
      */
     private static function mayContinueAsToolLoop(AiCall $call): bool
     {
-        if ([] !== $call->options->tools && null === $call->options->structuredOutput) {
+        if ([] !== $call->options->tools) {
             return true;
         }
 

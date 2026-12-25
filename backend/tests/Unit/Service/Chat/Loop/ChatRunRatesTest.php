@@ -128,6 +128,18 @@ final class ChatRunRatesTest extends TestCase
         self::assertSame(500.0, (new ChatRunRates(1.0, 40_000))->answerIn(5_000, 500.0, 900), 'a model without a limit');
     }
 
+    public function testTheTextOfAnAnswerHasAPriceOfItsOwn(): void
+    {
+        // A full answer of 4,096 tokens costs 40,960 below the limit and 61,440 above it: 10 and 15 a token.
+        $rates = new ChatRunRates(1.0, 40_960, 1_000, 2.0, 61_440);
+
+        self::assertSame(1_000.0, $rates->answerOf(400, 999), '400 characters are 100 tokens');
+        self::assertSame(1_500.0, $rates->answerOf(400, 1_000), 'in a call past the limit');
+        self::assertSame(0.0, $rates->answerOf(0, 999));
+        self::assertSame(0.0, $rates->answerOf(-5, 999));
+        self::assertSame(1_000.0, (new ChatRunRates(1.0, 40_960))->answerOf(400, 50_000), 'a model without a limit');
+    }
+
     public function testTheCharactersABudgetPaysForStopAtTheLimitUnlessTheHigherRateIsPaidToo(): void
     {
         $rates = new ChatRunRates(1.0, 40_000, 1_000, 2.0, 60_000);
@@ -141,7 +153,11 @@ final class ChatRunRatesTest extends TestCase
         // The call already sends 700 characters: 299 more stay under the limit.
         self::assertSame(200, $rates->charsFor(200.0, 700));
         self::assertSame(299, $rates->charsFor(400.0, 700), 'the higher rate would pay for 200');
-        self::assertSame(400, $rates->charsFor(800.0, 700));
+        // Past the limit the 700 already sent cost the higher rate too: that rise comes off first.
+        self::assertSame(299, $rates->charsFor(800.0, 700), '800 pays for the rise of 700 and 50 more: less than what stays under the limit');
+        self::assertSame(299, $rates->charsFor(1_299.0, 700));
+        self::assertSame(300, $rates->charsFor(1_300.0, 700), '(700 + 300) at 2.0 is 1,300 more than 700 at 1.0');
+        self::assertSame(400, $rates->charsFor(1_500.0, 700));
         self::assertSame(300, $rates->charsFor(600.0, 1_500), 'a call already past the limit pays the higher rate for every character');
     }
 

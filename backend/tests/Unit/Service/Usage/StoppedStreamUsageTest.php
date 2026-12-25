@@ -126,7 +126,12 @@ final class StoppedStreamUsageTest extends TestCase
         self::assertSame(10_000, $usage['cache_creation_tokens']);
     }
 
-    public function testAToolTheSchemaForcesIsTheAnswerAndNotALoop(): void
+    /**
+     * A model that refuses a forced tool keeps the tools next to a schema,
+     * and the request ends in a breakpoint. Which model does is the
+     * provider's knowledge, so the row takes the dearer reading.
+     */
+    public function testToolsNextToASchemaStillCountAsALoop(): void
     {
         $options = AiCallOptions::fromArray([
             PromptCacheKey::OPTION => 'chat:15',
@@ -140,7 +145,7 @@ final class StoppedStreamUsageTest extends TestCase
 
         $usage = StoppedStreamUsage::of($call, str_repeat('p', 40_000), str_repeat('p', 30_000), '');
 
-        self::assertSame(7_500, $usage['cache_creation_tokens']);
+        self::assertSame(10_000, $usage['cache_creation_tokens']);
     }
 
     public function testClaudeWritesNothingWithoutACacheKey(): void
