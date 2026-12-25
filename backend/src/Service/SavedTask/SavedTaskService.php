@@ -380,8 +380,16 @@ final readonly class SavedTaskService
             $task->setGraph($graph);
         }
 
-        $this->assertUnattendedAllowed($task);
-        $this->refreshSchedule($task, persistNull: false);
+        // Both checks guard a task that runs on its own. One that ends up
+        // turned off does not, so stopping it is never refused for a rule it
+        // broke after it was made: approvals turned off for its owner, or a
+        // stored schedule that can no longer be read. Turning it on asks both.
+        $stopped = !$task->isEnabled();
+        if (!$stopped) {
+            $this->assertUnattendedAllowed($task);
+        }
+        $triggerGiven = array_key_exists('triggerType', $data) || array_key_exists('triggerConfig', $data);
+        $this->refreshSchedule($task, persistNull: $stopped && !$triggerGiven);
 
         $this->tasks->save($task);
 
@@ -391,9 +399,10 @@ final readonly class SavedTaskService
     /**
      * Turns a task off and checks nothing else. {@see update()} also asks
      * whether the task may run on its own and whether its schedule can be
-     * read, and refuses the whole change when not. Both questions are about a
-     * task that runs. A task whose agent was archived, or whose schedule the
-     * agent no longer has, must go off whatever state it is in.
+     * read, and refuses a change that leaves the task on when not. Both
+     * questions are about a task that runs. A task whose agent was archived,
+     * or whose schedule the agent no longer has, must go off whatever state
+     * it is in.
      */
     public function turnOff(SavedTask $task): void
     {

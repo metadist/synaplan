@@ -601,6 +601,7 @@ final class SavedTaskController extends AbstractController
                     ]
                 )
             ),
+            new OA\Response(response: 400, description: 'The task may not run on its own as it is; `error` holds the reason'),
             new OA\Response(response: 404, description: 'Not found'),
         ]
     )]
@@ -617,7 +618,13 @@ final class SavedTaskController extends AbstractController
             return $this->json(['error' => 'Not found'], Response::HTTP_NOT_FOUND);
         }
 
-        return $this->json(['success' => true, 'task' => $this->serializer->task($this->service->resume($task))]);
+        try {
+            $resumed = $this->service->resume($task);
+        } catch (\InvalidArgumentException $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
+        }
+
+        return $this->json(['success' => true, 'task' => $this->serializer->task($resumed)]);
     }
 
     #[Route('/{id}/runs/{runId}/resume', name: 'resume_run', methods: ['POST'], requirements: ['id' => '\d+', 'runId' => '\d+'])]

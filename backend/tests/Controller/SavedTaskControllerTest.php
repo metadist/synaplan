@@ -9,6 +9,7 @@ use App\Entity\SavedTask;
 use App\Entity\User;
 use App\Repository\ConfigRepository;
 use App\Service\Iam\IamConfig;
+use App\Service\Tool\ToolsConfig;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -160,6 +161,102 @@ final class SavedTaskControllerTest extends WebTestCase
         $body = $this->json();
         self::assertFalse($body['task']['enabled']);
         self::assertContains('needsAssistant', array_column($body['checklist'], 'code'));
+    }
+
+    /**
+     * A task that no longer passes the checks of a save: its schedule would
+     * send on its own, "runs on its own" is not confirmed, and approvals are
+     * off for its owner by now. Stopping it is never refused (#4131).
+     */
+    public function testATaskThatCanNoLongerBeSavedCanStillBeTurnedOff(): void
+    {
+        $task = $this->taskThatCanNoLongerBeSaved('task-off-broken@synaplan.internal');
+
+        $this->patchJson('/api/v1/saved-tasks/'.$task->getId(), ['enabled' => false]);
+
+        self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
+        self::assertFalse($this->json()['task']['enabled']);
+        $this->em->clear();
+        self::assertFalse($this->em->find(SavedTask::class, $task->getId())?->isEnabled(), 'The task is still turned on.');
+    }
+
+    public function testTurningSuchATaskOnIsRefusedWithTheReason(): void
+    {
+        $task = $this->taskThatCanNoLongerBeSaved('task-on-broken@synaplan.internal');
+        $task->setEnabled(false);
+        $this->em->flush();
+
+        $this->patchJson('/api/v1/saved-tasks/'.$task->getId(), ['enabled' => true]);
+
+        self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST, (string) $this->client->getResponse()->getContent());
+        self::assertStringContainsString('runs on its own', (string) $this->json()['error']);
+        $this->em->clear();
+        self::assertFalse($this->em->find(SavedTask::class, $task->getId())?->isEnabled(), 'A refused change turned the task on.');
+    }
+
+    public function testAStoppedTaskCanBeRenamedWhateverItBroke(): void
+    {
+        $task = $this->taskThatCanNoLongerBeSaved('task-rename-broken@synaplan.internal');
+        $task->setEnabled(false);
+        $this->em->flush();
+
+        $this->patchJson('/api/v1/saved-tasks/'.$task->getId(), ['name' => 'Send the weekly report']);
+
+        self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
+        self::assertSame('Send the weekly report', $this->json()['task']['name']);
+    }
+
+    public function testResumingSuchATaskIsRefusedWithTheReasonNotWithAServerError(): void
+    {
+        $task = $this->taskThatCanNoLongerBeSaved('task-resume-broken@synaplan.internal');
+        $task->setEnabled(false);
+        $this->em->flush();
+
+        $this->postJson('/api/v1/saved-tasks/'.$task->getId().'/resume', []);
+
+        self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST, (string) $this->client->getResponse()->getContent());
+        self::assertStringContainsString('runs on its own', (string) $this->json()['error']);
+    }
+
+    public function testAStoppedTaskDoesNotTakeAScheduleThatCannotBeRead(): void
+    {
+        $task = $this->taskThatCanNoLongerBeSaved('task-garbage-schedule@synaplan.internal');
+        $task->setEnabled(false);
+        $this->em->flush();
+
+        $this->patchJson('/api/v1/saved-tasks/'.$task->getId(), [
+            'triggerType' => 'schedule',
+            'triggerConfig' => ['kind' => 'cron', 'expression' => 'not a schedule', 'tz' => 'UTC'],
+        ]);
+
+        self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST, (string) $this->client->getResponse()->getContent());
+    }
+
+    private function taskThatCanNoLongerBeSaved(string $email): SavedTask
+    {
+        $this->enableSharing();
+        $owner = $this->createUser($email);
+        static::getContainer()->get(ConfigRepository::class)->setValue((int) $owner->getId(), ToolsConfig::CONFIG_GROUP, ToolsConfig::KEY_APPROVALS_ENABLED, '0');
+        $prompt = $this->createPrompt((int) $owner->getId(), 'task-'.bin2hex(random_bytes(3)), 'Weekly report');
+        $task = new SavedTask((int) $owner->getId(), (int) $prompt->getId(), 'Weekly report');
+        $task->setTrigger(SavedTask::TRIGGER_SCHEDULE, ['kind' => 'daily', 'at' => '08:00', 'tz' => 'UTC']);
+        $task->setGraph(['version' => 1, 'trigger' => ['type' => SavedTask::TRIGGER_SCHEDULE], 'nodes' => [
+            ['id' => 'step_1', 'capability' => 'outbound_webhook', 'depends_on' => [], 'params' => []],
+        ]]);
+        $task->setAllowUnattended(false);
+        $this->em->persist($task);
+        $this->em->flush();
+        $this->authenticateClient($this->client, $owner);
+
+        return $task;
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     */
+    private function patchJson(string $uri, array $payload): void
+    {
+        $this->client->request('PATCH', $uri, server: ['CONTENT_TYPE' => 'application/json'], content: (string) json_encode($payload));
     }
 
     private function enableSharing(): void
