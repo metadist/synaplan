@@ -506,7 +506,7 @@
         "chat": "aus dem Chat",
         "inbound_email": "eingehende E-Mail",
         "webhook": "von einem anderen System gestartet",
-        "file_event": "neue Datei in einem beobachteten Ordner"
+        "file_event": "Änderung in einem beobachteten Ordner oder einer beobachteten Seite"
       },
       "autoPauseTitle": "Automatisch pausiert",
       "autoPauseBody": "Diese Aufgabe ist dreimal hintereinander fehlgeschlagen. Behebe das Problem und setze sie fort.",
