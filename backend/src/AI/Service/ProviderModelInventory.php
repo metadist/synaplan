@@ -31,6 +31,10 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  *
  * Google and Anthropic paginate; every page is fetched and merged. A partial
  * list must never be returned — discovery baselines whatever we report.
+ *
+ * HuggingFace is the one provider whose key endpoint (`whoami-v2`) names no
+ * model while another free endpoint does: the router's public list of models
+ * and their partners. {@see HuggingFaceRouterPins} holds its rules.
  */
 final readonly class ProviderModelInventory implements ProviderModelInventoryInterface
 {
@@ -62,8 +66,9 @@ final readonly class ProviderModelInventory implements ProviderModelInventoryInt
 
         // A key-validation endpoint that is not a model listing (whoami,
         // account page) can never contribute an availability verdict.
+        $routed = HuggingFaceRouterPins::PROVIDER === $provider;
         $listing = $this->keyCatalog->get($provider)['validation'];
-        if (null === $listing || !$this->keyCatalog->listsModels($provider)) {
+        if (null === $listing || (!$routed && !$this->keyCatalog->listsModels($provider))) {
             return ProviderModelListing::noListingEndpoint('Provider exposes no model-listing endpoint.');
         }
 
@@ -75,6 +80,10 @@ final readonly class ProviderModelInventory implements ProviderModelInventoryInt
         $headers = [];
         foreach ($listing['headers'] as $name => $value) {
             $headers[$name] = str_replace('{key}', $key, $value);
+        }
+
+        if ($routed) {
+            return $this->keyRefused($listing['method'], $listing['url'], $headers) ?? $this->fetchRouterPins();
         }
 
         try {
@@ -147,14 +156,19 @@ final readonly class ProviderModelInventory implements ProviderModelInventoryInt
             return ModelProbeResult::Inconclusive;
         }
 
+        $routed = HuggingFaceRouterPins::PROVIDER === $provider;
         $listing = $this->keyCatalog->get($provider)['validation'];
-        if (null === $listing || !$this->keyCatalog->listsModels($provider)) {
+        if (null === $listing || (!$routed && !$this->keyCatalog->listsModels($provider))) {
             return ModelProbeResult::Inconclusive;
         }
 
         $key = $this->keyStore->getKey($provider);
         if (null === $key) {
             return ModelProbeResult::Inconclusive;
+        }
+
+        if ($routed) {
+            return $this->probeRouterPin($provider, $providerModelId);
         }
 
         $headers = [];
@@ -206,6 +220,123 @@ final readonly class ProviderModelInventory implements ProviderModelInventoryInt
             404 === $status, 400 === $status => ModelProbeResult::Gone,
             default => ModelProbeResult::Inconclusive,
         };
+    }
+
+    /**
+     * The router's list is public, so reading it proves nothing about the
+     * key. A provider that lists its models behind the key is unreachable
+     * when the key is rejected, and so is this one: the key endpoint is asked
+     * first, and without its yes the router is not asked at all. The health
+     * probe has checked the key by then; the availability check has not.
+     *
+     * @param array<string, string> $headers the headers of the key check, with the key filled in
+     *
+     * @return ProviderModelListing|null null when the provider accepted the key
+     */
+    private function keyRefused(string $method, string $url, array $headers): ?ProviderModelListing
+    {
+        try {
+            $status = $this->httpClient->request($method, $url, [
+                'headers' => $headers,
+                'timeout' => self::TIMEOUT_SECONDS,
+            ])->getStatusCode();
+        } catch (\Throwable $e) {
+            $this->logger->warning('Model availability key check failed', [
+                'provider' => HuggingFaceRouterPins::PROVIDER,
+                'error' => $e->getMessage(),
+            ]);
+
+            return ProviderModelListing::unreachable('Could not check the provider key: '.$e->getMessage());
+        }
+
+        return $status >= 200 && $status < 300
+            ? null
+            : ProviderModelListing::unreachable(sprintf('The provider API returned HTTP %d.', $status));
+    }
+
+    /**
+     * Every pin the HuggingFace router serves right now. The list is public,
+     * so the token is not sent. A list that cannot be read, or that names no
+     * live partner, is unreachable and never an empty catalog.
+     */
+    private function fetchRouterPins(): ProviderModelListing
+    {
+        try {
+            $response = $this->httpClient->request('GET', HuggingFaceRouterPins::MODELS_URL, [
+                'headers' => ['Accept' => 'application/json'],
+                'timeout' => self::TIMEOUT_SECONDS,
+                'max_redirects' => 0,
+            ]);
+            $status = $response->getStatusCode();
+            if ($status < 200 || $status >= 300) {
+                return ProviderModelListing::unreachable(sprintf('The HuggingFace router returned HTTP %d.', $status));
+            }
+
+            $served = HuggingFaceRouterPins::served($response->toArray(false));
+        } catch (\Throwable $e) {
+            $this->logger->warning('Model availability listing failed', [
+                'provider' => HuggingFaceRouterPins::PROVIDER,
+                'error' => $e->getMessage(),
+            ]);
+
+            return ProviderModelListing::unreachable('Could not read the HuggingFace router model list: '.$e->getMessage());
+        }
+
+        return [] === $served
+            ? ProviderModelListing::unreachable('The HuggingFace router returned no model with a live partner.')
+            : ProviderModelListing::ok($served);
+    }
+
+    /**
+     * Ask the HuggingFace router about the model of one pin. The verdict is
+     * {@see HuggingFaceRouterPins::verdict()}: gone only on the router's own
+     * word, open on everything else.
+     */
+    private function probeRouterPin(string $provider, string $providerModelId): ModelProbeResult
+    {
+        $url = HuggingFaceRouterPins::modelUrl($providerModelId);
+        if (null === $url) {
+            return ModelProbeResult::Inconclusive;
+        }
+
+        $call = new AiCall(
+            capability: AiCapability::Probe,
+            provider: $provider,
+            model: $providerModelId,
+            context: AiCallContext::probe(),
+            payload: new AiCallPayload(),
+            options: AiCallOptions::fromArray(['skip_circuit_breaker' => true, 'skip_model_health' => true]),
+        );
+
+        try {
+            /** @var array{status: int, body: array<mixed>} $answer */
+            $answer = $this->pipeline->run(
+                $call,
+                function () use ($url): array {
+                    $response = $this->httpClient->request('GET', $url, [
+                        'headers' => ['Accept' => 'application/json'],
+                        'timeout' => self::PROBE_TIMEOUT_SECONDS,
+                        'max_redirects' => 0,
+                    ]);
+                    $status = $response->getStatusCode();
+
+                    return [
+                        'status' => $status,
+                        'body' => $status >= 200 && $status < 300 ? $response->toArray(false) : [],
+                    ];
+                },
+            )->value;
+        } catch (\Throwable $e) {
+            $this->logger->warning('Model availability probe failed', [
+                'provider' => $provider,
+                'model' => $providerModelId,
+                'error' => $e->getMessage(),
+            ]);
+
+            return ModelProbeResult::Inconclusive;
+        }
+
+        return HuggingFaceRouterPins::verdict($providerModelId, $answer['status'], $answer['body']);
     }
 
     /**

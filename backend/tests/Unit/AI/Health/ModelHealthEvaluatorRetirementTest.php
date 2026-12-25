@@ -56,19 +56,27 @@ final class ModelHealthEvaluatorRetirementTest extends TestCase
      * @param array<string, ModelProbeResult> $confirmations provider model id => what the provider says
      * @param list<string>                    $listed        model ids the bulk listing returns
      * @param array<int, ModelHealth>         $healthByModel stored health rows, by model id
+     * @param ArrayAdapter|null               $calls         where the calls of the current window are counted
+     * @param ProbeResult|null                $listing       what the listing answers instead of $listed, for a list that could not be read
      */
-    private function evaluatorFor(Model|array $catalog, array $listed, array $confirmations, bool $authoritative = false, array $healthByModel = []): ModelHealthEvaluator
+    private function evaluatorFor(Model|array $catalog, array $listed, array $confirmations, bool $authoritative = false, array $healthByModel = [], ?ArrayAdapter $calls = null, ?ProbeResult $listing = null): ModelHealthEvaluator
     {
         $rows = $catalog instanceof Model ? [$catalog] : $catalog;
         $indexed = [];
         foreach ($rows as $model) {
-            $indexed[$model->getProviderId()][] = $model;
+            // Lowercased, as ModelRepository::findByServiceIndexedByProviderId() keys it.
+            $indexed[mb_strtolower($model->getProviderId())][] = $model;
         }
 
         $probe = new class($listed, $confirmations, $authoritative) implements ModelListProbeInterface {
             public int $confirmCalls = 0;
 
+            /** @var list<string> */
+            public array $confirmedIds = [];
+
             public ?ModelProbeResult $override = null;
+
+            public ?ProbeResult $listing = null;
 
             /**
              * @param list<string>                    $listed
@@ -88,17 +96,19 @@ final class ModelHealthEvaluatorRetirementTest extends TestCase
 
             public function probe(string $service): ProbeResult
             {
-                return ProbeResult::ok($this->listed, listingAuthoritative: $this->authoritative);
+                return $this->listing ?? ProbeResult::ok($this->listed, listingAuthoritative: $this->authoritative);
             }
 
             public function confirm(string $service, string $providerModelId): ModelProbeResult
             {
                 ++$this->confirmCalls;
+                $this->confirmedIds[] = $providerModelId;
 
                 return $this->override ?? $this->confirmations[$providerModelId] ?? ModelProbeResult::Inconclusive;
             }
         };
 
+        $probe->listing = $listing;
         $this->lastProbe = $probe;
 
         $configRepository = $this->createStub(ConfigRepository::class);
@@ -112,7 +122,7 @@ final class ModelHealthEvaluatorRetirementTest extends TestCase
         $models->method('findByServiceIndexedByProviderId')->willReturn($indexed);
 
         $recorder = new ModelHealthRecorder(
-            new ArrayAdapter(),
+            $calls ?? new ArrayAdapter(),
             $config,
             new FailureClassifier(),
             $models,
@@ -148,6 +158,41 @@ final class ModelHealthEvaluatorRetirementTest extends TestCase
             new ProviderDisplayNames($this->createStub(ProviderRegistry::class)),
             new NullLogger(),
         );
+    }
+
+    /** The calls of the current window for one model, as the providers' callers record them. */
+    private function callsOf(int $modelId, int $succeeded, int $failed): ArrayAdapter
+    {
+        $calls = new ArrayAdapter();
+        $models = $this->createStub(ModelRepository::class);
+        $models->method('findIdByServiceProviderIdAndTag')->willReturn($modelId);
+        $recorder = new ModelHealthRecorder(
+            $calls,
+            new ModelHealthConfig($this->createStub(ConfigRepository::class)),
+            new FailureClassifier(),
+            $models,
+            $this->createStub(UsageFailureLogger::class),
+            new NullLogger(),
+        );
+        for ($i = 0; $i < $failed; ++$i) {
+            $recorder->recordFailure('chat', 'Groq', 'llama-3.3-70b-versatile', new \RuntimeException('HTTP 500 upstream error'));
+        }
+        for ($i = 0; $i < $succeeded; ++$i) {
+            $recorder->recordSuccess('chat', 'Groq', 'llama-3.3-70b-versatile');
+        }
+        self::assertSame($succeeded + $failed, $recorder->snapshot($modelId)->total());
+
+        return $calls;
+    }
+
+    /** The health row of a model whose retirement the provider confirmed on an earlier run. */
+    private static function confirmedGone(int $modelId): ModelHealth
+    {
+        return (new ModelHealth())->setModelId($modelId)
+            ->setState(ModelHealthState::Offline)
+            ->setKind(FailureKind::Permanent->value)
+            ->setSource(ModelHealth::SOURCE_PROBE)
+            ->setMessage('Groq no longer serves this model.');
     }
 
     private static function model(int $id, string $service, string $providerId, string $tag): Model
@@ -201,6 +246,43 @@ final class ModelHealthEvaluatorRetirementTest extends TestCase
     }
 
     /**
+     * The repository indexes the rows by the lowercased id. The provider is
+     * asked about the id as the row stores it: the HuggingFace router answers
+     * `moonshotai/kimi-k2.5` with "model not found" and `moonshotai/Kimi-K2.5`
+     * with its partners, and only the second answer says anything about the pin.
+     */
+    public function testTheProviderIsAskedAboutTheIdAsTheRowStoresIt(): void
+    {
+        $chat = self::model(106, 'HuggingFace', 'moonshotai/Kimi-K2.5:deepinfra', 'chat');
+        $vision = self::model(107, 'HuggingFace', 'moonshotai/Kimi-K2.5:deepinfra', 'pic2text');
+
+        $evaluator = $this->evaluatorFor(
+            [$chat, $vision],
+            ['moonshotai/kimi-k2.6:deepinfra'],
+            ['moonshotai/Kimi-K2.5:deepinfra' => ModelProbeResult::Gone],
+        );
+        $run = $evaluator->run(dryRun: true);
+        $evaluator->run(dryRun: true);
+
+        self::assertSame(['moonshotai/Kimi-K2.5:deepinfra'], $this->lastProbe->confirmedIds, 'one question for both rows, and the answer is remembered');
+        self::assertCount(2, $run->verdicts);
+        foreach ($run->verdicts as $verdict) {
+            self::assertSame(ModelHealthState::Offline, $verdict->state);
+            self::assertSame(FailureKind::Permanent, $verdict->kind);
+        }
+    }
+
+    public function testAListedIdIsMatchedWhateverItsCase(): void
+    {
+        $model = self::model(108, 'HuggingFace', 'moonshotai/Kimi-K2.6:deepinfra', 'chat');
+
+        $run = $this->evaluatorFor($model, ['moonshotai/kimi-k2.6:deepinfra'], [])->run(dryRun: true);
+
+        self::assertSame(ModelHealthState::Online, $run->verdicts[0]->state);
+        self::assertSame(0, $this->lastProbe->confirmCalls);
+    }
+
+    /**
      * The dangerous middle ground. A rate-limited or unauthorised confirmation
      * says nothing about the model, and reporting it as retired would route
      * users away from something that very likely works.
@@ -220,6 +302,74 @@ final class ModelHealthEvaluatorRetirementTest extends TestCase
         self::assertNull($verdict->kind);
         self::assertFalse($verdict->safeToDisable);
         self::assertSame([], $run->alertsRaised);
+    }
+
+    /**
+     * The provider confirmed on an earlier run that the model is gone. Now the
+     * remembered answer has run out and the confirmation is rate limited. That
+     * is no recovery: Unknown would send traffic to a dead model until the
+     * provider answers again.
+     */
+    public function testAnInconclusiveConfirmationKeepsARetirementTheProviderConfirmedBefore(): void
+    {
+        $model = self::model(320, 'xAI', 'grok-tts', 'text2sound');
+        $confirmedGone = (new ModelHealth())->setModelId(320)
+            ->setState(ModelHealthState::Offline)
+            ->setKind(FailureKind::Permanent->value)
+            ->setSource(ModelHealth::SOURCE_PROBE)
+            ->setMessage('xAI no longer serves this model.');
+
+        $run = $this->evaluatorFor(
+            $model,
+            ['grok-4.5'],
+            ['grok-tts' => ModelProbeResult::Inconclusive],
+            healthByModel: [320 => $confirmedGone],
+        )->run(dryRun: true);
+
+        $verdict = $run->verdicts[0];
+        self::assertSame(ModelHealthState::Offline, $verdict->state);
+        self::assertSame(FailureKind::Permanent, $verdict->kind);
+        self::assertSame('xAI no longer serves this model.', $verdict->message);
+        // Not confirmed on this run: nothing new to switch off.
+        self::assertFalse($verdict->safeToDisable);
+    }
+
+    /** What the provider says counts again as soon as it says something. */
+    public function testAConfirmationThatAnswersAgainEndsAKeptRetirement(): void
+    {
+        $model = self::model(320, 'xAI', 'grok-tts', 'text2sound');
+        $confirmedGone = (new ModelHealth())->setModelId(320)
+            ->setState(ModelHealthState::Offline)
+            ->setKind(FailureKind::Permanent->value)
+            ->setSource(ModelHealth::SOURCE_PROBE);
+
+        $run = $this->evaluatorFor(
+            $model,
+            ['grok-4.5'],
+            ['grok-tts' => ModelProbeResult::Alive],
+            healthByModel: [320 => $confirmedGone],
+        )->run(dryRun: true);
+
+        self::assertSame(ModelHealthState::Online, $run->verdicts[0]->state);
+    }
+
+    /** An Offline verdict that came from failing calls is no confirmed retirement: it is not kept this way. */
+    public function testAnInconclusiveConfirmationKeepsNoVerdictThatCameFromTraffic(): void
+    {
+        $model = self::model(320, 'xAI', 'grok-tts', 'text2sound');
+        $fromTraffic = (new ModelHealth())->setModelId(320)
+            ->setState(ModelHealthState::Offline)
+            ->setKind(FailureKind::Permanent->value)
+            ->setSource(ModelHealth::SOURCE_TRAFFIC);
+
+        $run = $this->evaluatorFor(
+            $model,
+            ['grok-4.5'],
+            ['grok-tts' => ModelProbeResult::Inconclusive],
+            healthByModel: [320 => $fromTraffic],
+        )->run(dryRun: true);
+
+        self::assertSame(ModelHealthState::Unknown, $run->verdicts[0]->state);
     }
 
     /**
@@ -278,6 +428,143 @@ final class ModelHealthEvaluatorRetirementTest extends TestCase
         self::assertSame(2, $this->lastProbe->confirmCalls);
         self::assertSame(ModelHealthState::Online, $fresh->verdicts[0]->state);
         self::assertFalse($fresh->verdicts[0]->safeToDisable);
+    }
+
+    /**
+     * Calls to a model the provider retired fail, and a window full of them is
+     * no word of the provider. Counted as traffic they would turn the
+     * retirement into a passing fault, and routing avoids only the retirement.
+     */
+    public function testCallsThatFailedDoNotEndAKeptRetirement(): void
+    {
+        $run = $this->evaluatorFor(
+            self::model(9, 'Groq', 'llama-3.3-70b-versatile', 'chat'),
+            ['openai/gpt-oss-120b'],
+            ['llama-3.3-70b-versatile' => ModelProbeResult::Inconclusive],
+            healthByModel: [9 => self::confirmedGone(9)],
+            calls: $this->callsOf(9, succeeded: 0, failed: 6),
+        )->run(dryRun: true);
+
+        $verdict = $run->verdicts[0];
+        self::assertSame(ModelHealthState::Offline, $verdict->state);
+        self::assertSame(FailureKind::Permanent, $verdict->kind);
+        self::assertSame(ModelHealth::SOURCE_PROBE, $verdict->source);
+        self::assertSame('Groq no longer serves this model.', $verdict->message);
+    }
+
+    /** Half of the calls failing is the rate at which a model counts as faulty: no recovery either. */
+    public function testAWindowAtTheErrorRateDoesNotEndAKeptRetirement(): void
+    {
+        $run = $this->evaluatorFor(
+            self::model(9, 'Groq', 'llama-3.3-70b-versatile', 'chat'),
+            ['openai/gpt-oss-120b'],
+            ['llama-3.3-70b-versatile' => ModelProbeResult::Inconclusive],
+            healthByModel: [9 => self::confirmedGone(9)],
+            calls: $this->callsOf(9, succeeded: 3, failed: 3),
+        )->run(dryRun: true);
+
+        self::assertSame(ModelHealthState::Offline, $run->verdicts[0]->state);
+        self::assertSame(FailureKind::Permanent, $run->verdicts[0]->kind);
+    }
+
+    /** Enough calls of which enough went through speak for the model: it is served again. */
+    public function testCallsThatWentThroughEndAKeptRetirement(): void
+    {
+        $run = $this->evaluatorFor(
+            self::model(9, 'Groq', 'llama-3.3-70b-versatile', 'chat'),
+            ['openai/gpt-oss-120b'],
+            ['llama-3.3-70b-versatile' => ModelProbeResult::Inconclusive],
+            healthByModel: [9 => self::confirmedGone(9)],
+            calls: $this->callsOf(9, succeeded: 5, failed: 1),
+        )->run(dryRun: true);
+
+        self::assertSame(ModelHealthState::Online, $run->verdicts[0]->state);
+        self::assertSame(ModelHealth::SOURCE_TRAFFIC, $run->verdicts[0]->source);
+    }
+
+    /** A few calls that went through are noise, as they are for every other verdict. */
+    public function testTooFewCallsThatWentThroughDoNotEndAKeptRetirement(): void
+    {
+        $run = $this->evaluatorFor(
+            self::model(9, 'Groq', 'llama-3.3-70b-versatile', 'chat'),
+            ['openai/gpt-oss-120b'],
+            ['llama-3.3-70b-versatile' => ModelProbeResult::Inconclusive],
+            healthByModel: [9 => self::confirmedGone(9)],
+            calls: $this->callsOf(9, succeeded: 4, failed: 0),
+        )->run(dryRun: true);
+
+        self::assertSame(ModelHealthState::Offline, $run->verdicts[0]->state);
+        self::assertSame(FailureKind::Permanent, $run->verdicts[0]->kind);
+    }
+
+    /**
+     * A list that could not be read, or came back empty, says nothing about
+     * any model, and the provider is not asked on such a run. Calls to the
+     * retired model fail meanwhile: enough of them must not turn the
+     * retirement into a passing fault, which routing does not avoid.
+     */
+    public function testCallsThatFailedDoNotEndAKeptRetirementWhenTheListCouldNotBeRead(): void
+    {
+        $run = $this->evaluatorFor(
+            self::model(9, 'Groq', 'llama-3.3-70b-versatile', 'chat'),
+            [],
+            [],
+            healthByModel: [9 => self::confirmedGone(9)],
+            calls: $this->callsOf(9, succeeded: 0, failed: 6),
+            listing: ProbeResult::reachable('Credentials accepted; the list of served models could not be read: HTTP 503'),
+        )->run(dryRun: true);
+
+        $verdict = $run->verdicts[0];
+        self::assertSame(ModelHealthState::Offline, $verdict->state);
+        self::assertSame(FailureKind::Permanent, $verdict->kind);
+        self::assertSame(ModelHealth::SOURCE_PROBE, $verdict->source);
+        self::assertSame('Groq no longer serves this model.', $verdict->message);
+        self::assertSame(0, $this->lastProbe->confirmCalls, 'without a listing the provider is not asked about single models');
+    }
+
+    /** Without a list, calls that went through are still the word that the model is served again. */
+    public function testCallsThatWentThroughEndAKeptRetirementWhenTheListCouldNotBeRead(): void
+    {
+        $run = $this->evaluatorFor(
+            self::model(9, 'Groq', 'llama-3.3-70b-versatile', 'chat'),
+            [],
+            [],
+            healthByModel: [9 => self::confirmedGone(9)],
+            calls: $this->callsOf(9, succeeded: 5, failed: 1),
+            listing: ProbeResult::reachable('Credentials accepted; the list of served models could not be read: HTTP 503'),
+        )->run(dryRun: true);
+
+        self::assertSame(ModelHealthState::Online, $run->verdicts[0]->state);
+        self::assertSame(ModelHealth::SOURCE_TRAFFIC, $run->verdicts[0]->source);
+    }
+
+    /** No retirement on record: failed calls are counted as for every other model, list or no list. */
+    public function testFailedCallsAreAFaultWhenTheListCouldNotBeReadAndNothingWasRetired(): void
+    {
+        $run = $this->evaluatorFor(
+            self::model(9, 'Groq', 'llama-3.3-70b-versatile', 'chat'),
+            [],
+            [],
+            calls: $this->callsOf(9, succeeded: 0, failed: 6),
+            listing: ProbeResult::reachable('Credentials accepted; the list of served models could not be read: HTTP 503'),
+        )->run(dryRun: true);
+
+        self::assertSame(ModelHealthState::Degraded, $run->verdicts[0]->state);
+        self::assertSame(ModelHealth::SOURCE_TRAFFIC, $run->verdicts[0]->source);
+    }
+
+    /** Without a list and without calls nothing is known, and nothing was retired: the run says so. */
+    public function testAnUnreadableListWithoutCallsLeavesAnUnretiredModelUnknown(): void
+    {
+        $run = $this->evaluatorFor(
+            self::model(9, 'Groq', 'llama-3.3-70b-versatile', 'chat'),
+            [],
+            [],
+            listing: ProbeResult::reachable('Credentials accepted; the list of served models could not be read: HTTP 503'),
+        )->run(dryRun: true);
+
+        self::assertSame(ModelHealthState::Unknown, $run->verdicts[0]->state);
+        self::assertSame('Credentials accepted; the list of served models could not be read: HTTP 503', $run->verdicts[0]->message);
     }
 
     /**
