@@ -28,6 +28,7 @@ use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
 use App\Service\Multitask\Skill\SkillDescriptor;
+use App\Service\Multitask\TurnMcpSetting;
 use App\Service\Prompt\PromptService;
 use App\Service\Tool\Exception\ToolNotRegisteredException;
 use App\Service\Tool\Execution\GateRequest;
@@ -146,7 +147,7 @@ final readonly class McpActionRunner implements TaskRunner
         }
 
         // Topic entitlement re-check (same contract as mcp_fetch).
-        if (!$this->topicAllowsServer($userId, $context->classification, $serverId)) {
+        if (!$this->topicAllowsServer($userId, $context->classification, $serverId, $context->options['runtime_profile'] ?? null)) {
             return NodeResult::failed('this topic is not allowed to use MCP connections');
         }
 
@@ -349,11 +350,12 @@ final readonly class McpActionRunner implements TaskRunner
             return null;
         }
 
-        $topicMetadata = is_array($context['topic_metadata'] ?? null) ? $context['topic_metadata'] : [];
-        if (true !== ($topicMetadata['tool_mcp'] ?? null)) {
+        // The agent's tool settings decide for a turn that carries its profile.
+        $mcp = TurnMcpSetting::of(is_array($context['topic_metadata'] ?? null) ? $context['topic_metadata'] : [], $context['runtime_profile'] ?? null);
+        if (!$mcp->allowed) {
             return null;
         }
-        $allowlist = $this->serverAllowlist($topicMetadata);
+        $allowlist = $mcp->servers;
         $messageText = is_string($context['message_text'] ?? null) ? $context['message_text'] : '';
 
         $servers = [];
@@ -475,52 +477,23 @@ final readonly class McpActionRunner implements TaskRunner
     }
 
     /**
-     * @param array<string, mixed> $classification
-     */
-    private function topicAllowsServer(?int $userId, array $classification, int $serverId): bool
-    {
-        $topic = is_string($classification['topic'] ?? null) ? $classification['topic'] : '';
-        if ('' === $topic) {
-            return false;
-        }
-
-        try {
-            $promptData = $this->promptService->getPromptWithMetadata($topic, (int) $userId);
-        } catch (\Throwable) {
-            return false;
-        }
-        $metadata = is_array($promptData['metadata'] ?? null) ? $promptData['metadata'] : [];
-
-        if (true !== ($metadata['tool_mcp'] ?? null)) {
-            return false;
-        }
-
-        $allowlist = $this->serverAllowlist($metadata);
-
-        return null === $allowlist || in_array($serverId, $allowlist, true);
-    }
-
-    /**
-     * @param array<string, mixed> $topicMetadata
+     * The agent's tool settings decide for a turn that carries its profile,
+     * the switches of the prompt for every other turn ({@see TurnMcpSetting}).
      *
-     * @return list<int>|null
+     * @param array<string, mixed> $classification
+     * @param mixed                $profile        the `runtime_profile` of the turn's options, if they carry one
      */
-    private function serverAllowlist(array $topicMetadata): ?array
+    private function topicAllowsServer(?int $userId, array $classification, int $serverId, mixed $profile = null): bool
     {
-        $raw = $topicMetadata['mcp_servers'] ?? null;
-        if (!is_string($raw) || '' === trim($raw)) {
-            return null;
-        }
-
-        $ids = [];
-        foreach (explode(',', $raw) as $part) {
-            $part = trim($part);
-            if (is_numeric($part) && (int) $part > 0) {
-                $ids[] = (int) $part;
+        return TurnMcpSetting::forTurn($classification, function (string $topic) use ($userId): array {
+            try {
+                $promptData = $this->promptService->getPromptWithMetadata($topic, (int) $userId);
+            } catch (\Throwable) {
+                return [];
             }
-        }
 
-        return [] === $ids ? null : $ids;
+            return is_array($promptData['metadata'] ?? null) ? $promptData['metadata'] : [];
+        }, $profile)->allowsServer($serverId);
     }
 
     /**

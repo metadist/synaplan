@@ -9,9 +9,7 @@ use App\Entity\McpServerConfig;
 use App\Entity\Message;
 use App\Repository\McpServerConfigRepository;
 use App\Service\Mcp\McpClientConfig;
-use App\Service\Message\Processing\PromptToolFlag;
 use App\Service\Prompt\PromptService;
-use App\Service\Runtime\RuntimeProfile;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -171,33 +169,17 @@ final readonly class ConnectedSystemMention
      */
     private function topicGate(?int $userId, array $classification): array
     {
-        $metadata = $this->metadata($userId, $classification);
-        if (true !== PromptToolFlag::read($metadata, 'tool_mcp')) {
-            return [false, null];
-        }
+        $setting = TurnMcpSetting::forTurn($classification, fn (string $topic): array => $this->promptMetadata($userId, $topic));
 
-        return [true, $this->allowlist($metadata)];
+        return [$setting->allowed, $setting->servers];
     }
 
     /**
-     * @param array<string, mixed> $classification
-     *
      * @return array<string, mixed>
      */
-    private function metadata(?int $userId, array $classification): array
+    private function promptMetadata(?int $userId, string $topic): array
     {
-        $profile = $classification['runtime_profile'] ?? null;
-        if ($profile instanceof RuntimeProfile && array_key_exists('tool_mcp', $profile->toolFlags)) {
-            $metadata = ['tool_mcp' => $profile->toolFlags['tool_mcp']];
-            if (array_key_exists('mcp_servers', $profile->toolFlags)) {
-                $metadata['mcp_servers'] = $profile->toolFlags['mcp_servers'];
-            }
-
-            return $metadata;
-        }
-
-        $topic = $classification['topic'] ?? null;
-        if (!is_string($topic) || '' === $topic || null === $userId || $userId <= 0) {
+        if (null === $userId || $userId <= 0) {
             return [];
         }
 
@@ -213,38 +195,6 @@ final readonly class ConnectedSystemMention
             return [];
         }
 
-        $metadata = is_array($prompt['metadata'] ?? null) ? $prompt['metadata'] : [];
-
-        return $metadata;
-    }
-
-    /**
-     * @param array<string, mixed> $metadata
-     *
-     * @return list<int>|null
-     */
-    private function allowlist(array $metadata): ?array
-    {
-        $raw = $metadata['mcp_servers'] ?? null;
-        $parts = [];
-        if (is_array($raw)) {
-            $parts = $raw;
-        } elseif (is_string($raw) && '' !== trim($raw)) {
-            $parts = explode(',', $raw);
-        } else {
-            return null;
-        }
-
-        $ids = [];
-        foreach ($parts as $part) {
-            if (is_string($part)) {
-                $part = trim($part);
-            }
-            if (is_numeric($part) && (int) $part > 0) {
-                $ids[] = (int) $part;
-            }
-        }
-
-        return [] === $ids ? null : $ids;
+        return is_array($prompt['metadata'] ?? null) ? $prompt['metadata'] : [];
     }
 }

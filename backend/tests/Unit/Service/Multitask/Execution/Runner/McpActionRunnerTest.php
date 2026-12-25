@@ -25,6 +25,7 @@ use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
 use App\Service\Prompt\PromptService;
+use App\Service\Runtime\RuntimeProfile;
 use App\Service\SavedTask\SavedTaskContinuationOptions;
 use App\Service\Security\EncryptionService;
 use App\Service\Security\SsrfGuard;
@@ -171,7 +172,7 @@ final class McpActionRunnerTest extends TestCase
     /**
      * @param array<string, mixed> $options
      */
-    private function context(array $options = []): NodeContext
+    private function context(array $options = [], ?RuntimeProfile $profile = null): NodeContext
     {
         $message = $this->createMock(Message::class);
         $message->method('getText')->willReturn('Create a Confluence page about the launch plan');
@@ -179,7 +180,7 @@ final class McpActionRunnerTest extends TestCase
         $message->method('getFiles')->willReturn(new ArrayCollection([]));
         $message->method('getFileText')->willReturn('');
 
-        return new NodeContext($message, [], self::USER_ID, ['topic' => 'general'], $options);
+        return new NodeContext($message, [], self::USER_ID, ['topic' => 'general'] + (null !== $profile ? ['runtime_profile' => $profile] : []), $options);
     }
 
     private function node(string $tool = 'create_page', int $serverId = 5): TaskNode
@@ -279,6 +280,57 @@ final class McpActionRunnerTest extends TestCase
 
         self::assertFalse($result->isSuccessful());
         self::assertStringContainsString('not allowed', (string) $result->error);
+    }
+
+    /** The agent's tool settings decide for a turn that carries its profile (#4135). */
+    public function testAnAgentThatNamesTheServerMayWriteThereWhateverThePromptSays(): void
+    {
+        $profile = new RuntimeProfile(null, 'general', null, [], [], ['tool_mcp' => true, 'mcp_servers' => [5]], null, null, []);
+
+        $result = $this->runner(topicMetaRows: [])->run($this->node(), $this->context(profile: $profile));
+
+        self::assertTrue($result->isSuccessful(), (string) $result->error);
+    }
+
+    public function testAnAgentThatNamesAnotherServerIsRefusedAlthoughThePromptAllowsEveryServer(): void
+    {
+        $profile = new RuntimeProfile(null, 'general', null, [], [], ['tool_mcp' => true, 'mcp_servers' => [6]], null, null, []);
+
+        $result = $this->runner()->run($this->node(), $this->context(profile: $profile));
+
+        self::assertFalse($result->isSuccessful());
+        self::assertStringContainsString('not allowed', (string) $result->error);
+    }
+
+    /**
+     * A turn can carry the agent's profile in its options alone. The planner
+     * offers the agent's servers from there, so the run is judged from there.
+     */
+    public function testAProfileInTheOptionsOfTheTurnDecidesAsWell(): void
+    {
+        $named = new RuntimeProfile(null, 'general', null, [], [], ['tool_mcp' => true, 'mcp_servers' => [5]], null, null, []);
+        $other = new RuntimeProfile(null, 'general', null, [], [], ['tool_mcp' => true, 'mcp_servers' => [6]], null, null, []);
+
+        $written = $this->runner(topicMetaRows: [])->run($this->node(), $this->context(['runtime_profile' => $named]));
+        $refused = $this->runner()->run($this->node(), $this->context(['runtime_profile' => $other]));
+
+        self::assertTrue($written->isSuccessful(), (string) $written->error);
+        self::assertFalse($refused->isSuccessful());
+        self::assertStringContainsString('not allowed', (string) $refused->error);
+    }
+
+    public function testTheWriteToolsOfAnAgentsServerAreOfferedToThePlanner(): void
+    {
+        $profile = new RuntimeProfile(null, 'general', null, [], [], ['tool_mcp' => true, 'mcp_servers' => [5]], null, null, []);
+        $descriptor = $this->runner()->describe()[0];
+        self::assertNotNull($descriptor->dynamicNote);
+
+        $note = ($descriptor->dynamicNote)(self::USER_ID, ['topic' => 'general', 'topic_metadata' => [], 'runtime_profile' => $profile]);
+        self::assertIsString($note, 'No write tool is offered although the agent has the server turned on.');
+        self::assertStringContainsString('server_id 5 "Confluence"', $note);
+
+        $other = new RuntimeProfile(null, 'general', null, [], [], ['tool_mcp' => true, 'mcp_servers' => [6]], null, null, []);
+        self::assertNull(($descriptor->dynamicNote)(self::USER_ID, ['topic' => 'general', 'topic_metadata' => ['tool_mcp' => true], 'runtime_profile' => $other]), 'A server the agent does not name was offered.');
     }
 
     public function testHallucinatedToolIsRefused(): void
