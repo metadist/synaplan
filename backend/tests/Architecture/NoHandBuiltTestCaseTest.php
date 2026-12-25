@@ -18,8 +18,8 @@ use PHPUnit\Framework\TestCase;
  */
 final class NoHandBuiltTestCaseTest extends TestCase
 {
-    /** `new SomethingTest(` with or without a namespace in front. */
-    private const HAND_BUILT = '/\bnew\s+\\\\?(?:[A-Za-z_][A-Za-z0-9_]*\\\\)*[A-Za-z_][A-Za-z0-9_]*Test\s*\(/';
+    private const NAMES = [\T_STRING, \T_NAME_QUALIFIED, \T_NAME_FULLY_QUALIFIED, \T_NAME_RELATIVE];
+    private const SKIPPED = [\T_WHITESPACE, \T_COMMENT, \T_DOC_COMMENT];
 
     public function testNoTestBuildsATestClassByHand(): void
     {
@@ -27,25 +27,48 @@ final class NoHandBuiltTestCaseTest extends TestCase
         $found = [];
         $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS));
         foreach ($files as $file) {
-            if (!$file instanceof \SplFileInfo || 'php' !== $file->getExtension() || __FILE__ === $file->getPathname()) {
+            if (!$file instanceof \SplFileInfo || 'php' !== $file->getExtension()) {
                 continue;
             }
-            foreach (file($file->getPathname(), \FILE_IGNORE_NEW_LINES) ?: [] as $index => $line) {
-                if (1 === preg_match(self::HAND_BUILT, $line)) {
-                    $found[] = sprintf('%s:%d  %s', substr($file->getPathname(), \strlen($root) + 1), $index + 1, trim($line));
-                }
+            foreach (self::handBuilt((string) file_get_contents($file->getPathname())) as $line => $name) {
+                $found[] = sprintf('%s:%d  new %s', substr($file->getPathname(), \strlen($root) + 1), $line, $name);
             }
         }
 
         self::assertSame([], $found, "A test class is built by hand. PHPUnit will not call its tearDown(); move the shared helper to tests/Support or a trait:\n  ".implode("\n  ", $found));
     }
 
-    public function testThePatternFindsAHandBuiltTestClass(): void
+    public function testAHandBuiltTestClassIsFoundWhereverItsNameStands(): void
     {
-        self::assertSame(1, preg_match(self::HAND_BUILT, '$host = new PlatformCapabilityInventoryTest(\'testName\');'));
-        self::assertSame(1, preg_match(self::HAND_BUILT, '$host = new \App\Tests\Unit\SomeTest ();'));
-        self::assertSame(0, preg_match(self::HAND_BUILT, '$tester = new CommandTester($command);'));
-        self::assertSame(0, preg_match(self::HAND_BUILT, '$latest = new Latest($this->newTest());'));
-        self::assertSame(0, preg_match(self::HAND_BUILT, 'final class PlatformCapabilityInventoryTest extends TestCase'));
+        self::assertSame([1 => 'PlatformCapabilityInventoryTest'], self::handBuilt('<?php $host = new PlatformCapabilityInventoryTest(\'testName\');'));
+        self::assertSame([1 => '\App\Tests\Unit\SomeTest'], self::handBuilt('<?php $host = new \App\Tests\Unit\SomeTest ();'));
+        self::assertSame([3 => 'Unit\SomeTest'], self::handBuilt("<?php\n\$host = new // the helper lives there\n    Unit\\SomeTest(\n    'testName',\n);"), 'the name may stand on the line after `new`');
+        self::assertSame([1 => 'SomeTest'], self::handBuilt('<?php $host = new SomeTest;'), 'with or without arguments');
+    }
+
+    public function testWhatOnlyLooksLikeOneIsLeftAlone(): void
+    {
+        self::assertSame([], self::handBuilt('<?php $tester = new CommandTester($command);'));
+        self::assertSame([], self::handBuilt('<?php $latest = new Latest($this->newTest());'));
+        self::assertSame([], self::handBuilt('<?php final class PlatformCapabilityInventoryTest extends TestCase {}'));
+        self::assertSame([], self::handBuilt('<?php $double = new class(\'x\') extends SomeTest {};'), 'an anonymous class is no hand-built test');
+        self::assertSame([], self::handBuilt("<?php // \$host = new SomeTest('x');\n/** new SomeTest() */\n\$text = 'new SomeTest()';"), 'a comment or a text is not code');
+    }
+
+    /**
+     * @return array<int, string> the test classes a file builds with `new`, by line
+     */
+    private static function handBuilt(string $code): array
+    {
+        $tokens = array_values(array_filter(\PhpToken::tokenize($code), static fn (\PhpToken $token): bool => !$token->is(self::SKIPPED)));
+        $found = [];
+        foreach ($tokens as $index => $token) {
+            $name = $tokens[$index + 1] ?? null;
+            if ($token->is(\T_NEW) && null !== $name && $name->is(self::NAMES) && str_ends_with($name->text, 'Test')) {
+                $found[$name->line] = $name->text;
+            }
+        }
+
+        return $found;
     }
 }

@@ -33,12 +33,11 @@ final class SavedTaskAbandonedRunsTest extends TestCase
 
             return null === $ownerIds ? 1 : count($ownerIds);
         });
-        $users = $this->createStub(UserRepository::class);
-        $users->method('find')->willReturnCallback(fn (int $id): ?User => match ($id) {
-            1, 3 => $this->owner('de'),
-            2 => $this->owner('en'),
-            default => null,
-        });
+        // One query for all four, and no lookup per owner.
+        $users = $this->createMock(UserRepository::class);
+        $users->expects(self::never())->method('find');
+        $users->expects(self::once())->method('findBy')->with(['id' => [1, 2, 3, 4]])
+            ->willReturn([$this->owner(3, 'de'), $this->owner(1, 'de'), $this->owner(2, 'en')]);
 
         $ended = (new SavedTaskAbandonedRuns($runs, $users, ApprovalsTranslator::taskWording()))->end($cutoff);
 
@@ -62,16 +61,20 @@ final class SavedTaskAbandonedRunsTest extends TestCase
             return 0;
         });
 
-        $ended = (new SavedTaskAbandonedRuns($runs, $this->createStub(UserRepository::class), ApprovalsTranslator::taskWording()))
+        $users = $this->createMock(UserRepository::class);
+        $users->expects(self::never())->method('findBy');
+
+        $ended = (new SavedTaskAbandonedRuns($runs, $users, ApprovalsTranslator::taskWording()))
             ->end(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
 
         self::assertSame([null], $calls);
         self::assertSame(0, $ended);
     }
 
-    private function owner(string $locale): User
+    private function owner(int $id, string $locale): User
     {
         $owner = $this->createStub(User::class);
+        $owner->method('getId')->willReturn($id);
         $owner->method('getLocale')->willReturn($locale);
 
         return $owner;
