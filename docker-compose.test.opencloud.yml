@@ -23,7 +23,7 @@ services:
       PLATFORM_LINKS_OIDC_CLOUD_MCP_URL: http://opencloud_mcp_test:8090/mcp
 
   opencloud_test:
-    image: ${SYNAPLAN_OPENCLOUD_IMAGE:-opencloudeu/opencloud-rolling:daily@sha256:a7c3ac07cabfc377f69e3912bfa24602791e6e6fb0d0dd37681ea128be708c18}
+    image: ${SYNAPLAN_OPENCLOUD_IMAGE:-opencloudeu/opencloud-rolling:daily@sha256:1d6496137f82d48c2b6c45707dcc4298a9f16d1256df71d00e11fc62a3cbea65}
     container_name: synaplan-opencloud-test
     entrypoint: /bin/sh
     command: ["-c", "opencloud init || true; exec opencloud server"]
