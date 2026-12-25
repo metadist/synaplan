@@ -11,6 +11,7 @@ use App\AI\Pipeline\AiCallOptions;
 use App\AI\Pipeline\AiCallPayload;
 use App\AI\Pipeline\AiCallSource;
 use App\AI\Pipeline\AiCapability;
+use App\AI\Provider\PromptCacheKey;
 use App\AI\Stream\StreamTextCapture;
 use App\Entity\User;
 use App\Repository\ModelRepository;
@@ -177,6 +178,7 @@ final class AiChatUsageMeterTest extends TestCase
             AiChatUsageMeter::ACTION,
             $this->callback(static function (array $metadata): bool {
                 return 465 === $metadata['model_id']
+                    && [] === $metadata['usage']
                     && 'cancelled' === $metadata['status']
                     && 15 === $metadata['chat_id']
                     && str_starts_with($metadata['input_text'], "system rules\n\n---\n\nplan the week\n")
@@ -196,6 +198,48 @@ final class AiChatUsageMeterTest extends TestCase
             $streamed,
             ['chat_id' => 15],
         ));
+    }
+
+    public function testAStoppedGemini4StreamHoldsItsPromptAsWrittenToTheCache(): void
+    {
+        $usage = $this->usageOfAStoppedStream('google', 'gemini-4-carbon', [], [
+            // 16,384 bytes: the 4,096 tokens from which Gemini 4 writes a prompt.
+            ['role' => 'user', 'content' => str_repeat('p', 16_384)],
+        ], '');
+
+        $this->assertSame(4_096, $usage['prompt_tokens']);
+        $this->assertSame(4_096, $usage['cache_creation_tokens']);
+        $this->assertTrue($usage['estimated']);
+    }
+
+    public function testAStoppedClaudeStreamHoldsTheThreadBeforeTheCurrentMessageAsWritten(): void
+    {
+        $usage = $this->usageOfAStoppedStream('anthropic', 'claude-sonnet-5', [PromptCacheKey::OPTION => 'chat:15'], [
+            ['role' => 'system', 'content' => str_repeat('s', 9_999)],
+            ['role' => 'user', 'content' => str_repeat('e', 20_000)],
+            ['role' => 'user', 'content' => str_repeat('n', 9_999)],
+        ], str_repeat('a', 10_000));
+
+        // 40,000 bytes of prompt with the line breaks between its messages, 10,000 of answer.
+        $this->assertSame(10_000, $usage['prompt_tokens']);
+        $this->assertSame(2_500, $usage['completion_tokens']);
+        // The system prompt, a line break and the earlier message: 30,000 of the 40,000 bytes.
+        $this->assertSame(7_500, $usage['cache_creation_tokens']);
+    }
+
+    public function testAStoppedClaudeStreamThatDeclaresToolsHoldsTheWholePromptAsWritten(): void
+    {
+        $usage = $this->usageOfAStoppedStream('anthropic', 'claude-sonnet-5', [
+            PromptCacheKey::OPTION => 'chat:15',
+            'tools' => [['type' => 'function', 'function' => ['name' => 'search_files', 'parameters' => ['type' => 'object']]]],
+        ], [
+            ['role' => 'user', 'content' => str_repeat('e', 20_000)],
+            ['role' => 'user', 'content' => str_repeat('n', 20_000)],
+        ], '');
+
+        // The tool definitions are part of the prompt and of what was written.
+        $this->assertGreaterThan(10_000, $usage['prompt_tokens']);
+        $this->assertSame($usage['prompt_tokens'], $usage['cache_creation_tokens']);
     }
 
     public function testAFailingWriteDoesNotTurnTheStopIntoAnError(): void
@@ -226,6 +270,52 @@ final class AiChatUsageMeterTest extends TestCase
             StreamTextCapture::wrap(static function (): void {}),
             [],
         ));
+    }
+
+    /**
+     * The usage a stopped stream hands to the row.
+     *
+     * @param array<string, mixed>       $options
+     * @param list<array<string, mixed>> $messages
+     *
+     * @return array<string, mixed>
+     */
+    private function usageOfAStoppedStream(string $provider, string $model, array $options, array $messages, string $answer): array
+    {
+        $users = $this->createStub(UserRepository::class);
+        $users->method('find')->willReturn($this->createStub(User::class));
+        $handed = null;
+        $limits = $this->createMock(RateLimitService::class);
+        $limits->expects($this->once())->method('recordUsage')->willReturnCallback(static function (User $user, string $action, array $metadata) use (&$handed): RecordedUsage {
+            $handed = $metadata;
+
+            return new RecordedUsage('0.000100', '0.000090', 4, 2, 6);
+        });
+
+        $streamed = StreamTextCapture::wrap(static function (): void {});
+        if ('' !== $answer) {
+            $streamed($answer);
+        }
+
+        $this->meter($limits, $users, $this->createStub(ModelRepository::class))->recordStopped(
+            new StreamCancelledException('Stream cancelled by user'),
+            new AiCall(
+                capability: AiCapability::ChatStream,
+                provider: $provider,
+                model: $model,
+                context: new AiCallContext(userId: 3, source: AiCallSource::ChatStream),
+                payload: AiCallPayload::chat($messages),
+                options: AiCallOptions::fromArray(['model_id' => 465] + $options, stream: true),
+            ),
+            $streamed,
+            [],
+        );
+
+        $this->assertIsArray($handed);
+        $this->assertSame('cancelled', $handed['status']);
+        $this->assertSame($answer, $handed['response_text']);
+
+        return $handed['usage'];
     }
 
     /**

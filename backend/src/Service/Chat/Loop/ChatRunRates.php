@@ -6,7 +6,9 @@ namespace App\Service\Chat\Loop;
 
 use App\AI\Interface\ChatProviderInterface;
 use App\Entity\Model;
+use App\Model\ModelCatalog;
 use App\Model\ScheduledPriceSteps;
+use App\Service\Usage\CachePriceResolver;
 use App\Service\Usage\CostCalculationService;
 use Symfony\Component\Clock\Clock;
 
@@ -16,6 +18,19 @@ use Symfony\Component\Clock\Clock;
  * {@see ANSWER_TOKENS}. Fixed when the run starts, so an estimate never
  * needs the catalog. A price the provider announced for a fixed date counts
  * from that date on, as in billing, even before the stored row follows.
+ *
+ * It is the worst case the catalog knows for the model at that moment
+ * (#4142): a budget check must not come out lower than the bill.
+ *
+ * - The input is priced as written to the provider's cache, at the model's
+ *   cache-write multiple ({@see CachePriceResolver::cacheWriteMultiplier()}:
+ *   1.25 for Anthropic, what the row or a dated price step says for the
+ *   others). A prompt read from the cache is cheaper; that is not assumed.
+ * - A call whose context can pass the model's long-context limit
+ *   ({@see ModelCatalog::contextPricing()}) is priced at the rates above it,
+ *   input and answer. The limit is compared at {@see TIER_CHARS_PER_TOKEN}
+ *   characters per token, fewer than the estimate counts with, so dense text
+ *   reaches the higher rates in the estimate before it does in the bill.
  */
 final readonly class ChatRunRates
 {
@@ -27,11 +42,20 @@ final readonly class ChatRunRates
     public const ANSWER_TOKENS = ChatProviderInterface::DEFAULT_MAX_COMPLETION_TOKENS;
 
     private const CHARS_PER_TOKEN = 4;
+    private const TIER_CHARS_PER_TOKEN = 3;
     private const MICRO = 1_000_000;
 
+    /**
+     * @param int   $tierChars          characters of a call from which the long-context rates count; 0 when the model has none
+     * @param float $tierInMicroPerChar the input rate from there on
+     * @param int   $tierAnswerMicro    the answer from there on
+     */
     public function __construct(
         public float $inMicroPerChar,
         public int $answerMicro,
+        public int $tierChars = 0,
+        public float $tierInMicroPerChar = 0.0,
+        public int $tierAnswerMicro = 0,
     ) {
     }
 
@@ -45,40 +69,117 @@ final readonly class ChatRunRates
         if (null === $model || !$model->isPriceKnown() || ($model->getPriceIn() <= 0.0 && $model->getPriceOut() <= 0.0)) {
             return null;
         }
+        $now = Clock::get()->now();
         $inForce = ScheduledPriceSteps::priceAt($model->getService(), $model->getProviderId(), [
             'priceIn' => $model->getPriceIn(),
             'priceOut' => $model->getPriceOut(),
             'cacheRead' => null,
             'inUnit' => $model->getInUnit(),
             'outUnit' => $model->getOutUnit(),
-        ], Clock::get()->now());
+        ], $now);
         $priceIn = $inForce['priceIn'] ?? $model->getPriceIn();
         $priceOut = $inForce['priceOut'] ?? $model->getPriceOut();
         $markup = (1 + max(0.0, $markupPercent) / 100) * (1 + max(0.0, $feePercent) / 100);
-        $in = CostCalculationService::normaliseToPerUnit($priceIn, $model->getInUnit()) * $markup * self::MICRO / self::CHARS_PER_TOKEN;
-        $answer = CostCalculationService::normaliseToPerUnit($priceOut, $model->getOutUnit()) * $markup * self::MICRO * self::ANSWER_TOKENS;
+        $written = max(1.0, new CachePriceResolver()->cacheWriteMultiplier(ModelCatalog::normalizeProvider($model->getService()), $model, $now));
+        $perChar = $markup * $written * self::MICRO / self::CHARS_PER_TOKEN;
+        $perAnswer = $markup * self::MICRO * self::ANSWER_TOKENS;
+        $in = CostCalculationService::normaliseToPerUnit($priceIn, $model->getInUnit()) * $perChar;
+        $answer = CostCalculationService::normaliseToPerUnit($priceOut, $model->getOutUnit()) * $perAnswer;
 
-        return new self(max(0.0, $in), (int) ceil(round(max(0.0, $answer), 3)));
+        $tier = ModelCatalog::contextPricing($model->getProviderId());
+        if (null === $tier) {
+            return new self(max(0.0, $in), self::micro($answer));
+        }
+
+        return new self(
+            max(0.0, $in),
+            self::micro($answer),
+            $tier['threshold_tokens'] * self::TIER_CHARS_PER_TOKEN,
+            max($in, CostCalculationService::normaliseToPerUnit($tier['price_in_above'], $model->getInUnit()) * $perChar),
+            max(self::micro($answer), self::micro(CostCalculationService::normaliseToPerUnit($tier['price_out_above'], $model->getOutUnit()) * $perAnswer)),
+        );
+    }
+
+    /** The input price of a call that sends this many characters. */
+    public function inRate(int $chars): float
+    {
+        return $this->aboveTheLimit($chars) ? $this->tierInMicroPerChar : $this->inMicroPerChar;
+    }
+
+    /**
+     * What an answer that cost `$micro` in a call of `$wroteInChars` costs in
+     * a call of `$chars`: more when only the new call passes the limit.
+     */
+    public function answerIn(int $chars, float $micro, int $wroteInChars): float
+    {
+        if ($this->answerMicro <= 0 || !$this->aboveTheLimit($chars) || $this->aboveTheLimit($wroteInChars)) {
+            return $micro;
+        }
+
+        return $micro * $this->tierAnswerMicro / $this->answerMicro;
     }
 
     /** One call that sends this many characters and writes a full answer. */
     public function call(int $chars): int
     {
-        return (int) ceil(round(max(0, $chars) * $this->inMicroPerChar, 3)) + $this->answerMicro;
+        return (int) ceil(round(max(0, $chars) * $this->inRate($chars), 3)) + ($this->aboveTheLimit($chars) ? $this->tierAnswerMicro : $this->answerMicro);
     }
 
-    /** @return array{in: float, answer: int} */
+    /**
+     * The characters this much pays for in a call that already sends
+     * `$sent`; null without an input price. Where they would take the call
+     * past the limit, they cost the higher rate: the result is what that rate
+     * pays for, or all that still fits under the limit when that is more.
+     */
+    public function charsFor(float $micro, int $sent = 0): ?int
+    {
+        if ($this->inMicroPerChar <= 0.0) {
+            return null;
+        }
+        $micro = max(0.0, $micro);
+        $sent = max(0, $sent);
+        $chars = floor($micro / $this->inMicroPerChar);
+        if ($this->tierChars > 0 && $sent + $chars >= $this->tierChars) {
+            $chars = max($this->tierChars - 1 - $sent, floor($micro / $this->tierInMicroPerChar));
+        }
+
+        return (int) min(\PHP_INT_MAX, $chars);
+    }
+
+    private function aboveTheLimit(int $chars): bool
+    {
+        return $this->tierChars > 0 && $chars >= $this->tierChars;
+    }
+
+    private static function micro(float $micro): int
+    {
+        return (int) ceil(round(max(0.0, $micro), 3));
+    }
+
+    /** @return array{in: float, answer: int, tier?: array{chars: int, in: float, answer: int}} */
     public function encode(): array
     {
-        return ['in' => $this->inMicroPerChar, 'answer' => $this->answerMicro];
+        $rates = ['in' => $this->inMicroPerChar, 'answer' => $this->answerMicro];
+        if ($this->tierChars > 0) {
+            $rates['tier'] = ['chars' => $this->tierChars, 'in' => $this->tierInMicroPerChar, 'answer' => $this->tierAnswerMicro];
+        }
+
+        return $rates;
     }
 
+    /** A run stored before the rates knew a long-context limit has none. */
     public static function decode(mixed $raw): ?self
     {
         if (!\is_array($raw) || !is_numeric($raw['in'] ?? null) || !\is_int($raw['answer'] ?? null)) {
             return null;
         }
+        $in = max(0.0, (float) $raw['in']);
+        $answer = max(0, $raw['answer']);
+        $tier = $raw['tier'] ?? null;
+        if (!\is_array($tier) || !\is_int($tier['chars'] ?? null) || $tier['chars'] <= 0 || !is_numeric($tier['in'] ?? null) || !\is_int($tier['answer'] ?? null)) {
+            return new self($in, $answer);
+        }
 
-        return new self(max(0.0, (float) $raw['in']), max(0, $raw['answer']));
+        return new self($in, $answer, $tier['chars'], max($in, (float) $tier['in']), max($answer, $tier['answer']));
     }
 }

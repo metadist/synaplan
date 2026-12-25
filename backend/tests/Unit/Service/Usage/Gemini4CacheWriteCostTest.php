@@ -4,6 +4,12 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Usage;
 
+use App\AI\Pipeline\AiCall;
+use App\AI\Pipeline\AiCallContext;
+use App\AI\Pipeline\AiCallOptions;
+use App\AI\Pipeline\AiCallPayload;
+use App\AI\Pipeline\AiCallSource;
+use App\AI\Pipeline\AiCapability;
 use App\AI\Provider\Google\GoogleUsage;
 use App\Entity\Model;
 use App\Model\ModelCatalog;
@@ -11,6 +17,7 @@ use App\Repository\ModelPriceHistoryRepository;
 use App\Repository\ModelRepository;
 use App\Service\Usage\CachePriceResolver;
 use App\Service\Usage\CostCalculationService;
+use App\Service\Usage\StoppedStreamUsage;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -61,6 +68,42 @@ final class Gemini4CacheWriteCostTest extends TestCase
         $cost = $this->costs($row)->calculateCost($usage['prompt_tokens'], 0, $usage['cached_tokens'], $usage['cache_creation_tokens'], 1, self::utc($at)->getTimestamp());
 
         self::assertSame(self::dollars(4096 * $row['priceIn'] * $multiple), $cost->totalCost);
+    }
+
+    /** A stopped stream has no usage from Google: its row is estimated, written tokens included (#4142). */
+    #[DataProvider('bothSidesOfTheDate')]
+    public function testAStoppedStreamOfAPromptAtTheMinimumIsBilledAsWritten(string $at, float $multiple): void
+    {
+        $row = self::row('gemini-4-carbon');
+        $call = new AiCall(
+            AiCapability::ChatStream,
+            'google',
+            'gemini-4-carbon',
+            new AiCallContext(userId: 3, source: AiCallSource::ChatStream),
+            AiCallPayload::chat([['role' => 'user', 'content' => 'a long prompt']]),
+            AiCallOptions::fromArray([], stream: true),
+        );
+        // 16,384 bytes of prompt are 4,096 tokens, 4,000 bytes of answer 1,000.
+        $usage = StoppedStreamUsage::of($call, str_repeat('p', 16_384), '', str_repeat('a', 4_000));
+
+        $cost = $this->costs($row)->calculateCost($usage['prompt_tokens'], $usage['completion_tokens'], 0, $usage['cache_creation_tokens'], 1, self::utc($at)->getTimestamp());
+
+        self::assertSame(4_096, $usage['cache_creation_tokens']);
+        self::assertSame(self::dollars(4_096 * $row['priceIn'] * $multiple + 1_000 * $row['priceOut']), $cost->totalCost);
+    }
+
+    public function testAStoppedStreamOfAPromptBelowTheMinimumKeepsTheByteEstimate(): void
+    {
+        $call = new AiCall(
+            AiCapability::ChatStream,
+            'google',
+            'gemini-4-carbon',
+            new AiCallContext(userId: 3, source: AiCallSource::ChatStream),
+            AiCallPayload::chat([['role' => 'user', 'content' => 'a short prompt']]),
+            AiCallOptions::fromArray([], stream: true),
+        );
+
+        self::assertSame([], StoppedStreamUsage::of($call, str_repeat('p', 16_380), '', str_repeat('a', 4_000)));
     }
 
     public function testAPromptBelowTheMinimumIsNeverWritten(): void

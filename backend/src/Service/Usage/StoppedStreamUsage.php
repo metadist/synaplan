@@ -1,0 +1,126 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\Usage;
+
+use App\AI\Pipeline\AiCall;
+use App\AI\Provider\Google\GoogleUsage;
+use App\AI\Provider\PromptCacheKey;
+use App\Model\ModelCatalog;
+use App\Model\SpeechTokenUsage;
+use App\Service\RateLimitService;
+
+/**
+ * Token counts for the row of a stream the person stopped, where the prompt
+ * was written to the provider's cache.
+ *
+ * A stopped stream gets no usage from the provider, so its row is an
+ * estimate from the bytes of the prompt and of the text that streamed
+ * ({@see RateLimitService::recordUsage()}). That estimate knows no cache: a
+ * prompt the provider charged as a cache write went onto the row at the plain
+ * input rate. Two providers have a rule the written tokens follow from:
+ *
+ * - Gemini 4 writes every prompt from its minimum size on
+ *   ({@see GoogleUsage::writtenTokens()}).
+ * - Claude writes up to the last breakpoint the request carried
+ *   ({@see \App\AI\Provider\Anthropic\AnthropicPromptCache}): the whole
+ *   request when it may continue as a tool loop, otherwise the thread before
+ *   the current message. A call without a cache key carries no breakpoint.
+ *
+ * Nothing is counted as read from the cache, because what the provider found
+ * there is not known. So the row is the most the stream can have cost, never
+ * less. The prompt and completion tokens are the ones the byte estimate
+ * gives; a call no rule applies to gets no usage from here and is estimated
+ * there as before.
+ */
+final class StoppedStreamUsage
+{
+    private const GOOGLE = 'google';
+
+    private const ANTHROPIC = 'anthropic';
+
+    private function __construct()
+    {
+    }
+
+    /**
+     * @param string $sent      text of the whole prompt, tool definitions included
+     * @param string $beforeNow text of the prompt without its last message
+     * @param string $streamed  text that reached the person, reasoning included
+     *
+     * @return array<string, int|bool> empty when no written tokens follow from a rule
+     */
+    public static function of(AiCall $call, string $sent, string $beforeNow, string $streamed): array
+    {
+        $inputBytes = \strlen($sent);
+        $outputBytes = \strlen($streamed);
+        $totalTokens = RateLimitService::estimateTokens($inputBytes + $outputBytes);
+        if (0 === $totalTokens || 0 === $inputBytes) {
+            return [];
+        }
+
+        // The split RateLimitService::recordUsage() makes of a row without usage.
+        $promptTokens = $totalTokens;
+        if ($outputBytes > 0) {
+            $ratio = $inputBytes / ($inputBytes + $outputBytes);
+            $promptTokens = (int) ceil($totalTokens * $ratio);
+        }
+
+        $written = min($promptTokens, self::written($call, $promptTokens, \strlen($beforeNow) / $inputBytes));
+        if ($written <= 0) {
+            return [];
+        }
+
+        return [
+            'prompt_tokens' => $promptTokens,
+            'completion_tokens' => $totalTokens - $promptTokens,
+            'total_tokens' => $totalTokens,
+            'cache_creation_tokens' => $written,
+            SpeechTokenUsage::ESTIMATED_KEY => true,
+        ];
+    }
+
+    /**
+     * @param float $shareBeforeNow part of the prompt that came before its last message
+     */
+    private static function written(AiCall $call, int $promptTokens, float $shareBeforeNow): int
+    {
+        $provider = ModelCatalog::normalizeProvider($call->provider);
+        if (self::GOOGLE === $provider) {
+            return GoogleUsage::writtenTokens((string) $call->model, $promptTokens, 0);
+        }
+        if (self::ANTHROPIC !== $provider || null === PromptCacheKey::from($call->options->providerOptions)) {
+            return 0;
+        }
+
+        return self::mayContinueAsToolLoop($call) ? $promptTokens : (int) floor($promptTokens * min(1.0, $shareBeforeNow));
+    }
+
+    /**
+     * The request ends in a breakpoint when it declares tools the model may
+     * call, or when its last message is the result of one.
+     */
+    private static function mayContinueAsToolLoop(AiCall $call): bool
+    {
+        if ([] !== $call->options->tools && null === $call->options->structuredOutput) {
+            return true;
+        }
+
+        $messages = $call->payload->messages;
+        $last = [] === $messages ? null : $messages[array_key_last($messages)];
+        if (!\is_array($last)) {
+            return false;
+        }
+        if ('tool' === ($last['role'] ?? null)) {
+            return true;
+        }
+        foreach (\is_array($last['content'] ?? null) ? $last['content'] : [] as $block) {
+            if (\is_array($block) && 'tool_result' === ($block['type'] ?? null)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}

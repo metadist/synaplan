@@ -72,7 +72,9 @@ final readonly class AiChatUsageMeter
      * the last chunk, which a stopped stream never gets, so the row is
      * estimated from the prompt that was sent, its tool definitions included,
      * and the text that streamed, reasoning included, at the catalog price of
-     * the model that streamed. Any other failure ends here unbilled, as before.
+     * the model that streamed. Where the provider charged the prompt as a
+     * cache write, the row holds those tokens ({@see StoppedStreamUsage}).
+     * Any other failure ends here unbilled, as before.
      *
      * The caller rethrows the Stop right after this. A failing write is only
      * logged, so it never turns the Stop into an error.
@@ -92,12 +94,14 @@ final readonly class AiChatUsageMeter
             $prompt[] = ['role' => 'system', 'content' => (string) json_encode($call->options->tools)];
         }
 
+        $content = '' === $reasoning ? $answer : $reasoning."\n".$answer;
+
         try {
             return $this->write($call->context->userId, [
                 'provider' => $call->provider,
                 'model' => (string) $call->model,
-                'content' => '' === $reasoning ? $answer : $reasoning."\n".$answer,
-                'usage' => [],
+                'content' => $content,
+                'usage' => StoppedStreamUsage::of($call, self::textOf($prompt), self::textOf(array_slice($call->payload->messages, 0, -1)), $content),
             ], $prompt, ['model_id' => $call->options->modelId], $context, ['status' => 'cancelled']);
         } catch (\Throwable $e) {
             $this->logger->warning('AiChatUsageMeter: failed to record a stopped stream', [

@@ -52,6 +52,17 @@ final class WebTextRoomTest extends TestCase
         self::assertSame(ToolLimits::RESULT_CHARS, WebTextRoom::chars(200_000, 2_000, self::FOLD, $rates, new ChatRunAllowance(false, 0)), 'a used budget');
     }
 
+    public function testTheRoomCountsTheLongContextRateOnceItPassesTheLimit(): void
+    {
+        // From 20,000 characters on a character costs 1.5 instead of 0.75.
+        $rates = new ChatRunRates(0.75, 10_000, 20_000, 1.5, 15_000);
+
+        self::assertSame(26_666, WebTextRoom::chars(200_000, 2_000, self::FOLD, new ChatRunRates(0.75, 10_000), new ChatRunAllowance(true, 1_000_000)), 'without a limit: 2 % of $1 at the base rate');
+        self::assertSame(17_999, WebTextRoom::chars(200_000, 2_000, self::FOLD, $rates, new ChatRunAllowance(true, 1_000_000)), '2 % of $1 does not pay the higher rate for more: the room is what stays under the limit with the 2,000 already sent');
+        self::assertSame(40_000, WebTextRoom::chars(200_000, 2_000, self::FOLD, $rates, new ChatRunAllowance(true, 3_000_000)), '2 % of $3 at the higher rate');
+        self::assertSame(13_333, WebTextRoom::chars(200_000, 30_000, self::FOLD, $rates, new ChatRunAllowance(true, 1_000_000)), 'a call already past the limit: 2 % of $1 at the higher rate');
+    }
+
     public function testNoMonthlyBudgetOrNoPriceLeavesTheWindowToDecide(): void
     {
         self::assertSame(80_000, WebTextRoom::chars(200_000, 2_000, self::FOLD, new ChatRunRates(0.75, 10_000), new ChatRunAllowance(true, null)));

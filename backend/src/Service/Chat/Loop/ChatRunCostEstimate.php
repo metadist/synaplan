@@ -53,9 +53,10 @@ final class ChatRunCostEstimate
         if (null === $state->rates) {
             return (int) ceil($state->lastCallMicro * (self::size($state) / $state->lastCallChars));
         }
-        $wrote = max(0.0, $state->lastCallMicro - $state->lastCallChars * $state->rates->inMicroPerChar);
+        $size = self::size($state);
+        $wrote = max(0.0, $state->lastCallMicro - $state->lastCallChars * $state->rates->inRate($state->lastCallChars));
 
-        return (int) ceil(round(self::size($state) * $state->rates->inMicroPerChar + $wrote, 3));
+        return (int) ceil(round($size * $state->rates->inRate($size) + $state->rates->answerIn($size, $wrote, $state->lastCallChars), 3));
     }
 
     /**
