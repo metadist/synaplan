@@ -6,8 +6,10 @@ namespace App\Service\Agent;
 
 use App\Entity\Agent;
 use App\Entity\SavedTask;
+use App\Entity\SavedTaskRun;
 use App\Entity\User;
 use App\Entity\Widget;
+use App\Repository\SavedTaskRunRepository;
 use App\Repository\WidgetRepository;
 use App\Service\Agent\Definition\AgentDefinitionValidator;
 use App\Service\SavedTask\SavedTaskConfig;
@@ -33,11 +35,15 @@ use App\Service\SavedTask\SavedTaskService;
  */
 final readonly class AgentTriggerResolver
 {
+    /** A run that still waits or runs has not ended; the one before it is rarely further back. */
+    private const RUNS_LOOKED_AT = 5;
+
     public function __construct(
         private AgentDefinitionValidator $validator,
         private SavedTaskService $savedTasks,
         private SavedTaskConfig $savedTaskConfig,
         private WidgetRepository $widgets,
+        private SavedTaskRunRepository $runs,
     ) {
     }
 
@@ -269,7 +275,24 @@ final readonly class AgentTriggerResolver
 
         return [
             'at' => $last->getTimestamp(),
-            'status' => $task->getConsecutiveFailures() > 0 ? 'failed' : 'ok',
+            'status' => $this->lastRunFailed($task) ? 'failed' : 'ok',
         ];
+    }
+
+    /**
+     * The newest run that ended says how the last run went. The failure
+     * count does not: a run of a task that is turned off is not counted, and
+     * turning a task on starts the count anew. The count speaks only when
+     * the runs were removed.
+     */
+    private function lastRunFailed(SavedTask $task): bool
+    {
+        foreach ($this->runs->findRecentForTask((int) $task->getId(), self::RUNS_LOOKED_AT) as $run) {
+            if (in_array($run->getStatus(), [SavedTaskRun::STATUS_COMPLETED, SavedTaskRun::STATUS_FAILED], true)) {
+                return SavedTaskRun::STATUS_FAILED === $run->getStatus();
+            }
+        }
+
+        return $task->getConsecutiveFailures() > 0;
     }
 }

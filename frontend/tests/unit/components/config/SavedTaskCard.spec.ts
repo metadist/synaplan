@@ -346,7 +346,8 @@ describe('SavedTaskCard', () => {
     ).toBe('daily')
   })
 
-  it('names the watched folder as what started a run', async () => {
+  // A watched Notion page starts its run with the same trigger as a watched folder.
+  it('names the watched folder or page as what started a run', async () => {
     mockRuns.mockResolvedValue({ runs: [run({ trigger: 'file_event' })], retention: '' })
     const wrapper = mountCard(task())
 
@@ -354,7 +355,7 @@ describe('SavedTaskCard', () => {
     await flushPromises()
 
     expect(wrapper.get('[data-testid="saved-task-runs"]').text()).toContain(
-      'new file in a watched folder'
+      'change in a watched folder or page'
     )
     expect(wrapper.get('[data-testid="saved-task-runs"]').text()).not.toContain('file_event')
   })
