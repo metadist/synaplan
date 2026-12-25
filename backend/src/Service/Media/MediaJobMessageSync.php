@@ -401,9 +401,8 @@ final readonly class MediaJobMessageSync
     private function chargedCost(MediaJob $job): ?string
     {
         $recorded = $this->usageRecorder->record($job);
-        $stashed = $job->getOptions()['_usage_charged_cost'] ?? null;
 
-        return $recorded->chargedCost ?? (is_string($stashed) ? $stashed : null);
+        return $recorded->chargedCost ?? $this->usageRecorder->chargedCost($job);
     }
 
     /**
