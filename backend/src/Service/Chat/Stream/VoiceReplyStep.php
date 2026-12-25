@@ -8,6 +8,7 @@ use App\AI\Exception\NoSpeakableTextException;
 use App\AI\Service\AiFacade;
 use App\Entity\Message;
 use App\Entity\User;
+use App\Model\SpeechTokenUsage;
 use App\Service\Media\GeneratedFileRegistrar;
 use App\Service\Media\MediaCancellationStore;
 use App\Service\Media\TtsTextSanitizer;
@@ -91,7 +92,7 @@ final readonly class VoiceReplyStep
     }
 
     /**
-     * @return array{url: string, provider: mixed, model: mixed, modelId: mixed, characters: mixed}|null null when the failure was already reported
+     * @return array{url: string, provider: mixed, model: mixed, modelId: mixed, characters: mixed, reported: array<string, mixed>}|null null when the failure was already reported
      */
     private function synthesize(SseWriter $sse, StreamCompleteEvent $event, Message $outgoing, User $user, string $responseText, string $language, bool $incognito, string $trackId): ?array
     {
@@ -190,7 +191,7 @@ final readonly class VoiceReplyStep
     /**
      * @param array<string, mixed> $ttsResult
      *
-     * @return array{url: string, provider: mixed, model: mixed, modelId: mixed, characters: mixed}
+     * @return array{url: string, provider: mixed, model: mixed, modelId: mixed, characters: mixed, reported: array<string, mixed>}
      */
     private static function speech(string $url, array $ttsResult, string $ttsText): array
     {
@@ -200,6 +201,8 @@ final readonly class VoiceReplyStep
             'model' => $ttsResult['model'] ?? null,
             'modelId' => $ttsResult['model_id'] ?? null,
             'characters' => $ttsResult['text_length'] ?? mb_strlen($ttsText),
+            // The tokens or the audio length the provider reported (Gemini TTS is billed by them).
+            'reported' => SpeechTokenUsage::reportedIn($ttsResult),
         ];
     }
 
@@ -208,7 +211,7 @@ final readonly class VoiceReplyStep
      * also report voice_reply_failed, or the client shows a player and a
      * failure sentence for the same turn.
      *
-     * @param array{url: string, provider: mixed, model: mixed, modelId: mixed, characters: mixed} $speech
+     * @param array{url: string, provider: mixed, model: mixed, modelId: mixed, characters: mixed, reported: array<string, mixed>} $speech
      */
     private function recordUsage(StreamCompleteEvent $event, Message $outgoing, User $user, array $speech): void
     {
@@ -219,7 +222,7 @@ final readonly class VoiceReplyStep
                 'model_id' => $speech['modelId'],
                 'media_usage' => [
                     'characters' => $speech['characters'],
-                ],
+                ] + $speech['reported'],
             ]);
 
             $entry = $this->usage->extraEntry(

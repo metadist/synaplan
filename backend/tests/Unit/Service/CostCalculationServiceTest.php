@@ -444,36 +444,100 @@ class CostCalculationServiceTest extends TestCase
      */
     public static function gemini38TtsProvider(): iterable
     {
-        yield 'Flash TTS' => ['gemini-3.8-flash-tts', 0.000015, '0.015000', '0.030000'];
-        yield 'Flash-Lite TTS' => ['gemini-3.8-flash-lite-tts', 0.00001, '0.010000', '0.020000'];
+        // 40 text tokens at $0.50/1M and 250 audio tokens (10 seconds) at $9 or $6 per 1M.
+        yield 'Flash TTS' => ['gemini-3.8-flash-tts', 9.00, '0.002270', '0.004540'];
+        yield 'Flash-Lite TTS' => ['gemini-3.8-flash-lite-tts', 6.00, '0.001520', '0.003040'];
     }
 
     /**
      * Google doubles Gemini 3.8 TTS on 2027-01-01 (audio and text input).
-     * The rows are billed per spoken character, and the step switches that
-     * rate by the request's own time, with no deploy on the date.
+     * The rows hold Google's rates per 1M tokens, a call is billed by the
+     * tokens Google reported, and the step switches the rates by the
+     * request's own time, with no deploy on the date (#4034).
      */
     #[DataProvider('gemini38TtsProvider')]
-    public function testGemini38TtsCharacterRateDoublesWithTheYear(string $providerId, float $priceIn, string $december, string $january): void
+    public function testGemini38TtsIsBilledByItsTokensAndTheRatesDoubleWithTheYear(string $providerId, float $audioOut, string $december, string $january): void
     {
-        $model = $this->createModelMock('Google', $priceIn, 0.0, 'perChar', 'perChar', [
-            'pricing_mode' => 'per_character',
-            'mode_prices' => ['input_cost_per_character' => $priceIn],
-        ], $providerId);
+        $this->givenAGeminiSpeechRow($providerId, $audioOut);
 
-        // @phpstan-ignore-next-line
-        $this->modelRepository->method('find')->willReturn($model);
-        // @phpstan-ignore-next-line
-        $this->priceHistoryRepository->method('findPriceAtTimestamp')->willReturn(null);
+        $usage = $this->service->speechUsage(['model_id' => 451, 'media_usage' => [
+            'characters' => 170,
+            'speech_tokens' => ['text_in' => 40, 'audio_out' => 250],
+            'audio_seconds' => 10.0,
+        ]]);
+        $this->assertSame(['prompt_tokens' => 40, 'completion_tokens' => 250, 'total_tokens' => 290], $usage);
 
-        // 1000 characters spoken.
-        $before = $this->service->calculateMediaUsageCost(451, 'per_character', ['characters' => 1000], self::utcTimestamp('2026-12-31 23:59:59'));
-        $after = $this->service->calculateMediaUsageCost(451, 'per_character', ['characters' => 1000], self::utcTimestamp('2027-01-01 00:00:00'));
+        $before = $this->service->calculateCost(40, 250, 0, 0, 451, self::utcTimestamp('2026-12-31 23:59:59'));
+        $after = $this->service->calculateCost(40, 250, 0, 0, 451, self::utcTimestamp('2027-01-01 00:00:00'));
 
         $this->assertSame($december, $before->totalCost);
         $this->assertArrayNotHasKey('scheduled_step', $before->priceSnapshot);
         $this->assertSame($january, $after->totalCost);
         $this->assertSame('2027-01-01', $after->priceSnapshot['scheduled_step']);
+    }
+
+    /**
+     * Ten seconds of audio are 250 audio tokens, whatever was read. Billed
+     * per character, the running text cost $0.00255 and the numbers $0.00084
+     * for the same ten seconds Google charges $0.00225 for.
+     */
+    public function testTenSecondsOfGeminiSpeechCostTheSameForRunningTextAndForAListOfNumbers(): void
+    {
+        $this->givenAGeminiSpeechRow('gemini-3.8-flash-tts', 9.00);
+        $at = self::utcTimestamp('2026-12-24 12:00:00');
+
+        $runningText = $this->service->speechUsage(['model_id' => 451, 'media_usage' => ['characters' => 170, 'audio_seconds' => 10.0]]);
+        $numbers = $this->service->speechUsage(['model_id' => 451, 'media_usage' => ['characters' => 56, 'audio_seconds' => 10.0]]);
+
+        $this->assertSame(250, $runningText['completion_tokens']);
+        $this->assertSame(250, $numbers['completion_tokens']);
+        $this->assertSame(
+            $this->service->calculateCost(0, $runningText['completion_tokens'], 0, 0, 451, $at)->totalCost,
+            $this->service->calculateCost(0, $numbers['completion_tokens'], 0, 0, 451, $at)->totalCost,
+        );
+        $this->assertSame('0.002250', $this->service->calculateCost(0, 250, 0, 0, 451, $at)->outputCost);
+    }
+
+    /** The estimate of a call without an answer is in tokens, as the charge is. */
+    public function testASpeechCallWithoutAnAnswerIsEstimatedInTokens(): void
+    {
+        $this->givenAGeminiSpeechRow('gemini-3.8-flash-tts', 9.00);
+
+        $usage = $this->service->speechUsage(['model_id' => 451, 'media_usage' => ['characters' => 150]]);
+
+        // 150 characters at 15 a second are 10 seconds: 250 audio tokens; 150 / 4 text tokens.
+        $this->assertSame(['prompt_tokens' => 38, 'completion_tokens' => 250, 'total_tokens' => 288, 'estimated' => true], $usage);
+    }
+
+    public function testACallIsNotGivenSpeechTokensUnlessItsRowBillsThem(): void
+    {
+        $perCharacter = $this->createModelMock('xAI', 0.000015, 0.0, 'perChar', 'perChar', ['pricing_mode' => 'per_character']);
+        // @phpstan-ignore-next-line
+        $this->modelRepository->method('find')->willReturn($perCharacter);
+
+        $this->assertSame([], $this->service->speechUsage(['model_id' => 320, 'media_usage' => ['characters' => 150]]));
+        $this->assertSame([], $this->service->speechUsage(['model_id' => 320]));
+        $this->assertSame([], $this->service->speechUsage(['media_usage' => ['characters' => 150]]));
+    }
+
+    /** The chat row of a "read this aloud" turn names the speech model and holds no speech. */
+    public function testARowOfASpeechModelWithoutSpeechSaysSo(): void
+    {
+        $this->givenAGeminiSpeechRow('gemini-3.8-flash-tts', 9.00);
+        $withoutSpeech = ['prompt_tokens' => 0, 'completion_tokens' => 0, 'total_tokens' => 0, 'without_speech' => true];
+
+        $this->assertSame($withoutSpeech, $this->service->speechUsage(['model_id' => 451, 'input_text' => 'Read this aloud.']));
+        $this->assertSame($withoutSpeech, $this->service->speechUsage(['model_id' => 451, 'media_usage' => []]));
+    }
+
+    private function givenAGeminiSpeechRow(string $providerId, float $audioOut): void
+    {
+        $model = $this->createModelMock('Google', 0.50, $audioOut, 'per1M', 'per1M', ['audio_tokens_per_second' => 25], $providerId);
+
+        // @phpstan-ignore-next-line
+        $this->modelRepository->method('find')->willReturn($model);
+        // @phpstan-ignore-next-line
+        $this->priceHistoryRepository->method('findPriceAtTimestamp')->willReturn(null);
     }
 
     public function testGemini4NeonBillsTheFlatRateAndImplicitCache(): void

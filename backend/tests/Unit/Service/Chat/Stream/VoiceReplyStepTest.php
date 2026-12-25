@@ -191,6 +191,50 @@ final class VoiceReplyStepTest extends TestCase
         self::assertSame(['SORT', 'TTS'], array_column(TurnUsageRows::all($message), 'kind'));
     }
 
+    /** Gemini TTS is billed by token (#4034): what Google reported goes into the usage row. */
+    public function testTheTokensTheProviderReportedAreRecordedWithTheCharacters(): void
+    {
+        $this->rateLimitService->method('checkLimit')->willReturn(['allowed' => true]);
+        $this->aiFacade->method('synthesize')->willReturn([
+            'relativePath' => 'tts.wav',
+            'provider' => 'google',
+            'model' => 'gemini-3.8-flash-tts',
+            'model_id' => 451,
+            'text_length' => 12,
+            'speech_usage' => ['speech_tokens' => ['text_in' => 4, 'audio_out' => 30], 'audio_seconds' => 1.2],
+        ]);
+        $recorded = [];
+        $this->rateLimitService->method('recordUsage')->willReturnCallback(static function (User $user, string $action, array $metadata) use (&$recorded): RecordedUsage {
+            $recorded[] = [$action, $metadata['model_id'], $metadata['media_usage']];
+
+            return new RecordedUsage('0.000272', '0.000272', 4, 30, 34);
+        });
+
+        $this->invokeProcessVoiceReply($this->createPersistedMessage(), $this->createUser(7), 'Hello world.');
+
+        self::assertSame([['AUDIOS', 451, [
+            'characters' => 12,
+            'speech_tokens' => ['text_in' => 4, 'audio_out' => 30],
+            'audio_seconds' => 1.2,
+        ]]], $recorded);
+    }
+
+    public function testAProviderThatReportsNoTokensIsRecordedByItsCharacters(): void
+    {
+        $this->rateLimitService->method('checkLimit')->willReturn(['allowed' => true]);
+        $this->aiFacade->method('synthesize')->willReturn(['relativePath' => 'tts.mp3', 'provider' => 'openai', 'model' => 'tts-1', 'text_length' => 12]);
+        $recorded = [];
+        $this->rateLimitService->method('recordUsage')->willReturnCallback(static function (User $user, string $action, array $metadata) use (&$recorded): RecordedUsage {
+            $recorded[] = $metadata['media_usage'];
+
+            return new RecordedUsage('0.004000', '0.004000', 0, 0, 0);
+        });
+
+        $this->invokeProcessVoiceReply($this->createPersistedMessage(), $this->createUser(7), 'Hello world.');
+
+        self::assertSame([['characters' => 12]], $recorded);
+    }
+
     public function testUsageRecordingFailureAfterDeliveryDoesNotReportVoiceFailure(): void
     {
         $user = $this->createUser(7);

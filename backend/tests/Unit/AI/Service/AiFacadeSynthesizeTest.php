@@ -7,9 +7,11 @@ namespace App\Tests\Unit\AI\Service;
 use App\AI\Credential\HiggsfieldCredentialResolver;
 use App\AI\Exception\NoSpeakableTextException;
 use App\AI\Health\ModelHealthRecorder;
+use App\AI\Interface\ReportsSpeechUsageInterface;
 use App\AI\Interface\TextToSpeechProviderInterface;
 use App\AI\Service\AiFacade;
 use App\AI\Service\ProviderRegistry;
+use App\Model\SpeechTokenUsage;
 use App\Service\Email\InternalEmailService;
 use App\Service\File\UserUploadPathBuilder;
 use App\Service\Infrastructure\CircuitBreaker;
@@ -109,6 +111,74 @@ final class AiFacadeSynthesizeTest extends TestCase
 
         self::assertSame('piper', $result['provider']);
         self::assertArrayHasKey('relativePath', $result);
+    }
+
+    /** Gemini TTS is billed by token: what Google reported travels to the writer of the usage row (#4034). */
+    public function testTheTokensAProviderReportsAreInTheAnswer(): void
+    {
+        $provider = $this->createMockForIntersectionOfInterfaces([TextToSpeechProviderInterface::class, ReportsSpeechUsageInterface::class]);
+        $provider->method('getName')->willReturn('google');
+        $provider->method('getDefaultModels')->willReturn(['text2sound' => 'gemini-3.8-flash-tts']);
+        $provider->method('synthesize')->willReturnCallback(fn (): string => $this->storedAudio());
+        $provider->expects(self::once())->method('takeSpeechUsage')->willReturn(new SpeechTokenUsage(23, 163, 6.67));
+        $this->registry->method('getTextToSpeechProvider')->willReturn($provider);
+
+        $result = $this->facade->synthesize('Hallo Welt', 'de', null, ['provider' => 'google']);
+
+        self::assertSame(10, $result['text_length']);
+        self::assertSame(['speech_tokens' => ['text_in' => 23, 'audio_out' => 163], 'audio_seconds' => 6.67], $result['speech_usage']);
+        self::assertSame($result['speech_usage'], SpeechTokenUsage::reportedIn($result));
+    }
+
+    public function testAProviderThatReportsNoUsageAddsNoneToTheAnswer(): void
+    {
+        $silent = $this->createMockForIntersectionOfInterfaces([TextToSpeechProviderInterface::class, ReportsSpeechUsageInterface::class]);
+        $silent->method('getName')->willReturn('google');
+        $silent->method('getDefaultModels')->willReturn(['text2sound' => 'gemini-3.8-flash-tts']);
+        $silent->method('synthesize')->willReturnCallback(fn (): string => $this->storedAudio());
+        $silent->method('takeSpeechUsage')->willReturn(null);
+        $plain = $this->createMock(TextToSpeechProviderInterface::class);
+        $plain->method('getName')->willReturn('piper');
+        $plain->method('getDefaultModels')->willReturn(['text2sound' => 'en_US-lessac-medium']);
+        $plain->method('synthesize')->willReturnCallback(fn (): string => $this->storedAudio());
+        $this->registry->method('getTextToSpeechProvider')->willReturnOnConsecutiveCalls($silent, $plain);
+
+        foreach (['google', 'piper'] as $name) {
+            $result = $this->facade->synthesize('Hallo Welt', 'de', null, ['provider' => $name]);
+
+            self::assertArrayNotHasKey('speech_usage', $result, $name);
+            self::assertSame([], SpeechTokenUsage::reportedIn($result), $name);
+        }
+    }
+
+    public function testAStreamedCallAsksTheProviderForItsUsageOnlyOnceTheAudioHasRun(): void
+    {
+        $provider = $this->createMockForIntersectionOfInterfaces([TextToSpeechProviderInterface::class, ReportsSpeechUsageInterface::class]);
+        $provider->method('getName')->willReturn('google');
+        $provider->method('getStreamContentType')->willReturn('audio/wav');
+        $audio = new \ArrayObject();
+        $provider->method('synthesizeStream')->willReturn((static function () use ($audio): \Generator {
+            yield 'chunk';
+            $audio->append('ran to its end');
+        })());
+        $provider->expects(self::once())->method('takeSpeechUsage')->willReturnCallback(static function () use ($audio): SpeechTokenUsage {
+            self::assertCount(1, $audio, 'The provider knows the usage only after the call.');
+
+            return new SpeechTokenUsage(5, 25, 1.0);
+        });
+        $this->registry->method('getTextToSpeechProvider')->willReturn($provider);
+
+        $result = $this->facade->synthesizeStream('Hallo', 'de', null, ['provider' => 'google']);
+
+        self::assertSame(['chunk'], iterator_to_array($result['generator']));
+    }
+
+    private function storedAudio(): string
+    {
+        $filename = 'tts_'.uniqid('', true).'.wav';
+        file_put_contents($this->uploadDir.'/'.$filename, 'audio');
+
+        return $filename;
     }
 
     public function testSynthesizeRejectsEmptyLanguage(): void

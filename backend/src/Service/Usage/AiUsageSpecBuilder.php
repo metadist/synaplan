@@ -8,9 +8,11 @@ use App\AI\Pipeline\AiAction;
 use App\AI\Pipeline\AiCall;
 use App\AI\Pipeline\AiCallResult;
 use App\AI\Pipeline\AiCapability;
+use App\AI\Service\SpeechCallUsage;
 use App\AI\Vision\VisionReply;
 use App\Model\ImageTokenUsage;
 use App\Model\ProviderReportedCost;
+use App\Model\SpeechTokenUsage;
 use App\Model\UnpricedCall;
 use App\Repository\ModelRepository;
 use App\Service\RateLimitService;
@@ -135,7 +137,8 @@ final readonly class AiUsageSpecBuilder
      */
     public function preview(array $metadata): RecordedUsage
     {
-        $usage = \is_array($metadata['usage'] ?? null) ? $metadata['usage'] : [];
+        $usage = (\is_array($metadata['usage'] ?? null) ? $metadata['usage'] : []) ?: $this->costCalculationService->speechUsage($metadata);
+        $metadata = SpeechTokenUsage::billable($metadata, $usage);
         $promptTokens = (int) ($usage['prompt_tokens'] ?? 0);
         $completionTokens = (int) ($usage['completion_tokens'] ?? 0);
         $cachedTokens = (int) ($usage['cached_tokens'] ?? 0);
@@ -350,7 +353,7 @@ final readonly class AiUsageSpecBuilder
                 'provider' => $call->provider,
                 'model' => (string) $call->model,
                 'model_id' => $modelId,
-                'media_usage' => ['characters' => $chars],
+                'media_usage' => ['characters' => $chars] + SpeechCallUsage::mediaUsage($result->usage),
             ]];
         }
 

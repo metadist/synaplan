@@ -7,6 +7,7 @@ use App\AI\Exception\ProviderException;
 use App\AI\Service\AiFacade;
 use App\Entity\User;
 use App\Model\ImageFrame;
+use App\Model\SpeechTokenUsage;
 use App\Service\Media\MediaCancellationStore;
 use App\Service\Media\MediaJob;
 use App\Service\Message\GeneratedMediaTextRenderer;
@@ -145,9 +146,10 @@ final readonly class MediaGenerationRun
 
         ProgressCallback::notify($progressCallback, 'generating', 'Audio generated successfully.');
 
+        // Next to the characters: what the provider reported (Gemini TTS is billed by its tokens).
         $audioMediaUsage = [
             'characters' => $result['text_length'] ?? mb_strlen($prompt),
-        ];
+        ] + SpeechTokenUsage::reportedIn($result);
 
         // Issue #1146: record the cost before returning, so a torn-down worker can't bypass audio billing.
         $recordedMediaUsage = $this->billing->record($user, $request, $result['provider'] ?? $provider, $result['model'] ?? $modelName, $audioMediaUsage);
