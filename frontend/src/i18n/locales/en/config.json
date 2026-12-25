@@ -507,7 +507,7 @@
         "chat": "from chat",
         "inbound_email": "incoming email",
         "webhook": "started by another system",
-        "file_event": "change in a watched folder or page"
+        "file_event": "change in a watched file, folder or page"
       },
       "autoPauseTitle": "Paused automatically",
       "autoPauseBody": "This task failed three times in a row. Fix the issue, then resume.",
@@ -579,7 +579,8 @@
         "webhook": "Let another system start this",
         "setByAgent": "Its agent set this schedule: {expression} ({tz}). Change it on the agent.",
         "custom": "Custom schedule: {expression} ({tz})",
-        "watchedFolder": "A watched folder in your cloud starts this task. To change that, stop watching the folder there."
+        "customOption": "Custom schedule",
+        "watchedFolder": "A watched file or folder in your cloud starts this task. To change that, stop watching it there."
       },
       "summary": {
         "simple": "Runs {when}.",
@@ -593,7 +594,7 @@
           "inboundEmail": "when new mail arrives",
           "chat": "when a matching chat message arrives",
           "webhook": "when another system calls it",
-          "fileEvent": "when a new file arrives in a watched folder"
+          "fileEvent": "when a watched file or folder in your cloud changes"
         },
         "reads": {
           "instruction": "this instruction",

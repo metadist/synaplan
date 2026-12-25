@@ -108,9 +108,8 @@ function applyScheduleFromTask(task: SavedTask): void {
 watch(() => props.task, applyScheduleFromTask, { immediate: true })
 
 /**
- * A trigger the select cannot offer: the cron an agent wrote, or a watched
- * folder. The select would be blank and any choice would replace the
- * trigger, so the card says in words what starts the task.
+ * A trigger the select cannot offer: a cron schedule, or a watched file or
+ * folder. The card says in words what starts the task.
  */
 const fixedTrigger = computed((): string => {
   const config = props.task.triggerConfig ?? {}
@@ -130,6 +129,17 @@ const fixedTrigger = computed((): string => {
     ? t('config.savedTasks.schedule.setByAgent', params)
     : t('config.savedTasks.schedule.custom', params)
 })
+
+/**
+ * The agent's own schedule and a watch are changed where they were made: any
+ * choice here would replace them. A cron schedule that no agent set keeps the
+ * select, so its owner can still replace it or turn it off.
+ */
+const lockedTrigger = computed(
+  (): boolean =>
+    props.task.triggerType === 'file_event' ||
+    (fixedTrigger.value !== '' && typeof props.task.triggerConfig?.agentTrigger === 'string')
+)
 
 onMounted(() => {
   if (!props.sharedView) {
@@ -576,13 +586,16 @@ const onRunCopy = async () => {
         {{ fixedTrigger }}
       </p>
       <select
-        v-if="!sharedView && !fixedTrigger"
+        v-if="!sharedView && !lockedTrigger"
         v-model="scheduleKind"
         class="px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)] disabled:opacity-50 disabled:cursor-not-allowed"
         data-testid="saved-task-schedule"
         :disabled="!task.enabled"
         @change="onSchedule"
       >
+        <option v-if="scheduleKind === 'cron'" value="cron" disabled>
+          {{ $t('config.savedTasks.schedule.customOption') }}
+        </option>
         <option value="off">{{ $t('config.savedTasks.schedule.off') }}</option>
         <option value="interval">{{ $t('config.savedTasks.schedule.hourly') }}</option>
         <option value="daily">{{ $t('config.savedTasks.schedule.daily') }}</option>
