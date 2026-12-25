@@ -97,6 +97,34 @@ final class CustomToolBodyTest extends WebTestCase
         self::assertStringNotContainsString('"body"', $this->content());
     }
 
+    /**
+     * A body that is sent as text may hold a number PHP cannot hold: an id
+     * past 64 bits, a number past the range of a float. Such a body is
+     * answered as the text it is, and sent digit for digit.
+     */
+    public function testABodyWithANumberPhpCannotHoldIsAnsweredAndSentAsItsText(): void
+    {
+        $text = '{"id":18446744073709551615,"big":1e400,"filter":{},"note":"{{input.text}}"}';
+        $asJson = json_encode($text, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES);
+        $id = $this->create('{"name":"find_big_notes","sideEffect":"write","spec":{"method":"POST","url":"'.self::URL.'","body":'.$asJson.'}}');
+        self::assertSame($text, json_decode($this->content(), true)['tool']['spec']['body'] ?? null);
+
+        $this->client->request('GET', '/api/v1/tools/custom/'.$id);
+        self::assertResponseIsSuccessful();
+        self::assertSame($text, json_decode($this->content(), true)['tool']['spec']['body'] ?? null);
+
+        $this->client->request('GET', '/api/v1/tools/custom');
+        self::assertResponseIsSuccessful();
+        $listed = array_column(json_decode($this->content(), true)['tools'] ?? [], 'spec', 'id');
+        self::assertSame($text, $listed[$id]['body'] ?? null);
+
+        $this->send('POST', '/api/v1/tools/custom/'.$id.'/try', '{"input":{"text":"Call back"}}');
+        self::assertResponseIsSuccessful();
+        $request = json_decode($this->content(), true)['request'] ?? null;
+        self::assertIsArray($request);
+        self::assertSame('{"id":18446744073709551615,"big":1e400,"filter":{},"note":"Call back"}', $request['body']);
+    }
+
     private function create(string $json): int
     {
         $this->send('POST', '/api/v1/tools/custom', $json);
