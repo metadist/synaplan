@@ -61,12 +61,16 @@ final readonly class TurnMcpSetting
     /**
      * The setting of a turn as its classification describes it.
      *
+     * A turn carries its profile in its options, in its classification, or in
+     * both; the planner reads the options first, and so does this.
+     *
      * @param array<string, mixed>                   $classification
      * @param callable(string): array<string, mixed> $promptMetadata loads the switches of a prompt by its topic; called only when the profile does not decide
+     * @param mixed                                  $profile        the `runtime_profile` of the turn's options, if they carry one
      */
-    public static function forTurn(array $classification, callable $promptMetadata): self
+    public static function forTurn(array $classification, callable $promptMetadata, mixed $profile = null): self
     {
-        $profile = $classification['runtime_profile'] ?? null;
+        $profile = $profile instanceof RuntimeProfile ? $profile : ($classification['runtime_profile'] ?? null);
         if (self::readsProfile($profile)) {
             return self::of([], $profile);
         }

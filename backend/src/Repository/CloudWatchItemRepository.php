@@ -125,7 +125,7 @@ class CloudWatchItemRepository extends ServiceEntityRepository
         $states = $this->createQueryBuilder('i')
             ->select('i.state')
             ->where('i.watchId = :watch')
-            ->andWhere('i.state = :done OR (i.state = :failed AND i.reason = :failedRun)')
+            ->andWhere('(i.state = :done OR (i.state = :failed AND i.reason = :failedRun))')
             ->setParameter('watch', $watchId)
             ->setParameter('done', CloudWatchItem::STATE_DONE)
             ->setParameter('failed', CloudWatchItem::STATE_FAILED)

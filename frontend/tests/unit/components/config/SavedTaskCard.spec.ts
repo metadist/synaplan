@@ -422,6 +422,18 @@ describe('SavedTaskCard', () => {
     expect(mockNotifyError).toHaveBeenCalledWith('The run could not finish.')
   })
 
+  // A 404 says "Not found" in English whatever the account's language: with
+  // Saved Tasks off, or for a task that is gone.
+  it('keeps the plain message when the task or the feature is not there', async () => {
+    mockRun.mockRejectedValueOnce(Object.assign(new Error('Not found'), { status: 404 }))
+    const wrapper = mountCard(task())
+
+    await wrapper.get('[data-testid="btn-run-now"]').trigger('click')
+    await flushPromises()
+
+    expect(mockNotifyError).toHaveBeenCalledWith('The run could not finish.')
+  })
+
   it('keeps the plain message when the switch fails for a server error', async () => {
     mockUpdate.mockRejectedValueOnce(Object.assign(new Error('SQLSTATE[HY000]'), { status: 500 }))
     const wrapper = mountCard(task())

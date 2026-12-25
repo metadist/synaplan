@@ -181,7 +181,10 @@ final class McpFetchRunnerTest extends TestCase
         return new PromptService($prompts, $metaRepo, $this->createMock(EntityManagerInterface::class), new NullLogger());
     }
 
-    private function context(string $text = 'Look up Acme GmbH in our CRM', string $language = 'en', ?RuntimeProfile $profile = null): NodeContext
+    /**
+     * @param array<string, mixed> $options
+     */
+    private function context(string $text = 'Look up Acme GmbH in our CRM', string $language = 'en', ?RuntimeProfile $profile = null, array $options = []): NodeContext
     {
         $message = $this->createMock(Message::class);
         $message->method('getText')->willReturn($text);
@@ -191,7 +194,7 @@ final class McpFetchRunnerTest extends TestCase
 
         $message->method('getLanguage')->willReturn($language);
 
-        return new NodeContext($message, [], self::USER_ID, ['topic' => 'general', 'language' => $language] + (null !== $profile ? ['runtime_profile' => $profile] : []));
+        return new NodeContext($message, [], self::USER_ID, ['topic' => 'general', 'language' => $language] + (null !== $profile ? ['runtime_profile' => $profile] : []), $options);
     }
 
     private function node(string $tool = 'search_customers', int $serverId = 3): TaskNode
@@ -300,6 +303,23 @@ final class McpFetchRunnerTest extends TestCase
 
         self::assertFalse($result->isSuccessful());
         self::assertStringContainsString('not allowed', (string) $result->error);
+    }
+
+    /**
+     * A turn can carry the agent's profile in its options alone. The planner
+     * offers the agent's servers from there, so the run is judged from there.
+     */
+    public function testAProfileInTheOptionsOfTheTurnDecidesAsWell(): void
+    {
+        $named = new RuntimeProfile(null, 'general', null, [], [], ['tool_mcp' => true, 'mcp_servers' => [3]], null, null, []);
+        $other = new RuntimeProfile(null, 'general', null, [], [], ['tool_mcp' => true, 'mcp_servers' => [4]], null, null, []);
+
+        $read = $this->runner(topicMetaRows: [])->run($this->node(), $this->context(options: ['runtime_profile' => $named]));
+        $refused = $this->runner()->run($this->node(), $this->context(options: ['runtime_profile' => $other]));
+
+        self::assertTrue($read->isSuccessful(), (string) $read->error);
+        self::assertFalse($refused->isSuccessful());
+        self::assertStringContainsString('not allowed', (string) $refused->error);
     }
 
     public function testTheToolsOfAnAgentsServerAreOfferedToThePlanner(): void
