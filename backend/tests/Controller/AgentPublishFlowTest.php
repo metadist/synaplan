@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Controller;
 
+use App\Entity\Agent;
 use App\Entity\Group;
 use App\Entity\GroupMember;
+use App\Entity\SavedTask;
 use App\Entity\Share;
 use App\Entity\User;
 use App\Repository\ConfigRepository;
@@ -211,6 +213,115 @@ final class AgentPublishFlowTest extends WebTestCase
         self::assertCount(1, $tasks);
         self::assertFalse($tasks[0]['enabled'], 'The task of an archived agent is still turned on.');
         self::assertSame($link, array_intersect_key($tasks[0]['triggerConfig'], $link));
+    }
+
+    /**
+     * The trigger list says what will happen: "off" while the task of a
+     * schedule is turned off. Restoring the agent turns the task on again,
+     * the way a publish does (#4130).
+     */
+    public function testAfterArchiveAndRestoreTheScheduleRunsAgainAndTheListSaysSo(): void
+    {
+        $owner = $this->createUser('agent-restore-'.uniqid().'@synaplan.internal');
+        static::getContainer()->get(ConfigRepository::class)->setValue((int) $owner->getId(), SavedTaskConfig::CONFIG_GROUP, SavedTaskConfig::KEY_ENABLED, '1');
+        $this->em->flush();
+        $this->authenticateClient($this->client, $owner);
+        $this->postJson('/api/v1/agents', ['name' => 'Daily briefing', 'draft' => ['triggers' => $this->dailyAt('0 7 * * *')]]);
+        $id = (int) $this->json()['agent']['id'];
+        $this->postJson('/api/v1/agents/'.$id.'/publish', ['changelog' => 'First cut']);
+        self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
+        self::assertSame('on', $this->scheduleRow($id)['status']);
+
+        $this->patchJson('/api/v1/agents/'.$id, ['status' => 'archived']);
+        self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
+        self::assertFalse($this->tasksOfTheOwner()[0]['enabled']);
+        self::assertSame('off', $this->scheduleRow($id)['status'], 'The list says "on" for a schedule whose task is turned off.');
+
+        // The way the app restores an agent.
+        $this->patchJson('/api/v1/agents/'.$id, ['status' => 'published']);
+        self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
+
+        $tasks = $this->tasksOfTheOwner();
+        self::assertCount(1, $tasks, 'The restore wrote a second task for the same schedule.');
+        self::assertTrue($tasks[0]['enabled'], 'The schedule of a restored agent stays off and never runs.');
+        self::assertNotNull($tasks[0]['nextRunAt'] ?? null, 'The restored schedule has no next run.');
+        self::assertSame('on', $this->scheduleRow($id)['status']);
+    }
+
+    /**
+     * A change in the draft that is not published changes nothing that runs,
+     * and the list does not say it did.
+     */
+    public function testAScheduleTurnedOffInTheDraftReadsOnUntilItIsPublished(): void
+    {
+        $owner = $this->createUser('agent-draft-off-'.uniqid().'@synaplan.internal');
+        static::getContainer()->get(ConfigRepository::class)->setValue((int) $owner->getId(), SavedTaskConfig::CONFIG_GROUP, SavedTaskConfig::KEY_ENABLED, '1');
+        $this->em->flush();
+        $this->authenticateClient($this->client, $owner);
+        $this->postJson('/api/v1/agents', ['name' => 'Daily briefing', 'draft' => ['triggers' => $this->dailyAt('0 7 * * *')]]);
+        $id = (int) $this->json()['agent']['id'];
+        $this->postJson('/api/v1/agents/'.$id.'/publish', ['changelog' => 'First cut']);
+        self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
+
+        $off = $this->dailyAt('0 7 * * *');
+        $off['schedules'][0]['enabled'] = false;
+        $this->patchJson('/api/v1/agents/'.$id, ['draft' => ['triggers' => $off]]);
+        self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
+        self::assertTrue($this->tasksOfTheOwner()[0]['enabled']);
+        self::assertSame('on', $this->scheduleRow($id)['status'], 'The list says "off" for a schedule that still runs.');
+
+        $this->postJson('/api/v1/agents/'.$id.'/publish', ['changelog' => 'Without the morning run']);
+        self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
+        self::assertFalse($this->tasksOfTheOwner()[0]['enabled']);
+        self::assertSame('off', $this->scheduleRow($id)['status']);
+    }
+
+    /**
+     * Only a mail rule is carried out by a Saved Task. An event that was a
+     * mail rule once keeps its id; the task of the old rule is turned off and
+     * still stored, and says nothing about the channel the event is now.
+     */
+    public function testAChannelDoesNotReadTheTaskOfTheMailRuleItOnceWas(): void
+    {
+        $owner = $this->createUser('agent-retired-rule-'.uniqid().'@synaplan.internal');
+        static::getContainer()->get(ConfigRepository::class)->setValue((int) $owner->getId(), SavedTaskConfig::CONFIG_GROUP, SavedTaskConfig::KEY_ENABLED, '1');
+        $this->em->flush();
+        $this->authenticateClient($this->client, $owner);
+        $this->postJson('/api/v1/agents', ['name' => 'Front desk', 'draft' => ['triggers' => [
+            'events' => [['id' => 'inbox', 'kind' => 'whatsapp']],
+            'schedules' => [],
+        ]]]);
+        self::assertResponseStatusCodeSame(Response::HTTP_CREATED, (string) $this->client->getResponse()->getContent());
+        $id = (int) $this->json()['agent']['id'];
+        $agent = $this->em->find(Agent::class, $id);
+        self::assertInstanceOf(Agent::class, $agent);
+        $retired = new SavedTask((int) $owner->getId(), $agent->getPromptId(), 'Mail · the old rule');
+        $retired->setTrigger(SavedTask::TRIGGER_INBOUND_EMAIL, ['agentId' => $id, 'agentTrigger' => $agent->getSlug().':inbox']);
+        $retired->setEnabled(false);
+        $this->em->persist($retired);
+        $this->em->flush();
+
+        $this->client->request('GET', '/api/v1/agents/'.$id.'/triggers');
+        self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
+        $rows = array_column($this->json()['rows'], null, 'id');
+
+        self::assertSame(
+            ['kind' => 'whatsapp', 'status' => 'on', 'lastRun' => null, 'savedTaskId' => null],
+            array_intersect_key($rows['inbox'], ['kind' => 0, 'status' => 0, 'lastRun' => 0, 'savedTaskId' => 0]),
+        );
+    }
+
+    /** @return array<string, mixed> */
+    private function scheduleRow(int $agentId): array
+    {
+        $this->client->request('GET', '/api/v1/agents/'.$agentId.'/triggers');
+        self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
+        foreach ($this->json()['rows'] as $row) {
+            if ('schedule' === $row['kind']) {
+                return $row;
+            }
+        }
+        self::fail('The trigger list holds no schedule.');
     }
 
     /**

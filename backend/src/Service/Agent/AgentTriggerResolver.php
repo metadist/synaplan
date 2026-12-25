@@ -129,11 +129,14 @@ final readonly class AgentTriggerResolver
     {
         $kind = (string) ($event['kind'] ?? '');
         $id = (string) ($event['id'] ?? '');
-        $task = $this->savedTasks->findAgentTrigger($agent->getOwnerId(), $agent->getPromptId(), $agent->getSlug().':'.$id);
-        $status = false === ($event['enabled'] ?? true) ? 'off' : 'on';
-        if ($task instanceof SavedTask && $task->isAutoPaused()) {
-            $status = 'paused_auto';
-        }
+        // Only a mail rule is carried out by a Saved Task. An event that was
+        // a mail rule once and is a widget or a department now keeps its id,
+        // and the task of the old rule is turned off but still stored: it
+        // says nothing about the channel.
+        $task = 'mail' === $kind && isset($event['rule'])
+            ? $this->savedTasks->findAgentTrigger($agent->getOwnerId(), $agent->getPromptId(), $agent->getSlug().':'.$id)
+            : null;
+        $status = $this->status($event, $task);
 
         return [
             'id' => $id,
@@ -161,10 +164,7 @@ final readonly class AgentTriggerResolver
     {
         $id = (string) ($schedule['id'] ?? '');
         $task = $this->savedTasks->findAgentTrigger($agent->getOwnerId(), $agent->getPromptId(), $agent->getSlug().':'.$id);
-        $status = false === ($schedule['enabled'] ?? true) ? 'off' : 'on';
-        if ($task instanceof SavedTask && $task->isAutoPaused()) {
-            $status = 'paused_auto';
-        }
+        $status = $this->status($schedule, $task);
 
         return [
             'id' => $id,
@@ -183,6 +183,26 @@ final readonly class AgentTriggerResolver
                 'id' => $id,
             ],
         ];
+    }
+
+    /**
+     * What will happen, not what the draft asks for. The task does the work:
+     * a schedule or mail rule reads as its task is, also while the draft
+     * holds a change that is not published yet. The draft speaks only for a
+     * trigger that has no task.
+     *
+     * @param array<string, mixed> $trigger the schedule or event of the draft
+     */
+    private function status(array $trigger, ?SavedTask $task): string
+    {
+        if (!$task instanceof SavedTask) {
+            return false === ($trigger['enabled'] ?? true) ? 'off' : 'on';
+        }
+        if ($task->isAutoPaused()) {
+            return 'paused_auto';
+        }
+
+        return $task->isEnabled() ? 'on' : 'off';
     }
 
     /**
