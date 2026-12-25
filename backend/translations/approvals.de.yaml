@@ -24,6 +24,8 @@ approval:
     approved_step_failed: 'Der freigegebene Schritt wurde nicht abgeschlossen: %reason%'
     result_not_saved: 'Der Schritt wurde gestartet, aber sein Ergebnis wurde nicht gespeichert. Bitte vor einem neuen Start der Aufgabe prüfen.'
     usage_limit: 'Das Nutzungslimit ist erreicht, deshalb wurde dieser Schritt nicht ausgeführt.'
+    agent_paused: 'Der Agent dieser Aufgabe ist pausiert, deshalb wurden die übrigen Schritte nicht ausgeführt.'
+    agent_unavailable: 'Der Agent dieser Aufgabe kann nicht mehr verwendet werden, deshalb wurden die übrigen Schritte nicht ausgeführt.'
     tool_missing: 'Das Tool „%tool%“ gibt es nicht mehr, deshalb wurde dieser Schritt nicht ausgeführt.'
     no_account: 'Dieses Konto kann keine gespeicherten Aufgaben ausführen'
     request_not_accepted: 'Das andere System hat die Anfrage von „%tool%“ nicht angenommen.'

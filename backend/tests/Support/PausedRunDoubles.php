@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace App\Tests\Support;
 
+use App\Repository\AgentRepository;
 use App\Repository\ApprovalRepository;
 use App\Repository\MessageRepository;
+use App\Repository\PromptRepository;
 use App\Repository\SavedTaskRepository;
 use App\Repository\SavedTaskRunRepository;
 use App\Repository\UserRepository;
+use App\Service\Agent\AgentPinResolver;
 use App\Service\Email\InternalEmailService;
 use App\Service\Multitask\TaskPlanStore;
+use App\Service\SavedTask\SavedTaskAgentPin;
 use App\Service\SavedTask\SavedTaskPausedRun;
 use App\Service\SavedTask\SavedTaskResultMail;
 use App\Service\SavedTask\SavedTaskRunOutcome;
@@ -58,6 +62,19 @@ trait PausedRunDoubles
             new SavedTaskResultMail($mail ?? $this->createStub(InternalEmailService::class), new NullLogger()),
             $realtime ?? $this->createStub(ApprovalRealtimeNotifier::class),
             ApprovalsTranslator::create(),
+        );
+    }
+
+    /**
+     * The agent pin of a continued run. Without a resolver the task has no
+     * agent that answers, as for a task that names none.
+     */
+    private function agentPinOn(?AgentPinResolver $resolver = null): SavedTaskAgentPin
+    {
+        return new SavedTaskAgentPin(
+            $resolver ?? $this->createStub(AgentPinResolver::class),
+            $this->createStub(PromptRepository::class),
+            $this->createStub(AgentRepository::class),
         );
     }
 

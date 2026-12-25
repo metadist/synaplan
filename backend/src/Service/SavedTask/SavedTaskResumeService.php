@@ -74,18 +74,7 @@ final readonly class SavedTaskResumeService
         if (!$user instanceof User) {
             throw new SavedTaskDisabledException('This account cannot run Saved Tasks');
         }
-        $approval = $this->approvals->find($approvalId);
-        if (!$approval instanceof Approval) {
-            throw new SavedTaskNotFoundException();
-        }
-        // The approval must be one this run paused for: same owner, decided,
-        // and requested by exactly this run and step. Anything else is not a match.
-        if ($approval->getOwnerId() !== $task->getOwnerId()
-            || Approval::STATUS_APPROVED !== $approval->getStatus()
-            || $approval->getRequestedBy() !== ApprovalReference::taskRun($runId, $nodeId)->raw
-            || !$this->pausedRun->waitsFor($run, $nodeId)) {
-            throw new SavedTaskNotWaitingException();
-        }
+        $approval = $this->approvedFor($run, $task, $runId, $nodeId, $approvalId);
         $lost = $this->pausedRun->lostStep($run);
         if (null !== $lost) {
             // This step or another one may have run: neither it nor a further one starts now.
@@ -119,6 +108,8 @@ final readonly class SavedTaskResumeService
             $assembled = $this->steps->run($run, $plan, $context, $nodeId, $approval->getArgs() ?? []);
         } catch (SavedTaskRunBusyException $e) {
             throw $e;
+        } catch (SavedTaskAgentUnavailableException $e) {
+            return $this->fail($run, $task, $approval, $nodeId, $this->reply->refusal($user, $e->reasonKey));
         } catch (\Throwable $e) {
             // A second try could run the approved step twice.
             $this->logger->error('Saved task did not continue after an approval', [
@@ -155,6 +146,29 @@ final readonly class SavedTaskResumeService
         ]);
 
         return $run;
+    }
+
+    /**
+     * The approval this run paused for: same owner, decided, and requested by
+     * exactly this run and step. Anything else is not a match.
+     *
+     * @throws SavedTaskNotFoundException
+     * @throws SavedTaskNotWaitingException
+     */
+    private function approvedFor(SavedTaskRun $run, SavedTask $task, int $runId, string $nodeId, int $approvalId): Approval
+    {
+        $approval = $this->approvals->find($approvalId);
+        if (!$approval instanceof Approval) {
+            throw new SavedTaskNotFoundException();
+        }
+        if ($approval->getOwnerId() !== $task->getOwnerId()
+            || Approval::STATUS_APPROVED !== $approval->getStatus()
+            || $approval->getRequestedBy() !== ApprovalReference::taskRun($runId, $nodeId)->raw
+            || !$this->pausedRun->waitsFor($run, $nodeId)) {
+            throw new SavedTaskNotWaitingException();
+        }
+
+        return $approval;
     }
 
     /**

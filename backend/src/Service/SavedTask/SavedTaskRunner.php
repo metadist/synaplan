@@ -230,13 +230,8 @@ final readonly class SavedTaskRunner
         if ([] !== $triggerPayload) {
             $options['trigger_payload'] = $triggerPayload;
         }
-        if (!str_starts_with($prompt->getTopic(), self::CHAT_INSTRUCTION_TOPIC_PREFIX)) {
-            $options['fixed_task_prompt'] = $prompt->getTopic();
-        }
-        $agentId = (int) ($task->getTriggerConfig()['agentId'] ?? 0);
-        if ($agentId > 0) {
-            $options['agentId'] = $agentId;
-        }
+        $options += SavedTaskAgentPin::startOptions($task, $prompt);
+        $agentId = (int) ($options['agentId'] ?? 0);
         // A schedule is an order, not a chat turn the sorter may shrug off.
         // Internet still off on the assistant blocks the search later; media
         // topics never search. A chat "schedule this" has no assistant id
@@ -429,20 +424,23 @@ final readonly class SavedTaskRunner
      * @param list<array<string, mixed>> $snapshot
      * @param array<string, mixed>       $triggerPayload
      *
-     * @return array<string, mixed>|null
+     * @return array<string, mixed>
      */
-    private function waitingSnapshot(SavedTask $task, array $result, array $snapshot, array $triggerPayload): ?array
+    private function waitingSnapshot(SavedTask $task, array $result, array $snapshot, array $triggerPayload): array
     {
         $waiting = [] !== $snapshot ? ['cards' => $snapshot] : [];
         if ([] !== $triggerPayload) {
             $waiting['trigger_payload'] = $triggerPayload;
         }
+        // The steps after the pause run with the agent of the steps before
+        // it, and without one when those had none.
+        $waiting += SavedTaskAgentPin::runAgent(is_array($result['classification'] ?? null) ? $result['classification'] : []);
         $definition = $result['response']['metadata'][TaskPlanExecutor::PLAN_DEFINITION_KEY] ?? null;
         if (null === $task->getGraph() && is_array($definition) && [] !== ($definition['tasks'] ?? [])) {
             $waiting[SavedTaskPlanFactory::RUN_PLAN] = $definition;
         }
 
-        return [] !== $waiting ? $waiting : null;
+        return $waiting;
     }
 
     /**

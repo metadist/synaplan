@@ -11,6 +11,8 @@ use App\Repository\ApprovalRepository;
 use App\Repository\SavedTaskRepository;
 use App\Repository\SavedTaskRunRepository;
 use App\Repository\UserRepository;
+use App\Service\Agent\AgentPinResolver;
+use App\Service\Agent\Exception\AgentPausedException;
 use App\Service\Multitask\Execution\DagExecutor;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeContextRehydrator;
@@ -24,6 +26,7 @@ use App\Service\SavedTask\SavedTaskResearchContinuation;
 use App\Service\SavedTask\SavedTaskResumeReply;
 use App\Tests\Support\PausedRunDoubles;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -43,6 +46,9 @@ final class SavedTaskResearchContinuationTest extends TestCase
 
     /** @var array<string, mixed> */
     private array $options = [];
+
+    /** Answers for the agent of the task; null is a task without one. */
+    private (AgentPinResolver&Stub)|null $agent = null;
 
     protected function setUp(): void
     {
@@ -126,11 +132,28 @@ final class SavedTaskResearchContinuationTest extends TestCase
         self::assertSame([SavedTaskRun::STATUS_FAILED, 'Its result was not saved.'], [$this->run->getStatus(), $this->run->getError()]);
     }
 
-    private function continuation(): SavedTaskResearchContinuation
+    /** The agent was paused while the research ran: the steps after it do not run without it (#4095). */
+    public function testAnAgentPausedDuringTheResearchEndsTheRunWithItsReason(): void
+    {
+        $this->agent = $this->createStub(AgentPinResolver::class);
+        $this->agent->method('resolve')->willThrowException(AgentPausedException::forId(4));
+        $this->dag->expects($this->never())->method('resume');
+        $this->reply->method('refusal')->with($this->anything(), 'agent_paused')->willReturn('The agent of this task is paused.');
+        $this->reply->expects($this->once())->method('postFailedStep')->with($this->anything(), $this->run, 'The agent of this task is paused.');
+
+        $this->continuation(agentId: 4)->complete(9, 'n1', self::OWNER, ['research_report' => 'Report']);
+
+        self::assertSame([SavedTaskRun::STATUS_FAILED, 'The agent of this task is paused.'], [$this->run->getStatus(), $this->run->getError()]);
+    }
+
+    private function continuation(?int $agentId = null): SavedTaskResearchContinuation
     {
         $runs = $this->createStub(SavedTaskRunRepository::class);
         $runs->method('find')->willReturn($this->run);
         $task = new SavedTask(self::OWNER, 12, 'Ferry brief');
+        if (null !== $agentId) {
+            $task->setTrigger(SavedTask::TRIGGER_SCHEDULE, ['kind' => 'cron', 'expression' => '0 7 * * *', 'tz' => 'UTC', 'agentId' => $agentId]);
+        }
         $tasks = $this->createStub(SavedTaskRepository::class);
         $tasks->method('find')->willReturn($task);
         $users = $this->createStub(UserRepository::class);
@@ -161,7 +184,7 @@ final class SavedTaskResearchContinuationTest extends TestCase
             $tasks,
             $users,
             $plans,
-            new SavedTaskContinuation($rehydrator, $this->dag, $this->store),
+            new SavedTaskContinuation($rehydrator, $this->dag, $this->store, $this->agentPinOn($this->agent)),
             $limits,
             $this->reply,
             new NullLogger(),

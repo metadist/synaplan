@@ -100,6 +100,12 @@ final readonly class SavedTaskResearchContinuation
             $assembled = $this->steps->run($run, $plan, $this->steps->context($run, $task), $nodeId, $args);
         } catch (SavedTaskRunBusyException $e) {
             throw $e;
+        } catch (SavedTaskAgentUnavailableException $e) {
+            $sentence = $this->reply->refusal($user, $e->reasonKey);
+            $this->stop($run, $nodeId, $sentence, $task);
+            $this->reply->postFailedStep($task, $run, $sentence);
+
+            return $run;
         } catch (\Throwable $e) {
             $this->logger->warning('Saved task did not continue after research', [
                 'run_id' => $runId,

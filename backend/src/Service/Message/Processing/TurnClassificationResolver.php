@@ -7,8 +7,10 @@ namespace App\Service\Message\Processing;
 use App\Entity\Agent;
 use App\Entity\Message;
 use App\Service\Agent\AgentConfig;
+use App\Service\Agent\AgentPinResolver;
 use App\Service\Infrastructure\PerfTimer;
 use App\Service\Message\Capability\TopicIntentRule;
+use App\Service\Message\Classification\AgentPinRoute;
 use App\Service\Message\MessageClassifier;
 use App\Service\ModelConfigService;
 use App\Service\Prompt\PromptService;
@@ -40,6 +42,7 @@ final readonly class TurnClassificationResolver
         private PromptService $promptService,
         private TopicIntentRule $topicIntents,
         private LoggerInterface $logger,
+        private ?AgentPinResolver $agentPin = null,
     ) {
     }
 
@@ -55,6 +58,16 @@ final readonly class TurnClassificationResolver
      * Drop the agent pin when the flag is off, or when a fixed prompt that is
      * not an assistant's owns the turn.
      *
+     * A pin that stays next to the assistant's own fixed prompt brings the
+     * assistant's profile. Such a turn skips the classifier, which is where a
+     * pinned turn gets its profile ({@see AgentPinRoute::pin()}). Without it
+     * the steps of an assistant's schedule ran without the assistant's
+     * instructions, knowledge and tool settings, and got them only after a
+     * pause (#4095).
+     *
+     * An assistant that cannot act (paused, archived, withdrawn) stops such a
+     * turn with the resolver's exception, as it stops any pinned turn.
+     *
      * @param array<string, mixed> $options
      *
      * @return array<string, mixed>
@@ -64,13 +77,36 @@ final readonly class TurnClassificationResolver
         if (empty($options['agentId'])) {
             return $options;
         }
-        $fixedTopic = $options['fixed_task_prompt'] ?? null;
-        $assistantPrompt = is_string($fixedTopic) && str_starts_with($fixedTopic, Agent::TOPIC_PREFIX);
-        if ((!$assistantPrompt && self::hasFixedPrompt($options)) || !$this->agentConfig->isEnabled($message->getUserId())) {
+        if (self::fixedPromptOwnsTheTurn($options) || !$this->agentConfig->isEnabled($message->getUserId())) {
             unset($options['agentId'], $options['agentDraft']);
+
+            return $options;
+        }
+        if (!self::hasFixedPrompt($options)) {
+            return $options;
+        }
+
+        // A pin that names another assistant than the one of the prompt brings
+        // nothing: the prompt answers, as before.
+        $profile = $this->agentPin?->resolve($message, $options);
+        if ($profile instanceof RuntimeProfile && $profile->promptTopic === $options['fixed_task_prompt']) {
+            $options['runtime_profile'] = $profile;
         }
 
         return $options;
+    }
+
+    /**
+     * A fixed prompt that is not an assistant's own owns the turn, and an
+     * agent pin next to it does not apply.
+     *
+     * @param array<string, mixed> $options
+     */
+    public static function fixedPromptOwnsTheTurn(array $options): bool
+    {
+        $fixedTopic = $options['fixed_task_prompt'] ?? null;
+
+        return self::hasFixedPrompt($options) && !(is_string($fixedTopic) && str_starts_with($fixedTopic, Agent::TOPIC_PREFIX));
     }
 
     /**
@@ -398,6 +434,12 @@ final readonly class TurnClassificationResolver
         // The widget's configured model, so ChatHandler answers with it.
         if (!empty($options['widget_model_id'])) {
             $classification['override_model_id'] = (int) $options['widget_model_id'];
+        }
+        // The assistant whose own prompt this is ({@see pinAgent()}): the
+        // fields a pinned turn carries, so every step reads the same profile.
+        $profile = $options['runtime_profile'] ?? null;
+        if ($profile instanceof RuntimeProfile && !empty($options['agentId'])) {
+            $classification = array_merge($classification, AgentPinRoute::profileFields($profile));
         }
 
         $this->logger->info('MessageProcessor: Using fixed prompt (skipped AI classification)', [

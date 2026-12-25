@@ -24,6 +24,8 @@ approval:
     approved_step_failed: 'L''étape approuvée n''a pas été terminée : %reason%'
     result_not_saved: 'L''étape a été lancée, mais son résultat n''a pas été enregistré. Vérifiez-le avant de relancer la tâche.'
     usage_limit: 'La limite d''utilisation est atteinte, cette étape n''a donc pas été exécutée.'
+    agent_paused: 'L''agent de cette tâche est en pause, les étapes restantes n''ont donc pas été exécutées.'
+    agent_unavailable: 'L''agent de cette tâche ne peut plus être utilisé, les étapes restantes n''ont donc pas été exécutées.'
     tool_missing: 'L''outil « %tool% » n''existe plus, cette étape n''a donc pas été exécutée.'
     no_account: 'Ce compte ne peut pas exécuter de tâches enregistrées'
     request_not_accepted: 'L''autre système n''a pas accepté la demande de « %tool% ».'

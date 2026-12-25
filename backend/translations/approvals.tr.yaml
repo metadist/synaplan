@@ -24,6 +24,8 @@ approval:
     approved_step_failed: 'Onaylanan adım tamamlanamadı: %reason%'
     result_not_saved: 'Adım başlatıldı, ancak sonucu kaydedilmedi. Görevi yeniden başlatmadan önce kontrol edin.'
     usage_limit: 'Kullanım sınırına ulaşıldı, bu yüzden bu adım çalıştırılmadı.'
+    agent_paused: 'Bu görevin ajanı duraklatıldı, bu yüzden kalan adımlar çalıştırılmadı.'
+    agent_unavailable: 'Bu görevin ajanı artık kullanılamıyor, bu yüzden kalan adımlar çalıştırılmadı.'
     tool_missing: '"%tool%" aracı artık yok, bu yüzden bu adım çalıştırılmadı.'
     no_account: 'Bu hesap kayıtlı görevleri çalıştıramaz'
     request_not_accepted: 'Diğer sistem "%tool%" aracının isteğini kabul etmedi.'

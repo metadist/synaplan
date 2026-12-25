@@ -19,12 +19,22 @@ final readonly class SavedTaskContinuation
         private NodeContextRehydrator $rehydrator,
         private DagExecutor $dagExecutor,
         private TaskPlanStore $plans,
+        private SavedTaskAgentPin $agentPin,
     ) {
     }
 
+    /**
+     * The context of the steps after a pause. They run with the agent the
+     * steps before it ran with: same instructions, knowledge, model and tool
+     * settings, and usage rows that carry the agent.
+     *
+     * @throws SavedTaskAgentUnavailableException when the task's agent is paused or can no longer be used
+     */
     public function context(SavedTaskRun $run, SavedTask $task): NodeContext
     {
-        return $this->rehydrator->fromRun($run, SavedTaskContinuationOptions::of($run, $task));
+        $pin = $this->agentPin->forContinuation($task, $run, $this->rehydrator->messageOf($run));
+
+        return $this->rehydrator->fromRun($run, $pin['options'] + SavedTaskContinuationOptions::of($run, $task), $pin['classification']);
     }
 
     /**
