@@ -7,6 +7,7 @@ namespace App\Service\CloudWatch;
 use App\Entity\CloudWatch;
 use App\Entity\CloudWatchItem;
 use App\Entity\ExternalIdentity;
+use App\Entity\SavedTaskRun;
 use App\Repository\CloudWatchItemRepository;
 use App\Repository\CloudWatchRepository;
 use App\Service\SavedTask\SavedTaskRunner;
@@ -83,27 +84,57 @@ final readonly class WatchPromoter
                     'target_id' => $watch->getTargetId(),
                 ],
             ]);
-            $item->mark(CloudWatchItem::STATE_DONE, null);
+            // A run that started and failed comes back as a result, not as an
+            // exception: the file is listed by what its run says.
+            $failed = SavedTaskRun::STATUS_FAILED === $result['run']->getStatus();
+            $item->mark($failed ? CloudWatchItem::STATE_FAILED : CloudWatchItem::STATE_DONE, $failed ? CloudWatchItem::REASON_FAILED_RUN : null);
             $item->setRunId($result['run']->getId());
             $watch->setLastRunAt($now);
-            $watch->addCount('done');
+            $watch->addCount($failed ? 'failed' : 'done');
         } catch (\Throwable) {
-            $item->mark(CloudWatchItem::STATE_FAILED, CloudWatchItem::REASON_FAILED_RUN);
+            // A start that is refused for a task its owner turned off, or for
+            // a paused agent, is no failed run: the file is listed as not
+            // started and is no part of the failing. One that is refused
+            // because failed runs paused the task is.
+            $failed = $this->tasks->pausedAutomatically($watch);
+            $item->mark(CloudWatchItem::STATE_FAILED, $failed ? CloudWatchItem::REASON_FAILED_RUN : CloudWatchItem::REASON_NOT_STARTED);
             $watch->addCount('failed');
+        }
+        if ($failed) {
+            $this->stopWhenFailing($watch, $stopped);
         }
 
         return true;
     }
 
     /**
-     * A deleted task leaves the watch waiting for another task; a task its
-     * owner moved to another trigger ends the watch.
+     * The watch stops, and says why, once failed runs have paused its task
+     * and its last files all failed. A task that still runs has not given
+     * up: a watch its owner started again is not stopped by the first new
+     * failure because of the files that failed before. The row is read from
+     * the stored files, so this file is written first.
+     *
+     * @param list<array{CloudWatch, ExternalIdentity}> $stopped
+     */
+    private function stopWhenFailing(CloudWatch $watch, array &$stopped): void
+    {
+        $this->entityManager->flush();
+        if ($this->tasks->pausedAutomatically($watch)
+            && $this->items->lastAllFailed((int) $watch->getId(), CloudWatch::FAILING_AFTER)) {
+            $this->stop($watch, CloudWatch::REASON_FAILING, $stopped);
+        }
+    }
+
+    /**
+     * A deleted task, or one that keeps failing, leaves the watch waiting
+     * for its owner; a task its owner moved to another trigger ends the watch.
      *
      * @param list<array{CloudWatch, ExternalIdentity}> $stopped
      */
     private function stop(CloudWatch $watch, string $reason, array &$stopped): void
     {
-        $watch->mark(CloudWatch::REASON_TASK_GONE === $reason ? CloudWatch::STATE_ATTENTION : CloudWatch::STATE_STOPPED, $reason);
+        $needsOwner = in_array($reason, [CloudWatch::REASON_TASK_GONE, CloudWatch::REASON_FAILING], true);
+        $watch->mark($needsOwner ? CloudWatch::STATE_ATTENTION : CloudWatch::STATE_STOPPED, $reason);
         $identityId = $watch->getIdentityId();
         $identity = null !== $identityId ? $this->entityManager->find(ExternalIdentity::class, $identityId) : null;
         if (!$identity instanceof ExternalIdentity) {

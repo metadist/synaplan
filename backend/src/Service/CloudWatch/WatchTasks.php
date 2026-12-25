@@ -70,6 +70,19 @@ final readonly class WatchTasks
         return $this->holds($watch, $task) ? null : CloudWatch::REASON_BY_OWNER;
     }
 
+    /**
+     * Whether the system turned the task of the watch off after failed runs.
+     * A file that arrives then fails because the task keeps failing, not
+     * because its owner stopped it.
+     */
+    public function pausedAutomatically(CloudWatch $watch): bool
+    {
+        $taskId = $watch->getTaskId();
+        $task = null !== $taskId ? $this->tasks->findByIdAndOwner($taskId, $watch->getOwnerId()) : null;
+
+        return $task instanceof SavedTask && $task->isAutoPaused();
+    }
+
     public function release(CloudWatch $watch): void
     {
         $taskId = $watch->getTaskId();

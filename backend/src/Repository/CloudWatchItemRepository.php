@@ -103,11 +103,40 @@ class CloudWatchItemRepository extends ServiceEntityRepository
             ->setParameter('waiting', CloudWatchItem::STATE_WAITING)
             ->setParameter('cutoff', $cutoff)
             ->setParameter('active', CloudWatch::STATE_ACTIVE)
+            // Oldest first: a sweep takes the files in the order they came,
+            // so of two files that end in one second the one with the higher
+            // id ended later, which is what lastAllFailed() reads.
+            ->orderBy('i.id', 'ASC')
             ->setMaxResults(100)
             ->getQuery()
             ->getResult();
 
         return $rows;
+    }
+
+    /**
+     * Whether the last $count files that reached the task of the watch all
+     * failed. A file that is done in between starts the row anew; a file
+     * that was skipped, still waits, or was not started because the task was
+     * turned off is not part of it.
+     */
+    public function lastAllFailed(int $watchId, int $count): bool
+    {
+        $states = $this->createQueryBuilder('i')
+            ->select('i.state')
+            ->where('i.watchId = :watch')
+            ->andWhere('i.state = :done OR (i.state = :failed AND i.reason = :failedRun)')
+            ->setParameter('watch', $watchId)
+            ->setParameter('done', CloudWatchItem::STATE_DONE)
+            ->setParameter('failed', CloudWatchItem::STATE_FAILED)
+            ->setParameter('failedRun', CloudWatchItem::REASON_FAILED_RUN)
+            ->orderBy('i.updated', 'DESC')
+            ->addOrderBy('i.id', 'DESC')
+            ->setMaxResults($count)
+            ->getQuery()
+            ->getSingleColumnResult();
+
+        return count($states) === $count && !in_array(CloudWatchItem::STATE_DONE, $states, true);
     }
 
     /** @return list<CloudWatchItem> */

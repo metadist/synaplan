@@ -48,6 +48,9 @@ class CloudWatch
     public const REASON_FAILING = 'failing';
     public const REASON_IDENTITY_DELETED = 'identity_deleted';
 
+    /** A watch stops as `failing` when this many files in a row failed. */
+    public const FAILING_AFTER = 5;
+
     public const CREATED_CLOUD = 'cloud';
 
     #[ORM\Id]
