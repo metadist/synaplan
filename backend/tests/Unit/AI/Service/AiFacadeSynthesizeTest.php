@@ -170,7 +170,64 @@ final class AiFacadeSynthesizeTest extends TestCase
 
         $result = $this->facade->synthesizeStream('Hallo', 'de', null, ['provider' => 'google']);
 
+        self::assertSame(['characters' => 5], $result['usage']->rowMetadata()['media_usage'], 'Before the audio has run only the text is known.');
         self::assertSame(['chunk'], iterator_to_array($result['generator']));
+        self::assertSame(
+            ['characters' => 5, 'speech_tokens' => ['text_in' => 5, 'audio_out' => 25], 'audio_seconds' => 1.0],
+            $result['usage']->rowMetadata()['media_usage'],
+            'What the provider reported is kept for the caller that writes the usage row (#4138).',
+        );
+    }
+
+    /**
+     * The usage row of a stream needs the model it was made with: without the
+     * id the row cannot be priced (#4138).
+     */
+    public function testAStreamedCallNamesTheModelItIsBilledFor(): void
+    {
+        $this->modelConfig->expects(self::once())->method('getDefaultModel')->with('TEXT2SOUND', 7)->willReturn(451);
+        $this->modelConfig->expects(self::once())->method('getProviderForModel')->with(451)->willReturn('google');
+        $this->modelConfig->expects(self::once())->method('getModelName')->with(451)->willReturn('gemini-3.8-flash-tts');
+        $provider = $this->createMock(TextToSpeechProviderInterface::class);
+        $provider->method('getName')->willReturn('google');
+        $provider->method('getStreamContentType')->willReturn('audio/wav');
+        $provider->expects(self::once())->method('synthesizeStream')
+            ->with('Guten Morgen zusammen.', self::callback(static fn (array $options): bool => !\array_key_exists('model_id', $options) && 'gemini-3.8-flash-tts' === $options['model']))
+            ->willReturn((static function (): \Generator {
+                yield 'chunk';
+            })());
+        $this->registry->expects(self::once())->method('getTextToSpeechProvider')->with('google')->willReturn($provider);
+
+        $result = $this->facade->synthesizeStream('Guten Morgen zusammen.', 'de', 7);
+        iterator_to_array($result['generator']);
+
+        self::assertSame([
+            'provider' => 'google',
+            'model' => 'gemini-3.8-flash-tts',
+            'model_id' => 451,
+            'media_usage' => ['characters' => 22],
+        ], $result['usage']->rowMetadata());
+    }
+
+    /** The default's row prices the default model only: another model a caller names has no id here. */
+    public function testAStreamedCallWithAModelOfItsOwnIsNotBilledAtTheDefaultModelsId(): void
+    {
+        $this->modelConfig->method('getDefaultModel')->willReturn(451);
+        $this->modelConfig->method('getProviderForModel')->willReturn('google');
+        $this->modelConfig->method('getModelName')->willReturn('gemini-3.8-flash-tts');
+        $provider = $this->createStub(TextToSpeechProviderInterface::class);
+        $provider->method('getName')->willReturn('google');
+        $provider->method('getStreamContentType')->willReturn('audio/wav');
+        $provider->method('synthesizeStream')->willReturn((static function (): \Generator {
+            yield 'chunk';
+        })());
+        $this->registry->method('getTextToSpeechProvider')->willReturn($provider);
+
+        $result = $this->facade->synthesizeStream('Guten Morgen zusammen.', 'de', 7, ['model' => 'gemini-4-neon-tts']);
+        iterator_to_array($result['generator']);
+
+        self::assertSame('gemini-4-neon-tts', $result['usage']->rowMetadata()['model']);
+        self::assertNull($result['usage']->rowMetadata()['model_id']);
     }
 
     private function storedAudio(): string

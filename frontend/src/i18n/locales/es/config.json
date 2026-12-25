@@ -1016,6 +1016,7 @@
         "message_digest": "Memoria a largo plazo",
         "voice_live": "Conversación en vivo",
         "transcription": "Transcripción",
+        "read_aloud": "Lectura en voz alta",
         "vision": "Análisis de imágenes",
         "demo": "Demo"
       },

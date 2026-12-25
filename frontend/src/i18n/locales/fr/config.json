@@ -1283,6 +1283,7 @@
         "message_digest": "Mémoire à long terme",
         "voice_live": "Conversation en direct",
         "transcription": "Transcription",
+        "read_aloud": "Lecture à voix haute",
         "vision": "Analyse d'images",
         "demo": "Démo"
       },

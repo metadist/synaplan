@@ -1284,6 +1284,7 @@
         "message_digest": "Langzeitgedächtnis",
         "voice_live": "Live-Gespräch",
         "transcription": "Transkription",
+        "read_aloud": "Vorlesen",
         "vision": "Bildanalyse",
         "demo": "Demo"
       },

@@ -346,11 +346,13 @@ final readonly class AiUsageSpecBuilder
             return [AiAction::Images->value, $metadata];
         }
 
-        if (AiCapability::Synthesize === $call->capability) {
+        if (\in_array($call->capability, [AiCapability::Synthesize, AiCapability::SynthesizeStream], true)) {
             $modelId = $call->options->modelId ?? $this->resolveModelId('text_to_speech', $call->provider, $call->model);
             $chars = null !== $result->usage ? $result->usage->characterCount : mb_strlen((string) $call->payload->prompt);
 
-            return [AiAction::Audios->value, [
+            // Speech that is streamed is read aloud a sentence at a time: it is
+            // billed, and kept out of the AUDIOS allowance ({@see \App\Service\Media\ReadAloud}).
+            return [AiCapability::Synthesize === $call->capability ? AiAction::Audios->value : AiAction::ReadAloud->value, [
                 'provider' => $call->provider,
                 'model' => (string) $call->model,
                 'model_id' => $modelId,
