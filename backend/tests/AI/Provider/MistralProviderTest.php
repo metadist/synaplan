@@ -533,14 +533,15 @@ class MistralProviderTest extends TestCase
         $speechBody = [];
         $client = new MockHttpClient(function (string $method, string $url, array $opts) use (&$speechBody): MockResponse {
             if (str_contains($url, '/audio/voices')) {
-                // The default-voice resolver hits the preset catalog first.
-                $this->assertStringContainsString('type=preset', $url);
+                // The default-voice resolver reads the voice list first, at the largest page the API serves.
+                $this->assertStringContainsString('limit=100', $url);
 
                 return new MockResponse(json_encode([
-                    'voices' => [
-                        ['slug' => 'fr_marie_neutral', 'languages' => ['fr_fr']],
-                        ['slug' => 'en_emma_neutral', 'languages' => ['en_us']],
+                    'items' => [
+                        ['slug' => 'fr_marie_neutral', 'languages' => ['fr_fr'], 'type' => 'preset'],
+                        ['slug' => 'en_emma_neutral', 'languages' => ['en_us'], 'type' => 'preset'],
                     ],
+                    'total' => 2,
                 ]), ['response_headers' => ['content-type' => 'application/json']]);
             }
 
@@ -562,6 +563,41 @@ class MistralProviderTest extends TestCase
         $this->assertArrayNotHasKey('ref_audio', $speechBody);
     }
 
+    /** A German text was read by the French fallback voice: the list came back empty (#4144). */
+    public function testAGermanTextIsReadByAGermanVoiceThatWorksWithTheSpeechModel(): void
+    {
+        $speechBodies = [];
+        $voiceRequests = 0;
+        $client = new MockHttpClient(static function (string $method, string $url, array $opts) use (&$speechBodies, &$voiceRequests): MockResponse {
+            if (str_contains($url, '/audio/voices')) {
+                ++$voiceRequests;
+
+                return new MockResponse(json_encode([
+                    'items' => [
+                        ['slug' => 'voice_3150', 'languages' => ['en_us'], 'type' => 'preset', 'compatible_tts_models' => ['voxtral-mini-tts-3-0', 'voxtral-mini-tts-3-1']],
+                        ['slug' => 'voice_3158', 'languages' => ['de'], 'type' => 'preset', 'compatible_tts_models' => ['voxtral-mini-tts-3-1']],
+                        ['slug' => 'voice_481', 'languages' => ['de'], 'type' => 'preset', 'compatible_tts_models' => ['voxtral-mini-tts-3-0', 'voxtral-mini-tts-3-1']],
+                    ],
+                    'total' => 3,
+                    'page' => 1,
+                    'page_size' => 100,
+                    'total_pages' => 1,
+                ]), ['response_headers' => ['content-type' => 'application/json']]);
+            }
+            $speechBodies[] = json_decode($opts['body'], true);
+
+            return new MockResponse(json_encode(['audio_data' => base64_encode('AUDIO-BYTES')]), ['response_headers' => ['content-type' => 'application/json']]);
+        });
+        $provider = $this->makeProvider(httpClient: $client);
+
+        $provider->synthesize('Guten Morgen zusammen.', ['language' => 'de']);
+        $provider->synthesize('Guten Morgen zusammen.', ['language' => 'de', 'model' => 'voxtral-mini-tts-3-1']);
+        $provider->synthesize('Good morning.', ['language' => 'en']);
+
+        $this->assertSame(['voice_481', 'voice_3158', 'voice_3150'], array_column($speechBodies, 'voice_id'));
+        $this->assertSame(1, $voiceRequests, 'the list is read once for the instance');
+    }
+
     public function testSynthesizeFallsBackToDefaultVoiceWhenCatalogUnavailable(): void
     {
         $speechBody = [];
@@ -579,7 +615,7 @@ class MistralProviderTest extends TestCase
 
         $this->makeProvider(httpClient: $client)->synthesize('Hello there');
 
-        $this->assertNotEmpty($speechBody['voice_id']);
+        $this->assertSame('fr_marie_neutral', $speechBody['voice_id']);
     }
 
     public function testSynthesizeThrowsWhenNoAudioReturned(): void
@@ -646,6 +682,24 @@ class MistralProviderTest extends TestCase
         $this->assertSame('aria', $voices[0]['id']);
         $this->assertSame('Aria', $voices[0]['name']);
         $this->assertSame('leo', $voices[1]['id']);
+    }
+
+    /** The live answer: the voices under `items`, in pages. */
+    public function testGetVoicesReadsEveryPageOfTheLiveShape(): void
+    {
+        $pages = [
+            ['items' => array_map(static fn (int $n): array => ['id' => 'id-'.$n, 'name' => 'Voice '.$n, 'slug' => 'voice_'.$n], range(1, 100)), 'total' => 101],
+            ['items' => [['id' => 'id-101', 'name' => 'Voice 101', 'slug' => 'voice_101', 'description' => 'Calm']], 'total' => 101],
+        ];
+        $client = new MockHttpClient(static function () use (&$pages): MockResponse {
+            return new MockResponse(json_encode(array_shift($pages)), ['response_headers' => ['content-type' => 'application/json']]);
+        });
+
+        $voices = $this->makeProvider(httpClient: $client)->getVoices();
+
+        $this->assertCount(101, $voices);
+        $this->assertSame(['id' => 'id-1', 'name' => 'Voice 1', 'description' => ''], $voices[0]);
+        $this->assertSame(['id' => 'id-101', 'name' => 'Voice 101', 'description' => 'Calm'], $voices[100]);
     }
 
     public function testGetVoicesReturnsEmptyWithoutApiKey(): void
