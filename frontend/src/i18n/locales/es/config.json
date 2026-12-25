@@ -41,7 +41,7 @@
         "chat": "desde el chat",
         "inbound_email": "correo entrante",
         "webhook": "iniciada por otro sistema",
-        "file_event": "cambio en una carpeta o página vigilada"
+        "file_event": "cambio en un archivo, una carpeta o una página vigilados"
       },
       "autoPauseTitle": "Pausada automáticamente",
       "autoPauseBody": "Esta tarea falló tres veces seguidas. Corrige el problema y reanúdala.",
@@ -113,7 +113,8 @@
         "webhook": "Que otro sistema lo inicie",
         "setByAgent": "Su agente fijó esta programación: {expression} ({tz}). Cámbiala en el agente.",
         "custom": "Programación propia: {expression} ({tz})",
-        "watchedFolder": "Una carpeta vigilada de tu nube inicia esta tarea. Para cambiarlo, deja de vigilar la carpeta allí."
+        "customOption": "Programación propia",
+        "watchedFolder": "Un archivo o una carpeta vigilados de tu nube inician esta tarea. Para cambiarlo, deja de vigilarlos allí."
       },
       "summary": {
         "simple": "Se ejecuta {when}.",
@@ -127,7 +128,7 @@
           "inboundEmail": "cuando llega correo nuevo",
           "chat": "cuando llega un mensaje de chat coincidente",
           "webhook": "cuando otro sistema lo llama",
-          "fileEvent": "cuando llega un archivo nuevo a una carpeta vigilada"
+          "fileEvent": "cuando cambia un archivo o una carpeta vigilados de tu nube"
         },
         "reads": {
           "instruction": "esta instrucción",

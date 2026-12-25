@@ -35,9 +35,6 @@ use App\Service\SavedTask\SavedTaskService;
  */
 final readonly class AgentTriggerResolver
 {
-    /** A run that still waits or runs has not ended; the one before it is rarely further back. */
-    private const RUNS_LOOKED_AT = 5;
-
     public function __construct(
         private AgentDefinitionValidator $validator,
         private SavedTaskService $savedTasks,
@@ -280,27 +277,18 @@ final readonly class AgentTriggerResolver
         if (null === $last) {
             return null;
         }
-
-        return [
-            'at' => $last->getTimestamp(),
-            'status' => $this->lastRunFailed($task) ? 'failed' : 'ok',
-        ];
-    }
-
-    /**
-     * The newest run that ended says how the last run went. The failure
-     * count does not: a run of a task that is turned off is not counted, and
-     * turning a task on starts the count anew. The count speaks only when
-     * the runs were removed.
-     */
-    private function lastRunFailed(SavedTask $task): bool
-    {
-        foreach ($this->runs->findRecentForTask((int) $task->getId(), self::RUNS_LOOKED_AT) as $run) {
-            if (in_array($run->getStatus(), [SavedTaskRun::STATUS_COMPLETED, SavedTaskRun::STATUS_FAILED], true)) {
-                return SavedTaskRun::STATUS_FAILED === $run->getStatus();
-            }
+        $ended = $this->runs->findLastEndedForTask((int) $task->getId());
+        if (!$ended instanceof SavedTaskRun) {
+            // The runs were removed: the failure count is all that is left.
+            return ['at' => $last->getTimestamp(), 'status' => $task->getConsecutiveFailures() > 0 ? 'failed' : 'ok'];
         }
 
-        return $task->getConsecutiveFailures() > 0;
+        // The run that ended last says how the last run went, and when. The
+        // failure count does not: a run of a task that is turned off is not
+        // counted, and turning a task on starts the count anew.
+        return [
+            'at' => ($ended->getFinished() ?? $last)->getTimestamp(),
+            'status' => SavedTaskRun::STATUS_FAILED === $ended->getStatus() ? 'failed' : 'ok',
+        ];
     }
 }
