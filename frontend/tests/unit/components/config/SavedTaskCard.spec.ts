@@ -289,6 +289,39 @@ describe('SavedTaskCard', () => {
     expect(mockPush).toHaveBeenCalledWith({ path: '/', query: { chat: '44' } })
   })
 
+  it('says why the server refused to turn a task on', async () => {
+    const reason = 'This schedule would send or save files on its own.'
+    mockUpdate.mockRejectedValueOnce(Object.assign(new Error(reason), { status: 400 }))
+    const wrapper = mountCard(task({ enabled: false }))
+
+    await wrapper.get('[data-testid="saved-task-enabled"]').trigger('change')
+    await flushPromises()
+
+    expect(mockUpdate).toHaveBeenCalledWith(7, { enabled: true })
+    expect(mockNotifyError).toHaveBeenCalledWith(reason)
+  })
+
+  it('keeps the plain message when the switch fails for a server error', async () => {
+    mockUpdate.mockRejectedValueOnce(Object.assign(new Error('SQLSTATE[HY000]'), { status: 500 }))
+    const wrapper = mountCard(task())
+
+    await wrapper.get('[data-testid="saved-task-enabled"]').trigger('change')
+    await flushPromises()
+
+    expect(mockNotifyError).toHaveBeenCalledWith('Could not update this saved task.')
+  })
+
+  it('says why a paused task could not be resumed', async () => {
+    const reason = 'This schedule would send or save files on its own.'
+    mockResume.mockRejectedValueOnce(Object.assign(new Error(reason), { status: 400 }))
+    const wrapper = mountCard(task({ enabled: false, autoPaused: true, consecutiveFailures: 3 }))
+
+    await wrapper.get('[data-testid="saved-task-auto-pause"] button').trigger('click')
+    await flushPromises()
+
+    expect(mockNotifyError).toHaveBeenCalledWith(reason)
+  })
+
   it('shows the auto-pause notice and resume control', async () => {
     const wrapper = mountCard(task({ enabled: false, autoPaused: true, consecutiveFailures: 3 }))
     expect(wrapper.get('[data-testid="saved-task-auto-pause"]').text()).toContain(

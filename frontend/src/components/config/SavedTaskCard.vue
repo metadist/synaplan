@@ -8,6 +8,7 @@ import {
   type AccountTimezoneSource,
 } from '@/composables/useAccountTimezone'
 import { useNotification } from '@/composables/useNotification'
+import { getRefusalMessage } from '@/utils/errorMessage'
 import { isValidIanaTimezone } from '@/utils/zonedDay'
 import { useDialog } from '@/composables/useDialog'
 import { isIamSharingEnabled } from '@/composables/useIamFeature'
@@ -165,8 +166,9 @@ const lastRunLine = computed(() => {
 const onToggle = async () => {
   try {
     emit('updated', await savedTasksApi.update(props.task.id, { enabled: !props.task.enabled }))
-  } catch {
-    showError(t('config.savedTasks.updateFailed'))
+  } catch (err) {
+    // Turning a task on can be refused with a reason the person can act on.
+    showError(getRefusalMessage(err) || t('config.savedTasks.updateFailed'))
   }
 }
 
@@ -337,8 +339,8 @@ const onResume = async () => {
   try {
     emit('updated', await savedTasksApi.resume(props.task.id))
     success(t('config.savedTasks.resumed'))
-  } catch {
-    showError(t('config.savedTasks.updateFailed'))
+  } catch (err) {
+    showError(getRefusalMessage(err) || t('config.savedTasks.updateFailed'))
   }
 }
 

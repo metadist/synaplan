@@ -377,6 +377,30 @@ final class SavedTaskAgentLinkTest extends TestCase
     }
 
     /**
+     * What the switch on the task card sends. The task goes off, and a later
+     * change that leaves it off is not refused either (#4131).
+     *
+     * @param \Closure(SavedTask): void $break
+     */
+    #[DataProvider('tasksThatCanNoLongerBeSaved')]
+    public function testTheSwitchTurnsOffATaskThatCanNoLongerBeSaved(\Closure $break): void
+    {
+        $service = $this->service();
+        $this->materializer($service)->sync($this->agent(cron: '0 7 * * *'));
+        $broken = $this->stored[0];
+        $break($broken);
+
+        $service->update($broken, ['enabled' => false]);
+
+        self::assertFalse($broken->isEnabled());
+        $service->update($broken, ['name' => 'Morning briefing, stopped']);
+        self::assertSame('Morning briefing, stopped', $broken->getName());
+
+        $this->expectException(\InvalidArgumentException::class);
+        $service->update($broken, ['enabled' => true]);
+    }
+
+    /**
      * @param \Closure(SavedTask): void $break
      */
     #[DataProvider('tasksThatCanNoLongerBeSaved')]
