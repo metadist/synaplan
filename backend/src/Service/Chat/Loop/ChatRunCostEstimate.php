@@ -55,8 +55,28 @@ final class ChatRunCostEstimate
         }
         $size = self::size($state);
         $wrote = max(0.0, $state->lastCallMicro - $state->lastCallChars * $state->rates->inRate($state->lastCallChars));
+        // The input above is the dearest the model knows. A call that was
+        // billed for less (a prompt read from the cache, a context still
+        // under the limit) leaves nothing or too little for what it wrote,
+        // so the answer is never less than the text the model last wrote.
+        $answer = max(
+            $state->rates->answerIn($size, $wrote, $state->lastCallChars),
+            $state->rates->answerOf(self::lastAnswerChars($state), $size),
+        );
 
-        return (int) ceil(round($size * $state->rates->inRate($size) + $state->rates->answerIn($size, $wrote, $state->lastCallChars), 3));
+        return (int) ceil(round($size * $state->rates->inRate($size) + $answer, 3));
+    }
+
+    /** The characters of what the model last wrote: its text and its tool calls. */
+    private static function lastAnswerChars(ChatRunState $state): int
+    {
+        for ($i = \count($state->messages) - 1; $i >= 0; --$i) {
+            if ('assistant' === ($state->messages[$i]['role'] ?? null)) {
+                return self::chars([$state->messages[$i]]);
+            }
+        }
+
+        return 0;
     }
 
     /**
