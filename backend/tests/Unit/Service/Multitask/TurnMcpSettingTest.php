@@ -88,6 +88,21 @@ final class TurnMcpSettingTest extends TestCase
         self::assertFalse($setting->allowsServer(5));
     }
 
+    /** The planner reads the profile of the turn's options before the one of its classification. */
+    public function testTheProfileOfTheOptionsComesBeforeTheOneOfTheClassification(): void
+    {
+        $never = static fn (): array => self::fail('The prompt must not be loaded when a profile decides.');
+        $ofTheOptions = self::profile(['tool_mcp' => true, 'mcp_servers' => [5]]);
+
+        $optionsOnly = TurnMcpSetting::forTurn(['topic' => 'general'], $never, $ofTheOptions);
+        $both = TurnMcpSetting::forTurn(['topic' => 'general', 'runtime_profile' => self::profile(['tool_mcp' => true, 'mcp_servers' => [9]])], $never, $ofTheOptions);
+
+        self::assertTrue($optionsOnly->allowsServer(5));
+        self::assertFalse($optionsOnly->allowsServer(9));
+        self::assertTrue($both->allowsServer(5));
+        self::assertFalse($both->allowsServer(9));
+    }
+
     public function testThePromptIsNotLoadedWhenTheProfileDecides(): void
     {
         $loaded = false;

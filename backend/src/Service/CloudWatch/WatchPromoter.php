@@ -10,7 +10,6 @@ use App\Entity\ExternalIdentity;
 use App\Entity\SavedTaskRun;
 use App\Repository\CloudWatchItemRepository;
 use App\Repository\CloudWatchRepository;
-use App\Service\SavedTask\SavedTaskDisabledException;
 use App\Service\SavedTask\SavedTaskRunner;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -92,15 +91,10 @@ final readonly class WatchPromoter
             $item->setRunId($result['run']->getId());
             $watch->setLastRunAt($now);
             $watch->addCount($failed ? 'failed' : 'done');
-        } catch (\Throwable $refusal) {
-            // A start that is refused for a task its owner turned off, for a
-            // paused agent, or because Saved Tasks are off for the account is
-            // no failed run: the file is listed as not started and is no part
-            // of the failing. One that is refused because failed runs turned
-            // the task off is.
-            $failed = $refusal instanceof SavedTaskDisabledException
-                && SavedTaskDisabledException::TASK_OFF === $refusal->reason
-                && $this->tasks->pausedAutomatically($watch);
+        } catch (\Throwable $error) {
+            // A refused start is listed as not started and is no part of the
+            // failing; an error that is no refusal is a failed run.
+            $failed = RefusedStart::isAFailedRun($error, $this->tasks->pausedAutomatically($watch));
             $item->mark(CloudWatchItem::STATE_FAILED, $failed ? CloudWatchItem::REASON_FAILED_RUN : CloudWatchItem::REASON_NOT_STARTED);
             $watch->addCount('failed');
         }

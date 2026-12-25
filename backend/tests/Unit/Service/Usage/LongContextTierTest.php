@@ -172,6 +172,25 @@ final class LongContextTierTest extends TestCase
         self::assertSame(150_000, $billed[LongContextTier::USAGE_KEY] ?? null);
     }
 
+    /**
+     * The close freezes the tokens of the row. A call that reports after it
+     * is no part of the row, so its size must not put the row on the
+     * long-context rates either.
+     */
+    public function testACallThatArrivesAfterTheCloseDoesNotChangeTheLargestPromptOfTheRow(): void
+    {
+        $ledger = new TurnUsageLedger();
+        $ledger->addContribution('turn', 'call-1', ['prompt_tokens' => 150_000, 'completion_tokens' => 10, 'total_tokens' => 150_010]);
+
+        $closed = $ledger->close('turn');
+        self::assertNotNull($closed);
+        $ledger->addContribution('turn', 'late', ['prompt_tokens' => 280_000, 'completion_tokens' => 10, 'total_tokens' => 280_010]);
+        $billed = $ledger->billedUsage('turn', $closed);
+
+        self::assertSame(150_000, $billed['prompt_tokens']);
+        self::assertSame(150_000, $billed[LongContextTier::USAGE_KEY] ?? null);
+    }
+
     private function costs(): CostCalculationService
     {
         $model = $this->createStub(Model::class);

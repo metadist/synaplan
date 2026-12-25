@@ -157,7 +157,7 @@ final readonly class McpFetchRunner implements TaskRunner
         }
 
         // Topic entitlement re-check (plan 09 §3.2 run-time gate).
-        if (!$this->topicAllowsServer($userId, $context->classification, $serverId)) {
+        if (!$this->topicAllowsServer($userId, $context->classification, $serverId, $context->options['runtime_profile'] ?? null)) {
             return NodeResult::failed('this topic is not allowed to use MCP data sources');
         }
 
@@ -580,8 +580,9 @@ final readonly class McpFetchRunner implements TaskRunner
      * the switches of the prompt for every other turn ({@see TurnMcpSetting}).
      *
      * @param array<string, mixed> $classification
+     * @param mixed                $profile        the `runtime_profile` of the turn's options, if they carry one
      */
-    private function topicAllowsServer(?int $userId, array $classification, int $serverId): bool
+    private function topicAllowsServer(?int $userId, array $classification, int $serverId, mixed $profile = null): bool
     {
         return TurnMcpSetting::forTurn($classification, function (string $topic) use ($userId): array {
             try {
@@ -591,7 +592,7 @@ final readonly class McpFetchRunner implements TaskRunner
             }
 
             return is_array($promptData['metadata'] ?? null) ? $promptData['metadata'] : [];
-        })->allowsServer($serverId);
+        }, $profile)->allowsServer($serverId);
     }
 
     /**

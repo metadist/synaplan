@@ -28,6 +28,9 @@ final class TurnUsageLedger implements ResetInterface
     /** @var array<string, bool> */
     private array $localClosed = [];
 
+    /** @var array<string, int> the largest prompt among the calls a turn was closed with */
+    private array $largestAtClose = [];
+
     public function __construct(
         private readonly ?RedisService $redis = null,
     ) {
@@ -98,13 +101,9 @@ final class TurnUsageLedger implements ResetInterface
      */
     public function billedUsage(string $turnId, TurnUsageTotal $closed): array
     {
-        $largest = 0;
-        foreach ($this->readFields($turnId) as $raw) {
-            $decoded = json_decode($raw, true);
-            if (\is_array($decoded)) {
-                $largest = LongContextTier::largerOf($largest, $decoded);
-            }
-        }
+        // The close read the calls once and kept their largest prompt: a call
+        // that arrives later is no part of the row, and neither is its size.
+        $largest = $this->largestAtClose[$turnId] ?? self::largestPrompt($this->readFields($turnId));
 
         return $closed->toTokenArray() + ($largest > 0 ? [LongContextTier::USAGE_KEY => $largest] : []);
     }
@@ -131,7 +130,7 @@ final class TurnUsageLedger implements ResetInterface
             if (true === $claimed) {
                 $this->localClosed[$turnId] = true;
 
-                return $this->summary($turnId);
+                return $this->closedTotal($turnId);
             }
             // $claimed === null: Redis command failed mid-turn; fall through to in-process close.
         }
@@ -142,7 +141,7 @@ final class TurnUsageLedger implements ResetInterface
 
         $this->localClosed[$turnId] = true;
 
-        return $this->summary($turnId);
+        return $this->closedTotal($turnId);
     }
 
     public function isClosed(string $turnId): bool
@@ -162,6 +161,35 @@ final class TurnUsageLedger implements ResetInterface
     {
         $this->localHashes = [];
         $this->localClosed = [];
+        $this->largestAtClose = [];
+    }
+
+    /**
+     * The total a turn is closed with. The largest prompt of the same calls
+     * is kept from the same read for {@see billedUsage()}.
+     */
+    private function closedTotal(string $turnId): TurnUsageTotal
+    {
+        $fields = $this->readFields($turnId);
+        $this->largestAtClose[$turnId] = self::largestPrompt($fields);
+
+        return self::foldFields($fields);
+    }
+
+    /**
+     * @param array<string, string> $fields
+     */
+    private static function largestPrompt(array $fields): int
+    {
+        $largest = 0;
+        foreach ($fields as $raw) {
+            $decoded = json_decode($raw, true);
+            if (\is_array($decoded)) {
+                $largest = LongContextTier::largerOf($largest, $decoded);
+            }
+        }
+
+        return $largest;
     }
 
     /**
