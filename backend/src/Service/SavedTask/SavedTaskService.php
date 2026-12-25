@@ -281,6 +281,29 @@ final readonly class SavedTaskService
         return $out;
     }
 
+    /**
+     * The tasks an archive of the agent turns off: its schedules and mail
+     * rules ({@see listAgentTriggers()}), and every other task of its owner
+     * on its prompt that names the agent. A task that a watched folder took
+     * over is one of those: it keeps `agentId` and loses `agentTrigger`.
+     *
+     * @return list<SavedTask>
+     */
+    public function listOfAgent(int $ownerId, int $promptId, int $agentId): array
+    {
+        $out = [];
+        foreach ($this->tasks->findAllByPromptAndOwner($promptId, $ownerId) as $task) {
+            $config = $task->getTriggerConfig() ?? [];
+            $key = $config['agentTrigger'] ?? null;
+            $names = $config['agentId'] ?? null;
+            if ((is_string($key) && '' !== $key) || ($agentId > 0 && is_numeric($names) && (int) $names === $agentId)) {
+                $out[] = $task;
+            }
+        }
+
+        return $out;
+    }
+
     public function create(int $ownerId, int $promptId, string $name, ?int $sourceMessageId = null): SavedTask
     {
         $this->assertUsablePrompt($promptId, $ownerId);
@@ -366,6 +389,19 @@ final readonly class SavedTaskService
     }
 
     /**
+     * Turns a task off and checks nothing else. {@see update()} also asks
+     * whether the task may run on its own and whether its schedule can be
+     * read, and refuses the whole change when not. Both questions are about a
+     * task that runs. A task whose agent was archived, or whose schedule the
+     * agent no longer has, must go off whatever state it is in.
+     */
+    public function turnOff(SavedTask $task): void
+    {
+        $task->setEnabled(false);
+        $this->tasks->save($task);
+    }
+
+    /**
      * Like {@see update()}, but also returns a freshly minted HMAC secret exactly
      * once, on the response that created it. It is never serialized afterwards.
      *
@@ -442,7 +478,9 @@ final readonly class SavedTaskService
                 $config['hmacSecret'] = $existing['hmacSecret'];
             }
         }
-        $task->setTrigger($type, $this->delivery->keepChoice($task, $config));
+        // A new trigger replaces the config: where the result goes and which
+        // agent the task belongs to are not part of when it runs.
+        $task->setTrigger($type, SavedTaskAgentPin::keepLink($task, $this->delivery->keepChoice($task, $config)));
     }
 
     private function randomToken(): string

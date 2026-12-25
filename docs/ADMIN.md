@@ -252,6 +252,26 @@ file whose run broke, and does not run it later: turn the task on before the
 files arrive. A watch can be set on a task that is turned off, and a copied or
 imported task starts turned off.
 
+A schedule or a mail rule of a published agent is a Saved Task of the agent's
+owner. It stays the agent's task when its owner changes on the tasks page when
+it runs: its runs still count for the agent, the next publish updates the same
+task and adds no second one, and archiving the agent turns the task off. A
+publish writes the agent's own schedule into the task again and turns it on,
+so a change made on the tasks page lasts until the next publish.
+
+Unarchiving the agent does not turn its tasks on again. The owner does that on
+the tasks page; a publish of a changed draft does it too. The agent's page
+shows a schedule as on unless the agent's own setting is off or the task was
+paused after failed runs. A task that an archive or its owner turned off still
+shows as on there.
+
+A task that a watched cloud folder starts keeps its agent, but it is no longer
+the agent's schedule: the next publish leaves it alone and writes a new task
+for the schedule. Archiving the agent turns it off like the others. A copy of
+an agent's task is a task of its own and runs with the agent; only a person
+who may use the agent can copy it. A publish does not change a copy. Archiving
+the agent turns off the copies its owner made, not those of other people.
+
 Check that jobs run:
 
 ```bash

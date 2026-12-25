@@ -51,11 +51,79 @@ final readonly class SavedTaskAgentPin
      */
     public const RUN_AGENT = 'agent_id';
 
+    /**
+     * Key of a task's trigger config: the agent the runs of the task belong to.
+     */
+    private const AGENT_KEY = 'agentId';
+
+    /**
+     * Key of a task's trigger config: the schedule or mail rule of the agent
+     * the task was made for. A publish finds the task by it.
+     */
+    private const TRIGGER_KEY = 'agentTrigger';
+
     public function __construct(
         private AgentPinResolver $resolver,
         private PromptRepository $prompts,
         private AgentRepository $agents,
     ) {
+    }
+
+    /**
+     * The link between a task and its agent lives in the trigger config, and
+     * a new trigger (another time, a webhook, no schedule) replaces that
+     * config. Carries the link into the new config unless that names the key
+     * itself, so changing when a task runs never takes it from its agent
+     * (#4119): its runs still count for the agent, a publish finds the task
+     * again and writes no second one, and archiving the agent turns it off.
+     * A copy, an export and an import build their config elsewhere. None of
+     * them carries `agentTrigger`; a copy names the agent again where its
+     * taker may use that agent.
+     *
+     * @param array<string, mixed>|null $config the config the new trigger brings
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function keepLink(SavedTask $task, ?array $config): ?array
+    {
+        return self::keep($task, $config, [self::AGENT_KEY, self::TRIGGER_KEY]);
+    }
+
+    /**
+     * The config of a task that a watch takes over or gives back. `agentId`
+     * stays, so the runs of the task still belong to the agent. `agentTrigger`
+     * goes: a task that a watch starts is no longer the schedule or mail rule
+     * the agent made it for. With the key left on it, the agent's next publish
+     * would find the task, turn it back into that schedule and leave the watch
+     * without its task. Without it the publish writes a task of its own.
+     *
+     * @param array<string, mixed>|null $config the config the watch brings
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function keepAgent(SavedTask $task, ?array $config): ?array
+    {
+        return self::keep($task, $config, [self::AGENT_KEY]);
+    }
+
+    /**
+     * @param array<string, mixed>|null $config
+     * @param list<string>              $keys
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function keep(SavedTask $task, ?array $config, array $keys): ?array
+    {
+        $stored = $task->getTriggerConfig() ?? [];
+        foreach ($keys as $key) {
+            if (!array_key_exists($key, $stored) || (null !== $config && array_key_exists($key, $config))) {
+                continue;
+            }
+            $config ??= [];
+            $config[$key] = $stored[$key];
+        }
+
+        return $config;
     }
 
     /**

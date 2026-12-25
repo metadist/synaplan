@@ -11,6 +11,7 @@ use App\Entity\User;
 use App\Repository\ConfigRepository;
 use App\Service\Agent\AgentConfig;
 use App\Service\Iam\IamConfig;
+use App\Service\SavedTask\SavedTaskConfig;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -147,6 +148,104 @@ final class AgentPublishFlowTest extends WebTestCase
                 'resourceId' => (string) $id,
             ]),
         );
+    }
+
+    /**
+     * The task a schedule of an agent makes stays the agent's task when its
+     * owner changes when it runs (#4119): the next publish writes the same
+     * task, and archiving the agent turns it off.
+     */
+    public function testTheTaskOfAScheduleStaysWithItsAgentWhenItsTimeIsChanged(): void
+    {
+        $owner = $this->createUser('agent-task-link-'.uniqid().'@synaplan.internal');
+        static::getContainer()->get(ConfigRepository::class)->setValue((int) $owner->getId(), SavedTaskConfig::CONFIG_GROUP, SavedTaskConfig::KEY_ENABLED, '1');
+        $this->em->flush();
+        $this->authenticateClient($this->client, $owner);
+
+        $this->postJson('/api/v1/agents', ['name' => 'Daily briefing', 'draft' => ['triggers' => $this->dailyAt('0 7 * * *')]]);
+        self::assertResponseStatusCodeSame(Response::HTTP_CREATED, (string) $this->client->getResponse()->getContent());
+        $id = (int) $this->json()['agent']['id'];
+        $this->postJson('/api/v1/agents/'.$id.'/publish', ['changelog' => 'First cut']);
+        self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
+
+        $tasks = $this->tasksOfTheOwner();
+        self::assertCount(1, $tasks);
+        $taskId = (int) $tasks[0]['id'];
+        $link = ['agentId' => $id, 'agentTrigger' => 'daily-briefing:morning'];
+        self::assertSame($link, array_intersect_key($tasks[0]['triggerConfig'], $link));
+
+        // What the tasks page sends when its owner picks another time.
+        $this->patchJson('/api/v1/saved-tasks/'.$taskId, [
+            'triggerType' => 'schedule',
+            'triggerConfig' => ['kind' => 'daily', 'at' => '08:00', 'tz' => 'Europe/Berlin'],
+            'allowUnattended' => true,
+        ]);
+        self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
+        self::assertSame(
+            ['kind' => 'daily', 'at' => '08:00', 'tz' => 'Europe/Berlin'] + $link,
+            $this->tasksOfTheOwner()[0]['triggerConfig'],
+        );
+
+        // The agent gets another time and is published again: the same task, and no second one.
+        $this->patchJson('/api/v1/agents/'.$id, ['draft' => ['triggers' => $this->dailyAt('30 6 * * *')]]);
+        self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
+        $this->postJson('/api/v1/agents/'.$id.'/publish', ['changelog' => 'Earlier']);
+        self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
+        $tasks = $this->tasksOfTheOwner();
+        self::assertCount(1, $tasks, 'The publish wrote a second task for the same schedule.');
+        self::assertSame($taskId, (int) $tasks[0]['id']);
+        self::assertSame('30 6 * * *', $tasks[0]['triggerConfig']['expression'] ?? null);
+        self::assertTrue($tasks[0]['enabled']);
+
+        $this->patchJson('/api/v1/saved-tasks/'.$taskId, [
+            'triggerType' => 'schedule',
+            'triggerConfig' => ['kind' => 'interval', 'every_minutes' => 60],
+            'allowUnattended' => true,
+        ]);
+        self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
+
+        // The way the app archives an agent.
+        $this->patchJson('/api/v1/agents/'.$id, ['status' => 'archived']);
+        self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
+        $tasks = $this->tasksOfTheOwner();
+        self::assertCount(1, $tasks);
+        self::assertFalse($tasks[0]['enabled'], 'The task of an archived agent is still turned on.');
+        self::assertSame($link, array_intersect_key($tasks[0]['triggerConfig'], $link));
+    }
+
+    /**
+     * @return array{events: list<mixed>, schedules: list<array<string, mixed>>}
+     */
+    private function dailyAt(string $cron): array
+    {
+        return ['events' => [], 'schedules' => [[
+            'id' => 'morning',
+            'name' => 'Morning briefing',
+            'cron' => $cron,
+            'tz' => 'Europe/Berlin',
+            'instruction' => 'Prepare the briefing of the day.',
+            'allowUnattended' => true,
+            'enabled' => true,
+        ]]];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function tasksOfTheOwner(): array
+    {
+        $this->client->request('GET', '/api/v1/saved-tasks');
+        self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
+
+        return array_values($this->json()['tasks']);
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     */
+    private function patchJson(string $uri, array $payload): void
+    {
+        $this->client->request('PATCH', $uri, server: ['CONTENT_TYPE' => 'application/json'], content: (string) json_encode($payload));
     }
 
     public function testDraftCanBeShared(): void

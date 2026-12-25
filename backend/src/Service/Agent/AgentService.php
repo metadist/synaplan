@@ -139,11 +139,19 @@ final readonly class AgentService
         if (array_key_exists('routable', $patch)) {
             $agent->setRoutable((bool) $patch['routable']);
         }
+        $archivedNow = false;
         if (isset($patch['status']) && is_string($patch['status'])) {
+            $wasArchived = Agent::STATUS_ARCHIVED === $agent->getStatus();
             $this->applyStatus($agent, $patch['status']);
+            $archivedNow = !$wasArchived && Agent::STATUS_ARCHIVED === $agent->getStatus();
         }
 
         $this->agents->save($agent);
+        // The app archives through this patch: the schedules and mail rules
+        // of an archived agent are turned off, as archive() does.
+        if ($archivedNow) {
+            $this->materializer?->disable($agent);
+        }
 
         return $agent;
     }

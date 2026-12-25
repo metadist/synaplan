@@ -7,6 +7,7 @@ namespace App\Service\CloudWatch;
 use App\Entity\CloudWatch;
 use App\Entity\SavedTask;
 use App\Repository\SavedTaskRepository;
+use App\Service\SavedTask\SavedTaskAgentPin;
 use App\Service\SavedTask\SavedTaskDelivery;
 
 /**
@@ -44,7 +45,7 @@ final readonly class WatchTasks
 
     public function bind(SavedTask $task, int $watchId): void
     {
-        $task->setTrigger(SavedTask::TRIGGER_FILE_EVENT, $this->delivery->keepChoice($task, ['watch_id' => $watchId]));
+        $task->setTrigger(SavedTask::TRIGGER_FILE_EVENT, SavedTaskAgentPin::keepAgent($task, $this->delivery->keepChoice($task, ['watch_id' => $watchId])));
     }
 
     /**
@@ -84,7 +85,7 @@ final readonly class WatchTasks
             return;
         }
         if (CloudWatch::PRESET_TASK === $watch->getPreset()) {
-            $task->setTrigger(SavedTask::TRIGGER_MANUAL, $this->delivery->keepChoice($task, null));
+            $task->setTrigger(SavedTask::TRIGGER_MANUAL, SavedTaskAgentPin::keepAgent($task, $this->delivery->keepChoice($task, null)));
 
             return;
         }
