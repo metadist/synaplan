@@ -10,8 +10,10 @@ use App\AI\Messages\MessagesGateway;
 use App\AI\Messages\MessagesModelResolver;
 use App\AI\Messages\MessagesTranslatorInterface;
 use App\AI\Messages\MessagesUsage;
+use App\AI\Messages\Tools\GatewayRunInterrupted;
 use App\AI\Messages\Tools\GatewayToolCatalog;
 use App\AI\Messages\Tools\GatewayToolLoop;
+use App\AI\Messages\Tools\MessagesToolTurn;
 use App\AI\Messages\Tools\WebFetchPolicy;
 use App\AI\Messages\Translator\AnthropicPassthroughTranslator;
 use App\AI\Messages\Vision\VisionPolicy;
@@ -68,8 +70,12 @@ final class MessagesSessionUsageTest extends TestCase
     private const SESSION = 'claude-session-same';
     private const USER_ID = 7;
     private const MODEL_ID = 42;
+    private const ANSWERS = 'answers';
+    private const THROWS = 'throws';
+    private const ANSWERS_AN_ERROR = 'answers an error';
+    private const FAILURE = 'The upstream closed the connection.';
 
-    /** @var list<array{action: string, cost: string, prompt: int, completion: int, tokens: int}> */
+    /** @var list<array{action: string, cost: string, prompt: int, completion: int, tokens: int, status: string}> */
     private array $rows = [];
 
     /** @var list<array<string, mixed>> */
@@ -247,7 +253,97 @@ final class MessagesSessionUsageTest extends TestCase
     }
 
     /**
-     * @return list<array{action: string, cost: string, prompt: int, completion: int, tokens: int}>
+     * The row is written after the whole run. A round that fails after two
+     * were answered must not lose those two (#4140): one row holds what they
+     * used, and the client gets the error it got before.
+     */
+    public function testARunALaterRoundFailsInIsBilledForTheRoundsThatWereAnswered(): void
+    {
+        foreach ([UsageHookMode::Legacy, UsageHookMode::Shadow, UsageHookMode::On] as $mode) {
+            UsageHookConfig::setModeOverride($mode);
+            [$gateway, , $user] = $this->build(providerCalls: 2, ends: self::THROWS);
+            $prepared = $gateway->prepare($this->request(), $user);
+            self::assertTrue($prepared['ok']);
+
+            $executed = $gateway->executeComplete($prepared, $user);
+
+            self::assertFalse($executed['ok'], $mode->value);
+            self::assertGreaterThanOrEqual(500, $executed['status']);
+            $this->assertOneInterruptedRowOfTwoRounds($mode);
+        }
+    }
+
+    public function testAStreamALaterRoundFailsInIsBilledForTheRoundsThatWereAnswered(): void
+    {
+        foreach ([UsageHookMode::Legacy, UsageHookMode::Shadow, UsageHookMode::On] as $mode) {
+            UsageHookConfig::setModeOverride($mode);
+            [$gateway, , $user] = $this->build(providerCalls: 2, ends: self::THROWS);
+            $prepared = $gateway->prepare($this->request(stream: true), $user);
+            self::assertTrue($prepared['ok']);
+
+            try {
+                $gateway->executeStream($prepared, $user, static function (string|array $event): void {
+                });
+                self::fail('The failure must reach the controller, which tells the client.');
+            } catch (\RuntimeException $thrown) {
+                self::assertNotInstanceOf(GatewayRunInterrupted::class, $thrown, 'The controller maps the failure as the upstream raised it.');
+                self::assertSame(self::FAILURE, $thrown->getMessage());
+            }
+            $this->assertOneInterruptedRowOfTwoRounds($mode);
+        }
+    }
+
+    /** Not streamed, a round can also answer an error without throwing. */
+    public function testARunALaterRoundAnswersAnErrorInIsBilledForTheRoundsBeforeIt(): void
+    {
+        foreach ([UsageHookMode::Legacy, UsageHookMode::Shadow, UsageHookMode::On] as $mode) {
+            UsageHookConfig::setModeOverride($mode);
+            [$gateway, , $user] = $this->build(providerCalls: 2, ends: self::ANSWERS_AN_ERROR);
+            $prepared = $gateway->prepare($this->request(), $user);
+            self::assertTrue($prepared['ok']);
+
+            $executed = $gateway->executeComplete($prepared, $user);
+
+            self::assertSame(500, $executed['status'], $mode->value);
+            $this->assertOneInterruptedRowOfTwoRounds($mode);
+        }
+    }
+
+    public function testARunThatCompletesHasOneRowWithoutTheMark(): void
+    {
+        UsageHookConfig::setModeOverride(UsageHookMode::Legacy);
+        [$gateway, , $user] = $this->build(providerCalls: 2);
+
+        $this->execute($gateway, $user);
+
+        self::assertSame([''], array_column($this->messagesRows(), 'status'));
+    }
+
+    /** A request that fails on its only call has answered nothing: no row. */
+    public function testARequestThatAnswersAnErrorOnItsOnlyCallHasNoRow(): void
+    {
+        UsageHookConfig::setModeOverride(UsageHookMode::Legacy);
+        [$gateway, , $user] = $this->build(providerCalls: 2, ends: self::ANSWERS_AN_ERROR, answered: false);
+        $prepared = $gateway->prepare($this->request(), $user);
+        self::assertTrue($prepared['ok']);
+
+        $executed = $gateway->executeComplete($prepared, $user);
+
+        self::assertSame(500, $executed['status']);
+        self::assertSame([], $this->messagesRows());
+    }
+
+    private function assertOneInterruptedRowOfTwoRounds(UsageHookMode $mode): void
+    {
+        $messages = $this->messagesRows();
+        self::assertCount(1, $messages, $mode->value);
+        self::assertSame([20, 8, 'interrupted'], [$messages[0]['prompt'], $messages[0]['completion'], $messages[0]['status']], $mode->value);
+        self::assertNotSame('0.000000', $messages[0]['cost'], $mode->value);
+        self::assertSame([], $this->mismatches, $mode->value);
+    }
+
+    /**
+     * @return list<array{action: string, cost: string, prompt: int, completion: int, tokens: int, status: string}>
      */
     private function messagesRows(): array
     {
@@ -321,9 +417,12 @@ final class MessagesSessionUsageTest extends TestCase
     }
 
     /**
+     * @param string $ends     how the tool loop ends after its `$providerCalls` answered rounds
+     * @param bool   $answered false: the loop ends that way on its first round, with nothing answered
+     *
      * @return array{0: MessagesGateway, 1: AiPipelineMeter, 2: User}
      */
-    private function build(int $providerCalls): array
+    private function build(int $providerCalls, string $ends = self::ANSWERS, bool $answered = true): array
     {
         $this->rows = [];
         $this->mismatches = [];
@@ -372,6 +471,7 @@ final class MessagesSessionUsageTest extends TestCase
                     'prompt' => (int) ($params['prompt_tokens'] ?? 0),
                     'completion' => (int) ($params['completion_tokens'] ?? 0),
                     'tokens' => (int) ($params['tokens'] ?? 0),
+                    'status' => (string) (json_decode((string) ($params['metadata'] ?? '{}'), true)['status'] ?? ''),
                 ];
             }
 
@@ -492,20 +592,36 @@ final class MessagesSessionUsageTest extends TestCase
         $loop = $this->createStub(GatewayToolLoop::class);
         if ($providerCalls > 1) {
             $loop->method('runComplete')->willReturnCallback(
-                static function (array $requestBody, array $translatorContext, MessagesTranslatorInterface $translator) use ($providerCalls): array {
+                static function (array $requestBody, array $translatorContext, MessagesTranslatorInterface $translator) use ($providerCalls, $ends, $answered): array {
+                    if (!$answered) {
+                        return ['status' => 500, 'headers' => [], 'body' => ['type' => 'error', 'error' => ['type' => 'api_error', 'message' => self::FAILURE]], 'usage' => new MessagesUsage()];
+                    }
                     $result = $translator->complete($requestBody, $translatorContext);
+                    $used = $result['usage'];
                     for ($i = 1; $i < $providerCalls; ++$i) {
                         $result = $translator->complete($requestBody, $translatorContext);
+                        $used = MessagesToolTurn::sumUsage($used, $result['usage']);
+                    }
+                    if (self::THROWS === $ends) {
+                        throw new GatewayRunInterrupted($used, new \RuntimeException(self::FAILURE));
+                    }
+                    if (self::ANSWERS_AN_ERROR === $ends) {
+                        return ['status' => 500, 'headers' => [], 'body' => ['type' => 'error', 'error' => ['type' => 'api_error', 'message' => self::FAILURE]], 'usage' => $used];
                     }
 
                     return $result;
                 },
             );
             $loop->method('runStream')->willReturnCallback(
-                static function (array $requestBody, array $translatorContext, MessagesTranslatorInterface $translator, mixed $user, mixed $snapshot, callable $emit) use ($providerCalls): MessagesUsage {
+                static function (array $requestBody, array $translatorContext, MessagesTranslatorInterface $translator, mixed $user, mixed $snapshot, callable $emit) use ($providerCalls, $ends): MessagesUsage {
                     $usage = $translator->stream($requestBody, $translatorContext, $emit);
+                    $used = $usage;
                     for ($i = 1; $i < $providerCalls; ++$i) {
                         $usage = $translator->stream($requestBody, $translatorContext, $emit);
+                        $used = MessagesToolTurn::sumUsage($used, $usage);
+                    }
+                    if (self::THROWS === $ends) {
+                        throw new GatewayRunInterrupted($used, new \RuntimeException(self::FAILURE));
                     }
 
                     return $usage;

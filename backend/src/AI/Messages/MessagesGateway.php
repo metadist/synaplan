@@ -7,6 +7,7 @@ namespace App\AI\Messages;
 use App\AI\Catalog\ProviderCatalog;
 use App\AI\Credential\TurnCredentialResolver;
 use App\AI\Credential\UserProviderKeyResolver;
+use App\AI\Messages\Tools\GatewayRunInterrupted;
 use App\AI\Messages\Tools\GatewayRunPayer;
 use App\AI\Messages\Tools\GatewayToolCatalog;
 use App\AI\Messages\Tools\GatewayToolLoop;
@@ -462,6 +463,7 @@ final class MessagesGateway
                 $result = $pipelined->complete($prepared['request_body'], $prepared['translator_context']);
             }
         } catch (\Throwable $e) {
+            $e = $this->billInterrupted($e, $user, $prepared, $turnId);
             $this->logger->error('MessagesGateway: complete failed', [
                 'error' => $e->getMessage(),
                 'user_id' => $user->getId(),
@@ -479,6 +481,9 @@ final class MessagesGateway
             $this->recordUsage($user, $prepared, $usage, $body, '', $turnId);
             $this->dispatchSessionSummary($prepared, $user, MessagesResponseText::extract($body));
             $body = $this->maybeAppendBudgetNoticeNonStream($prepared, $body, $usage);
+        } elseif ($status >= 400 && $usage->shouldMeter()) {
+            // A round answered an error after others were answered and paid for.
+            $this->recordUsage($user, $prepared, $usage, null, '', $turnId, true);
         }
 
         $responseHeaders = $prepared['headers'];
@@ -516,17 +521,21 @@ final class MessagesGateway
 
         $capture = StreamTextCapture::wrap($emit);
         if ($prepared['tool_loop'] && null !== $prepared['tool_catalog']) {
-            $usage = $this->toolLoop->runStream(
-                $prepared['request_body'],
-                $prepared['translator_context'],
-                $pipelined,
-                $user,
-                $prepared['tool_catalog'],
-                $capture,
-                $prepared['replaced_server_tools'],
-                true === ($prepared['activity'] ?? false),
-                GatewayRunPayer::of($prepared['resolved']['model_id'], $prepared['key_source']),
-            );
+            try {
+                $usage = $this->toolLoop->runStream(
+                    $prepared['request_body'],
+                    $prepared['translator_context'],
+                    $pipelined,
+                    $user,
+                    $prepared['tool_catalog'],
+                    $capture,
+                    $prepared['replaced_server_tools'],
+                    true === ($prepared['activity'] ?? false),
+                    GatewayRunPayer::of($prepared['resolved']['model_id'], $prepared['key_source']),
+                );
+            } catch (GatewayRunInterrupted $interrupted) {
+                throw $this->billInterrupted($interrupted, $user, $prepared, $turnId, $capture->text());
+            }
         } else {
             $usage = $pipelined->stream($prepared['request_body'], $prepared['translator_context'], $capture);
         }
@@ -835,36 +844,26 @@ final class MessagesGateway
      * @param GatewaySuccess            $prepared
      * @param array<string, mixed>|null $responseBody
      */
-    private function recordUsage(User $user, array $prepared, MessagesUsage $usage, ?array $responseBody, string $answerText = '', ?string $turnId = null): void
+    private function recordUsage(User $user, array $prepared, MessagesUsage $usage, ?array $responseBody, string $answerText = '', ?string $turnId = null, bool $interrupted = false): void
     {
-        $inputText = $this->lastUserText($prepared['request_body']);
-        $responseText = null !== $responseBody ? MessagesResponseText::extract($responseBody) : $answerText;
+        $text = null !== $responseBody ? MessagesResponseText::extract($responseBody) : $answerText;
+        MessagesUsageRow::write($this->rateLimitService, $this->logger, $user, $prepared['resolved'], $prepared['key_source'], $usage, $this->lastUserText($prepared['request_body']), $text, $turnId, $interrupted);
+    }
 
-        $metadata = [
-            'provider' => $prepared['resolved']['provider'],
-            'model' => $prepared['resolved']['providerModelId'],
-            'model_id' => $prepared['resolved']['model_id'],
-            'usage' => $usage->toRateLimitUsage(),
-            'response_text' => $responseText,
-            'input_text' => $inputText,
-            'source' => 'MESSAGES_API',
-            'key_source' => $prepared['key_source'],
-        ];
-        if (null !== $turnId) {
-            $metadata['turn_id'] = $turnId;
+    /**
+     * The rounds a failed run did answer are billed (#4140). The failure goes
+     * on as the upstream or the tool raised it.
+     *
+     * @param GatewaySuccess $prepared
+     */
+    private function billInterrupted(\Throwable $failure, User $user, array $prepared, string $turnId, string $answerText = ''): \Throwable
+    {
+        if (!$failure instanceof GatewayRunInterrupted) {
+            return $failure;
         }
-        if ('user' === $prepared['key_source']) {
-            $metadata['zero_cost'] = true;
-        }
+        $this->recordUsage($user, $prepared, $failure->usage, null, $answerText, $turnId, true);
 
-        try {
-            \App\Service\Usage\LegacyUsageWriter::record($this->rateLimitService, $user, 'MESSAGES', $metadata);
-        } catch (\Throwable $e) {
-            $this->logger->error('MessagesGateway: recordUsage failed', [
-                'error' => $e->getMessage(),
-                'user_id' => $user->getId(),
-            ]);
-        }
+        return $failure->cause;
     }
 
     /**
