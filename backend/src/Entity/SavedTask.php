@@ -149,6 +149,12 @@ class SavedTask
         }
         $this->triggerType = $type;
         $this->triggerConfig = [] === $config ? null : $config;
+        // The stored steps name the trigger they run for, and a start reads
+        // them only when both agree. They follow here, in the one setter, so
+        // no caller that moves the trigger can leave the steps behind.
+        if (null !== $this->graph) {
+            $this->graph['trigger'] = ['type' => $type];
+        }
         $this->touch();
 
         return $this;

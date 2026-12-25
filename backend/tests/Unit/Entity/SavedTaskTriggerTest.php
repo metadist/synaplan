@@ -35,4 +35,27 @@ final class SavedTaskTriggerTest extends TestCase
 
         self::assertNull($task->getTriggerConfig());
     }
+
+    public function testTheStoredStepsFollowANewTrigger(): void
+    {
+        $task = new SavedTask(1, 42, 'Contract check');
+        $steps = [['id' => 'step_1', 'capability' => 'chat', 'depends_on' => [], 'params' => []]];
+        $task->setGraph(['version' => 1, 'trigger' => ['type' => SavedTask::TRIGGER_MANUAL], 'nodes' => $steps, 'reply_node' => 'step_1']);
+
+        $task->setTrigger(SavedTask::TRIGGER_FILE_EVENT, ['watch_id' => 7]);
+
+        $graph = $task->getGraph();
+        self::assertIsArray($graph);
+        self::assertSame(['type' => SavedTask::TRIGGER_FILE_EVENT], $graph['trigger'], 'The steps still name the old trigger, so a start would not read them (#4128).');
+        self::assertSame($steps, $graph['nodes']);
+        self::assertSame('step_1', $graph['reply_node']);
+    }
+
+    public function testATaskWithoutStepsGetsNoneFromANewTrigger(): void
+    {
+        $task = new SavedTask(1, 42, 'Contract check');
+        $task->setTrigger(SavedTask::TRIGGER_FILE_EVENT, ['watch_id' => 7]);
+
+        self::assertNull($task->getGraph());
+    }
 }
