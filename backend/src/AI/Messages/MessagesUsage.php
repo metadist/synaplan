@@ -149,6 +149,28 @@ final readonly class MessagesUsage
     }
 
     /**
+     * The `usage` of the `message_delta` that closes a stream translated from
+     * another upstream (#4141).
+     *
+     * Such a stream sends `message_start` before the upstream has told its
+     * prompt tokens, with `input_tokens: 0`. The closing event is the place
+     * left to name them: the Messages stream format allows the cumulative
+     * input and cache counts there, and a client that adds up the usage of a
+     * stream takes them from it. An upstream that told no prompt count keeps
+     * the event as it was, with the output alone.
+     *
+     * @return array{output_tokens: int, input_tokens?: int, cache_creation_input_tokens?: int, cache_read_input_tokens?: int}
+     */
+    public function closingStreamUsage(): array
+    {
+        if (0 === $this->inputTokens + $this->cacheCreationTokens + $this->cacheReadTokens) {
+            return ['output_tokens' => $this->outputTokens];
+        }
+
+        return $this->toAnthropicUsage();
+    }
+
+    /**
      * Pulls the 1-hour-TTL slice out of Anthropic's `cache_creation` breakdown
      * object, e.g. `{"ephemeral_5m_input_tokens": 148, "ephemeral_1h_input_tokens": 100}`.
      * Shared by every call site that hand-parses a raw usage array (SSE
