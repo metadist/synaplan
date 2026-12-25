@@ -505,7 +505,7 @@
         "chat": "depuis le chat",
         "inbound_email": "e-mail entrant",
         "webhook": "lancée par un autre système",
-        "file_event": "changement dans un dossier ou une page surveillés"
+        "file_event": "changement dans un fichier, un dossier ou une page surveillés"
       },
       "autoPauseTitle": "En pause automatiquement",
       "autoPauseBody": "Cette tâche a échoué trois fois de suite. Corrigez le problème, puis reprenez.",
@@ -577,7 +577,8 @@
         "webhook": "Laisser un autre système le lancer",
         "setByAgent": "Son agent a fixé ce planning : {expression} ({tz}). Modifiez-le dans l’agent.",
         "custom": "Planning personnalisé : {expression} ({tz})",
-        "watchedFolder": "Un dossier surveillé de votre cloud lance cette tâche. Pour changer cela, arrêtez la surveillance du dossier là-bas."
+        "customOption": "Planning personnalisé",
+        "watchedFolder": "Un fichier ou un dossier surveillé de votre cloud lance cette tâche. Pour changer cela, arrêtez sa surveillance là-bas."
       },
       "summary": {
         "simple": "S’exécute {when}.",
@@ -591,7 +592,7 @@
           "inboundEmail": "quand un nouveau mail arrive",
           "chat": "quand un message de chat correspondant arrive",
           "webhook": "lorsqu’un autre système l’appelle",
-          "fileEvent": "quand un nouveau fichier arrive dans un dossier surveillé"
+          "fileEvent": "quand un fichier ou un dossier surveillé de votre cloud change"
         },
         "reads": {
           "instruction": "cette instruction",
