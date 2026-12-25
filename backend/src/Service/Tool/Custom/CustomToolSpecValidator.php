@@ -21,10 +21,13 @@ final readonly class CustomToolSpecValidator
 
     /**
      * @param array<string, mixed> $spec
+     * @param bool                 $stored the spec is the tool's saved one, kept as it is by an update
+     *                                     that brings none. A saved spec from before lists were
+     *                                     refused stays usable; it is refused when it is sent again
      *
      * @return array<string, mixed>
      */
-    public function validate(array $spec, string $sideEffect, string $name): array
+    public function validate(array $spec, string $sideEffect, string $name, bool $stored = false): array
     {
         if (1 !== preg_match(CustomTool::NAME_PATTERN, $name)) {
             throw new InvalidToolTemplateException('Name must be lowercase letters, digits and underscores (3–64 characters)');
@@ -47,7 +50,7 @@ final readonly class CustomToolSpecValidator
         }
         $this->assertLiteralOrigin($url);
         foreach (['headers', 'query'] as $mapKey) {
-            if (isset($spec[$mapKey]) && !is_array($spec[$mapKey])) {
+            if (isset($spec[$mapKey]) && !self::isMap($spec[$mapKey], $stored)) {
                 throw new InvalidToolTemplateException(sprintf('"%s" must be a map of names to values', $mapKey));
             }
         }
@@ -56,6 +59,16 @@ final readonly class CustomToolSpecValidator
         $spec['url'] = $url;
 
         return $spec;
+    }
+
+    /**
+     * A list such as `["X-Tenant: acme"]` names nothing: the request preview
+     * of an approval would carry a JSON list where every reader expects an
+     * object. Empty is fine either way; JSON `{}` and `[]` decode alike.
+     */
+    private static function isMap(mixed $value, bool $stored): bool
+    {
+        return is_array($value) && ($stored || [] === $value || !array_is_list($value));
     }
 
     /**

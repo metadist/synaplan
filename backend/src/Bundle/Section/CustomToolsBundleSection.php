@@ -13,6 +13,7 @@ use App\Bundle\SectionResult;
 use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Service\Tool\Custom\CustomToolService;
+use App\Service\Tool\Custom\HeaderMap;
 use App\Service\Tool\Custom\InvalidToolTemplateException;
 use App\Service\Tool\ToolsConfig;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
@@ -65,7 +66,7 @@ final readonly class CustomToolsBundleSection implements BundleSectionInterface
                 'description' => $tool['description'],
                 'type' => $tool['type'],
                 'sideEffect' => $tool['sideEffect'],
-                'spec' => $spec,
+                'spec' => self::withHeaderMap($spec),
                 'inputSchema' => $tool['inputSchema'],
                 'sourceRef' => $tool['sourceRef'],
                 'enabled' => $needsCredential ? false : $tool['enabled'],
@@ -118,7 +119,7 @@ final readonly class CustomToolsBundleSection implements BundleSectionInterface
                     'description' => $item['description'] ?? null,
                     'type' => $item['type'] ?? 'http',
                     'sideEffect' => $item['sideEffect'] ?? 'write',
-                    'spec' => is_array($item['spec'] ?? null) ? $item['spec'] : [],
+                    'spec' => self::withHeaderMap(is_array($item['spec'] ?? null) ? $item['spec'] : []),
                     'inputSchema' => is_array($item['inputSchema'] ?? null) ? $item['inputSchema'] : null,
                     'sourceRef' => is_string($item['sourceRef'] ?? null) ? $item['sourceRef'] : null,
                     'enabled' => $this->specNeedsCredential(is_array($item['spec'] ?? null) ? $item['spec'] : [])
@@ -139,6 +140,32 @@ final readonly class CustomToolsBundleSection implements BundleSectionInterface
         }
 
         return new SectionResult($this->kind(), $created, $skipped, $failed);
+    }
+
+    /**
+     * A spec saved before header lists were refused may hold lines,
+     * `["X-Tenant: acme"]`, and a tool is created only with a map. The lines
+     * are written as that map, on the way into a bundle and on the way out
+     * of one, so a tool that works where it was exported can be created where
+     * it is imported. Lines that only a request can turn into headers stay,
+     * and the import names the reason.
+     *
+     * @param array<string, mixed> $spec
+     *
+     * @return array<string, mixed>
+     */
+    private static function withHeaderMap(array $spec): array
+    {
+        $headers = $spec['headers'] ?? null;
+        if (!is_array($headers) || [] === $headers || !array_is_list($headers)) {
+            return $spec;
+        }
+        $map = HeaderMap::savable($headers);
+        if (null !== $map) {
+            $spec['headers'] = $map;
+        }
+
+        return $spec;
     }
 
     /**

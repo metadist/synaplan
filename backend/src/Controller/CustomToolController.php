@@ -20,11 +20,19 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
+use Symfony\Component\Serializer\Normalizer\AbstractObjectNormalizer;
 
 #[Route('/api/v1/tools/custom', name: 'api_tools_custom_')]
 #[OA\Tag(name: 'Custom Tools')]
 final class CustomToolController extends AbstractController
 {
+    /**
+     * The headers of a resolved request are a JSON object also when there are
+     * none. Without this the serializer writes an empty object as a list, and
+     * the client's schema refuses the response.
+     */
+    private const KEEP_EMPTY_MAPS = [AbstractObjectNormalizer::PRESERVE_EMPTY_OBJECTS => true];
+
     public function __construct(
         private CustomToolService $service,
         private CustomToolRepository $tools,
@@ -349,7 +357,7 @@ final class CustomToolController extends AbstractController
             return $this->json(['success' => false, 'error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
         }
 
-        return $this->json(['success' => true, ...$result]);
+        return $this->json(['success' => true, ...$result], context: self::KEEP_EMPTY_MAPS);
     }
 
     /**
