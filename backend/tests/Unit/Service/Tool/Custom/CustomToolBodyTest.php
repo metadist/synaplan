@@ -107,14 +107,15 @@ final class CustomToolBodyTest extends TestCase
     }
 
     /**
-     * The template check reads a structured body value by value, as it is
-     * rendered. A text that is no JSON stays the one template it is.
+     * The template check reads a structured body text by text, as it is
+     * rendered: every string value and every property name. A text that is
+     * no JSON stays the one template it is.
      */
-    public function testTheTemplateCheckReadsAStructuredBodyValueByValue(): void
+    public function testTheTemplateCheckReadsAStructuredBodyTextByText(): void
     {
         self::assertSame(
-            ['method' => 'POST', 'body' => ['title' => '{{input.title}}', 'tags' => [['name' => "a\nb"]], 'filter' => []]],
-            CustomToolBody::checked(['method' => 'POST', 'body' => '{"title":"{{input.title}}","tags":[{"name":"a\\nb"}],"filter":{}}']),
+            ['method' => 'POST', 'body' => ['title', '{{input.title}}', 'tags', 'name', "a\nb", '{{input.key}}', 'three', 'filter', 'count']],
+            CustomToolBody::checked(['method' => 'POST', 'body' => '{"title":"{{input.title}}","tags":[{"name":"a\\nb","{{input.key}}":"three"}],"filter":{},"count":3}']),
         );
         self::assertSame(['body' => 'title={{input.title}}'], CustomToolBody::checked(['body' => 'title={{input.title}}']));
         self::assertSame(['body' => ['a' => '{{input.a}}']], CustomToolBody::checked(['body' => ['a' => '{{input.a}}']]), 'a body stored as an array before is read as it is');
@@ -133,6 +134,20 @@ final class CustomToolBodyTest extends TestCase
         $sent = CustomToolBody::sent('{"text":"{{input.text}}"}', self::fills(['text' => 'He said "no", then'."\n".'left']));
 
         self::assertSame(['text' => 'He said "no", then'."\n".'left'], json_decode((string) $sent, true));
+    }
+
+    /**
+     * A body sent as one text had the templates in its property names filled.
+     * Stored as a structure it still has, and what is put there is escaped.
+     */
+    public function testATemplateInAPropertyNameIsFilled(): void
+    {
+        $sent = CustomToolBody::sent(
+            '{"{{input.field}}":"{{input.value}}","fixed":{"x-{{input.field}}":[{"{{input.field}}":1}]}}',
+            self::fills(['field' => 'sta"tus', 'value' => 'open']),
+        );
+
+        self::assertSame('{"sta\\"tus":"open","fixed":{"x-sta\\"tus":[{"sta\\"tus":1}]}}', $sent);
     }
 
     public function testATemplateOfTheWholeBodyIsSentAsRendered(): void
