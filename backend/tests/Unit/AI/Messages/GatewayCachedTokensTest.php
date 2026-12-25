@@ -163,6 +163,38 @@ final class GatewayCachedTokensTest extends TestCase
         self::assertSame(1_000, $usage->toRateLimitUsage()['prompt_tokens']);
     }
 
+    /** Google charges what a Gemini 4 request writes to its cache; the gateway names it as Anthropic does. */
+    public function testAGemini4AnswerNamesTheTokensItWroteToTheCache(): void
+    {
+        $anthropic = (new GeminiMessagesTranslator(new MockHttpClient()))->fromGeminiResponse([
+            'candidates' => [['finishReason' => 'STOP', 'content' => ['parts' => [['text' => 'hi']]]]],
+            'usageMetadata' => ['promptTokenCount' => 9_000, 'candidatesTokenCount' => 5, 'cachedContentTokenCount' => 5_000],
+        ], ['model' => 'gemini-4-neon']);
+
+        self::assertSame(
+            ['input_tokens' => 0, 'output_tokens' => 5, 'cache_creation_input_tokens' => 4_000, 'cache_read_input_tokens' => 5_000],
+            $anthropic['usage'],
+        );
+    }
+
+    public function testAGemini4StreamIsMeteredWithTheTokensItWroteToTheCache(): void
+    {
+        $sse = 'data: '.json_encode([
+            'candidates' => [['finishReason' => 'STOP', 'content' => ['parts' => [['text' => 'hi']]]]],
+            'usageMetadata' => ['promptTokenCount' => 9_000, 'candidatesTokenCount' => 5, 'cachedContentTokenCount' => 5_000],
+        ], \JSON_THROW_ON_ERROR)."\n\n";
+
+        $usage = (new GeminiMessagesTranslator(new MockHttpClient(new MockResponse($sse))))->stream(
+            ['model' => 'gemini-4-neon', 'max_tokens' => 32, 'messages' => [['role' => 'user', 'content' => 'hi']]],
+            ['api_key' => 'k', 'upstream_url' => 'https://generativelanguage.googleapis.com'],
+            static function (array $event): void {
+            },
+        );
+
+        self::assertSame([0, 5_000, 4_000], [$usage->inputTokens, $usage->cacheReadTokens, $usage->cacheCreationTokens]);
+        self::assertSame(9_000, $usage->toRateLimitUsage()['prompt_tokens']);
+    }
+
     /** $2 per 1M input, $0.20 per 1M cached: 2,000 fresh and 8,000 cached tokens cost $0.0056, not $0.0216. */
     public function testACachedGatewayCallCostsWhatTheSameCallCostsInTheChat(): void
     {

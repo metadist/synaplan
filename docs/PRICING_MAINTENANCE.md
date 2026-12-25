@@ -35,6 +35,7 @@ Living playbook for keeping Synaplan's model prices correct **and** billed the w
 | Auto price pull from LiteLLM | `backend/src/Command/SyncModelPricesCommand.php` (`app:sync-model-prices`, `--dry-run`) |
 | Verified LiteLLM errors (silenced in the drift check) | `ModelCatalog::LITELLM_DEVIATIONS` — see §"Known LiteLLM deviations" |
 | A price the provider announced for a fixed date | `backend/src/Model/ScheduledPriceSteps.php` — see §"Dated price steps" |
+| A cache-write charge the provider announced for a fixed date | `ScheduledPriceSteps::CACHE_WRITE_STEPS` — see §"Dated cache-write steps" |
 | Step-by-step drift resolution (for a human or an agent) | `docs/PRICE_DRIFT_PROCEDURE.md` |
 | Embedding pre-flight estimate | `backend/src/Service/Embedding/EmbeddingCostEstimator.php` |
 | DB sync from catalog | `app:model:seed` |
@@ -815,6 +816,7 @@ You can run the same check locally: `docker compose exec -T backend php bin/cons
 ## Time-boxed / reminders
 
 - **Gemini 3.6 / 3.8 Flash and Gemini 3.8 TTS (2027-01-01) — switch by themselves.** All are entries in `ScheduledPriceSteps` (see "Dated price steps"), including the two TTS rows billed per character (`gemini-3.8-flash-tts` BID 451, `gemini-3.8-flash-lite-tts` BID 452). After the date, fold the step into the catalog rows, delete the entry and ship the migration that "Dated price steps" describes.
+- **Gemini 4 cache writes (2027-01-12) — switch by themselves.** From that day Google bills the tokens a Gemini 4 request writes to its prompt cache at 1.25 times the input rate (see "Dated cache-write steps"). `ScheduledPriceSteps::CACHE_WRITE_STEPS` holds the date for `gemini-4-argon`, `-carbon`, `-hydrogen` and `-neon` (BIDs 400 / 401, 433 / 434, 435 / 436, 446 / 447). After the date: add `'cache_write_multiplier' => 1.25` to the eight rows, ship the migration that "Dated cache-write steps" describes, and only then delete the four entries. On or after the date, also look at a real response: once `usageMetadata` names a count of written tokens, `GoogleUsage::writtenTokens()` reads it instead of deriving one.
 - _(cancelled)_ — the Claude Sonnet 5 "revert to $3/$15 after 2026-08-31" reminder was **cancelled** on 2026-08-12 (Anthropic made the $2/$10 rate permanent; see the drift-log note below). Do not reintroduce it.
 
 ## Anthropic catalog generations (snapshot 2026-09-24; Sonnet 5.5 cache read verified 2026-10-08; Opus 5.6 and Sonnet 5.6 added 2026-12-22)
@@ -902,6 +904,37 @@ Read from Google's [pricing page](https://aistudio.google.com/docs/pricing) on 2
 - **Two units.** Each entry names its `unit`: `per1M` for a per-token row, `perChar` for a TTS row billed by the characters it speaks. A stored price in any other unit is left alone. A per-character row repeats its price as `json.mode_prices.input_cost_per_character`; that value follows the step together with `priceIn` while it is the row's own.
 
 To add a step, add one entry and run `make -C backend test`: `ScheduledPriceStepsTest` fails when an entry's earlier price is not what the live catalog rows author. After the date has passed everywhere, move the later price into the catalog rows and delete the entry. The registry also corrects an earlier price that is still stored where the seeder does not write: a row an administrator edited in another field, and an open price-history interval. Without the entry both would be billed at the earlier price, so the same pull request ships a migration that moves them (template: `Version20261222160000`). The daily drift check compares the price in force, so it can report the per-token rows for a few days around the date while LiteLLM catches up. It never compares the TTS rows; they stay under "Pricing-mode mismatch".
+
+### Dated cache-write steps
+
+A provider can date what it charges for writing to its prompt cache and leave every price as it is. `ScheduledPriceSteps::CACHE_WRITE_STEPS` records the date and the multiple of the input rate on both sides, keyed like the price steps:
+
+| Model | Until | Cache write | From | Cache write |
+| ----- | ----- | ----------- | ---- | ----------- |
+| `gemini-4-argon`, `gemini-4-carbon`, `gemini-4-hydrogen`, `gemini-4-neon` (BIDs 400 / 401, 433 / 434, 435 / 436, 446 / 447) | 2027-01-11 | 1.0 × input (no surcharge) | 2027-01-12 | 1.25 × input |
+
+Read on 2026-12-24 from Google's [pricing page](https://aistudio.google.com/docs/pricing) ("Starting January 12, 2027, cache writes on all Gemini 4 models cost 1.25x your service tier's base input rate") and its [caching page](https://aistudio.google.com/docs/caching#gemini-4-caching-pricing-changes) (#4053). What the caching page adds:
+
+- A written prefix stays eligible for the cached-read rate for at least 5 minutes. Cached reads stay at 0.05 × input, so the eight rows keep their `cache_read_price_per_1M`.
+- Caching stays on by default. A request can turn new writes off with `cache_control: {"mode": "off"}` and then pays the plain input rate. **Synaplan sends no `cache_control`**: every call writes, as Google's default. Turning writes off for prompts that are sent once (sorting, a title, a search query, a single picture) would save the surcharge there and is not done.
+- Gemini 3 and earlier models do not change. The Batch API is not part of the change for now; Synaplan does not use it.
+- The pages name a count of cached tokens that were **read** (`cachedContentTokenCount`, `usage.total_cached_tokens`) and none for tokens that were **written**. A `generateContent` response of 2026-12-24 for `gemini-4-neon` carries `promptTokenCount`, `candidatesTokenCount`, `thoughtsTokenCount`, `totalTokenCount`, the two `…TokensDetails` lists and `serviceTier`, and no written count either.
+
+How it is billed:
+
+- **The count is derived** (`GoogleUsage::writtenTokens()`): on a public Gemini 4 id, a request whose prompt has at least 4,096 tokens (Google's minimum for Gemini 4) writes every prompt token it did not read from the cache. A smaller prompt writes nothing. This is the most Google can bill as written, so a request is never billed below what Google charges for it; where Google writes less (a prefix that was already cached but not reported as read), the charge is above it by a quarter of the input rate on those tokens. The count goes to billing as `cache_creation_tokens`, on the chat, vision and Messages gateway paths, and is stored with the usage row (`BUSELOG.BCACHE_CREATION_TOKENS`). It is reported before the date too, where it costs the input rate. One gateway path is the exception, see "Not covered".
+- **The multiple switches at the date by the request's own time.** `CachePriceResolver::cacheWriteMultiplier()` asks the registry for every request, so no deploy is needed on that day. The price snapshot of a usage row does not change: input, output and cached-read prices are the same on both sides.
+- **`BMODELS`** follows on the next `app:seed`: from the date on `ModelCatalog::all()` hands out the eight rows with `cache_write_multiplier: 1.25`, the seeder writes it, and the drift check compares 1.25 × input with LiteLLM's `cache_creation_input_token_cost` once LiteLLM carries one. Before the date the rows author no multiple, which already means no surcharge.
+- **A stored multiple that is neither side is left alone**, as with a price: an operator's own value is billed as stored. A stored value that is one of the two sides follows the date: a stored 1.25 is billed at 1.0 for a request from before the date, and a stored 1.0 at 1.25 from the date on. While the entry exists, an operator cannot keep either side as their own value.
+- **The step starts at 00:00 UTC**, the earliest reading of the date.
+- **Not covered:**
+  - The chat-run budget estimate (`ChatRunRates`) counts input at the input rate. A run on a Gemini 4 model can cost up to a quarter more on its input than the estimate says.
+  - A stream the person stopped has no usage from Google. Its row is an estimate from the prompt and the text that streamed (`AiChatUsageMeter::recordStopped()`), at the input rate, without written tokens.
+  - A streamed tool loop on the Messages gateway (`MessagesStreamAdapter`) sums its usage from the events of each round. For a Gemini or OpenAI upstream those events carry the output tokens only, so with `AI.USAGE_HOOK` at `legacy` or `shadow` the row of such a run holds no input tokens, read or written, and no surcharge. This is older than the surcharge and not changed here; with the hook at `on` each round is metered from the usage its call returns.
+
+**A new Gemini 4 model** needs both halves: its id in `Gemini4Models` (the request shape needs it anyway; written tokens are counted for those ids), and the multiple, as an entry here before the date or as `cache_write_multiplier: 1.25` on its rows after it. `ScheduledPriceStepsTest::testEveryGemini4RowIsChargedForCacheWritesFromTheDate` fails when a row of such an id has neither. `gemini-helium`, which Google's caching page lists with the same 4,096-token minimum, has no row yet.
+
+To add such a step, add one entry: `ScheduledPriceStepsTest` fails when no catalog row matches it or a row already authors another multiple. After the date has passed everywhere, write the later multiple into the rows as `cache_write_multiplier`. The seeder has written that value since the date, but only into the rows it manages. A row it preserves (an operator changed it, or it has no catalog fingerprint) holds no multiple and is billed by the entry alone: without the entry it falls back to 1.0. So the entry is deleted only together with a migration that writes the multiple into every stored row of these ids that has none (raw idempotent SQL; a row with another multiple is the operator's and stays). Until that migration ships, the entry stays.
 
 ### Google catalog refresh (2026-11-27)
 
@@ -1145,7 +1178,7 @@ The cached rate rises with the tier at every provider ("2x input **and cache** r
 Cache billing has three independent knobs, and getting any of them wrong is invisible in normal testing because a cache hit needs a repeated prefix:
 
 1. **Cache-read rate** — `json.cache_read_price_per_1M` on the model row. When a row authors nothing, `CostCalculationService` falls back to `CACHE_READ_DISCOUNT_DEFAULT` (50%), which is right for the GPT-4o generation but **5× too expensive for everything from GPT-5 up and for Gemini Pro**, where reads are 0.1× the input rate. Author the explicit price on every new row; `ModelCatalogTest::testCachedInputRateIsAuthoredOnEveryVariant()` pins the current lineup. A model sold with **no** cached-input discount gets its plain input rate authored as the cache rate — the fallback cuts in on a *missing* key, not on a missing discount, so leaving it blank would under-bill by 2× instead.
-2. **Cache-write multiplier** — `json.cache_write_multiplier`. OpenAI began charging for cache *writes* with GPT-5.6 (1.25× the uncached input rate); GPT-5.5 and earlier incur "no additional cache-write charge", so the field belongs only on the GPT-5.6 family and GPT-6 (Astra / Sol / Luna). Anthropic keeps its provider-wide 1.25× / 2.0× (1-hour TTL) constants.
+2. **Cache-write multiplier** — `json.cache_write_multiplier`. OpenAI began charging for cache *writes* with GPT-5.6 (1.25× the uncached input rate); GPT-5.5 and earlier incur "no additional cache-write charge", so the field belongs only on the GPT-5.6 family and GPT-6 (Astra / Sol / Luna). Anthropic keeps its provider-wide 1.25× / 2.0× (1-hour TTL) constants. Google charges 1.25× on Gemini 4 from 2027-01-12; until that date is folded into the rows it lives in `ScheduledPriceSteps` (see "Dated cache-write steps"), and the written tokens are derived, because Google reports no count.
 3. **Long-context cache rate** — `cache_price_in_above` in `CONTEXT_PRICING`, see the table above.
 
 The daily drift check (`app:sync-model-prices --dry-run --fail-on-drift`) compares the **effective** cache-read and cache-write rates billing would charge (authored `cache_read_price_per_1M` / `cache_write_multiplier`, or the provider fallback from `CachePriceResolver`) and the long-context tier in `CONTEXT_PRICING` against the matching LiteLLM fields. A missing override that would silently fall back to the wrong rate is drift. A cache or tier difference alone is only reported, never written.

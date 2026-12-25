@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Model;
 
+use App\AI\Provider\Google\Gemini4Models;
 use App\Model\ModelCatalog;
 use App\Model\ScheduledPriceSteps;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -236,6 +237,130 @@ final class ScheduledPriceStepsTest extends TestCase
                 if ('perChar' === $step['unit']) {
                     self::assertEqualsWithDelta($step['before']['priceIn'], (float) ($row['json']['mode_prices']['input_cost_per_character'] ?? -1.0), 1e-12, $label);
                 }
+            }
+        }
+    }
+
+    /** @return iterable<string, array{0: string, 1: float}> */
+    public static function cacheWriteBoundary(): iterable
+    {
+        yield 'the last second without a surcharge' => ['2027-01-11 23:59:59', 1.0];
+        yield 'the first second of the surcharge' => ['2027-01-12 00:00:00', 1.25];
+        yield 'well after the date' => ['2027-06-01 12:00:00', 1.25];
+    }
+
+    #[DataProvider('cacheWriteBoundary')]
+    public function testAGemini4CacheWriteCostsMoreFromItsDate(string $at, float $multiple): void
+    {
+        foreach (['gemini-4-argon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon'] as $providerId) {
+            // A row without a multiple, and a row holding either side, follow the date.
+            foreach ([null, 1.0, 1.25] as $stored) {
+                self::assertSame($multiple, ScheduledPriceSteps::cacheWriteMultiplierAt('Google', $providerId, $stored, self::utc($at)), $providerId);
+            }
+        }
+    }
+
+    public function testTheCacheWriteDateIsReadInUtc(): void
+    {
+        // 2027-01-11 20:00 in New York is 2027-01-12 01:00 UTC.
+        $newYork = new \DateTimeImmutable('2027-01-11 20:00:00', new \DateTimeZone('America/New_York'));
+
+        self::assertSame(1.25, ScheduledPriceSteps::cacheWriteMultiplierAt('Google', 'gemini-4-neon', null, $newYork));
+    }
+
+    public function testACacheWriteMultipleThatIsNeitherSideIsLeftAlone(): void
+    {
+        self::assertNull(ScheduledPriceSteps::cacheWriteMultiplierAt('Google', 'gemini-4-neon', 1.1, self::utc('2027-02-01 00:00:00')));
+        self::assertNull(ScheduledPriceSteps::cacheWriteMultiplierAt('Google', 'gemini-4-neon', 2.0, self::utc('2026-12-24 00:00:00')));
+    }
+
+    public function testACacheWriteStepTouchesNoOtherModelAndNoOtherSeller(): void
+    {
+        $after = self::utc('2027-02-01 00:00:00');
+
+        self::assertNull(ScheduledPriceSteps::cacheWriteMultiplierAt('Google', 'gemini-3.8-flash', null, $after), 'Gemini 3 does not change.');
+        self::assertNull(ScheduledPriceSteps::cacheWriteMultiplierAt('OpenRouter', 'gemini-4-neon', null, $after));
+        self::assertNull(ScheduledPriceSteps::cacheWriteMultiplierAt('Anthropic', 'claude-sonnet-5', 1.25, $after));
+    }
+
+    public function testCatalogHandsOutTheCacheWriteMultipleInForce(): void
+    {
+        foreach (['gemini-4-argon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon'] as $providerId) {
+            Clock::set(new MockClock(self::utc('2027-01-11 23:59:59')));
+            $before = ModelCatalog::find('google:'.$providerId);
+            self::assertCount(2, $before, $providerId.' chat and vision');
+
+            Clock::set(new MockClock(self::utc('2027-01-12 00:00:00')));
+            $from = ModelCatalog::find('google:'.$providerId);
+            self::assertCount(2, $from, $providerId.' chat and vision');
+
+            foreach ($before as $index => $row) {
+                $label = sprintf('%s BID %d', $providerId, $row['id']);
+                self::assertArrayNotHasKey('cache_write_multiplier', $row['json'], $label.': no multiple means no surcharge');
+                self::assertSame(1.25, $from[$index]['json']['cache_write_multiplier'], $label);
+                // Nothing else moves on that day.
+                self::assertSame($row['priceIn'], $from[$index]['priceIn'], $label);
+                self::assertSame($row['priceOut'], $from[$index]['priceOut'], $label);
+                self::assertSame($row['json']['cache_read_price_per_1M'], $from[$index]['json']['cache_read_price_per_1M'], $label);
+                self::assertNotSame(ModelCatalog::fingerprint($row), ModelCatalog::fingerprint($from[$index]), $label.': the seeder writes the new multiple');
+            }
+        }
+    }
+
+    public function testACacheWriteStepLeavesEveryOtherRowAsItIs(): void
+    {
+        Clock::set(new MockClock(self::utc('2027-01-11 23:59:59')));
+        $before = array_column(ModelCatalog::all(), null, 'id');
+        Clock::set(new MockClock(self::utc('2027-01-12 00:00:00')));
+        $from = array_column(ModelCatalog::all(), null, 'id');
+
+        $moved = [];
+        foreach ($before as $id => $row) {
+            if (ModelCatalog::fingerprint($row) !== ModelCatalog::fingerprint($from[$id])) {
+                $moved[] = $id;
+            }
+        }
+
+        self::assertSame([400, 401, 433, 434, 435, 436, 446, 447], $moved);
+    }
+
+    /**
+     * The provider counts written tokens for every public Gemini 4 id
+     * ({@see Gemini4Models}). A row of such an id that neither a step nor
+     * its own JSON gives the multiple would bill them at the input rate.
+     */
+    public function testEveryGemini4RowIsChargedForCacheWritesFromTheDate(): void
+    {
+        Clock::set(new MockClock(self::utc('2027-01-12 00:00:00')));
+
+        $checked = 0;
+        foreach (ModelCatalog::all() as $row) {
+            if ('Google' !== $row['service'] || !Gemini4Models::usesThinkingLevel((string) $row['providerId']) || !in_array($row['tag'], ['chat', 'pic2text'], true)) {
+                continue;
+            }
+            ++$checked;
+            self::assertEqualsWithDelta(1.25, (float) ($row['json']['cache_write_multiplier'] ?? 0.0), 1e-9, sprintf('%s BID %d', $row['providerId'], $row['id']));
+        }
+
+        self::assertSame(8, $checked);
+    }
+
+    /** A step for a model the catalog does not hold is dead config that reads like a scheduled change. */
+    public function testEveryCacheWriteStepMatchesCatalogRowsThatAuthorNoOtherMultiple(): void
+    {
+        Clock::set(new MockClock(self::utc('2000-01-01 00:00:00')));
+
+        foreach (ScheduledPriceSteps::cacheWriteSteps() as $key => $step) {
+            self::assertNotFalse(\DateTimeImmutable::createFromFormat('!Y-m-d', $step['effectiveFrom']), $key);
+            self::assertNotFalse(\DateTimeImmutable::createFromFormat('!Y-m-d', $step['verifiedOn']), $key);
+            self::assertStringStartsWith('https://', $step['source'], $key);
+            self::assertGreaterThan($step['before'], $step['after'], $key);
+
+            $rows = ModelCatalog::find($key);
+            self::assertNotEmpty($rows, $key.' has no catalog row; delete the step');
+            foreach ($rows as $row) {
+                $authored = $row['json']['cache_write_multiplier'] ?? $step['before'];
+                self::assertEqualsWithDelta($step['before'], (float) $authored, 1e-9, sprintf('%s BID %d authors another multiple than the step starts from', $key, $row['id']));
             }
         }
     }
