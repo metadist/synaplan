@@ -161,9 +161,9 @@ final class RateLimitServiceSpeechTokensTest extends TestCase
 
     /**
      * A "read this aloud" turn writes more rows that name the speech model
-     * than the one of the speech: the chat row of the turn, and, when a job
-     * in the background makes the audio, a row of the chat stream. Neither
-     * holds speech. Estimated from their text they charged the request three
+     * than the one of the speech: the chat row of the turn, and, until #4139,
+     * a row of the chat stream when a job in the background made the audio.
+     * Neither holds speech. Estimated from their text they charged the request three
      * times: twice here at the text rate, once on the row of the speech.
      *
      * @param array<string, mixed> $metadata
@@ -197,7 +197,7 @@ final class RateLimitServiceSpeechTokensTest extends TestCase
             '__AUDIO_GENERATED__',
             ['chat_id' => 12],
         )];
-        yield 'the row of the stream for a job in the background' => ['AUDIOS', [
+        yield 'the row the stream wrote for a job in the background until #4139' => ['AUDIOS', [
             'chat_id' => 12,
             'source' => 'WEB',
             'response_bytes' => 0,
