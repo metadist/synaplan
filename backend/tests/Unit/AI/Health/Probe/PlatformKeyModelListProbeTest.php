@@ -13,7 +13,6 @@ use App\AI\Health\Probe\ProbeResult;
 use App\AI\Service\HuggingFaceRouterPins;
 use App\AI\Service\ModelProbeResult;
 use App\AI\Service\OpenRouterServedModels;
-use App\AI\Service\ProviderModelInventory;
 use App\AI\Service\ProviderModelInventoryInterface;
 use App\AI\Service\ProviderModelListing;
 use App\Repository\ConfigRepository;

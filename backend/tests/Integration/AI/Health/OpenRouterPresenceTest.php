@@ -19,7 +19,6 @@ use App\AI\Health\Probe\ModelListProbeRegistry;
 use App\AI\Health\Probe\PlatformKeyModelListProbe;
 use App\AI\Import\DiscoveryResult;
 use App\AI\Import\ModelDiscovererInterface;
-use App\AI\Service\OpenRouterServedModels;
 use App\AI\Service\ProviderDisplayNames;
 use App\Command\ModelHealthCheckCommand;
 use App\Entity\Model;
