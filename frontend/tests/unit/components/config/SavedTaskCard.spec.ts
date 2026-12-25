@@ -319,6 +319,17 @@ describe('SavedTaskCard', () => {
     )
   })
 
+  // The scheduler takes the schedule from `cron` when `expression` is missing.
+  it('names a cron schedule that is stored in the cron field', () => {
+    const wrapper = mountCard(
+      task({ triggerType: 'schedule', triggerConfig: { kind: 'cron', cron: '0 8 * * 1-5' } })
+    )
+
+    expect(wrapper.get('[data-testid="saved-task-fixed-trigger"]').text()).toBe(
+      'Custom schedule: 0 8 * * 1-5 (UTC)'
+    )
+  })
+
   it('says that a watched folder starts the task', () => {
     const wrapper = mountCard(
       task({
