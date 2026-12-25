@@ -16,6 +16,7 @@ use App\Service\Chat\Stream\StreamUsageRecorder;
 use App\Service\Chat\Stream\StreamUserInput;
 use App\Service\Infrastructure\PerfTimer;
 use App\Service\Media\MediaJob;
+use App\Service\Media\MediaJobBillingReceipt;
 use App\Service\Media\MediaJobService;
 use App\Service\Media\MediaJobUsageRecorder;
 use App\Service\RateLimitService;
@@ -146,7 +147,10 @@ final class StreamUsageRecorderMediaTest extends TestCase
         $users = $this->createStub(UserRepository::class);
         $users->method('find')->willReturn($this->createStub(User::class));
 
-        return new MediaJobUsageRecorder($this->limits, $users, $this->createStub(MediaJobService::class), new NullLogger());
+        $receipts = $this->createStub(MediaJobBillingReceipt::class);
+        $receipts->method('claim')->willReturn(true);
+
+        return new MediaJobUsageRecorder($this->limits, $users, $this->createStub(MediaJobService::class), new NullLogger(), $receipts);
     }
 
     private function job(string $type, string $status): MediaJob
