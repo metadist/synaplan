@@ -69,9 +69,11 @@ final class XaiDescriptor implements DescribesProviderInterface
                 'PLAN' => 'xai:grok-4.5:chat',
                 'SUMMARIZE' => 'xai:grok-4.5:chat',
                 'PIC2TEXT' => 'xai:grok-4.5:pic2text',
-                // No SOUND2TEXT recommendation: xAI retired grok-stt and offers no
-                // replacement; without the entry the capability keeps whatever it
-                // was bound to instead of being rebound to a dead model (#1514).
+                // No SOUND2TEXT and no TEXT2SOUND recommendation. The first was
+                // taken out when Grok STT was retired for a 404 of the model
+                // endpoint (#1514). The row is back (#4078); whether xAI becomes
+                // a speech default again is a decision of its own. Without the
+                // entry the capability keeps whatever it is bound to.
             ], preferenceRank: 8),
             pricing: ProviderPricing::byServiceName(),
             liveVoiceSessions: 10,

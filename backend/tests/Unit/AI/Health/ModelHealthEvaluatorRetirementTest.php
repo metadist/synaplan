@@ -39,12 +39,16 @@ use Symfony\Component\Cache\Adapter\ArrayAdapter;
  *
  *   - Google omits `imagen-4.0-generate-001` from `models.list` while
  *     `GET /v1beta/models/imagen-4.0-generate-001` answers 200. It is alive.
- *   - xAI omits `grok-tts` from `/v1/models` and answers 404 for it. It is gone.
+ *   - Groq dropped `llama-3.3-70b-versatile` from `/v1/models` and answers
+ *     404 for it. It is gone (ModelCatalog::RETIREMENTS, 2026-08-19).
  *
  * A listing-only verdict cannot tell these apart, and an earlier capability
- * heuristic got both wrong: it condemned the three working Imagen models and
- * excused the dead xAI one. Only the provider's answer about the exact model id
- * decides now.
+ * heuristic condemned the three working Imagen models. Only the provider's
+ * answer about the exact model id decides now.
+ *
+ * That answer is only as good as the address asked: xAI's `grok-tts` and
+ * `grok-stt` name endpoints and are no model ids, answer 404 there and
+ * serve. ProviderModelInventoryTest covers the checks such names have.
  */
 final class ModelHealthEvaluatorRetirementTest extends TestCase
 {
@@ -228,14 +232,14 @@ final class ModelHealthEvaluatorRetirementTest extends TestCase
 
     public function testAModelTheProviderRejectsIsRetiredAndActionable(): void
     {
-        // xAI's /v1/models is chat-only, so grok-tts is absent either way —
-        // the 404 is what separates it from the Imagen case above.
-        $tts = self::model(320, 'xAI', 'grok-tts', 'text2sound');
+        // The listing no longer names the model, as in the Imagen case
+        // above. The 404 on the model itself is what separates the two.
+        $dropped = self::model(9, 'Groq', 'llama-3.3-70b-versatile', 'chat');
 
         $run = $this->evaluatorFor(
-            $tts,
-            ['grok-4.5'],
-            ['grok-tts' => ModelProbeResult::Gone],
+            $dropped,
+            ['openai/gpt-oss-120b'],
+            ['llama-3.3-70b-versatile' => ModelProbeResult::Gone],
         )->run(dryRun: true);
 
         $verdict = $run->verdicts[0];
@@ -289,12 +293,12 @@ final class ModelHealthEvaluatorRetirementTest extends TestCase
      */
     public function testAnInconclusiveConfirmationNeverRetiresAModel(): void
     {
-        $model = self::model(320, 'xAI', 'grok-tts', 'text2sound');
+        $model = self::model(9, 'Groq', 'llama-3.3-70b-versatile', 'chat');
 
         $run = $this->evaluatorFor(
             $model,
-            ['grok-4.5'],
-            ['grok-tts' => ModelProbeResult::Inconclusive],
+            ['openai/gpt-oss-120b'],
+            ['llama-3.3-70b-versatile' => ModelProbeResult::Inconclusive],
         )->run(dryRun: true);
 
         $verdict = $run->verdicts[0];
@@ -312,24 +316,24 @@ final class ModelHealthEvaluatorRetirementTest extends TestCase
      */
     public function testAnInconclusiveConfirmationKeepsARetirementTheProviderConfirmedBefore(): void
     {
-        $model = self::model(320, 'xAI', 'grok-tts', 'text2sound');
-        $confirmedGone = (new ModelHealth())->setModelId(320)
+        $model = self::model(9, 'Groq', 'llama-3.3-70b-versatile', 'chat');
+        $confirmedGone = (new ModelHealth())->setModelId(9)
             ->setState(ModelHealthState::Offline)
             ->setKind(FailureKind::Permanent->value)
             ->setSource(ModelHealth::SOURCE_PROBE)
-            ->setMessage('xAI no longer serves this model.');
+            ->setMessage('Groq no longer serves this model.');
 
         $run = $this->evaluatorFor(
             $model,
-            ['grok-4.5'],
-            ['grok-tts' => ModelProbeResult::Inconclusive],
-            healthByModel: [320 => $confirmedGone],
+            ['openai/gpt-oss-120b'],
+            ['llama-3.3-70b-versatile' => ModelProbeResult::Inconclusive],
+            healthByModel: [9 => $confirmedGone],
         )->run(dryRun: true);
 
         $verdict = $run->verdicts[0];
         self::assertSame(ModelHealthState::Offline, $verdict->state);
         self::assertSame(FailureKind::Permanent, $verdict->kind);
-        self::assertSame('xAI no longer serves this model.', $verdict->message);
+        self::assertSame('Groq no longer serves this model.', $verdict->message);
         // Not confirmed on this run: nothing new to switch off.
         self::assertFalse($verdict->safeToDisable);
     }
@@ -337,17 +341,17 @@ final class ModelHealthEvaluatorRetirementTest extends TestCase
     /** What the provider says counts again as soon as it says something. */
     public function testAConfirmationThatAnswersAgainEndsAKeptRetirement(): void
     {
-        $model = self::model(320, 'xAI', 'grok-tts', 'text2sound');
-        $confirmedGone = (new ModelHealth())->setModelId(320)
+        $model = self::model(9, 'Groq', 'llama-3.3-70b-versatile', 'chat');
+        $confirmedGone = (new ModelHealth())->setModelId(9)
             ->setState(ModelHealthState::Offline)
             ->setKind(FailureKind::Permanent->value)
             ->setSource(ModelHealth::SOURCE_PROBE);
 
         $run = $this->evaluatorFor(
             $model,
-            ['grok-4.5'],
-            ['grok-tts' => ModelProbeResult::Alive],
-            healthByModel: [320 => $confirmedGone],
+            ['openai/gpt-oss-120b'],
+            ['llama-3.3-70b-versatile' => ModelProbeResult::Alive],
+            healthByModel: [9 => $confirmedGone],
         )->run(dryRun: true);
 
         self::assertSame(ModelHealthState::Online, $run->verdicts[0]->state);
@@ -356,17 +360,17 @@ final class ModelHealthEvaluatorRetirementTest extends TestCase
     /** An Offline verdict that came from failing calls is no confirmed retirement: it is not kept this way. */
     public function testAnInconclusiveConfirmationKeepsNoVerdictThatCameFromTraffic(): void
     {
-        $model = self::model(320, 'xAI', 'grok-tts', 'text2sound');
-        $fromTraffic = (new ModelHealth())->setModelId(320)
+        $model = self::model(9, 'Groq', 'llama-3.3-70b-versatile', 'chat');
+        $fromTraffic = (new ModelHealth())->setModelId(9)
             ->setState(ModelHealthState::Offline)
             ->setKind(FailureKind::Permanent->value)
             ->setSource(ModelHealth::SOURCE_TRAFFIC);
 
         $run = $this->evaluatorFor(
             $model,
-            ['grok-4.5'],
-            ['grok-tts' => ModelProbeResult::Inconclusive],
-            healthByModel: [320 => $fromTraffic],
+            ['openai/gpt-oss-120b'],
+            ['llama-3.3-70b-versatile' => ModelProbeResult::Inconclusive],
+            healthByModel: [9 => $fromTraffic],
         )->run(dryRun: true);
 
         self::assertSame(ModelHealthState::Unknown, $run->verdicts[0]->state);
@@ -379,9 +383,9 @@ final class ModelHealthEvaluatorRetirementTest extends TestCase
      */
     public function testASettledAnswerIsReusedInsteadOfReprobed(): void
     {
-        $model = self::model(320, 'xAI', 'grok-tts', 'text2sound');
+        $model = self::model(9, 'Groq', 'llama-3.3-70b-versatile', 'chat');
 
-        $evaluator = $this->evaluatorFor($model, ['grok-4.5'], ['grok-tts' => ModelProbeResult::Gone]);
+        $evaluator = $this->evaluatorFor($model, ['openai/gpt-oss-120b'], ['llama-3.3-70b-versatile' => ModelProbeResult::Gone]);
         $evaluator->run(dryRun: true);
         $evaluator->run(dryRun: true);
         $third = $evaluator->run(dryRun: true);
@@ -397,9 +401,9 @@ final class ModelHealthEvaluatorRetirementTest extends TestCase
      */
     public function testAnInconclusiveAnswerIsNotRemembered(): void
     {
-        $model = self::model(320, 'xAI', 'grok-tts', 'text2sound');
+        $model = self::model(9, 'Groq', 'llama-3.3-70b-versatile', 'chat');
 
-        $evaluator = $this->evaluatorFor($model, ['grok-4.5'], ['grok-tts' => ModelProbeResult::Inconclusive]);
+        $evaluator = $this->evaluatorFor($model, ['openai/gpt-oss-120b'], ['llama-3.3-70b-versatile' => ModelProbeResult::Inconclusive]);
         $evaluator->run(dryRun: true);
         $evaluator->run(dryRun: true);
 
@@ -589,13 +593,13 @@ final class ModelHealthEvaluatorRetirementTest extends TestCase
      */
     public function testARecordedRetirementIsNotNews(): void
     {
-        $tts = self::model(320, 'xAI', 'grok-tts', 'text2sound');
-        $tts->setRetiredOn(new \DateTimeImmutable('2026-08-20'));
+        $dropped = self::model(9, 'Groq', 'llama-3.3-70b-versatile', 'chat');
+        $dropped->setRetiredOn(new \DateTimeImmutable('2026-08-19'));
 
         $run = $this->evaluatorFor(
-            $tts,
-            ['grok-4.5'],
-            ['grok-tts' => ModelProbeResult::Gone],
+            $dropped,
+            ['openai/gpt-oss-120b'],
+            ['llama-3.3-70b-versatile' => ModelProbeResult::Gone],
         )->run(dryRun: true);
 
         self::assertSame([], $run->verdicts, 'A retired model must not produce a verdict');
@@ -611,13 +615,13 @@ final class ModelHealthEvaluatorRetirementTest extends TestCase
      */
     public function testAnOperatorDisabledRowWithoutRetirementIsStillCheckedButNeverAlerts(): void
     {
-        $model = self::model(320, 'xAI', 'grok-tts', 'text2sound');
+        $model = self::model(9, 'Groq', 'llama-3.3-70b-versatile', 'chat');
         $model->setActive(0);
 
         $run = $this->evaluatorFor(
             $model,
-            ['grok-4.5'],
-            ['grok-tts' => ModelProbeResult::Gone],
+            ['openai/gpt-oss-120b'],
+            ['llama-3.3-70b-versatile' => ModelProbeResult::Gone],
         )->run(dryRun: true);
 
         self::assertSame(ModelHealthState::Offline, $run->verdicts[0]->state);
@@ -632,15 +636,15 @@ final class ModelHealthEvaluatorRetirementTest extends TestCase
      */
     public function testAnAutoDisabledRowStillAlerts(): void
     {
-        $model = self::model(320, 'xAI', 'grok-tts', 'text2sound');
+        $model = self::model(9, 'Groq', 'llama-3.3-70b-versatile', 'chat');
         $model->setActive(0);
-        $health = (new ModelHealth())->setModelId(320)->setAutoDisabled(true);
+        $health = (new ModelHealth())->setModelId(9)->setAutoDisabled(true);
 
         $run = $this->evaluatorFor(
             $model,
-            ['grok-4.5'],
-            ['grok-tts' => ModelProbeResult::Gone],
-            healthByModel: [320 => $health],
+            ['openai/gpt-oss-120b'],
+            ['llama-3.3-70b-versatile' => ModelProbeResult::Gone],
+            healthByModel: [9 => $health],
         )->run(dryRun: true);
 
         self::assertSame(ModelHealthState::Offline, $run->verdicts[0]->state);
@@ -655,24 +659,24 @@ final class ModelHealthEvaluatorRetirementTest extends TestCase
      */
     public function testALiveSiblingOfARetiredModelStillAlerts(): void
     {
-        $retired = self::model(320, 'xAI', 'grok-tts', 'text2sound');
-        $retired->setRetiredOn(new \DateTimeImmutable('2026-08-20'));
-        $live = self::model(400, 'xAI', 'grok-new-dead', 'chat');
+        $retired = self::model(9, 'Groq', 'llama-3.3-70b-versatile', 'chat');
+        $retired->setRetiredOn(new \DateTimeImmutable('2026-08-19'));
+        $live = self::model(400, 'Groq', 'groq-new-dead', 'chat');
 
         $run = $this->evaluatorFor(
             [$retired, $live],
-            ['grok-4.5'],
+            ['openai/gpt-oss-120b'],
             [
-                'grok-tts' => ModelProbeResult::Gone,
-                'grok-new-dead' => ModelProbeResult::Gone,
+                'llama-3.3-70b-versatile' => ModelProbeResult::Gone,
+                'groq-new-dead' => ModelProbeResult::Gone,
             ],
         )->run(dryRun: true);
 
         self::assertCount(1, $run->verdicts);
-        self::assertSame('grok-new-dead', $run->verdicts[0]->providerId);
+        self::assertSame('groq-new-dead', $run->verdicts[0]->providerId);
         self::assertSame(ModelHealthState::Offline, $run->verdicts[0]->state);
         self::assertCount(1, $run->alertsRaised);
-        self::assertSame(['grok-new-dead'], $run->alertsRaised[0]->modelNames);
+        self::assertSame(['groq-new-dead'], $run->alertsRaised[0]->modelNames);
         self::assertSame(1, $this->lastProbe->confirmCalls, 'Only the live sibling may be confirmed');
     }
 }

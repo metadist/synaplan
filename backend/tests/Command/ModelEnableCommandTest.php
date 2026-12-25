@@ -139,10 +139,11 @@ class ModelEnableCommandTest extends TestCase
 
     public function testEnableRetiredModelIsSkipped(): void
     {
-        // xai:grok-tts (BID 320) is kept in the catalog but recorded as retired.
+        // google:imagen-4.0-generate-001 (BID 115) is kept in the catalog but
+        // recorded as retired: Google shut the Imagen 4 ids down on 2026-08-17.
         $this->givenModelsAreMissing();
 
-        $this->commandTester->execute(['models' => ['xai:grok-tts']]);
+        $this->commandTester->execute(['models' => ['google:imagen-4.0-generate-001']]);
 
         $this->assertSame(Command::SUCCESS, $this->commandTester->getStatusCode());
         $output = $this->commandTester->getDisplay();

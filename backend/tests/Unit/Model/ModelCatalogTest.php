@@ -1434,8 +1434,10 @@ class ModelCatalogTest extends TestCase
     /**
      * A2Agent — Chinese frontier models via the a2agent.me gateway (BIDs 361–366).
      * Model ids are case-sensitive; MiniMax is the mixed-case exception
-     * (`MiniMax-M3`). Prices are USD/1M public group rates from the 2026-09-11
-     * snapshot. Jurisdiction is CN.
+     * (`MiniMax-M3`). Prices are the USD/1M public group rates of the
+     * 2026-12-24 snapshot: the figure the page prints as "what your key
+     * pays", not the vendor's own price it strikes through (#4078).
+     * Jurisdiction is CN.
      */
     public function testA2AgentModelsAreAvailableWithExpectedApiIds(): void
     {
@@ -1467,18 +1469,18 @@ class ModelCatalogTest extends TestCase
         $this->assertSame('qwen3.8-flash', $qwenFlash[0]['providerId']);
         $this->assertSame('qwen3.8-flash', $qwenVision[0]['providerId']);
 
-        $this->assertEqualsWithDelta(2.00, (float) $qwenMax[0]['priceIn'], 1e-9);
-        $this->assertEqualsWithDelta(6.00, (float) $qwenMax[0]['priceOut'], 1e-9);
-        $this->assertEqualsWithDelta(0.435, (float) $v4Pro[0]['priceIn'], 1e-9);
-        $this->assertEqualsWithDelta(0.87, (float) $v4Pro[0]['priceOut'], 1e-9);
-        $this->assertEqualsWithDelta(0.14, (float) $v4Flash[0]['priceIn'], 1e-9);
-        $this->assertEqualsWithDelta(0.28, (float) $v4Flash[0]['priceOut'], 1e-9);
-        $this->assertEqualsWithDelta(0.30, (float) $minimax[0]['priceIn'], 1e-9);
-        $this->assertEqualsWithDelta(1.20, (float) $minimax[0]['priceOut'], 1e-9);
-        $this->assertEqualsWithDelta(0.15, (float) $qwenFlash[0]['priceIn'], 1e-9);
-        $this->assertEqualsWithDelta(0.47, (float) $qwenFlash[0]['priceOut'], 1e-9);
-        $this->assertEqualsWithDelta(0.15, (float) $qwenVision[0]['priceIn'], 1e-9);
-        $this->assertEqualsWithDelta(0.47, (float) $qwenVision[0]['priceOut'], 1e-9);
+        $this->assertEqualsWithDelta(1.80, (float) $qwenMax[0]['priceIn'], 1e-9);
+        $this->assertEqualsWithDelta(5.40, (float) $qwenMax[0]['priceOut'], 1e-9);
+        $this->assertEqualsWithDelta(0.261, (float) $v4Pro[0]['priceIn'], 1e-9);
+        $this->assertEqualsWithDelta(0.522, (float) $v4Pro[0]['priceOut'], 1e-9);
+        $this->assertEqualsWithDelta(0.07, (float) $v4Flash[0]['priceIn'], 1e-9);
+        $this->assertEqualsWithDelta(0.14, (float) $v4Flash[0]['priceOut'], 1e-9);
+        $this->assertEqualsWithDelta(0.15, (float) $minimax[0]['priceIn'], 1e-9);
+        $this->assertEqualsWithDelta(0.60, (float) $minimax[0]['priceOut'], 1e-9);
+        $this->assertEqualsWithDelta(0.135, (float) $qwenFlash[0]['priceIn'], 1e-9);
+        $this->assertEqualsWithDelta(0.423, (float) $qwenFlash[0]['priceOut'], 1e-9);
+        $this->assertEqualsWithDelta(0.135, (float) $qwenVision[0]['priceIn'], 1e-9);
+        $this->assertEqualsWithDelta(0.423, (float) $qwenVision[0]['priceOut'], 1e-9);
 
         $rows = [$qwenMax[0], $v4Pro[0], $v4Flash[0], $minimax[0], $qwenFlash[0], $qwenVision[0]];
         foreach ($rows as $row) {

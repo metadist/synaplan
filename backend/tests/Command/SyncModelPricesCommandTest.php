@@ -1633,11 +1633,11 @@ class SyncModelPricesCommandTest extends TestCase
      * A2Agent's `deepseek-v4-pro` collides with LiteLLM's top-level
      * `deepseek-v4-pro` — DeepSeek's first-party rate. The two are different
      * products at different prices, and comparing them flagged a row that
-     * matches its official page ($0.435/$0.870, a2agent.me/models).
+     * matches its official page ($0.261/$0.522, a2agent.me/models).
      */
     public function testBareIdAtAForeignVendorIsNotMatched(): void
     {
-        $model = $this->createModelMock('A2Agent', 'deepseek-v4-pro', 0.435, 0.87, 362);
+        $model = $this->createModelMock('A2Agent', 'deepseek-v4-pro', 0.261, 0.522, 362);
 
         $this->mockLiteLLMResponse([
             'deepseek-v4-pro' => [
