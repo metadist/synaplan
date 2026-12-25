@@ -1286,7 +1286,7 @@
     },
     "perplexity": {
       "title": "Clé API Perplexity",
-      "message": "Créez une clé API dans votre compte Perplexity, puis collez-la ici pour utiliser les modèles Sonar. La même clé sert à la recherche web si vous choisissez Perplexity sous Configuration système › Recherche web."
+      "message": "Créez une clé API dans votre compte Perplexity, puis collez-la ici. Elle sert à la recherche web si vous choisissez Perplexity sous Configuration système › Recherche web. Les modèles de chat Sonar ne sont plus proposés."
     },
     "ollama": {
       "title": "IA locale avec Ollama",

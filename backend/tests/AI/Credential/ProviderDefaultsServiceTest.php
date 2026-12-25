@@ -60,9 +60,11 @@ final class ProviderDefaultsServiceTest extends TestCase
     /**
      * Media and speech providers share the key store (Providers & keys is the one
      * editor) but serve no chat model, so they have no recommended defaults.
-     * Anything else in the store must have some.
+     * Perplexity is here since its Sonar rows are retired: the key still serves
+     * the web search, and the catalog has no chat row for it. Anything else in
+     * the store must have some.
      */
-    private const NO_CHAT_PROVIDERS = ['thehive', 'higgsfield', 'elevenlabs'];
+    private const NO_CHAT_PROVIDERS = ['thehive', 'higgsfield', 'elevenlabs', 'perplexity'];
 
     /**
      * @return list<string>

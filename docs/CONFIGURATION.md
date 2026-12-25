@@ -410,7 +410,7 @@ Also unlocks the Google media models (Nano Banana image generation, Gemini Omni 
 MISTRAL_API_KEY=your_key_here
 ```
 
-Chat and vision (Mistral Medium 3.5, Large 3) plus the Voxtral audio pair (transcription + TTS).
+Chat and vision (Mistral Large 4, Mistral 5 Flash and Nano) plus the Voxtral audio pair (transcription + TTS).
 
 ### xAI (Grok)
 
@@ -1305,7 +1305,7 @@ Web search**, next to the Brave key and result count):
 | `exa` | US cloud | freshness, site filter, full content | `EXA_API_KEY` or **plug_keys** |
 | `firecrawl` | US cloud | full content | `FIRECRAWL_API_KEY` or **plug_keys** |
 | `specstream` | EU | freshness, country, language, site filter, full content, answer | `SPECSTREAM_API_KEY` or **plug_keys** |
-| `perplexity` | US cloud | freshness, answer | `PERPLEXITY_API_KEY` (shared with chat) |
+| `perplexity` | US cloud | freshness, answer (only from a live Perplexity chat row bound to `DEFAULTMODEL.WEBANSWER`; the shipped Sonar rows are retired) | `PERPLEXITY_API_KEY` |
 | `you` | US cloud | (none listed) | optional `YDC_API_KEY` or **plug_keys**; keyless search works without a key |
 
 `SEARXNG_BASE_URL` empty = off. Compose injects `http://searxng:8080`

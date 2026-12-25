@@ -30,7 +30,7 @@ class ModelEnableCommand extends Command
     {
         $this
             ->addArgument('models', InputArgument::IS_ARRAY,
-                'Model keys to enable (e.g. groq:qwen/qwen3.6-27b ollama:bge-m3)')
+                'Model keys to enable (e.g. groq:openai/gpt-oss-120b ollama:bge-m3)')
             ->addOption('provider', 'p', InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY,
                 'Enable every catalog model of a provider (e.g. --provider groq). Repeatable.')
             ->addOption('only', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY,

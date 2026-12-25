@@ -7,6 +7,7 @@ namespace App\Tests\AI\Provider;
 use App\AI\Exception\ProviderException;
 use App\AI\Provider\GroqProvider;
 use App\AI\StructuredOutput\StructuredOutputSchema;
+use App\Model\ModelCatalog;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -30,6 +31,22 @@ class GroqProviderChatTest extends TestCase
     {
         $this->expectException(ProviderException::class);
         $this->makeProvider(apiKey: null)->chat([['role' => 'user', 'content' => 'hi']], ['model' => 'openai/gpt-oss-120b']);
+    }
+
+    /**
+     * An image call without a model goes to this id, and the usage row is
+     * priced from its pic2text catalog row. It named a model Groq dropped once
+     * (#1513) and one Groq deprecated (#4030), so it is held to a live row.
+     */
+    public function testTheDefaultVisionModelIsALiveCatalogRow(): void
+    {
+        $model = $this->makeProvider()->getDefaultModels()['vision'] ?? null;
+        $this->assertIsString($model);
+
+        $bid = ModelCatalog::findBidByKey('groq:'.$model.':pic2text');
+        $this->assertNotNull($bid, $model.' has no Groq pic2text row');
+        $this->assertFalse(ModelCatalog::isRetired($bid), $model.' is retired');
+        $this->assertSame(1, ModelCatalog::entry($bid)['active'] ?? null, $model.' is inactive');
     }
 
     // ==================== STRUCTURED OUTPUT (Phase 2a) ====================

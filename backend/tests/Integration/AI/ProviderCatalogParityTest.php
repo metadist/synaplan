@@ -188,7 +188,7 @@ final class ProviderCatalogParityTest extends KernelTestCase
             }
             ++$seen;
         }
-        self::assertSame(18, $seen, 'seventeen keyed chat providers and Ollama declare defaults');
+        self::assertSame(17, $seen, 'sixteen keyed chat providers and Ollama declare defaults');
     }
 
     /** T6 — the preference order is the descriptor ranks */

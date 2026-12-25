@@ -194,8 +194,8 @@ A new OpenAI-compatible provider is one class. Names, icons, the key check and t
 | OpenAI | `OPENAI_API_KEY` | GPT-5.6 Sol / Terra / Luna, GPT-5.5 (+ Pro), GPT-5.4 (+ mini), GPT Image, Whisper, text-embedding-3 |
 | Anthropic | `ANTHROPIC_API_KEY` | Claude Opus 5.6 / 5.5 / 5, Sonnet 5.6 / 5.5 / 5, Fable 5.2 / 5.1 / 5, Opus 4.8, Haiku 5.5 (chat + vision) |
 | Google Gemini | `GOOGLE_GEMINI_API_KEY` | Gemini 3.x / 2.5 chat + vision, Nano Banana (incl. Pro / Lite), Veo 3.1, Gemini TTS |
-| Groq | `GROQ_API_KEY` | Qwen 3.6 27B (chat + vision), GPT-OSS 20B/120B, Whisper Large v3 |
-| Mistral 🇫🇷 | `MISTRAL_API_KEY` | Mistral Medium 3.5 (+ vision), Mistral Large 3, Mistral Large 4 (+ vision), Mistral 5 Flash and Nano (+ vision, preview), Voxtral transcription + TTS |
+| Groq | `GROQ_API_KEY` | Qwen 3.8 27B (chat + vision), GPT-OSS 20B/120B, Whisper Large v3 |
+| Mistral 🇫🇷 | `MISTRAL_API_KEY` | Mistral Large 4 (+ vision), Mistral 5 Flash and Nano (+ vision, preview), Voxtral Mini Transcribe 3 + Voxtral Mini TTS 3 |
 | xAI | `XAI_API_KEY` | Grok 4.7 / 4.6 / 4.5 (+ vision, 500K context), Grok Imagine image + video (incl. Pro / 1.5 tiers) |
 | [Meta](https://dev.meta.ai/) | `META_API_KEY` | Muse Spark 1.3, Muse Wonder (+ vision), Muse Image, Muse Voice Transcribe — Meta Model API |
 | [Cerebras](https://cloud.cerebras.ai/) | `CEREBRAS_API_KEY` | Qwen 3.8 27B (+ vision), GPT OSS 120B — very fast inference (~2,000–3,000 tokens/s) |

@@ -324,10 +324,10 @@ describe('resolveModelMix', () => {
       name: 'GPT OSS 120B',
     })
     const mistralChat = model({
-      id: 245,
+      id: 387,
       service: 'Mistral',
-      providerId: 'mistral-large-2512',
-      name: 'Mistral Large 3',
+      providerId: 'mistral-large-4',
+      name: 'Mistral Large 4',
     })
 
     const withBoth: Partial<Record<Capability, AIModel[]>> = {
@@ -345,9 +345,9 @@ describe('resolveModelMix', () => {
 
     expect(resolveModelMix(mixDefinition('europe'), withBoth).defaults.SORT).toBe(79)
     expect(resolveModelMix(mixDefinition('europe'), trustedTokensOnly).defaults.SORT).toBe(330)
-    expect(resolveModelMix(mixDefinition('europe'), trustedTokensOnly).defaults.CHAT).toBe(245)
+    expect(resolveModelMix(mixDefinition('europe'), trustedTokensOnly).defaults.CHAT).toBe(387)
     expect(resolveModelMix(mixDefinition('europe'), neither).defaults.SORT).toBeUndefined()
-    expect(resolveModelMix(mixDefinition('europe'), neither).defaults.CHAT).toBe(245)
+    expect(resolveModelMix(mixDefinition('europe'), neither).defaults.CHAT).toBe(387)
   })
 
   it('resolves the A2Agent mix when the installation serves those models', () => {

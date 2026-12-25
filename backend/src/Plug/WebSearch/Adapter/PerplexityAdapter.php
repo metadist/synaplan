@@ -25,8 +25,9 @@ use Psr\Log\LoggerInterface;
 
 /**
  * Perplexity Search API. `wantAnswer` additionally calls the catalog model
- * bound to DEFAULTMODEL.WEBANSWER when that row exists and is a Perplexity
- * model. S3 seeds no such binding — no hard-coded model name.
+ * bound to DEFAULTMODEL.WEBANSWER when that row exists, is a Perplexity
+ * model and is not retired. S3 seeds no such binding — no hard-coded model
+ * name.
  *
  * @internal
  */
@@ -125,6 +126,11 @@ final readonly class PerplexityAdapter implements WebSearchProviderInterface, We
         $id = $this->models->findIdByStoredReference($this->configRepository->getValue(0, 'DEFAULTMODEL', 'WEBANSWER'));
         $model = null !== $id ? $this->models->find($id) : null;
         if (!$model instanceof Model || 'perplexity' !== ModelCatalog::normalizeProvider($model->getService())) {
+            return null;
+        }
+        // A retired row is one the provider no longer supports and nothing
+        // replaces it here: the search keeps its results and gives no answer.
+        if ($model->isRetired()) {
             return null;
         }
         if (null === $this->aiFacade || !$this->client->hasKey()) {
