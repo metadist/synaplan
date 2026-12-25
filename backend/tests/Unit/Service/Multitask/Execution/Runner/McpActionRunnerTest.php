@@ -302,6 +302,23 @@ final class McpActionRunnerTest extends TestCase
         self::assertStringContainsString('not allowed', (string) $result->error);
     }
 
+    /**
+     * A turn can carry the agent's profile in its options alone. The planner
+     * offers the agent's servers from there, so the run is judged from there.
+     */
+    public function testAProfileInTheOptionsOfTheTurnDecidesAsWell(): void
+    {
+        $named = new RuntimeProfile(null, 'general', null, [], [], ['tool_mcp' => true, 'mcp_servers' => [5]], null, null, []);
+        $other = new RuntimeProfile(null, 'general', null, [], [], ['tool_mcp' => true, 'mcp_servers' => [6]], null, null, []);
+
+        $written = $this->runner(topicMetaRows: [])->run($this->node(), $this->context(['runtime_profile' => $named]));
+        $refused = $this->runner()->run($this->node(), $this->context(['runtime_profile' => $other]));
+
+        self::assertTrue($written->isSuccessful(), (string) $written->error);
+        self::assertFalse($refused->isSuccessful());
+        self::assertStringContainsString('not allowed', (string) $refused->error);
+    }
+
     public function testTheWriteToolsOfAnAgentsServerAreOfferedToThePlanner(): void
     {
         $profile = new RuntimeProfile(null, 'general', null, [], [], ['tool_mcp' => true, 'mcp_servers' => [5]], null, null, []);
