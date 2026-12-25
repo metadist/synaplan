@@ -29,6 +29,7 @@ use App\Repository\TopupRepository;
 use App\Repository\UserRepository;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PlanLimitEnforcement;
+use App\Service\Billing\PremiumFeatureGate;
 use App\Service\Email\InternalEmailService;
 use App\Service\Exception\RateLimitExceededException;
 use App\Service\File\UserUploadPathBuilder;
@@ -123,12 +124,29 @@ final class ReadAloudUsageModesTest extends TestCase
     }
 
     /**
-     * @param array<string, int> $limits settings of the account's `RATELIMITS_PRO` group
-     * @param int                $used   the rows every limit counts
+     * The provider has made the sentence when its first chunk arrives. A
+     * listener who stops there has no hook row in any mode, so the caller's
+     * writer leaves the one row, with the characters it knows.
+     */
+    public function testAListenerWhoLeavesAfterTheFirstChunkIsOneRowInEveryMode(): void
+    {
+        foreach ([UsageHookMode::Legacy, UsageHookMode::Shadow, UsageHookMode::On] as $mode) {
+            $rows = $this->readAloud($mode, leavesEarly: true);
+
+            self::assertSame(['READ_ALOUD'], array_column($rows, 'action'), sprintf('Under mode %s.', $mode->value));
+            self::assertSame(self::GEMINI_TTS, $rows[0]['model_id']);
+            self::assertSame([], $this->mismatches, sprintf('Under mode %s.', $mode->value));
+        }
+    }
+
+    /**
+     * @param array<string, int> $limits      settings of the account's `RATELIMITS_PRO` group
+     * @param int                $used        the rows every limit counts
+     * @param bool               $leavesEarly the listener reads one chunk of two and goes
      *
      * @return list<array<string, mixed>> the `BUSELOG` rows of the request
      */
-    private function readAloud(UsageHookMode $mode, array $limits = [], int $used = 0): array
+    private function readAloud(UsageHookMode $mode, array $limits = [], int $used = 0, bool $leavesEarly = false): array
     {
         $this->buselog = [];
         $this->mismatches = [];
@@ -225,6 +243,7 @@ final class ReadAloudUsageModesTest extends TestCase
 
             return (static function (): \Generator {
                 yield 'audio';
+                yield 'more';
             })();
         });
         $provider->method('takeSpeechUsage')->willReturn(new SpeechTokenUsage(6, 45, 1.8));
@@ -253,8 +272,15 @@ final class ReadAloudUsageModesTest extends TestCase
         );
         $facade->setPipeline(new AiCallPipeline([new RequestContextHook(), new RateLimitHook($meter), new UsageHook($meter)]));
 
-        $result = new ReadAloud($facade, $rateLimits, new NullLogger())->open($user, 'Guten Morgen zusammen.', 'de', []);
-        self::assertSame(['audio'], iterator_to_array($result['generator'], false));
+        $budgetGate = $this->createStub(PremiumFeatureGate::class);
+        $budgetGate->method('isCostBudgetEnforced')->willReturn(true);
+        $audio = new ReadAloud($facade, $rateLimits, $budgetGate, new NullLogger())->open($user, 'Guten Morgen zusammen.', 'de', [])['generator'];
+        if ($leavesEarly) {
+            self::assertSame('audio', $audio->current());
+            unset($audio);
+        } else {
+            self::assertSame(['audio', 'more'], iterator_to_array($audio, false));
+        }
         $meter->reset();
 
         return $this->buselog;
