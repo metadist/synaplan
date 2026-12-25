@@ -686,12 +686,11 @@ final readonly class OpenAiMessagesTranslator implements MessagesTranslatorInter
             'content' => $content,
             'stop_reason' => $stopReason,
             'stop_sequence' => null,
-            'usage' => [
-                'input_tokens' => (int) ($usageIn['prompt_tokens'] ?? 0),
-                'output_tokens' => (int) ($usageIn['completion_tokens'] ?? 0),
-                'cache_creation_input_tokens' => 0,
-                'cache_read_input_tokens' => (int) ($usageIn['prompt_tokens_details']['cached_tokens'] ?? 0),
-            ],
+            'usage' => MessagesUsage::fromInclusivePrompt(
+                (int) ($usageIn['prompt_tokens'] ?? 0),
+                (int) ($usageIn['completion_tokens'] ?? 0),
+                (int) ($usageIn['prompt_tokens_details']['cached_tokens'] ?? 0),
+            )->toAnthropicUsage(),
         ];
     }
 
@@ -753,12 +752,13 @@ final readonly class OpenAiMessagesTranslator implements MessagesTranslatorInter
             'content' => $content,
             'stop_reason' => $stopReason,
             'stop_sequence' => null,
-            'usage' => [
-                'input_tokens' => (int) ($usageIn['input_tokens'] ?? 0),
-                'output_tokens' => (int) ($usageIn['output_tokens'] ?? 0),
-                'cache_creation_input_tokens' => 0,
-                'cache_read_input_tokens' => (int) ($usageIn['input_tokens_details']['cached_tokens'] ?? 0),
-            ],
+            // Written tokens are read as OpenAIResponsesFormat::normalizeResponsesUsage() reads them.
+            'usage' => MessagesUsage::fromInclusivePrompt(
+                (int) ($usageIn['input_tokens'] ?? 0),
+                (int) ($usageIn['output_tokens'] ?? 0),
+                (int) ($usageIn['input_tokens_details']['cached_tokens'] ?? 0),
+                cacheCreationTokens: (int) ($usageIn['input_tokens_details']['cache_write_tokens'] ?? 0),
+            )->toAnthropicUsage(),
         ];
     }
 
@@ -1188,13 +1188,7 @@ final readonly class OpenAiMessagesTranslator implements MessagesTranslatorInter
         ]);
 
         // Patch input tokens onto a synthetic message_start is too late; return usage for metering.
-        return new MessagesUsage(
-            inputTokens: $inputTokens,
-            outputTokens: $outputTokens,
-            cacheCreationTokens: 0,
-            cacheReadTokens: $cacheRead,
-            stopReason: $stopReason,
-        );
+        return MessagesUsage::fromInclusivePrompt($inputTokens, $outputTokens, $cacheRead, $stopReason);
     }
 
     /**
@@ -1231,6 +1225,7 @@ final readonly class OpenAiMessagesTranslator implements MessagesTranslatorInter
         $inputTokens = 0;
         $outputTokens = 0;
         $cacheRead = 0;
+        $cacheWritten = 0;
         $buffer = '';
         $eventName = '';
 
@@ -1373,6 +1368,7 @@ final readonly class OpenAiMessagesTranslator implements MessagesTranslatorInter
                     $inputTokens = (int) ($usage['input_tokens'] ?? $inputTokens);
                     $outputTokens = (int) ($usage['output_tokens'] ?? $outputTokens);
                     $cacheRead = (int) ($usage['input_tokens_details']['cached_tokens'] ?? $cacheRead);
+                    $cacheWritten = (int) ($usage['input_tokens_details']['cache_write_tokens'] ?? $cacheWritten);
                     if ([] !== $toolState || $this->responsesOutputHasFunctionCall($resp['output'] ?? [])) {
                         $stopReason = 'tool_use';
                     } elseif ('response.incomplete' === $type || 'incomplete' === ($resp['status'] ?? '')) {
@@ -1410,13 +1406,7 @@ final readonly class OpenAiMessagesTranslator implements MessagesTranslatorInter
             'data' => ['type' => 'message_stop'],
         ]);
 
-        return new MessagesUsage(
-            inputTokens: $inputTokens,
-            outputTokens: $outputTokens,
-            cacheCreationTokens: 0,
-            cacheReadTokens: $cacheRead,
-            stopReason: $stopReason,
-        );
+        return MessagesUsage::fromInclusivePrompt($inputTokens, $outputTokens, $cacheRead, $stopReason, $cacheWritten);
     }
 
     private function responsesOutputHasFunctionCall(mixed $output): bool

@@ -14,6 +14,10 @@ namespace App\AI\Messages;
  *   cacheCreation1hTokens = cache_creation.ephemeral_1h_input_tokens (subset of the above)
  *   promptTokens          = input_tokens + cache_read + cache_creation
  *
+ * `input_tokens` therefore never holds a token the cache fields count. A
+ * translator whose upstream reports one prompt total builds the usage with
+ * {@see fromInclusivePrompt()}.
+ *
  * Anthropic bills 1-hour cache writes (opt-in via a `cache_control` block with
  * `"ttl": "1h"`) at 2x the base input price, versus 1.25x for the default
  * 5-minute TTL. The `usage.cache_creation` object breaks the aggregate down by
@@ -75,6 +79,49 @@ final readonly class MessagesUsage
             cacheReadTokens: (int) ($usage['cache_read_input_tokens'] ?? 0),
             stopReason: $stopReason,
         );
+    }
+
+    /**
+     * Usage of an upstream that counts the tokens it read from its cache, and
+     * the ones it wrote to it, inside its prompt count, as OpenAI and Google
+     * do. Anthropic's `input_tokens` leaves both out and
+     * {@see toRateLimitUsage()} adds them back, so they are taken out here.
+     * Left in, a cached token was billed twice: at the input rate and at the
+     * cache rate.
+     */
+    public static function fromInclusivePrompt(
+        int $promptTokens,
+        int $outputTokens,
+        int $cacheReadTokens,
+        ?string $stopReason = null,
+        int $cacheCreationTokens = 0,
+    ): self {
+        $prompt = max(0, $promptTokens);
+        $read = min(max(0, $cacheReadTokens), $prompt);
+        $written = min(max(0, $cacheCreationTokens), $prompt - $read);
+
+        return new self(
+            inputTokens: $prompt - $read - $written,
+            outputTokens: $outputTokens,
+            cacheCreationTokens: $written,
+            cacheReadTokens: $read,
+            stopReason: $stopReason,
+        );
+    }
+
+    /**
+     * The `usage` object of a Messages response.
+     *
+     * @return array{input_tokens: int, output_tokens: int, cache_creation_input_tokens: int, cache_read_input_tokens: int}
+     */
+    public function toAnthropicUsage(): array
+    {
+        return [
+            'input_tokens' => $this->inputTokens,
+            'output_tokens' => $this->outputTokens,
+            'cache_creation_input_tokens' => $this->cacheCreationTokens,
+            'cache_read_input_tokens' => $this->cacheReadTokens,
+        ];
     }
 
     /**
