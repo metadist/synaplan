@@ -191,6 +191,7 @@ final class GatewayToolLoopTest extends TestCase
         $this->assertSame(30, $result['usage']->inputTokens);
         $this->assertSame(8, $result['usage']->outputTokens);
         $this->assertSame('end_turn', $result['usage']->stopReason);
+        $this->assertSame(20, $result['usage']->largestPromptTokens, 'The long-context rates are judged on the largest round, not on the 30 of both.');
         $this->assertIsArray($result['body']);
         $this->assertSame('done', $result['body']['content'][0]['text']);
     }
@@ -1973,6 +1974,7 @@ final class GatewayToolLoopTest extends TestCase
             ['input' => $usage->inputTokens, 'cache_read' => $usage->cacheReadTokens, 'output' => $usage->outputTokens],
         );
         self::assertSame(2_400, $usage->toRateLimitUsage()['prompt_tokens'], 'Both rounds are billed for their whole prompt.');
+        self::assertSame(1_400, $usage->toRateLimitUsage()['largest_prompt_tokens'] ?? null, 'The larger round, cache reads included, is what the long-context rates are judged on.');
         self::assertSame('end_turn', $usage->stopReason);
     }
 

@@ -187,6 +187,7 @@ final readonly class AiUsageSpecBuilder
                 $modelId,
                 $timestamp,
                 $cacheCreation1hTokens,
+                LongContextTier::largestRequest($usage),
             ), $usage);
             $rawCost = (float) $costResult->totalCost;
             $priceKnown = false !== ($costResult->priceSnapshot['price_known'] ?? true)

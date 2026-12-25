@@ -326,9 +326,8 @@ final class RateLimitService implements ResetInterface
         $completionTokens = $usage['completion_tokens'] ?? 0;
         $cachedTokens = $usage['cached_tokens'] ?? 0;
         $cacheCreationTokens = $usage['cache_creation_tokens'] ?? 0;
-        // 1-hour Anthropic cache writes are billed at 2x. See MessagesUsage::extractCacheCreation1hTokens().
-        // Cast/clamp defensively: $usage is an untyped array, so a stray numeric
-        // string or negative value must not reach calculateCost()'s int param.
+        // 1-hour Anthropic cache writes are billed at 2x (MessagesUsage::extractCacheCreation1hTokens()).
+        // $usage is untyped: a numeric string or a negative value must not reach calculateCost().
         $cacheCreation1hTokens = max(0, (int) ($usage['cache_creation_1h_tokens'] ?? 0));
         $totalTokens = $usage['total_tokens'] ?? ($promptTokens + $completionTokens);
 
@@ -409,6 +408,7 @@ final class RateLimitService implements ResetInterface
                 $modelId,
                 $timestamp,
                 $cacheCreation1hTokens,
+                Usage\LongContextTier::largestRequest(\is_array($usage) ? $usage : []),
             ), \is_array($usage) ? $usage : []);
         }
 

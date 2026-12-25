@@ -14,6 +14,7 @@ use App\Service\Message\MessageProcessor;
 use App\Service\ModelConfigService;
 use App\Service\RAG\ChatKnowledgeContextLoader;
 use App\Service\Usage\CostCalculationService;
+use App\Service\Usage\LongContextTier;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -162,6 +163,7 @@ final readonly class VoiceLiveDelegationService
             $answer->billable('cache_creation_tokens'),
             $modelId,
             cacheCreation1hTokens: $answer->billable('cache_creation_1h_tokens'),
+            largestPromptTokens: LongContextTier::largestRequest($answer->billable),
         ), $answer->billable);
         $this->usage->addAnswer($session, $cost->totalCost, $prompt, $completion);
 

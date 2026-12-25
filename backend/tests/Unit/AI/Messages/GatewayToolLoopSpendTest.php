@@ -80,6 +80,30 @@ final class GatewayToolLoopSpendTest extends TestCase
     }
 
     /**
+     * The long-context rates belong to one request whose prompt passes the
+     * limit. The guard prices the rounds taken so far as one sum, so it names
+     * the largest of them as well (#4137).
+     */
+    public function testTheGuardPricesTheRunSoFarOnItsLargestRound(): void
+    {
+        $calls = 0;
+        $priced = [];
+        $rates = $this->rates(['allowed' => true, 'budget' => '10.00', 'remaining' => '5.00', 'markup_percent' => 0.0]);
+        $costs = $this->createStub(CostCalculationService::class);
+        $costs->method('calculateCost')->willReturnCallback(static function (?int ...$usage) use (&$priced): CostResult {
+            $priced[] = [$usage[0], $usage[7] ?? null];
+
+            return new CostResult('0.01', '0.01', '0', '0', [], (int) $usage[0]);
+        });
+
+        $this->loop($rates, $costs)->runComplete(...$this->args($calls, GatewayRunPayer::of(self::MODEL_ID, 'operator'), toolRounds: 2));
+
+        self::assertSame(3, $calls);
+        self::assertContains([15, 15], $priced, 'After one round the sum is that round.');
+        self::assertContains([30, 15], $priced, 'After two rounds of 15 the sum is 30 and the largest request still 15.');
+    }
+
+    /**
      * @param array<string, mixed> $budget
      */
     private function rates(array $budget): RateLimitService
@@ -95,7 +119,7 @@ final class GatewayToolLoopSpendTest extends TestCase
     {
         $costs = $this->createMock(CostCalculationService::class);
         $costs->expects(self::atLeastOnce())->method('calculateCost')
-            ->with(15, 5, 0, 0, self::MODEL_ID, null, 0)
+            ->with(15, 5, 0, 0, self::MODEL_ID, null, 0, 15)
             ->willReturn(new CostResult($total, $total, '0', '0', [], 15));
 
         return $costs;
@@ -133,22 +157,22 @@ final class GatewayToolLoopSpendTest extends TestCase
     }
 
     /**
-     * The first round asks for Synaplan's tool, the second answers.
+     * The first rounds ask for Synaplan's tool, the one after them answers.
      *
-     * @return list<mixed>
+     * @return array<int|string, mixed>
      */
-    private function args(int &$calls, GatewayRunPayer $payer): array
+    private function args(int &$calls, GatewayRunPayer $payer, int $toolRounds = 1): array
     {
         $user = $this->createStub(User::class);
         $user->method('getId')->willReturn(5);
 
         $translator = $this->createStub(MessagesTranslatorInterface::class);
-        $translator->method('complete')->willReturnCallback(static function () use (&$calls): array {
+        $translator->method('complete')->willReturnCallback(static function () use (&$calls, $toolRounds): array {
             ++$calls;
-            $content = 1 === $calls
-                ? [['type' => 'tool_use', 'id' => 'toolu_1', 'name' => 'mcp__1__rag_search', 'input' => ['query' => 'q']]]
+            $content = $calls <= $toolRounds
+                ? [['type' => 'tool_use', 'id' => 'toolu_'.$calls, 'name' => 'mcp__1__rag_search', 'input' => ['query' => 'q']]]
                 : [['type' => 'text', 'text' => 'done']];
-            $stop = 1 === $calls ? 'tool_use' : 'end_turn';
+            $stop = $calls <= $toolRounds ? 'tool_use' : 'end_turn';
 
             return [
                 'status' => 200,

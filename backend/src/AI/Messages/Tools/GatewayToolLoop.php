@@ -20,6 +20,7 @@ use App\Service\Tool\Loop\SpendGuard;
 use App\Service\Tool\Loop\ToolLoopLimits;
 use App\Service\Tool\Loop\ToolLoopStop;
 use App\Service\Usage\CostCalculationService;
+use App\Service\Usage\LongContextTier;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\Service\Attribute\Required;
 
@@ -280,6 +281,7 @@ final readonly class GatewayToolLoop
                     $payer->modelId,
                     null,
                     $usage['cache_creation_1h_tokens'],
+                    $usage[LongContextTier::USAGE_KEY] ?? null,
                 )->totalCost;
             },
         );

@@ -201,7 +201,7 @@
         "src/Service/SavedTask/SavedTaskRunner.php::SavedTaskRunner::run": 133,
         "src/Service/SelfAware/Docs/PlatformDocsSyncService.php::PlatformDocsSyncService::sync": 117,
         "src/Service/SelfAware/PlatformCapabilityInventory.php::PlatformCapabilityInventory::build": 350,
-        "src/Service/Usage/CostCalculationService.php::CostCalculationService::calculateCost": 123,
+        "src/Service/Usage/CostCalculationService.php::CostCalculationService::calculateCost": 108,
         "src/Service/Usage/UsageStatsService.php::UsageStatsService::getOverallStats": 145,
         "src/Service/VectorSearch/LegacyPointIdMigrator.php::LegacyPointIdMigrator::migrateCollection": 139,
         "src/Service/WhatsApp/WhatsAppService.php::WhatsAppService::convertToWhatsAppMarkdown": 106,

@@ -29,12 +29,15 @@ final readonly class CostCalculationService
     }
 
     /**
-     * @param int $cacheCreationTokens   total tokens written to the cache (both TTLs combined) —
-     *                                   Anthropic's `cache_creation_input_tokens`
-     * @param int $cacheCreation1hTokens Subset of $cacheCreationTokens written with a 1-hour TTL —
-     *                                   Anthropic's `cache_creation.ephemeral_1h_input_tokens`. The
-     *                                   remainder is billed at the default 5-minute-TTL rate.
-     *                                   Non-Anthropic providers never populate this (always 0).
+     * @param int      $cacheCreationTokens   total tokens written to the cache (both TTLs combined) —
+     *                                        Anthropic's `cache_creation_input_tokens`
+     * @param int      $cacheCreation1hTokens Subset of $cacheCreationTokens written with a 1-hour TTL —
+     *                                        Anthropic's `cache_creation.ephemeral_1h_input_tokens`. The
+     *                                        remainder is billed at the default 5-minute-TTL rate.
+     *                                        Non-Anthropic providers never populate this (always 0).
+     * @param int|null $largestPromptTokens   prompt tokens of the largest single request when $promptTokens
+     *                                        is a sum over several; the long-context rates are judged on it
+     *                                        ({@see LongContextTier}). Null: the tokens are one request.
      */
     public function calculateCost(
         int $promptTokens,
@@ -44,6 +47,7 @@ final readonly class CostCalculationService
         ?int $modelId,
         ?int $timestamp = null,
         int $cacheCreation1hTokens = 0,
+        ?int $largestPromptTokens = null,
     ): CostResult {
         if (!$modelId) {
             return $this->zeroCostResult();
@@ -79,29 +83,13 @@ final readonly class CostCalculationService
             return $this->calculateMediaCost($modelId, 1.0, 0.0, $timestamp);
         }
 
-        // Long-context tier: several providers bill the WHOLE request at a
-        // higher per-token rate once the prompt crosses a token threshold
-        // (Gemini/Claude >200k, GPT-5.x / GPT-6 >272k). Switch both input and output to
-        // the above-threshold rate — matching how the provider (and LiteLLM)
-        // meter it — so we don't under-bill large-context requests (#1319). The
-        // tier is read from the current catalog (not the historical snapshot):
-        // tiers are stable and rare, so this keeps the lookup simple without
-        // meaningfully affecting reproducibility.
-        $contextTier = ModelCatalog::contextPricing($model->getProviderId());
-        if (null !== $contextTier && $promptTokens > $contextTier['threshold_tokens']) {
-            $priceIn = $contextTier['price_in_above'];
-            $priceOut = $contextTier['price_out_above'];
-            $priceSnapshot['price_in'] = number_format($priceIn, 8, '.', '');
-            $priceSnapshot['price_out'] = number_format($priceOut, 8, '.', '');
-
-            // The cached-input rate rises with the tier too (OpenAI bills long
-            // context at "2x input and cache rates"), so a request above the
-            // threshold must not keep paying the short-context cache price.
-            if (isset($contextTier['cache_price_in_above'])) {
-                $cachePriceIn = number_format($contextTier['cache_price_in_above'], 8, '.', '');
-                $priceSnapshot['cache_price_in'] = $cachePriceIn;
-            }
-        }
+        $priceSnapshot = [...$priceSnapshot, ...LongContextTier::rates(
+            $model->getProviderId(),
+            LongContextTier::requestPrompt($promptTokens, $largestPromptTokens),
+        )];
+        $priceIn = (float) $priceSnapshot['price_in'];
+        $priceOut = (float) $priceSnapshot['price_out'];
+        $cachePriceIn = $priceSnapshot['cache_price_in'];
 
         $pricePerInputToken = $this->convertToPerToken($priceIn, $priceSnapshot['in_unit']);
         $pricePerOutputToken = $this->convertToPerToken($priceOut, $priceSnapshot['out_unit']);
