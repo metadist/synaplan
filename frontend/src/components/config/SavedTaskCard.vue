@@ -118,8 +118,12 @@ const fixedTrigger = computed((): string => {
     return t('config.savedTasks.schedule.watchedFolder')
   }
   if (props.task.triggerType !== 'schedule' || config.kind !== 'cron') return ''
+  // The scheduler reads `cron` when `expression` is missing; so does this line.
+  const written = [config.expression, config.cron].find(
+    (value): value is string => typeof value === 'string' && value !== ''
+  )
   const params = {
-    expression: typeof config.expression === 'string' ? config.expression : '',
+    expression: written ?? '',
     tz: typeof config.tz === 'string' && config.tz ? config.tz : 'UTC',
   }
   return typeof config.agentTrigger === 'string'

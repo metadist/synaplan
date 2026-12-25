@@ -56,11 +56,46 @@ final readonly class AgentTriggerMaterializer
 
     public function sync(Agent $agent): void
     {
-        $definition = $this->definition($agent);
-        $triggers = $definition->toArray()['triggers'] ?? ['events' => [], 'schedules' => []];
-        $events = is_array($triggers['events'] ?? null) ? $triggers['events'] : [];
-        $schedules = is_array($triggers['schedules'] ?? null) ? $triggers['schedules'] : [];
+        [$events, $schedules] = $this->triggers($agent);
+        $this->syncTasks($agent, $events, $schedules);
 
+        $this->guarded($agent, self::KIND_WIDGET, fn () => $this->syncWidgets($agent, $events));
+        $this->guarded($agent, self::KIND_WHATSAPP, fn () => $this->syncWhatsApp($agent, $events));
+        $this->guarded($agent, 'department', fn () => $this->syncDepartments($agent, $events));
+    }
+
+    /**
+     * Turns on again what {@see disable()} turned off when the agent was
+     * archived: its schedules and mail rules. Archiving left the widgets, the
+     * WhatsApp number and the mail departments alone, and their owner may
+     * have given one to another agent since, so a restore does not take them
+     * back. The next publish binds what the definition names.
+     */
+    public function restore(Agent $agent): void
+    {
+        [$events, $schedules] = $this->triggers($agent);
+        $this->syncTasks($agent, $events, $schedules);
+    }
+
+    /**
+     * @return array{0: array<array-key, mixed>, 1: array<array-key, mixed>} the events and the schedules of the definition that is live
+     */
+    private function triggers(Agent $agent): array
+    {
+        $triggers = $this->definition($agent)->toArray()['triggers'] ?? ['events' => [], 'schedules' => []];
+
+        return [
+            is_array($triggers['events'] ?? null) ? $triggers['events'] : [],
+            is_array($triggers['schedules'] ?? null) ? $triggers['schedules'] : [],
+        ];
+    }
+
+    /**
+     * @param array<array-key, mixed> $events
+     * @param array<array-key, mixed> $schedules
+     */
+    private function syncTasks(Agent $agent, array $events, array $schedules): void
+    {
         $wanted = [];
         if ($this->savedTaskConfig->isEnabled($agent->getOwnerId())) {
             foreach ($schedules as $schedule) {
@@ -107,10 +142,6 @@ final readonly class AgentTriggerMaterializer
                 $this->savedTasks->turnOff($task);
             }
         }
-
-        $this->guarded($agent, self::KIND_WIDGET, fn () => $this->syncWidgets($agent, $events));
-        $this->guarded($agent, self::KIND_WHATSAPP, fn () => $this->syncWhatsApp($agent, $events));
-        $this->guarded($agent, 'department', fn () => $this->syncDepartments($agent, $events));
     }
 
     /**

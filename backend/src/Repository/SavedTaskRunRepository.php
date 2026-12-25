@@ -27,6 +27,8 @@ class SavedTaskRunRepository extends ServiceEntityRepository
     }
 
     /**
+     * Newest first. Two runs of one second keep the order they were made in.
+     *
      * @return list<SavedTaskRun>
      */
     public function findRecentForTask(int $savedTaskId, int $limit = 20, int $offset = 0): array
@@ -35,6 +37,7 @@ class SavedTaskRunRepository extends ServiceEntityRepository
             ->where('r.savedTaskId = :taskId')
             ->setParameter('taskId', $savedTaskId)
             ->orderBy('r.created', 'DESC')
+            ->addOrderBy('r.id', 'DESC')
             ->setFirstResult($offset)
             ->setMaxResults($limit)
             ->getQuery()
