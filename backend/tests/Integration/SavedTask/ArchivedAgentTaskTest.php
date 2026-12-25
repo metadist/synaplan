@@ -130,6 +130,43 @@ final class ArchivedAgentTaskTest extends KernelTestCase
     }
 
     /**
+     * The agent decides only among the mail tasks of the owner that are on.
+     * Were its condition an alternative to those, a mail would start every
+     * task of a live agent: one that is turned off, one a schedule starts,
+     * and one of another account.
+     */
+    public function testALiveAgentDoesNotGiveAMailATaskThatIsOffOrAnothers(): void
+    {
+        $owner = $this->taskOwner('mail-live');
+        $other = $this->taskOwner('mail-other');
+        $mailbox = 4152;
+        $mailTask = function (User $of, string $name, string $trigger = SavedTask::TRIGGER_INBOUND_EMAIL) use ($mailbox): SavedTask {
+            $task = $this->taskWithSteps($of, $name, self::STEPS, null);
+            $task->setTrigger($trigger, ['accountId' => $mailbox, 'kind' => 'daily', 'at' => '08:00', 'tz' => 'UTC']);
+            $this->agentOn($task, $of, Agent::STATUS_DRAFT);
+
+            return $task;
+        };
+
+        $on = $mailTask($owner, 'On');
+        $off = $mailTask($owner, 'Turned off');
+        $off->setEnabled(false);
+        $scheduled = $mailTask($owner, 'Started by a schedule', SavedTask::TRIGGER_SCHEDULE);
+        $others = $mailTask($other, 'Of another account');
+        $this->em->flush();
+
+        $found = array_map(
+            static fn (SavedTask $task): ?int => $task->getId(),
+            static::getContainer()->get(SavedTaskRepository::class)->findEnabledInboundEmailTasks((int) $owner->getId(), $mailbox),
+        );
+
+        self::assertSame([$on->getId()], $found);
+        self::assertNotContains($off->getId(), $found);
+        self::assertNotContains($scheduled->getId(), $found);
+        self::assertNotContains($others->getId(), $found, 'A mail of one account found the task of another.');
+    }
+
+    /**
      * The agent of a task decides only among the tasks that are on and due.
      * Were its condition an alternative to those (an `OR` beside them, not
      * inside them), every task of a live agent would be claimed by the tick:
