@@ -92,6 +92,9 @@ final readonly class ReadAloud
 
     private function metered(User $user, \Generator $chunks, SpeechStreamUsage $usage): \Generator
     {
+        // Outside worker mode PHP ends the script at the first write after
+        // the listener left, and the row below would never be written.
+        ignore_user_abort(true);
         $spoken = false;
         try {
             foreach ($chunks as $chunk) {
