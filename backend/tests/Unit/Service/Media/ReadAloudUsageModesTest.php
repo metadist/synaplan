@@ -38,6 +38,7 @@ use App\Service\Media\ReadAloud;
 use App\Service\ModelConfigService;
 use App\Service\Notification\DiscordNotificationService;
 use App\Service\RateLimitService;
+use App\Service\Setup\FreshInstallDefaults;
 use App\Service\Usage\AiPipelineMeter;
 use App\Service\Usage\CostCalculationService;
 use App\Service\Usage\LegacyUsageWriter;
@@ -124,6 +125,26 @@ final class ReadAloudUsageModesTest extends TestCase
     }
 
     /**
+     * A new installation gives the Free plan no usage until an administrator
+     * assigns a plan ({@see FreshInstallDefaults}). Read-aloud is on that list:
+     * a quota of 0 refuses, it does not mean "no limit".
+     */
+    public function testTheClosedDefaultOfANewInstallationRefusesReadAloud(): void
+    {
+        self::assertContains('READ_ALOUD_TOTAL', FreshInstallDefaults::FREE_PLAN_QUOTAS);
+
+        foreach ([UsageHookMode::Legacy, UsageHookMode::Shadow, UsageHookMode::On] as $mode) {
+            try {
+                $this->readAloud($mode, ['READ_ALOUD_TOTAL' => 0], level: 'NEW');
+                self::fail(sprintf('The request must be refused under mode %s.', $mode->value));
+            } catch (RateLimitExceededException $refusal) {
+                self::assertSame(0, $refusal->limit);
+            }
+            self::assertSame(0, $this->providerCalls);
+        }
+    }
+
+    /**
      * The provider has made the sentence when its first chunk arrives. A
      * listener who stops there has no hook row in any mode, so the caller's
      * writer leaves the one row, with the characters it knows.
@@ -140,13 +161,14 @@ final class ReadAloudUsageModesTest extends TestCase
     }
 
     /**
-     * @param array<string, int> $limits      settings of the account's `RATELIMITS_PRO` group
+     * @param array<string, int> $limits      settings of the account's `RATELIMITS_<level>` group
      * @param int                $used        the rows every limit counts
      * @param bool               $leavesEarly the listener reads one chunk of two and goes
+     * @param string             $level       the plan of the account; `NEW` is the Free plan
      *
      * @return list<array<string, mixed>> the `BUSELOG` rows of the request
      */
-    private function readAloud(UsageHookMode $mode, array $limits = [], int $used = 0, bool $leavesEarly = false): array
+    private function readAloud(UsageHookMode $mode, array $limits = [], int $used = 0, bool $leavesEarly = false, string $level = 'PRO'): array
     {
         $this->buselog = [];
         $this->mismatches = [];
@@ -155,8 +177,8 @@ final class ReadAloudUsageModesTest extends TestCase
 
         $user = $this->createStub(User::class);
         $user->method('getId')->willReturn(self::USER_ID);
-        $user->method('getRateLimitLevel')->willReturn('PRO');
-        $user->method('getUserLevel')->willReturn('PRO');
+        $user->method('getRateLimitLevel')->willReturn($level);
+        $user->method('getUserLevel')->willReturn($level);
         $user->method('getSubscriptionData')->willReturn([]);
         $users = $this->createStub(UserRepository::class);
         $users->method('find')->willReturn($user);
@@ -201,7 +223,7 @@ final class ReadAloudUsageModesTest extends TestCase
         $config = $this->createStub(ConfigRepository::class);
         $config->method('getValue')->willReturn('10');
         $config->method('findBy')->willReturn(array_map(
-            static fn (string $setting, int $value): Config => new Config()->setOwnerId(0)->setGroup('RATELIMITS_PRO')->setSetting($setting)->setValue((string) $value),
+            static fn (string $setting, int $value): Config => new Config()->setOwnerId(0)->setGroup('RATELIMITS_'.$level)->setSetting($setting)->setValue((string) $value),
             array_keys($limits),
             $limits,
         ));
