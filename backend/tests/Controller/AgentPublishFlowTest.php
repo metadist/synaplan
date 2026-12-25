@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Controller;
 
+use App\Entity\Agent;
 use App\Entity\Group;
 use App\Entity\GroupMember;
 use App\Entity\SavedTask;
@@ -299,6 +300,69 @@ final class AgentPublishFlowTest extends WebTestCase
         }
         $this->em->persist($run);
         $this->em->flush();
+    }
+
+    /**
+     * A change in the draft that is not published changes nothing that runs,
+     * and the list does not say it did.
+     */
+    public function testAScheduleTurnedOffInTheDraftReadsOnUntilItIsPublished(): void
+    {
+        $owner = $this->createUser('agent-draft-off-'.uniqid().'@synaplan.internal');
+        static::getContainer()->get(ConfigRepository::class)->setValue((int) $owner->getId(), SavedTaskConfig::CONFIG_GROUP, SavedTaskConfig::KEY_ENABLED, '1');
+        $this->em->flush();
+        $this->authenticateClient($this->client, $owner);
+        $this->postJson('/api/v1/agents', ['name' => 'Daily briefing', 'draft' => ['triggers' => $this->dailyAt('0 7 * * *')]]);
+        $id = (int) $this->json()['agent']['id'];
+        $this->postJson('/api/v1/agents/'.$id.'/publish', ['changelog' => 'First cut']);
+        self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
+
+        $off = $this->dailyAt('0 7 * * *');
+        $off['schedules'][0]['enabled'] = false;
+        $this->patchJson('/api/v1/agents/'.$id, ['draft' => ['triggers' => $off]]);
+        self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
+        self::assertTrue($this->tasksOfTheOwner()[0]['enabled']);
+        self::assertSame('on', $this->scheduleRow($id)['status'], 'The list says "off" for a schedule that still runs.');
+
+        $this->postJson('/api/v1/agents/'.$id.'/publish', ['changelog' => 'Without the morning run']);
+        self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
+        self::assertFalse($this->tasksOfTheOwner()[0]['enabled']);
+        self::assertSame('off', $this->scheduleRow($id)['status']);
+    }
+
+    /**
+     * Only a mail rule is carried out by a Saved Task. An event that was a
+     * mail rule once keeps its id; the task of the old rule is turned off and
+     * still stored, and says nothing about the channel the event is now.
+     */
+    public function testAChannelDoesNotReadTheTaskOfTheMailRuleItOnceWas(): void
+    {
+        $owner = $this->createUser('agent-retired-rule-'.uniqid().'@synaplan.internal');
+        static::getContainer()->get(ConfigRepository::class)->setValue((int) $owner->getId(), SavedTaskConfig::CONFIG_GROUP, SavedTaskConfig::KEY_ENABLED, '1');
+        $this->em->flush();
+        $this->authenticateClient($this->client, $owner);
+        $this->postJson('/api/v1/agents', ['name' => 'Front desk', 'draft' => ['triggers' => [
+            'events' => [['id' => 'inbox', 'kind' => 'whatsapp']],
+            'schedules' => [],
+        ]]]);
+        self::assertResponseStatusCodeSame(Response::HTTP_CREATED, (string) $this->client->getResponse()->getContent());
+        $id = (int) $this->json()['agent']['id'];
+        $agent = $this->em->find(Agent::class, $id);
+        self::assertInstanceOf(Agent::class, $agent);
+        $retired = new SavedTask((int) $owner->getId(), $agent->getPromptId(), 'Mail · the old rule');
+        $retired->setTrigger(SavedTask::TRIGGER_INBOUND_EMAIL, ['agentId' => $id, 'agentTrigger' => $agent->getSlug().':inbox']);
+        $retired->setEnabled(false);
+        $this->em->persist($retired);
+        $this->em->flush();
+
+        $this->client->request('GET', '/api/v1/agents/'.$id.'/triggers');
+        self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
+        $rows = array_column($this->json()['rows'], null, 'id');
+
+        self::assertSame(
+            ['kind' => 'whatsapp', 'status' => 'on', 'lastRun' => null, 'savedTaskId' => null],
+            array_intersect_key($rows['inbox'], ['kind' => 0, 'status' => 0, 'lastRun' => 0, 'savedTaskId' => 0]),
+        );
     }
 
     /** @return array<string, mixed> */
