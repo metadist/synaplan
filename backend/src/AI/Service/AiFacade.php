@@ -873,18 +873,15 @@ class AiFacade
         $options['language'] = $language;
 
         $providerName = $options['provider'] ?? null;
-        $ttsModelId = null;
+        $ttsModelId = $this->positiveIntOrNull($options['model_id'] ?? null);
+        unset($options['model_id']);
 
-        if ($userId > 0) {
-            $ttsModelId = $this->modelConfig->getDefaultModel('TEXT2SOUND', $userId);
-            if ($ttsModelId) {
-                if (!$providerName) {
-                    $providerName = $this->modelConfig->getProviderForModel($ttsModelId);
-                }
-                if (!isset($options['model'])) {
-                    $options['model'] = $this->modelConfig->getModelName($ttsModelId);
-                }
-            }
+        if ($userId > 0 && ($defaultId = $this->modelConfig->getDefaultModel('TEXT2SOUND', $userId))) {
+            $providerName = $providerName ?: $this->modelConfig->getProviderForModel($defaultId);
+            $defaultModel = $this->modelConfig->getModelName($defaultId);
+            $options['model'] ??= $defaultModel;
+            // The default's id prices the default model only: a caller that names another model passes that model's id.
+            $ttsModelId ??= $options['model'] === $defaultModel ? $defaultId : null;
         }
 
         if (!$providerName && $userId > 0) {
@@ -938,7 +935,7 @@ class AiFacade
             'relativePath' => $relativePath,
             'provider' => $provider->getName(),
             'model' => $reportedModel,
-            'model_id' => $ttsModelId ?? null,
+            'model_id' => $ttsModelId,
             'text_length' => mb_strlen($text),
         ] + SpeechCallUsage::resultField($result->usage);
     }

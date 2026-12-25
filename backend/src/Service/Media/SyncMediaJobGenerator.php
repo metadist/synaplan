@@ -76,6 +76,7 @@ final readonly class SyncMediaJobGenerator
         $result = $this->aiFacade->synthesize($job->getPrompt() ?? '', $language, $job->getUserId(), [
             'provider' => $job->getProvider(),
             'model' => $job->getModel(),
+            'model_id' => $job->getModelId(),
             'format' => 'mp3',
         ]);
 
