@@ -92,12 +92,13 @@ final readonly class WatchPromoter
             $watch->setLastRunAt($now);
             $watch->addCount($failed ? 'failed' : 'done');
         } catch (\Throwable) {
-            $item->mark(CloudWatchItem::STATE_FAILED, CloudWatchItem::REASON_FAILED_RUN);
-            $watch->addCount('failed');
             // A start that is refused for a task its owner turned off, or for
-            // a paused agent, does not end the watch. One that is refused
-            // because failed runs paused the task is part of the failing.
+            // a paused agent, is no failed run: the file is listed as not
+            // started and is no part of the failing. One that is refused
+            // because failed runs paused the task is.
             $failed = $this->tasks->pausedAutomatically($watch);
+            $item->mark(CloudWatchItem::STATE_FAILED, $failed ? CloudWatchItem::REASON_FAILED_RUN : CloudWatchItem::REASON_NOT_STARTED);
+            $watch->addCount('failed');
         }
         if ($failed) {
             $this->stopWhenFailing($watch, $stopped);
@@ -107,15 +108,19 @@ final readonly class WatchPromoter
     }
 
     /**
-     * The watch stops, and says why, once its last files all failed. The
-     * row is read from the stored files, so this file is written first.
+     * The watch stops, and says why, once failed runs have paused its task
+     * and its last files all failed. A task that still runs has not given
+     * up: a watch its owner started again is not stopped by the first new
+     * failure because of the files that failed before. The row is read from
+     * the stored files, so this file is written first.
      *
      * @param list<array{CloudWatch, ExternalIdentity}> $stopped
      */
     private function stopWhenFailing(CloudWatch $watch, array &$stopped): void
     {
         $this->entityManager->flush();
-        if ($this->items->lastAllFailed((int) $watch->getId(), CloudWatch::FAILING_AFTER)) {
+        if ($this->tasks->pausedAutomatically($watch)
+            && $this->items->lastAllFailed((int) $watch->getId(), CloudWatch::FAILING_AFTER)) {
             $this->stop($watch, CloudWatch::REASON_FAILING, $stopped);
         }
     }

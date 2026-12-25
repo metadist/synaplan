@@ -507,7 +507,7 @@
         "chat": "from chat",
         "inbound_email": "incoming email",
         "webhook": "started by another system",
-        "file_event": "new file in a watched folder"
+        "file_event": "change in a watched folder or page"
       },
       "autoPauseTitle": "Paused automatically",
       "autoPauseBody": "This task failed three times in a row. Fix the issue, then resume.",

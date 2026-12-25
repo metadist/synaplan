@@ -505,7 +505,7 @@
         "chat": "depuis le chat",
         "inbound_email": "e-mail entrant",
         "webhook": "lancée par un autre système",
-        "file_event": "nouveau fichier dans un dossier surveillé"
+        "file_event": "changement dans un dossier ou une page surveillés"
       },
       "autoPauseTitle": "En pause automatiquement",
       "autoPauseBody": "Cette tâche a échoué trois fois de suite. Corrigez le problème, puis reprenez.",
