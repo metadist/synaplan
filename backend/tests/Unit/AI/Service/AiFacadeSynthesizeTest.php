@@ -209,6 +209,27 @@ final class AiFacadeSynthesizeTest extends TestCase
         ], $result['usage']->rowMetadata());
     }
 
+    /** The default's row prices the default model only: another model a caller names has no id here. */
+    public function testAStreamedCallWithAModelOfItsOwnIsNotBilledAtTheDefaultModelsId(): void
+    {
+        $this->modelConfig->method('getDefaultModel')->willReturn(451);
+        $this->modelConfig->method('getProviderForModel')->willReturn('google');
+        $this->modelConfig->method('getModelName')->willReturn('gemini-3.8-flash-tts');
+        $provider = $this->createStub(TextToSpeechProviderInterface::class);
+        $provider->method('getName')->willReturn('google');
+        $provider->method('getStreamContentType')->willReturn('audio/wav');
+        $provider->method('synthesizeStream')->willReturn((static function (): \Generator {
+            yield 'chunk';
+        })());
+        $this->registry->method('getTextToSpeechProvider')->willReturn($provider);
+
+        $result = $this->facade->synthesizeStream('Guten Morgen zusammen.', 'de', 7, ['model' => 'gemini-4-neon-tts']);
+        iterator_to_array($result['generator']);
+
+        self::assertSame('gemini-4-neon-tts', $result['usage']->rowMetadata()['model']);
+        self::assertNull($result['usage']->rowMetadata()['model_id']);
+    }
+
     private function storedAudio(): string
     {
         $filename = 'tts_'.uniqid('', true).'.wav';

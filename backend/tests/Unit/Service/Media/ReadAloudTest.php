@@ -81,6 +81,21 @@ final class ReadAloudTest extends TestCase
         self::assertSame(['characters' => 22], $this->rows[0][1]['media_usage']);
     }
 
+    /** Outside worker mode PHP would end the script when the listener leaves, before the row is written. */
+    public function testTheStreamOutlivesAListenerWhoLeaves(): void
+    {
+        $before = ignore_user_abort(false);
+
+        try {
+            $audio = $this->readAloud($this->facadeThatSpeaks(), $this->limits())->open($this->user(), self::TEXT, 'de', [])['generator'];
+            self::assertSame(0, ignore_user_abort(), 'not before the stream starts');
+            self::assertSame('first', $audio->current());
+            self::assertSame(1, ignore_user_abort());
+        } finally {
+            ignore_user_abort((bool) $before);
+        }
+    }
+
     public function testAListenerWhoLeavesBeforeTheFirstChunkLeavesNoRow(): void
     {
         $audio = $this->readAloud($this->facadeThatSpeaks(), $this->limits())->open($this->user(), self::TEXT, 'de', [])['generator'];
