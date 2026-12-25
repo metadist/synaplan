@@ -113,7 +113,8 @@ class CloudWatchItemRepository extends ServiceEntityRepository
     /**
      * Whether the last $count files that reached the task of the watch all
      * failed. A file that is done in between starts the row anew; a file
-     * that was skipped or still waits is not part of it.
+     * that was skipped, still waits, or was not started because the task was
+     * turned off is not part of it.
      */
     public function lastAllFailed(int $watchId, int $count): bool
     {
