@@ -54,11 +54,7 @@ final readonly class EmbeddingModelSwitch
 
         $estimate = $this->costEstimator->estimateChange($toModelId);
         if ('critical' === $estimate['severity'] && !$confirmCritical) {
-            throw new EmbeddingSwitchRefusedException(Response::HTTP_CONFLICT, [
-                'error' => 'confirmation_required',
-                'message' => 'This switch is classified as critical. Re-send with confirmCritical=true.',
-                'estimate' => $estimate,
-            ]);
+            throw new EmbeddingSwitchRefusedException(Response::HTTP_CONFLICT, ['error' => 'confirmation_required', 'message' => 'This switch is classified as critical. Re-send with confirmCritical=true.', 'estimate' => $estimate]);
         }
 
         $fromModelId = $estimate['fromModelId'];
@@ -138,14 +134,7 @@ final readonly class EmbeddingModelSwitch
             'model_id' => $modelId,
         ]);
 
-        throw new EmbeddingSwitchRefusedException(Response::HTTP_BAD_REQUEST, [
-            'error' => 'provider_not_configured',
-            'message' => sprintf(
-                'The provider "%s" is not configured (missing API key). Set the credentials in the admin panel before switching to this model.',
-                $providerName,
-            ),
-            'provider' => $providerName,
-        ]);
+        throw new EmbeddingSwitchRefusedException(Response::HTTP_BAD_REQUEST, ['error' => 'provider_not_configured', 'message' => sprintf('The provider "%s" is not configured (missing API key). Set the credentials in the admin panel before switching to this model.', $providerName), 'provider' => $providerName]);
     }
 
     /**
@@ -161,10 +150,7 @@ final readonly class EmbeddingModelSwitch
     {
         $active = $this->runRepository->findActive();
         if (null !== $active) {
-            throw new EmbeddingSwitchRefusedException(Response::HTTP_CONFLICT, [
-                'error' => 'run_in_progress',
-                'message' => 'A re-vectorize run is already in progress. Wait for it to finish before switching again.',
-            ], $active);
+            throw new EmbeddingSwitchRefusedException(Response::HTTP_CONFLICT, ['error' => 'run_in_progress', 'message' => 'A re-vectorize run is already in progress. Wait for it to finish before switching again.'], $active);
         }
     }
 
@@ -173,18 +159,9 @@ final readonly class EmbeddingModelSwitch
         try {
             $this->changeGuard->assertCanChange($user, $scope);
         } catch (PremiumRequiredException $e) {
-            throw new EmbeddingSwitchRefusedException(Response::HTTP_FORBIDDEN, [
-                'error' => 'requires_premium',
-                'message' => $e->getMessage(),
-                'currentLevel' => $e->currentLevel,
-            ]);
+            throw new EmbeddingSwitchRefusedException(Response::HTTP_FORBIDDEN, ['error' => 'requires_premium', 'message' => $e->getMessage(), 'currentLevel' => $e->currentLevel]);
         } catch (CooldownActiveException $e) {
-            throw new EmbeddingSwitchRefusedException(Response::HTTP_TOO_MANY_REQUESTS, [
-                'error' => 'cooldown_active',
-                'message' => $e->getMessage(),
-                'cooldownEndsAt' => $e->cooldownEndsAt,
-                'secondsRemaining' => $e->secondsRemaining,
-            ]);
+            throw new EmbeddingSwitchRefusedException(Response::HTTP_TOO_MANY_REQUESTS, ['error' => 'cooldown_active', 'message' => $e->getMessage(), 'cooldownEndsAt' => $e->cooldownEndsAt, 'secondsRemaining' => $e->secondsRemaining]);
         }
     }
 }
