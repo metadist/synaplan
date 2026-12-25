@@ -129,6 +129,43 @@ final class ArchivedAgentTaskTest extends KernelTestCase
         self::assertSame([], $runs->findBy(['savedTaskId' => $tasks[Agent::STATUS_PAUSED]->getId()]));
     }
 
+    /**
+     * The agent of a task decides only among the tasks that are on and due.
+     * Were its condition an alternative to those (an `OR` beside them, not
+     * inside them), every task of a live agent would be claimed by the tick:
+     * one that is turned off, one that is not due yet, and one no schedule
+     * starts.
+     */
+    public function testALiveAgentDoesNotMakeATaskDueThatIsOffOrNotDue(): void
+    {
+        $owner = $this->taskOwner('tick-live');
+        $due = new \DateTimeImmutable('-5 minutes', new \DateTimeZone('UTC'));
+
+        $off = $this->scheduled($this->taskWithSteps($owner, 'Turned off', self::STEPS, null), $due);
+        $off->setEnabled(false);
+        $later = $this->scheduled($this->taskWithSteps($owner, 'Due tomorrow', self::STEPS, null), new \DateTimeImmutable('+1 day', new \DateTimeZone('UTC')));
+        $never = $this->scheduled($this->taskWithSteps($owner, 'No next run', self::STEPS, null), $due);
+        $never->setNextRunAt(null);
+        $mail = $this->scheduled($this->taskWithSteps($owner, 'Started by a mail', self::STEPS, null), $due);
+        $mail->setTrigger(SavedTask::TRIGGER_INBOUND_EMAIL, ['accountId' => 1]);
+        $mail->setNextRunAt($due);
+        $dueNow = $this->scheduled($this->taskWithSteps($owner, 'Due now', self::STEPS, null), $due);
+        foreach ([$off, $later, $never, $mail, $dueNow] as $task) {
+            $this->agentOn($task, $owner, Agent::STATUS_DRAFT);
+        }
+
+        $found = array_map(
+            static fn (SavedTask $task): ?int => $task->getId(),
+            static::getContainer()->get(SavedTaskRepository::class)->findDueScheduled(500, new \DateTimeImmutable('now', new \DateTimeZone('UTC'))),
+        );
+
+        self::assertContains($dueNow->getId(), $found);
+        self::assertNotContains($off->getId(), $found, 'A task that is turned off was claimed because its agent is live.');
+        self::assertNotContains($later->getId(), $found, 'A task that is not due yet was claimed because its agent is live.');
+        self::assertNotContains($never->getId(), $found, 'A task without a next run was claimed because its agent is live.');
+        self::assertNotContains($mail->getId(), $found, 'A task a mail starts was claimed by the schedule because its agent is live.');
+    }
+
     private function agentOn(SavedTask $task, User $owner, string $status): Agent
     {
         $agent = new Agent((int) $owner->getId(), $task->getPromptId(), 'agent-'.bin2hex(random_bytes(4)), 'Weekly writer', ['schema' => 'agent.v1']);
