@@ -23,6 +23,7 @@ use App\Service\CloudWatch\WatchLifecycleEffect;
 use App\Service\File\CloudFilesConfig;
 use App\Service\Iam\Erasure\CloudWatchEraser;
 use App\Service\Iam\Erasure\UserErasure;
+use App\Service\SavedTask\Graph\SavedTaskPlanFactory;
 use App\Service\SavedTask\SavedTaskConfig;
 use App\Service\SavedTask\SavedTaskDelivery;
 use App\Service\SavedTask\SavedTaskService;
@@ -41,6 +42,12 @@ use Symfony\Component\HttpFoundation\Response;
 final class CloudWatchTest extends WebTestCase
 {
     use AuthenticatedTestTrait;
+
+    /** Two steps that need no tool, with ids no planner would give them. */
+    private const array STEPS = [
+        ['id' => 'step_1', 'capability' => 'chat', 'depends_on' => [], 'params' => []],
+        ['id' => 'step_2', 'capability' => 'chat', 'depends_on' => ['step_1'], 'params' => []],
+    ];
 
     private KernelBrowser $client;
 
@@ -336,6 +343,95 @@ final class CloudWatchTest extends WebTestCase
         self::assertSame(SavedTaskDelivery::EMAIL, $again->getTriggerConfig()['delivery'] ?? null, 'Removing the watch dropped email as the result target.');
     }
 
+    public function testAWatchedTaskKeepsItsStepsReadableWhenBoundAndWhenReleased(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('steps');
+        $task = $this->taskOf($cloud['user'], self::STEPS);
+        $factory = static::getContainer()->get(SavedTaskPlanFactory::class);
+
+        $watchId = $this->watchFor($task, $cloud['server']);
+        $this->em->clear();
+        $bound = $this->em->find(SavedTask::class, $task->getId());
+        self::assertInstanceOf(SavedTask::class, $bound);
+        self::assertSame(SavedTask::TRIGGER_FILE_EVENT, $bound->getGraph()['trigger']['type'] ?? null, 'The steps of a watched task still name "start yourself" (#4128).');
+        self::assertCount(2, $factory->fromTask($bound, 'en')->nodes);
+
+        $this->client->request('DELETE', '/api/v1/cloud/watches/'.$watchId, server: $cloud['server']);
+        $this->em->clear();
+        $released = $this->em->find(SavedTask::class, $task->getId());
+        self::assertInstanceOf(SavedTask::class, $released);
+        self::assertSame(SavedTask::TRIGGER_MANUAL, $released->getTriggerType());
+        self::assertSame(SavedTask::TRIGGER_MANUAL, $released->getGraph()['trigger']['type'] ?? null, 'The steps of a released task still name the watch.');
+        self::assertCount(2, $factory->fromTask($released, 'en')->nodes);
+    }
+
+    public function testANewFileRunsTheStepsStoredOnTheWatchedTask(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('stepsrun');
+        $task = $this->taskOf($cloud['user'], self::STEPS);
+        $watchId = $this->watchFor($task, $cloud['server']);
+        $this->sendWatchFile($watchId, $cloud['server'], 'doc-1', 'v1', $this->notes());
+
+        $this->settle($watchId);
+        $this->sweep();
+
+        $runs = $this->runsOf($task);
+        self::assertCount(1, $runs);
+        self::assertSame(SavedTaskRun::STATUS_COMPLETED, $runs[0]->getStatus(), (string) $runs[0]->getError());
+        $ran = array_column($runs[0]->getPlanSnapshot()['cards'] ?? [], 'nodeId');
+        self::assertSame(['step_1', 'step_2'], $ran, 'The run did not take the steps stored on the task (#4128).');
+    }
+
+    public function testStoppingAWatchLeavesATaskThatAnotherWatchHoldsByNow(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('twowatches');
+        $task = $this->taskOf($cloud['user']);
+        $first = $this->watchFor($task, $cloud['server']);
+        // The owner takes the task back and gives it to a second watch.
+        $this->em->clear();
+        $bound = $this->em->find(SavedTask::class, $task->getId());
+        self::assertInstanceOf(SavedTask::class, $bound);
+        static::getContainer()->get(SavedTaskService::class)->update($bound, ['triggerType' => SavedTask::TRIGGER_MANUAL, 'triggerConfig' => []]);
+        $second = $this->watchFor($task, $cloud['server'], 'second');
+
+        $this->client->request('DELETE', '/api/v1/cloud/watches/'.$first, server: $cloud['server']);
+        self::assertResponseIsSuccessful();
+
+        $this->em->clear();
+        $held = $this->em->find(SavedTask::class, $task->getId());
+        self::assertInstanceOf(SavedTask::class, $held);
+        self::assertSame(SavedTask::TRIGGER_FILE_EVENT, $held->getTriggerType(), 'Stopping the first watch took the task away from the second (#4128).');
+        self::assertSame($second, $held->getTriggerConfig()['watch_id'] ?? null);
+    }
+
+    public function testStoppingAWatchLeavesAScheduleItsTaskGotInTheMeantime(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('keptschedule');
+        $task = $this->taskOf($cloud['user']);
+        $watchId = $this->watchFor($task, $cloud['server']);
+        $this->em->clear();
+        $bound = $this->em->find(SavedTask::class, $task->getId());
+        self::assertInstanceOf(SavedTask::class, $bound);
+        static::getContainer()->get(SavedTaskService::class)->update($bound, [
+            'triggerType' => SavedTask::TRIGGER_SCHEDULE,
+            'triggerConfig' => ['kind' => 'daily', 'at' => '08:00', 'tz' => 'Europe/Berlin'],
+            'allowUnattended' => true,
+        ]);
+
+        $this->client->request('DELETE', '/api/v1/cloud/watches/'.$watchId, server: $cloud['server']);
+        self::assertResponseIsSuccessful();
+
+        $this->em->clear();
+        $scheduled = $this->em->find(SavedTask::class, $task->getId());
+        self::assertInstanceOf(SavedTask::class, $scheduled);
+        self::assertSame(SavedTask::TRIGGER_SCHEDULE, $scheduled->getTriggerType(), 'Stopping the watch removed the schedule its task has by now (#4128).');
+        self::assertSame('08:00', $scheduled->getTriggerConfig()['at'] ?? null);
+    }
+
     public function testANewFileStartsTheWatchedTaskOnceAfterItSettles(): void
     {
         $this->enable();
@@ -492,7 +588,8 @@ final class CloudWatchTest extends WebTestCase
         self::assertSame(0, $this->em->getRepository(CloudWatchItem::class)->count(['watchId' => $watchId]), 'Erasing the account left its watched files behind.');
     }
 
-    private function taskOf(User $owner): SavedTask
+    /** @param list<array<string, mixed>>|null $steps stored steps, as the steps editor saves them */
+    private function taskOf(User $owner, ?array $steps = null): SavedTask
     {
         $ownerId = (int) $owner->getId();
         static::getContainer()->get(ConfigRepository::class)->setValue($ownerId, SavedTaskConfig::CONFIG_GROUP, SavedTaskConfig::KEY_ENABLED, '1');
@@ -505,6 +602,9 @@ final class CloudWatchTest extends WebTestCase
         $this->em->persist($prompt);
         $this->em->flush();
         $task = new SavedTask($ownerId, (int) $prompt->getId(), 'Contract check');
+        if (null !== $steps) {
+            $task->setGraph(['version' => 1, 'trigger' => ['type' => SavedTask::TRIGGER_MANUAL], 'nodes' => $steps]);
+        }
         $this->em->persist($task);
         $this->em->flush();
 
@@ -514,12 +614,12 @@ final class CloudWatchTest extends WebTestCase
     /**
      * @param array<string, string> $server
      */
-    private function watchFor(SavedTask $task, array $server): int
+    private function watchFor(SavedTask $task, array $server, string $folder = 'incoming'): int
     {
         $this->client->request('POST', '/api/v1/cloud/watches', server: $server + ['CONTENT_TYPE' => 'application/json'], content: json_encode([
             'target_kind' => 'folder',
-            'target_id' => 'incoming',
-            'target_path' => 'Incoming',
+            'target_id' => $folder,
+            'target_path' => ucfirst($folder),
             'preset' => 'task',
             'task_id' => $task->getId(),
         ], JSON_THROW_ON_ERROR));

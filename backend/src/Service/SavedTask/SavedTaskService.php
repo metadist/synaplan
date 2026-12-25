@@ -354,9 +354,9 @@ final readonly class SavedTaskService
             $this->delivery->apply($task, $data['delivery']);
         }
 
-        // The graph carries the trigger it was authored for and the factory
-        // rejects a mismatch — silently, falling back to the planner. Switching
-        // "Run now" → "Every day" must keep the pinned steps, so follow along.
+        // The graph carries the trigger it runs for and the factory rejects a
+        // mismatch — silently, falling back to the planner. SavedTask::setTrigger()
+        // keeps the two together; this repairs a task stored before it did.
         $graph = $task->getGraph();
         if (!array_key_exists('graph', $data) && null !== $graph
             && ($graph['trigger']['type'] ?? null) !== $task->getTriggerType()) {
