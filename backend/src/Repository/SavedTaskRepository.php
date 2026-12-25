@@ -98,7 +98,8 @@ class SavedTaskRepository extends ServiceEntityRepository
             ->andWhere('t.triggerType = :type')
             ->andWhere('t.nextRunAt IS NOT NULL')
             ->andWhere('t.nextRunAt <= :now')
-            ->andWhere('agent.id IS NULL OR agent.status NOT IN (:stoppedAgent)')
+            // In parentheses of its own: the agent decides only among the tasks that are on and due.
+            ->andWhere('(agent.id IS NULL OR agent.status NOT IN (:stoppedAgent))')
             ->setParameter('type', SavedTask::TRIGGER_SCHEDULE)
             ->setParameter('now', $now, Types::DATETIME_IMMUTABLE)
             ->setParameter('stoppedAgent', [Agent::STATUS_PAUSED, Agent::STATUS_ARCHIVED])
@@ -163,7 +164,7 @@ class SavedTaskRepository extends ServiceEntityRepository
             ->where('t.ownerId = :ownerId')
             ->andWhere('t.enabled = true')
             ->andWhere('t.triggerType = :type')
-            ->andWhere('agent.id IS NULL OR agent.status NOT IN (:stoppedAgent)')
+            ->andWhere('(agent.id IS NULL OR agent.status NOT IN (:stoppedAgent))')
             ->setParameter('ownerId', $ownerId)
             ->setParameter('type', SavedTask::TRIGGER_INBOUND_EMAIL)
             ->setParameter('stoppedAgent', [Agent::STATUS_PAUSED, Agent::STATUS_ARCHIVED])
