@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import PageHeader from '@/components/PageHeader.vue'
@@ -20,7 +20,14 @@ const router = useRouter()
 const store = useApprovalsStore()
 const { success, error: showError } = useNotification()
 const tab = ref<'pending' | 'decided'>('pending')
-const { focusedApproval, openFocusedApproval, rows } = useFocusedApproval(tab)
+const {
+  focusedApproval,
+  linkedReadFailed,
+  opening,
+  openFocusedApproval,
+  reloadAfterFailure,
+  rows,
+} = useFocusedApproval(tab)
 const notifyMode = ref<'instant' | 'digest'>('instant')
 const mailConfigured = ref(true)
 
@@ -42,6 +49,17 @@ const switchTab = async (next: 'pending' | 'decided') => {
   tab.value = next
   await store.load(next)
 }
+
+/**
+ * A list that failed to load says so; an empty list after it would read as
+ * "nothing waits". So does the approval of the link: the list may not hold it.
+ */
+const listFailed = computed(() => store.loadFailed[tab.value])
+const loadFailed = computed(() => listFailed.value || linkedReadFailed.value)
+const loadFailedKey = computed(() => {
+  if (!listFailed.value) return 'approvals.loadFailedLinked'
+  return tab.value === 'pending' ? 'approvals.loadFailedPending' : 'approvals.loadFailedDecided'
+})
 
 const statusLabel = (status: string): string => {
   const key = `approvals.status.${status}`
@@ -184,8 +202,27 @@ const decidedLine = (row: Approval): string => {
       </button>
     </div>
 
+    <div
+      v-if="loadFailed"
+      class="surface-card rounded-2xl p-8 text-center space-y-4"
+      role="alert"
+      data-testid="approvals-load-error"
+    >
+      <p class="txt-primary font-medium">
+        {{ $t(loadFailedKey) }}
+      </p>
+      <button
+        type="button"
+        class="btn-primary px-4 py-2.5 text-sm font-medium"
+        :disabled="store.loading"
+        data-testid="btn-approvals-retry"
+        @click="reloadAfterFailure"
+      >
+        {{ $t('approvals.loadRetry') }}
+      </button>
+    </div>
     <EmptyState
-      v-if="tab === 'pending' && rows.length === 0 && !store.loading"
+      v-else-if="tab === 'pending' && rows.length === 0 && !store.loading && !opening"
       :title="$t('approvals.emptyPending')"
       :action-label="isSavedTasksEnabled() ? $t('approvals.openTasks') : undefined"
       to="/tasks"
@@ -193,7 +230,7 @@ const decidedLine = (row: Approval): string => {
       action-test-id="btn-approvals-open-tasks"
     />
     <p
-      v-else-if="tab === 'decided' && rows.length === 0 && !store.loading"
+      v-else-if="tab === 'decided' && rows.length === 0 && !store.loading && !opening"
       class="txt-secondary text-sm"
     >
       {{ $t('approvals.emptyDecided') }}
