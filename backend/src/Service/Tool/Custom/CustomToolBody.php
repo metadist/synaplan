@@ -32,6 +32,9 @@ final class CustomToolBody
     /** One string of a JSON text. No quote stands outside a string, so every match is one. */
     private const STRING = '/"(?:[^"\\\\]++|\\\\.)*+"/s';
 
+    /** One number of a JSON text whose strings are taken out. */
+    private const NUMBER = '/-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/';
+
     private function __construct()
     {
     }
@@ -109,7 +112,9 @@ final class CustomToolBody
 
     /**
      * A spec as the editor and the API read it: a structured body is the
-     * object or list that was sent, not its stored text.
+     * object or list that was sent, not its stored text. A body with a number
+     * PHP cannot hold as it is written stays the text it is stored as: as an
+     * object it would be answered with other digits, or not at all.
      *
      * @param array<string, mixed> $spec
      *
@@ -118,12 +123,30 @@ final class CustomToolBody
     public static function shown(array $spec): array
     {
         $spec = self::withoutEmptyBody($spec);
-        $structure = \is_string($spec['body'] ?? null) ? self::structure($spec['body']) : null;
+        $structure = \is_string($spec['body'] ?? null) && self::holdsItsNumbers($spec['body']) ? self::structure($spec['body']) : null;
         if (null !== $structure) {
             $spec['body'] = $structure;
         }
 
         return $spec;
+    }
+
+    /**
+     * Whether every number of a JSON text is in PHP what it is in the text.
+     * An integer past 64 bits becomes a float with other digits, and a number
+     * past the range of a float becomes infinite, which no JSON can say.
+     */
+    private static function holdsItsNumbers(string $json): bool
+    {
+        preg_match_all(self::NUMBER, (string) preg_replace(self::STRING, '""', $json), $numbers);
+        foreach ($numbers[0] as $number) {
+            $value = json_decode($number);
+            if (\is_float($value) && (!is_finite($value) || ctype_digit(ltrim($number, '-')))) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
