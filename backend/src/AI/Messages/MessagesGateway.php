@@ -481,8 +481,8 @@ final class MessagesGateway
             $this->recordUsage($user, $prepared, $usage, $body, '', $turnId);
             $this->dispatchSessionSummary($prepared, $user, MessagesResponseText::extract($body));
             $body = $this->maybeAppendBudgetNoticeNonStream($prepared, $body, $usage);
-        } elseif ($status >= 400 && $usage->shouldMeter()) {
-            // A round answered an error after others were answered and paid for.
+        } elseif ($usage->shouldMeter()) {
+            // A round answered an error, or a body that is no JSON, after others were answered and paid for.
             $this->recordUsage($user, $prepared, $usage, null, '', $turnId, true);
         }
 

@@ -960,9 +960,9 @@ class AiFacade
             $ttsModelId = $this->modelConfig->getDefaultModel('TEXT2SOUND', $userId);
             if ($ttsModelId) {
                 $providerName = $this->modelConfig->getProviderForModel($ttsModelId);
-                if (!isset($options['model'])) {
-                    $options['model'] = $this->modelConfig->getModelName($ttsModelId);
-                }
+                $defaultModel = $this->modelConfig->getModelName($ttsModelId);
+                $options['model'] ??= $defaultModel;
+                $ttsModelId = $options['model'] === $defaultModel ? $ttsModelId : null;
             }
         }
 
