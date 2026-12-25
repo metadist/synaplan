@@ -623,6 +623,40 @@ final class CloudWatchTest extends WebTestCase
     }
 
     /**
+     * Failed runs turned the task off. Then Saved Tasks are turned off for
+     * the account: the next files are refused for that, not for the failed
+     * runs, and do not fill the row.
+     */
+    public function testFilesRefusedBecauseSavedTasksAreOffDoNotCountAfterAnAutomaticPause(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('featureoff');
+        $task = $this->taskOf($cloud['user']);
+        $watchId = $this->watchFor($task, $cloud['server']);
+        $this->failEveryRunOf($task, true);
+        for ($file = 1; $file <= SavedTask::AUTO_PAUSE_AFTER; ++$file) {
+            $this->newFile($watchId, $cloud['server'], 'failed-'.$file);
+        }
+        self::assertTrue($this->em->find(SavedTask::class, $task->getId())?->isAutoPaused());
+
+        static::getContainer()->get(ConfigRepository::class)->setValue((int) $cloud['user']->getId(), SavedTaskConfig::CONFIG_GROUP, SavedTaskConfig::KEY_ENABLED, '0');
+        $this->em->flush();
+        for ($file = SavedTask::AUTO_PAUSE_AFTER; $file < CloudWatch::FAILING_AFTER; ++$file) {
+            $this->newFile($watchId, $cloud['server'], 'refused-'.$file);
+        }
+
+        $reasons = array_count_values(array_map(
+            static fn (CloudWatchItem $item): string => (string) $item->getReason(),
+            $this->em->getRepository(CloudWatchItem::class)->findBy(['watchId' => $watchId]),
+        ));
+        self::assertSame(
+            [CloudWatchItem::REASON_FAILED_RUN => SavedTask::AUTO_PAUSE_AFTER, CloudWatchItem::REASON_NOT_STARTED => CloudWatch::FAILING_AFTER - SavedTask::AUTO_PAUSE_AFTER],
+            $reasons,
+        );
+        self::assertSame(CloudWatch::STATE_ACTIVE, $this->em->find(CloudWatch::class, $watchId)?->getState(), 'Files refused because Saved Tasks are off stopped the watch as failing.');
+    }
+
+    /**
      * The owner starts a watch that stopped as failing again and turns its
      * task on. The files that failed before are still listed; the first new
      * failure does not stop the watch because of them.

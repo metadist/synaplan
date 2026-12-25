@@ -319,6 +319,23 @@ describe('SavedTaskCard', () => {
     )
   })
 
+  // No agent to change it on: the card is the only place to replace it or turn it off.
+  it('keeps the select for a cron schedule that no agent set', async () => {
+    const wrapper = mountCard(
+      task({ triggerType: 'schedule', triggerConfig: { kind: 'cron', expression: '*/15 * * * *' } })
+    )
+    const select = wrapper.get('[data-testid="saved-task-schedule"]')
+
+    expect((select.element as HTMLSelectElement).value).toBe('cron')
+    expect(select.get('option[value="cron"]').text()).toBe('Custom schedule')
+    expect(select.get('option[value="cron"]').attributes('disabled')).toBeDefined()
+
+    await select.setValue('off')
+    await flushPromises()
+
+    expect(mockUpdate).toHaveBeenCalledWith(7, { triggerType: 'manual', triggerConfig: null })
+  })
+
   // The scheduler takes the schedule from `cron` when `expression` is missing.
   it('names a cron schedule that is stored in the cron field', () => {
     const wrapper = mountCard(
@@ -330,7 +347,7 @@ describe('SavedTaskCard', () => {
     )
   })
 
-  it('says that a watched folder starts the task', () => {
+  it('says that a watched file or folder starts the task', () => {
     const wrapper = mountCard(
       task({
         triggerType: 'file_event',
@@ -340,10 +357,10 @@ describe('SavedTaskCard', () => {
     )
 
     expect(wrapper.get('[data-testid="saved-task-fixed-trigger"]').text()).toContain(
-      'A watched folder in your cloud starts this task.'
+      'A watched file or folder in your cloud starts this task.'
     )
     expect(wrapper.find('[data-testid="saved-task-schedule"]').exists()).toBe(false)
-    expect(wrapper.text()).toContain('Runs when a new file arrives in a watched folder.')
+    expect(wrapper.text()).toContain('Runs when a watched file or folder in your cloud changes.')
   })
 
   it('keeps the select for a schedule it can offer', () => {
@@ -358,7 +375,7 @@ describe('SavedTaskCard', () => {
   })
 
   // A watched Notion page starts its run with the same trigger as a watched folder.
-  it('names the watched folder or page as what started a run', async () => {
+  it('names the watched file, folder or page as what started a run', async () => {
     mockRuns.mockResolvedValue({ runs: [run({ trigger: 'file_event' })], retention: '' })
     const wrapper = mountCard(task())
 
@@ -366,7 +383,7 @@ describe('SavedTaskCard', () => {
     await flushPromises()
 
     expect(wrapper.get('[data-testid="saved-task-runs"]').text()).toContain(
-      'change in a watched folder or page'
+      'change in a watched file, folder or page'
     )
     expect(wrapper.get('[data-testid="saved-task-runs"]').text()).not.toContain('file_event')
   })
@@ -381,6 +398,28 @@ describe('SavedTaskCard', () => {
 
     expect(mockUpdate).toHaveBeenCalledWith(7, { enabled: true })
     expect(mockNotifyError).toHaveBeenCalledWith(reason)
+  })
+
+  // The server answers a refused start in the person's language (#4136).
+  it('says why the server refused to start a run', async () => {
+    const reason = 'Der Agent dieser Aufgabe ist pausiert.'
+    mockRun.mockRejectedValueOnce(Object.assign(new Error(reason), { status: 403 }))
+    const wrapper = mountCard(task())
+
+    await wrapper.get('[data-testid="btn-run-now"]').trigger('click')
+    await flushPromises()
+
+    expect(mockNotifyError).toHaveBeenCalledWith(reason)
+  })
+
+  it('keeps the plain message when a run fails for a server error', async () => {
+    mockRun.mockRejectedValueOnce(Object.assign(new Error('SQLSTATE[HY000]'), { status: 500 }))
+    const wrapper = mountCard(task())
+
+    await wrapper.get('[data-testid="btn-run-now"]').trigger('click')
+    await flushPromises()
+
+    expect(mockNotifyError).toHaveBeenCalledWith('The run could not finish.')
   })
 
   it('keeps the plain message when the switch fails for a server error', async () => {

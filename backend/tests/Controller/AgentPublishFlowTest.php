@@ -285,9 +285,19 @@ final class AgentPublishFlowTest extends WebTestCase
         $this->em->persist($running);
         $this->em->flush();
         self::assertSame('ok', $this->scheduleRow($id)['lastRun']['status']);
+
+        // The run that waited for an approval was made first and ends last:
+        // it is the last run, whatever was started after it.
+        $ended = new \DateTimeImmutable('+1 minute', new \DateTimeZone('UTC'));
+        $waited = $this->endedRun($task, failed: true, finished: $ended);
+        $later = $this->endedRun($task, failed: false, finished: $ended->modify('-30 seconds'));
+        self::assertLessThan($later->getId(), $waited->getId());
+        $last = $this->scheduleRow($id)['lastRun'];
+        self::assertSame('failed', $last['status'], 'The run that was made last is read as the one that ended last.');
+        self::assertSame($ended->getTimestamp(), $last['at'], 'The time is the one of the same run.');
     }
 
-    private function endedRun(SavedTask $task, bool $failed): void
+    private function endedRun(SavedTask $task, bool $failed, ?\DateTimeImmutable $finished = null): SavedTaskRun
     {
         $run = new SavedTaskRun((int) $task->getId(), SavedTask::TRIGGER_MANUAL);
         $run->markRunning();
@@ -298,8 +308,13 @@ final class AgentPublishFlowTest extends WebTestCase
             $run->markCompleted(null, null);
             $task->recordSuccess();
         }
+        if (null !== $finished) {
+            (new \ReflectionProperty(SavedTaskRun::class, 'finished'))->setValue($run, $finished);
+        }
         $this->em->persist($run);
         $this->em->flush();
+
+        return $run;
     }
 
     /**
