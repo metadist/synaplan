@@ -58,7 +58,7 @@ final class MessagesTurnCollector
     {
         $streamBody = $requestBody;
         $streamBody['stream'] = true;
-        $stream($streamBody, function (string|array $chunk): void {
+        $reported = $stream($streamBody, function (string|array $chunk): void {
             $this->onChunk($chunk);
         });
 
@@ -74,17 +74,44 @@ final class MessagesTurnCollector
         return [
             'content' => $content,
             'stop_reason' => $this->stopReason,
-            'usage' => new MessagesUsage(
+            'usage' => $this->usage($reported),
+            'error' => $this->error,
+            'held_stop' => $this->relayTail($isFinal),
+        ];
+    }
+
+    /**
+     * The usage of the turn is read from its events. An upstream that is
+     * translated into them (OpenAI, Gemini) learns its prompt tokens when its
+     * own stream ends, after `message_start` went out with none: its events
+     * carry the output tokens only, and the call returns the whole count for
+     * metering. Where the events name no input at all, the input side is the
+     * returned one; without it a run was billed for its output alone, and the
+     * budget between rounds saw no input. Anthropic's own events name their
+     * input and are taken as they are.
+     */
+    private function usage(mixed $reported): MessagesUsage
+    {
+        $inputFromEvents = $this->inputTokens > 0 || $this->cacheRead > 0 || $this->cacheCreation > 0 || $this->cacheCreation1h > 0;
+        if ($inputFromEvents || !$reported instanceof MessagesUsage) {
+            return new MessagesUsage(
                 inputTokens: $this->inputTokens,
                 outputTokens: $this->outputTokens,
                 cacheCreationTokens: $this->cacheCreation,
                 cacheCreation1hTokens: $this->cacheCreation1h,
                 cacheReadTokens: $this->cacheRead,
                 stopReason: $this->stopReason,
-            ),
-            'error' => $this->error,
-            'held_stop' => $this->relayTail($isFinal),
-        ];
+            );
+        }
+
+        return new MessagesUsage(
+            inputTokens: $reported->inputTokens,
+            outputTokens: $this->outputTokens,
+            cacheCreationTokens: $reported->cacheCreationTokens,
+            cacheCreation1hTokens: $reported->cacheCreation1hTokens,
+            cacheReadTokens: $reported->cacheReadTokens,
+            stopReason: $this->stopReason,
+        );
     }
 
     /**
