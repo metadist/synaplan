@@ -44,6 +44,26 @@ class SavedTaskRunRepository extends ServiceEntityRepository
             ->getResult();
     }
 
+    /**
+     * The run of the task that ended last, by the time it ended. A run that
+     * waits for an approval can end after one that was started later, so the
+     * order the runs were made in does not say this.
+     */
+    public function findLastEndedForTask(int $savedTaskId): ?SavedTaskRun
+    {
+        return $this->createQueryBuilder('r')
+            ->where('r.savedTaskId = :taskId')
+            ->andWhere('r.status IN (:ended)')
+            ->andWhere('r.finished IS NOT NULL')
+            ->setParameter('taskId', $savedTaskId)
+            ->setParameter('ended', [SavedTaskRun::STATUS_COMPLETED, SavedTaskRun::STATUS_FAILED])
+            ->orderBy('r.finished', 'DESC')
+            ->addOrderBy('r.id', 'DESC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+    }
+
     public function countForTask(int $savedTaskId): int
     {
         return (int) $this->createQueryBuilder('r')

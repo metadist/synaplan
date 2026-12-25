@@ -506,7 +506,7 @@
         "chat": "aus dem Chat",
         "inbound_email": "eingehende E-Mail",
         "webhook": "von einem anderen System gestartet",
-        "file_event": "Änderung in einem beobachteten Ordner oder einer beobachteten Seite"
+        "file_event": "Änderung in einer beobachteten Datei, einem Ordner oder einer Seite"
       },
       "autoPauseTitle": "Automatisch pausiert",
       "autoPauseBody": "Diese Aufgabe ist dreimal hintereinander fehlgeschlagen. Behebe das Problem und setze sie fort.",
@@ -578,7 +578,8 @@
         "webhook": "Ein anderes System darf dies starten",
         "setByAgent": "Diesen Zeitplan hat der Agent gesetzt: {expression} ({tz}). Ändere ihn beim Agenten.",
         "custom": "Eigener Zeitplan: {expression} ({tz})",
-        "watchedFolder": "Ein beobachteter Ordner in deiner Cloud startet diese Aufgabe. Um das zu ändern, beende dort die Beobachtung des Ordners."
+        "customOption": "Eigener Zeitplan",
+        "watchedFolder": "Eine beobachtete Datei oder ein beobachteter Ordner in deiner Cloud startet diese Aufgabe. Um das zu ändern, beende dort die Beobachtung."
       },
       "summary": {
         "simple": "Läuft {when}.",
@@ -592,7 +593,7 @@
           "inboundEmail": "wenn neue E-Mails eintreffen",
           "chat": "wenn eine passende Chat-Nachricht eintrifft",
           "webhook": "wenn ein anderes System es aufruft",
-          "fileEvent": "wenn eine neue Datei in einem beobachteten Ordner eintrifft"
+          "fileEvent": "wenn sich eine beobachtete Datei oder ein beobachteter Ordner in deiner Cloud ändert"
         },
         "reads": {
           "instruction": "diese Anweisung",

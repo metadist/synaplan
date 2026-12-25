@@ -41,7 +41,7 @@
         "chat": "sohbetten",
         "inbound_email": "gelen e-posta",
         "webhook": "başka bir sistem tarafından başlatıldı",
-        "file_event": "izlenen bir klasörde veya sayfada değişiklik"
+        "file_event": "izlenen bir dosyada, klasörde veya sayfada değişiklik"
       },
       "autoPauseTitle": "Otomatik olarak duraklatıldı",
       "autoPauseBody": "Bu görev üst üste üç kez başarısız oldu. Sorunu gider, sonra devam et.",
@@ -113,7 +113,8 @@
         "webhook": "Başka bir sistem başlatsın",
         "setByAgent": "Bu zamanlamayı ajanı belirledi: {expression} ({tz}). Ajan üzerinden değiştir.",
         "custom": "Özel zamanlama: {expression} ({tz})",
-        "watchedFolder": "Bulutundaki izlenen bir klasör bu görevi başlatır. Bunu değiştirmek için klasörü orada izlemeyi bırak."
+        "customOption": "Özel zamanlama",
+        "watchedFolder": "Bulutundaki izlenen bir dosya veya klasör bu görevi başlatır. Bunu değiştirmek için orada izlemeyi bırak."
       },
       "summary": {
         "simple": "Ne zaman çalışır: {when}.",
@@ -127,7 +128,7 @@
           "inboundEmail": "yeni e-posta gelince",
           "chat": "eşleşen bir sohbet mesajı gelince",
           "webhook": "başka bir sistem çağırınca",
-          "fileEvent": "izlenen bir klasöre yeni dosya gelince"
+          "fileEvent": "bulutundaki izlenen bir dosya veya klasör değişince"
         },
         "reads": {
           "instruction": "bu talimat",
