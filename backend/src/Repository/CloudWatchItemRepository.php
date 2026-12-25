@@ -110,6 +110,30 @@ class CloudWatchItemRepository extends ServiceEntityRepository
         return $rows;
     }
 
+    /**
+     * Whether the last $count files that reached the task of the watch all
+     * failed. A file that is done in between starts the row anew; a file
+     * that was skipped or still waits is not part of it.
+     */
+    public function lastAllFailed(int $watchId, int $count): bool
+    {
+        $states = $this->createQueryBuilder('i')
+            ->select('i.state')
+            ->where('i.watchId = :watch')
+            ->andWhere('i.state = :done OR (i.state = :failed AND i.reason = :failedRun)')
+            ->setParameter('watch', $watchId)
+            ->setParameter('done', CloudWatchItem::STATE_DONE)
+            ->setParameter('failed', CloudWatchItem::STATE_FAILED)
+            ->setParameter('failedRun', CloudWatchItem::REASON_FAILED_RUN)
+            ->orderBy('i.updated', 'DESC')
+            ->addOrderBy('i.id', 'DESC')
+            ->setMaxResults($count)
+            ->getQuery()
+            ->getSingleColumnResult();
+
+        return count($states) === $count && !in_array(CloudWatchItem::STATE_DONE, $states, true);
+    }
+
     /** @return list<CloudWatchItem> */
     public function stuckRunning(int $cutoff): array
     {
