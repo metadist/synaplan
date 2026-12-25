@@ -382,6 +382,47 @@ final class CloudWatchTest extends WebTestCase
         self::assertSame(CloudWatchItem::REASON_FAILED_RUN, $item->getReason());
     }
 
+    public function testANewFileDoesNotStartAWatchedTaskThatIsTurnedOff(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('taskoff');
+        $task = $this->taskOf($cloud['user']);
+        $watchId = $this->watchFor($task, $cloud['server']);
+        $this->em->clear();
+        $bound = $this->em->find(SavedTask::class, $task->getId());
+        self::assertInstanceOf(SavedTask::class, $bound);
+        $bound->setEnabled(false);
+        $this->em->flush();
+        $this->sendWatchFile($watchId, $cloud['server'], 'doc-1', 'v1', $this->notes());
+
+        $this->settle($watchId);
+        $this->sweep();
+
+        self::assertSame([], $this->runsOf($task), 'The watch started a task that is turned off (#4118).');
+        $item = $this->em->getRepository(CloudWatchItem::class)->findOneBy(['watchId' => $watchId]);
+        self::assertInstanceOf(CloudWatchItem::class, $item);
+        // The file is listed as one whose task did not run, and the watch counts it.
+        self::assertSame(CloudWatchItem::STATE_FAILED, $item->getState());
+        self::assertSame(CloudWatchItem::REASON_FAILED_RUN, $item->getReason());
+        $watch = $this->em->find(CloudWatch::class, $watchId);
+        self::assertInstanceOf(CloudWatch::class, $watch);
+        self::assertSame(CloudWatch::STATE_ACTIVE, $watch->getState(), 'A task that is turned off must not end its watch.');
+        $off = $this->em->find(SavedTask::class, $task->getId());
+        self::assertInstanceOf(SavedTask::class, $off);
+        self::assertSame(0, $off->getConsecutiveFailures(), 'A start that was refused must not count as a failed run.');
+
+        // Turned on again, the next file starts the task.
+        $off->setEnabled(true);
+        $this->em->flush();
+        $this->sendWatchFile($watchId, $cloud['server'], 'doc-2', 'v1', $this->notes());
+        $this->settle($watchId);
+        $this->sweep();
+
+        $runs = $this->runsOf($task);
+        self::assertCount(1, $runs);
+        self::assertSame(SavedTask::TRIGGER_FILE_EVENT, $runs[0]->getTrigger());
+    }
+
     public function testANewFileAfterItsTaskWasDeletedStopsTheWatchAndSaysWhy(): void
     {
         $this->enable();

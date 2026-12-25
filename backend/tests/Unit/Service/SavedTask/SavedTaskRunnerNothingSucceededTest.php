@@ -22,17 +22,21 @@ use App\Service\Multitask\TaskPlanStore;
 use App\Service\RateLimitService;
 use App\Service\SavedTask\SavedTaskConfig;
 use App\Service\SavedTask\SavedTaskDelivery;
+use App\Service\SavedTask\SavedTaskDisabledException;
 use App\Service\SavedTask\SavedTaskReplyFiles;
 use App\Service\SavedTask\SavedTaskResultMail;
 use App\Service\SavedTask\SavedTaskRunner;
 use App\Service\Usage\RecordedUsage;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
 /**
  * A run in which no step succeeded is a failed run: it is listed as failed
  * with the reason of the step, and three in a row pause the task (#4096).
+ * A task that is turned off or paused starts by hand only, and such a run
+ * counts like any other (#4118).
  */
 final class SavedTaskRunnerNothingSucceededTest extends TestCase
 {
@@ -48,6 +52,9 @@ final class SavedTaskRunnerNothingSucceededTest extends TestCase
 
     /** @var list<string> the usage actions the run recorded */
     private array $usage = [];
+
+    /** @var list<array<string, mixed>> the options of each turn the runner handed to the processor */
+    private array $processed = [];
 
     public function testARunWhoseOnlyStepFailedEndsAsFailedAndCounts(): void
     {
@@ -112,6 +119,91 @@ final class SavedTaskRunnerNothingSucceededTest extends TestCase
 
         self::assertSame('failed', $result['run']->getStatus());
         self::assertSame([], $this->mails);
+    }
+
+    public function testATaskPausedAfterThreeFailuresStaysPausedWhenARunByHandFailsAgain(): void
+    {
+        $task = $this->task();
+        $runner = $this->runner($task, $this->processorResult(['step_1' => 'failed'], allFailed: true));
+        for ($i = 0; $i < SavedTask::AUTO_PAUSE_AFTER; ++$i) {
+            $runner->run(self::OWNER_ID, self::TASK_ID, '', SavedTask::TRIGGER_SCHEDULE);
+        }
+        self::assertTrue($task->isAutoPaused());
+        self::assertCount(1, $this->mails);
+
+        $result = $runner->run(self::OWNER_ID, self::TASK_ID, '', SavedTask::TRIGGER_MANUAL);
+
+        self::assertSame('failed', $result['run']->getStatus());
+        self::assertSame(SavedTask::AUTO_PAUSE_AFTER + 1, $task->getConsecutiveFailures());
+        self::assertTrue($task->isAutoPaused());
+        self::assertFalse($task->isEnabled());
+        // The run names its task, so the steps of the task are the ones that ran.
+        self::assertSame(self::TASK_ID, $this->processed[SavedTask::AUTO_PAUSE_AFTER]['saved_task_id']);
+        // The owner heard about the pause once, not again for a try by hand.
+        self::assertCount(1, $this->mails);
+    }
+
+    public function testRunNowRunsATaskThatIsTurnedOffAndLeavesItOff(): void
+    {
+        $task = $this->task();
+        $task->recordFailure();
+        $task->setEnabled(false);
+        $runner = $this->runner($task, $this->processorResult(['step_1' => 'done'], allFailed: false));
+
+        $result = $runner->run(self::OWNER_ID, self::TASK_ID, '', SavedTask::TRIGGER_MANUAL);
+
+        self::assertSame('completed', $result['run']->getStatus());
+        self::assertSame(self::TASK_ID, $this->processed[0]['saved_task_id']);
+        // Its steps ran and went well: the count is cleared. Turning the task on stays with its owner.
+        self::assertSame(0, $task->getConsecutiveFailures());
+        self::assertFalse($task->isEnabled());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function automaticStarts(): iterable
+    {
+        yield 'a schedule' => [SavedTask::TRIGGER_SCHEDULE];
+        yield 'a webhook' => [SavedTask::TRIGGER_WEBHOOK];
+        yield 'a mailbox' => [SavedTask::TRIGGER_INBOUND_EMAIL];
+        yield 'a watched page or folder' => [SavedTask::TRIGGER_FILE_EVENT];
+        yield 'a start nobody names yet' => ['something_new'];
+    }
+
+    #[DataProvider('automaticStarts')]
+    public function testAnAutomaticStartDoesNotRunATaskThatIsTurnedOff(string $trigger): void
+    {
+        $task = $this->task();
+        $task->recordFailure();
+        $task->setEnabled(false);
+        $runner = $this->runner($task, $this->processorResult(['step_1' => 'done'], allFailed: false));
+
+        try {
+            $runner->run(self::OWNER_ID, self::TASK_ID, '', $trigger);
+            self::fail('The start should have been refused.');
+        } catch (SavedTaskDisabledException $e) {
+            self::assertSame('This task is turned off.', $e->getMessage());
+        }
+
+        // Nothing ran, nothing was counted, and the task is as it was.
+        self::assertSame([], $this->processed);
+        self::assertSame([], $this->usage);
+        self::assertSame([], $this->persisted);
+        self::assertSame(1, $task->getConsecutiveFailures());
+        self::assertFalse($task->isEnabled());
+    }
+
+    #[DataProvider('automaticStarts')]
+    public function testAnAutomaticStartRunsATaskThatIsTurnedOn(string $trigger): void
+    {
+        $task = $this->task();
+        $runner = $this->runner($task, $this->processorResult(['step_1' => 'done'], allFailed: false));
+
+        $result = $runner->run(self::OWNER_ID, self::TASK_ID, '', $trigger);
+
+        self::assertSame('completed', $result['run']->getStatus());
+        self::assertCount(1, $this->processed);
     }
 
     private function task(): SavedTask
@@ -185,7 +277,11 @@ final class SavedTaskRunnerNothingSucceededTest extends TestCase
             return new RecordedUsage('0', '0', 0, 0, 0);
         });
         $processor = $this->createStub(MessageProcessor::class);
-        $processor->method('process')->willReturn($processorResult);
+        $processor->method('process')->willReturnCallback(function (Message $message, array $options) use ($processorResult): array {
+            $this->processed[] = $options;
+
+            return $processorResult;
+        });
 
         $cards = [];
         foreach ($processorResult['response']['metadata']['multitask']['node_statuses'] as $nodeId => $status) {

@@ -64,9 +64,17 @@ final readonly class SavedTaskRunner
      * (the pinned prompt body) is used, so "Run now" and scheduled runs never
      * need a synthetic message.
      *
+     * A task that is turned off starts by hand only ("Run now" tries a task
+     * before it is turned on, or after it was paused). Every automatic start
+     * is refused, whatever picked the task: a schedule, a webhook, a mailbox,
+     * a watched page or folder.
+     *
      * @param array<string, mixed> $triggerPayload JSON body from an inbound webhook, if any
      *
      * @return array{run: SavedTaskRun, task: SavedTask}
+     *
+     * @throws SavedTaskDisabledException when Saved Tasks are off, the task is turned off and the start is automatic, or its agent is paused
+     * @throws SavedTaskNotFoundException
      */
     public function run(int $ownerId, int $taskId, string $messageText = '', string $trigger = 'manual', array $triggerPayload = []): array
     {
@@ -77,6 +85,9 @@ final readonly class SavedTaskRunner
         $task = $this->tasks->findByIdAndOwner($taskId, $ownerId);
         if (null === $task) {
             throw new SavedTaskNotFoundException();
+        }
+        if (!$task->isEnabled() && SavedTask::TRIGGER_MANUAL !== $trigger) {
+            throw new SavedTaskDisabledException('This task is turned off.');
         }
 
         $user = $this->ownerWhoCanRun($task, $ownerId);
@@ -275,6 +286,7 @@ final readonly class SavedTaskRunner
      */
     private function fail(SavedTask $task, SavedTaskRun $run, string $error, ?int $messageId = null, ?array $snapshot = null): array
     {
+        $wasEnabled = $task->isEnabled();
         $run->markFailed($error, $messageId, null !== $snapshot ? ['cards' => $snapshot] : null);
         $task->recordFailure();
         $this->runs->save($run);
@@ -288,7 +300,9 @@ final readonly class SavedTaskRunner
             }
         }
 
-        if ($task->isAutoPaused()) {
+        // The owner hears when this failure paused the task, not on every
+        // try of a task that is paused already.
+        if ($wasEnabled && $task->isAutoPaused()) {
             $this->notifyPaused($task, $error);
         }
 

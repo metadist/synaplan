@@ -17,6 +17,7 @@ use App\Service\Mcp\Notion\NotionActionException;
 use App\Service\Mcp\Notion\NotionGateway;
 use App\Service\Mcp\Notion\NotionPageIndexer;
 use App\Service\Mcp\Notion\NotionWatchService;
+use App\Service\SavedTask\SavedTaskDisabledException;
 use App\Service\SavedTask\SavedTaskRunner;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -82,6 +83,47 @@ final class NotionWatchServiceTest extends TestCase
 
         self::assertSame(3000, $watch->getChangedAt());
         self::assertSame('b', $watch->getVersion());
+    }
+
+    public function testAChangedPageWhoseTaskIsTurnedOffSaysThatTheTaskDidNotStart(): void
+    {
+        $task = new SavedTask(4, 1, 'Summarise');
+        (new \ReflectionProperty($task, 'id'))->setValue($task, 9);
+        $task->setEnabled(false);
+        $this->tasks->method('findByIdAndOwner')->willReturn($task);
+        $watch = new NotionWatch(4, '39797ad6-0eb3-806d-b59e-ef7653838664', 'https://www.notion.so/x', NotionWatch::ACTION_TASK);
+        $watch->setTaskId(9);
+        $this->gateway->method('call')->willReturnOnConsecutiveCalls(
+            ['title' => 'Roadmap', 'text' => 'v1', 'page_last_edited_at' => 'a'],
+            ['title' => 'Roadmap', 'text' => 'v2', 'page_last_edited_at' => 'b'],
+            ['title' => 'Roadmap', 'text' => 'v2', 'page_last_edited_at' => 'b'],
+        );
+        // The watch starts its task as a file event, which the runner refuses
+        // for a task that is turned off (#4118), and takes it once the task is on.
+        $this->runner->expects($this->exactly(2))->method('run')
+            ->with(4, 9, 'v2', SavedTask::TRIGGER_FILE_EVENT, $this->anything())
+            ->willReturnCallback(static function () use ($task): array {
+                if (!$task->isEnabled()) {
+                    throw new SavedTaskDisabledException('This task is turned off.');
+                }
+
+                return [];
+            });
+
+        $service = $this->service();
+        $service->check($watch, 1000);
+        $service->check($watch, 2000);
+
+        self::assertSame('The page changed, but the saved task did not start. Open Saved Tasks to check it.', $watch->getLastError());
+        // The change is not taken as handled: it starts the task once that is turned on.
+        self::assertSame('a', $watch->getVersion());
+
+        $task->setEnabled(true);
+        $service->check($watch, 3000);
+
+        self::assertNull($watch->getLastError());
+        self::assertSame('b', $watch->getVersion());
+        self::assertSame(3000, $watch->getChangedAt());
     }
 
     public function testAFailedCheckEndsWithAReasonAndTheNextTry(): void
