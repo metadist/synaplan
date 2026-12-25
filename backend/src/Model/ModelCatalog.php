@@ -6480,21 +6480,27 @@ class ModelCatalog
             // overrides it at billing time. Both the billed price and the
             // resolution XaiProvider requests come from `default_resolution`,
             // so they cannot drift apart.
-            'priceOut' => 0.05,
+            //
+            // xAI retired this id on 2026-11-02 and serves it from
+            // grok-imagine-image-2.0 at quality "low": $0.04 per 1K image and
+            // $0.06 per 2K image (migration guide, read 2026-12-24:
+            // https://docs.grok.com/developers/migration/imagine-image-quality-nov-2).
+            // Existing installs: Version20261224100000 (#4029).
+            'priceOut' => 0.04,
             'outUnit' => 'perpic',
             'quality' => 10,
             'rating' => 1,
             'json' => [
-                'description' => 'xAI Grok Imagine Image Pro - higher-fidelity text-to-image. 1K: $0.05, 2K: $0.07 per image.',
+                'description' => 'xAI Grok Imagine Image Pro - higher-fidelity text-to-image. 1K: $0.04, 2K: $0.06 per image.',
                 'pricing_mode' => 'per_image',
-                'mode_prices' => ['output_cost_per_image' => 0.05],
+                'mode_prices' => ['output_cost_per_image' => 0.04],
                 'params' => ['model' => 'grok-imagine-image-quality'],
                 'default_aspect_ratio' => '1:1',
                 'allowed_resolutions' => ['1k', '2k'],
                 'default_resolution' => '1k',
                 'resolution_prices' => [
-                    '1k' => 0.05,
-                    '2k' => 0.07,
+                    '1k' => 0.04,
+                    '2k' => 0.06,
                 ],
             ],
         ],
