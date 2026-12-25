@@ -147,12 +147,13 @@ final readonly class AgentService
         $this->agents->save($agent);
         // The app archives and restores through this patch. The schedules and
         // mail rules of an archived agent are turned off, as archive() does;
-        // a restore brings them back to what the published version says.
+        // a restore brings them back to what the published version says. Its
+        // widgets and its WhatsApp number stay with whoever holds them now.
         if (!$wasArchived && $agent->isArchived()) {
             $this->materializer?->disable($agent);
         }
         if ($wasArchived && !$agent->isArchived()) {
-            $this->materializer?->sync($agent);
+            $this->materializer?->restore($agent);
         }
 
         return $agent;
@@ -173,7 +174,7 @@ final readonly class AgentService
         $this->applyStatus($agent, Agent::STATUS_PUBLISHED);
         $this->agents->save($agent);
         if ($wasArchived) {
-            $this->materializer?->sync($agent);
+            $this->materializer?->restore($agent);
         }
 
         return $agent;
