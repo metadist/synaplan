@@ -26,6 +26,7 @@ use App\Service\Multitask\Execution\DagExecutor;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeContextRehydrator;
 use App\Service\Multitask\Execution\NodeResult;
+use App\Service\Multitask\Execution\ReplyLanguage;
 use App\Service\Multitask\Plan\TaskPlan;
 use App\Service\Multitask\TaskPlanStore;
 use App\Service\RateLimitService;
@@ -137,6 +138,19 @@ final class SavedTaskResumeServiceTest extends TestCase
             'saved_task_name' => 'Weekly report',
             'trigger_payload' => $event,
         ], $capturedOptions);
+    }
+
+    /** What the run writes after the pause stays in the owner's account language, as before it. */
+    public function testTheStepsAfterAnApprovalKeepTheAccountLanguageOfTheOwner(): void
+    {
+        [$run, $task, $approval] = self::waitingRun();
+        $owner = $this->verifiedOwner();
+        $owner->setUserDetails(['language' => 'de']);
+        $capturedOptions = null;
+
+        $this->resumeService($run, $task, $approval, $this->createStub(SavedTaskResumeReply::class), $owner, $capturedOptions)->resume(8, 'n2', 1);
+
+        self::assertSame('de', $capturedOptions[ReplyLanguage::ACCOUNT_OPTION] ?? null);
     }
 
     /**

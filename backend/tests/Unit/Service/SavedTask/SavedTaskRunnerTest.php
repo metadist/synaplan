@@ -113,6 +113,7 @@ final class SavedTaskRunnerTest extends TestCase
         $user->method('isActive')->willReturn(true);
         $user->method('getId')->willReturn(9);
         $user->method('getMail')->willReturn('demo@synaplan.com');
+        $user->method('getPreferredLanguage')->willReturn('de');
 
         $prompt = $this->createMock(Prompt::class);
         $prompt->method('isEnabled')->willReturn(true);
@@ -244,6 +245,9 @@ final class SavedTaskRunnerTest extends TestCase
         // tool calls the manual request made.
         $this->assertSame(11, $capturedOptions['saved_task_id'] ?? null);
         $this->assertSame('Katzenbild', $capturedOptions['saved_task_name'] ?? null);
+        // What the run writes itself (a step waits, a step failed) follows
+        // the owner's account language, not the language of the instruction.
+        $this->assertSame('de', $capturedOptions['account_language'] ?? null);
         $this->assertArrayNotHasKey('fixed_task_prompt', $capturedOptions);
         // A chat-saved schedule has no assistant, so the sorter still decides
         // whether this rerun searches.
@@ -367,6 +371,8 @@ final class SavedTaskRunnerTest extends TestCase
 
         $this->assertSame('completed', $result['run']->getStatus(), 'run error: '.(string) $result['run']->getError());
         $this->assertSame('meetings', $capturedOptions['fixed_task_prompt'] ?? null);
+        // An account without a stored language adds no account language.
+        $this->assertArrayNotHasKey('account_language', $capturedOptions);
         $this->assertArrayNotHasKey('schedule_search', $capturedOptions);
         $this->assertTrue($capturedOptions['saved_task'] ?? false);
         $this->assertSame(12, $capturedOptions['saved_task_id'] ?? null);

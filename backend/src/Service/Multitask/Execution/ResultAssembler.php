@@ -510,9 +510,7 @@ final class ResultAssembler
             $metadata = array_merge($metadata, $result->metadata);
         }
 
-        $language = is_string($context->classification['language'] ?? null)
-            ? $context->classification['language']
-            : ($context->message->getLanguage() ?: 'en');
+        $language = ReplyLanguage::of($context);
         if ('' === $text && $this->isWaitingForApproval($plan, $context)) {
             $text = $this->waitingSentence($plan, $context, $language);
 
