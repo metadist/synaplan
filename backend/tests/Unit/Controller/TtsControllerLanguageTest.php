@@ -8,6 +8,7 @@ use App\AI\Service\AiFacade;
 use App\AI\Service\SpeechStreamUsage;
 use App\Controller\TtsController;
 use App\Entity\User;
+use App\Service\Billing\PremiumFeatureGate;
 use App\Service\Media\ReadAloud;
 use App\Service\RateLimitService;
 use App\Service\Usage\RecordedUsage;
@@ -30,7 +31,9 @@ final class TtsControllerLanguageTest extends TestCase
         $limits->method('checkLimit')->willReturn($limit);
         $limits->method('checkCostBudget')->willReturn(['allowed' => $budgetLeft]);
         $limits->method('recordUsage')->willReturn(new RecordedUsage('0.000000', '0.000000', 0, 0, 0));
-        $controller = new TtsController(new ReadAloud($aiFacade, $limits, new NullLogger()), new NullLogger());
+        $budgetGate = $this->createStub(PremiumFeatureGate::class);
+        $budgetGate->method('isCostBudgetEnforced')->willReturn(true);
+        $controller = new TtsController(new ReadAloud($aiFacade, $limits, $budgetGate, new NullLogger()), new NullLogger());
         // AbstractController::json() reaches into the container.
         $controller->setContainer(new Container());
 

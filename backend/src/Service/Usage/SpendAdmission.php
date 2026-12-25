@@ -22,13 +22,21 @@ final class SpendAdmission
      */
     public static function admit(RateLimitService $rateLimits, User $user, string $action): void
     {
+        self::limit($rateLimits, $user, $action);
+        self::budget($rateLimits, $user);
+    }
+
+    /**
+     * @throws RateLimitExceededException when the action's limit is reached
+     */
+    public static function limit(RateLimitService $rateLimits, User $user, string $action): void
+    {
         $check = $rateLimits->checkLimit($user, $action);
         if (!($check['allowed'] ?? false)) {
             $resetAt = $check['reset_at'] ?? null;
 
             throw new RateLimitExceededException($action, (int) ($check['used'] ?? 0), (int) ($check['limit'] ?? 0), null, is_int($resetAt) ? $resetAt : null);
         }
-        self::budget($rateLimits, $user);
     }
 
     /**
