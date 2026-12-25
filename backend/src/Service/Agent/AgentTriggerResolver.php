@@ -129,7 +129,13 @@ final readonly class AgentTriggerResolver
     {
         $kind = (string) ($event['kind'] ?? '');
         $id = (string) ($event['id'] ?? '');
-        $task = $this->savedTasks->findAgentTrigger($agent->getOwnerId(), $agent->getPromptId(), $agent->getSlug().':'.$id);
+        // Only a mail rule is carried out by a Saved Task. An event that was
+        // a mail rule once and is a widget or a department now keeps its id,
+        // and the task of the old rule is turned off but still stored: it
+        // says nothing about the channel.
+        $task = 'mail' === $kind && isset($event['rule'])
+            ? $this->savedTasks->findAgentTrigger($agent->getOwnerId(), $agent->getPromptId(), $agent->getSlug().':'.$id)
+            : null;
         $status = $this->status($event, $task);
 
         return [
@@ -180,21 +186,23 @@ final readonly class AgentTriggerResolver
     }
 
     /**
-     * What will happen, not what the draft asks for: the task does the work,
-     * so a schedule or mail rule whose task is turned off reads "off".
+     * What will happen, not what the draft asks for. The task does the work:
+     * a schedule or mail rule reads as its task is, also while the draft
+     * holds a change that is not published yet. The draft speaks only for a
+     * trigger that has no task.
      *
      * @param array<string, mixed> $trigger the schedule or event of the draft
      */
     private function status(array $trigger, ?SavedTask $task): string
     {
-        if ($task instanceof SavedTask && $task->isAutoPaused()) {
+        if (!$task instanceof SavedTask) {
+            return false === ($trigger['enabled'] ?? true) ? 'off' : 'on';
+        }
+        if ($task->isAutoPaused()) {
             return 'paused_auto';
         }
-        if (false === ($trigger['enabled'] ?? true)) {
-            return 'off';
-        }
 
-        return $task instanceof SavedTask && !$task->isEnabled() ? 'off' : 'on';
+        return $task->isEnabled() ? 'on' : 'off';
     }
 
     /**
