@@ -323,6 +323,23 @@ final class SavedTaskAgentPinTest extends TestCase
         $pin->forContinuation(new SavedTask(self::OWNER_ID, self::PROMPT_ID, 'Weekly report'), self::waitingRun(), self::message());
     }
 
+    /** Neither does a run on the prompt of an archived agent, also one that names no agent (#4129). */
+    public function testAnArchivedOwnerOfThePromptEndsARunThatNamesNoAgent(): void
+    {
+        $agent = $this->createStub(Agent::class);
+        $agent->method('isArchived')->willReturn(true);
+        $agents = $this->createStub(AgentRepository::class);
+        $agents->method('findOneBy')->willReturn($agent);
+        $pin = new SavedTaskAgentPin($this->createStub(AgentPinResolver::class), $this->createStub(PromptRepository::class), $agents);
+
+        try {
+            $pin->forContinuation(new SavedTask(self::OWNER_ID, self::PROMPT_ID, 'Weekly report'), self::waitingRunWithoutAnAgent(), self::message());
+            self::fail('The run went on although the agent of its prompt is archived.');
+        } catch (SavedTaskAgentUnavailableException $e) {
+            self::assertSame(SavedTaskAgentUnavailableException::GONE, $e->reasonKey);
+        }
+    }
+
     /**
      * A run on an agent's own Task Prompt ran that agent's instructions. Its
      * trigger can be edited to name another agent of the owner; the steps

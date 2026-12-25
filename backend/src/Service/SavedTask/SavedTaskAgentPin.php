@@ -255,8 +255,8 @@ final readonly class SavedTaskAgentPin
 
     /**
      * The agent that owns the task's prompt, if one does. A run does not
-     * start while that agent is paused ({@see SavedTaskRunner}), whether or
-     * not the task names it, and it does not go on either.
+     * start while that agent is paused or archived ({@see SavedTaskRunner}),
+     * whether or not the task names it, and it does not go on either.
      *
      * @throws SavedTaskAgentUnavailableException
      */
@@ -268,6 +268,9 @@ final readonly class SavedTaskAgentPin
         }
         if ($agent->isPaused()) {
             throw SavedTaskAgentUnavailableException::paused();
+        }
+        if ($agent->isArchived()) {
+            throw SavedTaskAgentUnavailableException::gone();
         }
 
         return $agent;

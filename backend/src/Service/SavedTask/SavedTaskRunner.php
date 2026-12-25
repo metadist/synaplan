@@ -73,7 +73,7 @@ final readonly class SavedTaskRunner
      *
      * @return array{run: SavedTaskRun, task: SavedTask}
      *
-     * @throws SavedTaskDisabledException when Saved Tasks are off, the task is turned off and the start is automatic, or its agent is paused
+     * @throws SavedTaskDisabledException when Saved Tasks are off, the task is turned off and the start is automatic, or its agent is paused or archived
      * @throws SavedTaskNotFoundException
      */
     public function run(int $ownerId, int $taskId, string $messageText = '', string $trigger = 'manual', array $triggerPayload = []): array
@@ -267,6 +267,12 @@ final readonly class SavedTaskRunner
         ]);
         if ($agent instanceof Agent && $agent->isPaused()) {
             throw new SavedTaskDisabledException('This agent is paused.');
+        }
+        // Archiving turns off the tasks the agent's triggers made. Its owner
+        // can still press "Run now" on one, turn it on again, or have another
+        // task on the same prompt: none of them starts while it is archived.
+        if ($agent instanceof Agent && $agent->isArchived()) {
+            throw new SavedTaskDisabledException('This agent is archived.');
         }
 
         $user = $this->users->find($ownerId);
