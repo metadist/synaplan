@@ -34,6 +34,8 @@ final readonly class FreshInstallDefaults
         'IMAGES_TOTAL',
         'VIDEOS_TOTAL',
         'AUDIOS_TOTAL',
+        // The read-aloud of the chat is its own action (#4138) and speaks on the operator's key as well.
+        'READ_ALOUD_TOTAL',
         'FILE_ANALYSIS_TOTAL',
         'TRANSCRIPTION_TOTAL',
         'FILE_UPLOADS_TOTAL',
