@@ -103,6 +103,10 @@ class CloudWatchItemRepository extends ServiceEntityRepository
             ->setParameter('waiting', CloudWatchItem::STATE_WAITING)
             ->setParameter('cutoff', $cutoff)
             ->setParameter('active', CloudWatch::STATE_ACTIVE)
+            // Oldest first: a sweep takes the files in the order they came,
+            // so of two files that end in one second the one with the higher
+            // id ended later, which is what lastAllFailed() reads.
+            ->orderBy('i.id', 'ASC')
             ->setMaxResults(100)
             ->getQuery()
             ->getResult();
