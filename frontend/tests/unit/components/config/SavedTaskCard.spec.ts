@@ -400,6 +400,28 @@ describe('SavedTaskCard', () => {
     expect(mockNotifyError).toHaveBeenCalledWith(reason)
   })
 
+  // The server answers a refused start in the person's language (#4136).
+  it('says why the server refused to start a run', async () => {
+    const reason = 'Der Agent dieser Aufgabe ist pausiert.'
+    mockRun.mockRejectedValueOnce(Object.assign(new Error(reason), { status: 403 }))
+    const wrapper = mountCard(task())
+
+    await wrapper.get('[data-testid="btn-run-now"]').trigger('click')
+    await flushPromises()
+
+    expect(mockNotifyError).toHaveBeenCalledWith(reason)
+  })
+
+  it('keeps the plain message when a run fails for a server error', async () => {
+    mockRun.mockRejectedValueOnce(Object.assign(new Error('SQLSTATE[HY000]'), { status: 500 }))
+    const wrapper = mountCard(task())
+
+    await wrapper.get('[data-testid="btn-run-now"]').trigger('click')
+    await flushPromises()
+
+    expect(mockNotifyError).toHaveBeenCalledWith('The run could not finish.')
+  })
+
   it('keeps the plain message when the switch fails for a server error', async () => {
     mockUpdate.mockRejectedValueOnce(Object.assign(new Error('SQLSTATE[HY000]'), { status: 500 }))
     const wrapper = mountCard(task())

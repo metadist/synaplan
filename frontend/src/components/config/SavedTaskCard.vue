@@ -224,8 +224,10 @@ const onRunNow = async () => {
         await router.push({ path: '/', query: { chat: String(result.task.chatId) } })
       }
     }
-  } catch {
-    showError(t('config.savedTasks.runFailed'))
+  } catch (err) {
+    // A start the server refuses says why in the person's language: the
+    // agent is paused or archived, Saved Tasks are off.
+    showError(getRefusalMessage(err) || t('config.savedTasks.runFailed'))
   } finally {
     running.value = false
   }
