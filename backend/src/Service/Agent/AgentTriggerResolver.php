@@ -6,8 +6,10 @@ namespace App\Service\Agent;
 
 use App\Entity\Agent;
 use App\Entity\SavedTask;
+use App\Entity\SavedTaskRun;
 use App\Entity\User;
 use App\Entity\Widget;
+use App\Repository\SavedTaskRunRepository;
 use App\Repository\WidgetRepository;
 use App\Service\Agent\Definition\AgentDefinitionValidator;
 use App\Service\SavedTask\SavedTaskConfig;
@@ -33,11 +35,15 @@ use App\Service\SavedTask\SavedTaskService;
  */
 final readonly class AgentTriggerResolver
 {
+    /** A run that still waits or runs has not ended; the one before it is rarely further back. */
+    private const RUNS_LOOKED_AT = 5;
+
     public function __construct(
         private AgentDefinitionValidator $validator,
         private SavedTaskService $savedTasks,
         private SavedTaskConfig $savedTaskConfig,
         private WidgetRepository $widgets,
+        private SavedTaskRunRepository $runs,
     ) {
     }
 
@@ -129,7 +135,13 @@ final readonly class AgentTriggerResolver
     {
         $kind = (string) ($event['kind'] ?? '');
         $id = (string) ($event['id'] ?? '');
-        $task = $this->savedTasks->findAgentTrigger($agent->getOwnerId(), $agent->getPromptId(), $agent->getSlug().':'.$id);
+        // Only a mail rule is carried out by a Saved Task. An event that was
+        // a mail rule once and is a widget or a department now keeps its id,
+        // and the task of the old rule is turned off but still stored: it
+        // says nothing about the channel.
+        $task = 'mail' === $kind && isset($event['rule'])
+            ? $this->savedTasks->findAgentTrigger($agent->getOwnerId(), $agent->getPromptId(), $agent->getSlug().':'.$id)
+            : null;
         $status = $this->status($event, $task);
 
         return [
@@ -180,21 +192,23 @@ final readonly class AgentTriggerResolver
     }
 
     /**
-     * What will happen, not what the draft asks for: the task does the work,
-     * so a schedule or mail rule whose task is turned off reads "off".
+     * What will happen, not what the draft asks for. The task does the work:
+     * a schedule or mail rule reads as its task is, also while the draft
+     * holds a change that is not published yet. The draft speaks only for a
+     * trigger that has no task.
      *
      * @param array<string, mixed> $trigger the schedule or event of the draft
      */
     private function status(array $trigger, ?SavedTask $task): string
     {
-        if ($task instanceof SavedTask && $task->isAutoPaused()) {
+        if (!$task instanceof SavedTask) {
+            return false === ($trigger['enabled'] ?? true) ? 'off' : 'on';
+        }
+        if ($task->isAutoPaused()) {
             return 'paused_auto';
         }
-        if (false === ($trigger['enabled'] ?? true)) {
-            return 'off';
-        }
 
-        return $task instanceof SavedTask && !$task->isEnabled() ? 'off' : 'on';
+        return $task->isEnabled() ? 'on' : 'off';
     }
 
     /**
@@ -269,7 +283,24 @@ final readonly class AgentTriggerResolver
 
         return [
             'at' => $last->getTimestamp(),
-            'status' => $task->getConsecutiveFailures() > 0 ? 'failed' : 'ok',
+            'status' => $this->lastRunFailed($task) ? 'failed' : 'ok',
         ];
+    }
+
+    /**
+     * The newest run that ended says how the last run went. The failure
+     * count does not: a run of a task that is turned off is not counted, and
+     * turning a task on starts the count anew. The count speaks only when
+     * the runs were removed.
+     */
+    private function lastRunFailed(SavedTask $task): bool
+    {
+        foreach ($this->runs->findRecentForTask((int) $task->getId(), self::RUNS_LOOKED_AT) as $run) {
+            if (in_array($run->getStatus(), [SavedTaskRun::STATUS_COMPLETED, SavedTaskRun::STATUS_FAILED], true)) {
+                return SavedTaskRun::STATUS_FAILED === $run->getStatus();
+            }
+        }
+
+        return $task->getConsecutiveFailures() > 0;
     }
 }

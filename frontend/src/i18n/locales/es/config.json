@@ -41,7 +41,7 @@
         "chat": "desde el chat",
         "inbound_email": "correo entrante",
         "webhook": "iniciada por otro sistema",
-        "file_event": "archivo nuevo en una carpeta vigilada"
+        "file_event": "cambio en una carpeta o página vigilada"
       },
       "autoPauseTitle": "Pausada automáticamente",
       "autoPauseBody": "Esta tarea falló tres veces seguidas. Corrige el problema y reanúdala.",

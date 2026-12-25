@@ -41,7 +41,7 @@
         "chat": "sohbetten",
         "inbound_email": "gelen e-posta",
         "webhook": "başka bir sistem tarafından başlatıldı",
-        "file_event": "izlenen bir klasörde yeni dosya"
+        "file_event": "izlenen bir klasörde veya sayfada değişiklik"
       },
       "autoPauseTitle": "Otomatik olarak duraklatıldı",
       "autoPauseBody": "Bu görev üst üste üç kez başarısız oldu. Sorunu gider, sonra devam et.",
