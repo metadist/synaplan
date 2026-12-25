@@ -150,6 +150,36 @@ final class CustomToolBodyTest extends TestCase
         self::assertSame('{"sta\\"tus":"open","fixed":{"x-sta\\"tus":[{"sta\\"tus":1}]}}', $sent);
     }
 
+    /**
+     * Only the strings of a stored JSON text are rendered. What stands
+     * between them is sent as it is stored: decoding it would make a float
+     * of an integer past 64 bits and drop the zero of `1.10`.
+     */
+    public function testAllThatIsNoStringIsSentAsItIsStored(): void
+    {
+        $stored = '{ "id": 18446744073709551615, "price": 1.10, "big": 1e400, "filter": {}, "ids": [ ], "note": "{{input.text}}", "ok": true, "none": null }';
+
+        self::assertSame(
+            '{ "id": 18446744073709551615, "price": 1.10, "big": 1e400, "filter": {}, "ids": [ ], "note": "Call back", "ok": true, "none": null }',
+            CustomToolBody::sent($stored, self::fills(['text' => 'Call back'])),
+        );
+    }
+
+    /** A string ends at its own quote: an escaped quote or a backslash before it does not end or extend it. */
+    public function testAStringWithEscapesIsReadAsOneString(): void
+    {
+        $stored = '{"path":"C:\\\\","say":"he said \\"{{input.word}}\\" twice","caf\\u00e9":"na\\u00efve","tab":"a\\tb {{input.word}}"}';
+
+        $sent = (string) CustomToolBody::sent($stored, self::fills(['word' => 'né"e']));
+
+        self::assertSame(
+            ['path' => 'C:\\', 'say' => 'he said "né"e" twice', 'café' => 'naïve', 'tab' => "a\tb né\"e"],
+            json_decode($sent, true, 512, \JSON_THROW_ON_ERROR),
+        );
+        self::assertStringContainsString('"path":"C:\\\\","say":', $sent, 'a string without a template is sent as it is stored');
+        self::assertStringContainsString('"caf\\u00e9":"na\\u00efve"', $sent);
+    }
+
     public function testATemplateOfTheWholeBodyIsSentAsRendered(): void
     {
         self::assertSame('name=Ada', CustomToolBody::sent('name={{input.name}}', self::fills(['name' => 'Ada'])));
