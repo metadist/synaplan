@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\AI\Messages;
 
+use App\Service\Usage\LongContextTier;
+
 /**
  * Token usage extracted from an Anthropic Messages API response (or synthesized
  * by a non-Anthropic translator into the same shape).
@@ -37,7 +39,24 @@ final readonly class MessagesUsage
         // e.g. `new MessagesUsage(10, 5, 0, 0, 'tool_use')` in tests — keep
         // binding to the same parameters instead of silently shifting.
         public int $cacheCreation1hTokens = 0,
+        // Set on a sum over several requests only: the prompt tokens of the
+        // largest of them. Zero means this usage is one request. The
+        // long-context rates are judged on that request, not on the sum
+        // ({@see LongContextTier}).
+        public int $largestPromptTokens = 0,
     ) {
+    }
+
+    /** Input, cache reads and cache writes: the prompt the provider counted. */
+    public function promptTokens(): int
+    {
+        return $this->inputTokens + $this->cacheCreationTokens + $this->cacheReadTokens;
+    }
+
+    /** The prompt of the largest single request in this usage. */
+    public function largestPrompt(): int
+    {
+        return $this->largestPromptTokens > 0 ? $this->largestPromptTokens : $this->promptTokens();
     }
 
     /**
@@ -49,14 +68,14 @@ final readonly class MessagesUsage
      *     total_tokens: int,
      *     cached_tokens: int,
      *     cache_creation_tokens: int,
-     *     cache_creation_1h_tokens: int
+     *     cache_creation_1h_tokens: int,
+     *     largest_prompt_tokens?: int
      * }
      */
     public function toRateLimitUsage(): array
     {
-        $prompt = $this->inputTokens + $this->cacheCreationTokens + $this->cacheReadTokens;
-
-        return [
+        $prompt = $this->promptTokens();
+        $usage = [
             'prompt_tokens' => $prompt,
             'completion_tokens' => $this->outputTokens,
             'total_tokens' => $prompt + $this->outputTokens,
@@ -64,6 +83,11 @@ final readonly class MessagesUsage
             'cache_creation_tokens' => $this->cacheCreationTokens,
             'cache_creation_1h_tokens' => $this->cacheCreation1hTokens,
         ];
+        if ($this->largestPromptTokens > 0) {
+            $usage[LongContextTier::USAGE_KEY] = $this->largestPromptTokens;
+        }
+
+        return $usage;
     }
 
     /**
@@ -164,6 +188,7 @@ final readonly class MessagesUsage
             cacheReadTokens: $this->cacheReadTokens,
             stopReason: $stopReason,
             cacheCreation1hTokens: $this->cacheCreation1hTokens,
+            largestPromptTokens: $this->largestPromptTokens,
         );
     }
 }

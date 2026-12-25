@@ -43,6 +43,7 @@ final class TurnUsageLedger implements ResetInterface
      *     cached_tokens?: int,
      *     cache_creation_tokens?: int,
      *     cache_creation_1h_tokens?: int,
+     *     largest_prompt_tokens?: int,
      *     charged_cost?: string|null,
      *     price_known?: bool,
      *     facade_metered?: bool,
@@ -86,6 +87,26 @@ final class TurnUsageLedger implements ResetInterface
         $fields = $this->readFields($turnId);
 
         return self::foldFields($fields);
+    }
+
+    /**
+     * The usage a closed turn is billed with: its summed tokens and the prompt
+     * of its largest call. A model's long-context rates are judged on that
+     * one call, not on the sum ({@see LongContextTier}).
+     *
+     * @return array{prompt_tokens: int, completion_tokens: int, total_tokens: int, cached_tokens: int, cache_creation_tokens: int, cache_creation_1h_tokens: int, largest_prompt_tokens?: int}
+     */
+    public function billedUsage(string $turnId, TurnUsageTotal $closed): array
+    {
+        $largest = 0;
+        foreach ($this->readFields($turnId) as $raw) {
+            $decoded = json_decode($raw, true);
+            if (\is_array($decoded)) {
+                $largest = LongContextTier::largerOf($largest, $decoded);
+            }
+        }
+
+        return $closed->toTokenArray() + ($largest > 0 ? [LongContextTier::USAGE_KEY => $largest] : []);
     }
 
     /**

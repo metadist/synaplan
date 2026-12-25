@@ -432,6 +432,7 @@ final class MessagesSessionUsageTest extends TestCase
                 return $closed;
             },
         );
+        $ledger->method('billedUsage')->willReturnCallback($stored->billedUsage(...));
         $meter = new AiPipelineMeter(
             $limits,
             $costs,

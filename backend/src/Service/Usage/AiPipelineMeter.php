@@ -337,7 +337,7 @@ final class AiPipelineMeter implements ResetInterface
                         $metadata['facade_charged_cost'] = $closed->chargedCost;
                         $metadata['facade_price_known'] = $closed->priceKnown;
                     } elseif (!FacadeMeteredChat::isMetered($metadata)) {
-                        $metadata['usage'] = $closed->toTokenArray();
+                        $metadata['usage'] = $this->turnLedger->billedUsage($turnId, $closed);
                     }
                 }
             }
@@ -518,7 +518,7 @@ final class AiPipelineMeter implements ResetInterface
                 $wouldBeMeta['facade_charged_cost'] = $closed->chargedCost;
                 $wouldBeMeta['facade_price_known'] = $closed->priceKnown;
             } elseif (!FacadeMeteredChat::isMetered($wouldBeMeta)) {
-                $wouldBeMeta['usage'] = $closed->toTokenArray();
+                $wouldBeMeta['usage'] = $this->turnLedger->billedUsage($turnId, $closed);
             }
         }
 
@@ -591,6 +591,7 @@ final class AiPipelineMeter implements ResetInterface
             'cached_tokens' => (int) ($usage['cached_tokens'] ?? 0),
             'cache_creation_tokens' => (int) ($usage['cache_creation_tokens'] ?? 0),
             'cache_creation_1h_tokens' => (int) ($usage['cache_creation_1h_tokens'] ?? 0),
+            LongContextTier::USAGE_KEY => LongContextTier::largestRequest($usage) ?? $recorded->promptTokens,
             'charged_cost' => $recorded->chargedCost,
             'price_known' => $recorded->priceKnown,
             'facade_metered' => !$isMessagesGateway,
