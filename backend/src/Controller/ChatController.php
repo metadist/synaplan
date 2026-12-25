@@ -2,7 +2,6 @@
 
 namespace App\Controller;
 
-use App\AI\Messages\AnthropicContentText;
 use App\Entity\Chat;
 use App\Entity\User;
 use App\Repository\ChatRepository;
@@ -10,7 +9,7 @@ use App\Repository\ChatTranscriptQuery;
 use App\Repository\UserRepository;
 use App\Service\Chat\ChatActionPolicy;
 use App\Service\Chat\ChatDeletionService;
-use App\Service\Chat\PastedContentText;
+use App\Service\Chat\ChatListing;
 use App\Service\Chat\Run\ChatRunService;
 use App\Service\File\ConversationFileHistory;
 use App\Service\File\OgImageService;
@@ -134,7 +133,7 @@ class ChatController extends AbstractController
             new OA\Response(response: 401, description: 'Not authenticated'),
         ]
     )]
-    public function list(#[CurrentUser] ?User $user, Request $request): JsonResponse
+    public function list(#[CurrentUser] ?User $user, Request $request, ChatListing $listing): JsonResponse
     {
         if (!$user) {
             return $this->json(['error' => 'Not authenticated'], Response::HTTP_UNAUTHORIZED);
@@ -153,93 +152,7 @@ class ChatController extends AbstractController
             default => false,
         };
 
-        if ($paginate) {
-            $chats = $this->chatRepository->findByUserPaginated($user->getId(), $limit, $offset, $archived);
-            $total = $this->chatRepository->countByUser($user->getId(), $archived);
-        } else {
-            $chats = $this->chatRepository->findByUser($user->getId(), $archived);
-            $total = count($chats);
-        }
-
-        $chatIds = array_map(static fn (Chat $chat) => $chat->getId(), $chats);
-        $sessionMap = $this->widgetSessionService->getSessionMapForChats($chatIds);
-        $shareSummaries = $this->iamConfig->isSharingEnabled((int) $user->getId())
-            ? $this->shareService->summarizeConversations(array_values(array_filter(
-                array_map(static fn (Chat $chat): int => (int) $chat->getId(), $chats),
-            )))
-            : [];
-
-        $result = array_map(function (Chat $chat) use ($sessionMap, $shareSummaries) {
-            // Get first user message preview (first 30 chars)
-            // Direction 'IN' = user message, 'OUT' = assistant message
-            $firstMessagePreview = null;
-            $messages = $chat->getMessages();
-            foreach ($messages as $message) {
-                if ('IN' === $message->getDirection()) {
-                    // Tool commands (/pic, /vid, …) are kept in the stored message
-                    // text for backend routing, but the raw prefix must never leak
-                    // into the chat list preview — only the user's actual query.
-                    $content = AnthropicContentText::humanText(PastedContentText::strip(
-                        $this->stripToolCommandPrefix($message->getText() ?? ''),
-                    ));
-                    if ('' === trim($content)) {
-                        continue;
-                    }
-                    $firstMessagePreview = mb_strlen($content) > 30
-                        ? mb_substr($content, 0, 30).'…'
-                        : $content;
-                    break;
-                }
-            }
-
-            return [
-                'id' => $chat->getId(),
-                'title' => $chat->getTitle() ?? 'New Chat',
-                'createdAt' => $chat->getCreatedAt()->format('c'),
-                'updatedAt' => $chat->getUpdatedAt()->format('c'),
-                'messageCount' => $sessionMap[$chat->getId()]['messageCount'] ?? $chat->getMessages()->count(),
-                'isShared' => $chat->isPublic(),
-                'shareSummary' => $shareSummaries[(string) $chat->getId()] ?? [
-                    'everyone' => false,
-                    'people' => 0,
-                    'groups' => [],
-                ],
-                'source' => $chat->getSource(),
-                'widgetSession' => $sessionMap[$chat->getId()] ?? null,
-                'firstMessagePreview' => $firstMessagePreview,
-                'pinned' => $chat->isPinned(),
-                'pinnedAt' => $chat->getPinnedAt()?->format('c'),
-                'archived' => $chat->isArchived(),
-                'tags' => $chat->getTags(),
-            ];
-        }, $chats);
-
-        return $this->json([
-            'success' => true,
-            'chats' => $result,
-            'total' => $total,
-            'offset' => $paginate ? $offset : 0,
-            'limit' => $paginate ? $limit : count($result),
-            'hasMore' => $paginate ? ($offset + count($result)) < $total : false,
-            // Turns keep generating after their client disconnects, so a user
-            // who left a chat mid-answer gets a visible "still working" marker
-            // instead of having to guess whether anything is happening.
-            'activeRunChatIds' => $this->chatRunService->activeChatIds(
-                ChatRunService::ownerKeyForUser((int) $user->getId()),
-            ),
-        ]);
-    }
-
-    /**
-     * Strip a leading tool-command prefix ("/pic ", "/vid ", "/search ", …) from
-     * a stored user message. The frontend keeps these prefixes in the message
-     * text sent to the backend (needed for routing), so previews built from raw
-     * message text must strip them explicitly — mirrors the same cleanup in
-     * SharedChatPageController::cleanSlashCommands().
-     */
-    private function stripToolCommandPrefix(string $text): string
-    {
-        return preg_replace('/^\/(?:pic|vid|audio|tts|image|video|search|help)\s*/i', '', $text) ?? $text;
+        return $this->json($listing->page($user, $paginate, $limit, $offset, $archived));
     }
 
     #[Route('', name: 'create', methods: ['POST'])]

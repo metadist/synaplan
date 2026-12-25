@@ -44,6 +44,13 @@ final class PlatformCapabilityInventoryTest extends TestCase
 
     protected function tearDown(): void
     {
+        $this->restoreEnv();
+        parent::tearDown();
+    }
+
+    /** Puts back every variable {@see setEnv()} changed, to what it was before the test. */
+    private function restoreEnv(): void
+    {
         foreach ($this->envBackup as $key => $value) {
             if (false === $value) {
                 unset($_ENV[$key], $_SERVER[$key]);
@@ -54,7 +61,7 @@ final class PlatformCapabilityInventoryTest extends TestCase
                 putenv($key.'='.$value);
             }
         }
-        parent::tearDown();
+        $this->envBackup = [];
     }
 
     public function testNoKeysInstallMarksChatAndSearchAsNeedsSetup(): void
@@ -302,9 +309,47 @@ final class PlatformCapabilityInventoryTest extends TestCase
         $this->assertLessThanOrEqual(140, strlen((string) $formats->detail));
     }
 
-    public function inventoryForCompute(ComputeConfig $compute): PlatformCapabilityInventory
+    /** CS5: code_execution leaves KNOWN_ABSENT only when compute is on. */
+    public function testCodeExecutionStaysAbsentWhenComputeIsOff(): void
     {
-        return $this->inventory(true, [], false, false, compute: $compute);
+        $config = $this->createStub(ComputeConfig::class);
+        $config->method('isEnabled')->willReturn(false);
+
+        $fact = $this->inventory(true, [], false, false, compute: $config)->build(2)->fact('code_execution');
+
+        $this->assertNotNull($fact);
+        $this->assertSame(CapabilityState::Absent, $fact->state);
+        $this->assertSame('Running arbitrary code', $fact->label);
+    }
+
+    public function testCodeExecutionBecomesAvailableWhenComputeIsOn(): void
+    {
+        $config = $this->createStub(ComputeConfig::class);
+        $config->method('isEnabled')->willReturn(true);
+
+        $fact = $this->inventory(true, [], false, false, compute: $config)->build(2)->fact('code_execution');
+
+        $this->assertNotNull($fact);
+        $this->assertSame(CapabilityState::Available, $fact->state);
+        $this->assertSame('File work', $fact->label);
+    }
+
+    /**
+     * Building the inventory empties `MAILER_DSN` for the test. The value
+     * the run started with is back when the test ends: a leaked `''` broke
+     * mail tests that ran later in the same process (#4146).
+     */
+    public function testATestLeavesTheMailerDsnAsItFoundIt(): void
+    {
+        $before = [$_ENV['MAILER_DSN'] ?? null, $_SERVER['MAILER_DSN'] ?? null, getenv('MAILER_DSN')];
+        $this->assertNotSame('', $before[2], 'phpunit.xml.dist sets a mailer DSN for every test');
+
+        $this->inventory(true, [], false, false);
+        $this->assertSame('', getenv('MAILER_DSN'));
+
+        $this->restoreEnv();
+
+        $this->assertSame($before, [$_ENV['MAILER_DSN'] ?? null, $_SERVER['MAILER_DSN'] ?? null, getenv('MAILER_DSN')]);
     }
 
     /**

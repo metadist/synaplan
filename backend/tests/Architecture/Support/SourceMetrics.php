@@ -14,12 +14,20 @@ namespace App\Tests\Architecture\Support;
  *
  * Pure PHP (`PhpToken`), no dependency. Used by {@see \App\Tests\Architecture\SizeRatchetTest}
  * and by `make metrics`. A closure is not a method and is not counted;
- * an abstract or interface method has no body and is not counted.
+ * an abstract or interface method has no body and is not counted. A method
+ * is counted whatever its name and whether or not it returns by reference.
  */
 final class SourceMetrics
 {
     /** Scope name for `new class { … }`; its methods are not the enclosing class's. */
     public const ANONYMOUS = '{anonymous}';
+
+    /**
+     * What a method may be called. A reserved word is a valid method name
+     * (`list`, `switch`, `match`) and the tokenizer gives it its keyword
+     * token there, not `T_STRING`, so the name is told by its text (#4146).
+     */
+    private const NAME = '/^[A-Za-z_\x80-\xff][A-Za-z0-9_\x80-\xff]*$/D';
 
     /**
      * @param array<string, int> $constructorParams "Class" => parameter count
@@ -92,8 +100,8 @@ final class SourceMetrics
                 continue;
             }
 
-            $nameToken = self::nextMeaningful($tokens, $i);
-            if (null === $nameToken || !$nameToken->is(T_STRING)) {
+            $nameToken = self::nextMeaningful($tokens, $i, skipReference: true);
+            if (null === $nameToken || 1 !== preg_match(self::NAME, $nameToken->text)) {
                 continue; // closure: `function (` or `function &(`
             }
             $method = $nameToken->text;
@@ -197,14 +205,17 @@ final class SourceMetrics
 
     /**
      * @param list<\PhpToken> $tokens
+     * @param bool            $skipReference step over the `&` of `function &name()`
      */
-    private static function nextMeaningful(array $tokens, int $from): ?\PhpToken
+    private static function nextMeaningful(array $tokens, int $from, bool $skipReference = false): ?\PhpToken
     {
         $count = count($tokens);
         for ($j = $from + 1; $j < $count; ++$j) {
-            if (!$tokens[$j]->isIgnorable()) {
-                return $tokens[$j];
+            if ($tokens[$j]->isIgnorable() || ($skipReference && '&' === $tokens[$j]->text)) {
+                continue;
             }
+
+            return $tokens[$j];
         }
 
         return null;
