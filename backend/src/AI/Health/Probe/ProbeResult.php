@@ -35,8 +35,10 @@ final readonly class ProbeResult
      *                                           {@see ModelListProbeInterface::confirm()}
      * @param bool         $exactIds             whether the listing names a model exactly as a row
      *                                           stores it, so that only the same id is served. True
-     *                                           for the HuggingFace router's pins: `org/model:partner`
-     *                                           is another model than `model:partner`
+     *                                           for the HuggingFace router's pins (`org/model:partner`
+     *                                           is another model than `model:partner`) and for
+     *                                           OpenRouter's ids (`lab/model:nitro` is asked about
+     *                                           although `lab/model` is listed)
      */
     private function __construct(
         public string $status,

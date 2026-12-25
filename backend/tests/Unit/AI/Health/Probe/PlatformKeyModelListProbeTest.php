@@ -12,11 +12,14 @@ use App\AI\Health\Probe\PlatformKeyModelListProbe;
 use App\AI\Health\Probe\ProbeResult;
 use App\AI\Service\HuggingFaceRouterPins;
 use App\AI\Service\ModelProbeResult;
+use App\AI\Service\OpenRouterServedModels;
 use App\AI\Service\ProviderModelInventory;
 use App\AI\Service\ProviderModelInventoryInterface;
+use App\AI\Service\ProviderModelListing;
 use App\Repository\ConfigRepository;
 use App\Service\Security\EncryptionService;
 use App\Tests\Support\HuggingFaceRouterStub;
+use App\Tests\Support\OpenRouterStub;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -26,7 +29,8 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
  * HuggingFace's whoami-v2 is not a model list but still a credential check;
- * the pins it serves come from the router's public list.
+ * the pins it serves come from the router's public list. OpenRouter's `/key`
+ * is the same kind of check, and its models come from its public list.
  * Media/speech providers stay out — they have no cheap authenticated probe.
  */
 final class PlatformKeyModelListProbeTest extends TestCase
@@ -340,27 +344,115 @@ final class PlatformKeyModelListProbeTest extends TestCase
     }
 
     /**
-     * OpenRouter's key endpoint proves the key too, and nothing reads what
-     * it serves: it keeps the bare reachability check.
+     * OpenRouter's key endpoint proves the key and names no model. Its public
+     * list is the hint (#4145), matched exactly: a listed model does not
+     * speak for the same model with a routing suffix, which is asked about.
      */
-    public function testAnotherCredentialsOnlyProviderKeepsTheBareReachabilityCheck(): void
+    public function testOpenRouterOffersTheModelsOfItsPublicList(): void
     {
-        $keyCatalog = new ProviderKeyCatalog(ProviderCatalog::builtIn());
-        $keyStore = new ProviderKeyStore(
-            $this->createStub(ConfigRepository::class),
-            new EncryptionService('unit-test-secret', new NullLogger()),
-            new NullLogger(),
-            $keyCatalog,
-            ['openrouter' => 'unit-test-provider-key-0123456789'],
+        $openRouter = new OpenRouterStub(['z-ai/glm-5.4' => 3, 'deepseek/deepseek-v4.1-flash' => 2]);
+
+        $result = $this->openRouterProbe($openRouter)->probe('OpenRouter');
+
+        self::assertTrue($result->isOk());
+        self::assertTrue($result->listingComplete);
+        self::assertFalse($result->listingAuthoritative, 'the list is a hint; the address of a model decides');
+        self::assertTrue($result->offers('z-ai/glm-5.4'));
+        self::assertTrue($result->offers('Z-AI/GLM-5.4'), 'the list is matched whatever the case');
+        self::assertFalse($result->offers('glm-5.4'), 'the model without its lab is another id');
+        self::assertFalse($result->offers('z-ai/glm-5.4:nitro'));
+        self::assertFalse($result->offers('moonshotai/kimi-k2.6'));
+        self::assertSame(
+            [OpenRouterStub::KEY_URL, OpenRouterStub::KEY_URL, OpenRouterServedModels::MODELS_URL],
+            $openRouter->urls(),
+            'the probe proves the key, then the inventory proves it for itself and reads the list',
         );
-        $client = new MockHttpClient(new MockResponse('{"data":{"label":"unit-test"}}'));
+    }
+
+    public function testAnOpenRouterModelTheListDoesNotNameIsConfirmedAtItsOwnAddress(): void
+    {
+        $openRouter = new OpenRouterStub(['z-ai/glm-5.4' => 3]);
+        $openRouter->unlisted = ['z-ai/glm-5.4:nitro' => 3];
+        $probe = $this->openRouterProbe($openRouter);
+
+        self::assertSame(ModelProbeResult::Gone, $probe->confirm('OpenRouter', 'moonshotai/kimi-k2.6'));
+        self::assertSame(ModelProbeResult::Alive, $probe->confirm('OpenRouter', 'z-ai/glm-5.4:nitro'));
+        self::assertSame(ModelProbeResult::Inconclusive, $probe->confirm('OpenRouter', ' '));
+    }
+
+    /**
+     * A rejected key is a credential problem of the whole provider. The list
+     * is not asked: it is public and would look healthy.
+     */
+    public function testARejectedOpenRouterKeyIsACredentialFailure(): void
+    {
+        $openRouter = new OpenRouterStub(['z-ai/glm-5.4' => 3]);
+        $openRouter->keyStatus = 401;
+
+        $result = $this->openRouterProbe($openRouter)->probe('OpenRouter');
+
+        self::assertTrue($result->isFailed());
+        self::assertSame(FailureKind::Credential, $result->kind);
+        self::assertSame([OpenRouterStub::KEY_URL, OpenRouterStub::KEY_URL], $openRouter->urls(), 'one retry, and no request to the list');
+    }
+
+    /**
+     * The key works and the list cannot be read or is empty: that says
+     * nothing about any model. The result is the bare reachability check.
+     */
+    #[DataProvider('unreadableOpenRouterLists')]
+    public function testAnUnreadableOpenRouterListSaysNothingAboutAnyModel(int $status, ?string $body): void
+    {
+        $openRouter = new OpenRouterStub(['z-ai/glm-5.4' => 3]);
+        $openRouter->listStatus = $status;
+        $openRouter->listBody = $body;
+
+        $result = $this->openRouterProbe($openRouter)->probe('OpenRouter');
+
+        self::assertTrue($result->isOk(), 'the provider is up and the key works');
+        self::assertFalse($result->listingComplete);
+        self::assertSame([], $result->modelIds);
+        self::assertStringContainsString('could not be read', $result->message);
+    }
+
+    /**
+     * @return iterable<string, array{int, string|null}>
+     */
+    public static function unreadableOpenRouterLists(): iterable
+    {
+        yield 'the list is down' => [503, null];
+        yield 'an empty list' => [200, '{"data":[]}'];
+        yield 'not json' => [200, '<html>Bad gateway</html>'];
+    }
+
+    public function testOpenRouterWithoutAKeyIsSkipped(): void
+    {
+        $openRouter = new OpenRouterStub(['z-ai/glm-5.4' => 3]);
+
+        $result = $this->openRouterProbe($openRouter, key: null)->probe('OpenRouter');
+
+        self::assertTrue($result->isSkipped());
+        self::assertSame([], $openRouter->requests);
+    }
+
+    /**
+     * A provider whose key endpoint proves the key and for which nothing
+     * reads what it serves keeps the bare reachability check.
+     */
+    public function testACredentialsOnlyProviderWithoutAPublicListKeepsTheBareReachabilityCheck(): void
+    {
+        $openRouter = new OpenRouterStub(['z-ai/glm-5.4' => 3]);
+        $config = $this->createStub(ConfigRepository::class);
+        $inventory = $this->createStub(ProviderModelInventoryInterface::class);
+        $inventory->method('fetch')->willReturn(ProviderModelListing::noListingEndpoint('Provider exposes no model-listing endpoint.'));
+        $inventory->method('probe')->willReturn(ModelProbeResult::Inconclusive);
 
         $probe = new PlatformKeyModelListProbe(
-            $client,
-            $keyStore,
-            new ProviderModelInventory($client, $keyStore, new NullLogger(), $keyCatalog),
+            $openRouter->client(),
+            $openRouter->keyStore($config),
+            $inventory,
             new NullLogger(),
-            $keyCatalog,
+            new ProviderKeyCatalog(ProviderCatalog::builtIn()),
         );
         $result = $probe->probe('OpenRouter');
 
@@ -368,6 +460,19 @@ final class PlatformKeyModelListProbeTest extends TestCase
         self::assertFalse($result->listingComplete);
         self::assertSame('Credentials accepted; this provider does not publish a model list.', $result->message);
         self::assertSame(ModelProbeResult::Inconclusive, $probe->confirm('OpenRouter', 'moonshotai/kimi-k2.6'));
+    }
+
+    private function openRouterProbe(OpenRouterStub $openRouter, ?string $key = OpenRouterStub::FAKE_KEY): PlatformKeyModelListProbe
+    {
+        $config = $this->createStub(ConfigRepository::class);
+
+        return new PlatformKeyModelListProbe(
+            $openRouter->client(),
+            $openRouter->keyStore($config, $key),
+            $openRouter->inventory($config, $key),
+            new NullLogger(),
+            new ProviderKeyCatalog(ProviderCatalog::builtIn()),
+        );
     }
 
     private function huggingFaceProbe(HuggingFaceRouterStub $router, ?string $token = HuggingFaceRouterStub::FAKE_TOKEN): PlatformKeyModelListProbe

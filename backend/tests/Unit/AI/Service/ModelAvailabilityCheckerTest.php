@@ -9,6 +9,7 @@ use App\AI\Credential\ProviderDefaultsService;
 use App\AI\Credential\ProviderKeyCatalog;
 use App\AI\Service\ModelAvailabilityChecker;
 use App\AI\Service\ModelProbeResult;
+use App\AI\Service\OpenRouterServedModels;
 use App\AI\Service\ProviderModelInventoryInterface;
 use App\AI\Service\ProviderModelListing;
 use App\Entity\Model;
@@ -16,6 +17,7 @@ use App\Model\ModelCatalog;
 use App\Repository\ConfigRepository;
 use App\Repository\ModelRepository;
 use App\Tests\Support\CatalogKeyModels;
+use App\Tests\Support\OpenRouterStub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -190,6 +192,71 @@ final class ModelAvailabilityCheckerTest extends TestCase
         $this->assertLessThanOrEqual(25, $probed, 'The per-provider probe ceiling must hold.');
         $unconfirmed = array_filter($report['findings'], static fn (array $f): bool => !$f['confirmed']);
         $this->assertNotSame([], $unconfirmed, 'Models beyond the ceiling stay reported, just unconfirmed.');
+    }
+
+    /**
+     * The daily check with the real inventory against a stubbed OpenRouter
+     * (#4145): a row OpenRouter took away is a confirmed finding, a row it
+     * lists is none, a row with a routing suffix is asked about and kept,
+     * and the catalog's own OpenRouter rows are judged from the same list.
+     */
+    public function testAModelOpenRouterTookAwayIsAConfirmedFinding(): void
+    {
+        $openRouter = new OpenRouterStub(['itest-labs/itest-served' => 2] + $this->catalogIdsOf('openrouter'));
+        $openRouter->unlisted = ['itest-labs/itest-served:nitro' => 2];
+
+        $report = $this->reportWith($openRouter->inventory($this->createStub(ConfigRepository::class)), [
+            $this->model('OpenRouter', 'itest-labs/itest-removed', 'chat'),
+            $this->model('OpenRouter', 'itest-labs/itest-served', 'chat'),
+            $this->model('OpenRouter', 'itest-labs/itest-served:nitro', 'chat'),
+        ]);
+
+        $this->assertSame(ProviderModelListing::STATUS_OK, $report['providers']['openrouter']['status']);
+        $finding = $this->finding($report, 'itest-labs/itest-removed');
+        $this->assertNotNull($finding);
+        $this->assertTrue($finding['confirmed']);
+        $this->assertSame([ModelAvailabilityChecker::SCOPE_DATABASE], $finding['scopes']);
+        $this->assertSame(
+            ['itest-labs/itest-removed'],
+            array_column(array_filter($report['findings'], static fn (array $f): bool => 'openrouter' === $f['provider']), 'providerId'),
+            'no row OpenRouter serves is reported',
+        );
+        $this->assertContains(OpenRouterStub::endpointsUrl('itest-labs/itest-removed'), $openRouter->urls());
+        $this->assertContains(OpenRouterStub::endpointsUrl('itest-labs/itest-served:nitro'), $openRouter->urls());
+        $this->assertNotContains(OpenRouterStub::endpointsUrl('itest-labs/itest-served'), $openRouter->urls(), 'a listed model costs no second request');
+    }
+
+    /**
+     * An OpenRouter list that cannot be read reports nothing, whatever the
+     * rows are: "we could not ask" is not "it serves nothing".
+     */
+    public function testAnUnreadableOpenRouterListProducesNoFindings(): void
+    {
+        $openRouter = new OpenRouterStub();
+        $openRouter->listStatus = 503;
+
+        $report = $this->reportWith($openRouter->inventory($this->createStub(ConfigRepository::class)), [
+            $this->model('OpenRouter', 'itest-labs/itest-removed', 'chat'),
+        ]);
+
+        $this->assertSame(ProviderModelListing::STATUS_UNREACHABLE, $report['providers']['openrouter']['status']);
+        $this->assertSame([], array_filter($report['findings'], static fn (array $f): bool => 'openrouter' === $f['provider']));
+        $this->assertSame([OpenRouterStub::KEY_URL, OpenRouterServedModels::MODELS_URL], $openRouter->urls());
+    }
+
+    /**
+     * @return array<string, int> every active id the catalog holds for the provider, each with two hosts
+     */
+    private function catalogIdsOf(string $provider): array
+    {
+        $ids = [];
+        foreach (ModelCatalog::all() as $row) {
+            if ($provider === ModelCatalog::normalizeProvider((string) $row['service']) && 1 === (int) $row['active']) {
+                $ids[strtolower((string) $row['providerId'])] = 2;
+            }
+        }
+
+        return $ids;
     }
 
     /**

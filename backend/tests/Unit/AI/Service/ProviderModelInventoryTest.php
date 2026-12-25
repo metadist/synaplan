@@ -9,11 +9,13 @@ use App\AI\Credential\ProviderKeyCatalog;
 use App\AI\Credential\ProviderKeyStore;
 use App\AI\Service\HuggingFaceRouterPins;
 use App\AI\Service\ModelProbeResult;
+use App\AI\Service\OpenRouterServedModels;
 use App\AI\Service\ProviderModelInventory;
 use App\AI\Service\ProviderModelListing;
 use App\Repository\ConfigRepository;
 use App\Service\Security\EncryptionService;
 use App\Tests\Support\HuggingFaceRouterStub;
+use App\Tests\Support\OpenRouterStub;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -250,15 +252,137 @@ final class ProviderModelInventoryTest extends TestCase
     }
 
     /**
-     * OpenRouter's key endpoint names no model either, and nothing else is
-     * read for it: it stays without a listing and without a verdict.
+     * OpenRouter's key endpoint (`/key`) names no model either. Its public
+     * list does (#4145): the key is proven first, then the list is read
+     * without it.
      */
-    public function testAnotherCredentialsOnlyProviderStaysWithoutAListing(): void
+    public function testOpenRouterListsTheModelsOfItsPublicList(): void
     {
-        $inventory = $this->inventory(new MockResponse('{}'), 'openrouter');
+        $openRouter = new OpenRouterStub(['z-ai/glm-5.4' => 3, 'deepseek/deepseek-v4.1-flash' => 2, 'deepseek/deepseek-v4.1-flash:free' => 1]);
 
-        $this->assertSame(ProviderModelListing::STATUS_NO_LISTING_ENDPOINT, $inventory->fetch('openrouter')->status);
-        $this->assertSame(ModelProbeResult::Inconclusive, $inventory->probe('openrouter', 'moonshotai/kimi-k2.6'));
+        $listing = $openRouter->inventory($this->createStub(ConfigRepository::class))->fetch('openrouter');
+
+        $this->assertTrue($listing->isConclusive());
+        $this->assertTrue($listing->serves('z-ai/glm-5.4'));
+        $this->assertTrue($listing->serves('Z-AI/GLM-5.4'), 'Model ids must match case-insensitively.');
+        $this->assertTrue($listing->serves('deepseek/deepseek-v4.1-flash:free'));
+        $this->assertFalse($listing->serves('z-ai/glm-5.4:nitro'), 'A routing suffix is not in the list; it is asked about.');
+        $this->assertFalse($listing->serves('moonshotai/kimi-k2.6'));
+        $this->assertSame([OpenRouterStub::KEY_URL, OpenRouterServedModels::MODELS_URL], $openRouter->urls());
+        $this->assertSame('Bearer '.OpenRouterStub::FAKE_KEY, $openRouter->requests[0]['authorization']);
+        $this->assertNull($openRouter->requests[1]['authorization'], 'The list is public: the key is not sent to it.');
+    }
+
+    /**
+     * A key OpenRouter rejects must not end as "checked" through a list
+     * anyone may read.
+     */
+    #[DataProvider('refusedTokens')]
+    public function testARejectedOpenRouterKeyLeavesTheProviderUnchecked(int $status): void
+    {
+        $openRouter = new OpenRouterStub(['z-ai/glm-5.4' => 3]);
+        $openRouter->keyStatus = $status;
+
+        $listing = $openRouter->inventory($this->createStub(ConfigRepository::class))->fetch('openrouter');
+
+        $this->assertFalse($listing->isConclusive());
+        $this->assertSame(ProviderModelListing::STATUS_UNREACHABLE, $listing->status);
+        $this->assertSame(sprintf('The provider API returned HTTP %d.', $status), $listing->detail);
+        $this->assertSame([OpenRouterStub::KEY_URL], $openRouter->urls(), 'The list is not asked.');
+    }
+
+    /**
+     * A list that cannot be read, or that is no list, is never an empty
+     * catalog: that would report every OpenRouter row as discontinued.
+     */
+    #[DataProvider('unreadableOpenRouterLists')]
+    public function testAnUnreadableOpenRouterListIsInconclusive(int $status, ?string $body, string $detail): void
+    {
+        $openRouter = new OpenRouterStub(['z-ai/glm-5.4' => 3]);
+        $openRouter->listStatus = $status;
+        $openRouter->listBody = $body;
+
+        $listing = $openRouter->inventory($this->createStub(ConfigRepository::class))->fetch('openrouter');
+
+        $this->assertFalse($listing->isConclusive());
+        $this->assertSame(ProviderModelListing::STATUS_UNREACHABLE, $listing->status);
+        $this->assertSame([], $listing->modelIds);
+        $this->assertStringContainsString($detail, (string) $listing->detail);
+    }
+
+    /**
+     * @return iterable<string, array{int, string|null, string}>
+     */
+    public static function unreadableOpenRouterLists(): iterable
+    {
+        yield 'server error' => [503, null, 'OpenRouter returned HTTP 503.'];
+        yield 'rate limited' => [429, null, 'OpenRouter returned HTTP 429.'];
+        yield 'a redirect is not followed' => [302, '{"data":[{"id":"z-ai/glm-5.4"}]}', 'OpenRouter returned HTTP 302.'];
+        yield 'an empty list' => [200, '{"data":[]}', 'OpenRouter returned no recognisable model list.'];
+        yield 'a body without data' => [200, '{"error":{"message":"busy"}}', 'OpenRouter returned no recognisable model list.'];
+        yield 'a body that is no JSON' => [200, '<html>busy</html>', 'Could not read the OpenRouter model list'];
+    }
+
+    public function testOpenRouterWithoutAKeyIsNotConfiguredAndNotAsked(): void
+    {
+        $openRouter = new OpenRouterStub(['z-ai/glm-5.4' => 3]);
+        $inventory = $openRouter->inventory($this->createStub(ConfigRepository::class), null);
+
+        $this->assertSame(ProviderModelListing::STATUS_NOT_CONFIGURED, $inventory->fetch('openrouter')->status);
+        $this->assertSame(ModelProbeResult::Inconclusive, $inventory->probe('openrouter', 'z-ai/glm-5.4'));
+        $this->assertSame([], $openRouter->urls());
+    }
+
+    /**
+     * The second stage: an id the list does not name is asked about at the
+     * address of its hosts. Only OpenRouter's own 404 says it is gone.
+     */
+    public function testAnOpenRouterModelIsJudgedByTheAnswerForItsHosts(): void
+    {
+        $openRouter = new OpenRouterStub(['z-ai/glm-5.4' => 3, 'openrouter/auto' => 0]);
+        $openRouter->unlisted = ['z-ai/glm-5.4:nitro' => 3];
+        $inventory = $openRouter->inventory($this->createStub(ConfigRepository::class));
+
+        $this->assertSame(ModelProbeResult::Gone, $inventory->probe('openrouter', 'moonshotai/kimi-k2.6'));
+        $this->assertSame(ModelProbeResult::Alive, $inventory->probe('openrouter', 'z-ai/glm-5.4'));
+        $this->assertSame(ModelProbeResult::Alive, $inventory->probe('openrouter', 'z-ai/glm-5.4:nitro'), 'A routing suffix is answered with the hosts of its model.');
+        $this->assertSame(ModelProbeResult::Inconclusive, $inventory->probe('openrouter', 'openrouter/auto'), 'A model without a host at this moment is not gone.');
+
+        $this->assertSame(OpenRouterStub::endpointsUrl('moonshotai/kimi-k2.6'), $openRouter->urls()[0]);
+        foreach ($openRouter->requests as $request) {
+            $this->assertNull($request['authorization'], 'The address is public: the key is not sent to it.');
+        }
+    }
+
+    #[DataProvider('routerAnswersThatSayNothing')]
+    public function testAnOpenRouterAnswerThatSaysNothingLeavesAModelOpen(int $status): void
+    {
+        $openRouter = new OpenRouterStub(['z-ai/glm-5.4' => 3]);
+        $openRouter->modelStatus = $status;
+
+        $verdict = $openRouter->inventory($this->createStub(ConfigRepository::class))->probe('openrouter', 'moonshotai/kimi-k2.6');
+
+        $this->assertSame(ModelProbeResult::Inconclusive, $verdict);
+    }
+
+    public function testATransportFailureLeavesAnOpenRouterModelOpen(): void
+    {
+        $client = new MockHttpClient(static function (): MockResponse {
+            throw new \RuntimeException('DNS failure');
+        });
+
+        $this->assertSame(ModelProbeResult::Inconclusive, $this->inventoryWithClient($client, 'openrouter')->probe('openrouter', 'moonshotai/kimi-k2.6'));
+    }
+
+    public function testAnOpenRouterIdThatIsNoModelIdIsNotAsked(): void
+    {
+        $openRouter = new OpenRouterStub();
+        $inventory = $openRouter->inventory($this->createStub(ConfigRepository::class));
+
+        foreach (['glm-5.4', '~z-ai/glm-latest', '../key', 'z-ai/glm-5.4?x=1'] as $id) {
+            $this->assertSame(ModelProbeResult::Inconclusive, $inventory->probe('openrouter', $id));
+        }
+        $this->assertSame([], $openRouter->urls());
     }
 
     public function testSelfHostedProviderHasNoListingEndpoint(): void
