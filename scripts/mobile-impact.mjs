@@ -6,6 +6,8 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
+import { githubPullRequestReader, resolveReleasePullRequests } from './mobile-release-pulls.mjs'
+
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url))
 const DEFAULT_ROOT = resolve(SCRIPT_DIR, '..')
 const DEFAULT_POLICY_PATH = resolve(DEFAULT_ROOT, '.github/mobile-impact-policy.json')
@@ -59,7 +61,21 @@ const normalizedEntry = (entry) => {
 export const loadPolicy = (policyPath = DEFAULT_POLICY_PATH) =>
   JSON.parse(readFileSync(policyPath, 'utf8'))
 
-export const classifyFiles = (entries, policy = loadPolicy()) => {
+// `approvedPaths` and `approveAll` only lift the files that the policy lists
+// under `otaApprovalRequired`. They never reach a store-required path or the
+// fail-closed fallback, so an approval cannot widen what ships over the air
+// beyond the one category that is decided by a person.
+export const classifyFiles = (
+  entries,
+  policy = loadPolicy(),
+  { approvedPaths = [], approveAll = false } = {}
+) => {
+  const approved = new Set(approvedPaths)
+  const approvalPatterns = policy.otaApprovalRequired?.patterns ?? []
+  // Files a name pattern catches although they hold none of the guarded
+  // behavior. Exact paths only: a glob here would open the category again.
+  const approvalExcluded = policy.otaApprovalRequired?.excludedPatterns ?? []
+
   if (entries.length === 0) {
     return {
       classification: 'no-app-impact',
@@ -75,41 +91,66 @@ export const classifyFiles = (entries, policy = loadPolicy()) => {
   }
 
   const rank = new Map(policy.classifications.map((classification, index) => [classification, index]))
-  const files = entries.map(normalizedEntry).map((entry) => {
-    let classification
-    let reason
-
-    if (entry.invalid) {
-      classification = policy.fallback.classification
-      reason = policy.fallback.reason
-    } else if (matchesAny(entry.path, policy.storeRequired.patterns)) {
-      classification = 'store-required'
-      reason = policy.storeRequired.reason
-    } else if (matchesAny(entry.path, policy.otaCandidate.patterns)) {
+  // `key` is the path an approval is recorded under: the entry's own path,
+  // also when the previous name of a renamed file is the one being judged.
+  const classifyPath = (path, key) => {
+    if (matchesAny(path, policy.storeRequired.patterns)) {
+      return { classification: 'store-required', reason: policy.storeRequired.reason }
+    }
+    if (matchesAny(path, approvalPatterns) && !approvalExcluded.includes(path)) {
+      const approval = approveAll || approved.has(key) ? 'approved' : 'required'
+      return approval === 'approved'
+        ? { classification: 'ota-candidate', reason: policy.otaApprovalRequired.approvedReason, approval }
+        : { classification: 'store-required', reason: policy.otaApprovalRequired.reason, approval }
+    }
+    if (matchesAny(path, policy.otaCandidate.patterns)) {
       // An excluded path is reported with its own reason rather than the generic
       // fallback, so the manifest says why an asset-looking file is held back.
-      if (matchesAny(entry.path, policy.otaCandidate.excludedPatterns ?? [])) {
-        classification = policy.fallback.classification
-        reason = policy.otaCandidate.excludedReason ?? policy.fallback.reason
-      } else {
-        classification = 'ota-candidate'
-        reason = policy.otaCandidate.reason
-      }
-    } else if (
-      matchesAny(entry.path, policy.backendOnly.patterns) &&
-      !matchesAny(entry.path, policy.backendOnly.excludedPatterns)
+      return matchesAny(path, policy.otaCandidate.excludedPatterns ?? [])
+        ? {
+            classification: policy.fallback.classification,
+            reason: policy.otaCandidate.excludedReason ?? policy.fallback.reason
+          }
+        : { classification: 'ota-candidate', reason: policy.otaCandidate.reason }
+    }
+    if (
+      matchesAny(path, policy.backendOnly.patterns) &&
+      !matchesAny(path, policy.backendOnly.excludedPatterns)
     ) {
-      classification = 'backend-only'
-      reason = policy.backendOnly.reason
-    } else if (matchesAny(entry.path, policy.noAppImpact.patterns)) {
-      classification = 'no-app-impact'
-      reason = policy.noAppImpact.reason
-    } else {
-      classification = policy.fallback.classification
-      reason = policy.fallback.reason
+      return { classification: 'backend-only', reason: policy.backendOnly.reason }
+    }
+    if (matchesAny(path, policy.noAppImpact.patterns)) {
+      return { classification: 'no-app-impact', reason: policy.noAppImpact.reason }
+    }
+    return { classification: policy.fallback.classification, reason: policy.fallback.reason }
+  }
+
+  const files = entries.map(normalizedEntry).map((entry) => {
+    if (entry.invalid) {
+      return { ...entry, classification: policy.fallback.classification, reason: policy.fallback.reason }
     }
 
-    return { ...entry, classification, reason }
+    let verdict = classifyPath(entry.path, entry.path)
+    // A rename is judged by both names. Judged by the new one alone, moving a
+    // file out of a store-required or approval-required name would release it.
+    if (entry.status === 'R' && entry.previousPath) {
+      const previous = normalizedEntry({ path: entry.previousPath })
+      const before = previous.invalid
+        ? { classification: policy.fallback.classification, reason: policy.fallback.reason }
+        : classifyPath(previous.path, entry.path)
+      const pending = (candidate) => candidate.approval === 'required'
+      if (
+        rank.get(before.classification) > rank.get(verdict.classification) ||
+        (rank.get(before.classification) === rank.get(verdict.classification) && pending(before) && !pending(verdict))
+      ) {
+        verdict = before
+      } else if (before.approval && !verdict.approval) {
+        // Keeps the approval visible on a file that left a guarded name.
+        verdict = { ...verdict, approval: before.approval }
+      }
+    }
+
+    return { ...entry, ...verdict }
   }).sort((left, right) => compareText(left.path, right.path) || compareText(left.status, right.status))
 
   const classification = files.reduce(
@@ -165,9 +206,11 @@ export const createManifest = ({
   createdAt,
   entries,
   labels = [],
+  approvedPaths = [],
+  approveAll = false,
   policy = loadPolicy()
 }) => {
-  const result = classifyFiles(entries, policy)
+  const result = classifyFiles(entries, policy, { approvedPaths, approveAll })
   const classification = escalateWithLabels(result.classification, labels, policy)
   const reasons = [...result.reasons]
 
@@ -216,7 +259,7 @@ export const parseExplicitFiles = (content) =>
 const git = (root, args) =>
   execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim()
 
-const parseGitDiff = (output) => {
+export const parseGitDiff = (output) => {
   const fields = output.split('\0')
   const entries = []
 
@@ -238,16 +281,18 @@ const parseGitDiff = (output) => {
 }
 
 const parseArguments = (arguments_) => {
-  const options = { root: DEFAULT_ROOT, labels: [], files: [] }
+  const options = { root: DEFAULT_ROOT, labels: [], files: [], approvedPaths: [] }
+  const flagOptions = new Set(['--help', '--ota-approved-all', '--release-pull-requests'])
   const valueOptions = new Set([
     '--root', '--policy', '--base', '--head', '--output', '--repository',
-    '--created-at', '--files', '--file', '--label', '--tag', '--api-contract'
+    '--created-at', '--files', '--file', '--label', '--tag', '--api-contract',
+    '--ota-approved'
   ])
 
   for (let index = 0; index < arguments_.length; index += 1) {
     const option = arguments_[index]
-    if (option === '--help') {
-      options.help = true
+    if (flagOptions.has(option)) {
+      options[option.slice(2).replaceAll('-', '_')] = true
       continue
     }
     if (!valueOptions.has(option) || arguments_[index + 1] === undefined) {
@@ -259,6 +304,7 @@ const parseArguments = (arguments_) => {
     if (option === '--file') options.files.push(...parseExplicitFiles(value))
     else if (option === '--files') options.files_file = value
     else if (option === '--label') options.labels.push(value)
+    else if (option === '--ota-approved') options.approvedPaths.push(value)
     else options[option.slice(2).replaceAll('-', '_')] = value
   }
 
@@ -287,6 +333,14 @@ Options:
   --files <path>         Explicit newline or git name-status file list
   --file <status:path>   Explicit changed file; may be repeated
   --label <label>        Existing label; may be repeated
+  --ota-approved <path>  Approval-required path approved for the air; may be repeated
+  --ota-approved-all     Approve every approval-required path (one labeled pull request)
+  --release-pull-requests
+                         Read the labels of every pull request merged between
+                         base and head from GitHub (needs gh and GH_TOKEN): an
+                         escalation label on any of them applies to the release,
+                         and an approval-required path is approved when every
+                         pull request that changed it carries the approval label
   --output <path>        Manifest path (default: mobile-release-manifest.json)
   --repository <name>    Repository identifier override
   --tag <tag>            Coordinated source release tag
@@ -328,15 +382,48 @@ export const runCli = (arguments_) => {
   const apiContractHash = options.api_contract
     ? checksumManifest(readFileSync(resolve(root, options.api_contract)))
     : null
+  const repository = options.repository ?? repositoryName(root)
+  const labels = [...options.labels]
+  const approvedPaths = [...options.approvedPaths]
+
+  if (options.release_pull_requests) {
+    if (hasExplicitInput) {
+      throw new Error('--release-pull-requests needs a git range (--base), not an explicit file list.')
+    }
+    const pending = classifyFiles(entries, policy, { approvedPaths })
+      .files.filter((file) => file.approval === 'required')
+    const range = `${baseSha}..${headSha}`
+    const commitsOf = (args) => git(root, ['rev-list', range, ...args]).split('\n').filter(Boolean)
+    const resolved = resolveReleasePullRequests({
+      commits: commitsOf([]),
+      // A renamed file is approved by the pull requests that changed either name.
+      pathCommits: new Map(pending.map((file) => [
+        file.path,
+        commitsOf(['--', file.path, ...(file.previousPath ? [file.previousPath] : [])])
+      ])),
+      readPullRequests: githubPullRequestReader(repository),
+      policy
+    })
+    labels.push(...resolved.labels)
+    approvedPaths.push(...resolved.approvedPaths)
+    // Names the pull requests that still need the label for the path to ship
+    // over the air; the manifest itself only records the outcome.
+    for (const { path, blockers } of resolved.unapproved) {
+      process.stderr.write(`Not approved for over-the-air delivery: ${path} (${blockers.join('; ')})\n`)
+    }
+  }
+
   const manifest = createManifest({
-    repository: options.repository ?? repositoryName(root),
+    repository,
     baseSha,
     headSha,
     tag: options.tag ?? null,
     apiContractHash,
     createdAt,
     entries,
-    labels: options.labels,
+    labels,
+    approvedPaths,
+    approveAll: Boolean(options.ota_approved_all),
     policy
   })
   const serialized = serializeManifest(manifest)
