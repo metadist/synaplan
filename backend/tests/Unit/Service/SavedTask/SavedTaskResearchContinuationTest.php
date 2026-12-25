@@ -24,6 +24,7 @@ use App\Service\SavedTask\Graph\SavedTaskPlanFactory;
 use App\Service\SavedTask\SavedTaskContinuation;
 use App\Service\SavedTask\SavedTaskResearchContinuation;
 use App\Service\SavedTask\SavedTaskResumeReply;
+use App\Tests\Support\ApprovalsTranslator;
 use App\Tests\Support\PausedRunDoubles;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\MockObject\Stub;
@@ -56,6 +57,9 @@ final class SavedTaskResearchContinuationTest extends TestCase
         $this->run->markWaitingApproval('n1', 40, ['cards' => []]);
         $this->dag = $this->createMock(DagExecutor::class);
         $this->reply = $this->createMock(SavedTaskResumeReply::class);
+        $this->reply->method('afterResearch')->willReturnCallback(
+            static fn (?User $owner, string $sentence): string => ApprovalsTranslator::taskWording()->say('research.'.$sentence, $owner?->getLocale()),
+        );
         $this->store = $this->createMock(TaskPlanStore::class);
     }
 
@@ -119,6 +123,19 @@ final class SavedTaskResearchContinuationTest extends TestCase
         self::assertStringContainsString('Check the chat', (string) $this->run->getError());
     }
 
+    public function testAGermanOwnerReadsWhyTheRunEndedInGerman(): void
+    {
+        $this->dag->method('resume')->willReturn(['content' => '', 'node_statuses' => ['n1' => 'failed', 'n2' => 'skipped'], 'all_failed' => true]);
+
+        // The research left no sentence of its own.
+        $this->continuation(locale: 'de')->complete(9, 'n1', self::OWNER, []);
+
+        self::assertSame(
+            [SavedTaskRun::STATUS_FAILED, 'Die Recherche wurde nicht abgeschlossen, deshalb wurde der nächste Schritt nicht ausgeführt.'],
+            [$this->run->getStatus(), $this->run->getError()],
+        );
+    }
+
     /** The worker of an earlier try stopped after it started the steps: they may have run, so none starts again. */
     public function testStepsAreNotStartedAgainAfterAWorkerDied(): void
     {
@@ -146,7 +163,7 @@ final class SavedTaskResearchContinuationTest extends TestCase
         self::assertSame([SavedTaskRun::STATUS_FAILED, 'The agent of this task is paused.'], [$this->run->getStatus(), $this->run->getError()]);
     }
 
-    private function continuation(?int $agentId = null): SavedTaskResearchContinuation
+    private function continuation(?int $agentId = null, string $locale = 'en'): SavedTaskResearchContinuation
     {
         $runs = $this->createStub(SavedTaskRunRepository::class);
         $runs->method('find')->willReturn($this->run);
@@ -156,8 +173,10 @@ final class SavedTaskResearchContinuationTest extends TestCase
         }
         $tasks = $this->createStub(SavedTaskRepository::class);
         $tasks->method('find')->willReturn($task);
+        $owner = $this->createStub(User::class);
+        $owner->method('getLocale')->willReturn($locale);
         $users = $this->createStub(UserRepository::class);
-        $users->method('find')->willReturn($this->createStub(User::class));
+        $users->method('find')->willReturn($owner);
         $plans = $this->createStub(SavedTaskPlanFactory::class);
         $plans->method('forRun')->willReturn(TaskPlan::fromArray([
             'version' => 1,

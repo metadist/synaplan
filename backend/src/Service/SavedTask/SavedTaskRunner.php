@@ -54,7 +54,7 @@ final readonly class SavedTaskRunner
         private SavedTaskReplyFiles $replyFiles,
         private SavedTaskResultMail $resultMail,
         private LoggerInterface $logger,
-        private SavedTaskOutcomeNarrator $outcomeNarrator = new SavedTaskOutcomeNarrator(),
+        private SavedTaskOutcomeNarrator $outcomeNarrator,
     ) {
     }
 
@@ -87,7 +87,7 @@ final readonly class SavedTaskRunner
             throw new SavedTaskNotFoundException();
         }
         if (!$task->isEnabled() && SavedTask::TRIGGER_MANUAL !== $trigger) {
-            throw new SavedTaskDisabledException('This task is turned off.');
+            throw new SavedTaskDisabledException(SavedTaskDisabledException::TASK_OFF);
         }
 
         $user = $this->ownerWhoCanRun($task, $ownerId);
@@ -99,12 +99,12 @@ final readonly class SavedTaskRunner
 
         $limit = $this->rateLimits->checkLimit($user, 'MESSAGES');
         if (empty($limit['allowed'])) {
-            return $this->fail($task, $run, 'Your usage limit was reached, so this run was skipped.');
+            return $this->fail($task, $run, $this->outcomeNarrator->notStarted('usage_limit', $user->getLocale()));
         }
 
         $prompt = $this->prompts->find($task->getPromptId());
         if (!$prompt instanceof Prompt || !$prompt->isEnabled()) {
-            return $this->fail($task, $run, 'The AI instruction for this task is missing or turned off.');
+            return $this->fail($task, $run, $this->outcomeNarrator->notStarted('instruction_missing', $user->getLocale()));
         }
 
         $text = trim($messageText);
@@ -112,7 +112,7 @@ final readonly class SavedTaskRunner
             $text = trim($prompt->getPrompt());
         }
         if ('' === $text) {
-            return $this->fail($task, $run, 'The AI instruction for this task is empty.');
+            return $this->fail($task, $run, $this->outcomeNarrator->notStarted('instruction_empty', $user->getLocale()));
         }
 
         $messageId = null;
@@ -154,11 +154,8 @@ final readonly class SavedTaskRunner
             $this->em->flush();
 
             if (!$ok) {
-                $reason = $this->outcomeNarrator->failureMessage(
-                    $result,
-                    $snapshot,
-                    is_string($result['error'] ?? null) ? $result['error'] : null,
-                );
+                $error = is_string($result['error'] ?? null) ? $result['error'] : null;
+                $reason = $this->outcomeNarrator->failureMessage($result, $snapshot, $error, $user->getLocale());
 
                 return $this->fail($task, $run, $reason, $messageId, $snapshot);
             }
@@ -188,7 +185,7 @@ final readonly class SavedTaskRunner
             return $this->fail(
                 $task,
                 $run,
-                $this->outcomeNarrator->failureMessage([], $snapshot),
+                $this->outcomeNarrator->failureMessage([], $snapshot, null, $user->getLocale()),
                 $messageId,
                 [] !== $snapshot ? $snapshot : null,
             );
@@ -266,20 +263,20 @@ final readonly class SavedTaskRunner
             'ownerId' => $ownerId,
         ]);
         if ($agent instanceof Agent && $agent->isPaused()) {
-            throw new SavedTaskDisabledException('This agent is paused.');
+            throw new SavedTaskDisabledException(SavedTaskDisabledException::AGENT_PAUSED);
         }
         // Archiving turns off the tasks the agent's triggers made. Its owner
         // can still press "Run now" on one, turn it on again, or have another
         // task on the same prompt: none of them starts while it is archived.
         if ($agent instanceof Agent && $agent->isArchived()) {
-            throw new SavedTaskDisabledException('This agent is archived.');
+            throw new SavedTaskDisabledException(SavedTaskDisabledException::AGENT_ARCHIVED);
         }
 
         $user = $this->users->find($ownerId);
         if (!$user instanceof User || !$user->isActive()) {
             $task->setEnabled(false);
             $this->tasks->save($task);
-            throw new SavedTaskDisabledException('This account cannot run Saved Tasks');
+            throw new SavedTaskDisabledException(SavedTaskDisabledException::NO_ACCOUNT);
         }
 
         return $user;
@@ -552,7 +549,7 @@ final readonly class SavedTaskRunner
 
         // The reply in the chat already says what went wrong. The run itself
         // must not read as a success: it counts toward the auto-pause.
-        $nothingSucceeded = $this->outcomeNarrator->nothingSucceeded($result, $snapshot);
+        $nothingSucceeded = $this->outcomeNarrator->nothingSucceeded($result, $snapshot, $user->getLocale());
         if (null !== $nothingSucceeded) {
             return $this->fail($task, $run, $nothingSucceeded, $messageId, $snapshot);
         }

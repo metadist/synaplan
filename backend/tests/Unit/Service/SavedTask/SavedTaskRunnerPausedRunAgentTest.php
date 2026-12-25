@@ -23,9 +23,11 @@ use App\Service\Multitask\TaskPlanStore;
 use App\Service\RateLimitService;
 use App\Service\SavedTask\SavedTaskAgentPin;
 use App\Service\SavedTask\SavedTaskConfig;
+use App\Service\SavedTask\SavedTaskOutcomeNarrator;
 use App\Service\SavedTask\SavedTaskReplyFiles;
 use App\Service\SavedTask\SavedTaskResultMail;
 use App\Service\SavedTask\SavedTaskRunner;
+use App\Tests\Support\ApprovalsTranslator;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -150,8 +152,9 @@ final class SavedTaskRunnerPausedRunAgentTest extends TestCase
             $rateLimits,
             $planStore,
             new SavedTaskReplyFiles($this->createStub(GeneratedFileRegistrar::class), $this->createStub(FileRepository::class)),
-            new SavedTaskResultMail($this->createStub(InternalEmailService::class), new NullLogger()),
+            new SavedTaskResultMail($this->createStub(InternalEmailService::class), new NullLogger(), ApprovalsTranslator::taskWording()),
             new NullLogger(),
+            new SavedTaskOutcomeNarrator(ApprovalsTranslator::taskWording()),
         );
     }
 }

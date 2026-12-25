@@ -18,6 +18,7 @@ use App\Service\SavedTask\SavedTaskRunBusyException;
 use App\Service\SavedTask\SavedTaskRunner;
 use App\Service\SavedTask\SavedTaskSerializer;
 use App\Service\SavedTask\SavedTaskService;
+use App\Service\SavedTask\SavedTaskWording;
 use App\Service\Tool\Exception\ToolNotRegisteredException;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -39,6 +40,7 @@ final class SavedTaskController extends AbstractController
         private SavedTaskSerializer $serializer,
         private ShareRepository $shareRepository,
         private SavedTaskResumeService $resumeService,
+        private SavedTaskWording $wording,
     ) {
     }
 
@@ -487,7 +489,7 @@ final class SavedTaskController extends AbstractController
         } catch (SavedTaskNotFoundException) {
             return $this->json(['error' => 'Not found'], Response::HTTP_NOT_FOUND);
         } catch (SavedTaskDisabledException $e) {
-            return $this->json(['error' => $e->getMessage()], Response::HTTP_FORBIDDEN);
+            return $this->json(['error' => $this->wording->refusal($e, $user->getLocale())], Response::HTTP_FORBIDDEN);
         }
 
         return $this->json([

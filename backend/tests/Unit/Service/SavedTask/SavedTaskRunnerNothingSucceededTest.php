@@ -23,10 +23,12 @@ use App\Service\RateLimitService;
 use App\Service\SavedTask\SavedTaskConfig;
 use App\Service\SavedTask\SavedTaskDelivery;
 use App\Service\SavedTask\SavedTaskDisabledException;
+use App\Service\SavedTask\SavedTaskOutcomeNarrator;
 use App\Service\SavedTask\SavedTaskReplyFiles;
 use App\Service\SavedTask\SavedTaskResultMail;
 use App\Service\SavedTask\SavedTaskRunner;
 use App\Service\Usage\RecordedUsage;
+use App\Tests\Support\ApprovalsTranslator;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -93,6 +95,27 @@ final class SavedTaskRunnerNothingSucceededTest extends TestCase
         self::assertCount(1, $this->mails);
         self::assertSame('Saved Task paused: Morning report', $this->mails[0][1]);
         self::assertStringContainsString('The tool answered HTTP 404 from tools.example.org.', $this->mails[0][2]);
+    }
+
+    public function testAGermanOwnerReadsTheRunAndThePauseMailInGerman(): void
+    {
+        $task = $this->task();
+        $runner = $this->runner($task, $this->processorResult(['step_1' => 'failed'], allFailed: true), 'de');
+
+        $result = null;
+        for ($i = 0; $i < 3; ++$i) {
+            $result = $runner->run(self::OWNER_ID, self::TASK_ID, '', SavedTask::TRIGGER_SCHEDULE);
+        }
+
+        // The step's own reason is the tool's sentence and stays as it came.
+        $reason = 'Nicht abgeschlossen: verbundene Aktion. Grund: The tool answered HTTP 404 from tools.example.org.';
+        self::assertSame($reason, $result['run']->getError());
+        self::assertCount(1, $this->mails);
+        self::assertSame('Gespeicherte Aufgabe pausiert: Morning report', $this->mails[0][1]);
+        self::assertSame(
+            "Die gespeicherte Aufgabe „Morning report“ wurde nach wiederholten Fehlern automatisch pausiert.\n\nGrund: {$reason}\n\nUnter KI-Anweisungen kannst du sie fortsetzen.",
+            $this->mails[0][2],
+        );
     }
 
     public function testOneFinishedAndOneFailedStepStayCompleted(): void
@@ -242,14 +265,14 @@ final class SavedTaskRunnerNothingSucceededTest extends TestCase
     /**
      * @param array<string, mixed> $processorResult
      */
-    private function runner(SavedTask $task, array $processorResult): SavedTaskRunner
+    private function runner(SavedTask $task, array $processorResult, string $locale = 'en'): SavedTaskRunner
     {
         $user = $this->createStub(User::class);
         $user->method('isActive')->willReturn(true);
         $user->method('getId')->willReturn(self::OWNER_ID);
         $user->method('getMail')->willReturn('demo@synaplan.com');
         $user->method('isEmailVerified')->willReturn(true);
-        $user->method('getLocale')->willReturn('en');
+        $user->method('getLocale')->willReturn($locale);
 
         $prompt = $this->createStub(Prompt::class);
         $prompt->method('isEnabled')->willReturn(true);
@@ -323,8 +346,9 @@ final class SavedTaskRunnerNothingSucceededTest extends TestCase
             $rateLimits,
             $planStore,
             new SavedTaskReplyFiles($this->createStub(GeneratedFileRegistrar::class), $this->createStub(FileRepository::class)),
-            new SavedTaskResultMail($mail, new NullLogger()),
+            new SavedTaskResultMail($mail, new NullLogger(), ApprovalsTranslator::taskWording()),
             new NullLogger(),
+            new SavedTaskOutcomeNarrator(ApprovalsTranslator::taskWording()),
         );
     }
 

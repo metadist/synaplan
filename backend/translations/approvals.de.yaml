@@ -11,6 +11,48 @@ approval:
     rejected: 'Der Schritt wurde abgelehnt und deshalb nicht ausgeführt.'
     expired: 'Niemand hat rechtzeitig freigegeben, deshalb wurde der Schritt nicht ausgeführt.'
     run_ended: 'Der Lauf endete, bevor dieser Schritt ausgeführt wurde.'
+    stopped_before: 'Dieser Lauf wurde beendet, bevor etwas gesendet oder gespeichert wurde.'
+    step_failed: 'Nicht abgeschlossen: %step%.'
+    step_failed_because: 'Nicht abgeschlossen: %step%. Grund: %reason%'
+    finished_and_failed: 'Erledigt: %done%. Nicht abgeschlossen: %failed%.'
+    finished_unconfirmed: 'Erledigt: %done%. Der Lauf konnte aber nicht als abgeschlossen bestätigt werden.'
+    list: '%first% und %last%'
+    step:
+      email_me: 'E-Mail'
+      save_to_folder: 'Speichern der Datei'
+      save_to_notion: 'Speichern in Notion'
+      outbound_webhook: 'Senden an das andere System'
+      connected_action: 'verbundene Aktion'
+      email_search: 'Postfachsuche'
+      answer: 'geschriebene Antwort'
+      calendar_event: 'Kalendereintrag'
+      folder_fetch: 'Lesen des Ordners'
+      other: 'ein Schritt'
+    not_started:
+      usage_limit: 'Dein Nutzungslimit ist erreicht, deshalb wurde dieser Lauf übersprungen.'
+      instruction_missing: 'Die KI-Anweisung dieser Aufgabe fehlt oder ist ausgeschaltet.'
+      instruction_empty: 'Die KI-Anweisung dieser Aufgabe ist leer.'
+    refused:
+      feature_off: 'Gespeicherte Aufgaben sind ausgeschaltet'
+      task_off: 'Diese Aufgabe ist ausgeschaltet.'
+      agent_paused: 'Dieser Agent ist pausiert.'
+      agent_archived: 'Dieser Agent ist archiviert.'
+    mail:
+      no_address: 'Diese Aufgabe soll ihr Ergebnis per E-Mail senden, aber dieses Konto hat keine E-Mail-Adresse.'
+      not_verified: 'Diese Aufgabe soll ihr Ergebnis per E-Mail senden, aber die E-Mail-Adresse des Kontos ist noch nicht bestätigt.'
+      not_sent: 'Das Ergebnis konnte nicht per E-Mail gesendet werden. Es ist im Chat der Aufgabe gespeichert.'
+    paused_mail:
+      subject: 'Gespeicherte Aufgabe pausiert: %name%'
+      body: "Die gespeicherte Aufgabe „%name%“ wurde nach wiederholten Fehlern automatisch pausiert.\n\nGrund: %reason%\n\nUnter KI-Anweisungen kannst du sie fortsetzen."
+    interrupted: 'Dieser Lauf wurde unterbrochen, zum Beispiel durch einen Neustart des Servers, und nicht beendet. Was er schon erledigt hatte, bleibt erledigt. Mit „Jetzt ausführen“ startest du ihn neu.'
+    research:
+      could_not_continue: 'Diese gespeicherte Aufgabe konnte nach der Recherche nicht fortgesetzt werden. Das Ergebnis der Recherche steht im Chat.'
+      usage_limit: 'Dein Nutzungslimit ist erreicht, deshalb wurden die Schritte nach der Recherche nicht ausgeführt. Das Ergebnis der Recherche steht im Chat.'
+      not_a_research_step: 'Dieser Schritt ist kein Rechercheschritt mehr, deshalb wurde die gespeicherte Aufgabe beendet. Das Ergebnis der Recherche steht im Chat.'
+      next_step_did_not_run: 'Die Recherche ist abgeschlossen, aber der nächste Schritt wurde nicht ausgeführt. Das Ergebnis der Recherche steht im Chat.'
+      result_not_saved: 'Die Schritte nach der Recherche wurden ausgeführt, aber ihr Ergebnis wurde nicht gespeichert. Prüfe den Chat, bevor du die Aufgabe neu startest.'
+      did_not_finish: 'Die Recherche wurde nicht abgeschlossen, deshalb wurde der nächste Schritt nicht ausgeführt.'
+      step_failed: 'Nach Abschluss der Recherche ist ein Schritt fehlgeschlagen. Das Ergebnis der Recherche steht im Chat.'
   refusal:
     admin_off: 'Das kann ich nicht tun. Ein Administrator hat das ausgeschaltet.'
     skill_off: 'Das kann ich nicht tun. Du hast diesen Skill ausgeschaltet. [Skills öffnen](/skills)'

@@ -11,6 +11,48 @@ approval:
     rejected: 'El paso fue rechazado y no se ejecutó.'
     expired: 'Nadie lo aprobó a tiempo, por eso el paso no se ejecutó.'
     run_ended: 'La ejecución terminó antes de que se ejecutara este paso.'
+    stopped_before: 'Esta ejecución se detuvo antes de que se enviara o guardara algo.'
+    step_failed: 'No se completó: %step%.'
+    step_failed_because: 'No se completó: %step%. Motivo: %reason%'
+    finished_and_failed: 'Terminado: %done%. No se completó: %failed%.'
+    finished_unconfirmed: 'Terminado: %done%. Pero no se pudo confirmar que la ejecución haya terminado.'
+    list: '%first% y %last%'
+    step:
+      email_me: 'el correo'
+      save_to_folder: 'el guardado del archivo'
+      save_to_notion: 'el guardado en Notion'
+      outbound_webhook: 'el envío al otro sistema'
+      connected_action: 'la acción conectada'
+      email_search: 'la búsqueda en el buzón'
+      answer: 'la respuesta escrita'
+      calendar_event: 'la entrada del calendario'
+      folder_fetch: 'la lectura de la carpeta'
+      other: 'un paso'
+    not_started:
+      usage_limit: 'Se alcanzó tu límite de uso, por eso se omitió esta ejecución.'
+      instruction_missing: 'La instrucción de IA de esta tarea falta o está desactivada.'
+      instruction_empty: 'La instrucción de IA de esta tarea está vacía.'
+    refused:
+      feature_off: 'Las tareas guardadas están desactivadas'
+      task_off: 'Esta tarea está desactivada.'
+      agent_paused: 'Este agente está en pausa.'
+      agent_archived: 'Este agente está archivado.'
+    mail:
+      no_address: 'Esta tarea debe enviar su resultado por correo, pero esta cuenta no tiene dirección de correo.'
+      not_verified: 'Esta tarea debe enviar su resultado por correo, pero la dirección de correo de la cuenta aún no está verificada.'
+      not_sent: 'No se pudo enviar el resultado por correo. Está guardado en el chat de la tarea.'
+    paused_mail:
+      subject: 'Tarea guardada en pausa: %name%'
+      body: "La tarea guardada «%name%» se pausó automáticamente tras varios fallos seguidos.\n\nMotivo: %reason%\n\nVe a Instrucciones de IA para reanudarla."
+    interrupted: 'Esta ejecución se interrumpió, por ejemplo por un reinicio del servidor, y no terminó. Lo que ya había hecho sigue hecho. Usa «Ejecutar ahora» para iniciarla de nuevo.'
+    research:
+      could_not_continue: 'Esta tarea guardada no pudo continuar después de la investigación. El resultado de la investigación está en el chat.'
+      usage_limit: 'Se alcanzó tu límite de uso, por eso los pasos posteriores a la investigación no se ejecutaron. El resultado de la investigación está en el chat.'
+      not_a_research_step: 'Este paso ya no es un paso de investigación, por eso la tarea guardada se detuvo. El resultado de la investigación está en el chat.'
+      next_step_did_not_run: 'La investigación terminó, pero el paso siguiente no se ejecutó. El resultado de la investigación está en el chat.'
+      result_not_saved: 'Los pasos posteriores a la investigación se ejecutaron, pero su resultado no se guardó. Revisa el chat antes de volver a iniciar la tarea.'
+      did_not_finish: 'La investigación no terminó, por eso el paso siguiente no se ejecutó.'
+      step_failed: 'Un paso falló después de terminar la investigación. El resultado de la investigación está en el chat.'
   refusal:
     admin_off: 'No puedo hacer eso. Un administrador lo ha desactivado.'
     skill_off: 'No puedo hacer eso. Has desactivado esta habilidad. [Abrir Habilidades](/skills)'

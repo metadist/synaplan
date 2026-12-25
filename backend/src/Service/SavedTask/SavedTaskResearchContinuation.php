@@ -23,8 +23,6 @@ use Psr\Log\LoggerInterface;
  */
 final readonly class SavedTaskResearchContinuation
 {
-    private const RESULT_IN_CHAT = 'The research result is in the chat.';
-
     public function __construct(
         private SavedTaskRunRepository $runs,
         private SavedTaskRepository $tasks,
@@ -71,7 +69,7 @@ final readonly class SavedTaskResearchContinuation
         $task = $this->tasks->find($run->getSavedTaskId());
         $user = $task instanceof SavedTask ? $this->users->find($task->getOwnerId()) : null;
         if (!$task instanceof SavedTask || !$user instanceof User) {
-            return $this->stop($run, $nodeId, 'This saved task could not continue after the research. '.self::RESULT_IN_CHAT);
+            return $this->stop($run, $nodeId, $this->reply->afterResearch(null, 'could_not_continue'));
         }
         if ($task->getOwnerId() !== $researchOwnerId) {
             $this->logger->warning('Research run does not belong to the saved task owner', ['run_id' => $runId, 'node_id' => $nodeId]);
@@ -88,12 +86,12 @@ final readonly class SavedTaskResearchContinuation
         }
         $limit = $this->rateLimits->checkLimit($user, 'MESSAGES');
         if (empty($limit['allowed'])) {
-            return $this->stop($run, $nodeId, 'Your usage limit was reached, so the steps after the research did not run. '.self::RESULT_IN_CHAT, $task);
+            return $this->stop($run, $nodeId, $this->reply->afterResearch($user, 'usage_limit'), $task);
         }
         $plan = $this->planFactory->forRun($task, $run->getPlanSnapshot());
         $node = $plan->nodeById($nodeId);
         if (null === $node || Capability::Research !== $node->capability) {
-            return $this->stop($run, $nodeId, 'This step is no longer a research step, so the saved task stopped. '.self::RESULT_IN_CHAT, $task);
+            return $this->stop($run, $nodeId, $this->reply->afterResearch($user, 'not_a_research_step'), $task);
         }
 
         try {
@@ -113,7 +111,7 @@ final readonly class SavedTaskResearchContinuation
                 'exception' => $e,
             ]);
 
-            return $this->stop($run, $nodeId, 'The research finished, but the next step did not run. '.self::RESULT_IN_CHAT, $task);
+            return $this->stop($run, $nodeId, $this->reply->afterResearch($user, 'next_step_did_not_run'), $task);
         }
 
         // The next steps already ran. A retry from here would run them (and send mail) twice.
@@ -126,7 +124,7 @@ final readonly class SavedTaskResearchContinuation
                 'exception' => $e,
             ]);
 
-            return $this->stop($run, $nodeId, 'The steps after the research ran, but their result was not saved. Check the chat before you start the task again.', $task);
+            return $this->stop($run, $nodeId, $this->reply->afterResearch($user, 'result_not_saved'), $task);
         }
     }
 
@@ -175,7 +173,7 @@ final readonly class SavedTaskResearchContinuation
             return $this->stop(
                 $run,
                 $nodeId,
-                is_string($sentence) && '' !== trim($sentence) ? trim($sentence) : 'The research did not finish, so the next step did not run.',
+                is_string($sentence) && '' !== trim($sentence) ? trim($sentence) : $this->reply->afterResearch($user, 'did_not_finish'),
                 $task,
             );
         }
@@ -188,7 +186,7 @@ final readonly class SavedTaskResearchContinuation
             return $run;
         }
         if (!empty($assembled['all_failed'])) {
-            return $this->stop($run, $nodeId, 'A step failed after the research finished. '.self::RESULT_IN_CHAT, $task);
+            return $this->stop($run, $nodeId, $this->reply->afterResearch($user, 'step_failed'), $task);
         }
         $mailError = $this->reply->mail($task, $user, $assembled, $report);
         if (null !== $mailError) {

@@ -7,6 +7,7 @@ namespace App\Repository;
 use App\Entity\Approval;
 use App\Entity\SavedTaskRun;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -16,6 +17,9 @@ class SavedTaskRunRepository extends ServiceEntityRepository
 {
     public const RETAIN_MAX = 50;
     public const RETAIN_DAYS = 90;
+
+    /** A run that lost its process: still running or queued since before the cutoff. */
+    private const ABANDONED = '((BSTATUS = :running AND BSTARTED < :cutoff) OR (BSTATUS = :queued AND BCREATED < :cutoffTimestamp))';
 
     public function __construct(ManagerRegistry $registry)
     {
@@ -91,24 +95,59 @@ class SavedTaskRunRepository extends ServiceEntityRepository
      * A run still queued or running since before $cutoff has lost the process
      * that owned it (restart, crash, kill); it gets a terminal state instead
      * of showing "running" forever.
+     *
+     * @param list<int>|null $ownerIds only the runs of these owners' tasks; null for every abandoned run
      */
-    public function failAbandoned(\DateTimeImmutable $cutoff, string $error): int
+    public function failAbandoned(\DateTimeImmutable $cutoff, string $error, ?array $ownerIds = null): int
     {
-        $utc = new \DateTimeZone('UTC');
+        if ([] === $ownerIds) {
+            return 0;
+        }
+        $sql = 'UPDATE BSAVEDTASK_RUNS SET BSTATUS = :failed, BERROR = :error, BFINISHED = :finished WHERE '.self::ABANDONED;
+        $parameters = [
+            'failed' => SavedTaskRun::STATUS_FAILED,
+            'error' => $error,
+            'finished' => (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d H:i:s'),
+        ] + $this->abandonedBefore($cutoff);
+        if (null === $ownerIds) {
+            return (int) $this->getEntityManager()->getConnection()->executeStatement($sql, $parameters);
+        }
 
         return (int) $this->getEntityManager()->getConnection()->executeStatement(
-            'UPDATE BSAVEDTASK_RUNS SET BSTATUS = :failed, BERROR = :error, BFINISHED = :finished
-             WHERE (BSTATUS = :running AND BSTARTED < :cutoff) OR (BSTATUS = :queued AND BCREATED < :cutoffTimestamp)',
-            [
-                'failed' => SavedTaskRun::STATUS_FAILED,
-                'error' => $error,
-                'finished' => (new \DateTimeImmutable('now', $utc))->format('Y-m-d H:i:s'),
-                'running' => SavedTaskRun::STATUS_RUNNING,
-                'cutoff' => $cutoff->setTimezone($utc)->format('Y-m-d H:i:s'),
-                'queued' => SavedTaskRun::STATUS_QUEUED,
-                'cutoffTimestamp' => $cutoff->getTimestamp(),
-            ]
+            $sql.' AND BSAVEDTASKID IN (SELECT BID FROM BSAVEDTASKS WHERE BOWNERID IN (:owners))',
+            $parameters + ['owners' => $ownerIds],
+            ['owners' => ArrayParameterType::INTEGER],
         );
+    }
+
+    /**
+     * Whose runs {@see failAbandoned()} would end, so each owner can be told
+     * in their own language.
+     *
+     * @return list<int>
+     */
+    public function ownersOfAbandoned(\DateTimeImmutable $cutoff): array
+    {
+        $owners = $this->getEntityManager()->getConnection()->fetchFirstColumn(
+            'SELECT DISTINCT t.BOWNERID FROM BSAVEDTASK_RUNS r JOIN BSAVEDTASKS t ON t.BID = r.BSAVEDTASKID
+             WHERE '.str_replace(['BSTATUS', 'BSTARTED', 'BCREATED'], ['r.BSTATUS', 'r.BSTARTED', 'r.BCREATED'], self::ABANDONED),
+            $this->abandonedBefore($cutoff),
+        );
+
+        return array_map(intval(...), $owners);
+    }
+
+    /**
+     * @return array<string, int|string>
+     */
+    private function abandonedBefore(\DateTimeImmutable $cutoff): array
+    {
+        return [
+            'running' => SavedTaskRun::STATUS_RUNNING,
+            'cutoff' => $cutoff->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
+            'queued' => SavedTaskRun::STATUS_QUEUED,
+            'cutoffTimestamp' => $cutoff->getTimestamp(),
+        ];
     }
 
     /**

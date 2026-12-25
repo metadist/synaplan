@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Controller;
 
+use App\Entity\Agent;
 use App\Entity\Prompt;
 use App\Entity\SavedTask;
 use App\Entity\User;
@@ -216,6 +217,25 @@ final class SavedTaskControllerTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST, (string) $this->client->getResponse()->getContent());
         self::assertStringContainsString('runs on its own', (string) $this->json()['error']);
+    }
+
+    public function testRunNowSaysWhyItWasRefusedInTheAccountLanguage(): void
+    {
+        $this->enableSharing();
+        $owner = $this->createUser('task-run-refused-de@synaplan.internal');
+        $owner->setUserDetails(['language' => 'de'] + $owner->getUserDetails());
+        $prompt = $this->createPrompt((int) $owner->getId(), 'task-run-refused', 'Weekly writer');
+        $task = $this->createTask((int) $owner->getId(), (int) $prompt->getId(), 'Weekly report');
+        $agent = new Agent((int) $owner->getId(), (int) $prompt->getId(), 'agent-'.bin2hex(random_bytes(4)), 'Weekly writer', ['schema' => 'agent.v1']);
+        $agent->setStatus(Agent::STATUS_PAUSED);
+        $this->em->persist($agent);
+        $this->em->flush();
+        $this->authenticateClient($this->client, $owner);
+
+        $this->postJson('/api/v1/saved-tasks/'.$task->getId().'/run', []);
+
+        self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN, (string) $this->client->getResponse()->getContent());
+        self::assertSame('Dieser Agent ist pausiert.', $this->json()['error']);
     }
 
     public function testAStoppedTaskDoesNotTakeAScheduleThatCannotBeRead(): void
