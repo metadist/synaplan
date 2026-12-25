@@ -19,20 +19,22 @@ vi.mock('@/composables/useNotification', () => ({
   useNotification: () => ({ success: mockSuccess, error: mockError }),
 }))
 
-const stored = (body?: unknown): CustomTool =>
-  ({
-    id: 7,
-    name: 'find_notes',
-    title: 'Find notes',
-    type: 'http',
-    sideEffect: 'write',
-    spec: {
-      method: 'POST',
-      url: 'https://api.example.com/notes',
-      ...(body === undefined ? {} : { body }),
-    },
-    enabled: true,
-  }) as CustomTool
+const stored = (body?: unknown): CustomTool => ({
+  id: 7,
+  name: 'find_notes',
+  registryName: 'custom_find_notes',
+  title: 'Find notes',
+  type: 'http',
+  sideEffect: 'write',
+  spec: {
+    method: 'POST',
+    url: 'https://api.example.com/notes',
+    ...(body === undefined ? {} : { body }),
+  },
+  enabled: true,
+  created: 1780000000,
+  updated: 1780000000,
+})
 
 const mountEditor = (tool: CustomTool | null) =>
   mount(CustomToolEditor, {

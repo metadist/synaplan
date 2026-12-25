@@ -70,6 +70,33 @@ final class MistralVoiceCatalogTest extends TestCase
         self::assertCount(1, $this->queries);
     }
 
+    /**
+     * The key can change while a worker lives. Another key is another
+     * account: its list is read, and the voices of the first one, cloned
+     * ones included, are not handed to it.
+     */
+    public function testAListIsKeptForTheKeyItWasReadWith(): void
+    {
+        $asked = [];
+        $client = new MockHttpClient(function (string $method, string $url, array $options) use (&$asked): MockResponse {
+            $other = \in_array('Authorization: Bearer other-test-key', $options['headers'], true);
+            $asked[] = $other ? 'other' : 'first';
+
+            return $other
+                ? $this->page([self::voice('voice_7001', ['de'])], total: 1)
+                : $this->page(self::voices(), total: 6);
+        });
+        $catalog = new MistralVoiceCatalog($client, $this->logger());
+
+        self::assertCount(6, $catalog->voices(self::KEY) ?? []);
+        self::assertSame(['voice_7001'], array_column($catalog->voices('other-test-key') ?? [], 'slug'));
+        self::assertSame('voice_7001', $catalog->defaultFor('de', self::MODEL, 'other-test-key'));
+        self::assertSame(['first', 'other'], $asked, 'the second key is asked once, then its list is kept');
+
+        self::assertSame('voice_481', $catalog->defaultFor('de', self::MODEL, self::KEY));
+        self::assertSame(['first', 'other', 'first'], $asked, 'back on the first key its list is read again');
+    }
+
     /** The page size Synaplan asked for until now was answered like this. */
     public function testARefusedListIsLoggedAndAskedForAgain(): void
     {

@@ -216,15 +216,40 @@ final class AiChatUsageMeterTest extends TestCase
     {
         $usage = $this->usageOfAStoppedStream('anthropic', 'claude-sonnet-5', [PromptCacheKey::OPTION => 'chat:15'], [
             ['role' => 'system', 'content' => str_repeat('s', 9_999)],
-            ['role' => 'user', 'content' => str_repeat('e', 20_000)],
+            ['role' => 'user', 'content' => str_repeat('e', 9_999)],
+            ['role' => 'assistant', 'content' => str_repeat('r', 10_000)],
             ['role' => 'user', 'content' => str_repeat('n', 9_999)],
         ], str_repeat('a', 10_000));
 
         // 40,000 bytes of prompt with the line breaks between its messages, 10,000 of answer.
         $this->assertSame(10_000, $usage['prompt_tokens']);
         $this->assertSame(2_500, $usage['completion_tokens']);
-        // The system prompt, a line break and the earlier message: 30,000 of the 40,000 bytes.
+        // The system prompt, the earlier question and its answer, with their line breaks: 30,000 of the 40,000 bytes.
         $this->assertSame(7_500, $usage['cache_creation_tokens']);
+    }
+
+    /**
+     * Two messages of one role in a row reach Claude as one message. The
+     * current turn is both of them, so only what came before both is
+     * written.
+     */
+    public function testMessagesOfOneRoleInARowAreOneTurnOfAStoppedClaudeStream(): void
+    {
+        $usage = $this->usageOfAStoppedStream('anthropic', 'claude-sonnet-5', [PromptCacheKey::OPTION => 'chat:15'], [
+            ['role' => 'system', 'content' => str_repeat('s', 9_999)],
+            ['role' => 'user', 'content' => str_repeat('e', 20_000)],
+            ['role' => 'user', 'content' => str_repeat('n', 9_999)],
+        ], str_repeat('a', 10_000));
+
+        $this->assertSame(10_000, $usage['prompt_tokens']);
+        // The system prompt alone: 9,999 of the 40,000 bytes.
+        $this->assertSame(2_499, $usage['cache_creation_tokens']);
+
+        // Without anything before the turn nothing is written, and the row is estimated from its bytes as before.
+        $this->assertSame([], $this->usageOfAStoppedStream('anthropic', 'claude-sonnet-5', [PromptCacheKey::OPTION => 'chat:15'], [
+            ['role' => 'user', 'content' => str_repeat('e', 20_000)],
+            ['role' => 'user', 'content' => str_repeat('n', 9_999)],
+        ], str_repeat('a', 10_000)));
     }
 
     public function testAStoppedClaudeStreamThatDeclaresToolsHoldsTheWholePromptAsWritten(): void

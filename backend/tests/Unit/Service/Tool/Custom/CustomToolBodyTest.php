@@ -21,6 +21,8 @@ final class CustomToolBodyTest extends TestCase
         yield 'an empty list' => ['[]'];
         yield 'an empty text' => ['""'];
         yield 'null' => ['null'];
+        yield 'the text of an empty object' => ['"{}"'];
+        yield 'the text of an empty list' => ['" [ ] "'];
     }
 
     #[DataProvider('emptyBodies')]
@@ -65,9 +67,12 @@ final class CustomToolBodyTest extends TestCase
 
     public function testAnEmptyBodyIsTakenOutOfASpec(): void
     {
-        foreach ([[], '', null] as $empty) {
+        foreach ([[], '', null, '{}', '[]', " {\n} "] as $empty) {
             self::assertSame(['method' => 'GET'], CustomToolBody::withoutEmptyBody(['method' => 'GET', 'body' => $empty]));
         }
+        self::assertSame(['method' => 'GET', 'body' => '{"a":{}}'], CustomToolBody::withoutEmptyBody(['method' => 'GET', 'body' => '{"a":{}}']));
+        self::assertSame(['method' => 'GET', 'body' => '{{input.body}}'], CustomToolBody::withoutEmptyBody(['method' => 'GET', 'body' => '{{input.body}}']));
+        self::assertSame(['method' => 'GET', 'body' => ' '], CustomToolBody::withoutEmptyBody(['method' => 'GET', 'body' => ' ']), 'a text that is no JSON is a template of the whole body');
         self::assertSame(['method' => 'GET', 'body' => 0], CustomToolBody::withoutEmptyBody(['method' => 'GET', 'body' => 0]));
         self::assertSame(['method' => 'GET', 'body' => ['a' => []]], CustomToolBody::withoutEmptyBody(['method' => 'GET', 'body' => ['a' => []]]));
         self::assertSame(['method' => 'GET'], CustomToolBody::withoutEmptyBody(['method' => 'GET']));
@@ -96,9 +101,24 @@ final class CustomToolBodyTest extends TestCase
     {
         $render = static fn (string $text): string => self::fail('nothing to render');
 
-        foreach ([null, '', [], new \stdClass()] as $empty) {
+        foreach ([null, '', [], new \stdClass(), '{}', '[]'] as $empty) {
             self::assertNull(CustomToolBody::sent($empty, $render));
         }
+    }
+
+    /**
+     * The template check reads a structured body value by value, as it is
+     * rendered. A text that is no JSON stays the one template it is.
+     */
+    public function testTheTemplateCheckReadsAStructuredBodyValueByValue(): void
+    {
+        self::assertSame(
+            ['method' => 'POST', 'body' => ['title' => '{{input.title}}', 'tags' => [['name' => "a\nb"]], 'filter' => []]],
+            CustomToolBody::checked(['method' => 'POST', 'body' => '{"title":"{{input.title}}","tags":[{"name":"a\\nb"}],"filter":{}}']),
+        );
+        self::assertSame(['body' => 'title={{input.title}}'], CustomToolBody::checked(['body' => 'title={{input.title}}']));
+        self::assertSame(['body' => ['a' => '{{input.a}}']], CustomToolBody::checked(['body' => ['a' => '{{input.a}}']]), 'a body stored as an array before is read as it is');
+        self::assertSame(['method' => 'GET'], CustomToolBody::checked(['method' => 'GET']));
     }
 
     public function testAnObjectInsideABodyIsSentAsAnObject(): void

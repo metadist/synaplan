@@ -101,7 +101,7 @@ final readonly class AiChatUsageMeter
                 'provider' => $call->provider,
                 'model' => (string) $call->model,
                 'content' => $content,
-                'usage' => StoppedStreamUsage::of($call, self::textOf($prompt), self::textOf(array_slice($call->payload->messages, 0, -1)), $content),
+                'usage' => StoppedStreamUsage::of($call, self::textOf($prompt), self::textOf(self::beforeTheCurrentTurn($call->payload->messages)), $content),
             ], $prompt, ['model_id' => $call->options->modelId], $context, ['status' => 'cancelled']);
         } catch (\Throwable $e) {
             $this->logger->warning('AiChatUsageMeter: failed to record a stopped stream', [
@@ -252,6 +252,29 @@ final readonly class AiChatUsageMeter
         }
 
         return $this->models->findChatIdByProvider($provider, $model);
+    }
+
+    /**
+     * The thread before the current turn. Messages of one role that follow
+     * each other reach Claude as one message, so the turn is the whole last
+     * run of one role and not only its last message.
+     *
+     * @param list<mixed> $messages
+     *
+     * @return list<mixed>
+     */
+    private static function beforeTheCurrentTurn(array $messages): array
+    {
+        $cut = \count($messages) - 1;
+        if ($cut < 1) {
+            return [];
+        }
+        $role = \is_array($messages[$cut]) ? ($messages[$cut]['role'] ?? null) : null;
+        while ($cut > 0 && \is_array($messages[$cut - 1]) && ($messages[$cut - 1]['role'] ?? null) === $role) {
+            --$cut;
+        }
+
+        return \array_slice($messages, 0, $cut);
     }
 
     /**

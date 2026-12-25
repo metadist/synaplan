@@ -21,7 +21,9 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  *   (`compatible_tts_models`, missing on some).
  *
  * A list that could not be read is logged and not kept: the next call asks
- * again. A list that was read is kept for the lifetime of the instance.
+ * again. A list that was read is kept for the lifetime of the instance and
+ * for the key it was read with: another key is another account, whose own
+ * voices differ.
  */
 final class MistralVoiceCatalog
 {
@@ -40,6 +42,9 @@ final class MistralVoiceCatalog
     /** @var list<array<string, mixed>>|null */
     private ?array $read = null;
 
+    /** A fingerprint of the key the list was read with: another key is another account, with voices of its own. */
+    private ?string $readWith = null;
+
     public function __construct(
         private readonly HttpClientInterface $httpClient,
         private readonly LoggerInterface $logger,
@@ -53,7 +58,8 @@ final class MistralVoiceCatalog
      */
     public function voices(#[\SensitiveParameter] string $apiKey): ?array
     {
-        if (null !== $this->read) {
+        $with = hash('sha256', $apiKey);
+        if (null !== $this->read && $with === $this->readWith) {
             return $this->read;
         }
 
@@ -84,6 +90,8 @@ final class MistralVoiceCatalog
 
             return null;
         }
+
+        $this->readWith = $with;
 
         return $this->read = $voices;
     }
