@@ -83,7 +83,11 @@ final class MediaTurnBudgetTest extends TestCase
         $plan = ['allowed' => true, 'limit' => 100, 'used' => 10, 'remaining' => 90, 'hourly' => ['allowed' => true, 'limit' => 5, 'used' => 3, 'remaining' => 2]];
         $this->beingMade = [MediaJob::TYPE_IMAGE, MediaJob::TYPE_IMAGE];
 
-        self::assertNotNull($this->budget(limit: $plan)->refusal($this->request('image'), $this->createStub(User::class)));
+        $refusal = $this->budget(limit: $plan)->refusal($this->request('image'), $this->createStub(User::class));
+
+        self::assertNotNull($refusal);
+        self::assertSame('Rate limit exceeded for IMAGES. Used: 5/5', $refusal->text, 'The refusal names the hour, the limit that is used up, not the month.');
+        self::assertSame(['error' => 'rate_limit_exceeded', 'action' => 'IMAGES', 'used' => 5, 'limit' => 5], $refusal->metadata);
     }
 
     public function testAnAccountWithoutAPlanLimitIsNotAskedForItsJobs(): void

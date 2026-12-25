@@ -78,6 +78,10 @@ final readonly class MediaJobMessageSync
 
         $message = $this->messageRepository->find($messageId);
         if (null === $message) {
+            // The chat was deleted while the job ran. The file was made, and
+            // the job's row is the only one that counts it (#4139).
+            $this->usageRecorder->record($job);
+
             return;
         }
 
