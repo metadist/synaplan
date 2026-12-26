@@ -81,14 +81,19 @@ final class MessagesTurnCollector
     }
 
     /**
-     * The usage of the turn is read from its events. An upstream that is
+     * The usage of the turn is read from its events: the input from
+     * `message_start`, the output from `message_delta`. An upstream that is
      * translated into them (OpenAI, Gemini) learns its prompt tokens when its
-     * own stream ends, after `message_start` went out with none: its events
-     * carry the output tokens only, and the call returns the whole count for
-     * metering. Where the events name no input at all, the input side is the
-     * returned one; without it a run was billed for its output alone, and the
-     * budget between rounds saw no input. Anthropic's own events name their
-     * input and are taken as they are.
+     * own stream ends, after `message_start` went out with none, and the call
+     * returns the whole count for metering. Where `message_start` names no
+     * input at all, the input side is the returned one; without it a run was
+     * billed for its output alone, and the budget between rounds saw no
+     * input. Anthropic's own events name their input and are taken as they
+     * are.
+     *
+     * The closing `message_delta` of a translated stream names the input too,
+     * for the client (#4141). It is the same count as the returned one and is
+     * not read here, so a round's input is counted once.
      */
     private function usage(mixed $reported): MessagesUsage
     {

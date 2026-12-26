@@ -21,7 +21,11 @@ final class MessagesTurnCollectorTest extends TestCase
 {
     private const BODY = ['max_tokens' => 64, 'messages' => [['role' => 'user', 'content' => 'hi']]];
 
-    /** The events of the real translator name no input: the count is the one its call returns. */
+    /**
+     * The real translator names the input in its closing event only, for the
+     * client (#4141). The round takes the count its call returns, once: 1,000
+     * prompt tokens, not 2,000.
+     */
     public function testAnOpenAiRoundIsCountedWithThePromptItsCallReturns(): void
     {
         $sse = 'data: '.json_encode(['choices' => [['index' => 0, 'delta' => ['content' => 'hi']]]], \JSON_THROW_ON_ERROR)."\n\n"

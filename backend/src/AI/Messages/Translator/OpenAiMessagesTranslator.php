@@ -1174,12 +1174,14 @@ final readonly class OpenAiMessagesTranslator implements MessagesTranslatorInter
             ]);
         }
 
+        // `message_start` went out before the upstream told its prompt tokens, so the closing event names them (#4141).
+        $usage = MessagesUsage::fromInclusivePrompt($inputTokens, $outputTokens, $cacheRead, $stopReason);
         $emit([
             'event' => 'message_delta',
             'data' => [
                 'type' => 'message_delta',
                 'delta' => ['stop_reason' => $stopReason, 'stop_sequence' => null],
-                'usage' => ['output_tokens' => $outputTokens],
+                'usage' => $usage->closingStreamUsage(),
             ],
         ]);
         $emit([
@@ -1187,8 +1189,7 @@ final readonly class OpenAiMessagesTranslator implements MessagesTranslatorInter
             'data' => ['type' => 'message_stop'],
         ]);
 
-        // Patch input tokens onto a synthetic message_start is too late; return usage for metering.
-        return MessagesUsage::fromInclusivePrompt($inputTokens, $outputTokens, $cacheRead, $stopReason);
+        return $usage;
     }
 
     /**
@@ -1393,12 +1394,13 @@ final readonly class OpenAiMessagesTranslator implements MessagesTranslatorInter
             ]);
         }
 
+        $usage = MessagesUsage::fromInclusivePrompt($inputTokens, $outputTokens, $cacheRead, $stopReason, $cacheWritten);
         $emit([
             'event' => 'message_delta',
             'data' => [
                 'type' => 'message_delta',
                 'delta' => ['stop_reason' => $stopReason, 'stop_sequence' => null],
-                'usage' => ['output_tokens' => $outputTokens],
+                'usage' => $usage->closingStreamUsage(),
             ],
         ]);
         $emit([
@@ -1406,7 +1408,7 @@ final readonly class OpenAiMessagesTranslator implements MessagesTranslatorInter
             'data' => ['type' => 'message_stop'],
         ]);
 
-        return MessagesUsage::fromInclusivePrompt($inputTokens, $outputTokens, $cacheRead, $stopReason, $cacheWritten);
+        return $usage;
     }
 
     private function responsesOutputHasFunctionCall(mixed $output): bool

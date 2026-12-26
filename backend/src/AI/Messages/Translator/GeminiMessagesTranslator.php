@@ -660,12 +660,14 @@ final readonly class GeminiMessagesTranslator implements MessagesTranslatorInter
             ]);
         }
 
+        $written = GoogleUsage::writtenTokens($this->modelName($requestBody) ?? '', $inputTokens, $cacheRead);
+        $usage = MessagesUsage::fromInclusivePrompt($inputTokens, $outputTokens, $cacheRead, $stopReason, $written);
         $emit([
             'event' => 'message_delta',
             'data' => [
                 'type' => 'message_delta',
                 'delta' => ['stop_reason' => $stopReason, 'stop_sequence' => null],
-                'usage' => ['output_tokens' => $outputTokens],
+                'usage' => $usage->closingStreamUsage(),
             ],
         ]);
         $emit([
@@ -673,8 +675,6 @@ final readonly class GeminiMessagesTranslator implements MessagesTranslatorInter
             'data' => ['type' => 'message_stop'],
         ]);
 
-        $written = GoogleUsage::writtenTokens($this->modelName($requestBody) ?? '', $inputTokens, $cacheRead);
-
-        return MessagesUsage::fromInclusivePrompt($inputTokens, $outputTokens, $cacheRead, $stopReason, $written);
+        return $usage;
     }
 }
