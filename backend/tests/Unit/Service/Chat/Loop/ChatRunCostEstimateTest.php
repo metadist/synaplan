@@ -47,6 +47,64 @@ final class ChatRunCostEstimateTest extends TestCase
         self::assertSame(6_000 + 8_000, ChatRunCostEstimate::next($state));
     }
 
+    public function testACallThatPassesTheLongContextLimitIsPricedAtTheRatesAboveIt(): void
+    {
+        $state = $this->state(str_repeat('a', 1_000));
+        // From 2,500 characters on a character costs 4 instead of 2, and a full answer 45,000 instead of 30,000.
+        $state->rates = new ChatRunRates(2.0, 30_000, 2_500, 4.0, 45_000);
+        // The last call sent 1,000 characters ($0.002) and wrote for $0.008.
+        $state->lastCallMicro = 10_000;
+        $state->lastCallChars = 1_000;
+        $state->messages[] = ['role' => 'tool', 'tool_call_id' => 'c1', 'name' => 'web_search', 'content' => str_repeat('b', 1_000)];
+
+        self::assertSame(4_000 + 8_000, ChatRunCostEstimate::next($state), 'still below the limit');
+        self::assertSame(4_000 + 30_000, ChatRunCostEstimate::wrapUp($state));
+
+        $state->messages[] = ['role' => 'tool', 'tool_call_id' => 'c2', 'name' => 'web_search', 'content' => str_repeat('c', 1_000)];
+
+        // 3,000 characters at 4, and the same writing at one and a half times its price.
+        self::assertSame(12_000 + 12_000, ChatRunCostEstimate::next($state));
+        self::assertSame(12_000 + 45_000, ChatRunCostEstimate::wrapUp($state));
+
+        // The last call was above the limit itself: its input and its writing were billed at the higher rates.
+        $state->lastCallMicro = 12_000 + 9_000;
+        $state->lastCallChars = 3_000;
+        self::assertSame(12_000 + 9_000, ChatRunCostEstimate::next($state));
+    }
+
+    /**
+     * The input is estimated at the dearest rate the model knows. A call
+     * billed for less (its prompt came from the cache) leaves nothing for
+     * what it wrote when that input is taken off its charge. The text the
+     * model wrote is in the transcript: the next call is assumed to write
+     * at least that much.
+     */
+    public function testACallBilledBelowTheEstimatedInputStillLeavesItsAnswerInTheNextEstimate(): void
+    {
+        $state = $this->state(str_repeat('a', 1_000));
+        // 2 a character sent; a full answer of 4,096 tokens costs 40,960: 10 a token.
+        $state->rates = new ChatRunRates(2.0, 40_960);
+        // 1,000 characters read from the cache for 200 instead of 2,000, and an answer for 1,000.
+        $state->lastCallMicro = 1_200;
+        $state->lastCallChars = 1_000;
+        $state->messages[] = ['role' => 'assistant', 'content' => str_repeat('w', 400)];
+
+        // 1,400 characters at 2, and the 400 characters the model wrote: 100 tokens at 10.
+        self::assertSame(2_800 + 1_000, ChatRunCostEstimate::next($state));
+
+        // A tool call counts as written too, and what came after the answer does not.
+        $state->messages[] = ['role' => 'assistant', 'content' => '', 'tool_calls' => [['id' => 'c1', 'type' => 'function', 'function' => ['name' => 'web_search', 'arguments' => '{"q":"x"}']]]];
+        $state->messages[] = ['role' => 'tool', 'tool_call_id' => 'c1', 'name' => 'web_search', 'content' => str_repeat('b', 600)];
+        $call = ChatRunCostEstimate::chars([$state->messages[2]]);
+        self::assertGreaterThan(40, $call);
+        $size = 1_000 + 400 + $call + 600;
+        self::assertSame((int) ceil($size * 2.0 + $call / 4 * 10), ChatRunCostEstimate::next($state));
+
+        // What the charge leaves for the answer counts when it is more than the text.
+        $state->lastCallMicro = 2_000 + 9_000;
+        self::assertSame((int) ceil($size * 2.0 + 9_000), ChatRunCostEstimate::next($state));
+    }
+
     public function testTheWrapUpCostsAtLeastTheDearestCallSoFar(): void
     {
         $state = $this->state('short');

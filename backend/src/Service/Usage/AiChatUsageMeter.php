@@ -72,7 +72,9 @@ final readonly class AiChatUsageMeter
      * the last chunk, which a stopped stream never gets, so the row is
      * estimated from the prompt that was sent, its tool definitions included,
      * and the text that streamed, reasoning included, at the catalog price of
-     * the model that streamed. Any other failure ends here unbilled, as before.
+     * the model that streamed. Where the provider charged the prompt as a
+     * cache write, the row holds those tokens ({@see StoppedStreamUsage}).
+     * Any other failure ends here unbilled, as before.
      *
      * The caller rethrows the Stop right after this. A failing write is only
      * logged, so it never turns the Stop into an error.
@@ -92,12 +94,14 @@ final readonly class AiChatUsageMeter
             $prompt[] = ['role' => 'system', 'content' => (string) json_encode($call->options->tools)];
         }
 
+        $content = '' === $reasoning ? $answer : $reasoning."\n".$answer;
+
         try {
             return $this->write($call->context->userId, [
                 'provider' => $call->provider,
                 'model' => (string) $call->model,
-                'content' => '' === $reasoning ? $answer : $reasoning."\n".$answer,
-                'usage' => [],
+                'content' => $content,
+                'usage' => StoppedStreamUsage::of($call, self::textOf($prompt), self::textOf(self::beforeTheCurrentTurn($call->payload->messages)), $content),
             ], $prompt, ['model_id' => $call->options->modelId], $context, ['status' => 'cancelled']);
         } catch (\Throwable $e) {
             $this->logger->warning('AiChatUsageMeter: failed to record a stopped stream', [
@@ -248,6 +252,29 @@ final readonly class AiChatUsageMeter
         }
 
         return $this->models->findChatIdByProvider($provider, $model);
+    }
+
+    /**
+     * The thread before the current turn. Messages of one role that follow
+     * each other reach Claude as one message, so the turn is the whole last
+     * run of one role and not only its last message.
+     *
+     * @param list<mixed> $messages
+     *
+     * @return list<mixed>
+     */
+    private static function beforeTheCurrentTurn(array $messages): array
+    {
+        $cut = \count($messages) - 1;
+        if ($cut < 1) {
+            return [];
+        }
+        $role = \is_array($messages[$cut]) ? ($messages[$cut]['role'] ?? null) : null;
+        while ($cut > 0 && \is_array($messages[$cut - 1]) && ($messages[$cut - 1]['role'] ?? null) === $role) {
+            --$cut;
+        }
+
+        return \array_slice($messages, 0, $cut);
     }
 
     /**
