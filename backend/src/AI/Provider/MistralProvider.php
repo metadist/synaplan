@@ -12,6 +12,7 @@ use App\AI\Interface\TextToSpeechProviderInterface;
 use App\AI\Interface\ToolCallingChatProviderInterface;
 use App\AI\Provider\Concerns\ChatCompletionsToolSupport;
 use App\AI\Provider\Mistral\MistralReasoning;
+use App\AI\Provider\Mistral\MistralVoiceCatalog;
 use App\AI\Stream\OpenAiChatCompletionsDecoder;
 use App\AI\StructuredOutput\StructuredOutputCapability;
 use App\AI\StructuredOutput\StructuredOutputSchema;
@@ -46,7 +47,6 @@ class MistralProvider implements ChatProviderInterface, ToolCallingChatProviderI
     private const PROVIDER_NAME = 'mistral';
     private const TRANSCRIBE_ENDPOINT = 'https://api.mistral.ai/v1/audio/transcriptions';
     private const SPEECH_ENDPOINT = 'https://api.mistral.ai/v1/audio/speech';
-    private const VOICES_ENDPOINT = 'https://api.mistral.ai/v1/audio/voices';
 
     private const DEFAULT_CHAT_MODEL = 'mistral-large-4';
     private const DEFAULT_TRANSCRIBE_MODEL = 'voxtral-mini-transcribe-3-0';
@@ -71,13 +71,8 @@ class MistralProvider implements ChatProviderInterface, ToolCallingChatProviderI
 
     private const TIMEOUT_AUDIO_SECONDS = 120;
 
-    /**
-     * Cached raw preset-voice catalog, used to resolve a default voice when the
-     * caller didn't pick one. `null` until first lookup.
-     *
-     * @var array<int, array<string, mixed>>|null
-     */
-    private ?array $presetVoiceCache = null;
+    /** The account's voices, read once per instance. */
+    private ?MistralVoiceCatalog $voiceCatalog = null;
 
     /**
      * $apiKey is an explicit override (tests, custom wiring) that wins over
@@ -513,153 +508,47 @@ class MistralProvider implements ChatProviderInterface, ToolCallingChatProviderI
 
     public function getVoices(): array
     {
-        if (!$this->isAvailable()) {
+        $key = $this->resolveApiKey();
+        if (null === $key || '' === $key) {
             return [];
         }
 
-        try {
-            $key = $this->resolveApiKey();
-
-            $response = $this->httpClient->request('GET', self::VOICES_ENDPOINT, [
-                'auth_bearer' => $key,
-                'timeout' => 30,
-            ]);
-
-            if (200 !== $response->getStatusCode()) {
-                return [];
+        $result = [];
+        foreach ($this->voices()->voices($key) ?? [] as $voice) {
+            $id = $voice['id'] ?? ($voice['voice_id'] ?? ($voice['name'] ?? null));
+            if (null === $id) {
+                continue;
             }
-
-            $data = $response->toArray(false);
-            $voices = $data['voices'] ?? (array_is_list($data) ? $data : []);
-
-            $result = [];
-            foreach ($voices as $voice) {
-                if (!is_array($voice)) {
-                    continue;
-                }
-                $id = $voice['id'] ?? ($voice['voice_id'] ?? ($voice['name'] ?? null));
-                if (null === $id) {
-                    continue;
-                }
-                $result[] = [
-                    'id' => (string) $id,
-                    'name' => (string) ($voice['name'] ?? $id),
-                    'description' => (string) ($voice['description'] ?? ''),
-                ];
-            }
-
-            return $result;
-        } catch (\Throwable $e) {
-            $this->logger->error('Failed to fetch Mistral voices: '.$e->getMessage());
-
-            return [];
+            $result[] = [
+                'id' => (string) $id,
+                'name' => (string) ($voice['name'] ?? $id),
+                'description' => (string) ($voice['description'] ?? ''),
+            ];
         }
+
+        return $result;
     }
 
     /**
-     * Resolve a preset voice id for synthesis when the caller didn't pick one.
-     *
-     * Prefers a preset whose language matches the synthesis language, then the
-     * first usable preset, then the documented fallback if the live catalog is
-     * unreachable. Guarantees a non-empty voice so the request never 400s.
+     * A preset voice for a synthesis whose caller picked none: one that
+     * speaks the language and works with the speech model, then any preset
+     * that works with the model, then the documented fallback when the live
+     * list could not be read. Never empty, so the request is never refused
+     * for a missing voice.
      */
-    private function resolveDefaultVoiceId(?string $language): string
+    private function resolveDefaultVoiceId(?string $language, string $model): string
     {
-        $voices = $this->fetchPresetVoices();
-
-        if (null !== $language) {
-            foreach ($voices as $voice) {
-                $slug = $this->voiceSlug($voice);
-                if (null !== $slug && $this->voiceMatchesLanguage($voice, $language)) {
-                    return $slug;
-                }
-            }
+        $key = $this->resolveApiKey();
+        if (null === $key || '' === $key) {
+            return self::DEFAULT_TTS_VOICE;
         }
 
-        foreach ($voices as $voice) {
-            $slug = $this->voiceSlug($voice);
-            if (null !== $slug) {
-                return $slug;
-            }
-        }
-
-        return self::DEFAULT_TTS_VOICE;
+        return $this->voices()->defaultFor($language, $model, $key) ?? self::DEFAULT_TTS_VOICE;
     }
 
-    /**
-     * Fetch (and cache for the instance lifetime) the preset voice catalog. The
-     * hosted API accepts both the human-readable `slug` and the `id` UUID as a
-     * voice identifier; we keep the raw entries so language metadata survives.
-     *
-     * @return array<int, array<string, mixed>>
-     */
-    private function fetchPresetVoices(): array
+    private function voices(): MistralVoiceCatalog
     {
-        if (null !== $this->presetVoiceCache) {
-            return $this->presetVoiceCache;
-        }
-
-        $this->presetVoiceCache = [];
-
-        if (!$this->isAvailable()) {
-            return $this->presetVoiceCache;
-        }
-
-        try {
-            $key = $this->resolveApiKey();
-
-            $response = $this->httpClient->request('GET', self::VOICES_ENDPOINT, [
-                'auth_bearer' => $key,
-                'query' => ['type' => 'preset', 'limit' => 200],
-                'timeout' => 30,
-            ]);
-
-            if (200 !== $response->getStatusCode()) {
-                return $this->presetVoiceCache;
-            }
-
-            $data = $response->toArray(false);
-            $voices = $data['voices'] ?? (array_is_list($data) ? $data : []);
-            $this->presetVoiceCache = array_values(array_filter($voices, 'is_array'));
-        } catch (\Throwable $e) {
-            $this->logger->warning('Mistral: failed to fetch preset voices for default selection: '.$e->getMessage());
-        }
-
-        return $this->presetVoiceCache;
-    }
-
-    /**
-     * @param array<string, mixed> $voice
-     */
-    private function voiceSlug(array $voice): ?string
-    {
-        $slug = $voice['slug'] ?? ($voice['id'] ?? ($voice['voice_id'] ?? null));
-
-        return is_string($slug) && '' !== $slug ? $slug : null;
-    }
-
-    /**
-     * @param array<string, mixed> $voice
-     */
-    private function voiceMatchesLanguage(array $voice, string $language): bool
-    {
-        $target = strtolower(substr($language, 0, 2));
-        if ('' === $target) {
-            return false;
-        }
-
-        $languages = $voice['languages'] ?? [];
-        if (!is_array($languages)) {
-            return false;
-        }
-
-        foreach ($languages as $lang) {
-            if (is_string($lang) && str_starts_with(strtolower($lang), $target)) {
-                return true;
-            }
-        }
-
-        return false;
+        return $this->voiceCatalog ??= new MistralVoiceCatalog($this->httpClient, $this->logger);
     }
 
     // ==================== HELPERS ====================
@@ -746,7 +635,7 @@ class MistralProvider implements ChatProviderInterface, ToolCallingChatProviderI
             $body['ref_audio'] = $options['ref_audio'];
         } else {
             $language = is_string($options['language'] ?? null) ? $options['language'] : null;
-            $body['voice_id'] = $this->resolveDefaultVoiceId($language);
+            $body['voice_id'] = $this->resolveDefaultVoiceId($language, (string) $body['model']);
         }
 
         if ($stream) {
