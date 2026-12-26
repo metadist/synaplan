@@ -160,6 +160,8 @@ final readonly class GatewayToolLoop
      * @param GatewayRunPayer|null $payer               who pays the rounds; null keeps the budget check without the run's own cost
      *
      * @return LoopResult
+     *
+     * @throws GatewayRunInterrupted when a round or a tool fails after a round was answered: it carries what those rounds used
      */
     public function runComplete(
         array $requestBody,
@@ -185,11 +187,15 @@ final readonly class GatewayToolLoop
             new WebFetchBudget($this->config->webFetchMaxPerTurn($user->getId())),
             MessagesToolTurn::assistantFrom($translatorContext),
         );
-        $stop = $this->loop->run(
-            ToolLoopLimits::defaults($this->config->mcpMaxIterations($user->getId())),
-            $adapter,
-            $this->spendGuard($user, $payer, $adapter->usageSoFar(...)),
-        )->stop;
+        try {
+            $stop = $this->loop->run(
+                ToolLoopLimits::defaults($this->config->mcpMaxIterations($user->getId())),
+                $adapter,
+                $this->spendGuard($user, $payer, $adapter->usageSoFar(...)),
+            )->stop;
+        } catch (\Throwable $failure) {
+            throw GatewayRunInterrupted::after($adapter->usageSoFar(), $failure);
+        }
 
         $result = $adapter->result();
         if (ToolLoopStop::Budget === $stop && $result['status'] < 400 && \is_array($result['body'])) {
@@ -210,6 +216,8 @@ final readonly class GatewayToolLoop
      * @param list<string>                                                            $replacedServerTools
      * @param bool                                                                    $activity            the client asked for `synaplan_activity` events around Synaplan's tool calls
      * @param GatewayRunPayer|null                                                    $payer               who pays the rounds; null keeps the budget check without the run's own cost
+     *
+     * @throws GatewayRunInterrupted when a round or a tool fails after a round was answered: it carries what those rounds used
      */
     public function runStream(
         array $requestBody,
@@ -238,11 +246,15 @@ final readonly class GatewayToolLoop
             new WebFetchBudget($this->config->webFetchMaxPerTurn($user->getId())),
             MessagesToolTurn::assistantFrom($translatorContext),
         );
-        $stop = $this->loop->run(
-            ToolLoopLimits::defaults($this->config->mcpMaxIterations($user->getId())),
-            $adapter,
-            $this->spendGuard($user, $payer, $adapter->usageSoFar(...)),
-        )->stop;
+        try {
+            $stop = $this->loop->run(
+                ToolLoopLimits::defaults($this->config->mcpMaxIterations($user->getId())),
+                $adapter,
+                $this->spendGuard($user, $payer, $adapter->usageSoFar(...)),
+            )->stop;
+        } catch (\Throwable $failure) {
+            throw GatewayRunInterrupted::after($adapter->usageSoFar(), $failure);
+        }
         if (ToolLoopStop::Budget === $stop) {
             $adapter->explain(SpendGuard::BUDGET_NOTE);
         }

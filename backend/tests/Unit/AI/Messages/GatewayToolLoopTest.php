@@ -10,6 +10,7 @@ use App\AI\Messages\MessagesTranslatorInterface;
 use App\AI\Messages\MessagesUsage;
 use App\AI\Messages\Tools\AnalyzeImageTool;
 use App\AI\Messages\Tools\GatewayOwnedDeps;
+use App\AI\Messages\Tools\GatewayRunInterrupted;
 use App\AI\Messages\Tools\GatewayToolCatalog;
 use App\AI\Messages\Tools\GatewayToolLoop;
 use App\AI\Messages\Tools\KnowledgeSearchTool;
@@ -2180,6 +2181,124 @@ final class GatewayToolLoopTest extends TestCase
         );
         self::assertSame(['write_file'], $returned);
         self::assertSame([], ServerToolReplay::unpairedUseIds($result['body']['content']));
+    }
+
+    /**
+     * The gateway writes its usage row after the run. A failure in a later
+     * round must not lose the rounds before it (#4140).
+     */
+    public function testARoundThatFailsAfterAnAnsweredOneHandsOutWhatWasUsed(): void
+    {
+        $failure = new \RuntimeException('The upstream closed the connection.');
+        $calls = 0;
+        $translator = $this->createStub(MessagesTranslatorInterface::class);
+        $translator->method('complete')->willReturnCallback(function () use (&$calls, $failure): array {
+            if (2 === ++$calls) {
+                throw $failure;
+            }
+
+            return $this->toolUseBody('toolu_fetch', 'web_fetch', ['url' => 'https://nodejs.org/en']);
+        });
+
+        try {
+            $this->fetchingLoop()->runComplete(...$this->fetchRun($translator));
+            self::fail('The failure of the second round must reach the caller.');
+        } catch (GatewayRunInterrupted $interrupted) {
+            self::assertSame($failure, $interrupted->cause);
+            self::assertSame([8, 4], [$interrupted->usage->inputTokens, $interrupted->usage->outputTokens]);
+        }
+        self::assertSame(2, $calls);
+    }
+
+    public function testAFirstRoundThatFailsIsTheFailureItself(): void
+    {
+        $failure = new \RuntimeException('The upstream closed the connection.');
+        $translator = $this->createStub(MessagesTranslatorInterface::class);
+        $translator->method('complete')->willThrowException($failure);
+        $translator->method('stream')->willThrowException($failure);
+
+        foreach (['runComplete', 'runStream'] as $run) {
+            try {
+                $this->fetchingLoop()->{$run}(...$this->fetchRun($translator, stream: 'runStream' === $run));
+                self::fail('The failure must reach the caller.');
+            } catch (\RuntimeException $thrown) {
+                self::assertSame($failure, $thrown, 'Nothing was answered, so there is nothing to bill: '.$run);
+            }
+        }
+    }
+
+    public function testAStreamedRoundThatFailsAfterAnAnsweredOneHandsOutWhatWasUsed(): void
+    {
+        $failure = new \RuntimeException('The upstream closed the connection.');
+        $calls = 0;
+        $translator = $this->createStub(MessagesTranslatorInterface::class);
+        $translator->method('stream')->willReturnCallback(function (array $body, array $context, callable $emit) use (&$calls, $failure): MessagesUsage {
+            if (2 === ++$calls) {
+                throw $failure;
+            }
+            $this->emitStreamToolTurn($emit, [['id' => 'toolu_fetch', 'name' => 'web_fetch', 'input' => ['url' => 'https://nodejs.org/en']]]);
+
+            return new MessagesUsage(8, 4, 0, 0, 'tool_use');
+        });
+
+        try {
+            $this->fetchingLoop()->runStream(...$this->fetchRun($translator, stream: true));
+            self::fail('The failure of the second round must reach the caller.');
+        } catch (GatewayRunInterrupted $interrupted) {
+            self::assertSame($failure, $interrupted->cause);
+            self::assertSame([8, 4], [$interrupted->usage->inputTokens, $interrupted->usage->outputTokens]);
+        }
+        self::assertSame(2, $calls);
+    }
+
+    /** A round that answers an error ends the run with what the rounds before it used. */
+    public function testARoundThatAnswersAnErrorKeepsTheUsageOfTheRoundsBeforeIt(): void
+    {
+        $calls = 0;
+        $translator = $this->createStub(MessagesTranslatorInterface::class);
+        $translator->method('complete')->willReturnCallback(function () use (&$calls): array {
+            if (2 === ++$calls) {
+                return ['status' => 500, 'headers' => [], 'body' => ['type' => 'error', 'error' => ['type' => 'api_error', 'message' => 'Overloaded']], 'usage' => new MessagesUsage()];
+            }
+
+            return $this->toolUseBody('toolu_fetch', 'web_fetch', ['url' => 'https://nodejs.org/en']);
+        });
+
+        $result = $this->fetchingLoop()->runComplete(...$this->fetchRun($translator));
+
+        self::assertSame(500, $result['status']);
+        self::assertSame([8, 4], [$result['usage']->inputTokens, $result['usage']->outputTokens]);
+        self::assertTrue($result['usage']->shouldMeter());
+    }
+
+    private function fetchingLoop(): GatewayToolLoop
+    {
+        $fetch = $this->createStub(WebFetchTool::class);
+        $fetch->method('execute')->willReturn(['text' => 'Node.js 24 is the current LTS.', 'isError' => false, 'url' => 'https://nodejs.org/en']);
+
+        return $this->webSearchLoop($this->createStub(WebSearchTool::class), webFetch: $fetch);
+    }
+
+    /**
+     * @return list<mixed> the arguments of `runComplete()`, or of `runStream()` with a listener nobody reads
+     */
+    private function fetchRun(MessagesTranslatorInterface $translator, bool $stream = false): array
+    {
+        $user = $this->createStub(User::class);
+        $user->method('getId')->willReturn(5);
+        $run = [
+            ['model' => 'groq:openai/gpt-oss-120b:chat', 'max_tokens' => 256, 'messages' => [['role' => 'user', 'content' => 'What is the current Node LTS?']]],
+            ['api_key' => 'k', 'upstream_url' => 'http://example.test'],
+            $translator,
+            $user,
+            $this->webFetchSnapshot(),
+        ];
+        if ($stream) {
+            $run[] = static function (string|array $chunk): void {
+            };
+        }
+
+        return $run;
     }
 
     private function webSearchLoop(WebSearchTool $webSearch, int $maxRounds = 2, ?WebFetchTool $webFetch = null, int $webFetchMax = 3, ?KnowledgeSearchTool $knowledge = null, bool $budgetLeft = true): GatewayToolLoop
