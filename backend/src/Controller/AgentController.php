@@ -114,7 +114,7 @@ final class AgentController extends AbstractController
     #[OA\Post(
         path: '/api/v1/agents',
         summary: 'Create an assistant draft',
-        description: 'Creates an owner-only draft. When promptId is omitted a BPROMPTS row with topic agent:{slug} is created. When draft is omitted an empty-but-valid agent.v1 document is stored.',
+        description: 'Creates an owner-only draft. When promptId is omitted a BPROMPTS row with topic agent:{slug} is created. A promptId that is given must be a prompt of the caller that no other assistant uses. When draft is omitted an empty-but-valid agent.v1 document is stored.',
         tags: ['Agents'],
         requestBody: new OA\RequestBody(
             required: true,

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Controller;
 
+use App\Entity\Agent;
 use App\Entity\Prompt;
 use App\Entity\User;
 use App\Repository\ConfigRepository;
@@ -112,6 +113,46 @@ final class AgentControllerTest extends WebTestCase
         self::assertStringContainsString('Unknown key "tools.foo"', $body['error']);
     }
 
+    /**
+     * The tasks of an assistant are found by its owner and its prompt, and
+     * the prompt is deleted with the assistant: a prompt is one assistant's.
+     */
+    public function testAPromptThatIsAlreadyAnAssistantsIsRefused(): void
+    {
+        $this->enableFlag();
+        $user = $this->createUser('agent-shared-prompt@synaplan.internal');
+        $this->authenticateClient($this->client, $user);
+        $this->postJson('/api/v1/agents', ['name' => 'First on the prompt']);
+        self::assertSame(Response::HTTP_CREATED, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
+        $first = $this->json()['agent'];
+        $before = $this->em->getRepository(Agent::class)->count(['ownerId' => $user->getId()]);
+
+        $this->postJson('/api/v1/agents', ['name' => 'Second on the prompt', 'promptId' => $first['promptId']]);
+
+        self::assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
+        self::assertSame(['error' => 'promptId is already the prompt of another assistant', 'path' => 'promptId'], $this->json());
+        self::assertSame($before, $this->em->getRepository(Agent::class)->count(['ownerId' => $user->getId()]));
+    }
+
+    /** A prompt of the caller that no assistant uses can still become one's. */
+    public function testAPromptOfTheCallerThatNoAssistantUsesIsTaken(): void
+    {
+        $this->enableFlag();
+        $user = $this->createUser('agent-own-prompt@synaplan.internal');
+        $other = $this->createUser('agent-own-prompt-other@synaplan.internal');
+        $free = $this->prompt((int) $user->getId(), 'free-'.bin2hex(random_bytes(4)));
+        $foreign = $this->prompt((int) $other->getId(), 'foreign-'.bin2hex(random_bytes(4)));
+        $this->authenticateClient($this->client, $user);
+
+        $this->postJson('/api/v1/agents', ['name' => 'On a prompt of mine', 'promptId' => $free]);
+        self::assertSame(Response::HTTP_CREATED, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
+        self::assertSame($free, $this->json()['agent']['promptId']);
+
+        $this->postJson('/api/v1/agents', ['name' => 'On a prompt of someone else', 'promptId' => $foreign]);
+        self::assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode());
+        self::assertSame(['error' => 'promptId was not found', 'path' => 'promptId'], $this->json());
+    }
+
     public function testCreateRequiresName(): void
     {
         $this->enableFlag();
@@ -216,6 +257,20 @@ final class AgentControllerTest extends WebTestCase
         self::assertIsArray($decoded, 'Response was not JSON: '.$this->client->getResponse()->getContent());
 
         return $decoded;
+    }
+
+    private function prompt(int $ownerId, string $topic): int
+    {
+        $prompt = new Prompt();
+        $prompt->setOwnerId($ownerId);
+        $prompt->setLanguage('en');
+        $prompt->setTopic($topic);
+        $prompt->setShortDescription('A prompt of the test');
+        $prompt->setPrompt('Answer briefly.');
+        $this->em->persist($prompt);
+        $this->em->flush();
+
+        return (int) $prompt->getId();
     }
 
     private function createUser(string $email): User
