@@ -9,6 +9,7 @@ use App\Service\Email\EmailChatService;
 use App\Service\Email\Turn\EmailTurn;
 use App\Service\Email\Turn\InboundEmailAnswered;
 use App\Service\Email\Turn\InboundEmailIntake;
+use App\Service\Media\TurnMediaRow;
 use App\Service\Message\ChatErrorPresenter;
 use App\Service\Message\MessageProcessor;
 use App\Service\RateLimitService;
@@ -347,23 +348,15 @@ class WebhookController extends AbstractController
             $responseContent = $response['content'] ?? '';
             $responseMeta = $this->recordWebhookChat($user, $message, $responseContent, $response['metadata'] ?? []);
 
-            $webhookMediaType = $responseMeta['media_type'] ?? null;
-            if ($webhookMediaType) {
-                $mediaAction = match ($webhookMediaType) {
-                    'image' => 'IMAGES',
-                    'video' => 'VIDEOS',
-                    'audio' => 'AUDIOS',
-                    default => null,
-                };
-                if ($mediaAction) {
-                    \App\Service\Usage\LegacyUsageWriter::record($this->rateLimitService, $user, $mediaAction, [
-                        'provider' => $responseMeta['provider'] ?? 'unknown',
-                        'model' => $responseMeta['model'] ?? 'unknown',
-                        'model_id' => $responseMeta['model_id'] ?? null,
-                        'source' => 'WEBHOOK',
-                        'media_usage' => $responseMeta['media_usage'] ?? [],
-                    ]);
-                }
+            $mediaAction = TurnMediaRow::action($responseMeta);
+            if (null !== $mediaAction) {
+                \App\Service\Usage\LegacyUsageWriter::record($this->rateLimitService, $user, $mediaAction, [
+                    'provider' => $responseMeta['provider'] ?? 'unknown',
+                    'model' => $responseMeta['model'] ?? 'unknown',
+                    'model_id' => $responseMeta['model_id'] ?? null,
+                    'source' => 'WEBHOOK',
+                    'media_usage' => $responseMeta['media_usage'] ?? [],
+                ]);
             }
 
             return $this->json([

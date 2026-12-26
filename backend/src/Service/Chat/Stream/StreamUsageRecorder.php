@@ -6,6 +6,7 @@ namespace App\Service\Chat\Stream;
 
 use App\Entity\File;
 use App\Entity\Message;
+use App\Service\Media\TurnMediaRow;
 use App\Service\Message\Processing\FreshInfoRetry;
 use App\Service\RateLimitService;
 use App\Service\Usage\FacadeMeteredChat;
@@ -26,8 +27,6 @@ use Doctrine\ORM\EntityManagerInterface;
  */
 final readonly class StreamUsageRecorder
 {
-    private const MEDIA_ACTIONS = ['image' => 'IMAGES', 'video' => 'VIDEOS', 'audio' => 'AUDIOS'];
-
     public function __construct(
         private RateLimitService $rateLimitService,
         private UsageStatsService $usageStatsService,
@@ -249,7 +248,8 @@ final readonly class StreamUsageRecorder
     /**
      * A media render is recorded here only when the handler did not bill it
      * the moment the provider did (#1146: `usage_recorded`); recording it
-     * twice would double-charge.
+     * twice would double-charge. One that a job in the background makes is
+     * recorded by the job ({@see TurnMediaRow}).
      *
      * @param array<string, mixed> $metadata
      */
@@ -261,7 +261,7 @@ final readonly class StreamUsageRecorder
             return $recorded;
         }
 
-        $mediaAction = is_string($mediaType) ? (self::MEDIA_ACTIONS[$mediaType] ?? null) : null;
+        $mediaAction = TurnMediaRow::action($metadata);
         if (null === $mediaAction) {
             return $recorded;
         }

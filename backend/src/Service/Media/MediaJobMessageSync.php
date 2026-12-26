@@ -78,6 +78,10 @@ final readonly class MediaJobMessageSync
 
         $message = $this->messageRepository->find($messageId);
         if (null === $message) {
+            // The chat was deleted while the job ran. The file was made, and
+            // the job's row is the only one that counts it (#4139).
+            $this->usageRecorder->record($job);
+
             return;
         }
 
@@ -397,9 +401,8 @@ final readonly class MediaJobMessageSync
     private function chargedCost(MediaJob $job): ?string
     {
         $recorded = $this->usageRecorder->record($job);
-        $stashed = $job->getOptions()['_usage_charged_cost'] ?? null;
 
-        return $recorded->chargedCost ?? (is_string($stashed) ? $stashed : null);
+        return $recorded->chargedCost ?? $this->usageRecorder->chargedCost($job);
     }
 
     /**

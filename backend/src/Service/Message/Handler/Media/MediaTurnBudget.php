@@ -5,6 +5,8 @@ namespace App\Service\Message\Handler\Media;
 use App\Entity\Message;
 use App\Entity\User;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Media\MediaJob;
+use App\Service\Media\MediaJobService;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -22,6 +24,7 @@ final readonly class MediaTurnBudget
         private RateLimitService $rateLimitService,
         private PremiumFeatureGate $premiumFeatureGate,
         private LoggerInterface $logger,
+        private MediaJobService $jobs,
     ) {
     }
 
@@ -37,7 +40,7 @@ final readonly class MediaTurnBudget
         }
 
         $mediaAction = $request->mediaAction();
-        $rateLimitCheck = $this->rateLimitService->checkLimit($user, $mediaAction);
+        $rateLimitCheck = $this->withJobsBeingMade($user, $request->mediaType, $this->rateLimitService->checkLimit($user, $mediaAction));
         if (!$rateLimitCheck['allowed']) {
             $errorMessage = "Rate limit exceeded for {$mediaAction}. Used: {$rateLimitCheck['used']}/{$rateLimitCheck['limit']}";
             $this->logger->warning('MediaGenerationHandler: Rate limit exceeded', [
@@ -79,5 +82,40 @@ final readonly class MediaTurnBudget
         }
 
         return null;
+    }
+
+    /**
+     * A medium that a job in the background makes counts against the plan
+     * when the job ends: its usage row is written then. The jobs of the
+     * account that are still being made are therefore held against what the
+     * plan has left, so turns sent one after the other cannot start more
+     * files than the plan pays for.
+     *
+     * @param array<string, mixed> $check the answer of the plan's own check
+     *
+     * @return array<string, mixed>
+     */
+    private function withJobsBeingMade(User $user, string $kind, array $check): array
+    {
+        $monthlyLeft = \is_int($check['remaining'] ?? null) ? $check['remaining'] : \PHP_INT_MAX;
+        $hourly = \is_array($check['hourly'] ?? null) ? $check['hourly'] : [];
+        $hourlyLeft = \is_int($hourly['remaining'] ?? null) ? $hourly['remaining'] : \PHP_INT_MAX;
+        $left = min($monthlyLeft, $hourlyLeft);
+        if (!($check['allowed'] ?? false) || \PHP_INT_MAX === $left) {
+            return $check;
+        }
+
+        $beingMade = \count(array_filter(
+            $this->jobs->findActiveForUser((int) $user->getId(), \PHP_INT_MAX),
+            static fn (MediaJob $job): bool => $kind === $job->getType(),
+        ));
+        if ($beingMade < $left) {
+            return $check;
+        }
+
+        // The refusal names the limit that is used up: the hour's when it is the tighter one.
+        $reached = $hourlyLeft < $monthlyLeft ? $hourly + $check : $check;
+
+        return ['allowed' => false, 'used' => (int) ($reached['used'] ?? 0) + $beingMade, 'remaining' => 0] + $reached;
     }
 }
