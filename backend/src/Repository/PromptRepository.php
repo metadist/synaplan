@@ -294,6 +294,27 @@ class PromptRepository extends ServiceEntityRepository
     }
 
     /**
+     * The system prompts as the prompt list shows them: without the internal
+     * `tools:*` rows, in every language. A system prompt is visible whatever
+     * language the UI speaks.
+     *
+     * @return list<Prompt>
+     */
+    public function findSystemForListing(): array
+    {
+        /** @var list<Prompt> $rows */
+        $rows = $this->createQueryBuilder('p')
+            ->where('p.ownerId = 0')
+            ->andWhere('p.topic NOT LIKE :toolsPrefix')
+            ->setParameter('toolsPrefix', 'tools:%')
+            ->orderBy('p.topic', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $rows;
+    }
+
+    /**
      * A user's own instruction prompts as the UI, MCP and share pickers list
      * them: without internal `tools:*` rows and without the `agent:*` rows an
      * assistant owns (those are edited and shared through the assistant).

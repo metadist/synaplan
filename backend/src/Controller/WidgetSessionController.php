@@ -13,6 +13,7 @@ use App\Repository\WidgetSessionRepository;
 use App\Service\Chat\ChatDeletionService;
 use App\Service\Message\AiResponseSanitizer;
 use App\Service\Widget\WidgetService;
+use App\Service\Widget\WidgetSessionListing;
 use App\Service\Widget\WidgetSessionService;
 use OpenApi\Attributes as OA;
 use Psr\Log\LoggerInterface;
@@ -41,6 +42,7 @@ class WidgetSessionController extends AbstractController
         private LoggerInterface $logger,
         private WidgetService $widgetService,
         private WidgetSessionService $sessionService,
+        private WidgetSessionListing $sessionListing,
     ) {
     }
 
@@ -127,88 +129,12 @@ class WidgetSessionController extends AbstractController
             return $this->json(['error' => 'Access denied'], Response::HTTP_FORBIDDEN);
         }
 
-        // Parse query parameters
         $limit = min((int) $request->query->get('limit', 20), 100);
         $offset = max((int) $request->query->get('offset', 0), 0);
-
-        $filters = [];
-        if ($request->query->has('status')) {
-            $filters['status'] = $request->query->get('status');
-        }
-        if ($request->query->has('mode')) {
-            $filters['mode'] = $request->query->get('mode');
-        }
-        if ($request->query->has('from')) {
-            $filters['from'] = (int) $request->query->get('from');
-        }
-        if ($request->query->has('to')) {
-            $filters['to'] = (int) $request->query->get('to');
-        }
-        if ($request->query->has('sort')) {
-            $filters['sort'] = $request->query->get('sort');
-        }
-        if ($request->query->has('order')) {
-            $filters['order'] = $request->query->get('order');
-        }
-        if ($request->query->has('favorite')) {
-            $filters['favorite'] = filter_var($request->query->get('favorite'), FILTER_VALIDATE_BOOLEAN);
-        }
+        $filters = self::sessionFilters($request);
 
         try {
-            $result = $this->sessionRepository->findSessionsByWidget($widgetId, $limit, $offset, $filters);
-            $modeStats = $this->sessionRepository->countSessionsByMode($widgetId);
-
-            // Get chat IDs for all sessions to fetch actual last messages
-            $chatIds = array_filter(array_map(fn (WidgetSession $s) => $s->getChatId(), $result['sessions']));
-            $lastMessages = !empty($chatIds) ? $this->messageRepository->getLastMessageTextForChats($chatIds) : [];
-
-            $sessionsData = array_map(function (WidgetSession $session) use ($lastMessages) {
-                $chatId = $session->getChatId();
-                // Use actual last message from database, truncated to 100 chars
-                $lastMessagePreview = null;
-                if ($chatId && isset($lastMessages[$chatId])) {
-                    $last = $lastMessages[$chatId];
-                    $lastMessagePreview = AiResponseSanitizer::preview(
-                        $last['text'],
-                        100,
-                        $last['direction'],
-                        $last['provider'],
-                    );
-                }
-
-                return [
-                    'id' => $session->getId(),
-                    'sessionId' => $session->getSessionId(),
-                    'sessionIdDisplay' => $this->anonymizeSessionId($session->getSessionId()),
-                    'chatId' => $chatId,
-                    'messageCount' => $session->getMessageCount(),
-                    'fileCount' => $session->getFileCount(),
-                    'mode' => $session->getMode(),
-                    'humanOperatorId' => $session->getHumanOperatorId(),
-                    'lastMessage' => $session->getLastMessage(),
-                    'lastMessagePreview' => $lastMessagePreview,
-                    'lastHumanActivity' => $session->getLastHumanActivity(),
-                    'created' => $session->getCreated(),
-                    'expires' => $session->getExpires(),
-                    'isExpired' => $session->isExpired(),
-                    'isFavorite' => $session->isFavorite(),
-                    'country' => $session->getCountry(),
-                    'title' => $session->getTitle(),
-                    'customFieldValues' => $session->getCustomFieldValues(),
-                ];
-            }, $result['sessions']);
-
-            return $this->json([
-                'success' => true,
-                'sessions' => $sessionsData,
-                'pagination' => [
-                    'total' => $result['total'],
-                    'limit' => $limit,
-                    'offset' => $offset,
-                    'hasMore' => ($offset + $limit) < $result['total'],
-                ],
-                'stats' => $modeStats,
-            ]);
+            return $this->json($this->sessionListing->page($widgetId, $limit, $offset, $filters));
         } catch (\Exception $e) {
             $this->logger->error('Failed to list widget sessions', [
                 'widget_id' => $widgetId,
@@ -879,10 +805,31 @@ class WidgetSessionController extends AbstractController
      */
     private function anonymizeSessionId(string $sessionId): string
     {
-        if (strlen($sessionId) <= 12) {
-            return $sessionId;
+        return WidgetSessionListing::displayId($sessionId);
+    }
+
+    /**
+     * The filters of the session list, as the query names them.
+     *
+     * @return array<string, mixed>
+     */
+    private static function sessionFilters(Request $request): array
+    {
+        $filters = [];
+        foreach (['status', 'mode', 'sort', 'order'] as $name) {
+            if ($request->query->has($name)) {
+                $filters[$name] = $request->query->get($name);
+            }
+        }
+        foreach (['from', 'to'] as $name) {
+            if ($request->query->has($name)) {
+                $filters[$name] = (int) $request->query->get($name);
+            }
+        }
+        if ($request->query->has('favorite')) {
+            $filters['favorite'] = filter_var($request->query->get('favorite'), FILTER_VALIDATE_BOOLEAN);
         }
 
-        return substr($sessionId, 0, 8).'...'.substr($sessionId, -4);
+        return $filters;
     }
 }
