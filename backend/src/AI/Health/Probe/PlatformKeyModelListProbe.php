@@ -166,11 +166,12 @@ final readonly class PlatformKeyModelListProbe implements ModelListProbeInterfac
      * `model:partner`, and a listed `lab/model` not for `lab/model:nitro`,
      * which the provider is then asked about. A list that could not be read says
      * nothing about any model: the result is the bare reachability check,
-     * as for a provider without such a list.
+     * as for a provider without such a list. The key was accepted a moment
+     * ago, by {@see probe()}: the inventory is told, and does not ask again.
      */
     private function servedElsewhere(string $provider): ProbeResult
     {
-        $listing = $this->inventory->fetch($provider);
+        $listing = $this->inventory->fetch($provider, keyAccepted: true);
         if ($listing->isConclusive()) {
             return ProbeResult::ok($listing->modelIds, listingAuthoritative: false, exactIds: true);
         }

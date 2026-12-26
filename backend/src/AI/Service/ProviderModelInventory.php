@@ -76,7 +76,7 @@ final readonly class ProviderModelInventory implements ProviderModelInventoryInt
         $this->pipeline = $pipeline ?? new AiCallPipeline();
     }
 
-    public function fetch(string $provider): ProviderModelListing
+    public function fetch(string $provider, bool $keyAccepted = false): ProviderModelListing
     {
         $provider = ModelCatalog::normalizeProvider($provider);
 
@@ -103,7 +103,11 @@ final readonly class ProviderModelInventory implements ProviderModelInventoryInt
         }
 
         if ($routed) {
-            return $this->keyRefused($provider, $listing['method'], $listing['url'], $headers) ?? $this->fetchPublicList($provider);
+            // One key check per run: a second one that is rate limited would
+            // leave the run without a list although the key is fine.
+            $refused = $keyAccepted ? null : $this->keyRefused($provider, $listing['method'], $listing['url'], $headers);
+
+            return $refused ?? $this->fetchPublicList($provider);
         }
 
         try {
@@ -255,7 +259,8 @@ final readonly class ProviderModelInventory implements ProviderModelInventoryInt
      * its models behind the key is unreachable when the key is rejected, and
      * so is this one: the key endpoint is asked first, and without its yes
      * the public list is not asked at all. The health probe has checked the
-     * key by then; the availability check has not.
+     * key by then and says so ({@see fetch()}, `$keyAccepted`); the
+     * availability check has not.
      *
      * @param array<string, string> $headers the headers of the key check, with the key filled in
      *

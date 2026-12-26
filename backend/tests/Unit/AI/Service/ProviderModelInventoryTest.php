@@ -274,6 +274,44 @@ final class ProviderModelInventoryTest extends TestCase
     }
 
     /**
+     * A caller that has just had the key accepted says so, and the key
+     * endpoint is not asked a second time in the same run: a second check
+     * that is rate limited would leave the run without a list (#4147).
+     */
+    public function testACallerThatHasCheckedTheKeyIsNotMadeToCheckItAgain(): void
+    {
+        $openRouter = new OpenRouterStub(['z-ai/glm-5.4' => 3]);
+        $openRouter->keyStatus = 429;
+        $router = new HuggingFaceRouterStub(['moonshotai/Kimi-K2.6' => [HuggingFaceRouterStub::partner('deepinfra')]]);
+        $router->whoamiStatus = 429;
+        $config = $this->createStub(ConfigRepository::class);
+
+        $this->assertTrue($openRouter->inventory($config)->fetch('openrouter', keyAccepted: true)->serves('z-ai/glm-5.4'));
+        $this->assertSame([OpenRouterServedModels::MODELS_URL], $openRouter->urls());
+        $this->assertTrue($router->inventory($config)->fetch('huggingface', keyAccepted: true)->serves('moonshotai/Kimi-K2.6:deepinfra'));
+        $this->assertSame([HuggingFaceRouterPins::MODELS_URL], $router->urls());
+
+        $this->assertFalse($openRouter->inventory($config)->fetch('openrouter')->isConclusive(), 'Without that word the key is asked, and a refusal stands.');
+        $this->assertFalse($openRouter->inventory($config, null)->fetch('openrouter', keyAccepted: true)->isConclusive(), 'A provider without a key is not configured, whatever the caller says.');
+    }
+
+    /** Where the list itself is behind the key, the word of the caller changes nothing: the list is the check. */
+    public function testAListBehindTheKeyIsAskedWithTheKeyWhateverTheCallerSays(): void
+    {
+        $sent = [];
+        $client = new MockHttpClient(static function (string $method, string $url, array $options) use (&$sent): MockResponse {
+            $sent[] = implode(' ', $options['normalized_headers']['authorization'] ?? []);
+
+            return new MockResponse('{"error":"invalid key"}', ['http_code' => 401]);
+        });
+
+        $listing = $this->inventoryWithClient($client)->fetch('groq', keyAccepted: true);
+
+        $this->assertFalse($listing->isConclusive());
+        $this->assertSame(['Authorization: Bearer unit-test-provider-key-0123456789'], $sent);
+    }
+
+    /**
      * A key OpenRouter rejects must not end as "checked" through a list
      * anyone may read.
      */
