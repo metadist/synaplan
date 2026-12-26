@@ -109,7 +109,8 @@ class OpenRouterProvider extends AbstractChatCompletionsCloudProvider
                 consoleUrl: 'https://openrouter.ai/settings/keys',
                 validation: ProviderKeyValidation::bearer(self::BASE_URI.'/key'),
                 listOrder: 19,
-                // `/key` proves the key and lists no model.
+                // `/key` proves the key and lists no model. What is served
+                // comes from the public list (OpenRouterServedModels).
                 modelListing: ModelListing::CredentialsOnly,
                 fieldDescription: 'OpenRouter API key — one key for models of many labs; OpenRouter picks the host per request among those it lists as keeping no prompt data. Set "ZDR only" in the account\'s privacy settings to also exclude hosts that keep prompts for abuse checks. Hosts may be outside the EU. Create it at https://openrouter.ai/settings/keys',
                 configSection: ProviderKeyPresentation::SECTION_CLOUD,
