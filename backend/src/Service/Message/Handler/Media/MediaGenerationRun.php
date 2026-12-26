@@ -126,6 +126,7 @@ final readonly class MediaGenerationRun
             [
                 'provider' => $provider,
                 'model' => $modelName,
+                'model_id' => $request->model->id,
                 'format' => 'mp3',
             ]
         );

@@ -9,6 +9,11 @@ use App\AI\Exception\NoSpeakableTextException;
 use App\AI\Health\ModelHealthRecorder;
 use App\AI\Interface\ReportsSpeechUsageInterface;
 use App\AI\Interface\TextToSpeechProviderInterface;
+use App\AI\Pipeline\AiCall;
+use App\AI\Pipeline\AiCallHookInterface;
+use App\AI\Pipeline\AiCallPipeline;
+use App\AI\Pipeline\AiCallResult;
+use App\AI\Pipeline\AsAiCallHook;
 use App\AI\Service\AiFacade;
 use App\AI\Service\ProviderRegistry;
 use App\Model\SpeechTokenUsage;
@@ -18,6 +23,7 @@ use App\Service\Infrastructure\CircuitBreaker;
 use App\Service\ModelConfigService;
 use App\Service\Notification\DiscordNotificationService;
 use App\Service\Usage\TranscriptionUsageRecorder;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Cache\CacheItemPoolInterface;
@@ -65,8 +71,13 @@ final class AiFacadeSynthesizeTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach (glob($this->uploadDir.'/*') ?: [] as $file) {
-            @unlink($file);
+        // A call for a user moves its file into folders below the upload folder.
+        $left = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($this->uploadDir, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::CHILD_FIRST,
+        );
+        foreach ($left as $entry) {
+            $entry->isDir() ? @rmdir($entry->getPathname()) : @unlink($entry->getPathname());
         }
         @rmdir($this->uploadDir);
     }
@@ -228,6 +239,94 @@ final class AiFacadeSynthesizeTest extends TestCase
 
         self::assertSame('gemini-4-neon-tts', $result['usage']->rowMetadata()['model']);
         self::assertNull($result['usage']->rowMetadata()['model_id']);
+    }
+
+    /**
+     * The usage row of a call is priced with the id the call carries. The
+     * default's id belongs to the default model only (#4147, item 3).
+     *
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('calledSpeechModels')]
+    public function testACallCarriesTheIdOfTheModelItCalls(array $options, string $model, ?int $modelId): void
+    {
+        $this->modelConfig->method('getDefaultModel')->willReturn(451);
+        $this->modelConfig->method('getProviderForModel')->willReturn('google');
+        $this->modelConfig->method('getModelName')->willReturn('gemini-3.8-flash-tts');
+        $provider = $this->createMock(TextToSpeechProviderInterface::class);
+        $provider->method('getName')->willReturn('google');
+        $provider->expects(self::once())->method('synthesize')
+            ->with('Guten Morgen zusammen.', self::callback(static fn (array $sent): bool => !\array_key_exists('model_id', $sent) && $model === $sent['model']))
+            ->willReturnCallback(fn (): string => $this->storedAudio());
+        $this->registry->method('getTextToSpeechProvider')->willReturn($provider);
+        /** @var \ArrayObject<int, AiCall> $calls */
+        $calls = new \ArrayObject();
+        $this->facade->setPipeline(new AiCallPipeline([$this->recordingHook($calls)]));
+
+        $result = $this->facade->synthesize('Guten Morgen zusammen.', 'de', 7, $options);
+
+        self::assertSame($model, $result['model']);
+        self::assertSame($modelId, $result['model_id']);
+        self::assertCount(1, $calls);
+        $call = $calls->getIterator()->current();
+        self::assertInstanceOf(AiCall::class, $call);
+        self::assertSame($model, $call->model);
+        self::assertSame($modelId, $call->options->providerOptions['model_id'] ?? null);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string, ?int}>
+     */
+    public static function calledSpeechModels(): iterable
+    {
+        yield 'no model named: the default and its id' => [[], 'gemini-3.8-flash-tts', 451];
+        yield 'the caller names the default itself' => [['provider' => 'google', 'model' => 'gemini-3.8-flash-tts'], 'gemini-3.8-flash-tts', 451];
+        yield 'another model, no id: not the default\'s' => [['provider' => 'google', 'model' => 'gemini-4-neon-tts'], 'gemini-4-neon-tts', null];
+        yield 'another model with its own id' => [['provider' => 'google', 'model' => 'gemini-4-neon-tts', 'model_id' => 460], 'gemini-4-neon-tts', 460];
+        yield 'an id read from stored job data as text' => [['provider' => 'google', 'model' => 'gemini-4-neon-tts', 'model_id' => '460'], 'gemini-4-neon-tts', 460];
+        yield 'a job without an id (null) and another model' => [['provider' => 'google', 'model' => 'gemini-4-neon-tts', 'model_id' => null], 'gemini-4-neon-tts', null];
+        yield 'a job without an id (null) and the default model' => [['model' => 'gemini-3.8-flash-tts', 'model_id' => null], 'gemini-3.8-flash-tts', 451];
+        yield 'an id that is none (0) and another model' => [['model' => 'gemini-4-neon-tts', 'model_id' => 0], 'gemini-4-neon-tts', null];
+    }
+
+    /** Without a signed-in user there is no default to read: the caller's id is the only one. */
+    public function testACallWithoutAUserCarriesOnlyTheIdItIsGiven(): void
+    {
+        $this->modelConfig->expects(self::never())->method('getDefaultModel');
+        $provider = $this->createStub(TextToSpeechProviderInterface::class);
+        $provider->method('getName')->willReturn('google');
+        $provider->method('synthesize')->willReturnCallback(fn (): string => $this->storedAudio());
+        $this->registry->method('getTextToSpeechProvider')->willReturn($provider);
+
+        $named = $this->facade->synthesize('Hallo Welt', 'de', null, ['provider' => 'google', 'model' => 'gemini-4-neon-tts', 'model_id' => 460]);
+        $unnamed = $this->facade->synthesize('Hallo Welt', 'de', null, ['provider' => 'google', 'model' => 'gemini-4-neon-tts']);
+
+        self::assertSame(460, $named['model_id']);
+        self::assertNull($unnamed['model_id']);
+    }
+
+    /**
+     * @param \ArrayObject<int, AiCall> $calls
+     */
+    private function recordingHook(\ArrayObject $calls): AiCallHookInterface
+    {
+        return new #[AsAiCallHook(priority: 100)] class($calls) implements AiCallHookInterface {
+            /** @param \ArrayObject<int, AiCall> $calls */
+            public function __construct(private readonly \ArrayObject $calls)
+            {
+            }
+
+            public function before(AiCall $call): AiCall
+            {
+                $this->calls->append($call);
+
+                return $call;
+            }
+
+            public function after(AiCall $call, AiCallResult $result): void
+            {
+            }
+        };
     }
 
     private function storedAudio(): string

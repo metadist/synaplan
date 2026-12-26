@@ -2883,6 +2883,7 @@
                 {
                     "format": "mp3",
                     "model": "tts-1",
+                    "model_id": 45,
                     "provider": "openai"
                 }
             ]

@@ -49,6 +49,8 @@ final class SyncMediaJobGeneratorLanguageTest extends TestCase
             ->method('synthesize')
             ->with('Hallo Welt', 'de', 7, self::callback(static function (array $opts): bool {
                 return 'piper' === ($opts['provider'] ?? null)
+                    && 'piper-multi' === ($opts['model'] ?? null)
+                    && 140 === ($opts['model_id'] ?? null)
                     && 'mp3' === ($opts['format'] ?? null);
             }))
             ->willReturn([
@@ -70,6 +72,7 @@ final class SyncMediaJobGeneratorLanguageTest extends TestCase
         $job->setType(MediaJob::TYPE_AUDIO);
         $job->setProvider('piper');
         $job->setModel('piper-multi');
+        $job->setModelId(140);
         $job->setPrompt('Hallo Welt');
         $job->setOptions(['lang' => 'de']);
 
