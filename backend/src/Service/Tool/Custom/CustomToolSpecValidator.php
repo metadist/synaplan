@@ -54,7 +54,8 @@ final readonly class CustomToolSpecValidator
                 throw new InvalidToolTemplateException(sprintf('"%s" must be a map of names to values', $mapKey));
             }
         }
-        $this->templates->walk($spec);
+        $spec = CustomToolBody::withoutEmptyBody($spec);
+        $this->templates->walk(CustomToolBody::checked($spec));
         $spec['method'] = $method;
         $spec['url'] = $url;
 

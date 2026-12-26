@@ -87,6 +87,57 @@ final class CustomToolSpecValidatorTest extends TestCase
     }
 
     /** A tool saved before the rule is still renamed or switched off; the list is refused when it is sent again. */
+    /** `{}` and `[]` decode alike, and neither is a body to send (#4143). */
+    public function testAnEmptyBodyIsNotPartOfTheSpec(): void
+    {
+        $validator = new CustomToolSpecValidator(new TemplateRenderer());
+
+        foreach ([[], '', null, '{}', '[]'] as $empty) {
+            $spec = $validator->validate(['method' => 'get', 'url' => 'https://api.example.com/notes', 'body' => $empty], 'read', 'list_notes');
+            self::assertSame(['method' => 'GET', 'url' => 'https://api.example.com/notes'], $spec);
+        }
+
+        $spec = $validator->validate(['method' => 'POST', 'url' => 'https://api.example.com/notes', 'body' => '{"filter":{}}'], 'write', 'find_notes');
+        self::assertSame('{"filter":{}}', $spec['body']);
+    }
+
+    public function testATemplateInABodyKeptAsTextIsChecked(): void
+    {
+        $validator = new CustomToolSpecValidator(new TemplateRenderer());
+
+        $this->expectException(InvalidToolTemplateException::class);
+        $validator->validate(['method' => 'POST', 'url' => 'https://api.example.com/notes', 'body' => '{"title":"{{secret.token}}"}'], 'write', 'find_notes');
+    }
+
+    /**
+     * Each value of a structured body is rendered by itself, so each is
+     * checked by itself: a credential other than the header is refused when
+     * the tool is saved, not on every call, wherever in the body it stands.
+     */
+    public function testEveryValueOfAStructuredBodyIsChecked(): void
+    {
+        $validator = new CustomToolSpecValidator(new TemplateRenderer());
+        $url = 'https://api.example.com/notes';
+
+        $spec = $validator->validate(['method' => 'POST', 'url' => $url, 'body' => '{"title":"{{input.title}}","auth":"{{credential.header}}","note":"line one\\n\\tline two {{input.note}}"}'], 'write', 'find_notes');
+        self::assertSame('{"title":"{{input.title}}","auth":"{{credential.header}}","note":"line one\\n\\tline two {{input.note}}"}', $spec['body'], 'the stored text is not changed by the check');
+
+        foreach ([
+            '{"title":"{{input.title}}","auth":"{{credential.token}}"}',
+            '{"title":"{{input.title}}","nested":{"list":[{"auth":"{{credential.token}}"}]}}',
+            '[{"title":"{{input.title}}"},"{{secret.token}}"]',
+            '{"title":"{{input.title}}","{{credential.token}}":"a property name is a text of the body too"}',
+            '{"list":[{"{{input.title | upper}}":1}]}',
+        ] as $body) {
+            try {
+                $validator->validate(['method' => 'POST', 'url' => $url, 'body' => $body], 'write', 'find_notes');
+                self::fail('accepted: '.$body);
+            } catch (InvalidToolTemplateException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
     public function testASavedSpecWithLinesIsKeptByAnUpdateThatBringsNone(): void
     {
         $saved = ['method' => 'GET', 'url' => 'https://example.com/', 'headers' => ['X-Tenant: acme'], 'query' => ['q=1']];
