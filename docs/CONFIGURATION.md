@@ -1604,9 +1604,13 @@ the automatic reload on is the person's consent. It counts for the Stripe
 subscription it was given under, while that subscription runs and its
 payment is settled and did not fail, and for the amount they chose: an amount above
 `RELOAD_MAX_EUR` is charged as the maximum, and an amount below a raised
-`RELOAD_MIN_EUR` is not charged without a click until the person chooses
-again. An account that a partner or an app store bills has no reload
-settings. A field sent with the value `null` is refused, not read as left
+`RELOAD_MIN_EUR` is not charged without a click until the person switches
+the automatic reload on again. A new amount that is stored while the
+automatic reload does not apply (the payment is open or failed, the
+subscription is another one, the old amount is below the minimum) switches
+it off: the person saw it as off when they named that amount, so it comes
+back only when they switch it on. An account that a partner or an
+app store bills has no reload settings. A field sent with the value `null` is refused, not read as left
 out.
 
 **Reload by hand.** Where the limit dialog offers a top-up, an account on
