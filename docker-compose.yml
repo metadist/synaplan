@@ -1379,7 +1379,7 @@ services:
   # (opencloud-eu/opencloud#3211) is in no release yet.
   # Docs: docs/DEVELOPMENT.md ("OpenCloud and its MCP server")
   opencloud:
-    image: ${SYNAPLAN_OPENCLOUD_IMAGE:-opencloudeu/opencloud-rolling:daily@sha256:1d6496137f82d48c2b6c45707dcc4298a9f16d1256df71d00e11fc62a3cbea65}
+    image: ${SYNAPLAN_OPENCLOUD_IMAGE:-opencloudeu/opencloud-rolling:daily@sha256:19ae83e71d3bd3bf6ace0e062ebf7b32b7ca06eeab33bbbed0fc457461e7ae8b}
     # The tag moves: without this an image pulled long ago stays in use, and
     # an old one does not have the search route.
     pull_policy: always
