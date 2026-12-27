@@ -171,6 +171,13 @@ final readonly class ReloadCharger
             }
             if (null !== $invoiceId) {
                 $this->gateway->discard($invoiceId);
+                // A paid invoice is not taken back. The person may have paid on its page between the two calls.
+                $after = $this->gateway->invoice($invoiceId);
+                if ($after->isPaid()) {
+                    $this->creditOrEnd($user, $reloadId, $after);
+
+                    return $this->outcome($reloadId, $amount);
+                }
             }
         } catch (ReloadGatewayUnavailable $e) {
             // An invoice Stripe does not know cannot be paid: the reload ends all the same.
@@ -366,7 +373,7 @@ final readonly class ReloadCharger
             return $this->outcome($reloadId, $amount);
         }
 
-        $key = $this->chargeKey($user, $attempt, $method);
+        $key = $this->chargeKey($user, $attempt, $method, $present);
         $seen = $attempt->getUpdated();
         try {
             // With the person present their bank may ask them to confirm. Without them
@@ -598,10 +605,13 @@ final readonly class ReloadCharger
      * charges once. The payment method is in it because
      * Stripe refuses a key that comes back with other parameters, and the
      * person may have replaced their card after an answer that was lost.
+     * A charge without the person has a key of its own for the same
+     * reason: a click that follows an automatic charge whose answer was
+     * lost sends other parameters.
      */
-    private function chargeKey(User $user, BillingReload $attempt, string $method): string
+    private function chargeKey(User $user, BillingReload $attempt, string $method, bool $present): string
     {
-        return sprintf('%s-pay-%s-%s-%d', $this->keyOf($user, (int) $attempt->getId()), $method, $attempt->getStatus()->value, $attempt->getUpdated());
+        return sprintf('%s-pay-%s-%s-%d%s', $this->keyOf($user, (int) $attempt->getId()), $method, $attempt->getStatus()->value, $attempt->getUpdated(), $present ? '' : '-off');
     }
 
     /** The start of every idempotency key of one reload. */

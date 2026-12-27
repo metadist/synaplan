@@ -1598,7 +1598,8 @@ What a person chooses (the amount, and whether the budget may reload without
 a click) is their own data. It is stored with the account through
 `PUT /api/v1/subscription/reload` and has no variable. Only the signed-in
 person can call that route; an API key is refused, and an administrator
-acting as the person can only switch the automatic reload off. Switching
+acting as the person can only switch the automatic reload off, and the same
+holds inside the mobile app, where a store sells. Switching
 the automatic reload on is the person's consent. It counts for the Stripe
 subscription it was given under, while that subscription runs and its
 payment is settled and did not fail, and for the amount they chose: an amount above
@@ -1638,12 +1639,15 @@ agreed under that subscription. `AUTO_RELOAD` is off by default, so an
 install charges nobody without a click until its operator switches it on.
 
 After each recorded usage of such an account the app reads its budget, on
-the `async_index` queue and not in the request. When `RELOAD_TRIGGER_EUR` or
-less is left, it starts one reload over the chosen amount: one Stripe
+the `async_index` queue and not in the request. It does the same once when
+the person switches the automatic reload on or changes its amount, because
+a budget that is used up already writes no usage. When `RELOAD_TRIGGER_EUR`
+or less is left, it starts one reload over the chosen amount: one Stripe
 invoice, charged once to the saved card or Link, without the person
 (`off_session`). The credit is added when Stripe reports the invoice as
-paid, as for a reload by hand. The worker that consumes `async_index` has to
-run; without it no automatic reload starts.
+paid, as for a reload by hand. One check runs per account at a time. The
+worker that consumes `async_index` has to run; without it no automatic
+reload starts.
 
 What stops an automatic reload:
 
@@ -1653,9 +1657,16 @@ What stops an automatic reload:
   confirmed, and an account without a saved card or Link leave the reload
   open: nothing is charged again by itself. The person is told by mail and
   on the billing page, and retries, pays the invoice on its page, or ends
-  the reload there.
+  the reload there. A charge Stripe gave no answer to leaves the reload
+  open as well, because the app cannot know whether the card was charged.
+  The mail asks the person to check it on the billing page, where one click
+  credits a payment that went through or charges once more.
 - The last automatic attempt was given up less than 15 minutes ago, because
-  Stripe did not answer or could not work out the tax.
+  Stripe did not answer or could not work out the tax before any charge.
+  Such an attempt is asked for again by itself after those 15 minutes.
+- Three attempts of this billing month ended without a charge: given up, or
+  ended by the person. The third tells the person by mail to reload by
+  hand. The next billing month starts again.
 - An automatic reload of this billing month ended paid and not credited. A
   person has to look at that payment first.
 

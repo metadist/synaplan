@@ -30,6 +30,18 @@ final readonly class ReloadMailer
     /** Where a person manages the reload, under the address of the app. */
     public const BILLING_PATH = '/settings/billing';
 
+    /** The saved payment method was declined. The reload stays open. */
+    public const DECLINED = 'declined';
+    /** The bank wants the payment confirmed, or no card is saved. The reload waits on the page of its invoice. */
+    public const NEEDS_THE_PERSON = 'confirm';
+    /** The payment provider gave no answer to the charge. The reload stays open, and only the person's click settles it. */
+    public const UNANSWERED = 'unanswered';
+    /** The reload could not be started, and the billing month has no further automatic attempt. */
+    public const STOPPED = 'stopped';
+
+    /** The line that says what the person can do, for the reasons that have one of their own. */
+    private const NEXT = [self::UNANSWERED => 'failed.unanswered_next', self::STOPPED => 'failed.stopped_next'];
+
     public function __construct(
         private MailerInterface $mailer,
         private Environment $twig,
@@ -78,10 +90,10 @@ final readonly class ReloadMailer
      * Tells the person that an automatic reload was not charged, and what
      * they can do about it.
      *
-     * @param int  $amountEur         the whole euros the reload was started with
-     * @param bool $needsConfirmation true when the bank wants the payment confirmed, or no card is saved; false for a declined card
+     * @param int    $amountEur the whole euros the reload was started with
+     * @param string $reason    why it was not charged: {@see DECLINED}, {@see NEEDS_THE_PERSON}, {@see UNANSWERED} or {@see STOPPED}
      */
-    public function couldNotReload(string $to, string $locale, int $amountEur, bool $needsConfirmation): void
+    public function couldNotReload(string $to, string $locale, int $amountEur, string $reason): void
     {
         $amount = self::euros((float) $amountEur, $locale);
         $title = $this->text('failed.title', $locale);
@@ -89,8 +101,8 @@ final readonly class ReloadMailer
         $this->send($to, $locale, 'failure', $title, [
             'title' => $title,
             'lines' => [
-                $this->text($needsConfirmation ? 'failed.confirm' : 'failed.declined', $locale, ['%amount%' => $amount]),
-                $this->text('failed.next', $locale),
+                $this->text('failed.'.$reason, $locale, ['%amount%' => $amount]),
+                $this->text(self::NEXT[$reason] ?? 'failed.next', $locale),
             ],
             'button' => $this->text('failed.button', $locale),
             'url' => $this->billingUrl(),

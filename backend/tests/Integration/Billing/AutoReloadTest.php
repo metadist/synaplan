@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Billing;
 
 use App\Entity\User;
+use App\Message\CheckAutoReloadMessage;
 use App\Repository\SubscriptionRepository;
 use App\Service\Billing\BillingSetting;
 use App\Service\Billing\PremiumFeatureGate;
@@ -18,6 +19,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Mime\Email;
 
 /**
@@ -264,6 +266,105 @@ final class AutoReloadTest extends KernelTestCase
         self::assertCount(2, $this->reloadRows($user));
     }
 
+    public function testAnAttemptThatWasGivenUpIsAskedForAgainWithoutAUsageRow(): void
+    {
+        $user = $this->agreed('cus_test_auto_retry');
+        $this->leave($user, '0.00');
+
+        $this->gateway->unavailableAt = 'createInvoice';
+        $first = $this->autoReload()->attempt((int) $user->getId());
+        self::assertNull($first->outcome);
+        self::assertSame(AutoReload::RETRY_AFTER_SECONDS, $first->retryInSeconds, 'a used-up budget writes no usage row that would ask again');
+
+        // A check that only waits asks for nothing more: the retry is already on its way.
+        $waiting = $this->autoReload()->attempt((int) $user->getId());
+        self::assertNull($waiting->outcome);
+        self::assertNull($waiting->retryInSeconds);
+        self::assertSame([], $this->mails(), 'an outage that may pass is not worth a mail');
+    }
+
+    public function testTheHandlerAsksAgainOnceAndDoesNotLoop(): void
+    {
+        $user = $this->agreed('cus_test_auto_handler');
+        $this->leave($user, '0.00');
+        $this->gateway->unavailableAt = 'createInvoice';
+
+        // The test transport runs the delayed message at once: it finds the wait and ends there.
+        static::getContainer()->get(MessageBusInterface::class)->dispatch(new CheckAutoReloadMessage((int) $user->getId()));
+
+        self::assertCount(1, $this->reloadRows($user));
+        self::assertCount(1, $this->gateway->callsOf('createInvoice'));
+    }
+
+    public function testTheThirdAttemptThatIsGivenUpTellsThePersonAndEndsTheMonth(): void
+    {
+        $user = $this->agreed('cus_test_auto_stopped');
+        $this->leave($user, '0.50');
+        $this->gateway->unavailableAt = 'createInvoice';
+
+        for ($attempt = 1; $attempt <= AutoReload::GIVEN_UP_PER_PERIOD; ++$attempt) {
+            $check = $this->autoReload()->attempt((int) $user->getId());
+            self::assertNull($check->outcome);
+            self::assertSame($attempt < AutoReload::GIVEN_UP_PER_PERIOD ? AutoReload::RETRY_AFTER_SECONDS : null, $check->retryInSeconds, 'attempt '.$attempt);
+            $this->connection->executeStatement('UPDATE BBILLING_RELOADS SET BUPDATED = BUPDATED - ? WHERE BUSERID = ?', [AutoReload::RETRY_AFTER_SECONDS, (int) $user->getId()]);
+        }
+
+        $mails = $this->mails();
+        self::assertCount(1, $mails, 'one mail, for the last attempt');
+        self::assertStringContainsString('could not be started', (string) $mails[0]->getHtmlBody());
+        self::assertStringContainsString('reload by hand', (string) $mails[0]->getHtmlBody());
+
+        // The provider answers again: this billing month has no further automatic attempt.
+        $this->gateway->unavailableAt = null;
+        self::assertNull($this->autoReload()->check((int) $user->getId()));
+        self::assertCount(AutoReload::GIVEN_UP_PER_PERIOD, $this->reloadRows($user));
+        self::assertSame([], $this->gateway->callsOf('pay'));
+    }
+
+    public function testAChargeWithoutAnAnswerLeavesTheReloadOpenAndTellsThePerson(): void
+    {
+        $user = $this->agreed('cus_test_auto_unanswered');
+        $this->leave($user, '0.50');
+        $this->gateway->unavailableAt = 'pay';
+
+        $check = $this->autoReload()->attempt((int) $user->getId());
+
+        self::assertNull($check->outcome);
+        self::assertNull($check->retryInSeconds, 'whether the card was charged is not known: nothing more happens without the person');
+        $rows = $this->reloadRows($user);
+        self::assertSame(['pending', '1'], [$rows[0]['BSTATUS'], (string) $rows[0]['BOPEN']]);
+        $mail = $this->mailTo((string) $user->getMail());
+        self::assertNotNull($mail);
+        self::assertStringContainsString('did not answer in time', (string) $mail->getHtmlBody());
+
+        // The open reload keeps every later check from charging.
+        $this->gateway->unavailableAt = null;
+        self::assertNull($this->autoReload()->check((int) $user->getId()));
+        self::assertCount(1, $this->gateway->callsOf('pay'));
+        self::assertCount(1, $this->mails());
+    }
+
+    public function testAChargeWithoutThePersonHasAKeyOfItsOwn(): void
+    {
+        $user = $this->agreed('cus_test_auto_key');
+        $this->leave($user, '1.00');
+
+        $this->autoReload()->check((int) $user->getId());
+
+        $key = (string) $this->gateway->callsOf('pay')[0]['key'];
+        self::assertStringEndsWith('-off', $key, 'a click that follows sends other parameters, so it needs another key');
+    }
+
+    public function testAReloadThatWasPaidAMomentAgoIsInTheBudgetTheCheckReads(): void
+    {
+        $user = $this->agreed('cus_test_auto_fresh');
+        $this->leave($user, '1.00');
+
+        self::assertSame('paid', $this->autoReload()->check((int) $user->getId())?->state);
+        self::assertNull($this->autoReload()->check((int) $user->getId()), 'the credit of the first reload is counted before a second one is thought of');
+        self::assertCount(1, $this->reloadRows($user));
+    }
+
     public function testAPaymentThatGaveNoCreditStopsTheAutomaticReloadsOfTheMonth(): void
     {
         $user = $this->agreed('cus_test_auto_uncredited');
@@ -271,7 +372,7 @@ final class AutoReloadTest extends KernelTestCase
         // An automatic reload of this month was paid and could not be credited: a person has to look at it.
         $this->connection->executeStatement(
             "INSERT INTO BBILLING_RELOADS (BUSERID, BAMOUNT, BSTATUS, BTRIGGER, BOPEN, BSTRIPE_INVOICE_ID, BERROR_CODE, BCREATED, BUPDATED) VALUES (?, '20.00', 'void', 'auto', NULL, ?, ?, ?, ?)",
-            [(int) $user->getId(), 'in_test_uncredited_'.$user->getId(), ReloadCredit::NOT_CREDITED, time() - 7200, time() - 7200],
+            [(int) $user->getId(), 'in_test_uncredited_'.$user->getId(), ReloadCredit::NOT_CREDITED, time(), time()],
         );
 
         self::assertNull($this->autoReload()->check((int) $user->getId()));

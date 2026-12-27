@@ -17,4 +17,8 @@ email:
       declined: 'Votre budget est presque épuisé et la recharge automatique de %amount% n''a pas abouti : votre moyen de paiement a été refusé. Rien n''a été débité.'
       confirm: 'Votre budget est presque épuisé et la recharge automatique de %amount% vous attend : votre banque souhaite que vous confirmiez le paiement, ou aucune carte n''est enregistrée. Rien n''a encore été débité.'
       next: 'Ouvrez votre page de facturation pour réessayer, payer la facture ou mettre fin à cette recharge. Aucune autre recharge automatique ne démarre d''ici là.'
+      unanswered: 'Votre budget est presque épuisé et nous n''avons pas pu terminer la recharge automatique de %amount% : notre prestataire de paiement n''a pas répondu à temps.'
+      unanswered_next: 'Ouvrez votre page de facturation et vérifiez cette recharge. Vous y voyez si le paiement a abouti et vous pouvez réessayer. Aucune autre recharge automatique ne démarre d''ici là.'
+      stopped: 'Votre budget est presque épuisé et la recharge automatique de %amount% n''a pas pu démarrer, après plusieurs tentatives. Rien n''a été débité.'
+      stopped_next: 'Ouvrez votre page de facturation pour recharger manuellement. La recharge automatique réessaiera lors de votre prochain mois de facturation.'
       button: 'Ouvrir la facturation'

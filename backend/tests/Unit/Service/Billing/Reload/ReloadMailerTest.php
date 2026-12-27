@@ -45,8 +45,10 @@ final class ReloadMailerTest extends KernelTestCase
             'receipt by hand' => $this->sent(static fn (ReloadMailer $mailer) => $mailer->reloaded('ada@example.com', $locale, 20.0, 'https://invoice.example.test/i/1', null, 1.0)),
             'receipt automatic' => $this->sent(static fn (ReloadMailer $mailer) => $mailer->reloaded('ada@example.com', $locale, 20.0, 'https://invoice.example.test/i/1', [2, 3], 1.0)),
             'receipt last' => $this->sent(static fn (ReloadMailer $mailer) => $mailer->reloaded('ada@example.com', $locale, 20.0, null, [3, 3], 1.0)),
-            'declined' => $this->sent(static fn (ReloadMailer $mailer) => $mailer->couldNotReload('ada@example.com', $locale, 20, false)),
-            'confirm' => $this->sent(static fn (ReloadMailer $mailer) => $mailer->couldNotReload('ada@example.com', $locale, 20, true)),
+            'declined' => $this->sent(static fn (ReloadMailer $mailer) => $mailer->couldNotReload('ada@example.com', $locale, 20, ReloadMailer::DECLINED)),
+            'confirm' => $this->sent(static fn (ReloadMailer $mailer) => $mailer->couldNotReload('ada@example.com', $locale, 20, ReloadMailer::NEEDS_THE_PERSON)),
+            'unanswered' => $this->sent(static fn (ReloadMailer $mailer) => $mailer->couldNotReload('ada@example.com', $locale, 20, ReloadMailer::UNANSWERED)),
+            'stopped' => $this->sent(static fn (ReloadMailer $mailer) => $mailer->couldNotReload('ada@example.com', $locale, 20, ReloadMailer::STOPPED)),
         ];
 
         foreach ($mails as $name => $mail) {
@@ -61,13 +63,14 @@ final class ReloadMailerTest extends KernelTestCase
 
         self::assertStringContainsString('https://invoice.example.test/i/1', (string) $mails['receipt by hand']->getHtmlBody());
         self::assertNotSame($mails['receipt automatic']->getHtmlBody(), $mails['receipt last']->getHtmlBody(), 'the last automatic reload of the month says so');
-        self::assertNotSame($mails['declined']->getHtmlBody(), $mails['confirm']->getHtmlBody());
+        $failures = array_map(static fn (Email $mail): string => (string) $mail->getHtmlBody(), [$mails['declined'], $mails['confirm'], $mails['unanswered'], $mails['stopped']]);
+        self::assertCount(4, array_unique($failures), 'each reason has its own words');
     }
 
     public function testFrenchIsNotEnglish(): void
     {
-        $french = $this->sent(static fn (ReloadMailer $mailer) => $mailer->couldNotReload('ada@example.com', 'fr', 20, false));
-        $english = $this->sent(static fn (ReloadMailer $mailer) => $mailer->couldNotReload('ada@example.com', 'en', 20, false));
+        $french = $this->sent(static fn (ReloadMailer $mailer) => $mailer->couldNotReload('ada@example.com', 'fr', 20, ReloadMailer::DECLINED));
+        $english = $this->sent(static fn (ReloadMailer $mailer) => $mailer->couldNotReload('ada@example.com', 'en', 20, ReloadMailer::DECLINED));
 
         self::assertNotSame($english->getSubject(), $french->getSubject());
         self::assertStringContainsString('recharger', (string) $french->getSubject());

@@ -142,4 +142,8 @@ email:
       declined: 'Dein Guthaben ist fast aufgebraucht, und das automatische Nachladen von %amount% hat nicht geklappt: Dein Zahlungsmittel wurde abgelehnt. Es wurde nichts belastet.'
       confirm: 'Dein Guthaben ist fast aufgebraucht, und das automatische Nachladen von %amount% wartet auf dich: Deine Bank möchte die Zahlung bestätigt haben, oder es ist keine Karte gespeichert. Bisher wurde nichts belastet.'
       next: 'Öffne deine Abrechnungsseite, um es noch einmal zu versuchen, die Rechnung zu bezahlen oder dieses Nachladen zu beenden. Bis dahin startet kein weiteres automatisches Nachladen.'
+      unanswered: 'Dein Guthaben ist fast aufgebraucht, und wir konnten die automatische Nachladung von %amount% nicht abschließen: Unser Zahlungsanbieter hat nicht rechtzeitig geantwortet.'
+      unanswered_next: 'Öffne deine Abrechnungsseite und prüfe diese Nachladung. Dort siehst du, ob die Zahlung geklappt hat, und kannst es noch einmal versuchen. Bis dahin startet keine weitere automatische Nachladung.'
+      stopped: 'Dein Guthaben ist fast aufgebraucht, und die automatische Nachladung von %amount% konnte auch nach mehreren Versuchen nicht gestartet werden. Es wurde nichts abgebucht.'
+      stopped_next: 'Öffne deine Abrechnungsseite, um von Hand nachzuladen. Das automatische Nachladen versucht es in deinem nächsten Abrechnungsmonat wieder.'
       button: 'Abrechnung öffnen'

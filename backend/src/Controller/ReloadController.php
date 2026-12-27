@@ -8,6 +8,7 @@ use App\DTO\ReloadChargeView;
 use App\DTO\ReloadSettingsView;
 use App\Entity\User;
 use App\Service\Auth\TokenService;
+use App\Service\Billing\Reload\AutoReloadTrigger;
 use App\Service\Billing\Reload\ReloadCharger;
 use App\Service\Billing\Reload\ReloadOutcome;
 use App\Service\Billing\Reload\ReloadOverview;
@@ -53,6 +54,7 @@ final class ReloadController extends AbstractController
         private readonly ReloadSettingsChange $change,
         private readonly ReloadCharger $charger,
         private readonly ClientContextResolver $clients,
+        private readonly AutoReloadTrigger $trigger,
     ) {
     }
 
@@ -110,12 +112,12 @@ final class ReloadController extends AbstractController
     #[OA\Response(response: 401, description: 'Authentication required')]
     #[OA\Response(
         response: 403,
-        description: 'Called with an API key: the reload settings need the signed-in person. Or IMPERSONATION: an administrator acting as this person sent an amount or auto true; only switching auto off is accepted then',
+        description: 'Called with an API key: the reload settings need the signed-in person. Or IMPERSONATION: an administrator acting as this person sent an amount or auto true; only switching auto off is accepted then. Or NATIVE_CHANNEL_REQUIRES_IAP: the same two from inside the mobile app, where a store sells',
         content: new OA\JsonContent(
             required: ['error'],
             properties: [
                 new OA\Property(property: 'error', type: 'string', example: 'End the administrator session first. Only the person can agree to charges.'),
-                new OA\Property(property: 'code', type: 'string', enum: ['IMPERSONATION'], example: 'IMPERSONATION'),
+                new OA\Property(property: 'code', type: 'string', enum: ['IMPERSONATION', 'NATIVE_CHANNEL_REQUIRES_IAP'], example: 'IMPERSONATION'),
             ],
             type: 'object'
         )
@@ -158,9 +160,15 @@ final class ReloadController extends AbstractController
         if (!\is_array($data) || ([] !== $data && array_is_list($data)) || (\array_key_exists('auto', $data) && !\is_bool($data['auto']))) {
             return $this->json(['error' => 'Send a JSON object with amount_eur (a whole number), auto (true or false), or both'], Response::HTTP_BAD_REQUEST);
         }
+        // Giving the consent, or changing its amount, is what only the person may do. Withdrawing it is not.
+        $consents = \array_key_exists('amount_eur', $data) || true === ($data['auto'] ?? null);
         // An administrator acting as the person may withdraw the consent, but not give it or change its amount.
-        if (null !== $request->attributes->get(TokenService::IMPERSONATOR_ATTRIBUTE) && (\array_key_exists('amount_eur', $data) || true === ($data['auto'] ?? null))) {
+        if ($consents && null !== $request->attributes->get(TokenService::IMPERSONATOR_ATTRIBUTE)) {
             return $this->json(['error' => 'End the administrator session first. Only the person can agree to charges.', 'code' => self::IMPERSONATION], Response::HTTP_FORBIDDEN);
+        }
+        // Inside the mobile app a store sells: no charge on a card is agreed to there. Switching off still works.
+        if ($consents && $this->clients->fromRequest($request)->isMobileApp) {
+            return $this->json(['error' => 'In-app purchases are handled through the app store on this device.', 'code' => 'NATIVE_CHANNEL_REQUIRES_IAP'], Response::HTTP_FORBIDDEN);
         }
         if (\array_key_exists('amount_eur', $data) && null === $data['amount_eur']) {
             return $this->json(['error' => 'The reload amount must be a whole number of euros.', 'code' => ReloadSettingsRejected::AMOUNT_INVALID], Response::HTTP_UNPROCESSABLE_ENTITY);
@@ -169,6 +177,10 @@ final class ReloadController extends AbstractController
             $this->change->apply($user, $data['amount_eur'] ?? null, $data['auto'] ?? null);
         } catch (ReloadSettingsRejected $e) {
             return $this->json(['error' => $e->getMessage(), 'code' => $e->errorCode], $e->httpStatus);
+        }
+        // The budget may be low already: an account that just agreed is checked once, without waiting for usage.
+        if ($consents) {
+            $this->trigger->afterConsent($user);
         }
 
         return $this->show($user);

@@ -102,6 +102,25 @@ class BillingReloadRepository extends ServiceEntityRepository
     }
 
     /**
+     * How many automatic reloads that were started between $from and $to
+     * (Unix seconds, inclusive) ended without a charge: given up because
+     * the payment provider did not carry them out, or ended by the person.
+     */
+    public function countGivenUpAutomaticInPeriod(int $userId, int $from, int $to): int
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            "SELECT COUNT(*) FROM BBILLING_RELOADS
+              WHERE BUSERID = :user AND BTRIGGER = :trigger AND BSTATUS = 'void' AND BCREATED >= :from AND BCREATED <= :to"
+        );
+        $statement->bindValue('user', $userId, ParameterType::INTEGER);
+        $statement->bindValue('trigger', ReloadTrigger::Auto->value);
+        $statement->bindValue('from', $from, ParameterType::INTEGER);
+        $statement->bindValue('to', $to, ParameterType::INTEGER);
+
+        return (int) $statement->executeQuery()->fetchOne();
+    }
+
+    /**
      * The reload that holds the account's open slot, read fresh from the
      * database, or null when the slot is free.
      */

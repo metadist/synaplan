@@ -9,8 +9,10 @@ use App\Model\ReloadTrigger;
 use App\Repository\BillingReloadRepository;
 use App\Service\Billing\Reload\FakeReloadChargeGateway;
 use App\Service\Billing\Reload\ReloadChargeGateway;
+use App\Tests\Support\HookedReloadGateway;
 use App\Tests\Support\ReloadScene;
 use App\Tests\Trait\AuthenticatedTestTrait;
+use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Response;
@@ -37,6 +39,7 @@ final class ReloadEndAndRecordsTest extends WebTestCase
 
     private KernelBrowser $client;
     private FakeReloadChargeGateway $gateway;
+    private HookedReloadGateway $hooked;
 
     protected function setUp(): void
     {
@@ -45,7 +48,9 @@ final class ReloadEndAndRecordsTest extends WebTestCase
         // One kernel for every request of a test, so the provider below keeps its invoices.
         $this->client->disableReboot();
         $this->gateway = new FakeReloadChargeGateway();
-        static::getContainer()->set(ReloadChargeGateway::class, $this->gateway);
+        // The hooks let a test act between two calls of one request. Without a hook every call passes through.
+        $this->hooked = new HookedReloadGateway($this->gateway);
+        static::getContainer()->set(ReloadChargeGateway::class, $this->hooked);
     }
 
     protected function tearDown(): void
@@ -101,6 +106,80 @@ final class ReloadEndAndRecordsTest extends WebTestCase
         self::assertSame(10.0, (float) ($this->json()['credit_eur'] ?? 0));
         self::assertSame('paid', $this->reloadRows($user)[0]['BSTATUS']);
         self::assertSame([], $this->gateway->callsOf('discard'));
+    }
+
+    public function testAReloadThatIsPaidWhileItIsEndedIsCreditedToo(): void
+    {
+        $user = $this->subscriber('cus_test_end_race_confirm');
+        $this->post('/now', ['amount_eur' => 10]);
+        self::assertSame('action_required', $this->json()['state'] ?? null);
+        $invoiceId = (string) $this->reloadRows($user)[0]['BSTRIPE_INVOICE_ID'];
+
+        // The person pays on the page of the invoice after it was read and before it is taken back.
+        $this->hooked->before['discard'] = function () use ($invoiceId): void {
+            $this->gateway->payOnItsPage($invoiceId);
+        };
+
+        $this->post('/cancel', ['reload_id' => $this->reloadIdOf($user)]);
+
+        self::assertSame('paid', $this->json()['state'] ?? null, 'a paid invoice is not taken back, so its money is credit');
+        self::assertSame('paid', $this->reloadRows($user)[0]['BSTATUS']);
+    }
+
+    public function testSwitchingTheAutomaticReloadOnWithALowBudgetReloadsWithoutWaitingForUsage(): void
+    {
+        $connection = static::getContainer()->get(Connection::class);
+        $rows = [['BILLING', 'AUTO_RELOAD', 'true'], ['SYSTEM_FLAGS', 'COST_BUDGET_GATE_ENABLED', 'true'], ['BILLING', 'MARKUP_PERCENT', '0']];
+        $before = [];
+        foreach ($rows as [$group, $setting, $value]) {
+            $before[] = $connection->fetchOne('SELECT BVALUE FROM BCONFIG WHERE BOWNERID = 0 AND BGROUP = ? AND BSETTING = ?', [$group, $setting]);
+            $connection->executeStatement('DELETE FROM BCONFIG WHERE BOWNERID = 0 AND BGROUP = ? AND BSETTING = ?', [$group, $setting]);
+            $connection->executeStatement('INSERT INTO BCONFIG (BOWNERID, BGROUP, BSETTING, BVALUE) VALUES (0, ?, ?, ?)', [$group, $setting, $value]);
+        }
+
+        try {
+            $user = $this->subscriber('cus_test_consent_low');
+            // The whole budget of the plan is used up: no turn runs, so no usage row would ask.
+            $connection->executeStatement(
+                "INSERT INTO BUSELOG (BUSERID, BUNIXTIMES, BACTION, BPROVIDER, BMODEL, BTOKENS, BPROMPT_TOKENS, BCOMPLETION_TOKENS, BCACHED_TOKENS, BCACHE_CREATION_TOKENS, BESTIMATED, BCOST, BLATENCY, BSTATUS, BERROR, BMETADATA)
+                 VALUES (?, ?, 'MESSAGES', 'test', 'test-model', 10, 5, 5, 0, 0, 0, '500.00', 1, 'success', '', '{}')",
+                [(int) $user->getId(), time()],
+            );
+
+            $this->client->request('PUT', self::URL, server: ['CONTENT_TYPE' => 'application/json'], content: '{"amount_eur":20,"auto":true}');
+
+            self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+            $reloads = $this->reloadRows($user);
+            self::assertCount(1, $reloads);
+            self::assertSame(['paid', 'auto', '20.00'], [$reloads[0]['BSTATUS'], $reloads[0]['BTRIGGER'], $reloads[0]['BAMOUNT']]);
+        } finally {
+            foreach ($rows as $index => [$group, $setting]) {
+                $connection->executeStatement('DELETE FROM BCONFIG WHERE BOWNERID = 0 AND BGROUP = ? AND BSETTING = ?', [$group, $setting]);
+                if (false !== $before[$index]) {
+                    $connection->executeStatement('INSERT INTO BCONFIG (BOWNERID, BGROUP, BSETTING, BVALUE) VALUES (0, ?, ?, ?)', [$group, $setting, (string) $before[$index]]);
+                }
+            }
+            if (isset($user)) {
+                $connection->executeStatement('DELETE FROM BUSELOG WHERE BUSERID = ?', [(int) $user->getId()]);
+            }
+        }
+    }
+
+    public function testInsideTheMobileAppNobodyAgreesToACharge(): void
+    {
+        $user = $this->subscriber('cus_test_consent_app');
+        $app = ['CONTENT_TYPE' => 'application/json', 'HTTP_USER_AGENT' => 'Synaplan Mobile V2.4'];
+
+        foreach (['{"auto":true}', '{"amount_eur":20}', '{"amount_eur":20,"auto":true}'] as $body) {
+            $this->client->request('PUT', self::URL, server: $app, content: $body);
+            self::assertSame(Response::HTTP_FORBIDDEN, $this->client->getResponse()->getStatusCode(), $body);
+            self::assertSame('NATIVE_CHANNEL_REQUIRES_IAP', $this->json()['code'] ?? null);
+        }
+        self::assertArrayNotHasKey('reload', $this->storedDetails($user), 'nothing was stored');
+
+        // Switching it off is no charge, so the app may do that.
+        $this->client->request('PUT', self::URL, server: $app, content: '{"auto":false}');
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
     }
 
     public function testAReloadWhosePaymentIsStillSettlingIsNotEnded(): void
