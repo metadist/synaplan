@@ -383,11 +383,11 @@ final readonly class GroupPolicyService
     }
 
     /**
-     * The chat model a seat starts on, or null when the
-     * seat rule has nothing to say and the configured default applies.
-     * {@see SeatDefaultModel} holds the order; this hands it the answer to
-     * "is it allowed" so the seat rule and the allow-list are asked here
-     * and nowhere else.
+     * The model the level of the account starts on for a capability, or
+     * null when the level has nothing to say and the configured default
+     * applies. {@see SeatDefaultModel} holds the order; this hands it the
+     * answer to "is it allowed" so the seat rule and the allow-list are
+     * asked here and nowhere else.
      *
      * @param \Closure(int): ?int $serving the id that answers for a model id right now, or null when none can
      */
@@ -399,6 +399,18 @@ final readonly class GroupPolicyService
             fn (int $modelId, bool $lockedDefault): bool => $this->isModelAllowed($userId, $modelId, $capability, $lockedDefault),
             $serving,
         );
+    }
+
+    /** The level of the account when the settings name starting models for it here ({@see SeatDefaultModel::packageOf()}), else null. */
+    public function packageOf(?int $userId): ?string
+    {
+        return $this->seatDefault?->packageOf($userId);
+    }
+
+    /** The id of the model that level starts on for a capability ({@see SeatDefaultModel::packageModel()}), or null. */
+    public function packageModel(?int $userId, string $capability): ?int
+    {
+        return $this->seatDefault?->packageModel($userId, $capability);
     }
 
     /**

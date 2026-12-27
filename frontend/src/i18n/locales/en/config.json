@@ -2,6 +2,7 @@
   "config": {
     "setByAdmin": "Set by your administrator",
     "fromGroup": "Default from your group",
+    "fromPlan": "{plan} default",
     "aiModels": {
       "title": "AI models",
       "description": "Configure and manage your AI models",
@@ -46,6 +47,11 @@
       "resetDefaultsSuccess": "Suggested models have been applied",
       "resetDefaultsNoneApplied": "No suggested model could be applied — no AI provider is configured yet. Add an API key first.",
       "resetDefaultsError": "Failed to apply suggested models",
+      "resetToPlan": "Reset to {plan} defaults",
+      "resetToPlanConfirm": "Go back to the default models of your {plan} plan? Your own model choices will be removed.",
+      "resetToPlanSuccess": "Your models are back on the {plan} defaults",
+      "resetToPlanError": "Could not reset to the plan defaults",
+      "planDefaultsHint": "Your {plan} plan comes with its own default models. Change any of them here. \"Reset to {plan} defaults\" brings them back.",
       "tableName": "Name",
       "tableService": "Service",
       "tableRating": "Rating",

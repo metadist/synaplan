@@ -1,4 +1,5 @@
 import {
+  GetApiConfigModelsDefaultsResponseSchema,
   GetApiConfigModelsListResponseSchema,
   GetApiConfigRoutingSummaryModelGetResponseSchema,
   PostApiConfigModelsDefaultsSaveResponseSchema,
@@ -31,11 +32,19 @@ export interface ModelsResponse {
   groupLimits?: { names: string[]; combined: boolean }
 }
 
+/** The plan of an account that starts on default models of its own. */
+export type DefaultsPlan = NonNullable<
+  z.infer<typeof GetApiConfigModelsDefaultsResponseSchema>['plan']
+>
+
 export interface DefaultsResponse {
   success: boolean
   defaults: Record<Capability, number | null>
   locked?: Partial<Record<Capability, boolean>>
-  sources?: Partial<Record<Capability, 'admin' | 'group' | 'user'>>
+  /** `plan`: the model the plan of the account starts on, which nobody chose for it. */
+  sources?: Partial<Record<Capability, 'admin' | 'group' | 'user' | 'plan'>>
+  /** Set when the plan of the account has default models of its own; the reset goes back to them. */
+  plan?: DefaultsPlan | null
 }
 
 export interface SaveDefaultsRequest {
@@ -109,6 +118,8 @@ export interface ResetDefaultsResponse {
   success: boolean
   message: string
   defaults: Record<string, number>
+  /** Only when the account went back to the default models of its plan. */
+  plan?: DefaultsPlan
 }
 
 export type SummaryModelResponse = z.infer<typeof GetApiConfigRoutingSummaryModelGetResponseSchema>
@@ -137,8 +148,8 @@ export const saveSummaryModel = async (
 }
 
 /**
- * Remove all user-specific model overrides so the user falls back
- * to the platform defaults.
+ * Take the person back to the default models they started on: those of
+ * their plan when it has its own, else the suggested ones.
  */
 export const resetDefaultModels = async (): Promise<ResetDefaultsResponse> => {
   return httpClient<ResetDefaultsResponse>('/api/v1/config/models/defaults/reset', {

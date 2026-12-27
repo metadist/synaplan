@@ -81,6 +81,21 @@ If you set one of them, set their successors before the update. `CONFIG_BILLING_
 
 ---
 
+## Default Models of a Plan
+
+An install with Stripe billing now gives EDU, CORE, and PRO default models of their own, whether `CONFIG_BILLING_SEAT_MODEL_RULES` is on or off. Before, only EDU had one, for chat, and only while the rule was on.
+
+- **What changes for an account.** An EDU, CORE, or PRO account that chose no model itself starts on the models of its plan after the update, for chat, file analysis, reading pictures, images, video, speech, and transcription. A model the person chose stays, and so does the default of their group. A plan's model is used only when its provider key is set; otherwise the default of the installation answers as before.
+- **Keep one set of defaults for everyone.** Set `CONFIG_BILLING_SEAT_DEFAULT_MODELS={}` before the update.
+- **Your own sets.** `CONFIG_BILLING_SEAT_DEFAULT_MODELS` takes a JSON object, level → capability → catalog key. The value replaces the default as a whole.
+- **`CONFIG_BILLING_SEAT_DEFAULT_CHAT` still works.** A level it names keeps that chat model. Its default is now empty, because the EDU chat model moved into the new setting.
+- **Every model for every plan.** That is `CONFIG_BILLING_SEAT_MODEL_RULES` off, the default. An install that pinned it to `true` keeps the plan limits until the pin is removed.
+- **Without Stripe nothing changes.**
+
+The sets and the order in which a default is picked are in [Configuration](CONFIGURATION.md#seats-and-billing-billing).
+
+---
+
 ## Where the Rule Ends
 
 - **Upgrades go forward.** A database that a newer release has migrated does not run under an older one. Going back means restoring the pre-update backup and the old version pin.

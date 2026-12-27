@@ -651,6 +651,15 @@ see the package the way the person who holds it does.
   is the calendar month. A chat turn is refused once the budget is used up
   while the budget gate is on (`CONFIG_SYSTEM_FLAGS_COST_BUDGET_GATE_ENABLED`,
   see [Configuration](CONFIGURATION.md)).
+- **The default models.** Every account may use every model. The packages
+  differ in the models they start on: EDU chats on `gpt-oss-120b` (Groq), CORE
+  on GPT-6.1 Terra, PRO on Claude Opus 5.6, and each has its own models for
+  images, video, speech and reading pictures (the table is in
+  [Configuration](CONFIGURATION.md#seats-and-billing-billing), "Default models
+  of a plan"). A package model is used when its provider key is set in
+  `backend/.env`; without the key the default of the installation answers. On
+  AI → Models a default that comes from the package is marked with its name,
+  and "Reset to <package> defaults" removes the account's own choices.
 - **No payment behind them.** The level is a grant from an administrator.
   There is no Stripe customer and no subscription. A checkout, a plan change
   or a budget reload started from one of them is a real call to the Stripe

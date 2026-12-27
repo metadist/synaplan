@@ -362,6 +362,11 @@
       "resetDefaultsSuccess": "Se han aplicado los modelos sugeridos",
       "resetDefaultsNoneApplied": "No se pudo aplicar ningún modelo sugerido: todavía no hay ningún proveedor de IA configurado. Añade primero una clave de API.",
       "resetDefaultsError": "No se pudieron aplicar los modelos sugeridos",
+      "resetToPlan": "Restablecer los predeterminados de {plan}",
+      "resetToPlanConfirm": "¿Volver a los modelos predeterminados de tu plan {plan}? Se eliminarán tus propias elecciones de modelo.",
+      "resetToPlanSuccess": "Tus modelos vuelven a ser los predeterminados de {plan}",
+      "resetToPlanError": "No se pudieron restablecer los predeterminados del plan",
+      "planDefaultsHint": "Tu plan {plan} incluye sus propios modelos predeterminados. Puedes cambiar cualquiera aquí. «Restablecer los predeterminados de {plan}» los recupera.",
       "tableName": "Nombre",
       "tableService": "Servicio",
       "tableRating": "Calificación",
@@ -1044,6 +1049,7 @@
     },
     "setByAdmin": "Definido por su administrador",
     "fromGroup": "Valor predeterminado de su grupo",
+    "fromPlan": "Predeterminado de {plan}",
     "embeddingSwitch": {
       "scopes": {
         "search": "Índice de Smart Search"

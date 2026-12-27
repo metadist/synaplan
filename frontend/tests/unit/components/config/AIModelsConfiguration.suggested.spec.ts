@@ -59,9 +59,12 @@ describe('AIModelsConfiguration suggested-models button', () => {
     vi.clearAllMocks()
   })
 
-  const mountWith = async (providers: ReturnType<typeof provider>[]) => {
+  const mountWith = async (
+    providers: ReturnType<typeof provider>[],
+    defaults: Record<string, unknown> = { defaults: {} }
+  ) => {
     getModels.mockResolvedValue({ success: true, models: {}, providers })
-    getDefaultModels.mockResolvedValue({ success: true, defaults: {} })
+    getDefaultModels.mockResolvedValue({ success: true, ...defaults })
     const pinia = createPinia()
     setActivePinia(pinia)
     useAuthStore().user = { id: 1, email: 'person@example.com', level: 'NEW', isAdmin: false }
@@ -86,5 +89,27 @@ describe('AIModelsConfiguration suggested-models button', () => {
     const button = await mountWith([provider('openai', false), provider('ollama', false, false)])
 
     expect(button.exists()).toBe(false)
+  })
+
+  it('keeps its text for an account without a plan of its own', async () => {
+    const button = await mountWith([provider('openai', true)], { defaults: {}, plan: null })
+
+    expect(button.text()).toBe('Select suggested models')
+    expect(wrapper?.find('[data-testid="hint-plan-defaults"]').exists()).toBe(false)
+    expect(wrapper?.find('[data-testid="badge-from-plan"]').exists()).toBe(false)
+  })
+
+  it('names the plan of the account and marks the defaults that come from it', async () => {
+    const button = await mountWith([provider('openai', true)], {
+      defaults: { CHAT: 76, TEXT2PIC: 348 },
+      sources: { CHAT: 'plan', TEXT2PIC: 'user' },
+      plan: { level: 'EDU', name: 'EDU' },
+    })
+
+    expect(button.text()).toBe('Reset to EDU defaults')
+    expect(wrapper?.get('[data-testid="hint-plan-defaults"]').text()).toContain('Your EDU plan')
+    const badges = wrapper?.findAll('[data-testid="badge-from-plan"]') ?? []
+    expect(badges).toHaveLength(1)
+    expect(badges[0].text()).toBe('EDU default')
   })
 })

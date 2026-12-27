@@ -393,18 +393,19 @@ final class ConfigController extends AbstractController
     }
 
     /**
-     * Replace the calling user's model configuration with the
-     * code-recommended defaults from DefaultModelConfigSeeder.
+     * Take the calling user back to the default models they started on.
      *
-     * Removes stale per-user overrides and writes fresh ones that match the
-     * catalog-recommended models, skipping any whose provider is not usable
-     * here. Other users and the global (ownerId=0) row are unaffected.
+     * An account whose plan starts on models of its own gets those: its
+     * own choices are removed and nothing is written. Every other account
+     * gets the code-recommended defaults from DefaultModelConfigSeeder,
+     * written as its own, skipping any whose provider is not usable here.
+     * Other users and the global (ownerId=0) row are unaffected.
      */
     #[Route('/models/defaults/reset', name: 'models_defaults_reset', methods: ['POST'])]
     #[OA\Post(
         path: '/api/v1/config/models/defaults/reset',
-        summary: 'Apply recommended model defaults to own configuration',
-        description: 'Replaces all per-user DEFAULTMODEL overrides with the recommended defaults (from DefaultModelConfigSeeder) that are usable on this installation: a recommended model whose provider has no key is replaced by the first usable model for that capability, and nothing is written when no provider is usable at all. Does NOT modify global defaults — other users are unaffected. Returns the newly written defaults; for an account whose plan limits its models, each capability is returned with the model that will answer for it.',
+        summary: 'Reset own model defaults to the plan or the recommended ones',
+        description: 'For an account whose plan starts on default models of its own (`plan` of GET /api/v1/config/models/defaults is set): removes all per-user DEFAULTMODEL overrides and writes nothing, so the account follows its plan again; returns the model that now answers per capability and the plan. For every other account: replaces all per-user DEFAULTMODEL overrides with the recommended defaults (from DefaultModelConfigSeeder) that are usable on this installation: a recommended model whose provider has no key is replaced by the first usable model for that capability, and nothing is written when no provider is usable at all. Does NOT modify global defaults — other users are unaffected. Returns the newly written defaults; for an account whose plan limits its models, each capability is returned with the model that will answer for it.',
         security: [['Bearer' => []]],
         tags: ['Configuration']
     )]
@@ -420,6 +421,16 @@ final class ConfigController extends AbstractController
                     type: 'object',
                     description: 'New default model IDs per capability',
                     example: ['CHAT' => 161, 'SORT' => 76]
+                ),
+                new OA\Property(
+                    property: 'plan',
+                    type: 'object',
+                    description: 'Only when the account went back to the defaults of its plan',
+                    required: ['level', 'name'],
+                    properties: [
+                        new OA\Property(property: 'level', type: 'string', example: 'EDU'),
+                        new OA\Property(property: 'name', type: 'string', example: 'EDU'),
+                    ]
                 ),
             ]
         )

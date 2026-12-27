@@ -18,15 +18,19 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
 /**
- * The chat model a seat starts on: the person's choice if the seat reaches
- * it, the model the operator named for the level if it can answer, the
- * default of the installation if allowed, the cheapest chat model the seat
- * reaches.
+ * The model a level starts on: the person's choice or the default of their
+ * group if the seat reaches it, the model the operator named for the level
+ * if it can answer, the default of the installation if allowed, and for a
+ * chat on a seat the rule limits the cheapest chat model the seat reaches.
  *
  * A new EDU account chats on `groq:openai/gpt-oss-120b`. Groq is no
  * frontier service, so every seat reaches its models. Without the Groq key
  * the next rule applies. Nothing is stored for the account, so the class
  * under test holds nothing it could write with.
+ *
+ * Unless a test stores its own, the one starting model there is is the
+ * chat model of EDU ({@see EDU_CHAT_ONLY}), and the model rule limits the
+ * seats.
  *
  * The rows are built here. The plan of a lab model is the one {@see PLANS}
  * names, or PRO when it names none; the models of the open service are
@@ -52,6 +56,16 @@ final class SeatDefaultModelTest extends TestCase
     private const EMBEDDING = 60;
     private const PICTURE_READER = 61;
     private const IMAGE = 62;
+    private const IMAGE_EDITOR = 63;
+    private const FILM = 64;
+    private const ANIMATION = 65;
+    private const OPEN_READER = 66;
+
+    /** The starting models of the tests that name none: EDU chats on the Groq model, and nothing else is named. */
+    private const EDU_CHAT_ONLY = '{"EDU":{"CHAT":"groq:openai/gpt-oss-120b:chat"}}';
+
+    /** A whole set for EDU and one model for CORE and TEAM. The picture reader of the lab is no model of any plan, so only PRO reaches it. */
+    private const SETS = '{"EDU":{"CHAT":"groq:openai/gpt-oss-120b:chat","ANALYZE":"lab:edu-model","PIC2TEXT":"open:reader-two:pic2text","TEXT2PIC":"lab:image-one:text2pic","PIC2PIC":"lab:image-two:text2pic","TEXT2VID":"lab:film-one:text2vid","IMG2VID":"lab:animate-one:text2vid"},"CORE":{"PIC2TEXT":"lab:reader-one:pic2text"},"TEAM":{"TEXT2PIC":"lab:image-one:text2pic"}}';
 
     /** The plans of the lab's models in this test: two EDU models a person can pick, one they cannot, one CORE model, one offered to no plan. */
     private const PLANS = '{"lab:edu-cheap":"EDU","lab:edu-model":"EDU","lab:hidden-edu":"EDU","lab:core-model":"CORE","lab:offered-to-none":"NONE"}';
@@ -63,6 +77,9 @@ final class SeatDefaultModelTest extends TestCase
         'lab:embed-one' => self::EMBEDDING,
         'lab:reader-one:pic2text' => self::PICTURE_READER,
         'lab:image-one:text2pic' => self::IMAGE,
+        'lab:image-two:text2pic' => self::IMAGE_EDITOR,
+        'lab:film-one:text2vid' => self::FILM,
+        'lab:animate-one:text2vid' => self::ANIMATION,
     ];
 
     /** @var array<int, Model> */
@@ -88,6 +105,12 @@ final class SeatDefaultModelTest extends TestCase
             self::EMBEDDING => self::modelRow('embed-one', 'vectorize', priceOut: 0.02),
             self::PICTURE_READER => self::modelRow('reader-one', 'pic2text', priceOut: 0.3),
             self::IMAGE => self::modelRow('image-one', 'text2pic', priceOut: 0.04),
+            self::IMAGE_EDITOR => self::modelRow('image-two', 'text2pic', priceOut: 0.05)->setJson(['features' => ['pic2pic']]),
+            self::FILM => self::modelRow('film-one', 'text2vid', priceOut: 0.07),
+            // Shares the tag of text-to-video and needs a picture to start from.
+            self::ANIMATION => self::modelRow('animate-one', 'text2vid', priceOut: 1.25)->setJson(['features' => ['image2video']]),
+            // Added at runtime: no key of the catalog names it.
+            self::OPEN_READER => self::modelRow('reader-two', 'pic2text', self::OPEN_SERVICE, 0.5),
         ];
         foreach ($this->rows as $id => $row) {
             (new \ReflectionProperty(Model::class, 'id'))->setValue($row, $id);
@@ -148,11 +171,19 @@ final class SeatDefaultModelTest extends TestCase
         self::assertSame(self::SEAT_DEFAULT, $this->pick('EDU', configured: [(string) self::EDU_DEAR], source: 'environment', unusable: [self::EDU_DEAR]), 'a pinned model without a usable provider is passed over too');
     }
 
-    public function testAPinChangesNothingWhileTheRuleDoesNotAct(): void
+    public function testWithoutTheRuleAPinIsReachedByEverySeat(): void
     {
-        self::assertNull($this->pick('EDU', configured: [(string) self::PRO], source: 'environment', stored: [BillingSetting::SEAT_MODEL_RULES->value => 'false']));
+        $ruleOff = [BillingSetting::SEAT_MODEL_RULES->value => 'false'];
+
+        self::assertSame(self::PRO, $this->pick('EDU', configured: [(string) self::PRO], source: 'environment', stored: $ruleOff), 'no seat is limited, so the pin comes first as it does for a model the seat reaches');
         self::assertNull($this->pick('EDU', configured: [(string) self::PRO], source: 'environment', billing: false));
-        self::assertNull($this->pick('TEAM', configured: [(string) self::PRO], source: 'environment'), 'a plan without a limit is left to the caller, which uses the pin as before');
+        self::assertNull($this->pick('TEAM', configured: [(string) self::PRO], source: 'environment'), 'a level without a model of its own is left to the caller, which uses the pin as before');
+    }
+
+    public function testTheDefaultOfTheGroupOfThePersonComesBeforeTheModelOfTheLevel(): void
+    {
+        self::assertSame(self::EDU_DEAR, $this->pick('EDU', configured: [(string) self::EDU_DEAR, (string) self::PRO], source: 'group'));
+        self::assertSame(self::SEAT_DEFAULT, $this->pick('EDU', configured: [(string) self::PRO, (string) self::EDU_DEAR], source: 'group'), 'a group default the seat does not reach gives way to the model of the level');
     }
 
     public function testAGroupAllowListNarrowsEveryStep(): void
@@ -205,19 +236,120 @@ final class SeatDefaultModelTest extends TestCase
         self::assertSame(self::PRO, $this->pick('PRO', configured: [(string) self::PRO]));
     }
 
-    public function testWithoutTheRuleNothingIsPicked(): void
+    public function testWithoutTheRuleALevelStillStartsOnItsModelAndReachesEveryOther(): void
     {
-        self::assertNull($this->pick('EDU', configured: [(string) self::PRO], stored: [BillingSetting::SEAT_MODEL_RULES->value => 'false']));
-        self::assertNull($this->pick('EDU', configured: [(string) self::PRO], billing: false));
-        self::assertNull($this->pick('EDU', configured: [(string) self::PRO], userId: null), 'a caller without an account has no seat');
+        $ruleOff = [BillingSetting::SEAT_MODEL_RULES->value => 'false'];
+
+        self::assertSame(self::SEAT_DEFAULT, $this->pick('EDU', configured: [(string) self::PRO], stored: $ruleOff));
+        self::assertSame(self::PRO, $this->pick('EDU', configured: [(string) self::PRO], source: 'user', stored: $ruleOff), 'the person may choose any model');
+        self::assertSame(self::PRO, $this->pick('EDU', configured: [(string) self::PRO], unusable: [self::SEAT_DEFAULT], stored: $ruleOff), 'the default of the installation answers when the model of the level cannot');
+        self::assertNull($this->pick('EDU', configured: [], unusable: [self::SEAT_DEFAULT], stored: $ruleOff), 'no "cheapest" model without a limit: the caller goes on to the first usable one');
+        self::assertNull($this->pick('CORE', configured: [(string) self::PRO], stored: $ruleOff), 'a level without a model of its own is left alone');
     }
 
-    public function testOnlyTheChatDefaultIsPicked(): void
+    public function testWithoutBillingOrWithoutAnAccountNothingIsPicked(): void
     {
-        foreach (['SORT', 'TOOLS', 'SUMMARIZE', 'PIC2TEXT', 'TEXT2PIC', 'VECTORIZE'] as $capability) {
-            self::assertNull($this->pick('EDU', configured: [(string) self::PRO], capability: $capability), $capability);
+        self::assertNull($this->pick('EDU', configured: [(string) self::PRO], billing: false));
+        self::assertNull($this->pick('EDU', configured: [(string) self::PRO], userId: null), 'a caller without an account has no level');
+    }
+
+    public function testACapabilityTheLevelNamesNoModelForIsLeftToTheCaller(): void
+    {
+        foreach (['SORT', 'MEM', 'VECTORIZE', 'TOOLS', 'SUMMARIZE', 'PLAN'] as $capability) {
+            self::assertNull($this->pick('EDU', configured: [(string) self::PRO], capability: $capability, stored: [BillingSetting::SEAT_DEFAULT_MODELS->value => self::SETS]), $capability.' has no starting model on any level');
+        }
+        foreach (['ANALYZE', 'PIC2TEXT', 'TEXT2PIC', 'VOICE_LIVE'] as $capability) {
+            self::assertNull($this->pick('EDU', configured: [(string) self::PRO], capability: $capability), $capability.': the level names a chat model only, and only a chat has a cheapest model');
         }
         self::assertSame(self::SEAT_DEFAULT, $this->pick('EDU', configured: [], capability: 'chat'));
+    }
+
+    /** @return iterable<string, array{string, int}> */
+    public static function startingModelsOfEdu(): iterable
+    {
+        yield 'CHAT' => ['CHAT', self::SEAT_DEFAULT];
+        yield 'ANALYZE, a chat row named without its tag' => ['ANALYZE', self::EDU_DEAR];
+        yield 'PIC2TEXT, a row added at runtime' => ['PIC2TEXT', self::OPEN_READER];
+        yield 'TEXT2PIC' => ['TEXT2PIC', self::IMAGE];
+        yield 'PIC2PIC, an image row that edits pictures' => ['PIC2PIC', self::IMAGE_EDITOR];
+        yield 'TEXT2VID' => ['TEXT2VID', self::FILM];
+        yield 'IMG2VID, a video row that starts from a picture' => ['IMG2VID', self::ANIMATION];
+    }
+
+    #[DataProvider('startingModelsOfEdu')]
+    public function testALevelStartsOnItsModelForEveryCapabilityTheSettingNames(string $capability, int $expected): void
+    {
+        $sets = [BillingSetting::SEAT_DEFAULT_MODELS->value => self::SETS];
+
+        foreach (['true', 'false'] as $rule) {
+            $stored = $sets + [BillingSetting::SEAT_MODEL_RULES->value => $rule];
+
+            self::assertSame($expected, $this->pick('EDU', configured: [(string) self::PRO], capability: $capability, stored: $stored, logger: $this->loggerNeverWarned()), 'rule '.$rule);
+            self::assertSame($expected, $this->pick('EDU', configured: [(string) self::PRO], capability: strtolower($capability), stored: $stored), 'the capability in lower case, rule '.$rule);
+            self::assertSame($expected, $this->packageModel('EDU', $capability, $stored), 'the page reads the same row, rule '.$rule);
+        }
+    }
+
+    public function testThePersonsChoiceAndTheDefaultOfTheInstallationKeepTheirPlacesForEveryCapability(): void
+    {
+        $sets = [BillingSetting::SEAT_DEFAULT_MODELS->value => self::SETS];
+
+        self::assertSame(self::IMAGE_EDITOR, $this->pick('EDU', configured: [(string) self::IMAGE_EDITOR], source: 'user', capability: 'TEXT2PIC', stored: $sets), 'the person chose another image model');
+        self::assertSame(self::IMAGE_EDITOR, $this->pick('EDU', configured: [(string) self::IMAGE_EDITOR], capability: 'TEXT2PIC', unusable: [self::IMAGE], stored: $sets), 'the default of the installation answers when the model of the level cannot');
+        self::assertNull($this->pick('EDU', configured: [], capability: 'TEXT2PIC', unusable: [self::IMAGE], stored: $sets), 'only a chat is given the cheapest model: the caller goes on to the first usable image model');
+        self::assertSame(self::IMAGE, $this->pick('TEAM', configured: [(string) self::IMAGE_EDITOR], capability: 'TEXT2PIC', stored: $sets), 'a level the rule does not limit can be given a starting model too');
+    }
+
+    public function testAModelOfTheLevelThatItsSeatDoesNotReachIsPassedOverForAnyCapability(): void
+    {
+        $sets = [BillingSetting::SEAT_DEFAULT_MODELS->value => self::SETS];
+
+        // The picture reader of the lab is in no plan, so a CORE seat does not reach it while the rule limits the seats.
+        self::assertSame(self::OPEN_READER, $this->pick('CORE', configured: [(string) self::OPEN_READER], capability: 'PIC2TEXT', stored: $sets));
+        self::assertSame(self::PICTURE_READER, $this->pick('CORE', configured: [(string) self::OPEN_READER], capability: 'PIC2TEXT', stored: $sets + [BillingSetting::SEAT_MODEL_RULES->value => 'false']), 'and reaches it when it does not');
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function keysThatDoNotServeTheirCapability(): iterable
+    {
+        yield 'a video model that needs a picture, for text-to-video' => ['TEXT2VID', 'lab:animate-one:text2vid'];
+        yield 'a video model that takes text only, for image-to-video' => ['IMG2VID', 'lab:film-one:text2vid'];
+        yield 'an image model that edits nothing, for editing pictures' => ['PIC2PIC', 'lab:image-one:text2pic'];
+        yield 'a chat model, for reading pictures' => ['PIC2TEXT', 'groq:openai/gpt-oss-120b:chat'];
+        yield 'an image model, for speech' => ['TEXT2SOUND', 'lab:image-one:text2pic'];
+    }
+
+    #[DataProvider('keysThatDoNotServeTheirCapability')]
+    public function testAKeyThatDoesNotServeTheCapabilityItIsNamedForIsPassedOverAndLogged(string $capability, string $key): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('warning')->with(
+            self::stringContains('does not serve'),
+            self::callback(static fn (array $context): bool => BillingSetting::SEAT_DEFAULT_MODELS->value === $context['setting'] && 'EDU' === $context['level'] && $capability === $context['capability'] && self::CATALOG[$key] === $context['model_id']),
+        );
+        $stored = [
+            BillingSetting::SEAT_DEFAULT_MODELS->value => (string) json_encode(['EDU' => [$capability => $key]]),
+            BillingSetting::SEAT_MODEL_RULES->value => 'false',
+        ];
+
+        self::assertSame(self::PRO, $this->pick('EDU', configured: [(string) self::PRO], capability: $capability, stored: $stored, logger: $logger), 'the order goes on as if the level had no model for it');
+        self::assertNull($this->packageModel('EDU', $capability, $stored), 'and the page shows no model of the plan');
+    }
+
+    public function testThePackageOfAnAccountIsItsLevelWhereTheSettingsNameModelsForIt(): void
+    {
+        $sets = [BillingSetting::SEAT_DEFAULT_MODELS->value => self::SETS];
+
+        self::assertSame('EDU', $this->packageOf('EDU', $sets));
+        self::assertSame('TEAM', $this->packageOf('TEAM', $sets), 'any level the setting names');
+        self::assertSame('EDU', $this->packageOf('EDU', $sets + [BillingSetting::SEAT_MODEL_RULES->value => 'false']), 'whether the rule limits the seats or not');
+        self::assertNull($this->packageOf('PRO', $sets), 'a level the setting does not name');
+        self::assertNull($this->packageOf('EDU', $sets, billing: false), 'no plans are sold here');
+        self::assertNull($this->packageOf('EDU', [BillingSetting::SEAT_DEFAULT_MODELS->value => '{}']));
+        self::assertSame('CORE', $this->packageOf('CORE', [BillingSetting::SEAT_DEFAULT_CHAT->value => '{"CORE":"lab:core-model"}']), 'the older chat setting names a level too');
+        self::assertNull($this->packageModel('PRO', 'CHAT', $sets));
+        self::assertNull($this->packageModel('EDU', 'SORT', $sets));
+        self::assertNull($this->packageModel('EDU', 'CHAT', $sets, billing: false));
     }
 
     public function testAnOperatorCanNameAStartingModelForAnyLevel(): void
@@ -269,7 +401,7 @@ final class SeatDefaultModelTest extends TestCase
         $models = CatalogKeyModels::storedReferences($this->createMock(ModelRepository::class));
         // The catalog is asked for the model of the level once per request, whoever asks: once, and once after the reset.
         $models->expects(self::exactly(2))->method('findIdByCatalogKey')->willReturn(null);
-        $models->method('findActiveByTag')->willReturn($this->chatRows());
+        $models->method('findActiveByTag')->willReturn($this->rowsTagged('chat'));
         $rows = $this->rows;
         $asked = 0;
         $allowed = static function (int $id) use ($rows, $policy, &$asked): bool {
@@ -321,8 +453,8 @@ final class SeatDefaultModelTest extends TestCase
     {
         $logger = $this->createMock(LoggerInterface::class);
         $logger->expects(self::once())->method('warning')->with(
-            self::stringContains('is no chat model'),
-            self::callback(static fn (array $context): bool => $level === $context['level'] && self::CATALOG[$key] === $context['model_id'] && !in_array($key, $context, true)),
+            self::stringContains('does not serve'),
+            self::callback(static fn (array $context): bool => BillingSetting::SEAT_DEFAULT_CHAT->value === $context['setting'] && $level === $context['level'] && self::CATALOG[$key] === $context['model_id'] && !in_array($key, $context, true)),
         );
         $stored = [BillingSetting::SEAT_DEFAULT_CHAT->value => (string) json_encode([$level => $key])];
 
@@ -442,19 +574,53 @@ final class SeatDefaultModelTest extends TestCase
     }
 
     /**
-     * The settings of the rule with the plans of this test, unless the test stores its own.
+     * The row the page names as the model of the plan of an account on $level.
+     *
+     * @param array<string, string> $stored stored billing settings
+     */
+    private function packageModel(string $level, string $capability, array $stored, bool $billing = true): ?int
+    {
+        return $this->seatDefault($level, $stored, $billing)->packageModel(self::ACCOUNT, $capability);
+    }
+
+    /**
+     * @param array<string, string> $stored stored billing settings
+     */
+    private function packageOf(string $level, array $stored, bool $billing = true): ?string
+    {
+        return $this->seatDefault($level, $stored, $billing)->packageOf(self::ACCOUNT);
+    }
+
+    /**
+     * @param array<string, string> $stored stored billing settings
+     */
+    private function seatDefault(string $level, array $stored, bool $billing): SeatDefaultModel
+    {
+        $rules = $this->rules($stored, $billing);
+
+        return new SeatDefaultModel($this->seatModelPolicy(levels: [self::ACCOUNT => $level], rules: $rules), $rules, $this->catalog(), $this->createStub(LayeredConfigResolver::class), new NullLogger());
+    }
+
+    /**
+     * The settings of the rule with the plans of this test and the chat
+     * model of EDU as the one starting model, unless the test stores its
+     * own. A test that stores the older chat setting stores the whole
+     * answer: no level has another starting model beside it.
      *
      * @param array<string, string> $stored
      */
     private function rules(array $stored = [], bool $billing = true): SeatModelRules
     {
-        return $this->seatModelRules(stored: $stored + [BillingSetting::PLAN_MODELS->value => self::PLANS], billing: $billing);
+        return $this->seatModelRules(stored: $stored + [
+            BillingSetting::PLAN_MODELS->value => self::PLANS,
+            BillingSetting::SEAT_DEFAULT_MODELS->value => isset($stored[BillingSetting::SEAT_DEFAULT_CHAT->value]) ? '{}' : self::EDU_CHAT_ONLY,
+        ], billing: $billing);
     }
 
     /**
      * The catalog as the repository answers for it: the keys of
      * {@see CATALOG} name their rows, and every other row was added at
-     * runtime and is found among the chat rows.
+     * runtime and is found among the rows of its tag.
      */
     private function catalog(): ModelRepository
     {
@@ -462,15 +628,15 @@ final class SeatDefaultModelTest extends TestCase
         $models = CatalogKeyModels::storedReferences($this->createStub(ModelRepository::class));
         $models->method('findIdByCatalogKey')->willReturnCallback(static fn (string $key): ?int => self::CATALOG[$key] ?? null);
         $models->method('find')->willReturnCallback(static fn (mixed $id): ?Model => $rows[$id] ?? null);
-        $models->method('findActiveByTag')->willReturn($this->chatRows());
+        $models->method('findActiveByTag')->willReturnCallback(fn (string $tag): array => $this->rowsTagged($tag));
 
         return $models;
     }
 
-    /** @return list<Model> the rows tagged chat, as the repository lists them for that tag */
-    private function chatRows(): array
+    /** @return list<Model> the rows of a tag, as the repository lists them for it */
+    private function rowsTagged(string $tag): array
     {
-        return array_values(array_filter($this->rows, static fn (Model $row): bool => 'chat' === $row->getTag()));
+        return array_values(array_filter($this->rows, static fn (Model $row): bool => $tag === $row->getTag()));
     }
 
     private function loggerNeverWarned(): LoggerInterface

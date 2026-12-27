@@ -132,6 +132,22 @@ final readonly class SeatModelPolicy
     }
 
     /**
+     * The level of the account on an installation that bills, whether the
+     * rule limits its seats or not. Null without billing and for an id
+     * that names no account. {@see SeatDefaultModel} asks this: a level
+     * starts on its own models wherever plans are sold.
+     */
+    public function billedLevelOf(?int $userId): ?string
+    {
+        if (null === $userId || $userId <= 0 || !$this->rules->defaultsAct()) {
+            return null;
+        }
+        $user = $this->users->find($userId);
+
+        return $user instanceof User ? $user->getRateLimitLevel() : null;
+    }
+
+    /**
      * The level of the account when the rule limits that level, else null.
      * The callers that walk a list of models ask this first, so an account
      * without a limit costs no lookup per model.

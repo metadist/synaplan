@@ -292,8 +292,22 @@ final class BillingSettingsTest extends TestCase
             BillingSettingKind::Int => $settings->int($setting),
             BillingSettingKind::Float => $settings->float($setting),
             BillingSettingKind::Text => $settings->string($setting),
-            BillingSettingKind::Json => $settings->json($setting),
+            BillingSettingKind::Json => self::withoutObjects($settings->json($setting)),
         };
+    }
+
+    /**
+     * A JSON value with every object below its root as an array. Two reads
+     * of the same text hold equal objects and never the same ones, so they
+     * are compared as the arrays they hold.
+     *
+     * @param array<array-key, mixed>|null $value
+     *
+     * @return array<array-key, mixed>|null
+     */
+    private static function withoutObjects(?array $value): ?array
+    {
+        return null === $value ? null : (array) json_decode((string) json_encode($value), true);
     }
 
     /**

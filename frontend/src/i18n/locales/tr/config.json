@@ -362,6 +362,11 @@
       "resetDefaultsSuccess": "Önerilen modeller uygulandı",
       "resetDefaultsNoneApplied": "Hiçbir önerilen model uygulanamadı — henüz yapılandırılmış bir AI sağlayıcısı yok. Önce bir API anahtarı ekleyin.",
       "resetDefaultsError": "Önerilen modeller uygulanamadı",
+      "resetToPlan": "{plan} varsayılanlarına sıfırla",
+      "resetToPlanConfirm": "{plan} planınızın varsayılan modellerine dönülsün mü? Kendi model seçimleriniz kaldırılacak.",
+      "resetToPlanSuccess": "Modelleriniz yeniden {plan} varsayılanlarında",
+      "resetToPlanError": "Plan varsayılanlarına sıfırlanamadı",
+      "planDefaultsHint": "{plan} planınızın kendi varsayılan modelleri vardır. Her birini buradan değiştirebilirsiniz. “{plan} varsayılanlarına sıfırla” onları geri getirir.",
       "tableName": "Ad",
       "tableService": "Hizmet",
       "tableRating": "Derecelendirme",
@@ -1044,6 +1049,7 @@
     },
     "setByAdmin": "Yöneticiniz tarafından ayarlandı",
     "fromGroup": "Grubunuzun varsayılanı",
+    "fromPlan": "{plan} varsayılanı",
     "embeddingSwitch": {
       "scopes": {
         "search": "Smart Search dizini"

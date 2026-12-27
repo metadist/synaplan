@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Billing;
 
+use App\Model\AccountLevel;
 use App\Service\Billing\BillingSetting;
 use App\Service\Billing\SeatModelRules;
 use App\Tests\Support\SeatModelDoubles;
@@ -310,7 +311,8 @@ final class SeatModelRulesTest extends TestCase
 
         self::assertSame('PRO', $rules->planOf(self::LAB, self::PRO_MODEL), 'a list is readable JSON, so it is the value; it is no map, so the default applies');
         self::assertSame(self::defaultPlanModels(), $rules->planModels());
-        self::assertSame('groq:openai/gpt-oss-120b:chat', $rules->defaultChatKey('EDU'));
+        self::assertNull($rules->defaultChatKey('EDU'), 'the default of the older setting names no level');
+        self::assertSame('groq:openai/gpt-oss-120b:chat', $rules->defaultKey('EDU', 'CHAT'), 'so the chat model of the level comes from the map of starting models');
     }
 
     /** @return iterable<string, array{string}> */
@@ -335,9 +337,10 @@ final class SeatModelRulesTest extends TestCase
             logger: $this->loggerWarnedOnce(),
         );
 
-        self::assertSame('groq:openai/gpt-oss-120b:chat', $rules->defaultChatKey('EDU'));
+        self::assertNull($rules->defaultChatKey('EDU'), 'the default map names no level');
         self::assertNull($rules->defaultChatKey('CORE'), 'the readable half of a broken map is not used either');
         self::assertNull($rules->defaultChatKey('ADMIN'), 'no value gives an administrator a starting model of the seat rule');
+        self::assertSame('groq:openai/gpt-oss-120b:chat', $rules->defaultKey('EDU', 'CHAT'), 'the chat model of a level then is the one of the map of starting models');
     }
 
     #[DataProvider('startingModelsThatDoNotCount')]
@@ -348,8 +351,9 @@ final class SeatModelRulesTest extends TestCase
             logger: $this->loggerWarnedOnce(),
         );
 
-        self::assertSame('groq:openai/gpt-oss-120b:chat', $rules->defaultChatKey('EDU'));
+        self::assertNull($rules->defaultChatKey('EDU'));
         self::assertNull($rules->defaultChatKey('CORE'));
+        self::assertSame('groq:openai/gpt-oss-120b:chat', $rules->defaultKey('EDU', 'CHAT'));
     }
 
     public function testAMapOfStartingModelsNamesAnyLevelAnAccountCanBeGivenAndAnEmptyMapNamesNone(): void
@@ -363,6 +367,118 @@ final class SeatModelRulesTest extends TestCase
         self::assertNull($named->defaultChatKey('EDU'), 'the map is the whole map');
         self::assertNull($none->defaultChatKey('EDU'));
         self::assertNull($nonePinned->defaultChatKey('EDU'), 'an empty object is a map without entries, from the variable too');
+    }
+
+    public function testEachPackageStartsOnItsOwnModelsUnlessASettingSaysOtherwise(): void
+    {
+        $rules = $this->seatModelRules(logger: $this->loggerNeverWarned());
+
+        self::assertSame('groq:openai/gpt-oss-120b:chat', $rules->defaultKey('EDU', 'CHAT'));
+        self::assertSame('openai:gpt-6.1-terra:chat', $rules->defaultKey('core', 'chat'), 'level and capability in any case');
+        self::assertSame('anthropic:claude-opus-5-6:chat', $rules->defaultKey('PRO', 'CHAT'));
+        foreach (AccountLevel::SEATS as $level) {
+            self::assertTrue($rules->namesDefaultsFor($level), $level);
+            foreach (['CHAT', 'ANALYZE', 'PIC2TEXT', 'TEXT2PIC', 'PIC2PIC', 'TEXT2VID', 'IMG2VID', 'TEXT2SOUND', 'SOUND2TEXT'] as $capability) {
+                self::assertNotNull($rules->defaultKey($level, $capability), $level.' '.$capability);
+            }
+            foreach (['SORT', 'MEM', 'VECTORIZE', 'VOICE_LIVE', 'TOOLS'] as $capability) {
+                self::assertNull($rules->defaultKey($level, $capability), $level.' '.$capability);
+            }
+        }
+        foreach (array_diff(AccountLevel::ASSIGNABLE, AccountLevel::SEATS) as $level) {
+            self::assertFalse($rules->namesDefaultsFor($level), $level.' starts on the defaults of the installation');
+            self::assertNull($rules->defaultKey($level, 'CHAT'), $level);
+        }
+    }
+
+    public function testNoLevelIsGivenAStartingModelForSortingMemoryOrEmbedding(): void
+    {
+        $capabilities = SeatModelRules::startingCapabilities();
+
+        self::assertSame([], array_intersect(['SORT', 'MEM', 'VECTORIZE'], $capabilities));
+        self::assertContains('CHAT', $capabilities);
+        self::assertContains('VOICE_LIVE', $capabilities);
+    }
+
+    public function testTheStoredMapOfStartingModelsIsTheWholeMapAndThePinWinsOverIt(): void
+    {
+        $stored = $this->seatModelRules(
+            stored: [BillingSetting::SEAT_DEFAULT_MODELS->value => '{"team":{"chat":" Test:Some-Model:chat ","Text2Pic":"test:image:text2pic"},"EDU":{}}'],
+            logger: $this->loggerNeverWarned(),
+        );
+        $pinned = $this->seatModelRules(
+            env: [BillingSetting::SEAT_DEFAULT_MODELS->envVar() => '{"CORE":{"CHAT":"test:pinned:chat"}}'],
+            stored: [BillingSetting::SEAT_DEFAULT_MODELS->value => '{"CORE":{"CHAT":"test:stored:chat"},"PRO":{"CHAT":"test:stored:chat"}}'],
+            logger: $this->loggerNeverWarned(),
+        );
+
+        self::assertSame(['TEAM' => ['CHAT' => 'test:some-model:chat', 'TEXT2PIC' => 'test:image:text2pic'], 'EDU' => []], $stored->defaultModels());
+        self::assertTrue($stored->namesDefaultsFor('TEAM'), 'any level an account can be given can be named');
+        self::assertFalse($stored->namesDefaultsFor('EDU'), 'a level with an empty object has no starting models');
+        self::assertNull($stored->defaultKey('PRO', 'CHAT'), 'the map is the whole map');
+        self::assertSame('test:pinned:chat', $pinned->defaultKey('CORE', 'CHAT'));
+        self::assertNull($pinned->defaultKey('PRO', 'CHAT'), 'a level only the stored map names');
+    }
+
+    public function testAnEmptyMapOfStartingModelsGivesNoLevelModelsOfItsOwn(): void
+    {
+        foreach ([['stored' => [BillingSetting::SEAT_DEFAULT_MODELS->value => '{}']], ['env' => [BillingSetting::SEAT_DEFAULT_MODELS->envVar() => '{}']]] as $source) {
+            $rules = $this->seatModelRules(...$source, logger: $this->loggerNeverWarned());
+
+            self::assertSame([], $rules->defaultModels());
+            foreach (AccountLevel::SEATS as $level) {
+                self::assertFalse($rules->namesDefaultsFor($level), $level);
+            }
+        }
+    }
+
+    public function testTheOlderChatSettingStillNamesTheChatModelOfItsLevels(): void
+    {
+        $rules = $this->seatModelRules(stored: [BillingSetting::SEAT_DEFAULT_CHAT->value => '{"EDU":"test:older:chat","TEAM":"test:team:chat"}']);
+
+        self::assertSame('test:older:chat', $rules->defaultKey('EDU', 'CHAT'), 'a level named there starts its chat on that model');
+        self::assertSame('groq:openai/gpt-oss-120b:chat', $rules->defaultKey('EDU', 'ANALYZE'), 'only its chat');
+        self::assertSame('openai:gpt-6.1-terra:chat', $rules->defaultKey('CORE', 'CHAT'), 'a level it does not name keeps the model of the map');
+        self::assertSame('test:team:chat', $rules->defaultKey('TEAM', 'CHAT'));
+        self::assertTrue($rules->namesDefaultsFor('TEAM'));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function mapsOfStartingModelsThatDoNotCount(): iterable
+    {
+        yield 'a level that does not exist' => ['{"GOLD":{"CHAT":"test:some-model:chat"}}'];
+        yield 'ADMIN, which starts on the defaults of the installation' => ['{"ADMIN":{"CHAT":"test:some-model:chat"}}'];
+        yield 'a level named with a key, as the older setting is written' => ['{"EDU":"test:some-model:chat"}'];
+        yield 'a list under a level' => ['{"EDU":["test:some-model:chat"]}'];
+        yield 'an empty list under a level' => ['{"EDU":[]}'];
+        yield 'a capability that does not exist' => ['{"EDU":{"TALK":"test:some-model:chat"}}'];
+        yield 'sorting, which no level is given a model for' => ['{"EDU":{"SORT":"test:some-model:chat"}}'];
+        yield 'the embedding model, which is one for the installation' => ['{"EDU":{"CHAT":"test:some-model:chat","VECTORIZE":"test:embed:vectorize"}}'];
+        yield 'a key that is no catalog key' => ['{"EDU":{"CHAT":"some-model"}}'];
+        yield 'a key that is no text' => ['{"EDU":{"CHAT":76}}'];
+        yield 'a broken level beside a readable one' => ['{"CORE":{"CHAT":"test:some-model:chat"},"EDU":{"CHAT":""}}'];
+        yield 'a list where an object belongs' => ['[{"EDU":{"CHAT":"test:some-model:chat"}}]'];
+        yield 'an empty list, which is no empty map' => ['[]'];
+    }
+
+    #[DataProvider('mapsOfStartingModelsThatDoNotCount')]
+    public function testAMapOfStartingModelsThatBreaksARuleGivesTheModelsOfThePackages(string $raw): void
+    {
+        foreach ([['stored' => [BillingSetting::SEAT_DEFAULT_MODELS->value => $raw]], ['env' => [BillingSetting::SEAT_DEFAULT_MODELS->envVar() => $raw]]] as $source) {
+            $rules = $this->seatModelRules(...$source, logger: $this->loggerWarnedOnce());
+
+            self::assertSame('groq:openai/gpt-oss-120b:chat', $rules->defaultKey('EDU', 'CHAT'));
+            self::assertSame('openai:gpt-6.1-terra:chat', $rules->defaultKey('CORE', 'CHAT'), 'the readable half of a broken map is not used either');
+            // Asked again in the same request: the warning is not repeated.
+            self::assertSame('anthropic:claude-opus-5-6:chat', $rules->defaultKey('PRO', 'CHAT'));
+        }
+    }
+
+    public function testALevelStartsOnItsModelsWhereverPlansAreSoldWhateverTheSwitchSays(): void
+    {
+        self::assertTrue($this->seatModelRules()->defaultsAct());
+        self::assertTrue($this->seatModelRules(stored: [BillingSetting::SEAT_MODEL_RULES->value => 'false'])->defaultsAct(), 'the switch limits the seats, not their starting models');
+        self::assertFalse($this->seatModelRules(billing: false)->defaultsAct(), 'no Stripe billing, no levels to tell apart');
     }
 
     public function testTheRuleActsOnlyWithStripeBillingAndTheSwitchOn(): void
