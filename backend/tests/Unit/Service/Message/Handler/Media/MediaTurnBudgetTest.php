@@ -53,7 +53,22 @@ final class MediaTurnBudgetTest extends TestCase
 
         self::assertNotNull($refusal);
         self::assertSame(['error' => 'cost_budget_exceeded', 'code' => 'COST_BUDGET_EXCEEDED', 'limit_type' => 'monthly', 'budget' => '20.00', 'used' => '20.40', 'remaining' => '0.00', 'topup_available' => true], $refusal->metadata);
-        self::assertStringStartsWith('Dein monatliches Nutzungsbudget ist aufgebraucht.', $refusal->text);
+        self::assertSame('Dein Nutzungsguthaben ist aufgebraucht. Lade Guthaben nach, um weiterzumachen.', $refusal->text);
+    }
+
+    /**
+     * A seat has no top-up: it reloads its budget. The refusal names no
+     * amount and no way to pay, so it is true for every plan.
+     */
+    public function testTheRefusalOfASpentBudgetNamesNoTopUp(): void
+    {
+        $spent = ['allowed' => false, 'budget' => '3.00', 'used_cost' => '3.02', 'remaining' => '0.00'];
+
+        $refusal = $this->budget(budget: $spent, enforced: true)->refusal($this->request('image', 'en'), $this->createStub(User::class));
+
+        self::assertNotNull($refusal);
+        self::assertSame('Your usage budget is used up. Add to your budget to keep generating.', $refusal->text);
+        self::assertStringNotContainsString('100', $refusal->text);
     }
 
     /**
