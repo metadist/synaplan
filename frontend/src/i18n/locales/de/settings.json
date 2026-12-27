@@ -429,7 +429,10 @@
       "almostDone": "Fast fertig!",
       "processing": "Deine Zahlung war erfolgreich, aber wir verarbeiten noch dein Abonnement.",
       "retry": "Erneut versuchen",
-      "continueAnyway": "Trotzdem fortfahren"
+      "continueAnyway": "Trotzdem fortfahren",
+      "errorNotActive": "Dein Plan ist noch nicht aktiv. Bitte versuche es gleich noch einmal.",
+      "errorActivate": "Wir konnten deinen Plan nicht aktivieren.",
+      "errorSync": "Wir konnten deine Zahlung nicht prüfen. Bitte versuche es noch einmal."
     },
     "cancel": {
       "title": "Zahlung abgebrochen",

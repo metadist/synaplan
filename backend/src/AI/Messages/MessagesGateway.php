@@ -280,7 +280,7 @@ final class MessagesGateway
                 429,
                 'rate_limit_error',
                 sprintf(
-                    'Synaplan cost budget exceeded (%.2f of %.2f used). Top up or wait for the next billing period.',
+                    'Synaplan cost budget exceeded (%.2f of %.2f used). Add to your budget in Synaplan, or wait for the next billing period.',
                     (float) $budget['used_cost'],
                     (float) $budget['budget'],
                 ),

@@ -66,8 +66,8 @@ final readonly class MediaTurnBudget
             if (!$budgetCheck['allowed']) {
                 $lang = $request->language();
                 $budgetMessage = 'de' === $lang
-                    ? 'Dein monatliches Nutzungsbudget ist aufgebraucht. Du kannst zusätzliches Guthaben in 100-EUR-Schritten aufladen, um weiterzumachen.'
-                    : 'Your monthly usage budget is used up. You can top up in EUR 100 steps to keep generating.';
+                    ? 'Dein Nutzungsguthaben ist aufgebraucht. Lade Guthaben nach, um weiterzumachen.'
+                    : 'Your usage budget is used up. Add to your budget to keep generating.';
 
                 return new MediaRefusal($budgetMessage, [
                     'error' => 'cost_budget_exceeded',

@@ -354,7 +354,10 @@
       "almostDone": "¡Casi Listo!",
       "processing": "Tu pago fue exitoso, pero aún estamos procesando tu suscripción.",
       "retry": "Reintentar Activación",
-      "continueAnyway": "Continuar de Todos Modos"
+      "continueAnyway": "Continuar de Todos Modos",
+      "errorNotActive": "Tu plan aún no está activo. Inténtalo de nuevo en un momento.",
+      "errorActivate": "No pudimos activar tu plan.",
+      "errorSync": "No pudimos comprobar tu pago. Inténtalo de nuevo."
     },
     "cancel": {
       "title": "Pago Cancelado",

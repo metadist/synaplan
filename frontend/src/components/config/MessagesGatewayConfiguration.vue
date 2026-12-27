@@ -84,8 +84,8 @@
                 })
               : $t('messagesGateway.budgetLine', {
                   percent: status.budget.percent ?? 0,
-                  used: status.budget.used_cost ?? '0',
-                  budget: status.budget.budget ?? '0',
+                  used: formatEuros(Number(status.budget.used_cost ?? 0)),
+                  budget: formatEuros(Number(status.budget.budget ?? 0)),
                 })
           }}
         </p>
@@ -171,6 +171,7 @@ import {
   codingClientSetupSnippet,
   providerKeyReady,
 } from '@/utils/codingClientSetup'
+import { formatEuros } from '@/utils/formatPrice'
 
 const ADMIN_GATEWAY_PATH = '/admin/setup?tab=gateway'
 

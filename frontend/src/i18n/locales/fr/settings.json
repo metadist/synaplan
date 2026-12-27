@@ -245,7 +245,10 @@
       "almostDone": "Presque terminé !",
       "processing": "Votre paiement a réussi, mais nous traitons encore votre abonnement.",
       "retry": "Réessayer l’activation",
-      "continueAnyway": "Continuer quand même"
+      "continueAnyway": "Continuer quand même",
+      "errorNotActive": "Votre formule n'est pas encore active. Veuillez réessayer dans un instant.",
+      "errorActivate": "Nous n'avons pas pu activer votre formule.",
+      "errorSync": "Nous n'avons pas pu vérifier votre paiement. Veuillez réessayer."
     },
     "cancel": {
       "title": "Paiement annulé",
