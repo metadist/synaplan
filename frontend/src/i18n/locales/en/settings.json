@@ -245,7 +245,10 @@
       "almostDone": "Almost done!",
       "processing": "Your payment was successful, but we're still processing your subscription.",
       "retry": "Retry activation",
-      "continueAnyway": "Continue anyway"
+      "continueAnyway": "Continue anyway",
+      "errorNotActive": "Your plan is not active yet. Please try again in a moment.",
+      "errorActivate": "We could not activate your plan.",
+      "errorSync": "We could not check your payment. Please try again."
     },
     "cancel": {
       "title": "Payment cancelled",

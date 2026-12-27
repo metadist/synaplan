@@ -8,21 +8,25 @@
           <Icon icon="mdi:alert-circle-outline" class="w-10 h-10 text-yellow-500" />
         </div>
 
-        <h1 class="text-3xl font-bold txt-primary mb-3">Payment Canceled</h1>
-        <p class="txt-secondary mb-8">Your payment was canceled. You can try again anytime.</p>
+        <h1 class="text-3xl font-bold txt-primary mb-3">{{ $t('subscription.cancel.title') }}</h1>
+        <p class="txt-secondary mb-8">{{ $t('subscription.cancel.description') }}</p>
 
-        <div class="flex gap-3 justify-center">
+        <div class="flex flex-wrap gap-3 justify-center">
           <button
-            class="btn-primary px-6 py-3 rounded-lg font-semibold"
+            type="button"
+            class="btn-primary px-4 py-2.5 text-sm font-medium"
+            data-testid="btn-cancel-back-to-plans"
             @click="router.push('/subscription')"
           >
-            View Plans
+            {{ $t('subscription.cancel.backToPlans') }}
           </button>
           <button
-            class="btn-secondary px-6 py-3 rounded-lg font-semibold"
+            type="button"
+            class="btn-secondary px-4 py-2.5 text-sm font-medium"
+            data-testid="btn-cancel-home"
             @click="router.push('/')"
           >
-            Back to Home
+            {{ $t('error.goHome') }}
           </button>
         </div>
       </div>

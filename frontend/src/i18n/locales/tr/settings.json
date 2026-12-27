@@ -355,7 +355,10 @@
       "almostDone": "Neredeyse Bitti!",
       "processing": "Ödemeniz başarılı, ancak aboneliğiniz hala işleniyor.",
       "retry": "Tekrar Dene",
-      "continueAnyway": "Yine de Devam Et"
+      "continueAnyway": "Yine de Devam Et",
+      "errorNotActive": "Planın henüz etkin değil. Lütfen birazdan tekrar dene.",
+      "errorActivate": "Planını etkinleştiremedik.",
+      "errorSync": "Ödemeni kontrol edemedik. Lütfen tekrar dene."
     },
     "cancel": {
       "title": "Ödeme İptal Edildi",
