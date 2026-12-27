@@ -49,7 +49,7 @@ final class ReloadSettingsTest extends TestCase
         yield '0 is under the minimum' => [0, ReloadSettingsRejected::AMOUNT_TOO_LOW];
         yield '-10 is under the minimum' => [-10, ReloadSettingsRejected::AMOUNT_TOO_LOW];
         yield '10.50 is not whole' => [10.50, ReloadSettingsRejected::AMOUNT_INVALID];
-        yield '501 is over the maximum' => [501, ReloadSettingsRejected::AMOUNT_INVALID];
+        yield '101 is over the maximum' => [101, ReloadSettingsRejected::AMOUNT_INVALID];
         yield 'text is no amount' => ['30', ReloadSettingsRejected::AMOUNT_INVALID];
         yield 'true is no amount' => [true, ReloadSettingsRejected::AMOUNT_INVALID];
         yield 'a list is no amount' => [[30], ReloadSettingsRejected::AMOUNT_INVALID];
@@ -76,7 +76,7 @@ final class ReloadSettingsTest extends TestCase
         $user = $this->account(['subscription' => self::STRIPE]);
 
         self::assertSame(10, $this->change()->apply($user, 10, null)->amountEur);
-        self::assertSame(500, $this->change()->apply($user, 500, null)->amountEur);
+        self::assertSame(100, $this->change()->apply($user, 100, null)->amountEur);
         self::assertSame(30, $this->change()->apply($user, 30.0, null)->amountEur, 'a whole number written with a decimal point is whole');
         self::assertSame(30, $user->getPaymentDetails()['reload']['amount_eur']);
         self::assertSame(3, $this->saves);
@@ -366,11 +366,69 @@ final class ReloadSettingsTest extends TestCase
         self::assertFalse($this->settings()->of($user)->auto);
         self::assertNull($this->settings()->of($user)->consentAt);
         $this->expectRefusal(ReloadSettingsRejected::NEEDS_SAVED_CARD, 409, fn () => $this->change()->apply($user, null, true));
-        self::assertSame(40, $this->change()->apply($user, 40, null)->amountEur, 'the amount for a reload by hand can still be stored');
 
         $paid = $this->account(['subscription' => [...self::STRIPE, 'settled' => true], 'reload' => $user->getPaymentDetails()['reload']]);
         self::assertSame('sub_test_pro', ReloadPayer::automaticSubscriptionId($paid));
         self::assertTrue($this->settings()->of($paid)->auto, 'the consent counts again once the payment went through');
+        self::assertSame(30, $this->settings()->of($paid)->amountEur);
+    }
+
+    /**
+     * While the payment is open the page shows the automatic reload as off.
+     * An amount stored then is one for a reload by hand: the person never
+     * agreed to be charged it without a click, so the automatic reload does
+     * not come back with it.
+     *
+     * @param array<string, mixed> $subscription
+     */
+    #[DataProvider('stripeSubscriptionsThatRunUnpaid')]
+    public function testAnAmountNamedWhileThePaymentIsOpenIsNotChargedWithoutAClickLater(array $subscription): void
+    {
+        $user = $this->account(['subscription' => $subscription, 'reload' => self::CONSENTED]);
+
+        self::assertSame(100, $this->change()->apply($user, 100, null)->amountEur, 'the amount for a reload by hand can still be stored');
+        self::assertSame(['amount_eur' => 100, 'auto' => false], $user->getPaymentDetails()['reload']);
+
+        $paid = $this->account(['subscription' => [...self::STRIPE, 'settled' => true], 'reload' => $user->getPaymentDetails()['reload']]);
+        self::assertFalse($this->settings()->of($paid)->auto, 'nobody agreed to 100 without a click');
+        self::assertNull($this->settings()->of($paid)->consentAt);
+
+        // Switching it on again is a consent to the amount they see now.
+        $again = $this->change()->apply($paid, null, true);
+        self::assertTrue($again->auto);
+        self::assertSame(100, $again->amountEur);
+        self::assertSame(self::NOW, $again->consentAt);
+    }
+
+    public function testAnAmountNamedUnderAnotherSubscriptionThanTheConsentSwitchesTheStoredReloadOff(): void
+    {
+        $next = ['source' => 'stripe', 'stripe_subscription_id' => 'sub_test_next', 'status' => 'active'];
+        $user = $this->account(['subscription' => $next, 'reload' => self::CONSENTED]);
+
+        self::assertFalse($this->change()->apply($user, 20, null)->auto);
+
+        self::assertSame(['amount_eur' => 20, 'auto' => false], $user->getPaymentDetails()['reload']);
+    }
+
+    public function testAnAmountChangedWhileTheAutomaticReloadAppliesKeepsItAndItsConsent(): void
+    {
+        $user = $this->account(['subscription' => self::STRIPE, 'reload' => self::CONSENTED]);
+
+        $choice = $this->change()->apply($user, 50, null);
+
+        self::assertTrue($choice->auto);
+        self::assertSame(50, $choice->amountEur);
+        self::assertSame(self::NOW - 60, $choice->consentAt);
+    }
+
+    public function testARefusedAmountLeavesAnAutomaticReloadThatDoesNotApplyAsItWasStored(): void
+    {
+        $unpaid = [...self::STRIPE, 'settled' => false];
+        $user = $this->account(['subscription' => $unpaid, 'reload' => self::CONSENTED]);
+
+        $this->expectRefusal(ReloadSettingsRejected::AMOUNT_INVALID, 422, fn () => $this->change()->apply($user, 101, null));
+
+        self::assertSame(self::CONSENTED, $user->getPaymentDetails()['reload']);
     }
 
     /** @return iterable<string, array{string}> */
@@ -402,7 +460,8 @@ final class ReloadSettingsTest extends TestCase
     {
         $user = $this->account(['subscription' => self::STRIPE, 'reload' => [...self::CONSENTED, 'amount_eur' => 300]], 'PRO');
 
-        self::assertSame(300, $this->settings()->of($user)->amountEur);
+        self::assertSame(300, $this->settings(['CONFIG_BILLING_RELOAD_MAX_EUR' => '500'])->of($user)->amountEur);
+        self::assertSame(100, $this->settings()->of($user)->amountEur, 'the largest reload an install allows unless its operator raises it');
         $capped = $this->settings(['CONFIG_BILLING_RELOAD_MAX_EUR' => '200'])->of($user);
         self::assertSame(200, $capped->amountEur, 'not the default of the level, which is 50');
         self::assertTrue($capped->auto, 'a reload of less than the person chose is inside what they agreed to');
@@ -424,10 +483,16 @@ final class ReloadSettingsTest extends TestCase
         self::assertSame(self::NOW - 60, $after->consentAt, 'the consent itself still stands');
         $this->expectRefusal(ReloadSettingsRejected::AMOUNT_TOO_LOW, 422, fn () => $this->change($raised)->apply($user, null, true));
 
-        // The person stores an amount again: automatic reloads apply again.
+        // The person stores an amount while the page shows the switch as off: it stays off.
         $chosenAgain = $this->change($raised)->apply($user, 11, null);
         self::assertSame(11, $chosenAgain->amountEur);
-        self::assertTrue($chosenAgain->auto);
+        self::assertFalse($chosenAgain->auto);
+
+        // Switching it on is the consent to that amount.
+        $switchedOn = $this->change($raised)->apply($user, null, true);
+        self::assertTrue($switchedOn->auto);
+        self::assertSame(11, $switchedOn->amountEur);
+        self::assertSame(self::NOW, $switchedOn->consentAt);
     }
 
     public function testALimitSetByMistakeDoesNotRaiseWhatIsChargedWithoutAClick(): void
@@ -435,7 +500,7 @@ final class ReloadSettingsTest extends TestCase
         $user = $this->account(['subscription' => self::STRIPE, 'reload' => [...self::CONSENTED, 'amount_eur' => 5]], 'PRO');
         self::assertTrue($this->settings(['CONFIG_BILLING_RELOAD_MIN_EUR' => '5'])->of($user)->auto);
 
-        // A maximum under the minimum makes both limits fall back to 10 and 500.
+        // A maximum under the minimum makes both limits fall back to 10 and 100.
         $broken = $this->settings(['CONFIG_BILLING_RELOAD_MIN_EUR' => '5', 'CONFIG_BILLING_RELOAD_MAX_EUR' => '4'])->of($user);
 
         self::assertSame(10, $broken->amountEur);

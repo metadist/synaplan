@@ -8,6 +8,7 @@ use App\Entity\BillingReload;
 use App\Model\ReloadStatus;
 use App\Repository\BillingReloadRepository;
 use Psr\Clock\ClockInterface;
+use Psr\EventDispatcher\EventDispatcherInterface;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -36,7 +37,8 @@ use Psr\Log\LoggerInterface;
  * payments are two credits.
  *
  * The credit is the invoice total without tax (money rule M5), and never
- * more than the reload was started with.
+ * more than the reload was started with. The call that writes it says so
+ * once ({@see ReloadCredited}), and the receipt is sent from there.
  *
  * A paid invoice that is the reload's own and holds nothing to credit ends
  * that reload ({@see NOT_CREDITED}). A paid invoice can never be voided, so
@@ -52,6 +54,7 @@ final readonly class ReloadCredit
         private BillingReloadRepository $reloads,
         private ClockInterface $clock,
         private LoggerInterface $logger,
+        private ?EventDispatcherInterface $events = null,
     ) {
     }
 
@@ -100,6 +103,7 @@ final readonly class ReloadCredit
             } else {
                 $this->logger->warning('Reload credited after it was given up: its invoice was paid all the same', $context);
             }
+            $this->announce($invoice->reloadId, $invoice->userId);
 
             return true;
         }
@@ -111,6 +115,21 @@ final readonly class ReloadCredit
         }
 
         return $this->refuse($invoice, 'its reload holds another invoice, or the invoice paid another reload');
+    }
+
+    /**
+     * Tells the listeners that this reload became credit: the receipt goes
+     * out from there. Only the call that wrote the credit gets here, so it
+     * is said once per reload. What a listener does can never undo the
+     * credit: a failure is logged and nothing else.
+     */
+    private function announce(int $reloadId, int $userId): void
+    {
+        try {
+            $this->events?->dispatch(new ReloadCredited($reloadId, $userId));
+        } catch (\Throwable $e) {
+            $this->logger->error('Reload credited, and a listener of that failed', ['user_id' => $userId, 'reload_id' => $reloadId, 'error' => $e->getMessage()]);
+        }
     }
 
     /** Logs a paid reload invoice that is not credited. Somebody paid, so a person has to look at it. */

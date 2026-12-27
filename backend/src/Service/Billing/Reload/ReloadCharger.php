@@ -15,7 +15,9 @@ use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 
 /**
- * Charges a reload that a person started with a click.
+ * Charges a reload: one a person started with a click ({@see now()}), and
+ * one the account agreed to have started for it when the budget runs low
+ * ({@see automatic()}).
  *
  * A reload is one Stripe invoice over one line. The steps, in this order:
  *
@@ -27,8 +29,9 @@ use Psr\Log\LoggerInterface;
  * 3. The invoice is created, gets its one line, and is finalized. Stripe
  *    never collects it by itself (`auto_advance = false`): every charge is
  *    one call from here.
- * 4. With a saved method the invoice is charged once, with the person
- *    present. Paid means credit, through {@see ReloadCredit}.
+ * 4. With a saved method the invoice is charged once: with the person
+ *    present for a click, and without them for an automatic reload. Paid
+ *    means credit, through {@see ReloadCredit}.
  * 5. Without a saved method, or when the bank wants the payment confirmed,
  *    the reload waits for the person, who pays on the page of the invoice.
  * 6. A declined card leaves the reload failed and the invoice open. Nothing
@@ -58,10 +61,11 @@ use Psr\Log\LoggerInterface;
  * while the row says paid: before such an answer the row is read once more
  * ({@see paidOrRefused()}).
  *
- * Nothing in this class runs without a person: it is called by
- * {@see \App\Controller\ReloadController} only, on routes an API key cannot
- * reach. The amounts and the tax behaviour come from the operator's
- * settings through {@see ReloadLimits}.
+ * A person reaches this class through {@see \App\Controller\ReloadController}
+ * only, on routes an API key cannot reach. The one call that runs without
+ * a person is {@see automatic()}, and {@see AutoReload} makes it only for
+ * an account that agreed to it. The amounts and the tax behaviour come
+ * from the operator's settings through {@see ReloadLimits}.
  */
 final readonly class ReloadCharger
 {
@@ -101,8 +105,103 @@ final readonly class ReloadCharger
      */
     public function now(User $user, int $confirmedEur): ReloadOutcome
     {
-        $amount = $this->admission->amountOfANewReload($user, $confirmedEur);
-        $reloadId = $this->reloads->open((int) $user->getId(), sprintf('%d.00', $amount), ReloadTrigger::Manual, $this->time());
+        return $this->start($user, $this->admission->amountOfANewReload($user, $confirmedEur), ReloadTrigger::Manual);
+    }
+
+    /**
+     * Starts a reload of $user that nobody clicked for, and charges the
+     * saved card once, without the person. Whether the account agreed to
+     * that, and whether its budget is low enough, is the caller's to check:
+     * {@see AutoReload} is the only one.
+     *
+     * A card that is declined, or a bank that wants the payment confirmed,
+     * leaves the reload open, as after a click. Nothing is tried again
+     * until the person retries or ends it, so no second automatic reload
+     * starts in the meantime.
+     *
+     * @param int $amountEur the amount the person stored for their reload
+     *
+     * @throws ReloadRefused when the account may not reload, a reload is already open, Stripe needs a billing address for the tax, or Stripe did not answer
+     */
+    public function automatic(User $user, int $amountEur): ReloadOutcome
+    {
+        $this->admission->assertMayReload($user);
+
+        return $this->start($user, $amountEur, ReloadTrigger::Auto);
+    }
+
+    /**
+     * Ends an open reload of $user that they do not want to pay: its
+     * invoice is taken back and the account's open slot is free again.
+     *
+     * Only a reload that failed or waits for the person is ended. One that
+     * is pending has a charge in flight or is still being made, and a
+     * retry settles it. An invoice that turns out paid is credited instead:
+     * the money arrived. The reload is ended as it was read here, and only
+     * after its invoice was taken back, so nobody can pay for a reload that
+     * is closed.
+     *
+     * @param int|null $reloadId the reload the app asks to end; null for the open one
+     *
+     * @throws ReloadRefused when billing is off, the account has no such reload, the reload is pending, or Stripe did not answer
+     */
+    public function cancel(User $user, ?int $reloadId = null): ReloadOutcome
+    {
+        $this->admission->assertBillingOn();
+        $open = null === $reloadId ? $this->reloads->openFor((int) $user->getId()) : $this->reloads->byId($reloadId);
+        if (null === $open || $open->getUserId() !== (int) $user->getId()) {
+            throw ReloadRefused::nothingOpen();
+        }
+        $reloadId = (int) $open->getId();
+        $amount = self::wholeEuros($open);
+        if (!$open->isOpen()) {
+            return $this->outcome($reloadId, $amount);
+        }
+        if (ReloadStatus::Pending === $open->getStatus()) {
+            throw ReloadRefused::inProgress();
+        }
+
+        $invoiceId = $open->getStripeInvoiceId();
+        try {
+            $invoice = null === $invoiceId ? null : $this->gateway->invoice($invoiceId);
+            if (null !== $invoice && $invoice->isPaid()) {
+                $this->creditOrEnd($user, $reloadId, $invoice);
+
+                return $this->outcome($reloadId, $amount);
+            }
+            if (null !== $invoiceId) {
+                $this->gateway->discard($invoiceId);
+                // A paid invoice is not taken back. The person may have paid on its page between the two calls.
+                $after = $this->gateway->invoice($invoiceId);
+                if ($after->isPaid()) {
+                    $this->creditOrEnd($user, $reloadId, $after);
+
+                    return $this->outcome($reloadId, $amount);
+                }
+            }
+        } catch (ReloadGatewayUnavailable $e) {
+            // An invoice Stripe does not know cannot be paid: the reload ends all the same.
+            if (ReloadGatewayUnavailable::NO_SUCH_INVOICE !== $e->kind) {
+                $this->logger->error('Reload cancel: Stripe did not answer', ['user_id' => $user->getId(), 'reload_id' => $reloadId, 'error' => $e->getMessage()]);
+
+                return $this->paidOrRefused($reloadId, $amount, ReloadRefused::gatewayUnavailable());
+            }
+        }
+        $this->reloads->markVoidUnlessMoved($reloadId, $open->getUpdated(), $this->time());
+        $this->logger->info('Reload ended by the person', ['user_id' => $user->getId(), 'reload_id' => $reloadId]);
+
+        return $this->outcome($reloadId, $amount);
+    }
+
+    /**
+     * Steps 1 to 3, and then the charge: takes the account's open slot,
+     * makes the invoice, and charges it once.
+     *
+     * @throws ReloadRefused when a reload is already open, Stripe needs a billing address for the tax, or Stripe did not answer
+     */
+    private function start(User $user, int $amount, ReloadTrigger $trigger): ReloadOutcome
+    {
+        $reloadId = $this->reloads->open((int) $user->getId(), sprintf('%d.00', $amount), $trigger, $this->time());
         if (null === $reloadId) {
             throw ReloadRefused::alreadyOpen();
         }
@@ -127,7 +226,7 @@ final readonly class ReloadCharger
             return $this->paidOrRefused($reloadId, $amount, ReloadRefused::endedMeanwhile());
         }
 
-        return $this->charge($user, $reloadId, $invoice, $method, $amount);
+        return $this->charge($user, $reloadId, $invoice, $method, $amount, ReloadTrigger::Manual === $trigger);
     }
 
     /**
@@ -182,7 +281,8 @@ final readonly class ReloadCharger
             return $this->paidOrRefused($reloadId, $amount, ReloadRefused::gatewayUnavailable());
         }
 
-        return null === $invoice ? $this->outcome($reloadId, $amount) : $this->charge($user, $reloadId, $invoice, $method, $amount);
+        // A retry is a click: the person is present, also for a reload that started by itself.
+        return null === $invoice ? $this->outcome($reloadId, $amount) : $this->charge($user, $reloadId, $invoice, $method, $amount, true);
     }
 
     /**
@@ -243,9 +343,10 @@ final readonly class ReloadCharger
      * person paid it on its page, or an earlier charge went through and its
      * answer was lost.
      *
-     * @param string|null $method the saved card or Link method; null sends the person to the page of the invoice
+     * @param string|null $method  the saved card or Link method; null sends the person to the page of the invoice
+     * @param bool        $present whether the person is at the screen: their bank may ask them to confirm. False for a reload that started by itself
      */
-    private function charge(User $user, int $reloadId, ReloadInvoice $invoice, ?string $method, int $amount): ReloadOutcome
+    private function charge(User $user, int $reloadId, ReloadInvoice $invoice, ?string $method, int $amount, bool $present): ReloadOutcome
     {
         if ($invoice->isPaid()) {
             $this->creditOrEnd($user, $reloadId, $invoice);
@@ -272,11 +373,12 @@ final readonly class ReloadCharger
             return $this->outcome($reloadId, $amount);
         }
 
-        $key = $this->chargeKey($user, $attempt, $method);
+        $key = $this->chargeKey($user, $attempt, $method, $present);
         $seen = $attempt->getUpdated();
         try {
-            // The person is present: their bank may ask them to confirm.
-            $payment = $this->gateway->pay($invoice->id, ['payment_method' => $method, 'off_session' => false], $key);
+            // With the person present their bank may ask them to confirm. Without them
+            // it cannot, so Stripe is told that nobody is there to answer.
+            $payment = $this->gateway->pay($invoice->id, ['payment_method' => $method, 'off_session' => !$present], $key);
         } catch (ReloadGatewayUnavailable $e) {
             // Without an answer it is not known whether the charge went
             // through. The reload stays pending, so a retry repeats this
@@ -503,10 +605,13 @@ final readonly class ReloadCharger
      * charges once. The payment method is in it because
      * Stripe refuses a key that comes back with other parameters, and the
      * person may have replaced their card after an answer that was lost.
+     * A charge without the person has a key of its own for the same
+     * reason: a click that follows an automatic charge whose answer was
+     * lost sends other parameters.
      */
-    private function chargeKey(User $user, BillingReload $attempt, string $method): string
+    private function chargeKey(User $user, BillingReload $attempt, string $method, bool $present): string
     {
-        return sprintf('%s-pay-%s-%s-%d', $this->keyOf($user, (int) $attempt->getId()), $method, $attempt->getStatus()->value, $attempt->getUpdated());
+        return sprintf('%s-pay-%s-%s-%d%s', $this->keyOf($user, (int) $attempt->getId()), $method, $attempt->getStatus()->value, $attempt->getUpdated(), $present ? '' : '-off');
     }
 
     /** The start of every idempotency key of one reload. */

@@ -164,6 +164,10 @@ framework:
             # "Forgot password" mail: same reason — the lookup and the mail
             # run off the request so its timing cannot reveal accounts.
             'App\Message\SendPasswordResetMessage': async_index
+            # Automatic budget reload: the check and the charge run off the
+            # request that spent the money. One short message per usage row
+            # of an account that switched the automatic reload on.
+            'App\Message\CheckAutoReloadMessage': async_index
             # Async media jobs (Release 4.0): each message advances one render by
             # a single non-blocking step then re-dispatches itself (DelayStamp)
             # for the next poll. Short hops, never a worker pinned for minutes.
@@ -257,6 +261,9 @@ when@test:
                 'App\Message\SendLoginLinkMessage': sync
                 'App\Message\SendCodeSignupMessage': sync
                 'App\Message\SendPasswordResetMessage': sync
+                # The test stack has no messenger worker; a budget that runs
+                # low is reloaded inside the request that spent the money.
+                'App\Message\CheckAutoReloadMessage': sync
                 # The test stack has no messenger worker; a cloud learns that
                 # a person ended their link inside the request that ended it.
                 'App\Message\NotifyIdentityRevoked': sync

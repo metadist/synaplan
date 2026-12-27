@@ -214,6 +214,15 @@ about it in the Dashboard:
   (a positive amount lowers what is left of the budget).
 - **Voiding an open reload invoice** in the Dashboard ends that reload
   without credit, and the person can start a new one.
+- **Automatic reloads.** With `CONFIG_BILLING_AUTO_RELOAD=true` an account
+  that agreed on its billing page gets the same invoice without a click when
+  its budget runs low (`docs/CONFIGURATION.md`, "Automatic reload"). The
+  charge is off-session, so allow that for cards in the Stripe account, and
+  name the automatic charge in your terms. The switch is off by default: no
+  account is charged without a click until you set it.
+- **Who is told.** The person gets a receipt from the app for every credited
+  reload, and you get one line at `APP_ADMIN_EMAIL`. Whether Stripe mails
+  its invoice as well is the Stripe setting for emails about paid invoices.
 - **Stripe Tax.** With `STRIPE_AUTOMATIC_TAX=true`, a customer without an
   address cannot be invoiced. The reload ends without a charge and the
   dialog sends the person to the customer portal to enter a billing address.

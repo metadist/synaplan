@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Support;
 
 use App\Service\Billing\Reload\FakeReloadChargeGateway;
+use App\Service\Billing\Reload\ReloadCard;
 use App\Service\Billing\Reload\ReloadChargeGateway;
 use App\Service\Billing\Reload\ReloadInvoice;
 use App\Service\Billing\Reload\ReloadPayment;
@@ -43,6 +44,11 @@ final class HookedReloadGateway implements ReloadChargeGateway
     public function savedMethod(string $customerId, ?string $subscriptionId): ?string
     {
         return $this->around('savedMethod', fn (): ?string => $this->fake->savedMethod($customerId, $subscriptionId));
+    }
+
+    public function savedCard(string $customerId, ?string $subscriptionId): ?ReloadCard
+    {
+        return $this->around('savedCard', fn (): ?ReloadCard => $this->fake->savedCard($customerId, $subscriptionId));
     }
 
     public function createInvoice(array $params, string $idempotencyKey): ReloadInvoice

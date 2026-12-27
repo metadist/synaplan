@@ -125,3 +125,25 @@ email:
     owner_restored:
       subject: 'Du kannst deinen Inhalt wieder teilen'
       body: "Wir haben unsere Entscheidung zu %item% noch einmal geprüft. Du kannst den Inhalt wieder teilen.\n\nVon selbst wurde nichts wieder geteilt: Teile ihn in der App, wenn du das möchtest.\n\n%brand%"
+
+  reload:
+    or_copy: 'Oder kopiere diesen Link in deinen Browser:'
+    paid:
+      subject: 'Dein Nutzungsguthaben wurde nachgeladen: %amount%'
+      title: 'Dein Nutzungsguthaben wurde nachgeladen'
+      body: '%amount% Nutzung sind auf deinem Synaplan-Guthaben. Der Betrag bleibt dort, bis du ihn verbraucht hast, auch über das Ende des Abrechnungsmonats hinaus.'
+      auto: 'Dieses Nachladen ist von selbst gestartet, weil nur noch %trigger% oder weniger von deinem Guthaben übrig waren. Belastet wurde dein gespeichertes Zahlungsmittel.'
+      count: 'Es war das automatische Nachladen %count% von %cap% in diesem Abrechnungsmonat.'
+      last: 'Es war das letzte automatische Nachladen in diesem Abrechnungsmonat (%count% von %cap%). Wird das Guthaben wieder knapp, lädst du selbst nach.'
+      button: 'Rechnung ansehen'
+      manage: 'Den Betrag änderst du auf deiner Abrechnungsseite, dort schaltest du das automatische Nachladen auch aus:'
+    failed:
+      title: 'Wir konnten dein Nutzungsguthaben nicht nachladen'
+      declined: 'Dein Guthaben ist fast aufgebraucht, und das automatische Nachladen von %amount% hat nicht geklappt: Dein Zahlungsmittel wurde abgelehnt. Es wurde nichts belastet.'
+      confirm: 'Dein Guthaben ist fast aufgebraucht, und das automatische Nachladen von %amount% wartet auf dich: Deine Bank möchte die Zahlung bestätigt haben, oder es ist keine Karte gespeichert. Bisher wurde nichts belastet.'
+      next: 'Öffne deine Abrechnungsseite, um es noch einmal zu versuchen, die Rechnung zu bezahlen oder dieses Nachladen zu beenden. Bis dahin startet kein weiteres automatisches Nachladen.'
+      unanswered: 'Dein Guthaben ist fast aufgebraucht, und wir konnten die automatische Nachladung von %amount% nicht abschließen: Unser Zahlungsanbieter hat nicht rechtzeitig geantwortet.'
+      unanswered_next: 'Öffne deine Abrechnungsseite und prüfe diese Nachladung. Dort siehst du, ob die Zahlung geklappt hat, und kannst es noch einmal versuchen. Bis dahin startet keine weitere automatische Nachladung.'
+      stopped: 'Dein Guthaben ist fast aufgebraucht, und die automatische Nachladung von %amount% konnte auch nach mehreren Versuchen nicht gestartet werden. Es wurde nichts abgebucht.'
+      stopped_next: 'Öffne deine Abrechnungsseite, um von Hand nachzuladen. Das automatische Nachladen versucht es in deinem nächsten Abrechnungsmonat wieder.'
+      button: 'Abrechnung öffnen'

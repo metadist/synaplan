@@ -11,8 +11,10 @@ use Symfony\Component\HttpFoundation\Response;
  * and is what the app reacts to. The message is for a client that called
  * the endpoint directly.
  *
- * Thrown by {@see ReloadAdmission} and {@see ReloadCharger}, and turned
- * into the response by {@see \App\Controller\ReloadController}.
+ * Thrown by {@see ReloadAdmission}, {@see ReloadCharger} and
+ * {@see ReloadRecords}, and turned into the response by
+ * {@see \App\Controller\ReloadController} and
+ * {@see \App\Controller\ReloadRecordsController}.
  */
 final class ReloadRefused extends \RuntimeException
 {
@@ -24,6 +26,8 @@ final class ReloadRefused extends \RuntimeException
     public const ALREADY_OPEN = 'RELOAD_ALREADY_OPEN';
     public const NOTHING_OPEN = 'NO_OPEN_RELOAD';
     public const ENDED = 'RELOAD_ENDED';
+    public const IN_PROGRESS = 'RELOAD_IN_PROGRESS';
+    public const NO_INVOICE = 'RELOAD_INVOICE_NOT_FOUND';
     public const TAX_LOCATION_MISSING = 'RELOAD_TAX_LOCATION_MISSING';
     public const GATEWAY_UNAVAILABLE = 'RELOAD_GATEWAY_UNAVAILABLE';
 
@@ -73,6 +77,16 @@ final class ReloadRefused extends \RuntimeException
     public static function nothingOpen(): self
     {
         return new self('There is no reload to ask about.', self::NOTHING_OPEN, Response::HTTP_CONFLICT);
+    }
+
+    public static function inProgress(): self
+    {
+        return new self('The payment of this reload is still being processed. It cannot be ended now; check it again in a moment.', self::IN_PROGRESS, Response::HTTP_CONFLICT);
+    }
+
+    public static function noInvoice(): self
+    {
+        return new self('This account has no such reload, or the reload has no invoice to show.', self::NO_INVOICE, Response::HTTP_NOT_FOUND);
     }
 
     public static function endedMeanwhile(): self

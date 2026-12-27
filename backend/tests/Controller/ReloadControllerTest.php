@@ -134,6 +134,22 @@ final class ReloadControllerTest extends WebTestCase
         self::assertSame(1, $this->reloadsOf($user));
     }
 
+    /** @param list<string> $scopes */
+    #[DataProvider('keysWithFullAccess')]
+    public function testNoApiKeyReadsOrEndsAReload(string $secret, array $scopes): void
+    {
+        $gateway = $this->watchedGateway();
+        $user = $this->account('reload-key-records@synaplan.internal', ['stripe_customer_id' => 'cus_test_reload_key_records', 'subscription' => self::STRIPE]);
+        $this->apiKey($user, $secret, $scopes);
+
+        foreach ([['GET', '/history'], ['GET', '/card'], ['POST', '/invoice'], ['POST', '/cancel']] as [$method, $route]) {
+            $this->client->request($method, self::URL.$route, server: ['CONTENT_TYPE' => 'application/json', 'HTTP_X_API_KEY' => $secret], content: 'POST' === $method ? '{"reload_id":1}' : null);
+            self::assertSame(Response::HTTP_FORBIDDEN, $this->client->getResponse()->getStatusCode(), 'a key is not the person: '.$route);
+        }
+
+        self::assertSame([], $gateway->calls, 'the payment provider was never asked');
+    }
+
     public function testInsideTheMobileAppAReloadIsRefused(): void
     {
         $gateway = $this->watchedGateway();
@@ -173,7 +189,7 @@ final class ReloadControllerTest extends WebTestCase
                 'auto_available' => false,
                 'payer' => 'none',
                 'replaces_topup' => true,
-                'limits' => ['min_eur' => 10, 'max_eur' => 500, 'trigger_eur' => 1],
+                'limits' => ['min_eur' => 10, 'max_eur' => 100, 'trigger_eur' => 1],
             ],
             $this->json(),
         );
@@ -200,7 +216,7 @@ final class ReloadControllerTest extends WebTestCase
     {
         $this->signIn('reload-amounts@synaplan.internal', []);
 
-        foreach ([[9, 'RELOAD_AMOUNT_TOO_LOW'], [10.5, 'RELOAD_AMOUNT_INVALID'], [501, 'RELOAD_AMOUNT_INVALID'], ['30', 'RELOAD_AMOUNT_INVALID']] as [$amount, $code]) {
+        foreach ([[9, 'RELOAD_AMOUNT_TOO_LOW'], [10.5, 'RELOAD_AMOUNT_INVALID'], [101, 'RELOAD_AMOUNT_INVALID'], ['30', 'RELOAD_AMOUNT_INVALID']] as [$amount, $code]) {
             $this->put(['amount_eur' => $amount]);
 
             self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode(), json_encode($amount).' is refused');
@@ -208,7 +224,7 @@ final class ReloadControllerTest extends WebTestCase
             self::assertNotSame('', $this->json()['error'] ?? '');
         }
 
-        foreach ([10, 500] as $amount) {
+        foreach ([10, 100] as $amount) {
             $this->put(['amount_eur' => $amount]);
             self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
             self::assertSame($amount, $this->json()['amount_eur'] ?? null);

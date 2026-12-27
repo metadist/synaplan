@@ -124,3 +124,25 @@ email:
     owner_restored:
       subject: 'İçeriğini yeniden paylaşabilirsin'
       body: "%item% hakkındaki kararımızı yeniden inceledik. Onu yeniden paylaşabilirsin.\n\nHiçbir şey kendiliğinden yeniden paylaşılmadı: istersen uygulamadan paylaş.\n\n%brand%"
+
+  reload:
+    or_copy: 'Ya da bu bağlantıyı tarayıcına kopyala:'
+    paid:
+      subject: 'Kullanım bütçen yeniden yüklendi: %amount%'
+      title: 'Kullanım bütçen yeniden yüklendi'
+      body: 'Synaplan bütçene %amount% kullanım eklendi. Sen kullanana kadar orada kalır, fatura ayı bittikten sonra da.'
+      auto: 'Bu yükleme kendiliğinden başladı, çünkü bütçenden %trigger% veya daha azı kalmıştı. Tutar kayıtlı ödeme yönteminden alındı.'
+      count: 'Bu fatura ayında %cap% otomatik yüklemeden %count% tanesi kullanıldı.'
+      last: 'Bu, bu fatura ayının son otomatik yüklemesiydi (%count% / %cap%). Bütçe yeniden azaldığında yüklemeyi sen yaparsın.'
+      button: 'Faturayı gör'
+      manage: 'Tutarı faturalandırma sayfanda değiştirir, otomatik yüklemeyi de orada kapatırsın:'
+    failed:
+      title: 'Kullanım bütçeni yeniden yükleyemedik'
+      declined: 'Bütçen neredeyse tükendi ve %amount% tutarındaki otomatik yükleme gerçekleşmedi: ödeme yöntemin reddedildi. Hiçbir ücret alınmadı.'
+      confirm: 'Bütçen neredeyse tükendi ve %amount% tutarındaki otomatik yükleme seni bekliyor: bankan ödemeyi onaylamanı istiyor ya da kayıtlı bir kart yok. Henüz hiçbir ücret alınmadı.'
+      next: 'Yeniden denemek, faturayı ödemek ya da bu yüklemeyi bitirmek için faturalandırma sayfanı aç. O zamana kadar başka bir otomatik yükleme başlamaz.'
+      unanswered: 'Bütçen neredeyse tükendi ve %amount% tutarındaki otomatik yüklemeyi tamamlayamadık: ödeme sağlayıcımız zamanında yanıt vermedi.'
+      unanswered_next: 'Faturalandırma sayfanı aç ve bu yüklemeyi kontrol et. Ödemenin gerçekleşip gerçekleşmediğini orada görür, tekrar deneyebilirsin. O zamana kadar başka bir otomatik yükleme başlamaz.'
+      stopped: 'Bütçen neredeyse tükendi ve %amount% tutarındaki otomatik yükleme, birkaç denemeden sonra da başlatılamadı. Hiçbir ücret alınmadı.'
+      stopped_next: 'Elle yüklemek için faturalandırma sayfanı aç. Otomatik yükleme bir sonraki fatura ayında yeniden dener.'
+      button: 'Faturalandırmayı aç'

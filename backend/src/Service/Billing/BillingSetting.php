@@ -186,7 +186,7 @@ enum BillingSetting: string
             self::RELOAD_TRIGGER_EUR => '1.00',
             self::RELOAD_MAX_PER_PERIOD => '3',
             self::RELOAD_MIN_EUR => '10',
-            self::RELOAD_MAX_EUR => '500',
+            self::RELOAD_MAX_EUR => '100',
             // A level that is not named here has no default: its accounts reload only an amount they chose.
             self::RELOAD_DEFAULT_EUR => '{"EDU":10,"CORE":30,"PRO":50}',
             self::RELOAD_TAX_BEHAVIOR => 'exclusive',
