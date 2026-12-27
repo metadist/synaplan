@@ -43,13 +43,19 @@
       <div class="surface-chip rounded-xl p-4" data-testid="tile-budget-included">
         <dt class="text-sm txt-secondary">{{ $t('billing.budget.included') }}</dt>
         <dd class="mt-1 text-lg font-semibold txt-primary">{{ euros(budget.included_budget) }}</dd>
-        <dd class="mt-1 text-xs txt-secondary">
-          {{ $t('billing.budget.includedHint', { date: renewsOn }) }}
+        <dd class="mt-1 text-xs txt-secondary" data-testid="text-budget-included-hint">
+          {{
+            renews
+              ? $t('billing.budget.includedHint', { date: renewsOn })
+              : $t('billing.budget.includedHintEnds')
+          }}
         </dd>
       </div>
       <div class="surface-chip rounded-xl p-4" data-testid="tile-budget-credit">
         <dt class="text-sm txt-secondary">{{ $t('billing.budget.credit') }}</dt>
-        <dd class="mt-1 text-lg font-semibold txt-primary">{{ euros(credit) }}</dd>
+        <dd class="mt-1 text-lg font-semibold txt-primary">
+          {{ euros(budget.credit_balance) }}
+        </dd>
         <dd class="mt-1 text-xs txt-secondary">{{ $t('billing.budget.creditHint') }}</dd>
       </div>
       <div class="surface-chip rounded-xl p-4" data-testid="tile-budget-used">
@@ -60,6 +66,11 @@
         <dd class="mt-1 text-xs txt-secondary">{{ $t('billing.budget.usedHint') }}</dd>
       </div>
     </dl>
+
+    <!-- A top-up is no reload credit: it counts in the billing month it was bought in. -->
+    <p v-if="topup > 0" class="mt-3 text-sm txt-secondary" data-testid="text-budget-topup">
+      {{ $t('billing.budget.topup', { amount: euros(topup) }) }}
+    </p>
 
     <slot />
   </section>
@@ -74,8 +85,10 @@
  * The plan's amount is used first and is new every billing month. Reload
  * credit is used after it and stays until it is used up. The card says
  * both, because that is the difference between the two that people ask
- * about. Shown on the billing page, with the reload button in its slot, and
- * on the usage page, with a link to the billing page.
+ * about. A top-up of this month (what an account a partner pays for buys)
+ * is part of the total and has its own line: it does not stay, so it is
+ * not shown as credit. Shown on the billing page, with the reload button in
+ * its slot, and on the usage page, with a link to the billing page.
  */
 import { computed } from 'vue'
 import { BanknotesIcon } from '@heroicons/vue/24/outline'
@@ -90,16 +103,18 @@ const props = withDefaults(
     /** The account level, for the badge. Left out, the card shows none. */
     level?: string
     headingTag?: 'h2' | 'h3'
+    /** False when the subscription ends with this billing month: no new amount is named. */
+    renews?: boolean
   }>(),
-  { level: undefined, headingTag: 'h2' }
+  { level: undefined, headingTag: 'h2', renews: true }
 )
 
 const { formatDate } = useDateFormat()
 
 const euros = (amount: string | number): string => formatEuros(Number(amount))
 
-/** What the account may spend on top of the plan's amount: reload credit, and a top-up of this month. */
-const credit = computed(() => Number(props.budget.credit_balance) + Number(props.budget.topups))
+/** What a top-up added for this billing month. */
+const topup = computed(() => Number(props.budget.topups))
 
 /** The day the next billing month starts, and the plan's amount with it. */
 const renewsOn = computed(() => formatDate(new Date((props.budget.period_end + 1) * 1000)))

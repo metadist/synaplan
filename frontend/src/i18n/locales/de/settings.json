@@ -1028,6 +1028,7 @@
   "billing": {
     "loading": "Dein Guthaben wird geladen …",
     "loadFailed": "Wir konnten dein Guthaben nicht laden. Bitte versuche es noch einmal.",
+    "refreshFailed": "Wir konnten diese Zahlen nicht aktualisieren. Sie sind möglicherweise nicht mehr aktuell.",
     "budget": {
       "title": "Nutzungsguthaben",
       "left": "{amount} übrig",
@@ -1040,14 +1041,16 @@
       "used": "Diesen Monat verbraucht",
       "usedHint": "Was deine Nutzung seit Beginn dieses Abrechnungsmonats gekostet hat.",
       "manage": "Nachladen und automatisches Nachladen",
-      "link": "Guthaben und Nachladen"
+      "link": "Guthaben und Nachladen",
+      "topup": "Dazu kommen {amount} aus einer Aufladung. Sie zählen bis zum Ende dieses Abrechnungsmonats.",
+      "includedHintEnds": "Wird zuerst verbraucht. Dein Abo endet mit diesem Abrechnungsmonat, deshalb kommt kein neuer Betrag dazu."
     },
     "reloadNow": {
       "button": "Jetzt {amount} nachladen",
       "hint": "Eine Zahlung über {amount}, zuzüglich MwSt., wo sie anfällt. Du bekommst eine Rechnung.",
       "confirmTitle": "{amount} nachladen?",
-      "confirmCard": "Wir buchen {amount}, zuzüglich MwSt., wo sie anfällt, einmal von {card} ab. Die {amount} kommen auf dein Guthaben und bleiben, bis du sie verbraucht hast.",
-      "confirmInvoice": "Wir erstellen eine Rechnung über {amount}, zuzüglich MwSt., wo sie anfällt. Du bezahlst sie auf der Rechnungsseite. Die {amount} kommen auf dein Guthaben, sobald die Zahlung eingegangen ist, und bleiben, bis du sie verbraucht hast."
+      "confirmCard": "Wir buchen {amount}, zuzüglich MwSt., wo sie anfällt, einmal von {card} ab. Der Betrag ohne Steuer kommt auf dein Guthaben und bleibt, bis du ihn verbraucht hast.",
+      "confirmInvoice": "Wir erstellen eine Rechnung über {amount}, zuzüglich MwSt., wo sie anfällt. Du bezahlst sie auf der Rechnungsseite. Der Betrag ohne Steuer kommt auf dein Guthaben, sobald die Zahlung eingegangen ist, und bleibt, bis du ihn verbraucht hast."
     },
     "open": {
       "failed": "Wir konnten dein Zahlungsmittel für die Nachladung von {amount} nicht belasten. Es wurde nichts abgebucht.",
@@ -1057,7 +1060,10 @@
       "end": "Nachladung beenden",
       "endTitle": "Diese Nachladung beenden?",
       "endBody": "Die Rechnung wird zurückgenommen und nichts wird abgebucht. Danach kannst du neu nachladen.",
-      "ended": "Die Nachladung wurde beendet. Es wurde nichts abgebucht."
+      "ended": "Die Nachladung wurde beendet. Es wurde nichts abgebucht.",
+      "retryTitle": "Die Nachladung über {amount} noch einmal versuchen?",
+      "notEnded": "Diese Nachladung konnte nicht beendet werden, weil ihre Zahlung noch offen ist. Prüfe es gleich noch einmal.",
+      "paidNotCredited": "Diese Nachladung wurde bezahlt, aber wir konnten sie deinem Guthaben nicht gutschreiben. Bitte melde dich beim Support, damit wir das in Ordnung bringen."
     },
     "auto": {
       "title": "Automatisch nachladen",
@@ -1086,7 +1092,9 @@
       "switchedOn": "Das automatische Nachladen ist an: {amount}.",
       "switchedOff": "Das automatische Nachladen ist aus.",
       "amountSaved": "Nachladebetrag gespeichert: {amount}.",
-      "fromDialog": "Beim nächsten Mal automatisch nachladen"
+      "fromDialog": "Beim nächsten Mal automatisch nachladen",
+      "changeTitle": "Automatisches Nachladen auf {amount} ändern?",
+      "changeButton": "Betrag ändern"
     },
     "amount": {
       "label": "Nachladebetrag",
@@ -1104,7 +1112,8 @@
       "none": "Keine Karte und kein Link gespeichert.",
       "unknown": "Wir konnten dein Zahlungsmittel gerade nicht abrufen.",
       "change": "Ändern",
-      "add": "Zahlungsmittel hinterlegen"
+      "add": "Zahlungsmittel hinterlegen",
+      "reading": "Dein Zahlungsmittel wird geprüft…"
     },
     "history": {
       "title": "Nachladungen und Rechnungen",
@@ -1121,7 +1130,8 @@
         "pending": "In Bearbeitung",
         "failed": "Nicht abgebucht",
         "action_required": "Wartet auf Zahlung"
-      }
+      },
+      "invoiceOf": "Rechnung zur Nachladung über {amount} vom {date}"
     },
     "errors": {
       "needsCard": "Das automatische Nachladen braucht ein Abonnement, das per Karte bezahlt wird und dessen letzte Zahlung geklappt hat.",
@@ -1129,7 +1139,7 @@
       "amountRange": "Wähle einen ganzen Betrag zwischen {min} und {max}.",
       "inProgress": "Die Zahlung dieser Nachladung wird noch verarbeitet. Prüfe gleich noch einmal.",
       "alreadyOpen": "Eine Nachladung ist bereits offen. Schließe sie zuerst ab oder beende sie.",
-      "provider": "Der Zahlungsanbieter hat nicht geantwortet. Es wurde nichts abgebucht. Bitte versuche es gleich noch einmal.",
+      "provider": "Der Zahlungsanbieter hat nicht geantwortet. Dein Guthaben wurde noch nicht nachgeladen. Prüfe es gleich noch einmal.",
       "portal": "Wir konnten das Rechnungsportal nicht öffnen. Bitte versuche es noch einmal."
     }
   }

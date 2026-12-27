@@ -29,6 +29,7 @@
         role="switch"
         :aria-checked="settings.auto"
         :aria-label="$t('billing.auto.title')"
+        :aria-describedby="blocked ? 'auto-reload-blocked' : undefined"
         :disabled="busy || (!settings.auto && blocked !== null)"
         class="relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full bg-transparent focus:outline-none focus:ring-2 focus:ring-[var(--brand)] disabled:opacity-50 disabled:cursor-not-allowed"
         data-testid="toggle-auto-reload"
@@ -50,7 +51,12 @@
       <p class="mt-4 text-sm txt-primary" data-testid="text-auto-reload-status">
         {{ statusLine }}
       </p>
-      <p v-if="blocked" class="mt-2 text-sm txt-secondary" data-testid="text-auto-reload-blocked">
+      <p
+        v-if="blocked"
+        id="auto-reload-blocked"
+        class="mt-2 text-sm txt-secondary"
+        data-testid="text-auto-reload-blocked"
+      >
         {{ $t(`billing.auto.blocked.${blocked}`) }}
       </p>
     </template>
@@ -85,6 +91,8 @@
             :min="settings.limits.min_eur"
             :max="settings.limits.max_eur"
             :value="picked ?? ''"
+            :aria-invalid="amountRefused"
+            :aria-describedby="amountRefused ? 'reload-amount-error' : undefined"
             class="w-24 px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:ring-2 focus:ring-[var(--brand)] focus:outline-none"
             data-testid="input-reload-amount"
             @input="onCustom"
@@ -104,33 +112,24 @@
         </button>
       </div>
       <p
-        v-if="(changed || asked) && !valid"
+        v-if="amountRefused"
+        id="reload-amount-error"
         class="mt-2 text-sm text-red-600 dark:text-red-400"
+        role="alert"
         data-testid="error-reload-amount"
       >
         {{ $t('billing.errors.amountRange', { min: minShown, max: maxShown }) }}
       </p>
     </fieldset>
 
-    <div class="mt-6">
-      <p class="txt-primary font-medium">{{ $t('billing.card.label') }}</p>
-      <div class="mt-2 flex flex-wrap items-center justify-between gap-3">
-        <p class="text-sm txt-secondary flex items-center gap-2" data-testid="text-saved-card">
-          <CreditCardIcon class="w-5 h-5" aria-hidden="true" />
-          {{ cardLine }}
-        </p>
-        <button
-          v-if="settings.payer === 'stripe'"
-          type="button"
-          class="btn-secondary px-4 py-2.5 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
-          :disabled="busy"
-          data-testid="btn-change-card"
-          @click="emit('portal')"
-        >
-          {{ $t(cardLabel ? 'billing.card.change' : 'billing.card.add') }}
-        </button>
-      </div>
-    </div>
+    <BillingSavedCard
+      class="mt-6"
+      :payer="settings.payer"
+      :card="card"
+      :label="cardLabel"
+      :busy="busy"
+      @portal="emit('portal')"
+    />
 
     <ul
       v-if="offered"
@@ -152,7 +151,8 @@
 <script setup lang="ts">
 /**
  * The automatic reload of the usage budget: a switch, the amount, the
- * payment method it charges, and the limits that keep it safe.
+ * payment method it charges ({@link BillingSavedCard}), and the limits
+ * that keep it safe.
  *
  * The card decides nothing about money. It shows what the server holds and
  * tells its parent what the person asked for (`set-auto`, `save-amount`,
@@ -168,12 +168,8 @@
  */
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import {
-  ArrowPathIcon,
-  CreditCardIcon,
-  EnvelopeIcon,
-  ShieldCheckIcon,
-} from '@heroicons/vue/24/outline'
+import { ArrowPathIcon, EnvelopeIcon, ShieldCheckIcon } from '@heroicons/vue/24/outline'
+import BillingSavedCard from '@/components/billing/BillingSavedCard.vue'
 import type { ReloadCard, ReloadSettings } from '@/services/api/subscriptionApi'
 import { formatEuros } from '@/utils/formatPrice'
 
@@ -232,6 +228,9 @@ const valid = computed(() => {
   )
 })
 
+/** The amount in the field cannot be stored, and the person tried or changed it. */
+const amountRefused = computed(() => (changed.value || asked.value) && !valid.value)
+
 /** Whether the automatic reload is something this account can have, or already has. */
 const offered = computed(() => props.settings.auto_available || props.settings.auto)
 
@@ -259,16 +258,6 @@ const statusLine = computed(() =>
     trigger: triggerShown.value,
   })
 )
-
-const cardLine = computed(() => {
-  if (props.cardLabel === null) {
-    return t(props.card?.known === false ? 'billing.card.unknown' : 'billing.card.none')
-  }
-  const saved = props.card?.card
-  if (!saved || saved.exp_month === null || saved.exp_year === null) return props.cardLabel
-  const expires = `${String(saved.exp_month).padStart(2, '0')}/${saved.exp_year}`
-  return t('billing.card.expires', { card: props.cardLabel, date: expires })
-})
 
 function onCustom(event: Event): void {
   const text = (event.target as HTMLInputElement).value

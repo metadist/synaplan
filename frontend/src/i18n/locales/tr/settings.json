@@ -1024,6 +1024,7 @@
   "billing": {
     "loading": "Bütçen yükleniyor…",
     "loadFailed": "Bütçeni yükleyemedik. Lütfen tekrar dene.",
+    "refreshFailed": "Bu rakamları güncelleyemedik. Güncel olmayabilirler.",
     "budget": {
       "title": "Kullanım bütçesi",
       "left": "{amount} kaldı",
@@ -1036,14 +1037,16 @@
       "used": "Bu ay kullanılan",
       "usedHint": "Bu fatura ayı başladığından beri kullanımının tutarı.",
       "manage": "Yükleme ve otomatik yükleme",
-      "link": "Bütçe ve yüklemeler"
+      "link": "Bütçe ve yüklemeler",
+      "topup": "Ayrıca bu fatura ayı için eklediğin {amount}. Ay bitene kadar geçerlidir.",
+      "includedHintEnds": "Önce bu kullanılır. Aboneliğin bu fatura ayıyla sona eriyor, bu yüzden yeni bir tutar eklenmez."
     },
     "reloadNow": {
       "button": "Şimdi {amount} yükle",
       "hint": "{amount} tutarında tek ödeme, geçerli olduğunda KDV eklenir. Bir fatura alırsın.",
       "confirmTitle": "{amount} yüklensin mi?",
-      "confirmCard": "{card} üzerinden bir kez {amount} tahsil ederiz, geçerli olduğunda KDV eklenir. {amount} bütçene eklenir ve sen kullanana kadar kalır.",
-      "confirmInvoice": "{amount} tutarında bir fatura oluştururuz, geçerli olduğunda KDV eklenir. Faturayı fatura sayfasında ödersin. Ödeme ulaşır ulaşmaz {amount} bütçene eklenir ve sen kullanana kadar kalır."
+      "confirmCard": "{card} üzerinden bir kez {amount} tahsil ederiz, geçerli olduğunda KDV eklenir. Vergisiz tutar bütçene eklenir ve sen kullanana kadar kalır.",
+      "confirmInvoice": "{amount} tutarında bir fatura oluştururuz, geçerli olduğunda KDV eklenir. Faturayı fatura sayfasında ödersin. Ödeme ulaşır ulaşmaz vergisiz tutar bütçene eklenir ve sen kullanana kadar kalır."
     },
     "open": {
       "failed": "{amount} tutarındaki yükleme için ödeme yönteminden tahsilat yapamadık. Hiçbir ücret alınmadı.",
@@ -1053,7 +1056,10 @@
       "end": "Bu yüklemeyi sonlandır",
       "endTitle": "Bu yükleme sonlandırılsın mı?",
       "endBody": "Fatura geri alınır ve hiçbir ücret alınmaz. Sonra yeni bir yükleme başlatabilirsin.",
-      "ended": "Yükleme sonlandırıldı. Hiçbir ücret alınmadı."
+      "ended": "Yükleme sonlandırıldı. Hiçbir ücret alınmadı.",
+      "retryTitle": "{amount} tutarındaki yükleme tekrar denensin mi?",
+      "notEnded": "Bu yükleme sonlandırılamadı, çünkü ödemesi hâlâ açık. Birazdan tekrar kontrol et.",
+      "paidNotCredited": "Bu yükleme ödendi, ancak bütçene ekleyemedik. Düzeltebilmemiz için lütfen destekle iletişime geç."
     },
     "auto": {
       "title": "Otomatik yükleme",
@@ -1082,7 +1088,9 @@
       "switchedOn": "Otomatik yükleme açık: {amount}.",
       "switchedOff": "Otomatik yükleme kapalı.",
       "amountSaved": "Yükleme tutarı kaydedildi: {amount}.",
-      "fromDialog": "Bir dahaki sefere otomatik yükle"
+      "fromDialog": "Bir dahaki sefere otomatik yükle",
+      "changeTitle": "Otomatik yükleme {amount} olarak değiştirilsin mi?",
+      "changeButton": "Tutarı değiştir"
     },
     "amount": {
       "label": "Yükleme tutarı",
@@ -1100,7 +1108,8 @@
       "none": "Kayıtlı kart veya Link yok.",
       "unknown": "Ödeme yöntemini şu anda okuyamadık.",
       "change": "Değiştir",
-      "add": "Ödeme yöntemi ekle"
+      "add": "Ödeme yöntemi ekle",
+      "reading": "Ödeme yöntemin kontrol ediliyor…"
     },
     "history": {
       "title": "Yüklemeler ve faturalar",
@@ -1117,7 +1126,8 @@
         "pending": "İşleniyor",
         "failed": "Tahsil edilmedi",
         "action_required": "Ödeme bekliyor"
-      }
+      },
+      "invoiceOf": "{date} tarihli {amount} tutarındaki yüklemenin faturası"
     },
     "errors": {
       "needsCard": "Otomatik yükleme, kartla ödenen ve son ödemesi tamamlanmış bir abonelik gerektirir.",
@@ -1125,7 +1135,7 @@
       "amountRange": "{min} ile {max} arasında tam bir tutar seç.",
       "inProgress": "Bu yüklemenin ödemesi hâlâ işleniyor. Birazdan tekrar kontrol et.",
       "alreadyOpen": "Zaten açık bir yükleme var. Önce onu tamamla veya sonlandır.",
-      "provider": "Ödeme sağlayıcısı yanıt vermedi. Hiçbir ücret alınmadı. Lütfen birazdan tekrar dene.",
+      "provider": "Ödeme sağlayıcısı yanıt vermedi. Bütçen henüz yüklenmedi. Birazdan tekrar kontrol et.",
       "portal": "Fatura portalını açamadık. Lütfen tekrar dene."
     }
   }

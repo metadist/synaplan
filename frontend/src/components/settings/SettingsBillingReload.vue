@@ -5,8 +5,9 @@
     data-testid="section-billing-reload"
     :aria-busy="reload.loading.value"
   >
+    <!-- Only a paid level can have a budget here: a free account is told nothing about one. -->
     <p
-      v-if="reload.loading.value"
+      v-if="reload.loading.value && expectsBudget"
       class="surface-card rounded-lg p-6 text-sm txt-secondary"
       data-testid="state-billing-loading"
     >
@@ -14,7 +15,7 @@
     </p>
 
     <div
-      v-else-if="reload.loadFailed.value"
+      v-else-if="reload.loadFailed.value && expectsBudget"
       class="surface-card rounded-lg p-6"
       role="alert"
       data-testid="state-billing-load-failed"
@@ -30,8 +31,27 @@
       </button>
     </div>
 
-    <template v-else-if="settings && budget && settings.replaces_topup">
-      <BillingBudgetCard :budget="budget" :level="level">
+    <template v-else-if="settings && budget && settings.seat_budget">
+      <!-- A read after a charge failed: the figures below are the ones from before. -->
+      <div
+        v-if="reload.stale.value"
+        class="alert-info rounded-xl p-4 flex flex-wrap items-center justify-between gap-3"
+        role="status"
+        data-testid="state-billing-stale"
+      >
+        <p class="text-sm alert-info-text">{{ $t('billing.refreshFailed') }}</p>
+        <button
+          type="button"
+          class="btn-secondary px-4 py-2.5 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+          :disabled="reload.busy.value"
+          data-testid="btn-billing-refresh"
+          @click="reload.load"
+        >
+          {{ $t('common.retry') }}
+        </button>
+      </div>
+
+      <BillingBudgetCard :budget="budget" :level="level" :renews="settings.plan_renews">
         <BillingOpenReload
           v-if="settings.state !== 'none'"
           class="mt-5"
@@ -39,13 +59,14 @@
           :amount="settings.reload_amount_eur"
           :hosted-url="settings.hosted_invoice_url"
           :busy="reload.busy.value"
+          :charging="reload.charging.value"
           @retry="reload.retry"
           @cancel="reload.cancel"
         />
 
         <!-- An account an app store or a partner bills is never charged here. -->
         <p
-          v-else-if="settings.payer === 'other'"
+          v-else-if="billedElsewhere"
           class="mt-5 text-sm txt-secondary"
           data-testid="text-reload-other-payer"
         >
@@ -62,7 +83,7 @@
           >
             <ArrowPathIcon
               class="w-5 h-5"
-              :class="{ 'animate-spin': reload.busy.value }"
+              :class="{ 'animate-spin': reload.charging.value }"
               aria-hidden="true"
             />
             {{ $t('billing.reloadNow.button', { amount: amountShown }) }}
@@ -94,7 +115,7 @@
       </BillingBudgetCard>
 
       <BillingAutoReloadCard
-        v-if="settings.payer !== 'other'"
+        v-if="!billedElsewhere"
         :settings="settings"
         :card="reload.card.value"
         :card-label="reload.cardLabel.value"
@@ -105,7 +126,7 @@
       />
 
       <BillingReloadHistory
-        v-if="settings.payer !== 'other' || reload.history.value.length > 0"
+        v-if="!billedElsewhere || reload.history.value.length > 0"
         :rows="reload.history.value"
         :busy="reload.busy.value"
         @open-invoice="reload.openInvoice"
@@ -120,10 +141,14 @@
  * seat: what is left, a reload by hand, the automatic reload, and the
  * reloads so far with their invoices.
  *
- * Shown where a reload exists: on an install with billing, outside the
- * mobile app (a store sells there, and the server refuses every charge
- * from the app), and for an account the server says reloads
- * (`replaces_topup`). Every other account sees the billing address alone.
+ * Shown on an install with billing, outside the mobile app (a store sells
+ * there, and the server refuses every charge from the app), to an account
+ * the server says has a seat budget (`seat_budget`). Every other account
+ * sees the billing address alone.
+ *
+ * A seat that an app store or a partner bills has the same budget and is
+ * never charged here: it sees the budget and one sentence that says so,
+ * and neither the reload button nor the automatic reload.
  */
 import { computed, onMounted } from 'vue'
 import { ArrowPathIcon } from '@heroicons/vue/24/outline'
@@ -135,6 +160,7 @@ import { useBillingReload } from '@/composables/useBillingReload'
 import { isNativeApp } from '@/services/api/nativeRuntime'
 import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
+import { isPaidLevel } from '@/utils/accountLevels'
 import { formatEuros } from '@/utils/formatPrice'
 
 const config = useConfigStore()
@@ -145,6 +171,18 @@ const visible = computed(() => config.billing.enabled && !isNativeApp())
 const settings = computed(() => reload.settings.value)
 const budget = computed(() => reload.budget.value)
 const level = computed(() => auth.user?.level)
+/** Whether this account can have a budget at all, before the server has said so. */
+const expectsBudget = computed(() => isPaidLevel(level.value))
+/**
+ * Somebody else bills the account. The server names an app store as the
+ * payer. A partner's customer has no payer of their own: there the server
+ * offers no reload although an amount is set.
+ */
+const billedElsewhere = computed(() => {
+  const loaded = settings.value
+  if (!loaded) return false
+  return loaded.payer === 'other' || (!loaded.replaces_topup && loaded.amount_eur !== null)
+})
 const amountShown = computed(() => formatEuros(settings.value?.amount_eur ?? 0, true))
 
 onMounted(() => {

@@ -15,12 +15,14 @@ const props = withDefaults(
     budget: UsageStats['cost_budget']
     /** The budget of an account on a seat, in euros. Empty for every other account. */
     seatBudget?: BudgetStatus | null
+    /** False when the seat's subscription ends with this billing month. */
+    renews?: boolean
     /** Whether it is known which of the two this account is. The top-up waits for that. */
     settled?: boolean
     /** Whether the account can have the automatic reload, or has it: the link names it then. */
     autoOffered?: boolean
   }>(),
-  { seatBudget: null, settled: true, autoOffered: false }
+  { seatBudget: null, renews: true, settled: true, autoOffered: false }
 )
 
 const { t } = useI18n()
@@ -65,7 +67,7 @@ async function startTopup(): Promise<void> {
 </script>
 
 <template>
-  <BillingBudgetCard v-if="seatBudget" :budget="seatBudget" heading-tag="h3">
+  <BillingBudgetCard v-if="seatBudget" :budget="seatBudget" :renews="renews" heading-tag="h3">
     <!-- The mobile app sells nothing: the budget shows there, the way to a reload does not. -->
     <RouterLink
       v-if="!native"

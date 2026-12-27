@@ -1,5 +1,8 @@
 <template>
   <div class="space-y-6">
+    <!-- Outside the profile form: the budget and its reloads show whatever the profile read did. -->
+    <SettingsBillingReload v-if="section === 'billing'" />
+
     <div
       v-if="sectionNeedsProfile && profileLoadFailed"
       class="surface-card rounded-lg p-6"
@@ -49,10 +52,7 @@
       <SettingsAppearanceSection v-else-if="section === 'appearance'" />
       <SettingsChatSection v-else-if="section === 'chat'" />
       <SettingsDataSection v-else-if="section === 'data'" />
-      <div v-else-if="section === 'billing'" class="space-y-6">
-        <SettingsBillingReload />
-        <ProfileBillingSection />
-      </div>
+      <ProfileBillingSection v-else-if="section === 'billing'" />
       <fieldset
         v-else-if="section === 'security'"
         :disabled="!profileLoaded"

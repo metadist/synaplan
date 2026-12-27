@@ -1028,6 +1028,7 @@
   "billing": {
     "loading": "Loading your budget…",
     "loadFailed": "We could not load your budget. Please try again.",
+    "refreshFailed": "We could not refresh these figures. They may be out of date.",
     "budget": {
       "title": "Usage budget",
       "left": "{amount} left",
@@ -1040,14 +1041,16 @@
       "used": "Used this month",
       "usedHint": "What your usage cost since this billing month began.",
       "manage": "Reload and automatic reload",
-      "link": "Budget and reloads"
+      "link": "Budget and reloads",
+      "topup": "Plus {amount} from a top-up. It counts until this billing month ends.",
+      "includedHintEnds": "Used first. Your subscription ends with this billing month, so no new amount is added."
     },
     "reloadNow": {
       "button": "Reload {amount} now",
       "hint": "One payment of {amount}, plus VAT where it applies. You get an invoice.",
       "confirmTitle": "Reload {amount}?",
-      "confirmCard": "We charge {amount}, plus VAT where it applies, once to {card}. The {amount} is added to your budget and stays until you have used it.",
-      "confirmInvoice": "We create an invoice over {amount}, plus VAT where it applies. You pay it on its page. The {amount} is added to your budget as soon as the payment has arrived, and stays until you have used it."
+      "confirmCard": "We charge {amount}, plus VAT where it applies, once to {card}. The amount excluding tax is added to your budget and stays until you have used it.",
+      "confirmInvoice": "We create an invoice over {amount}, plus VAT where it applies. You pay it on its page. The amount excluding tax is added to your budget as soon as the payment has arrived, and stays until you have used it."
     },
     "open": {
       "failed": "We could not charge your payment method for the {amount} reload. Nothing was charged.",
@@ -1057,7 +1060,10 @@
       "end": "End this reload",
       "endTitle": "End this reload?",
       "endBody": "The invoice is taken back and nothing is charged. You can start a new reload afterwards.",
-      "ended": "The reload was ended. Nothing was charged."
+      "ended": "The reload was ended. Nothing was charged.",
+      "retryTitle": "Try the {amount} reload again?",
+      "notEnded": "This reload could not be ended, because its payment is still open. Check again in a moment.",
+      "paidNotCredited": "This reload was paid, but we could not add it to your budget. Please contact support so that we can put it right."
     },
     "auto": {
       "title": "Automatic reload",
@@ -1086,7 +1092,9 @@
       "switchedOn": "The automatic reload is on: {amount}.",
       "switchedOff": "The automatic reload is off.",
       "amountSaved": "Reload amount saved: {amount}.",
-      "fromDialog": "Reload automatically next time"
+      "fromDialog": "Reload automatically next time",
+      "changeTitle": "Change the automatic reload to {amount}?",
+      "changeButton": "Change amount"
     },
     "amount": {
       "label": "Reload amount",
@@ -1104,7 +1112,8 @@
       "none": "No card or Link saved.",
       "unknown": "We could not read your payment method at the moment.",
       "change": "Change",
-      "add": "Add payment method"
+      "add": "Add payment method",
+      "reading": "Checking your payment method…"
     },
     "history": {
       "title": "Reloads and invoices",
@@ -1121,7 +1130,8 @@
         "pending": "Processing",
         "failed": "Not charged",
         "action_required": "Waiting for payment"
-      }
+      },
+      "invoiceOf": "Invoice for the {amount} reload of {date}"
     },
     "errors": {
       "needsCard": "The automatic reload needs a subscription that is paid by card and whose last payment went through.",
@@ -1129,7 +1139,7 @@
       "amountRange": "Choose a whole amount between {min} and {max}.",
       "inProgress": "The payment of this reload is still being processed. Check again in a moment.",
       "alreadyOpen": "A reload is already open. Finish or end it first.",
-      "provider": "The payment provider did not answer. Nothing was charged. Please try again in a moment.",
+      "provider": "The payment provider did not answer. Your budget was not reloaded yet. Check again in a moment.",
       "portal": "We could not open the billing portal. Please try again."
     }
   }

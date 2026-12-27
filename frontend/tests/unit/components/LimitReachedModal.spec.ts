@@ -52,8 +52,14 @@ vi.mock('@/services/api/subscriptionApi', () => ({
 }))
 
 /** What the reload API answers for an account, as far as the dialog reads it. */
-function reloadSettings(replacesTopup: boolean) {
-  return { amount_eur: 10, state: 'none', hosted_invoice_url: null, replaces_topup: replacesTopup }
+function reloadSettings(replacesTopup: boolean, planRenews = true) {
+  return {
+    amount_eur: 10,
+    state: 'none',
+    hosted_invoice_url: null,
+    replaces_topup: replacesTopup,
+    plan_renews: planRenews,
+  }
 }
 
 function mountModal(props: Record<string, unknown>) {
@@ -122,8 +128,8 @@ describe('LimitReachedModal', () => {
   it('counts a used-up budget in euros and says when the plan adds its amount again', async () => {
     billing.enabled = true
     reload.getReload.mockResolvedValue(reloadSettings(true))
-    // The billing month ends on 13 January 2027, 23:59:59 UTC.
-    reload.getBudget.mockResolvedValue({ included_budget: '3.00', period_end: 1799884799 })
+    // The next billing month starts on 13 January 2027 at noon UTC: the 13th in every time zone.
+    reload.getBudget.mockResolvedValue({ included_budget: '3.00', period_end: 1799841599 })
 
     const wrapper = mountModal({
       limitType: 'monthly',
@@ -137,8 +143,20 @@ describe('LimitReachedModal', () => {
     expect(wrapper.get('[data-testid="text-limit-usage"]').text()).toBe('€3.02 / €3.00')
     expect(wrapper.get('[data-testid="section-usage"]').text()).toContain('Remaining: €0.00')
     expect(wrapper.get('[data-testid="text-budget-renews"]').text()).toMatch(
-      /^Your plan adds €3\.00 again on .*2027.*\.$/
+      /^Your plan adds €3\.00 again on .*\b13\b.*\b2027\b.*\.$/
     )
+    expect(wrapper.text()).not.toContain('No automatic reset')
+  })
+
+  it('promises no new amount when the subscription ends with this billing month', async () => {
+    billing.enabled = true
+    reload.getReload.mockResolvedValue(reloadSettings(true, false))
+    reload.getBudget.mockResolvedValue({ included_budget: '3.00', period_end: 1799841599 })
+
+    const wrapper = mountModal({ limitType: 'monthly', userLevel: 'EDU', topupAvailable: true })
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="text-budget-renews"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('No automatic reset')
   })
 
