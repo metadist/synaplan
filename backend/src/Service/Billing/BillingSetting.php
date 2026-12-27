@@ -65,6 +65,49 @@ enum BillingSetting: string
         'xai:grok-4.7' => 'CORE',
     ];
 
+    /**
+     * The models each package starts on, by capability. EDU takes the
+     * cheapest model that does the job, CORE a mid-priced one, PRO the
+     * best one. A capability that is not named starts on the default of
+     * the installation. Every key is a row of the catalog in code:
+     * `PackageDefaultModelsTest` fails when one is retired or renamed.
+     */
+    private const PACKAGE_DEFAULT_MODELS = [
+        'EDU' => [
+            'CHAT' => 'groq:openai/gpt-oss-120b:chat',
+            'ANALYZE' => 'groq:openai/gpt-oss-120b:chat',
+            'PIC2TEXT' => 'openai:gpt-6-luna:pic2text',
+            'TEXT2PIC' => 'openai:gpt-image-2.5-flare:text2pic',
+            'PIC2PIC' => 'openai:gpt-image-2.5-flare:text2pic',
+            'TEXT2VID' => 'google:gemini-omni-1.2-flash:text2vid',
+            'IMG2VID' => 'higgsfield:higgsfield-ai/dop/lite:text2vid',
+            'TEXT2SOUND' => 'google:gemini-3.8-flash-lite-tts:text2sound',
+            'SOUND2TEXT' => 'groq:whisper-large-v3-turbo:sound2text',
+        ],
+        'CORE' => [
+            'CHAT' => 'openai:gpt-6.1-terra:chat',
+            'ANALYZE' => 'openai:gpt-6.1-terra:chat',
+            'PIC2TEXT' => 'google:gemini-3.8-flash:pic2text',
+            'TEXT2PIC' => 'openai:gpt-image-2.6-flare:text2pic',
+            'PIC2PIC' => 'openai:gpt-image-2.6-flare:text2pic',
+            'TEXT2VID' => 'google:gemini-omni-1.2-flash:text2vid',
+            'IMG2VID' => 'higgsfield:higgsfield-ai/dop/standard:text2vid',
+            'TEXT2SOUND' => 'google:gemini-3.8-flash-tts:text2sound',
+            'SOUND2TEXT' => 'groq:whisper-large-v3:sound2text',
+        ],
+        'PRO' => [
+            'CHAT' => 'anthropic:claude-opus-5-6:chat',
+            'ANALYZE' => 'anthropic:claude-sonnet-5-6:chat',
+            'PIC2TEXT' => 'anthropic:claude-sonnet-5-6:pic2text',
+            'TEXT2PIC' => 'google:gemini-nano-banana-3:text2pic',
+            'PIC2PIC' => 'google:gemini-nano-banana-3:text2pic',
+            'TEXT2VID' => 'google:gemini-omni-1.2-flash:text2vid',
+            'IMG2VID' => 'higgsfield:kling-video/v2.1/master/image-to-video:text2vid',
+            'TEXT2SOUND' => 'google:gemini-3.8-flash-tts:text2sound',
+            'SOUND2TEXT' => 'openai:gpt-transcribe:sound2text',
+        ],
+    ];
+
     /** Percent added to the provider cost when a usage budget is read. */
     case MARKUP_PERCENT = 'MARKUP_PERCENT';
 
@@ -104,8 +147,15 @@ enum BillingSetting: string
     /** The lowest plan of each model of a frontier service: a JSON object, catalog key to `EDU`, `CORE`, `PRO` or `NONE`. */
     case PLAN_MODELS = 'PLAN_MODELS';
 
-    /** The chat model a level starts on: a JSON object, level code to catalog key. */
+    /**
+     * The chat model a level starts on: a JSON object, level code to catalog
+     * key. Older than {@see self::SEAT_DEFAULT_MODELS} and kept for the
+     * installs that set it: a level named here starts its chat on this model.
+     */
     case SEAT_DEFAULT_CHAT = 'SEAT_DEFAULT_CHAT';
+
+    /** The models a level starts on: a JSON object, level code to a JSON object of capability and catalog key. */
+    case SEAT_DEFAULT_MODELS = 'SEAT_DEFAULT_MODELS';
 
     /** What the stored text must be to count as a value. */
     public function kind(): BillingSettingKind
@@ -114,7 +164,7 @@ enum BillingSetting: string
             self::MARKUP_PERCENT, self::RELOAD_TRIGGER_EUR => BillingSettingKind::Float,
             self::PAY_FIRST, self::AUTO_RELOAD, self::SEAT_MODEL_RULES => BillingSettingKind::Bool,
             self::RELOAD_MAX_PER_PERIOD, self::RELOAD_MIN_EUR, self::RELOAD_MAX_EUR => BillingSettingKind::Int,
-            self::PROVIDER_FEE_PERCENT, self::RELOAD_DEFAULT_EUR, self::PLAN_MODELS, self::SEAT_DEFAULT_CHAT => BillingSettingKind::Json,
+            self::PROVIDER_FEE_PERCENT, self::RELOAD_DEFAULT_EUR, self::PLAN_MODELS, self::SEAT_DEFAULT_CHAT, self::SEAT_DEFAULT_MODELS => BillingSettingKind::Json,
             self::RELOAD_TAX_BEHAVIOR, self::FRONTIER_SERVICES => BillingSettingKind::Text,
         };
     }
@@ -144,8 +194,10 @@ enum BillingSetting: string
             self::FRONTIER_SERVICES => 'openai,anthropic,google,meta,xai',
             // A model of a frontier service that is not named here is for PRO only.
             self::PLAN_MODELS => (string) json_encode(self::STARTING_PLAN_MODELS, \JSON_UNESCAPED_SLASHES),
-            // A level that is not named here starts on the default of the installation.
-            self::SEAT_DEFAULT_CHAT => '{"EDU":"groq:openai/gpt-oss-120b:chat"}',
+            // No level is named: the chat model of a level comes from SEAT_DEFAULT_MODELS.
+            self::SEAT_DEFAULT_CHAT => '{}',
+            // A level that is not named here starts on the defaults of the installation.
+            self::SEAT_DEFAULT_MODELS => (string) json_encode(self::PACKAGE_DEFAULT_MODELS, \JSON_UNESCAPED_SLASHES),
         };
     }
 

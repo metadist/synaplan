@@ -30,6 +30,7 @@ use Symfony\Component\HttpFoundation\Response;
  * assigned to EDU and CORE; `pro` is not assigned, so it is for PRO only.
  * {@see assign()} gives a row a plan. The rows are priced cheapest first
  * (`edu`, `core`, `pro`), for the paths that look for the cheapest model.
+ * EDU starts its chat on `edu`; no level has another starting model.
  * Accounts, widgets and rows are deleted again.
  *
  * A test class calls {@see switchTheSeatRuleOn()} in `setUp()` and
@@ -43,6 +44,7 @@ trait SeatRuleStack
         BillingSetting::FRONTIER_SERVICES,
         BillingSetting::PLAN_MODELS,
         BillingSetting::SEAT_DEFAULT_CHAT,
+        BillingSetting::SEAT_DEFAULT_MODELS,
     ];
 
     private KernelBrowser $client;
@@ -93,6 +95,9 @@ trait SeatRuleStack
         $this->assign('edu', 'EDU');
         $this->assign('core', 'CORE');
         $this->store(BillingSetting::SEAT_DEFAULT_CHAT, (string) json_encode(['EDU' => 'test:'.$this->rowNames['edu'].':chat']));
+        // The one starting model is the chat model of EDU. The models of the packages are rows of
+        // real providers; a test that wants a level to start on more pins its own map of test rows.
+        $this->pin(BillingSetting::SEAT_DEFAULT_MODELS, '{}');
         $this->em()->clear();
     }
 

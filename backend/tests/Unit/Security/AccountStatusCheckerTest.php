@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Security;
 
 use App\Entity\User;
+use App\Model\AccountOrigin;
 use App\Security\AccountAccess;
 use App\Security\AccountStatusChecker;
+use App\Security\LocalTestAccountGate;
 use App\Service\Auth\Provider\OidcProvider;
 use App\Service\Auth\Provider\PartnerAccountGate;
 use App\Tests\Support\OidcProvidersFixture;
@@ -47,7 +49,7 @@ final class AccountStatusCheckerTest extends TestCase
     public function testTheCheckerLetsExactlyTheSignInStatesThrough(string $status, bool $isActive, bool $canSignIn): void
     {
         $user = (new User())->setAccountStatus($status);
-        $checker = new AccountStatusChecker(new PartnerAccountGate(OidcProvidersFixture::none()));
+        $checker = new AccountStatusChecker(new PartnerAccountGate(OidcProvidersFixture::none()), new LocalTestAccountGate('prod'));
 
         if (!$canSignIn) {
             $this->expectException(CustomUserMessageAccountStatusException::class);
@@ -82,11 +84,37 @@ final class AccountStatusCheckerTest extends TestCase
             'https://login.example.test/realms/synaplan',
             OidcProvider::partner('acme', 'ACME', 'https://login.acme.example/realms/main', 'synaplan', 'test-partner-secret'),
             OidcProvider::partner('quiet', 'Quiet', 'https://login.quiet.example/realms/main', 'synaplan', 'test-partner-secret', enabled: false),
-        )));
+        )), new LocalTestAccountGate('prod'));
 
         if (!$passes) {
             $this->expectException(CustomUserMessageAccountStatusException::class);
             $this->expectExceptionMessage(AccountAccess::PARTNER_UNAVAILABLE_MESSAGE);
+        }
+        $checker->checkPreAuth($user);
+        if ($passes) {
+            $this->addToAssertionCount(1);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function environments(): iterable
+    {
+        yield 'development' => ['dev', true];
+        yield 'test' => ['test', false];
+        yield 'production' => ['prod', false];
+    }
+
+    #[DataProvider('environments')]
+    public function testALocalTestAccountPassesOnlyOnADevelopmentInstall(string $environment, bool $passes): void
+    {
+        $user = (new User())->setOrigin(AccountOrigin::System, AccountOrigin::REF_LOCAL_TEST);
+        $checker = new AccountStatusChecker(new PartnerAccountGate(OidcProvidersFixture::none()), new LocalTestAccountGate($environment));
+
+        if (!$passes) {
+            $this->expectException(CustomUserMessageAccountStatusException::class);
+            $this->expectExceptionMessage(AccountAccess::SUSPENDED_MESSAGE);
         }
         $checker->checkPreAuth($user);
         if ($passes) {

@@ -31,6 +31,7 @@
       "europe": "Europe mix"
     },
     "defaultDescription": "The models recommended by this installation",
+    "planDescription": "The default models of your {plan} plan",
     "unavailable": "No matching provider is set up on this server",
     "applied": "{name} is now active for new answers",
     "applyError": "The model mix could not be switched. Please try again.",

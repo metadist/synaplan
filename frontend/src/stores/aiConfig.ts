@@ -1,6 +1,11 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { configApi, ModelsResponse, type LockedChatModel } from '@/services/api/configApi'
+import {
+  configApi,
+  ModelsResponse,
+  type DefaultsPlan,
+  type LockedChatModel,
+} from '@/services/api/configApi'
 import { isSessionTerminating } from '@/services/sessionTeardown'
 import { createModelListRequests, onSignedInAccountChange } from '@/stores/aiConfigRequests'
 import type { AIModel, Capability } from '@/types/ai-models'
@@ -8,11 +13,19 @@ import type { AIModel, Capability } from '@/types/ai-models'
 // Local state can have nulls (no model selected for a capability)
 export type DefaultModels = Partial<Record<Capability, number | null>>
 
+/** The defaults as the API takes them: a capability without a model is left out. */
+const chosenModels = (defaults: DefaultModels): Record<string, number> =>
+  Object.fromEntries(
+    Object.entries(defaults).filter((entry): entry is [string, number] => entry[1] !== null)
+  )
+
 export const useAiConfigStore = defineStore('aiConfig', () => {
   const models = ref<ModelsResponse['models']>({})
   /** Chat models a higher plan would open, for the picker to show locked. */
   const lockedChat = ref<LockedChatModel[]>([])
   const defaults = ref<DefaultModels>({})
+  /** The plan of the account when it starts on default models of its own, else null. */
+  const plan = ref<DefaultsPlan | null>(null)
   const loading = ref(false)
 
   // Racing callers share one request; reset() drops the answers of the account before.
@@ -33,7 +46,9 @@ export const useAiConfigStore = defineStore('aiConfig', () => {
     requests.run(
       () => configApi.getDefaultModels(),
       (response) => {
-        if (response.success) defaults.value = response.defaults
+        if (!response.success) return
+        defaults.value = response.defaults
+        plan.value = response.plan ?? null
       },
       'Failed to load default models:'
     )
@@ -41,14 +56,7 @@ export const useAiConfigStore = defineStore('aiConfig', () => {
   const saveDefaults = async (newDefaults: DefaultModels) => {
     loading.value = true
     try {
-      const payload: Record<string, number> = {}
-      Object.entries(newDefaults).forEach(([capability, value]) => {
-        if (value !== null) {
-          payload[capability] = value
-        }
-      })
-
-      const response = await configApi.saveDefaultModels({ defaults: payload })
+      const response = await configApi.saveDefaultModels({ defaults: chosenModels(newDefaults) })
       if (response.success) {
         defaults.value = { ...newDefaults }
       }
@@ -67,6 +75,7 @@ export const useAiConfigStore = defineStore('aiConfig', () => {
     models.value = {}
     lockedChat.value = []
     defaults.value = {}
+    plan.value = null
   }
 
   // After a sign-in, an impersonation, a sign-in in another tab or a purchase
@@ -95,6 +104,7 @@ export const useAiConfigStore = defineStore('aiConfig', () => {
     models,
     lockedChat,
     defaults,
+    plan,
     loading,
     loadModels,
     loadDefaults,

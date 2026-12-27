@@ -235,7 +235,8 @@
             "whatsapp": "WhatsApp"
           },
           "system": {
-            "fixture": "Demo verileri"
+            "fixture": "Demo verileri",
+            "localtest": "Yerel test hesabı"
           }
         },
         "estimated": "tahmini",

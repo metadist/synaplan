@@ -21,12 +21,14 @@ use Symfony\Component\Security\Core\User\UserInterface;
  * own explicit check in AuthController for a cleaner error message.
  *
  * An account a sign-in partner manages is refused, too, while that partner
- * is unknown or turned off ({@see PartnerAccountGate}).
+ * is unknown or turned off ({@see PartnerAccountGate}). So is a local test
+ * account outside a development install ({@see LocalTestAccountGate}).
  */
 final class AccountStatusChecker implements UserCheckerInterface
 {
     public function __construct(
         private readonly PartnerAccountGate $partners,
+        private readonly LocalTestAccountGate $localTestAccounts,
     ) {
     }
 
@@ -47,6 +49,10 @@ final class AccountStatusChecker implements UserCheckerInterface
 
         if (!$this->partners->admits($user)) {
             throw new CustomUserMessageAccountStatusException(AccountAccess::message(AccountAccess::PARTNER_UNAVAILABLE));
+        }
+
+        if (!$this->localTestAccounts->admits($user)) {
+            throw new CustomUserMessageAccountStatusException(AccountAccess::message(AccountAccess::SUSPENDED));
         }
     }
 

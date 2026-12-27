@@ -6,6 +6,7 @@ namespace App\Service\Billing;
 
 use App\Model\AccountLevel;
 use App\Model\ModelCatalog;
+use App\Service\Model\PickerCapabilities;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Clock\Clock;
@@ -30,6 +31,10 @@ use Symfony\Contracts\Service\ResetInterface;
  * off: an environment pin that is set and is no boolean switches the rule
  * off, whatever is stored.
  *
+ * The models a level starts on ({@see defaultKey()}) need no switch. They
+ * act on every installation that bills through Stripe
+ * ({@see defaultsAct()}), whether the rule limits its seats or not.
+ *
  * A model check runs many times in one request, so each value is read once
  * and kept until {@see reset()}. The container calls it between requests
  * and between worker jobs, so a changed setting holds from the next request
@@ -48,6 +53,20 @@ final class SeatModelRules implements ResetInterface
     /** The plan of a model of a frontier service that the setting does not name. */
     public const UNASSIGNED_PLAN = 'PRO';
 
+    /**
+     * The capabilities a level cannot be given a starting model for. Sorting
+     * runs on the model its prompt was tuned with, memory extraction on a
+     * small curated set, and the embedding model is one for the whole
+     * installation, because every document is indexed with it. A live
+     * voice session reads its stored default itself
+     * ({@see \App\Service\Voice\VoiceLiveSessionService}), so a model
+     * named for it here would show on the page and never run.
+     */
+    private const NO_STARTING_MODEL = ['SORT', 'MEM', 'VECTORIZE', 'VOICE_LIVE'];
+
+    /** The capability the older setting {@see BillingSetting::SEAT_DEFAULT_CHAT} names a model for. */
+    private const CHAT = 'CHAT';
+
     /** What a service name may hold: the catalog names services in letters, digits, spaces, dots, dashes and underscores. */
     private const SERVICE_NAME = '/^[a-z0-9][a-z0-9 ._-]*$/';
 
@@ -61,6 +80,11 @@ final class SeatModelRules implements ResetInterface
 
     /** @var array<string, string>|null */
     private ?array $defaultChat = null;
+
+    /** @var array<string, array<string, string>>|null level ⇒ capability ⇒ catalog key */
+    private ?array $defaultModels = null;
+
+    private ?bool $billed = null;
 
     /** @var array<string, int|null> answers computed from these settings, by the key of who asked */
     private array $answers = [];
@@ -97,8 +121,33 @@ final class SeatModelRules implements ResetInterface
         $this->frontier = null;
         $this->planModels = null;
         $this->defaultChat = null;
+        $this->defaultModels = null;
+        $this->billed = null;
         $this->answers = [];
         $this->readAt = null;
+    }
+
+    /**
+     * Whether a level starts on models of its own here: the installation
+     * bills through Stripe. Without billing every level has the same
+     * access and the defaults of the installation are the only ones.
+     */
+    public function defaultsAct(): bool
+    {
+        $this->dropWhatIsOld();
+
+        return $this->billed ??= $this->billing->isEnabled();
+    }
+
+    /**
+     * The capabilities a level can be given a starting model for: the ones
+     * the AI Models page offers, without {@see NO_STARTING_MODEL}.
+     *
+     * @return list<string>
+     */
+    public static function startingCapabilities(): array
+    {
+        return array_values(array_diff(PickerCapabilities::ALL, self::NO_STARTING_MODEL));
     }
 
     /**
@@ -227,6 +276,93 @@ final class SeatModelRules implements ResetInterface
         }
 
         return $this->defaultChat[strtoupper($level)] ?? null;
+    }
+
+    /**
+     * The catalog key of the model a level starts on for a capability, or
+     * null when no setting names one. The chat model of a level that
+     * {@see BillingSetting::SEAT_DEFAULT_CHAT} names is that one; every
+     * other answer comes from {@see BillingSetting::SEAT_DEFAULT_MODELS}.
+     */
+    public function defaultKey(string $level, string $capability): ?string
+    {
+        $level = strtoupper($level);
+        $capability = strtoupper($capability);
+        if (self::CHAT === $capability) {
+            $chat = $this->defaultChatKey($level);
+            if (null !== $chat) {
+                return $chat;
+            }
+        }
+
+        return $this->defaultModels()[$level][$capability] ?? null;
+    }
+
+    /** Whether a setting names a starting model for the level, for any capability. */
+    public function namesDefaultsFor(string $level): bool
+    {
+        $level = strtoupper($level);
+
+        return null !== $this->defaultChatKey($level) || [] !== ($this->defaultModels()[$level] ?? []);
+    }
+
+    /**
+     * The models each level starts on, by level code and capability, with
+     * catalog keys in their normal form.
+     *
+     * @return array<string, array<string, string>>
+     */
+    public function defaultModels(): array
+    {
+        $this->dropWhatIsOld();
+        if (null === $this->defaultModels) {
+            $map = self::defaultModelsMap($this->settings->json(BillingSetting::SEAT_DEFAULT_MODELS));
+            if (null === $map) {
+                $this->ignored(BillingSetting::SEAT_DEFAULT_MODELS, 'is not an object of level codes, each with an object of capabilities and catalog keys');
+                // Decoded as the settings are read: an object below the root stays an object.
+                $map = self::defaultModelsMap(get_object_vars((object) json_decode(BillingSetting::SEAT_DEFAULT_MODELS->default()))) ?? [];
+            }
+            $this->defaultModels = $map;
+        }
+
+        return $this->defaultModels;
+    }
+
+    /**
+     * The decoded map of starting models with upper-case level codes and
+     * capabilities and catalog keys in their normal form, or null when it
+     * is a list, names a level no account can be given, a capability that
+     * has no starting model ({@see startingCapabilities()}), or holds
+     * anything but a catalog key. An empty map (`{}`) is a value: no level
+     * has starting models of its own. So is a level with an empty object.
+     * A list under a level is no object, `[]` included.
+     *
+     * @param array<array-key, mixed>|null $decoded the entries of the JSON object, null for a JSON list
+     *
+     * @return array<string, array<string, string>>|null
+     */
+    private static function defaultModelsMap(?array $decoded): ?array
+    {
+        if (null === $decoded) {
+            return null;
+        }
+        $capabilities = self::startingCapabilities();
+        $map = [];
+        foreach ($decoded as $level => $models) {
+            if (!is_string($level) || !in_array(strtoupper($level), AccountLevel::ASSIGNABLE, true) || !$models instanceof \stdClass) {
+                return null;
+            }
+            $ofLevel = [];
+            foreach (get_object_vars($models) as $capability => $key) {
+                if (!is_string($capability) || !in_array(strtoupper($capability), $capabilities, true) || !is_string($key) || !self::isCatalogKey($key)) {
+                    return null;
+                }
+                $ofLevel[strtoupper($capability)] = self::normalKey($key);
+            }
+            $map[strtoupper($level)] = $ofLevel;
+        }
+
+        return $map;
     }
 
     /**

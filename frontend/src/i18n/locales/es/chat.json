@@ -31,6 +31,7 @@
       "europe": "Mix Europa"
     },
     "defaultDescription": "Los modelos recomendados por esta instalación",
+    "planDescription": "Los modelos predeterminados de tu plan {plan}",
     "unavailable": "No hay ningún proveedor compatible configurado en este servidor",
     "applied": "{name} ya está activo para las nuevas respuestas",
     "applyError": "No se pudo cambiar el mix de modelos. Inténtalo de nuevo.",

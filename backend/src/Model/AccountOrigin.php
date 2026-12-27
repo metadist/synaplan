@@ -20,6 +20,12 @@ enum AccountOrigin: string
     /** The reference the backfill writes on a signup or setup origin it estimated. */
     public const REF_ESTIMATED = 'backfill';
 
+    /**
+     * The reference of a local test account: one per seat, on a development
+     * install only ({@see \App\Security\LocalTestAccountGate}).
+     */
+    public const REF_LOCAL_TEST = 'localtest';
+
     /** Longest reference the column holds. */
     public const REF_MAX_LENGTH = 191;
 
@@ -44,7 +50,7 @@ enum AccountOrigin: string
     /** A channel identity. Ref: `guest`, `email` or `whatsapp`. */
     case Channel = 'channel';
 
-    /** Fixtures and system accounts. Ref: `fixture`. */
+    /** Fixtures and system accounts. Ref: `fixture`, or `localtest` for a local test account. */
     case System = 'system';
 
     /** An account from before origins were recorded that the backfill could not place. */

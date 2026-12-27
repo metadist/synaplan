@@ -113,6 +113,19 @@ describe('ModelMixPanel', () => {
     expect(grokRow.text()).toContain('Grok Imagine Image')
   })
 
+  it('describes the default mix as the plan defaults for an account that has them', async () => {
+    const wrapper = mountPanel()
+    const defaultRow = wrapper.get('[data-testid="btn-model-mix-default"]')
+    expect(defaultRow.text()).toContain('modelMix.defaultDescription')
+
+    // The reset behind this row takes such an account back to its plan.
+    useAiConfigStore().plan = { level: 'EDU', name: 'EDU' }
+    await wrapper.vm.$nextTick()
+
+    expect(defaultRow.text()).toContain('modelMix.planDescription {"plan":"EDU"}')
+    expect(defaultRow.text()).not.toContain('modelMix.defaultDescription')
+  })
+
   it('disables mixes this installation cannot serve', () => {
     const wrapper = mountPanel()
 

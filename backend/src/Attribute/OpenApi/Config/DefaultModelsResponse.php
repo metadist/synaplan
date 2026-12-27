@@ -50,8 +50,19 @@ final class DefaultModelsResponse extends OA\Response
                     new OA\Property(
                         property: 'sources',
                         type: 'object',
-                        description: 'Where each default comes from: admin, group, or user',
-                        additionalProperties: new OA\AdditionalProperties(type: 'string', enum: ['admin', 'group', 'user'])
+                        description: 'Where each default comes from: admin, group, user, or plan (the model the plan of the account starts on, when neither the person nor their group chose one)',
+                        additionalProperties: new OA\AdditionalProperties(type: 'string', enum: ['admin', 'group', 'user', 'plan'])
+                    ),
+                    new OA\Property(
+                        property: 'plan',
+                        type: 'object',
+                        nullable: true,
+                        description: 'Not with `scope=instance`. The plan of the account when it starts on default models of its own on this installation, else null. The reset then goes back to these models.',
+                        required: ['level', 'name'],
+                        properties: [
+                            new OA\Property(property: 'level', type: 'string', description: 'Level code of the plan', example: 'EDU'),
+                            new OA\Property(property: 'name', type: 'string', description: 'Name of the plan as people read it', example: 'EDU'),
+                        ]
                     ),
                     new OA\Property(
                         property: 'stored',

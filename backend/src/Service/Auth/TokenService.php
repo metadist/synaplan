@@ -8,6 +8,7 @@ use App\Repository\TokenRepository;
 use App\Repository\UserRepository;
 use App\Security\AccountAccess;
 use App\Security\AccountSignInRefused;
+use App\Security\LocalTestAccountGate;
 use App\Service\Auth\Provider\PartnerAccountGate;
 use App\Service\Security\PurposeKey;
 use Psr\Log\LoggerInterface;
@@ -63,6 +64,7 @@ final readonly class TokenService
         private AuthCookieFactory $authCookieFactory,
         private AccountActivityRecorder $activity,
         private PartnerAccountGate $partners,
+        private LocalTestAccountGate $localTestAccounts,
         #[Autowire('%env(APP_SECRET)%')]
         private string $appSecret,
     ) {
@@ -297,6 +299,17 @@ final readonly class TokenService
             return null;
         }
 
+        // A local test account has no session outside a development
+        // install, and its refresh token is spent like the one below.
+        if (!$this->localTestAccounts->admits($user)) {
+            $this->tokenRepository->markAsUsed($refreshToken);
+            $this->logger->warning('Refresh blocked: a local test account outside a development install', [
+                'user_id' => $user->getId(),
+            ]);
+
+            return null;
+        }
+
         // The same holds for an account whose sign-in partner is gone or
         // turned off: every other request refuses it already. The session is
         // over, so its refresh token is spent too and does not come back when
@@ -517,12 +530,15 @@ final readonly class TokenService
      * in, so it can reach checkout.
      */
     /**
-     * Whether a token may be minted for the account: it is open, and the
-     * sign-in partner that manages it, if any, is available.
+     * Whether a token may be minted for the account: it is open, the
+     * sign-in partner that manages it, if any, is available, and it is not
+     * a local test account outside a development install.
      */
     public function maySignIn(User $user): bool
     {
-        return null === AccountAccess::signIn($user) && $this->partners->admits($user);
+        return null === AccountAccess::signIn($user)
+            && $this->partners->admits($user)
+            && $this->localTestAccounts->admits($user);
     }
 
     private function refuseClosedSignIn(User $user): void

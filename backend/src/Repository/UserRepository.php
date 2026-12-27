@@ -490,6 +490,17 @@ class UserRepository extends ServiceEntityRepository
         return str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $value);
     }
 
+    /**
+     * The accounts one door made, by the origin and the reference it wrote:
+     * `system` with `localtest` for the local test accounts.
+     *
+     * @return list<User>
+     */
+    public function findByOrigin(AccountOrigin $origin, string $originRef): array
+    {
+        return $this->findBy(['origin' => $origin->value, 'originRef' => $originRef], ['id' => 'ASC']);
+    }
+
     public function save(User $user): void
     {
         $this->getEntityManager()->persist($user);

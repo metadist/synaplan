@@ -7,9 +7,11 @@ namespace App\Tests\Unit\Service;
 use App\Entity\Token;
 use App\Entity\User;
 use App\Model\AccountActivityChannel;
+use App\Model\AccountOrigin;
 use App\Repository\TokenRepository;
 use App\Repository\UserRepository;
 use App\Security\AccountSignInRefused;
+use App\Security\LocalTestAccountGate;
 use App\Service\Auth\AccountActivityRecorder;
 use App\Service\Auth\AuthCookieFactory;
 use App\Service\Auth\Provider\PartnerAccountGate;
@@ -51,6 +53,25 @@ final class TokenServiceTest extends TestCase
         self::assertFalse($service->maySignIn($user));
         $this->expectException(AccountSignInRefused::class);
         $service->generateRefreshToken($user);
+    }
+
+    public function testALocalTestAccountIsNotMintedATokenOutsideADevelopmentInstall(): void
+    {
+        $user = $this->makeLocalTestUser();
+        $service = $this->makeService(self::SECRET_A);
+
+        self::assertFalse($service->maySignIn($user));
+        $this->expectException(AccountSignInRefused::class);
+        $service->generateAccessToken($user);
+    }
+
+    public function testALocalTestAccountSignsInOnADevelopmentInstall(): void
+    {
+        $user = $this->makeLocalTestUser();
+        $service = $this->makeService(self::SECRET_A, environment: LocalTestAccountGate::ENVIRONMENT);
+
+        self::assertTrue($service->maySignIn($user));
+        self::assertNotSame('', $service->generateAccessToken($user));
     }
 
     public function testAPendingPaymentAccountCanStillBeMintedAToken(): void
@@ -161,6 +182,28 @@ final class TokenServiceTest extends TestCase
         self::assertSame($originalExpiry, $refresh->getExpires());
     }
 
+    public function testRefreshTokensRefusesALocalTestAccountOutsideADevelopmentInstallAndSpendsTheToken(): void
+    {
+        $user = $this->makeLocalTestUser();
+        $originalExpiry = time() + 3600;
+        $refresh = new Token();
+        $refresh->setUser($user);
+        $refresh->setType(TokenService::TYPE_REFRESH);
+        $refresh->setToken('refresh-local-test');
+        $refresh->setExpires($originalExpiry);
+        $refresh->setUsed(false);
+
+        $tokenRepository = $this->createMock(TokenRepository::class);
+        $tokenRepository->method('findValidToken')->willReturn($refresh);
+        $tokenRepository->expects(self::never())->method('save');
+        $tokenRepository->expects(self::once())->method('markAsUsed')->with($refresh);
+
+        $service = $this->makeService(self::SECRET_A, $tokenRepository);
+
+        self::assertNull($service->refreshTokens('refresh-local-test'));
+        self::assertSame($originalExpiry, $refresh->getExpires());
+    }
+
     public function testASignInTokenIsTheAccountsWebActivity(): void
     {
         $user = $this->makeUser();
@@ -244,6 +287,7 @@ final class TokenServiceTest extends TestCase
         ?TokenRepository $tokenRepository = null,
         ?UserRepository $users = null,
         ?RequestStack $requests = null,
+        string $environment = 'prod',
     ): TokenService {
         $users ??= $this->createStub(UserRepository::class);
 
@@ -254,13 +298,21 @@ final class TokenServiceTest extends TestCase
             new AuthCookieFactory('test', 'https://synaplan.example.com'),
             new AccountActivityRecorder($users, $requests ?? new RequestStack(), new ClientContextResolver()),
             new PartnerAccountGate(OidcProvidersFixture::none()),
+            new LocalTestAccountGate($environment),
             $secret,
         );
     }
 
-    private function makeUser(string $status = User::ACCOUNT_STATUS_ACTIVE): User&Stub
+    private function makeLocalTestUser(): User&Stub
+    {
+        return $this->makeUser(localTest: true);
+    }
+
+    private function makeUser(string $status = User::ACCOUNT_STATUS_ACTIVE, bool $localTest = false): User&Stub
     {
         $user = $this->createStub(User::class);
+        $user->method('getOrigin')->willReturn($localTest ? AccountOrigin::System : AccountOrigin::Signup);
+        $user->method('getOriginRef')->willReturn($localTest ? AccountOrigin::REF_LOCAL_TEST : 'email');
         $user->method('getId')->willReturn(7);
         $user->method('getMail')->willReturn('ada@example.com');
         $user->method('getRoles')->willReturn(['ROLE_USER']);
