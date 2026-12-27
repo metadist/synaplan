@@ -89,7 +89,7 @@ final class ReloadController extends AbstractController
     #[OA\Put(
         path: '/api/v1/subscription/reload',
         summary: 'Choose the reload amount and switch the automatic reload on or off',
-        description: 'Switching the automatic reload on is the consent to automatic charges; its time and the subscription it is given under are stored. Switching it off is always accepted and removes the consent. Nothing is charged by this call. An API key cannot call it, and an administrator acting as the person can only switch it off.',
+        description: 'Switching the automatic reload on is the consent to automatic charges; its time and the subscription it is given under are stored. Switching it off is always accepted and removes the consent. An amount sent without auto while the answer reads auto as false (the payment of the subscription is open or failed, the consent was given under another subscription, or the stored amount is under the minimum) stores the automatic reload as off and removes the consent, so it never comes back with an amount the person did not agree to be charged without a click. Nothing is charged by this call. An API key cannot call it, and an administrator acting as the person can only switch it off.',
         security: [['Bearer' => []]],
         tags: ['Subscription']
     )]
