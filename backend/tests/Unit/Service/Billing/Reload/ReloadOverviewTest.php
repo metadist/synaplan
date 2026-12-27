@@ -127,6 +127,35 @@ final class ReloadOverviewTest extends TestCase
         self::assertTrue($this->overview()->for($other)['replaces_topup'], 'a partner that does not pay changes nothing');
     }
 
+    public function testASeatSomebodyElseBillsStillHasItsBudgetShown(): void
+    {
+        $store = $this->onLevel('EDU', ['subscription' => ['source' => 'apple', 'status' => 'active']]);
+        self::assertTrue($this->overview()->for($store)['seat_budget'], 'an app store bills the account');
+
+        $customer = $this->onLevel('CORE')->setUserDetails(['oidc_partner' => 'acme']);
+        self::assertTrue($this->overview()->for($customer)['seat_budget'], 'a partner pays for the plan');
+
+        self::assertFalse($this->overview()->for($this->onLevel('TEAM'))['seat_budget'], 'a level that is no seat keeps its own page');
+        self::assertFalse($this->overview(billingOn: false)->for($this->onLevel('EDU'))['seat_budget'], 'the install has no Stripe billing');
+
+        $this->planBudget = '0.00';
+        self::assertFalse($this->overview()->for($this->onLevel('EDU'))['seat_budget'], 'the plan has no usage limit');
+    }
+
+    public function testAPlanThatEndsWithThisBillingMonthDoesNotRenew(): void
+    {
+        $stripe = ['source' => 'stripe', 'status' => 'active', 'stripe_subscription_id' => 'sub_test_own'];
+        $soon = self::NOW + 3 * 86_400;
+        $nextYear = self::NOW + 300 * 86_400;
+
+        self::assertTrue($this->overview()->for($this->onLevel('EDU'))['plan_renews'], 'a seat without a subscription has its amount every month');
+        self::assertTrue($this->overview()->for($this->onLevel('EDU', ['subscription' => [...$stripe, 'subscription_end' => $soon]]))['plan_renews'], 'the end of a paid period is a renewal');
+        self::assertFalse($this->overview()->for($this->onLevel('EDU', ['subscription' => [...$stripe, 'status' => 'canceling', 'cancel_at_period_end' => true, 'subscription_end' => $soon]]))['plan_renews'], 'cancelled for the end of the paid period');
+        self::assertFalse($this->overview()->for($this->onLevel('EDU', ['subscription' => [...$stripe, 'cancel_at' => $soon]]))['plan_renews'], 'cancelled for a date in this billing month');
+        self::assertTrue($this->overview()->for($this->onLevel('EDU', ['subscription' => [...$stripe, 'cancel_at' => $nextYear]]))['plan_renews'], 'cancelled for a later month: the next amount still comes');
+        self::assertFalse($this->overview()->for($this->onLevel('EDU', ['subscription' => ['source' => 'apple', 'status' => 'active', 'cancel_at_period_end' => true, 'subscription_end' => $soon]]))['plan_renews'], 'a store subscription that does not renew');
+    }
+
     /** The partner `acme` pays for its people; nobody else does. */
     private function partnerPlans(): PartnerPaidPlan
     {

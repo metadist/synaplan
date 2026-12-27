@@ -1694,6 +1694,23 @@ paid: its invoice is taken back, and one that was paid in the meantime is
 credited instead. All four take the signed-in person only; an API key is
 refused.
 
+**Where a person finds it.** Settings → Billing (`/settings/billing`) shows
+an account on a seat what is left of its budget in euros, what the plan
+includes every billing month, the reload credit that stays, a reload by
+hand, the reload amount, the automatic reload with its consent, and the
+reloads so far with their invoices. The usage page (`/statistics`) and the
+plan page (`/subscription`) show the same budget and link there, and the
+dialog of a used-up budget links there for another amount. The server
+says who sees what in `GET /api/v1/subscription/reload`: `seat_budget` is
+true for EDU, CORE and PRO with a usage limit on an install that bills, and
+those accounts see the budget. Where `replaces_topup` is true as well, the
+account also sees the reload button, the amount picker and its reloads; the
+switch of the automatic reload is shown where `AUTO_RELOAD` is on, or the
+account still has it on. A seat that an app store or a partner bills sees
+its budget and one sentence that it is not reloaded here. Inside the mobile
+app the budget is shown and nothing is sold. An account that is not on a
+seat keeps the pages it had.
+
 Only a level that `RELOAD_DEFAULT_EUR` names has a reload amount from the start.
 An account on any other level (Legacy Pro, Team, Business) reloads after it
 stored an amount with `PUT /api/v1/subscription/reload`; until then

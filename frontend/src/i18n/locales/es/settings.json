@@ -267,8 +267,8 @@
     "serviceNotConfigured": "El servicio de suscripción no está disponible actualmente. Por favor contacta soporte.",
     "checkoutFailed": "No se pudo iniciar el pago. Por favor intenta de nuevo.",
     "manage": {
-      "title": "Administra Tu Suscripción",
-      "subtitle": "Ve y administra los detalles de tu suscripción",
+      "title": "Tu plan",
+      "subtitle": "Lo que incluye tu plan, y los demás planes.",
       "currentPlanLabel": "Plan Actual",
       "status": "Estado",
       "statusActive": "Activo",
@@ -288,7 +288,8 @@
       "cancelWarningDesc": "Mantendrás el acceso hasta el final de tu período de facturación.",
       "confirmCancel": "Sí, Cancelar Suscripción",
       "keepSubscription": "Mantener Suscripción",
-      "loadingPortal": "Abriendo portal de facturación..."
+      "loadingPortal": "Abriendo portal de facturación...",
+      "budgetLeft": "Quedan {left} de tu presupuesto de uso en este mes de facturación"
     },
     "native": {
       "purchaseTitle": "Compra dentro de la app",
@@ -383,6 +384,7 @@
     "remaining": "Restante",
     "resetsIn": "Se restablece en",
     "noReset": "Sin restablecimiento automático",
+    "budgetRenews": "Tu plan vuelve a incluir {amount} el {date}.",
     "upgradesBenefits": "Beneficios de mejorar:",
     "benefits": {
       "unlimited": "Límites ilimitados o más altos",
@@ -1017,5 +1019,123 @@
     "dontAskAgain": "No mostrar esta advertencia de nuevo",
     "cancel": "Cancelar",
     "open": "Abrir enlace"
+  },
+  "billing": {
+    "loading": "Cargando tu presupuesto…",
+    "loadFailed": "No pudimos cargar tu presupuesto. Inténtalo de nuevo.",
+    "refreshFailed": "No pudimos actualizar estas cifras. Puede que ya no estén al día.",
+    "budget": {
+      "title": "Presupuesto de uso",
+      "left": "Quedan {amount}",
+      "ofTotal": "de {total} disponibles en este mes de facturación",
+      "usedShare": "{percent} por ciento del presupuesto usado",
+      "included": "Incluido en tu plan",
+      "includedHint": "Se usa primero. Se renueva cada mes de facturación, la próxima vez el {date}.",
+      "credit": "Saldo recargado",
+      "creditHint": "Se usa después. Se queda hasta que lo gastes, también cuando acaba el mes.",
+      "used": "Usado este mes",
+      "usedHint": "Lo que ha costado tu uso desde que empezó este mes de facturación.",
+      "manage": "Recargar y recarga automática",
+      "link": "Presupuesto y recargas",
+      "topup": "Más {amount} que añadiste para este mes de facturación. Cuentan hasta que acabe el mes.",
+      "includedHintEnds": "Se usa primero. Tu suscripción termina con este mes de facturación, así que no se añade un importe nuevo."
+    },
+    "reloadNow": {
+      "button": "Recargar {amount} ahora",
+      "hint": "Un pago de {amount}, más IVA cuando corresponda. Recibes una factura.",
+      "confirmTitle": "¿Recargar {amount}?",
+      "confirmCard": "Cobramos {amount}, más IVA cuando corresponda, una sola vez a {card}. El importe sin impuestos se suma a tu presupuesto y se queda hasta que lo gastes.",
+      "confirmInvoice": "Creamos una factura de {amount}, más IVA cuando corresponda. La pagas en su página. El importe sin impuestos se suma a tu presupuesto en cuanto llegue el pago y se queda hasta que lo gastes."
+    },
+    "open": {
+      "failed": "No pudimos cobrar la recarga de {amount} a tu método de pago. No se ha cobrado nada.",
+      "action_required": "Tu recarga de {amount} espera tu pago. Paga la factura en su página. Tu presupuesto se recarga en cuanto llegue el pago.",
+      "pending": "El pago de tu recarga de {amount} aún se está procesando.",
+      "tryAgain": "Reintentar",
+      "end": "Cancelar esta recarga",
+      "endTitle": "¿Cancelar esta recarga?",
+      "endBody": "La factura se anula y no se cobra nada. Después puedes iniciar una recarga nueva.",
+      "ended": "La recarga se ha cancelado. No se ha cobrado nada.",
+      "retryTitle": "¿Reintentar la recarga de {amount}?",
+      "notEnded": "No se pudo cancelar esta recarga porque su pago sigue abierto. Vuelve a comprobarlo en un momento.",
+      "paidNotCredited": "Esta recarga se pagó, pero no pudimos sumarla a tu presupuesto. Ponte en contacto con soporte para que lo arreglemos."
+    },
+    "auto": {
+      "title": "Recarga automática",
+      "intro": "Cuando queden {trigger} o menos de tu presupuesto, lo recargamos con tu método de pago guardado, para que tu trabajo no se detenga.",
+      "status": {
+        "on": "Activada",
+        "off": "Desactivada",
+        "paused": "En pausa"
+      },
+      "line": {
+        "on": "Recargamos {amount} cada vez que queden {trigger} o menos.",
+        "off": "Desactivada. Cuando tu presupuesto se agote, lo recargas tú.",
+        "paused": "En pausa en este Synaplan. Por ahora no se cobra nada automáticamente."
+      },
+      "blocked": {
+        "paused": "La recarga automática no está activada en este Synaplan por ahora. Puedes recargar a mano.",
+        "noSubscription": "La recarga automática cobra al método de pago de tu suscripción. Esta cuenta no tiene una suscripción pagada con tarjeta.",
+        "noCard": "Tu suscripción no tiene ninguna tarjeta ni Link guardados. Añade un método de pago y activa después la recarga automática."
+      },
+      "capLine": "Como máximo {cap} recargas automáticas por mes de facturación. Hasta ahora, {count} de {cap}.",
+      "receiptLine": "Cada recarga es una factura, y recibes un justificante por correo electrónico. Puedes desactivar la recarga automática en cualquier momento.",
+      "consentTitle": "¿Activar la recarga automática?",
+      "consentBody": "Cada vez que queden {trigger} o menos de tu presupuesto, cobramos {amount}, más IVA cuando corresponda, a {card}, sin volver a preguntar. Como máximo {cap} veces por mes de facturación. Recibes una factura y un correo cada vez, y puedes desactivar la recarga automática en cualquier momento.",
+      "consentBox": "Acepto que se cobren {amount} automáticamente a mi método de pago guardado.",
+      "consentButton": "Activar",
+      "switchedOn": "La recarga automática está activada: {amount}.",
+      "switchedOff": "La recarga automática está desactivada.",
+      "amountSaved": "Importe de recarga guardado: {amount}.",
+      "fromDialog": "Recargar automáticamente la próxima vez",
+      "changeTitle": "¿Cambiar la recarga automática a {amount}?",
+      "changeButton": "Cambiar importe"
+    },
+    "amount": {
+      "label": "Importe de recarga",
+      "hint": "Entre {min} y {max}, en euros enteros. El mismo importe se aplica cuando recargas a mano.",
+      "other": "Otro importe",
+      "save": "Guardar importe"
+    },
+    "card": {
+      "label": "Método de pago",
+      "card": "{brand} terminada en {last4}",
+      "generic": "Tarjeta",
+      "link": "Link",
+      "saved": "tu método de pago guardado",
+      "expires": "{card}, caduca en {date}",
+      "none": "No hay ninguna tarjeta ni Link guardados.",
+      "unknown": "No pudimos consultar tu método de pago en este momento.",
+      "change": "Cambiar",
+      "add": "Añadir método de pago",
+      "reading": "Comprobando tu método de pago…"
+    },
+    "history": {
+      "title": "Recargas y facturas",
+      "intro": "Los importes son el saldo añadido, sin impuestos. La factura muestra el impuesto.",
+      "empty": "Aún no hay recargas.",
+      "invoice": "Factura",
+      "invoiceFailed": "No pudimos abrir la factura. Inténtalo de nuevo.",
+      "trigger": {
+        "auto": "Automática",
+        "manual": "A mano"
+      },
+      "state": {
+        "paid": "Pagada",
+        "pending": "En proceso",
+        "failed": "No cobrada",
+        "action_required": "Pendiente de pago"
+      },
+      "invoiceOf": "Factura de la recarga de {amount} del {date}"
+    },
+    "errors": {
+      "needsCard": "La recarga automática necesita una suscripción pagada con tarjeta cuyo último pago se haya completado.",
+      "otherPayer": "Una tienda de aplicaciones o un partner factura esta cuenta, así que su presupuesto no se puede recargar aquí.",
+      "amountRange": "Elige un importe entero entre {min} y {max}.",
+      "inProgress": "El pago de esta recarga aún se está procesando. Vuelve a comprobarlo en un momento.",
+      "alreadyOpen": "Ya hay una recarga abierta. Complétala o cancélala primero.",
+      "provider": "El proveedor de pagos no respondió. Tu presupuesto aún no se ha recargado. Vuelve a comprobarlo en un momento.",
+      "portal": "No pudimos abrir el portal de facturación. Inténtalo de nuevo."
+    }
   }
 }

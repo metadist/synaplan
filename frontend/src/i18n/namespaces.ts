@@ -129,6 +129,7 @@ export const NAMESPACE_KEYS: Record<I18nNamespace, readonly string[]> = {
   ],
   config: ['config'],
   settings: [
+    'billing',
     'export',
     'externalLink',
     'limitReached',

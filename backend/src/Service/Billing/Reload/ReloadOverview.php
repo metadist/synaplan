@@ -25,6 +25,12 @@ use Psr\Clock\ClockInterface;
  */
 final readonly class ReloadOverview
 {
+    /**
+     * A subscription's paid period and the billing month end within the
+     * same day, not in the same second.
+     */
+    private const END_SLACK_SECONDS = 86_400;
+
     public function __construct(
         private ReloadSettings $settings,
         private ReloadLimits $limits,
@@ -40,7 +46,7 @@ final readonly class ReloadOverview
      * The reload settings and state of $user. Amounts are whole euros
      * excluding tax; times are Unix seconds.
      *
-     * @return array{amount_eur: int|null, auto: bool, consent_at: int|null, consent_source: string|null, state: string, reload_id: int|null, reload_amount_eur: int|null, last_error_code: string|null, hosted_invoice_url: string|null, payment_method: null, reloads_this_period: int, cap: int, auto_available: bool, payer: string, replaces_topup: bool, limits: array{min_eur: int, max_eur: int, trigger_eur: float}}
+     * @return array{amount_eur: int|null, auto: bool, consent_at: int|null, consent_source: string|null, state: string, reload_id: int|null, reload_amount_eur: int|null, last_error_code: string|null, hosted_invoice_url: string|null, payment_method: null, reloads_this_period: int, cap: int, auto_available: bool, payer: string, replaces_topup: bool, seat_budget: bool, plan_renews: bool, limits: array{min_eur: int, max_eur: int, trigger_eur: float}}
      */
     public function for(User $user): array
     {
@@ -70,6 +76,10 @@ final readonly class ReloadOverview
             'payer' => ReloadPayer::of($user)->value,
             // A seat reloads where the other levels buy a top-up.
             'replaces_topup' => $this->admission->replacesTopup($user),
+            // A seat sees its budget in euros also where somebody else bills it.
+            'seat_budget' => $this->admission->hasASeatBudget($user),
+            // A subscription that ends with this billing month gets no new amount after it.
+            'plan_renews' => !ReloadPayer::subscriptionEndsBy($user, $monthEnd + self::END_SLACK_SECONDS),
             'limits' => ['min_eur' => $min, 'max_eur' => $max, 'trigger_eur' => $this->limits->triggerEur()],
         ];
     }

@@ -268,8 +268,8 @@
     "checkoutFailed": "Ödeme başlatılamadı. Lütfen tekrar deneyin.",
     "selfHosted": "Self-Hosted Sürümü — Tüm özellikler dahil",
     "manage": {
-      "title": "Aboneliğinizi Yönetin",
-      "subtitle": "Abonelik detaylarınızı görüntüleyin ve yönetin",
+      "title": "Planın",
+      "subtitle": "Planının içerdikleri ve diğer planlar.",
       "currentPlanLabel": "Mevcut Plan",
       "status": "Durum",
       "statusActive": "Aktif",
@@ -289,7 +289,8 @@
       "cancelWarningDesc": "Fatura dönemi sonuna kadar erişiminiz devam edecek.",
       "confirmCancel": "Evet, Aboneliği İptal Et",
       "keepSubscription": "Aboneliği Koru",
-      "loadingPortal": "Fatura portalı açılıyor..."
+      "loadingPortal": "Fatura portalı açılıyor...",
+      "budgetLeft": "Bu fatura ayında kullanım bütçenden {left} kaldı"
     },
     "native": {
       "purchaseTitle": "Uygulama içi satın alma",
@@ -384,6 +385,7 @@
     "remaining": "Kalan",
     "resetsIn": "Sıfırlanma",
     "noReset": "Otomatik sıfırlama yok",
+    "budgetRenews": "Planın {date} tarihinde yeniden {amount} ekler.",
     "upgradesBenefits": "Yükseltme avantajları:",
     "benefits": {
       "unlimited": "Sınırsız veya daha yüksek limitler",
@@ -1018,5 +1020,123 @@
     "dontAskAgain": "Bu uyarıyı bir daha gösterme",
     "cancel": "İptal",
     "open": "Bağlantıyı aç"
+  },
+  "billing": {
+    "loading": "Bütçen yükleniyor…",
+    "loadFailed": "Bütçeni yükleyemedik. Lütfen tekrar dene.",
+    "refreshFailed": "Bu rakamları güncelleyemedik. Güncel olmayabilirler.",
+    "budget": {
+      "title": "Kullanım bütçesi",
+      "left": "{amount} kaldı",
+      "ofTotal": "bu fatura ayında kullanılabilir {total} içinden",
+      "usedShare": "Bütçenin yüzde {percent} kadarı kullanıldı",
+      "included": "Planına dahil",
+      "includedHint": "Önce bu kullanılır. Her fatura ayında yenilenir, bir sonraki {date} tarihinde.",
+      "credit": "Yüklenen bakiye",
+      "creditHint": "Ondan sonra kullanılır. Sen kullanana kadar kalır, ay bittikten sonra da.",
+      "used": "Bu ay kullanılan",
+      "usedHint": "Bu fatura ayı başladığından beri kullanımının tutarı.",
+      "manage": "Yükleme ve otomatik yükleme",
+      "link": "Bütçe ve yüklemeler",
+      "topup": "Ayrıca bu fatura ayı için eklediğin {amount}. Ay bitene kadar geçerlidir.",
+      "includedHintEnds": "Önce bu kullanılır. Aboneliğin bu fatura ayıyla sona eriyor, bu yüzden yeni bir tutar eklenmez."
+    },
+    "reloadNow": {
+      "button": "Şimdi {amount} yükle",
+      "hint": "{amount} tutarında tek ödeme, geçerli olduğunda KDV eklenir. Bir fatura alırsın.",
+      "confirmTitle": "{amount} yüklensin mi?",
+      "confirmCard": "{card} üzerinden bir kez {amount} tahsil ederiz, geçerli olduğunda KDV eklenir. Vergisiz tutar bütçene eklenir ve sen kullanana kadar kalır.",
+      "confirmInvoice": "{amount} tutarında bir fatura oluştururuz, geçerli olduğunda KDV eklenir. Faturayı fatura sayfasında ödersin. Ödeme ulaşır ulaşmaz vergisiz tutar bütçene eklenir ve sen kullanana kadar kalır."
+    },
+    "open": {
+      "failed": "{amount} tutarındaki yükleme için ödeme yönteminden tahsilat yapamadık. Hiçbir ücret alınmadı.",
+      "action_required": "{amount} tutarındaki yüklemen ödemeni bekliyor. Faturayı fatura sayfasında öde. Ödeme ulaşır ulaşmaz bütçen yüklenir.",
+      "pending": "{amount} tutarındaki yüklemenin ödemesi hâlâ işleniyor.",
+      "tryAgain": "Tekrar dene",
+      "end": "Bu yüklemeyi sonlandır",
+      "endTitle": "Bu yükleme sonlandırılsın mı?",
+      "endBody": "Fatura geri alınır ve hiçbir ücret alınmaz. Sonra yeni bir yükleme başlatabilirsin.",
+      "ended": "Yükleme sonlandırıldı. Hiçbir ücret alınmadı.",
+      "retryTitle": "{amount} tutarındaki yükleme tekrar denensin mi?",
+      "notEnded": "Bu yükleme sonlandırılamadı, çünkü ödemesi hâlâ açık. Birazdan tekrar kontrol et.",
+      "paidNotCredited": "Bu yükleme ödendi, ancak bütçene ekleyemedik. Düzeltebilmemiz için lütfen destekle iletişime geç."
+    },
+    "auto": {
+      "title": "Otomatik yükleme",
+      "intro": "Bütçenden {trigger} veya daha azı kaldığında, işin durmasın diye kayıtlı ödeme yönteminle bütçeni yükleriz.",
+      "status": {
+        "on": "Açık",
+        "off": "Kapalı",
+        "paused": "Duraklatıldı"
+      },
+      "line": {
+        "on": "{trigger} veya daha azı kaldığında {amount} yükleriz.",
+        "off": "Kapalı. Bütçen tükendiğinde kendin yüklersin.",
+        "paused": "Bu Synaplan'da duraklatıldı. Şu anda kendiliğinden hiçbir ücret alınmıyor."
+      },
+      "blocked": {
+        "paused": "Otomatik yükleme şu anda bu Synaplan'da açık değil. Elle yükleyebilirsin.",
+        "noSubscription": "Otomatik yükleme, aboneliğinin ödeme yönteminden tahsil edilir. Bu hesabın kartla ödenen bir aboneliği yok.",
+        "noCard": "Aboneliğin için kayıtlı bir kart veya Link yok. Bir ödeme yöntemi ekle, sonra otomatik yüklemeyi aç."
+      },
+      "capLine": "Bir fatura ayında en fazla {cap} otomatik yükleme. Şimdiye kadar {cap} yüklemeden {count} tanesi kullanıldı.",
+      "receiptLine": "Her yükleme bir faturadır ve e-postayla bir makbuz alırsın. Bunu istediğin zaman kapatabilirsin.",
+      "consentTitle": "Otomatik yükleme açılsın mı?",
+      "consentBody": "Bütçenden {trigger} veya daha azı kaldığında, tekrar sormadan {card} üzerinden {amount} tahsil ederiz, geçerli olduğunda KDV eklenir. Bir fatura ayında en fazla {cap} kez. Her seferinde bir fatura ve bir e-posta alırsın ve bunu istediğin zaman kapatabilirsin.",
+      "consentBox": "{amount} tutarının kayıtlı ödeme yöntemimden otomatik olarak tahsil edilmesini kabul ediyorum.",
+      "consentButton": "Aç",
+      "switchedOn": "Otomatik yükleme açık: {amount}.",
+      "switchedOff": "Otomatik yükleme kapalı.",
+      "amountSaved": "Yükleme tutarı kaydedildi: {amount}.",
+      "fromDialog": "Bir dahaki sefere otomatik yükle",
+      "changeTitle": "Otomatik yükleme {amount} olarak değiştirilsin mi?",
+      "changeButton": "Tutarı değiştir"
+    },
+    "amount": {
+      "label": "Yükleme tutarı",
+      "hint": "{min} ile {max} arasında, tam euro olarak. Elle yüklediğinde de aynı tutar geçerlidir.",
+      "other": "Başka tutar",
+      "save": "Tutarı kaydet"
+    },
+    "card": {
+      "label": "Ödeme yöntemi",
+      "card": "Sonu {last4} ile biten {brand}",
+      "generic": "Kart",
+      "link": "Link",
+      "saved": "kayıtlı ödeme yöntemin",
+      "expires": "{card}, son kullanma tarihi {date}",
+      "none": "Kayıtlı kart veya Link yok.",
+      "unknown": "Ödeme yöntemini şu anda okuyamadık.",
+      "change": "Değiştir",
+      "add": "Ödeme yöntemi ekle",
+      "reading": "Ödeme yöntemin kontrol ediliyor…"
+    },
+    "history": {
+      "title": "Yüklemeler ve faturalar",
+      "intro": "Tutarlar, eklenen vergisiz bakiyedir. Fatura vergiyi gösterir.",
+      "empty": "Henüz yükleme yok.",
+      "invoice": "Fatura",
+      "invoiceFailed": "Faturayı açamadık. Lütfen tekrar dene.",
+      "trigger": {
+        "auto": "Otomatik",
+        "manual": "Elle"
+      },
+      "state": {
+        "paid": "Ödendi",
+        "pending": "İşleniyor",
+        "failed": "Tahsil edilmedi",
+        "action_required": "Ödeme bekliyor"
+      },
+      "invoiceOf": "{date} tarihli {amount} tutarındaki yüklemenin faturası"
+    },
+    "errors": {
+      "needsCard": "Otomatik yükleme, kartla ödenen ve son ödemesi tamamlanmış bir abonelik gerektirir.",
+      "otherPayer": "Bu hesabı bir uygulama mağazası veya bir iş ortağı faturalandırıyor. Bütçesi buradan yüklenemez.",
+      "amountRange": "{min} ile {max} arasında tam bir tutar seç.",
+      "inProgress": "Bu yüklemenin ödemesi hâlâ işleniyor. Birazdan tekrar kontrol et.",
+      "alreadyOpen": "Zaten açık bir yükleme var. Önce onu tamamla veya sonlandır.",
+      "provider": "Ödeme sağlayıcısı yanıt vermedi. Bütçen henüz yüklenmedi. Birazdan tekrar kontrol et.",
+      "portal": "Fatura portalını açamadık. Lütfen tekrar dene."
+    }
   }
 }

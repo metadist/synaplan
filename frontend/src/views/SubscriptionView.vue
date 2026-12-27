@@ -134,6 +134,7 @@
                 {{ manageLabel }}
               </button>
             </div>
+            <PlanBudgetLine />
           </div>
 
           <!-- Stripe Not Configured Warning (web only — native buys via IAP) -->
@@ -326,6 +327,7 @@ import { hasHighestPlanForSale, RECOMMENDED_LEVEL } from '@/utils/accountLevels'
 import LevelBadge from '@/components/LevelBadge.vue'
 import MainLayout from '@/components/MainLayout.vue'
 import PartnerPlanNote from '@/components/settings/PartnerPlanNote.vue'
+import PlanBudgetLine from '@/components/subscription/PlanBudgetLine.vue'
 
 const { t, te } = useI18n()
 /** False for an account whose partner pays: it keeps its own plan and is sold no other. */

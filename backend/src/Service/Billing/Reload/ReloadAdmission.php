@@ -96,11 +96,22 @@ final readonly class ReloadAdmission
      */
     public function replacesTopup(User $user): bool
     {
+        return $this->hasASeatBudget($user)
+            && !$this->billedElsewhere($user)
+            && null !== $this->settings->of($user)->amountEur;
+    }
+
+    /**
+     * Whether $user is on a seat whose plan has a usage budget, on an
+     * install that bills. Such an account is shown its budget in euros,
+     * whoever bills it: an account an app store or a partner pays for has
+     * the same budget and no reload.
+     */
+    public function hasASeatBudget(User $user): bool
+    {
         return AccountLevel::isSeat($user->getRateLimitLevel())
             && $this->billing->isEnabled()
-            && !$this->billedElsewhere($user)
-            && $this->planHasABudget($user)
-            && null !== $this->settings->of($user)->amountEur;
+            && $this->planHasABudget($user);
     }
 
     /**
