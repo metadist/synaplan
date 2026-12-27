@@ -616,6 +616,51 @@ These accounts are created by the database fixtures (`make -C backend fixtures`)
 | demo@synaplan.com | demo123 | PRO | Yes |
 | test@example.com | test123 | NEW | No |
 
+### Hosting development: one test user per package
+
+For work on the hosted edition (billing on, the packages EDU, CORE and PRO),
+a development install has one account per package. Sign in as one of them to
+see the package the way the person who holds it does.
+
+| Email | Password | Package | Included budget per month |
+|-------|----------|---------|---------------------------|
+| edu@synaplan.com | edu123 | EDU | €3.00 |
+| core@synaplan.com | core123 | CORE | €10.00 |
+| pro@synaplan.com | pro123 | PRO | €20.00 |
+
+- **Where they exist.** `app:seed` adds them at every start of the backend
+  (`App\Seed\LocalTestAccountSeeder`), on an install that meets all three:
+  it runs in `APP_ENV=dev`, billing is on (a Stripe key and at least one
+  `STRIPE_PRICE_*` slot in `backend/.env`, see
+  [Self-Hosted Billing](BILLING_SELFHOST.md)), and the database already has an
+  account. Nothing is purged, so a database that is in use gets them too:
+  `docker compose exec backend php bin/console app:seed`. Without billing
+  every level has the same access, so they are not added.
+- **Where they do not work.** Everywhere else, the live platform first of
+  all. The seeder adds nothing outside `dev`. If a row reaches another
+  database anyway (a restored dump, a wrong env file),
+  `App\Security\LocalTestAccountGate` refuses it there: no sign-in with the
+  password, no token refresh, no API key, no request. The accounts are known
+  by their origin (`system` / `localtest`; People → Users shows "Local test
+  account"), not by their address, so a real account with the same address on
+  another install is not affected.
+- **The budget.** It is the included usage budget of the package
+  (`BSUBSCRIPTIONS.BCOST_BUDGET_MONTHLY`), read the same way as for a paying
+  account. The table shows the values a new install is seeded with; a change
+  to the plan row changes them. The account has no subscription, so its month
+  is the calendar month. A chat turn is refused once the budget is used up
+  while the budget gate is on (`CONFIG_SYSTEM_FLAGS_COST_BUDGET_GATE_ENABLED`,
+  see [Configuration](CONFIGURATION.md)).
+- **No payment behind them.** The level is a grant from an administrator.
+  There is no Stripe customer and no subscription. A checkout, a plan change
+  or a budget reload started from one of them is a real call to the Stripe
+  account of `backend/.env`: use a test-mode key before you click one.
+- **Reset.** Delete the account under People → Users and run `app:seed`. It
+  comes back with its package and its password.
+
+`demo@synaplan.com` is not one of them: it is PRO on a new database and
+Legacy Pro on a database from before the seats.
+
 ---
 
 ## Architecture

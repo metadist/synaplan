@@ -236,7 +236,8 @@
             "whatsapp": "WhatsApp"
           },
           "system": {
-            "fixture": "Données de démo"
+            "fixture": "Données de démo",
+            "localtest": "Compte de test local"
           }
         },
         "estimated": "estimée",

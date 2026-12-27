@@ -41,7 +41,7 @@ final class SeedAllCommand extends Command
         $this->setHelp(
             "Convenience aggregator that runs every idempotent seed step in dependency order.\n\n"
             .implode("\n", $lines)."\n\n"
-            ."All steps are idempotent and safe to run on every deploy. The demo-widget step is a no-op in prod.\n"
+            ."All steps are idempotent and safe to run on every deploy. The demo-widget and local-test-accounts steps are no-ops in prod.\n"
             .'A failing step does not stop the others; the command then exits non-zero and names the failed steps.'
         );
     }

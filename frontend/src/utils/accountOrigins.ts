@@ -35,7 +35,7 @@ export const NAMED_ORIGIN_REFS: Partial<Record<AccountOrigin, readonly string[]>
   setup: ['wizard', 'bootstrap'],
   provisioned: ['nextcloud', 'owncloud', 'opencloud'],
   channel: ['guest', 'email', 'whatsapp'],
-  system: ['fixture'],
+  system: ['fixture', 'localtest'],
 }
 
 export function isAccountOrigin(value: unknown): value is AccountOrigin {

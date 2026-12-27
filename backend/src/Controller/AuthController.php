@@ -395,7 +395,7 @@ class AuthController extends AbstractController
 
         // Suspended/banned accounts cannot sign in (Apple Guideline 1.2). A
         // pending-payment account may: it has to reach the checkout.
-        if (null !== AccountAccess::signIn($user)) {
+        if (!$this->tokenService->maySignIn($user)) {
             return $this->accountSuspendedResponse($user, 'Login');
         }
 
