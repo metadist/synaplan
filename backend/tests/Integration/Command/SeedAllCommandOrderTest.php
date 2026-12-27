@@ -22,8 +22,8 @@ final class SeedAllCommandOrderTest extends KernelTestCase
         'messages-gateway', 'saved-tasks', 'research', 'file-context', 'desktop-agent', 'iam',
         'agents', 'chat-loop', 'projects', 'bundle', 'platform-links', 'self-aware', 'structured-output',
         'embedding-router', 'native-tool-routing', 'document-tools', 'smart-search',
-        'ai-pipeline', 'egress', 'stream_pump_config', 'plugs', 'tools', 'workflows', 'compute', 'module-gates', 'bundled-plugins', 'demo-widget',
-        'local-test-accounts', 'oidc-cloud',
+        'ai-pipeline', 'egress', 'stream_pump_config', 'plugs', 'tools', 'workflows', 'compute', 'module-gates',
+        'local-test-accounts', 'bundled-plugins', 'demo-widget', 'oidc-cloud',
     ];
 
     public function testSeedersRunInDependencyOrder(): void

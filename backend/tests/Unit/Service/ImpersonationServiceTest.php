@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service;
 
 use App\Entity\User;
+use App\Model\AccountOrigin;
 use App\Repository\UserRepository;
 use App\Security\AccountAccess;
+use App\Security\LocalTestAccountGate;
 use App\Service\Auth\AuthCookieFactory;
 use App\Service\Auth\ImpersonationService;
 use App\Service\Auth\Provider\PartnerAccountGate;
@@ -62,6 +64,7 @@ final class ImpersonationServiceTest extends TestCase
             $this->auditLogWriter,
             $this->iamConfig,
             new PartnerAccountGate(OidcProvidersFixture::none()),
+            new LocalTestAccountGate('prod'),
         );
     }
 
@@ -100,6 +103,7 @@ final class ImpersonationServiceTest extends TestCase
             $this->auditLogWriter,
             $this->iamConfig,
             new PartnerAccountGate(OidcProvidersFixture::none()),
+            new LocalTestAccountGate('prod'),
         );
         $admin = $this->makeUser(id: 1, level: 'ADMIN');
         $target = $this->makeUser(id: 7, level: 'PRO');
@@ -207,6 +211,19 @@ final class ImpersonationServiceTest extends TestCase
         $target->method('getOidcPartner')->willReturn('alpha');
         $this->expectException(AccessDeniedException::class);
         $this->expectExceptionMessage(AccountAccess::PARTNER_UNAVAILABLE_MESSAGE);
+        $this->tokenService->expects(self::never())->method('generateAccessToken');
+
+        $this->service->startImpersonation($admin, $target, $this->requestWithAppTokens(), new Response());
+    }
+
+    public function testStartImpersonationRefusesALocalTestAccountOutsideADevelopmentInstall(): void
+    {
+        $admin = $this->makeUser(id: 1, level: 'ADMIN');
+        $target = $this->makeUser(id: 7, level: 'EDU');
+        $target->method('getOrigin')->willReturn(AccountOrigin::System);
+        $target->method('getOriginRef')->willReturn(AccountOrigin::REF_LOCAL_TEST);
+        $this->expectException(AccessDeniedException::class);
+        $this->expectExceptionMessage(AccountAccess::SUSPENDED_MESSAGE);
         $this->tokenService->expects(self::never())->method('generateAccessToken');
 
         $this->service->startImpersonation($admin, $target, $this->requestWithAppTokens(), new Response());
