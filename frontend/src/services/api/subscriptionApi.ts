@@ -3,12 +3,17 @@ import type { z } from 'zod'
 import {
   GetSubscriptionBudgetResponseSchema,
   GetSubscriptionPlansResponseSchema,
+  GetSubscriptionReloadCardResponseSchema,
   GetSubscriptionReloadGetResponseSchema,
+  GetSubscriptionReloadHistoryResponseSchema,
+  PostSubscriptionReloadCancelResponseSchema,
+  PostSubscriptionReloadInvoiceResponseSchema,
   PostSubscriptionReloadNowResponseSchema,
   PostSubscriptionReloadRetryResponseSchema,
   PostSubscriptionTopupConfirmResponseSchema,
   PostSubscriptionTopupResponseSchema,
   PostIapVerifyResponseSchema,
+  PutSubscriptionReloadSaveResponseSchema,
 } from '@/generated/api-schemas'
 import { httpClient } from './httpClient'
 
@@ -105,6 +110,11 @@ export type BudgetStatus = z.infer<typeof GetSubscriptionBudgetResponseSchema>
 export type ReloadSettings = z.infer<typeof GetSubscriptionReloadGetResponseSchema>
 /** Where a reload stands after it was started or retried. */
 export type ReloadCharge = z.infer<typeof PostSubscriptionReloadNowResponseSchema>
+/** The reloads of the account, newest first. */
+export type ReloadHistory = z.infer<typeof GetSubscriptionReloadHistoryResponseSchema>
+export type ReloadHistoryRow = ReloadHistory['reloads'][number]
+/** The saved payment method a reload charges, as far as a person may see it. */
+export type ReloadCard = z.infer<typeof GetSubscriptionReloadCardResponseSchema>
 
 export const subscriptionApi = {
   async getPlans(): Promise<SubscriptionPlansResponse> {
@@ -165,6 +175,62 @@ export const subscriptionApi = {
     return httpClient('/api/v1/subscription/reload', {
       method: 'GET',
       schema: GetSubscriptionReloadGetResponseSchema,
+    })
+  },
+
+  /**
+   * Store the person's reload choice: the amount, the automatic reload, or
+   * both. Switching `auto` on is their consent to be charged without a
+   * click, so only a click of the person sends it. Answers the settings as
+   * they are stored afterwards.
+   */
+  async saveReload(choice: { amountEur?: number; auto?: boolean }): Promise<ReloadSettings> {
+    return httpClient('/api/v1/subscription/reload', {
+      method: 'PUT',
+      body: JSON.stringify({
+        ...(choice.amountEur === undefined ? {} : { amount_eur: choice.amountEur }),
+        ...(choice.auto === undefined ? {} : { auto: choice.auto }),
+      }),
+      schema: PutSubscriptionReloadSaveResponseSchema,
+    })
+  },
+
+  /** The last reloads of the account, with what each one added. */
+  async getReloadHistory(): Promise<ReloadHistory> {
+    return httpClient('/api/v1/subscription/reload/history', {
+      method: 'GET',
+      schema: GetSubscriptionReloadHistoryResponseSchema,
+    })
+  },
+
+  /** The saved card or Link a reload charges. `known` is false when the provider did not say. */
+  async getReloadCard(): Promise<ReloadCard> {
+    return httpClient('/api/v1/subscription/reload/card', {
+      method: 'GET',
+      schema: GetSubscriptionReloadCardResponseSchema,
+    })
+  },
+
+  /** The page of one reload's invoice at the payment provider, asked for at this moment. */
+  async getReloadInvoiceUrl(reloadId: number): Promise<string> {
+    const answer = await httpClient('/api/v1/subscription/reload/invoice', {
+      method: 'POST',
+      body: JSON.stringify({ reload_id: reloadId }),
+      schema: PostSubscriptionReloadInvoiceResponseSchema,
+    })
+    return answer.url
+  },
+
+  /**
+   * End an open reload that was not paid: its invoice is taken back. One
+   * that was paid in the meantime is credited instead, and the answer says
+   * `paid`.
+   */
+  async cancelReload(reloadId: number | null): Promise<ReloadCharge> {
+    return httpClient('/api/v1/subscription/reload/cancel', {
+      method: 'POST',
+      body: JSON.stringify(reloadId === null ? {} : { reload_id: reloadId }),
+      schema: PostSubscriptionReloadCancelResponseSchema,
     })
   },
 

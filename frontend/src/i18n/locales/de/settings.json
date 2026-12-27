@@ -220,6 +220,7 @@
     "remaining": "Verbleibend",
     "resetsIn": "Zurücksetzen in",
     "noReset": "Keine automatische Zurücksetzung",
+    "budgetRenews": "Am {date} kommen wieder {amount} aus deinem Plan dazu.",
     "upgradesBenefits": "Upgrade-Vorteile:",
     "benefits": {
       "unlimited": "Unbegrenzt oder höhere Limits",
@@ -337,8 +338,8 @@
     "checkoutFailed": "Checkout konnte nicht gestartet werden. Bitte versuche es erneut.",
     "selfHosted": "Self-Hosted Edition — Alle Funktionen inklusive",
     "manage": {
-      "title": "Dein Abonnement verwalten",
-      "subtitle": "Sieh und verwalte deine Abonnement-Details",
+      "title": "Dein Plan",
+      "subtitle": "Was dein Plan enthält, und die anderen Pläne.",
       "currentPlanLabel": "Aktueller Plan",
       "status": "Status",
       "statusActive": "Aktiv",
@@ -362,7 +363,8 @@
       "cancelWarningDesc": "Du behältst den Zugriff bis zum Ende des Abrechnungszeitraums.",
       "confirmCancel": "Ja, Abonnement kündigen",
       "keepSubscription": "Abonnement behalten",
-      "loadingPortal": "Rechnungsportal wird geöffnet..."
+      "loadingPortal": "Rechnungsportal wird geöffnet...",
+      "budgetLeft": "{left} von deinem Nutzungsguthaben in diesem Abrechnungsmonat übrig"
     },
     "native": {
       "purchaseTitle": "In-App-Kauf",
@@ -1022,5 +1024,113 @@
     "dontAskAgain": "Diese Warnung nicht mehr anzeigen",
     "cancel": "Abbrechen",
     "open": "Link öffnen"
+  },
+  "billing": {
+    "loading": "Dein Guthaben wird geladen …",
+    "loadFailed": "Wir konnten dein Guthaben nicht laden. Bitte versuche es noch einmal.",
+    "budget": {
+      "title": "Nutzungsguthaben",
+      "left": "{amount} übrig",
+      "ofTotal": "von {total}, die in diesem Abrechnungsmonat verfügbar sind",
+      "usedShare": "{percent} Prozent des Guthabens verbraucht",
+      "included": "In deinem Plan enthalten",
+      "includedHint": "Wird zuerst verbraucht. Jeden Abrechnungsmonat neu, das nächste Mal am {date}.",
+      "credit": "Nachgeladenes Guthaben",
+      "creditHint": "Wird danach verbraucht. Bleibt, bis du es verbraucht hast, auch über das Monatsende hinaus.",
+      "used": "Diesen Monat verbraucht",
+      "usedHint": "Was deine Nutzung seit Beginn dieses Abrechnungsmonats gekostet hat.",
+      "manage": "Nachladen und automatisches Nachladen",
+      "link": "Guthaben und Nachladen"
+    },
+    "reloadNow": {
+      "button": "Jetzt {amount} nachladen",
+      "hint": "Eine Zahlung über {amount}, zuzüglich MwSt., wo sie anfällt. Du bekommst eine Rechnung.",
+      "confirmTitle": "{amount} nachladen?",
+      "confirmCard": "Wir buchen {amount}, zuzüglich MwSt., wo sie anfällt, einmal von {card} ab. Die {amount} kommen auf dein Guthaben und bleiben, bis du sie verbraucht hast.",
+      "confirmInvoice": "Wir erstellen eine Rechnung über {amount}, zuzüglich MwSt., wo sie anfällt. Du bezahlst sie auf der Rechnungsseite. Die {amount} kommen auf dein Guthaben, sobald die Zahlung eingegangen ist, und bleiben, bis du sie verbraucht hast."
+    },
+    "open": {
+      "failed": "Wir konnten dein Zahlungsmittel für die Nachladung von {amount} nicht belasten. Es wurde nichts abgebucht.",
+      "action_required": "Deine Nachladung von {amount} wartet auf deine Zahlung. Bezahle die Rechnung auf der Rechnungsseite. Dein Guthaben wird nachgeladen, sobald die Zahlung eingegangen ist.",
+      "pending": "Die Zahlung für deine Nachladung von {amount} wird noch verarbeitet.",
+      "tryAgain": "Erneut versuchen",
+      "end": "Nachladung beenden",
+      "endTitle": "Diese Nachladung beenden?",
+      "endBody": "Die Rechnung wird zurückgenommen und nichts wird abgebucht. Danach kannst du neu nachladen.",
+      "ended": "Die Nachladung wurde beendet. Es wurde nichts abgebucht."
+    },
+    "auto": {
+      "title": "Automatisch nachladen",
+      "intro": "Wenn {trigger} oder weniger von deinem Guthaben übrig sind, laden wir es über dein gespeichertes Zahlungsmittel nach, damit deine Arbeit nicht stehen bleibt.",
+      "status": {
+        "on": "An",
+        "off": "Aus",
+        "paused": "Pausiert"
+      },
+      "line": {
+        "on": "Wir laden {amount} nach, sobald {trigger} oder weniger übrig sind.",
+        "off": "Aus. Ist dein Guthaben aufgebraucht, lädst du selbst nach.",
+        "paused": "Auf diesem Synaplan pausiert. Im Moment wird nichts von selbst abgebucht."
+      },
+      "blocked": {
+        "paused": "Das automatische Nachladen ist auf diesem Synaplan im Moment nicht eingeschaltet. Du kannst von Hand nachladen.",
+        "noSubscription": "Das automatische Nachladen belastet das Zahlungsmittel deines Abonnements. Dieses Konto hat kein Abonnement, das per Karte bezahlt wird.",
+        "noCard": "Für dein Abonnement ist keine Karte und kein Link gespeichert. Hinterlege ein Zahlungsmittel und schalte das automatische Nachladen dann ein."
+      },
+      "capLine": "Höchstens {cap} automatische Nachladungen pro Abrechnungsmonat. Bisher {count} von {cap} genutzt.",
+      "receiptLine": "Jede Nachladung ist eine Rechnung, und du bekommst einen Beleg per E-Mail. Du kannst das jederzeit ausschalten.",
+      "consentTitle": "Automatisches Nachladen einschalten?",
+      "consentBody": "Sobald {trigger} oder weniger von deinem Guthaben übrig sind, buchen wir {amount}, zuzüglich MwSt., wo sie anfällt, von {card} ab, ohne noch einmal zu fragen. Höchstens {cap}-mal pro Abrechnungsmonat. Du bekommst jedes Mal eine Rechnung und eine E-Mail und kannst das jederzeit ausschalten.",
+      "consentBox": "Ich bin einverstanden, dass {amount} automatisch von meinem gespeicherten Zahlungsmittel abgebucht werden.",
+      "consentButton": "Einschalten",
+      "switchedOn": "Das automatische Nachladen ist an: {amount}.",
+      "switchedOff": "Das automatische Nachladen ist aus.",
+      "amountSaved": "Nachladebetrag gespeichert: {amount}.",
+      "fromDialog": "Beim nächsten Mal automatisch nachladen"
+    },
+    "amount": {
+      "label": "Nachladebetrag",
+      "hint": "Zwischen {min} und {max}, in ganzen Euro. Derselbe Betrag gilt, wenn du von Hand nachlädst.",
+      "other": "Anderer Betrag",
+      "save": "Betrag speichern"
+    },
+    "card": {
+      "label": "Zahlungsmittel",
+      "card": "{brand} mit den Endziffern {last4}",
+      "generic": "Karte",
+      "link": "Link",
+      "saved": "deinem gespeicherten Zahlungsmittel",
+      "expires": "{card}, gültig bis {date}",
+      "none": "Keine Karte und kein Link gespeichert.",
+      "unknown": "Wir konnten dein Zahlungsmittel gerade nicht abrufen.",
+      "change": "Ändern",
+      "add": "Zahlungsmittel hinterlegen"
+    },
+    "history": {
+      "title": "Nachladungen und Rechnungen",
+      "intro": "Die Beträge sind das gutgeschriebene Guthaben ohne Steuer. Die Rechnung weist die Steuer aus.",
+      "empty": "Noch keine Nachladungen.",
+      "invoice": "Rechnung",
+      "invoiceFailed": "Wir konnten die Rechnung nicht öffnen. Bitte versuche es noch einmal.",
+      "trigger": {
+        "auto": "Automatisch",
+        "manual": "Von Hand"
+      },
+      "state": {
+        "paid": "Bezahlt",
+        "pending": "In Bearbeitung",
+        "failed": "Nicht abgebucht",
+        "action_required": "Wartet auf Zahlung"
+      }
+    },
+    "errors": {
+      "needsCard": "Das automatische Nachladen braucht ein Abonnement, das per Karte bezahlt wird und dessen letzte Zahlung geklappt hat.",
+      "otherPayer": "Dieses Konto wird über einen App-Store oder einen Partner abgerechnet. Sein Guthaben kann hier nicht nachgeladen werden.",
+      "amountRange": "Wähle einen ganzen Betrag zwischen {min} und {max}.",
+      "inProgress": "Die Zahlung dieser Nachladung wird noch verarbeitet. Prüfe gleich noch einmal.",
+      "alreadyOpen": "Eine Nachladung ist bereits offen. Schließe sie zuerst ab oder beende sie.",
+      "provider": "Der Zahlungsanbieter hat nicht geantwortet. Es wurde nichts abgebucht. Bitte versuche es gleich noch einmal.",
+      "portal": "Wir konnten das Rechnungsportal nicht öffnen. Bitte versuche es noch einmal."
+    }
   }
 }

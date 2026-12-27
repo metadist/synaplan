@@ -49,7 +49,10 @@
       <SettingsAppearanceSection v-else-if="section === 'appearance'" />
       <SettingsChatSection v-else-if="section === 'chat'" />
       <SettingsDataSection v-else-if="section === 'data'" />
-      <ProfileBillingSection v-else-if="section === 'billing'" />
+      <div v-else-if="section === 'billing'" class="space-y-6">
+        <SettingsBillingReload />
+        <ProfileBillingSection />
+      </div>
       <fieldset
         v-else-if="section === 'security'"
         :disabled="!profileLoaded"
@@ -95,6 +98,7 @@ import PartnerPlanNote from '@/components/settings/PartnerPlanNote.vue'
 import ProfilePersonalSection from '@/components/settings/ProfilePersonalSection.vue'
 import ProfileCompanySection from '@/components/settings/ProfileCompanySection.vue'
 import ProfileBillingSection from '@/components/settings/ProfileBillingSection.vue'
+import SettingsBillingReload from '@/components/settings/SettingsBillingReload.vue'
 import ProfileSecuritySection from '@/components/settings/ProfileSecuritySection.vue'
 import ProfileLegalSection from '@/components/settings/ProfileLegalSection.vue'
 import ProfileDeleteSection from '@/components/settings/ProfileDeleteSection.vue'

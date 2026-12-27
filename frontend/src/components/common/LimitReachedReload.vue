@@ -78,6 +78,17 @@
     >
       {{ $t('limitReached.reload.addAddress') }}
     </button>
+
+    <!-- The billing page: another amount, and the reload that needs no click next time. -->
+    <a
+      v-if="settings.payer !== 'other'"
+      :href="BILLING_PAGE"
+      class="text-sm txt-brand text-center hover:underline"
+      data-testid="link-reload-settings"
+      @click.prevent="emit('leave', BILLING_PAGE)"
+    >
+      {{ $t(autoOpen ? 'billing.auto.fromDialog' : 'billing.amount.other') }}
+    </a>
   </div>
 </template>
 
@@ -135,10 +146,15 @@ const offered = defineModel<boolean | null>('offered', { default: null })
 const emit = defineEmits<{
   /** The budget was reloaded: the person can send again. */
   reloaded: []
+  /** The person goes to the billing page: the dialog closes and takes them there. */
+  leave: [to: string]
 }>()
 
 const { t } = useI18n()
 const { success } = useNotification()
+
+/** Where the reload is managed: another amount, the automatic reload, the invoices. */
+const BILLING_PAGE = '/settings/billing'
 
 /** The states of a reload that is open, each with a text and a button of its own. */
 const OPEN_STATES: ReloadCharge['state'][] = ['pending', 'failed', 'action_required']
@@ -160,6 +176,9 @@ const REFUSALS: Record<string, string> = {
   RELOAD_TAX_LOCATION_MISSING: 'limitReached.reload.addressNeeded',
   IMPERSONATION: 'limitReached.reload.impersonation',
 }
+
+/** The automatic reload can be switched on and is not: the link to the billing page names it. */
+const autoOpen = computed(() => settings.value?.auto_available === true && !settings.value.auto)
 
 const buttonLabel = computed(() => {
   switch (state.value) {

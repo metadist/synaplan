@@ -17,8 +17,10 @@ vi.mock('@/stores/config', () => ({
   useConfigStore: () => ({ billing }),
 }))
 
+const router = vi.hoisted(() => ({ push: vi.fn() }))
+
 vi.mock('vue-router', () => ({
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => router,
 }))
 
 vi.mock('@/services/api/nativeRuntime', () => ({
@@ -39,10 +41,14 @@ vi.mock('@/services/api/httpClient', () => ({
   getConfigSync: () => runtime,
 }))
 
-const reload = vi.hoisted(() => ({ getReload: vi.fn() }))
+const reload = vi.hoisted(() => ({ getReload: vi.fn(), getBudget: vi.fn() }))
 
 vi.mock('@/services/api/subscriptionApi', () => ({
-  subscriptionApi: { createTopupSession: vi.fn(), getReload: reload.getReload },
+  subscriptionApi: {
+    createTopupSession: vi.fn(),
+    getReload: reload.getReload,
+    getBudget: reload.getBudget,
+  },
 }))
 
 /** What the reload API answers for an account, as far as the dialog reads it. */
@@ -61,6 +67,9 @@ describe('LimitReachedModal', () => {
   beforeEach(() => {
     billing.enabled = false
     delete runtime.managedBy
+    router.push.mockClear()
+    reload.getBudget.mockReset()
+    reload.getBudget.mockRejectedValue(new Error('not asked in this test'))
   })
 
   it('says the plan includes none when the server gives the Free plan no usage', () => {
@@ -108,6 +117,62 @@ describe('LimitReachedModal', () => {
     expect(wrapper.get('h2').text()).toBe('Usage budget used up')
     expect(wrapper.text()).toContain('Your usage budget of €3.00 is used up.')
     expect(wrapper.text()).not.toMatch(/messages/i)
+  })
+
+  it('counts a used-up budget in euros and says when the plan adds its amount again', async () => {
+    billing.enabled = true
+    reload.getReload.mockResolvedValue(reloadSettings(true))
+    // The billing month ends on 13 January 2027, 23:59:59 UTC.
+    reload.getBudget.mockResolvedValue({ included_budget: '3.00', period_end: 1799884799 })
+
+    const wrapper = mountModal({
+      limitType: 'monthly',
+      userLevel: 'EDU',
+      used: 3.02,
+      currentLimit: 3,
+      topupAvailable: true,
+    })
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="text-limit-usage"]').text()).toBe('€3.02 / €3.00')
+    expect(wrapper.get('[data-testid="section-usage"]').text()).toContain('Remaining: €0.00')
+    expect(wrapper.get('[data-testid="text-budget-renews"]').text()).toMatch(
+      /^Your plan adds €3\.00 again on .*2027.*\.$/
+    )
+    expect(wrapper.text()).not.toContain('No automatic reset')
+  })
+
+  it('says nothing about a reset of a budget when the budget cannot be read', async () => {
+    billing.enabled = true
+    reload.getReload.mockResolvedValue(reloadSettings(true))
+
+    const wrapper = mountModal({ limitType: 'monthly', userLevel: 'EDU', topupAvailable: true })
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="text-budget-renews"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('No automatic reset')
+  })
+
+  it('keeps counts without a currency for a limit that counts an action', () => {
+    billing.enabled = true
+
+    const wrapper = mountModal({ limitType: 'lifetime', used: 50, currentLimit: 50 })
+
+    expect(wrapper.get('[data-testid="text-limit-usage"]').text()).toBe('50 / 50')
+    expect(wrapper.get('[data-testid="section-usage"]').text()).toContain('Remaining: 0')
+    expect(wrapper.text()).toContain('No automatic reset')
+  })
+
+  it('closes and goes to the billing page from the link under the reload', async () => {
+    billing.enabled = true
+    reload.getReload.mockResolvedValue({ ...reloadSettings(true), payer: 'stripe' })
+
+    const wrapper = mountModal({ limitType: 'monthly', userLevel: 'EDU', topupAvailable: true })
+    await flushPromises()
+    await wrapper.get('[data-testid="link-reload-settings"]').trigger('click')
+
+    expect(wrapper.emitted('close')).toHaveLength(1)
+    expect(router.push).toHaveBeenCalledWith('/settings/billing')
   })
 
   it('keeps the sentence about an action for a limit that counts one', () => {
