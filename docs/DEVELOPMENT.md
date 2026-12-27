@@ -629,8 +629,10 @@ see the package the way the person who holds it does.
 | pro@synaplan.com | pro123 | PRO | €20.00 |
 
 - **Where they exist.** `app:seed` adds them at every start of the backend
-  (`App\Seed\LocalTestAccountSeeder`), on an install that meets all three:
-  it runs in `APP_ENV=dev`, billing is on (a Stripe key and at least one
+  (`App\Seed\LocalTestAccountSeeder`), on an install that meets all four:
+  it runs in `APP_ENV=dev`, `SEED_DEMO_DATA` is `true` (the development
+  compose file sets it; `SEED_DEMO_DATA=false` keeps them out together with
+  the demo users), billing is on (a Stripe key and at least one
   `STRIPE_PRICE_*` slot in `backend/.env`, see
   [Self-Hosted Billing](BILLING_SELFHOST.md)), and the database already has an
   account. Nothing is purged, so a database that is in use gets them too:
@@ -638,12 +640,21 @@ see the package the way the person who holds it does.
   every level has the same access, so they are not added.
 - **Where they do not work.** Everywhere else, the live platform first of
   all. The seeder adds nothing outside `dev`. If a row reaches another
-  database anyway (a restored dump, a wrong env file),
-  `App\Security\LocalTestAccountGate` refuses it there: no sign-in with the
-  password, no token refresh, no API key, no request. The accounts are known
-  by their origin (`system` / `localtest`; People → Users shows "Local test
-  account"), not by their address, so a real account with the same address on
-  another install is not affected.
+  database anyway (a restored dump, a wrong env file), two things close it
+  there. `App\Security\LocalTestAccountGate` refuses every way to a session
+  from the first request: no sign-in with the password, no token refresh, no
+  API key, no impersonation by an administrator. At its next start the
+  backend suspends the account (`app:seed` reports it), which also closes
+  what runs without a session: its widget, its saved tasks, and mail or
+  messages sent to it. The accounts are known by their origin (`system` /
+  `localtest`; People → Users shows "Local test account"), not by their
+  address, so a real account with the same address on another install is not
+  affected.
+- **Keep them test accounts.** Do not hand one to a person as a real
+  account. Its origin stays with it, so it is refused and suspended on every
+  install that is not a development install. A database that was started
+  once outside `dev` comes back with the three accounts suspended: open them
+  under People → Users, or delete them and run `app:seed`.
 - **The budget.** It is the included usage budget of the package
   (`BSUBSCRIPTIONS.BCOST_BUDGET_MONTHLY`), read the same way as for a paying
   account. The table shows the values a new install is seeded with; a change

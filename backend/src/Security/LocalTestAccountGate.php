@@ -15,9 +15,12 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * development install, with a password that is written in the
  * documentation. Such an account is usable only where the kernel
  * environment is `dev`. Everywhere else, production first of all, no token
- * is minted for it and the firewall refuses each of its requests. A row
- * that reached another database, through a restored dump or a wrong env
- * file, opens nothing there.
+ * is minted for it and the firewall refuses each of its requests. That
+ * covers a row that reached another database through a restored dump or a
+ * wrong env file. The doors that work without a session (a widget, a saved
+ * task, inbound mail and messages) ask only for the account status: the
+ * seeder suspends such a row at the next start of the backend, which
+ * closes those too.
  *
  * The account is known by its origin, which only the door that creates an
  * account writes: `system` with the reference `localtest`. An account a

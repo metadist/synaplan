@@ -23,7 +23,7 @@ commands** for production-essential catalog data. Demo/test data lives in DataFi
 | Demo widget config (`BCONFIG`)   | `App\Seed\DemoWidgetConfigSeeder`                                | dev + test only |
 | Synaform and Synamail install    | `FirstAdminCreator`, then `App\Seed\BundledPluginSeeder` / `app:seed` | dev + prod |
 | Demo users (`BUSER`)             | `App\DataFixtures\UserFixtures`                                  | dev + test only |
-| Local test accounts, one per seat (`BUSER`) | `App\Seed\LocalTestAccountSeeder` / `app:seed`          | dev with billing on only |
+| Local test accounts, one per seat (`BUSER`) | `App\Seed\LocalTestAccountSeeder` / `app:seed`          | dev with billing on and `SEED_DEMO_DATA=true` only; elsewhere it suspends one it finds |
 
 
 The orchestrator `app:seed` runs all idempotent seeders in the correct dependency order
