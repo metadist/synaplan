@@ -77,6 +77,41 @@ final readonly class StripeReloadChargeGateway implements ReloadChargeGateway
      */
     public function savedMethod(string $customerId, ?string $subscriptionId): ?string
     {
+        $method = $this->chargeableMethod($customerId, $subscriptionId);
+
+        return null === $method ? null : (string) $method->id;
+    }
+
+    /** The kind of the saved method, and what Stripe shows of a card: network, last four digits, expiry. */
+    public function savedCard(string $customerId, ?string $subscriptionId): ?ReloadCard
+    {
+        $method = $this->chargeableMethod($customerId, $subscriptionId);
+        if (null === $method) {
+            return null;
+        }
+        $card = $method->card ?? null;
+        if (ReloadCard::KIND_CARD !== ($method->type ?? null) || !$card instanceof StripeObject) {
+            return new ReloadCard(ReloadCard::KIND_LINK);
+        }
+        $month = $card->exp_month ?? null;
+        $year = $card->exp_year ?? null;
+
+        return new ReloadCard(
+            ReloadCard::KIND_CARD,
+            is_string($card->brand ?? null) ? $card->brand : null,
+            is_string($card->last4 ?? null) ? $card->last4 : null,
+            is_int($month) ? $month : null,
+            is_int($year) ? $year : null,
+        );
+    }
+
+    /**
+     * The default method of the subscription, or of the customer when the
+     * subscription names none, when a reload may charge it. Null for a
+     * method of another type than card or Link, and when there is none.
+     */
+    private function chargeableMethod(string $customerId, ?string $subscriptionId): ?StripeObject
+    {
         try {
             StripeApi::activate($this->stripeSecretKey);
             $method = null;
@@ -91,9 +126,7 @@ final readonly class StripeReloadChargeGateway implements ReloadChargeGateway
             throw $this->unavailable('saved payment method could not be read', $e);
         }
 
-        $chargeable = $method instanceof StripeObject && in_array($method->type ?? null, self::CHARGEABLE_TYPES, true);
-
-        return $chargeable ? (string) $method->id : null;
+        return $method instanceof StripeObject && in_array($method->type ?? null, self::CHARGEABLE_TYPES, true) ? $method : null;
     }
 
     /** Creates the draft invoice at Stripe with exactly the parameters it was given. */

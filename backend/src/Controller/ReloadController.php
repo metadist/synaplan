@@ -37,7 +37,9 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
  * settings nor charge a reload.
  * Reading is {@see ReloadOverview}, changing is {@see ReloadSettingsChange},
  * charging is {@see ReloadCharger}. The two charging routes are refused
- * inside the mobile app, where purchases go through the app store.
+ * inside the mobile app, where purchases go through the app store. Ending
+ * an open reload charges nothing and is refused to nobody who is signed in.
+ * The reloads a person had are {@see ReloadRecordsController}.
  */
 #[Route('/api/v1/subscription/reload')]
 #[OA\Tag(name: 'Subscription')]
@@ -282,6 +284,67 @@ final class ReloadController extends AbstractController
         }
 
         return $this->charge($request, $user, fn (User $person): ReloadOutcome => $this->charger->retry($person, (int) $amount, \is_int($reloadId) ? $reloadId : null));
+    }
+
+    /**
+     * Ends an open reload the person does not want to pay. Nothing is
+     * charged by this call, so the mobile app and an administrator acting
+     * as the person may make it: it only takes an invoice back.
+     */
+    #[Route('/cancel', name: 'subscription_reload_cancel', methods: ['POST'])]
+    #[OA\Post(
+        path: '/api/v1/subscription/reload/cancel',
+        summary: 'End an open reload without paying it',
+        description: 'Takes the invoice of a reload back that failed or waits for the person, and frees the account for a new reload. A reload whose invoice turns out paid is credited instead (state paid). A reload that is closed already is reported as it stands, and nothing changes. Nothing is charged. An API key cannot call it.',
+        security: [['Bearer' => []]],
+        tags: ['Subscription']
+    )]
+    #[OA\RequestBody(
+        required: false,
+        content: new OA\JsonContent(
+            properties: [
+                new OA\Property(property: 'reload_id', type: 'integer', format: 'int64', example: 4711, description: 'The reload to end: reload_id of GET /api/v1/subscription/reload. Left out, the open reload of the account is meant'),
+            ],
+            type: 'object'
+        )
+    )]
+    #[OA\Response(
+        response: 200,
+        description: 'Where the reload stands now: none when it was ended, paid when its invoice was paid after all',
+        content: new OA\JsonContent(ref: new Model(type: ReloadChargeView::class))
+    )]
+    #[OA\Response(response: 400, description: 'reload_id is sent and is not a whole number')]
+    #[OA\Response(response: 401, description: 'Authentication required')]
+    #[OA\Response(response: 403, description: 'Called with an API key. Ending a reload needs the signed-in person')]
+    #[OA\Response(
+        response: 409,
+        description: 'NO_OPEN_RELOAD: the account has no reload to end: none is open, or reload_id names none of its reloads. RELOAD_IN_PROGRESS: the payment of the reload is still being processed; ask again with reload/retry',
+        content: new OA\JsonContent(
+            required: ['error', 'code'],
+            properties: [
+                new OA\Property(property: 'error', type: 'string', example: 'There is no reload to ask about.'),
+                new OA\Property(property: 'code', type: 'string', enum: ['NO_OPEN_RELOAD', 'RELOAD_IN_PROGRESS'], example: 'NO_OPEN_RELOAD'),
+            ],
+            type: 'object'
+        )
+    )]
+    #[OA\Response(response: 502, description: 'RELOAD_GATEWAY_UNAVAILABLE: the payment provider did not answer. The reload stays open')]
+    #[OA\Response(response: 503, description: 'STRIPE_NOT_CONFIGURED: billing is not set up on this install')]
+    public function cancel(Request $request, #[CurrentUser] ?User $user): JsonResponse
+    {
+        if (!$user instanceof User) {
+            return $this->json(['error' => 'Authentication required'], Response::HTTP_UNAUTHORIZED);
+        }
+        $body = $this->body($request);
+        $reloadId = $body['reload_id'] ?? null;
+        if (null !== $reloadId && !\is_int($reloadId)) {
+            return $this->json(['error' => 'Send reload_id as a whole number, or leave it out to end the open reload'], Response::HTTP_BAD_REQUEST);
+        }
+        try {
+            return $this->json($this->charger->cancel($user, $reloadId)->toArray());
+        } catch (ReloadRefused $e) {
+            return $this->json(['error' => $e->getMessage(), 'code' => $e->errorCode], $e->httpStatus);
+        }
     }
 
     /**

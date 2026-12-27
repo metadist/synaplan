@@ -16,7 +16,7 @@ use Psr\Log\LoggerInterface;
  * the default. This class adds the rules a value has to meet beyond its
  * kind. A value that breaks one is logged and the default in code applies.
  * So a limit that cannot be read, is under one euro, or contradicts the
- * other limit gives the default range of 10 to 500 euros, and a cap that
+ * other limit gives the default range of 10 to 100 euros, and a cap that
  * cannot be read or is below zero gives the default cap of 3. A broken upper
  * limit therefore means the default, which can be higher than what the
  * operator meant.

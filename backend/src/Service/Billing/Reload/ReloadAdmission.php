@@ -43,11 +43,23 @@ final readonly class ReloadAdmission
      */
     public function assertMayReload(User $user): void
     {
-        if (!$this->billing->isEnabled()) {
-            throw ReloadRefused::billingOff();
-        }
+        $this->assertBillingOn();
         if ($this->billedElsewhere($user)) {
             throw ReloadRefused::payerNotStripe();
+        }
+    }
+
+    /**
+     * Passes when this install bills through Stripe at all. Ending a reload
+     * asks only this: an account whose payer changed since may still end
+     * the reload it has open.
+     *
+     * @throws ReloadRefused when billing is off
+     */
+    public function assertBillingOn(): void
+    {
+        if (!$this->billing->isEnabled()) {
+            throw ReloadRefused::billingOff();
         }
     }
 

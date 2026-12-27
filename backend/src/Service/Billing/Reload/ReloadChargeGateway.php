@@ -38,6 +38,13 @@ interface ReloadChargeGateway
     public function savedMethod(string $customerId, ?string $subscriptionId): ?string;
 
     /**
+     * What a person is shown of the method {@see savedMethod()} names: the
+     * kind, and for a card its network, last four digits and expiry. Null
+     * when there is no method a reload may charge.
+     */
+    public function savedCard(string $customerId, ?string $subscriptionId): ?ReloadCard;
+
+    /**
      * Creates a draft invoice.
      *
      * @param array<string, mixed> $params the parameters of Stripe's `Invoice::create`

@@ -125,3 +125,21 @@ email:
     owner_restored:
       subject: 'You can share your content again'
       body: "We reviewed our decision on %item% again. You can share it again.\n\nNothing was shared again by itself: share it from the app if you want to.\n\n%brand%"
+
+  reload:
+    or_copy: 'Or copy this link into your browser:'
+    paid:
+      subject: 'Your usage budget was reloaded: %amount%'
+      title: 'Your usage budget was reloaded'
+      body: '%amount% of usage was added to your Synaplan budget. It stays there until you have used it, also after the billing month ends.'
+      auto: 'This reload started by itself, because %trigger% or less of your budget was left. It was charged to your saved payment method.'
+      count: 'It was automatic reload %count% of %cap% in this billing month.'
+      last: 'It was the last automatic reload of this billing month (%count% of %cap%). When the budget runs low again, you reload it yourself.'
+      button: 'View the invoice'
+      manage: 'You change the amount, or switch the automatic reload off, on your billing page:'
+    failed:
+      title: 'We could not reload your usage budget'
+      declined: 'Your budget is almost used up, and the automatic reload of %amount% did not go through: your payment method was declined. Nothing was charged.'
+      confirm: 'Your budget is almost used up, and the automatic reload of %amount% is waiting for you: your bank wants the payment confirmed, or no card is saved. Nothing was charged yet.'
+      next: 'Open your billing page to try again, pay the invoice, or end this reload. No other automatic reload starts until then.'
+      button: 'Open billing'

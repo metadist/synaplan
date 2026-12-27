@@ -100,6 +100,14 @@ final class FakeReloadChargeGateway implements ReloadChargeGateway
         return self::NO_METHOD === $this->cardOf($customerId) ? null : ($this->methods[$customerId] ?? self::METHOD_ID);
     }
 
+    /** A card every customer has unless its id says `nomethod`: a Visa that ends in 4242. */
+    public function savedCard(string $customerId, ?string $subscriptionId): ?ReloadCard
+    {
+        $this->called('savedCard', ['customer' => $customerId, 'subscription' => $subscriptionId], null);
+
+        return self::NO_METHOD === $this->cardOf($customerId) ? null : new ReloadCard(ReloadCard::KIND_CARD, 'visa', '4242', 12, 2031);
+    }
+
     /** Remembers a draft invoice under an id made of the reload, the account and the customer in its parameters. */
     public function createInvoice(array $params, string $idempotencyKey): ReloadInvoice
     {

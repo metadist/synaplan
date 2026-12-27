@@ -158,6 +158,50 @@ class BillingReloadRepository extends ServiceEntityRepository
         return (int) $connection->lastInsertId();
     }
 
+    /**
+     * The automatic reload the account started last, whatever became of
+     * it, read fresh from the database. Null when it never had one.
+     */
+    public function latestAutomaticFor(int $userId): ?BillingReload
+    {
+        $reload = $this->createQueryBuilder('r')
+            ->where('r.userId = :user')
+            ->andWhere('r.trigger = :trigger')
+            ->setParameter('user', $userId)
+            ->setParameter('trigger', ReloadTrigger::Auto)
+            ->orderBy('r.id', 'DESC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->setHint(Query::HINT_REFRESH, true)
+            ->getOneOrNullResult();
+
+        return $reload instanceof BillingReload ? $reload : null;
+    }
+
+    /**
+     * The reloads of the account a person is shown, newest first: the paid
+     * ones and the one that is open. A reload that was given up is left
+     * out: nothing was paid for it.
+     *
+     * @return list<BillingReload>
+     */
+    public function recentFor(int $userId, int $limit): array
+    {
+        /** @var list<BillingReload> $rows */
+        $rows = $this->createQueryBuilder('r')
+            ->where('r.userId = :user')
+            ->andWhere('r.status <> :void')
+            ->setParameter('user', $userId)
+            ->setParameter('void', ReloadStatus::Void)
+            ->orderBy('r.id', 'DESC')
+            ->setMaxResults(max(1, $limit))
+            ->getQuery()
+            ->setHint(Query::HINT_REFRESH, true)
+            ->getResult();
+
+        return $rows;
+    }
+
     /** One reload, read fresh from the database, or null when the id names none. */
     public function byId(int $id): ?BillingReload
     {

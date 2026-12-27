@@ -33,7 +33,7 @@ final class ReloadLimitsTest extends TestCase
         self::assertFalse($limits->autoReloadOn(), 'no install charges by itself until its operator says so');
         self::assertSame(1.0, $limits->triggerEur());
         self::assertSame(3, $limits->maxPerPeriod());
-        self::assertSame([10, 500], $limits->range());
+        self::assertSame([10, 100], $limits->range());
         self::assertSame('exclusive', $limits->taxBehavior());
         self::assertSame(10, $limits->defaultEurFor('EDU'));
         self::assertSame(30, $limits->defaultEurFor('CORE'));
@@ -146,15 +146,15 @@ final class ReloadLimitsTest extends TestCase
         $logger = $this->createMock(LoggerInterface::class);
         $logger->expects(self::atLeastOnce())->method('warning');
 
-        self::assertSame([10, 500], $this->limits(env: $env, logger: $logger)->range());
+        self::assertSame([10, 100], $this->limits(env: $env, logger: $logger)->range());
     }
 
     /** @return iterable<string, array{array<string, string>, array{0: int, 1: int}}> */
     public static function upperLimitsThatAreBroken(): iterable
     {
-        yield 'a letter O for a zero' => [['CONFIG_BILLING_RELOAD_MAX_EUR' => '5O'], [10, 500]];
-        yield 'zero' => [['CONFIG_BILLING_RELOAD_MAX_EUR' => '0'], [10, 500]];
-        yield 'readable, and under the minimum' => [['CONFIG_BILLING_RELOAD_MAX_EUR' => '50', 'CONFIG_BILLING_RELOAD_MIN_EUR' => '100'], [10, 500]];
+        yield 'a letter O for a zero' => [['CONFIG_BILLING_RELOAD_MAX_EUR' => '5O'], [10, 100]];
+        yield 'zero' => [['CONFIG_BILLING_RELOAD_MAX_EUR' => '0'], [10, 100]];
+        yield 'readable, and under the minimum' => [['CONFIG_BILLING_RELOAD_MAX_EUR' => '50', 'CONFIG_BILLING_RELOAD_MIN_EUR' => '100'], [10, 100]];
     }
 
     /**

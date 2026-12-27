@@ -49,7 +49,7 @@ final class ReloadSettingsTest extends TestCase
         yield '0 is under the minimum' => [0, ReloadSettingsRejected::AMOUNT_TOO_LOW];
         yield '-10 is under the minimum' => [-10, ReloadSettingsRejected::AMOUNT_TOO_LOW];
         yield '10.50 is not whole' => [10.50, ReloadSettingsRejected::AMOUNT_INVALID];
-        yield '501 is over the maximum' => [501, ReloadSettingsRejected::AMOUNT_INVALID];
+        yield '101 is over the maximum' => [101, ReloadSettingsRejected::AMOUNT_INVALID];
         yield 'text is no amount' => ['30', ReloadSettingsRejected::AMOUNT_INVALID];
         yield 'true is no amount' => [true, ReloadSettingsRejected::AMOUNT_INVALID];
         yield 'a list is no amount' => [[30], ReloadSettingsRejected::AMOUNT_INVALID];
@@ -76,7 +76,7 @@ final class ReloadSettingsTest extends TestCase
         $user = $this->account(['subscription' => self::STRIPE]);
 
         self::assertSame(10, $this->change()->apply($user, 10, null)->amountEur);
-        self::assertSame(500, $this->change()->apply($user, 500, null)->amountEur);
+        self::assertSame(100, $this->change()->apply($user, 100, null)->amountEur);
         self::assertSame(30, $this->change()->apply($user, 30.0, null)->amountEur, 'a whole number written with a decimal point is whole');
         self::assertSame(30, $user->getPaymentDetails()['reload']['amount_eur']);
         self::assertSame(3, $this->saves);
@@ -402,7 +402,8 @@ final class ReloadSettingsTest extends TestCase
     {
         $user = $this->account(['subscription' => self::STRIPE, 'reload' => [...self::CONSENTED, 'amount_eur' => 300]], 'PRO');
 
-        self::assertSame(300, $this->settings()->of($user)->amountEur);
+        self::assertSame(300, $this->settings(['CONFIG_BILLING_RELOAD_MAX_EUR' => '500'])->of($user)->amountEur);
+        self::assertSame(100, $this->settings()->of($user)->amountEur, 'the largest reload an install allows unless its operator raises it');
         $capped = $this->settings(['CONFIG_BILLING_RELOAD_MAX_EUR' => '200'])->of($user);
         self::assertSame(200, $capped->amountEur, 'not the default of the level, which is 50');
         self::assertTrue($capped->auto, 'a reload of less than the person chose is inside what they agreed to');
@@ -435,7 +436,7 @@ final class ReloadSettingsTest extends TestCase
         $user = $this->account(['subscription' => self::STRIPE, 'reload' => [...self::CONSENTED, 'amount_eur' => 5]], 'PRO');
         self::assertTrue($this->settings(['CONFIG_BILLING_RELOAD_MIN_EUR' => '5'])->of($user)->auto);
 
-        // A maximum under the minimum makes both limits fall back to 10 and 500.
+        // A maximum under the minimum makes both limits fall back to 10 and 100.
         $broken = $this->settings(['CONFIG_BILLING_RELOAD_MIN_EUR' => '5', 'CONFIG_BILLING_RELOAD_MAX_EUR' => '4'])->of($user);
 
         self::assertSame(10, $broken->amountEur);

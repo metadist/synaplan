@@ -49,7 +49,7 @@ use OpenApi\Attributes as OA;
             required: ['min_eur', 'max_eur', 'trigger_eur'],
             properties: [
                 new OA\Property(property: 'min_eur', type: 'integer', example: 10, description: 'Smallest amount a person can choose'),
-                new OA\Property(property: 'max_eur', type: 'integer', example: 500, description: 'Largest amount a person can choose'),
+                new OA\Property(property: 'max_eur', type: 'integer', example: 100, description: 'Largest amount a person can choose'),
                 new OA\Property(property: 'trigger_eur', type: 'number', format: 'float', example: 1.0, description: 'Remaining budget at or under which an automatic reload starts'),
             ],
         ),
