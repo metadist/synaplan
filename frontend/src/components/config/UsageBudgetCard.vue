@@ -1,7 +1,5 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { RouterLink } from 'vue-router'
-import { ArrowPathIcon } from '@heroicons/vue/24/outline'
 import { useI18n } from 'vue-i18n'
 import { useDateFormat } from '@/composables/useDateFormat'
 import { useConfigStore } from '@/stores/config'
@@ -19,10 +17,8 @@ const props = withDefaults(
     renews?: boolean
     /** Whether it is known which of the two this account is. The top-up waits for that. */
     settled?: boolean
-    /** Whether the account can have the automatic reload, or has it: the link names it then. */
-    autoOffered?: boolean
   }>(),
-  { seatBudget: null, renews: true, settled: true, autoOffered: false }
+  { seatBudget: null, renews: true, settled: true }
 )
 
 const { t } = useI18n()
@@ -33,8 +29,9 @@ const topupError = ref<string | null>(null)
 
 const native = isNativeApp()
 
-// A seat reloads its budget on the billing page and never sees the top-up,
-// so the offer waits until the account is known not to be on a seat.
+// A seat has its budget and its reloads at the top of the usage page
+// (BillingReloadPanel) and never sees the top-up, so the offer waits until
+// the account is known not to be on a seat.
 const showTopup = computed(
   () => !native && props.settled && config.billing.enabled && props.budget.budget > 0
 )
@@ -67,20 +64,19 @@ async function startTopup(): Promise<void> {
 </script>
 
 <template>
-  <BillingBudgetCard v-if="seatBudget" :budget="seatBudget" :renews="renews" heading-tag="h3">
-    <!-- The mobile app sells nothing: the budget shows there, the way to a reload does not. -->
-    <RouterLink
-      v-if="!native"
-      to="/settings/billing"
-      class="btn-secondary mt-5 inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium"
-      data-testid="link-usage-manage-budget"
-    >
-      <ArrowPathIcon class="w-5 h-5" aria-hidden="true" />
-      {{ t(autoOffered ? 'billing.budget.manage' : 'billing.budget.link') }}
-    </RouterLink>
-  </BillingBudgetCard>
+  <!-- The mobile app sells nothing, so it has no reload panel: a seat sees its budget here. On the web the panel above shows it. -->
+  <BillingBudgetCard
+    v-if="seatBudget && native"
+    :budget="seatBudget"
+    :renews="renews"
+    heading-tag="h3"
+  />
 
-  <div v-else class="surface-card p-6" data-testid="section-cost-budget">
+  <div
+    v-else-if="!seatBudget && settled"
+    class="surface-card p-6"
+    data-testid="section-cost-budget"
+  >
     <h3 class="text-lg font-semibold txt-primary mb-4">
       {{ t('config.usage.costBudget.title') }}
     </h3>

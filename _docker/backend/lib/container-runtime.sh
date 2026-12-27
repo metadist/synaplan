@@ -676,6 +676,8 @@ run_scheduler_tick_lane() {
     fi
     run_scheduler_job 300 bin/console --env="$env" app:cloud-watches:sweep --no-interaction
     run_scheduler_job 60 bin/console --env="$env" app:runs:reap --no-interaction
+    # Automatic budget reloads: ends at once while BILLING.AUTO_RELOAD is off.
+    run_scheduler_job 300 bin/console --env="$env" app:reloads:sweep --no-interaction
 }
 
 # shellcheck disable=SC2317

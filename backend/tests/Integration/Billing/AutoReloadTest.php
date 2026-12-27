@@ -211,7 +211,7 @@ final class AutoReloadTest extends KernelTestCase
         self::assertSame("Dein Nutzungsguthaben wurde nachgeladen: 20,00\u{00A0}€", $receipt->getSubject());
         $body = (string) $receipt->getHtmlBody();
         self::assertStringContainsString('von selbst gestartet', $body);
-        self::assertStringContainsString('das automatische Nachladen 1 von 3', $body);
+        self::assertStringContainsString('das automatische Nachladen 1 von 5', $body);
         self::assertStringContainsString('https://invoice.example.test/', $body, 'the receipt links the invoice');
         self::assertStringContainsString('/settings/billing', $body, 'and the page where it is switched off');
 
@@ -226,22 +226,51 @@ final class AutoReloadTest extends KernelTestCase
         $user = $this->agreed('cus_test_auto_cap');
         $this->leave($user, '1.00');
 
-        // Three reloads, each used up again down to the trigger.
-        for ($n = 1; $n <= 3; ++$n) {
+        // Five reloads, each used up again down to the trigger.
+        for ($n = 1; $n <= 5; ++$n) {
             self::assertSame('paid', $this->autoReload()->check((int) $user->getId())?->state, 'reload '.$n);
             $this->spend($user, '20.00');
         }
         self::assertSame('1.00', $this->budgetOf($user)['remaining']);
 
-        self::assertNull($this->autoReload()->check((int) $user->getId()), 'the fourth of the month is not started');
-        self::assertCount(3, $this->reloadRows($user));
-        self::assertCount(3, $this->gateway->callsOf('pay'));
+        self::assertNull($this->autoReload()->check((int) $user->getId()), 'the sixth of the month is not started');
+        self::assertCount(5, $this->reloadRows($user));
+        self::assertCount(5, $this->gateway->callsOf('pay'));
 
-        // The receipt of the third said that it was the last one.
+        // The receipt of the fifth said that it was the last one.
         $receipts = array_values(array_filter($this->mails(), static fn (Email $mail): bool => str_starts_with((string) $mail->getSubject(), 'Your usage budget was reloaded')));
-        self::assertCount(3, $receipts);
-        self::assertStringContainsString('automatic reload 1 of 3', (string) $receipts[0]->getHtmlBody());
-        self::assertStringContainsString('the last automatic reload of this billing month (3 of 3)', (string) $receipts[2]->getHtmlBody());
+        self::assertCount(5, $receipts);
+        self::assertStringContainsString('automated reload 1 of 5', (string) $receipts[0]->getHtmlBody());
+        self::assertStringContainsString('the last automated reload of this billing month (5 of 5)', (string) $receipts[4]->getHtmlBody());
+    }
+
+    public function testThePersonsOwnNumberStopsTheReloadsBeforeTheOperatorsDoes(): void
+    {
+        $user = $this->reloadAccount('EDU', ['stripe_customer_id' => 'cus_test_auto_own_cap', 'subscription' => self::RUNNING, 'reload' => [...self::AGREED, 'max_per_period' => 2]]);
+        $this->leave($user, '1.00');
+
+        for ($n = 1; $n <= 2; ++$n) {
+            self::assertSame('paid', $this->autoReload()->check((int) $user->getId())?->state, 'reload '.$n);
+            $this->spend($user, '20.00');
+        }
+
+        self::assertNull($this->autoReload()->check((int) $user->getId()), 'the third is one more than the person allowed');
+        self::assertCount(2, $this->reloadRows($user));
+        $receipts = array_values(array_filter($this->mails(), static fn (Email $mail): bool => str_starts_with((string) $mail->getSubject(), 'Your usage budget was reloaded')));
+        self::assertCount(2, $receipts);
+        self::assertStringContainsString('the last automated reload of this billing month (2 of 2)', (string) $receipts[1]->getHtmlBody());
+    }
+
+    public function testThePersonsOwnThresholdStartsTheReloadEarlier(): void
+    {
+        $early = $this->reloadAccount('EDU', ['stripe_customer_id' => 'cus_test_auto_own_line', 'subscription' => self::RUNNING, 'reload' => [...self::AGREED, 'trigger_eur' => 2]]);
+        $this->leave($early, '2.00');
+        $usual = $this->agreed('cus_test_auto_usual_line');
+        $this->leave($usual, '2.00');
+
+        self::assertSame('paid', $this->autoReload()->check((int) $early->getId())?->state, 'two euros left is the line this person chose');
+        self::assertNull($this->autoReload()->check((int) $usual->getId()), 'and above the line of one euro of an account that chose none');
+        self::assertStringContainsString('2.00', (string) $this->mailTo($early->getMail())?->getHtmlBody(), 'the receipt names the line the person chose');
     }
 
     public function testAfterAnAttemptWasGivenUpTheNextOneWaits(): void

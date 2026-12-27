@@ -30,7 +30,7 @@ final readonly class ReloadReceipt
     public function __construct(
         private BillingReloadRepository $reloads,
         private UserRepository $users,
-        private ReloadLimits $limits,
+        private ReloadSettings $settings,
         private BillingMonth $billingMonth,
         private ReloadMailer $mailer,
         private LoggerInterface $logger,
@@ -52,24 +52,25 @@ final readonly class ReloadReceipt
         $automatic = ReloadTrigger::Auto === $reload->getTrigger();
         $mail = trim((string) $user->getMail());
         if ('' !== $mail) {
-            $this->mailer->reloaded($mail, $user->getLocale(), $credit, $reload->getHostedUrl(), $automatic ? $this->countOf($user, $reload->getCreated()) : null, $this->limits->triggerEur());
+            $choice = $this->settings->of($user);
+            $this->mailer->reloaded($mail, $user->getLocale(), $credit, $reload->getHostedUrl(), $automatic ? $this->countOf($user, $reload->getCreated(), $choice->maxPerPeriod) : null, $choice->triggerEur);
         }
         $this->mailer->tellOperator($event->userId, $mail, $credit, $automatic, $reload->getStripeInvoiceId());
     }
 
     /**
      * Which automatic reload of its billing month this one was, and how
-     * many a month allows.
+     * many a month allows this account ($maxPerPeriod).
      *
      * @return array{0: int, 1: int}
      */
-    private function countOf(User $user, int $startedAt): array
+    private function countOf(User $user, int $startedAt, int $maxPerPeriod): array
     {
         [$from, $to] = $this->billingMonth->containing($user, $startedAt);
 
         return [
             max(1, $this->reloads->countAutomaticInPeriod((int) $user->getId(), $from, $to)),
-            $this->limits->maxPerPeriod(),
+            $maxPerPeriod,
         ];
     }
 }

@@ -10,7 +10,7 @@ use App\Entity\User;
  * Reads what a person chose for their reload.
  *
  * The choice is stored under `reload` in BPAYMENTDETAILS as
- * `{amount_eur, auto, consent_at, consent_source, consent_subscription_id}`.
+ * `{amount_eur, trigger_eur, max_per_period, auto, consent_at, consent_source, consent_subscription_id}`.
  * It is written by {@see ReloadSettingsChange} from the plan page. It is a
  * person's data, not configuration, so it has no environment variable; the
  * limits it is read against come from {@see ReloadLimits}.
@@ -23,6 +23,12 @@ final readonly class ReloadSettings
     /** The key of the stored choice in BPAYMENTDETAILS. */
     public const KEY = 'reload';
 
+    /** The key of the stored choice that holds how many automatic reloads a billing month may have. */
+    public const MAX_PER_PERIOD = 'max_per_period';
+
+    /** The key of the stored choice that holds the remaining budget at which an automatic reload starts. */
+    public const TRIGGER = 'trigger_eur';
+
     public function __construct(
         private ReloadLimits $limits,
     ) {
@@ -34,19 +40,26 @@ final readonly class ReloadSettings
      * level until they choose. A level without a default has no amount
      * until then. `auto` is true only when all of this holds:
      * they switched it on, their consent counts ({@see consentCounts()}),
-     * and the amount they chose is not under the minimum.
+     * and the amount they chose is not under the minimum. The number of
+     * automatic reloads a billing month allows is the one they chose, never
+     * above the operator's ({@see ReloadLimits::perPeriodFor()}), and the
+     * budget left at which one starts is the one they chose, always under
+     * their amount ({@see ReloadLimits::triggerFor()}).
      */
     public function of(User $user): ReloadChoice
     {
         $stored = self::stored($user);
         $chosen = $stored['amount_eur'] ?? null;
         $consented = self::consentCounts($user, $stored);
+        $amount = $this->limits->amountFor($user->getRateLimitLevel(), $chosen);
 
         return new ReloadChoice(
-            $this->limits->amountFor($user->getRateLimitLevel(), $chosen),
+            $amount,
             true === ($stored['auto'] ?? false) && $consented && $this->limits->mayChargeWithoutAClick($chosen),
             $consented ? $stored['consent_at'] : null,
             $consented ? $stored['consent_source'] : null,
+            $this->limits->perPeriodFor($stored[self::MAX_PER_PERIOD] ?? null),
+            $this->limits->triggerFor($stored[self::TRIGGER] ?? null, $amount),
         );
     }
 

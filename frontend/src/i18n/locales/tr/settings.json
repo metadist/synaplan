@@ -1039,7 +1039,6 @@
       "creditHint": "Ondan sonra kullanılır. Sen kullanana kadar kalır, ay bittikten sonra da.",
       "used": "Bu ay kullanılan",
       "usedHint": "Bu fatura ayı başladığından beri kullanımının tutarı.",
-      "manage": "Yükleme ve otomatik yükleme",
       "link": "Bütçe ve yüklemeler",
       "topup": "Ayrıca bu fatura ayı için eklediğin {amount}. Ay bitene kadar geçerlidir.",
       "includedHintEnds": "Önce bu kullanılır. Aboneliğin bu fatura ayıyla sona eriyor, bu yüzden yeni bir tutar eklenmez."
@@ -1066,15 +1065,15 @@
     },
     "auto": {
       "title": "Otomatik yükleme",
-      "intro": "Bütçenden {trigger} veya daha azı kaldığında, işin durmasın diye kayıtlı ödeme yönteminle bütçeni yükleriz.",
+      "intro": "Bütçen azaldığında, işin durmasın diye kayıtlı ödeme yönteminle bütçeni yükleriz.",
       "status": {
         "on": "Açık",
         "off": "Kapalı",
         "paused": "Duraklatıldı"
       },
       "line": {
-        "on": "{trigger} veya daha azı kaldığında {amount} yükleriz.",
-        "off": "Kapalı. Bütçen tükendiğinde kendin yüklersin.",
+        "on": "Açık: {trigger} veya daha azı kaldığında {amount} yükleriz. Bir fatura ayında en fazla {cap}.",
+        "off": "Kapalı: bütçen tükendiğinde kendin yüklersin.",
         "paused": "Bu Synaplan'da duraklatıldı. Şu anda kendiliğinden hiçbir ücret alınmıyor."
       },
       "blocked": {
@@ -1082,7 +1081,7 @@
         "noSubscription": "Otomatik yükleme, aboneliğinin ödeme yönteminden tahsil edilir. Bu hesabın kartla ödenen bir aboneliği yok.",
         "noCard": "Aboneliğin için kayıtlı bir kart veya Link yok. Bir ödeme yöntemi ekle, sonra otomatik yüklemeyi aç."
       },
-      "capLine": "Bir fatura ayında en fazla {cap} otomatik yükleme. Şimdiye kadar {cap} yüklemeden {count} tanesi kullanıldı.",
+      "capLine": "Bu fatura ayında {cap} otomatik yüklemeden {count} tanesi kullanıldı.",
       "receiptLine": "Her yükleme bir faturadır ve e-postayla bir makbuz alırsın. Bunu istediğin zaman kapatabilirsin.",
       "consentTitle": "Otomatik yükleme açılsın mı?",
       "consentBody": "Bütçenden {trigger} veya daha azı kaldığında, tekrar sormadan {card} üzerinden {amount} tahsil ederiz, geçerli olduğunda KDV eklenir. Bir fatura ayında en fazla {cap} kez. Her seferinde bir fatura ve bir e-posta alırsın ve bunu istediğin zaman kapatabilirsin.",
@@ -1090,16 +1089,23 @@
       "consentButton": "Aç",
       "switchedOn": "Otomatik yükleme açık: {amount}.",
       "switchedOff": "Otomatik yükleme kapalı.",
-      "amountSaved": "Yükleme tutarı kaydedildi: {amount}.",
-      "fromDialog": "Bir dahaki sefere otomatik yükle",
-      "changeTitle": "Otomatik yükleme {amount} olarak değiştirilsin mi?",
-      "changeButton": "Tutarı değiştir"
+      "fromDialog": "Otomatik yüklemeyi ayarla",
+      "changeTitle": "Otomatik yükleme değiştirilsin mi?",
+      "changeButton": "Değişiklikleri kaydet",
+      "saved": "Yükleme ayarların kaydedildi.",
+      "fields": {
+        "trigger": "Bu kadar kaldığında yükle",
+        "amount": "Bu kadar yükle",
+        "cap": "Fatura ayında en fazla",
+        "choose": "Seç…",
+        "capOption": "1 yükleme | {count} yükleme"
+      }
     },
     "amount": {
       "label": "Yükleme tutarı",
-      "hint": "{min} ile {max} arasında, tam euro olarak. Elle yüklediğinde de aynı tutar geçerlidir.",
+      "hint": "Elle yüklemede de bu tutar yüklenir.",
       "other": "Başka tutar",
-      "save": "Tutarı kaydet"
+      "save": "Kaydet"
     },
     "card": {
       "label": "Ödeme yöntemi",
@@ -1139,7 +1145,8 @@
       "inProgress": "Bu yüklemenin ödemesi hâlâ işleniyor. Birazdan tekrar kontrol et.",
       "alreadyOpen": "Zaten açık bir yükleme var. Önce onu tamamla veya sonlandır.",
       "provider": "Ödeme sağlayıcısı yanıt vermedi. Bütçen henüz yüklenmedi. Birazdan tekrar kontrol et.",
-      "portal": "Fatura portalını açamadık. Lütfen tekrar dene."
+      "portal": "Fatura portalını açamadık. Lütfen tekrar dene.",
+      "numbers": "Bu değer artık seçilemiyor. Lütfen listeden yeniden seç."
     }
   }
 }

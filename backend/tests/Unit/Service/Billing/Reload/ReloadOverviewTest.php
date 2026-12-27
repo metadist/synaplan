@@ -49,6 +49,9 @@ final class ReloadOverviewTest extends TestCase
     /** The stored BCONFIG value of BILLING/AUTO_RELOAD; null when there is no row. */
     private ?string $storedSwitch = null;
 
+    /** The stored `BILLING.RELOAD_MAX_PER_PERIOD`; null is "no row". */
+    private ?string $storedMost = null;
+
     /** The monthly budget of every plan, in euros. Zero is a plan without a usage limit. */
     private string $planBudget = '3.00';
 
@@ -66,6 +69,14 @@ final class ReloadOverviewTest extends TestCase
 
         $this->storedSwitch = 'false';
         self::assertFalse($overview->for(new User())['auto_available'], 'the overview keeps no copy of the switch');
+    }
+
+    public function testAMonthThatAllowsNoAutomaticReloadOffersNone(): void
+    {
+        $this->storedSwitch = 'true';
+        $this->storedMost = '0';
+
+        self::assertFalse($this->overview()->for(new User())['auto_available'], 'a switch nobody can use is not offered');
     }
 
     public function testWithoutAnEnforcedBudgetNothingReloadsByItself(): void
@@ -156,6 +167,18 @@ final class ReloadOverviewTest extends TestCase
         self::assertFalse($this->overview()->for($this->onLevel('EDU', ['subscription' => ['source' => 'apple', 'status' => 'active', 'cancel_at_period_end' => true, 'subscription_end' => $soon]]))['plan_renews'], 'a store subscription that does not renew');
     }
 
+    public function testTheAnswerHoldsThePersonsOwnNumberAndThresholdAndTheMostTheyCanChoose(): void
+    {
+        $unchosen = $this->overview()->for($this->onLevel('EDU'));
+        self::assertSame([5, 1.0], [$unchosen['cap'], $unchosen['trigger_eur']]);
+        self::assertSame(5, $unchosen['limits']['max_per_period']);
+
+        $chosen = $this->overview()->for($this->onLevel('EDU', ['reload' => ['amount_eur' => 20, 'max_per_period' => 2, 'trigger_eur' => 5]]));
+        self::assertSame([2, 5.0], [$chosen['cap'], $chosen['trigger_eur']]);
+        self::assertSame(5, $chosen['limits']['max_per_period'], 'the select offers one to five, whatever was chosen');
+        self::assertSame(1.0, $chosen['limits']['trigger_eur'], 'what applies to an account that chose none');
+    }
+
     /** The partner `acme` pays for its people; nobody else does. */
     private function partnerPlans(): PartnerPaidPlan
     {
@@ -168,7 +191,7 @@ final class ReloadOverviewTest extends TestCase
     {
         $config = $this->createStub(ConfigRepository::class);
         $config->method('ownValues')->willReturnCallback(
-            fn (): array => null === $this->storedSwitch ? [] : ['AUTO_RELOAD' => $this->storedSwitch]
+            fn (): array => array_filter(['AUTO_RELOAD' => $this->storedSwitch, 'RELOAD_MAX_PER_PERIOD' => $this->storedMost], static fn (?string $value): bool => null !== $value)
         );
         $limits = new ReloadLimits(new BillingSettings($config, new NullLogger()), new NullLogger());
 

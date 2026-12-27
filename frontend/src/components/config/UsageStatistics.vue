@@ -56,7 +56,6 @@
         :seat-budget="seat.budget.value"
         :renews="seat.reload.value?.plan_renews ?? true"
         :settled="seat.settled.value"
-        :auto-offered="autoOffered"
       />
 
       <UsageCostTiles
@@ -501,11 +500,6 @@ const { t } = useI18n()
 const { levelName } = useLevelName()
 const { formatRelativeTime } = useDateFormat()
 const seat = useSeatBudget()
-// A seat somebody else bills has the budget and no reload: its link names none.
-const autoOffered = computed(() => {
-  const reload = seat.reload.value
-  return reload?.replaces_topup === true && (reload.auto_available || reload.auto)
-})
 
 const loading = ref(false)
 const exporting = ref(false)

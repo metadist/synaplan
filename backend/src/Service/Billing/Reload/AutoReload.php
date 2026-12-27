@@ -29,13 +29,15 @@ use Psr\Log\LoggerInterface;
  *   switched the automatic reload on under it, and chose an amount
  *   ({@see ReloadSettings::of()});
  * - no reload of the account is open;
- * - the billing month has not had its count of automatic reloads
- *   ({@see ReloadLimits::maxPerPeriod()}), and not {@see GIVEN_UP_PER_PERIOD}
+ * - the billing month has not had the count of automatic reloads the
+ *   person chose ({@see ReloadChoice::$maxPerPeriod}, never above
+ *   {@see ReloadLimits::maxPerPeriod()}), and not {@see GIVEN_UP_PER_PERIOD}
  *   attempts that ended without a charge;
  * - the automatic reload before did not end in a way that makes another
  *   one wrong ({@see mayFollow()});
  * - the plan has a budget, and what is left of it is at or under the
- *   trigger ({@see ReloadLimits::triggerEur()}). The budget is read last,
+ *   line the person chose ({@see ReloadChoice::$triggerEur}, the operator's
+ *   {@see ReloadLimits::triggerEur()} until they choose). The budget is read last,
  *   so a reload that was credited a moment ago is in it.
  *
  * Two checks at the same moment start one reload: the handler runs one
@@ -50,6 +52,12 @@ use Psr\Log\LoggerInterface;
  */
 final readonly class AutoReload
 {
+    /** The lock one check of an account holds, so two checks never charge the same account at once. */
+    public const LOCK_PREFIX = 'auto-reload-';
+
+    /** How long that lock lasts at most: longer than one check can take, with at most five calls to the payment provider. */
+    public const LOCK_SECONDS = 300;
+
     /**
      * How long after an automatic reload was given up the next one waits.
      * A reload is given up when the payment provider did not carry out a
@@ -112,7 +120,7 @@ final readonly class AutoReload
         }
         // The month the person is shown their count for ({@see ReloadOverview}).
         [$monthStart, $monthEnd] = $this->budgets->getBillingPeriod($user);
-        if ($this->reloads->countAutomaticInPeriod($userId, $monthStart, $monthEnd) >= $this->limits->maxPerPeriod()) {
+        if ($this->reloads->countAutomaticInPeriod($userId, $monthStart, $monthEnd) >= $choice->maxPerPeriod) {
             return $nothing;
         }
         $givenUp = $this->reloads->countGivenUpAutomaticInPeriod($userId, $monthStart, $monthEnd);
@@ -123,7 +131,7 @@ final readonly class AutoReload
         $budget = $this->budgets->checkCostBudget($user);
         // No reload entry: the plan has no limit, so there is nothing to reload. A reload
         // that was opened since the slot was read is in the same answer as the budget.
-        if (null === $budget['reload'] || ReloadStatus::NO_RELOAD !== $budget['reload']['state'] || (float) $budget['remaining'] > $this->limits->triggerEur()) {
+        if (null === $budget['reload'] || ReloadStatus::NO_RELOAD !== $budget['reload']['state'] || (float) $budget['remaining'] > $choice->triggerEur) {
             return $nothing;
         }
 

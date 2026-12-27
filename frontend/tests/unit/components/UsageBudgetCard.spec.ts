@@ -1,7 +1,9 @@
 /**
- * The budget on the usage page. An account on a seat reads euros and finds
- * the way to its reload; every other account keeps the share it used, and
- * its top-up waits until the server has said that it is not on a seat.
+ * The budget inside the usage figures. An account on a seat has its budget
+ * and its reloads at the top of the usage page, so this card stays away on
+ * the web and shows the euros only inside the mobile app, which has no
+ * reload panel. Every other account keeps the share it used, once the
+ * server has said that it is not on a seat.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
@@ -57,20 +59,12 @@ describe('UsageBudgetCard', () => {
     env.native = false
   })
 
-  it('shows a seat its budget in euros, with the way to the billing page', () => {
+  it('shows a seat nothing on the web, where the panel at the top of the page has its budget', () => {
     const card = mountCard({ seatBudget })
 
-    expect(card.get(id('text-budget-left')).text()).toBe('€1.75 left')
-    expect(card.get(id('link-usage-manage-budget')).attributes('href')).toBe('/settings/billing')
-    expect(card.get(id('link-usage-manage-budget')).text()).toBe('Budget and reloads')
-    expect(card.find(id('btn-usage-topup')).exists()).toBe(false)
+    expect(card.find(id('text-budget-left')).exists()).toBe(false)
     expect(card.find(id('section-cost-budget')).exists()).toBe(false)
-  })
-
-  it('names the automatic reload on the link where the account can have it', () => {
-    const card = mountCard({ seatBudget, autoOffered: true })
-
-    expect(card.get(id('link-usage-manage-budget')).text()).toBe('Reload and automatic reload')
+    expect(card.find(id('btn-usage-topup')).exists()).toBe(false)
   })
 
   it('shows a seat its budget inside the mobile app, without a way to buy', () => {
@@ -79,7 +73,8 @@ describe('UsageBudgetCard', () => {
     const card = mountCard({ seatBudget })
 
     expect(card.get(id('text-budget-left')).text()).toBe('€1.75 left')
-    expect(card.find(id('link-usage-manage-budget')).exists()).toBe(false)
+    expect(card.find('a').exists()).toBe(false)
+    expect(card.find('button').exists()).toBe(false)
   })
 
   it('keeps the top-up for an account that is not on a seat', () => {
@@ -89,10 +84,10 @@ describe('UsageBudgetCard', () => {
     expect(card.find(id('btn-usage-topup')).exists()).toBe(true)
   })
 
-  it('holds the top-up back until the server has said that the account is not on a seat', () => {
+  it('holds the share and its top-up back until the server has said that the account is not on a seat', () => {
     const card = mountCard({ settled: false })
 
-    expect(card.find(id('section-cost-budget')).exists()).toBe(true)
+    expect(card.find(id('section-cost-budget')).exists()).toBe(false)
     expect(card.find(id('btn-usage-topup')).exists()).toBe(false)
   })
 })

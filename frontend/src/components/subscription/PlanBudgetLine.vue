@@ -28,7 +28,7 @@
 <script setup lang="ts">
 /**
  * The budget of a seat on the plan page: what is left in this billing
- * month, what the automatic reload does when it is on, and the way to the
+ * month, what the automated reload does when it is on, and the way to the
  * billing page, where a reload is made and managed.
  *
  * The plan page says what a plan includes. This line says how much of that
@@ -49,13 +49,14 @@ const native = isNativeApp()
 
 const left = computed(() => formatEuros(Number(budget.value?.remaining ?? 0)))
 
-/** What the automatic reload does, said only where the account switched it on. */
+/** What the automated reload does, said only where the account switched it on. */
 const autoLine = computed(() => {
   const settings = reload.value
   if (!settings?.auto) return null
   return t(`billing.auto.line.${settings.auto_available ? 'on' : 'paused'}`, {
     amount: formatEuros(settings.amount_eur ?? 0, true),
-    trigger: formatEuros(settings.limits.trigger_eur),
+    trigger: formatEuros(settings.trigger_eur, Number.isInteger(settings.trigger_eur)),
+    cap: settings.cap,
   })
 })
 

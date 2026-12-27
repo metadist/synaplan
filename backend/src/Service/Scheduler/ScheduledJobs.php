@@ -34,6 +34,7 @@ final class ScheduledJobs
             'app:process-emails',
             'app:cloud-watches:sweep',
             'app:runs:reap',
+            'app:reloads:sweep',
         ],
         self::LANE_TASKS => [
             'app:saved-tasks:tick',
