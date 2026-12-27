@@ -24,6 +24,8 @@ function settings(overrides: Record<string, unknown> = {}) {
     auto_available: true,
     payer: 'stripe',
     replaces_topup: true,
+    seat_budget: true,
+    plan_renews: true,
     limits: { min_eur: 10, max_eur: 100, trigger_eur: 1 },
     ...overrides,
   }
@@ -125,6 +127,43 @@ describe('BillingAutoReloadCard', () => {
     expect(card.get(id('text-saved-card')).text()).toBe(
       'We could not read your payment method at the moment.'
     )
+  })
+
+  it('says that it is checking while the provider was not asked about the card yet', () => {
+    const card = mountCard({ card: null, cardLabel: null })
+
+    expect(card.get(id('text-saved-card')).text()).toBe('Checking your payment method…')
+    expect(card.get(id('btn-change-card')).text()).toBe('Change')
+    expect(card.get(id('toggle-auto-reload')).attributes('disabled')).toBeUndefined()
+  })
+
+  it('ties the reason to the switch it blocks, for a screen reader', () => {
+    const blocked = mountCard({
+      settings: settings({ payer: 'none' }),
+      card: null,
+      cardLabel: null,
+    })
+    const free = mountCard()
+
+    expect(blocked.get(id('toggle-auto-reload')).attributes('aria-describedby')).toBe(
+      blocked.get(id('text-auto-reload-blocked')).attributes('id')
+    )
+    expect(free.get(id('toggle-auto-reload')).attributes('aria-describedby')).toBeUndefined()
+  })
+
+  it('announces an amount outside the range and ties it to the field', async () => {
+    const card = mountCard()
+    const field = card.get(id('input-reload-amount'))
+    expect(field.attributes('aria-invalid')).toBe('false')
+
+    await field.setValue('5')
+
+    const refusal = card.get(id('error-reload-amount'))
+    expect(refusal.attributes('role')).toBe('alert')
+    expect(refusal.text()).toBe('Choose a whole amount between €10 and €100.')
+    expect(field.attributes('aria-invalid')).toBe('true')
+    expect(field.attributes('aria-describedby')).toBe(refusal.attributes('id'))
+    expect(card.get(id('btn-save-reload-amount')).attributes('disabled')).toBeDefined()
   })
 
   it('names the saved card with its expiry and the cap with its count', () => {

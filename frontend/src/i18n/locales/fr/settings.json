@@ -1031,6 +1031,7 @@
   "billing": {
     "loading": "Chargement de votre budget…",
     "loadFailed": "Nous n'avons pas pu charger votre budget. Veuillez réessayer.",
+    "refreshFailed": "Nous n'avons pas pu actualiser ces chiffres. Ils ne sont peut-être plus à jour.",
     "budget": {
       "title": "Budget d'utilisation",
       "left": "Il reste {amount}",
@@ -1043,14 +1044,16 @@
       "used": "Utilisé ce mois-ci",
       "usedHint": "Ce que votre utilisation a coûté depuis le début de ce mois de facturation.",
       "manage": "Recharger et recharge automatique",
-      "link": "Budget et recharges"
+      "link": "Budget et recharges",
+      "topup": "Plus {amount} que vous avez ajoutés pour ce mois de facturation. Ils comptent jusqu'à la fin du mois.",
+      "includedHintEnds": "Utilisé en premier. Votre abonnement se termine avec ce mois de facturation : aucun nouveau montant ne s'ajoute."
     },
     "reloadNow": {
       "button": "Recharger {amount} maintenant",
       "hint": "Un paiement de {amount}, plus la TVA le cas échéant. Vous recevez une facture.",
       "confirmTitle": "Recharger {amount} ?",
-      "confirmCard": "Nous débitons {amount}, plus la TVA le cas échéant, une seule fois sur {card}. Les {amount} s'ajoutent à votre budget et y restent jusqu'à ce que vous les ayez utilisés.",
-      "confirmInvoice": "Nous créons une facture de {amount}, plus la TVA le cas échéant. Vous la payez sur sa page. Les {amount} s'ajoutent à votre budget dès que le paiement est arrivé, et y restent jusqu'à ce que vous les ayez utilisés."
+      "confirmCard": "Nous débitons {amount}, plus la TVA le cas échéant, une seule fois sur {card}. Le montant hors taxes s'ajoute à votre budget et y reste jusqu'à ce que vous l'ayez utilisé.",
+      "confirmInvoice": "Nous créons une facture de {amount}, plus la TVA le cas échéant. Vous la payez sur sa page. Le montant hors taxes s'ajoute à votre budget dès que le paiement est arrivé, et y reste jusqu'à ce que vous l'ayez utilisé."
     },
     "open": {
       "failed": "Nous n'avons pas pu débiter votre moyen de paiement pour la recharge de {amount}. Rien n'a été débité.",
@@ -1060,7 +1063,10 @@
       "end": "Annuler cette recharge",
       "endTitle": "Annuler cette recharge ?",
       "endBody": "La facture est annulée et rien n'est débité. Vous pourrez ensuite lancer une nouvelle recharge.",
-      "ended": "La recharge a été annulée. Rien n'a été débité."
+      "ended": "La recharge a été annulée. Rien n'a été débité.",
+      "retryTitle": "Réessayer la recharge de {amount} ?",
+      "notEnded": "Cette recharge n'a pas pu être annulée, car son paiement est encore en cours. Vérifiez à nouveau dans un instant.",
+      "paidNotCredited": "Cette recharge a été payée, mais nous n'avons pas pu l'ajouter à votre budget. Veuillez contacter l'assistance pour que nous puissions corriger cela."
     },
     "auto": {
       "title": "Recharge automatique",
@@ -1081,15 +1087,17 @@
         "noCard": "Aucune carte ni Link n'est enregistré pour votre abonnement. Ajoutez un moyen de paiement, puis activez la recharge automatique."
       },
       "capLine": "Au plus {cap} recharges automatiques par mois de facturation. {count} sur {cap} utilisées jusqu'ici.",
-      "receiptLine": "Chaque recharge est une facture, et vous recevez un reçu par e-mail. Vous pouvez la désactiver à tout moment.",
+      "receiptLine": "Chaque recharge est une facture, et vous recevez un reçu par e-mail. Vous pouvez désactiver la recharge automatique à tout moment.",
       "consentTitle": "Activer la recharge automatique ?",
-      "consentBody": "Dès qu'il reste {trigger} ou moins de votre budget, nous débitons {amount}, plus la TVA le cas échéant, sur {card}, sans vous redemander. Au plus {cap} fois par mois de facturation. Vous recevez une facture et un e-mail à chaque fois, et vous pouvez la désactiver à tout moment.",
+      "consentBody": "Dès qu'il reste {trigger} ou moins de votre budget, nous débitons {amount}, plus la TVA le cas échéant, sur {card}, sans vous redemander. Au plus {cap} fois par mois de facturation. Vous recevez une facture et un e-mail à chaque fois, et vous pouvez désactiver la recharge automatique à tout moment.",
       "consentBox": "J'accepte que {amount} soient débités automatiquement sur mon moyen de paiement enregistré.",
       "consentButton": "Activer",
       "switchedOn": "La recharge automatique est activée : {amount}.",
       "switchedOff": "La recharge automatique est désactivée.",
       "amountSaved": "Montant de recharge enregistré : {amount}.",
-      "fromDialog": "Recharger automatiquement la prochaine fois"
+      "fromDialog": "Recharger automatiquement la prochaine fois",
+      "changeTitle": "Passer la recharge automatique à {amount} ?",
+      "changeButton": "Modifier le montant"
     },
     "amount": {
       "label": "Montant de la recharge",
@@ -1107,7 +1115,8 @@
       "none": "Aucune carte ni Link enregistré.",
       "unknown": "Nous n'avons pas pu consulter votre moyen de paiement pour le moment.",
       "change": "Modifier",
-      "add": "Ajouter un moyen de paiement"
+      "add": "Ajouter un moyen de paiement",
+      "reading": "Vérification de votre moyen de paiement…"
     },
     "history": {
       "title": "Recharges et factures",
@@ -1124,7 +1133,8 @@
         "pending": "En cours",
         "failed": "Non débitée",
         "action_required": "En attente de paiement"
-      }
+      },
+      "invoiceOf": "Facture de la recharge de {amount} du {date}"
     },
     "errors": {
       "needsCard": "La recharge automatique nécessite un abonnement payé par carte dont le dernier paiement a abouti.",
@@ -1132,7 +1142,7 @@
       "amountRange": "Choisissez un montant entier entre {min} et {max}.",
       "inProgress": "Le paiement de cette recharge est encore en cours de traitement. Vérifiez à nouveau dans un instant.",
       "alreadyOpen": "Une recharge est déjà ouverte. Terminez-la ou annulez-la d'abord.",
-      "provider": "Le prestataire de paiement n'a pas répondu. Rien n'a été débité. Veuillez réessayer dans un instant.",
+      "provider": "Le prestataire de paiement n'a pas répondu. Votre budget n'a pas encore été rechargé. Vérifiez à nouveau dans un instant.",
       "portal": "Nous n'avons pas pu ouvrir le portail de facturation. Veuillez réessayer."
     }
   }

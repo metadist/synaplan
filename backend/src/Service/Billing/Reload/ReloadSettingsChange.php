@@ -19,9 +19,11 @@ use Symfony\Component\HttpFoundation\Response;
  * ({@see ReloadLimits}). Switching the automatic reload on is the person's
  * consent to automatic charges: its time, its place, and the Stripe
  * subscription it is given under are stored with it. Switching it off
- * removes them, for every account, whoever bills it. Who pays, and whether
- * a consent may be given, is read from `subscription` as the database holds
- * it, under the same row lock as the change.
+ * removes them, for every account, whoever bills it. So does a new amount
+ * that is stored while the automatic reload does not apply: what comes back
+ * after a failed payment is the amount the person agreed to, or nothing.
+ * Who pays, and whether a consent may be given, is read from `subscription`
+ * as the database holds it, under the same row lock as the change.
  *
  * Nothing is charged here. No Stripe call is made.
  */
@@ -75,7 +77,14 @@ final readonly class ReloadSettingsChange
 
             $stored = is_array($stored) ? $stored : [];
             if (null !== $amountEur) {
-                $stored['amount_eur'] = $this->acceptedAmount($amountEur);
+                $accepted = $this->acceptedAmount($amountEur);
+                // The person names this amount while the page shows them the automatic reload as
+                // off. It is not an amount they agreed to be charged without a click, so the
+                // switch is stored the way they see it.
+                if (null === $auto && $this->isOnButDoesNotApply($now, $stored)) {
+                    $stored = $this->withAutoOff($user, $stored);
+                }
+                $stored['amount_eur'] = $accepted;
             }
             if (null !== $auto) {
                 $stored = $auto ? $this->withAutoOn($now, $stored) : $this->withAutoOff($user, $stored);
@@ -85,6 +94,21 @@ final readonly class ReloadSettingsChange
         });
 
         return $this->settings->of($user);
+    }
+
+    /**
+     * Whether the automatic reload is stored as on and does not apply now:
+     * the payment of the subscription failed or is not settled, the
+     * subscription is another one than the consent was given under, or the
+     * amount agreed to is under the operator's minimum. {@see ReloadSettings::of()}
+     * reads the same three conditions and reports `auto` as false then.
+     *
+     * @param array<string, mixed> $stored
+     */
+    private function isOnButDoesNotApply(User $user, array $stored): bool
+    {
+        return true === ($stored['auto'] ?? false)
+            && !(ReloadSettings::consentCounts($user, $stored) && $this->limits->mayChargeWithoutAClick($stored['amount_eur'] ?? null));
     }
 
     /**

@@ -39,6 +39,12 @@
             type="button"
             class="btn-secondary px-4 py-2.5 text-sm font-medium inline-flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
             :disabled="busy"
+            :aria-label="
+              $t('billing.history.invoiceOf', {
+                amount: euros(row.amount_eur),
+                date: day(row.paid_at ?? row.created_at),
+              })
+            "
             data-testid="btn-reload-invoice"
             @click="emit('open-invoice', row.id)"
           >

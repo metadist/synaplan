@@ -1604,9 +1604,13 @@ the automatic reload on is the person's consent. It counts for the Stripe
 subscription it was given under, while that subscription runs and its
 payment is settled and did not fail, and for the amount they chose: an amount above
 `RELOAD_MAX_EUR` is charged as the maximum, and an amount below a raised
-`RELOAD_MIN_EUR` is not charged without a click until the person chooses
-again. An account that a partner or an app store bills has no reload
-settings. A field sent with the value `null` is refused, not read as left
+`RELOAD_MIN_EUR` is not charged without a click until the person switches
+the automatic reload on again. A new amount that is stored while the
+automatic reload does not apply (the payment is open or failed, the
+subscription is another one, the old amount is below the minimum) switches
+it off: the person saw it as off when they named that amount, so it comes
+back only when they switch it on. An account that a partner or an
+app store bills has no reload settings. A field sent with the value `null` is refused, not read as left
 out.
 
 **Reload by hand.** Where the limit dialog offers a top-up, an account on
@@ -1696,11 +1700,16 @@ includes every billing month, the reload credit that stays, a reload by
 hand, the reload amount, the automatic reload with its consent, and the
 reloads so far with their invoices. The usage page (`/statistics`) and the
 plan page (`/subscription`) show the same budget and link there, and the
-dialog of a used-up budget links there for another amount. The amount
-picker is always shown; the switch of the automatic reload is shown where
-`AUTO_RELOAD` is on, or the account still has it on. Inside the mobile app
-the budget is shown and nothing is sold. An account that is not on a seat
-keeps the pages it had.
+dialog of a used-up budget links there for another amount. The server
+says who sees what in `GET /api/v1/subscription/reload`: `seat_budget` is
+true for EDU, CORE and PRO with a usage limit on an install that bills, and
+those accounts see the budget. Where `replaces_topup` is true as well, the
+account also sees the reload button, the amount picker and its reloads; the
+switch of the automatic reload is shown where `AUTO_RELOAD` is on, or the
+account still has it on. A seat that an app store or a partner bills sees
+its budget and one sentence that it is not reloaded here. Inside the mobile
+app the budget is shown and nothing is sold. An account that is not on a
+seat keeps the pages it had.
 
 Only a level that `RELOAD_DEFAULT_EUR` names has a reload amount from the start.
 An account on any other level (Legacy Pro, Team, Business) reloads after it

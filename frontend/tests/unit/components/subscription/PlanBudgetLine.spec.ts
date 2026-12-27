@@ -19,6 +19,7 @@ function settings(overrides: Record<string, unknown> = {}) {
     auto: false,
     auto_available: true,
     replaces_topup: true,
+    seat_budget: true,
     limits: { min_eur: 10, max_eur: 100, trigger_eur: 1 },
     ...overrides,
   }
@@ -64,7 +65,7 @@ describe('PlanBudgetLine', () => {
   })
 
   it('shows nothing for an account that is not on a seat', async () => {
-    api.getReload.mockResolvedValue(settings({ replaces_topup: false }))
+    api.getReload.mockResolvedValue(settings({ replaces_topup: false, seat_budget: false }))
 
     const line = await mountLine()
 

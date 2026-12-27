@@ -3,10 +3,13 @@
  * budget, another reload amount, one reload by hand with its invoice row,
  * and the automatic reload that is switched on with a ticked consent and
  * off with one click. The usage page shows the same budget and leads here.
+ * A reload the card declines stays on the page until the person tries
+ * again or ends it.
  *
  * Each test buys EDU through the plan picker for a fresh account, so the
  * account is one Stripe bills. The payment gateway of the test stack is a
- * fake that calls nobody: it pays for any customer and knows a saved card.
+ * fake that calls nobody: it pays for any customer and knows a saved card,
+ * and declines the card of a customer whose id holds `decline`.
  * The amount, the charge, the credit and the consent are the server's own.
  *
  * The automatic reload is an operator switch the test stack leaves off, so
@@ -32,6 +35,7 @@ const RELOAD_SETTINGS = '**/api/v1/subscription/reload'
 
 interface StoredReload {
   amount_eur: number
+  state: string
   auto: boolean
   consent_at: number | null
   replaces_topup: boolean
@@ -70,9 +74,15 @@ async function offerTheAutomaticReload(page: Page): Promise<void> {
   })
 }
 
-async function buyEdu(page: Page, request: APIRequestContext, bundle: AuthBundle): Promise<void> {
+/** Buys EDU. The fake gateway reads how the card behaves from the customer id. */
+async function buyEdu(
+  page: Page,
+  request: APIRequestContext,
+  bundle: AuthBundle,
+  customerId = `cus_${randomUUID()}`
+): Promise<void> {
   await activatePlanViaUi(page, request, bundle, {
-    customerId: `cus_${randomUUID()}`,
+    customerId,
     subscriptionId: `sub_${randomUUID()}`,
     plan: 'EDU',
   })
@@ -207,6 +217,72 @@ test.describe('@ci @subscription Billing page: budget and reloads', () => {
         })
         await expect(page.locator(id('modal-dialog'))).toHaveCount(0)
         expect((await storedReload(request, bundle)).auto).toBe(false)
+      })
+    } finally {
+      await fresh.dispose()
+    }
+  })
+
+  test('a declined reload stays on the page until it is tried again or ended', async ({
+    page,
+    request,
+  }) => {
+    const fresh = await registerFreshUser()
+    const answerOf = (path: string) =>
+      page.waitForResponse(
+        (res) =>
+          new URL(res.url()).pathname.endsWith(`/api/v1/subscription/reload/${path}`) &&
+          res.request().method() === 'POST',
+        { timeout: TIMEOUTS.LONG }
+      )
+
+    try {
+      await login(page, fresh.credentials)
+      const bundle = await authBundle(request, fresh.credentials)
+      await buyEdu(page, request, bundle, `cus_decline_${randomUUID()}`)
+      await page.goto('/settings/billing')
+
+      await test.step('the card is declined, and the page says so in place of the button', async () => {
+        const charged = answerOf('now')
+        await page.locator(id('btn-reload-now')).click({ timeout: TIMEOUTS.STANDARD })
+        await page.locator(id('btn-dialog-confirm')).click()
+        expect(((await (await charged).json()) as { state: string }).state).toBe('failed')
+
+        await expect(page.locator(id('section-open-reload'))).toHaveAttribute(
+          'data-state',
+          'failed',
+          { timeout: TIMEOUTS.STANDARD }
+        )
+        await expect(page.locator(id('btn-reload-now'))).toHaveCount(0)
+        expect(await creditOf(request, bundle)).toBe(0)
+      })
+
+      await test.step('another try asks first, and is declined again', async () => {
+        await page.locator(id('btn-open-reload-retry')).click()
+        await expect(page.locator(id('modal-dialog'))).toContainText('€')
+        const retried = answerOf('retry')
+        await page.locator(id('btn-dialog-confirm')).click()
+        expect(((await (await retried).json()) as { state: string }).state).toBe('failed')
+
+        await expect(page.locator(id('section-open-reload'))).toHaveAttribute(
+          'data-state',
+          'failed',
+          { timeout: TIMEOUTS.STANDARD }
+        )
+      })
+
+      await test.step('ending it takes the invoice back and brings the button back', async () => {
+        await page.locator(id('btn-open-reload-end')).click()
+        const ended = answerOf('cancel')
+        await page.locator(id('btn-dialog-confirm')).click()
+        expect(((await (await ended).json()) as { state: string }).state).toBe('none')
+
+        await expect(page.locator(id('section-open-reload'))).toHaveCount(0, {
+          timeout: TIMEOUTS.STANDARD,
+        })
+        await expect(page.locator(id('btn-reload-now'))).toBeVisible()
+        expect(await creditOf(request, bundle)).toBe(0)
+        expect((await storedReload(request, bundle)).state).toBe('none')
       })
     } finally {
       await fresh.dispose()

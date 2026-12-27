@@ -189,6 +189,8 @@ final class ReloadControllerTest extends WebTestCase
                 'auto_available' => false,
                 'payer' => 'none',
                 'replaces_topup' => true,
+                'seat_budget' => true,
+                'plan_renews' => true,
                 'limits' => ['min_eur' => 10, 'max_eur' => 100, 'trigger_eur' => 1],
             ],
             $this->json(),

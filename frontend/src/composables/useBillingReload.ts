@@ -8,13 +8,16 @@
  * answer, and reads the server again after every call that could have
  * changed it, so the page never shows a state it worked out itself.
  *
- * Every charge and every change of the automatic reload is confirmed in a
- * dialog first. Switching the automatic reload on, or changing its amount
- * while it is on, is the person's consent to be charged without a click:
- * the dialog names the amount, the trigger and the monthly cap, and has a
- * box to tick.
+ * A reload by hand, another try of a declined one, and every change of the
+ * automatic reload are confirmed in a dialog first. Asking how an open
+ * reload stands ("I have paid", "Check again") is not: the server settles
+ * the invoice the person already started, and charges nothing for one that
+ * is paid or closed. Switching the automatic reload on, or changing its
+ * amount while it is on, is the person's consent to be charged without a
+ * click: the dialog names the amount, the trigger and the monthly cap, and
+ * has a box to tick.
  */
-import { computed, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDialog } from '@/composables/useDialog'
 import { useNotification } from '@/composables/useNotification'
@@ -60,7 +63,9 @@ export function useBillingReload() {
     history: state.history,
     loading: state.loading,
     loadFailed: state.loadFailed,
+    stale: state.stale,
     busy: state.busy,
+    charging: state.charging,
     error: state.error,
     needsAddress: state.needsAddress,
     load: state.load,
@@ -81,7 +86,11 @@ function reloadData() {
   const history = ref<ReloadHistoryRow[]>([])
   const loading = ref(true)
   const loadFailed = ref(false)
+  /** A later read failed: the page still shows what an earlier one answered. */
+  const stale = ref(false)
   const busy = ref(false)
+  /** The call that runs is one that charges, so its button shows it. */
+  const charging = ref(false)
   const error = ref<string | null>(null)
   /** The provider refused a reload for want of a billing address. */
   const needsAddress = ref(false)
@@ -107,31 +116,42 @@ function reloadData() {
     }
   })
 
+  /** Counts the reads, so an answer that arrives after a later one was asked for is dropped. */
+  let reads = 0
+
   /** Reads the budget and the reload settings. Without them the page has nothing to show. */
   async function load(): Promise<void> {
+    const read = ++reads
     try {
       const [loadedSettings, loadedBudget] = await Promise.all([
         subscriptionApi.getReload(),
         subscriptionApi.getBudget(),
       ])
+      if (read !== reads) return
       settings.value = loadedSettings
       budget.value = loadedBudget
       loadFailed.value = false
+      stale.value = false
     } catch {
+      if (read !== reads) return
       loadFailed.value = settings.value === null
+      stale.value = settings.value !== null
     } finally {
-      loading.value = false
+      if (read === reads) loading.value = false
     }
-    if (settings.value?.replaces_topup) await loadRecords()
+    if (settings.value?.seat_budget) await loadRecords(read)
   }
 
   /** The saved method and the reloads so far. The page works without either. */
-  async function loadRecords(): Promise<void> {
+  async function loadRecords(read: number): Promise<void> {
+    const paidByCard = settings.value?.payer === 'stripe'
     const [loadedCard, loadedHistory] = await Promise.allSettled([
-      settings.value?.payer === 'stripe' ? subscriptionApi.getReloadCard() : Promise.resolve(null),
+      paidByCard ? subscriptionApi.getReloadCard() : Promise.resolve(null),
       subscriptionApi.getReloadHistory(),
     ])
-    if (loadedCard.status === 'fulfilled') card.value = loadedCard.value
+    if (read !== reads) return
+    // A question the provider did not answer is an unknown card, not a missing one.
+    card.value = loadedCard.status === 'fulfilled' ? loadedCard.value : { known: false, card: null }
     if (loadedHistory.status === 'fulfilled') history.value = loadedHistory.value.reloads
   }
 
@@ -143,7 +163,9 @@ function reloadData() {
     history,
     loading,
     loadFailed,
+    stale,
     busy,
+    charging,
     error,
     needsAddress,
     limits,
@@ -186,19 +208,61 @@ function reloadRunner(data: ReloadData) {
   return { run }
 }
 
+/** What a charge will do, and what it did, in words. */
+function chargeWords(state: ReloadState) {
+  const { t } = useI18n()
+  const { success, error: notifyError } = useNotification()
+
+  /** Tells the person what a charge did. True when there was something to tell. */
+  function told(outcome: ReloadCharge): boolean {
+    if (outcome.state === 'paid') {
+      success(
+        t('limitReached.reload.done', {
+          amount: formatEuros(outcome.credit_eur ?? outcome.amount_eur),
+        })
+      )
+      return true
+    }
+    // Paid and not credited: the one end of a reload that needs a person to put it right.
+    if (outcome.state === 'none' && outcome.error_code === 'paid_not_credited') {
+      notifyError(t('billing.open.paidNotCredited'))
+      return true
+    }
+    return false
+  }
+
+  /**
+   * What a charge of the amount `shown` does. A running subscription is
+   * charged on its saved method, also while the page could not read which
+   * one that is. Without one the reload is an invoice the person pays.
+   */
+  function chargeMessage(shown: string): string {
+    const saved = state.card.value
+    const noMethod = saved?.known === true && saved.card === null
+    if (state.settings.value?.payer !== 'stripe' || noMethod) {
+      return t('billing.reloadNow.confirmInvoice', { amount: shown })
+    }
+    return t('billing.reloadNow.confirmCard', {
+      amount: shown,
+      card: state.cardLabel.value ?? t('billing.card.saved'),
+    })
+  }
+
+  return { told, chargeMessage }
+}
+
 /** A reload by hand, and what a person can do with one that is open. */
 function reloadCharges(state: ReloadState) {
   const { t } = useI18n()
   const dialog = useDialog()
-  const { success, info } = useNotification()
+  const { info } = useNotification()
+  const { told, chargeMessage } = chargeWords(state)
 
-  function credited(outcome: ReloadCharge): void {
-    if (outcome.state !== 'paid') return
-    success(
-      t('limitReached.reload.done', {
-        amount: formatEuros(outcome.credit_eur ?? outcome.amount_eur),
-      })
-    )
+  /** Runs a call that charges, and says so while it runs. */
+  async function charge(call: () => Promise<ReloadCharge>): Promise<void> {
+    state.charging.value = true
+    await state.run(call, told)
+    state.charging.value = false
   }
 
   /** Reloads the stored amount once, after the person confirmed it. */
@@ -208,20 +272,31 @@ function reloadCharges(state: ReloadState) {
     const shown = formatEuros(amount, true)
     const confirmed = await dialog.confirm({
       title: t('billing.reloadNow.confirmTitle', { amount: shown }),
-      message: state.cardLabel.value
-        ? t('billing.reloadNow.confirmCard', { amount: shown, card: state.cardLabel.value })
-        : t('billing.reloadNow.confirmInvoice', { amount: shown }),
+      message: chargeMessage(shown),
       confirmText: t('billing.reloadNow.button', { amount: shown }),
     })
-    if (confirmed) await state.run(() => subscriptionApi.reloadNow(amount), credited)
+    if (confirmed) await charge(() => subscriptionApi.reloadNow(amount))
   }
 
-  /** Asks how the open reload stands, and charges it once more while it is open. */
+  /**
+   * Asks how the open reload stands, and settles it while it is open. A
+   * reload whose charge was declined is charged again, so that try is
+   * confirmed like a new reload.
+   */
   async function retry(): Promise<void> {
     const open = state.settings.value
-    if (!open || open.reload_amount_eur === null) return
+    if (!open || open.reload_amount_eur === null || state.busy.value) return
     const amount = open.reload_amount_eur
-    await state.run(() => subscriptionApi.retryReload(amount, open.reload_id), credited)
+    if (open.state === 'failed') {
+      const shown = formatEuros(amount, true)
+      const confirmed = await dialog.confirm({
+        title: t('billing.open.retryTitle', { amount: shown }),
+        message: chargeMessage(shown),
+        confirmText: t('billing.open.tryAgain'),
+      })
+      if (!confirmed) return
+    }
+    await charge(() => subscriptionApi.retryReload(amount, open.reload_id))
   }
 
   /** Ends the open reload: its invoice is taken back. One that was paid meanwhile is credited. */
@@ -237,7 +312,11 @@ function reloadCharges(state: ReloadState) {
     if (!confirmed) return
     await state.run(
       () => subscriptionApi.cancelReload(open.reload_id),
-      (outcome) => (outcome.state === 'paid' ? credited(outcome) : info(t('billing.open.ended')))
+      (outcome) => {
+        if (told(outcome)) return
+        // Only a reload that is gone was ended. One that is still open says so itself.
+        info(t(outcome.state === 'none' ? 'billing.open.ended' : 'billing.open.notEnded'))
+      }
     )
   }
 
@@ -255,11 +334,16 @@ function autoReloadChoice(state: ReloadState) {
     if (recheck) clearTimeout(recheck)
   })
 
-  /** The consent dialog of the automatic reload. True when the person agreed. */
-  function agreed(amount: number): Promise<boolean> {
+  /**
+   * The consent dialog of the automatic reload: for switching it on, or for
+   * another amount while it is on. True when the person agreed.
+   */
+  function agreed(amount: number, change = false): Promise<boolean> {
     const shown = formatEuros(amount, true)
     return dialog.confirm({
-      title: t('billing.auto.consentTitle'),
+      title: change
+        ? t('billing.auto.changeTitle', { amount: shown })
+        : t('billing.auto.consentTitle'),
       message: t('billing.auto.consentBody', {
         amount: shown,
         trigger: state.limits.value.trigger,
@@ -267,7 +351,7 @@ function autoReloadChoice(state: ReloadState) {
         card: state.cardLabel.value ?? t('billing.card.saved'),
       }),
       acknowledge: t('billing.auto.consentBox', { amount: shown }),
-      confirmText: t('billing.auto.consentButton'),
+      confirmText: t(change ? 'billing.auto.changeButton' : 'billing.auto.consentButton'),
     })
   }
 
@@ -292,7 +376,7 @@ function autoReloadChoice(state: ReloadState) {
   /** Stores another reload amount. While the automatic reload is on, that is a new consent. */
   async function saveAmount(amount: number): Promise<void> {
     if (state.busy.value) return
-    if (state.settings.value?.auto && !(await agreed(amount))) return
+    if (state.settings.value?.auto && !(await agreed(amount, true))) return
     const saved = await state.run(
       () => subscriptionApi.saveReload({ amountEur: amount }),
       () => success(t('billing.auto.amountSaved', { amount: formatEuros(amount, true) }))
@@ -324,6 +408,15 @@ function autoReloadChoice(state: ReloadState) {
 function reloadLinks(state: ReloadState) {
   const { t } = useI18n()
   const { error: notifyError } = useNotification()
+
+  // Back from the portal a browser may show the page as it was left: busy. It reads again instead.
+  function onShown(event: PageTransitionEvent): void {
+    if (!event.persisted) return
+    state.busy.value = false
+    void state.load()
+  }
+  onMounted(() => window.addEventListener('pageshow', onShown))
+  onUnmounted(() => window.removeEventListener('pageshow', onShown))
 
   /**
    * Opens the invoice of a reload in a new tab. The tab is opened with the

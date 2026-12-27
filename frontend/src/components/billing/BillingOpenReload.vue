@@ -35,7 +35,7 @@
         data-testid="btn-open-reload-retry"
         @click="emit('retry')"
       >
-        <ArrowPathIcon class="w-5 h-5" :class="{ 'animate-spin': busy }" aria-hidden="true" />
+        <ArrowPathIcon class="w-5 h-5" :class="{ 'animate-spin': charging }" aria-hidden="true" />
         {{ retryLabel }}
       </button>
       <!-- A payment that is still settling cannot be ended: the money may be on its way. -->
@@ -75,6 +75,8 @@ const props = defineProps<{
   amount: number | null
   hostedUrl: string | null
   busy: boolean
+  /** The call that runs is the one this button started. */
+  charging: boolean
 }>()
 
 const emit = defineEmits<{

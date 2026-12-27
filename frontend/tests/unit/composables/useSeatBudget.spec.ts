@@ -16,7 +16,7 @@ describe('useSeatBudget', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     billing.enabled = true
-    api.getReload.mockResolvedValue({ replaces_topup: true, auto: false })
+    api.getReload.mockResolvedValue({ seat_budget: true, replaces_topup: true, auto: false })
     api.getBudget.mockResolvedValue({ remaining: '3.00' })
   })
 
@@ -26,12 +26,21 @@ describe('useSeatBudget', () => {
     await seat.load()
 
     expect(seat.budget.value).toEqual({ remaining: '3.00' })
-    expect(seat.reload.value).toEqual({ replaces_topup: true, auto: false })
+    expect(seat.reload.value).toEqual({ seat_budget: true, replaces_topup: true, auto: false })
     expect(seat.settled.value).toBe(true)
   })
 
+  it('holds the budget of a seat that somebody else bills, which is offered no reload', async () => {
+    api.getReload.mockResolvedValue({ seat_budget: true, replaces_topup: false })
+    const seat = useSeatBudget()
+
+    await seat.load()
+
+    expect(seat.budget.value).toEqual({ remaining: '3.00' })
+  })
+
   it('stays empty for an account that is not on a seat', async () => {
-    api.getReload.mockResolvedValue({ replaces_topup: false })
+    api.getReload.mockResolvedValue({ seat_budget: false, replaces_topup: false })
     const seat = useSeatBudget()
 
     await seat.load()
