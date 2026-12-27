@@ -391,13 +391,13 @@ final class SeatModelRulesTest extends TestCase
         }
     }
 
-    public function testNoLevelIsGivenAStartingModelForSortingMemoryOrEmbedding(): void
+    public function testNoLevelIsGivenAStartingModelForSortingMemoryEmbeddingOrLiveVoice(): void
     {
         $capabilities = SeatModelRules::startingCapabilities();
 
-        self::assertSame([], array_intersect(['SORT', 'MEM', 'VECTORIZE'], $capabilities));
-        self::assertContains('CHAT', $capabilities);
-        self::assertContains('VOICE_LIVE', $capabilities);
+        // A live voice session reads its stored default itself, so a model named for it would never run.
+        self::assertSame([], array_intersect(['SORT', 'MEM', 'VECTORIZE', 'VOICE_LIVE'], $capabilities));
+        self::assertSame(['CHAT', 'PIC2TEXT', 'TEXT2PIC', 'PIC2PIC', 'TEXT2VID', 'IMG2VID', 'SOUND2TEXT', 'TEXT2SOUND', 'ANALYZE'], $capabilities);
     }
 
     public function testTheStoredMapOfStartingModelsIsTheWholeMapAndThePinWinsOverIt(): void
@@ -453,6 +453,7 @@ final class SeatModelRulesTest extends TestCase
         yield 'an empty list under a level' => ['{"EDU":[]}'];
         yield 'a capability that does not exist' => ['{"EDU":{"TALK":"test:some-model:chat"}}'];
         yield 'sorting, which no level is given a model for' => ['{"EDU":{"SORT":"test:some-model:chat"}}'];
+        yield 'live voice, which reads its stored default itself' => ['{"EDU":{"VOICE_LIVE":"test:some-model:chat"}}'];
         yield 'the embedding model, which is one for the installation' => ['{"EDU":{"CHAT":"test:some-model:chat","VECTORIZE":"test:embed:vectorize"}}'];
         yield 'a key that is no catalog key' => ['{"EDU":{"CHAT":"some-model"}}'];
         yield 'a key that is no text' => ['{"EDU":{"CHAT":76}}'];

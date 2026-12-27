@@ -1363,7 +1363,7 @@ in [BILLING_SELFHOST.md](BILLING_SELFHOST.md); the app stores are in
 | `CONFIG_BILLING_SEAT_MODEL_RULES` | `false` | Whether a seat reaches only the models of its plan. Acts only with Stripe billing on; without it nothing is limited, whatever this says. Off lifts every model rule from the next request on. Stored as `BILLING.SEAT_MODEL_RULES`. This switch fails to off: a variable that is set and is not readable as true or false switches the rule off, whatever is stored, with a warning in the log. Off is the state in which nobody is refused a model |
 | `CONFIG_BILLING_FRONTIER_SERVICES` | `openai,anthropic,google,meta,xai` | The frontier services: a comma-separated list of catalog service names, upper and lower case the same. A seat reaches a chat or vision model of a frontier service only when `PLAN_MODELS` gives it its plan or a cheaper one; the models of every other service are open to every plan. Spaces around a name do not count. A value that names no service, or a name with characters other than letters, digits, spaces, dots, dashes and underscores, gives the default as a whole, so no value opens every model to a seat by accident. A name that no model of the catalog has is kept, with a warning in the log: a misspelled name leaves the models of the service it meant open |
 | `CONFIG_BILLING_PLAN_MODELS` | the plans of December 2026, see below | The lowest plan of each model of a frontier service: a JSON object, catalog key → `EDU`, `CORE`, `PRO` or `NONE`. A higher plan reaches the models of the plans below it; `NONE` is no plan. A model of a frontier service that the object does not name is for PRO only, so a new model never lands in a cheaper plan by itself. A key is written the way the catalog writes it: the service, a colon, the provider id (`openai:gpt-6-luna`); upper and lower case are the same, a tag at the end (`:chat`, `:pic2text`) is dropped because a model's chat and vision rows have one plan, and a colon inside the provider id may stay or be written as a dash (`ollama:gpt-oss:120b` and `ollama:gpt-oss-120b` are the same key). The value replaces the whole object; `{}` makes every model of a frontier service PRO only. JSON that does not parse is skipped. A value that parses and holds a plan other than these four, a key that is no catalog key, or is a list (`[]` included), gives the default as a whole |
-| `CONFIG_BILLING_SEAT_DEFAULT_MODELS` | one set each for EDU, CORE and PRO, see below | The models a level starts on: a JSON object, level code → a JSON object of capability → catalog key, such as `{"EDU":{"CHAT":"groq:openai/gpt-oss-120b:chat","TEXT2PIC":"openai:gpt-image-2.5-flare:text2pic"}}`. Acts wherever Stripe billing is on, whether `SEAT_MODEL_RULES` is on or not. The capabilities are `CHAT`, `ANALYZE`, `PIC2TEXT`, `TEXT2PIC`, `PIC2PIC`, `TEXT2VID`, `IMG2VID`, `SOUND2TEXT`, `TEXT2SOUND` and `VOICE_LIVE`; sorting, memory and the embedding model are the same for every level and cannot be named. A key is written as in `PLAN_MODELS`, with its tag (`:chat`, `:text2pic`) or without it. The value replaces the whole object: a level it leaves out, and a capability a level leaves out, start on the default of the installation, and `{}` gives no level models of its own. JSON that does not parse is skipped. A value that parses and holds a level that does not exist, `ADMIN`, a capability that is not in the list, a level whose value is no object, a key that is no catalog key, or is a list (`[]` included), gives the default as a whole. A key that names no model here, or a model without a usable provider key, is passed over when a model is needed. So is a key that names a model that does not serve its capability (a chat row for images, a video model that needs a picture for text-to-video), with a warning in the log |
+| `CONFIG_BILLING_SEAT_DEFAULT_MODELS` | one set each for EDU, CORE and PRO, see below | The models a level starts on: a JSON object, level code → a JSON object of capability → catalog key, such as `{"EDU":{"CHAT":"groq:openai/gpt-oss-120b:chat","TEXT2PIC":"openai:gpt-image-2.5-flare:text2pic"}}`. Acts wherever Stripe billing is on, whether `SEAT_MODEL_RULES` is on or not. The capabilities are `CHAT`, `ANALYZE`, `PIC2TEXT`, `TEXT2PIC`, `PIC2PIC`, `TEXT2VID`, `IMG2VID`, `SOUND2TEXT` and `TEXT2SOUND`; sorting, memory, the embedding model and the live voice model are the same for every level and cannot be named. A key is written as in `PLAN_MODELS`, with its tag (`:chat`, `:text2pic`) or without it. The value replaces the whole object: a level it leaves out, and a capability a level leaves out, start on the default of the installation, and `{}` gives no level models of its own. JSON that does not parse is skipped. A value that parses and holds a level that does not exist, `ADMIN`, a capability that is not in the list, a level whose value is no object, a key that is no catalog key, or is a list (`[]` included), gives the default as a whole. A key that names no model here, or a model without a usable provider key, is passed over when a model is needed. So is a key that names a model that does not serve its capability (a chat row for images, a video model that needs a picture for text-to-video), with a warning in the log |
 | `CONFIG_BILLING_SEAT_DEFAULT_CHAT` | `{}` | Older than `SEAT_DEFAULT_MODELS` and kept for the installs that set it. The chat model a level starts on: a JSON object, level code → catalog key, written as in `PLAN_MODELS` (a colon inside the provider id may stay or be a dash), with the tag `:chat` or without it. A level named here starts its chat on this model, whatever `SEAT_DEFAULT_MODELS` names for its chat; a level the object leaves out keeps the chat model of `SEAT_DEFAULT_MODELS`. JSON that does not parse is skipped. A value that parses and holds a level that does not exist, `ADMIN`, a key that is no catalog key, or is a list (`[]` included), gives the default as a whole. A key that names no model here, or a model without a usable provider key, is passed over when a model is needed. So is a key that names a model that is no chat model (an embedding row, an image row, a row that only reads pictures), for every level, with a warning in the log |
 
 **How a billing setting is read.** Every setting stored in the `BILLING`
@@ -1495,10 +1495,12 @@ PRO the best one:
 
 The list in code is `BillingSetting::PACKAGE_DEFAULT_MODELS`; a test fails
 when the catalog retires or renames one of these models. Every other level
-(NEW, Legacy Pro, Team, Business, Admin) starts on the defaults of the
-installation unless the setting names it. An installation that sells plans
-and wants one set of defaults for everyone sets
-`CONFIG_BILLING_SEAT_DEFAULT_MODELS={}`.
+(NEW, Legacy Pro, Team, Business) starts on the defaults of the
+installation unless the setting names it. Admin cannot be named and always
+starts on them. An installation that sells plans and wants one set of
+defaults for everyone sets `CONFIG_BILLING_SEAT_DEFAULT_MODELS={}`. In a
+YAML values file that is `'{}'` in quotes: unquoted, `{}` is an empty map
+and not this text.
 
 The model an account starts on is resolved when a model is needed, in this
 order: the model the person chose, or else the default of their group, if
@@ -1513,11 +1515,21 @@ can refuse it. The default of the installation is the stored
 `DEFAULTMODEL.<CAPABILITY>` setting. No variable sets it, so
 `SEAT_DEFAULT_MODELS` is how a level gets its models from the environment.
 
+The model of a plan answers wherever the account runs without a named
+model: in the chat, in a widget of the account that has no model of its
+own, for a call with one of its API keys, a transcription, research and a
+summary. They run on the budget of the account, so the widget of a PRO
+account answers its visitors on the PRO chat model unless the widget is
+given another one.
+
 On the AI Models page such an account reads the name of its plan next to
 each default that comes from it, and "Reset to <plan> defaults" removes the
 person's own choices, so the account follows its plan again
-(`POST /api/v1/config/models/defaults/reset`). For an account whose level
-has no models of its own the button stays "Select suggested models".
+(`POST /api/v1/config/models/defaults/reset`). The "Default model mix" of
+the chat does the same. For an account whose level has no models of its
+own, and on an installation where none of the models of its level can
+answer (no provider key for any of them), the button stays "Select
+suggested models".
 
 With `SEAT_MODEL_RULES` off, or without Stripe billing, every level
 reaches every model. With the rule off and billing on, a level still

@@ -31,6 +31,7 @@
       "europe": "Avrupa Karışımı"
     },
     "defaultDescription": "Bu kurulumun önerdiği modeller",
+    "planDescription": "{plan} planınızın varsayılan modelleri",
     "unavailable": "Bu sunucuda uygun bir sağlayıcı yapılandırılmamış",
     "applied": "{name} artık yeni yanıtlar için etkin",
     "applyError": "Model karışımı değiştirilemedi. Lütfen tekrar deneyin.",

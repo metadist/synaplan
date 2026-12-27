@@ -31,6 +31,7 @@
       "europe": "Europa-Mix"
     },
     "defaultDescription": "Die von dieser Installation empfohlenen Modelle",
+    "planDescription": "Die Standardmodelle deines {plan}-Tarifs",
     "unavailable": "Auf diesem Server ist kein passender Anbieter eingerichtet",
     "applied": "{name} ist jetzt für neue Antworten aktiv",
     "applyError": "Der Modell-Mix konnte nicht gewechselt werden. Bitte versuche es erneut.",

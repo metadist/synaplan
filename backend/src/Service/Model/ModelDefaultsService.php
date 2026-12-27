@@ -98,8 +98,9 @@ final readonly class ModelDefaultsService
      * The defaults the AI Models page shows for a person, per capability.
      *
      * `plan` is the level of the account when it starts on models of its
-     * own here, else null. A default that is the model of that level, and
-     * that neither the person nor their group chose, has the source `plan`.
+     * own here ({@see planOf()}), else null. A default that is the model
+     * of that level, and that neither the person nor their group chose,
+     * has the source `plan`.
      *
      * @return array{defaults: array<string, ?int>, locked: array<string, bool>, sources: array<string, ?string>, plan: array{level: string, name: string}|null}
      */
@@ -108,7 +109,7 @@ final readonly class ModelDefaultsService
         $defaults = [];
         $locked = [];
         $sources = [];
-        $package = $this->groupPolicyService?->packageOf($userId);
+        $package = $this->planOf($userId);
         $groupPolicies = null !== $this->layeredConfigResolver
             && $this->iamConfig->isGroupPoliciesEnabled($userId);
 
@@ -163,7 +164,45 @@ final readonly class ModelDefaultsService
             && null !== $reported['id']
             && !$reported['locked']
             && !in_array($reported['source'], self::SOURCES_BEFORE_THE_PLAN, true)
-            && $reported['id'] === $this->groupPolicyService?->packageModel($userId, $capability);
+            && $reported['id'] === $this->planModel($userId, $capability);
+    }
+
+    /**
+     * The level of the account when its plan gives it a model here: the
+     * settings name models for the level, and at least one of them can
+     * answer for this account. Where none can (no provider key for any of
+     * them, or the group of the person allows none), the account has no
+     * plan defaults to go back to and keeps the suggested models.
+     */
+    private function planOf(int $userId): ?string
+    {
+        $package = $this->groupPolicyService?->packageOf($userId);
+        if (null === $package) {
+            return null;
+        }
+        foreach (PickerCapabilities::ALL as $capability) {
+            if (null !== $this->planModel($userId, $capability)) {
+                return $package;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The id that answers when the model of the plan is asked for a
+     * capability: the model the settings name, or its successor. Null when
+     * the plan names none, the account may not use it, or it cannot answer.
+     */
+    private function planModel(int $userId, string $capability): ?int
+    {
+        $policy = $this->groupPolicyService;
+        $named = $policy?->packageModel($userId, $capability);
+        if (null === $policy || null === $named || !$policy->isModelAllowed($userId, $named, $capability)) {
+            return null;
+        }
+
+        return $this->modelConfigService->answeringModel($named, $userId, $capability);
     }
 
     /**
@@ -246,7 +285,7 @@ final readonly class ModelDefaultsService
      */
     public function resetToRecommended(int $userId): array
     {
-        $package = $this->groupPolicyService?->packageOf($userId);
+        $package = $this->planOf($userId);
         if (null !== $package) {
             return $this->resetToThePlan($userId, $package);
         }

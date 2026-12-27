@@ -68,6 +68,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon } from '@iconify/vue'
 import ModelMixIcon from '@/components/chat/ModelMixIcon.vue'
+import { useAiConfigStore } from '@/stores/aiConfig'
 import { useFreeApiStore } from '@/stores/freeApi'
 import { useModelMixStore } from '@/stores/modelMix'
 import { useNotification } from '@/composables/useNotification'
@@ -83,6 +84,7 @@ const emit = defineEmits<{ select: [id: ModelMixId] }>()
 
 const { t } = useI18n()
 const mixStore = useModelMixStore()
+const aiConfig = useAiConfigStore()
 const freeApi = useFreeApiStore()
 const { success, error } = useNotification()
 
@@ -102,7 +104,13 @@ onMounted(() => {
 })
 
 const subtitle = (mix: ResolvedModelMix): string => {
-  if (mix.resetsToRecommended) return t('modelMix.defaultDescription')
+  if (mix.resetsToRecommended) {
+    // The same reset as on the AI Models page: an account whose plan has
+    // default models of its own goes back to those.
+    return aiConfig.plan
+      ? t('modelMix.planDescription', { plan: aiConfig.plan.name })
+      : t('modelMix.defaultDescription')
+  }
   if (!mix.available) return t('modelMix.unavailable')
   const today = freeApi.status?.today
   if (mix.id === DEMO_MIX_ID && today) {

@@ -401,6 +401,23 @@ final readonly class GroupPolicyService
         );
     }
 
+    /**
+     * The model of the level of the account when it is the configured
+     * default of the capability ({@see SeatDefaultModel::configured()}),
+     * else null.
+     *
+     * @param \Closure(int): ?int $serving the id that answers for a model id right now, or null when none can
+     */
+    public function seatConfiguredModel(?int $userId, string $capability, \Closure $serving): ?int
+    {
+        return $this->seatDefault?->configured(
+            $userId,
+            $capability,
+            fn (int $modelId, bool $lockedDefault): bool => $this->isModelAllowed($userId, $modelId, $capability, $lockedDefault),
+            $serving,
+        );
+    }
+
     /** The level of the account when the settings name starting models for it here ({@see SeatDefaultModel::packageOf()}), else null. */
     public function packageOf(?int $userId): ?string
     {

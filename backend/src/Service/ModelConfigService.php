@@ -425,8 +425,8 @@ final readonly class ModelConfigService
     public function getDefaultModel(string $capability, ?int $userId = null): ?int
     {
         $setting = strtoupper($capability);
-        // A seat starts on its own chat default, before the configured ones.
-        $seatDefault = $this->groupPolicyService?->seatDefaultModel($userId, $setting, fn (int $id): ?int => $this->isModelProviderUsable($id) ? $id : $this->usableSuccessorOf($id, $userId, $setting));
+        // The level of the account starts on its own model, before the configured ones.
+        $seatDefault = $this->groupPolicyService?->seatDefaultModel($userId, $setting, fn (int $id): ?int => $this->answeringModel($id, $userId, $setting));
         if (null !== $seatDefault) {
             return $seatDefault;
         }
@@ -472,10 +472,16 @@ final readonly class ModelConfigService
      * default (Ollama bge-m3), not the highest-rated cloud embed that happens
      * to have a key. Test-stub BIDs (< 1) are treated as unset. A retired
      * binding answers with its usable catalog successor, as in getDefaultModel().
+     * The model the level of the account starts on is its binding when
+     * nobody chose another one and it can answer.
      */
     public function getConfiguredDefaultModel(string $capability, ?int $userId = null): ?int
     {
         $setting = strtoupper($capability);
+        $ofLevel = $this->groupPolicyService?->seatConfiguredModel($userId, $setting, fn (int $id): ?int => $this->answeringModel($id, $userId, $setting));
+        if (null !== $ofLevel) {
+            return $ofLevel;
+        }
         $locked = $this->isDefaultLocked($userId, $setting);
         foreach ($this->eachDefaultModelId($userId, $setting) as $modelId) {
             if ($modelId < 1 || !$this->isAllowedModel($userId, $modelId, $setting, $locked)) {
@@ -883,6 +889,12 @@ final readonly class ModelConfigService
     public function isConfiguredModelUsable(int $modelId): bool
     {
         return $this->isModelProviderUsable($modelId);
+    }
+
+    /** The id that answers for a model right now: the model itself, else its usable successor, else null. */
+    public function answeringModel(int $modelId, ?int $userId, string $capability): ?int
+    {
+        return $this->isModelProviderUsable($modelId) ? $modelId : $this->usableSuccessorOf($modelId, $userId, strtoupper($capability));
     }
 
     private function isModelProviderUsable(int $modelId): bool

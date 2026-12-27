@@ -104,6 +104,28 @@ describe('aiConfig store', () => {
     })
   })
 
+  describe('the plan of the account', () => {
+    it('keeps the plan the defaults came with and drops it with the account', async () => {
+      signIn(1)
+      const store = useAiConfigStore()
+      getDefaultsMock.mockResolvedValueOnce({
+        success: true,
+        defaults: { CHAT: 76 } as never,
+        plan: { level: 'EDU', name: 'EDU' },
+      })
+      await store.loadDefaults()
+      expect(store.plan).toEqual({ level: 'EDU', name: 'EDU' })
+
+      getDefaultsMock.mockResolvedValueOnce({ success: true, defaults: {} as never })
+      await store.loadDefaults()
+      expect(store.plan).toBeNull()
+
+      store.plan = { level: 'PRO', name: 'PRO' }
+      store.reset()
+      expect(store.plan).toBeNull()
+    })
+  })
+
   describe('another account', () => {
     beforeEach(() => {
       getDefaultsMock.mockResolvedValue({ success: true, defaults: {} as never })

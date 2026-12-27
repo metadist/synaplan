@@ -62,8 +62,11 @@ const confirmReset = async () => {
   try {
     const response = await resetDefaultModels()
     if (!response.success) return
-    if (plan) {
-      success(t('config.aiModels.resetToPlanSuccess', { plan: plan.name }))
+    // The server says which defaults it went back to. The plan of the account
+    // may have changed since this page read it.
+    const answered = response.plan ?? null
+    if (answered) {
+      success(t('config.aiModels.resetToPlanSuccess', { plan: answered.name }))
     } else if (Object.keys(response.defaults).length === 0) {
       // The backend skips a suggested model whose provider has no key, so on an
       // install without credentials it applies nothing. Saying "applied" then

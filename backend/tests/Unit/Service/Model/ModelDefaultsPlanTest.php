@@ -30,7 +30,14 @@ final class ModelDefaultsPlanTest extends TestCase
     private const ACCOUNT = 7;
 
     /** The model of the plan per capability; a capability that is not named has none. */
-    private const OF_THE_PLAN = ['CHAT' => 76, 'ANALYZE' => 76, 'PIC2TEXT' => 5, 'TEXT2PIC' => 7, 'TEXT2VID' => 9, 'SOUND2TEXT' => 3];
+    private const OF_THE_PLAN = ['CHAT' => 76, 'ANALYZE' => 76, 'PIC2TEXT' => 5, 'TEXT2PIC' => 7, 'TEXT2VID' => 9, 'SOUND2TEXT' => 3, 'IMG2VID' => 11, 'PIC2PIC' => 13];
+
+    /** A model of the plan that was retired, and the successor that answers in its place. */
+    private const RETIRED = 11;
+    private const SUCCESSOR = 12;
+
+    /** A model of the plan the group of the person does not allow. */
+    private const NOT_ALLOWED = 13;
 
     /** What answers per capability, who the settings say it comes from, and whether an admin locked it. */
     private const REPORTED = [
@@ -41,6 +48,8 @@ final class ModelDefaultsPlanTest extends TestCase
         'TEXT2VID' => ['id' => 9, 'source' => 'admin', 'locked' => false],
         'SOUND2TEXT' => ['id' => 4, 'source' => 'admin', 'locked' => false],
         'TEXT2SOUND' => ['id' => null, 'source' => null, 'locked' => false],
+        'IMG2VID' => ['id' => self::SUCCESSOR, 'source' => null, 'locked' => false],
+        'PIC2PIC' => ['id' => self::NOT_ALLOWED, 'source' => 'admin', 'locked' => false],
     ];
 
     public function testADefaultThatIsTheModelOfThePlanSaysSoUnlessSomebodyDecidedIt(): void
@@ -55,7 +64,27 @@ final class ModelDefaultsPlanTest extends TestCase
         self::assertSame('group', $answer['sources']['TEXT2PIC'], 'the default of the group of the person');
         self::assertSame('admin', $answer['sources']['SOUND2TEXT'], 'another model than the one of the plan answers');
         self::assertNull($answer['sources']['TEXT2SOUND'], 'nothing answers');
+        self::assertSame('plan', $answer['sources']['IMG2VID'], 'the successor of the model of the plan answers for it');
+        self::assertSame('admin', $answer['sources']['PIC2PIC'], 'the group of the person does not allow the model of the plan, so it is not what the plan gives');
         self::assertSame(76, $answer['defaults']['CHAT']);
+    }
+
+    public function testAPlanWhoseModelsCannotAnswerHereIsNoPlanToGoBackTo(): void
+    {
+        $configs = $this->createMock(ConfigRepository::class);
+        $configs->expects(self::never())->method('removeAll');
+        $models = $this->createMock(ModelConfigService::class);
+        $this->reporting($models, answering: false);
+        $models->expects(self::once())->method('resetUserDefaults')->with(self::ACCOUNT)->willReturn(['removed' => 0, 'written' => 1, 'defaults' => ['CHAT' => 30]]);
+        $service = $this->service($models, 'PRO', $configs);
+
+        $read = $service->userDefaults(self::ACCOUNT);
+        $reset = $service->resetToRecommended(self::ACCOUNT);
+
+        self::assertNull($read['plan'], 'no provider of the models of the plan has a key here');
+        self::assertNotContains('plan', $read['sources']);
+        self::assertArrayNotHasKey('plan', $reset, 'the person gets the suggested models, as on an installation without plan defaults');
+        self::assertSame(['CHAT' => 30], $reset['defaults']);
     }
 
     public function testAnAccountWithoutAPlanOfItsOwnReadsNoPlanAndTheSourcesAsTheyAre(): void
@@ -111,11 +140,18 @@ final class ModelDefaultsPlanTest extends TestCase
         self::assertArrayNotHasKey('plan', $answer);
     }
 
-    /** Lets a model config report {@see REPORTED}, and nothing for every other capability. */
-    private function reporting(Stub $models): Stub
+    /**
+     * Lets a model config report {@see REPORTED}, and nothing for every
+     * other capability. Every model answers for itself and the retired one
+     * through its successor, or none answers at all.
+     */
+    private function reporting(Stub $models, bool $answering = true): Stub
     {
         $models->method('reportedDefault')->willReturnCallback(
             static fn (string $capability): array => self::REPORTED[$capability] ?? ['id' => null, 'source' => null, 'locked' => false]
+        );
+        $models->method('answeringModel')->willReturnCallback(
+            static fn (int $modelId): ?int => $answering ? (self::RETIRED === $modelId ? self::SUCCESSOR : $modelId) : null
         );
 
         return $models;
@@ -134,6 +170,7 @@ final class ModelDefaultsPlanTest extends TestCase
             $policy = $this->createStub(GroupPolicyService::class);
             $policy->method('packageOf')->willReturn($package);
             $policy->method('packageModel')->willReturnCallback(static fn (?int $userId, string $capability): ?int => self::OF_THE_PLAN[$capability] ?? null);
+            $policy->method('isModelAllowed')->willReturnCallback(static fn (?int $userId, int $modelId): bool => self::NOT_ALLOWED !== $modelId);
         }
         // Group policies are on, so the embedding model is reported like every other capability.
         $iam = $this->createStub(IamConfig::class);

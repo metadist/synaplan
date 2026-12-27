@@ -57,9 +57,12 @@ final class SeatModelRules implements ResetInterface
      * The capabilities a level cannot be given a starting model for. Sorting
      * runs on the model its prompt was tuned with, memory extraction on a
      * small curated set, and the embedding model is one for the whole
-     * installation, because every document is indexed with it.
+     * installation, because every document is indexed with it. A live
+     * voice session reads its stored default itself
+     * ({@see \App\Service\Voice\VoiceLiveSessionService}), so a model
+     * named for it here would show on the page and never run.
      */
-    private const NO_STARTING_MODEL = ['SORT', 'MEM', 'VECTORIZE'];
+    private const NO_STARTING_MODEL = ['SORT', 'MEM', 'VECTORIZE', 'VOICE_LIVE'];
 
     /** The capability the older setting {@see BillingSetting::SEAT_DEFAULT_CHAT} names a model for. */
     private const CHAT = 'CHAT';

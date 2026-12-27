@@ -255,10 +255,10 @@ final class SeatDefaultModelTest extends TestCase
 
     public function testACapabilityTheLevelNamesNoModelForIsLeftToTheCaller(): void
     {
-        foreach (['SORT', 'MEM', 'VECTORIZE', 'TOOLS', 'SUMMARIZE', 'PLAN'] as $capability) {
+        foreach (['SORT', 'MEM', 'VECTORIZE', 'VOICE_LIVE', 'TOOLS', 'SUMMARIZE', 'PLAN'] as $capability) {
             self::assertNull($this->pick('EDU', configured: [(string) self::PRO], capability: $capability, stored: [BillingSetting::SEAT_DEFAULT_MODELS->value => self::SETS]), $capability.' has no starting model on any level');
         }
-        foreach (['ANALYZE', 'PIC2TEXT', 'TEXT2PIC', 'VOICE_LIVE'] as $capability) {
+        foreach (['ANALYZE', 'PIC2TEXT', 'TEXT2PIC', 'SOUND2TEXT'] as $capability) {
             self::assertNull($this->pick('EDU', configured: [(string) self::PRO], capability: $capability), $capability.': the level names a chat model only, and only a chat has a cheapest model');
         }
         self::assertSame(self::SEAT_DEFAULT, $this->pick('EDU', configured: [], capability: 'chat'));
@@ -288,6 +288,32 @@ final class SeatDefaultModelTest extends TestCase
             self::assertSame($expected, $this->pick('EDU', configured: [(string) self::PRO], capability: strtolower($capability), stored: $stored), 'the capability in lower case, rule '.$rule);
             self::assertSame($expected, $this->packageModel('EDU', $capability, $stored), 'the page reads the same row, rule '.$rule);
         }
+    }
+
+    public function testTheModelOfTheLevelIsTheConfiguredDefaultUntilSomebodyDecidesAnother(): void
+    {
+        $sets = [BillingSetting::SEAT_DEFAULT_MODELS->value => self::SETS];
+        $installation = [(string) self::IMAGE_EDITOR];
+
+        self::assertSame(self::IMAGE, $this->pick('EDU', $installation, capability: 'TEXT2PIC', stored: $sets, binding: true), 'it comes before the default of the installation');
+        self::assertSame(self::SEAT_DEFAULT, $this->pick('EDU', configured: [], binding: true), 'a chat, with no stored default at all');
+        self::assertSame(self::IMAGE_EDITOR, $this->pick('EDU', $installation, capability: 'TEXT2PIC', successors: [self::IMAGE => self::IMAGE_EDITOR], stored: $sets, binding: true), 'its successor answers for it');
+        self::assertNull($this->pick('EDU', $installation, source: 'user', capability: 'TEXT2PIC', stored: $sets, binding: true), 'the person chose a model: the stored defaults say what is configured');
+        self::assertNull($this->pick('EDU', $installation, source: 'group', capability: 'TEXT2PIC', stored: $sets, binding: true), 'so does the default of their group');
+        self::assertNull($this->pick('EDU', $installation, locked: true, capability: 'TEXT2PIC', stored: $sets, binding: true), 'and a default an admin locked');
+        self::assertNull($this->pick('EDU', $installation, capability: 'TEXT2PIC', allowList: [self::IMAGE_EDITOR], stored: $sets, binding: true), 'the group of the person does not allow it');
+        self::assertNull($this->pick('PRO', $installation, capability: 'TEXT2PIC', stored: $sets, binding: true), 'the level names no model for the capability');
+        self::assertNull($this->pick('EDU', $installation, capability: 'TEXT2PIC', stored: $sets, billing: false, binding: true), 'no plans are sold here');
+    }
+
+    public function testTheConfiguredDefaultIsNotReplacedByTheNextModelWhenItCannotAnswer(): void
+    {
+        $sets = [BillingSetting::SEAT_DEFAULT_MODELS->value => self::SETS];
+
+        self::assertNull($this->pick('EDU', configured: [(string) self::IMAGE_EDITOR], capability: 'TEXT2PIC', unusable: [self::IMAGE], stored: $sets, binding: true), 'the caller reads the stored binding, as it did before');
+        self::assertSame(self::IMAGE_EDITOR, $this->pick('EDU', configured: [(string) self::IMAGE_EDITOR], capability: 'TEXT2PIC', unusable: [self::IMAGE], stored: $sets), 'a model to answer with is another question, and the order goes on');
+        self::assertNull($this->pick('EDU', configured: [], stored: [BillingSetting::SEAT_DEFAULT_MODELS->value => '{}'], binding: true), 'the cheapest chat model of a limited seat is no binding');
+        self::assertNotNull($this->pick('EDU', configured: [], stored: [BillingSetting::SEAT_DEFAULT_MODELS->value => '{}']));
     }
 
     public function testThePersonsChoiceAndTheDefaultOfTheInstallationKeepTheirPlacesForEveryCapability(): void
@@ -534,6 +560,8 @@ final class SeatDefaultModelTest extends TestCase
      * @param list<int>|null        $allowList  the rows the group allow-list holds; null for no list
      * @param array<int, int>       $successors a retired row → the row that answers for it
      * @param array<string, string> $stored     stored billing settings
+     * @param bool                  $binding    ask for the configured default ({@see SeatDefaultModel::configured()})
+     *                                          and not for a model to answer with
      */
     private function pick(
         string $level,
@@ -548,6 +576,7 @@ final class SeatDefaultModelTest extends TestCase
         string $capability = 'CHAT',
         ?int $userId = self::ACCOUNT,
         ?LoggerInterface $logger = null,
+        bool $binding = false,
     ): ?int {
         $rules = $this->rules($stored, $billing);
         $policy = $this->seatModelPolicy(levels: [self::ACCOUNT => $level], rules: $rules);
@@ -570,7 +599,11 @@ final class SeatDefaultModelTest extends TestCase
             return in_array($id, $unusable, true) ? null : $id;
         };
 
-        return (new SeatDefaultModel($policy, $rules, $models, $layers, $logger ?? new NullLogger()))->pick($userId, $capability, $allowed, $serving);
+        $seatDefault = new SeatDefaultModel($policy, $rules, $models, $layers, $logger ?? new NullLogger());
+
+        return $binding
+            ? $seatDefault->configured($userId, $capability, $allowed, $serving)
+            : $seatDefault->pick($userId, $capability, $allowed, $serving);
     }
 
     /**

@@ -77,8 +77,9 @@
           }}
         </p>
       </div>
+      <!-- The hint names the reset button, so it shows only where the button does. -->
       <p
-        v-if="defaultsPlan && defaultsScope === 'user'"
+        v-if="defaultsPlan && defaultsScope === 'user' && anyProviderAvailable"
         class="mb-6 text-sm txt-secondary"
         data-testid="hint-plan-defaults"
       >
@@ -1867,6 +1868,11 @@ const saveConfiguration = async (
           defaultConfig.value[replacedCapability] = effectiveId
         }
         originalConfig.value = { ...defaultConfig.value }
+        if (!forEveryone) {
+          // The person's own choice goes before the default of their group and
+          // of their plan, so that badge leaves the row now and not at the next load.
+          defaultSources.value = { ...defaultSources.value, [capability]: 'user' }
+        }
       }
       if (replaced.length === 0) {
         success(

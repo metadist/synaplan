@@ -6,6 +6,7 @@ namespace App\Tests\Integration\Billing;
 
 use App\Service\Billing\BillingSetting;
 use App\Service\ModelConfigService;
+use App\Service\Stt\SttModelResolver;
 use App\Tests\Support\SeatRuleStack;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -21,8 +22,9 @@ use Symfony\Component\HttpFoundation\Response;
  * of the test provider, named for each level in the variable of the
  * setting, the way an operator names them.
  *
- * The default of the installation is `pro` for a chat and for analysis and
- * `picture` for an image. EDU starts its chat on `edu`. CORE starts its
+ * The default of the installation is `pro` for a chat and for analysis,
+ * `picture` for an image and `listen` for a transcription. EDU starts its
+ * chat on `edu` and its transcriptions on `listen-two`. CORE starts its
  * chat on `core` and its images on `picture-two`. PRO starts its chat on
  * `pro` and its analysis on `core`. TEAM is not named.
  */
@@ -35,14 +37,19 @@ final class PackageStartingModelsTest extends WebTestCase
     {
         $this->switchTheSeatRuleOn();
         $this->store(BillingSetting::SEAT_MODEL_RULES, 'false');
+        // The older chat setting names nothing, so the chat model of EDU comes from the map alone.
+        $this->store(BillingSetting::SEAT_DEFAULT_CHAT, '{}');
         $this->addRow('picture', 'text2pic', 0.04);
         $this->addRow('picture-two', 'text2pic', 0.08);
+        $this->addRow('listen', 'sound2text', 0.01);
+        $this->addRow('listen-two', 'sound2text', 0.02);
         foreach (['CHAT', 'ANALYZE'] as $capability) {
             $this->setGlobalDefault($capability, $this->rowIds['pro']);
         }
         $this->setGlobalDefault('TEXT2PIC', $this->rowIds['picture']);
+        $this->setGlobalDefault('SOUND2TEXT', $this->rowIds['listen']);
         $this->pin(BillingSetting::SEAT_DEFAULT_MODELS, (string) json_encode([
-            'EDU' => ['CHAT' => $this->keyOf('edu', 'chat')],
+            'EDU' => ['CHAT' => $this->keyOf('edu', 'chat'), 'SOUND2TEXT' => $this->keyOf('listen-two', 'sound2text')],
             'CORE' => ['CHAT' => $this->keyOf('core', 'chat'), 'TEXT2PIC' => $this->keyOf('picture-two', 'text2pic')],
             'PRO' => ['CHAT' => $this->keyOf('pro', 'chat'), 'ANALYZE' => $this->keyOf('core', 'chat')],
         ]));
@@ -71,6 +78,29 @@ final class PackageStartingModelsTest extends WebTestCase
         self::assertSame($this->rowIds['picture'], $models->getDefaultModel('TEXT2PIC', $edu), 'a capability the plan does not name starts on the default of the installation');
         self::assertSame($this->rowIds['core'], $models->getDefaultModel('ANALYZE', $pro));
         self::assertSame($this->rowIds['pro'], $models->getDefaultModel('ANALYZE', $edu));
+    }
+
+    public function testAReaderOfTheConfiguredDefaultGetsTheModelOfThePlanToo(): void
+    {
+        $models = static::getContainer()->get(ModelConfigService::class);
+        $edu = $this->account('EDU')['id'];
+        $core = $this->account('CORE');
+        $team = $this->account('TEAM')['id'];
+
+        // Research, the transcription endpoint, the API gateway and the desktop catalog read this.
+        self::assertSame($this->rowIds['edu'], $models->getConfiguredDefaultModel('CHAT', $edu));
+        self::assertSame($this->rowIds['picture-two'], $models->getConfiguredDefaultModel('TEXT2PIC', $core['id']));
+        self::assertSame($this->rowIds['picture'], $models->getConfiguredDefaultModel('TEXT2PIC', $edu), 'a capability the plan does not name keeps the stored default');
+        self::assertSame($this->rowIds['pro'], $models->getConfiguredDefaultModel('CHAT', $team), 'so does a level that is not named');
+
+        $transcription = static::getContainer()->get(SttModelResolver::class);
+        self::assertSame($this->rowIds['listen-two'], $transcription->resolve(null, $edu)['model_id'], 'a transcription without a named model runs on the model of the plan');
+        self::assertSame($this->rowIds['listen'], $transcription->resolve(null, $core['id'])['model_id']);
+
+        $this->authenticateClient($this->client, $core['user']);
+        $this->sendJson('POST', '/api/v1/config/models/defaults', ['defaults' => ['CHAT' => $this->rowIds['pro']]]);
+        self::assertSame(Response::HTTP_OK, $this->httpStatus());
+        self::assertSame($this->rowIds['pro'], $models->getConfiguredDefaultModel('CHAT', $core['id']), 'the person chose a model, and that is what is configured');
     }
 
     public function testAnAccountThatChangesItsPlanStartsOnTheModelsOfTheNewOne(): void

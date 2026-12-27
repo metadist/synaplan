@@ -68,6 +68,35 @@ describe('ResetDefaultsButton', () => {
     expect(wrapper?.emitted('reset')).toHaveLength(1)
   })
 
+  it('names the plan the server went back to, which may be newer than the page', async () => {
+    confirm.mockResolvedValue(true)
+    resetDefaultModels.mockResolvedValue({
+      success: true,
+      message: '',
+      defaults: { CHAT: 479 },
+      plan: { level: 'PRO', name: 'PRO' },
+    })
+    const button = mountWith(EDU)
+
+    await button.trigger('click')
+    await flushPromises()
+
+    expect(success).toHaveBeenCalledWith('Your models are back on the PRO defaults')
+    expect(wrapper?.emitted('reset')).toHaveLength(1)
+  })
+
+  it('reports the suggested models when the account has no plan defaults any more', async () => {
+    confirm.mockResolvedValue(true)
+    resetDefaultModels.mockResolvedValue({ success: true, message: '', defaults: { CHAT: 30 } })
+    const button = mountWith(EDU)
+
+    await button.trigger('click')
+    await flushPromises()
+
+    expect(success).toHaveBeenCalledWith('Suggested models have been applied')
+    expect(wrapper?.emitted('reset')).toHaveLength(1)
+  })
+
   it('does nothing when the person does not confirm', async () => {
     confirm.mockResolvedValue(false)
     const button = mountWith(EDU)

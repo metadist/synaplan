@@ -113,6 +113,32 @@ final readonly class SeatDefaultModel
     }
 
     /**
+     * The model of the level when it is what the account is configured to
+     * use for the capability: nobody decided another one for the account
+     * (no choice of the person, no default of their group, no lock), the
+     * account may use it, and it can answer. Null in every other case, and
+     * the stored defaults then say what is configured.
+     *
+     * {@see pick()} goes on to the next candidate when a model cannot
+     * answer. This does not: a reader of the configured default wants the
+     * binding and nothing in its place
+     * ({@see \App\Service\ModelConfigService::getConfiguredDefaultModel()}).
+     *
+     * @param \Closure(int, bool): bool $allowed
+     * @param \Closure(int): ?int       $serving
+     */
+    public function configured(?int $userId, string $capability, \Closure $allowed, \Closure $serving): ?int
+    {
+        $capability = strtoupper($capability);
+        $ofLevel = $this->packageModel($userId, $capability);
+        if (null === $ofLevel || $this->isDecided($userId, $capability)) {
+            return null;
+        }
+
+        return $allowed($ofLevel, false) ? $serving($ofLevel) : null;
+    }
+
+    /**
      * The level of the account when the settings name starting models for
      * it on this installation, else null. The AI Models page names it on
      * the button that takes the account back to them.
@@ -150,9 +176,7 @@ final readonly class SeatDefaultModel
     {
         $configured = $this->configuredIds($stored);
         $locked = $this->layers->isLocked(self::CONFIG_GROUP, $capability, $userId);
-        // The first configured value comes before the model of the level when somebody decided it
-        // for this account: the person, their group, an admin with a lock, or the operator with a pin.
-        $decided = $locked || in_array($this->layers->source($userId, self::CONFIG_GROUP, $capability), self::DECIDING_SOURCES, true);
+        $decided = $this->isDecided($userId, $capability);
         $candidates = [];
         if ($decided && isset($configured[0])) {
             $candidates[] = [$configured[0], $locked];
@@ -175,6 +199,17 @@ final readonly class SeatDefaultModel
         }
 
         return $limited ? $this->cheapest($allowed, $serving) : null;
+    }
+
+    /**
+     * Whether the first configured value comes before the model of the
+     * level, because somebody decided it for this account: the person,
+     * their group, an admin with a lock, or the operator with a pin.
+     */
+    private function isDecided(?int $userId, string $capability): bool
+    {
+        return $this->layers->isLocked(self::CONFIG_GROUP, $capability, $userId)
+            || in_array($this->layers->source($userId, self::CONFIG_GROUP, $capability), self::DECIDING_SOURCES, true);
     }
 
     /**

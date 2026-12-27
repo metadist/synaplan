@@ -91,6 +91,17 @@ describe('AIModelsConfiguration suggested-models button', () => {
     expect(button.exists()).toBe(false)
   })
 
+  it('does not name a reset button in the hint while the button is hidden', async () => {
+    const button = await mountWith([provider('openai', false)], {
+      defaults: { CHAT: 76 },
+      sources: { CHAT: 'plan' },
+      plan: { level: 'EDU', name: 'EDU' },
+    })
+
+    expect(button.exists()).toBe(false)
+    expect(wrapper?.find('[data-testid="hint-plan-defaults"]').exists()).toBe(false)
+  })
+
   it('keeps its text for an account without a plan of its own', async () => {
     const button = await mountWith([provider('openai', true)], { defaults: {}, plan: null })
 
