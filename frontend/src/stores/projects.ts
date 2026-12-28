@@ -79,7 +79,7 @@ export const useProjectsStore = defineStore('projects', () => {
       projects.value = newestFirst(answer.projects)
       chats.replaceAll(byProject)
       // Only the newest call says what is on for this person.
-      useProjectBoardSwitch().on = answer.board
+      useProjectBoardSwitch().take(answer)
       useProjectExportStore().on = answer.export
       available.value = true
     } catch (error) {

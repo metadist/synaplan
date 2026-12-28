@@ -4,7 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent, h, ref, type Ref } from 'vue'
 import { useProjectItems, type ProjectItems } from '@/composables/useProjectItems'
 import type { BoardItem, BoardItemsPart } from '@/services/api/projectBoardApi'
-import { useProjectBoardStore } from '@/stores/projectBoard'
+import { useProjectBoardStore, useProjectBoardSwitch } from '@/stores/projectBoard'
 import { noteUserChannelEvent } from '@/stores/userChannelEvents'
 import { boardItem, englishI18n, itemsPart } from './fixtures'
 
@@ -14,6 +14,7 @@ const api = vi.hoisted(() => ({
   answer: vi.fn(),
   changes: vi.fn(),
   undo: vi.fn(),
+  saveDate: vi.fn(),
 }))
 const toast = vi.hoisted(() => ({ push: vi.fn(), error: vi.fn(), warning: vi.fn() }))
 
@@ -408,5 +409,21 @@ describe('the items of a project board', () => {
 
     expect(items.items.value.map((item) => item.id)).toEqual(['a', 'new'])
     expect(api.items).toHaveBeenCalledOnce()
+  })
+
+  it('saves a date as a calendar file, and says so when it could not', async () => {
+    const items = mountItems(ref(KITCHEN))
+    await flushPromises()
+    expect(items.savesDates.value).toBe(false)
+    useProjectBoardSwitch().calendarFiles = true
+    expect(items.savesDates.value).toBe(true)
+
+    await items.saveDate(boardItem({ id: 'a', kind: 'date' }))
+    expect(api.saveDate).toHaveBeenCalledWith(KITCHEN, 'a')
+    expect(toast.error).not.toHaveBeenCalled()
+
+    api.saveDate.mockRejectedValueOnce(new Error('offline'))
+    await items.saveDate(boardItem({ id: 'a', kind: 'date' }))
+    expect(toast.error).toHaveBeenCalledWith('The file could not be downloaded.')
   })
 })

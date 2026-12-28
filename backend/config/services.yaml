@@ -275,6 +275,7 @@ parameters:
     # 1 = on for everyone, admins = on for admin accounts only, 0 = off.
     env(PROJECTS_ENABLED): ''
     env(PROJECTS_BOARD_ENABLED): ''
+    env(PROJECTS_CALENDAR_FEED_ENABLED): ''
     env(PROJECTS_EXPORT_ENABLED): ''
     # Research runs. Empty = off. Set to 1 to pin research on.
     env(RESEARCH_ENABLED): ''
@@ -1597,6 +1598,7 @@ services:
         arguments:
             $envValue: '%env(PROJECTS_ENABLED)%'
             $boardEnvValue: '%env(PROJECTS_BOARD_ENABLED)%'
+            $calendarEnvValue: '%env(PROJECTS_CALENDAR_FEED_ENABLED)%'
             $exportEnvValue: '%env(PROJECTS_EXPORT_ENABLED)%'
 
     App\Service\Project\Export\ProjectExportFiles:

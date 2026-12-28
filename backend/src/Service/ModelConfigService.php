@@ -1292,7 +1292,7 @@ final readonly class ModelConfigService
      */
     public function getEffectiveUserIdForMessage(Message $message): ?int
     {
-        $userId = $message->getUserId();
+        $userId = Message::personOf($message);
         if (!$userId) {
             return null;
         }

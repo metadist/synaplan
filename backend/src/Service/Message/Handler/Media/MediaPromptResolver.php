@@ -75,7 +75,7 @@ final readonly class MediaPromptResolver
         }
 
         $this->logger->info('MediaGenerationHandler: Starting media generation', [
-            'user_id' => $message->getUserId(),
+            'user_id' => Message::personOf($message),
             'prompt' => substr($prompt, 0, 100),
             'media_hint' => $promptMediaType,
             'is_pic2pic' => [] !== $attachedImagePaths,

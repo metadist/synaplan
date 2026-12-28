@@ -82,6 +82,16 @@ final class ProjectSearchTest extends KernelTestCase
         self::assertSame([$shared->getId()], array_column($found['chats'], 'id'));
     }
 
+    public function testWhoWroteAMessageIsItsAuthorNotTheAccountOfItsChat(): void
+    {
+        $shared = $this->chat($this->member, 'Tiles and grout', shared: true);
+        $this->message($shared, 'IN', 'Which tiles?')->setAuthorId((int) $this->owner->getId());
+        $this->em->flush();
+
+        self::assertSame('me', $this->search('tiles')['messages'][0]['from'], 'the owner wrote it, into the chat of the member');
+        self::assertSame('member', $this->search('tiles', $this->member)['messages'][0]['from']);
+    }
+
     public function testOtherProjectsPlainChatsAndHiddenRowsStayOut(): void
     {
         $other = $this->newProject($this->owner, 'Garden');
@@ -173,6 +183,19 @@ final class ProjectSearchTest extends KernelTestCase
         self::assertSame(ProjectItem::STATE_PROPOSED, $items[$proposal->getUuid()]['state']);
         self::assertNull($items[$task->getUuid()]['detail']);
         self::assertSame('Ask for the grey tiles.', implode('', array_column($items[$detail->getUuid()]['detail'], 'text')));
+    }
+
+    public function testAnItemIsFoundByItsPlace(): void
+    {
+        $date = $this->item($this->owner, 'Handover');
+        $date->setPlace('Harbour Street 4');
+        $this->em->flush();
+        static::getContainer()->get(ConfigRepository::class)->setValue(0, ProjectsConfig::GROUP, ProjectsConfig::BOARD_ENABLED, '1');
+
+        $items = $this->search('harbour')['items'];
+
+        self::assertSame([$date->getUuid()], array_column($items, 'id'));
+        self::assertSame('Harbour Street 4', implode('', array_column($items[0]['detail'], 'text')));
     }
 
     public function testWithTheBoardOffNoItemIsFound(): void

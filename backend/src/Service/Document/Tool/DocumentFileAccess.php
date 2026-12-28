@@ -37,7 +37,7 @@ final readonly class DocumentFileAccess
     {
         $isVisitor = self::WIDGET_MESSAGE === $message->getMessageType() || 'widget' === $message->getChat()?->getSource();
 
-        return $isVisitor || $message->getUserId() <= 0 ? null : $message->getUserId();
+        return $isVisitor || Message::personOf($message) <= 0 ? null : Message::personOf($message);
     }
 
     /**

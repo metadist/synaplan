@@ -115,7 +115,7 @@ class ProcessMessageCommandHandler
      */
     private function recordUsage(Message $message, array $response): void
     {
-        $user = $this->em->find(User::class, $message->getUserId());
+        $user = $this->em->find(User::class, Message::personOf($message));
         if (!$user instanceof User) {
             return;
         }

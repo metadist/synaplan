@@ -64,7 +64,7 @@ final readonly class AutoResearchGate
         // with a report only, so it would replace the plan, and what the
         // person asked to receive would never arrive. Without multi-task
         // routing no plan runs, and the research run is still the better answer.
-        if (true === ($classification['multi_step'] ?? null) && $this->routing->isRoutingEnabled($message->getUserId())) {
+        if (true === ($classification['multi_step'] ?? null) && $this->routing->isRoutingEnabled(Message::personOf($message))) {
             return GateDecision::none();
         }
         if (!$this->config->autoEnabled()) {
@@ -74,7 +74,7 @@ final readonly class AutoResearchGate
         if (Effort::Research !== $verdict->effort || !$verdict->voted) {
             return GateDecision::none();
         }
-        $user = $this->users->find($message->getUserId());
+        $user = $this->users->find(Message::personOf($message));
         if (!$user instanceof User) {
             return GateDecision::none();
         }

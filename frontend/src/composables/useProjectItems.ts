@@ -6,8 +6,13 @@ import {
   type ItemsRest,
   type ProjectItemList,
 } from '@/composables/useProjectItemList'
-import type { BoardAnswer, BoardItem, NoteFields } from '@/services/api/projectBoardApi'
-import { useProjectBoardStore } from '@/stores/projectBoard'
+import {
+  projectBoardApi,
+  type BoardAnswer,
+  type BoardItem,
+  type NoteFields,
+} from '@/services/api/projectBoardApi'
+import { useProjectBoardStore, useProjectBoardSwitch } from '@/stores/projectBoard'
 
 /** How long "Removed · Undo" stays: long enough to reach it with the keyboard. */
 const UNDO_TOAST_MS = 12000
@@ -38,6 +43,9 @@ export interface ProjectItems {
   remove: (item: BoardItem) => Promise<void>
   /** Correct what a note says; false when it was not stored. */
   edit: (item: BoardItem, fields: NoteFields) => Promise<boolean>
+  /** A date can be saved as a calendar file. */
+  savesDates: ComputedRef<boolean>
+  saveDate: (item: BoardItem) => Promise<void>
 }
 
 type OfferUndo = (message: string, undo: () => Promise<unknown>) => void
@@ -126,6 +134,23 @@ function useProposalAnswers(
   }
 
   return { answerAll, offerBack }
+}
+
+/** Saving a date of the project as a calendar file, for whom that is on. */
+function useDateFiles(projectId: Ref<string>): Pick<ProjectItems, 'savesDates' | 'saveDate'> {
+  const { t } = useI18n()
+  const notify = useNotification()
+  const access = useProjectBoardSwitch()
+
+  async function saveDate(item: BoardItem): Promise<void> {
+    try {
+      await projectBoardApi.saveDate(projectId.value, item.id)
+    } catch {
+      notify.error(t('projects.files.downloadFailed'))
+    }
+  }
+
+  return { savesDates: computed(() => access.calendarFiles), saveDate }
 }
 
 /**
@@ -224,5 +249,6 @@ export function useProjectItems(projectId: Ref<string>): ProjectItems {
     answerAll,
     remove,
     edit,
+    ...useDateFiles(projectId),
   }
 }

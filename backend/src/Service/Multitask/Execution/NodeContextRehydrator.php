@@ -65,7 +65,7 @@ final readonly class NodeContextRehydrator
         $context = new NodeContext(
             $message,
             [],
-            $message->getUserId(),
+            Message::personOf($message),
             $classification,
             $options,
             $planCapabilities,

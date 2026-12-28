@@ -49,6 +49,7 @@ vi.mock('@/composables/useProjectItems', async () => {
       load: board.load,
       arrived: vi.fn(async () => undefined),
       add: vi.fn(),
+      savesDates: make(false),
     }),
   }
 })

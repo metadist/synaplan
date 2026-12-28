@@ -53,9 +53,10 @@ to them.
 | PJ53 (R1) | merged 2026-12-16 | #3778 | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
 | PJ31–PJ34, PJ22, PJ42, PJ43 | merged | in the section | The board of R2, flag off. See "2026-12-17 — R2 starts with the board" below. |
 | PJ55 | under way | #4111, #4114, #4183, #4199, #4201 | The board is still off. G14, G20, G34 and G37 are met. The fixed limits on items and files are gone (§0 #219). |
-| PJ57 | under way | `feat/projects-export` | Take a project with you as one ZIP, off by default, also in the phone app (§0 #152). G36 is met without `dates.ics`, which waits for PJ56. See "PJ57: a project as one ZIP" at the end. |
 | PJ56, PJ37, PJ58 | not started | — | The rest of R2, `06` §5 |
-| R3 and the final set | not started | — | `06` §5; every ☐ and Ask row of §0 waits for its step |
+| PJ57 | under way | #4228 | Take a project with you as one ZIP, off by default, also in the phone app (§0 #152). G36 is met without `dates.ics`, which is a pull request of its own. See "PJ57: a project as one ZIP" at the end. |
+| PJ12 | part 1 of 2 open | `refactor/message-author` | Every message knows who wrote it, and a turn runs for that person. Nothing looks different. Part 2 (writing together, behind `PROJECTS.SHARING_ENABLED`) comes next. See "PJ12, part 1" at the end. |
+| The rest of R3 and the final set | not started | — | `06` §5; every ☐ and Ask row of §0 waits for its step |
 
 ---
 
@@ -5818,13 +5819,56 @@ The flag migration that turns projects and mails as files on is #3778.
     account and a number per month on a paid one. 2) After "New chat" nothing
     shows that the server is still making it (`ProjectChatPane.vue`,
     `startNew`); the project picker acts on the chat before until then.
-- **PJ57: a project as one ZIP** (branch `feat/projects-export`,
+- **PJ12, part 1: who wrote a message** (branch `refactor/message-author`).
+  Nothing looks different and there is no flag. It is the ground for
+  writing together (part 2).
+  - **The column.** `BMESSAGES.BAUTHORID` holds the signed-in person who
+    sent an incoming message. Null means the account of the chat, which is
+    true for every row from before, for widget visitors, guests, e-mail and
+    the other channels. An answer has no author (`Message::authorId()`).
+  - **Account and person are two things now.** `Message::getUserId()` stays
+    the account the chat lies in. `Message::personOf($message)` is whoever
+    the turn runs for: files, apps, memories, model, language, budget. 153
+    places in 67 files asked for the account and meant the person. As long
+    as one person writes in a chat both are the same, so nothing changes.
+    Without this a member's turn would run with the owner's files and apps.
+  - **The guard.** `MessageAccountReadersTest` reads the source and fails
+    for a new place that asks a message for its account without being
+    listed with a reason.
+  - **The migration, measured** on a copy with 1,000,000 messages
+    (1,940 MB, MariaDB 13.1.2): the column 11 ms (`ALGORITHM=INSTANT`), the
+    index 3.0 s (`ALGORITHM=INPLACE, LOCK=NONE`). A second connection wrote
+    307,390 rows meanwhile, the slowest insert took 45.8 ms.
+    `Version20261228140000Test` fails when either one needs a copy or a
+    lock.
+  - **Red first:** 103 tests on the old code, 11 errors and 1 failure.
+    Now `phpunit --filter 'MessageAuthorTest|Version20261228140000Test|
+    TurnAuthorTest|StreamReplyPersisterTest|ModelConfigServiceTest|
+    MessageAccountReadersTest'`: 104 tests, 315 assertions, green.
+  - **`make ci-local`:** 22,663 PHP tests, 2 red, both in
+    `OidcDiscoveryRouteTest` (see below). PHPStan, deptrac, php-cs-fixer
+    and the root tests green.
+  - **By hand** on the running stack with a real model: a question and a
+    follow-up, a file, a picture, a quote, "Again", a Word document, a web
+    search, an oak leaf drawn, a memory kept and used in another chat, an
+    answer stopped, a chat in a project that reads its source, incognito, a
+    guest, a widget visitor, `POST /messages/send`, and the chat page. The
+    rows show the person on what they sent, and null everywhere else.
+  - **Not tested:** the migration on the Galera cluster. The index is built
+    in total order there, so writes can wait for about 3 s per million
+    messages. "Continue response" was not tried by hand.
+  - **Found on the way, not fixed here:** `OidcDiscoveryRouteTest` sets the
+    discovery address but not the client id. In the dev container an empty
+    `OIDC_CLIENT_ID` from `backend/.env` wins over `.env.test`, and two of
+    its tests answer 503. With `OIDC_CLIENT_ID=test-client` they pass, as
+    they do on GitHub.
+- **PJ57: a project as one ZIP** (branch `feat/projects-export`, #4228,
   2026-12-28). "Export" in the project's menu and an icon on the project
   page, off by default (`PROJECTS_EXPORT_ENABLED`). The owner's eight
   answers are in §0 #152, the ZIP and the routes in `03` §10 and §22.
-  - **Without `dates.ics`.** The calendar writer of PJ56 is not on `main`.
-    That part is a pull request of its own; PJ58 needs it. Until then the
-    dates are in `project.json` only.
+  - **Without `dates.ics`.** The calendar writer (PJ56, #4207) came to
+    `main` when this was done. That part is a pull request of its own; PJ58
+    needs it. Until then the dates are in `project.json` only.
   - **G36, without `dates.ics`: met.** Ten files of 25 MB and 3,000 small
     ones, 5,000 items, a chat of 400 long messages: a ZIP of 275 MB, memory
     grew by 19.5 MB (bar 64 MB), counts and hashes match, the CSV is read

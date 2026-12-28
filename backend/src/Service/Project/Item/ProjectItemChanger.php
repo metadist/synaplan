@@ -38,6 +38,7 @@ final readonly class ProjectItemChanger
                 'endAt' => $item->setEndAt($value instanceof \DateTimeImmutable ? $value : null),
                 'allDay' => $item->setAllDay(true === $value),
                 'rrule' => $item->setRrule(self::text($value)),
+                'place' => $item->setPlace(self::text($value)),
                 'amount' => $item->setAmount(self::text($value)),
                 'estimated' => $item->setEstimated(true === $value),
                 'waiting' => $item->setWaitingSince(true === $value ? ($item->getWaitingSince() ?? new \DateTimeImmutable()) : null),

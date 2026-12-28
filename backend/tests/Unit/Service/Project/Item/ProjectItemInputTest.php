@@ -49,6 +49,15 @@ final class ProjectItemInputTest extends TestCase
         self::assertSame("Line one\nLine two", $fields['detail']);
     }
 
+    public function testADateTakesAPlaceOnOneLineAndATaskTakesNone(): void
+    {
+        $fields = $this->input->read(['title' => 'x', 'startAt' => '2026-11-30T10:00:00Z', 'place' => "Room 1\nMain St"], ProjectItem::KIND_DATE, $this->berlin, true);
+        self::assertSame('Room 1 Main St', $fields['place']);
+
+        $this->expectException(ProjectException::class);
+        $this->input->read(['title' => 'x', 'place' => 'Room 1'], ProjectItem::KIND_TASK, $this->berlin, true);
+    }
+
     public function testAmountsAreNormalizedWithoutFloatDrift(): void
     {
         $read = fn (mixed $amount): mixed => $this->input->read(['title' => 'x', 'amount' => $amount], ProjectItem::KIND_COST, $this->berlin, true)['amount'];

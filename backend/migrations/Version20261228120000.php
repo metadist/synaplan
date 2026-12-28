@@ -8,30 +8,36 @@ use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
 
 /**
- * The switch for taking a project along as one ZIP, off (PJ57):
- * `PROJECTS.EXPORT_ENABLED`. `PROJECTS_EXPORT_ENABLED` in the environment
- * wins over the row.
+ * Dates of a project's board and calendar files. A date gets a place. The
+ * other three say which event of a calendar file an item came from, so a
+ * later version of the same event finds its item: the SHA-256 of the
+ * event's UID, the original start of one occurrence of a series (UTC), and
+ * the version last seen, so an older one that arrives late changes nothing.
  *
- * Idempotent: an INSERT guarded by NOT EXISTS.
+ * Galera-safe: raw addSql, IF NOT EXISTS, no Schema API. Idempotent.
  */
 final class Version20261228120000 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return 'Add the switch PROJECTS.EXPORT_ENABLED, off';
+        return 'Add the place of a project date and the calendar event it came from to BPROJECTITEMS';
     }
 
     public function up(Schema $schema): void
     {
-        $this->addSql(
-            "INSERT INTO BCONFIG (BOWNERID, BGROUP, BSETTING, BVALUE)
-            SELECT 0, 'PROJECTS', 'EXPORT_ENABLED', '0' FROM DUAL
-            WHERE NOT EXISTS (SELECT 1 FROM BCONFIG WHERE BOWNERID = 0 AND BGROUP = 'PROJECTS' AND BSETTING = 'EXPORT_ENABLED')"
-        );
+        $this->addSql('ALTER TABLE BPROJECTITEMS ADD COLUMN IF NOT EXISTS BPLACE VARCHAR(200) DEFAULT NULL');
+        $this->addSql('ALTER TABLE BPROJECTITEMS ADD COLUMN IF NOT EXISTS BSOURCEUID CHAR(64) DEFAULT NULL');
+        $this->addSql('ALTER TABLE BPROJECTITEMS ADD COLUMN IF NOT EXISTS BSOURCEOCCURRENCE DATETIME DEFAULT NULL');
+        $this->addSql('ALTER TABLE BPROJECTITEMS ADD COLUMN IF NOT EXISTS BSOURCEVERSION VARCHAR(32) DEFAULT NULL');
+        $this->addSql('CREATE INDEX IF NOT EXISTS idx_project_item_source_uid ON BPROJECTITEMS (BPROJECTID, BSOURCEUID)');
     }
 
     public function down(Schema $schema): void
     {
-        $this->addSql("DELETE FROM BCONFIG WHERE BOWNERID = 0 AND BGROUP = 'PROJECTS' AND BSETTING = 'EXPORT_ENABLED'");
+        $this->addSql('DROP INDEX IF EXISTS idx_project_item_source_uid ON BPROJECTITEMS');
+        $this->addSql('ALTER TABLE BPROJECTITEMS DROP COLUMN IF EXISTS BSOURCEVERSION');
+        $this->addSql('ALTER TABLE BPROJECTITEMS DROP COLUMN IF EXISTS BSOURCEOCCURRENCE');
+        $this->addSql('ALTER TABLE BPROJECTITEMS DROP COLUMN IF EXISTS BSOURCEUID');
+        $this->addSql('ALTER TABLE BPROJECTITEMS DROP COLUMN IF EXISTS BPLACE');
     }
 }

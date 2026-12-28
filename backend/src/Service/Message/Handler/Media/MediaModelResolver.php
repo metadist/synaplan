@@ -84,7 +84,7 @@ final readonly class MediaModelResolver
     /** Whether the seat of the sender reaches a named row. True while the seat rule does not act. */
     private function seatTakes(Message $message, int $modelId): bool
     {
-        return null === $this->groupPolicy || $this->groupPolicy->seatReaches($message->getUserId(), $modelId);
+        return null === $this->groupPolicy || $this->groupPolicy->seatReaches(Message::personOf($message), $modelId);
     }
 
     /**

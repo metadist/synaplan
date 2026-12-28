@@ -555,6 +555,12 @@ writing into calendars (§0 #103).
   (PJ48, G24). The AI no longer answers every message: PJ59 builds the
   rule of §0 #141; this step stores the author and keeps the queue.
   Gate G38.
+- **2026-12-28 (owner):** two pull requests. Part 1 adds the column, stores
+  the author and separates the account of a chat from the person who wrote;
+  nothing looks different. Part 2 is writing together, behind the flag. A
+  chat of a project can get "Can write" before PJ20 (§0 #71 changed), the
+  answers come one after the other (§0 #37), and the sender's model answers
+  (§0 #67).
 
 ### PJ13 — names on messages and "Can write" in the share dialog
 
@@ -1216,8 +1222,8 @@ The mockup, PJ54, is part of release 1.
 - **Exit:** G36; the second pass looked for another person's data and
   for a secret in the ZIP.
 - **As built (2026-12-28):** without `dates.ics`, which follows in a pull
-  request of its own once the writer of PJ56 is on `main`. The phone app
-  has the export too (§0 #152). The ZIP is written with
+  request of its own: the writer of PJ56 (#4207) came to `main` when this
+  was done. The phone app has the export too (§0 #152). The ZIP is written with
   `maennchen/zipstream-php`, which the owner approved. `ProjectFiles`
   stays as it is; the export has queries of its own
   (`ProjectExportQuery`) that read in parts.

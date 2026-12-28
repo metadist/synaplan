@@ -51,6 +51,7 @@ describe('projects store', () => {
         project('b', '2026-11-02T10:00:00+00:00'),
       ],
       board: true,
+      calendarFiles: true,
       export: true,
     })
     api.listChats.mockImplementation(async (id: string) =>
@@ -64,6 +65,7 @@ describe('projects store', () => {
     expect(store.projectOfChat(null)).toBeUndefined()
     expect(store.available).toBe(true)
     expect(useProjectBoardSwitch().on).toBe(true)
+    expect(useProjectBoardSwitch().calendarFiles).toBe(true)
     expect(useProjectExportStore().on).toBe(true)
 
     store.reset()
@@ -135,6 +137,7 @@ describe('projects store', () => {
     api.list.mockResolvedValueOnce({
       projects: [project('a', '2026-11-01T10:00:00+00:00')],
       board: true,
+      calendarFiles: true,
       export: true,
     })
     api.listChats.mockResolvedValue([])
@@ -152,7 +155,12 @@ describe('projects store', () => {
     await store.loadOnce()
     expect(store.loaded).toBe(false)
 
-    api.list.mockResolvedValueOnce({ projects: [], board: false, export: false })
+    api.list.mockResolvedValueOnce({
+      projects: [],
+      board: false,
+      calendarFiles: false,
+      export: false,
+    })
     auth.user = { ...auth.user, level: 'CORE' }
     await vi.waitFor(() => expect(store.loaded).toBe(true))
     expect(api.list).toHaveBeenCalledTimes(2)
@@ -163,6 +171,7 @@ describe('projects store', () => {
     let answerOfThePlanBefore: (value: {
       projects: never[]
       board: boolean
+      calendarFiles: boolean
       export: boolean
     }) => void = () => {}
     api.list.mockReturnValueOnce(
@@ -170,22 +179,28 @@ describe('projects store', () => {
         answerOfThePlanBefore = resolve
       })
     )
-    api.list.mockResolvedValueOnce({ projects: [], board: false, export: false })
+    api.list.mockResolvedValueOnce({
+      projects: [],
+      board: false,
+      calendarFiles: false,
+      export: false,
+    })
     const store = useProjectsStore()
     const first = store.load()
     await store.load()
     expect(useProjectBoardSwitch().on).toBe(false)
 
-    answerOfThePlanBefore({ projects: [], board: true, export: true })
+    answerOfThePlanBefore({ projects: [], board: true, calendarFiles: true, export: true })
     await first
     expect(useProjectBoardSwitch().on).toBe(false)
+    expect(useProjectBoardSwitch().calendarFiles).toBe(false)
     expect(useProjectExportStore().on).toBe(false)
   })
 
   it('leaves another account to the reset: a new sign-in asks once, through loadOnce', async () => {
     const auth = useAuthStore()
     auth.user = { id: 7, email: 'person@example.com', level: 'CORE' }
-    api.list.mockResolvedValue({ projects: [], board: false, export: false })
+    api.list.mockResolvedValue({ projects: [], board: false, calendarFiles: false, export: false })
     const store = useProjectsStore()
     await store.loadOnce()
 

@@ -85,6 +85,6 @@ final class ProjectsConfigExportTest extends TestCase
         $repository = $this->createStub(ConfigRepository::class);
         $repository->method('getValue')->willReturnCallback(static fn (int $owner, string $group, string $setting): ?string => $stored[$setting] ?? null);
 
-        return new ProjectsConfig($repository, '', '', $exportEnv);
+        return new ProjectsConfig($repository, '', '', exportEnvValue: $exportEnv);
     }
 }

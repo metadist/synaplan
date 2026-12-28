@@ -266,7 +266,7 @@ final class ProjectExportAttackTest extends WebTestCase
     private function switchExport(string $for): void
     {
         static::getContainer()->set(BillingService::class, new BillingService('sk_live_test', new StripePriceMap(['PRO' => 'price_1RealPro'])));
-        static::getContainer()->set(ProjectsConfig::class, new ProjectsConfig(static::getContainer()->get(ConfigRepository::class), '1', '1', $for));
+        static::getContainer()->set(ProjectsConfig::class, new ProjectsConfig(static::getContainer()->get(ConfigRepository::class), '1', '1', exportEnvValue: $for));
     }
 
     private function ownerWithProject(): void

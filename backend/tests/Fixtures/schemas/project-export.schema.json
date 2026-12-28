@@ -59,7 +59,7 @@
       "type": "object",
       "required": [
         "id", "kind", "state", "parentId", "sort", "visibility", "waitingSince", "title", "detail", "startAt", "endAt",
-        "dueAt", "allDay", "rrule", "contact", "amount", "estimated", "sourceKind", "sourceChat", "sourceFile",
+        "dueAt", "allDay", "rrule", "place", "contact", "amount", "estimated", "sourceKind", "sourceChat", "sourceFile",
         "sourceFileGone", "proposedChange", "createdAt", "updatedAt", "createdBy"
       ],
       "properties": {
@@ -80,6 +80,7 @@
         "dueAt": { "$ref": "#/$defs/dayOrMoment" },
         "allDay": { "type": "boolean" },
         "rrule": { "type": ["string", "null"], "description": "RFC 5545." },
+        "place": { "type": ["string", "null"], "description": "Where a date takes place." },
         "contact": { "type": ["string", "null"] },
         "amount": { "type": ["string", "null"], "description": "A decimal number in the project's currency." },
         "estimated": { "type": "boolean" },

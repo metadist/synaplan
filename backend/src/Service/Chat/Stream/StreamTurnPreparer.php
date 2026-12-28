@@ -258,7 +258,8 @@ final readonly class StreamTurnPreparer
         $continued = (bool) $turn->input->continueMessageId;
 
         $incoming = new Message();
-        $incoming->setUserId($turn->caller->user->getId());
+        $incoming->setUserId($state->chat?->getUserId() ?? (int) $turn->caller->user->getId());
+        $incoming->setAuthorId($turn->caller->personId());
         $incoming->setChat($state->chat);
         $incoming->setTrackingId((int) $turn->trackId);
         $incoming->setProviderIndex('WEB');

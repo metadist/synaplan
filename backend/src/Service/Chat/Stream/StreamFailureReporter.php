@@ -302,7 +302,7 @@ final readonly class StreamFailureReporter
     private function errorReply(StreamTurnRequest $turn, StreamTurnState $state, string $language, string $text): Message
     {
         $outgoing = new Message();
-        $outgoing->setUserId($turn->caller->user->getId());
+        $outgoing->setUserId($state->incoming()->getUserId());
         $outgoing->setChat($state->chat);
         $outgoing->setTrackingId((int) $turn->trackId);
         $outgoing->setProviderIndex($state->incoming()->getProviderIndex());

@@ -89,12 +89,14 @@
             :key="item.id"
             :item="item"
             :busy="board.busy.value.has(item.id)"
+            :downloadable="board.savesDates.value"
             :late="view.overdue.has(item.id)"
             :currency="currency"
             @done="(done) => keepingFocus(item, () => board.setDone(item, done))"
             @answer="(yes) => keepingFocus(item, () => board.answer(item, yes))"
             @remove="keepingFocus(item, () => board.remove(item))"
             @open-file="(fileId) => emit('openFile', fileId)"
+            @download="board.saveDate(item)"
           />
         </ul>
         <button

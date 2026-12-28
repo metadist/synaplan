@@ -15,9 +15,10 @@ use App\Service\Billing\PremiumFeatureGate;
  * 404 and a chat in a project is a plain chat. While it says "paid", the
  * same holds for an account that pays nothing; what counts as paid is
  * {@see PremiumFeatureGate}, the one place that decides it for every paid
- * feature. The board and the export have their own switches with the same
- * positions ({@see ProjectsConfig::boardAudience()},
- * {@see ProjectsConfig::exportAudience()}).
+ * feature. The board has its own switch with the same positions
+ * ({@see ProjectsConfig::boardAudience()}), and so have calendar files
+ * ({@see ProjectsConfig::calendarAudience()}) and the export
+ * ({@see ProjectsConfig::exportAudience()}).
  */
 final readonly class ProjectsAccess
 {
@@ -37,6 +38,11 @@ final readonly class ProjectsAccess
     public function boardExists(): bool
     {
         return $this->config->isBoardEnabled();
+    }
+
+    public function calendarExists(): bool
+    {
+        return $this->config->isCalendarEnabled();
     }
 
     public function allows(?User $user): bool
@@ -63,6 +69,11 @@ final readonly class ProjectsAccess
     public function allowsBoardOwner(?int $userId): bool
     {
         return $this->reachesOwner($this->config->boardAudience(), $userId);
+    }
+
+    public function allowsCalendar(?User $user): bool
+    {
+        return $this->reaches($this->config->calendarAudience(), $user);
     }
 
     public function exportExists(): bool

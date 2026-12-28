@@ -23,6 +23,7 @@ function page(items: BoardItem[]) {
     failed: ref(false),
     rest: ref(null),
     busy: ref(new Set()),
+    savesDates: ref(false),
     load,
     arrived,
   } as unknown as ProjectItems

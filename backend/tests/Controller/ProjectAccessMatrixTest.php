@@ -72,6 +72,7 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
         'api_projects_items_quick' => ['POST', '/{uuid}/items/quick', ['kind' => 'task', 'text' => 'Measure'], 201, 404],
         'api_projects_items_answer' => ['POST', '/{uuid}/items/answer', ['items' => ['{itemId}'], 'answer' => 'accept'], 200, 404],
         'api_projects_items_get' => ['GET', '/{uuid}/items/{itemId}', null, 200, 404],
+        'api_projects_calendar_date' => ['GET', '/{uuid}/items/{dateId}.ics', null, 200, 404],
         'api_projects_items_update' => ['PATCH', '/{uuid}/items/{itemId}', ['title' => 'Measure twice'], 200, 404],
         'api_projects_export_plan' => ['GET', '/{uuid}/export/plan', null, 200, 404],
         'api_projects_export_download' => ['GET', '/{uuid}/export', null, 200, 404],
@@ -239,6 +240,9 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
         $free = $this->newChat($owner);
         $item = new ProjectItem(Uuid::v4()->toRfc4122(), (int) $project->getId(), ProjectItem::KIND_TASK, ProjectItem::STATE_OPEN, 'Measure', ProjectItem::SOURCE_MANUAL, (int) $owner->getId());
         $this->em->persist($item);
+        $date = new ProjectItem(Uuid::v4()->toRfc4122(), (int) $project->getId(), ProjectItem::KIND_DATE, ProjectItem::STATE_OPEN, 'Tasting', ProjectItem::SOURCE_MANUAL, (int) $owner->getId());
+        $date->setStartAt(new \DateTimeImmutable('2027-01-14 17:00', new \DateTimeZone('UTC')));
+        $this->em->persist($date);
         $this->em->flush();
 
         return [
@@ -248,6 +252,7 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
             '{chatId}' => (string) $chat->getId(),
             '{freeChatId}' => (string) $free->getId(),
             '{itemId}' => $item->getUuid(),
+            '{dateId}' => $date->getUuid(),
         ];
     }
 
@@ -273,6 +278,6 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
     private function switchFeature(string $flag): void
     {
         static::getContainer()->set(BillingService::class, new BillingService('sk_live_test', new StripePriceMap(['PRO' => 'price_1RealPro'])));
-        static::getContainer()->set(ProjectsConfig::class, new ProjectsConfig(static::getContainer()->get(ConfigRepository::class), $flag, '0' === $flag ? '0' : '1', '0' === $flag ? '0' : '1'));
+        static::getContainer()->set(ProjectsConfig::class, new ProjectsConfig(static::getContainer()->get(ConfigRepository::class), $flag, '0' === $flag ? '0' : '1', '0' === $flag ? '0' : '1', '0' === $flag ? '0' : '1'));
     }
 }

@@ -60,10 +60,21 @@ function path(projectId: string, rest = ''): string {
 }
 
 export const projectsApi = {
-  /** The account's projects, and whether the project board and the export are on for it. */
-  async list(): Promise<{ projects: ProjectItem[]; board: boolean; export: boolean }> {
+  /** The account's projects, and whether the project board, its calendar files and the export are on for it. */
+  async list(): Promise<{
+    projects: ProjectItem[]
+    board: boolean
+    calendarFiles: boolean
+    export: boolean
+  }> {
     const data = await httpClient(BASE, { schema: GetApiProjectsListResponseSchema })
-    return { projects: data.projects, board: data.board, export: data.export === true }
+    // A server from before calendar files or the export does not say; there they are off.
+    return {
+      projects: data.projects,
+      board: data.board,
+      calendarFiles: data.calendarFiles ?? false,
+      export: data.export ?? false,
+    }
   },
 
   async create(name: string, description?: string): Promise<ProjectItem> {

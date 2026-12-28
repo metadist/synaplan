@@ -418,7 +418,7 @@ final readonly class DocumentGenerationRunner implements TaskRunner, ModelFallba
         $source = $context->message;
         $request = (string) $source->getText();
         $m = new Message();
-        $m->setUserId((int) $source->getUserId());
+        $m->forTurnOf($source);
         $m->setText($prompt);
         $m->setLanguage($language);
         $m->setDirection('IN');

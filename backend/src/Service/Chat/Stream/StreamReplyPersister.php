@@ -58,7 +58,7 @@ final readonly class StreamReplyPersister
         $taskFiles = $this->announceHandlerFiles($sse, $turn, $state, $metadata);
 
         $generatedFile = null;
-        $handedOver = $this->handedOver($turn, $state, $metadata);
+        $handedOver = $this->handedOver($state, $metadata);
         if ($state->continued) {
             $this->joinContinuation($state, $relay->responseText);
             ContinuedAnswerUsage::setAside($state->continued);
@@ -170,15 +170,15 @@ final readonly class StreamReplyPersister
 
     /**
      * The row a turn handed over to a run wrote for its answer: in this chat,
-     * the caller's, and an answer.
+     * in the account of its question, and an answer.
      *
      * @param array<string, mixed> $metadata
      */
-    private function handedOver(StreamTurnRequest $turn, StreamTurnState $state, array $metadata): ?Message
+    private function handedOver(StreamTurnState $state, array $metadata): ?Message
     {
         $id = $metadata[ChatLoopTurn::REPLY_ID] ?? null;
         $row = \is_int($id) ? $this->em->find(Message::class, $id) : null;
-        if (!$row instanceof Message || $row->getChatId() !== $state->chat?->getId() || $row->getUserId() !== $turn->caller->user->getId() || 'OUT' !== $row->getDirection()) {
+        if (!$row instanceof Message || $row->getChatId() !== $state->chat?->getId() || $row->getUserId() !== $state->incoming()->getUserId() || 'OUT' !== $row->getDirection()) {
             return null;
         }
 
@@ -195,7 +195,7 @@ final readonly class StreamReplyPersister
     private function newReply(SseWriter $sse, StreamTurnRequest $turn, StreamTurnState $state, array $classification, array $metadata, StreamChunkRelay $relay, array $taskFiles): array
     {
         $outgoing = new Message();
-        $outgoing->setUserId($turn->caller->user->getId());
+        $outgoing->setUserId($state->incoming()->getUserId());
         $outgoing->setChat($state->chat);
         $outgoing->setTrackingId((int) $turn->trackId);
         $outgoing->setProviderIndex($state->incoming()->getProviderIndex());

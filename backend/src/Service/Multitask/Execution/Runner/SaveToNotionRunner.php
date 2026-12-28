@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Multitask\Execution\Runner;
 
 use App\Entity\McpServerConfig;
+use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Service\Mcp\McpClientConfig;
@@ -81,7 +82,7 @@ final readonly class SaveToNotionRunner implements TaskRunner
 
     public function run(TaskNode $node, NodeContext $context): NodeResult
     {
-        $userId = (int) ($context->userId ?? $context->message->getUserId());
+        $userId = (int) ($context->userId ?? Message::personOf($context->message));
         if (!$this->clientConfig->isClientEnabled($userId)) {
             return NodeResult::failed($this->executionGate->refusal('notion_client_off', $this->localeOf($userId)));
         }

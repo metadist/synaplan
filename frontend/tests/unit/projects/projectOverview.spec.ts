@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { overviewOf, proposalSources } from '@/utils/projectOverview'
-import { boardAmountText } from '@/utils/projectBoardText'
+import { boardAmountText, proposedChangeText } from '@/utils/projectBoardText'
 import { boardItem } from './fixtures'
 
 const NOW = new Date(2026, 11, 21, 14, 0)
@@ -180,5 +180,20 @@ describe('the amount of a cost', () => {
   it('is nothing without an amount', () => {
     expect(boardAmountText(null, 'EUR', 'en')).toBe('')
     expect(boardAmountText('abc', 'EUR', 'en')).toBe('')
+  })
+})
+
+describe('a proposed change in a few words', () => {
+  const day = (date: Date) => `${date.getDate()}.${date.getMonth() + 1}.`
+  const clock = (date: Date) => `${date.getHours()}:00`
+
+  it('names the new place after the new day', () => {
+    expect(proposedChangeText({ startAt: '2027-01-14', place: 'Room 2' }, day, clock)).toBe(
+      '14.1., Room 2'
+    )
+  })
+
+  it('says nothing of a place that is taken away', () => {
+    expect(proposedChangeText({ place: null }, day, clock)).toBe('')
   })
 })

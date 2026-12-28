@@ -208,7 +208,7 @@ final class ProjectExportTest extends KernelTestCase
     public function testWhatThePersonMayNotUseIsLeftOutAndNamed(): void
     {
         $config = static::getContainer()->get(ConfigRepository::class);
-        static::getContainer()->set(ProjectsConfig::class, new ProjectsConfig($config, '1', '0', '1'));
+        static::getContainer()->set(ProjectsConfig::class, new ProjectsConfig($config, '1', '0', exportEnvValue: '1'));
         $config->setValue(0, 'CHAT', 'EXPORT_ENABLED', '0');
         $this->newProjectItems($this->project, [['BTITLE' => 'A task']]);
         $this->chat($this->owner, 'Tiles', ['How much?']);

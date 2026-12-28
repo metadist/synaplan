@@ -42,7 +42,7 @@ final readonly class TurnDispatcher
     /** The `generating` status, naming the user's chat model. */
     public function announce(Message $message, TurnStatus $status): void
     {
-        $chatModelId = $this->modelConfigService->getDefaultModel('CHAT', $message->getUserId());
+        $chatModelId = $this->modelConfigService->getDefaultModel('CHAT', Message::personOf($message));
         $status->report('generating', 'Generating response...', [
             'model_id' => $chatModelId,
             'provider' => $chatModelId ? $this->modelConfigService->getProviderForModel($chatModelId) : null,

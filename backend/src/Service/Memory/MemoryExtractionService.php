@@ -52,7 +52,7 @@ final readonly class MemoryExtractionService
     {
         $this->logger->info('Memory extraction triggered (AI-based with update capability)', [
             'message_id' => $message->getId(),
-            'user_id' => $message->getUserId(),
+            'user_id' => Message::personOf($message),
             'existing_memories_count' => count($existingMemories),
         ]);
 
@@ -181,7 +181,7 @@ RULES:
 PROMPT;
 
         try {
-            $extractionConfig = $this->getExtractionModelConfig($message->getUserId());
+            $extractionConfig = $this->getExtractionModelConfig(Message::personOf($message));
 
             $aiOptions = [
                 'temperature' => 0.3, // Low temperature for consistent extraction
@@ -189,7 +189,7 @@ PROMPT;
                 'provider' => $extractionConfig['provider'], 'caller_meters' => true, 'usage_action' => 'MEMORY_EXTRACTION',
             ];
 
-            if ($this->structuredOutputConfig->isEnabled($message->getUserId())) {
+            if ($this->structuredOutputConfig->isEnabled(Message::personOf($message))) {
                 $aiOptions['structured_output'] = MemoryExtractionSchema::build();
             }
 
@@ -198,14 +198,14 @@ PROMPT;
                     ['role' => 'system', 'content' => $systemPrompt],
                     ['role' => 'user', 'content' => $userPrompt],
                 ],
-                $message->getUserId(),
+                Message::personOf($message),
                 $aiOptions
             );
 
             $content = $response['content'] ?? '';
 
             /** @var User $user */
-            $user = $this->entityManager->getReference(User::class, $message->getUserId());
+            $user = $this->entityManager->getReference(User::class, Message::personOf($message));
             \App\Service\Usage\LegacyUsageWriter::record($this->rateLimitService, $user, 'MEMORY_EXTRACTION', [
                 'provider' => $response['provider'] ?? 'unknown',
                 'model' => $response['model'] ?? 'unknown',
