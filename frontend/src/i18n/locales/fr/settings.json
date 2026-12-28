@@ -1043,7 +1043,6 @@
       "creditHint": "Utilisé ensuite. Il reste jusqu'à ce que vous l'ayez utilisé, y compris après la fin du mois.",
       "used": "Utilisé ce mois-ci",
       "usedHint": "Ce que votre utilisation a coûté depuis le début de ce mois de facturation.",
-      "manage": "Recharger et recharge automatique",
       "link": "Budget et recharges",
       "topup": "Plus {amount} que vous avez ajoutés pour ce mois de facturation. Ils comptent jusqu'à la fin du mois.",
       "includedHintEnds": "Utilisé en premier. Votre abonnement se termine avec ce mois de facturation : aucun nouveau montant ne s'ajoute."
@@ -1063,22 +1062,24 @@
       "end": "Annuler cette recharge",
       "endTitle": "Annuler cette recharge ?",
       "endBody": "La facture est annulée et rien n'est débité. Vous pourrez ensuite lancer une nouvelle recharge.",
+      "endBodyAuto": "La facture est annulée et rien n'est débité. La recharge automatique est désactivée elle aussi, pour que rien ne soit débité ensuite sans vous. Vous pouvez la réactiver à tout moment.",
       "ended": "La recharge a été annulée. Rien n'a été débité.",
+      "endedAutoOff": "La recharge a été annulée et rien n'a été débité. La recharge automatique est maintenant désactivée.",
       "retryTitle": "Réessayer la recharge de {amount} ?",
       "notEnded": "Cette recharge n'a pas pu être annulée, car son paiement est encore en cours. Vérifiez à nouveau dans un instant.",
       "paidNotCredited": "Cette recharge a été payée, mais nous n'avons pas pu l'ajouter à votre budget. Veuillez contacter l'assistance pour que nous puissions corriger cela."
     },
     "auto": {
       "title": "Recharge automatique",
-      "intro": "Quand il reste {trigger} ou moins de votre budget, nous le rechargeons avec votre moyen de paiement enregistré, pour que votre travail ne s'arrête pas.",
+      "intro": "Quand votre budget devient faible, nous le rechargeons avec votre moyen de paiement enregistré, pour que votre travail ne s'arrête pas.",
       "status": {
         "on": "Activée",
         "off": "Désactivée",
         "paused": "En pause"
       },
       "line": {
-        "on": "Nous rechargeons {amount} dès qu'il reste {trigger} ou moins.",
-        "off": "Désactivée. Quand votre budget est épuisé, vous le rechargez vous-même.",
+        "on": "Activée : dès qu'il reste {trigger} ou moins, nous rechargeons {amount}. Au plus {cap} par mois de facturation.",
+        "off": "Désactivée : quand votre budget est épuisé, vous le rechargez vous-même.",
         "paused": "En pause sur ce Synaplan. Rien n'est débité automatiquement pour le moment."
       },
       "blocked": {
@@ -1086,7 +1087,7 @@
         "noSubscription": "La recharge automatique débite le moyen de paiement de votre abonnement. Ce compte n'a pas d'abonnement payé par carte.",
         "noCard": "Aucune carte ni Link n'est enregistré pour votre abonnement. Ajoutez un moyen de paiement, puis activez la recharge automatique."
       },
-      "capLine": "Au plus {cap} recharges automatiques par mois de facturation. {count} sur {cap} utilisées jusqu'ici.",
+      "capLine": "{count} recharges automatiques sur {cap} utilisées ce mois de facturation.",
       "receiptLine": "Chaque recharge est une facture, et vous recevez un reçu par e-mail. Vous pouvez désactiver la recharge automatique à tout moment.",
       "consentTitle": "Activer la recharge automatique ?",
       "consentBody": "Dès qu'il reste {trigger} ou moins de votre budget, nous débitons {amount}, plus la TVA le cas échéant, sur {card}, sans vous redemander. Au plus {cap} fois par mois de facturation. Vous recevez une facture et un e-mail à chaque fois, et vous pouvez désactiver la recharge automatique à tout moment.",
@@ -1094,16 +1095,23 @@
       "consentButton": "Activer",
       "switchedOn": "La recharge automatique est activée : {amount}.",
       "switchedOff": "La recharge automatique est désactivée.",
-      "amountSaved": "Montant de recharge enregistré : {amount}.",
-      "fromDialog": "Recharger automatiquement la prochaine fois",
-      "changeTitle": "Passer la recharge automatique à {amount} ?",
-      "changeButton": "Modifier le montant"
+      "fromDialog": "Configurer la recharge automatique",
+      "changeTitle": "Modifier la recharge automatique ?",
+      "changeButton": "Enregistrer les modifications",
+      "saved": "Vos réglages de recharge sont enregistrés.",
+      "fields": {
+        "trigger": "Recharger quand il reste",
+        "amount": "Montant à ajouter",
+        "cap": "Au plus par mois de facturation",
+        "choose": "Choisir…",
+        "capOption": "1 recharge | {count} recharges"
+      }
     },
     "amount": {
       "label": "Montant de la recharge",
-      "hint": "Entre {min} et {max}, en euros entiers. Le même montant s'applique quand vous rechargez manuellement.",
+      "hint": "Une recharge manuelle ajoute ce même montant.",
       "other": "Autre montant",
-      "save": "Enregistrer le montant"
+      "save": "Enregistrer"
     },
     "card": {
       "label": "Moyen de paiement",
@@ -1143,7 +1151,8 @@
       "inProgress": "Le paiement de cette recharge est encore en cours de traitement. Vérifiez à nouveau dans un instant.",
       "alreadyOpen": "Une recharge est déjà ouverte. Terminez-la ou annulez-la d'abord.",
       "provider": "Le prestataire de paiement n'a pas répondu. Votre budget n'a pas encore été rechargé. Vérifiez à nouveau dans un instant.",
-      "portal": "Nous n'avons pas pu ouvrir le portail de facturation. Veuillez réessayer."
+      "portal": "Nous n'avons pas pu ouvrir le portail de facturation. Veuillez réessayer.",
+      "numbers": "Cette valeur ne peut plus être choisie. Choisissez à nouveau dans la liste."
     }
   }
 }

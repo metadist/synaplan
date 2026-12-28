@@ -32,9 +32,6 @@ use Symfony\Component\Messenger\Stamp\DelayStamp;
 #[AsMessageHandler]
 final readonly class CheckAutoReloadHandler
 {
-    /** Longer than one check can take: at most five calls to the payment provider. */
-    private const LOCK_SECONDS = 300;
-
     /** How long a check waits for the one that runs for the same account, and how often it looks. */
     private const WAIT_MILLISECONDS = 10000;
     private const LOOK_EVERY_MILLISECONDS = 200;
@@ -50,7 +47,7 @@ final readonly class CheckAutoReloadHandler
     public function __invoke(CheckAutoReloadMessage $message): void
     {
         $retryInSeconds = null;
-        $lock = $this->locks->createLock('auto-reload-'.$message->userId, self::LOCK_SECONDS);
+        $lock = $this->locks->createLock(AutoReload::LOCK_PREFIX.$message->userId, AutoReload::LOCK_SECONDS);
         try {
             if (!$this->waitFor($lock)) {
                 return;

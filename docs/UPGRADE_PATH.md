@@ -101,8 +101,8 @@ The sets and the order in which a default is picked are in [Configuration](CONFI
 
 ## Budget Reloads
 
-- **The largest reload is 100 euros.** The default of `CONFIG_BILLING_RELOAD_MAX_EUR` went from 500 to 100. A stored amount above it is charged as 100, and a reload by hand over more is refused. An install that wants larger reloads sets the variable; one that already sets it is not affected.
-- **Automatic reloads exist and stay off.** `CONFIG_BILLING_AUTO_RELOAD` is `false` unless you set it. With it on, and the budget gate on, an account that agreed on its billing page is charged its reload amount when `CONFIG_BILLING_RELOAD_TRIGGER_EUR` or less of its budget is left, at most `CONFIG_BILLING_RELOAD_MAX_PER_PERIOD` times a billing month. The check runs on the `async_index` queue, so its worker has to run.
+- **The largest reload is 200 euros.** The default of `CONFIG_BILLING_RELOAD_MAX_EUR` went from 500 to 200. A stored amount above it is charged as 200, and a reload by hand over more is refused. An install that wants larger reloads sets the variable; one that already sets it is not affected.
+- **Automated reloads exist and stay off.** `CONFIG_BILLING_AUTO_RELOAD` is `false` unless you set it. With it on, and the budget gate on, an account that agreed on its usage or billing page is charged its reload amount when its budget is low. The person chooses the amount, at how much budget left a reload starts (`CONFIG_BILLING_RELOAD_TRIGGER_EUR` until they choose), and how many reloads a billing month may have, up to `CONFIG_BILLING_RELOAD_MAX_PER_PERIOD` (default 5). The check runs on the `async_index` queue after each usage, and once a minute in the scheduler (`app:reloads:sweep`), so one of the two has to run.
 - **Every credited reload sends two mails**: a receipt to the person, and one line to `APP_ADMIN_EMAIL` (or `APP_SENDER_EMAIL`). This holds for a reload by hand as well.
 
 The conditions and the mails are in [Configuration](CONFIGURATION.md#seats-and-billing-billing).

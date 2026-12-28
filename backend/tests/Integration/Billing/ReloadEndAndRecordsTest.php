@@ -93,6 +93,43 @@ final class ReloadEndAndRecordsTest extends WebTestCase
         self::assertSame('void', $this->reloadRows($user)[0]['BSTATUS']);
     }
 
+    /**
+     * The person took a charge back while their budget is low. Left on, the
+     * automatic reload would charge the same card again a moment later,
+     * without them.
+     */
+    public function testEndingAReloadSwitchesTheAutomaticReloadOffWithItsConsent(): void
+    {
+        $agreed = ['amount_eur' => 10, 'auto' => true, 'trigger_eur' => 1, 'max_per_period' => 5, 'consent_at' => 1_798_300_800, 'consent_source' => 'plan_page', 'consent_subscription_id' => self::RUNNING['stripe_subscription_id']];
+        $user = $this->reloadAccount('EDU', ['stripe_customer_id' => 'cus_test_end_decline', 'subscription' => self::RUNNING, 'reload' => $agreed]);
+        $this->authenticateClient($this->client, $user);
+        $this->post('/now', ['amount_eur' => 10]);
+        self::assertSame('failed', $this->json()['state'] ?? null);
+
+        $this->post('/cancel');
+
+        self::assertSame('none', $this->json()['state'] ?? null);
+        self::assertSame(['amount_eur' => 10, 'auto' => false, 'trigger_eur' => 1, 'max_per_period' => 5], $this->storedReloadOf($user), 'the numbers stay, the switch and the consent are gone');
+        $this->client->request('GET', self::URL);
+        self::assertFalse($this->json()['auto'] ?? null);
+        self::assertNull($this->json()['consent_at'] ?? null);
+    }
+
+    public function testAReloadThatWasPaidAfterAllLeavesTheAutomaticReloadOn(): void
+    {
+        $agreed = ['amount_eur' => 10, 'auto' => true, 'trigger_eur' => 1, 'max_per_period' => 5, 'consent_at' => 1_798_300_800, 'consent_source' => 'plan_page', 'consent_subscription_id' => self::RUNNING['stripe_subscription_id']];
+        $user = $this->reloadAccount('EDU', ['stripe_customer_id' => 'cus_test_end_confirm', 'subscription' => self::RUNNING, 'reload' => $agreed]);
+        $this->authenticateClient($this->client, $user);
+        $this->post('/now', ['amount_eur' => 10]);
+        self::assertSame('action_required', $this->json()['state'] ?? null);
+        $this->gateway->payOnItsPage((string) $this->reloadRows($user)[0]['BSTRIPE_INVOICE_ID']);
+
+        $this->post('/cancel');
+
+        self::assertSame('paid', $this->json()['state'] ?? null);
+        self::assertTrue($this->storedReloadOf($user)['auto'] ?? null, 'nothing was ended, so nothing is switched off');
+    }
+
     public function testAReloadWhoseInvoiceWasPaidOnItsPageIsCreditedInstead(): void
     {
         $user = $this->subscriber('cus_test_end_confirm');
@@ -353,6 +390,18 @@ final class ReloadEndAndRecordsTest extends WebTestCase
         $this->authenticateClient($this->client, $user);
 
         return $user;
+    }
+
+    /**
+     * The reload choice of $user as the database holds it now.
+     *
+     * @return array<string, mixed>
+     */
+    private function storedReloadOf(User $user): array
+    {
+        $details = json_decode((string) static::getContainer()->get(Connection::class)->fetchOne('SELECT BPAYMENTDETAILS FROM BUSER WHERE BID = ?', [$user->getId()]), true);
+
+        return \is_array($details) && \is_array($details['reload'] ?? null) ? $details['reload'] : [];
     }
 
     /** The id of the reload $user started last. */

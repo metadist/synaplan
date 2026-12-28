@@ -9,13 +9,13 @@
  * changed it, so the page never shows a state it worked out itself.
  *
  * A reload by hand, another try of a declined one, and every change of the
- * automatic reload are confirmed in a dialog first. Asking how an open
+ * automated reload are confirmed in a dialog first. Asking how an open
  * reload stands ("I have paid", "Check again") is not: the server settles
  * the invoice the person already started, and charges nothing for one that
- * is paid or closed. Switching the automatic reload on, or changing its
- * amount while it is on, is the person's consent to be charged without a
- * click: the dialog names the amount, the trigger and the monthly cap, and
- * has a box to tick.
+ * is paid or closed. Switching the automated reload on, or changing one of
+ * its numbers while it is on, is the person's consent to be charged
+ * without a click: the dialog names the amount, the budget left at which
+ * it starts and how often a month, and has a box to tick.
  */
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -28,6 +28,7 @@ import {
   type ReloadCard,
   type ReloadCharge,
   type ReloadHistoryRow,
+  type ReloadNumbers,
   type ReloadSettings,
 } from '@/services/api/subscriptionApi'
 import { formatEuros } from '@/utils/formatPrice'
@@ -41,6 +42,8 @@ const REFUSALS: Record<string, string> = {
   PAYER_NOT_STRIPE: 'billing.errors.otherPayer',
   RELOAD_AMOUNT_TOO_LOW: 'billing.errors.amountRange',
   RELOAD_AMOUNT_INVALID: 'billing.errors.amountRange',
+  RELOAD_TRIGGER_INVALID: 'billing.errors.numbers',
+  RELOAD_MAX_PER_PERIOD_INVALID: 'billing.errors.numbers',
   RELOAD_IN_PROGRESS: 'billing.errors.inProgress',
   RELOAD_ALREADY_OPEN: 'billing.errors.alreadyOpen',
   RELOAD_GATEWAY_UNAVAILABLE: 'billing.errors.provider',
@@ -111,8 +114,6 @@ function reloadData() {
     return {
       min: formatEuros(loaded?.limits.min_eur ?? 0, true),
       max: formatEuros(loaded?.limits.max_eur ?? 0, true),
-      trigger: formatEuros(loaded?.limits.trigger_eur ?? 0),
-      cap: loaded?.cap ?? 0,
     }
   })
 
@@ -299,64 +300,98 @@ function reloadCharges(state: ReloadState) {
     await charge(() => subscriptionApi.retryReload(amount, open.reload_id))
   }
 
-  /** Ends the open reload: its invoice is taken back. One that was paid meanwhile is credited. */
+  /**
+   * Ends the open reload: its invoice is taken back. One that was paid meanwhile is credited.
+   * The server switches the automated reload off with it, so nothing is charged again
+   * without the person; the dialog and the notice say so when it was on.
+   */
   async function cancel(): Promise<void> {
     const open = state.settings.value
     if (!open || open.state === 'none' || state.busy.value) return
+    const automated = open.auto
     const confirmed = await dialog.confirm({
       title: t('billing.open.endTitle'),
-      message: t('billing.open.endBody'),
+      message: t(automated ? 'billing.open.endBodyAuto' : 'billing.open.endBody'),
       confirmText: t('billing.open.end'),
       danger: true,
     })
     if (!confirmed) return
+    const answer: { ended?: boolean } = {}
     await state.run(
       () => subscriptionApi.cancelReload(open.reload_id),
       (outcome) => {
-        if (told(outcome)) return
         // Only a reload that is gone was ended. One that is still open says so itself.
-        info(t(outcome.state === 'none' ? 'billing.open.ended' : 'billing.open.notEnded'))
+        if (!told(outcome)) answer.ended = outcome.state === 'none'
       }
     )
+    if (undefined === answer.ended) return
+    // The page holds what the server stores by now.
+    const switchedOff = automated && false === state.settings.value?.auto
+    const ended = switchedOff ? 'billing.open.endedAutoOff' : 'billing.open.ended'
+    info(t(answer.ended ? ended : 'billing.open.notEnded'))
   }
 
   return { reloadNow, retry, cancel }
 }
 
-/** The automatic reload and its amount: both are the person's consent to a charge. */
-function autoReloadChoice(state: ReloadState) {
-  const { t } = useI18n()
-  const dialog = useDialog()
-  const { success, info } = useNotification()
-
+/** Reads the server once more after a consent, where a reload may have started. */
+function recheckWhenLow(state: ReloadState) {
   let recheck: ReturnType<typeof setTimeout> | null = null
   onUnmounted(() => {
     if (recheck) clearTimeout(recheck)
   })
 
   /**
-   * The consent dialog of the automatic reload: for switching it on, or for
-   * another amount while it is on. True when the person agreed.
+   * The server checks the budget right after the person agreed to the
+   * automated reload, in the background. Where the budget is low enough for
+   * a reload, the page reads the server once more a moment later, so the
+   * reload that was just started shows without a refresh.
    */
-  function agreed(amount: number, change = false): Promise<boolean> {
-    const shown = formatEuros(amount, true)
+  return function lookAgainWhenLow(): void {
+    const loaded = state.settings.value
+    const left = Number(state.budget.value?.remaining ?? Number.POSITIVE_INFINITY)
+    if (!loaded?.auto || loaded.state !== 'none' || left > loaded.trigger_eur) return
+    if (recheck) clearTimeout(recheck)
+    recheck = setTimeout(() => {
+      recheck = null
+      if (!state.busy.value) void state.load()
+    }, RECHECK_AFTER_MS)
+  }
+}
+
+/** The automated reload and its numbers: all of them are the person's consent to a charge. */
+function autoReloadChoice(state: ReloadState) {
+  const { t } = useI18n()
+  const dialog = useDialog()
+  const { success, info } = useNotification()
+  const lookAgainWhenLow = recheckWhenLow(state)
+
+  /**
+   * The consent dialog of the automated reload: for switching it on, or for
+   * other numbers while it is on. It names the rule the call stores. A
+   * number the call leaves out is one the server keeps (a line that is no
+   * whole euro), so the dialog names the one the page was given. True when
+   * the person agreed.
+   */
+  function agreed(numbers: ReloadNumbers, change = false): Promise<boolean> {
+    const stored = state.settings.value
+    const amount = formatEuros(numbers.amountEur ?? stored?.amount_eur ?? 0, true)
+    const trigger = numbers.triggerEur ?? stored?.trigger_eur ?? 0
     return dialog.confirm({
-      title: change
-        ? t('billing.auto.changeTitle', { amount: shown })
-        : t('billing.auto.consentTitle'),
+      title: t(change ? 'billing.auto.changeTitle' : 'billing.auto.consentTitle'),
       message: t('billing.auto.consentBody', {
-        amount: shown,
-        trigger: state.limits.value.trigger,
-        cap: state.limits.value.cap,
+        amount,
+        trigger: formatEuros(trigger, Number.isInteger(trigger)),
+        cap: numbers.maxPerPeriod ?? stored?.cap ?? 0,
         card: state.cardLabel.value ?? t('billing.card.saved'),
       }),
-      acknowledge: t('billing.auto.consentBox', { amount: shown }),
+      acknowledge: t('billing.auto.consentBox', { amount }),
       confirmText: t(change ? 'billing.auto.changeButton' : 'billing.auto.consentButton'),
     })
   }
 
-  /** Switches the automatic reload on, for `amount`, or off. On needs the person's consent. */
-  async function setAuto(on: boolean, amount: number | null): Promise<void> {
+  /** Switches the automated reload on, with these numbers, or off. On needs the person's consent. */
+  async function setAuto(on: boolean, numbers: ReloadNumbers | null): Promise<void> {
     if (state.busy.value) return
     if (!on) {
       await state.run(
@@ -365,43 +400,33 @@ function autoReloadChoice(state: ReloadState) {
       )
       return
     }
-    if (amount === null || !(await agreed(amount))) return
+    if (numbers?.amountEur === undefined || !(await agreed(numbers))) return
+    const amount = formatEuros(numbers.amountEur, true)
     const saved = await state.run(
-      () => subscriptionApi.saveReload({ amountEur: amount, auto: true }),
-      () => success(t('billing.auto.switchedOn', { amount: formatEuros(amount, true) }))
-    )
-    if (saved) lookAgainWhenLow()
-  }
-
-  /** Stores another reload amount. While the automatic reload is on, that is a new consent. */
-  async function saveAmount(amount: number): Promise<void> {
-    if (state.busy.value) return
-    if (state.settings.value?.auto && !(await agreed(amount, true))) return
-    const saved = await state.run(
-      () => subscriptionApi.saveReload({ amountEur: amount }),
-      () => success(t('billing.auto.amountSaved', { amount: formatEuros(amount, true) }))
+      () => subscriptionApi.saveReload({ ...numbers, auto: true }),
+      () => success(t('billing.auto.switchedOn', { amount }))
     )
     if (saved) lookAgainWhenLow()
   }
 
   /**
-   * The server checks the budget right after the person agreed to the
-   * automatic reload, in the background. Where the budget is low enough for
-   * a reload, the page reads the server once more a moment later, so the
-   * reload that was just started shows without a refresh.
+   * Stores other numbers. While the automated reload is on, that is a new
+   * consent. While the page shows it as off, the call says so: numbers
+   * nobody confirmed in a dialog never become a rule that charges, also
+   * when another tab switched it on in the meantime.
    */
-  function lookAgainWhenLow(): void {
-    const loaded = state.settings.value
-    const left = Number(state.budget.value?.remaining ?? Number.POSITIVE_INFINITY)
-    if (!loaded?.auto || loaded.state !== 'none' || left > loaded.limits.trigger_eur) return
-    if (recheck) clearTimeout(recheck)
-    recheck = setTimeout(() => {
-      recheck = null
-      if (!state.busy.value) void state.load()
-    }, RECHECK_AFTER_MS)
+  async function saveNumbers(numbers: ReloadNumbers): Promise<void> {
+    if (state.busy.value) return
+    const on = state.settings.value?.auto === true
+    if (on && !(await agreed(numbers, true))) return
+    const saved = await state.run(
+      () => subscriptionApi.saveReload(on ? numbers : { ...numbers, auto: false }),
+      () => success(t('billing.auto.saved'))
+    )
+    if (saved) lookAgainWhenLow()
   }
 
-  return { setAuto, saveAmount }
+  return { setAuto, saveNumbers }
 }
 
 /** The ways out of the page: an invoice, and the customer portal of the payment provider. */

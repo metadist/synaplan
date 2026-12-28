@@ -1,13 +1,12 @@
 <template>
   <div
-    v-if="visible"
+    v-if="shows"
     class="space-y-6"
     data-testid="section-billing-reload"
     :aria-busy="reload.loading.value"
   >
-    <!-- Only a paid level can have a budget here: a free account is told nothing about one. -->
     <p
-      v-if="reload.loading.value && expectsBudget"
+      v-if="shows === 'loading'"
       class="surface-card rounded-lg p-6 text-sm txt-secondary"
       data-testid="state-billing-loading"
     >
@@ -15,7 +14,7 @@
     </p>
 
     <div
-      v-else-if="reload.loadFailed.value && expectsBudget"
+      v-else-if="shows === 'failed'"
       class="surface-card rounded-lg p-6"
       role="alert"
       data-testid="state-billing-load-failed"
@@ -31,7 +30,7 @@
       </button>
     </div>
 
-    <template v-else-if="settings && budget && settings.seat_budget">
+    <template v-else-if="settings && budget">
       <!-- A read after a charge failed: the figures below are the ones from before. -->
       <div
         v-if="reload.stale.value"
@@ -121,7 +120,7 @@
         :card-label="reload.cardLabel.value"
         :busy="reload.busy.value"
         @set-auto="reload.setAuto"
-        @save-amount="reload.saveAmount"
+        @save="reload.saveNumbers"
         @portal="reload.openPortal"
       />
 
@@ -137,18 +136,20 @@
 
 <script setup lang="ts">
 /**
- * The budget and its reloads on Settings → Billing, for an account on a
- * seat: what is left, a reload by hand, the automatic reload, and the
- * reloads so far with their invoices.
+ * The budget and its reloads, for an account on a seat: what is left, a
+ * reload by hand, the automated reload, and the reloads so far with their
+ * invoices. It is the top of the usage page, where a person looks for
+ * their budget, and of Settings → Billing, where the mails and the limit
+ * dialog lead.
  *
  * Shown on an install with billing, outside the mobile app (a store sells
  * there, and the server refuses every charge from the app), to an account
  * the server says has a seat budget (`seat_budget`). Every other account
- * sees the billing address alone.
+ * sees nothing of it.
  *
  * A seat that an app store or a partner bills has the same budget and is
  * never charged here: it sees the budget and one sentence that says so,
- * and neither the reload button nor the automatic reload.
+ * and neither the reload button nor the automated reload.
  */
 import { computed, onMounted } from 'vue'
 import { ArrowPathIcon } from '@heroicons/vue/24/outline'
@@ -171,8 +172,19 @@ const visible = computed(() => config.billing.enabled && !isNativeApp())
 const settings = computed(() => reload.settings.value)
 const budget = computed(() => reload.budget.value)
 const level = computed(() => auth.user?.level)
-/** Whether this account can have a budget at all, before the server has said so. */
-const expectsBudget = computed(() => isPaidLevel(level.value))
+/**
+ * What the panel has to show, or nothing at all: the page around it then
+ * keeps no empty box. Only a paid level can have a budget, so a free
+ * account is told nothing about one while the answer is on its way, or
+ * when it did not come.
+ */
+const shows = computed<'loading' | 'failed' | 'budget' | null>(() => {
+  if (!visible.value) return null
+  const expectsBudget = isPaidLevel(level.value)
+  if (reload.loading.value) return expectsBudget ? 'loading' : null
+  if (reload.loadFailed.value) return expectsBudget ? 'failed' : null
+  return settings.value?.seat_budget && budget.value ? 'budget' : null
+})
 /**
  * Somebody else bills the account. The server names an app store as the
  * payer. A partner's customer has no payer of their own: there the server

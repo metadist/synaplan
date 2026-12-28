@@ -214,9 +214,13 @@ about it in the Dashboard:
   (a positive amount lowers what is left of the budget).
 - **Voiding an open reload invoice** in the Dashboard ends that reload
   without credit, and the person can start a new one.
-- **Automatic reloads.** With `CONFIG_BILLING_AUTO_RELOAD=true` an account
-  that agreed on its billing page gets the same invoice without a click when
-  its budget runs low (`docs/CONFIGURATION.md`, "Automatic reload"). The
+- **Automated reloads.** With `CONFIG_BILLING_AUTO_RELOAD=true` an account
+  that agreed on its usage or billing page gets the same invoice without a
+  click when its budget runs low (`docs/CONFIGURATION.md`, "Automated
+  reload"). The person chooses the amount, at how much budget left it
+  reloads, and how often in one billing month, up to
+  `CONFIG_BILLING_RELOAD_MAX_PER_PERIOD`. The scheduler checks the accounts
+  once a minute, next to the check after each usage. The
   charge is off-session, so allow that for cards in the Stripe account, and
   name the automatic charge in your terms. The switch is off by default: no
   account is charged without a click until you set it.

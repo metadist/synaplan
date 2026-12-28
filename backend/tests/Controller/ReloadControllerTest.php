@@ -185,13 +185,14 @@ final class ReloadControllerTest extends WebTestCase
                 'hosted_invoice_url' => null,
                 'payment_method' => null,
                 'reloads_this_period' => 0,
-                'cap' => 3,
+                'cap' => 5,
+                'trigger_eur' => 1,
                 'auto_available' => false,
                 'payer' => 'none',
                 'replaces_topup' => true,
                 'seat_budget' => true,
                 'plan_renews' => true,
-                'limits' => ['min_eur' => 10, 'max_eur' => 100, 'trigger_eur' => 1],
+                'limits' => ['min_eur' => 10, 'max_eur' => 200, 'trigger_eur' => 1, 'max_per_period' => 5],
             ],
             $this->json(),
         );
@@ -218,7 +219,7 @@ final class ReloadControllerTest extends WebTestCase
     {
         $this->signIn('reload-amounts@synaplan.internal', []);
 
-        foreach ([[9, 'RELOAD_AMOUNT_TOO_LOW'], [10.5, 'RELOAD_AMOUNT_INVALID'], [101, 'RELOAD_AMOUNT_INVALID'], ['30', 'RELOAD_AMOUNT_INVALID']] as [$amount, $code]) {
+        foreach ([[9, 'RELOAD_AMOUNT_TOO_LOW'], [10.5, 'RELOAD_AMOUNT_INVALID'], [201, 'RELOAD_AMOUNT_INVALID'], ['30', 'RELOAD_AMOUNT_INVALID']] as [$amount, $code]) {
             $this->put(['amount_eur' => $amount]);
 
             self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode(), json_encode($amount).' is refused');
@@ -226,7 +227,7 @@ final class ReloadControllerTest extends WebTestCase
             self::assertNotSame('', $this->json()['error'] ?? '');
         }
 
-        foreach ([10, 100] as $amount) {
+        foreach ([10, 200] as $amount) {
             $this->put(['amount_eur' => $amount]);
             self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
             self::assertSame($amount, $this->json()['amount_eur'] ?? null);
@@ -257,6 +258,33 @@ final class ReloadControllerTest extends WebTestCase
         self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode());
         self::assertSame('RELOAD_AMOUNT_INVALID', $this->json()['code'] ?? null);
         self::assertArrayNotHasKey('reload', $this->paymentDetailsOf($user), 'the switch of the same request is not stored');
+
+        foreach (['trigger_eur' => 'RELOAD_TRIGGER_INVALID', 'max_per_period' => 'RELOAD_MAX_PER_PERIOD_INVALID'] as $field => $code) {
+            $this->client->request('PUT', self::URL, server: ['CONTENT_TYPE' => 'application/json'], content: '{"amount_eur":30,"'.$field.'":null}');
+            self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode(), $field);
+            self::assertSame($code, $this->json()['code'] ?? null);
+            self::assertArrayNotHasKey('reload', $this->paymentDetailsOf($user), 'the amount of the same request is not stored');
+        }
+    }
+
+    public function testAPersonStoresWhenAndHowOftenTheirBudgetReloads(): void
+    {
+        $user = $this->signIn('reload-numbers@synaplan.internal', []);
+
+        $this->put(['amount_eur' => 20, 'trigger_eur' => 5, 'max_per_period' => 2]);
+
+        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        self::assertSame([20, 5, 2], [$this->json()['amount_eur'] ?? null, $this->json()['trigger_eur'] ?? null, $this->json()['cap'] ?? null]);
+        self::assertSame(5, $this->json()['limits']['max_per_period'] ?? null, 'the most a person can choose stays the operator\'s');
+        self::assertSame(['amount_eur' => 20, 'max_per_period' => 2, 'trigger_eur' => 5], $this->paymentDetailsOf($user)['reload'] ?? null);
+
+        foreach ([[['max_per_period' => 6], 'RELOAD_MAX_PER_PERIOD_INVALID'], [['max_per_period' => 0], 'RELOAD_MAX_PER_PERIOD_INVALID'], [['trigger_eur' => 20], 'RELOAD_TRIGGER_INVALID'], [['amount_eur' => 5, 'trigger_eur' => 1], 'RELOAD_AMOUNT_TOO_LOW']] as [$body, $code]) {
+            $this->put($body);
+
+            self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode(), json_encode($body).' is refused');
+            self::assertSame($code, $this->json()['code'] ?? null);
+        }
+        self::assertSame(['amount_eur' => 20, 'max_per_period' => 2, 'trigger_eur' => 5], $this->paymentDetailsOf($user)['reload'] ?? null, 'a refused change stores nothing');
     }
 
     public function testAnAccountWithNoPayerStoresAnAmountAndCannotSwitchAutoOn(): void
@@ -315,7 +343,7 @@ final class ReloadControllerTest extends WebTestCase
             'localhost',
         ));
 
-        foreach ([['amount_eur' => 50], ['amount_eur' => 50, 'auto' => false]] as $body) {
+        foreach ([['amount_eur' => 50], ['amount_eur' => 50, 'auto' => false], ['max_per_period' => 1], ['trigger_eur' => 5, 'auto' => false]] as $body) {
             $this->put($body);
             self::assertSame(Response::HTTP_FORBIDDEN, $this->client->getResponse()->getStatusCode());
             self::assertSame(ReloadController::IMPERSONATION, $this->json()['code'] ?? null);

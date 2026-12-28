@@ -109,11 +109,11 @@ describe('LimitReachedReload', () => {
     expect(wrapper.emitted('leave')).toEqual([['/settings/billing']])
   })
 
-  it('names the automatic reload on the link where it can be switched on', async () => {
+  it('names the automated reload on the link where it can be switched on', async () => {
     api.getReload.mockResolvedValue(settings({ auto_available: true }))
     const open = await mountOffer()
     expect(open.get('[data-testid="link-reload-settings"]').text()).toBe(
-      'Reload automatically next time'
+      'Set up the automated reload'
     )
 
     api.getReload.mockResolvedValue(settings({ auto_available: true, auto: true }))

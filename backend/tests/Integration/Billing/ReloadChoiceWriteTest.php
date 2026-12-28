@@ -78,7 +78,7 @@ final class ReloadChoiceWriteTest extends KernelTestCase
 
         $change->apply($user, null, false);
 
-        self::assertSame(['amount_eur' => 30, 'auto' => false], $this->stored($user)['reload'], 'the key is replaced as a whole: no consent field is left behind');
+        self::assertSame(['amount_eur' => 30, 'trigger_eur' => 1, 'max_per_period' => 5, 'auto' => false], $this->stored($user)['reload'], 'the key is replaced as a whole: no consent field is left behind');
         self::assertSame(self::SUBSCRIPTION, $this->stored($user)['subscription']);
     }
 

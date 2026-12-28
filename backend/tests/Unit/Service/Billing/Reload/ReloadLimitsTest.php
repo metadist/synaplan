@@ -32,8 +32,8 @@ final class ReloadLimitsTest extends TestCase
 
         self::assertFalse($limits->autoReloadOn(), 'no install charges by itself until its operator says so');
         self::assertSame(1.0, $limits->triggerEur());
-        self::assertSame(3, $limits->maxPerPeriod());
-        self::assertSame([10, 100], $limits->range());
+        self::assertSame(5, $limits->maxPerPeriod());
+        self::assertSame([10, 200], $limits->range());
         self::assertSame('exclusive', $limits->taxBehavior());
         self::assertSame(10, $limits->defaultEurFor('EDU'));
         self::assertSame(30, $limits->defaultEurFor('CORE'));
@@ -146,15 +146,15 @@ final class ReloadLimitsTest extends TestCase
         $logger = $this->createMock(LoggerInterface::class);
         $logger->expects(self::atLeastOnce())->method('warning');
 
-        self::assertSame([10, 100], $this->limits(env: $env, logger: $logger)->range());
+        self::assertSame([10, 200], $this->limits(env: $env, logger: $logger)->range());
     }
 
     /** @return iterable<string, array{array<string, string>, array{0: int, 1: int}}> */
     public static function upperLimitsThatAreBroken(): iterable
     {
-        yield 'a letter O for a zero' => [['CONFIG_BILLING_RELOAD_MAX_EUR' => '5O'], [10, 100]];
-        yield 'zero' => [['CONFIG_BILLING_RELOAD_MAX_EUR' => '0'], [10, 100]];
-        yield 'readable, and under the minimum' => [['CONFIG_BILLING_RELOAD_MAX_EUR' => '50', 'CONFIG_BILLING_RELOAD_MIN_EUR' => '100'], [10, 100]];
+        yield 'a letter O for a zero' => [['CONFIG_BILLING_RELOAD_MAX_EUR' => '5O'], [10, 200]];
+        yield 'zero' => [['CONFIG_BILLING_RELOAD_MAX_EUR' => '0'], [10, 200]];
+        yield 'readable, and under the minimum' => [['CONFIG_BILLING_RELOAD_MAX_EUR' => '50', 'CONFIG_BILLING_RELOAD_MIN_EUR' => '100'], [10, 200]];
     }
 
     /**
@@ -165,7 +165,7 @@ final class ReloadLimitsTest extends TestCase
     public function testABrokenUpperLimitMeansTheDefaultOneNotAStricterOne(array $env, array $range): void
     {
         self::assertSame($range, $this->limits(env: $env)->range());
-        self::assertSame(3, $this->limits(env: ['CONFIG_BILLING_RELOAD_MAX_PER_PERIOD' => '1x'])->maxPerPeriod(), 'a cap that cannot be read is the default cap');
+        self::assertSame(5, $this->limits(env: ['CONFIG_BILLING_RELOAD_MAX_PER_PERIOD' => '1x'])->maxPerPeriod(), 'a cap that cannot be read is the default cap');
     }
 
     public function testAChosenAmountIsMovedToTheNearerLimitAndNeverToTheDefault(): void
@@ -260,9 +260,16 @@ final class ReloadLimitsTest extends TestCase
         $limits = $this->limits(env: ['CONFIG_BILLING_RELOAD_TRIGGER_EUR' => '-1', 'CONFIG_BILLING_RELOAD_MAX_PER_PERIOD' => '-3']);
 
         self::assertSame(1.0, $limits->triggerEur());
-        self::assertSame(3, $limits->maxPerPeriod());
+        self::assertSame(5, $limits->maxPerPeriod());
         self::assertSame(0, $this->limits(env: ['CONFIG_BILLING_RELOAD_MAX_PER_PERIOD' => '0'])->maxPerPeriod(), 'zero is a value: no automatic reload at all');
         self::assertSame(0.0, $this->limits(env: ['CONFIG_BILLING_RELOAD_TRIGGER_EUR' => '0'])->triggerEur());
+    }
+
+    public function testAnInstallStartsAutomaticReloadsOnlyWithTheSwitchOnAndAMonthThatAllowsOne(): void
+    {
+        self::assertFalse($this->limits()->startsAutomaticReloads(), 'the switch is off by default');
+        self::assertTrue($this->limits(env: ['CONFIG_BILLING_AUTO_RELOAD' => 'true'])->startsAutomaticReloads());
+        self::assertFalse($this->limits(env: ['CONFIG_BILLING_AUTO_RELOAD' => 'true', 'CONFIG_BILLING_RELOAD_MAX_PER_PERIOD' => '0'])->startsAutomaticReloads(), 'a month that allows none is the switch off');
     }
 
     public function testEveryReloadSwitchIsOnTheSettingsList(): void
