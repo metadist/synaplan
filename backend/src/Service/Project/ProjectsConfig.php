@@ -31,6 +31,7 @@ final readonly class ProjectsConfig
     public const INSTRUCTIONS_MAX_CHARS = 'INSTRUCTIONS_MAX_CHARS';
     public const BOARD_ENABLED = 'BOARD_ENABLED';
     public const CALENDAR_FEED_ENABLED = 'CALENDAR_FEED_ENABLED';
+    public const CALENDAR_FILE_MAX_EVENTS = 'CALENDAR_FILE_MAX_EVENTS';
     public const MAX_ITEMS = 'MAX_ITEMS';
     public const BOARD_ITEMS_IN_PROMPT = 'BOARD_ITEMS_IN_PROMPT';
     public const BOARD_PROMPT_MAX_TOKENS = 'BOARD_PROMPT_MAX_TOKENS';
@@ -41,6 +42,7 @@ final readonly class ProjectsConfig
     public const DEFAULT_INSTRUCTIONS_MAX_CHARS = 4000;
     public const DEFAULT_BOARD_ITEMS_IN_PROMPT = 40;
     public const DEFAULT_BOARD_PROMPT_MAX_TOKENS = 2000;
+    public const DEFAULT_CALENDAR_FILE_MAX_EVENTS = 500;
 
     private const ON = ['1', 'true', 'on', 'yes'];
     private const OFF = ['0', 'false', 'off', 'no'];
@@ -128,6 +130,12 @@ final readonly class ProjectsConfig
     public function isCalendarEnabled(): bool
     {
         return ProjectsAudience::Off !== $this->calendarAudience();
+    }
+
+    /** The most events a calendar file may hold: it comes from outside, and a larger one is refused before it is read. */
+    public function calendarFileMaxEvents(): int
+    {
+        return $this->positiveInt(self::CALENDAR_FILE_MAX_EVENTS, self::DEFAULT_CALENDAR_FILE_MAX_EVENTS);
     }
 
     /**

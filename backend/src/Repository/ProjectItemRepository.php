@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
+use App\Entity\ProjectFile;
 use App\Entity\ProjectItem;
 use App\Model\ProjectItemPlace;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
@@ -383,6 +384,64 @@ final class ProjectItemRepository extends ServiceEntityRepository
             ->getResult();
 
         return $rows;
+    }
+
+    /**
+     * The dates the events of a calendar file may stand for: those that came
+     * with one of these UIDs, have one of these ids, or start at one of
+     * these moments. In any state, locked like {@see self::lockInProject()}.
+     *
+     * @param list<string>             $uids   hashed as they are stored
+     * @param list<string>             $uuids
+     * @param list<\DateTimeImmutable> $starts
+     *
+     * @return list<ProjectItem> those the viewer may see, the oldest first
+     */
+    public function lockDatesOfEvents(int $projectId, int $viewerId, array $uids, array $uuids, array $starts): array
+    {
+        if ([] === $uids) {
+            return [];
+        }
+        $utc = new \DateTimeZone('UTC');
+        /** @var list<ProjectItem> $rows */
+        $rows = $this->visible($projectId, $viewerId)
+            ->andWhere('i.kind = :date')
+            ->andWhere('i.sourceUid IN (:uids) OR i.uuid IN (:uuids) OR i.startAt IN (:starts)')
+            ->setParameter('date', ProjectItem::KIND_DATE)
+            ->setParameter('uids', $uids)
+            ->setParameter('uuids', [] === $uuids ? [''] : $uuids)
+            ->setParameter('starts', [] === $starts ? [''] : array_map(static fn (\DateTimeImmutable $at): string => $at->setTimezone($utc)->format('Y-m-d H:i:s'), $starts))
+            ->orderBy('i.id', 'ASC')
+            ->getQuery()
+            ->setLockMode(LockMode::PESSIMISTIC_WRITE)
+            ->setHint(Query::HINT_REFRESH, true)
+            ->getResult();
+
+        return $rows;
+    }
+
+    /**
+     * When the dates start that came with the calendar files of one mail,
+     * in any state.
+     *
+     * @return list<\DateTimeImmutable>
+     */
+    public function startsFromCalendarFilesOf(int $projectId, int $mailFileId): array
+    {
+        /** @var list<ProjectItem> $dates */
+        $dates = $this->createQueryBuilder('i')
+            ->innerJoin(ProjectFile::class, 'f', 'WITH', 'f.fileId = i.sourceId AND f.projectId = i.projectId')
+            ->where('i.projectId = :project')
+            ->andWhere('i.sourceKind = :file')
+            ->andWhere('i.sourceUid IS NOT NULL')
+            ->andWhere('f.parentFileId = :mail')
+            ->setParameter('project', $projectId)
+            ->setParameter('file', ProjectItem::SOURCE_FILE)
+            ->setParameter('mail', $mailFileId)
+            ->getQuery()
+            ->getResult();
+
+        return array_values(array_filter(array_map(static fn (ProjectItem $date): ?\DateTimeImmutable => $date->getStartAt(), $dates)));
     }
 
     /**

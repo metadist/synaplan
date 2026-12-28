@@ -212,6 +212,7 @@ final readonly class ProjectSourcePresenter
                 $row?->getTakenAt()?->format(\DATE_ATOM),
                 $file->hasThumb ? '/api/v1/files/'.$file->id.'/thumb' : null,
                 $ready && (self::isSorting($row) || $waitsForMail),
+                $row?->getCalendarOutcome(),
             ),
             $failed ? $file->state->failure : null,
         );

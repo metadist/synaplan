@@ -99,7 +99,7 @@ final readonly class ProjectCalendarWriter
      * a day for an all-day date, else a moment in UTC. The board also
      * takes the other form.
      */
-    private static function rule(string $rule, bool $allDay, \DateTimeZone $zone): string
+    public static function rule(string $rule, bool $allDay, \DateTimeZone $zone): string
     {
         return (string) preg_replace_callback('/(?<=UNTIL=)(\d{8})(T\d{6}Z)?/', static function (array $until) use ($allDay, $zone): string {
             $isDay = !isset($until[2]);

@@ -352,6 +352,9 @@ function createIntake(
 
 type Intake = ReturnType<typeof createIntake>
 
+/** Hears the files one request of an upload added to the project that is open. */
+type Added = (files: ProjectSourceItem[]) => void
+
 /**
  * The files one upload was refused: the first are named, the rest counted.
  * A used-up limit is the same sentence for every file, so it is said with
@@ -387,7 +390,7 @@ function createUpload(
 ) {
   const uploading = ref<UploadProgress | null>(null)
   /** Requests that wait their turn; a drop during an upload joins the line. */
-  let waiting: { projectId: string; files: File[] }[] = []
+  let waiting: { projectId: string; files: File[]; added?: Added }[] = []
 
   /** On another project's page the reason would be taken for that project's. */
   function sayRefusedRequest(error: unknown, to: string): void {
@@ -400,12 +403,16 @@ function createUpload(
    * Sends the selection in requests of 20. A full project ends its upload;
    * another error skips its request. A selection that comes while an upload
    * runs is sent after it. The first refused files are named, the rest counted.
+   * `added` hears which files of this selection the project took, request by
+   * request: a selection that joins the line is sent after this call returns.
    */
-  async function upload(selection: File[]): Promise<void> {
+  async function upload(selection: File[], added?: Added): Promise<void> {
     if (selection.length === 0) return
     intake.dismissDropNotice()
     const id = projectId.value
-    waiting.push(...chunk(selection, UPLOAD_BATCH).map((files) => ({ projectId: id, files })))
+    waiting.push(
+      ...chunk(selection, UPLOAD_BATCH).map((files) => ({ projectId: id, files, added }))
+    )
     if (uploading.value) {
       uploading.value = { ...uploading.value, total: uploading.value.total + selection.length }
       return
@@ -419,6 +426,7 @@ function createUpload(
         try {
           const result = await projectsApi.addFiles(to, files)
           refused.add(list.stale(to) ? result.errors : intake.take(result))
+          if (!list.stale(to)) part.added?.(result.sources)
         } catch (error) {
           sayRefusedRequest(error, to)
           if (error instanceof ApiError && (error.status === 409 || error.status === 429)) {

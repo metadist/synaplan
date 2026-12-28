@@ -20,6 +20,8 @@ function isAtBottom(root: HTMLElement): boolean {
 
 interface ScrollState {
   container: Ref<HTMLElement | null>
+  // No message yet: the area shows the welcome of an empty chat.
+  isEmpty: () => boolean
   autoScroll: Ref<boolean>
   // While streaming we pin the start of the answer to the top once it grows
   // past the viewport. If the user deliberately scrolls to the very bottom,
@@ -40,7 +42,8 @@ function scrollToEnd(state: ScrollState, force: boolean): void {
   nextTick(() => {
     const root = state.container.value
     if (!root) return
-    root.scrollTop = root.scrollHeight
+    // An empty chat has no newest message: its welcome is read from the top.
+    root.scrollTop = state.isEmpty() ? 0 : root.scrollHeight
     // Read the clamped value back so the scroll guard recognises this as a
     // programmatic scroll.
     state.expectedScrollTop = root.scrollTop
@@ -181,6 +184,7 @@ export function useChatScroll(container: Ref<HTMLElement | null>) {
   const chatsStore = useChatsStore()
   const state: ScrollState = {
     container,
+    isEmpty: () => historyStore.messages.length === 0,
     autoScroll: ref(true),
     stickToBottom: false,
     expectedScrollTop: 0,

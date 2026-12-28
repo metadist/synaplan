@@ -53,10 +53,60 @@ to them.
 | PJ53 (R1) | merged 2026-12-16 | #3778 | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
 | PJ31–PJ34, PJ22, PJ42, PJ43 | merged | in the section | The board of R2, flag off. See "2026-12-17 — R2 starts with the board" below. |
 | PJ55 | under way | #4111, #4114, #4183, #4199, #4201 | The board is still off. G14, G20, G34 and G37 are met. The fixed limits on items and files are gone (§0 #219). |
-| PJ56, PJ37, PJ58 | not started | — | The rest of R2, `06` §5 |
+| PJ56 | part 1 merged 2026-12-28, part 2 open | #4207, #4227 | Calendar files, flag off (`PROJECTS.CALENDAR_FEED_ENABLED`). Part 1: a date as an `.ics` file, and its place. Part 2: dates from a calendar file or an invitation in a mail, as proposals. The file part of G35 is met; the feed is PJ37. See "2026-12-28 — PJ56" below. |
+| PJ37, PJ58 | not started | — | The rest of R2, `06` §5 |
 | PJ57 | under way | #4228 | Take a project with you as one ZIP, off by default, also in the phone app (§0 #152). G36 is met without `dates.ics`, which is a pull request of its own. See "PJ57: a project as one ZIP" at the end. |
 | PJ12 | part 1 of 2 open | `refactor/message-author` | Every message knows who wrote it, and a turn runs for that person. Nothing looks different. Part 2 (writing together, behind `PROJECTS.SHARING_ENABLED`) comes next. See "PJ12, part 1" at the end. |
 | The rest of R3 and the final set | not started | — | `06` §5; every ☐ and Ask row of §0 waits for its step |
+
+---
+
+## 2026-12-28 — PJ56: calendar files
+
+**Built** (flag off; `1`, `paid`, `admins` or `0`)
+
+- Part 1: `BPROJECTITEMS` has `BSOURCEUID`, `BSOURCEOCCURRENCE`,
+  `BSOURCEVERSION` and `BPLACE`. `GET /projects/{uuid}/items/{itemUuid}.ics`
+  gives one date; the menu of a date has "Download as calendar file".
+- Part 2: an `.ics` file of a project, and the calendar part of a mail, are
+  read by the program and not by the AI, so they cost nothing. Three ways
+  in: the Calendar tab (drop or choose), the Files tab, a mail. What came
+  of a file stands on the Calendar tab and on the file's row.
+- A change or a cancellation of an added date is a question at that date.
+  A date that stands in the mail's text and in its invitation gives one
+  proposal.
+
+**G35, the file part**
+
+| Case | Bar | Result |
+| --- | --- | --- |
+| Corpus, 22 cases with a gold file each, 49 events | 40 events, none off by a day or an hour | met, 22 of 22 |
+| What the server wrote, read in again | same dates, no second one | met |
+| Read back by an independent parser (`johngrogg/ics-parser`) | same dates | met |
+| 500 events in one file; 501 | all proposed; refused | met, 4.8 s for both |
+| 10 MB of letters; 10 MB in one event; 100,000 events; a repetition every second since 1970 | refused or bounded within the limits | met: 0.4, 0.5, 1.0 and 0.1 s, each below 64 MB |
+
+Again with: `docker compose exec backend vendor/bin/phpunit --filter
+ProjectCalendar`. The corpus is in `backend/tests/Fixtures/calendar`; it is
+written by hand after the shape of Outlook, Google, Apple and Thunderbird,
+with invented names, and holds no real mail.
+
+**Known gaps**
+
+- A cancelled single occurrence of a series the project holds as one item
+  cannot be shown.
+- A series with a rule the reader does not understand and a start in the
+  past gives nothing.
+- An `.ics` file whose indexing failed and whose message was lost is not
+  caught up; reading the file again helps.
+- Not tried: opening the written file in Outlook, Google or Apple
+  Calendar itself, and a file one of them really exported.
+
+**Walked by hand** (2026-12-28, demo account): drop and choose, add,
+change, cancel, no, undo, the same file twice, two files at once, a date
+downloaded and read in again, a mail with an invitation, 2,000 dates, a
+broken file, another account (404), the flag off, five languages, light
+and dark, phone width.
 
 ---
 
@@ -5813,9 +5863,6 @@ The flag migration that turns projects and mails as files on is #3778.
     against pictures from another fresh stack: no difference.
     `projects.spec.ts`: 9 passed. `npm run lint`, `npm run check:types`,
     `npx vitest run tests/unit/architecture`: green.
-  - **Found on the way, not fixed here:** after "New chat" nothing shows
-    that the server is still making it (`ProjectChatPane.vue`, `startNew`);
-    the project picker acts on the chat before until then.
 - **PJ12, part 1: who wrote a message** (branch `refactor/message-author`).
   Nothing looks different and there is no flag. It is the ground for
   writing together (part 2).

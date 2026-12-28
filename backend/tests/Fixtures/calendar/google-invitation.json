@@ -1,0 +1,21 @@
+{
+  "about": "An invitation by Google: times in UTC, a line broken inside a word.",
+  "zone": "Europe/Berlin",
+  "steps": [
+    {
+      "read": "google-invitation.ics",
+      "dates": [
+        {
+          "title": "Kitchen planning",
+          "start": "2027-02-03T08:00Z",
+          "end": "2027-02-03T08:45Z",
+          "allDay": false,
+          "rrule": null,
+          "place": "Room 2",
+          "state": "proposed",
+          "change": null
+        }
+      ]
+    }
+  ]
+}

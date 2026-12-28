@@ -1,0 +1,41 @@
+{
+  "about": "The same version again, only cancelled, proposes to remove the date.",
+  "zone": "Europe/Berlin",
+  "steps": [
+    {
+      "read": "cancelled-in-state-only.first.ics",
+      "dates": [
+        {
+          "title": "Menu tasting",
+          "start": "2027-01-14T17:00Z",
+          "end": "2027-01-14T18:30Z",
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null
+        }
+      ]
+    },
+    {
+      "answer": "yes"
+    },
+    {
+      "read": "cancelled-in-state-only.cancelled.ics",
+      "dates": [
+        {
+          "title": "Menu tasting",
+          "start": "2027-01-14T17:00Z",
+          "end": "2027-01-14T18:30Z",
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "open",
+          "change": {
+            "state": "dropped"
+          }
+        }
+      ]
+    }
+  ]
+}

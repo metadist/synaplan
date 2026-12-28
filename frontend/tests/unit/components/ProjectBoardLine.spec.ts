@@ -27,6 +27,8 @@ function item(with_: Partial<BoardItem>): BoardItem {
     state: 'open',
     title: 'Order tiles',
     proposedChange: null,
+    proposedChangeFile: null,
+    proposedChangeFileGone: false,
     ...with_,
   } as BoardItem
 }
