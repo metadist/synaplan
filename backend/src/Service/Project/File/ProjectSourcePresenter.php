@@ -7,48 +7,58 @@ namespace App\Service\Project\File;
 use App\Entity\File;
 use App\Entity\Project;
 use App\Entity\ProjectFile;
-use App\Repository\FileRepository;
+use App\Model\FolderFile;
+use App\Model\FolderFileOrigin;
+use App\Model\FolderFileState;
+use App\Repository\FolderFileQuery;
 use App\Repository\ProjectFileRepository;
+use App\Service\File\Mail\MailFileIntake;
 use App\Service\Project\ProjectSource;
 use App\Service\Project\ProjectSourceLink;
 use App\Service\Project\ProjectSourcePlace;
 use App\Service\Project\ProjectSourceService;
 
 /**
- * The files list of a project. Two queries whatever the number of files
- * (G31): the files of the project's folder and their project rows. A mail's
- * attachments are counted from the same list.
+ * The files list of a project. The number of queries does not depend on the
+ * number of files (G31), and no query loads the text of a file.
  */
 final readonly class ProjectSourcePresenter
 {
     /** A hand-over to the reader older than this shows as unread again. */
     public const QUEUE_STALE_SECONDS = 6 * 3600;
     public const SORT_STALE_SECONDS = 600;
+    /** A reason is a sentence. */
+    private const REASON_MAX = 500;
 
     public function __construct(
-        private FileRepository $files,
+        private FolderFileQuery $files,
         private ProjectFileRepository $rows,
     ) {
     }
 
     /**
+     * One part of the list, the newest files first.
+     *
+     * @param int|null $before what {@see next()} said about the part before; null for the first part
+     *
      * @return list<ProjectSource>
      */
-    public function list(Project $project): array
+    public function list(Project $project, ?int $before = null): array
     {
-        $files = $this->files->findByUserAndGroupKey($project->getUserId(), $project->getGroupKey());
-        $rows = $this->rows->byFileInProject((int) $project->getId());
-        $attachments = self::attachments($files, $rows);
-
-        $out = [];
-        foreach ($files as $file) {
-            $id = (int) $file->getId();
-            $row = $rows[$id] ?? null;
-            $out[] = $this->source($file, $row, $attachments[$id] ?? 0, self::waitsForMail($file, $row, $rows));
-        }
+        $out = $this->sources($project, $this->files->part($project->getUserId(), $project->getGroupKey(), $before));
         usort($out, static fn (ProjectSource $a, ProjectSource $b): int => [$b->createdAt, $b->id] <=> [$a->createdAt, $a->id]);
 
         return $out;
+    }
+
+    /**
+     * Where the part after this one starts; null when this was the last.
+     *
+     * @param list<ProjectSource> $part
+     */
+    public static function next(array $part): ?int
+    {
+        return [] === $part || \count($part) < FolderFileQuery::PART ? null : min(array_column($part, 'id'));
     }
 
     /**
@@ -61,9 +71,8 @@ final readonly class ProjectSourcePresenter
     }
 
     /**
-     * Files just added or changed, each as the list shows it. Two queries for
-     * all of them, so an uploaded mail answers with the attachments that came
-     * in with it.
+     * Files just added or changed, each as the list shows it, so an uploaded
+     * mail answers with the attachments that came in with it.
      *
      * @param non-empty-list<array{0: File, 1: ?ProjectFile}> $changed
      *
@@ -71,17 +80,63 @@ final readonly class ProjectSourcePresenter
      */
     public function presentAll(Project $project, array $changed): array
     {
-        $rows = $this->rows->byFileInProject((int) $project->getId());
-        $attachments = self::attachments($this->files->findByUserAndGroupKey($project->getUserId(), $project->getGroupKey()), $rows);
+        $known = [];
+        foreach ($changed as [$file, $row]) {
+            if (null !== $row) {
+                $known[(int) $file->getId()] = $row;
+            }
+        }
 
-        return array_map(function (array $pair) use ($rows, $attachments): ProjectSource {
-            [$file, $row] = $pair;
-            $id = (int) $file->getId();
+        return $this->sources($project, array_map(static fn (array $pair): FolderFile => self::ofFolder($pair[0]), $changed), $known);
+    }
 
-            $row ??= $rows[$id] ?? null;
+    /**
+     * @param list<FolderFile>        $files
+     * @param array<int, ProjectFile> $known rows the caller already holds, by file ID
+     *
+     * @return ($files is non-empty-list ? non-empty-list<ProjectSource> : list<ProjectSource>)
+     */
+    private function sources(Project $project, array $files, array $known = []): array
+    {
+        $projectId = (int) $project->getId();
+        $ids = array_column($files, 'id');
+        $rows = $known + $this->rows->byFiles($projectId, $ids);
+        $withMails = $rows + $this->rows->mailsAndThoseAbove($projectId, self::mailsMissing($files, $rows));
+        $attachments = $this->rows->attachmentCounts($projectId, $project->getUserId(), $project->getGroupKey(), MailFileIntake::SOURCE, $ids);
 
-            return $this->source($file, $row, $attachments[$id] ?? 0, self::waitsForMail($file, $row, $rows));
-        }, $changed);
+        return array_map(fn (FolderFile $file): ProjectSource => $this->source(
+            $file,
+            $rows[$file->id] ?? null,
+            $attachments[$file->id] ?? 0,
+            self::waitsForMail($file, $withMails),
+        ), $files);
+    }
+
+    /**
+     * The mails of these files that are not among them: the list comes in
+     * parts, and a mail can be in another one than its attachments.
+     *
+     * @param list<FolderFile>        $files
+     * @param array<int, ProjectFile> $rows
+     *
+     * @return list<int>
+     */
+    private static function mailsMissing(array $files, array $rows): array
+    {
+        $missing = [];
+        foreach ($files as $file) {
+            $mail = self::mailOf($file, $rows[$file->id] ?? null);
+            if (null !== $mail && !isset($rows[$mail])) {
+                $missing[$mail] = $mail;
+            }
+        }
+
+        return array_values($missing);
+    }
+
+    private static function mailOf(FolderFile $file, ?ProjectFile $row): ?int
+    {
+        return $row?->getParentFileId() ?? ProjectFileRows::parentOf($file->origin->source, $file->origin->sourceId);
     }
 
     /**
@@ -91,64 +146,60 @@ final readonly class ProjectSourcePresenter
      */
     public function present(File $file, ?ProjectFile $row = null, int $attachments = 0): ProjectSource
     {
-        return $this->source($file, $row, $attachments, false);
+        return $this->source(self::ofFolder($file), $row, $attachments, false);
+    }
+
+    private static function ofFolder(File $file): FolderFile
+    {
+        return new FolderFile(
+            (int) $file->getId(),
+            $file->getFileName(),
+            $file->getFileType(),
+            new FolderFileState($file->getStatus(), $file->getVectorState(), $file->getFailure()),
+            new FolderFileOrigin($file->getSource(), $file->getSourceId(), $file->getOriginKind()),
+            $file->getFileSize(),
+            $file->getCreatedAt(),
+            $file->getUpdatedAt(),
+            null !== $file->getThumbPath(),
+            $file->getFileText(),
+        );
     }
 
     /**
      * @param bool $waitsForMail the file is an attachment whose mail is still being sorted ({@see waitsForMail()})
      */
-    private function source(File $file, ?ProjectFile $row, int $attachments, bool $waitsForMail): ProjectSource
+    private function source(FolderFile $file, ?ProjectFile $row, int $attachments, bool $waitsForMail): ProjectSource
     {
-        $failed = File::VECTOR_STATE_FAILED === $file->getVectorState() || 'failed' === $file->getStatus() || 'error' === $file->getStatus();
-        $ready = !$failed && File::VECTOR_STATE_VECTORIZED === $file->getVectorState();
-        $source = $file->getSource();
+        $failed = File::couldNotBeRead($file->state->status, $file->state->vectorState);
+        $ready = !$failed && File::VECTOR_STATE_VECTORIZED === $file->state->vectorState;
+        $source = $file->origin->source;
         $isLink = ProjectSourceService::SOURCE_LINK === $source;
-        $id = (int) $file->getId();
 
         return new ProjectSource(
-            $id,
-            $file->getFileName(),
+            $file->id,
+            $file->name,
             $isLink ? ProjectSource::KIND_LINK : (ProjectSourceService::SOURCE_TEXT === $source ? ProjectSource::KIND_TEXT : ProjectSource::KIND_FILE),
             self::state($file, $row, $failed, $ready),
-            $failed ? ('' !== $file->getFileText() ? $file->getFileText() : null) : null,
+            $failed && '' !== $file->text ? mb_substr($file->text, 0, self::REASON_MAX) : null,
             new ProjectSourceLink(
-                $isLink ? $file->getSourceId() : null,
-                $isLink && $ready ? $file->getUpdatedAt() : null,
+                $isLink ? $file->origin->sourceId : null,
+                $isLink && $ready ? $file->updatedAt : null,
             ),
-            $file->getFileSize(),
-            $file->getCreatedAt(),
+            $file->size,
+            $file->createdAt,
             new ProjectSourcePlace(
                 $row?->getGroup(),
                 $row?->getSummary(),
-                $row?->getOrigin() ?? ProjectFileRows::originOf($file),
-                $row?->getParentFileId() ?? ProjectFileRows::parentOf($file),
+                $row?->getOrigin() ?? ProjectFileRows::originOf($source),
+                self::mailOf($file, $row),
                 $attachments,
-                $failed ? null : MailHead::of($file->getFileType(), $file->getFileText()),
+                $failed ? null : MailHead::of($file->type, $file->text),
                 $row?->getTakenAt()?->format(\DATE_ATOM),
-                null !== $file->getThumbPath() ? '/api/v1/files/'.$id.'/thumb' : null,
+                $file->hasThumb ? '/api/v1/files/'.$file->id.'/thumb' : null,
                 $ready && (self::isSorting($row) || $waitsForMail),
             ),
-            $failed ? $file->getFailure() : null,
+            $failed ? $file->state->failure : null,
         );
-    }
-
-    /**
-     * @param iterable<File>          $files
-     * @param array<int, ProjectFile> $rows
-     *
-     * @return array<int, int> the number of attachments by the ID of their mail
-     */
-    private static function attachments(iterable $files, array $rows): array
-    {
-        $out = [];
-        foreach ($files as $file) {
-            $parent = ($rows[(int) $file->getId()] ?? null)?->getParentFileId() ?? ProjectFileRows::parentOf($file);
-            if (null !== $parent) {
-                $out[$parent] = ($out[$parent] ?? 0) + 1;
-            }
-        }
-
-        return $out;
     }
 
     /**
@@ -162,16 +213,17 @@ final readonly class ProjectSourcePresenter
      * when its mail passes the group on, so until then its mail is read from
      * the file.
      *
-     * @param array<int, ProjectFile> $rows the project's rows by file ID
+     * @param array<int, ProjectFile> $rows of the file and of every mail above it, by file ID
      */
-    private static function waitsForMail(File $file, ?ProjectFile $row, array $rows): bool
+    private static function waitsForMail(FolderFile $file, array $rows): bool
     {
+        $row = $rows[$file->id] ?? null;
         if (null !== $row && (ProjectFile::BY_AI !== $row->getGroupBy() || null !== $row->getGroup())) {
             return false;
         }
         $fresh = time() - self::SORT_STALE_SECONDS;
-        $seen = [(int) $file->getId() => true];
-        $parent = $row?->getParentFileId() ?? ProjectFileRows::parentOf($file);
+        $seen = [$file->id => true];
+        $parent = self::mailOf($file, $row);
         while (null !== $parent && !isset($seen[$parent]) && isset($rows[$parent])) {
             $seen[$parent] = true;
             $queuedAt = $rows[$parent]->getReadQueuedAt();
@@ -184,7 +236,7 @@ final readonly class ProjectSourcePresenter
         return false;
     }
 
-    private static function state(File $file, ?ProjectFile $row, bool $failed, bool $ready): string
+    private static function state(FolderFile $file, ?ProjectFile $row, bool $failed, bool $ready): string
     {
         if ($failed) {
             return ProjectSource::STATE_FAILED;
@@ -222,9 +274,10 @@ final readonly class ProjectSourcePresenter
      * indexed in the background, and when that did not happen it waits
      * with "Read now".
      */
-    public static function isUnread(File $file, ?ProjectFile $row): bool
+    public static function isUnread(File|FolderFile $file, ?ProjectFile $row): bool
     {
-        $media = $file->isMedia() && 'uploaded' === $file->getStatus();
+        $file = $file instanceof File ? self::ofFolder($file) : $file;
+        $media = $file->isMedia() && 'uploaded' === $file->state->status;
         if (!$media && !self::waitsFromChat($file, $row)) {
             return false;
         }
@@ -238,8 +291,8 @@ final readonly class ProjectSourcePresenter
         return null !== $row && \in_array($row->getOrigin(), [ProjectFile::ORIGIN_CHAT, ProjectFile::ORIGIN_MADE], true);
     }
 
-    private static function waitsFromChat(File $file, ?ProjectFile $row): bool
+    private static function waitsFromChat(FolderFile $file, ?ProjectFile $row): bool
     {
-        return self::isFromChat($row) && File::VECTOR_STATE_VECTORIZED !== $file->getVectorState();
+        return self::isFromChat($row) && File::VECTOR_STATE_VECTORIZED !== $file->state->vectorState;
     }
 }

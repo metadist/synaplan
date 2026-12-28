@@ -17,7 +17,6 @@ final class ProjectItemRoom
     {
     }
 
-    /** @phpstan-impure */
     public function takes(int $more = 1): bool
     {
         return null === $this->left || $more <= $this->left;

@@ -56,11 +56,13 @@ final readonly class ProjectSourceService
     }
 
     /**
+     * One part of the files, the newest first ({@see ProjectSourcePresenter::next()}).
+     *
      * @return list<ProjectSource>
      */
-    public function list(Project $project): array
+    public function list(Project $project, ?int $before = null): array
     {
-        return $this->presenter->list($project);
+        return $this->presenter->list($project, $before);
     }
 
     /**

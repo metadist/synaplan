@@ -71,7 +71,7 @@ final readonly class ProjectBoardFileReader
             return ProjectBoardFileReading::Done;
         }
         $hash = hash('sha256', $text);
-        if ('' !== $text && !$this->wasRead($projectId, $hash)) {
+        if ('' !== $text && !$this->rows->wasReadForBoard($projectId, $hash)) {
             $reading = $this->readParts($project, $user, $file, $row, $text, $alive);
             if (null !== $reading) {
                 return $reading;
@@ -115,16 +115,5 @@ final readonly class ProjectBoardFileReader
         }
 
         return null;
-    }
-
-    private function wasRead(int $projectId, string $hash): bool
-    {
-        foreach ($this->rows->byFileInProject($projectId) as $row) {
-            if ($row->getBoardRead() === $hash) {
-                return true;
-            }
-        }
-
-        return false;
     }
 }

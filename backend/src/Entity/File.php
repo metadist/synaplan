@@ -748,11 +748,7 @@ class File
      */
     public function isMedia(): bool
     {
-        $type = strtolower($this->fileType);
-
-        return in_array($type, ['image', 'video', 'audio'], true)
-            || FileTypes::isRagMedia($type)
-            || 'generated' === $this->source && null !== $this->originKind && 'document' !== $this->originKind;
+        return FileTypes::isMediaFile($this->fileType, $this->source, $this->originKind);
     }
 
     public function isGenerated(): bool

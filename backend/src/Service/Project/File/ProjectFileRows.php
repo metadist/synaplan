@@ -66,15 +66,16 @@ final readonly class ProjectFileRows
         if ($existing instanceof ProjectFile) {
             return $existing;
         }
-        $row = new ProjectFile((int) $file->getId(), (int) $project->getId(), $origin ?? self::originOf($file), $addedBy, self::parentOf($file));
+        $row = new ProjectFile((int) $file->getId(), (int) $project->getId(), $origin ?? self::originOf($file->getSource()), $addedBy, self::parentOf($file->getSource(), $file->getSourceId()));
         $this->em->persist($row);
 
         return $row;
     }
 
-    public static function originOf(File $file): string
+    /** @param string $source `BFILES.BSOURCE` */
+    public static function originOf(string $source): string
     {
-        return match ($file->getSource()) {
+        return match ($source) {
             ProjectSourceService::SOURCE_LINK => ProjectFile::ORIGIN_LINK,
             ProjectSourceService::SOURCE_TEXT => ProjectFile::ORIGIN_TEXT,
             MailFileIntake::SOURCE => ProjectFile::ORIGIN_MAIL,
@@ -86,10 +87,9 @@ final readonly class ProjectFileRows
      * The mail an attachment came from. The ID is only ever used inside the
      * same project's list, never to load a file on its own.
      */
-    public static function parentOf(File $file): ?int
+    public static function parentOf(string $source, ?string $sourceId): ?int
     {
-        $sourceId = $file->getSourceId();
-        if (MailFileIntake::SOURCE !== $file->getSource() || null === $sourceId || 1 !== preg_match('/^\d{1,18}$/', $sourceId)) {
+        if (MailFileIntake::SOURCE !== $source || null === $sourceId || 1 !== preg_match('/^\d{1,18}$/', $sourceId)) {
             return null;
         }
 
