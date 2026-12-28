@@ -65,6 +65,7 @@ vi.mock('@/services/authService', async () => {
       revokeAllSessions: vi.fn(),
       handleOAuthCallback: vi.fn(),
       getInFlightRefresh: vi.fn().mockReturnValue(null),
+      getSessionCheck: () => ({ value: userRef.value ? 'signed-in' : 'signed-out' }),
       // chatsStore / historyStore guard their network methods behind this
       // helper; even though our tests only touch synchronous setters, leave
       // the door open so a future test doesn't trip a redirect-to-login.

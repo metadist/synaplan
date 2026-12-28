@@ -408,15 +408,17 @@ export const useAuthStore = defineStore('auth', () => {
       const currentUser = await authService.getCurrentUser()
       if (currentUser) {
         await syncFromAuthService()
-      } else {
-        // Session invalid
+      } else if ('unreachable' !== authService.getSessionCheck().value) {
+        // Session invalid. "Cannot tell" keeps whoever this page already is.
         user.value = null
         impersonator.value = null
       }
     } catch (err) {
       console.error('Failed to refresh user:', err)
-      user.value = null
-      impersonator.value = null
+      if ('unreachable' !== authService.getSessionCheck().value) {
+        user.value = null
+        impersonator.value = null
+      }
     } finally {
       loading.value = false
     }

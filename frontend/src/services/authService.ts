@@ -14,7 +14,7 @@
 import { ref, type Ref } from 'vue'
 import { getApiBaseUrl } from '@/services/api/httpClient'
 import { setSessionHint, clearSessionHint, sessionRuledOut } from '@/services/sessionHint'
-import { mayHoldSession, readStoredSession } from '@/services/storedSession'
+import { hasStoredSession, mayHoldSession, readStoredSession } from '@/services/storedSession'
 import { refusalCode } from '@/services/api/refreshVerdict'
 import { isNativeApp } from '@/services/api/nativeRuntime'
 import { referralClickId } from '@/utils/referralClick'
@@ -388,7 +388,10 @@ export const authService = {
     if ('held' === stored) {
       return true
     }
-    if ('unknown' === stored) {
+    // Native: secure storage could not be read, so nothing is ruled out.
+    // Web: a missing hint is unknown too, and the refresh cookie may still
+    // be there — that case falls through to the one probe below.
+    if ('unknown' === stored && isNativeApp()) {
       sessionCheck.value = 'unreachable'
       return false
     }
@@ -401,8 +404,9 @@ export const authService = {
     if (await this.refreshToken({ probe: true })) {
       return true
     }
-    // A sign-in that finished while the question was on its way is newer than the answer.
-    if (mayHoldSession()) {
+    // A sign-in that finished while the question was on its way is newer than
+    // the answer. Unknown is not that sign-in: the hint is still missing.
+    if (hasStoredSession()) {
       return true
     }
     if ('ended' !== lastRefresh) {

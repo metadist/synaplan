@@ -46,6 +46,7 @@ vi.mock('@/services/authService', async () => {
       getUser: () => userRef,
       getImpersonator: () => impersonatorRef,
       getCurrentUser: vi.fn().mockResolvedValue(null),
+      getSessionCheck: () => ({ value: 'signed-out' }),
       getInFlightRefresh: vi.fn().mockReturnValue(null),
       logout: vi.fn(),
     },

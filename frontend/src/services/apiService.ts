@@ -7,8 +7,8 @@ import {
 import { isNativeApp } from '@/services/api/nativeRuntime'
 import { getNativeAccessToken } from '@/services/api/nativeAuth'
 import { refusalCode } from '@/services/api/refreshVerdict'
-import { hasSessionHint, clearSessionHint } from '@/services/sessionHint'
-import { hasStoredSession } from '@/services/storedSession'
+import { clearSessionHint, sessionRuledOut } from '@/services/sessionHint'
+import { mayHoldSession } from '@/services/storedSession'
 import type { z } from 'zod'
 
 export interface DefaultModelConfig {
@@ -98,7 +98,7 @@ async function refreshAccessToken(): Promise<boolean> {
     return result.success
   }
 
-  if (!hasSessionHint()) {
+  if (sessionRuledOut()) {
     return false
   }
 
@@ -257,7 +257,7 @@ async function httpClient<T = unknown, S extends z.Schema | undefined = undefine
           clearTimeout(retryTimeoutId)
           throw error
         }
-      } else if (!hasStoredSession()) {
+      } else if (!mayHoldSession()) {
         // The server ended the session - redirect to login
         redirectToSessionExpired()
         throw new Error('Session expired')

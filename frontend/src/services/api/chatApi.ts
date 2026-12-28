@@ -13,8 +13,8 @@ import { isNativeApp } from './nativeRuntime'
 import { getNativeAccessToken } from './nativeAuth'
 import { refusalCode } from './refreshVerdict'
 import { UserMemorySchema } from './userMemoriesApi'
-import { hasSessionHint, clearSessionHint } from '@/services/sessionHint'
-import { hasStoredSession } from '@/services/storedSession'
+import { clearSessionHint, sessionRuledOut } from '@/services/sessionHint'
+import { mayHoldSession } from '@/services/storedSession'
 import { isSessionTerminating } from '@/services/sessionTeardown'
 import { GetApiChatsMessagesResponseSchema } from '@/generated/api-schemas'
 export {
@@ -152,7 +152,7 @@ export async function refreshAccessToken(): Promise<boolean> {
     return result.success
   }
 
-  if (!hasSessionHint()) {
+  if (sessionRuledOut()) {
     return false
   }
 
@@ -211,7 +211,8 @@ async function getSseToken(): Promise<string | null> {
   }
 
   // Issue #204: never bootstrap auth for callers that have no session.
-  if (!hasStoredSession()) {
+  // A missing hint is not that answer: the cookie may still be there.
+  if (!mayHoldSession()) {
     return null
   }
 
@@ -250,7 +251,7 @@ async function getSseToken(): Promise<string | null> {
             '🔒 Token refresh succeeded but SSE token fetch failed - authentication expired'
           )
           throw new Error('Authentication required')
-        } else if (!hasStoredSession()) {
+        } else if (!mayHoldSession()) {
           // Refresh failed and the hint was cleared — the cookie is dead.
           console.error('🔒 Token refresh failed - session expired')
           throw new Error('Authentication required')

@@ -462,12 +462,14 @@ async function refreshAccessToken(
     await authMutationPromise
   }
 
-  // Native gates on a stored refresh token (no cookie); web on the UX hint.
-  // Secure storage that cannot be read is "cannot tell", never "signed out".
+  // Native gates on a stored refresh token (no cookie). Secure storage that
+  // cannot be read is "cannot tell", never "signed out". Web tries the
+  // refresh cookie unless this browser has written down that nobody is
+  // signed in: a missing hint is unknown, and the cookie may still be there.
   const stored = await readStoredSession()
-  if ('unknown' === stored) return { success: false, transient: true }
-  if ('none' === stored) return { success: false }
   const native = isNativeApp()
+  if ('unknown' === stored && native) return { success: false, transient: true }
+  if ('none' === stored) return { success: false }
 
   if (isRefreshing && refreshPromise) {
     return refreshPromise as Promise<RefreshResult>

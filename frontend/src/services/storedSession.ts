@@ -9,7 +9,7 @@
  * would be the wrong thing to show while the server cannot be asked
  * (`mayHoldSession`).
  */
-import { hasSessionHint } from '@/services/sessionHint'
+import { hasSessionHint, sessionRuledOut } from '@/services/sessionHint'
 import { isNativeApp } from '@/services/api/nativeRuntime'
 import { hasNativeTokens, loadNativeTokens, nativeSessionUnknown } from '@/services/api/nativeAuth'
 
@@ -19,11 +19,18 @@ export function hasStoredSession(): boolean {
 }
 
 /**
- * True when a session is stored, or when the app could not read its secure
- * storage and so cannot rule one out.
+ * True when a session is stored, or when this device cannot rule one out.
+ *
+ * Web: a missing hint is unknown, not "signed out". Safari deletes
+ * script-writable storage and keeps the HttpOnly refresh cookie, so the
+ * login form is the wrong screen until the server has answered.
+ * App: secure storage that could not be read is the same "cannot tell".
  */
 export function mayHoldSession(): boolean {
-  return hasStoredSession() || nativeSessionUnknown()
+  if (isNativeApp()) {
+    return hasNativeTokens() || nativeSessionUnknown()
+  }
+  return !sessionRuledOut()
 }
 
 /** `unknown`: the app's secure storage cannot be read, so nothing is ruled out. */
@@ -41,5 +48,13 @@ export async function readStoredSession(): Promise<StoredSession> {
       return 'unknown'
     }
   }
-  return hasStoredSession() ? 'held' : 'none'
+  if (isNativeApp()) {
+    return hasNativeTokens() ? 'held' : 'none'
+  }
+  if (hasSessionHint()) {
+    return 'held'
+  }
+  // Missing hint: the cookie may still be there. Only a written "nobody is
+  // signed in here" skips the refresh.
+  return sessionRuledOut() ? 'none' : 'unknown'
 }

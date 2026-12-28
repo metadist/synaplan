@@ -38,6 +38,7 @@ beforeEach(() => {
 describe('storedSession in the browser', () => {
   it('goes by the session hint', async () => {
     expect(hasStoredSession()).toBe(false)
+    expect(mayHoldSession()).toBe(false)
     expect(await readStoredSession()).toBe('none')
 
     setSessionHint()
@@ -46,6 +47,17 @@ describe('storedSession in the browser', () => {
     expect(mayHoldSession()).toBe(true)
     expect(await readStoredSession()).toBe('held')
     expect(device.reads).toBe(0)
+  })
+
+  it('cannot rule a session out when the hint is missing', async () => {
+    localStorage.removeItem('sh')
+    vi.resetModules()
+    const { hasStoredSession, mayHoldSession, readStoredSession } =
+      await import('@/services/storedSession')
+
+    expect(hasStoredSession()).toBe(false)
+    expect(mayHoldSession()).toBe(true)
+    expect(await readStoredSession()).toBe('unknown')
   })
 })
 

@@ -21,10 +21,13 @@ vi.mock('@/services/api/emailLinkApi', () => ({
 vi.mock('@/services/resetPrincipalClientState', () => ({
   resetPrincipalClientState: vi.fn(async () => undefined),
 }))
+const sessionCheck = vi.hoisted(() => ({ value: 'signed-out' as string }))
+
 vi.mock('@/services/authService', () => ({
   authService: {
     // As the real check: without the hint nobody is asked, and nobody is found.
     getCurrentUser: vi.fn(async () => (hasSessionHint() ? USER : null)),
+    getSessionCheck: () => sessionCheck,
   },
 }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ refreshUser }) }))
@@ -39,6 +42,7 @@ async function openLink(path: string) {
       { path: '/', component: { template: '<div />' } },
       { path: '/login', component: { template: '<div />' } },
       { path: '/login/link', component: LoginLinkView },
+      { path: '/reconnect', name: 'reconnect', component: { template: '<div />' } },
     ],
   })
   await router.push(path)
@@ -52,6 +56,7 @@ describe('LoginLinkView', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     localStorage.clear()
+    sessionCheck.value = 'signed-out'
     consumeEmailSignInLink.mockResolvedValue({ success: true })
   })
 
@@ -66,6 +71,19 @@ describe('LoginLinkView', () => {
     expect(hasSessionHint()).toBe(true)
     expect(refreshUser).toHaveBeenCalledTimes(1)
     expect(reloadConfig).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not call the link invalid when the session check cannot reach the server', async () => {
+    const { authService } = await import('@/services/authService')
+    vi.mocked(authService.getCurrentUser).mockImplementation(async () => {
+      sessionCheck.value = 'unreachable'
+      return null
+    })
+
+    const wrapper = await openLink('/login/link?token=link-token-for-the-test')
+
+    expect(wrapper.find('[data-testid="text-invalid"]').exists()).toBe(false)
+    expect(wrapper.vm.$route.name).toBe('reconnect')
   })
 
   it('says so when the server refuses the link, and leaves the browser as it was', async () => {

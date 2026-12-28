@@ -53,6 +53,18 @@ describe('httpClient.refreshAccessToken — session hint guard (#204)', () => {
     expect(refreshCalls()).toHaveLength(0)
   })
 
+  it('asks the server when the hint is missing, because the cookie may still be there', async () => {
+    localStorage.removeItem('sh')
+    vi.resetModules()
+    const { refreshAccessToken: refreshUnknown } = await import('@/services/api/httpClient')
+    answerRefresh(200, { success: true })
+
+    const result = await refreshUnknown()
+
+    expect(result.success).toBe(true)
+    expect(refreshCalls()).toHaveLength(1)
+  })
+
   it('does perform the refresh once a session hint is present', async () => {
     setSessionHint()
 
