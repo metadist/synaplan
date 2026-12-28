@@ -28,7 +28,6 @@ final readonly class ProjectExportPlaces
 {
     private const DEFAULT_STREAM_WORKERS = 16;
     private const SHARE_OF_THE_POOL = 4;
-    private const LOOK_AGAIN_MICROSECONDS = 5000;
 
     /**
      * @param ?string $folder        for the lock files of this server; null is the temporary folder of the system
@@ -51,13 +50,7 @@ final readonly class ProjectExportPlaces
     /** @phpstan-impure */
     public function areTaken(): bool
     {
-        $place = $this->take();
-        if (false === $place) {
-            return true;
-        }
-        $place?->release();
-
-        return false;
+        return false === $this->look(false);
     }
 
     /**
@@ -67,19 +60,36 @@ final readonly class ProjectExportPlaces
      */
     public function take(): LockInterface|false|null
     {
+        return $this->look(true);
+    }
+
+    /**
+     * One request at a time looks through the places. A request that only asks
+     * (`areTaken`) holds a free place for a moment; without the turn, an
+     * export that came at that moment would find none and be refused.
+     *
+     * @return LockInterface|false|null a free place, given back before the next request looks unless it is kept
+     */
+    private function look(bool $keep): LockInterface|false|null
+    {
         try {
-            $places = new LockFactory(new FlockStore($this->folder, true));
-            for ($round = 0; $round < 2; ++$round) {
-                if (1 === $round) {
-                    // Another request may only be looking whether a place is free (`areTaken`).
-                    usleep(self::LOOK_AGAIN_MICROSECONDS);
-                }
+            $locks = new LockFactory(new FlockStore($this->folder, true));
+            // Held for a few lock calls that never wait; the system gives it back when the process ends.
+            $turn = $locks->createLock('project-export-places');
+            $turn->acquire(true);
+            try {
                 for ($number = 1; $number <= $this->count(); ++$number) {
-                    $place = $places->createLock('project-export-place-'.$number);
+                    $place = $locks->createLock('project-export-place-'.$number);
                     if ($place->acquire()) {
+                        if (!$keep) {
+                            $place->release();
+                        }
+
                         return $place;
                     }
                 }
+            } finally {
+                $turn->release();
             }
         } catch (LockException $e) {
             // An export is not refused for a folder that cannot be written.

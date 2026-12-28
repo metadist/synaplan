@@ -1969,21 +1969,6 @@ services:
 
 when@test:
     services:
-        # As LOCK_DSN in phpunit.xml.dist: the file lock store takes the
-        # temporary folder of the system for unwritable in the test run.
-        # TEST_TOKEN is the worker number: each test process is a server of
-        # its own, with its own accounts and its own places for exports.
-        App\Service\Project\Export\ProjectExportTurn:
-            autowire: true
-            arguments:
-                $folder: '/tmp/project-export%env(default::TEST_TOKEN)%'
-
-        App\Service\Project\Export\ProjectExportPlaces:
-            autowire: true
-            arguments:
-                $folder: '/tmp/project-export%env(default::TEST_TOKEN)%'
-                $streamWorkers: '%env(default::FRANKENPHP_STREAM_WORKER_NUM)%'
-
         # Bind the no-op publisher so PHPUnit doesn't require a running
         # Centrifugo instance.
         App\Realtime\Publisher\RealtimePublisherInterface:

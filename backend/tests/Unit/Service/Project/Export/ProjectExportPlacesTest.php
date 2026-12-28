@@ -120,6 +120,38 @@ final class ProjectExportPlacesTest extends TestCase
         $place->release();
     }
 
+    public function testARequestThatOnlyLooksCostsNoExportItsPlace(): void
+    {
+        // Another request of this server is in the middle of looking: it holds the only place for a moment.
+        $code = <<<'PHP'
+            require $argv[1];
+            $locks = new Symfony\Component\Lock\LockFactory(new Symfony\Component\Lock\Store\FlockStore($argv[2], true));
+            $turn = $locks->createLock('project-export-places');
+            $turn->acquire(true);
+            $place = $locks->createLock('project-export-place-1');
+            $place->acquire();
+            echo "looking\n";
+            usleep(300000);
+            $place->release();
+            $turn->release();
+            PHP;
+        $autoload = \dirname(__DIR__, 5).'/vendor/autoload.php';
+        $looking = proc_open([\PHP_BINARY, '-r', $code, '--', $autoload, $this->folder], [1 => ['pipe', 'w']], $pipes);
+        self::assertIsResource($looking);
+        try {
+            self::assertSame("looking\n", fgets($pipes[1]));
+
+            $place = $this->places('4')->take();
+
+            self::assertNotNull($place);
+            self::assertNotFalse($place, 'the export waits for the look to end instead of being refused');
+            $place->release();
+        } finally {
+            fclose($pipes[1]);
+            proc_close($looking);
+        }
+    }
+
     public function testAFolderThatCannotBeWrittenCountsNothingAndSaysSo(): void
     {
         $logger = $this->createMock(LoggerInterface::class);
