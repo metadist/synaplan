@@ -166,7 +166,9 @@ final class ProjectExportTest extends KernelTestCase
         $zip = $this->open($path);
 
         self::assertStringNotContainsString('SECRET', (string) file_get_contents($path));
-        self::assertSame(['costs.csv', 'files/invite.ics', 'notes.md', 'project.json', 'tasks.csv'], $this->names($zip));
+        self::assertSame(['costs.csv', 'notes.md', 'project.json', 'tasks.csv'], $this->names($zip));
+        // The invitation is the one file this person sees; it has no bytes here, so it is only listed.
+        self::assertSame([$invitation->getId()], array_column($this->projectJson($zip)['files'], 'id'));
         $items = array_column($this->projectJson($zip)['items'], null, 'title');
         self::assertSame(['My own private task', 'Oven', 'Handover', 'Bring the keys'], array_keys($items));
         foreach (['Oven', 'Handover', 'Bring the keys'] as $title) {
