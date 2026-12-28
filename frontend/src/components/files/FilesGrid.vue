@@ -294,6 +294,7 @@ import filesService, { type FileItem, type FileOriginKind } from '@/services/fil
 import { AI_CREATED_SOURCE_QUERY } from '@/services/fileSources'
 import { fileDisplayName, vectorPillOf, vectorStateOf } from '@/utils/fileDisplayName'
 import { useNotification } from '@/composables/useNotification'
+import { useFileRefusal } from '@/composables/useFileRefusal'
 import { useDialog } from '@/composables/useDialog'
 import { useChatsStore } from '@/stores/chats'
 
@@ -307,6 +308,7 @@ const translate = (key: string, values?: Record<string, unknown>): string =>
 const router = useRouter()
 const route = useRoute()
 const { success: showSuccess, error: showError } = useNotification()
+const refusal = useFileRefusal()
 const { confirm } = useDialog()
 const chatsStore = useChatsStore()
 const { targets: cloudTargets } = useCloudFolderTargets()
@@ -465,10 +467,10 @@ const addToKnowledgeBase = async (file: FileItem, groupKey?: string) => {
       }
       await Promise.all([load(), loadFolders()])
     } else {
-      showError(res.error || t('files.describeSortFailed'))
+      showError(t('files.describeSortFailed'))
     }
-  } catch {
-    showError(t('files.describeSortFailed'))
+  } catch (err: unknown) {
+    refusal.sayRequest(err, 'files.describeSortFailed')
   } finally {
     indexingIds.value = indexingIds.value.filter((x) => x !== file.id)
   }

@@ -26,6 +26,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon } from '@iconify/vue'
 import CloudGlyph from '@/components/files/CloudGlyph.vue'
+import { useFileRefusal } from '@/composables/useFileRefusal'
 import type { FileVectorState } from '@/services/filesService'
 
 const props = withDefaults(
@@ -44,7 +45,8 @@ const props = withDefaults(
   }
 )
 
-const { t, te } = useI18n()
+const { t } = useI18n()
+const refusal = useFileRefusal()
 
 const variant = computed(() => {
   switch (props.state) {
@@ -109,9 +111,7 @@ const tooltip = computed(() => {
     case 'pending':
       return t('files.help.processing')
     case 'failed':
-      return props.failure && te(`files.failure.${props.failure}`)
-        ? t(`files.failure.${props.failure}`)
-        : t('files.help.failed')
+      return refusal.ofStored(props.failure) ?? t('files.help.failed')
     default:
       return t('files.help.notSearchable')
   }

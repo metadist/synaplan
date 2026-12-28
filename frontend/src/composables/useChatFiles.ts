@@ -10,7 +10,7 @@ import { useChatsStore } from '@/stores/chats'
 
 /** What the chat's files need from the composer. */
 export interface ChatFilesComposer {
-  uploadFiles: (files: File[]) => Promise<void> | void
+  uploadFiles: (files: File[]) => Promise<unknown> | void
   attachExistingFile: (file: ExistingAttachment) => void
 }
 

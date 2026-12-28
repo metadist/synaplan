@@ -15,7 +15,6 @@ use App\Service\File\FileUploadService;
 use App\Service\Project\File\ProjectFileQueue;
 use App\Service\Project\File\ProjectFileRows;
 use App\Service\Project\File\ProjectSourcePresenter;
-use App\Service\Project\File\UploadRefusal;
 use App\Service\Research\UrlContentService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -89,7 +88,7 @@ final readonly class ProjectSourceService
         $this->queue->addedAll($project, $changed);
         $added = [] === $changed ? [] : $this->presenter->presentAll($project, $changed);
 
-        return ['added' => $added, 'errors' => $this->refusals($result['errors'], $user)];
+        return ['added' => $added, 'errors' => $result['errors']];
     }
 
     public function addLink(Project $project, User $user, string $url): ProjectSource
@@ -178,7 +177,7 @@ final readonly class ProjectSourceService
         $result = $this->uploads->describeVectorizeAndSort($file, $user);
         if (!$result['success']) {
             if ('rate_limited' === ($result['errorType'] ?? null)) {
-                throw ProjectException::rateLimited($this->indexer->freeAgainAt($user));
+                throw ProjectException::rateLimited($result['resetAt'] ?? null);
             }
             $this->indexer->fail($file, $result['error'] ?? 'The file could not be read');
         }
@@ -213,37 +212,6 @@ final readonly class ProjectSourceService
         }
 
         return $file;
-    }
-
-    /**
-     * The files an upload refused, each with the reason the page says.
-     *
-     * @param array<mixed> $errors
-     *
-     * @return list<array{filename: string, error: string, code: string, resetAt?: int}>
-     */
-    private function refusals(array $errors, User $user): array
-    {
-        $refusals = [];
-        foreach ($errors as $error) {
-            if (\is_array($error)) {
-                $message = \is_string($error['error'] ?? null) ? $error['error'] : 'Upload failed';
-                $refusals[] = [
-                    'filename' => \is_string($error['filename'] ?? null) ? $error['filename'] : '',
-                    'error' => $message,
-                    'code' => UploadRefusal::codeOf($message),
-                ];
-            }
-        }
-        $overLimit = array_keys(array_column($refusals, 'code'), UploadRefusal::RATE, true);
-        $resetAt = [] === $overLimit ? null : $this->indexer->freeAgainAt($user);
-        if (null !== $resetAt) {
-            foreach ($overLimit as $key) {
-                $refusals[$key]['resetAt'] = $resetAt;
-            }
-        }
-
-        return $refusals;
     }
 
     /**

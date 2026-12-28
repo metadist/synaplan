@@ -76,20 +76,14 @@ final readonly class FileStorageService
      * @param UploadedFile $file   Uploaded file
      * @param int          $userId User ID
      *
-     * @return array{success: bool, path: string, size: int, mime: string, extension?: string, original_extension?: string, display_name?: string, converted_from?: string|null, error: string|null, error_detail?: string}
+     * @return array{success: bool, path: string, size: int, mime: string, extension?: string, original_extension?: string, display_name?: string, converted_from?: string|null, error: string|null, code?: string, error_detail?: string}
      */
     public function storeUploadedFile(UploadedFile $file, int $userId): array
     {
         // Validate file
         $validation = $this->validateFile($file);
         if (!$validation['valid']) {
-            return [
-                'success' => false,
-                'path' => '',
-                'size' => 0,
-                'mime' => '',
-                'error' => $validation['error'],
-            ];
+            return self::notStored((string) $validation['error'], $validation['code'] ?? null);
         }
 
         try {
@@ -114,13 +108,7 @@ final readonly class FileStorageService
                     'temp_path' => $tempPath,
                 ]);
 
-                return [
-                    'success' => false,
-                    'path' => '',
-                    'size' => 0,
-                    'mime' => '',
-                    'error' => 'File appears to be empty. If using Dropbox, iCloud, or OneDrive, please download the file locally first before uploading (right-click → "Make available offline" or similar).',
-                ];
+                return self::notStored('File appears to be empty. If using Dropbox, iCloud, or OneDrive, please download the file locally first before uploading (right-click → "Make available offline" or similar).', UploadRefusal::EMPTY);
             }
 
             // Skip isValid() check for FrankenPHP compatibility
@@ -144,14 +132,7 @@ final readonly class FileStorageService
                 $heicError = null;
                 $jpeg = $this->heicConverter->convertBlobToJpeg($content, $heicError);
                 if (null === $jpeg) {
-                    return [
-                        'success' => false,
-                        'path' => '',
-                        'size' => 0,
-                        'mime' => '',
-                        'error' => $this->heicConverter->failureMessage($heicError),
-                        'error_detail' => 'HEIC decode failed: '.($heicError ?? 'unknown error'),
-                    ];
+                    return self::notStored($this->heicConverter->failureMessage($heicError), null, 'HEIC decode failed: '.($heicError ?? 'unknown error'));
                 }
 
                 $content = $jpeg;
@@ -170,13 +151,7 @@ final readonly class FileStorageService
                 if (!mkdir($dir, 0775, true)) {
                     $this->logger->error('FileStorage: Failed to create directory', ['dir' => $dir]);
 
-                    return [
-                        'success' => false,
-                        'path' => '',
-                        'size' => 0,
-                        'mime' => '',
-                        'error' => 'Failed to create storage directory',
-                    ];
+                    return self::notStored('Failed to create storage directory');
                 }
             }
 
@@ -218,14 +193,29 @@ final readonly class FileStorageService
                 'error' => $e->getMessage(),
             ]);
 
-            return [
-                'success' => false,
-                'path' => '',
-                'size' => 0,
-                'mime' => '',
-                'error' => 'Failed to store file: '.$e->getMessage(),
-            ];
+            // The exception can name a path on this server: only an administrator reads it.
+            return self::notStored('Failed to store file', null, $e->getMessage());
         }
+    }
+
+    /**
+     * A file that was not stored: the sentence, the code the app says in the
+     * person's language where the reason is one of {@see UploadRefusal}, and
+     * what only an administrator may read.
+     *
+     * @return array{success: false, path: '', size: 0, mime: '', error: string, code?: string, error_detail?: string}
+     */
+    private static function notStored(string $error, ?string $code = null, ?string $detail = null): array
+    {
+        $result = ['success' => false, 'path' => '', 'size' => 0, 'mime' => '', 'error' => $error];
+        if (null !== $code) {
+            $result['code'] = $code;
+        }
+        if (null !== $detail) {
+            $result['error_detail'] = $detail;
+        }
+
+        return $result;
     }
 
     /**
@@ -233,11 +223,21 @@ final readonly class FileStorageService
      */
     private function validateFile(UploadedFile $file): array
     {
+        // A file PHP itself did not take has no body on this server to measure,
+        // so its reason comes first. Above PHP's own limit it is too large.
+        if (UPLOAD_ERR_OK !== $file->getError()) {
+            $error = 'File upload error: '.$this->getUploadErrorMessage($file->getError());
+            $tooLarge = \in_array($file->getError(), [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true);
+
+            return $tooLarge ? ['valid' => false, 'error' => $error, 'code' => UploadRefusal::TOO_LARGE] : ['valid' => false, 'error' => $error];
+        }
+
         // Check file size
         if ($file->getSize() > self::MAX_FILE_SIZE) {
             return [
                 'valid' => false,
                 'error' => 'File too large. Maximum size is '.(self::MAX_FILE_SIZE / 1024 / 1024).' MB',
+                'code' => UploadRefusal::TOO_LARGE,
             ];
         }
 
@@ -248,14 +248,7 @@ final readonly class FileStorageService
             return [
                 'valid' => false,
                 'error' => 'File type not allowed. Allowed: '.implode(', ', $allowed),
-            ];
-        }
-
-        // Check if file was uploaded without errors
-        if (UPLOAD_ERR_OK !== $file->getError()) {
-            return [
-                'valid' => false,
-                'error' => 'File upload error: '.$this->getUploadErrorMessage($file->getError()),
+                'code' => UploadRefusal::TYPE,
             ];
         }
 

@@ -2,13 +2,21 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import StorageQuotaWidget from '@/components/StorageQuotaWidget.vue'
+import files from '@/i18n/locales/en/files.json'
 
-const runtime = vi.hoisted(() => ({ planLimits: false, level: 'NEW' }))
+const runtime = vi.hoisted(() => ({
+  planLimits: false,
+  level: 'NEW',
+  billing: false,
+  percentage: 0,
+}))
 
 vi.mock('@/stores/config', () => ({
   useConfigStore: () => ({
     billing: {
-      enabled: false,
+      get enabled() {
+        return runtime.billing
+      },
       get planLimits() {
         return runtime.planLimits
       },
@@ -17,7 +25,12 @@ vi.mock('@/stores/config', () => ({
 }))
 
 vi.mock('@/stores/auth', () => ({
-  useAuthStore: () => ({ isAdmin: false }),
+  useAuthStore: () => ({
+    isAdmin: false,
+    get userLevel() {
+      return runtime.level
+    },
+  }),
 }))
 
 vi.mock('@/services/api/nativeServer', () => ({
@@ -31,7 +44,7 @@ vi.mock('@/services/filesService', () => ({
       usage_formatted: '0 B',
       limit_formatted: '0 B',
       remaining_formatted: '0 B',
-      percentage: 0,
+      percentage: runtime.percentage,
       unlimited: false,
     },
   })),
@@ -50,6 +63,7 @@ const i18n = createI18n({
         unlimited: 'Unlimited',
         plans: { NEW: 'Free' },
       },
+      files: { refusal: { storage: files.files.refusal.storage } },
       admin: {
         users: {
           levelName: { NEW: 'New', EDU: 'EDU', PRO: 'PRO', LPRO: 'Legacy Pro', TEAM: 'Team' },
@@ -69,8 +83,7 @@ const mountWidget = async () => {
 
 describe('StorageQuotaWidget without billing', () => {
   beforeEach(() => {
-    runtime.planLimits = false
-    runtime.level = 'NEW'
+    Object.assign(runtime, { planLimits: false, level: 'NEW', billing: false, percentage: 0 })
   })
 
   it('shows unlimited storage while the plan limits are off', async () => {
@@ -98,6 +111,17 @@ describe('StorageQuotaWidget without billing', () => {
     const wrapper = await mountWidget()
 
     expect(wrapper.get('[data-testid="storage-plan-name"]').text()).toBe(name)
+  })
+
+  it.each([
+    ['no plan is sold', false, 'NEW', files.files.refusal.storage.ask],
+    ['a larger plan is for sale', true, 'NEW', files.files.refusal.storage.plan],
+    ['the largest plan', true, 'BUSINESS', files.files.refusal.storage.only],
+  ])('says a full storage as the upload does: %s', async (_case, billing, level, sentence) => {
+    Object.assign(runtime, { planLimits: true, billing, level, percentage: 100 })
+    const wrapper = await mountWidget()
+
+    expect(wrapper.text()).toContain(sentence)
   })
 
   it('shows a level it has no name for as it is', async () => {

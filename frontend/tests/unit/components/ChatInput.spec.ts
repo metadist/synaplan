@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import ChatInput from '@/components/ChatInput.vue'
 import { chatApi } from '@/services/api/chatApi'
 import { deleteFile } from '@/services/filesService'
+import { ApiError } from '@/services/api/httpClient'
 import { useAiConfigStore } from '@/stores/aiConfig'
 import { useModelMixStore } from '@/stores/modelMix'
 import type { AIModel } from '@/types/ai-models'
@@ -28,6 +29,10 @@ vi.mock('vue-i18n', () => ({
         'chatInput.tools.summarizeLang.es': 'Spanish',
         'chatInput.tools.summarizeLang.fr': 'French',
         'chatInput.tools.summarizeLang.tr': 'Turkish',
+        'files.refusal.file.limit.ask': '{name}: limit used up',
+        'files.refusal.file.limit.until': '{name}: limit used up until {date}',
+        'files.refusal.file.failed': '{name}: not added',
+        'files.refusal.file.type_refused': '{name}: this kind is not taken',
       }
       const template = translations[key] ?? key
       if (!params) {
@@ -35,12 +40,14 @@ vi.mock('vue-i18n', () => ({
       }
       return template.replace(/\{(\w+)\}/g, (_, name: string) => params[name] ?? `{${name}}`)
     },
+    te: () => false,
     locale: { value: 'en' },
   }),
 }))
 
 vi.mock('@/stores/config', () => ({
   useConfigStore: () => ({
+    billing: { enabled: false },
     speech: {
       webSpeechEnabled: false,
       whisperEnabled: false,
@@ -104,7 +111,7 @@ const TextareaStub = {
 
 type ChatInputExposed = {
   armSummarize: () => void
-  uploadFiles: (files: File[]) => Promise<void>
+  uploadFiles: (files: File[]) => Promise<number>
 }
 
 const mountInput = (props: Record<string, unknown> = {}): VueWrapper =>
@@ -512,6 +519,135 @@ describe('ChatInput media previews', () => {
     expect(document.body.querySelector('[data-testid="media-composer-video-large"]')).not.toBeNull()
 
     wrapper.unmount()
+  })
+})
+
+describe('ChatInput refused files', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+    document.body.innerHTML = ''
+    vi.mocked(chatApi.uploadChatFile).mockReset()
+    notifications.error.mockClear()
+    notifications.success.mockClear()
+  })
+
+  const ENGLISH = 'Rate limit exceeded for FILE_ANALYSIS'
+  const LIMIT_TOAST_MS = 10000
+  const names = ['a.pdf', 'b.pdf', 'c.pdf']
+  const picked = names.map((name) => new File(['x'], name, { type: 'application/pdf' }))
+  const paste = async (wrapper: VueWrapper) => {
+    await wrapper.get('[data-testid="comp-chat-input"]').trigger('paste', {
+      clipboardData: {
+        items: picked.map((file) => ({ kind: 'file', type: file.type, getAsFile: () => file })),
+        files: picked,
+        getData: () => '',
+      },
+    })
+    await flushPromises()
+  }
+
+  it('names the files a used-up limit left out, keeps what is attached and tries no further file', async () => {
+    vi.mocked(chatApi.uploadChatFile)
+      .mockResolvedValueOnce(uploadedFile('a.pdf', 'application/pdf', 'pdf', 1))
+      .mockRejectedValueOnce(new ApiError(429, ENGLISH, 'rate_limited'))
+    const wrapper = mountInput()
+    await (wrapper.vm as unknown as ChatInputExposed).uploadFiles(picked)
+    await flushPromises()
+
+    expect(chatApi.uploadChatFile).toHaveBeenCalledTimes(2)
+    expect(notifications.error.mock.calls).toEqual([
+      ['b.pdf, c.pdf: limit used up', LIMIT_TOAST_MS],
+    ])
+    expect(wrapper.findAll('[data-testid="btn-remove-chat-file"]')).toHaveLength(1)
+  })
+
+  it('names the date where the limit frees again', async () => {
+    vi.mocked(chatApi.uploadChatFile).mockRejectedValueOnce(
+      new ApiError(429, ENGLISH, 'rate_limited', { resetAt: 1_800_000_000 })
+    )
+    const wrapper = mountInput()
+    await (wrapper.vm as unknown as ChatInputExposed).uploadFiles(picked)
+
+    expect(notifications.error.mock.calls).toEqual([
+      [
+        expect.stringMatching(/^a\.pdf, b\.pdf, c\.pdf: limit used up until .*2027/),
+        LIMIT_TOAST_MS,
+      ],
+    ])
+  })
+
+  it('goes on with the next file when only this one failed', async () => {
+    vi.mocked(chatApi.uploadChatFile)
+      .mockRejectedValueOnce(new ApiError(500, ENGLISH))
+      .mockResolvedValueOnce(uploadedFile('b.pdf', 'application/pdf', 'pdf', 2))
+      .mockResolvedValueOnce(uploadedFile('c.pdf', 'application/pdf', 'pdf', 3))
+    const wrapper = mountInput()
+    await (wrapper.vm as unknown as ChatInputExposed).uploadFiles(picked)
+    await flushPromises()
+
+    expect(wrapper.findAll('[data-testid="btn-remove-chat-file"]')).toHaveLength(2)
+    expect(notifications.error.mock.calls).toEqual([['a.pdf: not added']])
+  })
+
+  it('says why the one file was refused and attaches the others', async () => {
+    vi.mocked(chatApi.uploadChatFile)
+      .mockResolvedValueOnce(uploadedFile('a.pdf', 'application/pdf', 'pdf', 1))
+      .mockRejectedValueOnce(
+        new ApiError(400, 'File storage failed: File type not allowed', 'type_refused')
+      )
+      .mockResolvedValueOnce(uploadedFile('c.pdf', 'application/pdf', 'pdf', 3))
+    const wrapper = mountInput()
+    const attached = await (wrapper.vm as unknown as ChatInputExposed).uploadFiles(picked)
+    await flushPromises()
+
+    expect(attached).toBe(2)
+    expect(notifications.error.mock.calls).toEqual([['b.pdf: this kind is not taken']])
+    expect(wrapper.findAll('[data-testid="btn-remove-chat-file"]')).toHaveLength(2)
+  })
+
+  it('claims no pasted file that was refused', async () => {
+    vi.mocked(chatApi.uploadChatFile).mockRejectedValueOnce(
+      new ApiError(429, ENGLISH, 'rate_limited')
+    )
+    await paste(mountInput())
+
+    expect(notifications.error).toHaveBeenCalledTimes(1)
+    expect(notifications.success).not.toHaveBeenCalled()
+  })
+
+  it('counts the pasted files that are attached', async () => {
+    vi.mocked(chatApi.uploadChatFile)
+      .mockResolvedValueOnce(uploadedFile('a.pdf', 'application/pdf', 'pdf', 1))
+      .mockResolvedValueOnce(uploadedFile('b.pdf', 'application/pdf', 'pdf', 2))
+      .mockResolvedValueOnce(uploadedFile('c.pdf', 'application/pdf', 'pdf', 3))
+    await paste(mountInput())
+
+    expect(notifications.success.mock.calls).toEqual([['chatInput.filesPasted']])
+    expect(notifications.error).not.toHaveBeenCalled()
+  })
+
+  it('counts a pasted file as attached although another one was removed meanwhile', async () => {
+    vi.mocked(chatApi.uploadChatFile).mockResolvedValueOnce(
+      uploadedFile('old.pdf', 'application/pdf', 'pdf', 9)
+    )
+    const wrapper = mountInput()
+    await (wrapper.vm as unknown as ChatInputExposed).uploadFiles([
+      new File(['x'], 'old.pdf', { type: 'application/pdf' }),
+    ])
+    await flushPromises()
+
+    vi.mocked(chatApi.uploadChatFile).mockImplementationOnce(async () => {
+      await wrapper.get('[data-testid="btn-remove-chat-file"]').trigger('click')
+      return uploadedFile('a.pdf', 'application/pdf', 'pdf', 1)
+    })
+    vi.mocked(chatApi.uploadChatFile)
+      .mockResolvedValueOnce(uploadedFile('b.pdf', 'application/pdf', 'pdf', 2))
+      .mockResolvedValueOnce(uploadedFile('c.pdf', 'application/pdf', 'pdf', 3))
+    await paste(wrapper)
+
+    expect(wrapper.findAll('[data-testid="btn-remove-chat-file"]')).toHaveLength(3)
+    expect(notifications.success.mock.calls).toEqual([['chatInput.filesPasted']])
   })
 })
 
