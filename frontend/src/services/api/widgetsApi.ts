@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { postJsonWithBusyRetry } from './busyRetry'
 import { httpClient, getApiBaseUrl } from './httpClient'
+import { widgetCredentials, widgetFetch } from './widgetTestMode'
 import { visitorPayload, type WidgetVisitorIdentity } from './widgetVisitorApi'
 import { useConfigStore } from '@/stores/config'
 import { forgetSearchRecent } from '@/composables/search/useSearchRecents'
@@ -286,16 +287,13 @@ export async function sendWidgetMessage(
 
   Object.assign(payload, visitorPayload(visitor))
 
-  // Include credentials when in test/internal mode (dashboard context)
-  const isDashboardMode =
-    extraHeaders?.['X-Widget-Test-Mode'] === 'true' ||
-    extraHeaders?.['X-Widget-Internal-Mode'] === 'true'
   const response = await postJsonWithBusyRetry(
     `${apiUrl}/api/v1/widget/${widgetId}/message`,
     headers,
     payload,
-    isDashboardMode ? 'include' : 'omit',
-    options.onStatus
+    widgetCredentials(extraHeaders),
+    options.onStatus,
+    widgetFetch(extraHeaders)
   )
   if (!response.ok) {
     if (response.status === 404 || response.status === 503) {
@@ -543,17 +541,10 @@ export async function uploadWidgetFile(
     headers['X-Widget-Host'] = window.location.host
   }
 
-  // Include credentials when in test/internal mode (dashboard context)
-  const isDashboardMode =
-    options?.headers?.['X-Widget-Test-Mode'] === 'true' ||
-    options?.headers?.['X-Widget-Internal-Mode'] === 'true'
-
-  const response = await fetch(`${baseUrl}/api/v1/widget/${widgetId}/upload`, {
-    method: 'POST',
-    headers,
-    body: formData,
-    credentials: isDashboardMode ? 'include' : 'omit',
-  })
+  const response = await widgetFetch(options?.headers)(
+    `${baseUrl}/api/v1/widget/${widgetId}/upload`,
+    { method: 'POST', headers, body: formData, credentials: widgetCredentials(options?.headers) }
+  )
 
   if (!response.ok) {
     if (response.status === 404 || response.status === 503) {

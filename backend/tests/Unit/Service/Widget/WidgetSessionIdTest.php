@@ -64,6 +64,32 @@ final class WidgetSessionIdTest extends TestCase
         $this->sessions($em, null)->getOrCreateSession('wdg_1', self::FORMULA);
     }
 
+    /**
+     * A test is hidden from the owner's statistics and deleted.
+     */
+    public function testAVisitorCannotOpenATestSession(): void
+    {
+        $em = $this->createMock(EntityManagerInterface::class);
+        $em->expects(self::never())->method('persist');
+
+        foreach (['test_sess_1', 'TEST_sess_1'] as $claimed) {
+            try {
+                $this->sessions($em, null)->getOrCreateSession('wdg_1', $claimed);
+                self::fail($claimed.' was accepted.');
+            } catch (InvalidWidgetSessionId) {
+            }
+        }
+    }
+
+    public function testATestRunsUnderThePrefixTheServerSets(): void
+    {
+        $sessions = $this->sessions($this->createStub(EntityManagerInterface::class), null);
+
+        self::assertSame('test_sess_1', $sessions->getOrCreateSession('wdg_1', 'sess_1', true)->getSessionId());
+        self::assertTrue($sessions->getOrCreateSession('wdg_1', 'test_sess_1', true)->isTest());
+        self::assertFalse($sessions->getOrCreateSession('wdg_1', 'sess_1')->isTest());
+    }
+
     public function testASessionStoredByAnEarlierReleaseStaysReachable(): void
     {
         $stored = (new WidgetSession())->setWidgetId('wdg_1')->setSessionId('visitor@old.example');

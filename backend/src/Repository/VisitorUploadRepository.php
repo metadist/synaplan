@@ -44,6 +44,14 @@ final class VisitorUploadRepository extends ServiceEntityRepository
     }
 
     /**
+     * @return list<File>
+     */
+    public function ofSession(int $sessionRowId): array
+    {
+        return $this->findBy(['userSessionId' => $sessionRowId], ['id' => 'ASC']);
+    }
+
+    /**
      * Visitor uploads in id order, one page at a time.
      *
      * @return list<File>

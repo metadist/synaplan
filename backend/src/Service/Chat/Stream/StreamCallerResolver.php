@@ -15,9 +15,9 @@ use App\Service\Widget\InvalidWidgetSessionId;
 use App\Service\Widget\WidgetConnectionLimit;
 use App\Service\Widget\WidgetService;
 use App\Service\Widget\WidgetSessionService;
+use App\Service\Widget\WidgetTestAccess;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
-use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\InputBag;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -43,7 +43,6 @@ final readonly class StreamCallerResolver
         private GuestSessionService $guestSessionService,
         private GuestChatConfig $guestChatConfig,
         private EntityManagerInterface $em,
-        private Security $security,
         private ProviderDiagnosticsAccess $diagnostics,
         private LoggerInterface $logger,
         private WidgetConnectionLimit $widgetConnections,
@@ -105,11 +104,14 @@ final readonly class StreamCallerResolver
             throw StreamRequestRejected::json($refusal, Response::HTTP_TOO_MANY_REQUESTS);
         }
 
-        // Only the widget owner may mark a session as a test, so nobody can
-        // keep their visits out of the statistics.
-        $isValidatedTestMode = $this->isValidatedTestMode($request, $widget->getOwnerId());
+        // A test belongs to a signed-in person, and nobody is signed in on
+        // this path: refused, so it is not kept as a visit.
+        if (WidgetTestAccess::isRequested($request)) {
+            $refused = WidgetTestAccess::signInRequired();
+            throw StreamRequestRejected::json($refused->payload, $refused->httpStatus);
+        }
         try {
-            $widgetSession = $this->widgetSessionService->getOrCreateSession($widgetId, $sessionId, $isValidatedTestMode);
+            $widgetSession = $this->widgetSessionService->getOrCreateSession($widgetId, $sessionId);
         } catch (InvalidWidgetSessionId $invalid) {
             throw StreamRequestRejected::json(['error' => $invalid->getMessage()], Response::HTTP_BAD_REQUEST);
         }
@@ -211,38 +213,5 @@ final readonly class StreamCallerResolver
         $zone = \is_string($requested) ? trim($requested) : '';
 
         return '' !== $zone && ProjectZone::isValid($zone) ? $zone : null;
-    }
-
-    /**
-     * A widget test session needs the `X-Widget-Test-Mode: true` header and
-     * the signed-in widget owner.
-     */
-    private function isValidatedTestMode(Request $request, int $widgetOwnerId): bool
-    {
-        if ('true' !== $request->headers->get('X-Widget-Test-Mode')) {
-            return false;
-        }
-
-        $user = $this->security->getUser();
-        if (!$user instanceof User) {
-            $this->logger->debug('Test mode rejected: no authenticated user');
-
-            return false;
-        }
-
-        if ($user->getId() !== $widgetOwnerId) {
-            $this->logger->debug('Test mode rejected: user is not widget owner', [
-                'user_id' => $user->getId(),
-                'widget_owner_id' => $widgetOwnerId,
-            ]);
-
-            return false;
-        }
-
-        $this->logger->debug('Test mode validated for widget owner', [
-            'user_id' => $user->getId(),
-        ]);
-
-        return true;
     }
 }

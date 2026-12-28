@@ -10,6 +10,7 @@ use App\Entity\Message;
 use App\Entity\User;
 use App\Entity\Widget;
 use App\Entity\WidgetSession;
+use App\Repository\ChatRepository;
 use App\Service\Chat\ConversationSummaryRefreshDispatcher;
 use App\Service\Media\GeneratedFileMetadataNormalizer;
 use App\Service\Media\GeneratedFileRegistrar;
@@ -30,6 +31,8 @@ final class WidgetAnswerStoreTest extends TestCase
     private array $usage = [];
     /** @var list<array<string, mixed>> */
     private array $events = [];
+    /** @var list<int|null> the message each generated file was registered for */
+    private array $registeredFor = [];
     private WidgetSession $session;
 
     protected function setUp(): void
@@ -80,6 +83,29 @@ final class WidgetAnswerStoreTest extends TestCase
         ]]], $this->usage);
     }
 
+    public function testAnAnswerToAClosedTestIsNotStoredButCounted(): void
+    {
+        $this->session->setSessionId('test_sess');
+        $stored = $this->stored();
+
+        $this->store(new File(), chatExists: false)->store($this->turn(), $stored, 'Answer', ['response' => ['metadata' => ['file' => ['path' => 'generated/cat.png', 'type' => 'png'], 'local_path' => 'generated/cat.png']]]);
+
+        self::assertNull($this->answer);
+        self::assertNull($this->session->getLastMessagePreview());
+        self::assertSame([], $this->events);
+        self::assertSame([null], $this->registeredFor, 'The picture stays in the file manager, without a message.');
+        self::assertSame(['MESSAGES'], array_column($this->usage, 0));
+    }
+
+    public function testAnOpenTestStoresItsAnswer(): void
+    {
+        $this->session->setSessionId('test_sess');
+
+        $this->store()->store($this->turn(), $this->stored(), 'Answer', []);
+
+        self::assertSame('Answer', $this->answer()->getText());
+    }
+
     public function testOnlyCitedSourcesCount(): void
     {
         self::assertSame([['n' => 1]], WidgetAnswerStore::ragSources(['rag_sources' => [['n' => 1]]]));
@@ -94,7 +120,7 @@ final class WidgetAnswerStoreTest extends TestCase
         return $this->answer;
     }
 
-    private function store(?File $generated = null): WidgetAnswerStore
+    private function store(?File $generated = null, bool $chatExists = true): WidgetAnswerStore
     {
         $sessions = $this->createStub(WidgetSessionService::class);
         $sessions->method('getOrCreateSession')->willReturn($this->session);
@@ -103,7 +129,13 @@ final class WidgetAnswerStoreTest extends TestCase
             $this->events[] = ['direction' => $payload['direction'], 'text' => $payload['text'], 'sender' => $payload['sender']];
         });
         $files = $this->createStub(GeneratedFileRegistrar::class);
-        $files->method('register')->willReturn($generated);
+        $files->method('register')->willReturnCallback(function (mixed $userId, ?string $path, string $type, ?int $messageId) use ($generated): ?File {
+            $this->registeredFor[] = $messageId;
+
+            return $generated;
+        });
+        $chats = $this->createStub(ChatRepository::class);
+        $chats->method('findOwnerIdsByChatId')->willReturn($chatExists ? [5 => 7] : []);
         $rateLimits = $this->createStub(RateLimitService::class);
         $rateLimits->method('recordUsage')->willReturnCallback(function (User $user, string $action, array $metadata): RecordedUsage {
             $this->usage[] = [$action, $metadata];
@@ -115,7 +147,7 @@ final class WidgetAnswerStoreTest extends TestCase
             $this->answer = $entity instanceof Message ? $entity : $this->answer;
         });
 
-        return new WidgetAnswerStore($sessions, $broadcaster, new GeneratedFileMetadataNormalizer(), $files, $this->createStub(ConversationSummaryRefreshDispatcher::class), $rateLimits, $em);
+        return new WidgetAnswerStore($sessions, $broadcaster, new GeneratedFileMetadataNormalizer(), $files, $this->createStub(ConversationSummaryRefreshDispatcher::class), $rateLimits, $em, $chats);
     }
 
     private function turn(): WidgetTurn
