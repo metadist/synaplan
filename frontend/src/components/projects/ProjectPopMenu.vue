@@ -1,5 +1,5 @@
 <template>
-  <span v-if="$slots.trigger" ref="wrap" class="inline-flex">
+  <span v-if="$slots.trigger" ref="wrap" class="inline-flex max-w-full">
     <slot name="trigger" :open="open" :toggle="toggle" />
   </span>
   <Teleport to="#app">
