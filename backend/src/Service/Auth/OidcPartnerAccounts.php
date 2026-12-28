@@ -70,6 +70,7 @@ final readonly class OidcPartnerAccounts
         private LoggerInterface $logger,
         private PartnerSignInDoor $partnerDoor,
         private PartnerPaidPlan $paidPlan,
+        private OidcFirstSignInLock $firstSignInLock,
     ) {
     }
 
@@ -188,10 +189,9 @@ final readonly class OidcPartnerAccounts
     }
 
     /**
-     * A first sign-in, one at a time per subject. Two that overlap (a double
-     * click, two tabs) would both miss the identity, and the second would
-     * then meet the first one's email or its unique key. Under the lock the
-     * identity is read again, so the second joins the first one's account.
+     * A first sign-in, one at a time per subject. Under the lock the identity
+     * is read again, so of two that overlap the second joins the first one's
+     * account.
      *
      * @param array<string, mixed> $claims
      *
@@ -199,22 +199,14 @@ final readonly class OidcPartnerAccounts
      */
     private function firstSignIn(OidcProvider $partner, string $source, string $sub, array $claims, ?string $signupLanguage): ExternalIdentity
     {
-        $held = $this->identities->holdSubject($source, $sub);
-        if (!$held) {
-            $this->logger->warning('Partner first sign-in runs without its lock', ['provider' => $partner->key]);
-        }
-        try {
+        return $this->firstSignInLock->run($source, $sub, function () use ($partner, $source, $sub, $claims, $signupLanguage): ExternalIdentity {
             $identity = $this->identity($partner, $source, $sub);
             if (null !== $identity && $this->users->find($identity->getUserId()) instanceof User) {
                 return $this->raceWinner($partner, $source, $sub);
             }
 
             return $this->createLinked($partner, $source, $sub, $identity, $claims, $signupLanguage);
-        } finally {
-            if ($held) {
-                $this->identities->releaseSubject($source, $sub);
-            }
-        }
+        });
     }
 
     /**

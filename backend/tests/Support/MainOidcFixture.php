@@ -142,6 +142,7 @@ trait MainOidcFixture
             OidcProvidersFixture::main(self::MAIN_ISSUER, self::MAIN_CLIENT_ID, self::MAIN_CLIENT_SECRET),
         );
         $service->setLevelGrants($this->levelGrants());
+        $service->setFirstSignInLock(FirstSignInLockFixture::inMemory());
 
         return $service;
     }

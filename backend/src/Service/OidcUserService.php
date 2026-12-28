@@ -12,6 +12,7 @@ use App\Service\Auth\OidcAccessDenialReason;
 use App\Service\Auth\OidcAccessDeniedException;
 use App\Service\Auth\OidcAccessPolicy;
 use App\Service\Auth\OidcClaimResolver;
+use App\Service\Auth\OidcFirstSignInLock;
 use App\Service\Auth\Provider\OidcProviders;
 use App\Service\Iam\DirectoryGroupSync;
 use App\Service\Iam\LevelGrantService;
@@ -36,6 +37,8 @@ class OidcUserService
     private array $roleClaimPaths;
 
     private ?LevelGrantService $levelGrantService = null;
+
+    private ?OidcFirstSignInLock $firstSignInLock = null;
 
     public function __construct(
         private UserRepository $userRepository,
@@ -64,8 +67,19 @@ class OidcUserService
         $this->levelGrantService = $levelGrants;
     }
 
+    /** A setter for the same reason as {@see setLevelGrants()}. */
+    #[Required]
+    public function setFirstSignInLock(OidcFirstSignInLock $firstSignInLock): void
+    {
+        $this->firstSignInLock = $firstSignInLock;
+    }
+
     /**
      * Find or create a user from OIDC claims, sync roles, persist.
+     *
+     * A subject without a link signs in for the first time, or another
+     * request is writing its account right now: the link comes after the
+     * account and its roles. It waits its turn and looks again.
      *
      * @param array<string, mixed> $claims         OIDC token/userinfo claims
      * @param string|null          $refreshToken   Keycloak refresh token (only set during browser login)
@@ -78,14 +92,49 @@ class OidcUserService
     public function findOrCreateFromClaims(array $claims, ?string $refreshToken = null, ?string $signupLanguage = null): User
     {
         $sub = $claims['sub'] ?? null;
-        $email = $claims['email'] ?? null;
-        $username = $claims['preferred_username'] ?? null;
-
         if (!$sub) {
             throw new \RuntimeException('OIDC claims missing subject (sub)');
         }
 
-        $user = $this->findBySub($claims) ?? $this->findByVerifiedEmail($claims);
+        $identity = $this->linkedIdentity($claims);
+        if (null !== $identity || !is_string($sub)) {
+            return $this->signIn($this->findAccount($claims, $identity), $claims, $refreshToken, $signupLanguage);
+        }
+
+        $lock = $this->firstSignInLock ?? throw new \LogicException('The first sign-in lock is not wired.');
+
+        return $lock->run($this->oidcSource($claims), $sub, fn (): User => $this->signIn(
+            $this->findAccount($claims, $this->linkedIdentity($claims)),
+            $claims,
+            $refreshToken,
+            $signupLanguage,
+        ));
+    }
+
+    /**
+     * The account these claims sign in to, if there is one.
+     *
+     * @param array<string, mixed> $claims
+     *
+     * @throws OidcAccessDeniedException
+     */
+    private function findAccount(array $claims, ?ExternalIdentity $identity): ?User
+    {
+        return $this->findBySub($claims, $identity) ?? $this->findByVerifiedEmail($claims);
+    }
+
+    /**
+     * Sign in to the account, or to a new one when there is none.
+     *
+     * @param array<string, mixed> $claims
+     *
+     * @throws OidcAccessDeniedException
+     */
+    private function signIn(?User $user, array $claims, ?string $refreshToken, ?string $signupLanguage): User
+    {
+        $sub = $claims['sub'];
+        $email = $claims['email'] ?? null;
+        $username = $claims['preferred_username'] ?? null;
         $isNewUser = false;
 
         if ($user) {
@@ -143,7 +192,7 @@ class OidcUserService
             // would keep it in memory and lose it.
             $this->syncRoles($user, $claims);
         }
-        $linked = $this->linkedIdentity($user, $claims);
+        $linked = $this->linkedIdentity($claims);
         $lastSeen = $linked?->getLastSeen() ?? 0;
         $this->upsertExternalIdentity($user, $claims, $linked);
         if ($this->directoryGroupSync->shouldRun($user, $refreshToken, $lastSeen)) {
@@ -217,7 +266,9 @@ class OidcUserService
      */
     public function findExistingBySubject(string $sub): ?User
     {
-        return $this->findBySub(['sub' => $sub]);
+        $claims = ['sub' => $sub];
+
+        return $this->findBySub($claims, $this->linkedIdentity($claims));
     }
 
     /**
@@ -230,22 +281,18 @@ class OidcUserService
      * with the partner. The identity key ignores case and accents, so that
      * link can be another issuer's.
      *
-     * @param array<string, mixed> $claims
+     * @param array<string, mixed>  $claims
+     * @param ExternalIdentity|null $identity what the subject is linked to
      *
      * @throws OidcAccessDeniedException when the subject is linked to an account a sign-in partner manages
      */
-    private function findBySub(array $claims): ?User
+    private function findBySub(array $claims, ?ExternalIdentity $identity): ?User
     {
         $sub = $claims['sub'] ?? null;
         if (!is_string($sub) || '' === $sub) {
             return null;
         }
 
-        $identity = $this->externalIdentityRepository->findOneByTriple(
-            $this->oidcSource($claims),
-            '',
-            $sub,
-        );
         if (null !== $identity) {
             $user = $this->userRepository->find($identity->getUserId());
             if ($user instanceof User && null !== $user->getOidcPartner()) {
@@ -297,14 +344,14 @@ class OidcUserService
     }
 
     /**
-     * The identity the subject is linked to now, before this sign-in writes it.
+     * The identity the subject is linked to now.
      *
      * @param array<string, mixed> $claims
      */
-    private function linkedIdentity(User $user, array $claims): ?ExternalIdentity
+    private function linkedIdentity(array $claims): ?ExternalIdentity
     {
         $sub = $claims['sub'] ?? null;
-        if (null === $user->getId() || !is_string($sub) || '' === $sub) {
+        if (!is_string($sub) || '' === $sub) {
             return null;
         }
 
