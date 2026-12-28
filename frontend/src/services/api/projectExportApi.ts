@@ -11,9 +11,10 @@ function path(projectId: string): string {
 
 export const projectExportApi = {
   /** How large the export is, whole and by group, and what will not be in it. */
-  plan(projectId: string): Promise<ProjectExportPlan> {
+  plan(projectId: string, signal?: AbortSignal): Promise<ProjectExportPlan> {
     return httpClient(`${path(projectId)}/plan`, {
       schema: GetApiProjectsExportPlanResponseSchema,
+      signal,
     })
   },
 

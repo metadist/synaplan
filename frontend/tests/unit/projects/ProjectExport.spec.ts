@@ -11,6 +11,7 @@ import { useProjectExportStore } from '@/stores/projectExport'
 
 const plan = vi.hoisted(() => vi.fn())
 const download = vi.hoisted(() => vi.fn())
+const start = vi.hoisted(() => vi.fn())
 const runtime = vi.hoisted(() => ({ app: false }))
 
 vi.mock('@/services/api/projectExportApi', () => ({
@@ -19,7 +20,10 @@ vi.mock('@/services/api/projectExportApi', () => ({
     url: (id: string, group: string | null) => `/export/${id}/${group ?? 'all'}`,
   },
 }))
-vi.mock('@/services/projectExportDownload', () => ({ downloadProjectExport: download }))
+vi.mock('@/services/projectExportDownload', () => ({
+  downloadProjectExport: download,
+  startProjectExportDownload: start,
+}))
 vi.mock('@/services/api/nativeRuntime', async (original) => ({
   ...(await original<typeof import('@/services/api/nativeRuntime')>()),
   isNativeApp: () => runtime.app,
@@ -64,7 +68,6 @@ describe('exporting a project', () => {
     useNotification().notifications.value = []
     useProjectExportStore().on = true
     plan.mockResolvedValue(small)
-    download.mockResolvedValue({ place: 'browser' })
     document.body.innerHTML = '<div id="app"></div>'
   })
 
@@ -78,9 +81,88 @@ describe('exporting a project', () => {
   it('starts the download and says so', async () => {
     await clickExport()
 
-    expect(download).toHaveBeenCalledWith('/export/p1/all', 'House')
+    expect(start).toHaveBeenCalledExactlyOnceWith('/export/p1/all', expect.any(Function))
+    expect(download).not.toHaveBeenCalled()
     expect(messages()).toEqual(['The export is being prepared. The download starts by itself.'])
     expect(useProjectExportStore().busy).toBe(false)
+  })
+
+  describe('when the server says no after the download was started', () => {
+    const large = {
+      ...small,
+      tooLarge: true,
+      groups: [{ group: 'Offers', files: 2, bytes: 2048, tooLarge: false }],
+    }
+    /** The answer the browser got instead of the ZIP. */
+    async function refuse(code: string | null): Promise<void> {
+      await clickExport()
+      start.mock.calls[0][1](code)
+      await flushPromises()
+    }
+
+    it('says that another export runs, instead of "is being prepared"', async () => {
+      await refuse('export_running')
+
+      expect(messages()).toEqual(['An export is still running. Wait until it is done.'])
+      expect(plan).toHaveBeenCalledOnce()
+    })
+
+    it('offers the groups of a project that grew over the limit meanwhile', async () => {
+      plan.mockResolvedValueOnce(small).mockResolvedValueOnce(large)
+      await refuse('export_too_large')
+
+      expect(messages()).toEqual([])
+      expect(useProjectExportStore().choosing).toEqual({ project, groups: large.groups })
+    })
+
+    it('says that it failed for any other answer', async () => {
+      await refuse('feature_not_configured')
+
+      expect(messages()).toEqual(['The project could not be exported. Please try again.'])
+    })
+
+    it.each([
+      [
+        'another export runs',
+        { ...small, running: true },
+        'An export is still running. Wait until it is done.',
+      ],
+      ['nothing explains it', small, 'The project could not be exported. Please try again.'],
+    ])('asks the plan for the reason it cannot read: %s', async (_what, second, message) => {
+      plan.mockResolvedValueOnce(small).mockResolvedValueOnce(second)
+      await refuse(null)
+
+      expect(messages()).toEqual([message])
+    })
+
+    it('says that it failed when the plan does not answer either', async () => {
+      plan.mockResolvedValueOnce(small).mockRejectedValueOnce(new Error('offline'))
+      await refuse(null)
+
+      expect(messages()).toEqual(['The project could not be exported. Please try again.'])
+    })
+  })
+
+  it('gives the button back when the plan never comes', async () => {
+    vi.useFakeTimers()
+    try {
+      plan.mockImplementation(
+        (_id: string, signal: AbortSignal) =>
+          new Promise((_resolve, reject) => {
+            signal.addEventListener('abort', () => reject(new DOMException('gone', 'AbortError')))
+          })
+      )
+      const header = mount(ProjectHeader, { props: { project }, global: global() })
+      await header.get('[data-testid="btn-project-export"]').trigger('click')
+      expect(useProjectExportStore().busy).toBe(true)
+
+      await vi.advanceTimersByTimeAsync(30000)
+
+      expect(useProjectExportStore().busy).toBe(false)
+      expect(messages()).toEqual(['The project could not be exported. Please try again.'])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('says that the chats are left out', async () => {
@@ -88,7 +170,7 @@ describe('exporting a project', () => {
     await clickExport()
 
     expect(messages()[0]).toContain('The chats are not in it')
-    expect(download).toHaveBeenCalledOnce()
+    expect(start).toHaveBeenCalledOnce()
   })
 
   it('waits for the export that still runs', async () => {
@@ -96,7 +178,7 @@ describe('exporting a project', () => {
     await clickExport()
 
     expect(messages()).toEqual(['An export is still running. Wait until it is done.'])
-    expect(download).not.toHaveBeenCalled()
+    expect(start).not.toHaveBeenCalled()
   })
 
   it('says when it failed', async () => {
@@ -120,7 +202,7 @@ describe('exporting a project', () => {
     mount(ProjectExportDialog, { global: global(), attachTo: document.body })
     await clickExport()
 
-    expect(download).not.toHaveBeenCalled()
+    expect(start).not.toHaveBeenCalled()
     const rows = [...document.querySelectorAll('[data-testid="row-project-export-group"]')]
     expect(rows.map((row) => row.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
       'Other1.0 KB Export',
@@ -134,10 +216,24 @@ describe('exporting a project', () => {
 
     buttons[0].click()
     await flushPromises()
-    expect(download).toHaveBeenLastCalledWith('/export/p1/', 'House')
+    expect(start).toHaveBeenLastCalledWith('/export/p1/', expect.any(Function))
     buttons[1].click()
     await flushPromises()
-    expect(download).toHaveBeenLastCalledWith('/export/p1/Offers', 'House - Offers')
+    expect(start).toHaveBeenLastCalledWith('/export/p1/Offers', expect.any(Function))
+
+    // While one starts, the button keeps the focus and a second click starts nothing.
+    let planned: (value: typeof small) => void = () => {}
+    plan.mockReturnValueOnce(new Promise((resolve) => (planned = resolve)))
+    buttons[0].focus()
+    buttons[0].click()
+    buttons[0].click()
+    await flushPromises()
+    expect(useProjectExportStore().busy).toBe(true)
+    expect(document.activeElement).toBe(buttons[0])
+    planned(small)
+    await flushPromises()
+    expect(start).toHaveBeenCalledTimes(3)
+    expect(messages()).not.toContain('An export is still running. Wait until it is done.')
 
     document.querySelector<HTMLElement>('[data-testid="btn-project-export-close"]')?.click()
     await flushPromises()

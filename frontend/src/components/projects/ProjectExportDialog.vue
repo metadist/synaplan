@@ -39,12 +39,12 @@
             <button
               type="button"
               class="btn-secondary px-4 py-2.5 text-sm font-medium disabled:opacity-50"
-              :disabled="group.tooLarge || store.busy"
+              :disabled="group.tooLarge"
               :aria-label="
                 $t('projects.export.groupOf', { group: group.group || $t('projects.files.other') })
               "
               data-testid="btn-project-export-group"
-              @click="exportProject(store.choosing.project, group.group)"
+              @click="exportGroup(group.group)"
             >
               {{ $t('projects.export.action') }}
             </button>
@@ -68,7 +68,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import { useFullscreenTeleportTarget } from '@/composables/useFullscreenTeleportTarget'
-import { useEscapeKey } from '@/composables/useEscapeKey'
+import { useModalFocus } from '@/composables/useModalFocus'
 import { useProjectExport } from '@/composables/useProjectExport'
 import { useProjectExportStore } from '@/stores/projectExport'
 import { formatFileSize } from '@/utils/messageFileDisplay'
@@ -82,13 +82,20 @@ const titleId = `project-export-${useId()}`
 const panel = ref<HTMLElement | null>(null)
 const open = computed(() => store.choosing !== null)
 
+// Tab stays in the panel, Escape closes it, and the focus goes back to where it was.
+useModalFocus(panel, open, close)
+
 watch(open, async (isOpen) => {
   if (!isOpen) return
   await nextTick()
   panel.value?.focus()
 })
 
-useEscapeKey(close, open)
+/** Not switched off while one starts: a button that goes off under the keyboard loses the focus. */
+function exportGroup(group: string): void {
+  if (store.busy || !store.choosing) return
+  void exportProject(store.choosing.project, group)
+}
 
 function close(): void {
   store.choosing = null

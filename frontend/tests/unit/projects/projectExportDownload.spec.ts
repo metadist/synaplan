@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { downloadProjectExport } from '@/services/projectExportDownload'
+import { downloadProjectExport, startProjectExportDownload } from '@/services/projectExportDownload'
 
 const runtime = vi.hoisted(() => ({ app: false, platform: 'web' }))
 const fresh = vi.hoisted(() => vi.fn())
@@ -56,20 +56,73 @@ describe('downloading the export of a project', () => {
     awake.allowSleep.mockResolvedValue(undefined)
   })
 
-  it('leaves the download to the browser on the web', async () => {
-    const clicked: string[] = []
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
-      this: HTMLAnchorElement
-    ) {
-      clicked.push(this.href)
+  describe('on the web', () => {
+    const frame = () => document.querySelector<HTMLIFrameElement>('iframe#project-export-frame')
+    /** What the frame holds once the server has answered; null stands for another origin. */
+    function answered(page: { href: string; text: string } | null): void {
+      Object.defineProperty(frame(), 'contentDocument', {
+        configurable: true,
+        get: () =>
+          page === null
+            ? null
+            : { location: { href: page.href }, body: { textContent: page.text } },
+      })
+      frame()?.dispatchEvent(new Event('load'))
+    }
+
+    beforeEach(() => {
+      document.body.innerHTML = ''
     })
 
-    expect(await downloadProjectExport(URL, 'Kitchen')).toEqual({ place: 'browser' })
+    it('leaves the download to the browser, in a frame nobody sees', () => {
+      const refused = vi.fn()
 
-    expect(clicked).toEqual([URL])
-    expect(document.querySelector('a')).toBeNull()
-    expect(fs.downloadFile).not.toHaveBeenCalled()
-    click.mockRestore()
+      startProjectExportDownload(URL, refused)
+
+      expect(frame()?.src).toBe(URL)
+      expect(frame()?.hidden).toBe(true)
+      expect(frame()?.getAttribute('aria-hidden')).toBe('true')
+      expect(fs.downloadFile).not.toHaveBeenCalled()
+      // A download leaves the frame empty, whether the browser says "loaded" or not.
+      answered({ href: 'about:blank', text: '' })
+      expect(refused).not.toHaveBeenCalled()
+      expect(frame()).not.toBeNull()
+    })
+
+    it.each([
+      [
+        'the reason the server gives',
+        '{"error":"Another export","code":"export_running"}',
+        'export_running',
+      ],
+      ['no reason where the server gives none', '{"error":"server_busy","retryAfter":5}', null],
+      ['no reason for a page that is no answer of the API', 'Bad Gateway', null],
+    ])('tells %s when the server sends no ZIP', (_what, text, code) => {
+      const refused = vi.fn()
+      startProjectExportDownload(URL, refused)
+
+      answered({ href: URL, text })
+
+      expect(refused).toHaveBeenCalledExactlyOnceWith(code)
+      expect(frame()).toBeNull()
+    })
+
+    it('tells a refusal it cannot read, from an API on another origin', () => {
+      const refused = vi.fn()
+      startProjectExportDownload(URL, refused)
+
+      answered(null)
+
+      expect(refused).toHaveBeenCalledExactlyOnceWith(null)
+    })
+
+    it('keeps one frame, however often an export starts', () => {
+      startProjectExportDownload(URL, vi.fn())
+      startProjectExportDownload(`${URL}&group=Offers`, vi.fn())
+
+      expect(document.querySelectorAll('iframe')).toHaveLength(1)
+      expect(frame()?.src).toBe(`${URL}&group=Offers`)
+    })
   })
 
   it('writes straight into Documents on Android, with the token as a header only', async () => {

@@ -1,13 +1,43 @@
 import { useI18n } from 'vue-i18n'
 import { useNotification } from '@/composables/useNotification'
-import { projectExportApi } from '@/services/api/projectExportApi'
+import { projectExportApi, type ProjectExportPlan } from '@/services/api/projectExportApi'
 import type { ProjectItem } from '@/services/api/projectsApi'
 import { isNativeApp } from '@/services/api/nativeRuntime'
-import { downloadProjectExport } from '@/services/projectExportDownload'
+import { downloadProjectExport, startProjectExportDownload } from '@/services/projectExportDownload'
 import { useProjectExportStore } from '@/stores/projectExport'
 import { browserTimezone } from '@/utils/zonedDay'
 
 const NOTICE_MS = 8000
+/** A plan that does not come is given up, so the button works again. */
+const PLAN_MS = 30000
+const RUNNING = 'export_running'
+const TOO_LARGE = 'export_too_large'
+
+async function planOf(project: ProjectItem): Promise<ProjectExportPlan> {
+  const waiting = new AbortController()
+  const timer = setTimeout(() => waiting.abort(), PLAN_MS)
+  try {
+    return await projectExportApi.plan(project.id, waiting.signal)
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/**
+ * Why the server sent no ZIP. Where its answer cannot be read, or the
+ * groups are needed, the plan is asked again and tells.
+ */
+async function refusalOf(
+  project: ProjectItem,
+  group: string | null,
+  code: string | null
+): Promise<{ reason: string | null; plan: ProjectExportPlan | null }> {
+  if (code !== null && (code !== TOO_LARGE || group !== null)) return { reason: code, plan: null }
+  const plan = await planOf(project).catch(() => null)
+  if (code !== null) return { reason: code, plan }
+  if (plan?.running) return { reason: RUNNING, plan }
+  return { reason: plan?.tooLarge && group === null ? TOO_LARGE : null, plan }
+}
 
 /** Takes a project along as one ZIP, or one group of its files at a time. */
 export function useProjectExport() {
@@ -23,7 +53,7 @@ export function useProjectExport() {
     }
     store.busy = true
     try {
-      const plan = await projectExportApi.plan(project.id)
+      const plan = await planOf(project)
       if (plan.running) {
         toasts.info(t('projects.export.running'))
         return
@@ -45,8 +75,15 @@ export function useProjectExport() {
     const url = projectExportApi.url(project.id, group, browserTimezone())
     const name = group ? `${project.name} - ${group}` : project.name
     if (!isNativeApp()) {
-      toasts.info(t('projects.export.started'), NOTICE_MS)
-      await downloadProjectExport(url, name)
+      const started = toasts.push({
+        type: 'info',
+        message: t('projects.export.started'),
+        duration: NOTICE_MS,
+      })
+      startProjectExportDownload(url, (code) => {
+        toasts.remove(started)
+        void refused(project, group, code)
+      })
       return
     }
     // The app downloads by itself: the line stays until the file is there.
@@ -68,6 +105,26 @@ export function useProjectExport() {
       }
     } finally {
       toasts.remove(line)
+    }
+  }
+
+  /**
+   * The browser asked for the ZIP and the server said no: between the plan
+   * and the download another export began, the project grew over the limit,
+   * or the server could not do it.
+   */
+  async function refused(
+    project: ProjectItem,
+    group: string | null,
+    code: string | null
+  ): Promise<void> {
+    const { reason, plan } = await refusalOf(project, group, code)
+    if (reason === RUNNING) {
+      toasts.info(t('projects.export.running'))
+    } else if (reason === TOO_LARGE && group === null && plan?.tooLarge) {
+      store.choosing = { project, groups: plan.groups }
+    } else {
+      toasts.error(t('projects.export.failed'))
     }
   }
 
