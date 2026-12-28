@@ -3,7 +3,23 @@ import chat from '@/i18n/locales/en/chat.json'
 import core from '@/i18n/locales/en/core.json'
 import files from '@/i18n/locales/en/files.json'
 import type { BoardItem, BoardItemsPart } from '@/services/api/projectBoardApi'
-import type { ProjectSourceItem, ProjectSourcesPart } from '@/services/api/projectsApi'
+import type { ProjectItem, ProjectSourceItem, ProjectSourcesPart } from '@/services/api/projectsApi'
+
+/** A project as the list answers it. */
+export function projectItem(overrides: Partial<ProjectItem> = {}): ProjectItem {
+  return {
+    id: '00000000-0000-4000-8000-0000000000aa',
+    name: 'New kitchen',
+    description: null,
+    instructions: null,
+    pinned: false,
+    timezone: 'Europe/Berlin',
+    currency: 'EUR',
+    createdAt: '2026-12-01T09:00:00+00:00',
+    updatedAt: '2026-12-01T09:00:00+00:00',
+    ...overrides,
+  }
+}
 
 /**
  * When a used-up limit frees again: 15 January 2027, 12:00:30 in UTC. Noon,

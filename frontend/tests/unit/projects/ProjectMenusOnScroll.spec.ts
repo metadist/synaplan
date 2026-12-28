@@ -7,6 +7,7 @@ import ProjectRowMenu from '@/components/projects/ProjectRowMenu.vue'
 import { englishI18n } from './fixtures'
 
 vi.mock('@/composables/useProjectActions', () => ({ useProjectActions: () => ({}) }))
+vi.mock('vue-router', () => ({ useRoute: () => ({ fullPath: '/' }) }))
 
 const project = { id: 'p1', name: 'Kitchen', pinned: false }
 

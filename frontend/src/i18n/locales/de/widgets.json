@@ -675,7 +675,7 @@
     "testChat": "Chat öffnen",
     "overlay": {
       "testWidget": "Test Widget",
-      "testWidgetHint": "Vorschau des Chat-Widgets, wie es Besucher sehen werden. Nachrichten werden nicht gespeichert.",
+      "testWidgetHint": "Vorschau des Chat-Widgets, wie es Besucher sehen werden. Nachrichten und hochgeladene Dateien werden gelöscht, wenn du den Test schließt, spätestens nach einem Tag.",
       "internalChat": "Interner Chat",
       "internalChatHint": "Nutze den KI, um Antworten für eigene Zwecke nachzuschlagen. Gespräche werden gespeichert und können zusätzliche Informationsfelder enthalten."
     },

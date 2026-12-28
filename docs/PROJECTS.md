@@ -13,7 +13,7 @@ A project is not a project-management tool. It has no tasks, dates, Gantt chart 
 
 ## Start a project
 
-1. In the chat sidebar, press **+** next to **Projects**.
+1. In the chat sidebar, press **+** next to **Projects**. On a phone, open the menu at the top left first: **Projects** stands there above the chats. The menu lists the first three projects, every pinned project and the one that is open, so the chats stay in reach; **Show all … projects** lists the rest.
 2. Give the project a name and press **Create**.
 3. The project opens. Drop files anywhere on the page, or press **New**.
 

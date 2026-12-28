@@ -60,17 +60,16 @@ final class WidgetSessionService
     {
         // If validated test mode, ensure session ID has test_ prefix
         // This is the ONLY place where test_ prefix can be added (server-side validated)
-        $effectiveSessionId = $sessionId;
-        if ($isValidatedTestMode && !str_starts_with($sessionId, 'test_')) {
-            $effectiveSessionId = 'test_'.$sessionId;
-        }
+        $effectiveSessionId = $isValidatedTestMode ? WidgetSessionId::forTest($sessionId) : $sessionId;
 
         $session = $this->sessionRepository->findByWidgetAndSession($widgetId, $effectiveSessionId);
 
         if (!$session) {
             // Sessions stored by earlier releases stay reachable; only a new
-            // row has to carry an id of the known shape.
-            if (!WidgetSessionId::isValid($effectiveSessionId)) {
+            // row has to carry an id of the known shape. A visitor cannot open
+            // a test session: it is hidden from the owner and deleted.
+            $forgedTest = !$isValidatedTestMode && WidgetSessionId::claimsTest($sessionId);
+            if ($forgedTest || !WidgetSessionId::isValid($effectiveSessionId)) {
                 throw new InvalidWidgetSessionId();
             }
 

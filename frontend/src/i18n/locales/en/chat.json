@@ -1516,6 +1516,10 @@
     "create": "Create",
     "createFailed": "The project could not be created.",
     "sidebarEmpty": "No projects yet.",
+    "showAll": "Show all {count} projects",
+    "showFewer": "Show fewer",
+    "listLoading": "Loading projects",
+    "listFailed": "Your projects could not be loaded.",
     "beta": "Beta",
     "betaHint": "Projects are new. Some things may still change.",
     "unavailable": "Projects are not available here.",
@@ -1833,6 +1837,7 @@
       "none": "No project",
       "open": "Open project",
       "empty": "You have no projects yet. Create one in the Chats panel.",
+      "emptyPhone": "You have no projects yet. Open the menu at the top left and press + next to Projects.",
       "row": "Project"
     },
     "move": {

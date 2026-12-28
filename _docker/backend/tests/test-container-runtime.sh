@@ -228,6 +228,7 @@ assert_contains "app:files:reap-ephemeral --no-interaction" "$COMMAND_LOG" "sche
 assert_contains "app:approvals:expire --no-interaction" "$COMMAND_LOG" "scheduler runs approval expiry"
 assert_contains "app:models:discover --notify --no-interaction" "$COMMAND_LOG" "scheduler runs the model discovery check"
 assert_contains "app:freeapi:maintain --no-interaction" "$COMMAND_LOG" "scheduler runs the Synaplan Demo maintenance"
+assert_contains "app:widget:reap-tests --no-interaction" "$COMMAND_LOG" "scheduler runs the widget test clean-up"
 assert_contains "app:updates:check --no-interaction" "$COMMAND_LOG" "scheduler runs the daily update check"
 assert_contains "app:models:check-availability --notify --no-interaction" "$COMMAND_LOG" "scheduler runs the daily model availability check"
 assert_contains "app:digest:run --no-interaction" "$COMMAND_LOG" "scheduler runs the message digest"

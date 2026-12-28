@@ -69,7 +69,7 @@ final readonly class WidgetTurnGate
         }
 
         $config = $widget->getConfig();
-        $this->domains->check($config, $request, $widget->getOwnerId());
+        $this->domains->check($widget, $request);
         $refusal = $this->connections->refusal($widgetId, $request);
         if (null !== $refusal) {
             throw WidgetRequestRefused::json($refusal, Response::HTTP_TOO_MANY_REQUESTS);

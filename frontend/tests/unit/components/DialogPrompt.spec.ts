@@ -71,6 +71,28 @@ describe('Dialog prompt', () => {
     wrapper?.unmount()
   })
 
+  it.each([false, true])(
+    'Escape in the field closes the dialog alone, not what lies under it (multiline: %s)',
+    async (multiline) => {
+      const pending = useDialog().prompt({ title: 'New project', message: 'Name', multiline })
+      await nextTick()
+      await nextTick()
+      const input = document.querySelector('[data-testid="input-dialog-prompt"]')
+      const escape = new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      })
+
+      input?.dispatchEvent(escape)
+
+      // The phone menu closes on an Escape nobody has taken.
+      expect(escape.defaultPrevented).toBe(true)
+      await expect(pending).resolves.toBeNull()
+      wrapper?.unmount()
+    }
+  )
+
   it('resolves Cancel as null', async () => {
     const pending = useDialog().prompt({ title: 'Reject', message: 'Why?' })
     await nextTick()
