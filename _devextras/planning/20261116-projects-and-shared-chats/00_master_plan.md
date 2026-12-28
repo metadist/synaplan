@@ -498,6 +498,7 @@ wins where `00`–`05` differ. Research behind them: `01` §1.14 and §2.8.
 | 222 | **Only running and coming dates are proposed from a calendar file.** Owner, 2026-12-28. Past ones are left out, as the AI already does with other files. Replaces "every event" in `03` §21. |
 | 223 | **A calendar file has at most 1 MB and 500 events.** Owner, 2026-12-28, as an exception from the rule of no fixed limits, because the file may come from a stranger. The operator can change the 500 (`PROJECTS.CALENDAR_FILE_MAX_EVENTS`). A larger file is refused with one sentence. |
 | 224 | **PJ56 is two pull requests.** Owner, 2026-12-28. First the columns, the place, the writer and "Download as calendar file"; then the reader, the proposals and the drop target on the Calendar tab. With the switch on the program reads calendar files, not the AI. Attendees and their addresses are not taken over. |
+| 225 | **A forged calendar file must not hold a date back: a step of its own, PJ89.** Owner, 2026-12-28, after the review of #4227. Today a file that carries the `UID` of a date and a very high `SEQUENCE` counts as its newest version, also when the person says no to it, and later honest versions of that date change nothing. A file cannot prove who sent it: whoever knows the `UID` has the invitation and can copy its organizer, and the sender of an uploaded mail is as easy to write. So the step does three things. Only a version the date holds counts as its version; one that was refused is remembered apart, so it is not asked again and holds nothing back. The organizer is kept as a hash, never as an address (#224), and an event with the `UID` of a date but another organizer is another event: it is proposed on its own and cannot change, cancel or hold back that date. A file that is left out as older although it says something else says so on its line. PJ89 comes before PJ58. **Ask — schema:** `BPROJECTITEMS.BSOURCEORGANIZER`, char(64) null, and `BSOURCEREFUSED`, varchar(32) null: ☐. Invitations with replies (#151, final) need the address itself; that is asked there. |
 
 ---
 
@@ -941,7 +942,8 @@ release:
 | PJ55 | `feat(projects): the board is on` | backend-only | PJ29, PJ31–PJ34, PJ22, PJ42, PJ43 and their gates |
 | PJ56 | `feat(projects): dates from a calendar file, and a date as one` | ota-candidate | PJ30, PJ42, §0 #149, #150, #151 |
 | PJ57 | `feat(projects): take the project with you as one ZIP` | ota-candidate | PJ30, PJ50, PJ56, §0 #152 |
-| PJ58 | `feat(projects): calendar files and the export are on` | backend-only | PJ37, PJ56, PJ57 and their gates |
+| PJ89 | `fix(projects): a forged calendar file no longer holds a date back` | ota-candidate | PJ56, §0 #225 |
+| PJ58 | `feat(projects): calendar files and the export are on` | backend-only | PJ37, PJ56, PJ57, PJ89 and their gates |
 | **R3 — Together** | | | |
 | PJ59 | `feat(projects): the AI answers when it is asked` | ota-candidate | PJ12, PJ31, §0 #141 |
 | PJ60 | `feat(projects): one model for a project` | ota-candidate | PJ20, §0 #140, #149 |
