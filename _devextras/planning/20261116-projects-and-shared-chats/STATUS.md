@@ -53,7 +53,7 @@ to them.
 | PJ53 (R1) | merged 2026-12-16 | #3778 | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
 | PJ31–PJ34, PJ22, PJ42, PJ43 | merged | in the section | The board of R2, flag off. See "2026-12-17 — R2 starts with the board" below. |
 | PJ55 | under way | #4111, #4114, #4183, #4199, #4201 | The board is still off. G14, G20, G34 and G37 are met. The fixed limits on items and files are gone (§0 #219). |
-| PJ56 | part 1 merged 2026-12-28, part 2 open | #4207, #4227 | Calendar files, flag off (`PROJECTS.CALENDAR_FEED_ENABLED`). Part 1: a date as an `.ics` file, and its place. Part 2: dates from a calendar file or an invitation in a mail, as proposals. The file part of G35 is met; the feed is PJ37. See "2026-12-28 — PJ56" below. |
+| PJ56 | merged 2026-12-28, both parts | #4207, #4227 | Calendar files, flag off (`PROJECTS.CALENDAR_FEED_ENABLED`). Part 1: a date as an `.ics` file, and its place. Part 2: dates from a calendar file or an invitation in a mail, as proposals. The file part of G35 is met; the feed is PJ37. See "2026-12-28 — PJ56" below. |
 | PJ37, PJ58 | not started | — | The rest of R2, `06` §5 |
 | PJ57 | under way | #4228 | Take a project with you as one ZIP, off by default, also in the phone app (§0 #152). G36 is met without `dates.ics`, which is a pull request of its own. See "PJ57: a project as one ZIP" at the end. |
 | PJ12 | part 1 of 2 open | `refactor/message-author` | Every message knows who wrote it, and a turn runs for that person. Nothing looks different. Part 2 (writing together, behind `PROJECTS.SHARING_ENABLED`) comes next. See "PJ12, part 1" at the end. |
@@ -5967,16 +5967,23 @@ The flag migration that turns projects and mails as files on is #3778.
     keyboard in the dialog of the groups; names too long for Windows. The
     web server's own busy answer (`server_busy`) now reads "The server is
     busy right now" instead of "failed".
+    After the calendar files came to `main` (PJ56 part 2): an item also
+    names the file that asks for a change, so `project.json` blanks that
+    one too for a reader who does not see it; a calendar file out of a
+    mail goes by its mail, and the mail's name stays out when the reader
+    does not see the mail. The schema names the two new fields, and a
+    test fails when an item gains a field the schema does not know.
   - **Walked** in the browser: five languages, light and dark, phone width,
     one group, chats turned off, a second export while one runs. ZIPs
     unpacked and looked through.
   - **Not tested:** a real phone, the file name in Firefox and Safari, real
     Excel, Windows, a connection that really breaks, a proxy in front of
     the web server.
-  - **Found on the way, not fixed here:** 1) On a phone the menu has no
-    entry for projects; a project page is reached there only by a link.
-    2) The item API names an item's source file and the ID of its parent
-    without asking who sees them (`ProjectItemPresenter`); it matters once
-    projects have members (R3). 3) `FolderFileQuery` still counts a file
+  - **Found on the way, not fixed here:** 1) On a phone the menu had no
+    entry for projects (#4240 added it since).
+    2) The item API names an item's source file, the file that asks for a
+    change and the ID of its parent without asking who sees them
+    (`ProjectItemPresenter`); it matters once projects have members (R3).
+    3) `FolderFileQuery` still counts a file
     that was deleted in its cloud. 4) `unzip` on the command line of macOS
     cannot read names with umlauts; the Finder can.

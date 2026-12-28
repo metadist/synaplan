@@ -10,6 +10,7 @@ use App\Entity\Message;
 use App\Entity\Project;
 use App\Entity\User;
 use App\Repository\ConfigRepository;
+use App\Service\File\Mail\MailFileIntake;
 use App\Service\Project\Export\ProjectExport;
 use App\Service\Project\Export\ProjectExportZip;
 use App\Service\Project\ProjectException;
@@ -30,6 +31,7 @@ final class ProjectExportTest extends KernelTestCase
 {
     use ProjectFixturesTrait;
 
+    private const SCHEMA = __DIR__.'/../../../Fixtures/schemas/project-export.schema.json';
     private const MEGABYTE = 1024 * 1024;
     /** G36. */
     private const MAX_GROWTH = 64 * self::MEGABYTE;
@@ -120,6 +122,8 @@ final class ProjectExportTest extends KernelTestCase
 
         $json = $this->projectJson($zip);
         $this->assertKeepsToTheSchema((string) $zip->getFromName('project.json'));
+        // A field the app's shape gains is looked at here first: it may name what the person does not see.
+        self::assertSame([], array_diff(array_keys($json['items'][0]), $this->itemFieldsOfTheSchema()));
         self::assertSame(['open', 'done', 'proposed', 'dropped', 'open', 'open', 'open', 'open'], array_column($json['items'], 'state'));
         self::assertCount(7, $json['files']);
         self::assertSame([], $json['leftOut']);
@@ -143,8 +147,17 @@ final class ProjectExportTest extends KernelTestCase
         $chat->setProjectId((int) $this->project->getId());
         $this->em->flush();
         $hidden = $this->upload('SECRET.pdf', 'SECRET bytes', 'SECRET group');
-        $this->newProjectItems($this->project, [['BKIND' => 'cost', 'BTITLE' => 'Oven', 'BSOURCEKIND' => 'file', 'BSOURCEID' => $hidden->getId()]]);
+        $mail = $this->newProjectFile($this->project, 'SECRET mail.eml', MailFileIntake::SOURCE);
+        $invitation = $this->newProjectFile($this->project, 'invite.ics', MailFileIntake::SOURCE, (string) $mail->getId(), 'ics', '');
+        $this->newProjectItems($this->project, [
+            ['BKIND' => 'cost', 'BTITLE' => 'Oven', 'BSOURCEKIND' => 'file', 'BSOURCEID' => $hidden->getId()],
+            // A newer version of an invitation asks for a change: the file that asks is named like a source.
+            ['BKIND' => 'date', 'BTITLE' => 'Handover', 'BPROPOSAL' => self::changeAskedBy($hidden)],
+            ['BTITLE' => 'Bring the keys', 'BSOURCEKIND' => 'file', 'BSOURCEID' => $invitation->getId(), 'BPROPOSAL' => self::changeAskedBy($invitation)],
+        ]);
         $this->em->getConnection()->update('BPROJECTFILES', ['BVISIBILITY' => 'private', 'BADDEDBY' => $member->getId()], ['BPROJECTID' => $this->project->getId()]);
+        // The invitation itself is shared, the mail it came in is not: the mail's name stays out.
+        $this->em->getConnection()->update('BPROJECTFILES', ['BVISIBILITY' => 'project'], ['BFILEID' => $invitation->getId()]);
         $other = $this->newProject($member, 'SECRET project');
         $this->newProjectFile($other, 'SECRET other.txt', text: 'SECRET other');
         $this->newProjectItems($other, [['BTITLE' => 'SECRET other task']]);
@@ -153,8 +166,49 @@ final class ProjectExportTest extends KernelTestCase
         $zip = $this->open($path);
 
         self::assertStringNotContainsString('SECRET', (string) file_get_contents($path));
-        self::assertSame(['costs.csv', 'notes.md', 'project.json', 'tasks.csv'], $this->names($zip));
-        self::assertSame(['My own private task', 'Oven'], array_column($this->projectJson($zip)['items'], 'title'));
+        self::assertSame(['costs.csv', 'files/invite.ics', 'notes.md', 'project.json', 'tasks.csv'], $this->names($zip));
+        $items = array_column($this->projectJson($zip)['items'], null, 'title');
+        self::assertSame(['My own private task', 'Oven', 'Handover', 'Bring the keys'], array_keys($items));
+        foreach (['Oven', 'Handover', 'Bring the keys'] as $title) {
+            self::assertSame([null, null], [$items[$title]['sourceFile'], $items[$title]['proposedChangeFile']], $title);
+        }
+        self::assertSame(['title' => 'Later'], $items['Handover']['proposedChange']);
+        self::assertStringContainsString('"Bring the keys",open,,,,file,', (string) $zip->getFromName('tasks.csv'));
+    }
+
+    public function testACalendarFileOutOfAMailGoesByItsMail(): void
+    {
+        $first = $this->newProjectFile($this->project, 'Invitation to the handover.eml', MailFileIntake::SOURCE);
+        $second = $this->newProjectFile($this->project, 'Updated invitation.eml', MailFileIntake::SOURCE);
+        $invitation = $this->newProjectFile($this->project, 'invite.ics', MailFileIntake::SOURCE, (string) $first->getId(), 'ics', '');
+        $newer = $this->newProjectFile($this->project, 'invite.ics', MailFileIntake::SOURCE, (string) $second->getId(), 'ics', '');
+        $own = $this->newProjectFile($this->project, 'dates.ics', type: 'ics', text: '');
+        $this->newProjectItems($this->project, [
+            ['BTITLE' => 'Bring the keys', 'BSOURCEKIND' => 'file', 'BSOURCEID' => $invitation->getId(), 'BPROPOSAL' => self::changeAskedBy($newer)],
+            ['BTITLE' => 'Read the meter', 'BSOURCEKIND' => 'file', 'BSOURCEID' => $own->getId(), 'BPROPOSAL' => self::changeAskedBy($own)],
+        ]);
+
+        $zip = $this->open($this->export());
+
+        $json = $this->projectJson($zip);
+        $this->assertKeepsToTheSchema((string) $zip->getFromName('project.json'));
+        $items = array_column($json['items'], null, 'title');
+        self::assertSame(
+            [['id' => $first->getId(), 'name' => 'Invitation to the handover.eml'], ['id' => $second->getId(), 'name' => 'Updated invitation.eml'], false],
+            [$items['Bring the keys']['sourceFile'], $items['Bring the keys']['proposedChangeFile'], $items['Bring the keys']['proposedChangeFileGone']],
+        );
+        self::assertSame(
+            [['id' => $own->getId(), 'name' => 'dates.ics'], ['id' => $own->getId(), 'name' => 'dates.ics']],
+            [$items['Read the meter']['sourceFile'], $items['Read the meter']['proposedChangeFile']],
+        );
+        // Every file an item names is an entry in files, so a reader can follow the id.
+        $listed = array_column($json['files'], 'id');
+        foreach ([$first, $second, $own] as $named) {
+            self::assertContains($named->getId(), $listed);
+        }
+        $tasks = (string) $zip->getFromName('tasks.csv');
+        self::assertStringContainsString('"Bring the keys",open,,,,"file: Invitation to the handover.eml",', $tasks);
+        self::assertStringContainsString('"Read the meter",open,,,,"file: dates.ics",', $tasks);
     }
 
     public function testAPathThatLeavesTheUploadsIsNotFollowed(): void
@@ -311,11 +365,27 @@ final class ProjectExportTest extends KernelTestCase
         return json_decode((string) $zip->getFromName('project.json'), true, flags: \JSON_THROW_ON_ERROR);
     }
 
+    /** A change that waits for a yes or no, asked by a calendar file. */
+    private static function changeAskedBy(File $file): string
+    {
+        return json_encode(['fields' => ['title' => 'Later'], 'stage' => 0, 'messageId' => 0, 'fileId' => $file->getId()], \JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function itemFieldsOfTheSchema(): array
+    {
+        $schema = json_decode((string) file_get_contents(self::SCHEMA), true, flags: \JSON_THROW_ON_ERROR);
+
+        return array_keys($schema['$defs']['item']['properties']);
+    }
+
     private function assertKeepsToTheSchema(string $json): void
     {
         $result = (new Validator())->validate(
             json_decode($json, flags: \JSON_THROW_ON_ERROR),
-            (string) file_get_contents(__DIR__.'/../../../Fixtures/schemas/project-export.schema.json'),
+            (string) file_get_contents(self::SCHEMA),
         );
         $error = $result->error();
 

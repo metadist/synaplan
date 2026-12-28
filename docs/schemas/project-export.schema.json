@@ -60,7 +60,7 @@
       "required": [
         "id", "kind", "state", "parentId", "sort", "visibility", "waitingSince", "title", "detail", "startAt", "endAt",
         "dueAt", "allDay", "rrule", "place", "contact", "amount", "estimated", "sourceKind", "sourceChat", "sourceFile",
-        "sourceFileGone", "proposedChange", "createdAt", "updatedAt", "createdBy"
+        "sourceFileGone", "proposedChange", "proposedChangeFile", "proposedChangeFileGone", "createdAt", "updatedAt", "createdBy"
       ],
       "properties": {
         "id": { "type": "string", "format": "uuid" },
@@ -92,11 +92,22 @@
         },
         "sourceFile": {
           "type": ["object", "null"],
+          "description": "The file it was read from; for a calendar file that came in a mail, the mail. null also for a file the person does not see.",
           "required": ["id", "name"],
           "properties": { "id": { "type": "integer", "description": "The id of an entry in files." }, "name": { "type": "string" } }
         },
         "sourceFileGone": { "type": "boolean" },
-        "proposedChange": { "type": ["object", "null"], "description": "Fields the AI suggested to change and nobody has said yes to." },
+        "proposedChange": {
+          "type": ["object", "null"],
+          "description": "Fields that the AI or a newer version of a calendar file wants to change and nobody has said yes to."
+        },
+        "proposedChangeFile": {
+          "type": ["object", "null"],
+          "description": "The calendar file that asks for the change, named as sourceFile is. null also for a file the person does not see.",
+          "required": ["id", "name"],
+          "properties": { "id": { "type": "integer", "description": "The id of an entry in files." }, "name": { "type": "string" } }
+        },
+        "proposedChangeFileGone": { "type": "boolean" },
         "createdAt": { "$ref": "#/$defs/moment" },
         "updatedAt": { "$ref": "#/$defs/moment" },
         "createdBy": { "type": ["string", "null"], "description": "The name of the person." }

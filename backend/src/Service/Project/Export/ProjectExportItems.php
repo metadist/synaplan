@@ -16,6 +16,11 @@ use App\Service\Project\Item\ProjectItemPresenter;
 final readonly class ProjectExportItems
 {
     private const NOTES_HEAD = "# Notes\n\n";
+    /**
+     * The fields of an item that name a file: the one it was read from and the
+     * one that asks for a change. For a calendar file out of a mail that is the mail.
+     */
+    private const NAMED_FILES = ['sourceFile', 'proposedChangeFile'];
 
     public function __construct(
         private ProjectExportQuery $query,
@@ -83,14 +88,24 @@ final readonly class ProjectExportItems
     private function shapes(ProjectExportScope $scope, array $items, array $parents): array
     {
         $shapes = $this->presenter->items($scope->projectId(), $items, $scope->viewerId);
-        $files = array_values(array_unique(array_filter(array_map(static fn (array $shape): ?int => $shape['sourceFile']['id'] ?? null, $shapes))));
-        $seen = $this->query->seenFiles($scope->project->getUserId(), $scope->project->getGroupKey(), $scope->viewerId, $files);
+        $files = [];
+        foreach ($shapes as $shape) {
+            foreach (self::NAMED_FILES as $field) {
+                if (isset($shape[$field]['id'])) {
+                    $files[$shape[$field]['id']] = true;
+                }
+            }
+        }
+        $seen = $this->query->seenFiles($scope->project->getUserId(), $scope->project->getGroupKey(), $scope->viewerId, array_keys($files));
 
-        return array_map(static fn (array $shape, ProjectItem $item): array => [
-            ...$shape,
-            'sourceFile' => isset($seen[$shape['sourceFile']['id'] ?? 0]) ? $shape['sourceFile'] : null,
-            'parentId' => isset($parents[$item->getParentId() ?? 0]) ? $shape['parentId'] : null,
-        ], $shapes, $items);
+        return array_map(static function (array $shape, ProjectItem $item) use ($seen, $parents): array {
+            foreach (self::NAMED_FILES as $field) {
+                $shape[$field] = isset($seen[$shape[$field]['id'] ?? 0]) ? $shape[$field] : null;
+            }
+            $shape['parentId'] = isset($parents[$item->getParentId() ?? 0]) ? $shape['parentId'] : null;
+
+            return $shape;
+        }, $shapes, $items);
     }
 
     private static function isOnTheBoard(string $state): bool
