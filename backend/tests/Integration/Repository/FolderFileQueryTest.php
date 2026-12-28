@@ -51,7 +51,7 @@ final class FolderFileQueryTest extends KernelTestCase
 
     public function testThePartsHoldEveryFileOnceTheNewestFirst(): void
     {
-        $this->fill(FolderFileQuery::PART + 3);
+        $this->newProjectFiles($this->project, FolderFileQuery::PART + 3);
         $all = $this->query->ids($this->project->getUserId(), $this->project->getGroupKey());
 
         $first = $this->part();
@@ -128,18 +128,5 @@ final class FolderFileQueryTest extends KernelTestCase
     private function part(?int $before = null): array
     {
         return $this->query->part($this->project->getUserId(), $this->project->getGroupKey(), $before);
-    }
-
-    private function fill(int $files): void
-    {
-        $row = '(?, \'\', \'pdf\', \'a.pdf\', 1, \'application/pdf\', \'x\', ?, \'project_file\', \'extracted\', \'vectorized\', 1, 0, 0, 0, 0, 0, 1, 1)';
-        foreach (array_chunk(range(1, $files), 200) as $part) {
-            static::getContainer()->get(Connection::class)->executeStatement(
-                'INSERT INTO BFILES (BUSERID, BFILEPATH, BFILETYPE, BFILENAME, BFILESIZE, BFILEMIME, BFILETEXT, BGROUPKEY, BSOURCE,
-                                     BSTATUS, BVECTORSTATE, BCHUNKCOUNT, BKEEPSYNCED, BSTALE, BINCOMING, BEPHEMERAL, BGENERATED, BCREATEDAT, BUPDATEDAT)
-                 VALUES '.implode(', ', array_fill(0, \count($part), $row)),
-                array_merge(...array_fill(0, \count($part), [$this->project->getUserId(), $this->project->getGroupKey()])),
-            );
-        }
     }
 }

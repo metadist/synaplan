@@ -8,6 +8,7 @@ use App\Entity\Chat;
 use App\Entity\File;
 use App\Entity\Project;
 use App\Entity\ProjectFile;
+use App\Entity\ProjectItem;
 use App\Entity\User;
 use App\Service\File\Mail\MailFileIntake;
 use App\Service\Project\ProjectSourceService;
@@ -85,6 +86,61 @@ trait ProjectFixturesTrait
         }
 
         return $file;
+    }
+
+    /** Many small files in the project's folder, without a project row: a folder has no limit. */
+    protected function newProjectFiles(Project $project, int $count): void
+    {
+        $row = '(?, \'\', \'pdf\', \'a.pdf\', 1, \'application/pdf\', \'x\', ?, \'project_file\', \'extracted\', \'vectorized\', 1, 0, 0, 0, 0, 0, 1, 1)';
+        foreach (array_chunk(range(1, $count), 200) as $part) {
+            $this->entityManager()->getConnection()->executeStatement(
+                'INSERT INTO BFILES (BUSERID, BFILEPATH, BFILETYPE, BFILENAME, BFILESIZE, BFILEMIME, BFILETEXT, BGROUPKEY, BSOURCE,
+                                     BSTATUS, BVECTORSTATE, BCHUNKCOUNT, BKEEPSYNCED, BSTALE, BINCOMING, BEPHEMERAL, BGENERATED, BCREATEDAT, BUPDATEDAT)
+                 VALUES '.implode(', ', array_fill(0, \count($part), $row)),
+                array_merge(...array_fill(0, \count($part), [$project->getUserId(), $project->getGroupKey()])),
+            );
+        }
+    }
+
+    /**
+     * Many items at once, in the order given: a project has no limit.
+     *
+     * @param list<array<string, string|int|null>> $items what differs from an open task of the owner, by column
+     *
+     * @return list<int> the ID of each
+     */
+    protected function newProjectItems(Project $project, array $items): array
+    {
+        $connection = $this->entityManager()->getConnection();
+        $last = (int) $connection->fetchOne('SELECT COALESCE(MAX(BID), 0) FROM BPROJECTITEMS WHERE BPROJECTID = ?', [$project->getId()]);
+        $plain = [
+            'BPROJECTID' => $project->getId(),
+            'BKIND' => ProjectItem::KIND_TASK,
+            'BSTATE' => ProjectItem::STATE_OPEN,
+            'BVISIBILITY' => ProjectItem::VISIBILITY_PROJECT,
+            'BTITLE' => 'Measure the niche',
+            'BSTARTAT' => null,
+            'BENDAT' => null,
+            'BRRULE' => null,
+            'BWAITINGSINCE' => null,
+            'BPROPOSAL' => null,
+            'BSOURCEKIND' => ProjectItem::SOURCE_MANUAL,
+            'BALLDAY' => 0,
+            'BESTIMATED' => 0,
+            'BCREATEDBY' => $project->getUserId(),
+            'BCREATED' => '2026-12-01 09:00:00',
+            'BUPDATED' => '2026-12-01 09:00:00',
+        ];
+        $columns = ['BUUID', ...array_keys($plain)];
+        $row = '('.implode(', ', array_fill(0, \count($columns), '?')).')';
+        foreach (array_chunk($items, 200) as $part) {
+            $connection->executeStatement(
+                'INSERT INTO BPROJECTITEMS ('.implode(', ', $columns).') VALUES '.implode(', ', array_fill(0, \count($part), $row)),
+                array_merge(...array_map(static fn (array $item): array => [Uuid::v4()->toRfc4122(), ...array_values(array_replace($plain, $item))], $part)),
+            );
+        }
+
+        return array_map(\intval(...), $connection->fetchFirstColumn('SELECT BID FROM BPROJECTITEMS WHERE BPROJECTID = ? AND BID > ? ORDER BY BID', [$project->getId(), $last]));
     }
 
     protected function newChat(User $owner, ?Project $project = null): Chat

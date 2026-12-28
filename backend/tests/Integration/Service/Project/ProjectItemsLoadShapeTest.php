@@ -9,8 +9,8 @@ use App\Entity\Project;
 use App\Entity\ProjectFile;
 use App\Entity\ProjectItem;
 use App\Entity\User;
+use App\Service\Project\Item\ProjectItemList;
 use App\Service\Project\Item\ProjectItemPresenter;
-use App\Service\Project\Item\ProjectItemService;
 use App\Service\Project\ProjectService;
 use App\Tests\Trait\ProjectFixturesTrait;
 use Doctrine\DBAL\Connection;
@@ -90,7 +90,7 @@ final class ProjectItemsLoadShapeTest extends KernelTestCase
     {
         $viewer = $project->getUserId();
         $read = static::getContainer()->get(ProjectService::class)->get($project->getUuid(), $viewer);
-        $items = static::getContainer()->get(ProjectItemService::class)->list($read, $viewer, null, null, false);
+        $items = static::getContainer()->get(ProjectItemList::class)->part($read, $viewer)->items;
 
         return static::getContainer()->get(ProjectItemPresenter::class)->items((int) $read->getId(), $items, $viewer);
     }

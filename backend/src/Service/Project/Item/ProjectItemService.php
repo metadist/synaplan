@@ -44,24 +44,6 @@ final readonly class ProjectItemService
     ) {
     }
 
-    /**
-     * @return list<ProjectItem>
-     */
-    public function list(Project $project, int $viewerId, ?string $kind, ?string $state, bool $waitingOnly): array
-    {
-        if (null !== $kind && !\in_array($kind, ProjectItem::KINDS, true)) {
-            throw ProjectException::invalid('kind must be one of: '.implode(', ', ProjectItem::KINDS));
-        }
-        if (null !== $state && !\in_array($state, ProjectItem::STATES, true)) {
-            throw ProjectException::invalid('state must be one of: '.implode(', ', ProjectItem::STATES));
-        }
-        if ($waitingOnly) {
-            [$kind, $state] = [ProjectItem::KIND_TASK, ProjectItem::STATE_OPEN];
-        }
-
-        return $this->items->listVisible((int) $project->getId(), $viewerId, $kind, $state, $waitingOnly);
-    }
-
     public function get(Project $project, string $uuid, int $viewerId): ProjectItem
     {
         $item = $this->items->findVisible((int) $project->getId(), strtolower($uuid), $viewerId);

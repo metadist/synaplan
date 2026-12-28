@@ -8,6 +8,7 @@ use App\Entity\File;
 use App\Entity\Project;
 use App\Entity\ProjectFile;
 use App\Entity\User;
+use App\Repository\FolderFileQuery;
 use App\Repository\ProjectFileRepository;
 use App\Service\File\Mail\MailFileIntake;
 use App\Tests\Trait\AuthenticatedTestTrait;
@@ -66,6 +67,28 @@ final class ProjectFileControllerTest extends WebTestCase
             self::assertArrayHasKey($field, $rows['offer.pdf']);
         }
         self::assertSame($offer->getId(), $rows['offer.pdf']['id']);
+    }
+
+    public function testALongListComesInParts(): void
+    {
+        $project = $this->signedInProject();
+        $this->newProjectFiles($project, FolderFileQuery::PART + 1);
+
+        $first = $this->list($project);
+        $next = $this->json()['next'];
+        self::assertCount(FolderFileQuery::PART, $first);
+        $this->send('GET', $project, '/sources?after='.$next);
+        $second = $this->json();
+        self::assertCount(1, $second['sources']);
+        self::assertNull($second['next']);
+        self::assertCount(FolderFileQuery::PART + 1, array_unique(array_column([...$first, ...$second['sources']], 'id')));
+
+        foreach (['', '0', '-3', 'x', '5%0A', '99999999999999999999'] as $noPlace) {
+            $this->send('GET', $project, '/sources?after='.$noPlace);
+            self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->httpStatus(), '"'.$noPlace.'"');
+        }
+        $this->send('GET', $this->newProject($this->newUser()), '/sources?after='.$next);
+        self::assertSame(Response::HTTP_NOT_FOUND, $this->httpStatus(), 'the project of another person');
     }
 
     public function testAMovedFileIsMarkedPersonAndUndoLeavesItWithoutAGroup(): void

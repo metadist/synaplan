@@ -15,8 +15,10 @@ use App\Entity\User;
 use App\Repository\ConfigRepository;
 use App\Repository\ProjectItemLogRepository;
 use App\Repository\ProjectItemRepository;
+use App\Service\Project\Item\ProjectItemList;
 use App\Service\Project\ProjectsConfig;
 use App\Tests\Trait\AuthenticatedTestTrait;
+use App\Tests\Trait\ProjectFixturesTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -31,6 +33,7 @@ use Symfony\Component\Uid\Uuid;
 final class ProjectItemControllerTest extends WebTestCase
 {
     use AuthenticatedTestTrait;
+    use ProjectFixturesTrait;
 
     private KernelBrowser $client;
     private EntityManagerInterface $em;
@@ -40,6 +43,11 @@ final class ProjectItemControllerTest extends WebTestCase
         self::ensureKernelShutdown();
         $this->client = static::createClient();
         $this->em = static::getContainer()->get('doctrine')->getManager();
+    }
+
+    protected function entityManager(): EntityManagerInterface
+    {
+        return $this->em;
     }
 
     public function testWithoutASignInNothingIsRead(): void
@@ -360,6 +368,28 @@ final class ProjectItemControllerTest extends WebTestCase
         self::assertSame([$dropped['id']], array_column($this->json()['items'], 'id'));
         $this->send('GET', $project, '?kind=idea');
         self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->httpStatus());
+    }
+
+    public function testALongListComesInParts(): void
+    {
+        $project = $this->project($this->signIn());
+        $this->create($project, ['kind' => 'note', 'title' => 'A fact']);
+        $this->newProjectItems($project, array_fill(0, ProjectItemList::PART + 1, []));
+
+        $this->send('GET', $project, '');
+        $first = $this->json();
+        self::assertCount(ProjectItemList::PART, $first['items']);
+        self::assertTrue($first['openLeft'], 'one open task is still to come');
+        $this->send('GET', $project, '?after='.$first['next']);
+        $second = $this->json();
+        self::assertSame(['note', 'task'], array_column($second['items'], 'kind'), 'each part is in board order');
+        self::assertSame([null, false], [$second['next'], $second['openLeft']]);
+        self::assertCount(ProjectItemList::PART + 2, array_unique(array_column([...$first['items'], ...$second['items']], 'id')));
+
+        $this->send('GET', $project, '?after=5');
+        self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->httpStatus());
+        $this->send('GET', $this->project($this->user()), '?after='.$first['next']);
+        self::assertSame(Response::HTTP_NOT_FOUND, $this->httpStatus(), 'the project of another person');
     }
 
     public function testTheProjectHoldsAtMostMaxItems(): void

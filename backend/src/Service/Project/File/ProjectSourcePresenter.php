@@ -13,6 +13,7 @@ use App\Model\FolderFileState;
 use App\Repository\FolderFileQuery;
 use App\Repository\ProjectFileRepository;
 use App\Service\File\Mail\MailFileIntake;
+use App\Service\Project\ProjectException;
 use App\Service\Project\ProjectSource;
 use App\Service\Project\ProjectSourceLink;
 use App\Service\Project\ProjectSourcePlace;
@@ -39,7 +40,7 @@ final readonly class ProjectSourcePresenter
     /**
      * One part of the list, the newest files first.
      *
-     * @param int|null $before what {@see next()} said about the part before; null for the first part
+     * @param int|null $before what {@see before()} read; null for the first part
      *
      * @return list<ProjectSource>
      */
@@ -52,13 +53,27 @@ final readonly class ProjectSourcePresenter
     }
 
     /**
-     * Where the part after this one starts; null when this was the last.
+     * What the part after this one is asked for with; null when this was the last.
      *
      * @param list<ProjectSource> $part
      */
-    public static function next(array $part): ?int
+    public static function next(array $part): ?string
     {
-        return [] === $part || \count($part) < FolderFileQuery::PART ? null : min(array_column($part, 'id'));
+        return [] === $part || \count($part) < FolderFileQuery::PART ? null : (string) min(array_column($part, 'id'));
+    }
+
+    /**
+     * What {@see next()} said, as a reader sends it back.
+     *
+     * @throws ProjectException 422 for anything else
+     */
+    public static function before(string $after): int
+    {
+        if (1 !== preg_match('/^[1-9]\d{0,17}$/D', $after)) {
+            throw ProjectException::invalid('after must be the next of the part before');
+        }
+
+        return (int) $after;
     }
 
     /**

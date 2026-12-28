@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Repository;
 
 use App\Entity\ProjectItem;
+use App\Model\ProjectItemPlace;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\Query;
@@ -19,6 +20,16 @@ use Doctrine\Persistence\ManagerRegistry;
  */
 final class ProjectItemRepository extends ServiceEntityRepository
 {
+    /**
+     * The half of the list an item stands in. Still ahead is what waits for
+     * a yes or no, a task that is not done, and a date that is not over or
+     * repeats; a date without a time is not.
+     */
+    private const HALF = 'CASE WHEN i.state = :proposed OR i.proposedChange IS NOT NULL'
+        .' OR (i.kind = :task AND i.state = :open)'
+        .' OR (i.kind = :date AND (i.rrule IS NOT NULL OR COALESCE(i.endAt, i.startAt) >= :over))'
+        .' THEN 0 ELSE 1 END';
+
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, ProjectItem::class);
@@ -43,23 +54,43 @@ final class ProjectItemRepository extends ServiceEntityRepository
      */
     public function listVisible(int $projectId, int $viewerId, ?string $kind, ?string $state, bool $waitingOnly): array
     {
-        $query = $this->visible($projectId, $viewerId);
-        if (null !== $kind) {
-            $query->andWhere('i.kind = :kind')->setParameter('kind', $kind);
-        }
-        if (null !== $state) {
-            $query->andWhere('i.state = :state')->setParameter('state', $state);
-        } else {
-            $query->andWhere('i.state <> :dropped')->setParameter('dropped', ProjectItem::STATE_DROPPED);
-        }
-        if ($waitingOnly) {
-            $query->andWhere('i.waitingSince IS NOT NULL');
-        }
-
         /** @var list<ProjectItem> $rows */
-        $rows = $this->inBoardOrder($query)->getQuery()->getResult();
+        $rows = $this->inBoardOrder($this->asked($projectId, $viewerId, $kind, $state, $waitingOnly))->getQuery()->getResult();
 
         return $rows;
+    }
+
+    /**
+     * Where the next items of the list stand that a person sees: what is
+     * still ahead first, then the rest, each half the newest first.
+     *
+     * @param \DateTimeImmutable    $over  a date that ended before it is over everywhere
+     * @param ProjectItemPlace|null $after the last place that was read; null from the start
+     *
+     * @return list<ProjectItemPlace>
+     */
+    public function placesVisible(int $projectId, int $viewerId, ?string $kind, ?string $state, bool $waitingOnly, \DateTimeImmutable $over, ?ProjectItemPlace $after, int $limit): array
+    {
+        $query = $this->asked($projectId, $viewerId, $kind, $state, $waitingOnly)
+            ->select('i.id AS id', self::HALF.' AS half')
+            ->setParameter('proposed', ProjectItem::STATE_PROPOSED)
+            ->setParameter('task', ProjectItem::KIND_TASK)
+            ->setParameter('open', ProjectItem::STATE_OPEN)
+            ->setParameter('date', ProjectItem::KIND_DATE)
+            ->setParameter('over', $over)
+            ->orderBy('half', 'ASC')
+            ->addOrderBy('i.id', 'DESC')
+            ->setMaxResults($limit);
+        if (null !== $after) {
+            $query->andWhere(\sprintf('%1$s > :half OR (%1$s = :half AND i.id < :last)', self::HALF))
+                ->setParameter('half', $after->half)
+                ->setParameter('last', $after->id);
+        }
+
+        /** @var list<array{id: int|string, half: int|string}> $rows */
+        $rows = $query->getQuery()->getArrayResult();
+
+        return array_map(static fn (array $row): ProjectItemPlace => new ProjectItemPlace((int) $row['half'], (int) $row['id']), $rows);
     }
 
     /**
@@ -314,7 +345,7 @@ final class ProjectItemRepository extends ServiceEntityRepository
     /**
      * @param list<int> $ids
      *
-     * @return list<ProjectItem> those of the ids the viewer may see
+     * @return list<ProjectItem> those of the ids the viewer may see, in board order
      */
     public function visibleByIds(int $projectId, int $viewerId, array $ids): array
     {
@@ -322,9 +353,7 @@ final class ProjectItemRepository extends ServiceEntityRepository
             return [];
         }
         /** @var list<ProjectItem> $rows */
-        $rows = $this->visible($projectId, $viewerId)
-            ->andWhere('i.id IN (:ids)')
-            ->setParameter('ids', $ids)
+        $rows = $this->inBoardOrder($this->visible($projectId, $viewerId)->andWhere('i.id IN (:ids)')->setParameter('ids', $ids))
             ->getQuery()
             ->getResult();
 
@@ -465,6 +494,25 @@ final class ProjectItemRepository extends ServiceEntityRepository
             ->addOrderBy('timeRank', 'ASC')
             ->addOrderBy('timeKey', 'ASC')
             ->addOrderBy('i.id', 'ASC');
+    }
+
+    /** The items a person sees and asked for; without a state, what was dropped is left out. */
+    private function asked(int $projectId, int $viewerId, ?string $kind, ?string $state, bool $waitingOnly): QueryBuilder
+    {
+        $query = $this->visible($projectId, $viewerId);
+        if (null !== $kind) {
+            $query->andWhere('i.kind = :kind')->setParameter('kind', $kind);
+        }
+        if (null !== $state) {
+            $query->andWhere('i.state = :state')->setParameter('state', $state);
+        } else {
+            $query->andWhere('i.state <> :dropped')->setParameter('dropped', ProjectItem::STATE_DROPPED);
+        }
+        if ($waitingOnly) {
+            $query->andWhere('i.waitingSince IS NOT NULL');
+        }
+
+        return $query;
     }
 
     private function visible(int $projectId, int $viewerId): QueryBuilder
