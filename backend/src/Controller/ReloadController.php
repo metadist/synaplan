@@ -314,13 +314,14 @@ final class ReloadController extends AbstractController
     /**
      * Ends an open reload the person does not want to pay. Nothing is
      * charged by this call, so the mobile app and an administrator acting
-     * as the person may make it: it only takes an invoice back.
+     * as the person may make it: it takes an invoice back, and the
+     * automatic reload with its consent.
      */
     #[Route('/cancel', name: 'subscription_reload_cancel', methods: ['POST'])]
     #[OA\Post(
         path: '/api/v1/subscription/reload/cancel',
         summary: 'End an open reload without paying it',
-        description: 'Takes the invoice of a reload back that failed or waits for the person, and frees the account for a new reload. A reload whose invoice turns out paid is credited instead (state paid). A reload that is closed already is reported as it stands, and nothing changes. Nothing is charged. An API key cannot call it.',
+        description: 'Takes the invoice of a reload back that failed or waits for the person, frees the account for a new reload, and switches the automatic reload of the account off with its consent, so nothing is charged afterwards until the person says so. A reload whose invoice turns out paid is credited instead (state paid). A reload that is closed already is reported as it stands, and nothing changes. Nothing is charged. An API key cannot call it.',
         security: [['Bearer' => []]],
         tags: ['Subscription']
     )]

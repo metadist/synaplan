@@ -1062,7 +1062,9 @@
       "end": "Nachladung beenden",
       "endTitle": "Diese Nachladung beenden?",
       "endBody": "Die Rechnung wird zurückgenommen und nichts wird abgebucht. Danach kannst du neu nachladen.",
+      "endBodyAuto": "Die Rechnung wird zurückgenommen und nichts wird abgebucht. Das automatische Nachladen wird ebenfalls ausgeschaltet, damit später nichts ohne dich abgebucht wird. Du kannst es jederzeit wieder einschalten.",
       "ended": "Die Nachladung wurde beendet. Es wurde nichts abgebucht.",
+      "endedAutoOff": "Die Nachladung wurde beendet, es wurde nichts abgebucht. Das automatische Nachladen ist jetzt aus.",
       "retryTitle": "Die Nachladung über {amount} noch einmal versuchen?",
       "notEnded": "Diese Nachladung konnte nicht beendet werden, weil ihre Zahlung noch offen ist. Prüfe es gleich noch einmal.",
       "paidNotCredited": "Diese Nachladung wurde bezahlt, aber wir konnten sie deinem Guthaben nicht gutschreiben. Bitte melde dich beim Support, damit wir das in Ordnung bringen."

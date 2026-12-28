@@ -1062,7 +1062,9 @@
       "end": "Annuler cette recharge",
       "endTitle": "Annuler cette recharge ?",
       "endBody": "La facture est annulée et rien n'est débité. Vous pourrez ensuite lancer une nouvelle recharge.",
+      "endBodyAuto": "La facture est annulée et rien n'est débité. La recharge automatique est désactivée elle aussi, pour que rien ne soit débité ensuite sans vous. Vous pouvez la réactiver à tout moment.",
       "ended": "La recharge a été annulée. Rien n'a été débité.",
+      "endedAutoOff": "La recharge a été annulée et rien n'a été débité. La recharge automatique est maintenant désactivée.",
       "retryTitle": "Réessayer la recharge de {amount} ?",
       "notEnded": "Cette recharge n'a pas pu être annulée, car son paiement est encore en cours. Vérifiez à nouveau dans un instant.",
       "paidNotCredited": "Cette recharge a été payée, mais nous n'avons pas pu l'ajouter à votre budget. Veuillez contacter l'assistance pour que nous puissions corriger cela."

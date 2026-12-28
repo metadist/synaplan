@@ -410,7 +410,7 @@ final class ReloadSettingsTest extends TestCase
         self::assertSame(['amount_eur' => 20, 'auto' => false], $user->getPaymentDetails()['reload']);
     }
 
-    public function testAnAmountChangedWhileTheAutomaticReloadAppliesKeepsItAndItsConsent(): void
+    public function testAnAmountChangedWhileTheAutomaticReloadAppliesKeepsItAndDatesTheConsentAnew(): void
     {
         $user = $this->account(['subscription' => self::STRIPE, 'reload' => self::CONSENTED]);
 
@@ -418,7 +418,31 @@ final class ReloadSettingsTest extends TestCase
 
         self::assertTrue($choice->auto);
         self::assertSame(50, $choice->amountEur);
+        self::assertSame(self::NOW, $choice->consentAt, 'the person agreed to 50 euros now, not a minute ago');
+        self::assertSame('plan_page', $choice->consentSource);
+    }
+
+    public function testTheSameNumbersSentAgainLeaveTheTimeOfTheConsent(): void
+    {
+        $agreed = [...self::CONSENTED, 'trigger_eur' => 5, 'max_per_period' => 3];
+        $user = $this->account(['subscription' => self::STRIPE, 'reload' => $agreed]);
+
+        $choice = $this->change()->apply($user, 30, true, 3, 5);
+
+        self::assertTrue($choice->auto);
         self::assertSame(self::NOW - 60, $choice->consentAt);
+        self::assertSame($agreed, $user->getPaymentDetails()['reload']);
+    }
+
+    public function testSwitchingOnAgreesToTheAmountThatIsShownNotToALargerOneStoredBefore(): void
+    {
+        $user = $this->account(['subscription' => self::STRIPE, 'reload' => ['amount_eur' => 300, 'auto' => false]]);
+
+        $choice = $this->change()->apply($user, null, true);
+
+        self::assertSame(200, $choice->amountEur);
+        self::assertSame(200, $user->getPaymentDetails()['reload']['amount_eur'], 'raising the maximum later does not charge 300');
+        self::assertSame(200, $this->settings(['CONFIG_BILLING_RELOAD_MAX_EUR' => '500'])->of($user)->amountEur);
     }
 
     public function testARefusedAmountLeavesAnAutomaticReloadThatDoesNotApplyAsItWasStored(): void
@@ -664,14 +688,14 @@ final class ReloadSettingsTest extends TestCase
         self::assertSame(['amount_eur' => 30, 'auto' => false, 'trigger_eur' => 5], $byThreshold->getPaymentDetails()['reload']);
     }
 
-    public function testNumbersChangedWhileTheAutomaticReloadAppliesKeepItAndItsConsent(): void
+    public function testNumbersChangedWhileTheAutomaticReloadAppliesKeepItAndDateTheConsentAnew(): void
     {
         $user = $this->account(['subscription' => self::STRIPE, 'reload' => self::CONSENTED]);
 
         $choice = $this->change()->apply($user, null, null, 2, 10);
 
         self::assertTrue($choice->auto);
-        self::assertSame(self::NOW - 60, $choice->consentAt);
+        self::assertSame(self::NOW, $choice->consentAt);
         self::assertSame(2, $choice->maxPerPeriod);
         self::assertSame(10.0, $choice->triggerEur);
     }

@@ -20,11 +20,13 @@ use Psr\Log\LoggerInterface;
  *
  * {@see \App\MessageHandler\CheckAutoReloadHandler} asks after every usage
  * row of such an account, and once when the person switches the automatic
- * reload on. One reload is started, through
+ * reload on; {@see AutoReloadSweep} asks every minute. One reload is started, through
  * {@see ReloadCharger::automatic()}, only when all of this holds:
  *
  * - the operator's switch is on and a used-up budget stops a turn on this
  *   install ({@see ReloadLimits::autoReloadOn()}, {@see PremiumFeatureGate});
+ * - the account is active ({@see User::isActive()}): one that is suspended,
+ *   banned or has not paid its plan yet is never charged without a click;
  * - a running Stripe subscription pays for the account, the person
  *   switched the automatic reload on under it, and chose an amount
  *   ({@see ReloadSettings::of()});
@@ -108,7 +110,9 @@ final readonly class AutoReload
             return $nothing;
         }
         $user = $this->users->find($userId);
-        if (!$user instanceof User) {
+        // A suspended or banned account cannot sign in to switch its reload off, and the
+        // sweep asks without any use of the product: its card is left alone.
+        if (!$user instanceof User || !$user->isActive()) {
             return $nothing;
         }
         $choice = $this->settings->of($user);

@@ -554,6 +554,37 @@ describe('BillingReloadPanel', () => {
     expect(notify.info).toHaveBeenCalledWith('The reload was ended. Nothing was charged.')
   })
 
+  it('says that ending a reload switches the automated reload off, before and after', async () => {
+    const open = { state: 'failed', reload_id: 7, reload_amount_eur: 10 }
+    api.getReload
+      .mockResolvedValueOnce(settings({ ...open, auto: true, auto_available: true }))
+      .mockResolvedValue(settings({ auto: false, auto_available: true }))
+    api.cancelReload.mockResolvedValue({ state: 'none', reload_id: 7, amount_eur: 10 })
+    const page = await mountPage()
+
+    await page.get('[data-testid="btn-open-reload-end"]').trigger('click')
+    await flushPromises()
+
+    expect(dialog.confirm.mock.calls[0][0].message).toBe(
+      'The invoice is taken back and nothing is charged. The automated reload is switched off too, so nothing is charged later without you. You can switch it on again anytime.'
+    )
+    expect(notify.info).toHaveBeenCalledWith(
+      'The reload was ended and nothing was charged. The automated reload is now off.'
+    )
+  })
+
+  it('does not say the automated reload is off when the server left it on', async () => {
+    const open = { state: 'failed', reload_id: 7, reload_amount_eur: 10 }
+    api.getReload.mockResolvedValue(settings({ ...open, auto: true, auto_available: true }))
+    api.cancelReload.mockResolvedValue({ state: 'none', reload_id: 7, amount_eur: 10 })
+    const page = await mountPage()
+
+    await page.get('[data-testid="btn-open-reload-end"]').trigger('click')
+    await flushPromises()
+
+    expect(notify.info).toHaveBeenCalledWith('The reload was ended. Nothing was charged.')
+  })
+
   it('retries a declined reload with its own amount and id, after the person confirmed the charge', async () => {
     api.getReload.mockResolvedValue(
       settings({ state: 'failed', reload_id: 7, reload_amount_eur: 30, amount_eur: 10 })

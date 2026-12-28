@@ -1708,6 +1708,9 @@ What stops an automated reload:
 - Three attempts of this billing month ended without a charge: given up, or
   ended by the person. The third tells the person by mail to reload by
   hand. The next billing month starts again.
+- The account is not active. A suspended or banned account, and one that
+  has not paid its plan yet, is never charged without a click: its person
+  cannot sign in to switch the reload off.
 - An automated reload of this billing month ended paid and not credited. A
   person has to look at that payment first.
 
@@ -1728,8 +1731,10 @@ moment), and `GET /api/v1/subscription/reload/card` shows the saved method a
 reload charges: network, last four digits and expiry of a card, or Link.
 `POST /api/v1/subscription/reload/cancel` ends an open reload that was not
 paid: its invoice is taken back, and one that was paid in the meantime is
-credited instead. All four take the signed-in person only; an API key is
-refused.
+credited instead. Ending a reload also switches the automated reload of the
+account off, with its consent: the person took a charge back, so nothing is
+charged again until they switch it on. All four take the signed-in person
+only; an API key is refused.
 
 **Where a person finds it.** The usage page (`/statistics`) shows an
 account on a seat, at its top and without another click, what is left of

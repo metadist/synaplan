@@ -1058,7 +1058,9 @@
       "end": "Bu yüklemeyi sonlandır",
       "endTitle": "Bu yükleme sonlandırılsın mı?",
       "endBody": "Fatura geri alınır ve hiçbir ücret alınmaz. Sonra yeni bir yükleme başlatabilirsin.",
+      "endBodyAuto": "Fatura geri alınır ve hiçbir ücret alınmaz. Otomatik yükleme de kapatılır; böylece sonradan senden habersiz ücret alınmaz. İstediğin zaman yeniden açabilirsin.",
       "ended": "Yükleme sonlandırıldı. Hiçbir ücret alınmadı.",
+      "endedAutoOff": "Yükleme sonlandırıldı ve hiçbir ücret alınmadı. Otomatik yükleme artık kapalı.",
       "retryTitle": "{amount} tutarındaki yükleme tekrar denensin mi?",
       "notEnded": "Bu yükleme sonlandırılamadı, çünkü ödemesi hâlâ açık. Birazdan tekrar kontrol et.",
       "paidNotCredited": "Bu yükleme ödendi, ancak bütçene ekleyemedik. Düzeltebilmemiz için lütfen destekle iletişime geç."

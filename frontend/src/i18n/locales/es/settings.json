@@ -1057,7 +1057,9 @@
       "end": "Cancelar esta recarga",
       "endTitle": "¿Cancelar esta recarga?",
       "endBody": "La factura se anula y no se cobra nada. Después puedes iniciar una recarga nueva.",
+      "endBodyAuto": "La factura se anula y no se cobra nada. La recarga automática también se desactiva, para que después no se cobre nada sin ti. Puedes volver a activarla cuando quieras.",
       "ended": "La recarga se ha cancelado. No se ha cobrado nada.",
+      "endedAutoOff": "La recarga se ha cancelado y no se ha cobrado nada. La recarga automática está ahora desactivada.",
       "retryTitle": "¿Reintentar la recarga de {amount}?",
       "notEnded": "No se pudo cancelar esta recarga porque su pago sigue abierto. Vuelve a comprobarlo en un momento.",
       "paidNotCredited": "Esta recarga se pagó, pero no pudimos sumarla a tu presupuesto. Ponte en contacto con soporte para que lo arreglemos."

@@ -1062,7 +1062,9 @@
       "end": "End this reload",
       "endTitle": "End this reload?",
       "endBody": "The invoice is taken back and nothing is charged. You can start a new reload afterwards.",
+      "endBodyAuto": "The invoice is taken back and nothing is charged. The automated reload is switched off too, so nothing is charged later without you. You can switch it on again anytime.",
       "ended": "The reload was ended. Nothing was charged.",
+      "endedAutoOff": "The reload was ended and nothing was charged. The automated reload is now off.",
       "retryTitle": "Try the {amount} reload again?",
       "notEnded": "This reload could not be ended, because its payment is still open. Check again in a moment.",
       "paidNotCredited": "This reload was paid, but we could not add it to your budget. Please contact support so that we can put it right."

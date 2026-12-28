@@ -21,7 +21,8 @@ use Symfony\Component\HttpFoundation\Response;
  * budget left has to be under the amount. Switching the automatic reload on is the person's
  * consent to automatic charges: its time, its place, and the Stripe
  * subscription it is given under are stored with it, and so is the number
- * of reloads a month they were shown. Switching it off removes the consent,
+ * of reloads a month they were shown. A change of those numbers while it is on
+ * moves the time of the consent to the change. Switching it off removes the consent,
  * for every account, whoever bills it. So does a new amount, a new number
  * or a new budget left that is stored while the automatic reload does not
  * apply: what comes back after a failed payment is what the person agreed
@@ -85,6 +86,7 @@ final readonly class ReloadSettingsChange
             }
 
             $stored = is_array($stored) ? $stored : [];
+            $agreedBefore = $this->agreedRule($now, $stored);
             $amount = null === $amountEur ? null : $this->acceptedAmount($amountEur);
             $accepted = [
                 'amount_eur' => $amount,
@@ -103,7 +105,7 @@ final readonly class ReloadSettingsChange
                 $stored = $auto ? $this->withAutoOn($now, $stored) : $this->withAutoOff($user, $stored);
             }
 
-            return $stored;
+            return $this->withRenewedConsent($now, $stored, $agreedBefore);
         });
 
         return $this->settings->of($user);
@@ -234,6 +236,10 @@ final readonly class ReloadSettingsChange
                 ?? throw new ReloadSettingsRejected('This plan has no default reload amount. Choose an amount first.', ReloadSettingsRejected::AMOUNT_NOT_SET, Response::HTTP_CONFLICT);
         } elseif (!$this->limits->mayChargeWithoutAClick($chosen)) {
             throw $this->tooLow($this->limits->range()[0]);
+        } else {
+            // An amount stored above today's maximum is shown, and charged, as the maximum.
+            // That is the amount agreed to now, also after the operator raises the maximum.
+            $stored['amount_eur'] = $this->limits->amountFor($user->getRateLimitLevel(), $chosen) ?? $chosen;
         }
         // The same holds for when and how often: the line and the number the person is shown
         // now are stored as theirs, so a value the operator changes later is not charged to
@@ -251,6 +257,47 @@ final readonly class ReloadSettingsChange
             $this->logger->info('Automatic reload switched on', ['user_id' => $user->getId(), 'consent_source' => self::CONSENT_PLAN_PAGE]);
         }
         $stored['auto'] = true;
+
+        return $stored;
+    }
+
+    /**
+     * The rule a counting consent stands for in $stored: amount, budget
+     * left and number of reloads a billing month. Null when the automatic
+     * reload is off or its consent does not count.
+     *
+     * @param array<string, mixed> $stored
+     *
+     * @return array{mixed, mixed, mixed}|null
+     */
+    private function agreedRule(User $user, array $stored): ?array
+    {
+        if (true !== ($stored['auto'] ?? false) || !ReloadSettings::consentCounts($user, $stored)) {
+            return null;
+        }
+
+        return [$stored['amount_eur'] ?? null, $stored[ReloadSettings::TRIGGER] ?? null, $stored[ReloadSettings::MAX_PER_PERIOD] ?? null];
+    }
+
+    /**
+     * The stored choice with the time of the consent moved to now, when the
+     * person changed the rule of an automatic reload that was on before:
+     * they were asked again, so the record says when they agreed to the
+     * numbers that are charged.
+     *
+     * @param array<string, mixed>            $stored
+     * @param array{mixed, mixed, mixed}|null $agreedBefore the rule before this change, as {@see agreedRule()} read it
+     *
+     * @return array<string, mixed>
+     */
+    private function withRenewedConsent(User $user, array $stored, ?array $agreedBefore): array
+    {
+        $agreedNow = $this->agreedRule($user, $stored);
+        if (null === $agreedBefore || null === $agreedNow || $agreedBefore === $agreedNow) {
+            return $stored;
+        }
+        $stored['consent_at'] = $this->clock->now()->getTimestamp();
+        $this->logger->info('Automatic reload changed', ['user_id' => $user->getId(), 'amount_eur' => $agreedNow[0], 'trigger_eur' => $agreedNow[1], 'max_per_period' => $agreedNow[2]]);
 
         return $stored;
     }

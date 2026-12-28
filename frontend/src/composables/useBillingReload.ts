@@ -300,25 +300,35 @@ function reloadCharges(state: ReloadState) {
     await charge(() => subscriptionApi.retryReload(amount, open.reload_id))
   }
 
-  /** Ends the open reload: its invoice is taken back. One that was paid meanwhile is credited. */
+  /**
+   * Ends the open reload: its invoice is taken back. One that was paid meanwhile is credited.
+   * The server switches the automated reload off with it, so nothing is charged again
+   * without the person; the dialog and the notice say so when it was on.
+   */
   async function cancel(): Promise<void> {
     const open = state.settings.value
     if (!open || open.state === 'none' || state.busy.value) return
+    const automated = open.auto
     const confirmed = await dialog.confirm({
       title: t('billing.open.endTitle'),
-      message: t('billing.open.endBody'),
+      message: t(automated ? 'billing.open.endBodyAuto' : 'billing.open.endBody'),
       confirmText: t('billing.open.end'),
       danger: true,
     })
     if (!confirmed) return
+    const answer: { ended?: boolean } = {}
     await state.run(
       () => subscriptionApi.cancelReload(open.reload_id),
       (outcome) => {
-        if (told(outcome)) return
         // Only a reload that is gone was ended. One that is still open says so itself.
-        info(t(outcome.state === 'none' ? 'billing.open.ended' : 'billing.open.notEnded'))
+        if (!told(outcome)) answer.ended = outcome.state === 'none'
       }
     )
+    if (undefined === answer.ended) return
+    // The page holds what the server stores by now.
+    const switchedOff = automated && false === state.settings.value?.auto
+    const ended = switchedOff ? 'billing.open.endedAutoOff' : 'billing.open.ended'
+    info(t(answer.ended ? ended : 'billing.open.notEnded'))
   }
 
   return { reloadNow, retry, cancel }

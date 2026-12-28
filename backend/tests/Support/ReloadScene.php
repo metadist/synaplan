@@ -12,6 +12,7 @@ use App\Service\Billing\Reload\ReloadChargeGateway;
 use App\Service\Billing\Reload\ReloadCharger;
 use App\Service\Billing\Reload\ReloadCredit;
 use App\Service\Billing\Reload\ReloadLimits;
+use App\Service\Billing\Reload\ReloadSettingsChange;
 use App\Tests\Integration\Stripe\Mock\StripeSignatureHelper;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -75,6 +76,7 @@ trait ReloadScene
             $gateway,
             new ReloadCredit($reloads, $clock, new NullLogger()),
             $container->get(ReloadLimits::class),
+            $container->get(ReloadSettingsChange::class),
             $clock,
             new NullLogger(),
             false,

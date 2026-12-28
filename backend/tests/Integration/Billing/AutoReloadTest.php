@@ -140,6 +140,29 @@ final class AutoReloadTest extends KernelTestCase
         yield 'the cap of the month is zero' => [$agreed, ['cap' => '0']];
     }
 
+    /** @return iterable<string, array{string}> */
+    public static function accountsThatAreNotActive(): iterable
+    {
+        yield 'suspended' => [User::ACCOUNT_STATUS_SUSPENDED];
+        yield 'banned' => [User::ACCOUNT_STATUS_BANNED];
+        yield 'has not paid its plan yet' => [User::ACCOUNT_STATUS_PENDING_PAYMENT];
+    }
+
+    /** Such a person cannot sign in to switch the reload off, and the sweep asks without any use. */
+    #[DataProvider('accountsThatAreNotActive')]
+    public function testAnAccountThatIsNotActiveIsNeverCharged(string $status): void
+    {
+        $user = $this->agreed('cus_test_auto_inactive');
+        $user->setAccountStatus($status);
+        static::getContainer()->get(EntityManagerInterface::class)->flush();
+        $this->leave($user, '0.00');
+
+        self::assertNull($this->autoReload()->check((int) $user->getId()));
+        self::assertSame([], $this->reloadRows($user));
+        self::assertSame([], $this->gateway->calls, 'the payment provider was not asked');
+        self::assertSame([], $this->mails());
+    }
+
     /**
      * @param array<string, mixed>       $paymentDetails
      * @param array<string, string|null> $settings
