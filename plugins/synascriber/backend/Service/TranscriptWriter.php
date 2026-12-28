@@ -48,7 +48,7 @@ final readonly class TranscriptWriter
 
         $saved = $result['files'][0] ?? null;
         if (!is_array($saved) || !isset($saved['id'])) {
-            $reason = is_array($result['errors'][0] ?? null) ? (string) ($result['errors'][0]['error'] ?? '') : '';
+            $reason = $result['errors'][0]['error'] ?? '';
             throw new SessionException('file_not_saved', 'Synaplan did not accept the transcript file: '.$reason, 500);
         }
 

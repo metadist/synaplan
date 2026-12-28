@@ -217,6 +217,43 @@ final class FileUploadServiceTranscriptionErrorTest extends TestCase
         $this->assertSame(File::VECTOR_STATE_FAILED, $persisted->getVectorState());
     }
 
+    /**
+     * A reading that breaks on the server leaves a stored row too. It is
+     * answered in `files` with status=error, so no client says the file was
+     * refused and sends it a second time. What broke is not in the sentence.
+     */
+    public function testUploadBatchKeepsAFileWhoseReadingBrokeInFilesWithErrorStatus(): void
+    {
+        $tmp = tempnam(sys_get_temp_dir(), 'plan_');
+        self::assertIsString($tmp);
+        file_put_contents($tmp, '%PDF-1.4 plan');
+        $uploaded = new UploadedFile($tmp, 'Plan.pdf', 'application/pdf', null, true);
+
+        $this->storageService
+            ->method('storeUploadedFile')
+            ->willReturn([
+                'success' => true,
+                'path' => '01/000/00001/2026/12/Plan_1.pdf',
+                'extension' => 'pdf',
+                'size' => 13,
+                'mime' => 'application/pdf',
+            ]);
+        $this->fileProcessor
+            ->method('extractText')
+            ->willThrowException(new \RuntimeException('tika down at /srv/uploads/01/000/00001'));
+
+        try {
+            $batch = $this->makeService()->uploadBatch([$uploaded], $this->makeUser(), 'DESKTOP:p1', 'vectorize');
+        } finally {
+            @unlink($tmp);
+        }
+
+        $this->assertTrue($batch['success']);
+        $this->assertSame([], $batch['errors']);
+        $this->assertCount(1, $batch['files']);
+        $this->assertSame(['error', 'Unable to extract information from this file.'], [$batch['files'][0]['status'], $batch['files'][0]['error']]);
+    }
+
     public function testProcessFileMarksErrorWhenExtractThrows(): void
     {
         $this->fileProcessor

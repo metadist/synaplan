@@ -4,6 +4,8 @@ import { createI18n } from 'vue-i18n'
 
 import FilesGrid from '@/components/files/FilesGrid.vue'
 import filesService from '@/services/filesService'
+import { ApiError } from '@/services/api/httpClient'
+import files from '@/i18n/locales/en/files.json'
 
 vi.mock('@/services/filesService', () => ({
   default: {
@@ -18,13 +20,29 @@ vi.mock('@/services/filesService', () => ({
   },
 }))
 
-vi.mock('@/services/api/httpClient', () => ({
-  getApiBaseUrl: () => 'http://api.test',
-}))
+vi.mock('@/services/api/httpClient', () => {
+  class ApiError extends Error {
+    constructor(
+      public status: number,
+      message: string,
+      public code?: string,
+      public details?: Record<string, unknown>
+    ) {
+      super(message)
+    }
+  }
+  return { ApiError, getApiBaseUrl: () => 'http://api.test', getConfigSync: () => ({}) }
+})
+
+const notify = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 
 vi.mock('@/composables/useNotification', () => ({
-  useNotification: () => ({ success: vi.fn(), error: vi.fn() }),
+  useNotification: () => notify,
 }))
+
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ userLevel: 'NEW' }) }))
+vi.mock('@/stores/config', () => ({ useConfigStore: () => ({ billing: { enabled: true } }) }))
+vi.mock('@/composables/usePartnerPlan', () => ({ canBuyPlan: () => true }))
 
 vi.mock('@/composables/useDialog', () => ({
   useDialog: () => ({ confirm: vi.fn() }),
@@ -51,6 +69,8 @@ const i18n = createI18n({
   messages: {
     en: {
       files: {
+        refusal: files.files.refusal,
+        describeSortFailed: files.files.describeSortFailed,
         page: 'Page',
         previous: 'Previous',
         next: 'Next',
@@ -83,6 +103,7 @@ const mountGrid = () =>
         MessageAudio: { template: '<div />' },
         FileVectorPill: { template: '<div />' },
         FilePushMenu: { template: '<div />' },
+        FilePreview: { template: '<div />' },
       },
     },
   })
@@ -127,5 +148,30 @@ describe('FilesGrid kind filter', () => {
     await flushPromises()
 
     expect(listFiles).not.toHaveBeenCalled()
+  })
+})
+
+describe('FilesGrid refusals', () => {
+  it.each([
+    [429, 'rate_limited', files.files.refusal.limit.plan, 10000],
+    [500, undefined, files.files.describeSortFailed, undefined],
+  ])('says why a file was not made searchable: %i %s', async (status, code, sentence, ms) => {
+    notify.error.mockClear()
+    listFiles.mockResolvedValueOnce({
+      files: [
+        { id: 5, filename: 'cat.png', file_type: 'png', mime: 'image/png', source: 'generated' },
+      ],
+      pagination: { page: 1, limit: 30, total: 1 },
+    } as never)
+    vi.mocked(filesService.indexPromptFile).mockRejectedValueOnce(
+      new ApiError(status, 'Rate limit exceeded for FILE_ANALYSIS. Used: 10/10', code)
+    )
+    const wrapper = mountGrid()
+    await flushPromises()
+    await wrapper.get('[data-testid="btn-generated-index-5"]').trigger('click')
+    await wrapper.get('[data-testid="btn-generated-index-auto-5"]').trigger('click')
+    await flushPromises()
+
+    expect(notify.error.mock.calls).toEqual([ms ? [sentence, ms] : [sentence]])
   })
 })

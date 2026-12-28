@@ -53,15 +53,6 @@ final readonly class ProjectSourceIndexer
         FileReadingAdmission::budget($this->rates, $user);
     }
 
-    /**
-     * When the limit behind a refused file lets the next one through (Unix
-     * time), or null when it never does by itself.
-     */
-    public function freeAgainAt(User $user): ?int
-    {
-        return FileReadingAdmission::freeAgainAt($this->rates, $user);
-    }
-
     public function assertStorage(User $user, int $bytes): void
     {
         try {

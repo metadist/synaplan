@@ -38,7 +38,6 @@
     "src/views/WidgetsView.vue": 845
   },
   "functionLines": {
-    "src/components/FileSelectionModal.vue::uploadFiles": 123,
     "src/components/MemoryGraph3DView.vue::createGraph": 131,
     "src/components/MemoryGraph3DView.vue::createGraph.forEach": 107,
     "src/components/MemoryGraphView.vue::animate": 124,
