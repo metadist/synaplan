@@ -54,10 +54,7 @@ final class Version20261228140000Test extends KernelTestCase
 
     public function testAStoredMessageKeepsItsContentAndHasNoAuthor(): void
     {
-        $this->connection->executeStatement(
-            'INSERT INTO '.self::COPY.' (BUSERID, BTRACKID, BPROVIDX, BUNIXTIMES, BDATETIME, BFILE, BFILEPATH, BFILETYPE, BTEXT, BDIRECT, BSTATUS, BFILETEXT)
-             VALUES (7, 1, \'WEB\', 1, \'20261228140000\', 0, \'\', \'\', \'Who measures the niche?\', \'IN\', \'complete\', \'\')',
-        );
+        $this->insertAsCodeFromBeforeTheColumn();
         $before = $this->connection->fetchAssociative('SELECT * FROM '.self::COPY);
 
         $this->migrate('up');
@@ -76,6 +73,41 @@ final class Version20261228140000Test extends KernelTestCase
         $this->migrate('down');
         self::assertSame([], $this->indexedColumns());
         self::assertNotContains('BAUTHORID', $this->connection->fetchFirstColumn('SHOW COLUMNS FROM '.self::COPY));
+    }
+
+    public function testARunThatStoppedHalfwayIsFinished(): void
+    {
+        [$column] = $this->statements('up');
+        $this->connection->executeStatement($column);
+        self::assertSame([], $this->indexedColumns(), 'the column is there, its index is not');
+
+        $this->migrate('up');
+        self::assertSame(['BAUTHORID'], $this->indexedColumns());
+
+        [$index] = $this->statements('down');
+        $this->connection->executeStatement($index);
+        self::assertContains('BAUTHORID', $this->connection->fetchFirstColumn('SHOW COLUMNS FROM '.self::COPY), 'the index is gone, the column is not');
+
+        $this->migrate('down');
+        self::assertNotContains('BAUTHORID', $this->connection->fetchFirstColumn('SHOW COLUMNS FROM '.self::COPY));
+    }
+
+    public function testCodeFromBeforeTheColumnStillStoresAMessage(): void
+    {
+        $this->migrate('up');
+
+        // During a rollout a server with the old code writes beside one with the new.
+        $this->insertAsCodeFromBeforeTheColumn();
+
+        self::assertSame([['BUSERID' => 7, 'BAUTHORID' => null]], $this->connection->fetchAllAssociative('SELECT BUSERID, BAUTHORID FROM '.self::COPY));
+    }
+
+    private function insertAsCodeFromBeforeTheColumn(): void
+    {
+        $this->connection->executeStatement(
+            'INSERT INTO '.self::COPY.' (BUSERID, BTRACKID, BPROVIDX, BUNIXTIMES, BDATETIME, BFILE, BFILEPATH, BFILETYPE, BTEXT, BDIRECT, BSTATUS, BFILETEXT)
+             VALUES (7, 1, \'WEB\', 1, \'20261228140000\', 0, \'\', \'\', \'Who measures the niche?\', \'IN\', \'complete\', \'\')',
+        );
     }
 
     /**

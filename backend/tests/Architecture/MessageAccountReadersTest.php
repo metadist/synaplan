@@ -13,9 +13,19 @@ use PHPUnit\Framework\TestCase;
  * these are two people, and a step that asks for the account works with the
  * rights of the owner.
  *
- * This is a source scan. The list names every file that asks a message for
- * its account, how often, and why the account is meant. A new place fails
- * until it asks for the person or gives its reason here.
+ * This is a source scan. The list names every file that asks a message, or
+ * the chat of a message, for its account, how often, and why the account is
+ * meant. A new place fails until it asks for the person or gives its reason
+ * here.
+ *
+ * The scan reads `getUserId()` on a name it knows to be a message. It does
+ * not see the account read another way, so a review has to: a query or
+ * `findBy()` on `userId`, SQL on `BUSERID`, a row as an array, the user id
+ * that a run, a job or the state of a turn carries, a chat that was not
+ * reached through its message (`$chat->getUserId()`), and a message under a
+ * name that says nothing (`$entry`) in a file that never declares it as one.
+ * A call it cannot read at all (on the result of a call with arguments, on an
+ * array entry) fails until it is listed in NOT_READ.
  */
 final class MessageAccountReadersTest extends TestCase
 {
@@ -57,7 +67,7 @@ final class MessageAccountReadersTest extends TestCase
             'Service/SmartSearch/Index/Source/ChatDocumentSource.php' => 2,
         ],
         'work that goes on after the request takes up only a message of the account it started for' => [
-            'Service/Chat/Loop/ChatLoopGate.php' => 1,
+            'Service/Chat/Loop/ChatLoopGate.php' => 2,
             'Service/Chat/Loop/ChatRunContinuation.php' => 1,
             'Service/Chat/Loop/ChatRunDelivery.php' => 1,
             'Service/Chat/Loop/ChatRunMemory.php' => 1,
@@ -88,6 +98,27 @@ final class MessageAccountReadersTest extends TestCase
         ],
     ];
 
+    /**
+     * Calls the scan cannot read, each seen by a person: none is on a message.
+     *
+     * @var array<string, int>
+     */
+    private const NOT_READ = [
+        'Service/Iam/ResourceKind/PluginResourceKind.php' => 1,
+        'Service/Iam/ResourceKind/SavedPromptKind.php' => 1,
+    ];
+
+    /**
+     * Where the author of a message is stored: only where a signed-in person
+     * sends one, and from the request's caller, never from what the client
+     * sent.
+     *
+     * @var array<string, int>
+     */
+    private const AUTHOR_IS_STORED = [
+        'Service/Chat/Stream/StreamTurnPreparer.php' => 1,
+    ];
+
     private const CALL = '/(\$|->)(\w+)(?:\(\))?\s*\??->getUserId\(\)/';
 
     public function testEveryPlaceThatAsksForTheAccountSaysWhy(): void
@@ -97,8 +128,26 @@ final class MessageAccountReadersTest extends TestCase
 
         self::assertSame(
             $listed,
-            $this->readers(),
+            self::perFile(self::places(...)),
             'A turn runs for Message::personOf($message). If the account of the chat is really meant, list the place with its reason.',
+        );
+    }
+
+    public function testNoCallIsOutOfTheScansReach(): void
+    {
+        self::assertSame(
+            self::NOT_READ,
+            self::perFile(static fn (string $code): int => (int) preg_match_all('/->getUserId\(\)/', $code) - (int) preg_match_all(self::CALL, $code)),
+            'The scan cannot tell what this call asks for its account. Give the result a name first, or list the place if it is not a message.',
+        );
+    }
+
+    public function testTheAuthorIsStoredOnlyWhereAPersonSendsAMessage(): void
+    {
+        self::assertSame(
+            self::AUTHOR_IS_STORED,
+            self::perFile(static fn (string $code): int => (int) preg_match_all('/->setAuthorId\(/', $code)),
+            'The author of a message is the signed-in person of the request. List a new place only if it stores exactly that.',
         );
     }
 
@@ -120,6 +169,7 @@ final class MessageAccountReadersTest extends TestCase
                 $found->getUserId();
                 $answer = (new Message())->setText('');
                 $answer->getUserId();
+                $question->getChat()?->getUserId();
 
                 $file->getUserId();
                 $message->getUserId();
@@ -127,31 +177,55 @@ final class MessageAccountReadersTest extends TestCase
             }
             PHP;
 
-        self::assertSame(7, self::places($code));
+        self::assertSame(8, self::places($code));
+    }
+
+    public function testTheScanDoesNotSeeTheAccountReadAnotherWay(): void
+    {
+        $code = <<<'PHP'
+            use App\Entity\Message;
+
+            function read(Chat $chat, array $thread, ChatRunState $state): void
+            {
+                $chat->getUserId();
+                foreach ($thread as $entry) {
+                    $entry->getUserId();
+                }
+                $this->messages->findBy(['userId' => $state->userId]);
+                $this->connection->fetchOne('SELECT BUSERID FROM BMESSAGES WHERE BID = 1');
+            }
+            PHP;
+
+        self::assertSame(0, self::places($code), 'the limits the class comment names');
     }
 
     /**
-     * @return array<string, int>
+     * @param callable(string): int $count how often one file's code does it
+     *
+     * @return array<string, int> the files under src/ that do it, each with its number of places
      */
-    private function readers(): array
+    private static function perFile(callable $count): array
     {
         $root = \dirname(__DIR__, 2).'/src/';
-        $readers = [];
+        $found = [];
         foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS)) as $file) {
             if (!$file instanceof \SplFileInfo || 'php' !== $file->getExtension()) {
                 continue;
             }
-            $places = self::places((string) file_get_contents($file->getPathname()));
+            $places = $count((string) file_get_contents($file->getPathname()));
             if ($places > 0) {
-                $readers[substr($file->getPathname(), \strlen($root))] = $places;
+                $found[substr($file->getPathname(), \strlen($root))] = $places;
             }
         }
-        ksort($readers);
+        ksort($found);
 
-        return $readers;
+        return $found;
     }
 
-    /** How often the code asks a message for its account: by a name it gives to a message, or by one that says so. */
+    /**
+     * How often the code asks a message for its account: by a name it gives
+     * to a message, by one that says so, or through the chat of a message.
+     */
     private static function places(string $code): int
     {
         if (0 === preg_match_all(self::CALL, $code, $calls, \PREG_SET_ORDER)) {
@@ -163,6 +237,7 @@ final class MessageAccountReadersTest extends TestCase
         return \count(array_filter(
             $calls,
             static fn (array $call): bool => \in_array($call[2], [...$messages, 'incoming'], true)
+                || ('->' === $call[1] && 'getChat' === $call[2])
                 || (str_ends_with(strtolower($call[2]), 'message') && ('->' === $call[1] || !\in_array($call[2], $others[1], true))),
         ));
     }
