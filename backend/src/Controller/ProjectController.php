@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
-use App\Attribute\OpenApi\Project\FileReadingRefused;
+use App\Attribute\OpenApi\File\FileReadingRefused;
 use App\Entity\Chat;
 use App\Entity\Project;
 use App\Entity\User;

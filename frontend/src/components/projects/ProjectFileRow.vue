@@ -141,16 +141,11 @@ import {
   PhotoIcon,
 } from '@heroicons/vue/24/outline'
 import FileRowActions, { type FileRowAction } from '@/components/files/FileRowActions.vue'
+import { useFileRefusal } from '@/composables/useFileRefusal'
 import type { ProjectSourceItem } from '@/services/api/projectsApi'
 import { getApiBaseUrl } from '@/services/api/httpClient'
 import { useMediaSrc } from '@/services/api/mediaAuth'
-import {
-  failureTextOf,
-  missingLineOf,
-  mailSender,
-  mailSentAt,
-  previewKindOf,
-} from '@/utils/projectFiles'
+import { missingLineOf, mailSender, mailSentAt, previewKindOf } from '@/utils/projectFiles'
 
 const props = defineProps<{
   file: ProjectSourceItem
@@ -171,7 +166,8 @@ const emit = defineEmits<{
   remove: [fileId: number]
 }>()
 
-const { t, te, locale } = useI18n()
+const { t, locale } = useI18n()
+const refusal = useFileRefusal()
 const { mediaSrc } = useMediaSrc()
 
 const kind = computed(() => previewKindOf(props.file))
@@ -245,7 +241,8 @@ const shownState = computed(() =>
     : props.file.state
 )
 
-const failureText = computed(() => failureTextOf(props.file, t, te))
+/** The stored reason in the page's language, else the reader's own words. */
+const failureText = computed(() => refusal.ofStored(props.file.failure) ?? props.file.reason ?? '')
 const leftOutLine = computed(() => missingLineOf(props.file, t))
 
 /**

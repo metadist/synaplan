@@ -1,8 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 
 import FileVectorPill from '@/components/files/FileVectorPill.vue'
+
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ userLevel: 'NEW' }) }))
+vi.mock('@/stores/config', () => ({ useConfigStore: () => ({ billing: { enabled: false } }) }))
+vi.mock('@/composables/usePartnerPlan', () => ({ canBuyPlan: () => true }))
 
 const i18n = createI18n({
   legacy: false,
@@ -27,6 +31,7 @@ const i18n = createI18n({
         failure: {
           mail_encrypted: 'This mail is encrypted.',
         },
+        refusal: { storage: { ask: 'Your storage is full. Ask for more.' } },
       },
     },
   },
@@ -77,6 +82,11 @@ describe('FileVectorPill', () => {
   it('says why a failed file could not be read', () => {
     const wrapper = mountPill({ state: 'failed', failure: 'mail_encrypted' })
     expect(pill(wrapper).attributes('title')).toBe('This mail is encrypted.')
+  })
+
+  it('names no larger plan for a full storage where none is sold', () => {
+    const wrapper = mountPill({ state: 'failed', failure: 'storage_full' })
+    expect(pill(wrapper).attributes('title')).toBe('Your storage is full. Ask for more.')
   })
 
   it('keeps the plain failed tooltip for a reason it does not know', () => {
