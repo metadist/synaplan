@@ -22,12 +22,14 @@
 
 <script setup lang="ts">
 import { nextTick, onUnmounted, ref, watch } from 'vue'
+import { scrollMovesAnchor } from '@/utils/scrollMovesAnchor'
 
 /**
  * A menu that opens under its trigger and stays on screen: it flips above
  * the trigger and shifts left when there is no room. It lines up with the
  * trigger's right edge, or with its left edge when `align` is `start`. Escape, a click
- * outside, scrolling and resizing close it; the arrows walk its entries.
+ * outside, a scroll that moves the trigger and resizing close it; the arrows
+ * walk its entries.
  * Without a trigger slot, `openAt(button)` opens it under a button elsewhere.
  */
 const props = defineProps<{ label: string; testid?: string; align?: 'start' | 'end' }>()
@@ -108,17 +110,19 @@ function onDocumentKeydown(event: KeyboardEvent): void {
   close(true)
 }
 
-function onViewport(event: Event): void {
-  // Scrolling inside the menu's own list must not close it.
-  if (event.target instanceof Node && panel.value?.contains(event.target)) return
+function onScroll(event: Event): void {
+  if (scrollMovesAnchor(event, anchor, panel.value)) close(false)
+}
+
+function onResize(): void {
   close(false)
 }
 
 function listen(on: boolean): void {
   const method = on ? 'addEventListener' : 'removeEventListener'
   document[method]('keydown', onDocumentKeydown as EventListener, true)
-  window[method]('scroll', onViewport, true)
-  window[method]('resize', onViewport)
+  window[method]('scroll', onScroll, true)
+  window[method]('resize', onResize)
 }
 
 watch(open, listen)

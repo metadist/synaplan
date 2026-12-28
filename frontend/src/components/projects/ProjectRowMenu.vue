@@ -83,6 +83,7 @@ import {
 } from '@heroicons/vue/24/outline'
 import type { ProjectItem } from '@/services/api/projectsApi'
 import { useProjectActions } from '@/composables/useProjectActions'
+import { scrollMovesAnchor } from '@/utils/scrollMovesAnchor'
 
 const SIDE_GAP = 6
 const EDGE_GAP = 8
@@ -162,16 +163,20 @@ function close(): void {
   open.value = false
 }
 
+function onScroll(event: Event): void {
+  if (scrollMovesAnchor(event, trigger, panel.value)) close()
+}
+
 /** Every project row has a menu; only the open one listens to the page. */
 function listen(on: boolean): void {
   if (on) {
     document.addEventListener('keydown', onKeydown)
-    window.addEventListener('scroll', close, true)
+    window.addEventListener('scroll', onScroll, true)
     window.addEventListener('resize', close)
     return
   }
   document.removeEventListener('keydown', onKeydown)
-  window.removeEventListener('scroll', close, true)
+  window.removeEventListener('scroll', onScroll, true)
   window.removeEventListener('resize', close)
 }
 
