@@ -40,7 +40,7 @@
         <Icon icon="mdi:alert" class="inline w-4 h-4 mr-1" />
         {{
           percentage >= 100
-            ? $t('storage.limitReached')
+            ? refusal.storageFull()
             : $t('storage.almostFull', { remaining: stats?.storage.remaining_formatted })
         }}
       </p>
@@ -68,6 +68,7 @@ import { useI18n } from 'vue-i18n'
 import { Icon } from '@iconify/vue'
 import { getStorageStats } from '@/services/filesService'
 
+import { useFileRefusal } from '@/composables/useFileRefusal'
 import { useLevelName } from '@/composables/useLevelName'
 import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
@@ -81,6 +82,7 @@ const config = useConfigStore()
 const authStore = useAuthStore()
 const { t, te } = useI18n()
 const { levelName } = useLevelName()
+const refusal = useFileRefusal()
 
 // No purchase path on a custom server in the native app (store IAP only).
 const purchaseAllowed = computed(() => canBuyPlan())

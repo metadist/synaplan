@@ -12,7 +12,7 @@ import {
 /** The part of the composer a home-screen shortcut drives. */
 export interface ShortcutComposer {
   startDictation: () => Promise<boolean>
-  uploadFiles: (files: File[]) => Promise<void>
+  uploadFiles: (files: File[]) => Promise<unknown>
 }
 
 type ComposerAction = Exclude<ShortcutActionName, 'open'>

@@ -30,6 +30,7 @@
     "reVectorizeSuccess": "Archivo reprocesado correctamente ({chunks} partes indexadas)",
     "reVectorizeFailed": "No se pudo reprocesar",
     "uploadSuccess": "{count} archivo(s) subido(s) correctamente",
+    "readFailed": "{name}: el archivo se añadió, pero no se pudo leer.",
     "uploadCancelled": "Subida cancelada",
     "uploadInterrupted": "Transferencia interrumpida. Se actualizó la lista: los archivos que ya llegaron al servidor pueden seguir apareciendo.",
     "uploadSlow": "tardando más de lo habitual…",
@@ -43,14 +44,6 @@
       "network": "{filename}: Se perdió la conexión durante la subida. Revisa tu red e inténtalo de nuevo.",
       "invalid_response": "{filename}: El servidor devolvió una respuesta inesperada. Inténtalo de nuevo.",
       "http_error": "{filename}: La subida falló (error {status}). Inténtalo de nuevo."
-    },
-    "uploadBlocked": {
-      "storage_exceeded": "{filename}: No hay espacio suficiente. {message}",
-      "file_too_large": "{filename}: El archivo es demasiado grande. {message}",
-      "file_empty": "{filename}: El archivo está vacío. {message}",
-      "extension_not_allowed": "{filename}: El tipo de archivo no es compatible. {message}",
-      "rate_limit_exceeded": "{filename}: Se alcanzó el límite de subidas. {message}",
-      "generic": "{filename}: No se permite subir este archivo. {message}"
     },
     "helper": "Los archivos adjuntos se envían a la IA para este mensaje. Los archivos marcados con ✅ también son consultables en todos tus chats.",
     "searchYourFiles": "Buscar en tus archivos",
@@ -79,7 +72,6 @@
     },
     "remaining": "Restante",
     "used": "Usado",
-    "limitReached": "¡Límite de almacenamiento alcanzado! Por favor elimina algunos archivos o mejora tu plan.",
     "almostFull": "¡Almacenamiento casi lleno! Solo quedan {remaining}.",
     "upgradePlan": "Mejorar Plan",
     "unlimited": "Ilimitado"
@@ -222,6 +214,7 @@
     "dropFilesHint": "Suelta para agregar archivos a la cola de subida",
     "filesAddedToQueue": "{count} archivo agregado - listo para subir | {count} archivos agregados - listos para subir",
     "droppedToFolder": "{count} archivo subido a {folder} | {count} archivos subidos a {folder}",
+    "uploadedCount": "{count} archivo subido | {count} archivos subidos",
     "target": "Destino",
     "rootFolder": "Todos los archivos",
     "changeTarget": "Cambiar",
@@ -381,8 +374,41 @@
       "page_unsupported": "Este enlace no lleva a una página con texto. Si lleva a un archivo, descárgalo y súbelo aquí.",
       "page_no_text": "No se encontró texto en esta página. Copia lo que necesites y añádelo tú.",
       "page_unreachable": "No se pudo acceder a esta página. Revisa la dirección o inténtalo más tarde.",
-      "storage_full": "Tu almacenamiento está lleno. Borra archivos o cambia a un plan más grande e inténtalo de nuevo.",
       "not_saved": "No se pudo guardar el texto. Inténtalo más tarde."
+    },
+    "refusal": {
+      "limit": {
+        "plan": "Has alcanzado tu límite de lectura de archivos. Cambia a un plan más grande para que se lean más archivos.",
+        "ask": "Has alcanzado tu límite de lectura de archivos. Pide más a la persona que administra este Synaplan.",
+        "only": "Has alcanzado tu límite de lectura de archivos.",
+        "until": "Has alcanzado por ahora tu límite de lectura de archivos. Se podrán volver a leer archivos a partir del {date}."
+      },
+      "storage": {
+        "plan": "Tu almacenamiento está lleno. Borra archivos o cambia a un plan más grande para tener más espacio.",
+        "ask": "Tu almacenamiento está lleno. Borra archivos o pide más espacio a la persona que administra este Synaplan.",
+        "only": "Tu almacenamiento está lleno. Borra archivos para liberar espacio."
+      },
+      "budget": "Tu presupuesto de uso está agotado. Se podrán volver a leer archivos en cuanto haya presupuesto.",
+      "limitOrBudget": "Has alcanzado tu límite de lectura de archivos o has agotado tu presupuesto de uso.",
+      "names": "{names} y uno más | {names} y {n} más",
+      "file": {
+        "limit": {
+          "plan": "{name}: has alcanzado tu límite de lectura de archivos. Cambia a un plan más grande para que se lean más archivos.",
+          "ask": "{name}: has alcanzado tu límite de lectura de archivos. Pide más a la persona que administra este Synaplan.",
+          "only": "{name}: has alcanzado tu límite de lectura de archivos.",
+          "until": "{name}: has alcanzado por ahora tu límite de lectura de archivos. Se podrán volver a leer archivos a partir del {date}."
+        },
+        "storage": {
+          "plan": "{name}: tu almacenamiento está lleno. Borra archivos o cambia a un plan más grande para tener más espacio.",
+          "ask": "{name}: tu almacenamiento está lleno. Borra archivos o pide más espacio a la persona que administra este Synaplan.",
+          "only": "{name}: tu almacenamiento está lleno. Borra archivos para liberar espacio."
+        },
+        "type_refused": "{name}: no se puede añadir este tipo de archivo.",
+        "too_large": "{name}: el archivo es demasiado grande. | {name}: estos archivos son demasiado grandes.",
+        "too_large_max": "{name}: el archivo es demasiado grande. Un archivo puede tener como máximo {max}. | {name}: estos archivos son demasiado grandes. Un archivo puede tener como máximo {max}.",
+        "empty": "{name}: el archivo está vacío. Si está en una carpeta en la nube, descárgalo primero. | {name}: estos archivos están vacíos. Si están en una carpeta en la nube, descárgalos primero.",
+        "failed": "{name}: no se pudo añadir el archivo. | {name}: no se pudieron añadir estos archivos."
+      }
     },
     "help": {
       "vectorized": "Cuando un archivo es consultable por IA, su contenido se añade a tu base de conocimiento para que la IA pueda usarlo al responderte.",

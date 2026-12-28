@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Project;
 
-use App\Service\Project\File\UploadRefusal;
+use App\Service\File\UploadRefusal;
 
 /**
  * A request about a project that cannot be done. The code is the HTTP status

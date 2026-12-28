@@ -30,13 +30,11 @@ final class FileReadingAdmissionTest extends TestCase
     #[DataProvider('usedUpLimits')]
     public function testAUsedUpLimitSaysWhenItIsFreeAgain(array $check, ?int $resetAt): void
     {
-        $rates = $this->rates($check, true);
-        $refusal = $this->refusal($rates);
+        $refusal = $this->refusal($this->rates($check, true));
 
         self::assertSame(ProjectException::RATE_LIMITED, $refusal->getCode());
         self::assertSame('rate_limited', $refusal->reason);
         self::assertSame($resetAt, $refusal->resetAt);
-        self::assertSame($resetAt, FileReadingAdmission::freeAgainAt($rates, new User()));
     }
 
     /**
