@@ -84,7 +84,12 @@ final class TimeZoneName
         if (null === $names) {
             $names = ['utc' => 'UTC'];
             foreach (\DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC) as $name) {
-                $names[strtolower($name)] = $name;
+                // Every name of the database begins with a capital. A PHP that
+                // reads the zones of the system lists the files beside them
+                // too (`leapseconds`, `tzdata.zi`, `localtime`).
+                if (ctype_upper($name[0])) {
+                    $names[strtolower($name)] = $name;
+                }
             }
         }
 

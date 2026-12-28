@@ -55,9 +55,17 @@ final class TimeZoneNameTest extends TestCase
 
     public function testEveryNameOfTheDatabaseIsKnown(): void
     {
+        self::assertSame([], array_filter(self::namesOfTheDatabase(), static fn (string $name): bool => !TimeZoneName::isKnown($name)));
+    }
+
+    /**
+     * @return list<string> what PHP lists, without the files a system keeps beside its zones (`leapseconds`)
+     */
+    private static function namesOfTheDatabase(): array
+    {
         $names = [...\DateTimeZone::listIdentifiers(), ...\DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC)];
 
-        self::assertSame([], array_filter($names, static fn (string $name): bool => !TimeZoneName::isKnown($name)));
+        return array_values(array_filter($names, static fn (string $name): bool => ctype_upper($name[0])));
     }
 
     /** A system gives these too: Linux by the file it links to, Windows for its plain offsets. */
@@ -94,7 +102,7 @@ final class TimeZoneNameTest extends TestCase
 
     public function testEveryKnownNameGivesAZone(): void
     {
-        foreach (\DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC) as $name) {
+        foreach (self::namesOfTheDatabase() as $name) {
             self::assertInstanceOf(\DateTimeZone::class, TimeZoneName::zone($name), $name);
         }
         self::assertSame('Asia/Calcutta', TimeZoneName::zone('Asia/Calcutta')?->getName());
@@ -108,6 +116,9 @@ final class TimeZoneNameTest extends TestCase
     #[TestWith(['IST'])]
     #[TestWith(['CEST'])]
     #[TestWith(['Mars/Base'])]
+    #[TestWith(['leapseconds'])]
+    #[TestWith(['tzdata.zi'])]
+    #[TestWith(['localtime'])]
     #[TestWith(['Asia'])]
     #[TestWith(['Asia/'])]
     #[TestWith([''])]
