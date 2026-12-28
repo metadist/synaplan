@@ -9,6 +9,7 @@ use App\Repository\UserRepository;
 use App\Repository\VerificationTokenRepository;
 use App\Security\AccountAccess;
 use App\Security\TimingDummyHash;
+use App\Service\Auth\BodyRefreshToken;
 use App\Service\Auth\ImpersonationService;
 use App\Service\Auth\NativeAuthHandoffService;
 use App\Service\Auth\OidcAccessDeniedException;
@@ -16,6 +17,7 @@ use App\Service\Auth\OidcProviderUnavailableException;
 use App\Service\Auth\OidcTokenService;
 use App\Service\Auth\Provider\OidcProvider;
 use App\Service\Auth\RegistrationConfig;
+use App\Service\Auth\SessionSignOut;
 use App\Service\Auth\SignupBlockedException;
 use App\Service\Auth\SignupProtection;
 use App\Service\Auth\TokenService;
@@ -488,16 +490,8 @@ class AuthController extends AbstractController
         }
 
         // Regular user - use our internal refresh token
-        $refreshTokenString = $request->cookies->get(TokenService::REFRESH_COOKIE);
-
         // Native shell has no refresh cookie → it sends the token in the body.
-        // JSON only, so a cross-site form cannot plant its session in a browser.
-        if (!$refreshTokenString && 'json' === $request->getContentTypeFormat()) {
-            $body = json_decode($request->getContent(), true);
-            if (is_array($body) && isset($body['refreshToken']) && is_string($body['refreshToken'])) {
-                $refreshTokenString = $body['refreshToken'];
-            }
-        }
+        $refreshTokenString = $request->cookies->get(TokenService::REFRESH_COOKIE) ?: BodyRefreshToken::of($request);
 
         if (!$refreshTokenString) {
             return $this->json([
@@ -823,13 +817,23 @@ class AuthController extends AbstractController
     #[OA\Post(
         path: '/api/v1/auth/logout',
         summary: 'Logout user',
-        description: 'Revoke tokens and clear auth cookies. For OIDC users, also revokes tokens at the identity provider and returns logout URL.',
+        description: 'Revoke the session\'s refresh token and clear the auth cookies. A browser presents the token as a cookie. The native app keeps no cookies: it sends its access token as Bearer and the refresh token in the JSON body. For OIDC users, also revokes tokens at the identity provider and returns logout URL.',
+        requestBody: new OA\RequestBody(
+            required: false,
+            description: 'Native app only. A browser sends no body.',
+            content: new OA\JsonContent(
+                properties: [
+                    new OA\Property(property: 'refreshToken', type: 'string', example: 'refresh-token-from-sign-in', description: 'The refresh token the app holds. It is revoked. An unknown, expired or already revoked token gets the same answer.'),
+                ]
+            )
+        ),
         tags: ['Authentication']
     )]
     #[OA\Response(
         response: 200,
         description: 'Logged out successfully',
         content: new OA\JsonContent(
+            required: ['success', 'message'],
             properties: [
                 new OA\Property(property: 'success', type: 'boolean', example: true),
                 new OA\Property(property: 'message', type: 'string', example: 'Logged out'),
@@ -837,58 +841,15 @@ class AuthController extends AbstractController
             ]
         )
     )]
-    public function logout(Request $request): Response
+    #[OA\Response(response: 401, description: 'Not signed in, or the access token has expired (code AUTH_FAILED). Nothing was revoked: renew the access token with /api/v1/auth/refresh and ask again.')]
+    public function logout(Request $request, SessionSignOut $signOut): Response
     {
-        $refreshTokenString = $request->cookies->get(TokenService::REFRESH_COOKIE);
-        $oidcAccessToken = $request->cookies->get(OidcTokenService::OIDC_ACCESS_COOKIE);
-        $oidcRefreshToken = $request->cookies->get(OidcTokenService::OIDC_REFRESH_COOKIE);
-        $oidcIdToken = $request->cookies->get(OidcTokenService::OIDC_ID_TOKEN_COOKIE);
-        $oidcProvider = $request->cookies->get(OidcTokenService::OIDC_PROVIDER_COOKIE);
+        $oidcLogoutUrl = $signOut->end($request);
 
-        // Revoke internal refresh token
-        if ($refreshTokenString) {
-            $this->tokenService->revokeRefreshToken($refreshTokenString);
+        $responseData = ['success' => true, 'message' => 'Logged out'];
+        if (null !== $oidcLogoutUrl) {
+            $responseData['oidc_logout_url'] = $oidcLogoutUrl;
         }
-
-        // During impersonation the regular refresh cookie is cleared and the
-        // admin's real refresh token sits in the stash. Revoke it too so logging
-        // out mid-impersonation actually kills the admin session in the DB, not
-        // just the cleared cookie.
-        $this->impersonationService->revokeStashedAdminRefreshToken($request);
-
-        $responseData = [
-            'success' => true,
-            'message' => 'Logged out',
-        ];
-
-        // Handle OIDC logout (Keycloak, Google, etc.)
-        if ($oidcAccessToken && $oidcProvider) {
-            $this->logger->info('OIDC user logout initiated', ['provider' => $oidcProvider]);
-
-            // Revoke tokens at OIDC provider
-            $revoked = $this->oidcTokenService->revokeOidcTokens(
-                $oidcAccessToken,
-                $oidcRefreshToken,
-                $oidcProvider
-            );
-
-            if ($revoked) {
-                $this->logger->info('OIDC tokens revoked successfully', ['provider' => $oidcProvider]);
-            }
-
-            // Get end session URL for frontend redirect
-            // Must point to /logged-out (not /login) to avoid auto-redirect loop with OIDC_AUTO_REDIRECT
-            $frontendUrl = rtrim($_ENV['FRONTEND_URL'] ?? 'http://localhost:5173', '/');
-            $postLogoutRedirectUri = $frontendUrl.'/logged-out';
-            $logoutUrl = $this->oidcTokenService->getEndSessionUrl($postLogoutRedirectUri, $oidcProvider, $oidcIdToken);
-
-            if ($logoutUrl) {
-                $responseData['oidc_logout_url'] = $logoutUrl;
-                $this->logger->debug('OIDC logout URL generated', ['url' => $logoutUrl]);
-            }
-        }
-
-        $this->logger->info('User logged out');
 
         // Clear all auth cookies, including any leftover impersonation stash
         // so the next user signing in on this browser never inherits a half-

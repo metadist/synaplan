@@ -111,7 +111,9 @@ const sessionCheck = ref<SessionCheck>('pending')
 /**
  * What a sign-out left behind. `unconfirmed`: the server could not be told, so
  * the browser still holds a refresh cookie the server accepts (script cannot
- * delete an HttpOnly cookie). The page is signed out either way.
+ * delete an HttpOnly cookie). The page is signed out either way. The app is
+ * never `unconfirmed`: it deletes its tokens itself, so the device keeps
+ * nothing the server would accept.
  */
 export type SignOut = 'ended' | 'unconfirmed'
 
@@ -119,6 +121,23 @@ export type SignOut = 'ended' | 'unconfirmed'
 interface ServerSignOut {
   told: boolean
   oidcLogoutUrl: string | null
+}
+
+/**
+ * How the app names its session in a request body. It keeps no cookies, so
+ * the server learns the refresh token from here. Nothing for a browser.
+ */
+function namedSession(refreshToken: string | null): {
+  headers?: Record<string, string>
+  body?: string
+} {
+  if (null === refreshToken) {
+    return {}
+  }
+  return {
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refreshToken }),
+  }
 }
 
 /** How the last `POST /auth/refresh` ended. */
@@ -240,8 +259,8 @@ export const authService = {
    *
    * This page is signed out whatever the server says. `unconfirmed` tells the
    * caller that the server did not hear of it (see `SignOut`), so the person
-   * can be told. The app deletes its tokens from secure storage itself, which
-   * leaves nothing on the device.
+   * can be told. The app deletes its tokens from secure storage either way,
+   * which leaves nothing on the device.
    */
   async logout(silent = false): Promise<SignOut> {
     // Prevent multiple logout calls and auth checks during logout
@@ -278,29 +297,56 @@ export const authService = {
 
   /**
    * `POST /auth/logout`, which the server answers only for a live access
-   * cookie (five minutes). A tab that sat idle longer gets a 401 and the
-   * refresh token would stay valid, so the browser renews once and asks
-   * again. The app has no cookie for the server to revoke; it deletes its
-   * tokens from secure storage instead.
+   * token (five minutes). A session that sat idle longer gets a 401 and its
+   * refresh token would stay valid, so the client renews once and asks again.
+   *
+   * The browser's refresh token travels as a cookie. The app keeps none: it
+   * names its refresh token in the body, and the server revokes it. Deleting
+   * the token from the phone alone left the session open on the server.
    *
    * The server is told when it ended the session, or when it refuses the
    * renewal itself: that session is over already. No network, a 5xx, or the
    * page of something in between is no answer.
    */
   async _askServerToSignOut(): Promise<ServerSignOut> {
-    const signOut = (): Promise<Response> => authFetch('/api/v1/auth/logout', { method: 'POST' })
     const untold: ServerSignOut = { told: false, oidcLogoutUrl: null }
+    const over: ServerSignOut = { told: true, oidcLogoutUrl: null }
+    const native = isNativeApp()
+    const held = native ? getNativeRefreshToken() : null
+    if (native && null === held) {
+      // The app holds no session, so the server has none of it to end.
+      return over
+    }
+
+    const named = namedSession(held)
+    const signOut = (accessToken?: string): Promise<Response> =>
+      authFetch('/api/v1/auth/logout', {
+        method: 'POST',
+        ...named,
+        headers: {
+          ...named.headers,
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
+      })
 
     try {
       let response = await signOut()
-      if (401 === response.status && !isNativeApp()) {
-        const renewed = await authFetch('/api/v1/auth/refresh', { method: 'POST' })
+      if (401 === response.status) {
+        const renewed = await authFetch(
+          '/api/v1/auth/refresh',
+          { method: 'POST', ...named },
+          { bearer: false }
+        )
         if (!renewed.ok) {
-          return null === (await refusalCode(renewed))
-            ? untold
-            : { told: true, oidcLogoutUrl: null }
+          return null === (await refusalCode(renewed)) ? untold : over
         }
-        response = await signOut()
+        // The app's new access token is in the answer. It signs the second
+        // request and is not kept: this session ends here.
+        const renewedToken: unknown = native ? (await renewed.json())?.tokens?.accessToken : null
+        if (native && ('string' !== typeof renewedToken || '' === renewedToken)) {
+          return untold
+        }
+        response = await signOut('string' === typeof renewedToken ? renewedToken : undefined)
       }
       if (!response.ok) {
         return untold

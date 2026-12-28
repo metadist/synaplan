@@ -40,6 +40,15 @@ describe('authService.getCurrentUser — what the session check says', () => {
     }) as typeof fetch)
   }
 
+  /** What the n-th request carried besides its address. */
+  function sent(n: number): { body: unknown; authorization: string | null } {
+    const init = (fetchSpy.mock.calls as unknown as [string, RequestInit][])[n][1]
+    return {
+      body: 'string' === typeof init.body ? JSON.parse(init.body) : null,
+      authorization: new Headers(init.headers).get('Authorization'),
+    }
+  }
+
   async function load() {
     vi.resetModules()
     const { authService } = await import('@/services/authService')
@@ -214,6 +223,8 @@ describe('authService.getCurrentUser — what the session check says', () => {
       expect(await authService.logout()).toBe('ended')
 
       expect(calls).toEqual(['logout'])
+      // The browser's session travels as a cookie: no token in the request.
+      expect(sent(0)).toEqual({ body: null, authorization: null })
       expect(check()).toBe('signed-out')
       expect(await nextPageLoad()).toEqual({ user: null, check: 'signed-out' })
       expect(calls).toEqual([])
@@ -392,7 +403,12 @@ describe('authService.getCurrentUser — what the session check says', () => {
   })
 
   describe('in the app', () => {
-    const tokens = { refreshToken: null as string | null, unreadable: false, loads: 0 }
+    const tokens = {
+      accessToken: null as string | null,
+      refreshToken: null as string | null,
+      unreadable: false,
+      loads: 0,
+    }
     const setNativeTokens = vi.fn(async () => undefined)
 
     async function loadNative() {
@@ -402,7 +418,7 @@ describe('authService.getCurrentUser — what the session check says', () => {
         getNativeApiBaseUrl: () => 'https://synaplan.example.test',
       }))
       vi.doMock('@/services/api/nativeAuth', () => ({
-        getNativeAccessToken: () => null,
+        getNativeAccessToken: () => tokens.accessToken,
         getNativeRefreshToken: () => tokens.refreshToken,
         hasNativeTokens: () => null !== tokens.refreshToken,
         nativeSessionUnknown: () => tokens.unreadable && null === tokens.refreshToken,
@@ -411,6 +427,7 @@ describe('authService.getCurrentUser — what the session check says', () => {
         }),
         setNativeTokens,
         clearNativeTokens: vi.fn(async () => {
+          tokens.accessToken = null
           tokens.refreshToken = null
         }),
       }))
@@ -419,6 +436,7 @@ describe('authService.getCurrentUser — what the session check says', () => {
     }
 
     beforeEach(() => {
+      tokens.accessToken = null
       tokens.refreshToken = null
       tokens.unreadable = false
       tokens.loads = 0
@@ -483,6 +501,81 @@ describe('authService.getCurrentUser — what the session check says', () => {
       expect(calls).toEqual([])
     })
 
+    it('names its refresh token on sign-out, so the server ends the session', async () => {
+      tokens.accessToken = 'stored-access-token'
+      tokens.refreshToken = 'stored-refresh-token'
+      const { authService, check } = await loadNative()
+      serve({ logout: [json(200, { success: true })] })
+
+      expect(await authService.logout()).toBe('ended')
+
+      expect(calls).toEqual(['logout'])
+      expect(sent(0)).toEqual({
+        body: { refreshToken: 'stored-refresh-token' },
+        authorization: 'Bearer stored-access-token',
+      })
+      expect(tokens.refreshToken).toBeNull()
+      expect(check()).toBe('signed-out')
+    })
+
+    it('renews an expired access token once and signs out with the new one', async () => {
+      tokens.accessToken = 'expired-access-token'
+      tokens.refreshToken = 'stored-refresh-token'
+      const { authService } = await loadNative()
+      const renewed = { accessToken: 'renewed-access-token', refreshToken: 'stored-refresh-token' }
+      serve({
+        logout: [json(401, { error: 'Authentication failed' }), json(200, { success: true })],
+        refresh: [json(200, { success: true, tokens: renewed, user: USER })],
+      })
+
+      expect(await authService.logout()).toBe('ended')
+
+      expect(calls).toEqual(['logout', 'refresh', 'logout'])
+      // An expired Bearer would make the server refuse the renewal too.
+      expect(sent(1)).toEqual({
+        body: { refreshToken: 'stored-refresh-token' },
+        authorization: null,
+      })
+      expect(sent(2)).toEqual({
+        body: { refreshToken: 'stored-refresh-token' },
+        authorization: 'Bearer renewed-access-token',
+      })
+      // The session ends here: its new access token is not stored.
+      expect(setNativeTokens).not.toHaveBeenCalled()
+      expect(tokens.refreshToken).toBeNull()
+      expect(authService.getUser().value).toBeNull()
+    })
+
+    it('asks no second time when the server refuses the renewal: that session is over', async () => {
+      tokens.accessToken = 'expired-access-token'
+      tokens.refreshToken = 'stored-refresh-token'
+      const { authService } = await loadNative()
+      serve({
+        logout: [json(401, { error: 'Authentication failed' })],
+        refresh: [refused('INVALID_REFRESH_TOKEN')],
+      })
+
+      expect(await authService.logout()).toBe('ended')
+
+      expect(calls).toEqual(['logout', 'refresh'])
+      expect(tokens.refreshToken).toBeNull()
+    })
+
+    it('does not sign out with a renewal that carries no access token', async () => {
+      tokens.accessToken = 'expired-access-token'
+      tokens.refreshToken = 'stored-refresh-token'
+      const { authService } = await loadNative()
+      serve({
+        logout: [json(401, { error: 'Authentication failed' })],
+        refresh: [json(200, { success: true })],
+      })
+
+      expect(await authService.logout()).toBe('ended')
+
+      expect(calls).toEqual(['logout', 'refresh'])
+      expect(tokens.refreshToken).toBeNull()
+    })
+
     it('has nothing to warn of after a sign-out the server did not hear: the tokens are deleted', async () => {
       tokens.refreshToken = 'stored-refresh-token'
       const { authService } = await loadNative()
@@ -492,6 +585,15 @@ describe('authService.getCurrentUser — what the session check says', () => {
 
       expect(tokens.refreshToken).toBeNull()
       expect(calls).toEqual(['logout'])
+    })
+
+    it('asks the server nothing when the app holds no session to end', async () => {
+      const { authService } = await loadNative()
+      serve({})
+
+      expect(await authService.logout()).toBe('ended')
+
+      expect(calls).toEqual([])
     })
 
     it('is signed out without a request when secure storage holds no token', async () => {

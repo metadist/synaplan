@@ -65,6 +65,7 @@ vi.mock('@aparajita/capacitor-secure-storage', () => ({
       keychain.items.delete(key)
     }),
     clear: vi.fn(async () => {
+      if (keychain.readOnly) throw osError()
       keychain.items.clear()
     }),
   },
@@ -104,6 +105,7 @@ describe('nativeAuth — the tokens in secure storage', () => {
     keychain.access = null
     keychain.writes = []
     keychain.removals = []
+    localStorage.clear()
     show('visible')
   })
 
@@ -301,7 +303,9 @@ describe('nativeAuth — the tokens in secure storage', () => {
     // Loaded after the restart: this is the instance the module talks to.
     const { SecureStorage } = await import('@aparajita/capacitor-secure-storage')
     const getItem = vi.mocked(SecureStorage.getItem)
-    getItem.mockRejectedValue(Object.assign(new Error('missing'), { code: 'missingKey' }))
+    // Once per token: an answer that stayed would be given to the tests after this one.
+    const noItem = Object.assign(new Error('missing'), { code: 'missingKey' })
+    getItem.mockRejectedValueOnce(noItem).mockRejectedValueOnce(noItem)
 
     await auth.loadNativeTokens()
 
@@ -385,6 +389,171 @@ describe('nativeAuth — the tokens in secure storage', () => {
 
     expect(auth.getNativeAccessToken()).toBe('access-1')
     expect(auth.getNativeRefreshToken()).toBe('refresh-1')
+  })
+
+  describe('a sign-out whose delete did not reach secure storage', () => {
+    /** The note of a sign-out, kept outside secure storage under the server's scope. */
+    function signOutNoted(): boolean {
+      const scope = storedKeyOfThisTest.slice('syn_native_rt_'.length)
+      return null !== localStorage.getItem(`syn_native_so_${scope}`)
+    }
+
+    /** Where this test's refresh token is stored: its name carries the server's scope. */
+    let storedKeyOfThisTest = ''
+
+    /**
+     * A start that finds the note asks for the deletes and does not wait for
+     * them. This lets them be answered, so that an app that was "closed" asks
+     * storage nothing after the next one has started.
+     */
+    const deletesAnswered = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+
+    afterEach(deletesAnswered)
+
+    async function signedIn() {
+      const auth = await startApp()
+      await auth.setNativeTokens({ accessToken: 'access-1', refreshToken: 'refresh-1' })
+      storedKeyOfThisTest = storedKey('syn_native_rt_')
+      return auth
+    }
+
+    /** Signed in, then signed out while the Keychain refuses every delete. */
+    async function signedOutWithoutDelete() {
+      const auth = await signedIn()
+      keychain.readOnly = true
+      await auth.clearNativeTokens()
+      expect(keychain.items.size).toBe(2)
+      expect(signOutNoted()).toBe(true)
+      return auth
+    }
+
+    it('leaves no note when the delete worked', async () => {
+      const auth = await signedIn()
+
+      await auth.clearNativeTokens()
+
+      expect(keychain.items.size).toBe(0)
+      expect(signOutNoted()).toBe(false)
+    })
+
+    it('is still signed out after a restart, and deletes what storage kept', async () => {
+      await signedOutWithoutDelete()
+      keychain.readOnly = false
+
+      const restarted = await startApp()
+      await restarted.loadNativeTokens()
+
+      expect(restarted.hasNativeTokens()).toBe(false)
+      expect(restarted.getNativeAccessToken()).toBeNull()
+      expect(restarted.nativeSessionUnknown()).toBe(false)
+      await vi.waitFor(() => expect(keychain.items.size).toBe(0))
+      expect(signOutNoted()).toBe(false)
+    })
+
+    it('is signed out behind a lock screen too, not "cannot tell"', async () => {
+      await signedOutWithoutDelete()
+
+      const restarted = await startApp()
+      keychain.refused = true
+      show('hidden')
+      await restarted.loadNativeTokens()
+
+      expect(restarted.hasNativeTokens()).toBe(false)
+      expect(restarted.nativeSessionUnknown()).toBe(false)
+    })
+
+    it('stays signed out over every restart until the delete works', async () => {
+      await signedOutWithoutDelete()
+
+      for (const restart of [1, 2]) {
+        const restarted = await startApp()
+        await restarted.loadNativeTokens()
+        await deletesAnswered()
+        // The app comes to the front and repeats the deletes that failed.
+        await restarted.saveUnsavedNativeTokens()
+        expect(restarted.hasNativeTokens(), `restart ${restart}`).toBe(false)
+        expect(keychain.items.size, `restart ${restart}`).toBe(2)
+        expect(signOutNoted(), `restart ${restart}`).toBe(true)
+      }
+
+      // The next start meets a Keychain that answers again.
+      keychain.readOnly = false
+      const restarted = await startApp()
+      await restarted.loadNativeTokens()
+
+      expect(restarted.hasNativeTokens()).toBe(false)
+      await vi.waitFor(() => expect(keychain.items.size).toBe(0))
+      expect(signOutNoted()).toBe(false)
+    })
+
+    it('keeps the sign-in that follows, over a restart', async () => {
+      const auth = await signedOutWithoutDelete()
+      keychain.readOnly = false
+      await auth.setNativeTokens({ accessToken: 'access-2', refreshToken: 'refresh-2' })
+
+      const restarted = await startApp()
+      await restarted.loadNativeTokens()
+
+      expect(restarted.getNativeRefreshToken()).toBe('refresh-2')
+      expect(restarted.getNativeAccessToken()).toBe('access-2')
+      expect(signOutNoted()).toBe(false)
+    })
+
+    it('signs nobody in with the session before when the next sign-in was not stored either', async () => {
+      const auth = await signedOutWithoutDelete()
+      // Someone else signs in; the Keychain still refuses, so storage keeps the old tokens.
+      await auth.setNativeTokens({ accessToken: 'access-2', refreshToken: 'refresh-2' })
+      expect(auth.getNativeRefreshToken()).toBe('refresh-2')
+      expect(keychain.items.get(storedKey('syn_native_rt_'))).toBe('refresh-1')
+
+      keychain.readOnly = false
+      const restarted = await startApp()
+      await restarted.loadNativeTokens()
+
+      expect(restarted.hasNativeTokens()).toBe(false)
+      await vi.waitFor(() => expect(keychain.items.size).toBe(0))
+    })
+
+    it("does not bring a server's tokens back when clearing every server failed", async () => {
+      const auth = await signedIn()
+      keychain.readOnly = true
+      await auth.clearAllNativeTokens()
+      expect(keychain.items.size).toBe(2)
+      expect(signOutNoted()).toBe(true)
+
+      keychain.readOnly = false
+      const restarted = await startApp()
+      await restarted.loadNativeTokens()
+
+      expect(restarted.hasNativeTokens()).toBe(false)
+      await vi.waitFor(() => expect(keychain.items.size).toBe(0))
+    })
+
+    it('leaves no note after clearing every server', async () => {
+      const auth = await signedIn()
+
+      await auth.clearAllNativeTokens()
+
+      expect(keychain.items.size).toBe(0)
+      expect(signOutNoted()).toBe(false)
+    })
+
+    it('goes on without the note when localStorage refuses it', async () => {
+      const auth = await signedIn()
+      const refuse = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+        throw new DOMException('The quota has been exceeded', 'QuotaExceededError')
+      })
+      try {
+        await auth.clearNativeTokens()
+
+        expect(refuse).toHaveBeenCalled()
+        expect(auth.hasNativeTokens()).toBe(false)
+        expect(keychain.items.size).toBe(0)
+        expect(signOutNoted()).toBe(false)
+      } finally {
+        refuse.mockRestore()
+      }
+    })
   })
 
   it('empties secure storage on sign-out, and repeats a delete that failed', async () => {

@@ -32,6 +32,13 @@
  * tell": `nativeSessionUnknown()` says so, and the auth check reads again
  * when the person opens the app. For the same reason storage is emptied only
  * of tokens this run has seen (`clearNativeTokens()`).
+ *
+ * A SIGN-OUT OUTLIVES A DELETE THAT FAILED. Secure storage can refuse a
+ * delete or never answer it. The delete is repeated while the app runs, but
+ * an app that was closed first found the token again at its next start and
+ * was signed in again. So a sign-out is written down first, outside secure
+ * storage (`SIGNED_OUT_KEY`). While that note stands, nothing in secure
+ * storage counts as a session, and the next start deletes what is left.
  */
 import { KeychainAccess, SecureStorage } from '@aparajita/capacitor-secure-storage'
 import { getNativeApiBaseUrl, isNativeApp } from '@/services/api/nativeRuntime'
@@ -58,6 +65,16 @@ function serverScope(): string {
 
 const ACCESS_TOKEN_KEY = `syn_native_at_${serverScope()}`
 const REFRESH_TOKEN_KEY = `syn_native_rt_${serverScope()}`
+
+/**
+ * The note of a sign-out whose delete has not reached secure storage yet (see
+ * the module docblock). It is no secret, so it lives in the WebView's
+ * localStorage, which answers when the Keychain does not. It goes when secure
+ * storage holds no refresh token any more, or the one of a new sign-in. If
+ * the note itself is lost, the app is where it was without it.
+ */
+const SIGNED_OUT_KEY = `syn_native_so_${serverScope()}`
+const SIGNED_OUT = '1'
 
 export interface NativeTokens {
   accessToken: string
@@ -110,7 +127,9 @@ let refreshTokenSavedThisRun = false
  * restores its session. Safe to call again, and called again while the app
  * holds no session: it never replaces a token that arrived in the meantime (a
  * sign-in is newer than storage), and it never brings back a token whose
- * delete has not reached storage yet (a sign-out is newer too). No-op on web.
+ * delete has not reached storage yet (a sign-out is newer too), whether that
+ * sign-out happened in this run or, by its note, in an earlier one. No-op on
+ * web.
  */
 export async function loadNativeTokens(): Promise<void> {
   if (!isNativeApp()) {
@@ -120,6 +139,15 @@ export async function loadNativeTokens(): Promise<void> {
   await writing
   if (memoryIsNewer()) {
     storage = 'read'
+    return
+  }
+  if (signOutNoted()) {
+    // The person signed out and storage has not caught up. What it still
+    // holds is no session: this start is signed out, behind a lock screen
+    // too, and the delete is repeated without making the start wait for it.
+    storage = 'read'
+    void save(ACCESS_TOKEN_KEY)
+    void save(REFRESH_TOKEN_KEY)
     return
   }
 
@@ -219,6 +247,10 @@ export function nativeSessionUnknown(): boolean {
  * (it may have started behind a lock screen, see the module docblock) leaves
  * storage alone: a request that fails there must not delete a session the app
  * never read.
+ *
+ * The sign-out is noted before the delete is asked for, so an app that is
+ * closed in between, or whose delete fails, is not signed in again at its
+ * next start.
  */
 export async function clearNativeTokens(): Promise<void> {
   const seen = null !== accessToken || null !== refreshToken || unsaved.size > 0
@@ -228,6 +260,7 @@ export async function clearNativeTokens(): Promise<void> {
     return
   }
   storage = 'read'
+  noteSignOut()
   await Promise.all([save(ACCESS_TOKEN_KEY), save(REFRESH_TOKEN_KEY)])
 }
 
@@ -258,14 +291,44 @@ export async function clearAllNativeTokens(): Promise<void> {
   if (!isNativeApp()) {
     return
   }
+  noteSignOut()
   writing = writing.then(() =>
     withinTime(
-      SecureStorage.clear().catch(() => {
-        /* best-effort: the in-memory cache is already cleared above */
+      SecureStorage.clear().then(forgetSignOut, () => {
+        // The cache is empty already. The note keeps this server's tokens
+        // from being read as a session until a later start has deleted them.
       })
     )
   )
   await writing
+}
+
+// ── The sign-out note (see SIGNED_OUT_KEY) ──────────────────────────────────
+// localStorage can be switched off or full. Then there is no note, and the
+// delete is still repeated for as long as the app runs.
+
+function noteSignOut(): void {
+  try {
+    localStorage.setItem(SIGNED_OUT_KEY, SIGNED_OUT)
+  } catch {
+    // No note (see above).
+  }
+}
+
+function forgetSignOut(): void {
+  try {
+    localStorage.removeItem(SIGNED_OUT_KEY)
+  } catch {
+    // A note that stays costs one more delete at the next start.
+  }
+}
+
+function signOutNoted(): boolean {
+  try {
+    return SIGNED_OUT === localStorage.getItem(SIGNED_OUT_KEY)
+  } catch {
+    return false
+  }
 }
 
 // ── Secure storage helpers (async, native only) ────────────────────────────
@@ -338,6 +401,12 @@ async function write(key: string): Promise<void> {
       }
     }
     unsaved.delete(key)
+    if (REFRESH_TOKEN_KEY === key && value === refreshToken) {
+      // Storage holds what the cache holds: no refresh token of a session
+      // that was signed out. A write that was answered late, after the cache
+      // changed, proves nothing of the kind.
+      forgetSignOut()
+    }
   } catch {
     unsaved.add(key)
   }

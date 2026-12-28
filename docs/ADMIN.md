@@ -515,11 +515,22 @@ or the sign-in form), without a "session expired" notice.
   Reconnecting screen and reads again when the person opens it. It deletes
   from secure storage only tokens it has read or received itself; a change
   of server in the app is the exception and deletes the tokens of every
-  server on purpose. Signing
-  out in the app deletes the tokens on the device. The server does not
-  revoke the app's refresh token at sign-out yet (`/auth/logout` reads the
-  cookie only); it runs out after its 30 days, and
+  server on purpose.
+- *Signing out in the app.* The app has no cookie, so it names its refresh
+  token in the JSON body of `POST /api/v1/auth/logout`
+  (`{"refreshToken": "…"}`) and the server deletes it, as it deletes the
+  cookie's token for a browser. The route answers only to a live access
+  token; an app that sat idle for more than five minutes renews it once and
+  signs out again. An app built before this change sends no body: its
+  sign-out deletes the tokens on the phone and leaves the refresh token valid
+  on the server until it runs out after its 30 days. The same holds for a
+  sign-out without a connection, in every build. No warning is shown for it,
+  because the phone keeps nothing the server would accept.
   `POST /api/v1/auth/revoke-all` ends every session of the account at once.
+  The sign-out is written down in the WebView's `localStorage` before the
+  tokens are deleted. When secure storage refuses the delete, or the app is
+  closed before it is done, the next start is signed out all the same and
+  deletes what is left.
 
 `CookieTokenAuthenticator` must not claim `/auth/refresh` (or login). If it
 does, a stale access cookie — expired during downtime, or signed with a
