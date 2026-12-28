@@ -139,6 +139,13 @@ const iconName = computed(() => {
   return typeof icon === 'string' && icon.startsWith('mdi:') ? icon : 'mdi:robot-outline'
 })
 
+/** The sentences of an agent that runs nothing: a draft, a paused or an archived one. */
+const NOT_LIVE_KEYS = [
+  'assistants.cardSummary.draft',
+  'assistants.cardSummary.paused',
+  'assistants.cardSummary.archived',
+]
+
 const summaryParam = (params: Record<string, unknown> | undefined, name: string): string => {
   const value = params?.[name]
   return typeof value === 'string' ? value : ''
@@ -163,8 +170,8 @@ const summaryText = computed(() => {
   if (!summary?.key) {
     return ''
   }
-  if (summary.key === 'assistants.cardSummary.draft') {
-    return t('assistants.cardSummary.draft')
+  if (NOT_LIVE_KEYS.includes(summary.key)) {
+    return t(summary.key)
   }
   const params = summary.params
   return t('assistants.cardSummary.sentence', {

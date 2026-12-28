@@ -102,7 +102,7 @@ class SavedTaskRepository extends ServiceEntityRepository
             ->andWhere('(agent.id IS NULL OR agent.status NOT IN (:stoppedAgent))')
             ->setParameter('type', SavedTask::TRIGGER_SCHEDULE)
             ->setParameter('now', $now, Types::DATETIME_IMMUTABLE)
-            ->setParameter('stoppedAgent', [Agent::STATUS_PAUSED, Agent::STATUS_ARCHIVED])
+            ->setParameter('stoppedAgent', Agent::STOPPED_STATUSES)
             ->orderBy('t.nextRunAt', 'ASC')
             ->setMaxResults($limit)
             ->getQuery()
@@ -167,7 +167,7 @@ class SavedTaskRepository extends ServiceEntityRepository
             ->andWhere('(agent.id IS NULL OR agent.status NOT IN (:stoppedAgent))')
             ->setParameter('ownerId', $ownerId)
             ->setParameter('type', SavedTask::TRIGGER_INBOUND_EMAIL)
-            ->setParameter('stoppedAgent', [Agent::STATUS_PAUSED, Agent::STATUS_ARCHIVED])
+            ->setParameter('stoppedAgent', Agent::STOPPED_STATUSES)
             ->getQuery()
             ->getResult();
 

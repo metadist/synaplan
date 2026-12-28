@@ -11,12 +11,14 @@ use App\Service\SavedTask\SavedTaskDelivery;
  * Language-neutral sentence for an agent gallery card.
  *
  * Same contract as SavedTaskSummary: codes, never English prose. The
- * frontend translates every fragment. A draft is not live, so it says
- * that instead of a schedule it does not run yet.
+ * frontend translates every fragment. A draft, a paused and an archived
+ * agent run nothing, so they say that instead of a schedule.
  */
 final readonly class AgentCardSummary
 {
     public const KEY_DRAFT = 'assistants.cardSummary.draft';
+    public const KEY_PAUSED = 'assistants.cardSummary.paused';
+    public const KEY_ARCHIVED = 'assistants.cardSummary.archived';
     public const KEY_SENTENCE = 'assistants.cardSummary.sentence';
 
     /**
@@ -26,8 +28,14 @@ final readonly class AgentCardSummary
      */
     public function describe(string $status, array $definition): array
     {
-        if (Agent::STATUS_DRAFT === $status) {
-            return ['key' => self::KEY_DRAFT, 'params' => []];
+        $notLive = match ($status) {
+            Agent::STATUS_DRAFT => self::KEY_DRAFT,
+            Agent::STATUS_PAUSED => self::KEY_PAUSED,
+            Agent::STATUS_ARCHIVED => self::KEY_ARCHIVED,
+            default => null,
+        };
+        if (null !== $notLive) {
+            return ['key' => $notLive, 'params' => []];
         }
 
         $triggers = is_array($definition['triggers'] ?? null) ? $definition['triggers'] : [];
