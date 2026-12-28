@@ -7,7 +7,7 @@ import {
   type ProjectCalendarFiles,
 } from '@/composables/useProjectCalendarFiles'
 import type { ProjectSourceItem } from '@/services/api/projectsApi'
-import type { BoardItem } from '@/services/api/projectBoardApi'
+import type { BoardFiles, BoardItem } from '@/services/api/projectBoardApi'
 import { boardItem, englishI18n, projectFile } from './fixtures'
 
 const notifyError = vi.hoisted(() => vi.fn())
@@ -17,6 +17,13 @@ vi.mock('@/composables/useNotification', () => ({
 
 const ics = (name = 'dates.ics') => new File(['BEGIN:VCALENDAR'], name, { type: 'text/calendar' })
 const drop = (...files: File[]) => ({ files, folders: 0 })
+/** What the board says of the files it has yet to read. */
+const yetToRead = (reading: number, waiting: number): BoardFiles => ({
+  success: true,
+  reading,
+  waiting,
+  waitsFor: waiting > 0 ? 'full' : null,
+})
 
 /** The Calendar tab's place for calendar files, over a list of files the test holds. */
 function page(options: { on?: boolean; tab?: string; loaded?: boolean } = {}) {
@@ -25,6 +32,7 @@ function page(options: { on?: boolean; tab?: string; loaded?: boolean } = {}) {
   const uploading = ref<{ done: number; total: number } | null>(null)
   const projectId = ref('p1')
   const tab = ref(options.tab ?? 'calendar')
+  const left = ref<BoardFiles | null>(null)
   const upload = vi.fn(async (files: File[], added?: (files: ProjectSourceItem[]) => void) => {
     const sent = files.map((file, i) =>
       projectFile({ id: 10 + i, name: file.name, state: 'reading', calendar: null })
@@ -42,7 +50,8 @@ function page(options: { on?: boolean; tab?: string; loaded?: boolean } = {}) {
         projectId,
         { files: list, uploading, loaded: ref(options.loaded ?? true), upload, load } as never,
         { items, savesDates: computed(() => options.on ?? true), load: loadBoard } as never,
-        tab
+        tab,
+        left
       )
       return { calendar }
     },
@@ -54,7 +63,7 @@ function page(options: { on?: boolean; tab?: string; loaded?: boolean } = {}) {
       file.id >= 10 ? { ...file, state, calendar: outcome } : file
     )
   }
-  return { w, list, items, uploading, projectId, upload, load, loadBoard, readAs, calendar }
+  return { w, list, items, uploading, projectId, left, upload, load, loadBoard, readAs, calendar }
 }
 
 describe('calendar files on the Calendar tab', () => {
@@ -139,6 +148,46 @@ describe('calendar files on the Calendar tab', () => {
       expect(w.find(line).exists()).toBe(false)
     }
   )
+
+  it('says what came of a file of a full project once the board has read it again', async () => {
+    const { w, items, calendar, left, load, readAs } = page()
+    calendar.take(drop(ics()))
+    await flushPromises()
+    readAs('full', 'ready')
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(w.find('[data-testid="text-project-calendar-file-full"]').exists()).toBe(true)
+    load.mockClear()
+
+    // Nobody asks while the file only waits for room.
+    await vi.advanceTimersByTimeAsync(600_000)
+    expect(load).not.toHaveBeenCalled()
+
+    left.value = yetToRead(0, 1)
+    await nextTick()
+    expect(load).toHaveBeenCalledOnce()
+    expect(w.find('[data-testid="text-project-calendar-file-full"]').exists()).toBe(true)
+
+    // Somebody made room: the board reads the file again.
+    left.value = yetToRead(1, 0)
+    await nextTick()
+    load.mockImplementation(async () => {
+      readAs('read', 'ready')
+      items.value = [
+        boardItem({ kind: 'date', state: 'proposed', sourceFile: { id: 10, name: 'dates.ics' } }),
+      ]
+    })
+    left.value = yetToRead(0, 0)
+    await flushPromises()
+
+    expect(w.find('[data-testid="text-project-calendar-file-full"]').exists()).toBe(false)
+    expect(w.get('[data-testid="text-project-calendar-file-read"]').text()).toContain('dates.ics')
+    load.mockClear()
+
+    // A file that is read is not asked for again.
+    left.value = yetToRead(1, 0)
+    await nextTick()
+    expect(load).not.toHaveBeenCalled()
+  })
 
   it('says that a file whose processing failed could not be read', async () => {
     const { w, calendar, readAs } = page()

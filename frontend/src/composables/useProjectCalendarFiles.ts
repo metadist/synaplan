@@ -1,5 +1,6 @@
 import { computed, onUnmounted, ref, watch, type ComputedRef, type Ref } from 'vue'
 import type { PageDrop } from './usePageDrop'
+import type { ProjectBoardFiles } from './useProjectBoardFiles'
 import type { ProjectFiles } from './useProjectFiles'
 import type { ProjectItems } from './useProjectItems'
 import type { ProjectSourceItem } from '@/services/api/projectsApi'
@@ -123,7 +124,9 @@ export function useProjectCalendarFiles(
   projectId: Ref<string>,
   files: ProjectFiles,
   board: Pick<ProjectItems, 'items' | 'savesDates' | 'load'>,
-  tab: Ref<string>
+  tab: Ref<string>,
+  /** The files the board has yet to read: one that found the project full is read again there. */
+  left?: ProjectBoardFiles
 ): ProjectCalendarFiles {
   /** The files that were added here: the tab speaks of these only. */
   const sent = ref(new Set<number>())
@@ -183,6 +186,13 @@ export function useProjectCalendarFiles(
     sent.value = new Set()
     dismissed.value = new Set()
   })
+  // The board reads a file again once the project has room. Its line here follows.
+  watch(
+    () => `${left?.value?.reading} ${left?.value?.waiting} ${left?.value?.waitsFor}`,
+    () => {
+      if (mine.value.some((file) => file.calendar === 'full')) void files.load()
+    }
+  )
   onUnmounted(wait.reset)
 
   return {

@@ -188,7 +188,7 @@ const chatPane = ref<InstanceType<typeof ProjectChatPane> | null>(null)
 const wide = ref(true)
 const pageWidth = ref(0)
 const { tab, pick, reading, fitted } = useProjectWorkspaceTab(projectId, board, wide)
-const calendarFiles = useProjectCalendarFiles(projectId, props.files, board, tab)
+const calendarFiles = useProjectCalendarFiles(projectId, props.files, board, tab, boardFiles)
 const { openFrom, openItem } = useProjectOpening(root, board, pick)
 
 /** The narrowest chat, as a share of this page: its smallest share, or its smallest width. */
