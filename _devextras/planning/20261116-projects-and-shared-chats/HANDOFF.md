@@ -1,10 +1,11 @@
 # HANDOFF — Projects and shared chats
 
-**Last updated 2026-12-24, after #4114. Start with "Update 2026-12-24" in
-section 0: what is done, what is next and what to watch. It wins over
-everything below it; after it the newer update wins over the older one.
-All steps before PJ55 are merged. PJ55, which turns the board on, is under
-way: the next task is to measure the item list of a large project (G37).**
+**Last updated 2026-12-28. Start with "Update 2026-12-24" in section 0,
+which is on the state of 2026-12-28: what is done, what is next and what to
+watch. It wins over everything below it; after it the newer update wins
+over the older one. All steps before PJ55 are merged. PJ55, which turns the
+board on, is under way: the next task is to take the fixed limits off a
+project (§0 #219).**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -52,6 +53,7 @@ last entries are PJ22, PJ34, PJ42, PJ43 and PJ55.
 | PJ34: the search field of a project, and the same search for the AI in a project chat | #4109 |
 | PJ55, first piece: the board's side calls run on the memory model | #4111 |
 | PJ55, second piece: the counter "board opened" and Admin → Usage → Project board | #4114 |
+| PJ55, third piece: the list of a large project is measured and has a test (G37); no product code | `ProjectItemsLoadShapeTest` |
 
 No pull request of this track is open. The board is off by default
 (`PROJECTS_BOARD_ENABLED`); nothing was switched on. The project search
@@ -83,31 +85,30 @@ does not depend on the board: whoever has projects has it
 | --- | --- |
 | G14 (right items) | met on `gpt-oss-120b`: 98.0 and 98.7 %, weakest kind 91.7 %. Another memory model needs a walk of `app:eval:project-board` |
 | G20 (cost) | met: 5.7 % dearer than a turn outside a project at the same answer length, bar 15 % |
-| G37 (large project) | **open**: 1,000 items are 512 KB of JSON uncompressed, bar 150 KB |
+| G37 (large project) | met: 5 queries, bar 8; 100 to 124 KB as sent, bar 150 KB (§0 #218) |
 | G34 (snapshots) | **open**: not built |
 
 **Next, in this order** (one topic, one pull request; the owner says when
 each one starts)
 
-1. **Measure the item list of a large project (G37). This has to be done
-   now.** The 512 KB are uncompressed. Compressed it was 9 KB, but the
-   seeded titles were nearly alike, so that number says little.
-   - Seed one project with 1,000 items of every kind with realistic,
-     different titles, details and sources, and 500 files.
-   - Measure `GET /projects/{uuid}/items` and `GET /projects/{uuid}/board`:
-     size before compression, bytes really transferred, database queries
-     (bar: at most 8), server time.
-   - `_docker/backend/Caddyfile` compresses answers that are not streamed.
-     Check that this answer really arrives compressed, also behind a proxy.
-   - Open the page in a browser, on a phone width and on a slow
-     connection as well, and note when the list can be used.
-   - Write the numbers into `STATUS.md` and show them to the owner. The
-     gate does not say whether 150 KB means before or after compression:
-     that is the owner's call. If the transferred size is fine, nothing
-     has to be rebuilt.
-   - If it is not, propose a way before building it. Do not solve it with
-     a limit on how many items a project may have or show.
-   - Delete the seeded data afterwards.
+1. **Take the fixed limits off a project (§0 #219).** A project refuses
+   its 1,001st item and its 501st file, and the AI stops reading files
+   while the items are full.
+   - The limits are `ProjectsConfig::maxItems()` and `maxSources()`; the
+     second never goes above 500, whatever an operator sets. They are
+     asked in `ProjectItemService`, `ProjectBoardWriter`,
+     `ProjectBoardFileWriter`, `ProjectPlanWriter` and `ProjectFileRows`.
+     The state "Full" of a file (`ProjectBoardFileReading`) hangs on them.
+   - The lists of items and files are sent and drawn whole. Above a size
+     to be measured they load in parts. The cards of the Overview, the
+     calendar and the counts are computed in the browser from the whole
+     list: they must stay right when only a part of it is there.
+   - Ask the owner first whether an operator may still set a limit, as for
+     notes (§0 #216). Suggested: yes, and none is set by default. The
+     notice "This project is full" with its five languages and the two
+     rows in `docs/CONFIGURATION.md` follow from the answer.
+   - Measure again as for G37, with more items and files than today's
+     limits allow (`STATUS.md`, 2026-12-28).
 2. **Visual snapshots of the project page (G34)**: new, filled, and on the
    phone. In the same step, fix the E2E test "a project takes a note as a
    file, hosts a chat and can be deleted" (`projects.spec.ts`). After "New
@@ -136,11 +137,21 @@ each one starts)
 - A table of its own for "board opened", and the numbers in the admin
   area.
 
+**Owner decisions of 2026-12-28** (in force)
+
+- The 150 KB of G37 count after compression (§0 #218).
+- The fixed limits on items and files go, in a pull request of their own,
+  before the board is on for everyone (§0 #219).
+
 **What to watch** (new; the lists in the updates below still hold)
 
 - **No limits for the person.** The owner does not want fixed caps, on
   notes, items, files or calls. Only the quota limits hold. If something
   does not fit, split it, continue it later, or let the AI look it up.
+  Two such caps are still built in; they are the next step.
+- **Sample files can cost money.** With the board on, opening a project
+  sends every file the board has not read to the AI. Seed files without
+  text, or stop `worker` first.
 - **Test before the pull request, by hand and completely**: every change
   in the browser, failure cases, five languages, light and dark, phone
   width. Then say plainly what was not tested. On this stretch neither a
@@ -396,7 +407,7 @@ unless it comes up)
 - **Knowing a turned-down item in other words** was walked on five
   turns in the browser only. The corpus is frozen and has no such
   turns; turns for it are a pull request of their own.
-- **G34 (visual snapshots) and G37** are not built.
+- **G34 (visual snapshots)** is not built. G37 is met since 2026-12-28.
 - **Board tabs:** a repeating date is listed once with its rhythm and
   shows the day it started, not its next occurrence; a title or a day
   cannot be edited; the dark theme was not looked at again after the

@@ -51,8 +51,10 @@ to them.
 | PJ88 | merged: part 1 (#3808), part 2 (#3811), part 3 (#3826, 2026-12-16) | #3808, #3811, #3826 | Sources the model can quote (§0 #215). Part 1: a search reads its hits and returns the matching passages verbatim; web text is sized by the model's window and the budget. G2 63.0 % (29 of 46). Part 2: Claude reads the pages as search results and cites them; the cited pages become links. G2 72.1 % (49 of 68). Part 3: every other model, Claude given its tools as text included, cites numbered sources that the code resolves; with Gemini G2 68.9 % (71 of 103) against 65.6 % (63 of 96) without them, measured on its branch. See "2026-12-16 — PJ88 part 1", "part 2" and "part 3" below. |
 | PJ85 | set aside | — | Measured on production, 2026-12-16 (14 days, 36 chat runs of admins, the loop was admins-only): 1,282 s in all, 257 s in tools (20 %); 33 of 54 steps with tools made more than one read call, but running them side by side would have saved 65 s, 5 % of the time, 1.8 s a run. The time is in the model. Set aside by the owner, 2026-12-16: measure again with the same query once the loop is on for everyone. Owner, 2026-12-11 (§0 #185): the reading tools of one step run at the same time, after PJ79, measured first. No sub-agents. The loop rules already ask for independent calls in one reply (PJ77's pull request). |
 | PJ53 (R1) | merged 2026-12-16 | #3778 | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
-| PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
-| PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
+| PJ31–PJ34, PJ22, PJ42, PJ43 | merged | in the section | The board of R2, flag off. See "2026-12-17 — R2 starts with the board" below. |
+| PJ55 | under way | #4111, #4114 | The board is still off. G14, G20 and G37 are met, G34 is open; before it is on for everyone the fixed limits go (§0 #219). |
+| PJ56, PJ37, PJ57, PJ58 | not started | — | The rest of R2, `06` §5 |
+| R3 and the final set | not started | — | `06` §5; every ☐ and Ask row of §0 waits for its step |
 
 ---
 
@@ -5650,3 +5652,45 @@ The flag migration that turns projects and mails as files on is #3778.
   - Walked in WebKit and Firefox, five languages, dark, 390 px, board on
     and off, with a real chat and a real file; every answer, Undo and
     opening moved the numbers as it should.
+- **PJ55, G37 measured and met (2026-12-28).** Dev stack at `8b3724704`,
+  one project with 1,000 items of all five kinds, 500 files and 300 chat
+  messages. The 150 KB count as sent (owner, §0 #218), so nothing is
+  rebuilt.
+  - **Size of `GET /projects/{uuid}/items`** in bytes
+    (`curl -s -o /dev/null -w '%{size_download}' -H 'Accept-Encoding: gzip'`):
+
+    | Texts of the items | JSON | gzip | zstd |
+    | --- | --- | --- | --- |
+    | composed titles and details | 639,025 | 99,946 | 84,758 |
+    | German sentences | 641,925 | 123,013 | 111,904 |
+    | every title and detail at its maximum (200 and 1,000 characters) | 1,934,667 | 605,911 | 558,583 |
+
+    The last row is over the bar and is not what a project looks like: in
+    `recorded.json` of the board corpus a title has 17 characters on
+    average, and one item in four has a detail, of 25.
+  - **Behind a proxy** the answer arrives compressed as well: the same
+    Caddyfile with the hop of production sends the same sizes give or take
+    2 %, and the live site answers with `content-encoding: gzip`.
+  - **Queries:** 5 for the list, bar 8
+    (`php bin/phpunit --filter ProjectItemsLoadShapeTest`). The whole
+    request makes 15; the other 10 (account, flags) do not grow with the
+    project. `GET …/board` answers with 73 bytes. Server time 0.05 to
+    0.15 s.
+  - **Until the list can be used**, app already loaded, German sentences
+    (headless Chromium, network and processor slowed down through the
+    DevTools protocol): 0.32 to 0.36 s on a computer; 1.2 to 1.3 s at
+    390 px with 1.6 Mbit/s, 150 ms delay and a processor four times
+    slower; 4.3 s with 400 kbit/s and 400 ms. The Tasks tab with 420 rows
+    opens in 0.07 s, on the slow phone in 0.24 s.
+  - **The test** `ProjectItemsLoadShapeTest` keeps both bars. Its made-up
+    words compress a little worse than German sentences do; its answer is
+    116 KB as sent. It was checked by breaking the code: one query per
+    item (876 queries) and whole texts in the items (296 KB as sent) both
+    turn it red.
+  - **Walked** in the browser with the full project: "Add all" for 79
+    suggestions and its Undo, ticking and removing a task with Undo, the
+    calendar, the files, AI. A 1,001st item is refused with "This project
+    is full. Remove something first." and the typed text stays. That
+    limit goes (§0 #219).
+  - **Not tested:** the dark theme, a real phone, Safari, the built
+    frontend. No product code changed.
