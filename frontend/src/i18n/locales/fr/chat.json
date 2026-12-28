@@ -1747,6 +1747,10 @@
         "monthly": "Chaque mois",
         "yearly": "Chaque année"
       },
+      "gone": {
+        "place": "aucun lieu",
+        "rhythm": "aucune répétition"
+      },
       "proposedDone": "Proposition : marquer comme terminée.",
       "proposedCancelled": "Proposition : retirer, le rendez-vous a été annulé.",
       "proposedChange": "Modification proposée : {to}.",
@@ -1897,12 +1901,14 @@
     },
     "calendarFile": {
       "drop": "Déposez ici un fichier d’agenda pour ajouter ses rendez-vous",
+      "choose": "Choisissez un fichier d’agenda pour ajouter ses rendez-vous",
       "read": "Lu. Ses rendez-vous attendent votre accord.",
       "done": "Lu.",
       "nothing": "Lu. Il ne contient rien de nouveau.",
       "unreadable": "Ce fichier d’agenda n’a pas pu être lu",
       "tooMany": "Ce fichier d’agenda contient trop de rendez-vous",
-      "full": "Ce projet est plein. Retirez les entrées dont vous n’avez plus besoin et le fichier sera relu."
+      "full": "Ce projet est plein. Retirez les entrées dont vous n’avez plus besoin et le fichier sera relu.",
+      "later": "Pas encore lu. Cela prend plus de temps que d’habitude. Ses rendez-vous apparaissent dès qu’il est lu."
     }
   }
 }

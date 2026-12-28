@@ -8,15 +8,18 @@ use App\Entity\File;
 use App\Entity\Project;
 use App\Entity\ProjectFile;
 use App\Entity\ProjectItem;
+use App\Entity\ProjectItemLog;
 use App\Repository\ConfigRepository;
 use App\Repository\ProjectFileRepository;
 use App\Repository\ProjectItemRepository;
 use App\Service\File\FileStorageService;
 use App\Service\File\Mail\MailFileIntake;
+use App\Service\Project\Board\ProjectBoardFileDispatcher;
 use App\Service\Project\Board\ProjectBoardFileReader;
 use App\Service\Project\Board\ProjectBoardFileReading;
 use App\Service\Project\Board\ProjectBoardFileWriter;
 use App\Service\Project\Board\ProjectBoardOp;
+use App\Service\Project\Calendar\CalendarFileNotStored;
 use App\Service\Project\Calendar\ProjectCalendarFiles;
 use App\Service\Project\Item\ProjectItemAnswers;
 use App\Service\Project\Item\ProjectItemPresenter;
@@ -175,6 +178,7 @@ final class ProjectCalendarIntakeTest extends KernelTestCase
         $row = $this->read($project, self::events(500));
         self::assertSame(ProjectFile::CALENDAR_READ, $row->getCalendarOutcome());
         self::assertCount(500, $this->dates($project));
+        self::assertSame(500, $this->createdNotes($project), 'every date has the note that it was added');
 
         $other = $this->project();
         $row = $this->read($other, self::events(501));
@@ -215,9 +219,99 @@ final class ProjectCalendarIntakeTest extends KernelTestCase
         yield '10 MB inside one event' => ["BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:a\nDTSTART:20270101T100000Z\nDESCRIPTION:".str_repeat('A', 10 << 20)."\nEND:VEVENT\nEND:VCALENDAR\n", 'tooMany'];
         yield '100,000 events' => [self::events(100_000), 'tooMany'];
         yield 'a repetition every second since 1970' => [self::calendar("UID:a\nSUMMARY:A\nDTSTART:19700101T000000Z\nRRULE:FREQ=SECONDLY"), 'nothing'];
+        $zone = static fn (string $parts): string => "BEGIN:VTIMEZONE\nTZID:Made Up\n".$parts."END:VTIMEZONE\n";
+        $yearly = "BEGIN:STANDARD\nDTSTART:16011028T030000\nRRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=10\nTZOFFSETFROM:+0200\nTZOFFSETTO:+0100\nEND:STANDARD\n";
+        $once = implode('', array_map(static fn (int $i): string => \sprintf("BEGIN:STANDARD\nDTSTART:%d0101T000000\nTZOFFSETFROM:+0100\nTZOFFSETTO:+0%d00\nEND:STANDARD\n", 1000 + $i, $i % 10), range(1, 1000)));
+        $past = static fn (int $i): string => (new \DateTimeImmutable('2000-01-01 00:00', new \DateTimeZone('UTC')))->modify($i.' hours')->format('Ymd\THis');
+        yield 'a time zone in 6,000 parts that each hold since 1601' => [
+            self::inZone($zone(str_repeat($yearly, 6000)), self::calendar("UID:a\nSUMMARY:A\nDTSTART;TZID=Made Up:20270115T100000")),
+            'tooMany',
+        ];
+        yield 'a time zone in 1,000 parts and 400 past events in it' => [
+            self::inZone($zone($once), self::calendar(...array_map(static fn (int $i): string => 'UID:'.$i."\nSUMMARY:A\nDTSTART;TZID=Made Up:".$past($i), range(1, 400)))),
+            'nothing',
+        ];
+        yield '19,000 extra dates in a time zone of 1,000 parts' => [
+            self::inZone($zone($once), self::calendar("UID:a\nSUMMARY:A\nDTSTART;TZID=Made Up:20000101T000000\n".implode("\n", array_map(
+                static fn (int $line): string => 'RDATE;TZID=Made Up:'.implode(',', array_map($past, range($line * 1900 + 1, $line * 1900 + 1900))),
+                range(0, 9),
+            )))),
+            'nothing',
+        ];
+        yield 'five daily series since 1970, each with a long text' => [
+            self::calendar(...array_map(static fn (int $i): string => 'UID:'.$i."\nSUMMARY:A\nDESCRIPTION:".str_repeat('A long text. ', 2300)."\nDTSTART:19700101T000000Z\nRRULE:FREQ=DAILY;UNTIL=20261201T000000Z", range(1, 5))),
+            'nothing',
+        ];
         yield 'not a calendar' => ['hello', 'unreadable'];
         yield 'an address book' => ["BEGIN:VCARD\nVERSION:3.0\nFN:A\nEND:VCARD\n", 'unreadable'];
         yield 'an empty file' => ['', 'unreadable'];
+    }
+
+    /** One broken event does not keep the file from being read, and the file is not asked for again and again. */
+    public function testASeriesNobodyCanFollowIsLeftOutAndTheFileIsRead(): void
+    {
+        $project = $this->project();
+
+        $row = $this->read($project, self::calendar("UID:a\nSUMMARY:Broken\nDTSTART;TZID=Europe/Berlin:20270115T100000\nRRULE:FREQ=DAILY;UNTIL=20271399T235959", "UID:b\nSUMMARY:Fine\nDTSTART:20270116T100000Z"));
+
+        self::assertSame(ProjectFile::CALENDAR_READ, $row->getCalendarOutcome());
+        self::assertSame(['Fine'], array_column($this->dates($project), 'title'));
+    }
+
+    /** A file the storage does not give right now is not called unreadable: it is read when it is there. */
+    /** A series from a zone with other clock changes comes in as its next date; its cancellation still reaches that date. */
+    #[DataProvider('seriesTheBoardHoldsOneDateOf')]
+    public function testACancelledSeriesTakesTheOneDateTheBoardHoldsOfIt(string $rule): void
+    {
+        $project = $this->project();
+        $series = "UID:weekly@example.com\nDTSTAMP:20261220T000000Z\nSEQUENCE:0\nSUMMARY:Weekly\nDTSTART;TZID=America/New_York:20270104T100000\n".$rule;
+        $cancelled = str_replace(['SEQUENCE:0', 'VERSION:2.0'], ['SEQUENCE:1', "VERSION:2.0\nMETHOD:CANCEL"], self::calendar($series."\nSTATUS:CANCELLED"));
+
+        $this->read($project, self::calendar($series));
+        self::assertSame([['Weekly', null, 'proposed']], array_map(static fn (array $date): array => [$date['title'], $date['rrule'], $date['state']], $this->dates($project)));
+
+        $row = $this->read($project, $cancelled);
+        self::assertSame(ProjectFile::CALENDAR_READ, $row->getCalendarOutcome());
+        self::assertSame([], $this->dates($project), 'a date that still waits is removed');
+
+        $again = $this->project();
+        $this->read($again, self::calendar($series));
+        $this->answer($again, ['answer' => 'yes']);
+        $this->read($again, $cancelled);
+        self::assertSame([['open', ['state' => 'dropped']]], array_map(static fn (array $date): array => [$date['state'], $date['change']], $this->dates($again)), 'for a date on the board, removing it waits');
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function seriesTheBoardHoldsOneDateOf(): iterable
+    {
+        yield 'a zone with other clock changes' => ['RRULE:FREQ=WEEKLY'];
+        yield 'a rule the board cannot hold' => ['RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1'];
+    }
+
+    public function testAFileThatIsNotInTheStorageIsNotCalledUnreadable(): void
+    {
+        $project = $this->project();
+        $file = $this->newProjectFile($project, 'dates.ics', type: 'ics');
+        $file->setFilePath('project-calendar-test-missing-'.$file->getId().'.ics');
+        $this->em->flush();
+        $reader = static::getContainer()->get(ProjectBoardFileReader::class);
+
+        try {
+            $reader->read((int) $project->getId(), (int) $file->getId(), static fn () => null);
+            self::fail('a file that is not there was read');
+        } catch (CalendarFileNotStored) {
+        }
+
+        $row = static::getContainer()->get(ProjectFileRepository::class)->findInProject((int) $project->getId(), (int) $file->getId());
+        self::assertInstanceOf(ProjectFile::class, $row);
+        self::assertNull($row->getCalendarOutcome());
+        self::assertTrue(ProjectBoardFileDispatcher::isDue($row), 'it is still to be read');
+
+        $path = static::getContainer()->get(FileStorageService::class)->getAbsolutePath($file->getFilePath());
+        file_put_contents($path, str_replace("\n", "\r\n", self::events(1)));
+        $this->written[] = $path;
+        self::assertSame(ProjectBoardFileReading::Done, $reader->read((int) $project->getId(), (int) $file->getId(), static fn () => null));
+        self::assertCount(1, $this->dates($project));
     }
 
     public function testATitleFromAFileIsPlainText(): void
@@ -332,6 +426,11 @@ final class ProjectCalendarIntakeTest extends KernelTestCase
         return $project;
     }
 
+    private function createdNotes(Project $project): int
+    {
+        return (int) $this->em->getConnection()->fetchOne('SELECT COUNT(DISTINCT BITEMID) FROM BPROJECTITEMLOG WHERE BPROJECTID = ? AND BACTION = ?', [$project->getId(), ProjectItemLog::ACTION_CREATED]);
+    }
+
     /** @return array<string, mixed> the only date, as the page gets it */
     private function shown(Project $project): array
     {
@@ -441,6 +540,12 @@ final class ProjectCalendarIntakeTest extends KernelTestCase
     private static function events(int $count): string
     {
         return self::calendar(...array_map(static fn (int $i): string => \sprintf("UID:%d@example.com\nDTSTAMP:20261220T000000Z\nSUMMARY:Date %d\nDTSTART:20270104T%02d%02d00Z", $i, $i, intdiv($i, 60) % 24, $i % 60), range(1, $count)));
+    }
+
+    /** The calendar with the description of a time zone before its events. */
+    private static function inZone(string $zone, string $calendar): string
+    {
+        return (string) preg_replace('/BEGIN:VEVENT/', $zone.'BEGIN:VEVENT', $calendar, 1);
     }
 
     private static function calendar(string ...$events): string

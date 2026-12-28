@@ -22,18 +22,22 @@ final class CalendarEventTimes
     /** How far ahead two clocks have to agree for a series to keep its hour. */
     private const CLOCK_YEARS = 5;
 
-    private int $steps = CalendarSeriesRule::STEPS_PER_FILE;
-
+    /**
+     * @param CalendarFileSteps $steps of the file; its zones take from the same
+     */
     public function __construct(
         private readonly CalendarFileZones $zones,
         private readonly \DateTimeZone $zone,
         private readonly \DateTimeImmutable $now,
         private readonly bool $cancels,
+        private readonly CalendarFileSteps $steps,
     ) {
     }
 
     /**
      * @param list<VEvent> $events all with this UID
+     *
+     * @throws CalendarFileRefused
      */
     public function group(string $uid, array $events): ?CalendarEventGroup
     {
@@ -44,6 +48,8 @@ final class CalendarEventTimes
             try {
                 $occurrence = $event->__get('RECURRENCE-ID');
                 $read = $this->read($uid, $event, $occurrence instanceof Property ? $this->moment($occurrence)['utc'] : null);
+            } catch (CalendarFileRefused $refused) {
+                throw $refused;
             } catch (\Throwable) {
                 continue;
             }
@@ -57,16 +63,25 @@ final class CalendarEventTimes
             }
             $originals[$key] = true;
         }
+        $single = [] === $moved ? null : new CalendarEventGroup($uid, null, null, array_values($moved), []);
         if (null === $master) {
-            return [] === $moved ? null : new CalendarEventGroup($uid, null, null, array_values($moved), []);
+            return $single;
         }
-
-        return $this->withMaster($uid, $master[0], $master[1], $moved, $originals);
+        try {
+            return $this->withMaster($uid, $master[0], $master[1], $moved, $originals);
+        } catch (CalendarFileRefused $refused) {
+            throw $refused;
+        } catch (\Throwable) {
+            // A series nobody can follow (a rule that ends on the 99th, a date after the last year) is left out; its single days stay.
+            return $single;
+        }
     }
 
     /**
      * @param array<int, CalendarEvent> $moved     by original start
      * @param array<int, true>          $originals
+     *
+     * @throws \Throwable when the series cannot be followed: the library answers an odd rule or date with errors of many kinds
      */
     private function withMaster(string $uid, CalendarEvent $whole, VEvent $event, array $moved, array $originals): CalendarEventGroup
     {
@@ -75,14 +90,14 @@ final class CalendarEventTimes
         if (('' === $rule && !$hasMore) || null === $whole->span->startAt) {
             return new CalendarEventGroup($uid, $whole, null, array_values($moved), []);
         }
-        try {
-            $start = $this->moment($event->__get('DTSTART') ?? throw new \UnexpectedValueException('no start'));
-            $excluded = $this->moments($event, 'EXDATE');
-            $more = $this->moments($event, 'RDATE');
-        } catch (\Throwable) {
-            return new CalendarEventGroup($uid, null, null, array_values($moved), []);
+        if ($whole->cancelled) {
+            // A cancelled series is gone as a whole, whatever its rule: the board may hold one date of it only.
+            return new CalendarEventGroup($uid, $whole, null, array_values($moved), []);
         }
-        $series = new CalendarSeriesRule('' === $rule ? 'FREQ=DAILY;COUNT=1' : $rule, $start['local'], $whole->span->allDay);
+        $start = $this->moment($event->__get('DTSTART') ?? throw new \UnexpectedValueException('no start'));
+        $excluded = $this->moments($event, 'EXDATE');
+        $more = $this->moments($event, 'RDATE');
+        $series = new CalendarSeriesRule('' === $rule ? 'FREQ=DAILY;COUNT=1' : $rule, $start['local'], $whole->span->allDay, $this->now);
         $held = [] === $more && ($whole->span->allDay || $this->keepsHour($start['zone'], $whole->span->startAt)) ? $series->forBoard() : null;
         $whole = null === $held ? null : $whole->with(['rrule' => $held]);
 
@@ -113,19 +128,17 @@ final class CalendarEventTimes
      */
     private function first(string $uid, VEvent $event, CalendarSeriesRule $series, array $more, array $left): ?CalendarEvent
     {
-        $at = fn (\DateTimeImmutable $original): CalendarEvent => $this->read($uid, $event, self::utc($original, $this->isAllDay($event)), $original);
-        $passed = fn (\DateTimeImmutable $original): bool => isset($left[self::utc($original, $this->isAllDay($event))->getTimestamp()]) || $at($original)->span->over;
-        $found = [];
+        $allDay = $this->isAllDay($event);
+        $at = fn (\DateTimeImmutable $original): CalendarEvent => $this->read($uid, $event, self::utc($original, $allDay), $original);
+        // Asked at every step of a series: only when it is, not what it says.
+        $passed = fn (\DateTimeImmutable $original): bool => isset($left[self::utc($original, $allDay)->getTimestamp()]) || ($this->span($event, $original)->over ?? true);
         $date = $series->next($passed, $this->steps);
         $date = null === $date ? null : CalendarFileZones::firstOf($date);
-        foreach (null === $date ? $more : [$date, ...$more] as $original) {
-            if (!$passed($original)) {
-                $found[] = $at($original);
-            }
-        }
-        usort($found, static fn (CalendarEvent $a, CalendarEvent $b): int => $a->span->startAt <=> $b->span->startAt);
+        $coming = array_values(array_filter(null === $date ? $more : [$date, ...$more], static fn (\DateTimeImmutable $original): bool => !$passed($original)));
+        // Only the one that comes first is read with its texts: a file may name extra dates by the ten thousand.
+        usort($coming, static fn (\DateTimeImmutable $a, \DateTimeImmutable $b): int => self::utc($a, $allDay) <=> self::utc($b, $allDay));
 
-        return $found[0] ?? null;
+        return [] === $coming ? null : $at($coming[0]);
     }
 
     /**
@@ -135,13 +148,35 @@ final class CalendarEventTimes
     private function read(string $uid, VEvent $event, ?\DateTimeImmutable $occurrence, ?\DateTimeImmutable $start = null): CalendarEvent
     {
         $cancelled = $this->cancels || 'CANCELLED' === strtoupper(trim((string) $event->__get('STATUS')));
+        $span = $this->span($event, $start);
+        if (null === $span && !$cancelled) {
+            throw new \UnexpectedValueException('an event without a start');
+        }
+
+        return new CalendarEvent(
+            $uid,
+            $occurrence,
+            self::version($event),
+            $cancelled,
+            new CalendarEventWords(
+                self::line((string) $event->__get('SUMMARY'), ProjectItemInput::TITLE_MAX),
+                self::text((string) $event->__get('DESCRIPTION'), ProjectItemInput::DETAIL_MAX),
+                self::line((string) $event->__get('LOCATION'), ProjectItemInput::PLACE_MAX) ?: null,
+            ),
+            $span ?? new CalendarEventSpan(null, null, false, false),
+        );
+    }
+
+    /**
+     * When an event is, or one of its occurrences; null for an event without a start.
+     *
+     * @param \DateTimeImmutable|null $start in place of the event's own start, in its zone
+     */
+    private function span(VEvent $event, ?\DateTimeImmutable $start): ?CalendarEventSpan
+    {
         $written = $event->__get('DTSTART');
         if (!$written instanceof Property) {
-            if (!$cancelled) {
-                throw new \UnexpectedValueException('an event without a start');
-            }
-
-            return $this->event($uid, $event, $occurrence, true, null, null, false, true);
+            return null;
         }
         $own = $this->moment($written);
         $from = $start ?? $own['local'];
@@ -156,25 +191,10 @@ final class CalendarEventTimes
             $from = self::utc($from, true);
             $end = null === $end ? null : self::utc($end, true)->modify('-1 day');
         }
-        $end = null !== $end && $end > $from ? $end : null;
+        $startAt = self::utc($from, $allDay);
+        $endAt = null !== $end && $end > $from ? self::utc($end, $allDay) : null;
 
-        return $this->event($uid, $event, $occurrence, $cancelled, self::utc($from, $allDay), null === $end ? null : self::utc($end, $allDay), $allDay, $own['known']);
-    }
-
-    private function event(string $uid, VEvent $event, ?\DateTimeImmutable $occurrence, bool $cancelled, ?\DateTimeImmutable $start, ?\DateTimeImmutable $end, bool $allDay, bool $zoneKnown): CalendarEvent
-    {
-        return new CalendarEvent(
-            $uid,
-            $occurrence,
-            self::version($event),
-            $cancelled,
-            new CalendarEventWords(
-                self::line((string) $event->__get('SUMMARY'), ProjectItemInput::TITLE_MAX),
-                self::text((string) $event->__get('DESCRIPTION'), ProjectItemInput::DETAIL_MAX),
-                self::line((string) $event->__get('LOCATION'), ProjectItemInput::PLACE_MAX) ?: null,
-            ),
-            new CalendarEventSpan($start, $end, $allDay, null !== $start && self::isOver($start, $end, $allDay, $this->now, $this->zone), $zoneKnown),
-        );
+        return new CalendarEventSpan($startAt, $endAt, $allDay, self::isOver($startAt, $endAt, $allDay, $this->now, $this->zone), $own['known']);
     }
 
     /** The end as written, moved along with the start of an occurrence, in the zone of the start. */

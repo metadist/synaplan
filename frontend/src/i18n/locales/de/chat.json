@@ -1745,6 +1745,10 @@
         "monthly": "Jeden Monat",
         "yearly": "Jedes Jahr"
       },
+      "gone": {
+        "place": "kein Ort",
+        "rhythm": "keine Wiederholung"
+      },
       "proposedDone": "Vorschlag: als erledigt markieren.",
       "proposedCancelled": "Vorschlag: entfernen, der Termin wurde abgesagt.",
       "proposedChange": "Vorgeschlagene Änderung: {to}.",
@@ -1895,12 +1899,14 @@
     },
     "calendarFile": {
       "drop": "Kalenderdatei hierher ziehen, um ihre Termine hinzuzufügen",
+      "choose": "Kalenderdatei auswählen, um ihre Termine hinzuzufügen",
       "read": "Gelesen. Die Termine warten auf dein Ja.",
       "done": "Gelesen.",
       "nothing": "Gelesen. Es steht nichts Neues darin.",
       "unreadable": "Diese Kalenderdatei konnte nicht gelesen werden",
       "tooMany": "Diese Kalenderdatei hat zu viele Termine",
-      "full": "Dieses Projekt ist voll. Entferne Einträge, die du nicht mehr brauchst, dann wird die Datei noch einmal gelesen."
+      "full": "Dieses Projekt ist voll. Entferne Einträge, die du nicht mehr brauchst, dann wird die Datei noch einmal gelesen.",
+      "later": "Noch nicht gelesen. Das dauert länger als sonst. Die Termine erscheinen, sobald die Datei gelesen ist."
     }
   }
 }

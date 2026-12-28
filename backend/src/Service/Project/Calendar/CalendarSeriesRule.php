@@ -18,12 +18,6 @@ use Sabre\VObject\Recur\RRuleIterator;
  */
 final class CalendarSeriesRule
 {
-    /** Per file, shared by its events: ten years of 136 daily series. */
-    public const STEPS_PER_FILE = 500_000;
-
-    /** Looking through a month or a year costs this many times what a day or a week costs. */
-    private const STEPS_OF_A_MONTH = 10;
-
     /** A rule that has not come true by then never does. */
     private const YEARS_AHEAD = 30;
     /** Every month has it, February in a leap year too. */
@@ -49,7 +43,10 @@ final class CalendarSeriesRule
     /** @var array<string, string> */
     private array $parts = [];
 
-    public function __construct(string $rule, private readonly \DateTimeImmutable $start, private readonly bool $allDay)
+    /**
+     * @param \DateTimeImmutable $now from when on a next date is looked for
+     */
+    public function __construct(string $rule, private readonly \DateTimeImmutable $start, private readonly bool $allDay, private readonly \DateTimeImmutable $now)
     {
         foreach (explode(';', strtoupper(trim($rule))) as $pair) {
             [$key, $value] = array_pad(explode('=', $pair, 2), 2, '');
@@ -81,13 +78,13 @@ final class CalendarSeriesRule
      * The original starts from the first one that is not over, in order.
      *
      * @param \Closure(\DateTimeImmutable): bool $isOver
-     * @param int                                $steps  what is left of the file's steps; counted down
+     * @param CalendarFileSteps                  $steps  of the file; every date looked at takes some
      *
      * @return \DateTimeImmutable|null null when the series is over; of a rule that is not walked only the start is looked at
      *
      * @throws CalendarFileRefused
      */
-    public function next(\Closure $isOver, int &$steps): ?\DateTimeImmutable
+    public function next(\Closure $isOver, CalendarFileSteps $steps): ?\DateTimeImmutable
     {
         if (!$this->isWalked()) {
             return $isOver($this->start) ? null : $this->start;
@@ -97,12 +94,9 @@ final class CalendarSeriesRule
         } catch (InvalidDataException) {
             return $isOver($this->start) ? null : $this->start;
         }
-        $cost = \in_array($this->parts['FREQ'], ['MONTHLY', 'YEARLY'], true) ? self::STEPS_OF_A_MONTH : 1;
+        $cost = \in_array($this->parts['FREQ'], ['MONTHLY', 'YEARLY'], true) ? CalendarFileSteps::OF_A_MONTH : 1;
         while ($dates->valid() && null !== $current = $dates->current()) {
-            $steps -= $cost;
-            if ($steps < 0) {
-                throw new CalendarFileRefused(CalendarFileRefusal::TooMany, 'the repetitions of the file take too many steps');
-            }
+            $steps->take($cost);
             $date = \DateTimeImmutable::createFromInterface($current);
             if (!$isOver($date)) {
                 return $date;
@@ -119,13 +113,14 @@ final class CalendarSeriesRule
      */
     private function bounded(): string
     {
-        $end = max($this->start, new \DateTimeImmutable('today'))->modify(\sprintf('+%d years', self::YEARS_AHEAD))->setTimezone(new \DateTimeZone('UTC'))->format('Ymd\THis\Z');
+        $end = max($this->start, $this->now)->modify(\sprintf('+%d years', self::YEARS_AHEAD))->setTimezone(new \DateTimeZone('UTC'))->format('Ymd\THis\Z');
         $until = $this->parts['UNTIL'] ?? $end;
 
         return self::written(['UNTIL' => min($until, $end)] + $this->parts);
     }
 
-    private function isWalked(): bool
+    /** Whether the library walks the rule correctly and every step of it ends: the next date of some rules never comes. */
+    public function isWalked(): bool
     {
         $frequency = $this->parts['FREQ'] ?? '';
         $by = array_filter(array_keys($this->parts), static fn (string $key): bool => str_starts_with($key, 'BY'));

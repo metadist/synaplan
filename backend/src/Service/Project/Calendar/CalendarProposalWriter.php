@@ -83,6 +83,12 @@ final readonly class CalendarProposalWriter
                     $changes[] = $action;
                 }
             }
+            // A new date has its number once it is stored, and the note that it was added needs it:
+            // all of them are stored together, one write for each would look at every date again.
+            $this->em->flush();
+            foreach ($write->added as $item) {
+                $this->em->persist(new ProjectItemLog($projectId, (int) $item->getId(), ProjectItemLog::ACTION_CREATED, null, $userId, ProjectBoardStage::TO_CONFIRM));
+            }
             $this->em->flush();
         });
 
@@ -153,8 +159,7 @@ final readonly class CalendarProposalWriter
         $this->changer->apply($item, $fields);
         $this->changer->checkTimes($item);
         $this->em->persist($item);
-        $this->em->flush();
-        $this->em->persist(new ProjectItemLog($write->projectId, (int) $item->getId(), ProjectItemLog::ACTION_CREATED, null, $write->userId, ProjectBoardStage::TO_CONFIRM));
+        $write->added->append($item);
         $write->room->fill();
         $write->matches->add($item);
 

@@ -9,6 +9,10 @@ namespace App\Service\Project\Calendar;
  * G35). The file comes from outside: its size, its number of events, of
  * lines and of nested parts are counted on the raw text, with folded lines
  * joined first, so no way of writing a line gets past the count.
+ *
+ * What is counted is what the parser gets: the lines go out unfolded, one
+ * line end each, and none of them starts with a space or a tab, so the
+ * parser has nothing left to join.
  */
 final class CalendarFileText
 {
@@ -35,11 +39,12 @@ final class CalendarFileText
         if (\strlen($text) > self::MAX_BYTES) {
             throw new CalendarFileRefused(CalendarFileRefusal::TooMany, 'the file is larger than '.self::MAX_BYTES.' bytes');
         }
-        $text = str_replace(["\r\n ", "\r\n\t", "\n ", "\n\t"], '', self::utf8Marked($text));
+        // Joined before the letters are looked at: a fold may part the bytes of one letter.
+        $text = self::unfolded(self::utf8Marked($text));
         $text = mb_check_encoding($text, 'UTF-8') ? $text : mb_convert_encoding($text, 'UTF-8', 'Windows-1252');
 
-        $lines = preg_split('/\r\n|\n|\r/', $text, self::MAX_LINES + 2, \PREG_SPLIT_NO_EMPTY);
-        if (false === $lines || \count($lines) > self::MAX_LINES) {
+        $lines = explode("\n", $text, self::MAX_LINES + 1);
+        if (\count($lines) > self::MAX_LINES) {
             throw new CalendarFileRefused(CalendarFileRefusal::TooMany, 'the file has too many lines');
         }
 
@@ -67,7 +72,7 @@ final class CalendarFileText
                     throw new CalendarFileRefused(CalendarFileRefusal::TooMany, 'the file has more than '.$maxEvents.' events');
                 }
             } elseif (str_starts_with($head, 'END:')) {
-                --$depth;
+                $depth = max(0, $depth - 1);
             }
             if (\strlen($line) > self::LINE_BYTES) {
                 if (1 !== preg_match('/^(ATTACH|DESCRIPTION|COMMENT|IMAGE|STYLED-DESCRIPTION|X-[A-Z0-9-]+)[;:]/i', $line)) {
@@ -79,6 +84,20 @@ final class CalendarFileText
         }
 
         return $kept;
+    }
+
+    /**
+     * The text with every folded line joined, its lines parted by one line
+     * feed. A line end is written in three ways and all of them count; empty
+     * lines say nothing and go first, or a continuation behind one would
+     * stay a line of its own here and be joined by the parser later.
+     */
+    private static function unfolded(string $text): string
+    {
+        $text = str_replace(["\r\n", "\r"], "\n", $text);
+        $text = trim((string) preg_replace('/\n{2,}/', "\n", $text), "\n");
+
+        return str_replace(["\n ", "\n\t"], '', $text);
     }
 
     /** A file that says it is UTF-16 is read as that; the mark at the start goes either way. */

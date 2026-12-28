@@ -187,7 +187,8 @@ function question(change: BoardChange): string {
     shown,
     (day) => format.format(day),
     (time) => boardClockText(time, locale.value),
-    (rhythm) => t(`projects.items.rhythm.${rhythm}`)
+    (rhythm) => t(`projects.items.rhythm.${rhythm}`),
+    (what) => t(`projects.items.gone.${what}`)
   )
   return to
     ? t('projects.board.changeQuestion', { title, to })

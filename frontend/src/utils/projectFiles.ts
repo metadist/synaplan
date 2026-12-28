@@ -174,8 +174,8 @@ export function failureTextOf(
 
 /** What a file did not bring into the project, and why; empty when it brought everything. */
 export function missingLineOf(file: ProjectSourceItem, t: Translate): string {
-  const refused = file.calendar === 'unreadable' || file.calendar === 'tooMany'
-  return refused ? t(`projects.calendarFile.${file.calendar}`) : leftOutLineOf(file, t)
+  const missing = ['unreadable', 'tooMany', 'full'].includes(file.calendar ?? '')
+  return missing ? t(`projects.calendarFile.${file.calendar}`) : leftOutLineOf(file, t)
 }
 
 /** What a mail did not bring into the project, and why; empty when it brought everything. */

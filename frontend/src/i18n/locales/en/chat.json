@@ -1747,6 +1747,10 @@
         "monthly": "Every month",
         "yearly": "Every year"
       },
+      "gone": {
+        "place": "no place",
+        "rhythm": "no repetition"
+      },
       "proposedDone": "Proposed: mark as done.",
       "proposedCancelled": "Proposed: remove, the date was cancelled.",
       "proposedChange": "Proposed change: {to}.",
@@ -1897,12 +1901,14 @@
     },
     "calendarFile": {
       "drop": "Drop a calendar file here to add its dates",
+      "choose": "Choose a calendar file to add its dates",
       "read": "Read. Its dates wait for your yes.",
       "done": "Read.",
       "nothing": "Read. There is nothing new in it.",
       "unreadable": "This calendar file could not be read",
       "tooMany": "This calendar file has too many dates",
-      "full": "This project is full. Remove entries you no longer need, then the file is read again."
+      "full": "This project is full. Remove entries you no longer need, then the file is read again.",
+      "later": "Not read yet. This takes longer than usual. Its dates appear as soon as it is read."
     }
   }
 }

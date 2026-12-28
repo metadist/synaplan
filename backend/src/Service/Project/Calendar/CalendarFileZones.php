@@ -7,7 +7,6 @@ namespace App\Service\Project\Calendar;
 use Sabre\VObject\Component;
 use Sabre\VObject\Component\VCalendar;
 use Sabre\VObject\DateTimeParser;
-use Sabre\VObject\Recur\RRuleIterator;
 use Sabre\VObject\TimeZoneUtil;
 
 /**
@@ -17,9 +16,6 @@ use Sabre\VObject\TimeZoneUtil;
  */
 final class CalendarFileZones
 {
-    /** A zone the file describes changes its clock twice a year at most; older than this is not a calendar. */
-    private const MAX_CHANGES = 400;
-
     /** How far a clock goes back: an hour, on Lord Howe Island half of one. */
     private const CLOCK_STEPS = [3600, 1800];
 
@@ -29,23 +25,43 @@ final class CalendarFileZones
     /** @var array<string, Component>|null */
     private ?array $described = null;
 
-    public function __construct(private readonly VCalendar $calendar, private readonly \DateTimeZone $default)
-    {
+    /** @var array<string, CalendarZoneClock|null> by the name of a zone the file describes; null when the description cannot be followed */
+    private array $clocks = [];
+
+    /** @var array<string, array{at: \DateTimeImmutable, zone: \DateTimeZone, known: bool}> a series asks for the same written time at every step */
+    private array $moments = [];
+
+    public function __construct(
+        private readonly VCalendar $calendar,
+        private readonly \DateTimeZone $default,
+        private readonly CalendarFileSteps $steps,
+    ) {
     }
 
     /**
      * The moment a written time stands for.
      *
      * @return array{at: \DateTimeImmutable, zone: \DateTimeZone, known: bool} `at` in that zone; `known` is false when nobody knows the zone it names
+     *
+     * @throws CalendarFileRefused
      */
     public function moment(string $written, ?string $tzid): array
+    {
+        $tzid = trim((string) $tzid);
+
+        return $this->moments[$written."\n".$tzid] ??= $this->read($written, $tzid);
+    }
+
+    /**
+     * @return array{at: \DateTimeImmutable, zone: \DateTimeZone, known: bool}
+     */
+    private function read(string $written, string $tzid): array
     {
         if (str_ends_with($written, 'Z')) {
             $utc = new \DateTimeZone('UTC');
 
             return ['at' => DateTimeParser::parseDateTime($written, $utc), 'zone' => $utc, 'known' => true];
         }
-        $tzid = trim((string) $tzid);
         $zone = '' === $tzid ? $this->default : $this->byName($tzid);
         if (null !== $zone) {
             return ['at' => self::firstOf(DateTimeParser::parseDateTime($written, $zone)), 'zone' => $zone, 'known' => true];
@@ -97,47 +113,12 @@ final class CalendarFileZones
     /** How far the clock of a zone the file describes itself was from UTC at a local time. */
     private function offset(string $tzid, \DateTimeImmutable $local): ?\DateTimeZone
     {
-        $zone = $this->described()[$tzid] ?? null;
-        if (null === $zone) {
-            return null;
-        }
-        $latest = null;
-        $offset = null;
-        foreach ([...$zone->select('STANDARD'), ...$zone->select('DAYLIGHT')] as $observance) {
-            if (!$observance instanceof Component) {
-                continue;
-            }
-            $to = (string) $observance->__get('TZOFFSETTO');
-            if (1 !== preg_match('/^[+-](0\d|1[0-4])[0-5]\d/', $to)) {
-                return null;
-            }
-            $onset = $this->lastOnset($observance, $local);
-            if (null !== $onset && (null === $latest || $onset > $latest)) {
-                [$latest, $offset] = [$onset, substr($to, 0, 3).':'.substr($to, 3, 2)];
-            }
+        if (!\array_key_exists($tzid, $this->clocks)) {
+            $zone = $this->described()[$tzid] ?? null;
+            $this->clocks[$tzid] = null === $zone ? null : CalendarZoneClock::of($zone);
         }
 
-        return null === $offset ? null : new \DateTimeZone($offset);
-    }
-
-    private function lastOnset(Component $observance, \DateTimeImmutable $local): ?\DateTimeImmutable
-    {
-        $start = DateTimeParser::parseDateTime(rtrim((string) $observance->__get('DTSTART'), 'Z'));
-        $rule = (string) $observance->__get('RRULE');
-        if ($start > $local) {
-            return null;
-        }
-        if (1 !== preg_match('/^FREQ=YEARLY;/', $rule)) {
-            return $start;
-        }
-        $last = $start;
-        $onsets = new RRuleIterator($rule, $start);
-        for ($i = 0; $i < self::MAX_CHANGES && $onsets->valid() && $onsets->current() <= $local; ++$i) {
-            $last = \DateTimeImmutable::createFromInterface($onsets->current());
-            $onsets->next();
-        }
-
-        return $last;
+        return $this->clocks[$tzid]?->at($local, $this->steps);
     }
 
     /** @return array<string, Component> */

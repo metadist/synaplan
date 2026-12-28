@@ -358,6 +358,9 @@ function createIntake(
 
 type Intake = ReturnType<typeof createIntake>
 
+/** Hears the files one request of an upload added to the project that is open. */
+type Added = (files: ProjectSourceItem[]) => void
+
 /** The upload: requests of 20, one after another. */
 function createUpload(
   projectId: Ref<string>,
@@ -368,7 +371,7 @@ function createUpload(
 ) {
   const uploading = ref<UploadProgress | null>(null)
   /** Requests that wait their turn; a drop during an upload joins the line. */
-  let waiting: { projectId: string; files: File[] }[] = []
+  let waiting: { projectId: string; files: File[]; added?: Added }[] = []
 
   /** On another project's page the reason would be taken for that project's. */
   function refusalOf(error: unknown, to: string): string {
@@ -380,12 +383,16 @@ function createUpload(
    * Sends the selection in requests of 20. A full project ends its upload;
    * another error skips its request. A selection that comes while an upload
    * runs is sent after it. The first refused files are named, the rest counted.
+   * `added` hears which files of this selection the project took, request by
+   * request: a selection that joins the line is sent after this call returns.
    */
-  async function upload(selection: File[]): Promise<void> {
+  async function upload(selection: File[], added?: Added): Promise<void> {
     if (selection.length === 0) return
     intake.dismissDropNotice()
     const id = projectId.value
-    waiting.push(...chunk(selection, UPLOAD_BATCH).map((files) => ({ projectId: id, files })))
+    waiting.push(
+      ...chunk(selection, UPLOAD_BATCH).map((files) => ({ projectId: id, files, added }))
+    )
     if (uploading.value) {
       uploading.value = { ...uploading.value, total: uploading.value.total + selection.length }
       return
@@ -399,6 +406,7 @@ function createUpload(
         try {
           const result = await projectsApi.addFiles(to, files)
           const failures = list.stale(to) ? result.errors : intake.take(result)
+          if (!list.stale(to)) part.added?.(result.sources)
           intake.sayRefused(failures.slice(0, Math.max(0, FAILURES_NAMED - refused)))
           refused += failures.length
         } catch (error) {

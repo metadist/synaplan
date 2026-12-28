@@ -44,7 +44,8 @@ final readonly class CalendarFileReader
                 $byUid['u:'.self::uid($event)][] = $event;
             }
         }
-        $times = new CalendarEventTimes(new CalendarFileZones($calendar, $zone), $zone, $this->clock->now(), 'CANCEL' === $method);
+        $steps = new CalendarFileSteps();
+        $times = new CalendarEventTimes(new CalendarFileZones($calendar, $zone, $steps), $zone, $this->clock->now(), 'CANCEL' === $method, $steps);
 
         $groups = [];
         foreach ($byUid as $uid => $events) {

@@ -7,7 +7,11 @@
       @click="input?.click()"
     >
       <CalendarDaysIcon class="h-5 w-5 flex-shrink-0" aria-hidden="true" />
-      {{ $t('projects.calendarFile.drop') }}
+      <!-- Nothing can be dropped with a finger. -->
+      <span class="[@media(pointer:coarse)]:hidden">{{ $t('projects.calendarFile.drop') }}</span>
+      <span class="hidden [@media(pointer:coarse)]:inline">
+        {{ $t('projects.calendarFile.choose') }}
+      </span>
     </button>
     <input
       ref="input"

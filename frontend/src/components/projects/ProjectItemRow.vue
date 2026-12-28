@@ -268,7 +268,8 @@ const proposal = computed(() => {
   if (fields.state === 'dropped') return t('projects.items.proposedCancelled')
   const { title, ...rest } = fields
   const shown = title === props.item.title ? rest : fields
-  const to = proposedChangeText(shown, day, clock, repeats)
+  const gone = (what: string): string => t(`projects.items.gone.${what}`)
+  const to = proposedChangeText(shown, day, clock, repeats, gone)
   return to ? t('projects.items.proposedChange', { to }) : t('projects.items.proposedPlain')
 })
 

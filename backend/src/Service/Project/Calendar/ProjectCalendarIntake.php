@@ -46,6 +46,9 @@ final readonly class ProjectCalendarIntake
         return self::EXTENSION === strtolower($file->getFileType()) && $this->access->allowsCalendarOwner($row->getAddedBy());
     }
 
+    /**
+     * @throws CalendarFileNotStored
+     */
     public function read(Project $project, User $user, File $file, ProjectFile $row): ProjectBoardFileReading
     {
         // The same file again is read again: it costs nothing, what the project knows stays, and a series may have a next date by now.
@@ -80,12 +83,19 @@ final readonly class ProjectCalendarIntake
         return ProjectBoardFileReading::Done;
     }
 
-    /** One byte more than a file may have, so a larger one is refused and never read whole. */
+    /**
+     * One byte more than a file may have, so a larger one is refused and never read whole.
+     *
+     * @throws CalendarFileNotStored when the storage does not give the file; it is not called unreadable for that
+     */
     private function text(File $file): string
     {
         $path = $this->storage->getAbsolutePath($file->getFilePath());
         $text = is_file($path) ? file_get_contents($path, length: CalendarFileText::MAX_BYTES + 1) : false;
+        if (false === $text) {
+            throw new CalendarFileNotStored(\sprintf('calendar file %d is not in the storage', (int) $file->getId()));
+        }
 
-        return false === $text ? '' : $text;
+        return $text;
     }
 }

@@ -199,17 +199,19 @@ describe('a proposed change in a few words', () => {
   const day = (date: Date) => `${date.getDate()}.${date.getMonth() + 1}.`
   const clock = (date: Date) => `${date.getHours()}:00`
   const repeats = (rhythm: string) => `repeats ${rhythm}`
+  const gone = (what: string) => `no ${what}`
 
   it('names the new place after the new day', () => {
     expect(
-      proposedChangeText({ startAt: '2027-01-14', place: 'Room 2' }, day, clock, repeats)
+      proposedChangeText({ startAt: '2027-01-14', place: 'Room 2' }, day, clock, repeats, gone)
     ).toBe('14.1., Room 2')
   })
 
   it('names the day once when the date ends on it', () => {
     const startAt = '2027-01-15T18:00:00Z'
     const from = clock(new Date(startAt))
-    const text = (endAt: string) => proposedChangeText({ startAt, endAt }, day, clock, repeats)
+    const text = (endAt: string) =>
+      proposedChangeText({ startAt, endAt }, day, clock, repeats, gone)
 
     expect(text('2027-01-15T19:00:00Z')).toBe(
       `15.1., ${from}–${clock(new Date('2027-01-15T19:00:00Z'))}`
@@ -217,12 +219,22 @@ describe('a proposed change in a few words', () => {
     expect(text('2027-01-17T18:00:00Z')).toBe(`15.1., ${from}, 17.1., ${from}`)
   })
 
-  it('names a new rhythm, and none for one that stops', () => {
-    expect(proposedChangeText({ rrule: 'FREQ=WEEKLY' }, day, clock, repeats)).toBe('repeats weekly')
-    expect(proposedChangeText({ rrule: null }, day, clock, repeats)).toBe('')
+  it('names a new rhythm, and says when a date repeats no longer', () => {
+    const text = (rrule: string | null) => proposedChangeText({ rrule }, day, clock, repeats, gone)
+
+    expect(text('FREQ=WEEKLY')).toBe('repeats weekly')
+    expect(text(null)).toBe('no rhythm')
   })
 
-  it('says nothing of a place that is taken away', () => {
-    expect(proposedChangeText({ place: null }, day, clock, repeats)).toBe('')
+  it('says that a place is taken away, after the new day', () => {
+    const text = (fields: Record<string, unknown>) =>
+      proposedChangeText(fields, day, clock, repeats, gone)
+
+    expect(text({ place: null })).toBe('no place')
+    expect(text({ startAt: '2027-01-14', place: null, rrule: null })).toBe(
+      '14.1., no place, no rhythm'
+    )
+    // A field that is not part of the change is not called gone.
+    expect(text({ title: 'Kick-off' })).toBe('Kick-off')
   })
 })

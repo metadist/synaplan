@@ -25,13 +25,12 @@ function page(options: { on?: boolean; tab?: string; loaded?: boolean } = {}) {
   const uploading = ref<{ done: number; total: number } | null>(null)
   const projectId = ref('p1')
   const tab = ref(options.tab ?? 'calendar')
-  const upload = vi.fn(async (files: File[]) => {
-    list.value = [
-      ...files.map((file, i) =>
-        projectFile({ id: 10 + i, name: file.name, state: 'reading', calendar: null })
-      ),
-      ...list.value,
-    ]
+  const upload = vi.fn(async (files: File[], added?: (files: ProjectSourceItem[]) => void) => {
+    const sent = files.map((file, i) =>
+      projectFile({ id: 10 + i, name: file.name, state: 'reading', calendar: null })
+    )
+    list.value = [...sent, ...list.value]
+    added?.(sent)
   })
   const load = vi.fn(async () => undefined)
   const loadBoard = vi.fn(async () => undefined)
@@ -151,13 +150,77 @@ describe('calendar files on the Calendar tab', () => {
     expect(w.find('[data-testid="text-project-calendar-file-unreadable"]').exists()).toBe(true)
   })
 
-  it('stops asking after a while, and when another project is opened', async () => {
-    const first = page()
-    first.calendar.take(drop(ics()))
-    await vi.advanceTimersByTimeAsync(200_000)
-    expect(first.calendar.reading.value).toBe(false)
-    expect(first.loadBoard).toHaveBeenCalledOnce()
+  it('says that a file takes longer, asks less often, and shows its dates when it is read', async () => {
+    const { w, calendar, load, loadBoard, readAs } = page()
+    calendar.take(drop(ics()))
+    await vi.advanceTimersByTimeAsync(92_000)
 
+    expect(calendar.reading.value).toBe(false)
+    expect(w.get('[data-testid="text-project-calendar-file-later"]').text()).toContain('dates.ics')
+    expect(loadBoard).not.toHaveBeenCalled()
+
+    // It asked last after 90 seconds. Then 15 seconds later, 30 after that, a minute after that: twice as long each time.
+    const asked = load.mock.calls.length
+    await vi.advanceTimersByTimeAsync(13_000)
+    expect(load.mock.calls.length - asked).toBe(1)
+    await vi.advanceTimersByTimeAsync(29_000)
+    expect(load.mock.calls.length - asked).toBe(1)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(load.mock.calls.length - asked).toBe(2)
+
+    readAs('nothing', 'ready')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(w.find('[data-testid="text-project-calendar-file-later"]').exists()).toBe(false)
+    expect(w.find('[data-testid="text-project-calendar-file-nothing"]').exists()).toBe(true)
+    expect(loadBoard).toHaveBeenCalledOnce()
+
+    const done = load.mock.calls.length
+    await vi.advanceTimersByTimeAsync(600_000)
+    expect(load.mock.calls.length).toBe(done)
+  })
+
+  it('asks a file nobody reads every five minutes at most', async () => {
+    const { calendar, load } = page()
+    calendar.take(drop(ics()))
+    await vi.advanceTimersByTimeAsync(3_600_000)
+    const asked = load.mock.calls.length
+    await vi.advanceTimersByTimeAsync(3_600_000)
+
+    expect(load.mock.calls.length - asked).toBe(12)
+  })
+
+  it('reads the board for a file that is read while another one still waits', async () => {
+    const { w, list, items, calendar, loadBoard } = page()
+    calendar.take(drop(ics('first.ics'), ics('second.ics')))
+    await flushPromises()
+    loadBoard.mockImplementation(async () => {
+      items.value = [
+        boardItem({ kind: 'date', state: 'proposed', sourceFile: { id: 10, name: 'first.ics' } }),
+      ]
+    })
+    list.value = list.value.map((file) =>
+      file.id === 10 ? { ...file, state: 'ready', calendar: 'read' } : file
+    )
+    await vi.advanceTimersByTimeAsync(2000)
+
+    expect(loadBoard).toHaveBeenCalledOnce()
+    expect(w.get('[data-testid="text-project-calendar-file-read"]').text()).toContain('first.ics')
+    expect(calendar.reading.value).toBe(true)
+  })
+
+  it('says nothing of a calendar file that came another way', async () => {
+    const { w, list, calendar, readAs } = page()
+    calendar.take(drop(ics()))
+    await flushPromises()
+    readAs('nothing', 'ready')
+    list.value = [projectFile({ id: 5, name: 'invite.ics', calendar: 'unreadable' }), ...list.value]
+    await vi.advanceTimersByTimeAsync(2000)
+
+    expect(w.find('[data-testid="text-project-calendar-file-nothing"]').exists()).toBe(true)
+    expect(w.text()).not.toContain('invite.ics')
+  })
+
+  it('stops asking when another project is opened', async () => {
     const second = page()
     second.calendar.take(drop(ics()))
     await flushPromises()
@@ -170,7 +233,11 @@ describe('calendar files on the Calendar tab', () => {
 
   it('waits for a file that is added while another one is still sent', async () => {
     const { w, uploading, upload, load, list, readAs, calendar } = page()
-    upload.mockImplementation(async () => undefined)
+    // The upload joins the line: it returns at once and the file is sent later.
+    let sent: (files: ProjectSourceItem[]) => void = () => undefined
+    upload.mockImplementation(async (_files, added) => {
+      sent = added ?? sent
+    })
     uploading.value = { done: 0, total: 2 }
     calendar.take(drop(ics()))
     await vi.advanceTimersByTimeAsync(120_000)
@@ -178,14 +245,16 @@ describe('calendar files on the Calendar tab', () => {
     expect(calendar.reading.value).toBe(true)
 
     uploading.value = null
-    list.value = [...list.value, projectFile({ id: 10, name: 'dates.ics' })]
+    const file = projectFile({ id: 10, name: 'dates.ics' })
+    list.value = [...list.value, file]
+    sent([file])
     readAs('nothing', 'ready')
     await vi.advanceTimersByTimeAsync(2_000)
     expect(calendar.reading.value).toBe(false)
     expect(w.find('[data-testid="text-project-calendar-file-nothing"]').exists()).toBe(true)
   })
 
-  it('refuses a chosen file that is no calendar, and one before the list is there', async () => {
+  it('refuses a chosen file that is no calendar, and takes one before the list is there', async () => {
     const choose = async (w: ReturnType<typeof page>['w'], file: File) => {
       const input = w.get('[data-testid="input-project-calendar-file"]')
       Object.defineProperty(input.element, 'files', { configurable: true, value: [file] })
@@ -199,7 +268,17 @@ describe('calendar files on the Calendar tab', () => {
 
     const early = page({ loaded: false })
     await choose(early.w, ics())
-    expect(notifyError).toHaveBeenCalledTimes(2)
-    expect(early.upload).not.toHaveBeenCalled()
+    expect(notifyError).toHaveBeenCalledOnce()
+    expect(early.upload).toHaveBeenCalledOnce()
+  })
+
+  it('asks a finger to choose a file, not to drop one', () => {
+    const button = page().w.get('[data-testid="btn-project-calendar-file"]')
+    const [pointer, finger] = button.findAll('span')
+
+    expect(pointer.text()).toBe('Drop a calendar file here to add its dates')
+    expect(pointer.classes()).toContain('[@media(pointer:coarse)]:hidden')
+    expect(finger.text()).toBe('Choose a calendar file to add its dates')
+    expect(finger.classes()).toEqual(['hidden', '[@media(pointer:coarse)]:inline'])
   })
 })

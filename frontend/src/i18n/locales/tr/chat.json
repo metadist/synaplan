@@ -1688,6 +1688,10 @@
         "monthly": "Her ay",
         "yearly": "Her yıl"
       },
+      "gone": {
+        "place": "yer yok",
+        "rhythm": "tekrar yok"
+      },
       "proposedDone": "Öneri: tamamlandı olarak işaretle.",
       "proposedCancelled": "Öneri: kaldır, randevu iptal edildi.",
       "proposedChange": "Önerilen değişiklik: {to}.",
@@ -1838,12 +1842,14 @@
     },
     "calendarFile": {
       "drop": "Randevularını eklemek için bir takvim dosyasını buraya bırak",
+      "choose": "Randevularını eklemek için bir takvim dosyası seç",
       "read": "Okundu. Randevular onayınızı bekliyor.",
       "done": "Okundu.",
       "nothing": "Okundu. İçinde yeni bir şey yok.",
       "unreadable": "Bu takvim dosyası okunamadı",
       "tooMany": "Bu takvim dosyasında çok fazla randevu var",
-      "full": "Bu proje dolu. Artık gerekmeyen kayıtları kaldırın, dosya yeniden okunur."
+      "full": "Bu proje dolu. Artık gerekmeyen kayıtları kaldırın, dosya yeniden okunur.",
+      "later": "Henüz okunmadı. Bu her zamankinden uzun sürüyor. Randevular, dosya okunur okunmaz görünür."
     }
   },
   "promoTips": {
