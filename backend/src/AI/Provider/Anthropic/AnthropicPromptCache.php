@@ -12,8 +12,12 @@ use App\AI\Provider\PromptCacheKey;
  * Claude caches nothing without a `cache_control` marker. The marker goes on
  * content blocks (API version 2023-06-01), with the 5-minute TTL: a hit
  * refreshes it for free, and a write costs 1.25x against 2x for an hour.
- * Up to three markers, at the points the next call starts reading again:
+ * Up to four markers, the most a request may carry, at the points the next
+ * call starts reading again:
  *
+ * - the last tool. A call whose search results are the first with citations
+ *   on reads only this far: Claude then changes the system prompt on its
+ *   side;
  * - the system prompt, which with the tools before it stays put for the
  *   whole conversation;
  * - the end of the thread before the current turn. The current turn opens
@@ -21,7 +25,9 @@ use App\AI\Provider\PromptCacheKey;
  *   next turn reads up to here;
  * - the end of the request, when the call may continue as a tool loop: each
  *   step resends this prefix and appends to it. In a run step that is the
- *   last tool result, because a note the run adds after it is not kept.
+ *   last tool result, because a note the run adds after it is not kept. In
+ *   the first call of a chat turn it is the block before the last when the
+ *   last one holds for that call only ({@see PromptCacheKey::LAST_BLOCK_ONCE}).
  *
  * Every message becomes a list of blocks, so a turn reads the same whether
  * or not it carries a marker. A prompt below the model's minimum is simply
@@ -51,6 +57,11 @@ final class AnthropicPromptCache
             return $requestBody;
         }
 
+        $tools = $requestBody['tools'] ?? null;
+        if (\is_array($tools) && [] !== $tools) {
+            $requestBody['tools'][array_key_last($tools)]['cache_control'] = self::MARK;
+        }
+
         $system = $requestBody['system'] ?? null;
         if (\is_string($system) && '' !== trim($system)) {
             $requestBody['system'] = [['type' => 'text', 'text' => $system, 'cache_control' => self::MARK]];
@@ -67,7 +78,7 @@ final class AnthropicPromptCache
         }
         $toolResult = self::lastToolResult($messages[$last]['content']);
         if ($toolLoop || null !== $toolResult) {
-            $messages[$last]['content'] = self::mark($messages[$last]['content'], true);
+            $messages[$last]['content'] = self::mark($messages[$last]['content'], true, true === ($options[PromptCacheKey::LAST_BLOCK_ONCE] ?? null));
         }
         $requestBody['messages'] = $messages;
 
@@ -91,15 +102,17 @@ final class AnthropicPromptCache
 
     /**
      * Marks the last block a marker may go on, or the last tool result.
+     *
+     * @param bool $lastOnce the last block is not sent again, so the marker goes before it
      */
-    private static function mark(mixed $blocks, bool $preferToolResult): mixed
+    private static function mark(mixed $blocks, bool $preferToolResult, bool $lastOnce = false): mixed
     {
         if (!\is_array($blocks) || !array_is_list($blocks)) {
             return $blocks;
         }
         $index = $preferToolResult ? self::lastToolResult($blocks) : null;
         if (null === $index) {
-            for ($i = \count($blocks) - 1; $i >= 0; --$i) {
+            for ($i = \count($blocks) - ($lastOnce ? 2 : 1); $i >= 0; --$i) {
                 if (\is_array($blocks[$i]) && !\in_array($blocks[$i]['type'] ?? null, self::UNMARKABLE, true)) {
                     $index = $i;
                     break;

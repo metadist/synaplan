@@ -373,12 +373,6 @@ parameters:
 			path: tests/Service/EmailChannelServiceTest.php
 
 		-
-			message: '#^Call to an undefined method Doctrine\\DBAL\\Connection\:\:expects\(\)\.$#'
-			identifier: method.notFound
-			count: 10
-			path: tests/Service/RateLimitServiceUnifiedTest.php
-
-		-
 			message: '#^Unreachable statement \- code above always terminates\.$#'
 			identifier: deadCode.unreachable
 			count: 1

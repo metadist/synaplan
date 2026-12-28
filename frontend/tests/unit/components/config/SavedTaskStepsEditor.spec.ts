@@ -46,6 +46,7 @@ function task(graph: SavedTask['graph'] = null): SavedTask {
     lastRunAt: null,
     consecutiveFailures: 0,
     autoPaused: false,
+    stoppedAgent: null,
     summary: { key: 'config.savedTasks.summary.simple', params: { when: 'manual' } },
     instructionPreview: null,
     delivery: 'reply',

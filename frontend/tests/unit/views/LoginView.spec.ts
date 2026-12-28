@@ -57,6 +57,7 @@ vi.mock('@/composables/useBrandLogo', () => ({
 }))
 
 import LoginView from '@/views/LoginView.vue'
+import { i18n } from '@/i18n'
 import { rememberDesktopConnect, takeDesktopConnectResume } from '@/desktop-connect/resume'
 import { setPendingRedirect } from '@/utils/pendingAuthRedirect'
 
@@ -165,6 +166,53 @@ describe('LoginView unverified email', () => {
     expect(wrapper.find('[data-testid="alert-login-unverified"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="alert-login-error"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('Email not verified')
+  })
+})
+
+describe('LoginView in another language', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ json: async () => ({ providers: [] }) }))
+    authState.error.value = ''
+    authState.errorCode.value = null
+    authState.login.mockReset()
+    i18n.global.locale.value = 'de'
+  })
+
+  afterEach(() => {
+    i18n.global.locale.value = 'en'
+    authState.error.value = ''
+    authState.errorCode.value = null
+  })
+
+  it('translates the answer to a wrong address or password', async () => {
+    authState.error.value = 'Invalid credentials'
+    authState.errorCode.value = 'INVALID_CREDENTIALS'
+    const wrapper = await mountView()
+    await flushPromises()
+
+    const alert = wrapper.get('[data-testid="alert-login-error"]').text()
+    expect(alert).toContain('Die E-Mail-Adresse oder das Passwort ist falsch.')
+    expect(alert).not.toContain('Invalid credentials')
+  })
+
+  it('translates the hint at an address that is none, and drops it once it is one', async () => {
+    const wrapper = await mountView()
+    const email = wrapper.get('[data-testid="input-email"]')
+    await email.setValue('abc')
+    await email.trigger('blur')
+    expect(wrapper.text()).toContain('Gib eine gültige E-Mail-Adresse ein.')
+
+    await email.setValue('abc@example.com')
+    await email.trigger('blur')
+    expect(wrapper.text()).not.toContain('Gib eine gültige E-Mail-Adresse ein.')
+
+    await email.setValue('abc')
+    await wrapper.get('[data-testid="input-password"]').setValue('secret')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Gib eine gültige E-Mail-Adresse ein.')
+    expect(authState.login).not.toHaveBeenCalled()
   })
 })
 

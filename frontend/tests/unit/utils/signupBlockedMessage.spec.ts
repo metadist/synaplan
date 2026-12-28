@@ -23,10 +23,17 @@ describe('signupBlockedText', () => {
     )
   })
 
+  it('translates a wrong address or password', () => {
+    expect(signupBlockedText(t, 'INVALID_CREDENTIALS', 'Invalid credentials')).toBe(
+      't:auth.signupBlocked.invalidCredentials'
+    )
+  })
+
   it('never shows the raw busy body or transport texts', () => {
     expect(signupBlockedText(t, undefined, 'server_busy')).toBe('t:auth.signupBlocked.busy')
     expect(signupBlockedText(t, undefined, 'Network error')).toBe('t:auth.signupBlocked.network')
     expect(signupBlockedText(t, null, 'Registration failed')).toBe('t:auth.signupBlocked.failed')
+    expect(signupBlockedText(t, null, 'Login failed')).toBe('t:auth.signupBlocked.loginFailed')
   })
 
   it("keeps the server's own sentence for an unknown answer", () => {

@@ -115,12 +115,11 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, toRef, useId, watch } from 'vue'
-import { useI18n } from 'vue-i18n'
 import { XMarkIcon } from '@heroicons/vue/24/outline'
 import { useFullscreenTeleportTarget } from '@/composables/useFullscreenTeleportTarget'
 import { projectsApi, type AddSourcesResult } from '@/services/api/projectsApi'
 import { useEscapeKey } from '@/composables/useEscapeKey'
-import { sourceRefusalKey } from '@/utils/sourceRefusal'
+import { useSourceRefusal } from '@/composables/useSourceRefusal'
 
 /** Files come in through the upload; this dialog takes a link or a text. */
 type Kind = 'link' | 'text'
@@ -136,7 +135,7 @@ const emit = defineEmits<{
   added: [result: AddSourcesResult]
 }>()
 
-const { t } = useI18n()
+const refusal = useSourceRefusal()
 const { teleportTarget } = useFullscreenTeleportTarget()
 
 const uid = useId()
@@ -202,7 +201,7 @@ async function submit(): Promise<void> {
     }
     emit('added', result)
   } catch (error) {
-    errorMessage.value = t(sourceRefusalKey(error, 'projects.files.add.errorGeneric'))
+    errorMessage.value = refusal.ofRequest(error, 'projects.files.add.errorGeneric')
   } finally {
     busy.value = false
   }

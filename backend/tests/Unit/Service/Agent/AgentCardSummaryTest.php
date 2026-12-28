@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Service\Agent;
 
 use App\Entity\Agent;
 use App\Service\Agent\AgentCardSummary;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class AgentCardSummaryTest extends TestCase
@@ -34,6 +35,30 @@ final class AgentCardSummaryTest extends TestCase
 
         self::assertSame(AgentCardSummary::KEY_DRAFT, $result['key']);
         self::assertSame([], $result['params']);
+    }
+
+    #[DataProvider('stoppedStates')]
+    public function testAStoppedAgentNamesNoTimeEvenWithALiveSchedule(string $status, string $key): void
+    {
+        $result = $this->summary->describe($status, [
+            'triggers' => [
+                'schedules' => [[
+                    'id' => 'briefing',
+                    'enabled' => true,
+                    'every' => ['unit' => 'weekday', 'at' => '07:30'],
+                    'tz' => 'Europe/Berlin',
+                ]],
+            ],
+        ]);
+
+        self::assertSame(['key' => $key, 'params' => []], $result);
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function stoppedStates(): iterable
+    {
+        yield 'paused' => [Agent::STATUS_PAUSED, AgentCardSummary::KEY_PAUSED];
+        yield 'archived' => [Agent::STATUS_ARCHIVED, AgentCardSummary::KEY_ARCHIVED];
     }
 
     public function testPublishedChatAgentReadsItsKnowledge(): void
@@ -75,7 +100,7 @@ final class AgentCardSummaryTest extends TestCase
 
     public function testTwoLiveTriggersSaySeveral(): void
     {
-        $result = $this->summary->describe(Agent::STATUS_PAUSED, [
+        $result = $this->summary->describe(Agent::STATUS_PUBLISHED, [
             'triggers' => [
                 'events' => [[
                     'id' => 'inbox',

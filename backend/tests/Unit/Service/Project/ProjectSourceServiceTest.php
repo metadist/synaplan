@@ -63,7 +63,7 @@ final class ProjectSourceServiceTest extends TestCase
         $urls = $this->createMock(UrlContentService::class);
         $urls->expects(self::never())->method('fetchForReading');
         $indexer = $this->createStub(ProjectSourceIndexer::class);
-        $indexer->method('assertRate')->willThrowException(ProjectException::rateLimited('slow down'));
+        $indexer->method('assertRate')->willThrowException(ProjectException::rateLimited());
         $em = $this->createMock(EntityManagerInterface::class);
         $em->expects(self::never())->method('persist');
 
@@ -210,6 +210,25 @@ final class ProjectSourceServiceTest extends TestCase
 
         self::assertCount(1, $result['added']);
         self::assertSame(1, $result['added'][0]->toArray()['attachments']);
+    }
+
+    public function testEveryFileRefusedForTheLimitSaysWhenItIsFreeAgain(): void
+    {
+        $uploads = $this->createStub(FileUploadService::class);
+        $uploads->method('uploadBatch')->willReturn(['files' => [], 'errors' => [
+            ['filename' => 'a.pdf', 'error' => 'Rate limit exceeded for FILE_ANALYSIS. Used: 10/10'],
+            ['filename' => 'b.zip', 'error' => 'File type not allowed: zip'],
+            ['filename' => 'c.pdf', 'error' => 'Rate limit exceeded for FILE_ANALYSIS. Used: 10/10'],
+        ]]);
+        $indexer = $this->createMock(ProjectSourceIndexer::class);
+        $indexer->expects(self::once())->method('freeAgainAt')->willReturn(1_800_000_000);
+
+        $errors = $this->service($this->urlsNeverCalled(), $indexer, uploads: $uploads)
+            ->addFiles($this->project(), new User(), [$this->createStub(UploadedFile::class)])['errors'];
+
+        self::assertSame(['rate_limited', 'type_refused', 'rate_limited'], array_column($errors, 'code'));
+        self::assertSame([1_800_000_000, 1_800_000_000], array_column($errors, 'resetAt'));
+        self::assertSame(['filename', 'error', 'code'], array_keys($errors[1]));
     }
 
     private function withId(File $file, int $id): File
