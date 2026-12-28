@@ -432,8 +432,6 @@ unless it comes up)
 - **Knowing a turned-down item in other words** was walked on five
   turns in the browser only. The corpus is frozen and has no such
   turns; turns for it are a pull request of their own.
-- **A small fault, seen and not fixed** (`STATUS.md`, last block): "New
-  chat" without a sign that it is being made.
 - **Board tabs:** a repeating date is listed once with its rhythm and
   shows the day it started, not its next occurrence; a title or a day
   cannot be edited; the dark theme was not looked at again after the

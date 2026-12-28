@@ -243,6 +243,47 @@ describe('ChatInput run on this computer', () => {
     expect(wrapper.find('[data-testid="desktop-skill-picker"]').exists()).toBe(false)
   })
 
+  it('offers no skill for the chat New Chat is replacing', async () => {
+    const wrapper = await mountInput()
+    await chooseComputer(wrapper)
+    await wrapper.setProps({ chatHandover: true })
+    expect(wrapper.find('[data-testid="desktop-skill-picker"]').exists()).toBe(false)
+
+    // The new chat could not be made: the chat stays, and so does the offer.
+    await wrapper.setProps({ chatHandover: false })
+    await wrapper.get('[data-testid="btn-desktop-skill-pptx"]').trigger('click')
+    await flushPromises()
+    expect(harness.enqueueJob).toHaveBeenCalledWith(
+      expect.objectContaining({ skill: 'pptx', chatId: 10 })
+    )
+  })
+
+  it('starts no run for the chat New Chat is replacing, and keeps the text', async () => {
+    const wrapper = await mountInput()
+    await wrapper.setProps({ chatHandover: true })
+    await chooseComputer(wrapper)
+    await wrapper.setProps({ chatHandover: false })
+
+    expect(wrapper.find('[data-testid="desktop-skill-picker"]').exists()).toBe(false)
+    expect(harness.enqueueJob).not.toHaveBeenCalled()
+    const input = wrapper.get('[data-testid="input-chat-message"]').element as HTMLTextAreaElement
+    expect(input.value).toBe('Make three slides')
+  })
+
+  it('sends nothing when New Chat starts while the skill name is asked for', async () => {
+    harness.devices.value = [device({ enabledSkills: [] })]
+    const wrapper = await mountInput()
+    harness.prompt.mockImplementation(async () => {
+      await wrapper.setProps({ chatHandover: true })
+      return 'docx'
+    })
+    await chooseComputer(wrapper, device({ enabledSkills: [] }))
+
+    expect(harness.prompt).toHaveBeenCalledOnce()
+    expect(harness.enqueueJob).not.toHaveBeenCalled()
+    expect(harness.success).not.toHaveBeenCalled()
+  })
+
   it('drops the skill picker when the open chat changes', async () => {
     const wrapper = await mountInput()
     await chooseComputer(wrapper)

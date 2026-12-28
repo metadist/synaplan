@@ -12,7 +12,7 @@
       <div class="min-w-0 flex-1">
         <ProjectChatSwitcher
           :project-id="projectId"
-          :active-id="boot.ready.value ? chats.activeChatId : null"
+          :active-id="boot.ready.value && !newChat.starting.value ? chats.activeChatId : null"
           @pick="open"
           @new="startNew"
         />
@@ -26,8 +26,22 @@
       class="flex-1"
       :loads="loads"
       :pinned="pinned"
+      :opening="newChat.starting.value"
       @sent="readChats"
-    />
+    >
+      <template #chrome>
+        <!-- Always there: a screen reader says a line that appears in it. -->
+        <div class="pointer-events-none absolute inset-x-0 top-0 z-30" role="status">
+          <p
+            v-if="newChat.starting.value"
+            class="px-4 py-8 text-center text-sm txt-secondary"
+            data-testid="text-project-chat-creating"
+          >
+            {{ $t('projects.chats.creating') }}
+          </p>
+        </div>
+      </template>
+    </ChatArea>
     <p
       v-else-if="boot.failed.value"
       class="px-4 py-8 text-center text-sm text-red-600 dark:text-red-400"
@@ -37,23 +51,22 @@
       {{ $t('projects.panes.chatFailed') }}
     </p>
     <p v-else class="px-4 py-8 text-center text-sm txt-secondary" role="status">
-      {{ $t('common.loading') }}
+      {{ newChat.starting.value ? $t('projects.chats.creating') : $t('common.loading') }}
     </p>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import ChatArea from '@/components/chat/ChatArea.vue'
 import ProjectChatSwitcher from './ProjectChatSwitcher.vue'
 import { createChatHistoryLoads } from '@/composables/useChatHistoryLoads'
 import { useChatWindowEvents } from '@/composables/useChatWindowEvents'
 import { useFirstRunSetup } from '@/composables/useFirstRunSetup'
-import { useNotification } from '@/composables/useNotification'
 import { usePinnedAssistantThread } from '@/composables/usePinnedAssistantThread'
 import { useProjectChatBoot } from '@/composables/useProjectChatBoot'
+import { useProjectNewChat } from '@/composables/useProjectNewChat'
 import { titlesReadAfterRun } from '@/services/chat/titleAfterRun'
 import { useChatsStore } from '@/stores/chats'
 import { useHistoryStore } from '@/stores/history'
@@ -71,14 +84,12 @@ const emit = defineEmits<{
   turn: []
 }>()
 
-const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const chats = useChatsStore()
 const history = useHistoryStore()
 const projectChats = useProjectChatsStore()
 const { goToProviderSetup } = useFirstRunSetup()
-const { error: showError } = useNotification()
 
 const pane = ref<HTMLElement | null>(null)
 const chatArea = ref<InstanceType<typeof ChatArea> | null>(null)
@@ -88,6 +99,7 @@ const loads = createChatHistoryLoads()
 const pinned = usePinnedAssistantThread(loads.skip)
 
 let unmounted = false
+let booted: Promise<void> = Promise.resolve()
 const boot = useProjectChatBoot({
   projectId: () => props.projectId,
   askedChat: () => route.query.chat,
@@ -109,28 +121,62 @@ function nameInAddress(chatId: number): void {
 }
 
 /** The chat area loads the history of the chat that becomes active. */
-function open(chatId: number): void {
+function show(chatId: number): void {
   chats.setActiveChat(chatId)
   nameInAddress(chatId)
+}
+
+/** The chat with its history, then the place in it the person asked for. */
+async function startPage(): Promise<void> {
+  await boot.start()
+  if (unmounted || !boot.ready.value) return
+  await nextTick()
+  chatArea.value?.resumeRun()
+  if (asked) void openMessage(asked.chatId, asked.messageId)
+  else chatArea.value?.scrollToBottom(true)
+}
+
+/**
+ * What New chat waits for: the page start, tried again when it failed. Asked
+ * for before the page showed a chat, the first chat a project gets from the
+ * page start is the new chat.
+ */
+async function pageStartForNewChat(): Promise<number | null> {
+  const early = !boot.ready.value
+  if (boot.failed.value) booted = startPage()
+  await booted
+  if (!boot.ready.value) throw new Error('The project chat did not start')
+  return early ? boot.firstChat() : null
+}
+
+const newChat = useProjectNewChat({
+  projectId: () => props.projectId,
+  pageStart: pageStartForNewChat,
+  show,
+})
+
+function open(chatId: number): void {
+  show(chatId)
+  newChat.giveWay()
+}
+
+function startNew(): void {
+  asked = null
+  newChat.start()
 }
 
 /** One message of a chat: its older pages are read until it is there. */
 async function openMessage(chatId: number, messageId: number): Promise<void> {
   if (!chatArea.value) {
     asked = { chatId, messageId }
+    newChat.giveWay()
     return
   }
   nameInAddress(chatId)
   pane.value?.focus({ preventScroll: true })
-  await chatArea.value.focusMessage({ chatId, messageId })
-}
-
-async function startNew(): Promise<void> {
-  try {
-    open((await projectChats.create(props.projectId)).id)
-  } catch {
-    showError(t('projects.chats.createFailed'))
-  }
+  const onScreen = chatArea.value.focusMessage({ chatId, messageId })
+  newChat.giveWay(onScreen)
+  await onScreen
 }
 
 /** The project's chats are read again: a sent message moves its chat to the top. */
@@ -152,18 +198,14 @@ watch(titlesReadAfterRun, () => {
 
 defineExpose({ open, openMessage })
 
-onMounted(async () => {
+onMounted(() => {
   windowEvents.listen(true)
-  await boot.start()
-  if (unmounted || !boot.ready.value) return
-  await nextTick()
-  chatArea.value?.resumeRun()
-  if (asked) void openMessage(asked.chatId, asked.messageId)
-  else chatArea.value?.scrollToBottom(true)
+  booted = startPage()
 })
 
 onBeforeUnmount(() => {
   unmounted = true
+  newChat.leave()
   windowEvents.stop()
 })
 </script>

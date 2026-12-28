@@ -5,6 +5,7 @@ import { projectsApi, type ProjectChatItem } from '@/services/api/projectsApi'
 /** The chats of each project, and which project a chat is in. */
 export const useProjectChatsStore = defineStore('projectChats', () => {
   const byProject = ref<Record<string, ProjectChatItem[]>>({})
+  const createdHere = new Set<number>()
 
   const projectIdOfChat = computed(() => {
     const index = new Map<number, string>()
@@ -46,8 +47,14 @@ export const useProjectChatsStore = defineStore('projectChats', () => {
 
   async function create(projectId: string, title?: string): Promise<ProjectChatItem> {
     const chat = await projectsApi.createChat(projectId, title)
+    createdHere.add(chat.id)
     set(projectId, [chat, ...chatsOf(projectId)])
     return chat
+  }
+
+  /** The person made this chat since signing in, so it is their own. */
+  function isCreatedHere(chatId: number): boolean {
+    return createdHere.has(chatId)
   }
 
   /** Move a chat into a project. A chat is in one project at a time. */
@@ -67,6 +74,11 @@ export const useProjectChatsStore = defineStore('projectChats', () => {
     )
   }
 
+  function reset(): void {
+    byProject.value = {}
+    createdHere.clear()
+  }
+
   return {
     byProject,
     projectIdOfChat,
@@ -77,7 +89,9 @@ export const useProjectChatsStore = defineStore('projectChats', () => {
     forget,
     refresh,
     create,
+    isCreatedHere,
     move,
     remove,
+    reset,
   }
 })

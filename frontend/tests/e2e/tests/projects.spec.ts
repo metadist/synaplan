@@ -79,7 +79,7 @@ test.describe('@ci Projects', () => {
       // The chat sits beside the tabs; its other chats are behind its title.
       await page.locator(PROJECTS.chatSwitch).click()
       await page.locator(PROJECTS.chatSwitchNew).click()
-      // Until the server has made it, the chat from before is on screen, and it looks the same.
+      // Until the server has made it, the page says so and the project picker is locked.
       await expect(page).toHaveURL(/[?&]chat=\d+/, { timeout: TIMEOUTS.STANDARD })
     })
 
