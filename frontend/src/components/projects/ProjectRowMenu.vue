@@ -83,7 +83,7 @@ import {
 } from '@heroicons/vue/24/outline'
 import type { ProjectItem } from '@/services/api/projectsApi'
 import { useProjectActions } from '@/composables/useProjectActions'
-import { scrollMovesAnchor } from '@/utils/scrollMovesAnchor'
+import { anchorMoved } from '@/utils/anchorMoved'
 
 const SIDE_GAP = 6
 const EDGE_GAP = 8
@@ -95,6 +95,7 @@ const open = ref(false)
 const panel = ref<HTMLElement | null>(null)
 const style = ref<Record<string, string>>({})
 let trigger: HTMLElement | null = null
+let placedAt: DOMRect | null = null
 
 function toggle(event: MouseEvent): void {
   if (open.value) {
@@ -104,6 +105,7 @@ function toggle(event: MouseEvent): void {
   const button = event.currentTarget as HTMLElement
   trigger = button
   const anchor = button.getBoundingClientRect()
+  placedAt = anchor
   const row = button.closest<HTMLElement>('li')?.getBoundingClientRect() ?? anchor
   style.value = { top: `${row.top}px`, left: `${row.right + SIDE_GAP}px` }
   open.value = true
@@ -163,8 +165,8 @@ function close(): void {
   open.value = false
 }
 
-function onScroll(event: Event): void {
-  if (scrollMovesAnchor(event, trigger, panel.value)) close()
+function onScroll(): void {
+  if (placedAt && anchorMoved(trigger, placedAt)) close()
 }
 
 /** Every project row has a menu; only the open one listens to the page. */

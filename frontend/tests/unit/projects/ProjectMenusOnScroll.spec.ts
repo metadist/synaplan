@@ -19,6 +19,7 @@ describe('project menus while the page scrolls', () => {
   let around: HTMLElement
   let beside: HTMLElement
   let wrapper: VueWrapper
+  let buttonTop: number
 
   beforeEach(() => {
     document.body.innerHTML =
@@ -26,11 +27,16 @@ describe('project menus while the page scrolls', () => {
     app = document.getElementById('app') as HTMLElement
     around = document.getElementById('around') as HTMLElement
     beside = document.getElementById('beside') as HTMLElement
+    buttonTop = 100
+    vi.spyOn(HTMLButtonElement.prototype, 'getBoundingClientRect').mockImplementation(
+      () => new DOMRect(200, buttonTop, 80, 30)
+    )
   })
 
   afterEach(() => {
     wrapper.unmount()
     document.body.innerHTML = ''
+    vi.restoreAllMocks()
   })
 
   const menus = [
@@ -56,7 +62,9 @@ describe('project menus while the page scrolls', () => {
 
   const panel = () => app.querySelector('[role="menu"]')
 
-  async function scroll(target: EventTarget): Promise<void> {
+  /** A scroll of `target` that leaves the button where it is, or takes it along by `by`. */
+  async function scroll(target: EventTarget, by = 0): Promise<void> {
+    buttonTop -= by
     target.dispatchEvent(new Event('scroll'))
     await flushPromises()
   }
@@ -75,13 +83,13 @@ describe('project menus while the page scrolls', () => {
 
   it.each(menus)('the $name menu closes when its button scrolls away', async (menu) => {
     await open(menu)
-    await scroll(around)
+    await scroll(around, 40)
     expect(panel()).toBeNull()
   })
 
   it.each(menus)('the $name menu closes when the whole page scrolls or resizes', async (menu) => {
     await open(menu)
-    await scroll(document)
+    await scroll(document, 40)
     expect(panel()).toBeNull()
 
     await wrapper.get(`[data-testid="${menu.button}"]`).trigger('click')
@@ -103,9 +111,17 @@ describe('project menus while the page scrolls', () => {
     await flushPromises()
     row.remove()
 
-    await scroll(panel() as Element)
-    expect(panel()).not.toBeNull()
-    await scroll(around)
+    await scroll(beside)
     expect(panel()).toBeNull()
   })
+
+  it.each(menus)(
+    'the $name menu closes on the next scroll once its button was pushed away',
+    async (menu) => {
+      await open(menu)
+      buttonTop += 60
+      await scroll(beside)
+      expect(panel()).toBeNull()
+    }
+  )
 })
