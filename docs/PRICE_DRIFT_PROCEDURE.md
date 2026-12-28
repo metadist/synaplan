@@ -13,7 +13,9 @@ Step-by-step procedure for resolving a model price drift reported by the daily `
    automatically — not CI, not the sync. Every change is a reviewed catalog edit.
 2. **LiteLLM is a signal, not a source.** It has been wrong for weeks at a time (Veo 3.1
    Fast, Jina rerank). Never copy a LiteLLM number into the catalog. The only evidence that
-   counts is the provider's own price page or API.
+   counts is the provider's own price page or API. HuggingFace and TrustedTokens rows are
+   the exception: the check compares them with the provider's own list, and the `source:` on
+   the line says so. That figure is the evidence, but read it once more before you use it.
 3. **Lowering a price is the money-losing direction.** A price decrease needs explicit
    official evidence quoted in the PR. If you cannot quote it, do not lower it.
 4. **Never run `app:sync-model-prices` without `--dry-run`** against any shared database,
@@ -37,7 +39,8 @@ anything). `EXIT=1` the command broke (fix that, it is not a price problem). `EX
 
 ## Step 1 — Classify the report
 
-Only two sections require action. Everything else is steady state and reported every day.
+The sections marked **verify** require a price check. Three more ask for something else when
+they appear. The rest is steady state and reported every day.
 
 | Section in the report | Meaning | Action |
 | --- | --- | --- |
@@ -46,9 +49,11 @@ Only two sections require action. Everything else is steady state and reported e
 | `Cache / long-context price drift` | effective cache-read / cache-write / long-context tier rate differs from LiteLLM (or LiteLLM has a tier the catalog lacks) | **verify (Step 2)** |
 | `Known LiteLLM deviations` | verified LiteLLM error recorded in `ModelCatalog::LITELLM_DEVIATIONS` | none |
 | `Obsolete LiteLLM deviations` | LiteLLM now agrees with the catalog | delete that registry entry (Path B, last bullet) |
+| `Price list not loaded` | the public list of HuggingFace or TrustedTokens could not be read, so its rows are under `Unmatched` this time | none for a day; if it stays, the list moved or changed shape: fix `ModelPriceReferences` |
+| `Not on the provider's own price list` | the list of HuggingFace or TrustedTokens was read and no longer names this model or partner | no price to fix: check whether the provider still serves it, and retire the row on the provider's own evidence (`docs/PRICING_MAINTENANCE.md` § "Retiring a model") |
 | `Pricing-mode mismatch` | structurally not comparable (e.g. gpt-image per_image vs LiteLLM per_token, Cohere rerank per request) | none |
 | `Null-price protected` | LiteLLM reports 0 for a priced row | none |
-| `Unmatched` | model not in LiteLLM at all, or LiteLLM carries the bare id at another vendor (the line names it) | none here (manual re-verification is the doc's 30-day rule, not this procedure) — **except** when a named vendor is our own: then the service is missing from `BARE_MATCH_PROVIDERS` and the row is silently out of the check (Path C) |
+| `Unmatched` | model in no reference list, or LiteLLM carries the bare id at another vendor (the line names it) | none here (manual re-verification is the doc's 30-day rule, not this procedure) — **except** when a named vendor is our own: then the service is missing from `BARE_MATCH_PROVIDERS` and the row is silently out of the check (Path C) |
 
 A retired row (`BRETIREDON` set) is never in the report. Its calls go to its
 successor, so its price is not billed.
@@ -78,6 +83,10 @@ For each flagged model:
 | the catalog, and LiteLLM's entry for that id names a different vendor (`litellm_provider` ≠ our service) | the two sides price different products — the comparison is wrong, not the price | **Path C** |
 | neither | both are stale | **Path A** with the official value **and Path B** (LiteLLM stays wrong afterwards) |
 | cannot be determined | — | **STOP** (see below) |
+
+A TrustedTokens figure in the report is already converted from euros
+(`ModelPriceReferences::USD_PER_EUR`). When **every** TrustedTokens row is flagged at once,
+the rate in the catalog and that constant differ, and no price moved.
 
 For a tiered row (`json.resolution_prices`, `json.quality_prices`) compare every tier, not
 just the headline; the headline must stay equal to one of the tiers (`ModelCatalogTest`
