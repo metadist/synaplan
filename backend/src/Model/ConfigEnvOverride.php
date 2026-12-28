@@ -32,9 +32,10 @@ namespace App\Model;
  * from env files and has no other way to set them.
  *
  * `PROJECTS` has no field on that page either. Its limits are pinned the
- * same way. `PROJECTS.ENABLED` and `PROJECTS.BOARD_ENABLED` are left out:
- * `PROJECTS_ENABLED` and `PROJECTS_BOARD_ENABLED` pin them, and one switch
- * has one name. For the same reason `FILES` is not listed: its one setting
+ * same way. `PROJECTS.ENABLED`, `PROJECTS.BOARD_ENABLED` and
+ * `PROJECTS.EXPORT_ENABLED` are left out: `PROJECTS_ENABLED`,
+ * `PROJECTS_BOARD_ENABLED` and `PROJECTS_EXPORT_ENABLED` pin them, and one
+ * switch has one name. For the same reason `FILES` is not listed: its one setting
  * is the switch `FILES.MAIL_ENABLED`, which `FEATURE_FILES_MAIL_ENABLED` pins.
  *
  * `MESSAGES_GATEWAY` is managed on the Coding clients page, not on System
@@ -96,6 +97,7 @@ final readonly class ConfigEnvOverride
         'DIGEST.CURSOR',
         'PROJECTS.ENABLED',
         'PROJECTS.BOARD_ENABLED',
+        'PROJECTS.EXPORT_ENABLED',
         'MESSAGES_GATEWAY.ENABLED',
         'MESSAGES_GATEWAY.ALLOW_OPERATOR_KEY',
         'MESSAGES_GATEWAY.MCP_TOOLS_ENABLED',

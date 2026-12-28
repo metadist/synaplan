@@ -19,33 +19,50 @@ final class ChatTranscriptExporter
      */
     public function markdown(Chat $chat, array $messages): string
     {
-        $lines = ['# '.($chat->getTitle() ?: 'Chat'), ''];
+        return implode('', iterator_to_array($this->markdownParts($chat->getTitle(), $messages), false));
+    }
+
+    /**
+     * The same text piece by piece, for a chat too long to hold at once.
+     *
+     * @param iterable<Message> $messages oldest first
+     *
+     * @return \Generator<int, string>
+     */
+    public function markdownParts(?string $title, iterable $messages): \Generator
+    {
+        // The file ends with one line break, so a piece's last blanks wait for the next one.
+        $blank = '';
+        $piece = '# '.($title ?: 'Chat')."\n\n";
         foreach ($messages as $message) {
             if (!$this->include($message)) {
                 continue;
             }
-            $role = 'IN' === $message->getDirection() ? 'You' : 'Assistant';
-            $when = $message->getDateTime();
-            $model = trim((string) $message->getMeta('ai_chat_model'));
-            $cost = trim((string) ContinuedAnswerUsage::chatCost($message));
-            $heading = '## '.$role;
-            if ('' !== $when) {
-                $heading .= ' · '.$when;
-            }
-            $lines[] = $heading;
-            if ('Assistant' === $role && '' !== $model) {
-                $lines[] = 'Model: '.$model.('' !== $cost ? ' · Cost: '.$cost : '');
-            }
-            $steps = $this->stepSummary($message);
-            if ('' !== $steps) {
-                $lines[] = 'Steps: '.$steps;
-            }
-            $lines[] = '';
-            $lines[] = trim($message->getText());
-            $lines[] = '';
+            $text = rtrim($blank.$piece);
+            $blank = substr($blank.$piece, \strlen($text));
+            yield $text;
+            $piece = $this->markdownMessage($message);
         }
 
-        return rtrim(implode("\n", $lines))."\n";
+        yield rtrim($blank.$piece)."\n";
+    }
+
+    private function markdownMessage(Message $message): string
+    {
+        $role = 'IN' === $message->getDirection() ? 'You' : 'Assistant';
+        $when = $message->getDateTime();
+        $model = trim((string) $message->getMeta('ai_chat_model'));
+        $cost = trim((string) ContinuedAnswerUsage::chatCost($message));
+        $lines = ['## '.$role.('' !== $when ? ' · '.$when : '')];
+        if ('Assistant' === $role && '' !== $model) {
+            $lines[] = 'Model: '.$model.('' !== $cost ? ' · Cost: '.$cost : '');
+        }
+        $steps = $this->stepSummary($message);
+        if ('' !== $steps) {
+            $lines[] = 'Steps: '.$steps;
+        }
+
+        return implode("\n", [...$lines, '', trim($message->getText()), '', '']);
     }
 
     /**

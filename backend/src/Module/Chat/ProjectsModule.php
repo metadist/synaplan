@@ -9,6 +9,8 @@ use App\Module\Contract\FeatureModuleInterface;
 use App\Module\Contract\MobileClass;
 use App\Module\Contract\ModuleStatus;
 use App\Module\Http\ModuleGateListener;
+use App\Repository\ProjectExportQuery;
+use App\Service\Project\Export\ProjectExport;
 use App\Service\Project\Item\ProjectItemChanger;
 use App\Service\Project\Item\ProjectItemInput;
 use App\Service\Project\Item\ProjectItemList;
@@ -64,7 +66,7 @@ final class ProjectsModule implements FeatureModuleInterface
     public function configuredBy(): ConfiguredBy
     {
         return new ConfiguredBy(
-            envKeys: ['PROJECTS_ENABLED', 'PROJECTS_BOARD_ENABLED'],
+            envKeys: ['PROJECTS_ENABLED', 'PROJECTS_BOARD_ENABLED', 'PROJECTS_EXPORT_ENABLED'],
             bconfigKeys: [
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::ENABLED,
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::BOARD_ENABLED,
@@ -72,6 +74,8 @@ final class ProjectsModule implements FeatureModuleInterface
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::BOARD_ITEMS_IN_PROMPT,
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::BOARD_PROMPT_MAX_TOKENS,
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::NOTES_PROMPT_MAX_TOKENS,
+                ProjectsConfig::GROUP.'.'.ProjectsConfig::EXPORT_ENABLED,
+                ProjectsConfig::GROUP.'.'.ProjectsConfig::EXPORT_MAX_MB,
             ],
         );
     }
@@ -115,6 +119,8 @@ final class ProjectsModule implements FeatureModuleInterface
             'api_projects_items_create',
             'api_projects_items_get',
             'api_projects_items_update',
+            'api_projects_export_plan',
+            'api_projects_export_download',
         ];
     }
 
@@ -137,6 +143,8 @@ final class ProjectsModule implements FeatureModuleInterface
             ProjectItemPresenter::class,
             ProjectItemSources::class,
             ProjectZone::class,
+            ProjectExport::class,
+            ProjectExportQuery::class,
         ];
     }
 

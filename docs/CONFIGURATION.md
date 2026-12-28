@@ -795,6 +795,8 @@ See `docs/PROJECTS.md`.
 | `PROJECTS / BOARD_ITEMS_IN_PROMPT` | `40` | Most board items an answer in a project chat is told of: the open ones first, then the done ones. |
 | `PROJECTS / BOARD_PROMPT_MAX_TOKENS` | `2000` | Most tokens those items take in the prompt of an answer, with their introduction (about 350 tokens). An item that no longer fits is counted, not shown. Below about 400 no item fits and the answer is told nothing of the board. |
 | `PROJECTS / NOTES_PROMPT_MAX_TOKENS` | not set | A limit of your own, in tokens, for the project notes in the prompt of an answer, for example for the cost. Not set: every note goes along as long as they fit into what the model holds (at most half of its context window). Above a limit the newest go along, and the AI looks the others up with a tool. |
+| `PROJECTS / EXPORT_ENABLED` | `0` | Taking a project along as one ZIP: `1`, `paid`, `admins` or `0`. Never reaches further than `PROJECTS / ENABLED`. Env: `PROJECTS_EXPORT_ENABLED`. |
+| `PROJECTS / EXPORT_MAX_MB` | not set | A limit of your own, in megabytes of files, for one export. Above it the app offers the files group by group. Not set: no limit. |
 | `FILES / MAIL_ENABLED` | `1` | `1` accepts `.eml` and `.msg` files and reads them. Off, a mail is refused like any unknown file type. |
 
 ---
@@ -1946,23 +1948,25 @@ follow the stored value.
 | `CONFIG_PROJECTS_BOARD_ITEMS_IN_PROMPT` | `40` | Most board items an answer in a project chat is told of |
 | `CONFIG_PROJECTS_BOARD_PROMPT_MAX_TOKENS` | `2000` | Most tokens those items take in the prompt of an answer, with their introduction; below about 400 nothing is told |
 | `CONFIG_PROJECTS_NOTES_PROMPT_MAX_TOKENS` | not set | A limit of your own, in tokens, for the project notes in the prompt of an answer; not set, only the model's context window limits them |
+| `CONFIG_PROJECTS_EXPORT_MAX_MB` | not set | A limit of your own, in megabytes of files, for one export of a project; above it the app offers the files group by group |
 
 A limit is a whole number of at least 1. A variable that holds anything else
 (a word, `0`, `2.5`) is passed over and the stored value applies, so a typo
 never replaces a limit that is stored.
 
-The projects switches keep their own names: `PROJECTS_ENABLED` and
-`PROJECTS_BOARD_ENABLED`, each `1`, `paid`, `admins` or `0`. `admins` turns
+The projects switches keep their own names: `PROJECTS_ENABLED`,
+`PROJECTS_BOARD_ENABLED` and `PROJECTS_EXPORT_ENABLED`, each `1`, `paid`, `admins` or `0`. `admins` turns
 the feature on for accounts with the admin level only. `paid` turns it on
 for accounts on a paid plan (EDU, CORE, PRO, Legacy Pro, Team, Business)
 and for administrators; an account that pays nothing gets what `0` gives.
 While Stripe billing is not set up (no `STRIPE_SECRET_KEY`, or no price in
 any `STRIPE_PRICE_*` slot), every paid feature is open and `paid` is
 everyone; that also holds for an install that sells only through the app
-stores. The board never reaches further than projects: with
-`PROJECTS_ENABLED=admins` the board is for admins at most, with
+stores. The board and the export never reach further than projects: with
+`PROJECTS_ENABLED=admins` they are for admins at most, with
 `PROJECTS_ENABLED=paid` for paid plans at most. `CONFIG_PROJECTS_ENABLED`,
-`CONFIG_PROJECTS_BOARD_ENABLED` and `CONFIG_FILES_MAIL_ENABLED` do nothing.
+`CONFIG_PROJECTS_BOARD_ENABLED`, `CONFIG_PROJECTS_EXPORT_ENABLED` and
+`CONFIG_FILES_MAIL_ENABLED` do nothing.
 
 ---
 

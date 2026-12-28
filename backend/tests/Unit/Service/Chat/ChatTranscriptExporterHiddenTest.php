@@ -25,4 +25,25 @@ final class ChatTranscriptExporterHiddenTest extends TestCase
         self::assertStringContainsString('The essay, continued.', $markdown);
         self::assertStringNotContainsString('Continue your previous response.', $markdown);
     }
+
+    /** The export of a project writes a chat piece by piece; the text has to be the one of the chat's own export. */
+    public function testThePiecesAreTheWholeText(): void
+    {
+        $chat = (new Chat())->setTitle('Kitchen');
+        $messages = [
+            (new Message())->setDirection('IN')->setDateTime('20261228100000')->setText("  Which oven?\n\n"),
+            (new Message())->setDirection('OUT')->setDateTime('20261228100005')->setText(''),
+            (new Message())->setDirection('IN')->setText("One\n\ntwo"),
+        ];
+        $exporter = new ChatTranscriptExporter();
+
+        $pieces = iterator_to_array($exporter->markdownParts('Kitchen', $messages), false);
+
+        $expected = "# Kitchen\n\n## You · 20261228100000\n\nWhich oven?\n\n"
+            ."## Assistant · 20261228100005\n\n\n\n## You\n\nOne\n\ntwo\n";
+        self::assertCount(4, $pieces);
+        self::assertSame($expected, implode('', $pieces));
+        self::assertSame($expected, $exporter->markdown($chat, $messages));
+        self::assertSame("# Chat\n", $exporter->markdown(new Chat(), []));
+    }
 }

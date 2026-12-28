@@ -14,10 +14,13 @@ final class ProjectException extends \RuntimeException
     public const PROJECT_FULL = 'project_full';
     public const STORAGE_FULL = 'storage_full';
     public const TEXT_TOO_LONG = 'text_too_long';
+    public const EXPORT_TOO_LARGE = 'export_too_large';
+    public const EXPORT_RUNNING = 'export_running';
 
     public const NOT_FOUND = 404;
     public const INVALID = 422;
     public const LIMIT = 409;
+    public const TOO_LARGE = 413;
     public const RATE_LIMITED = 429;
     public const UPSTREAM = 502;
 
@@ -48,9 +51,14 @@ final class ProjectException extends \RuntimeException
         return new self($message, self::LIMIT, $reason);
     }
 
-    public static function rateLimited(string $message): self
+    public static function exportTooLarge(): self
     {
-        return new self($message, self::RATE_LIMITED);
+        return new self('The project is too large for one export. Export one group at a time.', self::TOO_LARGE, self::EXPORT_TOO_LARGE);
+    }
+
+    public static function rateLimited(string $message, ?string $reason = null): self
+    {
+        return new self($message, self::RATE_LIMITED, $reason);
     }
 
     public static function upstream(string $message): self

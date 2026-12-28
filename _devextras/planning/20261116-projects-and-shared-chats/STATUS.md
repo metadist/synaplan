@@ -53,7 +53,8 @@ to them.
 | PJ53 (R1) | merged 2026-12-16 | #3778 | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
 | PJ31–PJ34, PJ22, PJ42, PJ43 | merged | in the section | The board of R2, flag off. See "2026-12-17 — R2 starts with the board" below. |
 | PJ55 | under way | #4111, #4114, #4183, #4199, #4201 | The board is still off. G14, G20, G34 and G37 are met. The fixed limits on items and files are gone (§0 #219). |
-| PJ56, PJ37, PJ57, PJ58 | not started | — | The rest of R2, `06` §5 |
+| PJ57 | under way | `feat/projects-export` | Take a project with you as one ZIP, off by default, also in the phone app (§0 #152). G36 is met without `dates.ics`, which waits for PJ56. See "PJ57: a project as one ZIP" at the end. |
+| PJ56, PJ37, PJ58 | not started | — | The rest of R2, `06` §5 |
 | R3 and the final set | not started | — | `06` §5; every ☐ and Ask row of §0 waits for its step |
 
 ---
@@ -5817,3 +5818,48 @@ The flag migration that turns projects and mails as files on is #3778.
     account and a number per month on a paid one. 2) After "New chat" nothing
     shows that the server is still making it (`ProjectChatPane.vue`,
     `startNew`); the project picker acts on the chat before until then.
+- **PJ57: a project as one ZIP** (branch `feat/projects-export`,
+  2026-12-28). "Export" in the project's menu and an icon on the project
+  page, off by default (`PROJECTS_EXPORT_ENABLED`). The owner's eight
+  answers are in §0 #152, the ZIP and the routes in `03` §10 and §22.
+  - **Without `dates.ics`.** The calendar writer of PJ56 is not on `main`.
+    That part is a pull request of its own; PJ58 needs it. Until then the
+    dates are in `project.json` only.
+  - **G36, without `dates.ics`: met.** Ten files of 25 MB and 3,000 small
+    ones, 5,000 items, a chat of 400 long messages: a ZIP of 275 MB, memory
+    grew by 19.5 MB (bar 64 MB), counts and hashes match, the CSV is read
+    back, `project.json` is checked against its schema.
+    `php -d memory_limit=-1 bin/phpunit --filter 'ProjectExport'`; the
+    number is printed. The test boots without debug mode, because there
+    Doctrine keeps every query.
+  - **Second pass.** 88 new tests, 22 of them red, 13 things to fix, all
+    fixed here. No contents of another person were in a ZIP. The worst: the
+    ID of another member's private item on a task that belongs to it, and a
+    link on the disk that was followed out of the upload folder. The tests
+    are the `ProjectExportAttack*Test` files; a new text column of the seven
+    tables they mark has to be put in their list only when a person may
+    have it.
+  - **Phone app.** The system writes the file, so the app's memory does not
+    grow with it: 210 MB in the iPhone simulator and in an Android emulator,
+    hash equal to the original. The app has to stay open, there is no
+    resume, and iOS needs up to twice the space for a moment.
+    `Filesystem.downloadFile` is deprecated; a later store release should
+    move to `@capacitor/file-transfer`.
+  - **One new row in `longWaitBaseline.json`**, allowed by the owner on
+    2026-12-28: the web server ends a request after 300 seconds of
+    wall-clock time, so the export renews its limit with every piece it
+    sends (600 seconds) and puts the old one back. A slow download holds one
+    of the 16 places for long answers until it is done.
+  - **Walked** in the browser: five languages, light and dark, phone width,
+    one group, chats turned off, a second export while one runs. ZIPs
+    unpacked and looked through.
+  - **Not tested:** a real phone, the file name in Firefox and Safari, real
+    Excel, Windows, a connection that really breaks, the lock in Redis under
+    real workers.
+  - **Found on the way, not fixed here:** 1) On a phone the menu has no
+    entry for projects; a project page is reached there only by a link.
+    2) The item API names an item's source file and the ID of its parent
+    without asking who sees them (`ProjectItemPresenter`); it matters once
+    projects have members (R3). 3) `FolderFileQuery` still counts a file
+    that was deleted in its cloud. 4) `unzip` on the command line of macOS
+    cannot read names with umlauts; the Finder can.

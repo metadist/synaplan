@@ -17,8 +17,9 @@ use App\Service\Config\PositiveIntSetting;
  * else. `paid`: on for accounts on a paid plan and for administrators, off
  * for an account that pays nothing. The board's switch
  * (`PROJECTS.BOARD_ENABLED`, `PROJECTS_BOARD_ENABLED`) has the same four
- * values. Whether one person has projects, or the board, is
- * {@see ProjectsAccess}.
+ * values, and so has the export's (`PROJECTS.EXPORT_ENABLED`,
+ * `PROJECTS_EXPORT_ENABLED`). Whether one person has projects, the board or
+ * the export is {@see ProjectsAccess}.
  */
 final readonly class ProjectsConfig
 {
@@ -31,6 +32,8 @@ final readonly class ProjectsConfig
     public const BOARD_ITEMS_IN_PROMPT = 'BOARD_ITEMS_IN_PROMPT';
     public const BOARD_PROMPT_MAX_TOKENS = 'BOARD_PROMPT_MAX_TOKENS';
     public const NOTES_PROMPT_MAX_TOKENS = 'NOTES_PROMPT_MAX_TOKENS';
+    public const EXPORT_ENABLED = 'EXPORT_ENABLED';
+    public const EXPORT_MAX_MB = 'EXPORT_MAX_MB';
 
     public const DEFAULT_INSTRUCTIONS_MAX_CHARS = 4000;
     public const DEFAULT_BOARD_ITEMS_IN_PROMPT = 40;
@@ -45,6 +48,7 @@ final readonly class ProjectsConfig
         private ConfigRepository $configRepository,
         private string $envValue = '',
         private string $boardEnvValue = '',
+        private string $exportEnvValue = '',
     ) {
     }
 
@@ -88,21 +92,39 @@ final readonly class ProjectsConfig
      */
     public function boardAudience(): ProjectsAudience
     {
-        $projects = $this->audience();
-        if (ProjectsAudience::Off === $projects) {
-            return ProjectsAudience::Off;
-        }
-        $board = $this->read($this->boardEnvValue)
-            ?? $this->read((string) $this->configRepository->getValue(0, self::GROUP, self::BOARD_ENABLED))
-            ?? ProjectsAudience::Off;
-
-        return $projects->narrowerOf($board);
+        return $this->withinProjects($this->boardEnvValue, self::BOARD_ENABLED);
     }
 
     /** Whether the board exists on this install, for someone. */
     public function isBoardEnabled(): bool
     {
         return ProjectsAudience::Off !== $this->boardAudience();
+    }
+
+    /**
+     * Who can take a project along as one ZIP (`PROJECTS.EXPORT_ENABLED`).
+     * Like the board, it never reaches further than projects do.
+     */
+    public function exportAudience(): ProjectsAudience
+    {
+        return $this->withinProjects($this->exportEnvValue, self::EXPORT_ENABLED);
+    }
+
+    /** Whether the export exists on this install, for someone. */
+    public function isExportEnabled(): bool
+    {
+        return ProjectsAudience::Off !== $this->exportAudience();
+    }
+
+    /**
+     * The most bytes of files one export holds, when the operator sets a
+     * limit in megabytes. Null, the default: a project of any size (§0 #152).
+     */
+    public function exportMaxBytes(): ?int
+    {
+        $megabytes = PositiveIntSetting::read($this->configRepository, self::GROUP, self::EXPORT_MAX_MB);
+
+        return null === $megabytes ? null : $megabytes * 1024 * 1024;
     }
 
     /**
@@ -149,6 +171,20 @@ final readonly class ProjectsConfig
     public function instructionsMaxChars(): int
     {
         return $this->positiveInt(self::INSTRUCTIONS_MAX_CHARS, self::DEFAULT_INSTRUCTIONS_MAX_CHARS);
+    }
+
+    /** A part of the projects feature with a switch of its own, off unless something names a position. */
+    private function withinProjects(string $envValue, string $setting): ProjectsAudience
+    {
+        $projects = $this->audience();
+        if (ProjectsAudience::Off === $projects) {
+            return ProjectsAudience::Off;
+        }
+        $part = $this->read($envValue)
+            ?? $this->read((string) $this->configRepository->getValue(0, self::GROUP, $setting))
+            ?? ProjectsAudience::Off;
+
+        return $projects->narrowerOf($part);
     }
 
     private function read(string $value): ?ProjectsAudience

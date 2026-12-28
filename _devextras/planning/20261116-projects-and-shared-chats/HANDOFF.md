@@ -55,9 +55,10 @@ last entries are PJ22, PJ34, PJ42, PJ43 and PJ55.
 | PJ55, first piece: the board's side calls run on the memory model | #4111 |
 | PJ55, second piece: the counter "board opened" and Admin → Usage → Project board | #4114 |
 | PJ55, third piece: the list of a large project is measured and has a test (G37); no product code | #4183 |
-| PJ55, fourth piece: no fixed limit on items and files, long lists load and draw in parts (§0 #219, #220) | `feat/projects-no-fixed-limits` |
+| PJ55, fourth piece: no fixed limit on items and files, long lists load and draw in parts (§0 #219, #220) | #4199 |
+| PJ55, fifth piece: pictures of the project page in CI (G34) | #4201 |
 
-No pull request of this track is open. The board is off by default
+Open: PJ57, a project as one ZIP (`feat/projects-export`), off by default. The board is off by default
 (`PROJECTS_BOARD_ENABLED`); nothing was switched on. The project search
 does not depend on the board: whoever has projects has it
 (`PROJECTS_ENABLED`), and items appear in it only where the board is on.
@@ -101,8 +102,8 @@ each one starts)
    to 1, only after the owner has read the numbers and said so. Stop and
    ask when undo is at 10 % or more, or accept at 60 % or less.
 3. **After PJ55:** PJ56 (calendar files), PJ37 (calendar subscription),
-   PJ57 (export as ZIP), PJ58 (turns them on), then R3 with shared
-   projects. `06` §5 has the order; their Ask rows in `00` §0 come first.
+   PJ57 (export as ZIP: built, `dates.ics` follows after PJ56), PJ58
+   (turns them on), then R3 with shared projects. `06` §5 has the order; their Ask rows in `00` §0 come first.
 
 **Owner decisions of 2026-12-24** (in force)
 
@@ -121,6 +122,9 @@ each one starts)
 - The fixed limits on items and files go, in a pull request of their own,
   before the board is on for everyone (§0 #219). An operator may set a
   limit of their own; none is set by default (§0 #220).
+- The export of a project (§0 #152): no size limit by default, no chats
+  where the administrator turned their export off, and the phone app has
+  it too. Google's Open Knowledge Format is left out.
 
 **What to watch** (new; the lists in the updates below still hold)
 
@@ -1500,8 +1504,9 @@ The owner chose on 2026-12-08: close the gaps before the flags go on.
    the switch-on. The boss's word on #134 is owed before PJ75
    (`STATUS.md`, "Apps stay on, and a page of an app can be a source").
 8. Open with the owner: §0 #46 is not ticked (asked on 2026-12-08, no
-   answer yet); the Open Knowledge Format note at PJ57 (above). Ask
-   again before the step that needs the answer; do not decide either.
+   answer yet). Ask again before the step that needs the answer; do not
+   decide it. The Open Knowledge Format is decided: left out (owner,
+   2026-12-28, §0 #152).
 
 ### What to watch
 

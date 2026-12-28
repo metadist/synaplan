@@ -97,6 +97,30 @@ A chat started in a project (**Chats → New chat**) answers from the project's 
 
 ---
 
+## Take a project along
+
+**Export** in the project's `⋯` menu, or the download icon beside its name, downloads the whole project as one ZIP in open formats. The export is off until an operator turns it on (see [Switches](#switches)).
+
+| In the ZIP | What it is |
+| ---------- | ---------- |
+| `files/<group>/…` | Every file under its own name, in the folder of its group. Files without a group lie directly in `files/`. A stored link or text comes as a Markdown file. |
+| `tasks.csv`, `costs.csv`, `decisions.csv` | The board as tables: comma-separated, UTF-8, English column names. `costs.csv` and `decisions.csv` are there when the project has some. |
+| `notes.md` | What the AI remembers of the project, with who said it and when. |
+| `chats/…` | Your chats of the project as Markdown. |
+| `project.json` | Everything with all details, also what was only proposed or was removed. Its format: [`schemas/project-export.schema.json`](schemas/project-export.schema.json). |
+
+- The ZIP holds what you see in the project, nothing another person keeps private.
+- Names are changed where a system could not unpack them: `/` and similar signs become `-`, and two names that differ only in upper and lower case get a number. `project.json` keeps the original name.
+- A cell that a spreadsheet would run as a formula starts with an apostrophe.
+- A German Excel shows a comma-separated file in one column when it is opened with a double click. Use **Data → From Text/CSV** there.
+- One export runs at a time per person. There is no size limit unless the operator sets one with `PROJECTS / EXPORT_MAX_MB`; above it, the app offers the files group by group.
+- When the administrator has turned off exporting chats, the ZIP comes without them, and the app says so.
+- In the phone app, Android saves the ZIP under Documents, and iOS opens the share sheet with **Save to Files**. The app has to stay open until the download is done.
+
+The API is `GET /api/v1/projects/{uuid}/export`; `GET /api/v1/projects/{uuid}/export/plan` says beforehand how large it will be.
+
+---
+
 ## Switches
 
 Projects are on for everyone. An operator turns them off, on for paid plans, or on for administrators only, with `PROJECTS_ENABLED`, or with the stored `BCONFIG` row (`BOWNERID = 0`). The environment wins over the stored value. There is no admin page for these switches yet.
@@ -105,6 +129,7 @@ Projects are on for everyone. An operator turns them off, on for paid plans, or 
 | ------- | ----------- | ------ |
 | `PROJECTS / ENABLED` | `PROJECTS_ENABLED` | `1` on for everyone · `paid` on for paid plans · `admins` on for administrators only · `0` off. Empty follows the stored row. |
 | `PROJECTS / BOARD_ENABLED` | `PROJECTS_BOARD_ENABLED` | The project board (tasks, dates, decisions, costs, notes), off by default. `1` on for everyone who has projects · `paid` on for paid plans · `admins` on for administrators only · `0` off. It never reaches further than `PROJECTS_ENABLED`. |
+| `PROJECTS / EXPORT_ENABLED` | `PROJECTS_EXPORT_ENABLED` | Taking a project along as a ZIP, off by default. The same values, and it never reaches further than `PROJECTS_ENABLED`. It does not need the board: without it, the ZIP has no tables and notes. |
 | `FILES / MAIL_ENABLED` | `FEATURE_FILES_MAIL_ENABLED` | `1` (the default) lets projects take `.eml` and `.msg` files. Off, a mail is refused like any unknown file type. |
 
 With the board on, a project page has the tabs **Overview**, **Tasks**, **Calendar**, **Files** and **AI** beside the chat. A project with a task or a date opens on the Overview, a project without one on Files; a link with `?tab=` opens that tab. The **Overview** says how many tasks are done and shows a card for each of these that has something in it: what the AI proposed and waits for a yes (**To confirm**), the next three open tasks, the next three dates, the costs and the decisions. It reads the same list as the Tasks and Calendar tabs, so a tick or a removal there shows at once. A cost is written in the project's currency (`currency` of the project, an ISO 4217 code); without one it is the plain number. A cost or a decision is removed with its cross, with **Undo** for twelve seconds.

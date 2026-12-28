@@ -611,7 +611,8 @@
             "configured_by": {
                 "env": [
                     "PROJECTS_ENABLED",
-                    "PROJECTS_BOARD_ENABLED"
+                    "PROJECTS_BOARD_ENABLED",
+                    "PROJECTS_EXPORT_ENABLED"
                 ],
                 "bconfig": [
                     "PROJECTS.ENABLED",
@@ -619,7 +620,9 @@
                     "PROJECTS.MAX_ITEMS",
                     "PROJECTS.BOARD_ITEMS_IN_PROMPT",
                     "PROJECTS.BOARD_PROMPT_MAX_TOKENS",
-                    "PROJECTS.NOTES_PROMPT_MAX_TOKENS"
+                    "PROJECTS.NOTES_PROMPT_MAX_TOKENS",
+                    "PROJECTS.EXPORT_ENABLED",
+                    "PROJECTS.EXPORT_MAX_MB"
                 ],
                 "providers": [],
                 "plugs": []

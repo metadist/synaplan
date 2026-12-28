@@ -1,0 +1,150 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\Project\Export;
+
+use App\Entity\ProjectItem;
+use App\Entity\User;
+use App\Repository\ProjectExportQuery;
+use App\Repository\UserRepository;
+use App\Service\Project\Item\ProjectItemPresenter;
+
+/**
+ * The board in the export: `tasks.csv`, `costs.csv`, `decisions.csv` and
+ * `notes.md` for people, every item with every field for `project.json`.
+ * What was only proposed or was dropped stands in `project.json` alone.
+ */
+final readonly class ProjectExportItems
+{
+    private const NOTES_HEAD = "# Notes\n\n";
+
+    public function __construct(
+        private ProjectExportQuery $query,
+        private ProjectItemPresenter $presenter,
+        private UserRepository $users,
+    ) {
+    }
+
+    public function write(ProjectExportScope $scope, ProjectExportSpool $spool, ProjectExportList $all): void
+    {
+        $tasks = new ProjectExportCsv(['title', 'state', 'due', 'person', 'belongs to', 'source', 'created', 'changed']);
+        $costs = new ProjectExportCsv(['title', 'amount', 'currency', 'estimated', 'state', 'source', 'created', 'changed']);
+        $decisions = new ProjectExportCsv(['title', 'detail', 'source', 'created', 'changed']);
+        $notes = ProjectExportSpool::temporary();
+        ProjectExportSpool::put($notes, self::NOTES_HEAD);
+
+        $names = [];
+        foreach ($this->query->items($scope->projectId(), $scope->viewerId) as $items) {
+            $parents = $this->query->seenItems($scope->projectId(), $scope->viewerId, array_values(array_unique(array_filter(
+                array_map(static fn (ProjectItem $item): ?int => $item->getParentId(), $items),
+            ))));
+            $shapes = $this->shapes($scope, $items, $parents);
+            foreach ($items as $index => $item) {
+                $by = $names[$item->getCreatedBy()] ??= $this->name($item->getCreatedBy());
+                $all->add([...$shapes[$index], 'createdBy' => $by]);
+                if (!self::isOnTheBoard($item->getState())) {
+                    continue;
+                }
+                $source = self::source($shapes[$index]);
+                $parent = $parents[$item->getParentId() ?? 0] ?? null;
+                $dates = [$this->time($scope, $item->getCreated()), $this->time($scope, $item->getUpdated())];
+                match ($item->getKind()) {
+                    ProjectItem::KIND_TASK => $tasks->row([
+                        $item->getTitle(), $item->getState(), $this->due($scope, $item), $item->getContact(),
+                        null !== $parent && self::isOnTheBoard($parent['state']) ? $parent['title'] : null, $source, ...$dates,
+                    ]),
+                    ProjectItem::KIND_COST => $costs->row([
+                        $item->getTitle(), $item->getAmount(), $scope->project->getCurrency(), $item->isEstimated() ? 'yes' : 'no',
+                        $item->getState(), $source, ...$dates,
+                    ]),
+                    ProjectItem::KIND_DECISION => $decisions->row([$item->getTitle(), $item->getDetail(), $source, ...$dates]),
+                    ProjectItem::KIND_NOTE => ProjectExportSpool::put($notes, self::note($item, $by, $dates[0])),
+                    default => null,
+                };
+            }
+        }
+
+        $spool->add('tasks.csv', $tasks->stream());
+        foreach (['costs.csv' => $costs, 'decisions.csv' => $decisions] as $path => $table) {
+            if (!$table->isEmpty()) {
+                $spool->add($path, $table->stream());
+            }
+        }
+        $spool->add('notes.md', $notes);
+    }
+
+    /**
+     * The shape the app gets, without a file or an item the person does not see.
+     *
+     * @param list<ProjectItem>                               $items
+     * @param array<int, array{title: string, state: string}> $parents
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function shapes(ProjectExportScope $scope, array $items, array $parents): array
+    {
+        $shapes = $this->presenter->items($scope->projectId(), $items, $scope->viewerId);
+        $files = array_values(array_unique(array_filter(array_map(static fn (array $shape): ?int => $shape['sourceFile']['id'] ?? null, $shapes))));
+        $seen = $this->query->seenFiles($scope->project->getUserId(), $scope->project->getGroupKey(), $scope->viewerId, $files);
+
+        return array_map(static fn (array $shape, ProjectItem $item): array => [
+            ...$shape,
+            'sourceFile' => isset($seen[$shape['sourceFile']['id'] ?? 0]) ? $shape['sourceFile'] : null,
+            'parentId' => isset($parents[$item->getParentId() ?? 0]) ? $shape['parentId'] : null,
+        ], $shapes, $items);
+    }
+
+    private static function isOnTheBoard(string $state): bool
+    {
+        return \in_array($state, [ProjectItem::STATE_OPEN, ProjectItem::STATE_DONE], true);
+    }
+
+    private function name(int $userId): ?string
+    {
+        $user = $this->users->find($userId);
+
+        return $user instanceof User ? $user->getDisplayName() : null;
+    }
+
+    private function due(ProjectExportScope $scope, ProjectItem $item): ?string
+    {
+        $due = $item->getEndAt();
+        if (null === $due) {
+            return null;
+        }
+
+        // An all-day time is a calendar day, not a moment that moves with the zone.
+        return $item->isAllDay() ? $due->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d') : $this->time($scope, $due);
+    }
+
+    private function time(ProjectExportScope $scope, \DateTimeImmutable $at): string
+    {
+        return $at->setTimezone($scope->zone)->format('Y-m-d H:i');
+    }
+
+    /**
+     * @param array<string, mixed> $shape
+     */
+    private static function source(array $shape): string
+    {
+        return match ($shape['sourceKind']) {
+            ProjectItem::SOURCE_MESSAGE => self::named('chat', $shape['sourceChat']['title'] ?? null),
+            ProjectItem::SOURCE_FILE => self::named('file', $shape['sourceFile']['name'] ?? null),
+            default => 'by hand',
+        };
+    }
+
+    private static function named(string $kind, ?string $name): string
+    {
+        return null === $name || '' === $name ? $kind : $kind.': '.$name;
+    }
+
+    private static function note(ProjectItem $item, ?string $by, string $when): string
+    {
+        $text = trim($item->getTitle().' '.($item->getDetail() ?? '')).' ('.(null === $by ? '' : $by.', ').$when.')';
+
+        // The name as well: a line break in it would start a note nobody wrote.
+        return '- '.trim((string) preg_replace('/\s+/u', ' ', mb_scrub($text, 'UTF-8')))."\n";
+    }
+}

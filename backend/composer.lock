@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "b59b3b9b76422ce0b7e1e8f456bc7fa4",
+    "content-hash": "f0e5a2d072235419e3c298d648f3180d",
     "packages": [
         {
             "name": "api-platform/doctrine-common",
