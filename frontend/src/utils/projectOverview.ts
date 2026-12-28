@@ -42,16 +42,17 @@ export interface ProposalSource {
 /**
  * What waits for an answer, by where it came from: one group per file, one
  * for the files that left the project, one for what others wrote in a text
- * or a file inside a chat, one for the chats themselves. Only the chats
- * propose changes to an item that is on the board already, wherever that
- * item came from. Groups and items keep their order.
+ * or a file inside a chat, one for the chats themselves. A change to an
+ * item that is on the board already goes by what proposed the change, a
+ * calendar file or a chat, wherever the item came from. Groups and items keep their order.
  */
 export function proposalSources(items: BoardItem[]): ProposalSource[] {
   const groups = new Map<string, ProposalSource>()
   for (const item of items) {
-    const fromFile = item.state === 'proposed' && item.sourceKind === 'file'
-    const file = fromFile ? item.sourceFile : null
-    const outside = item.sourceFileGone ? 'goneFile' : 'pasted'
+    const isNew = item.state === 'proposed'
+    const fromFile = isNew ? item.sourceKind === 'file' : item.proposedChangeFileGone
+    const file = isNew ? (fromFile ? item.sourceFile : null) : item.proposedChangeFile
+    const outside = isNew && !item.sourceFileGone ? 'pasted' : 'goneFile'
     const from = file ? 'file' : fromFile ? outside : 'chat'
     const key = file ? `file-${file.id}` : from
     const group = groups.get(key)

@@ -1897,6 +1897,7 @@
     "calendarFile": {
       "drop": "Drop a calendar file here to add its dates",
       "read": "Read. Its dates wait for your yes.",
+      "done": "Read.",
       "nothing": "Read. There is nothing new in it.",
       "unreadable": "This calendar file could not be read",
       "tooMany": "This calendar file has too many dates",

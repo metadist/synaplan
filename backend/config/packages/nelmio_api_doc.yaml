@@ -99,7 +99,7 @@ nelmio_api_doc:
                 ProjectBoardItem:
                     type: object
                     description: "One item of a project's board. An all-day time is a calendar day (2026-11-30), any other time ISO 8601 in UTC."
-                    required: [id, kind, state, parentId, sort, visibility, waitingSince, title, detail, startAt, endAt, dueAt, allDay, rrule, place, contact, amount, estimated, sourceKind, sourceChat, sourceFile, sourceFileGone, proposedChange, createdAt, updatedAt]
+                    required: [id, kind, state, parentId, sort, visibility, waitingSince, title, detail, startAt, endAt, dueAt, allDay, rrule, place, contact, amount, estimated, sourceKind, sourceChat, sourceFile, sourceFileGone, proposedChange, proposedChangeFile, proposedChangeFileGone, createdAt, updatedAt]
                     properties:
                         id: {type: string, format: uuid}
                         kind: {type: string, enum: [task, date, decision, cost, note]}
@@ -131,13 +131,22 @@ nelmio_api_doc:
                         sourceFile:
                             type: object
                             nullable: true
-                            description: "The file of this project the item was read from. Null for an item from a chat or added by hand, and when that file is no longer in the project"
+                            description: "The file of this project the item was read from; for a calendar file that came in a mail, the mail. Null for an item from a chat or added by hand, and when that file is no longer in the project"
                             required: [id, name]
                             properties:
                                 id: {type: integer, example: 4711}
                                 name: {type: string, example: "Offer Steinwerk.pdf"}
                         sourceFileGone: {type: boolean, example: false, description: "True when the item was read from a file that is no longer in this project. False with sourceKind file and no sourceFile: it was read from a text or a file inside a chat"}
                         proposedChange: {type: object, nullable: true, additionalProperties: true, example: {dueAt: "2026-12-22"}, description: "A change the AI proposes to this item; the fields as ProjectBoardItemChange takes them. It waits until the person accepts or rejects it"}
+                        proposedChangeFile:
+                            type: object
+                            nullable: true
+                            description: "The calendar file, or the mail it came in, that proposes the change. Null for a change from a chat, and when that file is no longer in the project"
+                            required: [id, name]
+                            properties:
+                                id: {type: integer, example: 4712}
+                                name: {type: string, example: "invitation.ics"}
+                        proposedChangeFileGone: {type: boolean, example: false, description: "True when the change came from a file that is no longer in this project"}
                         createdAt: {type: string, format: date-time}
                         updatedAt: {type: string, format: date-time}
                 ProjectBoardAnswerChanges:

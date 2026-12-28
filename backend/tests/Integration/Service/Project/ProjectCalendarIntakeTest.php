@@ -18,6 +18,8 @@ use App\Service\Project\Board\ProjectBoardFileReading;
 use App\Service\Project\Board\ProjectBoardFileWriter;
 use App\Service\Project\Board\ProjectBoardOp;
 use App\Service\Project\Calendar\ProjectCalendarFiles;
+use App\Service\Project\Item\ProjectItemAnswers;
+use App\Service\Project\Item\ProjectItemPresenter;
 use App\Service\Project\Item\ProjectItemService;
 use App\Tests\Trait\ProjectFixturesTrait;
 use Doctrine\ORM\EntityManagerInterface;
@@ -281,6 +283,32 @@ final class ProjectCalendarIntakeTest extends KernelTestCase
         self::assertNotContains('Broken', array_column($this->dates($project), 'title'));
     }
 
+    public function testAProposalNamesItsFileAndAChangeTheFileThatAsksForIt(): void
+    {
+        $project = $this->project();
+        $first = $this->read($project, (string) file_get_contents(self::CORPUS.'/resent-after-it-was-added.first.ics'));
+        $before = ['id' => $first->getFileId(), 'name' => 'dates.ics'];
+        self::assertSame($before, $this->shown($project)['sourceFile']);
+        $this->answer($project, ['answer' => 'yes']);
+
+        $mail = $this->newProjectFile($project, 'castle.eml', type: 'eml');
+        $second = $this->read($project, (string) file_get_contents(self::CORPUS.'/resent-after-it-was-added.moved.ics'), $mail);
+
+        $named = ['id' => $mail->getId(), 'name' => 'castle.eml'];
+        $shown = $this->shown($project);
+        self::assertSame([$before, $named, false], [$shown['sourceFile'], $shown['proposedChangeFile'], $shown['proposedChangeFileGone']], 'an invitation goes by its mail');
+
+        $this->answer($project, ['change' => 'yes']);
+        self::assertSame($named, $this->shown($project)['sourceFile'], 'after a yes the date says what the newer file says');
+        static::getContainer()->get(ProjectItemAnswers::class)->answer($project, $project->getUserId(), ['items' => [$this->items($project)[0]->getUuid()], 'answer' => ProjectItemAnswers::UNDO]);
+        self::assertSame($before, $this->shown($project)['sourceFile'], 'and no longer once the yes is taken back');
+
+        $this->em->remove($second);
+        $this->em->flush();
+        $shown = $this->shown($project);
+        self::assertSame([null, true], [$shown['proposedChangeFile'], $shown['proposedChangeFileGone']]);
+    }
+
     public function testAnotherProjectIsNeverTouched(): void
     {
         $mine = $this->project();
@@ -302,6 +330,15 @@ final class ProjectCalendarIntakeTest extends KernelTestCase
         $this->em->flush();
 
         return $project;
+    }
+
+    /** @return array<string, mixed> the only date, as the page gets it */
+    private function shown(Project $project): array
+    {
+        $items = $this->items($project);
+        self::assertCount(1, $items);
+
+        return static::getContainer()->get(ProjectItemPresenter::class)->item($items[0], $project->getUserId());
     }
 
     /** Reads a calendar file as the background does after it was added. */

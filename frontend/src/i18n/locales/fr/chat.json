@@ -1897,6 +1897,7 @@
     "calendarFile": {
       "drop": "Déposez ici un fichier d’agenda pour ajouter ses rendez-vous",
       "read": "Lu. Ses rendez-vous attendent votre accord.",
+      "done": "Lu.",
       "nothing": "Lu. Il ne contient rien de nouveau.",
       "unreadable": "Ce fichier d’agenda n’a pas pu être lu",
       "tooMany": "Ce fichier d’agenda contient trop de rendez-vous",

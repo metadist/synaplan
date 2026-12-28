@@ -43,6 +43,7 @@ final readonly class ProjectItemPresenter
                 $parents,
                 ProjectItem::SOURCE_MESSAGE === $item->getSourceKind() ? ($chats[$source] ?? null) : null,
                 ProjectItem::SOURCE_FILE === $item->getSourceKind() ? ($files[$source] ?? null) : null,
+                $files[$item->getProposedChange()['fileId'] ?? 0] ?? null,
             );
         }, $items);
     }
@@ -59,10 +60,11 @@ final readonly class ProjectItemPresenter
      * @param array<int, string>                      $parents
      * @param array{id: int, title: string|null}|null $chat
      * @param array{id: int, name: string}|null       $file
+     * @param array{id: int, name: string}|null       $changeFile
      *
      * @return array<string, mixed>
      */
-    private function shape(ProjectItem $item, array $parents, ?array $chat, ?array $file): array
+    private function shape(ProjectItem $item, array $parents, ?array $chat, ?array $file, ?array $changeFile): array
     {
         $isTask = ProjectItem::KIND_TASK === $item->getKind();
         $parentId = $item->getParentId();
@@ -92,6 +94,8 @@ final readonly class ProjectItemPresenter
             // Without a number it was read out of a text or a file inside a chat.
             'sourceFileGone' => null === $file && ProjectItem::SOURCE_FILE === $item->getSourceKind() && null !== $item->getSourceId(),
             'proposedChange' => $item->getProposedChange()['fields'] ?? null,
+            'proposedChangeFile' => $changeFile,
+            'proposedChangeFileGone' => null === $changeFile && isset($item->getProposedChange()['fileId']),
             'createdAt' => $item->getCreated()->format(\DateTimeInterface::ATOM),
             'updatedAt' => $item->getUpdated()->format(\DateTimeInterface::ATOM),
         ];

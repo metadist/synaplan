@@ -1404,7 +1404,8 @@ behind `PROJECTS.CALENDAR_FEED_ENABLED`, like the subscription.
   date as an iCalendar file with the same `UID` as in the feed, so a
   calendar that has both shows it once.
 - **In.** An `.ics` project file, and the calendar part of a mail that is
-  a project file (§20.3), are read once after indexing. Every event
+  a project file (§20.3), are read once after indexing. Every event that
+  is running or still to come (§0 #222)
   becomes a `date` item in state `proposed` with `BSOURCEKIND = file` and
   the file as `BSOURCEID` (stage 3 of `05` §3).
 - **The same event again.** An event's `UID` is kept on its item as its
@@ -1414,7 +1415,9 @@ behind `PROJECTS.CALENDAR_FEED_ENABLED`, like the subscription.
   look, before it is stored and before it is matched, so none is cut
   and no `UID` can pass for another. A later file or mail with that
   `UID` is the
-  same event, whichever upload brought it. The match is made inside the
+  same event, whichever upload brought it. `BSOURCEVERSION`, varchar(32)
+  null, keeps the version that was seen last, also of a change that was
+  refused, and `BPLACE` the place (§0 #221). The match is made inside the
   project and inside what the person may see. Only a newer version counts
   (`SEQUENCE`, then `DTSTAMP`); an older or equal one changes nothing.
   - The item is still `proposed`: the proposal is updated in place.
@@ -1459,7 +1462,21 @@ behind `PROJECTS.CALENDAR_FEED_ENABLED`, like the subscription.
   the day of the series it replaces; the series itself is left for the
   person to change. A single date from a series goes out as a single
   event.
-- **Limits.** 1 MB and `CALENDAR_FILE_MAX_EVENTS` (500) per file.
+- **Limits.** 1 MB and `PROJECTS.CALENDAR_FILE_MAX_EVENTS` (500) per file
+  (§0 #223). Both are checked on the raw text, before anything is parsed.
+- **A series in another zone.** One whose clock changes on other days than
+  the project's comes in as its next single date: an item repeats in the
+  project's zone, so it would be an hour off for some weeks.
+- **Where it came from.** An invitation out of a mail goes by its mail, not
+  by `invite.ics`. A change to a confirmed date names the calendar file or
+  the mail that asks for it: `proposedChangeFile`, and
+  `proposedChangeFileGone` when that has left the project. The date itself
+  goes by that file only after a yes, and no longer once the yes is taken
+  back.
+- **What does not come in.** Attendees, organizers and their addresses,
+  alarms and attachments.
+- **What cannot be shown.** A cancelled single occurrence of a series the
+  project holds as one item: the item has no exceptions.
 - **Zones.** `TZID` is honoured, Windows zone names are mapped, a time
   without a zone is read in the project's zone, and an all-day event
   stays on its day (G35).

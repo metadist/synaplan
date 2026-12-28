@@ -52,7 +52,11 @@
       data-testid="section-project-tabs"
       v-on="handlers"
     >
-      <ProjectDropOverlay v-if="dragging" :name="project.name" :calendar="calendarFiles.here.value" />
+      <ProjectDropOverlay
+        v-if="dragging"
+        :name="project.name"
+        :calendar="calendarFiles.here.value"
+      />
       <div
         class="mx-auto w-full max-w-4xl px-3 sm:px-4 md:px-6"
         :class="[wide ? 'pt-4' : 'pt-2', { 'pb-4': !chatTab }]"

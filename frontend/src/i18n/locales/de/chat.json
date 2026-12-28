@@ -1895,6 +1895,7 @@
     "calendarFile": {
       "drop": "Kalenderdatei hierher ziehen, um ihre Termine hinzuzufügen",
       "read": "Gelesen. Die Termine warten auf dein Ja.",
+      "done": "Gelesen.",
       "nothing": "Gelesen. Es steht nichts Neues darin.",
       "unreadable": "Diese Kalenderdatei konnte nicht gelesen werden",
       "tooMany": "Diese Kalenderdatei hat zu viele Termine",

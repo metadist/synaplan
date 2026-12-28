@@ -164,14 +164,15 @@ final readonly class CalendarProposalWriter
     /** @return array{action: string, stage: int, item: string, kind: string}|null */
     private function cancel(CalendarEvent $event, ProjectItem $item, CalendarWriting $write): ?array
     {
-        $this->remember($event, $item, $write);
+        $before = ProjectItemSnapshot::of($item);
+        $asks = !\in_array($item->getState(), [ProjectItem::STATE_DROPPED, ProjectItem::STATE_PROPOSED], true);
+        $this->remember($event, $item, $write, !$asks);
         if (ProjectItem::STATE_DROPPED === $item->getState() || $write->plan->isOver($item)) {
             return null;
         }
-        if (ProjectItem::STATE_PROPOSED !== $item->getState()) {
+        if ($asks) {
             return $this->suggest(['state' => ProjectItem::STATE_DROPPED], $item, $write);
         }
-        $before = ProjectItemSnapshot::of($item);
         $item->setState(ProjectItem::STATE_DROPPED);
         $this->service->log(new ProjectItemChange($item, ProjectItemLog::ACTION_DROPPED, $before, $item->getStartAt(), ProjectBoardStage::TO_CONFIRM), $write->userId, $write->zone);
         $write->room->free();
@@ -199,7 +200,7 @@ final readonly class CalendarProposalWriter
             return null;
         }
         if (\in_array($item->getState(), [ProjectItem::STATE_OPEN, ProjectItem::STATE_DONE], true)) {
-            $this->remember($event, $item, $write);
+            $this->remember($event, $item, $write, false);
 
             return $this->suggest($fields, $item, $write);
         }
@@ -207,8 +208,8 @@ final readonly class CalendarProposalWriter
             return false;
         }
         $read = $this->tried([...$fields, 'detail' => $this->text->detail($event, $proposal->replaces, $write->zone, $write->locale)], $item, $write->zone);
-        $this->remember($event, $item, $write);
         $before = ProjectItemSnapshot::of($item);
+        $this->remember($event, $item, $write);
         $start = $item->getStartAt();
         $this->changer->apply($item, $read);
         if ($dropped) {
@@ -236,7 +237,7 @@ final readonly class CalendarProposalWriter
             return null;
         }
         $before = ProjectItemSnapshot::of($item);
-        $item->setProposedChange(['fields' => $fields, 'stage' => ProjectBoardStage::TO_CONFIRM, 'messageId' => 0]);
+        $item->setProposedChange(['fields' => $fields, 'stage' => ProjectBoardStage::TO_CONFIRM, 'messageId' => 0, 'fileId' => $write->fileId]);
         $this->em->persist(new ProjectItemLog($write->projectId, (int) $item->getId(), ProjectItemLog::ACTION_SUGGESTED, $before, $write->userId, ProjectBoardStage::TO_CONFIRM));
 
         return self::done(ProjectBoardWriter::SUGGESTED, $item);
@@ -265,15 +266,17 @@ final readonly class CalendarProposalWriter
      * Which event the date stands for and the version seen last. A date
      * that went out under its own id and has another event behind it keeps
      * that one, or the next invitation would not find it.
+     *
+     * @param bool $says whether the date now says what the file says; a file that only asks for a change is not where it came from
      */
-    private function remember(CalendarEvent $event, ProjectItem $item, CalendarWriting $write): void
+    private function remember(CalendarEvent $event, ProjectItem $item, CalendarWriting $write, bool $says = true): void
     {
         $known = $item->getSourceUid();
         if (null !== $known && $known !== $event->uidHash()) {
             return;
         }
         $item->setSourceEvent($event->uidHash(), $event->occurrence, $event->seenAs());
-        if (ProjectItem::SOURCE_FILE === $item->getSourceKind()) {
+        if ($says && ProjectItem::SOURCE_FILE === $item->getSourceKind()) {
             $item->setSourceId($write->fileId);
         }
     }

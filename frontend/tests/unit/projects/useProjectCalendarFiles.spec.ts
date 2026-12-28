@@ -7,7 +7,8 @@ import {
   type ProjectCalendarFiles,
 } from '@/composables/useProjectCalendarFiles'
 import type { ProjectSourceItem } from '@/services/api/projectsApi'
-import { englishI18n, projectFile } from './fixtures'
+import type { BoardItem } from '@/services/api/projectBoardApi'
+import { boardItem, englishI18n, projectFile } from './fixtures'
 
 const notifyError = vi.hoisted(() => vi.fn())
 vi.mock('@/composables/useNotification', () => ({
@@ -20,6 +21,8 @@ const drop = (...files: File[]) => ({ files, folders: 0 })
 /** The Calendar tab's place for calendar files, over a list of files the test holds. */
 function page(options: { on?: boolean; tab?: string; loaded?: boolean } = {}) {
   const list = ref<ProjectSourceItem[]>([projectFile({ id: 1, name: 'old.ics', calendar: 'read' })])
+  const items = ref<BoardItem[]>([])
+  const uploading = ref<{ done: number; total: number } | null>(null)
   const projectId = ref('p1')
   const tab = ref(options.tab ?? 'calendar')
   const upload = vi.fn(async (files: File[]) => {
@@ -38,8 +41,8 @@ function page(options: { on?: boolean; tab?: string; loaded?: boolean } = {}) {
     setup() {
       calendar = useProjectCalendarFiles(
         projectId,
-        { files: list, loaded: ref(options.loaded ?? true), upload, load } as never,
-        { savesDates: computed(() => options.on ?? true), load: loadBoard } as never,
+        { files: list, uploading, loaded: ref(options.loaded ?? true), upload, load } as never,
+        { items, savesDates: computed(() => options.on ?? true), load: loadBoard } as never,
         tab
       )
       return { calendar }
@@ -52,7 +55,7 @@ function page(options: { on?: boolean; tab?: string; loaded?: boolean } = {}) {
       file.id >= 10 ? { ...file, state, calendar: outcome } : file
     )
   }
-  return { w, list, projectId, upload, load, loadBoard, readAs, calendar }
+  return { w, list, items, uploading, projectId, upload, load, loadBoard, readAs, calendar }
 }
 
 describe('calendar files on the Calendar tab', () => {
@@ -78,7 +81,15 @@ describe('calendar files on the Calendar tab', () => {
   })
 
   it('adds the file, waits until it is read, and shows its dates', async () => {
-    const { w, calendar, upload, load, loadBoard, readAs } = page()
+    const { w, items, calendar, upload, load, loadBoard, readAs } = page()
+    const date = boardItem({
+      kind: 'date',
+      state: 'proposed',
+      sourceFile: { id: 10, name: 'dates.ics' },
+    })
+    loadBoard.mockImplementation(async () => {
+      items.value = [date]
+    })
 
     expect(calendar.take(drop(ics()))).toBe(true)
     await flushPromises()
@@ -97,6 +108,22 @@ describe('calendar files on the Calendar tab', () => {
 
     await vi.advanceTimersByTimeAsync(10_000)
     expect(load).toHaveBeenCalledTimes(2)
+
+    const line = '[data-testid="text-project-calendar-file-read"]'
+    items.value = [
+      {
+        ...date,
+        state: 'open',
+        proposedChange: { state: 'dropped' },
+        proposedChangeFile: { id: 10, name: 'dates.ics' },
+      },
+    ]
+    await nextTick()
+    expect(w.find(line).exists()).toBe(true)
+    items.value = [{ ...date, state: 'open' }]
+    await nextTick()
+    expect(w.find(line).exists()).toBe(false)
+    expect(w.get('[data-testid="text-project-calendar-file-done"]').text()).toBe('dates.ics: Read.')
   })
 
   it.each(['nothing', 'unreadable', 'tooMany', 'full'] as const)(
@@ -139,6 +166,23 @@ describe('calendar files on the Calendar tab', () => {
     await vi.advanceTimersByTimeAsync(10_000)
     expect(second.load).not.toHaveBeenCalled()
     expect(second.calendar.lines.value).toEqual([])
+  })
+
+  it('waits for a file that is added while another one is still sent', async () => {
+    const { w, uploading, upload, load, list, readAs, calendar } = page()
+    upload.mockImplementation(async () => undefined)
+    uploading.value = { done: 0, total: 2 }
+    calendar.take(drop(ics()))
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(load).not.toHaveBeenCalled()
+    expect(calendar.reading.value).toBe(true)
+
+    uploading.value = null
+    list.value = [...list.value, projectFile({ id: 10, name: 'dates.ics' })]
+    readAs('nothing', 'ready')
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(calendar.reading.value).toBe(false)
+    expect(w.find('[data-testid="text-project-calendar-file-nothing"]').exists()).toBe(true)
   })
 
   it('refuses a chosen file that is no calendar, and one before the list is there', async () => {

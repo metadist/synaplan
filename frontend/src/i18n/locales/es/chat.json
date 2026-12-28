@@ -1838,6 +1838,7 @@
     "calendarFile": {
       "drop": "Suelta aquí un archivo de calendario para añadir sus citas",
       "read": "Leído. Sus citas esperan tu sí.",
+      "done": "Leído.",
       "nothing": "Leído. No contiene nada nuevo.",
       "unreadable": "No se pudo leer este archivo de calendario",
       "tooMany": "Este archivo de calendario tiene demasiadas citas",

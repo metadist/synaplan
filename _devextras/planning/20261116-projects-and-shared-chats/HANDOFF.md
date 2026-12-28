@@ -38,7 +38,26 @@ This section is newer than everything below and wins where they differ. It
 is in English because text that leaves the chat is English from now on
 (owner's rule); the older sections stay as they are.
 
-### Update 2026-12-24 — where the track stands, read this first
+### Update 2026-12-28 — PJ56, calendar files
+
+Two pull requests, #4207 (a date as a calendar file) and PART2 (dates from
+a calendar file); the owner merges. The flag
+`PROJECTS_CALENDAR_FEED_ENABLED` is off. Detail and numbers: `STATUS.md`,
+2026-12-28. What to know before you write there:
+
+- **The file is a stranger's.** `CalendarFileText::check()` counts bytes,
+  lines, nesting and events on the raw text. Nothing may parse before it.
+- **Which version was seen** is one string that sorts (`seenAs()`): the
+  sequence, the stamp, and `-C` for a cancellation. An event counts only
+  when it is newer than that.
+- **Every way of writing locks first** (`lockDatesOfEvents()`), the same
+  order as the board writer.
+- **The corpus is the gate.** `backend/tests/Fixtures/calendar`: a file and
+  its gold dates per case. A gold file is never changed to make a test pass.
+- **PJ37** can use `ProjectCalendarWriter`. Its routes are in `03`, the
+  table of routes.
+
+### Update 2026-12-24 — where the track stands, the track as a whole
 
 Written for an agent without the chat. It wins over everything else in
 this file where they differ. `STATUS.md` has the detail of every step; its
@@ -100,7 +119,9 @@ each one starts)
 2. **The board on for everyone**: a migration sets `PROJECTS.BOARD_ENABLED`
    to 1, only after the owner has read the numbers and said so. Stop and
    ask when undo is at 10 % or more, or accept at 60 % or less.
-3. **After PJ55:** PJ56 (calendar files), PJ37 (calendar subscription),
+3. **After PJ55:** PJ56 (calendar files: built, two pull requests, flag
+   off, see `STATUS.md` 2026-12-28), then PJ37 (calendar subscription, on
+   the owner's word; its writer is `ProjectCalendarWriter`),
    PJ57 (export as ZIP), PJ58 (turns them on), then R3 with shared
    projects. `06` §5 has the order; their Ask rows in `00` §0 come first.
 
@@ -121,6 +142,9 @@ each one starts)
 - The fixed limits on items and files go, in a pull request of their own,
   before the board is on for everyone (§0 #219). An operator may set a
   limit of their own; none is set by default (§0 #220).
+- Calendar files (§0 #149 to #151, #221 to #224): four columns, two
+  libraries, always as proposals, only running and coming dates, 1 MB and
+  500 events per file, two pull requests.
 
 **What to watch** (new; the lists in the updates below still hold)
 

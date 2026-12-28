@@ -1838,6 +1838,7 @@
     "calendarFile": {
       "drop": "Randevularını eklemek için bir takvim dosyasını buraya bırak",
       "read": "Okundu. Randevular onayınızı bekliyor.",
+      "done": "Okundu.",
       "nothing": "Okundu. İçinde yeni bir şey yok.",
       "unreadable": "Bu takvim dosyası okunamadı",
       "tooMany": "Bu takvim dosyasında çok fazla randevu var",

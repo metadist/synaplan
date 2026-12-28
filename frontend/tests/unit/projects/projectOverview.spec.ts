@@ -29,10 +29,13 @@ describe('what the Overview shows of a board', () => {
       // On the board since long: the change was proposed in a chat.
       boardItem({ id: 'd', sourceKind: 'file', sourceFile: offer, proposedChange: { title: 'x' } }),
       boardItem({ id: 'e', ...read, sourceFile: offer }),
+      // The same, but a calendar file proposed it, and one that has left the project.
+      boardItem({ id: 'g', proposedChange: { title: 'x' }, proposedChangeFile: offer }),
+      boardItem({ id: 'h', proposedChange: { title: 'x' }, proposedChangeFileGone: true }),
     ])
     expect(groups.map((group) => [group.key, group.items.map((item) => item.id)])).toEqual([
-      ['file-7', ['a', 'e']],
-      ['goneFile', ['b']],
+      ['file-7', ['a', 'e', 'g']],
+      ['goneFile', ['b', 'h']],
       ['pasted', ['f']],
       ['chat', ['c', 'd']],
     ])
@@ -189,9 +192,20 @@ describe('a proposed change in a few words', () => {
   const repeats = (rhythm: string) => `repeats ${rhythm}`
 
   it('names the new place after the new day', () => {
-    expect(proposedChangeText({ startAt: '2027-01-14', place: 'Room 2' }, day, clock, repeats)).toBe(
-      '14.1., Room 2'
+    expect(
+      proposedChangeText({ startAt: '2027-01-14', place: 'Room 2' }, day, clock, repeats)
+    ).toBe('14.1., Room 2')
+  })
+
+  it('names the day once when the date ends on it', () => {
+    const startAt = '2027-01-15T18:00:00Z'
+    const from = clock(new Date(startAt))
+    const text = (endAt: string) => proposedChangeText({ startAt, endAt }, day, clock, repeats)
+
+    expect(text('2027-01-15T19:00:00Z')).toBe(
+      `15.1., ${from}–${clock(new Date('2027-01-15T19:00:00Z'))}`
     )
+    expect(text('2027-01-17T18:00:00Z')).toBe(`15.1., ${from}, 17.1., ${from}`)
   })
 
   it('names a new rhythm, and none for one that stops', () => {

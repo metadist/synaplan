@@ -15,7 +15,8 @@ const WAIT_MS = 90_000
 export interface CalendarFileLine {
   id: number
   name: string
-  outcome: 'read' | 'nothing' | 'unreadable' | 'tooMany' | 'full'
+  /** `read` while one of its dates waits for a yes, `done` after that. */
+  outcome: 'read' | 'done' | 'nothing' | 'unreadable' | 'tooMany' | 'full'
 }
 
 export interface ProjectCalendarFiles {
@@ -24,11 +25,56 @@ export interface ProjectCalendarFiles {
   /** Whether the tab that is open takes them. */
   here: ComputedRef<boolean>
   /** Whether one that was added is still on its way. */
-  reading: ComputedRef<boolean>
+  reading: Readonly<Ref<boolean>>
   lines: ComputedRef<CalendarFileLine[]>
   /** Takes calendar files. False when there is anything else among them, which goes to the Files tab. */
   take: (dropped: PageDrop) => boolean
   dismiss: (id: number) => void
+}
+
+/** Asks again and again until what was added has been sent and read, then shows its dates. */
+function createWait(
+  projectId: Ref<string>,
+  files: ProjectFiles,
+  board: Pick<ProjectItems, 'load'>,
+  open: () => boolean
+) {
+  const waiting = ref(false)
+  let until = 0
+  let timer: ReturnType<typeof setTimeout> | null = null
+
+  function start(): void {
+    waiting.value = true
+    until = Date.now() + WAIT_MS
+  }
+
+  function stop(): void {
+    if (timer) clearTimeout(timer)
+    timer = null
+    waiting.value = false
+  }
+
+  function follow(): void {
+    if (!waiting.value) return
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(async () => {
+      const project = projectId.value
+      if (files.uploading.value) {
+        // One that was added while another is sent waits for its turn.
+        until = Date.now() + WAIT_MS
+        return follow()
+      }
+      await files.load()
+      if (project !== projectId.value || !waiting.value) return
+      if (open() && Date.now() < until) return follow()
+      const round = until
+      await board.load()
+      // A file added meanwhile goes on waiting.
+      if (project === projectId.value && round === until) stop()
+    }, POLL_MS)
+  }
+
+  return { waiting, start, stop, follow }
 }
 
 /**
@@ -39,7 +85,7 @@ export interface ProjectCalendarFiles {
 export function useProjectCalendarFiles(
   projectId: Ref<string>,
   files: ProjectFiles,
-  board: Pick<ProjectItems, 'savesDates' | 'load'>,
+  board: Pick<ProjectItems, 'items' | 'savesDates' | 'load'>,
   tab: Ref<string>
 ): ProjectCalendarFiles {
   const { t } = useI18n()
@@ -48,9 +94,6 @@ export function useProjectCalendarFiles(
   /** The files the project had before the first one was added here; null while none was. */
   const before = ref<Set<number> | null>(null)
   const dismissed = ref(new Set<number>())
-  const waiting = ref(false)
-  let until = 0
-  let timer: ReturnType<typeof setTimeout> | null = null
 
   const mine = computed(() => {
     const known = before.value
@@ -64,33 +107,31 @@ export function useProjectCalendarFiles(
     return file.calendar ?? (file.state === 'failed' ? 'unreadable' : null)
   }
 
+  /** Whether a date of this file still waits for a yes. */
+  function waits(file: ProjectSourceItem): boolean {
+    return board.items.value.some(
+      (item) =>
+        (item.state === 'proposed' && item.sourceFile?.id === file.id) ||
+        item.proposedChangeFile?.id === file.id
+    )
+  }
+
+  /** Nothing is said of a file's dates before the board has them. */
+  function lineOf(file: ProjectSourceItem): CalendarFileLine['outcome'] | null {
+    const outcome = outcomeOf(file)
+    if (outcome !== 'read' || waits(file)) return outcome
+    return wait.waiting.value ? null : 'done'
+  }
+
   const open = (): boolean => mine.value.some((file) => outcomeOf(file) === null)
-
-  function stop(): void {
-    if (timer) clearTimeout(timer)
-    timer = null
-    waiting.value = false
-  }
-
-  function follow(): void {
-    if (timer) clearTimeout(timer)
-    timer = setTimeout(async () => {
-      const project = projectId.value
-      await files.load()
-      if (project !== projectId.value || !waiting.value) return
-      if (open() && Date.now() < until) return follow()
-      stop()
-      await board.load()
-    }, POLL_MS)
-  }
+  const wait = createWait(projectId, files, board, open)
 
   async function send(selection: File[]): Promise<void> {
     const project = projectId.value
     before.value ??= new Set(files.files.value.map((file) => file.id))
-    waiting.value = true
-    until = Date.now() + WAIT_MS
+    wait.start()
     await files.upload(selection)
-    if (project === projectId.value && waiting.value) follow()
+    if (project === projectId.value) wait.follow()
   }
 
   const here = computed(() => board.savesDates.value && tab.value === 'calendar')
@@ -109,19 +150,19 @@ export function useProjectCalendarFiles(
   }
 
   watch(projectId, () => {
-    stop()
+    wait.stop()
     before.value = null
     dismissed.value = new Set()
   })
-  onUnmounted(stop)
+  onUnmounted(wait.stop)
 
   return {
     on: computed(() => board.savesDates.value),
     here,
-    reading: computed(() => waiting.value),
+    reading: wait.waiting,
     lines: computed(() =>
       mine.value.flatMap((file) => {
-        const outcome = outcomeOf(file)
+        const outcome = lineOf(file)
         return outcome === null ? [] : [{ id: file.id, name: file.name, outcome }]
       })
     ),

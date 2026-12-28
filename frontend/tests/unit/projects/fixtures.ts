@@ -57,6 +57,8 @@ export function boardItem(overrides: Partial<BoardItem> = {}): BoardItem {
     sourceFile: null,
     sourceFileGone: false,
     proposedChange: null,
+    proposedChangeFile: null,
+    proposedChangeFileGone: false,
     createdAt: '2026-12-01T09:00:00+00:00',
     updatedAt: '2026-12-01T09:00:00+00:00',
     ...overrides,
