@@ -401,6 +401,7 @@
               <slot name="beside-model" />
               <ModelDropdown
                 v-if="!liveCall"
+                ref="modelPicker"
                 v-model="selectedModelId"
                 v-model:reasoning-effort="reasoningEffort"
                 class="min-w-0"
@@ -542,6 +543,7 @@ import { type Command, useCommandsStore } from '@/stores/commands'
 import { useAiConfigStore } from '@/stores/aiConfig'
 import { useNotification } from '@/composables/useNotification'
 import { useKeyboardOpen } from '@/composables/useKeyboardOpen'
+import { useControlBarFit } from '@/composables/useControlBarFit'
 import { useSummarizeTool, type SummarizeLength } from '@/composables/useSummarizeTool'
 import { chatApi } from '@/services/api/chatApi'
 import { triggerHapticImpact } from '@/services/api/nativeHaptics'
@@ -743,38 +745,12 @@ const toolsSummaryText = computed(() => {
   )
 })
 const controlsRef = ref<HTMLElement | null>(null)
-const hideToolsSummary = ref(false)
-const collapseModelName = ref(false)
-let controlsObserver: ResizeObserver | null = null
-let fittingControls = false
-
-const controlBarOverflows = (): boolean => {
-  const el = controlsRef.value
-  if (!el) return false
-  return el.scrollWidth - el.clientWidth > 1
-}
-
-/**
- * Keep the control bar on one line. The tools summary leaves first; the
- * model name collapses to its icon only when the row still overflows.
- * Same order as chooseControlBarFit.
- */
-const fitControlBar = async (): Promise<void> => {
-  if (!controlsRef.value || fittingControls || isGuestMode.value) return
-  fittingControls = true
-  try {
-    hideToolsSummary.value = false
-    collapseModelName.value = false
-    await nextTick()
-    if (!controlBarOverflows()) return
-    hideToolsSummary.value = true
-    await nextTick()
-    if (!controlBarOverflows()) return
-    collapseModelName.value = true
-  } finally {
-    fittingControls = false
-  }
-}
+const modelPicker = ref<InstanceType<typeof ModelDropdown> | null>(null)
+const { hideToolsSummary, collapseModelName, fitControlBar } = useControlBarFit(
+  controlsRef,
+  modelPicker,
+  () => !isGuestMode.value
+)
 const isDragging = ref(false)
 const isFocused = ref(false)
 const isMobile = ref(window.innerWidth < 768)
@@ -1750,14 +1726,6 @@ const uploadFiles = async (files: File[]) => {
 }
 
 onMounted(() => {
-  const controls = controlsRef.value
-  if (controls && typeof ResizeObserver !== 'undefined') {
-    controlsObserver = new ResizeObserver(() => {
-      void fitControlBar()
-    })
-    controlsObserver.observe(controls)
-  }
-  void fitControlBar()
   document.addEventListener('click', handlePlusClickOutside)
   // Capture so Escape still closes the panel when the composer stops the
   // event for an open command or mention palette.
@@ -1765,8 +1733,6 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  controlsObserver?.disconnect()
-  controlsObserver = null
   document.removeEventListener('click', handlePlusClickOutside)
   document.removeEventListener('keydown', handlePlusEscape, true)
   if (uploadAbortController.value) {
