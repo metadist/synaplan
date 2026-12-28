@@ -70,4 +70,32 @@ final readonly class EmptyChatQuery
             ],
         );
     }
+
+    /**
+     * The chat's title as it is stored now. The list in the browser may show
+     * an older one: the person can have named the chat on another device.
+     */
+    public function title(int $chatId): string
+    {
+        return trim((string) $this->connection->fetchOne(
+            'SELECT BTITLE FROM BCHATS WHERE BID = :chat',
+            ['chat' => $chatId],
+        ));
+    }
+
+    /**
+     * The person pinned the chat, made a public link for it or shared it
+     * with people: such a chat is kept on purpose, also while it is empty,
+     * and somebody else may have it open.
+     *
+     * @param string $shareKind the resource kind of a chat in BSHARES
+     */
+    public function isKeptOnPurpose(int $chatId, string $shareKind): bool
+    {
+        return (bool) $this->connection->fetchOne(
+            'SELECT EXISTS (SELECT 1 FROM BCHATS WHERE BID = :chat AND (BPINNED = 1 OR BISPUBLIC = 1))'
+            .' OR EXISTS (SELECT 1 FROM BSHARES WHERE BRESOURCEKIND = :kind AND BRESOURCEID = :resource)',
+            ['chat' => $chatId, 'kind' => $shareKind, 'resource' => (string) $chatId],
+        );
+    }
 }

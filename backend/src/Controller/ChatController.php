@@ -493,11 +493,11 @@ class ChatController extends AbstractController
     #[OA\Delete(
         path: '/api/v1/chats/{id}',
         summary: 'Delete a chat',
-        description: 'Deletes the chat with its messages. With `onlyIfEmpty` the chat goes only while it is empty: with a message, a file or a running answer in it, it stays and the answer is 409. The app uses that to tidy up empty chats by itself, because its own list can be out of date.',
+        description: 'Deletes the chat with its messages. With `onlyIfEmpty=true` the chat goes only while it is empty and nobody keeps it on purpose: with a message, a file or a running answer in it, or when it is named, pinned or shared, it stays and the answer is 409. The app uses that to tidy up empty chats by itself, because its own list can be out of date.',
         tags: ['Chats'],
         parameters: [
             new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
-            new OA\Parameter(name: 'onlyIfEmpty', in: 'query', required: false, description: 'Delete the chat only if it is empty.', schema: new OA\Schema(type: 'boolean', default: false)),
+            new OA\Parameter(name: 'onlyIfEmpty', in: 'query', required: false, description: 'Delete the chat only if it is empty. Send `true` or `false`; the name alone, without a value, is refused.', schema: new OA\Schema(type: 'boolean', default: false)),
         ],
         responses: [
             new OA\Response(
@@ -510,16 +510,16 @@ class ChatController extends AbstractController
                     ]
                 )
             ),
-            new OA\Response(response: 400, description: 'onlyIfEmpty is not a boolean'),
+            new OA\Response(response: 400, description: 'onlyIfEmpty is not a boolean, or has no value'),
             new OA\Response(response: 401, description: 'Not authenticated'),
             new OA\Response(response: 404, description: 'Chat not found'),
             new OA\Response(
                 response: 409,
-                description: 'Only with onlyIfEmpty: the chat is not empty, or somebody is writing into it, and was kept',
+                description: 'Only with onlyIfEmpty: the chat was kept, because it is not empty, somebody is writing into it, or it is named, pinned or shared',
                 content: new OA\JsonContent(
                     required: ['error', 'code'],
                     properties: [
-                        new OA\Property(property: 'error', type: 'string', example: 'Chat is not empty'),
+                        new OA\Property(property: 'error', type: 'string', example: 'Chat was kept: it is not empty, in use, named, pinned or shared'),
                         new OA\Property(property: 'code', type: 'string', example: 'chat_not_empty'),
                     ]
                 )
@@ -528,12 +528,18 @@ class ChatController extends AbstractController
     )]
     public function delete(
         int $id,
+        Request $request,
         #[CurrentUser] ?User $user,
         EmptyChatTidying $tidying,
         #[MapQueryParameter(validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] bool $onlyIfEmpty = false,
     ): JsonResponse {
         if (!$user) {
             return $this->json(['error' => 'Not authenticated'], Response::HTTP_UNAUTHORIZED);
+        }
+
+        // "?onlyIfEmpty" without a value reads as false, and would take the messages along.
+        if ($request->query->has('onlyIfEmpty') && '' === trim($request->query->getString('onlyIfEmpty'))) {
+            return $this->json(['error' => 'onlyIfEmpty must be true or false'], Response::HTTP_BAD_REQUEST);
         }
 
         $chat = $this->chatRepository->find($id);
@@ -545,7 +551,10 @@ class ChatController extends AbstractController
         if (!$onlyIfEmpty) {
             $this->chatDeletionService->deleteOwnedChat($user->getId(), $chat);
         } elseif (!$tidying->deleteIfEmpty((int) $user->getId(), $chat)) {
-            return $this->json(['error' => 'Chat is not empty', 'code' => 'chat_not_empty'], Response::HTTP_CONFLICT);
+            return $this->json(
+                ['error' => 'Chat was kept: it is not empty, in use, named, pinned or shared', 'code' => 'chat_not_empty'],
+                Response::HTTP_CONFLICT,
+            );
         }
 
         $this->logger->info('Chat deleted', [

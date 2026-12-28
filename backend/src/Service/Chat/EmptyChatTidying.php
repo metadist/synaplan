@@ -7,6 +7,8 @@ namespace App\Service\Chat;
 use App\Entity\Chat;
 use App\Repository\EmptyChatQuery;
 use App\Service\Chat\Run\ChatRunService;
+use App\Service\Iam\ResourceKind\ChatDisplayTitle;
+use App\Service\Iam\ResourceKind\ConversationKind;
 use App\Service\Research\Run\ResearchStateStore;
 use Doctrine\DBAL\Exception\RetryableException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -18,8 +20,9 @@ use Psr\Log\LoggerInterface;
  * The browser asks from the list it holds, which can be hours old: the
  * person may have written into that chat on another device since. So the
  * chat is checked here, in the transaction that deletes it, with its row
- * locked. Any doubt keeps the chat: a kept empty chat costs nothing, a
- * deleted conversation cannot be brought back.
+ * locked. A chat the person named, pinned or shared stays too: it is
+ * empty on purpose. Any doubt keeps the chat: a kept empty chat costs
+ * nothing, a deleted conversation cannot be brought back.
  */
 final readonly class EmptyChatTidying
 {
@@ -43,6 +46,8 @@ final readonly class EmptyChatTidying
             return $this->em->wrapInTransaction(function () use ($userId, $chat, $chatId): bool {
                 if (!$this->emptyChats->lock($userId, $chatId)
                     || $this->emptyChats->hasContent($userId, $chatId)
+                    || $this->isNamed($chatId)
+                    || $this->emptyChats->isKeptOnPurpose($chatId, ConversationKind::KEY)
                     || $this->isWorkedOn($userId, $chatId)) {
                     return false;
                 }
@@ -56,6 +61,14 @@ final readonly class EmptyChatTidying
 
             return false;
         }
+    }
+
+    /** A title that is not the one a new chat starts with was given by the person. */
+    private function isNamed(int $chatId): bool
+    {
+        $title = $this->emptyChats->title($chatId);
+
+        return '' !== $title && !ChatDisplayTitle::isPlaceholder($title);
     }
 
     /**

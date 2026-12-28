@@ -21,7 +21,7 @@ import { buildChatShareUrl } from '@/utils/urlHelper'
 import { CHAT_HISTORY_PAGE } from '@/components/sidebar/chatHistoryPaging'
 import { saveChatExport } from '@/services/chatExport'
 import { applyChatArchived, forgetPagedChat, useChatArchiveStore } from '@/stores/chatArchive'
-import { openEmptyChat, tidyAwayEmptyChats, type EmptyChatDeps } from '@/stores/emptyChats'
+import { openEmptyChat, tidyAwayIfLeftEmpty, type EmptyChatDeps } from '@/stores/emptyChats'
 
 const ACTIVE_CHAT_STORAGE_KEY = 'synaplan_active_chat_id'
 /** Finished-but-unopened chats, per user. A reload must keep the dot until that chat is opened. */
@@ -930,7 +930,7 @@ export const useChatsStore = defineStore('chats', () => {
 
   /** Delete a chat the person left empty, unless the server knows better. */
   async function tidyAwayLeftChat(chatId: number) {
-    if (checkAuthOrRedirect()) await tidyAwayEmptyChats([chatId], emptyChatDeps)
+    if (checkAuthOrRedirect()) await tidyAwayIfLeftEmpty(chatId, emptyChatDeps)
   }
 
   async function toggleChatPin(chatId: number) {

@@ -9,11 +9,13 @@ use App\Entity\DesktopJob;
 use App\Entity\Message;
 use App\Entity\ProjectFile;
 use App\Entity\Run;
+use App\Entity\Share;
 use App\Entity\User;
 use App\Entity\VoiceSession;
 use App\Service\Chat\Run\ChatRun;
 use App\Service\Chat\Run\ChatRunBuffer;
 use App\Service\Chat\Run\ChatRunService;
+use App\Service\Iam\ResourceKind\ConversationKind;
 use App\Service\Infrastructure\RedisService;
 use App\Service\Research\Run\ResearchBudget;
 use App\Service\Research\Run\ResearchBudgetConfig;
@@ -24,6 +26,7 @@ use App\Service\Research\Run\ResearchStateStore;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use App\Tests\Trait\ProjectFixturesTrait;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Response;
@@ -208,6 +211,94 @@ final class ChatDeleteOnlyIfEmptyTest extends WebTestCase
         }
     }
 
+    public function testAChatThePersonNamedIsKept(): void
+    {
+        $chatId = $this->chat($this->user);
+        $this->em->getConnection()->executeStatement('UPDATE BCHATS SET BTITLE = ? WHERE BID = ?', ['Kitchen plans', $chatId]);
+
+        $this->tidy($chatId);
+
+        $this->assertKept($chatId);
+    }
+
+    #[DataProvider('titlesOfANewChat')]
+    public function testAChatWithTheTitleOfANewChatIsDeleted(?string $title): void
+    {
+        $chatId = $this->chat($this->user);
+        $this->em->getConnection()->executeStatement('UPDATE BCHATS SET BTITLE = ? WHERE BID = ?', [$title, $chatId]);
+
+        $this->tidy($chatId);
+
+        self::assertResponseIsSuccessful();
+        self::assertFalse($this->exists($chatId));
+    }
+
+    /** @return iterable<string, array{?string}> */
+    public static function titlesOfANewChat(): iterable
+    {
+        yield 'no title' => [null];
+        yield 'blank' => ['  '];
+        yield 'German' => ['Neuer Chat'];
+        yield 'numbered' => ['Chat 12'];
+    }
+
+    public function testAPinnedChatIsKept(): void
+    {
+        $chatId = $this->chat($this->user);
+        $this->em->getConnection()->update('BCHATS', ['BPINNED' => 1], ['BID' => $chatId]);
+
+        $this->tidy($chatId);
+
+        $this->assertKept($chatId);
+    }
+
+    public function testAChatWithAPublicLinkIsKept(): void
+    {
+        $chatId = $this->chat($this->user);
+        $this->em->getConnection()->update('BCHATS', ['BISPUBLIC' => 1, 'BSHARETOKEN' => bin2hex(random_bytes(16))], ['BID' => $chatId]);
+
+        $this->tidy($chatId);
+
+        $this->assertKept($chatId);
+    }
+
+    public function testAChatSharedWithSomebodyIsKeptWithItsShare(): void
+    {
+        $chatId = $this->chat($this->user);
+        $this->em->persist((new Share())
+            ->setResourceKind(ConversationKind::KEY)
+            ->setResourceId((string) $chatId)
+            ->setSubjectType(Share::SUBJECT_USER)
+            ->setSubjectId((int) $this->newUser('empty-chat-member')->getId())
+            ->setPermission('read')
+            ->setGrantedBy((int) $this->user->getId()));
+        $this->em->flush();
+
+        $this->tidy($chatId);
+
+        $this->assertKept($chatId);
+        self::assertSame(1, (int) $this->em->getConnection()->fetchOne('SELECT COUNT(*) FROM BSHARES WHERE BRESOURCEKIND = ? AND BRESOURCEID = ?', [ConversationKind::KEY, (string) $chatId]));
+    }
+
+    public function testAShareOfAnotherChatDoesNotKeepThisOne(): void
+    {
+        $chatId = $this->chat($this->user);
+        $shared = $this->chat($this->user);
+        $this->em->persist((new Share())
+            ->setResourceKind(ConversationKind::KEY)
+            ->setResourceId((string) $shared)
+            ->setSubjectType(Share::SUBJECT_EVERYONE)
+            ->setSubjectId(0)
+            ->setPermission('read')
+            ->setGrantedBy((int) $this->user->getId()));
+        $this->em->flush();
+
+        $this->tidy($chatId);
+
+        self::assertResponseIsSuccessful();
+        self::assertFalse($this->exists($chatId));
+    }
+
     public function testAnotherAccountIsToldThereIsNoSuchChat(): void
     {
         $other = $this->newUser('empty-chat-other');
@@ -244,6 +335,20 @@ final class ChatDeleteOnlyIfEmptyTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
         self::assertTrue($this->exists($chatId));
+    }
+
+    public function testTheNameWithoutAValueDeletesNothing(): void
+    {
+        foreach (['?onlyIfEmpty', '?onlyIfEmpty=', '?onlyIfEmpty=%20'] as $query) {
+            $chatId = $this->chat($this->user);
+            $this->message($chatId, 'IN');
+
+            $this->client->request('DELETE', '/api/v1/chats/'.$chatId.$query);
+
+            self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST, $query.' is not a deletion by hand');
+            self::assertTrue($this->exists($chatId));
+            self::assertSame(1, (int) $this->em->getConnection()->fetchOne('SELECT COUNT(*) FROM BMESSAGES WHERE BCHATID = ?', [$chatId]));
+        }
     }
 
     private function tidy(int $chatId): void

@@ -72,6 +72,9 @@ async function dropLeftEmptyChat(
   const newChat = ctx.chats.chats.find((chat) => chat.id === newId)
   // Two empty chats in a row are rapid New chat clicks: keep both.
   if (isEmpty(oldChat) && ctx.history.messages.length === 0 && !isEmpty(newChat)) {
+    // The composer stores what was typed for the chat being left in this
+    // same tick, and a chat with a draft is not tidied away.
+    await nextTick()
     await ctx.chats.tidyAwayLeftChat(oldId)
   }
 }

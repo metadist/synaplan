@@ -3,6 +3,7 @@ import { httpClient } from '@/services/api/httpClient'
 import { useHistoryStore } from '@/stores/history'
 import { useProjectChatsStore } from '@/stores/projectChats'
 import { isDefaultChatTitle, type Chat } from '@/stores/chats'
+import { hasComposerDraft } from '@/composables/useComposerDrafts'
 import { chatGoneStatus } from '@/utils/chatAccessError'
 
 /**
@@ -24,11 +25,23 @@ export interface EmptyChatDeps {
 
 const CHAT_NOT_EMPTY = 409
 
+/** A chat the person pinned or shared is empty on purpose; the server keeps it too. */
+function isKeptOnPurpose(chat: Chat): boolean {
+  const shared = chat.shareSummary
+  return (
+    chat.pinned === true ||
+    chat.isShared === true ||
+    (!!shared && (shared.everyone || shared.people > 0 || shared.groups.length > 0))
+  )
+}
+
+/** Still as it was made: no message, no name of its own, not pinned, not shared. */
 function looksEmpty(chat: Chat): boolean {
   // Widget sessions are never considered empty for reuse
   if (chat.widgetSession) return false
   if (chat.messageCount && chat.messageCount > 0) return false
   if (chat.firstMessagePreview) return false
+  if (isKeptOnPurpose(chat)) return false
   return isDefaultChatTitle(chat.title)
 }
 
@@ -59,16 +72,28 @@ async function tidyAwayChat(chatId: number, deps: EmptyChatDeps): Promise<boolea
 }
 
 /**
- * Delete chats that look empty. One that turns out to hold something stays,
- * without a message, and the lists are loaded again so it shows up with its
- * real title. The reload waits for all deletions, because each of them
- * discards a list that is still loading, and nobody waits for the reload.
+ * Delete chats that look empty. One with an unsent draft in this browser is
+ * not asked for: the text would go with it. One that turns out to hold
+ * something stays, without a message, and the lists are loaded again so it
+ * shows up with its real title. The reload waits for all deletions, because
+ * each of them discards a list that is still loading, and nobody waits for
+ * the reload.
  */
-export async function tidyAwayEmptyChats(chatIds: number[], deps: EmptyChatDeps): Promise<void> {
-  if (chatIds.length === 0) return
+async function tidyAwayEmptyChats(chatIds: number[], deps: EmptyChatDeps): Promise<void> {
+  const spare = chatIds.filter((chatId) => !hasComposerDraft(chatId))
+  if (spare.length === 0) return
   deps.invalidateInFlightChatsLoad()
-  const kept = await Promise.all(chatIds.map((chatId) => tidyAwayChat(chatId, deps)))
+  const kept = await Promise.all(spare.map((chatId) => tidyAwayChat(chatId, deps)))
   if (kept.includes(true)) void reloadLists(deps)
+}
+
+/**
+ * The chat the person left goes while it is still as it was made. One they
+ * named, pinned or shared stays, and so does one with an unsent draft.
+ */
+export async function tidyAwayIfLeftEmpty(chatId: number, deps: EmptyChatDeps): Promise<void> {
+  const chat = deps.chats.value.find((item) => item.id === chatId)
+  if (chat && looksEmpty(chat)) await tidyAwayEmptyChats([chatId], deps)
 }
 
 /**

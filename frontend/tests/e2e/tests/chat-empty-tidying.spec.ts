@@ -128,4 +128,32 @@ test.describe('@ci Tidying empty chats', () => {
       .poll(async () => (await messagesOf(request, empty)).status(), { timeout: TIMEOUTS.STANDARD })
       .toBe(404)
   })
+
+  test('an empty chat with unsent text stays, and New Chat brings the text back', async ({
+    page,
+    request,
+  }) => {
+    const { named, title, empty } = await prepareLaptop(page)
+    const draft = `Not sent yet ${Date.now()}`
+    const input = page.locator(selectors.chat.textInput)
+
+    // Left right after typing: the draft is not stored yet when the chat changes.
+    await input.fill(draft)
+    await page.locator(selectors.nav.chatV2Row).filter({ hasText: title }).click()
+    await expect(
+      page.locator(selectors.chat.userMessageBubble).filter({ hasText: PROMPTS.CHAT_SMOKE })
+    ).toBeVisible({ timeout: TIMEOUTS.STANDARD })
+    await expect(input).toHaveValue('')
+
+    expect(await newChat(page, named)).toBe(empty)
+    await expect(input).toHaveValue(draft)
+    expect((await messagesOf(request, empty)).status()).toBe(200)
+
+    // Without the text the chat is as it was made, and goes when it is left.
+    await input.fill('')
+    await page.locator(selectors.nav.chatV2Row).filter({ hasText: title }).click()
+    await expect
+      .poll(async () => (await messagesOf(request, empty)).status(), { timeout: TIMEOUTS.STANDARD })
+      .toBe(404)
+  })
 })

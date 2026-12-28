@@ -15,6 +15,9 @@ interface ServerChat {
   title: string
   messages: number
   running?: boolean
+  pinned?: boolean
+  publicLink?: boolean
+  sharedWith?: number
 }
 
 /** The server as it is now; the list in the tab may be older. */
@@ -37,6 +40,9 @@ function row(chat: ServerChat) {
     messageCount: chat.messages,
     firstMessagePreview: chat.messages > 0 ? chat.title : null,
     source: 'web' as const,
+    pinned: chat.pinned === true,
+    isShared: chat.publicLink === true,
+    shareSummary: { everyone: false, people: chat.sharedWith ?? 0, groups: [] },
   }
 }
 
@@ -52,7 +58,8 @@ function answer(method: string, url: string): unknown {
   }
   if (!chat) throw apiError(404)
   if (method === 'DELETE') {
-    if (url.endsWith('?onlyIfEmpty=true') && (chat.messages > 0 || chat.running)) {
+    const kept = chat.pinned || chat.publicLink || (chat.sharedWith ?? 0) > 0
+    if (url.endsWith('?onlyIfEmpty=true') && (chat.messages > 0 || chat.running || kept)) {
       throw apiError(409)
     }
     server = server.filter((item) => item !== chat)
@@ -151,6 +158,90 @@ describe('an empty chat the person leaves', () => {
 
     expect(store.chats.map((chat) => chat.id)).toEqual([1, 2])
     expect(store.error).toBeNull()
+  })
+})
+
+describe('an empty chat the person keeps on purpose', () => {
+  const kitchen = { id: 2, title: 'Kitchen', messages: 4 }
+  const empty = { id: 1, title: 'New Chat', messages: 0 }
+  /** What the composer stored for a chat, as `useInputPersistence` writes it. */
+  const draft = (slot: string, chatId: number, value: object, age = 0) =>
+    localStorage.setItem(
+      `synaplan_input_${slot}_${chatId}`,
+      JSON.stringify({ ...value, timestamp: Date.now() - age })
+    )
+
+  it.each([
+    ['named', { ...empty, title: 'Ideas for the garden' }],
+    ['pinned', { ...empty, pinned: true }],
+    ['shared by a public link', { ...empty, publicLink: true }],
+    ['shared with a person', { ...empty, sharedWith: 1 }],
+  ])('is not asked for when it is %s', async (_how, chat) => {
+    const store = await openTab([chat, kitchen], 2)
+
+    await store.tidyAwayLeftChat(1)
+    await settle()
+
+    expect(calls).toEqual([])
+    expect(store.chats.map((item) => item.id).sort()).toEqual([1, 2])
+  })
+
+  it.each([
+    ['text', 'chat', { message: 'Half a question' }],
+    ['a file', 'attach_chat', { files: [{ file_id: 5, filename: 'plan.pdf', file_type: 'pdf' }] }],
+    ['a pasted block', 'pasted_chat', { blocks: [{ id: 'a', content: 'pasted' }] }],
+  ])('stays with its unsent draft: %s', async (_what, slot, value) => {
+    const store = await openTab([empty, kitchen], 2)
+    draft(slot, 1, value)
+
+    await store.tidyAwayLeftChat(1)
+    await settle()
+
+    expect(calls).toEqual([])
+    expect(ids()).toEqual([1, 2])
+  })
+
+  it('goes once its draft is older than a draft is kept, or belongs to another chat', async () => {
+    const store = await openTab([empty, kitchen], 2)
+    draft('chat', 1, { message: 'From this morning' }, 31 * 60 * 1000)
+    draft('chat', 2, { message: 'For the kitchen' })
+
+    await store.tidyAwayLeftChat(1)
+    await settle()
+
+    expect(calls).toEqual(['DELETE /api/v1/chats/1?onlyIfEmpty=true'])
+    expect(ids()).toEqual([2])
+  })
+
+  it('New chat neither reuses nor deletes a pinned one, and keeps a spare one with a draft', async () => {
+    const store = await openTab(
+      [
+        { ...empty, pinned: true },
+        { id: 3, title: 'New Chat', messages: 0 },
+        { id: 4, title: 'New Chat', messages: 0 },
+        kitchen,
+      ],
+      2
+    )
+    draft('chat', 4, { message: 'Half a question' })
+
+    const chat = await store.findOrCreateEmptyChat()
+    await settle()
+
+    expect(chat?.id).toBe(3)
+    expect(calls.filter((call) => call.startsWith('DELETE'))).toEqual([])
+    expect(ids()).toEqual([1, 2, 3, 4])
+  })
+
+  it('a chat pinned on another device stays when this tab still asks', async () => {
+    const store = await openTab([empty, kitchen], 2)
+    server = [{ ...empty, pinned: true }, kitchen]
+
+    await store.tidyAwayLeftChat(1)
+    await settle()
+
+    expect(ids()).toEqual([1, 2])
+    expect(store.chats.find((item) => item.id === 1)?.pinned).toBe(true)
   })
 })
 
