@@ -21,6 +21,7 @@ use App\Service\Iam\Partner\PartnerSignInDoor;
 use App\Service\Iam\UserLifecycleService;
 use App\Service\ModelConfigService;
 use App\Service\OidcUserService;
+use App\Tests\Support\FirstSignInLockFixture;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -412,6 +413,7 @@ final class PartnerOidcAccountsTest extends KernelTestCase
             new NullLogger(),
             $container->get(PartnerSignInDoor::class),
             $container->get(PartnerPaidPlan::class),
+            FirstSignInLockFixture::inMemory(),
         );
     }
 
