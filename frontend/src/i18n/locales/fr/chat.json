@@ -1788,6 +1788,7 @@
       "addedAll": "{count} suggestion ajoutée. | {count} suggestions ajoutées.",
       "rejectedAll": "{count} suggestion refusée. | {count} suggestions refusées.",
       "rejected": "« {title} » refusé.",
+      "changeRejected": "« {title} » reste tel quel.",
       "answerKept": "{count} élément a changé entre-temps et reste tel quel. | {count} éléments ont changé entre-temps et restent tels quels.",
       "quick": {
         "placeholder": {

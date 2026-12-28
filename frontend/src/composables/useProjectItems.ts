@@ -202,17 +202,17 @@ export function useProjectItems(projectId: Ref<string>): ProjectItems {
   /** Yes or no to an item the AI proposed, or to a change it proposed to one. */
   async function answer(item: BoardItem, yes: boolean): Promise<void> {
     const project = projectId.value
-    const answered =
-      item.state === 'proposed'
-        ? await change(item, { state: yes ? 'open' : 'dropped' })
-        : await change(item, { proposedChange: yes ? 'accept' : 'reject' })
-    // A no leaves nothing on the page to correct it with.
-    if (answered && !yes) {
-      offerBack(project, [answered], t('projects.items.rejected', { title: item.title }))
-    }
-    // Nor does a yes to removing it.
-    if (yes && answered?.state === 'dropped') {
-      offerUndo(t('projects.items.removed', { title: item.title }), () => restore(project, item))
+    const isNew = item.state === 'proposed'
+    const answered = isNew
+      ? await change(item, { state: yes ? 'open' : 'dropped' })
+      : await change(item, { proposedChange: yes ? 'accept' : 'reject' })
+    if (!answered) return
+    // A no leaves nothing on the page to correct it with, nor does a yes to removing it.
+    if (!yes) {
+      const key = isNew ? 'projects.items.rejected' : 'projects.items.changeRejected'
+      offerBack(project, [answered], t(key, { title: item.title }))
+    } else if (answered.state === 'dropped') {
+      offerBack(project, [answered], t('projects.items.removed', { title: item.title }))
     }
   }
 

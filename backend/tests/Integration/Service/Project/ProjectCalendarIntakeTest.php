@@ -258,7 +258,6 @@ final class ProjectCalendarIntakeTest extends KernelTestCase
         self::assertSame(['Fine'], array_column($this->dates($project), 'title'));
     }
 
-    /** A file the storage does not give right now is not called unreadable: it is read when it is there. */
     /** A series from a zone with other clock changes comes in as its next date; its cancellation still reaches that date. */
     #[DataProvider('seriesTheBoardHoldsOneDateOf')]
     public function testACancelledSeriesTakesTheOneDateTheBoardHoldsOfIt(string $rule): void
@@ -288,6 +287,7 @@ final class ProjectCalendarIntakeTest extends KernelTestCase
         yield 'a rule the board cannot hold' => ['RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1'];
     }
 
+    /** A file the storage does not give right now is not called unreadable: it is read when it is there. */
     public function testAFileThatIsNotInTheStorageIsNotCalledUnreadable(): void
     {
         $project = $this->project();
@@ -415,6 +415,25 @@ final class ProjectCalendarIntakeTest extends KernelTestCase
 
         self::assertSame($before, $this->dates($theirs));
         self::assertCount(1, $this->dates($mine));
+    }
+
+    public function testUndoAfterAYesToACancellationBringsBackTheDateItsFileAndTheProposal(): void
+    {
+        $project = $this->project();
+        $event = "UID:castle@example.com\nDTSTAMP:20261220T000000Z\nSEQUENCE:0\nSUMMARY:Castle\nDTSTART;VALUE=DATE:20270104";
+        $this->read($project, self::calendar($event));
+        $this->answer($project, ['answer' => 'yes']);
+        $this->read($project, str_replace(['SEQUENCE:0', 'VERSION:2.0'], ['SEQUENCE:1', "VERSION:2.0\nMETHOD:CANCEL"], self::calendar($event."\nSTATUS:CANCELLED")));
+        $waits = $this->shown($project);
+        self::assertSame(['open', ['state' => 'dropped']], [$waits['state'], $waits['proposedChange']]);
+        self::assertNotSame($waits['sourceFile'], $waits['proposedChangeFile']);
+        $uuid = $this->items($project)[0]->getUuid();
+
+        $this->answer($project, ['change' => 'yes']);
+        self::assertSame([], $this->items($project));
+        static::getContainer()->get(ProjectItemAnswers::class)->answer($project, $project->getUserId(), ['items' => [$uuid], 'answer' => ProjectItemAnswers::UNDO]);
+
+        self::assertSame($waits, $this->shown($project));
     }
 
     private function project(string $zone = 'Europe/Berlin'): Project
