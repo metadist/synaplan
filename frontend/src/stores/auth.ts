@@ -404,24 +404,20 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function refreshUser(): Promise<void> {
     loading.value = true
+    let found: boolean
     try {
-      const currentUser = await authService.getCurrentUser()
-      if (currentUser) {
-        await syncFromAuthService()
-      } else if ('unreachable' !== authService.getSessionCheck().value) {
-        // Session invalid. "Cannot tell" keeps whoever this page already is.
-        user.value = null
-        impersonator.value = null
-      }
+      found = Boolean(await authService.getCurrentUser())
+      if (found) await syncFromAuthService()
     } catch (err) {
       console.error('Failed to refresh user:', err)
-      if ('unreachable' !== authService.getSessionCheck().value) {
-        user.value = null
-        impersonator.value = null
-      }
-    } finally {
-      loading.value = false
+      found = false
     }
+    // Session invalid. "Cannot tell" keeps whoever this page already is.
+    if (!found && 'unreachable' !== authService.getSessionCheck().value) {
+      user.value = null
+      impersonator.value = null
+    }
+    loading.value = false
   }
 
   async function checkAuth(): Promise<void> {

@@ -210,8 +210,7 @@ async function getSseToken(): Promise<string | null> {
     return cachedSseToken
   }
 
-  // Issue #204: never bootstrap auth for callers that have no session.
-  // A missing hint is not that answer: the cookie may still be there.
+  // Issue #204: no auth bootstrap for a caller without a session; a missing hint is not that.
   if (!mayHoldSession()) {
     return null
   }
