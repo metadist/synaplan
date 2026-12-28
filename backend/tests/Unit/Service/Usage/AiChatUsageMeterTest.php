@@ -252,6 +252,24 @@ final class AiChatUsageMeterTest extends TestCase
         ], str_repeat('a', 10_000)));
     }
 
+    public function testTheCountsAStopCarriesWinOverTheEstimate(): void
+    {
+        $call = [[PromptCacheKey::OPTION => 'chat:15'], [
+            ['role' => 'system', 'content' => str_repeat('s', 9_999)],
+            ['role' => 'user', 'content' => str_repeat('n', 9_999)],
+        ], str_repeat('a', 400)];
+        $named = $this->usageOfAStoppedStream('anthropic', 'claude-opus-5-6', ...$call, carried: [
+            'prompt_tokens' => 17_418, 'completion_tokens' => 0, 'total_tokens' => 17_418, 'cached_tokens' => 13_973, 'cache_creation_tokens' => 3_441,
+        ]);
+        $this->assertSame([17_418, 100, 17_518], [$named['prompt_tokens'], $named['completion_tokens'], $named['total_tokens']]);
+        $this->assertSame([13_973, 3_441, true], [$named['cached_tokens'], $named['cache_creation_tokens'], $named['estimated']]);
+
+        // Stopped before `message_start`: every count is still zero, and the row is the estimate.
+        $unnamed = $this->usageOfAStoppedStream('anthropic', 'claude-opus-5-6', ...$call, carried: ['prompt_tokens' => 0, 'completion_tokens' => 0, 'total_tokens' => 0, 'cached_tokens' => 0]);
+        $this->assertSame($this->usageOfAStoppedStream('anthropic', 'claude-opus-5-6', ...$call), $unnamed);
+        $this->assertSame(5_000, $unnamed['prompt_tokens']);
+    }
+
     public function testAStoppedClaudeStreamThatDeclaresToolsHoldsTheWholePromptAsWritten(): void
     {
         $usage = $this->usageOfAStoppedStream('anthropic', 'claude-sonnet-5', [
@@ -302,11 +320,14 @@ final class AiChatUsageMeterTest extends TestCase
      *
      * @param array<string, mixed>       $options
      * @param list<array<string, mixed>> $messages
+     * @param array<string, int>         $carried  what the provider had named by then
      *
      * @return array<string, mixed>
      */
-    private function usageOfAStoppedStream(string $provider, string $model, array $options, array $messages, string $answer): array
+    private function usageOfAStoppedStream(string $provider, string $model, array $options, array $messages, string $answer, array $carried = []): array
     {
+        $stop = new StreamCancelledException('Stream cancelled by user');
+        $stop->carryUsage($carried);
         $users = $this->createStub(UserRepository::class);
         $users->method('find')->willReturn($this->createStub(User::class));
         $handed = null;
@@ -323,7 +344,7 @@ final class AiChatUsageMeterTest extends TestCase
         }
 
         $this->meter($limits, $users, $this->createStub(ModelRepository::class))->recordStopped(
-            new StreamCancelledException('Stream cancelled by user'),
+            $stop,
             new AiCall(
                 capability: AiCapability::ChatStream,
                 provider: $provider,

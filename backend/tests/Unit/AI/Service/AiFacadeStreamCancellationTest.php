@@ -9,6 +9,7 @@ use App\AI\Exception\ProviderException;
 use App\AI\Health\FailureKind;
 use App\AI\Health\ModelHealthRecorder;
 use App\AI\Interface\ChatProviderInterface;
+use App\AI\Provider\AnthropicProvider;
 use App\AI\Service\AiFacade;
 use App\AI\Service\ProviderRegistry;
 use App\Entity\Model;
@@ -36,6 +37,8 @@ use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\NullLogger;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Contracts\Cache\CacheInterface;
 
 /**
@@ -116,6 +119,77 @@ class AiFacadeStreamCancellationTest extends TestCase
         $this->assertGreaterThan(250, $stored['prompt_tokens'], 'the whole prompt counts, not the user line alone');
         $this->assertGreaterThan(50, $stored['completion_tokens'], 'streamed reasoning counts as output');
         $this->assertSame('cancelled', json_decode((string) $stored['metadata'], true)['status'] ?? null);
+    }
+
+    /**
+     * #4209: Claude names the whole input side with the first event. The row
+     * of a stopped stream holds those counts and not an estimate that takes
+     * the prompt for written to the cache.
+     */
+    public function testAStoppedClaudeStreamHoldsTheInputTokensClaudeNamed(): void
+    {
+        $stored = [];
+        $chunks = [];
+        $this->stopClaudeAfter(1, $stored, $chunks);
+
+        $this->assertSame(17_418, $stored['prompt_tokens']);
+        $this->assertSame(13_973, $stored['cached_tokens']);
+        $this->assertSame(3_441, $stored['cache_creation_tokens']);
+        $this->assertSame(102, $stored['completion_tokens'], '408 bytes of text, with the chunk the Stop met');
+        $this->assertSame(17_520, $stored['tokens']);
+        $this->assertSame(1, $stored['estimated']);
+        $this->assertSame('cancelled', json_decode((string) $stored['metadata'], true)['status'] ?? null);
+        $this->assertSame([['type' => 'content', 'content' => str_repeat('a', 400)]], $chunks, 'the counts never reach the chat as a chunk');
+    }
+
+    public function testAClaudeStreamThatEndsKeepsTheUsageItReturnsAndCostsNoLess(): void
+    {
+        $stored = [];
+        $chunks = $chunksUntilStop = [];
+        $this->stopClaudeAfter(null, $stored, $chunks);
+
+        $this->assertSame([17_418, 13_973, 3_441, 62, 0], [$stored['prompt_tokens'], $stored['cached_tokens'], $stored['cache_creation_tokens'], $stored['completion_tokens'], $stored['estimated']]);
+        $this->assertSame(['content', 'content', 'finish'], array_column($chunks, 'type'));
+
+        $stopped = [];
+        $this->stopClaudeAfter(1, $stopped, $chunksUntilStop);
+        $moreOutput = ($stopped['completion_tokens'] - $stored['completion_tokens']) * 6.40 / 1_000_000;
+        $this->assertEqualsWithDelta((float) $stored['cost'] + $moreOutput, (float) $stopped['cost'], 0.000002, 'a stopped answer costs what a complete one of its length does');
+    }
+
+    /**
+     * Streams a Claude answer over a warm cache through the real provider.
+     *
+     * @param int|null             $chunksUntilStop null lets the stream end
+     * @param array<string, mixed> $stored          the BUSELOG insert, once written
+     * @param list<mixed>          $chunks          what reached the chat
+     */
+    private function stopClaudeAfter(?int $chunksUntilStop, array &$stored, array &$chunks): void
+    {
+        $events = [
+            ['type' => 'message_start', 'message' => ['usage' => ['input_tokens' => 4, 'cache_read_input_tokens' => 13_973, 'cache_creation_input_tokens' => 3_441, 'output_tokens' => 1]]],
+            ['type' => 'content_block_start', 'index' => 0, 'content_block' => ['type' => 'text', 'text' => '']],
+            ['type' => 'content_block_delta', 'index' => 0, 'delta' => ['type' => 'text_delta', 'text' => str_repeat('a', 400)]],
+            ['type' => 'content_block_delta', 'index' => 0, 'delta' => ['type' => 'text_delta', 'text' => 'the rest']],
+            ['type' => 'content_block_stop', 'index' => 0],
+            ['type' => 'message_delta', 'delta' => ['stop_reason' => 'end_turn'], 'usage' => ['output_tokens' => 62]],
+            ['type' => 'message_stop'],
+        ];
+        $body = array_map(static fn (array $event): string => 'event: '.$event['type']."\ndata: ".json_encode($event)."\n\n", $events);
+        $facade = $this->facade(new AnthropicProvider(new MockHttpClient(new MockResponse($body)), new NullLogger(), 'test-key'));
+        $facade->setUsageMeter($this->usageMeter($stored));
+
+        try {
+            $facade->chatStream([['role' => 'user', 'content' => 'Plan my week']], static function (mixed $chunk) use (&$chunks, $chunksUntilStop): void {
+                if (null !== $chunksUntilStop && \count($chunks) >= $chunksUntilStop) {
+                    throw new StreamCancelledException('Stream cancelled by user');
+                }
+                $chunks[] = $chunk;
+            }, 7, ['model' => 'claude-opus-5-6', 'model_id' => self::MODEL_ID]);
+            $this->assertNull($chunksUntilStop, 'The cancellation must reach the caller');
+        } catch (StreamCancelledException) {
+            $this->assertNotNull($chunksUntilStop);
+        }
     }
 
     private function facade(ChatProviderInterface $provider): AiFacade

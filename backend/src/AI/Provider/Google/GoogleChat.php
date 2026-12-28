@@ -10,6 +10,7 @@ use App\AI\Interface\ChatProviderInterface;
 use App\AI\Provider\ChatSamplingFields;
 use App\AI\Provider\ChatStopReason;
 use App\AI\Stream\GeminiStreamDecoder;
+use App\AI\Stream\UsageAtStop;
 use App\AI\StructuredOutput\StructuredOutputSchema;
 use App\AI\StructuredOutput\StructuredOutputTranslator;
 use App\AI\Tool\ToolCallAccumulator;
@@ -201,13 +202,10 @@ final class GoogleChat
      */
     private function readStream(ResponseInterface $response, callable $callback, string $model): array
     {
-        $usage = [
-            'prompt_tokens' => 0,
-            'completion_tokens' => 0,
-            'total_tokens' => 0,
-            'cached_tokens' => 0,
-            'cache_creation_tokens' => 0,
-        ];
+        $usage = GoogleUsage::fromMetadata([]);
+        $callback = UsageAtStop::carriedBy($callback, static function () use (&$usage): array {
+            return $usage;
+        });
         $finishReason = null;
         $sawFunctionCall = false;
         $toolIndex = 0;
