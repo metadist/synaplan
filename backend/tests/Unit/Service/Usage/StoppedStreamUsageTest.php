@@ -18,14 +18,42 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * A stream the person stopped has no usage from the provider. Where the
- * prompt was written to the provider's cache, the estimate of its row holds
- * the written tokens (#4142).
+ * The row of a stream the person stopped holds what the provider had named by
+ * then (#4209). Without that it is an estimate, which holds the written
+ * tokens where the prompt was written to the provider's cache (#4142).
  */
 final class StoppedStreamUsageTest extends TestCase
 {
     /** 16,384 bytes are the 4,096 tokens from which Gemini 4 writes a prompt. */
     private const AT_THE_GEMINI_MINIMUM = 16_384;
+
+    public function testTheNamedInputStandsAndTheOutputComesFromTheText(): void
+    {
+        $named = ['prompt_tokens' => 17_418, 'completion_tokens' => 0, 'total_tokens' => 17_418, 'cached_tokens' => 13_973, 'cache_creation_tokens' => 3_441, 'cache_creation_1h_tokens' => 0];
+
+        self::assertEquals([
+            'prompt_tokens' => 17_418,
+            'completion_tokens' => 370,
+            'total_tokens' => 17_788,
+            'cached_tokens' => 13_973,
+            'cache_creation_tokens' => 3_441,
+            'cache_creation_1h_tokens' => 0,
+            SpeechTokenUsage::ESTIMATED_KEY => true,
+        ], StoppedStreamUsage::named($named, str_repeat('a', 1_480)));
+    }
+
+    public function testOutputTheProviderHadNamedWinsOverTheText(): void
+    {
+        $usage = StoppedStreamUsage::named(['prompt_tokens' => 11_681, 'completion_tokens' => 1_198, 'total_tokens' => 12_879, 'cached_tokens' => 9_624], 'Two.');
+
+        self::assertSame([1_198, 12_879, 9_624, true], [$usage['completion_tokens'], $usage['total_tokens'], $usage['cached_tokens'], $usage[SpeechTokenUsage::ESTIMATED_KEY]]);
+    }
+
+    public function testNothingIsNamedBeforeTheProviderCountedThePrompt(): void
+    {
+        self::assertSame([], StoppedStreamUsage::named([], 'Here is'));
+        self::assertSame([], StoppedStreamUsage::named(['prompt_tokens' => 0, 'completion_tokens' => 0, 'total_tokens' => 0, 'cached_tokens' => 0], 'Here is'));
+    }
 
     public function testAGemini4PromptAtTheMinimumIsWrittenWhole(): void
     {
