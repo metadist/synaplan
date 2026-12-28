@@ -32,9 +32,7 @@ final readonly class ProjectsConfig
     public const BOARD_PROMPT_MAX_TOKENS = 'BOARD_PROMPT_MAX_TOKENS';
     public const NOTES_PROMPT_MAX_TOKENS = 'NOTES_PROMPT_MAX_TOKENS';
 
-    public const DEFAULT_MAX_SOURCES = 500;
     public const DEFAULT_INSTRUCTIONS_MAX_CHARS = 4000;
-    public const DEFAULT_MAX_ITEMS = 1000;
     public const DEFAULT_BOARD_ITEMS_IN_PROMPT = 40;
     public const DEFAULT_BOARD_PROMPT_MAX_TOKENS = 2000;
 
@@ -107,9 +105,13 @@ final readonly class ProjectsConfig
         return ProjectsAudience::Off !== $this->boardAudience();
     }
 
-    public function maxItems(): int
+    /**
+     * The most items the board of one project holds, when the operator sets
+     * a limit. Null, the default: as many as the person needs (§0 #219).
+     */
+    public function maxItems(): ?int
     {
-        return $this->positiveInt(self::MAX_ITEMS, self::DEFAULT_MAX_ITEMS);
+        return PositiveIntSetting::read($this->configRepository, self::GROUP, self::MAX_ITEMS);
     }
 
     /** How many board items an answer in a project chat is told of (§0 #108). */
@@ -136,12 +138,12 @@ final readonly class ProjectsConfig
     }
 
     /**
-     * An admin may lower the number of files a project holds, never raise it
-     * above the default the files list is measured for (G31).
+     * The most files one project holds, when the operator sets a limit.
+     * Null, the default: as many as the person needs (§0 #219).
      */
-    public function maxSources(): int
+    public function maxSources(): ?int
     {
-        return min($this->positiveInt(self::MAX_SOURCES, self::DEFAULT_MAX_SOURCES), self::DEFAULT_MAX_SOURCES);
+        return PositiveIntSetting::read($this->configRepository, self::GROUP, self::MAX_SOURCES);
     }
 
     public function instructionsMaxChars(): int

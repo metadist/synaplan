@@ -1457,8 +1457,10 @@
     "renameFailed": "No se pudo cambiar el nombre del proyecto.",
     "delete": "Eliminar proyecto",
     "deleteTitle": "¿Eliminar «{name}»?",
-    "deleteEmpty": "Se eliminarán el proyecto y sus archivos. No se puede deshacer.",
-    "deleteWithChats": "Se eliminarán el proyecto y sus archivos. ¿Qué pasa con su chat? | ¿Qué pasa con sus {n} chats?",
+    "deleteWhat": "Se eliminarán el proyecto y sus archivos.",
+    "deleteWhatBoard": "Se eliminará el proyecto con sus archivos, tareas, fechas y notas.",
+    "deleteForGood": "No se puede deshacer.",
+    "deleteChats": "¿Qué pasa con su chat? | ¿Qué pasa con sus {n} chats?",
     "deleteKeepChats": "Conservar los chats",
     "deleteAllChats": "Eliminar también los chats",
     "deleteFailed": "No se pudo eliminar el proyecto.",
@@ -1566,6 +1568,8 @@
       "removeFailed": "No se pudo eliminar el archivo.",
       "errorRate": "Demasiados archivos en poco tiempo. Inténtalo de nuevo en un minuto.",
       "errorLimit": "El proyecto ha alcanzado su límite de archivos.",
+      "errorStorage": "Tu almacenamiento está lleno. Borra archivos o cambia a un plan más grande para tener más espacio.",
+      "errorTextTooLong": "Este texto es demasiado largo. Guárdalo como archivo y súbelo.",
       "errorTooLarge": "Estos archivos son demasiado grandes para subirlos juntos.",
       "errorInvalid": "Revisa lo que has escrito.",
       "errorUpload": "No se pudieron subir los archivos.",
@@ -1585,9 +1589,6 @@
         "textLabel": "Texto",
         "submit": "Añadir",
         "adding": "Añadiendo…",
-        "errorRate": "Demasiados archivos en poco tiempo. Inténtalo de nuevo en un minuto.",
-        "errorLimit": "El proyecto ha alcanzado su límite de archivos.",
-        "errorInvalid": "Revisa lo que has escrito.",
         "errorGeneric": "No se pudo añadir."
       },
       "mail": {
@@ -1643,6 +1644,9 @@
     "items": {
       "loading": "Cargando …",
       "loadFailed": "No se pudo cargar la lista.",
+      "restLoading": "Cargando más entradas …",
+      "restFailed": "No se pudieron cargar las demás entradas.",
+      "showAll": "Mostrar todas",
       "retry": "Reintentar",
       "empty": {
         "task": "Aún no hay tareas",

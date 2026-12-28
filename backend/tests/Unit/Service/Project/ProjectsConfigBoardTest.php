@@ -64,11 +64,17 @@ final class ProjectsConfigBoardTest extends TestCase
         self::assertSame(ProjectsAudience::Off, $this->config(['ENABLED' => '0', 'BOARD_ENABLED' => 'paid'])->boardAudience());
     }
 
-    public function testMaxItemsFallsBackToTheDefault(): void
+    public function testAProjectHoldsAnyNumberOfItemsAndFilesUnlessTheOperatorSetsALimit(): void
     {
-        self::assertSame(ProjectsConfig::DEFAULT_MAX_ITEMS, $this->config([])->maxItems());
+        self::assertNull($this->config([])->maxItems());
+        self::assertNull($this->config(['MAX_ITEMS' => '-3'])->maxItems());
         self::assertSame(5, $this->config(['MAX_ITEMS' => '5'])->maxItems());
-        self::assertSame(ProjectsConfig::DEFAULT_MAX_ITEMS, $this->config(['MAX_ITEMS' => '-3'])->maxItems());
+        self::assertSame(25000, $this->config(['MAX_ITEMS' => '25000'])->maxItems());
+
+        self::assertNull($this->config([])->maxSources());
+        self::assertNull($this->config(['MAX_SOURCES' => '0'])->maxSources());
+        self::assertSame(200, $this->config(['MAX_SOURCES' => '200'])->maxSources());
+        self::assertSame(25000, $this->config(['MAX_SOURCES' => '25000'])->maxSources());
     }
 
     public function testWhatAnAnswerIsToldOfTheBoardHasTwoLimits(): void

@@ -19,6 +19,7 @@ use App\Service\Project\Board\ProjectPlanSuggestions;
 use App\Service\Project\Board\ProjectPlanWriter;
 use App\Service\Project\Item\ProjectItemChanger;
 use App\Service\Project\Item\ProjectItemInput;
+use App\Service\Project\Item\ProjectItemLimit;
 use App\Service\Project\ProjectsConfig;
 use App\Tests\Trait\ProjectFixturesTrait;
 use Doctrine\ORM\EntityManagerInterface;
@@ -266,7 +267,7 @@ final class ProjectPlanTest extends KernelTestCase
     {
         $rows = $this->createStub(ConfigRepository::class);
         $rows->method('getValue')->willReturnCallback(static fn (int $ownerId, string $group, string $setting): ?string => 'MAX_ITEMS' === $setting ? (string) $maxItems : null);
-        $writer = new ProjectPlanWriter($this->items, new ProjectItemInput(), new ProjectItemChanger($this->items), new ProjectsConfig($rows), $this->em, new ProjectPlanSuggestions(static::getContainer()->get(ProjectItemLogRepository::class), $this->items, $this->em));
+        $writer = new ProjectPlanWriter($this->items, new ProjectItemInput(), new ProjectItemChanger($this->items), new ProjectItemLimit($this->items, new ProjectsConfig($rows)), $this->em, new ProjectPlanSuggestions(static::getContainer()->get(ProjectItemLogRepository::class), $this->items, $this->em));
 
         return $writer->write($project, (int) $owner->getId(), self::QUESTION, self::ANSWER, self::RUN, $steps, new \DateTimeZone('Europe/Berlin'));
     }

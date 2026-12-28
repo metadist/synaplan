@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises } from '@vue/test-utils'
+import type { ItemsRest } from '@/composables/useProjectItemList'
 import { useProjectStatus } from '@/composables/useProjectStatus'
 import { projectBoardApi, type BoardItem, type BoardStatus } from '@/services/api/projectBoardApi'
 import { noteUserChannelEvent } from '@/stores/userChannelEvents'
@@ -18,12 +19,15 @@ describe('the written status of a project', () => {
 
   function status(project = ref('p1'), items = ref<BoardItem[]>([]), language = ref('en')) {
     const loading = ref(false)
+    const rest = ref<ItemsRest>(null)
     const load = vi.fn(async () => {
       items.value = [...items.value, boardItem({ id: 'from-elsewhere' })]
     })
-    const read = scope.run(() => useProjectStatus(project, { items, loading, load }, language))
+    const read = scope.run(() =>
+      useProjectStatus(project, { items, loading, rest, load }, language)
+    )
     if (!read) throw new Error('no scope')
-    return { ...read, project, items, loading, load, language }
+    return { ...read, project, items, loading, rest, load, language }
   }
 
   beforeEach(() => {
@@ -95,6 +99,25 @@ describe('the written status of a project', () => {
     vi.advanceTimersByTime(44000)
     expect(board).toHaveBeenCalledTimes(1)
     vi.advanceTimersByTime(1000)
+    expect(board).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not take the second half of a long list for a change', async () => {
+    board.mockResolvedValue(answer(null))
+    const { items, loading, rest } = status()
+    await flushPromises()
+
+    loading.value = true
+    items.value = [boardItem()]
+    loading.value = false
+    rest.value = 'loading'
+    items.value = [boardItem(), boardItem({ id: 'done', state: 'done' })]
+    rest.value = null
+    vi.advanceTimersByTime(60000)
+    expect(board).toHaveBeenCalledTimes(1)
+
+    items.value = [boardItem()]
+    vi.advanceTimersByTime(45000)
     expect(board).toHaveBeenCalledTimes(2)
   })
 

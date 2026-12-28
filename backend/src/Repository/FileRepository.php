@@ -656,9 +656,11 @@ class FileRepository extends ServiceEntityRepository
             ->getResult();
     }
 
-    public function delete(File $file): void
+    public function delete(File ...$files): void
     {
-        $this->getEntityManager()->remove($file);
+        foreach ($files as $file) {
+            $this->getEntityManager()->remove($file);
+        }
         $this->getEntityManager()->flush();
     }
 

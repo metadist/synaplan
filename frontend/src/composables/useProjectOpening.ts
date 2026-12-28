@@ -34,6 +34,15 @@ export function useProjectOpening(
     return `[data-testid="item-project-board-${itemId}"]`
   }
 
+  /** Has the lists of the page show an item they may hide. */
+  async function reveal(item: BoardItem): Promise<void> {
+    spot.value = item
+    // One tick mounts the tab, one shows what it had hidden.
+    await nextTick()
+    await nextTick()
+    spot.value = null
+  }
+
   /** From the Overview to a tab: to the tab itself, to its line to add something, or to one item. */
   async function openFrom(
     id: 'tasks' | 'calendar',
@@ -41,7 +50,8 @@ export function useProjectOpening(
     itemId?: string
   ): Promise<void> {
     pick(id)
-    await nextTick()
+    const asked = focus === 'item' && board.items.value.find((item) => item.id === itemId)
+    await (asked ? reveal(asked) : nextTick())
     // An item that is not in the tab's list leaves the keyboard on the tab.
     const inRow =
       focus === 'item' && itemId ? first(`${row(itemId)} input, ${row(itemId)} button`) : undefined
@@ -55,6 +65,8 @@ export function useProjectOpening(
   async function openItem(itemId: string): Promise<void> {
     const find = () =>
       board.items.value.find((item) => item.id === itemId && item.state !== 'dropped')
+    // It may be in the part of a long list that is still on its way.
+    if (!find()) await board.arrived()
     // The list on hand may be older than the search.
     if (!find()) await board.load()
     const item = find()
@@ -63,11 +75,7 @@ export function useProjectOpening(
       return
     }
     pick(tabOf(item))
-    spot.value = item
-    // One tick mounts the tab, one shows what it had hidden.
-    await nextTick()
-    await nextTick()
-    spot.value = null
+    await reveal(item)
     const line = first(row(itemId))
     if (!line) return
     line.scrollIntoView?.({ block: 'center' })

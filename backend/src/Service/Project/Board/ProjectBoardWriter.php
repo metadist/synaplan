@@ -10,10 +10,11 @@ use App\Entity\ProjectItemLog;
 use App\Repository\ProjectItemRepository;
 use App\Service\Project\Item\ProjectItemChanger;
 use App\Service\Project\Item\ProjectItemInput;
+use App\Service\Project\Item\ProjectItemLimit;
+use App\Service\Project\Item\ProjectItemRoom;
 use App\Service\Project\Item\ProjectItemSnapshot;
 use App\Service\Project\Item\ProjectZone;
 use App\Service\Project\ProjectException;
-use App\Service\Project\ProjectsConfig;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Uid\Uuid;
 
@@ -59,7 +60,7 @@ final readonly class ProjectBoardWriter
         private ProjectItemInput $input,
         private ProjectItemChanger $changer,
         private ProjectZone $zone,
-        private ProjectsConfig $config,
+        private ProjectItemLimit $limit,
         private EntityManagerInterface $em,
     ) {
     }
@@ -91,10 +92,10 @@ final readonly class ProjectBoardWriter
             \count($turnedDown),
             $replies,
         );
-        $room = $this->config->maxItems() - $this->items->countOnBoard($turn->projectId);
+        $room = $this->limit->room($turn->projectId);
         $titles = [];
         $changes = [];
-        $this->em->wrapInTransaction(function () use ($ops, $listed, $turn, &$room, &$titles, &$changes): void {
+        $this->em->wrapInTransaction(function () use ($ops, $listed, $turn, $room, &$titles, &$changes): void {
             $locked = $this->lock($ops, $listed, $turn->projectId);
             foreach ($ops as $op) {
                 try {
@@ -120,7 +121,7 @@ final readonly class ProjectBoardWriter
      *
      * @return array{action: string, stage: int, item: string, kind: string}|null
      */
-    private function add(ProjectBoardOp $op, ProjectBoardTurn $turn, int &$room, array &$titles): ?array
+    private function add(ProjectBoardOp $op, ProjectBoardTurn $turn, ProjectItemRoom $room, array &$titles): ?array
     {
         $fields = $this->input->read($op->fields, $op->kind, $turn->zone, true);
         $titles[$op->kind] ??= $this->taken($turn->projectId, $op->kind);
@@ -132,7 +133,7 @@ final readonly class ProjectBoardWriter
         $meanwhile = false === $taken && !isset($turn->turnedDown[$op->kind][$key]);
         $turnedDown = false === $taken || (null !== $op->again && $op->again <= $turn->turnedDownShown);
         // The same news told twice leaves one item (G23). What was turned down comes back only on the person's plain word.
-        if ($room < 1 || true === $taken || $meanwhile || ($turnedDown && !$written)) {
+        if (!$room->takes() || true === $taken || $meanwhile || ($turnedDown && !$written)) {
             return null;
         }
 
@@ -153,7 +154,7 @@ final readonly class ProjectBoardWriter
         $this->em->persist($item);
         $this->em->flush();
         $this->log($turn, $item, ProjectItemLog::ACTION_CREATED, null, $stage);
-        --$room;
+        $room->fill();
         $titles[$op->kind][$key] = true;
 
         return ['action' => $written ? self::ADDED : self::PROPOSED, 'stage' => $stage, 'item' => $item->getUuid(), 'kind' => $op->kind];

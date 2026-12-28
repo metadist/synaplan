@@ -7,7 +7,10 @@ namespace App\Tests\Unit\Service\Project\File;
 use App\Entity\File;
 use App\Entity\Project;
 use App\Entity\ProjectFile;
-use App\Repository\FileRepository;
+use App\Model\FolderFile;
+use App\Model\FolderFileOrigin;
+use App\Model\FolderFileState;
+use App\Repository\FolderFileQuery;
 use App\Repository\ProjectFileRepository;
 use App\Service\File\Mail\MailFileIntake;
 use App\Service\Project\File\ProjectSourcePresenter;
@@ -116,6 +119,21 @@ final class ProjectSourcePresenterTest extends TestCase
         self::assertFalse($this->listed($rows)[self::MAIL]->place->sorting);
     }
 
+    public function testAnAttachmentWaitsForAMailThatIsInAnotherPartOfTheList(): void
+    {
+        $outer = $this->row(self::MAIL)->setReadQueuedAt(time());
+        $rows = $this->createMock(ProjectFileRepository::class);
+        $rows->method('byFiles')->willReturn([]);
+        $rows->expects(self::once())->method('mailsAndThoseAbove')->with(self::anything(), [self::INNER])
+            ->willReturn([self::INNER => $this->row(self::INNER, self::MAIL), self::MAIL => $outer]);
+        $folder = $this->createStub(FolderFileQuery::class);
+        $folder->method('part')->willReturn([$this->file(self::INNER_ATTACHMENT, self::INNER)]);
+
+        $listed = (new ProjectSourcePresenter($folder, $rows))->list(new Project(7, 'Kitchen', 'u-1', 'project:u-1'));
+
+        self::assertTrue($listed[0]->place->sorting);
+    }
+
     /**
      * @param list<ProjectFile> $rows
      * @param array<int, int>   $withoutRow attachments that have no row yet, with the ID of their mail
@@ -133,13 +151,13 @@ final class ProjectSourcePresenterTest extends TestCase
         foreach ($withoutRow as $id => $mail) {
             $files[] = $this->file($id, $mail);
         }
-        $fileRepository = $this->createStub(FileRepository::class);
-        $fileRepository->method('findByUserAndGroupKey')->willReturn($files);
+        $folder = $this->createStub(FolderFileQuery::class);
+        $folder->method('part')->willReturn($files);
         $rowRepository = $this->createStub(ProjectFileRepository::class);
-        $rowRepository->method('byFileInProject')->willReturn($byFile);
+        $rowRepository->method('byFiles')->willReturn($byFile);
 
         $out = [];
-        foreach ((new ProjectSourcePresenter($fileRepository, $rowRepository))->list(new Project(7, 'Kitchen', 'u-1', 'project:u-1')) as $source) {
+        foreach ((new ProjectSourcePresenter($folder, $rowRepository))->list(new Project(7, 'Kitchen', 'u-1', 'project:u-1')) as $source) {
             $out[$source->id] = $source;
         }
 
@@ -151,15 +169,18 @@ final class ProjectSourcePresenterTest extends TestCase
         return new ProjectFile($fileId, 1, null === $parent ? ProjectFile::ORIGIN_UPLOAD : ProjectFile::ORIGIN_MAIL, 7, $parent);
     }
 
-    private function file(int $id, ?int $parent): File
+    private function file(int $id, ?int $parent): FolderFile
     {
-        $file = (new File())->setUserId(7)->setGroupKey('project:u-1')->setFileName($id.'.eml')->setFileType('eml')
-            ->setVectorState(File::VECTOR_STATE_VECTORIZED);
-        if (null !== $parent) {
-            $file->setSource(MailFileIntake::SOURCE)->setSourceId((string) $parent);
-        }
-        (new \ReflectionProperty(File::class, 'id'))->setValue($file, $id);
-
-        return $file;
+        return new FolderFile(
+            $id,
+            $id.'.eml',
+            'eml',
+            new FolderFileState('uploaded', File::VECTOR_STATE_VECTORIZED),
+            null === $parent ? new FolderFileOrigin('web_upload') : new FolderFileOrigin(MailFileIntake::SOURCE, (string) $parent),
+            10,
+            1,
+            1,
+            false,
+        );
     }
 }

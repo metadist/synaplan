@@ -142,9 +142,10 @@ final readonly class ProjectBoardExtractor
         $projectId = (int) $project->getId();
         $userId = (int) $user->getId();
 
-        $listed = $this->listed($projectId, $userId);
+        // What the extraction may refer to: the newest of what is open or proposed and the person may see.
+        $listed = $this->items->latestVisible($projectId, $userId, [ProjectItem::STATE_OPEN, ProjectItem::STATE_PROPOSED], ProjectBoardPrompt::ITEMS);
         // Read before the model is asked: a "no" pressed meanwhile is not in it and holds.
-        $turnedDown = \array_slice(array_reverse($this->items->listVisible($projectId, $userId, null, ProjectItem::STATE_DROPPED, false)), 0, ProjectBoardPrompt::TURNED_DOWN);
+        $turnedDown = $this->items->latestVisible($projectId, $userId, [ProjectItem::STATE_DROPPED], ProjectBoardPrompt::TURNED_DOWN);
         // A project without a zone of its own: the times are the ones on the person's screen.
         $zone = $this->zone->of($project, $question->getMeta(ProjectZone::TURN_META));
         $prompt = ProjectBoardPrompt::build($project->getName(), $this->clock->now(), $zone, $listed, $said, $answer, $turnedDown, [] !== $replies);
@@ -157,23 +158,6 @@ final readonly class ProjectBoardExtractor
         $this->notifier->wrote($project->getUuid(), $userId, $logId, $changes);
 
         return $changes;
-    }
-
-    /**
-     * The items the extraction may refer to: what is open or proposed and
-     * the person may see, newest first.
-     *
-     * @return list<ProjectItem>
-     */
-    private function listed(int $projectId, int $userId): array
-    {
-        $items = [
-            ...$this->items->listVisible($projectId, $userId, null, ProjectItem::STATE_OPEN, false),
-            ...$this->items->listVisible($projectId, $userId, null, ProjectItem::STATE_PROPOSED, false),
-        ];
-        usort($items, static fn (ProjectItem $a, ProjectItem $b): int => $b->getId() <=> $a->getId());
-
-        return \array_slice($items, 0, ProjectBoardPrompt::ITEMS);
     }
 
     public static function instruction(): string

@@ -2,6 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import ProjectFileRow from '@/components/projects/ProjectFileRow.vue'
 import type { ProjectSourceItem } from '@/services/api/projectsApi'
+import de from '@/i18n/locales/de/files.json'
+import en from '@/i18n/locales/en/files.json'
+import es from '@/i18n/locales/es/files.json'
+import fr from '@/i18n/locales/fr/files.json'
+import tr from '@/i18n/locales/tr/files.json'
 import { englishI18n, projectFile } from './fixtures'
 
 vi.mock('@/services/api/httpClient', () => ({
@@ -112,6 +117,30 @@ describe('ProjectFileRow', () => {
     const text = find(wrapper, 'text-project-file-failed').text()
     expect(text).toContain('No text could be read')
     expect(text).not.toContain('raw reader words')
+  })
+
+  it.each([
+    'page_login',
+    'page_refused',
+    'page_unsupported',
+    'page_no_text',
+    'page_unreachable',
+    'storage_full',
+    'not_saved',
+  ])('says why a link could not be read in every language: %s', (failure) => {
+    for (const { files } of [en, de, es, fr, tr]) {
+      const sentence = (files.failure as Record<string, string>)[failure]
+      // What happened, and what to do now.
+      expect(sentence).toMatch(/^\p{Lu}[^{]+\. \p{Lu}[^{]+\.$/u)
+      expect(sentence).not.toMatch(/HTTP|\d/)
+    }
+    const wrapper = mountRow(
+      projectFile({ kind: 'link', state: 'failed', failure, reason: 'HTTP 403' })
+    )
+    const text = find(wrapper, 'text-project-file-failed').text()
+    expect(text).toContain((en.files.failure as Record<string, string>)[failure])
+    expect(text).not.toContain('HTTP 403')
+    expect(find(wrapper, 'btn-project-file-retry').exists()).toBe(true)
   })
 
   it('says nothing about left-out parts when a mail brought everything', () => {

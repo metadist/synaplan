@@ -9,6 +9,7 @@ use App\Entity\Project;
 use App\Entity\User;
 use App\Repository\FileRepository;
 use App\Repository\ProjectFileRepository;
+use App\Service\File\FileFailure;
 use App\Service\File\FileGroupDeletionService;
 use App\Service\File\FileUploadService;
 use App\Service\Project\File\ProjectFileQueue;
@@ -56,11 +57,13 @@ final readonly class ProjectSourceService
     }
 
     /**
+     * One part of the files, the newest first ({@see ProjectSourcePresenter::next()}).
+     *
      * @return list<ProjectSource>
      */
-    public function list(Project $project): array
+    public function list(Project $project, ?int $before = null): array
     {
-        return $this->presenter->list($project);
+        return $this->presenter->list($project, $before);
     }
 
     /**
@@ -129,7 +132,7 @@ final readonly class ProjectSourceService
             throw ProjectException::invalid('text must not be empty');
         }
         if (mb_strlen($text) > self::TEXT_MAX_CHARS) {
-            throw ProjectException::invalid('text is longer than '.self::TEXT_MAX_CHARS.' characters');
+            throw ProjectException::invalid('text is longer than '.self::TEXT_MAX_CHARS.' characters', ProjectException::TEXT_TOO_LONG);
         }
         $this->rows->assertRoom($project, 1);
         $this->indexer->assertRate($user);
@@ -226,12 +229,14 @@ final readonly class ProjectSourceService
         $hasSnapshot = '' !== $file->getFilePath() && File::VECTOR_STATE_VECTORIZED === $file->getVectorState();
         $page = $this->urls->fetchForReading((string) $file->getSourceId(), self::LINK_MAX_CHARS);
         if (!$page->success || '' === trim($page->extractedText)) {
-            return $this->failLink($project, $file, $hasSnapshot, $page->error ?? 'The page has no readable text');
+            $reason = ProjectException::upstream($page->error ?? 'The page has no readable text');
+
+            return $this->failLink($project, $file, $hasSnapshot, $reason, $page->success ? FileFailure::PAGE_NO_TEXT : FileFailure::ofPage($page->blockedReason));
         }
         try {
             $this->indexer->assertStorage($user, \strlen($page->extractedText));
         } catch (ProjectException $e) {
-            return $this->failLink($project, $file, $hasSnapshot, $e->getMessage(), $e);
+            return $this->failLink($project, $file, $hasSnapshot, $e, FileFailure::STORAGE_FULL);
         }
 
         $title = '' !== trim($page->title) ? trim($page->title) : $page->hostname;
@@ -243,12 +248,12 @@ final readonly class ProjectSourceService
         return $this->present($project, $file);
     }
 
-    private function failLink(Project $project, File $file, bool $hasSnapshot, string $reason, ?ProjectException $cause = null): ProjectSource
+    private function failLink(Project $project, File $file, bool $hasSnapshot, ProjectException $reason, string $failure): ProjectSource
     {
         if ($hasSnapshot) {
-            throw $cause ?? ProjectException::upstream($reason);
+            throw $reason;
         }
-        $this->indexer->fail($file, $reason);
+        $this->indexer->fail($file, $reason->getMessage(), $failure);
 
         return $this->present($project, $file);
     }

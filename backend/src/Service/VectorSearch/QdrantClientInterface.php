@@ -168,6 +168,15 @@ interface QdrantClientInterface
     public function deleteDocumentsByFile(int $userId, int $fileId): int;
 
     /**
+     * Delete all document chunks of several files in one call.
+     *
+     * @param list<int> $fileIds
+     *
+     * @return int Number of deleted chunks
+     */
+    public function deleteDocumentsByFiles(int $userId, array $fileIds): int;
+
+    /**
      * Delete all document chunks for a specific group key.
      *
      * @return int Number of deleted chunks

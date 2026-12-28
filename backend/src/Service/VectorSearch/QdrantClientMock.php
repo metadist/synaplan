@@ -204,6 +204,13 @@ final class QdrantClientMock implements QdrantClientInterface
         return 0;
     }
 
+    public function deleteDocumentsByFiles(int $userId, array $fileIds): int
+    {
+        $this->logger->info('QdrantClientMock: deleteDocumentsByFiles', ['user_id' => $userId, 'files' => \count($fileIds)]);
+
+        return 0;
+    }
+
     public function deleteDocumentsByGroupKey(int $userId, string $groupKey): int
     {
         $this->logger->info('QdrantClientMock: deleteDocumentsByGroupKey', ['user_id' => $userId]);

@@ -11,6 +11,7 @@ use App\Module\Contract\ModuleStatus;
 use App\Module\Http\ModuleGateListener;
 use App\Service\Project\Item\ProjectItemChanger;
 use App\Service\Project\Item\ProjectItemInput;
+use App\Service\Project\Item\ProjectItemList;
 use App\Service\Project\Item\ProjectItemPresenter;
 use App\Service\Project\Item\ProjectItemService;
 use App\Service\Project\Item\ProjectItemSources;
@@ -130,6 +131,7 @@ final class ProjectsModule implements FeatureModuleInterface
             ProjectWholeFiles::class,
             ProjectTableCounts::class,
             ProjectItemService::class,
+            ProjectItemList::class,
             ProjectItemInput::class,
             ProjectItemChanger::class,
             ProjectItemPresenter::class,

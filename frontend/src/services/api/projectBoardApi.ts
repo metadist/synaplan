@@ -53,6 +53,15 @@ export interface BoardAnswerResult {
   kept: number
 }
 
+/** One part of a board's items: a long list is handed out in several. */
+export interface BoardItemsPart {
+  items: BoardItem[]
+  /** What the part after this one is asked for with; null when this is the last. */
+  next: string | null
+  /** Whether something that is open, still to come or waits for a yes is in a part to come. */
+  openLeft: boolean
+}
+
 /** What a typed line became: its items, and whether it had to be taken as typed. */
 export interface QuickAddResult {
   items: BoardItem[]
@@ -120,12 +129,22 @@ export const projectBoardApi = {
     })
   },
 
-  /** Every item of the board the person may see, without the dropped ones. */
-  async items(projectId: string): Promise<BoardItem[]> {
+  /**
+   * The items of the board the person may see, without the dropped ones, one
+   * part at a time: first what is open, still to come or waits for a yes.
+   * `after` is the `next` of the part before.
+   */
+  async items(
+    projectId: string,
+    after: string | null = null,
+    signal?: AbortSignal
+  ): Promise<BoardItemsPart> {
     const data = await httpClient(path(projectId, '/items'), {
+      params: after === null ? undefined : { after },
       schema: GetApiProjectsItemsListResponseSchema,
+      signal,
     })
-    return data.items
+    return { items: data.items, next: data.next ?? null, openLeft: data.openLeft ?? false }
   },
 
   /** Add what was typed in one line; the server reads the day, the time and the person in it. */

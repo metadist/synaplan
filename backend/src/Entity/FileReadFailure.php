@@ -20,4 +20,10 @@ trait FileReadFailure
     {
         return $this->failure;
     }
+
+    /** Whether a file in this state is one that could not be read. */
+    public static function couldNotBeRead(string $status, string $vectorState): bool
+    {
+        return self::VECTOR_STATE_FAILED === $vectorState || \in_array($status, ['failed', 'error'], true);
+    }
 }

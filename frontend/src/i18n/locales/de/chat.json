@@ -1514,8 +1514,10 @@
     "renameFailed": "Das Projekt konnte nicht umbenannt werden.",
     "delete": "Projekt löschen",
     "deleteTitle": "„{name}“ löschen?",
-    "deleteEmpty": "Das Projekt und seine Dateien werden gelöscht. Das lässt sich nicht rückgängig machen.",
-    "deleteWithChats": "Das Projekt und seine Dateien werden gelöscht. Was passiert mit dem Chat? | Was passiert mit den {n} Chats?",
+    "deleteWhat": "Das Projekt und seine Dateien werden gelöscht.",
+    "deleteWhatBoard": "Das Projekt wird mit seinen Dateien, Aufgaben, Terminen und Notizen gelöscht.",
+    "deleteForGood": "Das lässt sich nicht rückgängig machen.",
+    "deleteChats": "Was passiert mit dem Chat? | Was passiert mit den {n} Chats?",
     "deleteKeepChats": "Chats behalten",
     "deleteAllChats": "Chats auch löschen",
     "deleteFailed": "Das Projekt konnte nicht gelöscht werden.",
@@ -1623,6 +1625,8 @@
       "removeFailed": "Die Datei konnte nicht gelöscht werden.",
       "errorRate": "Zu viele Dateien in kurzer Zeit. Versuch es in einer Minute noch einmal.",
       "errorLimit": "Das Projekt hat sein Limit an Dateien erreicht.",
+      "errorStorage": "Dein Speicher ist voll. Lösche Dateien oder wechsle zu einem größeren Plan.",
+      "errorTextTooLong": "Dieser Text ist zu lang. Speichere ihn als Datei und lade sie hoch.",
       "errorTooLarge": "Diese Dateien sind zu groß, um sie zusammen hochzuladen.",
       "errorInvalid": "Bitte prüfe deine Eingabe.",
       "errorUpload": "Die Dateien konnten nicht hochgeladen werden.",
@@ -1642,9 +1646,6 @@
         "textLabel": "Text",
         "submit": "Hinzufügen",
         "adding": "Wird hinzugefügt …",
-        "errorRate": "Zu viele Dateien in kurzer Zeit. Versuch es in einer Minute noch einmal.",
-        "errorLimit": "Das Projekt hat sein Limit an Dateien erreicht.",
-        "errorInvalid": "Bitte prüfe deine Eingabe.",
         "errorGeneric": "Das konnte nicht hinzugefügt werden."
       },
       "mail": {
@@ -1700,6 +1701,9 @@
     "items": {
       "loading": "Wird geladen …",
       "loadFailed": "Die Liste konnte nicht geladen werden.",
+      "restLoading": "Weitere Einträge werden geladen …",
+      "restFailed": "Die übrigen Einträge konnten nicht geladen werden.",
+      "showAll": "Alle anzeigen",
       "retry": "Erneut versuchen",
       "empty": {
         "task": "Noch keine Aufgaben",

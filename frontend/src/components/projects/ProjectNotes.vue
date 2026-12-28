@@ -67,22 +67,31 @@
     </div>
 
     <EmptyState
-      v-else-if="proposed.length === 0 && kept.length === 0"
+      v-else-if="proposed.length === 0 && kept.length === 0 && board.rest.value === null"
       :title="$t('projects.notes.empty')"
       :hint="$t('projects.notes.emptyHint')"
       :icon="DocumentTextIcon"
       test-id="text-project-notes-empty"
     />
 
-    <template v-for="group in groups" v-else :key="group.key">
-      <div v-if="group.notes.length > 0" :data-testid="`group-project-notes-${group.key}`">
+    <template v-else>
+      <div
+        v-for="group in groups"
+        :key="group.key"
+        :data-testid="`group-project-notes-${group.key}`"
+      >
         <h3 class="mb-2 text-xs font-semibold uppercase tracking-wide txt-secondary">
-          {{ $t(`projects.notes.group.${group.key}`) }} · {{ group.notes.length }}
+          {{ $t(`projects.notes.group.${group.key}`)
+          }}<template v-if="group.complete"> · {{ group.notes.length }}</template>
         </h3>
-        <ul class="flex flex-col gap-2">
+        <ProjectRows
+          v-slot="{ row: note }"
+          :rows="group.notes"
+          :wanted="wanted"
+          :partial="!group.complete"
+          class="flex flex-col gap-2"
+        >
           <ProjectNoteRow
-            v-for="note in group.notes"
-            :key="note.id"
             :item="note"
             :busy="board.busy.value.has(note.id)"
             :save="(fields) => edit(note, fields)"
@@ -91,8 +100,9 @@
             @open-chat="(chatId) => emit('openChat', chatId)"
             @open-file="(fileId) => emit('openFile', fileId)"
           />
-        </ul>
+        </ProjectRows>
       </div>
+      <ProjectItemsRest :board="board" />
     </template>
   </div>
 </template>
@@ -102,8 +112,11 @@ import { computed, ref, toRef, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { DocumentTextIcon } from '@heroicons/vue/24/outline'
 import EmptyState from '@/components/common/EmptyState.vue'
+import ProjectItemsRest from './ProjectItemsRest.vue'
 import ProjectNoteRow from './ProjectNoteRow.vue'
+import ProjectRows from './ProjectRows.vue'
 import { useBoardRowFocus } from '@/composables/useBoardRowFocus'
+import { useBoardSpot } from '@/composables/useBoardSpot'
 import type { ProjectItems } from '@/composables/useProjectItems'
 import { useProjectNotes } from '@/composables/useProjectNotes'
 import { NOTE_TITLE_MAX, type BoardItem, type NoteFields } from '@/services/api/projectBoardApi'
@@ -126,10 +139,19 @@ const { line, proposed, kept, add, forget } = useProjectNotes(
   props.board
 )
 
-const groups = computed(() => [
-  { key: 'proposed', notes: proposed.value },
-  { key: 'kept', notes: kept.value },
-])
+/** Of a long list the kept notes may still be on their way; the proposed ones are there first. */
+const groups = computed(() =>
+  [
+    { key: 'proposed', notes: proposed.value, complete: true },
+    { key: 'kept', notes: kept.value, complete: props.board.rest.value === null },
+  ].filter((group) => group.notes.length > 0)
+)
+
+/** The note a person asked for or changed last, by its id: a long group opens for it. */
+const wanted = ref<string[]>([])
+useBoardSpot((item) => {
+  wanted.value = [item.id]
+})
 
 const status = computed(() => {
   if (line.value.adding) return t('projects.items.quick.adding')
@@ -146,7 +168,11 @@ const keep = useBoardRowFocus(root, () => field.value)
 
 function keepingFocus(note: BoardItem, change: () => Promise<void>): Promise<void> {
   forget()
-  return keep(note, change)
+  return keep(note, async () => {
+    await change()
+    // A yes moves it to the kept ones.
+    wanted.value = [note.id]
+  })
 }
 
 function edit(note: BoardItem, fields: NoteFields): Promise<boolean> {

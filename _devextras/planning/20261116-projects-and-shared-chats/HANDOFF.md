@@ -4,8 +4,8 @@
 which is on the state of 2026-12-28: what is done, what is next and what to
 watch. It wins over everything below it; after it the newer update wins
 over the older one. All steps before PJ55 are merged. PJ55, which turns the
-board on, is under way: the next task is to take the fixed limits off a
-project (§0 #219).**
+board on, is under way: the fixed limits on items and files are gone
+(§0 #219), and the next task is the visual snapshots (G34).**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -53,7 +53,8 @@ last entries are PJ22, PJ34, PJ42, PJ43 and PJ55.
 | PJ34: the search field of a project, and the same search for the AI in a project chat | #4109 |
 | PJ55, first piece: the board's side calls run on the memory model | #4111 |
 | PJ55, second piece: the counter "board opened" and Admin → Usage → Project board | #4114 |
-| PJ55, third piece: the list of a large project is measured and has a test (G37); no product code | `ProjectItemsLoadShapeTest` |
+| PJ55, third piece: the list of a large project is measured and has a test (G37); no product code | #4183 |
+| PJ55, fourth piece: no fixed limit on items and files, long lists load and draw in parts (§0 #219, #220) | `feat/projects-no-fixed-limits` |
 
 No pull request of this track is open. The board is off by default
 (`PROJECTS_BOARD_ENABLED`); nothing was switched on. The project search
@@ -85,44 +86,26 @@ does not depend on the board: whoever has projects has it
 | --- | --- |
 | G14 (right items) | met on `gpt-oss-120b`: 98.0 and 98.7 %, weakest kind 91.7 %. Another memory model needs a walk of `app:eval:project-board` |
 | G20 (cost) | met: 5.7 % dearer than a turn outside a project at the same answer length, bar 15 % |
-| G37 (large project) | met: 5 queries, bar 8; 100 to 124 KB as sent, bar 150 KB (§0 #218) |
+| G37 (large project) | met: 6 queries, bar 8; 100 to 124 KB as sent, bar 150 KB (§0 #218); above 1,000 items both hold for each part (§0 #219) |
 | G34 (snapshots) | **open**: not built |
 
 **Next, in this order** (one topic, one pull request; the owner says when
 each one starts)
 
-1. **Take the fixed limits off a project (§0 #219).** A project refuses
-   its 1,001st item and its 501st file, and the AI stops reading files
-   while the items are full.
-   - The limits are `ProjectsConfig::maxItems()` and `maxSources()`; the
-     second never goes above 500, whatever an operator sets. They are
-     asked in `ProjectItemService`, `ProjectBoardWriter`,
-     `ProjectBoardFileWriter`, `ProjectPlanWriter` and `ProjectFileRows`.
-     The state "Full" of a file (`ProjectBoardFileReading`) hangs on them.
-   - The lists of items and files are sent and drawn whole. Above a size
-     to be measured they load in parts. The cards of the Overview, the
-     calendar and the counts are computed in the browser from the whole
-     list: they must stay right when only a part of it is there.
-   - Ask the owner first whether an operator may still set a limit, as for
-     notes (§0 #216). Suggested: yes, and none is set by default. The
-     notice "This project is full" with its five languages and the two
-     rows in `docs/CONFIGURATION.md` follow from the answer.
-   - Measure again as for G37, with more items and files than today's
-     limits allow (`STATUS.md`, 2026-12-28).
-2. **Visual snapshots of the project page (G34)**: new, filled, and on the
+1. **Visual snapshots of the project page (G34)**: new, filled, and on the
    phone. In the same step, fix the E2E test "a project takes a note as a
    file, hosts a chat and can be deleted" (`projects.spec.ts`). After "New
    chat" it does not wait for the new chat, so it can take the old one out
    of the project and fail. Seen once locally, then green six times in a
    row and in CI. Wait for the new chat; do not raise a timeout.
-3. **The board on for administrators** (`PROJECTS_BOARD_ENABLED=admins`),
+2. **The board on for administrators** (`PROJECTS_BOARD_ENABLED=admins`),
    only after the owner's yes. Suggested to the owner: two to four weeks
    of real use, then paid accounts, because administrators alone are too
    few for the comparison of §0 #129.
-4. **The board on for everyone**: a migration sets `PROJECTS.BOARD_ENABLED`
+3. **The board on for everyone**: a migration sets `PROJECTS.BOARD_ENABLED`
    to 1, only after the owner has read the numbers and said so. Stop and
    ask when undo is at 10 % or more, or accept at 60 % or less.
-5. **After PJ55:** PJ56 (calendar files), PJ37 (calendar subscription),
+4. **After PJ55:** PJ56 (calendar files), PJ37 (calendar subscription),
    PJ57 (export as ZIP), PJ58 (turns them on), then R3 with shared
    projects. `06` §5 has the order; their Ask rows in `00` §0 come first.
 
@@ -141,14 +124,22 @@ each one starts)
 
 - The 150 KB of G37 count after compression (§0 #218).
 - The fixed limits on items and files go, in a pull request of their own,
-  before the board is on for everyone (§0 #219).
+  before the board is on for everyone (§0 #219). An operator may set a
+  limit of their own; none is set by default (§0 #220).
 
 **What to watch** (new; the lists in the updates below still hold)
 
 - **No limits for the person.** The owner does not want fixed caps, on
   notes, items, files or calls. Only the quota limits hold. If something
   does not fit, split it, continue it later, or let the AI look it up.
-  Two such caps are still built in; they are the next step.
+- **A list of items or files may be only a part.** `GET …/items` and
+  `GET …/sources` hand out at most 1,000 rows and `next`. New code in the
+  browser takes the items from `useProjectItems`; while its `rest` is not
+  null, some are still on their way or did not arrive, and a number that
+  needs them is not shown. New code on the server that goes over the files
+  of a project uses `FolderFileQuery` and loads no texts. New code that
+  adds items or files asks `ProjectItemRoom` or `ProjectFileRows`, because
+  an operator may have set a limit.
 - **Sample files can cost money.** With the board on, opening a project
   sends every file the board has not read to the AI. Seed files without
   text, or stop `worker` first.
@@ -164,8 +155,9 @@ each one starts)
   language asked for helps; weekdays and repeats are given or checked in
   code. The status reads plainer than on Claude Sonnet 5, and a title now
   and then stays in its own language. Walk a changed prompt several times.
-- **`ProjectWorkspace.vue` has 296 lines, the limit is 300.** New code for
-  the project page goes into a file of its own.
+- **`ProjectWorkspace.vue` has 300 lines, the limit is 300**, and
+  `createFileList()` in `useProjectFiles.ts` 99 of 100. New code for the
+  project page goes into a file of its own.
 - **Merging needs the owner's word for each pull request**, also when CI
   is green. A "merge without review" covered only the one it was said for.
 - **Ask first, short and simple**, when the plan leaves something open or
@@ -1915,8 +1907,11 @@ Was gebaut ist (Details und Walk-Protokoll in `STATUS.md`, "2026-12-01 — PJ49"
   Temp-Dateien gelesen und in `finally` gelöscht.
 - **Fehlerzeile:** neue Spalte `BFILES.BFAILURE` (Migration
   `Version20261201120000`, Owner genehmigt) mit Codes `mail_no_reader`,
-  `mail_encrypted`, `mail_unreadable`, `no_text`, `no_speech`; die Dateiliste zeigt
-  den Grund als Tooltip (`files.failure.*`, fünf Sprachen). Upload-Knopf und Ablegen
+  `mail_encrypted`, `mail_unreadable`, `no_text`, `no_speech`, für Links seit
+  2026-12-28 auch `page_login`, `page_refused`, `page_unsupported`, `page_no_text`,
+  `page_unreachable`, `storage_full`, `not_saved` (`FileFailure::ofPage()`); die
+  Dateiliste zeigt den Grund als Tooltip, das Projekt in der Zeile
+  (`files.failure.*`, fünf Sprachen). Upload-Knopf und Ablegen
   auf einen Ordner zeigen den Satz einer unlesbaren Mail als Toast.
 - **Im Chat:** `MessagePreProcessor::readMail()` liest eine noch ungelesene Mail
   über die Intake. Für jede Mail (neu gelesen oder aus der Bibliothek) hängt

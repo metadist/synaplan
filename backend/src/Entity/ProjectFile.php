@@ -33,7 +33,7 @@ class ProjectFile
     public const VISIBILITY_PROJECT = 'project';
 
     public const META_READ_QUEUED = 'readQueuedAt';
-    private const META_BOARD_READ = 'boardRead';
+    public const META_BOARD_READ = 'boardRead';
     private const META_BOARD_PARTS = 'boardParts';
     private const META_BOARD_QUEUED = 'boardQueued';
 

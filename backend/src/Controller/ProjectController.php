@@ -10,11 +10,13 @@ use App\Entity\User;
 use App\Module\Chat\ProjectsModule;
 use App\Repository\ChatRepository;
 use App\Service\Project\File\ProjectFileGroups;
+use App\Service\Project\File\ProjectSourcePresenter;
 use App\Service\Project\ProjectChatMembership;
 use App\Service\Project\ProjectException;
 use App\Service\Project\ProjectPresenter;
 use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectService;
+use App\Service\Project\ProjectSource;
 use App\Service\Project\ProjectSourceService;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -215,31 +217,44 @@ final class ProjectController extends AbstractController
     #[OA\Get(
         path: '/api/v1/projects/{uuid}/sources',
         summary: 'The sources of a project and where each stands',
+        description: 'In parts of at most 1000 sources, because a project has no limit.',
         tags: ['Projects'],
-        parameters: [new OA\Parameter(name: 'uuid', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
+        parameters: [
+            new OA\Parameter(name: 'uuid', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid')),
+            new OA\Parameter(name: 'after', in: 'query', required: false, description: 'The `next` of the part before; without it, the first part.', schema: new OA\Schema(type: 'string')),
+        ],
         responses: [
-            new OA\Response(response: 200, description: 'Sources, newest first', content: new OA\JsonContent(
+            // `next` is not required: an app can be newer than the server it talks to.
+            new OA\Response(response: 200, description: 'One part of the sources, newest first', content: new OA\JsonContent(
                 required: ['success', 'sources'],
                 properties: [
                     new OA\Property(property: 'success', type: 'boolean', example: true),
                     new OA\Property(property: 'sources', type: 'array', items: new OA\Items(ref: '#/components/schemas/ProjectSource')),
+                    new OA\Property(property: 'next', type: 'string', nullable: true, example: null, description: 'What to send as `after` for the next part; null when this is the last'),
                 ]
             )),
             new OA\Response(response: 401, description: 'Not authenticated'),
             new OA\Response(response: 404, description: 'No such project, or the feature is off'),
+            new OA\Response(response: 422, description: 'Unknown after'),
         ]
     )]
-    public function sourcesList(string $uuid, #[CurrentUser] ?User $user): JsonResponse
+    public function sourcesList(string $uuid, Request $request, #[CurrentUser] ?User $user): JsonResponse
     {
         if (null !== $denied = $this->deny($user)) {
             return $denied;
         }
         \assert($user instanceof User);
+        $after = $request->query->get('after');
 
-        return $this->respond(fn (): JsonResponse => $this->json([
-            'success' => true,
-            'sources' => array_map(static fn ($s): array => $s->toArray(), $this->sources->list($this->owned($uuid, $user))),
-        ]));
+        return $this->respond(function () use ($uuid, $user, $after): JsonResponse {
+            $sources = $this->sources->list($this->owned($uuid, $user), \is_string($after) ? ProjectSourcePresenter::before($after) : null);
+
+            return $this->json([
+                'success' => true,
+                'sources' => array_map(static fn (ProjectSource $source): array => $source->toArray(), $sources),
+                'next' => ProjectSourcePresenter::next($sources),
+            ]);
+        });
     }
 
     #[Route('/{uuid}/sources', name: 'sources_add', methods: ['POST'], requirements: ['uuid' => '[0-9a-fA-F-]{36}'])]
@@ -274,9 +289,9 @@ final class ProjectController extends AbstractController
             )),
             new OA\Response(response: 401, description: 'Not authenticated'),
             new OA\Response(response: 404, description: 'No such project, or the feature is off'),
-            new OA\Response(response: 409, description: 'A limit was reached (sources or storage)'),
+            new OA\Response(response: 409, description: 'A limit was reached: the project holds PROJECTS.MAX_SOURCES files (code `project_full`), or the storage of the account is full (code `storage_full`)'),
             new OA\Response(response: 429, description: 'Too many sources read in a short time'),
-            new OA\Response(response: 422, description: 'The request names no valid source'),
+            new OA\Response(response: 422, description: 'The request names no valid source, or the text is too long (code `text_too_long`)'),
         ]
     )]
     public function sourcesAdd(string $uuid, Request $request, #[CurrentUser] ?User $user): JsonResponse
@@ -324,7 +339,7 @@ final class ProjectController extends AbstractController
             )),
             new OA\Response(response: 401, description: 'Not authenticated'),
             new OA\Response(response: 404, description: 'No such project or source, or the feature is off'),
-            new OA\Response(response: 409, description: 'The storage limit was reached; the earlier snapshot stays'),
+            new OA\Response(response: 409, description: 'The storage of the account is full (code `storage_full`); the earlier snapshot stays'),
             new OA\Response(response: 422, description: 'Pasted text, or a file that is already read or being read'),
             new OA\Response(response: 429, description: 'Too many sources read in a short time, or the monthly budget is used up; the file stays unread'),
             new OA\Response(response: 502, description: 'The page could not be read; the earlier snapshot stays'),
@@ -653,7 +668,7 @@ final class ProjectController extends AbstractController
         try {
             return $action();
         } catch (ProjectException $e) {
-            return $this->json(['error' => $e->getMessage()], $e->getCode());
+            return $this->json(array_filter(['error' => $e->getMessage(), 'code' => $e->reason], \is_string(...)), $e->getCode());
         }
     }
 

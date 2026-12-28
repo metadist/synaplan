@@ -1516,8 +1516,10 @@
     "renameFailed": "The project could not be renamed.",
     "delete": "Delete project",
     "deleteTitle": "Delete \"{name}\"?",
-    "deleteEmpty": "The project and its files will be deleted. This cannot be undone.",
-    "deleteWithChats": "The project and its files will be deleted. What happens to its chat? | What happens to its {n} chats?",
+    "deleteWhat": "The project and its files will be deleted.",
+    "deleteWhatBoard": "The project will be deleted with its files, tasks, dates and notes.",
+    "deleteForGood": "This cannot be undone.",
+    "deleteChats": "What happens to its chat? | What happens to its {n} chats?",
     "deleteKeepChats": "Keep chats",
     "deleteAllChats": "Delete chats too",
     "deleteFailed": "The project could not be deleted.",
@@ -1625,6 +1627,8 @@
       "removeFailed": "The file could not be deleted.",
       "errorRate": "Too many files in a short time. Try again in a minute.",
       "errorLimit": "The project has reached its limit of files.",
+      "errorStorage": "Your storage is full. Delete files or move to a larger plan for more space.",
+      "errorTextTooLong": "This text is too long. Save it as a file and upload that.",
       "errorTooLarge": "These files are too large to upload together.",
       "errorInvalid": "Please check your input.",
       "errorUpload": "The files could not be uploaded.",
@@ -1644,9 +1648,6 @@
         "textLabel": "Text",
         "submit": "Add",
         "adding": "Adding…",
-        "errorRate": "Too many files in a short time. Try again in a minute.",
-        "errorLimit": "The project has reached its limit of files.",
-        "errorInvalid": "Please check your input.",
         "errorGeneric": "This could not be added."
       },
       "mail": {
@@ -1702,6 +1703,9 @@
     "items": {
       "loading": "Loading …",
       "loadFailed": "The list could not be loaded.",
+      "restLoading": "Loading more entries …",
+      "restFailed": "The other entries could not be loaded.",
+      "showAll": "Show all",
       "retry": "Try again",
       "empty": {
         "task": "No tasks yet",

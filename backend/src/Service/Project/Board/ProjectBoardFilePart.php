@@ -47,13 +47,8 @@ final readonly class ProjectBoardFilePart
     {
         $projectId = (int) $project->getId();
         $userId = (int) $user->getId();
-        $listed = [
-            ...$this->items->listVisible($projectId, $userId, null, ProjectItem::STATE_OPEN, false),
-            ...$this->items->listVisible($projectId, $userId, null, ProjectItem::STATE_PROPOSED, false),
-            ...$this->items->listVisible($projectId, $userId, null, ProjectItem::STATE_DONE, false),
-        ];
-        $listed = self::latest($listed, ProjectBoardPrompt::ITEMS);
-        $turnedDown = self::latest($this->items->listVisible($projectId, $userId, null, ProjectItem::STATE_DROPPED, false), ProjectBoardPrompt::TURNED_DOWN);
+        $listed = $this->items->latestVisible($projectId, $userId, [ProjectItem::STATE_OPEN, ProjectItem::STATE_PROPOSED, ProjectItem::STATE_DONE], ProjectBoardPrompt::ITEMS);
+        $turnedDown = $this->items->latestVisible($projectId, $userId, [ProjectItem::STATE_DROPPED], ProjectBoardPrompt::TURNED_DOWN);
         $zone = $this->zone->of($project);
 
         $prompt = ProjectBoardFilePrompt::build($project->getName(), $this->clock->now(), $zone, $listed, $turnedDown, $file->getFileName(), $text, $part, $parts);
@@ -78,7 +73,7 @@ final readonly class ProjectBoardFilePart
      */
     public function hasRoom(Project $project): bool
     {
-        return $this->writer->room((int) $project->getId()) > 0;
+        return $this->writer->hasRoom((int) $project->getId());
     }
 
     private function readInHalves(Project $project, User $user, File $file, string $text, int $part, int $parts): bool
@@ -96,18 +91,6 @@ final readonly class ProjectBoardFilePart
         }
 
         return true;
-    }
-
-    /**
-     * @param list<ProjectItem> $items
-     *
-     * @return list<ProjectItem> the newest first
-     */
-    private static function latest(array $items, int $most): array
-    {
-        usort($items, static fn (ProjectItem $a, ProjectItem $b): int => $b->getId() <=> $a->getId());
-
-        return \array_slice($items, 0, $most);
     }
 
     public static function instruction(): string

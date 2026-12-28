@@ -9,11 +9,10 @@ use App\Entity\Message;
 use App\Entity\Project;
 use App\Entity\ProjectItem;
 use App\Entity\User;
+use App\Repository\FolderFileQuery;
 use App\Repository\ProjectChatSearchRepository;
 use App\Repository\ProjectItemRepository;
-use App\Service\Project\File\ProjectSourcePresenter;
 use App\Service\Project\ProjectsAccess;
-use App\Service\Project\ProjectSource;
 
 /**
  * The search field of a project: what was said in its chats, its tasks,
@@ -32,7 +31,7 @@ final readonly class ProjectSearch
         private ProjectChatFinder $finder,
         private ProjectChatSearchRepository $chats,
         private ProjectItemRepository $items,
-        private ProjectSourcePresenter $files,
+        private FolderFileQuery $files,
         private ProjectsAccess $access,
     ) {
     }
@@ -122,11 +121,11 @@ final readonly class ProjectSearch
      */
     private function files(Project $project, array $words): array
     {
-        $files = $this->files->list($project);
+        $names = $this->files->names($project->getUserId(), $project->getGroupKey());
 
-        return array_map(static fn (int $key): array => [
-            'id' => $files[$key]->id,
-            'name' => ProjectSearchText::whole($files[$key]->name, $words),
-        ], ProjectSearchRank::best(array_map(static fn (ProjectSource $file): string => $file->name, $files), $words));
+        return array_map(static fn (int $id): array => [
+            'id' => $id,
+            'name' => ProjectSearchText::whole($names[$id], $words),
+        ], ProjectSearchRank::best($names, $words));
     }
 }

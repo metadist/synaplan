@@ -112,7 +112,7 @@ final readonly class ProjectBoardFileCatchUp
         foreach ($due as $row) {
             $queuedAt = $row->getBoardQueuedAt();
             $go = null === $queuedAt || $queuedAt < $lost || match ($row->getBoardWaitsFor()) {
-                ProjectBoardFileReading::Full->value => $room ??= $this->writer->room((int) $project->getId()) > 0,
+                ProjectBoardFileReading::Full->value => $room ??= $this->writer->hasRoom((int) $project->getId()),
                 ProjectBoardFileReading::NoBudget->value => $budget[$row->getAddedBy()] ??= $this->hasBudget($row->getAddedBy()),
                 default => false,
             };

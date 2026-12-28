@@ -1457,8 +1457,10 @@
     "renameFailed": "Proje yeniden adlandırılamadı.",
     "delete": "Projeyi sil",
     "deleteTitle": "“{name}” silinsin mi?",
-    "deleteEmpty": "Proje ve dosyaları silinecek. Bu işlem geri alınamaz.",
-    "deleteWithChats": "Proje ve dosyaları silinecek. Sohbetine ne olsun? | {n} sohbetine ne olsun?",
+    "deleteWhat": "Proje ve dosyaları silinecek.",
+    "deleteWhatBoard": "Proje; dosyaları, görevleri, tarihleri ve notlarıyla birlikte silinecek.",
+    "deleteForGood": "Bu işlem geri alınamaz.",
+    "deleteChats": "Sohbetine ne olsun? | {n} sohbetine ne olsun?",
     "deleteKeepChats": "Sohbetleri koru",
     "deleteAllChats": "Sohbetleri de sil",
     "deleteFailed": "Proje silinemedi.",
@@ -1566,6 +1568,8 @@
       "removeFailed": "Dosya silinemedi.",
       "errorRate": "Kısa sürede çok fazla dosya. Bir dakika sonra tekrar dene.",
       "errorLimit": "Proje dosya sınırına ulaştı.",
+      "errorStorage": "Depolama alanın dolu. Dosya sil veya daha büyük bir plana geç.",
+      "errorTextTooLong": "Bu metin çok uzun. Dosya olarak kaydedip onu yükle.",
       "errorTooLarge": "Bu dosyalar birlikte yüklenemeyecek kadar büyük.",
       "errorInvalid": "Lütfen girdiğini kontrol et.",
       "errorUpload": "Dosyalar yüklenemedi.",
@@ -1585,9 +1589,6 @@
         "textLabel": "Metin",
         "submit": "Ekle",
         "adding": "Ekleniyor…",
-        "errorRate": "Kısa sürede çok fazla dosya. Bir dakika sonra tekrar dene.",
-        "errorLimit": "Proje dosya sınırına ulaştı.",
-        "errorInvalid": "Lütfen girdiğini kontrol et.",
         "errorGeneric": "Bu eklenemedi."
       },
       "mail": {
@@ -1643,6 +1644,9 @@
     "items": {
       "loading": "Yükleniyor …",
       "loadFailed": "Liste yüklenemedi.",
+      "restLoading": "Diğer kayıtlar yükleniyor …",
+      "restFailed": "Diğer kayıtlar yüklenemedi.",
+      "showAll": "Tümünü göster",
       "retry": "Tekrar dene",
       "empty": {
         "task": "Henüz görev yok",

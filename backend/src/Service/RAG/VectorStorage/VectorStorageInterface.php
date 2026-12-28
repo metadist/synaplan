@@ -40,6 +40,16 @@ interface VectorStorageInterface
     public function deleteByFile(int $userId, int $fileId): int;
 
     /**
+     * Delete all chunks of several files in one call.
+     *
+     * @param int       $userId  User ID (required for isolation)
+     * @param list<int> $fileIds
+     *
+     * @return int Number of chunks deleted
+     */
+    public function deleteByFiles(int $userId, array $fileIds): int;
+
+    /**
      * Delete all chunks for a specific group key.
      *
      * @param int    $userId   User ID (required for isolation)

@@ -21,7 +21,7 @@
     </div>
 
     <EmptyState
-      v-else-if="mine.length === 0"
+      v-else-if="mine.length === 0 && board.rest.value === null"
       :title="$t(`projects.items.empty.${kind}`)"
       :hint="$t(`projects.items.emptyHint.${kind}`)"
       :icon="kind === 'task' ? ClipboardDocumentCheckIcon : CalendarDaysIcon"
@@ -48,7 +48,7 @@
       </div>
 
       <p
-        v-if="groups.length === 0"
+        v-if="groups.length === 0 && complete"
         class="text-sm txt-secondary"
         data-testid="text-project-items-none"
       >
@@ -62,12 +62,16 @@
         :data-testid="`group-project-items-${group.key}`"
       >
         <h3 class="mb-2 text-xs font-semibold uppercase tracking-wide txt-secondary">
-          {{ heading(group) }} · {{ group.items.length }}
+          {{ heading(group) }}<template v-if="counted(group)"> · {{ group.items.length }}</template>
         </h3>
-        <ul class="flex flex-col gap-2">
+        <ProjectRows
+          v-slot="{ row: item }"
+          :rows="group.items"
+          :wanted="wanted"
+          :partial="!counted(group)"
+          class="flex flex-col gap-2"
+        >
           <ProjectItemRow
-            v-for="item in group.items"
-            :key="item.id"
             :item="item"
             :busy="board.busy.value.has(item.id)"
             :late="group.kind === 'overdue'"
@@ -76,8 +80,10 @@
             @remove="keepingFocus(item, () => board.remove(item))"
             @open-file="(fileId) => emit('openFile', fileId)"
           />
-        </ul>
+        </ProjectRows>
       </div>
+
+      <ProjectItemsRest v-if="!complete" :board="board" />
     </template>
   </section>
 </template>
@@ -88,7 +94,9 @@ import { useI18n } from 'vue-i18n'
 import { CalendarDaysIcon, ClipboardDocumentCheckIcon } from '@heroicons/vue/24/outline'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ProjectItemRow from './ProjectItemRow.vue'
+import ProjectItemsRest from './ProjectItemsRest.vue'
 import ProjectQuickAdd from './ProjectQuickAdd.vue'
+import ProjectRows from './ProjectRows.vue'
 import { readBoardNow, useBoardNow } from '@/composables/useBoardNow'
 import { useBoardRowFocus } from '@/composables/useBoardRowFocus'
 import { useBoardSpot } from '@/composables/useBoardSpot'
@@ -133,8 +141,25 @@ function grouped(items: BoardItem[], by: TaskFilter | DateFilter): BoardGroup[] 
 
 const groups = computed(() => grouped(mine.value, filter.value))
 
+/**
+ * Whether this view is all there. Of a long list, what is over or done may
+ * still be missing: what has come is shown, and nothing is said of the rest.
+ */
+const complete = computed(
+  () => props.board.rest.value === null || filter.value === 'open' || filter.value === 'upcoming'
+)
+
+/** Whether the number of a group holds: the tasks that are not done are there from the start. */
+function counted(group: BoardGroup): boolean {
+  return complete.value || (group.kind !== 'done' && group.kind !== 'month')
+}
+
+/** The ids of what was added, changed or asked for last: a long group opens for them. */
+const wanted = ref<string[]>([])
+
 /** What was just added is on screen: a filter that hides it gives way. */
 function reveal(added: BoardItem[]): void {
+  wanted.value = added.map((item) => item.id)
   const shows = (by: TaskFilter | DateFilter) => grouped(added, by).length > 0
   if (!shows(filter.value)) filter.value = filters.value.find(shows) ?? filter.value
 }
@@ -156,7 +181,11 @@ const keep = useBoardRowFocus(
 /** A change of an item: the line above forgets what it last added, the keyboard stays. */
 function keepingFocus(item: BoardItem, change: () => Promise<void>): Promise<void> {
   props.quick.forget(props.kind)
-  return keep(item, change)
+  return keep(item, async () => {
+    await change()
+    // It may have gone to another group.
+    wanted.value = [item.id]
+  })
 }
 
 function heading(group: BoardGroup): string {

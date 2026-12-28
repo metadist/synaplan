@@ -52,7 +52,7 @@ to them.
 | PJ85 | set aside | — | Measured on production, 2026-12-16 (14 days, 36 chat runs of admins, the loop was admins-only): 1,282 s in all, 257 s in tools (20 %); 33 of 54 steps with tools made more than one read call, but running them side by side would have saved 65 s, 5 % of the time, 1.8 s a run. The time is in the model. Set aside by the owner, 2026-12-16: measure again with the same query once the loop is on for everyone. Owner, 2026-12-11 (§0 #185): the reading tools of one step run at the same time, after PJ79, measured first. No sub-agents. The loop rules already ask for independent calls in one reply (PJ77's pull request). |
 | PJ53 (R1) | merged 2026-12-16 | #3778 | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
 | PJ31–PJ34, PJ22, PJ42, PJ43 | merged | in the section | The board of R2, flag off. See "2026-12-17 — R2 starts with the board" below. |
-| PJ55 | under way | #4111, #4114 | The board is still off. G14, G20 and G37 are met, G34 is open; before it is on for everyone the fixed limits go (§0 #219). |
+| PJ55 | under way | #4111, #4114, #4183 | The board is still off. G14, G20 and G37 are met, G34 is open. The fixed limits on items and files are gone (§0 #219). |
 | PJ56, PJ37, PJ57, PJ58 | not started | — | The rest of R2, `06` §5 |
 | R3 and the final set | not started | — | `06` §5; every ☐ and Ask row of §0 waits for its step |
 
@@ -5694,3 +5694,88 @@ The flag migration that turns projects and mails as files on is #3778.
     limit goes (§0 #219).
   - **Not tested:** the dark theme, a real phone, Safari, the built
     frontend. No product code changed.
+- **PJ55, no fixed limit on items and files (§0 #219, #220, 2026-12-28).**
+  A project takes as many items and files as the person needs; only the
+  quotas hold. An operator may set a limit of their own.
+  - **Limits.** `ProjectsConfig::maxItems()` and `maxSources()` answer null
+    where nothing is set. Every way to an item (typed line, chat, file,
+    plan, note) asks `ProjectItemLimit`, every way to a file
+    `ProjectFileRows`. With a limit set, "This project is full" works as
+    before.
+  - **Lists in parts.** `GET …/items` and `GET …/sources` hand out at most
+    1,000 rows (`ProjectItemList::PART`, `FolderFileQuery::PART`). Items
+    come in two halves: first what is ahead, then the rest. The page shows
+    the board once the first half is there, because its numbers are right
+    from then on; numbers that need the rest wait for it
+    (`useProjectItemList`). If the rest does not arrive, the page says so
+    and offers "Try again".
+  - **Long groups** draw their first 100 rows and a button "Show all 455"
+    (`ProjectRows.vue`). What was just added or changed opens its group.
+  - **No file texts where nobody reads them.** The files list, the search
+    and "Read now" load rows without the text of the files
+    (`FolderFileQuery`), and a folder is deleted a few files at a time.
+    Before, 100 files with 512 KB of text each took about 107 MB of
+    memory for the list, for "Read now" and for the deletion each
+    (`php bin/phpunit --filter ProjectFileTextsMemoryTest`, red on the old
+    code).
+  - **Measured** with 5,000 items and 3,000 files in one project, headless
+    Chromium, slowed down as for G37 (390 px, 1.6 Mbit/s, 150 ms,
+    processor four times slower):
+
+    | | Computer, before | now | Phone, before | now |
+    | --- | --- | --- | --- | --- |
+    | Overview can be used | 0.37 to 0.68 s | 0.52 to 0.72 s | 3.9 s | 3.2 to 3.4 s |
+    | whole list there | the same | 0.89 to 0.93 s | the same | 4.5 to 4.7 s |
+    | Tasks tab opens | 0.28 to 0.30 s | 0.07 s | 1.09 s | 0.23 to 0.28 s |
+    | Files tab opens | 0.89 s | 0.89 s | 4.2 s | 3.1 s |
+
+    In Files on the phone the page is blocked for 0.34 s at most, before
+    1.27 s. The search field there got slower: 94 ms on the computer and
+    235 ms on the phone, before 45 and 172 ms. The items come in five
+    answers of 81 to 84 KB as sent, before in one of 403 KB. With 1,000
+    items it is still one answer (99.5 KB) and 6 queries, bar 8. Deleting
+    the project took 1.6 s through the API (`curl -X DELETE`), before
+    47.4 s.
+  - **Not reached:** 1.3 s on the slow phone as with 1,000 items. About
+    2,600 of the 5,000 items are ahead, so three parts have to arrive
+    before the numbers are right. Showing the first part alone would show
+    wrong numbers.
+  - **Tests.** `ProjectItemsLoadShapeTest` (G37) reads the first part
+    through `ProjectItemList` now, a change of one line; its bars stay.
+    `ProjectFilesLoadShapeTest` (G31) is unchanged.
+  - **Walked** in the browser with that project: all five tabs, "Show all"
+    by mouse and keyboard, ticking, removing with Undo, "Add all" for 406
+    suggestions, a task said in the chat (number 5,001 and on), an upload
+    (file 3,001: read, sorted, three suggestions), moving files, the rest
+    failing and "Try again", an operator's limit, a new empty project,
+    deleting both projects, five languages, dark, 390 px.
+  - **Four older faults, found on the way and fixed here** (the owner,
+    2026-12-28: fix them now):
+    - The question before a project is deleted names all that goes with it
+      (files, tasks, dates, notes), says that it cannot be undone, and
+      only then asks about the chats (`projects.deleteWhat`,
+      `deleteWhatBoard`, `deleteForGood`, `deleteChats`).
+    - Undo after moving a file is drawn at once, also with the pointer on
+      the list.
+    - Undo goes to the project it was offered in, for items and for files,
+      also after leaving the page.
+    - A refused file or link says why in the language of the page: the
+      server sends a `code` with the refusal (`sourceRefusal.ts`), and a
+      link that could not be read stores its reason (`FileFailure`).
+  - **One answer to thousands of proposals.** "Add all" and its Undo wrote
+    to the database once per proposal: 1,000 took 17.0 s, 3,000 were not
+    done after 100 s. Now it is one write: 3,000 take 1.3 s, Undo 1.0 s
+    (a script that calls `ProjectItemAnswers::answer()` and rolls back;
+    `php bin/phpunit --filter testThousandsOfProposalsAreStoredInOneGo`
+    holds the one write).
+  - **Walked again** after these fixes, by script on the running stack and
+    on the built frontend (`vite build`, served with the API on one
+    address): the four faults in Chromium, Firefox and WebKit, on a
+    computer and in phone size, light and dark; the long lists, a part that fails
+    and "Try again" in all three; "Add all" for 406 proposals and its Undo
+    in Chromium and Firefox; six links that cannot be read in WebKit;
+    deleting with none, one and two chats, from the page, from the sidebar
+    and with the board off. By hand in Safari of the iPhone simulator
+    (iOS 27.3, built frontend): moving a file and Undo, removing a task
+    and Undo, the question before deleting, links that failed.
+  - **Not tested:** a real phone. In the simulator only taps, no typing.

@@ -375,7 +375,14 @@
       "mail_encrypted": "Este correo está cifrado y no se puede leer. Volver a intentarlo no cambiará eso.",
       "mail_unreadable": "Este archivo no se pudo leer como correo. Puede que esté dañado.",
       "no_text": "No se pudo leer texto de este archivo. Inténtalo de nuevo.",
-      "no_speech": "No se encontró voz en esta grabación. Puede que esté en silencio o en un formato que no se puede leer."
+      "no_speech": "No se encontró voz en esta grabación. Puede que esté en silencio o en un formato que no se puede leer.",
+      "page_login": "Esta página requiere iniciar sesión y no se puede leer. Copia su texto y añádelo tú.",
+      "page_refused": "Este sitio web no deja que lo lean programas. Copia su texto y añádelo tú.",
+      "page_unsupported": "Este enlace no lleva a una página con texto. Si lleva a un archivo, descárgalo y súbelo aquí.",
+      "page_no_text": "No se encontró texto en esta página. Copia lo que necesites y añádelo tú.",
+      "page_unreachable": "No se pudo acceder a esta página. Revisa la dirección o inténtalo más tarde.",
+      "storage_full": "Tu almacenamiento está lleno. Borra archivos o cambia a un plan más grande e inténtalo de nuevo.",
+      "not_saved": "No se pudo guardar el texto. Inténtalo más tarde."
     },
     "help": {
       "vectorized": "Cuando un archivo es consultable por IA, su contenido se añade a tu base de conocimiento para que la IA pueda usarlo al responderte.",

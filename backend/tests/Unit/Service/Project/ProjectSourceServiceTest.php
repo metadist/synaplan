@@ -8,6 +8,7 @@ use App\Entity\File;
 use App\Entity\Project;
 use App\Entity\User;
 use App\Repository\FileRepository;
+use App\Repository\FolderFileQuery;
 use App\Repository\ProjectFileRepository;
 use App\Service\File\FileGroupDeletionService;
 use App\Service\File\FileUploadService;
@@ -195,15 +196,16 @@ final class ProjectSourceServiceTest extends TestCase
     public function testAnUploadedMailAnswersWithTheAttachmentsThatCameInWithIt(): void
     {
         $mail = $this->withId((new File())->setUserId(7)->setGroupKey('project:u-1')->setFileType('eml')->setFileName('offer.eml'), 41);
-        $attachment = $this->withId((new File())->setUserId(7)->setGroupKey('project:u-1')->setFileName('plan.pdf')
-            ->setSource(MailFileIntake::SOURCE)->setSourceId('41'), 42);
         $files = $this->createStub(FileRepository::class);
         $files->method('find')->willReturn($mail);
-        $files->method('findByUserAndGroupKey')->willReturn([$mail, $attachment]);
+        $rows = $this->createMock(ProjectFileRepository::class);
+        $rows->expects(self::once())->method('attachmentCounts')
+            ->with(self::anything(), 7, 'project:u-1', MailFileIntake::SOURCE, [41])
+            ->willReturn([41 => 1]);
         $uploads = $this->createStub(FileUploadService::class);
         $uploads->method('uploadBatch')->willReturn(['files' => [['id' => 41]], 'errors' => []]);
 
-        $result = $this->service($this->urlsNeverCalled(), $this->createStub(ProjectSourceIndexer::class), files: $files, uploads: $uploads)
+        $result = $this->service($this->urlsNeverCalled(), $this->createStub(ProjectSourceIndexer::class), files: $files, uploads: $uploads, rows: $rows)
             ->addFiles($this->project(), new User(), [$this->createStub(UploadedFile::class)]);
 
         self::assertCount(1, $result['added']);
@@ -225,7 +227,7 @@ final class ProjectSourceServiceTest extends TestCase
 
     private function presenter(): ProjectSourcePresenter
     {
-        return new ProjectSourcePresenter($this->createStub(FileRepository::class), $this->createStub(ProjectFileRepository::class));
+        return new ProjectSourcePresenter($this->createStub(FolderFileQuery::class), $this->createStub(ProjectFileRepository::class));
     }
 
     private function filesFinding(File $file): FileRepository
@@ -255,16 +257,12 @@ final class ProjectSourceServiceTest extends TestCase
         ?EntityManagerInterface $em = null,
         ?FileRepository $files = null,
         ?FileUploadService $uploads = null,
+        ?ProjectFileRepository $rows = null,
     ): ProjectSourceService {
-        if (null === $files) {
-            $files = $this->createStub(FileRepository::class);
-            $files->method('findByUserAndGroupKey')->willReturn([]);
-        }
-        $projectFiles = $this->createStub(ProjectFileRepository::class);
-        $projectFiles->method('countFilesInFolder')->willReturn(0);
+        $projectFiles = $rows ?? $this->createStub(ProjectFileRepository::class);
 
         return new ProjectSourceService(
-            $files,
+            $files ?? $this->createStub(FileRepository::class),
             $uploads ?? $this->createStub(FileUploadService::class),
             $urls,
             $indexer,
@@ -272,7 +270,7 @@ final class ProjectSourceServiceTest extends TestCase
             $em ?? $this->createStub(EntityManagerInterface::class),
             $this->createStub(ProjectFileRows::class),
             $projectFiles,
-            new ProjectSourcePresenter($files, $projectFiles),
+            new ProjectSourcePresenter($this->createStub(FolderFileQuery::class), $projectFiles),
             $this->createStub(ProjectFileQueue::class),
         );
     }

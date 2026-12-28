@@ -537,6 +537,33 @@ final class QdrantClientDirectTest extends TestCase
         );
     }
 
+    public function testDeletingSeveralFilesIsOneDeleteBoundToTheirOwner(): void
+    {
+        $calls = [];
+        $client = $this->buildClient([
+            '/points/count' => fn (): MockResponse => new MockResponse(json_encode(['result' => ['count' => 5]]) ?: ''),
+            '/points/delete' => fn (): MockResponse => $this->okEmpty(),
+        ], $calls);
+
+        self::assertSame(5, $client->deleteDocumentsByFiles(7, [42, 43]));
+
+        $deletes = array_values(array_filter($calls, static fn (array $c): bool => str_ends_with($c['path'], '/points/delete')));
+        self::assertCount(1, $deletes);
+        self::assertSame([
+            ['key' => 'user_id', 'match' => ['value' => 7]],
+            ['key' => 'file_id', 'match' => ['any' => [42, 43]]],
+        ], json_decode((string) $deletes[0]['body'], true)['filter']['must']);
+    }
+
+    /** Without a file in the filter the call would reach every chunk of the account. */
+    public function testDeletingNoFilesAsksNothing(): void
+    {
+        $calls = [];
+
+        self::assertSame(0, $this->buildClient([], $calls)->deleteDocumentsByFiles(7, []));
+        self::assertSame([], $calls);
+    }
+
     public function testGetGlobalDocumentStatsUsesExactCountForTotal(): void
     {
         $client = $this->buildClient([
