@@ -122,6 +122,7 @@ final class ChatRunKnowledgeTest extends TestCase
         $result = $this->tool($invoker, approvals: $approvals)->run($this->scope(), $this->state(), ['name' => 'Notes', 'content' => 'The text.'], 91);
 
         self::assertSame(ChatRunStep::DECLINED, $result->text);
+        self::assertTrue($result->declined);
     }
 
     private function tool(?ToolInvoker $invoker = null, bool $registered = true, ?ApprovalRepository $approvals = null): ChatRunKnowledge

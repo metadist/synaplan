@@ -31,6 +31,7 @@ const search: RunStep = {
   result: 'Found 5 results',
   truncated: true,
   failed: false,
+  declined: false,
   ms: 1200,
   chars: 9000,
 }
@@ -152,6 +153,36 @@ describe('RunSteps', () => {
 
     await line.trigger('click')
     expect(wrapper.find('[data-testid="run-step-list"]').exists()).toBe(false)
+  })
+
+  it('says of a declined call that it did not happen, not that it was done or failed', async () => {
+    const mail: RunStep = { ...search, seq: 5, tool: 'send_mail', args: '{}', declined: true }
+    const between: RunStep = { kind: 'said', seq: 6, text: 'I changed the mail.' }
+    const sent: RunStep = { ...mail, seq: 7, declined: false }
+    const { wrapper } = mountSteps(done({ trail: [mail, between, sent] }))
+    await wrapper.get('[data-testid="btn-run-steps"]').trigger('click')
+
+    const rows = wrapper.findAll('[data-testid="btn-run-tool"]')
+    expect(rows.map((row) => words(row.text()))).toEqual([
+      'Mail not sent · not approved',
+      'Sent a mail',
+    ])
+    expect(rows[0].html()).not.toContain('text-red-600')
+  })
+
+  it('counts declined calls of a group apart from what it did', async () => {
+    const mail: RunStep = { ...search, seq: 5, tool: 'send_mail', args: '{}', declined: true }
+    const group = async (trail: RunStep[]): Promise<string> => {
+      const { wrapper } = mountSteps(done({ trail }))
+      await wrapper.get('[data-testid="btn-run-steps"]').trigger('click')
+      return words(wrapper.get('[data-testid="btn-run-group"]').text())
+    }
+
+    expect(await group([search, mail])).toBe('Explored 1 search · 1 not approved')
+    expect(await group([mail, { ...mail, seq: 6 }])).toBe('2 not approved')
+    expect(await group([search, mail, { ...app, seq: 6 }])).toBe(
+      'Worked on 1 search, 1 tool · 1 failed · 1 not approved'
+    )
   })
 
   it('opens a thought, the plan and a group of tool calls', async () => {

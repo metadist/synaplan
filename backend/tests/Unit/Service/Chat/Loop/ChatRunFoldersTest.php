@@ -154,6 +154,7 @@ final class ChatRunFoldersTest extends TestCase
         $result = $this->tool(delivery: $delivery, approvals: $approvals)->run($this->scope(), $this->state(), ['file_ids' => [55]], 91);
 
         self::assertSame($expected, $result->text);
+        self::assertTrue($result->declined);
     }
 
     public function testAnApprovalThatAlreadyRanIsNotSentTwice(): void
@@ -169,6 +170,7 @@ final class ChatRunFoldersTest extends TestCase
         $result = $this->tool(delivery: $delivery, approvals: $approvals)->run($this->scope(), $this->state(), ['file_ids' => [55]], 91);
 
         self::assertSame(RegistryChatRunToolbox::ALREADY_RAN, $result->text);
+        self::assertFalse($result->declined, 'the action happened');
     }
 
     /**
