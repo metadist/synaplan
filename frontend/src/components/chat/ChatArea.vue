@@ -22,6 +22,7 @@
     <LiveVoiceStage
       v-if="liveStage && !needsProviderSetup"
       v-bind="liveStage"
+      :class="{ 'invisible opacity-0': opening }"
       :media="liveStageMedia"
       :chat="liveStageChat"
     />
@@ -31,6 +32,7 @@
     <div
       v-if="needsProviderSetup"
       class="flex-1 min-h-0 flex flex-col"
+      :class="{ 'invisible opacity-0': opening }"
       data-testid="state-provider-setup"
     >
       <LocalAiDownloadCard class="mx-auto max-w-[70rem] w-full px-4 pt-4" />
@@ -44,6 +46,7 @@
       :class="{
         'flex flex-col items-center': isEmptyLanding,
         'max-md:hidden': liveStage && !liveStageChat,
+        'invisible opacity-0': opening,
       }"
       data-testid="section-messages"
       data-print-root
@@ -72,7 +75,7 @@
     <slot name="above-composer" :blocked="needsProviderSetup" />
 
     <QuoteSelectionButton
-      :visible="quoting.floatingVisible.value"
+      :visible="quoting.floatingVisible.value && !opening"
       :position="quoting.floatingPosition.value"
       @quote="quoting.confirmQuote"
     />
@@ -95,7 +98,7 @@
       :streaming="turns.isStreaming.value"
       :run-working="runWorking"
       :run-stopping="runStopping"
-      :jump-visible="showJumpToBottom && !liveStage"
+      :jump-visible="showJumpToBottom && !liveStage && !opening"
       @send="turns.send"
       @jump="jumpToBottom"
       @stop="runWorking ? stopRun() : turns.controls.stop()"
@@ -164,6 +167,8 @@ defineOptions({ inheritAttrs: false })
 const props = defineProps<{
   loads: ChatHistoryLoads
   pinned: ReturnType<typeof usePinnedAssistantThread>
+  /** A new chat is being made: the one before stays out of sight. */
+  opening?: boolean
 }>()
 const emit = defineEmits<{ sent: [] }>()
 

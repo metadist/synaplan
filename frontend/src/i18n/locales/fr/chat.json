@@ -1672,6 +1672,7 @@
       "intro": "Les conversations de ce projet répondent à partir de ses fichiers et suivent ses instructions.",
       "new": "Nouvelle conversation",
       "empty": "Aucune conversation dans ce projet pour l’instant.",
+      "creating": "Création de la nouvelle conversation …",
       "createFailed": "La conversation n’a pas pu être créée.",
       "leave": "Retirer du projet",
       "leaveTitle": "Retirer la conversation du projet ?",

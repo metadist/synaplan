@@ -97,6 +97,19 @@ describe('useChatScroll', () => {
     expect(box.top).toBe(600)
   })
 
+  it('shows an empty chat from the top of its welcome and follows its first message', async () => {
+    const { el, box } = scrollArea(1000)
+    const api = useScroll(el)
+    await userScrollsTo(api, box, 300)
+
+    api.scrollToBottom(true)
+    await nextTick()
+    expect(box.top).toBe(0)
+
+    await addMessage()
+    expect(box.top).toBe(600)
+  })
+
   it('follows again once the reader sends a new turn', async () => {
     const { el, box } = scrollArea(1000)
     const api = useScroll(el)

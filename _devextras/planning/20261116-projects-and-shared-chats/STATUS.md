@@ -5862,9 +5862,6 @@ The flag migration that turns projects and mails as files on is #3778.
     against pictures from another fresh stack: no difference.
     `projects.spec.ts`: 9 passed. `npm run lint`, `npm run check:types`,
     `npx vitest run tests/unit/architecture`: green.
-  - **Found on the way, not fixed here:** after "New chat" nothing shows
-    that the server is still making it (`ProjectChatPane.vue`, `startNew`);
-    the project picker acts on the chat before until then.
 - **PJ12, part 1: who wrote a message** (branch `refactor/message-author`).
   Nothing looks different and there is no flag. It is the ground for
   writing together (part 2).

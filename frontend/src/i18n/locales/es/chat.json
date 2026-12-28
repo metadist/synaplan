@@ -1613,6 +1613,7 @@
       "intro": "Los chats de este proyecto responden a partir de sus archivos y siguen sus instrucciones.",
       "new": "Nuevo chat",
       "empty": "Aún no hay chats en este proyecto.",
+      "creating": "Creando el nuevo chat …",
       "createFailed": "No se pudo crear el chat.",
       "leave": "Quitar del proyecto",
       "leaveTitle": "¿Quitar el chat del proyecto?",
