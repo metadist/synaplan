@@ -60,6 +60,27 @@ describe('ModelDropdown', () => {
     wrapper = undefined
   })
 
+  /** Gives an element the width it has on screen and the width its content needs. */
+  const measure = (selector: string, [shown, needed]: readonly [number, number]) => {
+    const element = wrapper!.get(selector).element
+    Object.defineProperty(element, 'clientWidth', { configurable: true, value: shown })
+    Object.defineProperty(element, 'scrollWidth', { configurable: true, value: needed })
+  }
+
+  it.each([
+    ['whole', [120, 120], [54, 54], false],
+    ['with a name shortened but readable', [120, 120], [54, 110], false],
+    ['with a short name shown in full', [90, 90], [20, 20], false],
+    ['with a name of a few letters', [90, 90], [15, 110], true],
+    ['with its icons cut off', [62, 91], [0, 110], true],
+  ] as const)('says whether the closed button is squeezed: %s', (_, button, name, cut) => {
+    wrapper = mountPicker()
+    measure('[data-testid="btn-model-toggle"]', button)
+    measure('[data-testid="model-chip-name"]', name)
+
+    expect(wrapper.vm.isCut()).toBe(cut)
+  })
+
   it('shows the effective model name and the reasoning level as a brain on the chip', () => {
     wrapper = mountPicker()
 

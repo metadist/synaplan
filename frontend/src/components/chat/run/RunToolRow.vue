@@ -8,11 +8,12 @@
       data-testid="btn-run-tool"
       @click="open = !open"
     >
-      <span class="flex-shrink-0">{{ verb }}</span>{{ ' ' }}
+      <span :class="step.declined ? 'min-w-0' : 'flex-shrink-0'">{{ verb }}</span>{{ ' ' }}
       <span v-if="subject" class="truncate txt-primary">{{ subject }}</span>{{ ' ' }}
       <span v-if="step.failed" class="flex-shrink-0 text-red-600 dark:text-red-400">{{
         t('chat.run.failed')
       }}</span>
+      <span v-if="step.declined" class="flex-shrink-0">· {{ t('chat.run.declined') }}</span>
       <ChevronDownIcon
         class="w-3.5 h-3.5 flex-shrink-0 transition-all"
         :class="[CHEVRON, { 'rotate-180': open }]"
@@ -81,7 +82,7 @@ const { t } = useI18n()
 const open = ref(false)
 
 const result = computed(() => toolResultText(props.step))
-const verb = computed(() => t(`chat.run.did.${toolVerbKey(props.step.tool)}`))
+const verb = computed(() => t(`chat.run.${toolVerbKey(props.step)}`))
 /** What the call was about: a query, a page, a made file; any other tool shows which tool it was. */
 const subject = computed(() =>
   toolSubject(props.step, (key, parts) => t(`chat.run.table.${key}`, parts))

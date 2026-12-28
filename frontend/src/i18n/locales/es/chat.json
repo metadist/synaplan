@@ -169,6 +169,19 @@
         "connected_tools": "Revisó tus herramientas conectadas",
         "tool": "Ejecutó"
       },
+      "notDone": {
+        "web_search": "No buscó en la web",
+        "web_fetch": "No leyó la página",
+        "send_mail": "No envió el correo",
+        "share_link": "No creó el enlace público",
+        "save_to_folder": "No guardó en tu carpeta",
+        "save_to_notion": "No guardó en Notion",
+        "send_to_platform": "No envió a tu nube",
+        "add_to_calendar": "No creó la entrada de calendario",
+        "add_to_knowledge": "No añadió a tu conocimiento",
+        "run_code": "No ejecutó el código",
+        "tool": "No ejecutó"
+      },
       "count": {
         "search": "{count} búsqueda | {count} búsquedas",
         "page": "{count} página | {count} páginas",
@@ -176,7 +189,8 @@
         "table": "{count} cálculo | {count} cálculos",
         "app": "{count} herramienta | {count} herramientas",
         "made": "{count} archivo nuevo | {count} archivos nuevos",
-        "failed": "{count} fallido | {count} fallidos"
+        "failed": "{count} fallido | {count} fallidos",
+        "declined": "{count} no aprobado | {count} no aprobados"
       },
       "table": {
         "contains": "{column} contiene {value}",
@@ -199,7 +213,8 @@
       "result": "Resultado",
       "noResult": "No se devolvió nada.",
       "truncated": "Acortado: solo se muestra el principio.",
-      "failed": "falló"
+      "failed": "falló",
+      "declined": "no aprobado"
     },
     "listOrigin": {
       "web": "Chat",
@@ -1621,6 +1636,7 @@
       "undoKept": "{count} elemento se cambió después y se queda como está. | {count} elementos se cambiaron después y se quedan como están.",
       "addQuestion": "¿Añadir «{title}» al proyecto?",
       "doneQuestion": "¿Marcar «{title}» como hecho?",
+      "cancelledQuestion": "{title} se canceló. ¿Quitar?",
       "changeQuestion": "¿Cambiar «{title}» a {to}?",
       "changeQuestionPlain": "¿Cambiar «{title}» como se propone?",
       "add": "Añadir",
@@ -1674,7 +1690,12 @@
         "monthly": "Cada mes",
         "yearly": "Cada año"
       },
+      "gone": {
+        "place": "sin lugar",
+        "rhythm": "sin repetición"
+      },
       "proposedDone": "Propuesta: marcar como hecha.",
+      "proposedCancelled": "Propuesta: quitar, la cita se canceló.",
       "proposedChange": "Cambio propuesto: {to}.",
       "proposedPlain": "Hay un cambio propuesto.",
       "fromFile": "De «{name}»",
@@ -1820,6 +1841,17 @@
         "member": "Miembro",
         "assistant": "IA"
       }
+    },
+    "calendarFile": {
+      "drop": "Suelta aquí un archivo de calendario para añadir sus citas",
+      "choose": "Elige un archivo de calendario para añadir sus citas",
+      "read": "Leído. Sus citas esperan tu sí.",
+      "done": "Leído.",
+      "nothing": "Leído. No contiene nada nuevo.",
+      "unreadable": "No se pudo leer este archivo de calendario",
+      "tooMany": "Este archivo de calendario tiene demasiadas citas",
+      "full": "Este proyecto está lleno. Quita entradas que ya no necesites y el archivo se volverá a leer.",
+      "later": "Aún no se ha leído. Tarda más de lo habitual. Sus citas aparecen en cuanto se lea."
     }
   },
   "promoTips": {

@@ -29,4 +29,16 @@ describe('model list schema', () => {
     })
     expect(parsed.models?.CHAT?.[0]?.endpoint).toBe('synaplan-demo')
   })
+
+  it('reads the comparable price as an amount with its unit, or null', () => {
+    const accepts = (comparablePrice: unknown) =>
+      GetApiConfigModelsListResponseSchema.safeParse({
+        models: { CHAT: [{ ...row, comparablePrice }] },
+      }).success
+
+    expect(accepts({ amount: 0.75, unit: '1M tokens' })).toBe(true)
+    expect(accepts(null)).toBe(true)
+    expect(accepts({ amount: 0.75 })).toBe(false)
+    expect(accepts(0.75)).toBe(false)
+  })
 })

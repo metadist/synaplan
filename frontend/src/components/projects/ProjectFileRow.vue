@@ -145,7 +145,7 @@ import { useFileRefusal } from '@/composables/useFileRefusal'
 import type { ProjectSourceItem } from '@/services/api/projectsApi'
 import { getApiBaseUrl } from '@/services/api/httpClient'
 import { useMediaSrc } from '@/services/api/mediaAuth'
-import { leftOutLineOf, mailSender, mailSentAt, previewKindOf } from '@/utils/projectFiles'
+import { missingLineOf, mailSender, mailSentAt, previewKindOf } from '@/utils/projectFiles'
 
 const props = defineProps<{
   file: ProjectSourceItem
@@ -243,7 +243,7 @@ const shownState = computed(() =>
 
 /** The stored reason in the page's language, else the reader's own words. */
 const failureText = computed(() => refusal.ofStored(props.file.failure) ?? props.file.reason ?? '')
-const leftOutLine = computed(() => leftOutLineOf(props.file, t))
+const leftOutLine = computed(() => missingLineOf(props.file, t))
 
 /**
  * A link is fetched again; a file is read again. Pasted text has nothing to

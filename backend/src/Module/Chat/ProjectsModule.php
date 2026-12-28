@@ -71,6 +71,7 @@ final class ProjectsModule implements FeatureModuleInterface
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::ENABLED,
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::BOARD_ENABLED,
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::CALENDAR_FEED_ENABLED,
+                ProjectsConfig::GROUP.'.'.ProjectsConfig::CALENDAR_FILE_MAX_EVENTS,
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::MAX_ITEMS,
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::BOARD_ITEMS_IN_PROMPT,
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::BOARD_PROMPT_MAX_TOKENS,

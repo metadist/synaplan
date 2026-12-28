@@ -26,6 +26,10 @@ export function extensionOf(name: string): string {
   return dot < 0 ? '' : name.slice(dot + 1).toLowerCase()
 }
 
+export function isCalendarFile(name: string): boolean {
+  return extensionOf(name) === 'ics'
+}
+
 /** How a file opens. A page or an SVG only ever opens in the closed frame. */
 export function previewKindOf(file: ProjectSourceItem): ProjectPreviewKind {
   const ext = extensionOf(file.name)
@@ -154,6 +158,12 @@ export function leftOutByReason(
 }
 
 type Translate = (key: string, named?: Record<string, unknown>, plural?: number) => string
+
+/** What a file did not bring into the project, and why; empty when it brought everything. */
+export function missingLineOf(file: ProjectSourceItem, t: Translate): string {
+  const missing = ['unreadable', 'tooMany', 'full'].includes(file.calendar ?? '')
+  return missing ? t(`projects.calendarFile.${file.calendar}`) : leftOutLineOf(file, t)
+}
 
 /** What a mail did not bring into the project, and why; empty when it brought everything. */
 export function leftOutLineOf(file: ProjectSourceItem, t: Translate): string {

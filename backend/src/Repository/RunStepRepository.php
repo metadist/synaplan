@@ -70,7 +70,7 @@ class RunStepRepository extends ServiceEntityRepository
      *
      * @param list<int> $messageIds
      *
-     * @return list<array{message: int, tool: string, failed: bool, args: string}>
+     * @return list<array{message: int, tool: string, failed: bool, declined: bool, args: string}>
      */
     public function toolCallsOfReplies(array $messageIds, string $runMetaKey, string $event): array
     {
@@ -82,6 +82,7 @@ class RunStepRepository extends ServiceEntityRepository
             'SELECT mm.BMESSAGEID AS message_id,'
             ." JSON_UNQUOTE(JSON_EXTRACT(s.BDATA, '$.tool')) AS tool,"
             ." JSON_EXTRACT(s.BDATA, '$.failed') AS failed,"
+            ." JSON_EXTRACT(s.BDATA, '$.declined') AS declined,"
             ." JSON_UNQUOTE(JSON_EXTRACT(s.BDATA, '$.args')) AS args"
             .' FROM BMESSAGEMETA mm'
             .' INNER JOIN BRUNSTEPS s ON s.BRUNID = mm.BMETAVALUE'
@@ -100,6 +101,7 @@ class RunStepRepository extends ServiceEntityRepository
                 'message' => (int) $row['message_id'],
                 'tool' => $row['tool'],
                 'failed' => 'true' === $row['failed'],
+                'declined' => 'true' === $row['declined'],
                 'args' => is_string($row['args'] ?? null) ? $row['args'] : '',
             ];
         }

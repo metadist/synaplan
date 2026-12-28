@@ -179,13 +179,16 @@ function question(change: BoardChange): string {
   if (change.action === 'proposed') return t('projects.board.addQuestion', { title })
   const fields = change.item.proposedChange ?? {}
   if (fields.state === 'done') return t('projects.board.doneQuestion', { title })
+  if (fields.state === 'dropped') return t('projects.board.cancelledQuestion', { title })
   const format = new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium' })
   const { title: newTitle, ...rest } = fields
   const shown = newTitle === title ? rest : fields
   const to = proposedChangeText(
     shown,
     (day) => format.format(day),
-    (time) => boardClockText(time, locale.value)
+    (time) => boardClockText(time, locale.value),
+    (rhythm) => t(`projects.items.rhythm.${rhythm}`),
+    (what) => t(`projects.items.gone.${what}`)
   )
   return to
     ? t('projects.board.changeQuestion', { title, to })

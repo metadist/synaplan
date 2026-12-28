@@ -21,9 +21,13 @@ import {
   ensureAdvancedMode,
   expectNoHorizontalOverflow,
   expectInsideViewport,
+  expectApartInside,
 } from '../helpers/layout'
+import { ChatHelper } from '../helpers/chat'
+import { withNewProject } from '../helpers/projects'
 import { selectors } from '../helpers/selectors'
 import { TIMEOUTS } from '../config/config'
+import { PROMPTS } from '../config/test-data'
 
 test.describe('@ci @layout UI guard — chat surface', () => {
   test('landscape phone keeps the drawer and hides the clipped rail', async ({ page }) => {
@@ -317,6 +321,69 @@ test.describe('@ci @layout UI guard — chat surface', () => {
     }
     const shortName = await pickModel(false)
     await assertBar(390, shortName)
+  })
+
+  // The narrowest places a chat has: 442px beside a project page in a 1440px
+  // window, and the whole width of a phone.
+  test('model menu and message footer fit a narrow chat', async ({
+    page,
+    request,
+    credentials,
+  }) => {
+    test.setTimeout(120_000)
+    const phone = isMobileViewport(page)
+    if (!phone) await page.setViewportSize({ width: 1440, height: 900 })
+
+    await withNewProject(request, credentials, `Narrow ${Date.now()}`, async (projectId) => {
+      const chat = new ChatHelper(page)
+      const pane = page.locator(selectors.projects.chatPane)
+
+      await test.step('Arrange: an answer with two versions in the chat of a project', async () => {
+        await openApp(page)
+        await page.goto(`/projects/${projectId}`)
+        await expect(pane.locator(CHAT.textInput)).toBeVisible({ timeout: TIMEOUTS.STANDARD })
+        const first = await chat.sendMessage(PROMPTS.CHAT_SMOKE)
+        await chat.waitForAnswer(first, true)
+        const answer = chat.conversationBubbles().nth(first)
+        await answer.locator(CHAT.againBtn).click()
+        // The two answers become versions of one by a request of their own, sent
+        // after the second one is done, and show as one when the chat is read again.
+        const linked = page.waitForResponse(
+          (res) => /\/messages\/\d+\/turn-link$/.test(new URL(res.url()).pathname) && res.ok(),
+          { timeout: TIMEOUTS.EXTREME }
+        )
+        await chat.pickCiAgainOption(answer)
+        await chat.waitForAnswer(first + 1, true)
+        await linked
+        await chat.reload()
+        await expect(pane.locator(CHAT.messageVersions)).toBeVisible({
+          timeout: TIMEOUTS.STANDARD,
+        })
+        if (!phone) expect((await pane.boundingBox())?.width ?? 0).toBeLessThan(480)
+      })
+
+      await test.step('Assert: the controls of the footer stand side by side or wrap', async () => {
+        const answer = chat
+          .conversationBubbles()
+          .filter({ has: page.locator(CHAT.messageVersions) })
+        await expectApartInside(
+          answer,
+          [
+            CHAT.messageTime,
+            CHAT.messageInfo,
+            CHAT.messageVersions,
+            CHAT.messageMore,
+            CHAT.againBtn,
+          ],
+          'message footer'
+        )
+      })
+
+      await test.step('Assert: the model menu is inside the chat', async () => {
+        await pane.locator(CHAT.modelToggle).click()
+        await expectApartInside(pane, [CHAT.modelPanel], 'model menu')
+      })
+    })
   })
 })
 

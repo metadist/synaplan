@@ -38,6 +38,12 @@ export interface AIModel {
   /** False when the model was imported without a published price. Absent means the price is known (including a real zero). */
   priceKnown?: boolean
   /**
+   * The price the cost label compares, in USD per `unit`. Only rows with the
+   * same unit compare. Null when the model costs nothing or its price is not
+   * known. Absent from a server older than the field.
+   */
+  comparablePrice?: { amount: number; unit: string } | null
+  /**
    * Per-image price an image dropdown badges. TEXT2PIC is medium quality at
    * the default size; PIC2PIC is high, which is what an edit is billed.
    * Absent on chat rows.

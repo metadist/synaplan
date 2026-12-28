@@ -169,6 +169,19 @@
         "connected_tools": "Looked at your connected tools",
         "tool": "Ran"
       },
+      "notDone": {
+        "web_search": "Did not search the web",
+        "web_fetch": "Page not read",
+        "send_mail": "Mail not sent",
+        "share_link": "Public link not made",
+        "save_to_folder": "Not saved to your folder",
+        "save_to_notion": "Not saved to Notion",
+        "send_to_platform": "Not sent to your cloud",
+        "add_to_calendar": "Calendar entry not made",
+        "add_to_knowledge": "Not added to your knowledge",
+        "run_code": "Code not run",
+        "tool": "Did not run"
+      },
       "count": {
         "search": "{count} search | {count} searches",
         "page": "{count} page | {count} pages",
@@ -176,7 +189,8 @@
         "table": "{count} calculation | {count} calculations",
         "app": "{count} tool | {count} tools",
         "made": "{count} new file | {count} new files",
-        "failed": "{count} failed"
+        "failed": "{count} failed",
+        "declined": "{count} not approved"
       },
       "table": {
         "contains": "{column} contains {value}",
@@ -199,7 +213,8 @@
       "result": "Result",
       "noResult": "Nothing came back.",
       "truncated": "Shortened: only the start is shown.",
-      "failed": "failed"
+      "failed": "failed",
+      "declined": "not approved"
     },
     "listOrigin": {
       "web": "Chat",
@@ -1680,6 +1695,7 @@
       "undoKept": "{count} item was changed since and stays as it is. | {count} items were changed since and stay as they are.",
       "addQuestion": "Add “{title}” to the project?",
       "doneQuestion": "Mark “{title}” as done?",
+      "cancelledQuestion": "{title} was cancelled. Remove it?",
       "changeQuestion": "Change “{title}” to {to}?",
       "changeQuestionPlain": "Change “{title}” as proposed?",
       "add": "Add",
@@ -1733,7 +1749,12 @@
         "monthly": "Every month",
         "yearly": "Every year"
       },
+      "gone": {
+        "place": "no place",
+        "rhythm": "no repetition"
+      },
       "proposedDone": "Proposed: mark as done.",
+      "proposedCancelled": "Proposed: remove, the date was cancelled.",
       "proposedChange": "Proposed change: {to}.",
       "proposedPlain": "A change is proposed.",
       "fromFile": "From “{name}”",
@@ -1879,6 +1900,17 @@
         "member": "Member",
         "assistant": "AI"
       }
+    },
+    "calendarFile": {
+      "drop": "Drop a calendar file here to add its dates",
+      "choose": "Choose a calendar file to add its dates",
+      "read": "Read. Its dates wait for your yes.",
+      "done": "Read.",
+      "nothing": "Read. There is nothing new in it.",
+      "unreadable": "This calendar file could not be read",
+      "tooMany": "This calendar file has too many dates",
+      "full": "This project is full. Remove entries you no longer need, then the file is read again.",
+      "later": "Not read yet. This takes longer than usual. Its dates appear as soon as it is read."
     }
   }
 }

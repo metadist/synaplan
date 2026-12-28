@@ -1,0 +1,74 @@
+{
+  "about": "Sent again before its date was added: still one proposal, with the new time. An older version that comes late changes nothing. Cancelled: the proposal goes.",
+  "zone": "Europe/Berlin",
+  "steps": [
+    {
+      "read": "resent-before-it-was-added.first.ics",
+      "dates": [
+        {
+          "title": "Menu tasting",
+          "start": "2027-01-14T17:00Z",
+          "end": "2027-01-14T18:30Z",
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null
+        }
+      ]
+    },
+    {
+      "read": "resent-before-it-was-added.first.ics",
+      "dates": [
+        {
+          "title": "Menu tasting",
+          "start": "2027-01-14T17:00Z",
+          "end": "2027-01-14T18:30Z",
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null
+        }
+      ]
+    },
+    {
+      "read": "resent-before-it-was-added.moved.ics",
+      "dates": [
+        {
+          "title": "Menu tasting",
+          "start": "2027-01-15T18:00Z",
+          "end": "2027-01-15T19:30Z",
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null
+        }
+      ]
+    },
+    {
+      "read": "resent-before-it-was-added.first.ics",
+      "dates": [
+        {
+          "title": "Menu tasting",
+          "start": "2027-01-15T18:00Z",
+          "end": "2027-01-15T19:30Z",
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null
+        }
+      ]
+    },
+    {
+      "read": "resent-before-it-was-added.cancelled.ics",
+      "dates": []
+    },
+    {
+      "read": "resent-before-it-was-added.moved.ics",
+      "dates": []
+    }
+  ]
+}

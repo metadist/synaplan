@@ -169,6 +169,19 @@
         "connected_tools": "A consulté vos outils connectés",
         "tool": "A exécuté"
       },
+      "notDone": {
+        "web_search": "N’a pas cherché sur le web",
+        "web_fetch": "N’a pas lu la page",
+        "send_mail": "N’a pas envoyé l’e-mail",
+        "share_link": "N’a pas créé le lien public",
+        "save_to_folder": "N’a pas enregistré dans votre dossier",
+        "save_to_notion": "N’a pas enregistré dans Notion",
+        "send_to_platform": "N’a pas envoyé vers votre cloud",
+        "add_to_calendar": "N’a pas créé l’événement",
+        "add_to_knowledge": "N’a pas ajouté à vos connaissances",
+        "run_code": "N’a pas exécuté le code",
+        "tool": "N’a pas exécuté"
+      },
       "count": {
         "search": "{count} recherche | {count} recherches",
         "page": "{count} page | {count} pages",
@@ -176,7 +189,8 @@
         "table": "{count} calcul | {count} calculs",
         "app": "{count} outil | {count} outils",
         "made": "{count} nouveau fichier | {count} nouveaux fichiers",
-        "failed": "{count} en échec"
+        "failed": "{count} en échec",
+        "declined": "{count} non approuvé | {count} non approuvés"
       },
       "table": {
         "contains": "{column} contient {value}",
@@ -199,7 +213,8 @@
       "result": "Résultat",
       "noResult": "Rien n'a été renvoyé.",
       "truncated": "Raccourci : seul le début est affiché.",
-      "failed": "échec"
+      "failed": "échec",
+      "declined": "non approuvé"
     },
     "listOrigin": {
       "web": "Chat",
@@ -1680,6 +1695,7 @@
       "undoKept": "{count} élément a été modifié depuis et reste tel quel. | {count} éléments ont été modifiés depuis et restent tels quels.",
       "addQuestion": "Ajouter « {title} » au projet ?",
       "doneQuestion": "Marquer « {title} » comme terminé ?",
+      "cancelledQuestion": "{title} a été annulé. Le retirer ?",
       "changeQuestion": "Changer « {title} » pour {to} ?",
       "changeQuestionPlain": "Modifier « {title} » comme proposé ?",
       "add": "Ajouter",
@@ -1733,7 +1749,12 @@
         "monthly": "Chaque mois",
         "yearly": "Chaque année"
       },
+      "gone": {
+        "place": "aucun lieu",
+        "rhythm": "aucune répétition"
+      },
       "proposedDone": "Proposition : marquer comme terminée.",
+      "proposedCancelled": "Proposition : retirer, le rendez-vous a été annulé.",
       "proposedChange": "Modification proposée : {to}.",
       "proposedPlain": "Une modification est proposée.",
       "fromFile": "Tiré de « {name} »",
@@ -1879,6 +1900,17 @@
         "member": "Membre",
         "assistant": "IA"
       }
+    },
+    "calendarFile": {
+      "drop": "Déposez ici un fichier d’agenda pour ajouter ses rendez-vous",
+      "choose": "Choisissez un fichier d’agenda pour ajouter ses rendez-vous",
+      "read": "Lu. Ses rendez-vous attendent votre accord.",
+      "done": "Lu.",
+      "nothing": "Lu. Il ne contient rien de nouveau.",
+      "unreadable": "Ce fichier d’agenda n’a pas pu être lu",
+      "tooMany": "Ce fichier d’agenda contient trop de rendez-vous",
+      "full": "Ce projet est plein. Retirez les entrées dont vous n’avez plus besoin et le fichier sera relu.",
+      "later": "Pas encore lu. Cela prend plus de temps que d’habitude. Ses rendez-vous apparaissent dès qu’il est lu."
     }
   }
 }

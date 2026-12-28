@@ -1,0 +1,41 @@
+{
+  "about": "The nights the clocks change: before, after, and the hour that happens twice is its first one.",
+  "zone": "Europe/Berlin",
+  "steps": [
+    {
+      "read": "clock-change.ics",
+      "dates": [
+        {
+          "title": "Yoga",
+          "start": "2027-03-15T17:00Z",
+          "end": "2027-03-15T18:00Z",
+          "allDay": false,
+          "rrule": "FREQ=WEEKLY;BYDAY=MO;COUNT=4",
+          "place": null,
+          "state": "proposed",
+          "change": null
+        },
+        {
+          "title": "Evening before",
+          "start": "2027-03-27T19:00Z",
+          "end": "2027-03-28T06:00Z",
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null
+        },
+        {
+          "title": "Night shift",
+          "start": "2027-10-31T00:30Z",
+          "end": "2027-10-31T05:00Z",
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null
+        }
+      ]
+    }
+  ]
+}
