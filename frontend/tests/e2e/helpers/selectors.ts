@@ -57,6 +57,8 @@ export const selectors = {
   nav: {
     sidebar: '[data-testid="comp-sidebar-v2"]',
     sidebarPanel: '[data-testid="section-sidebar-panel"]',
+    /** The running version, at the foot of the rail */
+    sidebarVersion: '[data-testid="section-sidebar-v2-version"]',
     /** Rail hover tooltip. Clicking the icon hides it after a short leave fade. */
     sidebarRailTooltip: '[data-testid="tooltip-sidebar-rail"]',
     /** Desktop chats column (recent chats, new chat, all chats). */
@@ -669,12 +671,16 @@ export const selectors = {
     newChat: '[data-testid="btn-project-new-chat"]',
     /** The chat beside the project's tabs (board on) */
     chatPane: '[data-testid="section-project-chat"]',
+    /** The messages and the composer in it, without its head */
+    chatArea: '[data-testid="section-project-chat"] [data-testid="section-chat-area"]',
     chatSwitch: '[data-testid="btn-project-chat-switch"]',
     chatSwitchNew: '[data-testid="btn-project-chat-new"]',
     /** Tasks and Calendar tabs (board on): one `li` per item; `data-state` is its state */
     tabOverview: '[data-testid="tab-project-overview"]',
     overviewCard: (key: 'confirm' | 'tasks' | 'dates' | 'costs' | 'decisions') =>
       `[data-testid="card-project-overview-${key}"]`,
+    /** The status a model wrote, on top of the Overview */
+    overviewStatus: '[data-testid="text-project-status"]',
     overviewProgress: '[data-testid="text-project-overview-progress"]',
     overviewAllTasks: '[data-testid="btn-project-overview-tasks-all"]',
     tabTasks: '[data-testid="tab-project-tasks"]',
