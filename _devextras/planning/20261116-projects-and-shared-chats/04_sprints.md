@@ -555,6 +555,12 @@ writing into calendars (§0 #103).
   (PJ48, G24). The AI no longer answers every message: PJ59 builds the
   rule of §0 #141; this step stores the author and keeps the queue.
   Gate G38.
+- **2026-12-28 (owner):** two pull requests. Part 1 adds the column, stores
+  the author and separates the account of a chat from the person who wrote;
+  nothing looks different. Part 2 is writing together, behind the flag. A
+  chat of a project can get "Can write" before PJ20 (§0 #71 changed), the
+  answers come one after the other (§0 #37), and the sender's model answers
+  (§0 #67).
 
 ### PJ13 — names on messages and "Can write" in the share dialog
 
