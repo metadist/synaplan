@@ -5908,8 +5908,8 @@ class ModelCatalog
         // 1 EUR = 1.1165 USD, the rate the Scaleway rows use. Hosted on German
         // sovereign GPU infra; OpenAI-compatible API at
         // https://api.trustedtokens.eu/v1.
-        // Not covered by LiteLLM sync — verify manually against the two URLs
-        // above.
+        // Not in LiteLLM: the daily drift check compares the rows with that
+        // JSON (ModelPriceReferences, which holds the same euro rate).
         // `meta.context_window` is `providers[].max_total_tokens` of that JSON
         // (read 2026-12-10). It sizes what the app sends, so a value above the
         // provider's lets a request grow past what the provider accepts.

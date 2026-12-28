@@ -77,6 +77,53 @@ final class HuggingFaceRouterPins
         return array_values(array_unique($ids));
     }
 
+    /** Whether the id names one partner, and not only a model or a routing policy. */
+    public static function isPin(string $providerModelId): bool
+    {
+        $suffix = self::split($providerModelId)['suffix'];
+
+        return null !== $suffix && !in_array($suffix, self::ROUTING_POLICIES, true);
+    }
+
+    /**
+     * What each live partner charges for each model, by pin, in USD per 1M
+     * tokens as the router prints it. A rate the router does not print is 0.
+     *
+     * Only a pin has a price: without a partner, or with a routing policy, the
+     * router picks the host per request. A partner without a price is left out.
+     * The model keeps its case, as a catalog row writes it.
+     *
+     * @param array<mixed> $body the decoded answer of {@see MODELS_URL}
+     *
+     * @return array<string, array{input: float, output: float, cache_read: float, cache_write: float}>
+     */
+    public static function prices(array $body): array
+    {
+        $prices = [];
+        foreach (is_array($body['data'] ?? null) ? $body['data'] : [] as $row) {
+            $model = is_array($row) ? ($row['id'] ?? null) : null;
+            if (!is_string($model) || '' === trim($model)) {
+                continue;
+            }
+
+            foreach (self::liveProviders($row) as $partner => $provider) {
+                $pricing = $provider['pricing'] ?? null;
+                if (!is_array($pricing) || !is_numeric($pricing['input'] ?? null) || !is_numeric($pricing['output'] ?? null)) {
+                    continue;
+                }
+
+                $prices[trim($model).':'.$partner] = [
+                    'input' => (float) $pricing['input'],
+                    'output' => (float) $pricing['output'],
+                    'cache_read' => (float) ($pricing['input_cache_read'] ?? 0.0),
+                    'cache_write' => (float) ($pricing['input_cache_write'] ?? 0.0),
+                ];
+            }
+        }
+
+        return $prices;
+    }
+
     /**
      * Where the router answers for the model of this id, or null when the id
      * is not one a request can be built from.
@@ -156,13 +203,25 @@ final class HuggingFaceRouterPins
     private static function livePartners(array $row): array
     {
         $partners = [];
-        foreach (is_array($row['providers'] ?? null) ? $row['providers'] : [] as $provider) {
-            $slug = is_array($provider) ? ($provider['provider'] ?? null) : null;
-            if (is_string($slug) && '' !== trim($slug) && self::LIVE === ($provider['status'] ?? null)) {
-                $partners[] = mb_strtolower(trim($slug));
-            }
+        foreach (self::liveProviders($row) as $partner => $provider) {
+            $partners[] = $partner;
         }
 
         return array_values(array_unique($partners));
+    }
+
+    /**
+     * @param array<mixed> $row one model of the router
+     *
+     * @return iterable<string, array<mixed>> the live entries of `providers`, by lowercased partner slug
+     */
+    private static function liveProviders(array $row): iterable
+    {
+        foreach (is_array($row['providers'] ?? null) ? $row['providers'] : [] as $provider) {
+            $slug = is_array($provider) ? ($provider['provider'] ?? null) : null;
+            if (is_string($slug) && '' !== trim($slug) && self::LIVE === ($provider['status'] ?? null)) {
+                yield mb_strtolower(trim($slug)) => $provider;
+            }
+        }
     }
 }
