@@ -29,14 +29,25 @@ async function paintOf(locator: Locator): Promise<Paint> {
   })
 }
 
-/** Reads the paint once colour transitions have settled into opaque rgb values. */
+/**
+ * Reads the paint once the element's transitions are over. Opaque values
+ * alone are not the end: the background can be final while the text colour is
+ * still on its way, and every step of that way is opaque.
+ */
 async function settledPaint(locator: Locator): Promise<Paint> {
   let paint: Paint = { background: '', color: '' }
   await expect
     .poll(
       async () => {
-        paint = await paintOf(locator)
-        return /^rgb\(/.test(paint.background) && /^rgb\(/.test(paint.color)
+        const [moving, now] = await locator.evaluate((el) => {
+          const style = getComputedStyle(el)
+          return [
+            el.getAnimations().length > 0,
+            { background: style.backgroundColor, color: style.color },
+          ] as const
+        })
+        paint = now
+        return !moving && /^rgb\(/.test(now.background) && /^rgb\(/.test(now.color)
       },
       { timeout: TIMEOUTS.SHORT }
     )
