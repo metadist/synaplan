@@ -86,6 +86,13 @@ describe('getCostTier', () => {
     expect(getCostTier(bare, [cheap, bare, cheap], 'PIC2PIC').tier).toBe('high')
   })
 
+  it('does not compare an image model priced per token with prices per image', () => {
+    const perToken = { ...image('Own', 40, 40), comparablePrice: { amount: 45, unit: '1M tokens' } }
+    const rows = [image('A', 0.02, 0.02), image('B', 0.04, 0.04), perToken]
+
+    expect(getCostTier(perToken, rows, 'TEXT2PIC').tier).toBe('mid')
+  })
+
   it.each(['TEXT2PIC', 'PIC2PIC'])(
     'falls back to the listed prices for %s when a row has no capability prices',
     (capability) => {

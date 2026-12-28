@@ -35,7 +35,9 @@ const peersCache = new WeakMap<readonly AIModel[], Map<string, number>>()
 function modelPrice(model: AIModel, capability?: string): Price {
   if (capability === 'TEXT2PIC' || capability === 'PIC2PIC') {
     const priced = model.capabilityPrices?.[capability]
-    if (typeof priced === 'number') return { amount: priced, unit: 'image' }
+    if (typeof priced === 'number') {
+      return { amount: priced, unit: model.comparablePrice?.unit ?? 'image' }
+    }
   }
   if (model.comparablePrice !== undefined) {
     return model.comparablePrice ?? { amount: 0, unit: '' }

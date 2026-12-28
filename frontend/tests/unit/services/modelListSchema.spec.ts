@@ -30,18 +30,15 @@ describe('model list schema', () => {
     expect(parsed.models?.CHAT?.[0]?.endpoint).toBe('synaplan-demo')
   })
 
-  it.each(['CHAT', 'SOUND2TEXT', 'TEXT2PIC'])('keeps the comparable price of a %s row', (list) => {
-    const comparablePrice = { amount: 0.27, unit: 'hour' }
-    const capabilityPrices = { TEXT2PIC: 0.04, PIC2PIC: 0.04 }
-    const parsed = GetApiConfigModelsListResponseSchema.parse({
-      models: {
-        [list]: [
-          { ...row, comparablePrice, capabilityPrices },
-          { ...row, comparablePrice: null },
-        ],
-      },
-    })
-    const rows = (parsed.models as Record<string, unknown[]>)[list]
-    expect(rows).toMatchObject([{ comparablePrice }, { comparablePrice: null }])
+  it('reads the comparable price as an amount with its unit, or null', () => {
+    const accepts = (comparablePrice: unknown) =>
+      GetApiConfigModelsListResponseSchema.safeParse({
+        models: { CHAT: [{ ...row, comparablePrice }] },
+      }).success
+
+    expect(accepts({ amount: 0.75, unit: '1M tokens' })).toBe(true)
+    expect(accepts(null)).toBe(true)
+    expect(accepts({ amount: 0.75 })).toBe(false)
+    expect(accepts(0.75)).toBe(false)
   })
 })
