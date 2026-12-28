@@ -1702,6 +1702,7 @@
       "loadFailed": "Die Liste konnte nicht geladen werden.",
       "restLoading": "Weitere Einträge werden geladen …",
       "restFailed": "Die übrigen Einträge konnten nicht geladen werden.",
+      "showAll": "Alle anzeigen",
       "retry": "Erneut versuchen",
       "empty": {
         "task": "Noch keine Aufgaben",

@@ -1645,6 +1645,7 @@
       "loadFailed": "No se pudo cargar la lista.",
       "restLoading": "Cargando más entradas …",
       "restFailed": "No se pudieron cargar las demás entradas.",
+      "showAll": "Mostrar todas",
       "retry": "Reintentar",
       "empty": {
         "task": "Aún no hay tareas",

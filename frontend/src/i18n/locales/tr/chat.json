@@ -1645,6 +1645,7 @@
       "loadFailed": "Liste yüklenemedi.",
       "restLoading": "Diğer kayıtlar yükleniyor …",
       "restFailed": "Diğer kayıtlar yüklenemedi.",
+      "showAll": "Tümünü göster",
       "retry": "Tekrar dene",
       "empty": {
         "task": "Henüz görev yok",

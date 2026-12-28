@@ -181,7 +181,7 @@ final readonly class MariaDBVectorStorage implements VectorStorageInterface
         $stmt = $this->connection->prepare($sql);
         $stmt->bindValue('vector', $vectorStr);
         $stmt->bindValue('maxDistance', $maxDistance);
-        $stmt->bindValue('limit', $query->limit, \Doctrine\DBAL\ParameterType::INTEGER);
+        $stmt->bindValue('limit', $query->limit, ParameterType::INTEGER);
 
         if (null === $filter) {
             $stmt->bindValue('userId', $query->userId);
@@ -410,7 +410,7 @@ final readonly class MariaDBVectorStorage implements VectorStorageInterface
             ORDER BY chunks DESC
             LIMIT :limit
         SQL);
-        $stmt->bindValue('limit', max(0, $topLimit), \Doctrine\DBAL\ParameterType::INTEGER);
+        $stmt->bindValue('limit', max(0, $topLimit), ParameterType::INTEGER);
         $rows = $stmt->executeQuery()->fetchAllAssociative();
 
         $topUsers = array_map(fn (array $row) => [

@@ -148,13 +148,37 @@ describe('the notes of a project', () => {
     expect(failed.load).toHaveBeenCalledOnce()
   })
 
+  const many = Array.from({ length: 120 }, (_, i) =>
+    note({
+      id: `n${i}`,
+      createdAt: `2026-12-01T${String(23 - Math.floor(i / 60))}:${String(59 - (i % 60)).padStart(2, '0')}:00+00:00`,
+    })
+  )
+
+  it('names no number of kept notes before all of them are there', () => {
+    const all = (board: ProjectItems) => mountNotes(board).get(id('btn-project-rows-all')).text()
+    expect(all(boardOf(many, { rest: 'loading' }))).toBe('Show all')
+    expect(all(boardOf(many))).toBe('Show all 120')
+  })
+
+  it('opens a long list for a note that got its yes, and the keyboard goes with it', async () => {
+    const old = note({ id: 'old', state: 'proposed', createdAt: '2026-11-01T09:00:00+00:00' })
+    const board = boardOf([...many, old])
+    board.answer.mockImplementation(async () => {
+      board.items.value = [...many, { ...old, state: 'open' }]
+    })
+    const w = mountNotes(board)
+    const add = w.get(`${row('old')} ${id('btn-project-item-add')}`)
+
+    ;(add.element as HTMLElement).focus()
+    await add.trigger('click')
+    await flushPromises()
+
+    const there = w.get(`${id('group-project-notes-kept')} ${row('old')}`)
+    expect(there.element.contains(document.activeElement)).toBe(true)
+  })
+
   it('opens a long list for a note that was asked for', async () => {
-    const many = Array.from({ length: 120 }, (_, i) =>
-      note({
-        id: `n${i}`,
-        createdAt: `2026-12-01T${String(23 - Math.floor(i / 60))}:${String(59 - (i % 60)).padStart(2, '0')}:00+00:00`,
-      })
-    )
     let spot: ReturnType<typeof provideBoardSpot> | undefined
     const w = mount(
       defineComponent({

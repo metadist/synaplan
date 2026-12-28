@@ -10,7 +10,11 @@
         data-testid="btn-project-rows-all"
         @click="showAll"
       >
-        {{ $t('projects.overview.showAll', { count: rows.length }) }}
+        {{
+          partial
+            ? $t('projects.items.showAll')
+            : $t('projects.overview.showAll', { count: rows.length })
+        }}
       </button>
     </li>
   </ul>
@@ -28,6 +32,8 @@ const props = defineProps<{
   rows: Row[]
   /** Rows that must be on the page, as what was just added: a long group opens for them. */
   wanted?: Row['id'][]
+  /** More rows may still come: the button then names no number. */
+  partial?: boolean
 }>()
 defineSlots<{ default(slot: { row: Row }): unknown }>()
 

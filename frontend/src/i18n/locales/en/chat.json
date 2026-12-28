@@ -1704,6 +1704,7 @@
       "loadFailed": "The list could not be loaded.",
       "restLoading": "Loading more entries …",
       "restFailed": "The other entries could not be loaded.",
+      "showAll": "Show all",
       "retry": "Try again",
       "empty": {
         "task": "No tasks yet",

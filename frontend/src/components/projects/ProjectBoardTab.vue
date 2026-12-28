@@ -68,6 +68,7 @@
           v-slot="{ row: item }"
           :rows="group.items"
           :wanted="wanted"
+          :partial="!counted(group)"
           class="flex flex-col gap-2"
         >
           <ProjectItemRow
@@ -153,10 +154,10 @@ function counted(group: BoardGroup): boolean {
   return complete.value || (group.kind !== 'done' && group.kind !== 'month')
 }
 
-/** The ids of what was added or asked for last. */
+/** The ids of what was added, changed or asked for last: a long group opens for them. */
 const wanted = ref<string[]>([])
 
-/** What was just added is on screen: a filter that hides it gives way, a long group opens. */
+/** What was just added is on screen: a filter that hides it gives way. */
 function reveal(added: BoardItem[]): void {
   wanted.value = added.map((item) => item.id)
   const shows = (by: TaskFilter | DateFilter) => grouped(added, by).length > 0
@@ -180,7 +181,11 @@ const keep = useBoardRowFocus(
 /** A change of an item: the line above forgets what it last added, the keyboard stays. */
 function keepingFocus(item: BoardItem, change: () => Promise<void>): Promise<void> {
   props.quick.forget(props.kind)
-  return keep(item, change)
+  return keep(item, async () => {
+    await change()
+    // It may have gone to another group.
+    wanted.value = [item.id]
+  })
 }
 
 function heading(group: BoardGroup): string {

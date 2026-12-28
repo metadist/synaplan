@@ -88,6 +88,7 @@
           v-slot="{ row: note }"
           :rows="group.notes"
           :wanted="wanted"
+          :partial="!group.complete"
           class="flex flex-col gap-2"
         >
           <ProjectNoteRow
@@ -146,7 +147,7 @@ const groups = computed(() =>
   ].filter((group) => group.notes.length > 0)
 )
 
-/** The note a person asked for, by its id: a long group opens for it. */
+/** The note a person asked for or changed last, by its id: a long group opens for it. */
 const wanted = ref<string[]>([])
 useBoardSpot((item) => {
   wanted.value = [item.id]
@@ -167,7 +168,11 @@ const keep = useBoardRowFocus(root, () => field.value)
 
 function keepingFocus(note: BoardItem, change: () => Promise<void>): Promise<void> {
   forget()
-  return keep(note, change)
+  return keep(note, async () => {
+    await change()
+    // A yes moves it to the kept ones.
+    wanted.value = [note.id]
+  })
 }
 
 function edit(note: BoardItem, fields: NoteFields): Promise<boolean> {

@@ -347,6 +347,39 @@ describe('a board tab with a long group', () => {
     expect(w.findAll(rows)).toHaveLength(130)
   })
 
+  it('names no number of done tasks before all of them are there', () => {
+    const done = many.map((item) => ({ ...item, state: 'done' as const }))
+    const w = tab('task', boardOf(done, { rest: 'loading' }))
+    expect(w.get('[data-testid="btn-project-rows-all"]').text()).toBe('Show all')
+  })
+
+  it('opens for a task that is no longer done, and the keyboard goes with it', async () => {
+    const item = boardItem({
+      id: 'back',
+      title: 'Buy milk',
+      state: 'done',
+      createdAt: '2026-12-02T09:00:00+00:00',
+    })
+    const board = boardOf([...many, item])
+    vi.mocked(board.setDone).mockImplementation(async () => {
+      board.items.value = [...many, { ...item, state: 'open' }]
+    })
+    const w = mount(ProjectBoardTab, {
+      props: { kind: 'task', board, quick: quickOf() },
+      global: { plugins: [englishI18n()] },
+      attachTo: document.body,
+    })
+    const box = (key: string) =>
+      w.get<HTMLInputElement>(`${group(key)} [data-testid="item-project-board-back"] input`)
+
+    box('done').element.focus()
+    await box('done').setValue(false)
+    await flushPromises()
+
+    expect(document.activeElement).toBe(box('noDate').element)
+    w.unmount()
+  })
+
   it('opens for what was just added, which stands at its end', async () => {
     const board = boardOf(many)
     const added = boardItem({

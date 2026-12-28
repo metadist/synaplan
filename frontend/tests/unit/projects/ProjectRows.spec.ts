@@ -42,6 +42,13 @@ describe('the rows of a group', () => {
     w.unmount()
   })
 
+  it('name no number while more of them may come', async () => {
+    const w = mountRows(103)
+    await w.setProps({ partial: true })
+    expect(w.get(ALL).text()).toBe('Show all')
+    w.unmount()
+  })
+
   it('stay open when the list changes', async () => {
     const w = mountRows(103)
     await w.get(ALL).trigger('click')
