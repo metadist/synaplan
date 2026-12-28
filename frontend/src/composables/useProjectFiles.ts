@@ -168,6 +168,8 @@ function createFileList(projectId: Ref<string>) {
     const id = projectId.value
     const mine = ++loads
     const seen = changes
+    // No list ever came: this read starts over, and the page says that it loads.
+    if (loadFailed.value) reset()
     const current = (): boolean => !stale(id) && mine === loads
     try {
       const list = await readFiles(id, current)
@@ -177,7 +179,6 @@ function createFileList(projectId: Ref<string>) {
       if (seen !== changes) return load()
       parts = list.parts
       files.value = list.files
-      loadFailed.value = false
       for (const run of afterLoad) run()
     } catch {
       if (!current()) return
@@ -221,21 +222,34 @@ function createFileList(projectId: Ref<string>) {
 
 type FileList = ReturnType<typeof createFileList>
 
+/** A move taken back after its page was left: the page opened since has a list of its own. */
+const undoneLater = ref<{ projectId: string } | null>(null)
+
 /** Moving files between groups, with Undo, and renaming a group. */
 function createMoves(projectId: Ref<string>, list: FileList, t: Translate, notify: Notify) {
+  /** Counts the moves taken back: the rows go back at once, wherever the pointer is. */
+  const undone = ref(0)
+
+  watch(undoneLater, async (move) => {
+    if (move?.projectId !== projectId.value) return
+    await list.load()
+    undone.value++
+  })
+
+  /** The message outlives a change of the project: its Undo is for the one it was made in. */
   function announce(group: string, undo: Move[]): void {
+    const id = projectId.value
     notify.push({
       type: 'success',
       message: t('projects.files.sortedInto', { group }),
       duration: UNDO_TOAST_MS,
-      action: { label: t('projects.files.undo'), onClick: () => void apply(undo, false) },
+      action: { label: t('projects.files.undo'), onClick: () => void apply(id, undo, false) },
     })
   }
 
   /** Moves each file. A file that cannot be moved stays where it was and the page says so. */
-  async function apply(moves: Move[], withUndo: boolean): Promise<void> {
+  async function apply(id: string, moves: Move[], withUndo: boolean): Promise<void> {
     if (moves.length === 0) return
-    const id = projectId.value
     const before = new Map(list.files.value.map((f) => [f.id, f.group]))
     const ids = moves.map((m) => m.id)
     list.setBusy(ids, true)
@@ -249,9 +263,13 @@ function createMoves(projectId: Ref<string>, list: FileList, t: Translate, notif
       }
     }
     list.setBusy(ids, false)
-    if (list.stale(id)) return
-    list.replace(moved)
     if (failed > 0) notify.error(t('projects.files.moveFailed'))
+    if (list.stale(id)) {
+      if (!withUndo) undoneLater.value = { projectId: id }
+      return
+    }
+    list.replace(moved)
+    if (!withUndo) undone.value++
     if (!withUndo || moved.length === 0) return
     announce(
       moves[0].group ?? t('projects.files.other'),
@@ -264,7 +282,7 @@ function createMoves(projectId: Ref<string>, list: FileList, t: Translate, notif
     const moves = ids
       .filter((id) => current.has(id) && (current.get(id) ?? null) !== group)
       .map((id) => ({ id, group }))
-    return apply(moves, true)
+    return apply(projectId.value, moves, true)
   }
 
   async function renameGroup(from: string, to: string): Promise<boolean> {
@@ -278,7 +296,7 @@ function createMoves(projectId: Ref<string>, list: FileList, t: Translate, notif
     }
   }
 
-  return { announce, move, renameGroup }
+  return { undone, announce, move, renameGroup }
 }
 
 /** Adding files: the upload in requests of 20 and the one sentence on where they went. */
@@ -377,6 +395,7 @@ function createUpload(
     uploading.value = { done, total: selection.length }
     try {
       for (let part = waiting.shift(); part; part = waiting.shift()) {
+        const { projectId: to, files } = part
         try {
           const result = await projectsApi.addFiles(to, files)
           const failures = list.stale(to) ? result.errors : intake.take(result)
@@ -394,7 +413,6 @@ function createUpload(
     } finally {
       waiting = []
       uploading.value = null
-        const { projectId: to, files } = part
       if (refused > FAILURES_NAMED) {
         notify.error(t('projects.files.moreRefused', refused - FAILURES_NAMED))
       }
@@ -448,9 +466,9 @@ function createUpkeep(projectId: Ref<string>, list: FileList, t: Translate, noti
       }
     }
     list.setBusy(ids, false)
+    if (gone.length < ids.length) notify.error(t('projects.files.removeFailed'))
     if (list.stale(id)) return false
     list.set(list.files.value.filter((f) => !gone.includes(f.id)))
-    if (gone.length < ids.length) notify.error(t('projects.files.removeFailed'))
     return gone.length === ids.length
   }
 
@@ -497,6 +515,7 @@ export function useProjectFiles(projectId: Ref<string>) {
     add: intake.add,
     upload: sending.upload,
     move: moves.move,
+    undone: moves.undone,
     renameGroup: moves.renameGroup,
     read: upkeep.read,
     readAll: upkeep.readAll,

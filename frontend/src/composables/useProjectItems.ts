@@ -1,4 +1,4 @@
-import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
+import { computed, onUnmounted, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useNotification } from '@/composables/useNotification'
 import {
@@ -40,8 +40,45 @@ export interface ProjectItems {
   edit: (item: BoardItem, fields: NoteFields) => Promise<boolean>
 }
 
+type OfferUndo = (message: string, undo: () => Promise<unknown>) => void
+
+/**
+ * "… · Undo". The message outlives the page and a change of the project:
+ * what it takes back is settled when it is shown, not when it is pressed.
+ */
+function useUndoOffer(): OfferUndo {
+  const { t } = useI18n()
+  const notify = useNotification()
+  const board = useProjectBoardStore()
+  let left = false
+
+  onUnmounted(() => {
+    left = true
+  })
+
+  async function run(undo: () => Promise<unknown>): Promise<void> {
+    await undo()
+    // The page may have been opened again since, with a list of its own.
+    if (left) board.revision++
+  }
+
+  return (message, undo) => {
+    notify.push({
+      type: 'success',
+      message,
+      duration: UNDO_TOAST_MS,
+      action: { label: t('projects.board.undo'), onClick: () => void run(undo) },
+    })
+  }
+}
+
 /** One answer to several proposals of a project, and the Undo of a yes or no. */
-function useProposalAnswers(projectId: Ref<string>, busy: Ref<Set<string>>, list: ProjectItemList) {
+function useProposalAnswers(
+  projectId: Ref<string>,
+  busy: Ref<Set<string>>,
+  list: ProjectItemList,
+  offerUndo: OfferUndo
+) {
   const { t } = useI18n()
   const notify = useNotification()
   const board = useProjectBoardStore()
@@ -72,14 +109,9 @@ function useProposalAnswers(projectId: Ref<string>, busy: Ref<Set<string>>, list
     }
   }
 
-  function offerUndo(project: string, items: BoardItem[], message: string): void {
+  function offerBack(project: string, items: BoardItem[], message: string): void {
     const ids = items.map((item) => item.id)
-    notify.push({
-      type: 'success',
-      message,
-      duration: UNDO_TOAST_MS,
-      action: { label: t('projects.board.undo'), onClick: () => void send(project, ids, 'undo') },
-    })
+    offerUndo(message, () => send(project, ids, 'undo'))
   }
 
   async function answerAll(items: BoardItem[], yes: boolean): Promise<void> {
@@ -90,10 +122,10 @@ function useProposalAnswers(projectId: Ref<string>, busy: Ref<Set<string>>, list
     if (!answered || answered.length === 0) return
     const count = answered.length
     const key = yes ? 'projects.items.addedAll' : 'projects.items.rejectedAll'
-    offerUndo(project, answered, t(key, { count }, count))
+    offerBack(project, answered, t(key, { count }, count))
   }
 
-  return { answerAll, offerUndo }
+  return { answerAll, offerBack }
 }
 
 /**
@@ -109,19 +141,20 @@ export function useProjectItems(projectId: Ref<string>): ProjectItems {
   const list = useProjectItemList(projectId)
   const { items, loading, failed, rest, load, arrived, put, add } = list
   const busy = ref(new Set<string>())
-  const { answerAll, offerUndo } = useProposalAnswers(projectId, busy, list)
+  const offerUndo = useUndoOffer()
+  const { answerAll, offerBack } = useProposalAnswers(projectId, busy, list, offerUndo)
 
   const openTasks = computed(
     () => items.value.filter((item) => item.kind === 'task' && item.state === 'open').length
   )
 
-  /** One change of one item; null when it did not happen. */
+  /** One change of one item of the project; null when it did not happen. */
   async function change(
     item: BoardItem,
-    to: Parameters<typeof board.change>[2]
+    to: Parameters<typeof board.change>[2],
+    project = projectId.value
   ): Promise<BoardItem | null> {
     if (busy.value.has(item.id)) return null
-    const project = projectId.value
     busy.value = new Set(busy.value).add(item.id)
     try {
       const changed = await board.change(project, item.id, to)
@@ -150,24 +183,20 @@ export function useProjectItems(projectId: Ref<string>): ProjectItems {
         : await change(item, { proposedChange: yes ? 'accept' : 'reject' })
     // A no leaves nothing on the page to correct it with.
     if (answered && !yes) {
-      offerUndo(project, [answered], t('projects.items.rejected', { title: item.title }))
+      offerBack(project, [answered], t('projects.items.rejected', { title: item.title }))
     }
   }
 
   /** Back on the board as it was: open, and done again when it was done. */
-  async function restore(item: BoardItem): Promise<void> {
-    const back = await change({ ...item, state: 'dropped' }, { state: 'open' })
-    if (back && item.state === 'done') await change(back, { state: 'done' })
+  async function restore(project: string, item: BoardItem): Promise<void> {
+    const back = await change({ ...item, state: 'dropped' }, { state: 'open' }, project)
+    if (back && item.state === 'done') await change(back, { state: 'done' }, project)
   }
 
   async function remove(item: BoardItem): Promise<void> {
+    const project = projectId.value
     if (!(await change(item, { state: 'dropped' }))) return
-    notify.push({
-      type: 'success',
-      message: t('projects.items.removed', { title: item.title }),
-      duration: UNDO_TOAST_MS,
-      action: { label: t('projects.board.undo'), onClick: () => void restore(item) },
-    })
+    offerUndo(t('projects.items.removed', { title: item.title }), () => restore(project, item))
   }
 
   async function edit(item: BoardItem, fields: NoteFields): Promise<boolean> {

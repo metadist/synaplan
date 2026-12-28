@@ -302,6 +302,76 @@ describe('useProjectFiles', () => {
     expect(push).toHaveBeenCalledTimes(1)
   })
 
+  it('undoes a move in the project it was made in, whichever is on the page', async () => {
+    api.listSources.mockResolvedValue(filesPart([projectFile({ id: 1, group: 'Tax' })]))
+    api.moveSource.mockImplementation(async (_p, id, group) => projectFile({ id, group }))
+    const project = ref('p1')
+    const files = await start(project)
+    await files.move([1], 'Bank')
+    api.listSources.mockResolvedValue(filesPart([projectFile({ id: 8, group: 'Plans' })]))
+    project.value = 'p2'
+    await flushPromises()
+
+    push.mock.calls[0][0].action.onClick()
+    await flushPromises()
+
+    expect(api.moveSource).toHaveBeenLastCalledWith('p1', 1, 'Tax')
+    expect(error).not.toHaveBeenCalled()
+    expect(files.files.value.map((f) => f.id)).toEqual([8])
+  })
+
+  it('says so when a move cannot be undone, also from another project', async () => {
+    api.listSources.mockResolvedValue(filesPart([projectFile({ id: 1, group: 'Tax' })]))
+    api.moveSource.mockImplementationOnce(async (_p, id, group) => projectFile({ id, group }))
+    const project = ref('p1')
+    const files = await start(project)
+    await files.move([1], 'Bank')
+    project.value = 'p2'
+    await flushPromises()
+
+    api.moveSource.mockRejectedValue(new ApiError(404, ''))
+    push.mock.calls[0][0].action.onClick()
+    await flushPromises()
+
+    expect(error).toHaveBeenCalledWith('Could not be moved. The file stays where it was.')
+  })
+
+  it('tells the list when a move was undone, so the rows go back at once', async () => {
+    api.listSources.mockResolvedValue(filesPart([projectFile({ id: 1, group: 'Tax' })]))
+    api.moveSource.mockImplementation(async (_p, id, group) => projectFile({ id, group }))
+    const files = await start()
+    await files.move([1], 'Bank')
+    expect(files.undone.value).toBe(0)
+
+    push.mock.calls[0][0].action.onClick()
+    await flushPromises()
+    expect(files.undone.value).toBe(1)
+    expect(files.files.value[0].group).toBe('Tax')
+  })
+
+  it('shows a move that is undone after its page was left and opened again', async () => {
+    api.listSources.mockResolvedValue(filesPart([projectFile({ id: 1, group: 'Tax' })]))
+    api.moveSource.mockImplementation(async (_p, id, group) => projectFile({ id, group }))
+    const before = await openPage(ref('p1'))
+    await before.files.move([1], 'Bank')
+    before.leave()
+    api.listSources.mockResolvedValue(filesPart([projectFile({ id: 1, group: 'Bank' })]))
+    const now = await start(ref('p1'))
+    const other = await start(ref('p2'))
+    expect(now.files.value[0].group).toBe('Bank')
+
+    api.listSources.mockClear()
+    api.listSources.mockResolvedValue(filesPart([projectFile({ id: 1, group: 'Tax' })]))
+    push.mock.calls[0][0].action.onClick()
+    await flushPromises()
+
+    expect(now.files.value[0].group).toBe('Tax')
+    expect(now.undone.value).toBe(1)
+    // Only the page of that project reads its list again.
+    expect(api.listSources).toHaveBeenCalledTimes(1)
+    expect(other.undone.value).toBe(0)
+  })
+
   it('leaves a file where it was when the move fails, and says so', async () => {
     api.listSources.mockResolvedValue(filesPart([projectFile({ id: 1, group: 'Tax' })]))
     api.moveSource.mockRejectedValue(new ApiError(404, ''))
@@ -379,6 +449,50 @@ describe('useProjectFiles', () => {
     await files.load()
     expect(files.loadFailed.value).toBe(false)
     expect(files.files.value.map((f) => f.id)).toEqual([2, 1])
+  })
+
+  it('loads again from the start after a list that failed, and says so when it fails again', async () => {
+    api.listSources.mockRejectedValue(new ApiError(500, ''))
+    const files = await start()
+    expect(files.loadFailed.value).toBe(true)
+
+    const again = files.load()
+    expect(files.loadFailed.value).toBe(false)
+    expect(files.loaded.value).toBe(false)
+    await again
+    expect(files.loadFailed.value).toBe(true)
+    expect(files.loaded.value).toBe(true)
+  })
+
+  it('says that a file could not be deleted from another page too', async () => {
+    api.listSources.mockResolvedValue(filesPart([projectFile({ id: 1 })]))
+    let refuse: (reason: unknown) => void = () => undefined
+    api.removeSource.mockImplementationOnce(() => new Promise((_done, no) => (refuse = no)))
+    const project = ref('p1')
+    const files = await start(project)
+    const removed = files.remove([1])
+    project.value = 'p2'
+    await flushPromises()
+    refuse(new ApiError(500, ''))
+
+    expect(await removed).toBe(false)
+    expect(error).toHaveBeenCalledWith('The file could not be deleted.')
+  })
+
+  it.each([
+    [429, undefined, 'You had many files read in a short time. Try again later.'],
+    [
+      409,
+      'storage_full',
+      'Your storage is full. Delete files or move to a larger plan for more space.',
+    ],
+    [422, undefined, 'The file could not be read again.'],
+    [502, undefined, 'The file could not be read again.'],
+  ])('says why a file was not read again: %i %s', async (status, code, sentence) => {
+    api.refreshSource.mockRejectedValueOnce(new ApiError(status, 'A sentence of the server', code))
+    const files = await start()
+    await files.read(1)
+    expect(error.mock.calls).toEqual([[sentence]])
   })
 
   it('ends an older load with the newest one, which alone goes on', async () => {

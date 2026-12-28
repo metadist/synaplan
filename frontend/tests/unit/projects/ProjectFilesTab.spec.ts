@@ -40,6 +40,7 @@ function fakeFiles(list: ProjectSourceItem[], loaded = true): ProjectFiles {
     loadFailed: ref(false),
     busyIds: ref(new Set<number>()),
     uploading: ref(null),
+    undone: ref(0),
     dropWithoutFile,
     dismissDropNotice: () => {
       dropWithoutFile.value = false
@@ -359,6 +360,39 @@ describe('ProjectFilesTab', () => {
     expect(order()).toEqual(['item-project-file-1', 'item-project-file-2'])
 
     await find(wrapper, 'list-project-files').trigger('pointerleave')
+    expect(headings()).toEqual(['Photos · 1', 'Other · 1'])
+    wrapper.unmount()
+  })
+
+  it('offers to read a list again that could not be loaded', async () => {
+    const files = fakeFiles([])
+    files.loadFailed.value = true
+    const wrapper = mountTab(files)
+    expect(wrapper.get('[role="alert"]').text()).toBe('The files could not be loaded.')
+
+    await find(wrapper, 'btn-project-files-retry').trigger('click')
+    expect(files.load).toHaveBeenCalledOnce()
+    wrapper.unmount()
+  })
+
+  it('puts the rows back at once when a move is undone while the pointer is on the list', async () => {
+    const files = fakeFiles([
+      projectFile({ id: 1, group: 'Photos' }),
+      projectFile({ id: 2, group: 'Photos' }),
+    ])
+    const wrapper = mountTab(files)
+    const headings = () =>
+      wrapper.findAll('[data-testid="section-project-file-group"] h2').map((h) => h.text())
+
+    // The message with "Undo" lies over the list: once it is gone, the pointer is on the rows.
+    await find(wrapper, 'list-project-files').trigger('pointerenter')
+    files.files.value = [
+      projectFile({ id: 1, group: null }),
+      projectFile({ id: 2, group: 'Photos' }),
+    ]
+    files.undone.value++
+    await flushPromises()
+
     expect(headings()).toEqual(['Photos · 1', 'Other · 1'])
     wrapper.unmount()
   })

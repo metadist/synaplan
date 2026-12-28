@@ -23,9 +23,9 @@ vi.mock('@/composables/useNotification', () => ({ useNotification: () => toast }
 const KITCHEN = '11111111-1111-1111-1111-111111111111'
 const GARDEN = '22222222-2222-2222-2222-222222222222'
 
-function mountItems(projectId: Ref<string>): ProjectItems {
+function openPage(projectId: Ref<string>): { items: ProjectItems; leave: () => void } {
   let items!: ProjectItems
-  mount(
+  const page = mount(
     defineComponent({
       setup() {
         items = useProjectItems(projectId)
@@ -34,7 +34,11 @@ function mountItems(projectId: Ref<string>): ProjectItems {
     }),
     { global: { plugins: [englishI18n()] } }
   )
-  return items
+  return { items, leave: () => page.unmount() }
+}
+
+function mountItems(projectId: Ref<string>): ProjectItems {
+  return openPage(projectId).items
 }
 
 /** The server answers a change with the item as it then is. */
@@ -297,6 +301,60 @@ describe('the items of a project board', () => {
       { state: 'done' },
     ])
     expect(items.items.value.find((item) => item.id === 'b')?.state).toBe('done')
+  })
+
+  it('puts an item back in the project it was removed from, whichever is on the page', async () => {
+    serverApplies()
+    const project = ref(KITCHEN)
+    const items = mountItems(project)
+    await flushPromises()
+    await items.remove(items.items.value[1])
+    api.items.mockResolvedValue(itemsPart([boardItem({ id: 'rake' })]))
+    project.value = GARDEN
+    await flushPromises()
+
+    toast.push.mock.calls[0][0].action.onClick()
+    await flushPromises()
+
+    expect(api.decide.mock.calls.slice(1)).toEqual([
+      [KITCHEN, 'b', { state: 'open' }],
+      [KITCHEN, 'b', { state: 'done' }],
+    ])
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(items.items.value.map((item) => item.id)).toEqual(['rake'])
+  })
+
+  it('shows an item that is put back after its page was left and opened again', async () => {
+    serverApplies()
+    const before = openPage(ref(KITCHEN))
+    await flushPromises()
+    await before.items.remove(before.items.items.value[0])
+    before.leave()
+    api.items.mockResolvedValue(itemsPart([boardItem({ id: 'b', state: 'done' })]))
+    const now = mountItems(ref(KITCHEN))
+    await flushPromises()
+    expect(now.items.value.map((item) => item.id)).toEqual(['b'])
+
+    api.items.mockResolvedValue(
+      itemsPart([boardItem({ id: 'a' }), boardItem({ id: 'b', state: 'done' })])
+    )
+    toast.push.mock.calls[0][0].action.onClick()
+    await flushPromises()
+
+    expect(now.items.value.map((item) => item.id)).toEqual(['a', 'b'])
+  })
+
+  it('does not read the list again for an Undo on the page it belongs to', async () => {
+    serverApplies()
+    const items = mountItems(ref(KITCHEN))
+    await flushPromises()
+    await items.remove(items.items.value[0])
+
+    toast.push.mock.calls[0][0].action.onClick()
+    await flushPromises()
+
+    expect(items.items.value.map((item) => item.id).sort()).toEqual(['a', 'b'])
+    expect(api.items).toHaveBeenCalledTimes(1)
   })
 
   it('shows no Undo when the item could not be removed', async () => {
