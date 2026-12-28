@@ -42,9 +42,11 @@ describe('ProjectChatSwitcher', () => {
     setActivePinia(createPinia())
   })
 
-  it('names the chat on screen', () => {
+  it('names the chat on screen, and names it in full on hover', () => {
     const { wrapper } = mountSwitcher(4)
-    expect(wrapper.get('[data-testid="text-project-chat-title"]').text()).toBe('Keys and costs')
+    const title = wrapper.get('[data-testid="text-project-chat-title"]')
+    expect(title.text()).toBe('Keys and costs')
+    expect(title.attributes('title')).toBe('Keys and costs')
   })
 
   it('names a chat without a title as the chat history does', () => {
