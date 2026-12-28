@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace App\Tests\Unit\Service\Project\File;
+namespace App\Tests\Unit\Service\File;
 
-use App\Service\Project\File\UploadRefusal;
+use App\Service\File\UploadRefusal;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 

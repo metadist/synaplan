@@ -41,7 +41,7 @@ final readonly class FileUploadService
      *
      * @param UploadedFile[] $uploadedFiles
      *
-     * @return array{success: bool, files: array<mixed>, errors: array<mixed>, total_time_ms: int, process_level: string}
+     * @return array{success: bool, files: array<mixed>, errors: list<array{filename: string, error: string, code: string, resetAt?: int}>, total_time_ms: int, process_level: string}
      */
     public function uploadBatch(array $uploadedFiles, User $user, ?string $groupKey, string $processLevel, ?UploadOptions $options = null): array
     {
@@ -60,10 +60,7 @@ final readonly class FileUploadService
                     $result['processing_time_ms'] = (int) ((microtime(true) - $fileStartTime) * 1000);
                     $results[] = $result;
                 } else {
-                    $errors[] = [
-                        'filename' => $uploadedFile->getClientOriginalName(),
-                        'error' => $result['error'],
-                    ];
+                    $errors[] = $this->refused($uploadedFile, (string) $result['error'], $result['resetAt'] ?? null);
                 }
             } catch (\Throwable $e) {
                 $this->logger->error('FileUploadService: File upload failed', [
@@ -72,10 +69,7 @@ final readonly class FileUploadService
                     'error' => $e->getMessage(),
                 ]);
 
-                $errors[] = [
-                    'filename' => $uploadedFile->getClientOriginalName(),
-                    'error' => 'Upload failed: '.$e->getMessage(),
-                ];
+                $errors[] = $this->refused($uploadedFile, 'Upload failed: '.$e->getMessage());
             }
         }
 
@@ -89,6 +83,22 @@ final readonly class FileUploadService
     }
 
     /**
+     * A file the upload did not take, with the code that says why.
+     *
+     * @return array{filename: string, error: string, code: string, resetAt?: int}
+     */
+    private function refused(UploadedFile $uploadedFile, string $error, ?int $resetAt = null): array
+    {
+        $refused = [
+            'filename' => $uploadedFile->getClientOriginalName(),
+            'error' => $error,
+            'code' => UploadRefusal::codeOf($error),
+        ];
+
+        return null === $resetAt ? $refused : [...$refused, 'resetAt' => $resetAt];
+    }
+
+    /**
      * Pre-flight upload check.
      *
      * Validates rate limit, per-file size, file extension, and storage quota
@@ -98,7 +108,9 @@ final readonly class FileUploadService
      * @return array{
      *   allowed: bool,
      *   reason?: 'rate_limit_exceeded'|'file_too_large'|'file_empty'|'extension_not_allowed'|'storage_exceeded',
+     *   code?: string,
      *   message?: string,
+     *   resetAt?: int,
      *   max_file_size: int,
      *   allowed_extensions: list<string>,
      *   remaining: int,
@@ -118,15 +130,13 @@ final readonly class FileUploadService
             'remaining' => $remaining,
         ];
 
-        $rateLimitCheck = $this->rateLimitService->checkLimit($user, 'FILE_ANALYSIS');
-        if (!$rateLimitCheck['allowed']) {
+        $refusal = FileReadingLimit::refusal($this->rateLimitService, $user);
+        if (null !== $refusal) {
             return array_merge($base, [
                 'allowed' => false,
                 'reason' => 'rate_limit_exceeded',
-                'message' => "Rate limit exceeded for FILE_ANALYSIS. Used: {$rateLimitCheck['used']}/{$rateLimitCheck['limit']}",
-                'used' => (int) $rateLimitCheck['used'],
-                'limit' => (int) $rateLimitCheck['limit'],
-            ]);
+                'message' => $refusal['error'],
+            ], array_intersect_key($refusal, ['used' => 1, 'limit' => 1, 'code' => 1, 'resetAt' => 1]));
         }
 
         if ($fileSize <= 0) {
@@ -139,6 +149,7 @@ final readonly class FileUploadService
             return array_merge($base, [
                 'allowed' => false,
                 'reason' => 'file_empty',
+                'code' => UploadRefusal::EMPTY,
                 'message' => 'File appears to be empty. If using Dropbox, iCloud, or OneDrive, please download the file locally first before uploading.',
             ]);
         }
@@ -147,6 +158,7 @@ final readonly class FileUploadService
             return array_merge($base, [
                 'allowed' => false,
                 'reason' => 'file_too_large',
+                'code' => UploadRefusal::TOO_LARGE,
                 'message' => sprintf('File too large. Maximum size is %d MB.', (int) ($maxFileSize / 1024 / 1024)),
             ]);
         }
@@ -156,6 +168,7 @@ final readonly class FileUploadService
             return array_merge($base, [
                 'allowed' => false,
                 'reason' => 'extension_not_allowed',
+                'code' => UploadRefusal::TYPE,
                 'message' => 'File type not allowed. Allowed: '.implode(', ', $allowedExtensions),
             ]);
         }
@@ -164,6 +177,7 @@ final readonly class FileUploadService
             return array_merge($base, [
                 'allowed' => false,
                 'reason' => 'storage_exceeded',
+                'code' => UploadRefusal::STORAGE_FULL,
                 'message' => sprintf(
                     'Storage limit exceeded. You have %s remaining, but the file is %s. Upgrade your plan for more storage.',
                     $this->formatBytes($remaining),
@@ -205,16 +219,9 @@ final readonly class FileUploadService
         string $processLevel,
         UploadOptions $options,
     ): array {
-        $rateLimitCheck = $this->rateLimitService->checkLimit($user, 'FILE_ANALYSIS');
-        if (!$rateLimitCheck['allowed']) {
-            return [
-                'success' => false,
-                'error' => "Rate limit exceeded for FILE_ANALYSIS. Used: {$rateLimitCheck['used']}/{$rateLimitCheck['limit']}",
-                'rate_limit_exceeded' => true,
-                'action' => 'FILE_ANALYSIS',
-                'used' => $rateLimitCheck['used'],
-                'limit' => $rateLimitCheck['limit'],
-            ];
+        $refusal = FileReadingLimit::refusal($this->rateLimitService, $user);
+        if (null !== $refusal) {
+            return ['success' => false, ...$refusal];
         }
 
         try {
@@ -605,7 +612,7 @@ final readonly class FileUploadService
     /**
      * Run extraction + vectorization for a stored file (used for async processing after fast upload).
      *
-     * @return array{success: bool, status: string, error?: string, extracted_text_length?: int, chunks_created?: int, extraction_skipped?: bool, message?: string}
+     * @return array{success: bool, status: string, error?: string, code?: string, resetAt?: int, extracted_text_length?: int, chunks_created?: int, extraction_skipped?: bool, message?: string}
      */
     public function processFile(File $file, User $user, ?ProcessModelHints $hints = null): array
     {
@@ -622,13 +629,9 @@ final readonly class FileUploadService
             return $this->completeStoreOnly($file);
         }
 
-        $rateLimitCheck = $this->rateLimitService->checkLimit($user, 'FILE_ANALYSIS');
-        if (!$rateLimitCheck['allowed']) {
-            return [
-                'success' => false,
-                'status' => $file->getStatus(),
-                'error' => "Rate limit exceeded for FILE_ANALYSIS. Used: {$rateLimitCheck['used']}/{$rateLimitCheck['limit']}",
-            ];
+        $refusal = FileReadingLimit::refusal($this->rateLimitService, $user);
+        if (null !== $refusal) {
+            return ['success' => false, 'status' => $file->getStatus(), ...$refusal];
         }
 
         $extractMeta = [];
@@ -803,17 +806,13 @@ final readonly class FileUploadService
      * file the result into an AI-chosen knowledge group when the user has not
      * already picked one. Idempotent — existing vectors are cleared first.
      *
-     * @return array{success: bool, error?: string, errorType?: string, chunksCreated?: int, extractedTextLength?: int, groupKey?: string}
+     * @return array{success: bool, error?: string, errorType?: string, code?: string, resetAt?: int, chunksCreated?: int, extractedTextLength?: int, groupKey?: string}
      */
     public function describeVectorizeAndSort(File $file, User $user): array
     {
-        $rateLimitCheck = $this->rateLimitService->checkLimit($user, 'FILE_ANALYSIS');
-        if (!$rateLimitCheck['allowed']) {
-            return [
-                'success' => false,
-                'error' => "Rate limit exceeded for FILE_ANALYSIS. Used: {$rateLimitCheck['used']}/{$rateLimitCheck['limit']}",
-                'errorType' => 'rate_limited',
-            ];
+        $refusal = FileReadingLimit::refusal($this->rateLimitService, $user);
+        if (null !== $refusal) {
+            return ['success' => false, 'errorType' => 'rate_limited', ...$refusal];
         }
 
         $absolutePath = $this->storageService->getAbsolutePath($file->getFilePath());

@@ -1,0 +1,152 @@
+import { useI18n } from 'vue-i18n'
+import { useNotification } from '@/composables/useNotification'
+import { canBuyPlan } from '@/composables/usePartnerPlan'
+import { ApiError } from '@/services/api/httpClient'
+import { useAuthStore } from '@/stores/auth'
+import { useConfigStore } from '@/stores/config'
+import { isTopLevel } from '@/utils/accountLevels'
+import { formatFileSize } from '@/utils/messageFileDisplay'
+
+const LIMIT_USED_UP = 'rate_limited'
+const STORAGE_FULL = 'storage_full'
+const TOO_LARGE = 'too_large'
+/** Every other code is one this page does not know: the file could not be added. */
+const FILE_CODES = new Set([LIMIT_USED_UP, STORAGE_FULL, 'type_refused', TOO_LARGE, 'empty'])
+const UNKNOWN = 'failed'
+const MINUTE_S = 60
+/** A sentence about the limit names a date or a step, so it stays longer than a short one. */
+const LIMIT_TOAST_MS = 10000
+/** One sentence names this many files; the rest are counted in it. */
+const FILES_NAMED = 3
+
+/** A file the server did not take, with the code that says why. */
+export interface RefusedFile {
+  filename: string
+  code?: string
+  /** Unix time at which a used-up limit frees again. */
+  resetAt?: number
+  /** The most bytes one file may have, where the server said it. */
+  maxSize?: number
+}
+
+/**
+ * What is left to do about a limit or a storage that never frees by itself:
+ * `plan` where a larger plan can be bought, `ask` where the server sells none
+ * and the person who runs it decides, `only` where the page can name no step
+ * (a partner sets the plan, it is the largest one, or the app is on a server
+ * it cannot buy from).
+ */
+function wayOut(): 'plan' | 'ask' | 'only' {
+  if (!useConfigStore().billing.enabled) return 'ask'
+  return canBuyPlan() && !isTopLevel(useAuthStore().userLevel) ? 'plan' : 'only'
+}
+
+/**
+ * Why a file was not taken or read, in the person's language: for the Files
+ * page, the chat and the projects alike. The server's English sentence is
+ * never shown.
+ */
+export function useFileRefusal() {
+  const { t, te, locale } = useI18n()
+  const { error: showError } = useNotification()
+
+  /**
+   * When a used-up limit frees again, in the reader's own time. The minute
+   * after it does, so nobody who tries at the time they read is turned away
+   * once more. Null when it never frees by itself.
+   */
+  function freeAgain(resetAt: unknown): string | null {
+    if (typeof resetAt !== 'number' || !Number.isFinite(resetAt) || resetAt <= 0) return null
+    const minute = (Math.floor(resetAt / MINUTE_S) + 1) * MINUTE_S
+    return new Date(minute * 1000).toLocaleString(locale.value, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    })
+  }
+
+  function storageFull(): string {
+    return t(`files.refusal.storage.${wayOut()}`)
+  }
+
+  /** Why a request was refused. Without a reason this page knows it says `otherwise`. */
+  function ofRequest(error: unknown, otherwise: string): string {
+    if (!(error instanceof ApiError)) return t(otherwise)
+    if (error.code === LIMIT_USED_UP) {
+      const date = freeAgain(error.details?.resetAt)
+      return date ? t('files.refusal.limit.until', { date }) : t(`files.refusal.limit.${wayOut()}`)
+    }
+    if (error.code === STORAGE_FULL) return storageFull()
+    if (error.code === 'budget_used_up') return t('files.refusal.budget')
+    // A server that is older than this page does not say which of the two it is.
+    return t(error.status === 429 ? 'files.refusal.limitOrBudget' : otherwise)
+  }
+
+  /** Why a file of the list could not be read, or null for a reason this page does not know. */
+  function ofStored(failure: string | null | undefined): string | null {
+    if (failure === STORAGE_FULL) return storageFull()
+    const key = `files.failure.${failure}`
+    return failure && te(key) ? t(key) : null
+  }
+
+  function namesOf(files: RefusedFile[]): string {
+    const names = files.map((file) => file.filename)
+    const named = names.slice(0, FILES_NAMED).join(', ')
+    const more = names.length - FILES_NAMED
+    return more > 0 ? t('files.refusal.names', { names: named, n: more }, more) : named
+  }
+
+  /** The sentence for files that were all refused for the reason `code`. */
+  function ofSameReason(code: string, files: RefusedFile[]): string {
+    const { resetAt, maxSize } = files[0]
+    const name = namesOf(files)
+    if (code === LIMIT_USED_UP) {
+      const date = freeAgain(resetAt)
+      return date
+        ? t('files.refusal.file.limit.until', { name, date })
+        : t(`files.refusal.file.limit.${wayOut()}`, { name })
+    }
+    if (code === STORAGE_FULL) return t(`files.refusal.file.storage.${wayOut()}`, { name })
+    if (code === TOO_LARGE && maxSize) {
+      const max = formatFileSize(maxSize)
+      return t('files.refusal.file.too_large_max', { name, max }, files.length)
+    }
+    return t(`files.refusal.file.${code}`, { name }, files.length)
+  }
+
+  function say(sentence: string, aboutLimit: boolean): void {
+    if (aboutLimit) showError(sentence, LIMIT_TOAST_MS)
+    else showError(sentence)
+  }
+
+  function sayRequest(error: unknown, otherwise: string): void {
+    say(ofRequest(error, otherwise), isAboutLimit(error))
+  }
+
+  /** One sentence for each reason, in the order the reasons came up. */
+  function sayFiles(refused: RefusedFile[]): void {
+    const byReason = new Map<string, RefusedFile[]>()
+    for (const file of refused) {
+      const code = file.code && FILE_CODES.has(file.code) ? file.code : UNKNOWN
+      byReason.set(code, [...(byReason.get(code) ?? []), file])
+    }
+    for (const [code, files] of byReason) say(ofSameReason(code, files), isAboutLimit(files[0]))
+  }
+
+  return { ofRequest, ofStored, storageFull, sayRequest, sayFiles }
+}
+
+export type FileRefusal = ReturnType<typeof useFileRefusal>
+
+/**
+ * Whether a refusal is about the account and not about the one file: its
+ * limit, its budget or its storage. The next file is refused the same way.
+ */
+export function isAboutLimit(refusal: unknown): boolean {
+  if (refusal instanceof ApiError && refusal.status === 429) return true
+  return (
+    typeof refusal === 'object' &&
+    refusal !== null &&
+    'code' in refusal &&
+    (refusal.code === LIMIT_USED_UP || refusal.code === STORAGE_FULL)
+  )
+}

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Project\File;
 
 use App\Entity\User;
+use App\Service\File\FileReadingLimit;
 use App\Service\Project\ProjectException;
 use App\Service\RateLimitService;
 
@@ -15,8 +16,6 @@ use App\Service\RateLimitService;
  */
 final class FileReadingAdmission
 {
-    private const ACTION = 'FILE_ANALYSIS';
-
     /**
      * @throws ProjectException 429 with the reason
      */
@@ -31,9 +30,9 @@ final class FileReadingAdmission
      */
     public static function limit(RateLimitService $rates, User $user): void
     {
-        $check = $rates->checkLimit($user, self::ACTION);
-        if (!($check['allowed'] ?? false)) {
-            throw ProjectException::rateLimited(self::resetAt($check));
+        $refusal = FileReadingLimit::refusal($rates, $user);
+        if (null !== $refusal) {
+            throw ProjectException::rateLimited($refusal['resetAt'] ?? null);
         }
     }
 
@@ -45,22 +44,5 @@ final class FileReadingAdmission
         if (!$rates->checkCostBudget($user)['allowed']) {
             throw ProjectException::budgetUsedUp();
         }
-    }
-
-    /**
-     * When a used-up limit lets the next file through, as Unix time. Null for
-     * one that never does by itself: only a larger plan helps.
-     */
-    public static function freeAgainAt(RateLimitService $rates, User $user): ?int
-    {
-        return self::resetAt($rates->checkLimit($user, self::ACTION));
-    }
-
-    /**
-     * @param array<string, mixed> $check
-     */
-    private static function resetAt(array $check): ?int
-    {
-        return \is_int($check['reset_at'] ?? null) ? $check['reset_at'] : null;
     }
 }

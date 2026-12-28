@@ -216,14 +216,12 @@ final class ProjectSourceServiceTest extends TestCase
     {
         $uploads = $this->createStub(FileUploadService::class);
         $uploads->method('uploadBatch')->willReturn(['files' => [], 'errors' => [
-            ['filename' => 'a.pdf', 'error' => 'Rate limit exceeded for FILE_ANALYSIS. Used: 10/10'],
-            ['filename' => 'b.zip', 'error' => 'File type not allowed: zip'],
-            ['filename' => 'c.pdf', 'error' => 'Rate limit exceeded for FILE_ANALYSIS. Used: 10/10'],
+            ['filename' => 'a.pdf', 'error' => 'Rate limit exceeded for FILE_ANALYSIS. Used: 10/10', 'code' => 'rate_limited', 'resetAt' => 1_800_000_000],
+            ['filename' => 'b.zip', 'error' => 'File type not allowed: zip', 'code' => 'type_refused'],
+            ['filename' => 'c.pdf', 'error' => 'Rate limit exceeded for FILE_ANALYSIS. Used: 10/10', 'code' => 'rate_limited', 'resetAt' => 1_800_000_000],
         ]]);
-        $indexer = $this->createMock(ProjectSourceIndexer::class);
-        $indexer->expects(self::once())->method('freeAgainAt')->willReturn(1_800_000_000);
 
-        $errors = $this->service($this->urlsNeverCalled(), $indexer, uploads: $uploads)
+        $errors = $this->service($this->urlsNeverCalled(), $this->createStub(ProjectSourceIndexer::class), uploads: $uploads)
             ->addFiles($this->project(), new User(), [$this->createStub(UploadedFile::class)])['errors'];
 
         self::assertSame(['rate_limited', 'type_refused', 'rate_limited'], array_column($errors, 'code'));

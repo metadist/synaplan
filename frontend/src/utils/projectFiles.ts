@@ -155,19 +155,6 @@ export function leftOutByReason(
 
 type Translate = (key: string, named?: Record<string, unknown>, plural?: number) => string
 
-/**
- * Why a file could not be read: the stored reason in the page's language,
- * else the reader's own words.
- */
-export function failureTextOf(
-  file: ProjectSourceItem,
-  t: Translate,
-  te: (key: string) => boolean
-): string {
-  const key = `files.failure.${file.failure}`
-  return file.failure && te(key) ? t(key) : (file.reason ?? '')
-}
-
 /** What a mail did not bring into the project, and why; empty when it brought everything. */
 export function leftOutLineOf(file: ProjectSourceItem, t: Translate): string {
   const parts = leftOutByReason(file.mail?.leftOut ?? [])
@@ -176,7 +163,7 @@ export function leftOutLineOf(file: ProjectSourceItem, t: Translate): string {
     const more = count - names.length
     const named = names.join(', ')
     return t(`projects.files.leftOutReason.${reason}`, {
-      name: more > 0 ? t('projects.files.leftOutMore', { names: named, n: more }, more) : named,
+      name: more > 0 ? t('files.refusal.names', { names: named, n: more }, more) : named,
     })
   })
   return t('projects.files.leftOutLine', { list: list.join('; ') })

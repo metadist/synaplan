@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Service\Project\File;
+namespace App\Service\File;
 
 /**
  * Why the upload refused a file, as a code the app translates. The upload

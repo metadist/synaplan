@@ -1416,6 +1416,7 @@ import { isDocumentToolsEnabled } from '@/composables/useDocumentToolsFeature'
 import { filesAccept, unreadUploads } from '@/utils/uploadAccept'
 import { isModuleConfigured } from '@/composables/useModuleFeature'
 import { useNotification } from '@/composables/useNotification'
+import { useFileRefusal } from '@/composables/useFileRefusal'
 import { useNotionFilePush } from '@/composables/useNotionFilePush'
 import { useDialog } from '@/composables/useDialog'
 import { ApiError } from '@/services/api/httpClient'
@@ -1479,6 +1480,7 @@ function onFolderCardClick(folder: DisplayedFolder): void {
   enterFolder(folder)
 }
 const { success: showSuccess, error: showError, info: showInfo } = useNotification()
+const refusal = useFileRefusal()
 const { confirm } = useDialog()
 
 // File persistence - save selected files metadata
@@ -1889,10 +1891,10 @@ const describeAndSort = async (file: FileItem) => {
       }
       await loadFileGroups()
     } else {
-      showError(res.error || t('files.describeSortFailed'))
+      showError(t('files.describeSortFailed'))
     }
   } catch (err: unknown) {
-    showError(getErrorMessage(err) || t('files.describeSortFailed'))
+    refusal.sayRequest(err, 'files.describeSortFailed')
   } finally {
     describingIds.value = describingIds.value.filter((x) => x !== file.id)
     // Success or not, the row shows what the server now holds (a failure keeps its reason).
@@ -2002,11 +2004,11 @@ const onFolderDrop = async (event: DragEvent, folderName: string) => {
       await Promise.all([loadFileGroups(), loadFiles()])
       if (storageWidget.value) await storageWidget.value.refresh()
     } else {
-      result.errors.forEach((err) => showError(`${err.filename}: ${err.error}`))
+      refusal.sayFiles(result.errors)
     }
   } catch (err) {
     if (err instanceof UploadBlockedError) {
-      showError(translateUploadBlocked(err))
+      refusal.sayFiles(err.refused)
       if (storageWidget.value) await storageWidget.value.refresh()
     } else {
       console.error('Upload error:', err)
@@ -2130,10 +2132,7 @@ const uploadFiles = async () => {
         await storageWidget.value.refresh()
       }
     } else {
-      // Show errors
-      result.errors.forEach((error) => {
-        showError(`${error.filename}: ${error.error}`)
-      })
+      refusal.sayFiles(result.errors)
     }
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') {
@@ -2142,7 +2141,7 @@ const uploadFiles = async () => {
       return
     }
     if (error instanceof UploadBlockedError) {
-      showError(translateUploadBlocked(error))
+      refusal.sayFiles(error.refused)
       if (storageWidget.value) await storageWidget.value.refresh()
     } else {
       console.error('Upload error:', error)
@@ -2153,26 +2152,6 @@ const uploadFiles = async () => {
     uploadProgress.value = null
     uploadAbortController.value = null
   }
-}
-
-const translateUploadBlocked = (err: UploadBlockedError): string => {
-  const params = {
-    filename: err.filename,
-    message: err.check.message ?? '',
-  }
-  const reasonKey = `files.uploadBlocked.${err.reason}`
-  const reasonTranslated = t(reasonKey, params)
-  if (reasonTranslated !== reasonKey) return reasonTranslated
-
-  // Reason-specific copy missing in the active locale → try the generic localized template.
-  const genericKey = 'files.uploadBlocked.generic'
-  const genericTranslated = t(genericKey, params)
-  if (genericTranslated !== genericKey) return genericTranslated
-
-  // Both keys missing → never show the raw `files.uploadBlocked.x`
-  // dot-path to the user. Fall back to a non-i18n string that still
-  // carries the filename + backend message.
-  return params.message ? `${params.filename}: ${params.message}` : params.filename
 }
 
 const handleUpgrade = () => {

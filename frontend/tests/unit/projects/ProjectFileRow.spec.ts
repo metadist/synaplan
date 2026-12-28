@@ -13,6 +13,10 @@ vi.mock('@/services/api/httpClient', () => ({
   getApiBaseUrl: () => 'https://api.example.test',
 }))
 
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ userLevel: 'NEW' }) }))
+vi.mock('@/stores/config', () => ({ useConfigStore: () => ({ billing: { enabled: true } }) }))
+vi.mock('@/composables/usePartnerPlan', () => ({ canBuyPlan: () => true }))
+
 vi.mock('@/services/api/mediaAuth', () => ({
   useMediaSrc: () => ({ mediaSrc: (url: string) => url }),
 }))
@@ -125,7 +129,6 @@ describe('ProjectFileRow', () => {
     'page_unsupported',
     'page_no_text',
     'page_unreachable',
-    'storage_full',
     'not_saved',
   ])('says why a link could not be read in every language: %s', (failure) => {
     for (const { files } of [en, de, es, fr, tr]) {
@@ -141,6 +144,15 @@ describe('ProjectFileRow', () => {
     expect(text).toContain((en.files.failure as Record<string, string>)[failure])
     expect(text).not.toContain('HTTP 403')
     expect(find(wrapper, 'btn-project-file-retry').exists()).toBe(true)
+  })
+
+  it('says a full storage in the words the upload uses', () => {
+    const wrapper = mountRow(
+      projectFile({ kind: 'link', state: 'failed', failure: 'storage_full', reason: 'raw words' })
+    )
+    const text = find(wrapper, 'text-project-file-failed').text()
+    expect(text).toContain(en.files.refusal.storage.plan)
+    expect(text).not.toContain('raw words')
   })
 
   it('says nothing about left-out parts when a mail brought everything', () => {

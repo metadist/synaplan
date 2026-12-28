@@ -58,6 +58,7 @@ describe('filesService', () => {
       mockedHttpClient.mockResolvedValueOnce({
         allowed: false,
         reason: 'storage_exceeded',
+        code: 'storage_full',
         message: 'Storage limit exceeded.',
         max_file_size: 128 * 1024 * 1024,
         allowed_extensions: ['pdf'],
@@ -78,27 +79,47 @@ describe('filesService', () => {
       )
     })
 
-    it('propagates reason and filename on UploadBlockedError', async () => {
+    it('names every refused file with its code on UploadBlockedError', async () => {
+      mockedHttpClient
+        .mockResolvedValueOnce({
+          allowed: true,
+          max_file_size: 1,
+          allowed_extensions: [],
+          remaining: 1,
+        })
+        .mockResolvedValueOnce({
+          allowed: false,
+          code: 'rate_limited',
+          resetAt: 1_800_000_000,
+          max_file_size: 128 * 1024 * 1024,
+          allowed_extensions: ['pdf'],
+          remaining: 1,
+        })
       mockedHttpClient.mockResolvedValueOnce({
         allowed: false,
         reason: 'file_too_large',
+        code: 'too_large',
         message: 'File too large. Maximum size is 128 MB.',
         max_file_size: 128 * 1024 * 1024,
         allowed_extensions: ['pdf'],
         remaining: 50 * 1024 * 1024,
       })
 
-      const file = new File(['x'], 'huge.pdf', { type: 'application/pdf' })
+      const files = ['fine.pdf', 'late.pdf', 'huge.pdf'].map(
+        (name) => new File(['x'], name, { type: 'application/pdf' })
+      )
 
       try {
-        await uploadFiles({ files: [file], processLevel: 'vectorize' })
+        await uploadFiles({ files, processLevel: 'vectorize' })
         expect.unreachable('Expected UploadBlockedError')
       } catch (err) {
         expect(err).toBeInstanceOf(UploadBlockedError)
         const blocked = err as UploadBlockedError
-        expect(blocked.reason).toBe('file_too_large')
-        expect(blocked.filename).toBe('huge.pdf')
-        expect(blocked.check.max_file_size).toBe(128 * 1024 * 1024)
+        const maxSize = 128 * 1024 * 1024
+        expect(blocked.refused).toEqual([
+          { filename: 'late.pdf', code: 'rate_limited', resetAt: 1_800_000_000, maxSize },
+          { filename: 'huge.pdf', code: 'too_large', resetAt: undefined, maxSize },
+        ])
       }
     })
 

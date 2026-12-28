@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import ChatInput from '@/components/ChatInput.vue'
 import { chatApi } from '@/services/api/chatApi'
 import { deleteFile } from '@/services/filesService'
+import { ApiError } from '@/services/api/httpClient'
 import { useAiConfigStore } from '@/stores/aiConfig'
 import { useModelMixStore } from '@/stores/modelMix'
 import type { AIModel } from '@/types/ai-models'
@@ -35,12 +36,14 @@ vi.mock('vue-i18n', () => ({
       }
       return template.replace(/\{(\w+)\}/g, (_, name: string) => params[name] ?? `{${name}}`)
     },
+    te: () => false,
     locale: { value: 'en' },
   }),
 }))
 
 vi.mock('@/stores/config', () => ({
   useConfigStore: () => ({
+    billing: { enabled: false },
     speech: {
       webSpeechEnabled: false,
       whisperEnabled: false,
@@ -512,6 +515,89 @@ describe('ChatInput media previews', () => {
     expect(document.body.querySelector('[data-testid="media-composer-video-large"]')).not.toBeNull()
 
     wrapper.unmount()
+  })
+})
+
+describe('ChatInput refused files', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+    document.body.innerHTML = ''
+    vi.mocked(chatApi.uploadChatFile).mockReset()
+    notifications.error.mockClear()
+    notifications.success.mockClear()
+  })
+
+  const ENGLISH = 'Rate limit exceeded for FILE_ANALYSIS'
+  const LIMIT_TOAST_MS = 10000
+  const names = ['a.pdf', 'b.pdf', 'c.pdf']
+  const picked = names.map((name) => new File(['x'], name, { type: 'application/pdf' }))
+  const paste = async (wrapper: VueWrapper) => {
+    await wrapper.get('[data-testid="comp-chat-input"]').trigger('paste', {
+      clipboardData: {
+        items: picked.map((file) => ({ kind: 'file', type: file.type, getAsFile: () => file })),
+        files: picked,
+        getData: () => '',
+      },
+    })
+    await flushPromises()
+  }
+
+  it('says a used-up limit once, keeps what is attached and tries no further file', async () => {
+    vi.mocked(chatApi.uploadChatFile)
+      .mockResolvedValueOnce(uploadedFile('a.pdf', 'application/pdf', 'pdf', 1))
+      .mockRejectedValueOnce(new ApiError(429, ENGLISH, 'rate_limited'))
+    const wrapper = mountInput()
+    await (wrapper.vm as unknown as ChatInputExposed).uploadFiles(picked)
+    await flushPromises()
+
+    expect(chatApi.uploadChatFile).toHaveBeenCalledTimes(2)
+    expect(notifications.error.mock.calls).toEqual([['files.refusal.limit.ask', LIMIT_TOAST_MS]])
+    expect(wrapper.findAll('[data-testid="btn-remove-chat-file"]')).toHaveLength(1)
+  })
+
+  it('names the date where the limit frees again', async () => {
+    vi.mocked(chatApi.uploadChatFile).mockRejectedValueOnce(
+      new ApiError(429, ENGLISH, 'rate_limited', { resetAt: 1_800_000_000 })
+    )
+    const wrapper = mountInput()
+    await (wrapper.vm as unknown as ChatInputExposed).uploadFiles(picked)
+
+    expect(notifications.error.mock.calls).toEqual([['files.refusal.limit.until', LIMIT_TOAST_MS]])
+  })
+
+  it('goes on with the next file when only this one failed', async () => {
+    vi.mocked(chatApi.uploadChatFile)
+      .mockRejectedValueOnce(new ApiError(500, ENGLISH))
+      .mockResolvedValueOnce(uploadedFile('b.pdf', 'application/pdf', 'pdf', 2))
+      .mockResolvedValueOnce(uploadedFile('c.pdf', 'application/pdf', 'pdf', 3))
+    const wrapper = mountInput()
+    await (wrapper.vm as unknown as ChatInputExposed).uploadFiles(picked)
+    await flushPromises()
+
+    expect(wrapper.findAll('[data-testid="btn-remove-chat-file"]')).toHaveLength(2)
+    expect(notifications.error.mock.calls).toEqual([['chatInput.uploadError']])
+  })
+
+  it('claims no pasted file that was refused', async () => {
+    vi.mocked(chatApi.uploadChatFile).mockRejectedValueOnce(
+      new ApiError(429, ENGLISH, 'rate_limited')
+    )
+    await paste(mountInput())
+
+    expect(notifications.error).toHaveBeenCalledTimes(1)
+    expect(notifications.success).not.toHaveBeenCalled()
+  })
+
+  it('counts the pasted files that are attached', async () => {
+    vi.mocked(chatApi.uploadChatFile)
+      .mockResolvedValueOnce(uploadedFile('a.pdf', 'application/pdf', 'pdf', 1))
+      .mockResolvedValueOnce(uploadedFile('b.pdf', 'application/pdf', 'pdf', 2))
+      .mockResolvedValueOnce(uploadedFile('c.pdf', 'application/pdf', 'pdf', 3))
+    await paste(mountInput())
+
+    expect(notifications.success.mock.calls).toEqual([['chatInput.filesPasted']])
+    expect(notifications.error).not.toHaveBeenCalled()
   })
 })
 

@@ -209,6 +209,7 @@ import filesService, {
   UploadFailedError,
 } from '@/services/filesService'
 import { useNotification } from '@/composables/useNotification'
+import { useFileRefusal, type RefusedFile } from '@/composables/useFileRefusal'
 import FileContentModal from './FileContentModal.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
 import FilePickerBrowser from './files/FilePickerBrowser.vue'
@@ -226,25 +227,7 @@ const emit = defineEmits<{
 }>()
 
 const { success, error: showError, warning } = useNotification()
-
-// Localized message for a pre-flight upload rejection, with a hard
-// non-i18n fallback so the user never sees a raw dot-path key when a
-// translation is missing in the active locale.
-const translateUploadBlocked = (err: UploadBlockedError): string => {
-  const params = {
-    filename: err.filename,
-    message: err.check.message ?? '',
-  }
-  const reasonKey = `files.uploadBlocked.${err.reason}`
-  const reasonTranslated = t(reasonKey, params)
-  if (reasonTranslated !== reasonKey) return reasonTranslated
-
-  const genericKey = 'files.uploadBlocked.generic'
-  const genericTranslated = t(genericKey, params)
-  if (genericTranslated !== genericKey) return genericTranslated
-
-  return params.message ? `${params.filename}: ${params.message}` : params.filename
-}
+const refusal = useFileRefusal()
 
 // Localized message for a transfer-level failure (stall, timeout, proxy
 // limit, network drop). Keeps the user informed with a remediation hint
@@ -431,8 +414,8 @@ const uploadFiles = async (filesToUpload: File[]) => {
   const controller = new AbortController()
   uploadAbortController.value = controller
 
-  let successCount = 0
-  const newFileIds: number[] = []
+  const uploaded: { id: number; filename: string }[] = []
+  const refused: RefusedFile[] = []
 
   try {
     for (let i = 0; i < filesToUpload.length; i++) {
@@ -470,25 +453,15 @@ const uploadFiles = async (filesToUpload: File[]) => {
           serverTimeoutMs: 90_000,
         })
 
-        if (result.success && result.files.length > 0) {
-          successCount++
-          result.files.forEach((f) => {
-            if (f.id) newFileIds.push(f.id)
-          })
-        }
-
-        if (result.errors && result.errors.length > 0) {
-          result.errors.forEach((err) => {
-            showError(`${err.filename}: ${err.error}`)
-          })
-        }
+        uploaded.push(...result.files)
+        refused.push(...result.errors)
       } catch (err: unknown) {
         if (err instanceof DOMException && err.name === 'AbortError') {
           await notifyUploadInterrupted()
           break
         }
         if (err instanceof UploadBlockedError) {
-          showError(translateUploadBlocked(err))
+          refused.push(...err.refused)
           continue
         }
         if (err instanceof UploadFailedError) {
@@ -511,24 +484,17 @@ const uploadFiles = async (filesToUpload: File[]) => {
       }
     }
 
-    if (successCount > 0) {
-      success(t('fileSelection.uploadSuccess', { count: successCount }))
+    refusal.sayFiles(refused)
+
+    if (uploaded.length > 0) {
+      success(t('fileSelection.uploadSuccess', { count: uploaded.length }))
       await (pickerRef.value?.resetToMine() ?? Promise.resolve())
 
-      for (const fileId of newFileIds) {
-        selectUploaded(fileId)
-        pendingProcessingIds.value.add(fileId)
-        filesService
-          .processFile(fileId)
-          .catch((err) => {
-            console.error('Background processing failed for file', fileId, err)
-            const msg = err instanceof Error ? err.message : 'Unknown error'
-            showError(`Background processing failed for file: ${msg}`)
-          })
-          .finally(() => {
-            reloadPicker()
-          })
+      for (const { id } of uploaded) {
+        selectUploaded(id)
+        pendingProcessingIds.value.add(id)
       }
+      void readUploaded(uploaded)
       startPolling()
     }
   } catch (err: unknown) {
@@ -547,6 +513,26 @@ const uploadFiles = async (filesToUpload: File[]) => {
     isUploadSlow.value = false
     uploadAbortController.value = null
   }
+}
+
+/** Reads the new files in the background. A limit used up on the way is said once for all. */
+const readUploaded = async (files: { id: number; filename: string }[]) => {
+  const answers = await Promise.all(
+    files.map(async ({ id, filename }): Promise<RefusedFile[]> => {
+      try {
+        const { code, resetAt } = await filesService.processFile(id)
+        return code ? [{ filename, code, resetAt }] : []
+      } catch (err) {
+        console.error('Background processing failed for file', id, err)
+        const msg = err instanceof Error ? err.message : 'Unknown error'
+        showError(`Background processing failed for file: ${msg}`)
+        return []
+      } finally {
+        void reloadPicker()
+      }
+    })
+  )
+  refusal.sayFiles(answers.flat())
 }
 
 const selectUploaded = (id: number) => {

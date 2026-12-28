@@ -541,6 +541,7 @@ import {
 import { type Command, useCommandsStore } from '@/stores/commands'
 import { useAiConfigStore } from '@/stores/aiConfig'
 import { useNotification } from '@/composables/useNotification'
+import { isAboutLimit, useFileRefusal } from '@/composables/useFileRefusal'
 import { useKeyboardOpen } from '@/composables/useKeyboardOpen'
 import { useSummarizeTool, type SummarizeLength } from '@/composables/useSummarizeTool'
 import { chatApi } from '@/services/api/chatApi'
@@ -822,6 +823,7 @@ const commandsStore = useCommandsStore()
 const incognitoStore = useIncognitoStore()
 const dialog = useDialog()
 const { warning, error: showError, success } = useNotification()
+const refusal = useFileRefusal()
 
 // DS16: jobs dispatched to a paired computer via "Run on this computer".
 // Rendered as waiting/failed cards above the composer until dismissed.
@@ -1636,12 +1638,10 @@ const handlePaste = async (event: ClipboardEvent) => {
         emit('guestFeatureGate', 'files')
         return
       }
-      try {
-        await uploadFiles(filesToUpload)
-        success(t('chatInput.filesPasted', { count: filesToUpload.length }))
-      } catch {
-        showError(t('chatInput.uploadError'))
-      }
+      const before = uploadedFiles.value.length
+      await uploadFiles(filesToUpload)
+      const count = uploadedFiles.value.length - before
+      if (count > 0) success(t('chatInput.filesPasted', { count }))
       return
     }
   }
@@ -1736,12 +1736,11 @@ const uploadFiles = async (files: File[]) => {
         break
       }
       console.error('❌ File upload failed:', err)
-      showError(t('chatInput.uploadError'))
-
-      const index = uploadedFiles.value.findIndex((f) => f.name === file.name)
-      if (index !== -1) {
-        uploadedFiles.value.splice(index, 1)
-      }
+      refusal.sayRequest(err, 'chatInput.uploadError')
+      const index = uploadedFiles.value.findIndex((f) => f.name === file.name && f.processing)
+      if (index !== -1) uploadedFiles.value.splice(index, 1)
+      // The files that follow would be refused for the same reason.
+      if (isAboutLimit(err)) break
     }
   }
 

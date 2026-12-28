@@ -44,14 +44,6 @@
       "invalid_response": "{filename}: Sunucu beklenmeyen bir yanıt döndürdü. Lütfen tekrar deneyin.",
       "http_error": "{filename}: Yükleme başarısız oldu (hata {status}). Lütfen tekrar deneyin."
     },
-    "uploadBlocked": {
-      "storage_exceeded": "{filename}: Yeterli depolama alanı yok. {message}",
-      "file_too_large": "{filename}: Dosya çok büyük. {message}",
-      "file_empty": "{filename}: Dosya boş. {message}",
-      "extension_not_allowed": "{filename}: Dosya türü desteklenmiyor. {message}",
-      "rate_limit_exceeded": "{filename}: Yükleme sınırına ulaşıldı. {message}",
-      "generic": "{filename}: Bu dosyanın yüklenmesine izin verilmiyor. {message}"
-    },
     "helper": "Eklenen dosyalar bu mesaj için yapay zekâya gönderilir. ✅ ile işaretli dosyalar ayrıca tüm sohbetlerinizde aranabilir.",
     "searchYourFiles": "Dosyalarınızda ara",
     "typeAll": "Tümü",
@@ -79,7 +71,6 @@
     },
     "remaining": "Kalan",
     "used": "Kullanılan",
-    "limitReached": "Depolama limitine ulaşıldı! Lütfen bazı dosyaları silin veya planınızı yükseltin.",
     "almostFull": "Depolama neredeyse dolu! Sadece {remaining} kaldı.",
     "upgradePlan": "Planı Yükselt",
     "unlimited": "Sınırsız"
@@ -381,8 +372,41 @@
       "page_unsupported": "Bu bağlantı metin içeren bir sayfaya gitmiyor. Bir dosyaya gidiyorsa dosyayı indirip buraya yükle.",
       "page_no_text": "Bu sayfada metin bulunamadı. Gerekeni kopyalayıp kendin ekle.",
       "page_unreachable": "Bu sayfaya ulaşılamadı. Adresi kontrol et ya da daha sonra tekrar dene.",
-      "storage_full": "Depolama alanın dolu. Dosya sil veya daha büyük bir plana geç, sonra tekrar dene.",
       "not_saved": "Metin kaydedilemedi. Daha sonra tekrar dene."
+    },
+    "refusal": {
+      "limit": {
+        "plan": "Dosya okuma limitin doldu. Daha fazla dosya okutmak için daha büyük bir plana geç.",
+        "ask": "Dosya okuma limitin doldu. Daha fazlası için bu Synaplan’ı yöneten kişiye başvur.",
+        "only": "Dosya okuma limitin doldu.",
+        "until": "Dosya okuma limitin şimdilik doldu. {date} tarihinden itibaren yeniden dosya okutabilirsin."
+      },
+      "storage": {
+        "plan": "Depolama alanın dolu. Dosya sil veya daha büyük bir plana geç.",
+        "ask": "Depolama alanın dolu. Dosya sil veya daha fazlası için bu Synaplan’ı yöneten kişiye başvur.",
+        "only": "Depolama alanın dolu. Yer açmak için dosya sil."
+      },
+      "budget": "Kullanım bütçen tükendi. Yeniden bütçe olduğunda dosyalar tekrar okunabilir.",
+      "limitOrBudget": "Dosya okuma limitin doldu veya kullanım bütçen tükendi.",
+      "names": "{names} ve bir dosya daha | {names} ve {n} dosya daha",
+      "file": {
+        "limit": {
+          "plan": "{name}: dosya okuma limitin doldu. Daha fazla dosya okutmak için daha büyük bir plana geç.",
+          "ask": "{name}: dosya okuma limitin doldu. Daha fazlası için bu Synaplan’ı yöneten kişiye başvur.",
+          "only": "{name}: dosya okuma limitin doldu.",
+          "until": "{name}: dosya okuma limitin şimdilik doldu. {date} tarihinden itibaren yeniden dosya okutabilirsin."
+        },
+        "storage": {
+          "plan": "{name}: depolama alanın dolu. Dosya sil veya daha büyük bir plana geç.",
+          "ask": "{name}: depolama alanın dolu. Dosya sil veya daha fazlası için bu Synaplan’ı yöneten kişiye başvur.",
+          "only": "{name}: depolama alanın dolu. Yer açmak için dosya sil."
+        },
+        "type_refused": "{name}: bu tür bir dosya eklenemez.",
+        "too_large": "{name}: dosya çok büyük. | {name}: bu dosyalar çok büyük.",
+        "too_large_max": "{name}: dosya çok büyük. Bir dosya en fazla {max} olabilir. | {name}: bu dosyalar çok büyük. Bir dosya en fazla {max} olabilir.",
+        "empty": "{name}: dosya boş. Bir bulut klasöründeyse önce indir. | {name}: bu dosyalar boş. Bir bulut klasöründeyseler önce indir.",
+        "failed": "{name}: dosya eklenemedi. | {name}: bu dosyalar eklenemedi."
+      }
     },
     "help": {
       "vectorized": "Bir dosya yapay zekâ ile aranabilir olduğunda içeriği bilgi tabanınıza eklenir; böylece yapay zekâ yanıt verirken bunu kullanabilir.",
