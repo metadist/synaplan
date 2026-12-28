@@ -19,6 +19,7 @@ use App\Service\Project\Board\ProjectBoardDispatcher;
 use App\Service\Project\Brief\ProjectBriefDispatcher;
 use App\Tests\Unit\Service\Run\MemoryRunKeys;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
 
@@ -107,6 +108,41 @@ final class ChatRunDeliveryTest extends TestCase
         self::assertSame('', ChatRunEnd::StoppedByUser->sentence('de'));
     }
 
+    public function testARunThatAnsweredWithAFinishedFileKeepsItsTextAndAddsNothing(): void
+    {
+        $row = $this->row(self::CHAT_ID, self::OWNER);
+        $state = $this->withoutClosingText(ChatRunEnd::Answered, [
+            ['job' => 'job1', 'kind' => 'image', 'label' => 'a dog', 'error' => 'It was stopped.'],
+            ['job' => 'job2', 'kind' => 'image', 'label' => 'a cat', 'file' => 90],
+        ]);
+
+        $this->delivery($row)->deliver($state);
+
+        self::assertSame('A cat.', $row->getText());
+        self::assertSame('', ChatRunDelivery::rest($state));
+        self::assertSame(['A cat.'], $this->memorySteps, 'the memory step reads what was posted');
+    }
+
+    /**
+     * @param list<array{job: string, kind: string, label: string, file?: int, error?: string}> $media
+     */
+    #[DataProvider('runsWithoutAnAnswer')]
+    public function testARunWithNothingToShowForItSaysThatItStopped(ChatRunEnd $end, array $media): void
+    {
+        $state = $this->withoutClosingText($end, $media);
+
+        self::assertSame("A cat.\n\n".ChatRunEnd::NoProgress->sentence('en'), ChatRunDelivery::text($state));
+        self::assertSame("\n\n".ChatRunEnd::NoProgress->sentence('en'), ChatRunDelivery::rest($state));
+    }
+
+    /** @return iterable<string, array{ChatRunEnd, list<array{job: string, kind: string, label: string, file?: int, error?: string}>}> */
+    public static function runsWithoutAnAnswer(): iterable
+    {
+        yield 'answered, no media' => [ChatRunEnd::Answered, []];
+        yield 'answered, the media failed' => [ChatRunEnd::Answered, [['job' => 'job1', 'kind' => 'image', 'label' => 'a cat', 'error' => 'It was stopped.']]];
+        yield 'no progress, with a finished file' => [ChatRunEnd::NoProgress, [['job' => 'job1', 'kind' => 'image', 'label' => 'a cat', 'file' => 90]]];
+    }
+
     public function testTheAnswerIsPostedOnce(): void
     {
         $row = $this->row(self::CHAT_ID, self::OWNER);
@@ -156,6 +192,22 @@ final class ChatRunDeliveryTest extends TestCase
         $state = new ChatRunState(self::RUN_ID, self::OWNER, self::CHAT_ID, null, 'anthropic', 'm', 'en', '', [], 1);
         $state->replyMessageId = self::REPLY_ID;
         $state->finish(ChatRunEnd::Finished, 'The answer.');
+
+        return $state;
+    }
+
+    /**
+     * A run that spoke once and ended without a closing text.
+     *
+     * @param list<array{job: string, kind: string, label: string, file?: int, error?: string}> $media
+     */
+    private function withoutClosingText(ChatRunEnd $end, array $media): ChatRunState
+    {
+        $state = new ChatRunState(self::RUN_ID, self::OWNER, self::CHAT_ID, null, 'openai', 'm', 'en', '', [], 1);
+        $state->replyMessageId = self::REPLY_ID;
+        $state->said = 'A cat.';
+        $state->media = $media;
+        $state->finish($end, '');
 
         return $state;
     }
