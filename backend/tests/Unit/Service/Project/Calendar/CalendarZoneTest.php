@@ -59,6 +59,16 @@ final class CalendarZoneTest extends TestCase
         self::assertStringContainsString('RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU', $newYork->serialize());
     }
 
+    public function testAZoneThatIsOnlyAnOffsetKeepsThatOffset(): void
+    {
+        $zone = self::describe(new \DateTimeZone('+05:30'), new \DateTimeImmutable('2027-02-01 09:00', new \DateTimeZone('UTC')));
+
+        self::assertCount(0, $zone->select('DAYLIGHT'));
+        self::assertCount(1, $zone->select('STANDARD'));
+        self::assertSame('+0530', (string) $zone->select('STANDARD')[0]->TZOFFSETFROM);
+        self::assertSame('+0530', (string) $zone->select('STANDARD')[0]->TZOFFSETTO);
+    }
+
     private static function describe(\DateTimeZone $zone, \DateTimeImmutable $from): Component
     {
         $calendar = new VCalendar();

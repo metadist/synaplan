@@ -205,12 +205,35 @@ describe('a row of the project board', () => {
     expect(w.text()).toContain('All day · Room 1')
   })
 
+  it('shows a place and a contact that say the same, also after the date changed', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const same = { kind: 'date', place: 'Gasthaus Krone', contact: 'Gasthaus Krone' } as const
+    const w = row(boardItem({ ...same, startAt: '2026-12-24', state: 'proposed' }))
+    expect(w.text()).toContain('All day · Gasthaus Krone · Gasthaus Krone · To confirm')
+
+    await w.setProps({
+      item: boardItem({ ...same, startAt: '2026-12-24', endAt: '2026-12-26' }),
+    })
+    expect(w.text()).toContain(' · Gasthaus Krone · Gasthaus Krone')
+    expect(warn.mock.calls.flat().join(' ')).not.toContain('Duplicate keys')
+    warn.mockRestore()
+  })
+
+  it('shows a date of a server that names no place', () => {
+    const old = boardItem({ kind: 'date', startAt: '2026-12-24' })
+    delete old.place
+    expect(row(old).text()).toContain('All day')
+  })
+
   it('offers a date as a calendar file in its menu', async () => {
     const w = row(boardItem({ kind: 'date', startAt: '2026-12-24' }), { downloadable: true })
     expect(w.get(MENU).attributes('aria-label')).toContain('Buy a rake')
     await w.get(MENU).trigger('click')
     const entry = w.get('[data-testid="btn-project-item-download"]')
     expect(entry.text()).toBe('Download as calendar file')
+    const hint = w.get('[data-testid="text-project-item-download-hint"]')
+    expect(hint.text()).toBe('With its title, time, place, details and contact.')
+    expect(entry.attributes('aria-describedby')).toBe(hint.attributes('id'))
     await entry.trigger('click')
 
     expect(w.emitted('download')).toHaveLength(1)

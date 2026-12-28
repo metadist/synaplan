@@ -53,8 +53,9 @@ final class ProjectController extends AbstractController
         summary: 'List the signed-in account\'s projects',
         tags: ['Projects'],
         responses: [
+            // `calendarFiles` is not required: an app can be newer than the server it talks to.
             new OA\Response(response: 200, description: 'Projects, most recently changed first', content: new OA\JsonContent(
-                required: ['success', 'projects', 'board', 'calendarFiles'],
+                required: ['success', 'projects', 'board'],
                 properties: [
                     new OA\Property(property: 'success', type: 'boolean', example: true),
                     new OA\Property(property: 'projects', type: 'array', items: new OA\Items(ref: '#/components/schemas/Project')),

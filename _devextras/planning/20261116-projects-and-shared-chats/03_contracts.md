@@ -1402,7 +1402,10 @@ behind `PROJECTS.CALENDAR_FEED_ENABLED`, like the subscription.
   on that day. Its `UID` is the item's `BUUID`.
 - **Out, a file.** `GET /projects/{uuid}/items/{itemUuid}.ics` gives one
   date as an iCalendar file with the same `UID` as in the feed, so a
-  calendar that has both shows it once.
+  calendar that has both shows it once. A dropped date answers 404.
+- **An older server.** `calendarFiles`, `place`, `calendar` of a file,
+  `proposedChangeFile` and `proposedChangeFileGone` are not required in
+  the API description: an app can be newer than its server.
 - **In.** An `.ics` project file, and the calendar part of a mail that is
   a project file (§20.3), are read once after indexing. Every event that
   is running or still to come (§0 #222)

@@ -1726,7 +1726,8 @@
       "paid": "Pagado",
       "about": "aprox. {amount}",
       "dateMenu": "Opciones: {name}",
-      "downloadDate": "Descargar como archivo de calendario"
+      "downloadDate": "Descargar como archivo de calendario",
+      "downloadDateHint": "Con su título, hora, lugar, detalles y contacto."
     },
     "status": {
       "sinceToday": "desde hoy",

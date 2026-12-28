@@ -41,7 +41,8 @@ final class CalendarZone
         $single = null === $rules ? $changes : array_values(array_filter($changes, static fn (array $c): bool => $c['at'] < $tail - 366 * 86400));
 
         if (null === $rules || [] !== $single) {
-            $start = $zone->getTransitions($first, $first)[0]['offset'] ?? 0;
+            // Not from the transitions: a zone that is only an offset ("+02:00") has none.
+            $start = $zone->getOffset((new \DateTimeImmutable())->setTimestamp($first));
             self::observance($calendar, $component, false, $first, $start, $start, null);
         }
         foreach ($single as $change) {

@@ -51,7 +51,7 @@ export function proposalSources(items: BoardItem[]): ProposalSource[] {
   for (const item of items) {
     const isNew = item.state === 'proposed'
     const fromFile = isNew ? item.sourceKind === 'file' : item.proposedChangeFileGone
-    const file = isNew ? (fromFile ? item.sourceFile : null) : item.proposedChangeFile
+    const file = isNew ? (fromFile ? item.sourceFile : null) : (item.proposedChangeFile ?? null)
     const outside = isNew && !item.sourceFileGone ? 'pasted' : 'goneFile'
     const from = file ? 'file' : fromFile ? outside : 'chat'
     const key = file ? `file-${file.id}` : from

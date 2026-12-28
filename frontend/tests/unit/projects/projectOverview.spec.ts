@@ -41,6 +41,15 @@ describe('what the Overview shows of a board', () => {
     ])
   })
 
+  it('takes a change as one from a chat when the server does not name what proposed it', () => {
+    const old = boardItem({ id: 'a', proposedChange: { title: 'x' } })
+    delete old.proposedChangeFile
+    delete old.proposedChangeFileGone
+    expect(proposalSources([old])).toEqual([
+      { key: 'chat', file: null, from: 'chat', items: [old] },
+    ])
+  })
+
   it('is not empty when everything is done', () => {
     const view = overviewOf([boardItem({ state: 'done' })], NOW)
     expect(view.empty).toBe(false)
