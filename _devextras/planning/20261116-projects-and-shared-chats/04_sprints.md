@@ -1237,7 +1237,8 @@ PJ37 nor PJ57.
 ### PJ89 — a forged calendar file no longer holds a date back
 
 - **Release, class:** R2 · ota-candidate. Needs both parts of PJ56 and
-  §0 #225 with its two columns ticked. Comes before PJ58.
+  §0 #225; its two columns are released (owner, 2026-12-28). Comes
+  before PJ58; that order is this plan's proposal, not yet ticked.
 - **Flag:** `PROJECTS.CALENDAR_FEED_ENABLED`, off until PJ58.
 - **Goal:** §0 #225; `03` §21, "The same event again" and "What counts
   as newer".
@@ -1296,8 +1297,9 @@ PJ37 nor PJ57.
   Reading what a mail server wrote about the sender. Replies to
   invitations. A way to take an older version anyway: the person
   changes the date by hand.
-- **Stop and ask:** the columns of §0 #225 are not ticked; the fix needs
-  more than these two columns; one of the honest cases cannot be kept.
+- **Stop and ask:** the fix needs another column or a third one (only
+  the two of §0 #225 are released); one of the honest cases cannot be
+  kept.
 - **Exit:** the tests above; the corpus of G35 still passes; walked in
   the browser with made-up files: the forged file, the no, the honest
   version after it, and the line of a file that is older; the five exit
