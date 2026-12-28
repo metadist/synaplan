@@ -28,8 +28,10 @@ use App\Service\RateLimitService;
  *   ({@see GoogleUsage::writtenTokens()}).
  * - Claude writes up to the last breakpoint the request carried
  *   ({@see \App\AI\Provider\Anthropic\AnthropicPromptCache}): the whole
- *   request when it may continue as a tool loop, otherwise the thread before
- *   the current message. A call without a cache key carries no breakpoint.
+ *   request when it may continue as a tool loop (an order to search at its
+ *   end is counted too, though it stands behind the breakpoint), otherwise the
+ *   thread before the current message. A call without a cache key carries no
+ *   breakpoint.
  *
  * The estimate counts nothing as read from the cache, because what the
  * provider found there is not known. So it is the most the stream can have
