@@ -9,7 +9,9 @@ use App\Service\RAG\VectorStorage\DTO\SearchQuery;
 use App\Service\RAG\VectorStorage\DTO\SearchResult;
 use App\Service\RAG\VectorStorage\DTO\StorageStats;
 use App\Service\RAG\VectorStorage\DTO\VectorChunk;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
 
 final readonly class MariaDBVectorStorage implements VectorStorageInterface
 {
@@ -103,6 +105,19 @@ final readonly class MariaDBVectorStorage implements VectorStorageInterface
         $stmt->bindValue('fileId', $fileId);
 
         return $stmt->executeStatement();
+    }
+
+    public function deleteByFiles(int $userId, array $fileIds): int
+    {
+        if ([] === $fileIds) {
+            return 0;
+        }
+
+        return (int) $this->connection->executeStatement(
+            'DELETE FROM BRAG WHERE BUID = :userId AND BMID IN (:fileIds)',
+            ['userId' => $userId, 'fileIds' => $fileIds],
+            ['userId' => ParameterType::INTEGER, 'fileIds' => ArrayParameterType::INTEGER],
+        );
     }
 
     public function deleteByGroupKey(int $userId, string $groupKey): int

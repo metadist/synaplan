@@ -7,6 +7,7 @@ namespace App\Tests\Command;
 use App\Command\ReapEphemeralFilesCommand;
 use App\Entity\File;
 use App\Repository\FileRepository;
+use App\Repository\FolderFileQuery;
 use App\Service\Document\Persist\DocumentRevisionService;
 use App\Service\File\FileGroupDeletionService;
 use App\Service\File\FileStorageService;
@@ -15,6 +16,7 @@ use App\Service\File\ThumbnailService;
 use App\Service\File\UserUploadPathBuilder;
 use App\Service\Iam\KnowledgeFolderShareCleanup;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
+use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -62,14 +64,18 @@ final class ReapEphemeralFilesCommandTest extends TestCase
 
     private function tester(VectorStorageFacade $vectors, DocumentRevisionService $revisions): CommandTester
     {
+        $em = $this->createStub(EntityManagerInterface::class);
+        $em->method('wrapInTransaction')->willReturnCallback(static fn (callable $work): mixed => $work());
         $command = new ReapEphemeralFilesCommand(
             $this->fileRepository,
             new FileGroupDeletionService(
                 $this->fileRepository,
+                $this->createStub(FolderFileQuery::class),
                 $this->storage,
                 $revisions,
                 $vectors,
                 $this->createStub(KnowledgeFolderShareCleanup::class),
+                $em,
             ),
             new LockFactory(new InMemoryStore()),
             new NullLogger(),
@@ -121,7 +127,7 @@ final class ReapEphemeralFilesCommandTest extends TestCase
         $this->fileRepository->method('findExpiredEphemeral')->willReturn([$file]);
         $this->fileRepository->expects($this->once())->method('delete')->with($file);
         $vectors = $this->createMock(VectorStorageFacade::class);
-        $vectors->expects($this->once())->method('deleteByFile')->with(7, 42);
+        $vectors->expects($this->once())->method('deleteByFiles')->with(7, [42]);
         $revisions = $this->createMock(DocumentRevisionService::class);
         $revisions->expects($this->once())->method('deleteForFile')->with($file);
         $tester = $this->tester($vectors, $revisions);

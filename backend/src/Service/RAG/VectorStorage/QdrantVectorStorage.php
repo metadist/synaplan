@@ -93,6 +93,11 @@ final readonly class QdrantVectorStorage implements VectorStorageInterface
         return $this->qdrantClient->deleteDocumentsByFile($userId, $fileId);
     }
 
+    public function deleteByFiles(int $userId, array $fileIds): int
+    {
+        return $this->qdrantClient->deleteDocumentsByFiles($userId, $fileIds);
+    }
+
     public function deleteByGroupKey(int $userId, string $groupKey): int
     {
         return $this->qdrantClient->deleteDocumentsByGroupKey($userId, $groupKey);
