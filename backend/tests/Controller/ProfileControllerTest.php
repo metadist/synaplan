@@ -9,6 +9,7 @@ use App\Repository\ConfigRepository;
 use App\Service\Auth\TokenService;
 use App\Service\Billing\PayFirst\PayFirstConfig;
 use App\Tests\Trait\AuthenticatedTestTrait;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -595,13 +596,11 @@ class ProfileControllerTest extends WebTestCase
         $this->assertArrayNotHasKey('timezone', $user->getUserDetails());
     }
 
-    public function testBackwardCompatibleTimezoneAliasIsStored(): void
+    #[TestWith(['Asia/Calcutta'])]
+    #[TestWith(['US/Eastern'])]
+    #[TestWith(['CET'])]
+    public function testBackwardCompatibleTimezoneAliasIsStored(string $alias): void
     {
-        $alias = $this->backwardCompatibleTimezone();
-        if (null === $alias) {
-            $this->markTestSkipped('This PHP build lists no backward-compatible timezone links.');
-        }
-
         $this->putProfile([
             'timezone' => $alias,
         ]);
@@ -609,28 +608,6 @@ class ProfileControllerTest extends WebTestCase
         $this->assertResponseIsSuccessful();
         $this->em->refresh($this->user);
         $this->assertSame($alias, $this->user->getUserDetails()['timezone']);
-    }
-
-    /**
-     * Prefer Asia/Calcutta when this PHP still lists it. GitHub's PHP build
-     * follows system tzdata, which drops that legacy link without tzdata-legacy.
-     */
-    private function backwardCompatibleTimezone(): ?string
-    {
-        $preferred = 'Asia/Calcutta';
-        $withLinks = array_fill_keys(\DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC), true);
-        if (isset($withLinks[$preferred])) {
-            return $preferred;
-        }
-
-        $canonical = array_fill_keys(\DateTimeZone::listIdentifiers(), true);
-        foreach (array_keys($withLinks) as $identifier) {
-            if (!isset($canonical[$identifier])) {
-                return $identifier;
-            }
-        }
-
-        return null;
     }
 
     public function testFractionalHourTimezoneIsStored(): void

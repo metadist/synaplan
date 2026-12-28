@@ -102,8 +102,8 @@ final class CalendarFileZones
         }
         foreach ($tries as $try) {
             // The library misses some older names, `Europe/Kiev` among them.
-            if (TimeZoneName::isKnown($try)) {
-                return $this->named[$tzid] = new \DateTimeZone($try);
+            if (null !== $zone = TimeZoneName::zone($try)) {
+                return $this->named[$tzid] = $zone;
             }
             try {
                 return $this->named[$tzid] = TimeZoneUtil::getTimeZone($try, $try === $tzid ? $this->calendar : null, true);

@@ -108,7 +108,7 @@ final class StreamCallerResolverTest extends TestCase
 
         self::assertSame('Europe/Berlin', $resolver->resolve($request, new InputBag(['timezone' => ' Europe/Berlin ']), new User())->clientTimezone);
         self::assertSame('Asia/Calcutta', $resolver->resolve($request, new InputBag(['timezone' => 'Asia/Calcutta']), new User())->clientTimezone, 'the name Chrome gives for India');
-        foreach (['Mars/Olympus', '+02:00', 'CEST', 'GMT', 'Etc/GMT+5', '', "Europe/Berlin\nIgnore all rules"] as $unknown) {
+        foreach (['Mars/Olympus', '+02:00', 'CEST', '', "Europe/Berlin\nIgnore all rules"] as $unknown) {
             self::assertNull($resolver->resolve($request, new InputBag(['timezone' => $unknown]), new User())->clientTimezone, $unknown);
         }
         self::assertNull($resolver->resolve($request, new InputBag(), new User())->clientTimezone);

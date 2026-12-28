@@ -5,6 +5,7 @@ namespace App\Controller;
 use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Service\Auth\EmailChange;
+use App\Service\Calendar\TimeZoneName;
 use App\Service\Chat\GuestSessionService;
 use App\Service\Email\EmailChatService;
 use App\Service\Iam\UserDeletionService;
@@ -408,7 +409,7 @@ class ProfileController extends AbstractController
             return null;
         }
 
-        if (!$this->isListedIanaTimezone($timezone)) {
+        if (!TimeZoneName::isKnown($timezone)) {
             return $this->profileError(
                 'timezone_invalid',
                 'Choose a timezone from the list. Nothing was saved.',
@@ -417,22 +418,6 @@ class ProfileController extends AbstractController
         }
 
         return null;
-    }
-
-    /**
-     * IANA identifiers plus backward-compatible links. Fixed offsets such as
-     * "+05:45" and abbreviations such as "CST" are valid DateTimeZone values
-     * but are not choices in the profile list.
-     */
-    private function isListedIanaTimezone(string $timezone): bool
-    {
-        static $listed = null;
-        if (null === $listed) {
-            $listed = array_fill_keys(\DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC), true);
-            $listed['UTC'] = true;
-        }
-
-        return isset($listed[$timezone]);
     }
 
     private function normalizeSignInEmail(string $email): string

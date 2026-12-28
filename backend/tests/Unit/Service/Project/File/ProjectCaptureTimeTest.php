@@ -32,12 +32,13 @@ final class ProjectCaptureTimeTest extends TestCase
         foreach (['Europe/Kiev', 'Europe/Kyiv'] as $name) {
             self::assertSame('2026-07-10T06:00:00+00:00', ProjectCaptureTime::parse('2026:07:10 09:00:00', null, $name)?->format(\DATE_ATOM), $name);
         }
+        self::assertSame('2026-07-10T07:00:00+00:00', ProjectCaptureTime::parse('2026:07:10 09:00:00', null, 'CET')?->format(\DATE_ATOM), 'CET has summer time');
     }
 
     public function testWithoutAnyZoneItIsUtc(): void
     {
-        foreach (['+05:30', 'GMT', 'EST', 'Etc/GMT-5'] as $noPlace) {
-            self::assertSame('2026-01-10T09:00:00+00:00', ProjectCaptureTime::parse('2026:01:10 09:00:00', null, $noPlace)?->format(\DATE_ATOM), $noPlace);
+        foreach (['+05:30', 'IST', 'GMT', null] as $zone) {
+            self::assertSame('2026-01-10T09:00:00+00:00', ProjectCaptureTime::parse('2026:01:10 09:00:00', null, $zone)?->format(\DATE_ATOM), (string) $zone);
         }
         self::assertSame('2026-01-10T09:00:00+00:00', ProjectCaptureTime::parse('2026:01:10 09:00:00', 'junk', 'Not/AZone')?->format(\DATE_ATOM));
     }

@@ -40,24 +40,34 @@ final class EventTimezone
         // token) wins even when the planner emitted something else.
         $namedTz = self::namedIn($messageText);
         if (null !== $namedTz && !self::isProfileZone($namedTz, $profileZone)) {
-            return [new \DateTimeZone($namedTz), $namedTz, false];
+            return self::zoned($namedTz, false);
         }
         // 2. A planner zone corroborated by the user's own words (e.g. the
         // city it is named after) wins for this event.
         if (null !== $plannerTz && !self::isProfileZone($plannerTz, $profileZone) && self::isNamedBy($plannerTz, $messageText)) {
-            return [new \DateTimeZone($plannerTz), $plannerTz, false];
+            return self::zoned($plannerTz, false);
         }
         // 3. The stored profile zone is authoritative.
         if (null !== $profileZone) {
-            return [new \DateTimeZone($profileZone), $profileZone, true];
+            return self::zoned($profileZone, true);
         }
         // 4. A planner zone that is not a silent UTC default (country inference).
         if (null !== $plannerTz && 'UTC' !== strtoupper($plannerTz)) {
-            return [new \DateTimeZone($plannerTz), $plannerTz, false];
+            return self::zoned($plannerTz, false);
         }
 
         // 5. Server time only — never stamp it onto a wall-clock request.
         return null;
+    }
+
+    /**
+     * @return array{0: \DateTimeZone, 1: string, 2: bool}
+     */
+    private static function zoned(string $name, bool $stripExplicitOffset): array
+    {
+        $zone = TimeZoneName::zone($name) ?? new \DateTimeZone($name);
+
+        return [$zone, $zone->getName(), $stripExplicitOffset];
     }
 
     /**

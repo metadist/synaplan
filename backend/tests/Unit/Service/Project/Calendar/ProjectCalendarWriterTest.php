@@ -110,6 +110,8 @@ final class ProjectCalendarWriterTest extends TestCase
         yield 'India has no summer time' => ['Asia/Calcutta', '2027-03-15 12:30', '20270315T180000', ['2027-03-15 12:30', '2027-03-22 12:30', '2027-03-29 12:30', '2027-04-05 12:30']];
         yield 'into summer time' => ['Europe/Kiev', '2027-03-15 16:00', '20270315T180000', ['2027-03-15 16:00', '2027-03-22 16:00', '2027-03-29 15:00', '2027-04-05 15:00']];
         yield 'out of summer time' => ['Europe/Kiev', '2027-10-18 15:00', '20271018T180000', ['2027-10-18 15:00', '2027-10-25 15:00', '2027-11-01 16:00', '2027-11-08 16:00']];
+        yield 'a name that is no place' => ['US/Eastern', '2027-03-08 23:00', '20270308T180000', ['2027-03-08 23:00', '2027-03-15 22:00', '2027-03-22 22:00', '2027-03-29 22:00']];
+        yield 'a plain offset, its sign the other way round' => ['Etc/GMT-12', '2027-03-15 06:00', '20270315T180000', ['2027-03-15 06:00', '2027-03-22 06:00', '2027-03-29 06:00', '2027-04-05 06:00']];
     }
 
     public function testASeriesInUtcNamesNoZone(): void

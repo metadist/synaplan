@@ -63,10 +63,7 @@ final class ProjectCaptureTime
         if (\is_string($offset) && 1 === preg_match('/^[+-]\d{2}:\d{2}$/', trim($offset))) {
             return new \DateTimeZone(trim($offset));
         }
-        if (null !== $timezone && TimeZoneName::isKnown($timezone)) {
-            return new \DateTimeZone($timezone);
-        }
 
-        return new \DateTimeZone('UTC');
+        return TimeZoneName::zone($timezone) ?? new \DateTimeZone('UTC');
     }
 }

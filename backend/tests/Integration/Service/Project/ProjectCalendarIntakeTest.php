@@ -426,6 +426,7 @@ final class ProjectCalendarIntakeTest extends KernelTestCase
     #[TestWith(['Europe/Kyiv', 'Europe/Kiev'])]
     #[TestWith(['Asia/Calcutta', 'Asia/Kolkata'])]
     #[TestWith(['America/Godthab', 'America/Nuuk'])]
+    #[TestWith(['US/Eastern', 'America/New_York'])]
     public function testASeriesWrittenOutInAnOlderZoneNameStaysASeriesInAnotherProject(string $from, string $to): void
     {
         $first = $this->project($from);

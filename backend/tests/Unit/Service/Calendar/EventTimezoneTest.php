@@ -67,9 +67,24 @@ final class EventTimezoneTest extends TestCase
         self::assertFalse($resolved[2]);
     }
 
+    public function testANameThatIsNoPlaceIsTheZoneThePersonNamed(): void
+    {
+        $resolved = EventTimezone::resolve('America/New_York', 'Call tomorrow at 10:00 US/Eastern', 'Europe/Berlin');
+
+        self::assertSame(['US/Eastern', false], [$resolved[1] ?? null, $resolved[2] ?? null]);
+    }
+
+    public function testAProfileOfCentralEuropeByItsShortNameHasSummerTime(): void
+    {
+        $resolved = EventTimezone::resolve('', 'Call at 10:00', 'CET');
+
+        self::assertNotNull($resolved);
+        self::assertSame('2027-07-01T10:00:00+02:00', EventTimezone::parse('2027-07-01T10:00', $resolved[0], $resolved[2])->format(\DATE_ATOM));
+    }
+
     public function testAnOffsetOrAnAbbreviationInTheMessageNamesNoZone(): void
     {
-        foreach (['10:00 Etc/GMT+5', '10:00 EST', '10:00 +05:30', '10:00 and/or later'] as $text) {
+        foreach (['10:00 GMT+5', '10:00 EST', '10:00 +05:30', '10:00 and/or later'] as $text) {
             self::assertSame('Europe/Berlin', EventTimezone::resolve('', 'Call tomorrow at '.$text, 'Europe/Berlin')[1] ?? null, $text);
         }
     }

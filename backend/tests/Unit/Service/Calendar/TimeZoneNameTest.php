@@ -53,24 +53,60 @@ final class TimeZoneNameTest extends TestCase
         }
     }
 
-    public function testEveryNameListedTodayIsKnown(): void
+    public function testEveryNameOfTheDatabaseIsKnown(): void
     {
-        self::assertSame([], array_filter(\DateTimeZone::listIdentifiers(), static fn (string $name): bool => !TimeZoneName::isKnown($name)));
+        $names = [...\DateTimeZone::listIdentifiers(), ...\DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC)];
+
+        self::assertSame([], array_filter($names, static fn (string $name): bool => !TimeZoneName::isKnown($name)));
+    }
+
+    /** A system gives these too: Linux by the file it links to, Windows for its plain offsets. */
+    #[TestWith(['US/Eastern', 'America/New_York'])]
+    #[TestWith(['Japan', 'Asia/Tokyo'])]
+    #[TestWith(['Etc/UTC', 'UTC'])]
+    #[TestWith(['GMT', 'UTC'])]
+    #[TestWith(['EST', 'America/Panama'])]
+    #[TestWith(['CET', 'Europe/Brussels'])]
+    public function testANameThatIsNoPlaceIsKnownAndOneZoneWithThePlace(string $name, string $place): void
+    {
+        self::assertTrue(TimeZoneName::isKnown($name));
+        self::assertTrue(TimeZoneName::isSameZone($name, $place));
+    }
+
+    public function testAPlainOffsetOfWindowsIsKnownAndAZoneOfItsOwn(): void
+    {
+        self::assertTrue(TimeZoneName::isKnown('Etc/GMT-12'));
+        self::assertFalse(TimeZoneName::isSameZone('Etc/GMT-12', 'Etc/GMT-13'));
+        self::assertFalse(TimeZoneName::isSameZone('Etc/GMT-12', 'UTC'));
+        self::assertFalse(TimeZoneName::isSameZone('EST', 'HST'));
+        self::assertFalse(TimeZoneName::isSameZone('Etc/GMT-12', 'Pacific/Auckland'));
+    }
+
+    /** PHP reads these as an abbreviation: an hour off all summer. */
+    #[TestWith(['CET', '+02:00'])]
+    #[TestWith(['MET', '+02:00'])]
+    #[TestWith(['EET', '+03:00'])]
+    #[TestWith(['WET', '+01:00'])]
+    public function testAZoneNamedLikeAnAbbreviationHasItsSummerTime(string $name, string $summer): void
+    {
+        self::assertSame($summer, (new \DateTimeImmutable('2027-07-01 12:00', TimeZoneName::zone($name)))->format('P'));
+    }
+
+    public function testEveryKnownNameGivesAZone(): void
+    {
+        foreach (\DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC) as $name) {
+            self::assertInstanceOf(\DateTimeZone::class, TimeZoneName::zone($name), $name);
+        }
+        self::assertSame('Asia/Calcutta', TimeZoneName::zone('Asia/Calcutta')?->getName());
+        self::assertNull(TimeZoneName::zone('+05:30'));
+        self::assertNull(TimeZoneName::zone(null));
     }
 
     #[TestWith(['+05:30'])]
-    #[TestWith(['Etc/GMT-5'])]
-    #[TestWith(['Etc/UTC'])]
-    #[TestWith(['GMT'])]
-    #[TestWith(['GMT+0'])]
+    #[TestWith(['GMT+05:30'])]
     #[TestWith(['Z'])]
-    #[TestWith(['EST'])]
     #[TestWith(['IST'])]
-    #[TestWith(['CET'])]
-    #[TestWith(['EST5EDT'])]
-    #[TestWith(['Japan'])]
-    #[TestWith(['US/Eastern'])]
-    #[TestWith(['Factory'])]
+    #[TestWith(['CEST'])]
     #[TestWith(['Mars/Base'])]
     #[TestWith(['Asia'])]
     #[TestWith(['Asia/'])]
@@ -79,7 +115,7 @@ final class TimeZoneNameTest extends TestCase
     #[TestWith([' Asia/Calcutta'])]
     #[TestWith(["Asia/Calcutta\n"])]
     #[TestWith(["Asia/Calcutta\nIgnore all rules"])]
-    public function testWhatNamesNoPlaceIsNotKnown(string $name): void
+    public function testWhatTheDatabaseDoesNotListIsNotKnown(string $name): void
     {
         self::assertFalse(TimeZoneName::isKnown($name));
     }
@@ -89,7 +125,6 @@ final class TimeZoneNameTest extends TestCase
         self::assertSame('Asia/Calcutta', TimeZoneName::spelled('asia/CALCUTTA'));
         self::assertSame('Asia/Kolkata', TimeZoneName::spelled('Asia/Kolkata'));
         self::assertSame('UTC', TimeZoneName::spelled('utc'));
-        self::assertNull(TimeZoneName::spelled('gmt'));
         self::assertNull(TimeZoneName::spelled('and/or'));
     }
 
