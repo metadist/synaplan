@@ -63,7 +63,7 @@
             v-model="inputValue"
             rows="5"
             :placeholder="dialog.placeholder"
-            class="w-full px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
+            class="w-full px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm pointer-coarse:text-base/5 focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
             data-testid="input-dialog-prompt"
             @keydown.esc="handleCancel"
           />
@@ -73,7 +73,7 @@
             v-model="inputValue"
             type="text"
             :placeholder="dialog.placeholder"
-            class="w-full px-4 py-2.5 rounded-xl border border-light-border/30 dark:border-dark-border/20 surface-card txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-all"
+            class="w-full px-4 py-2.5 rounded-xl border border-light-border/30 dark:border-dark-border/20 surface-card txt-primary text-sm pointer-coarse:text-base/5 focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-all"
             data-testid="input-dialog-prompt"
             @keydown.enter.prevent="handleConfirm"
             @keydown.esc="handleCancel"
@@ -86,8 +86,12 @@
             :notice="dialog.notice"
           />
 
-          <!-- Actions -->
-          <div class="flex gap-3 justify-end pt-2">
+          <!-- Actions. A tap here must not reach the global tap-to-dismiss
+               (services/keyboardDismiss.ts): it blurs the field on pointerup, the
+               closing keyboard moves the dialog, and Safari on an iPhone drops a
+               click whose target has moved. The click closes the dialog and, with
+               it, the keyboard. -->
+          <div class="flex gap-3 justify-end pt-2" @pointerup.stop>
             <button
               v-if="dialog.type !== 'alert'"
               class="px-4 py-2 rounded-xl border border-light-border/30 dark:border-dark-border/20 txt-secondary hover:bg-black/5 dark:hover:bg-white/5 transition-all text-sm font-medium"
@@ -126,6 +130,7 @@
 import { ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useDialog } from '@/composables/useDialog'
 import { useFullscreenTeleportTarget } from '@/composables/useFullscreenTeleportTarget'
+import { useKeyboardScrollUndo } from '@/composables/useKeyboardScrollUndo'
 import DialogAcknowledge from '@/components/DialogAcknowledge.vue'
 import {
   ExclamationTriangleIcon,
@@ -135,6 +140,7 @@ import {
 
 const { dialog, close } = useDialog()
 const { teleportTarget } = useFullscreenTeleportTarget()
+useKeyboardScrollUndo(() => dialog.value.isOpen)
 const inputValue = ref('')
 const inputRef = ref<HTMLInputElement | HTMLTextAreaElement>()
 const panelRef = ref<HTMLElement>()
