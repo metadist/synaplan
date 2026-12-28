@@ -1870,6 +1870,8 @@
       "inDocuments": "Enregistré dans Documents : {name}",
       "withoutChats": "Les chats ne sont pas inclus : votre administrateur a désactivé l’export des chats.",
       "running": "Un export est encore en cours. Attendez qu’il soit terminé.",
+      "busy": "Des exports d’autres personnes sont en cours en ce moment. Réessayez dans quelques minutes.",
+      "serverBusy": "Le serveur est occupé en ce moment. Réessayez dans quelques minutes.",
       "failed": "Le projet n’a pas pu être exporté. Veuillez réessayer.",
       "title": "Exporter « {name} »",
       "tooLarge": "Le projet est trop volumineux pour un seul export. Exportez ses fichiers groupe par groupe.",

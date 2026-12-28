@@ -3,7 +3,11 @@ import { useNotification } from '@/composables/useNotification'
 import { projectExportApi, type ProjectExportPlan } from '@/services/api/projectExportApi'
 import type { ProjectItem } from '@/services/api/projectsApi'
 import { isNativeApp } from '@/services/api/nativeRuntime'
-import { downloadProjectExport, startProjectExportDownload } from '@/services/projectExportDownload'
+import {
+  downloadProjectExport,
+  SERVER_BUSY,
+  startProjectExportDownload,
+} from '@/services/projectExportDownload'
 import { useProjectExportStore } from '@/stores/projectExport'
 import { browserTimezone } from '@/utils/zonedDay'
 
@@ -12,6 +16,14 @@ const NOTICE_MS = 8000
 const PLAN_MS = 30000
 const RUNNING = 'export_running'
 const TOO_LARGE = 'export_too_large'
+/** The server sends as many exports of other people as it may. */
+const BUSY = 'export_busy'
+/** What a refusal says in the person's words; any other one reads as "failed". */
+const WORDS: Record<string, string> = {
+  [RUNNING]: 'projects.export.running',
+  [BUSY]: 'projects.export.busy',
+  [SERVER_BUSY]: 'projects.export.serverBusy',
+}
 
 async function planOf(project: ProjectItem): Promise<ProjectExportPlan> {
   const waiting = new AbortController()
@@ -36,6 +48,7 @@ async function refusalOf(
   const plan = await planOf(project).catch(() => null)
   if (code !== null) return { reason: code, plan }
   if (plan?.running) return { reason: RUNNING, plan }
+  if (plan?.busy) return { reason: BUSY, plan }
   return { reason: plan?.tooLarge && group === null ? TOO_LARGE : null, plan }
 }
 
@@ -54,8 +67,8 @@ export function useProjectExport() {
     store.busy = true
     try {
       const plan = await planOf(project)
-      if (plan.running) {
-        toasts.info(t('projects.export.running'))
+      if (plan.running || plan.busy) {
+        toasts.info(t(WORDS[plan.running ? RUNNING : BUSY]), NOTICE_MS)
         return
       }
       if (group === null && plan.tooLarge) {
@@ -103,6 +116,11 @@ export function useProjectExport() {
       if (outcome.place === 'documents') {
         toasts.success(t('projects.export.inDocuments', { name: outcome.name }), NOTICE_MS)
       }
+    } catch (error) {
+      // The app cannot read why no ZIP came; the plan knows whether the server is full.
+      const plan = await planOf(project).catch(() => null)
+      if (!plan?.busy) throw error
+      toasts.info(t(WORDS[BUSY]), NOTICE_MS)
     } finally {
       toasts.remove(line)
     }
@@ -119,8 +137,8 @@ export function useProjectExport() {
     code: string | null
   ): Promise<void> {
     const { reason, plan } = await refusalOf(project, group, code)
-    if (reason === RUNNING) {
-      toasts.info(t('projects.export.running'))
+    if (reason !== null && Object.hasOwn(WORDS, reason)) {
+      toasts.info(t(WORDS[reason]), NOTICE_MS)
     } else if (reason === TOO_LARGE && group === null && plan?.tooLarge) {
       store.choosing = { project, groups: plan.groups }
     } else {

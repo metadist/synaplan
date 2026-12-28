@@ -1499,10 +1499,17 @@ no entry.
   a time (§0 #152).
 - `GET /projects/{uuid}/export/plan` says beforehand whether the project
   is too large, which groups it has, whether an export of this person is
-  still running, and whether chats are left out.
+  still running (`running`), whether the server sends as many exports of
+  other people as it may (`busy`), and whether chats are left out.
 - Where the administrator turned the export of chats off, there is no
   `chats/`, and `project.json` says so in `leftOut`.
-- One export at a time per person. It runs in the pool for long answers.
+- One export at a time per person (`429 export_running`). It runs in the
+  pool for long answers. All exports of one server together take at most a
+  quarter of that pool, `max(1, FRANKENPHP_STREAM_WORKER_NUM / 4)` rounded
+  down, 4 with the default of 16. Past it the answer comes at once:
+  `503 export_busy` with `Retry-After: 60`, and the app says that other
+  people's exports are running and to try again in a few minutes. There is
+  no setting for it; the number follows the pool.
 - The CSV files have English column names, a comma and a UTF-8 BOM; a cell
   that a spreadsheet would run as a formula gets a `'` in front.
 - The phone app lets the system write the file: Android into Documents,

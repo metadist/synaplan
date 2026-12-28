@@ -1811,6 +1811,8 @@
       "inDocuments": "Guardado en Documentos: {name}",
       "withoutChats": "Los chats no están incluidos: tu administrador ha desactivado la exportación de chats.",
       "running": "Todavía hay una exportación en curso. Espera a que termine.",
+      "busy": "Ahora mismo se están exportando proyectos de otras personas. Inténtalo de nuevo en unos minutos.",
+      "serverBusy": "El servidor está ocupado ahora mismo. Inténtalo de nuevo en unos minutos.",
       "failed": "No se pudo exportar el proyecto. Inténtalo de nuevo.",
       "title": "Exportar «{name}»",
       "tooLarge": "El proyecto es demasiado grande para una sola exportación. Exporta sus archivos grupo por grupo.",

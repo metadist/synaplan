@@ -95,7 +95,17 @@ describe('downloading the export of a project', () => {
         '{"error":"Another export","code":"export_running"}',
         'export_running',
       ],
-      ['no reason where the server gives none', '{"error":"server_busy","retryAfter":5}', null],
+      [
+        'that the server has no worker free',
+        '{"error":"server_busy","retryAfter":5}',
+        'server_busy',
+      ],
+      [
+        'that other exports fill the server',
+        '{"error":"Other exports are running right now.","code":"export_busy"}',
+        'export_busy',
+      ],
+      ['no reason where the server gives none', '{"error":"Not authenticated"}', null],
       ['no reason for a page that is no answer of the API', 'Bad Gateway', null],
     ])('tells %s when the server sends no ZIP', (_what, text, code) => {
       const refused = vi.fn()

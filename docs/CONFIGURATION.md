@@ -244,7 +244,7 @@ worker mode.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `FRANKENPHP_WORKER_NUM` | `16` | Workers in the `api` pool |
-| `FRANKENPHP_STREAM_WORKER_NUM` | the api pool's count | Workers in the `streams` pool |
+| `FRANKENPHP_STREAM_WORKER_NUM` | the api pool's count | Workers in the `streams` pool. Project exports take at most a quarter of them, and at least one |
 | `FRANKENPHP_MAX_WAIT_TIME` | `15s` | How long a request waits for a free worker before a 503 |
 | `FRANKENPHP_NUM_THREADS` | unset | Total FrankenPHP threads. Leave unset unless you need to cap them |
 | `FRANKENPHP_MAX_THREADS` | unset | Upper bound for threads. Leave unset unless you set it |

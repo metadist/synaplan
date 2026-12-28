@@ -20,7 +20,8 @@ vi.mock('@/services/api/projectExportApi', () => ({
     url: (id: string, group: string | null) => `/export/${id}/${group ?? 'all'}`,
   },
 }))
-vi.mock('@/services/projectExportDownload', () => ({
+vi.mock('@/services/projectExportDownload', async (original) => ({
+  ...(await original<typeof import('@/services/projectExportDownload')>()),
   downloadProjectExport: download,
   startProjectExportDownload: start,
 }))
@@ -41,8 +42,10 @@ const small = {
   tooLarge: false,
   chatsLeftOut: false,
   running: false,
+  busy: false,
   groups: [],
 }
+const BUSY = "Other people's exports are running right now. Try again in a few minutes."
 const messages = () => useNotification().notifications.value.map((n) => n.message)
 const global = () => ({
   plugins: [
@@ -107,6 +110,16 @@ describe('exporting a project', () => {
       expect(plan).toHaveBeenCalledOnce()
     })
 
+    it.each([
+      ['export_busy', BUSY],
+      ['server_busy', 'The server is busy right now. Try again in a few minutes.'],
+    ])('says that the server is full (%s), not that it failed', async (code, message) => {
+      await refuse(code)
+
+      expect(messages()).toEqual([message])
+      expect(plan).toHaveBeenCalledOnce()
+    })
+
     it('offers the groups of a project that grew over the limit meanwhile', async () => {
       plan.mockResolvedValueOnce(small).mockResolvedValueOnce(large)
       await refuse('export_too_large')
@@ -127,6 +140,7 @@ describe('exporting a project', () => {
         { ...small, running: true },
         'An export is still running. Wait until it is done.',
       ],
+      ['other exports fill the server', { ...small, busy: true }, BUSY],
       ['nothing explains it', small, 'The project could not be exported. Please try again.'],
     ])('asks the plan for the reason it cannot read: %s', async (_what, second, message) => {
       plan.mockResolvedValueOnce(small).mockResolvedValueOnce(second)
@@ -179,6 +193,15 @@ describe('exporting a project', () => {
 
     expect(messages()).toEqual(['An export is still running. Wait until it is done.'])
     expect(start).not.toHaveBeenCalled()
+  })
+
+  it("starts nothing while other exports fill the server, and does not call it the person's own", async () => {
+    plan.mockResolvedValue({ ...small, busy: true })
+    await clickExport()
+
+    expect(messages()).toEqual([BUSY])
+    expect(start).not.toHaveBeenCalled()
+    expect(useProjectExportStore().busy).toBe(false)
   })
 
   it('says when it failed', async () => {
@@ -261,5 +284,16 @@ describe('exporting a project', () => {
     await clickExport()
 
     expect(messages()).toEqual(['The project could not be exported. Please try again.'])
+    expect(plan).toHaveBeenCalledTimes(2)
+  })
+
+  it('says in the app that other exports fill the server, where they took the last place meanwhile', async () => {
+    runtime.app = true
+    download.mockRejectedValue(new Error('503'))
+    plan.mockResolvedValueOnce(small).mockResolvedValueOnce({ ...small, busy: true })
+    await clickExport()
+
+    expect(messages()).toEqual([BUSY])
+    expect(useProjectExportStore().busy).toBe(false)
   })
 })

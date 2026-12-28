@@ -18,6 +18,7 @@
  * The token travels as a header, never in the address.
  */
 import type { Directory as Folder } from '@capacitor/filesystem'
+import { isServerBusyBody } from '@/services/api/busyRetry'
 import { getNativeAccessToken } from '@/services/api/nativeAuth'
 import { getNativePlatform } from '@/services/api/nativeRuntime'
 import { ensureFreshSessionToken } from '@/services/api/mediaAuth'
@@ -31,9 +32,13 @@ const FRAME_ID = 'project-export-frame'
 /** `percent` is null while the size is not known. */
 type OnProgress = (percent: number | null) => void
 
+/** The web server had no worker free and answered before the application started. */
+export const SERVER_BUSY = 'server_busy'
+
 /**
- * What the server said instead of sending the ZIP: its `code`, or null when
- * it gave none or the answer cannot be read (it came from another origin).
+ * What the server said instead of sending the ZIP: its `code`, `SERVER_BUSY`,
+ * or null when it gave none or the answer cannot be read (it came from
+ * another origin).
  */
 type OnRefused = (code: string | null) => void
 
@@ -70,13 +75,15 @@ function refusalIn(frame: HTMLIFrameElement): string | null | undefined {
   }
   if (!page) return null
   if (page.location.href === 'about:blank') return undefined
+  const text = page.body?.textContent ?? ''
   try {
-    const answer: unknown = JSON.parse(page.body?.textContent ?? '')
+    const answer: unknown = JSON.parse(text)
     const code = (answer as { code?: unknown } | null)?.code
-    return typeof code === 'string' ? code : null
+    if (typeof code === 'string') return code
   } catch {
     return null
   }
+  return isServerBusyBody(text) ? SERVER_BUSY : null
 }
 
 /**

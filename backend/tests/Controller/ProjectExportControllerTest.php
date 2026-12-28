@@ -7,6 +7,7 @@ namespace App\Tests\Controller;
 use App\Entity\Project;
 use App\Entity\User;
 use App\Repository\ConfigRepository;
+use App\Service\Project\Export\ProjectExportPlaces;
 use App\Service\Project\Export\ProjectExportTurn;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use App\Tests\Trait\ProjectFixturesTrait;
@@ -100,6 +101,60 @@ final class ProjectExportControllerTest extends WebTestCase
 
         self::assertSame(200, $this->client->getResponse()->getStatusCode());
         $theirs->release();
+    }
+
+    public function testAServerThatSendsAsManyExportsAsItMayTellsTheNextPersonAtOnce(): void
+    {
+        $places = static::getContainer()->get(ProjectExportPlaces::class);
+        $turn = static::getContainer()->get(ProjectExportTurn::class);
+        self::assertFalse($this->plan()['busy']);
+        $others = [];
+        for ($i = 0; $i < $places->count(); ++$i) {
+            $others[] = $places->take();
+        }
+        self::assertNotContains(false, $others);
+
+        self::assertSame([false, true], [$this->plan()['running'], $this->plan()['busy']]);
+        foreach (['GET', 'HEAD'] as $method) {
+            $this->client->request($method, $this->url());
+            $response = $this->client->getResponse();
+            self::assertSame([503, '60'], [$response->getStatusCode(), $response->headers->get('Retry-After')]);
+        }
+        $this->client->request('GET', $this->url());
+        self::assertSame('export_busy', $this->json()['code']);
+        self::assertFalse($turn->isTaken((int) $this->owner->getId()), 'a refused export gives the turn back');
+
+        array_pop($others)?->release();
+
+        self::assertFalse($this->plan()['busy']);
+        $this->client->request('HEAD', $this->url());
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        self::assertFalse($places->areTaken(), 'asking for the size keeps no place');
+        $this->client->request('GET', $this->url());
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        self::assertFalse($places->areTaken(), 'a sent export gives its place back');
+        foreach ($others as $place) {
+            $place?->release();
+        }
+    }
+
+    public function testThePersonsOwnExportIsNotABusyServer(): void
+    {
+        $places = static::getContainer()->get(ProjectExportPlaces::class);
+        $running = static::getContainer()->get(ProjectExportTurn::class)->take((int) $this->owner->getId());
+        $others = [];
+        for ($i = 1; $i < $places->count(); ++$i) {
+            $others[] = $places->take();
+        }
+
+        self::assertSame([true, false], [$this->plan()['running'], $this->plan()['busy']]);
+        $this->client->request('GET', $this->url());
+        self::assertSame('export_running', $this->json()['code']);
+
+        $running->release();
+        foreach ($others as $place) {
+            $place?->release();
+        }
     }
 
     public function testThePlanSaysWhatIsTooLargeAndTheDownloadRefusesIt(): void

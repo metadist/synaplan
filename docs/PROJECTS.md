@@ -114,7 +114,7 @@ A chat started in a project (**Chats → New chat**) answers from the project's 
 - People are written with the name they gave themselves, never with their mail address. A person without a name has none in the ZIP. In a chat, your own messages stand under **You**, those of another member under their name, or under **Member**.
 - A cell that a spreadsheet would run as a formula starts with an apostrophe.
 - A German Excel shows a comma-separated file in one column when it is opened with a double click. Use **Data → From Text/CSV** there.
-- One export runs at a time per person. There is no size limit unless the operator sets one with `PROJECTS / EXPORT_MAX_MB`; above it, the app offers the files group by group.
+- One export runs at a time per person. A server sends only a few exports at the same time (a quarter of its workers for long answers, 4 by default), so that chat answers keep their places; when they are taken, the app says that other people's exports are running and to try again in a few minutes. There is no size limit unless the operator sets one with `PROJECTS / EXPORT_MAX_MB`; above it, the app offers the files group by group.
 - When the administrator has turned off exporting chats, the ZIP comes without them, and the app says so.
 - In the phone app, Android saves the ZIP under Documents, and iOS opens the share sheet with **Save to Files**. The app has to stay open until the download is done.
 

@@ -10,6 +10,7 @@ use App\Module\Chat\ProjectsModule;
 use App\Service\Project\Export\ProjectExport;
 use App\Service\Project\Export\ProjectExportHeldTurn;
 use App\Service\Project\Export\ProjectExportNames;
+use App\Service\Project\Export\ProjectExportPlaces;
 use App\Service\Project\Export\ProjectExportTurn;
 use App\Service\Project\Export\ProjectExportZip;
 use App\Service\Project\ProjectException;
@@ -38,6 +39,8 @@ final class ProjectExportController extends AbstractController
     private const KEEP_TURN_SECONDS = 60;
     /** For collecting, and then anew for every piece sent: a single "no limit" does not hold in a FrankenPHP worker. */
     private const PIECE_SECONDS = 600;
+    /** What a client waits before it asks again while this server sends as many exports as it may. */
+    private const BUSY_RETRY_SECONDS = 60;
 
     public function __construct(
         private readonly ProjectService $projects,
@@ -45,6 +48,7 @@ final class ProjectExportController extends AbstractController
         private readonly ProjectExport $export,
         private readonly ProjectExportZip $zip,
         private readonly ProjectExportTurn $turn,
+        private readonly ProjectExportPlaces $places,
         private readonly LoggerInterface $logger,
     ) {
     }
@@ -57,7 +61,7 @@ final class ProjectExportController extends AbstractController
         parameters: [new OA\Parameter(name: 'uuid', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
         responses: [
             new OA\Response(response: 200, description: 'The size of the files, whole and by group', content: new OA\JsonContent(
-                required: ['success', 'files', 'bytes', 'tooLarge', 'chatsLeftOut', 'running', 'groups'],
+                required: ['success', 'files', 'bytes', 'tooLarge', 'chatsLeftOut', 'running', 'busy', 'groups'],
                 properties: [
                     new OA\Property(property: 'success', type: 'boolean', example: true),
                     new OA\Property(property: 'files', type: 'integer', example: 42),
@@ -65,6 +69,7 @@ final class ProjectExportController extends AbstractController
                     new OA\Property(property: 'tooLarge', type: 'boolean', example: false, description: 'More than PROJECTS.EXPORT_MAX_MB: only one group at a time can be exported'),
                     new OA\Property(property: 'chatsLeftOut', type: 'boolean', example: false, description: 'The person may not take chats out of Synaplan, so the ZIP comes without them'),
                     new OA\Property(property: 'running', type: 'boolean', example: false, description: 'An export of this person is still running'),
+                    new OA\Property(property: 'busy', type: 'boolean', example: false, description: 'This server sends as many exports of other people as it may right now; a download would answer 503 `export_busy`'),
                     new OA\Property(property: 'groups', type: 'array', items: new OA\Items(
                         required: ['group', 'files', 'bytes', 'tooLarge'],
                         properties: [
@@ -86,7 +91,9 @@ final class ProjectExportController extends AbstractController
         return $this->answer($uuid, $user, fn (Project $project, User $user): Response => $this->json([
             'success' => true,
             ...$this->export->plan($project, $user),
-            'running' => $this->turn->isTaken((int) $user->getId()),
+            'running' => $running = $this->turn->isTaken((int) $user->getId()),
+            // The person's own export holds one of the places.
+            'busy' => !$running && $this->places->areTaken(),
         ]));
     }
 
@@ -107,6 +114,7 @@ final class ProjectExportController extends AbstractController
             new OA\Response(response: 404, description: 'No such project or group, or the export is off (feature_not_configured)'),
             new OA\Response(response: 413, description: 'More than PROJECTS.EXPORT_MAX_MB (code `export_too_large`): export one group at a time'),
             new OA\Response(response: 429, description: 'Another export of this person is still running (code `export_running`)'),
+            new OA\Response(response: 503, description: 'This server sends as many exports as it may, a quarter of its workers for long answers (code `export_busy`, with `Retry-After`)'),
         ]
     )]
     public function download(string $uuid, Request $request, #[CurrentUser] ?User $user): Response
@@ -213,7 +221,9 @@ final class ProjectExportController extends AbstractController
         try {
             return $action($this->projects->get($uuid, (int) $user->getId()), $user);
         } catch (ProjectException $e) {
-            return $this->json(array_filter(['error' => $e->getMessage(), 'code' => $e->reason], \is_string(...)), $e->getCode());
+            $headers = ProjectException::EXPORT_BUSY === $e->reason ? ['Retry-After' => (string) self::BUSY_RETRY_SECONDS] : [];
+
+            return $this->json(array_filter(['error' => $e->getMessage(), 'code' => $e->reason], \is_string(...)), $e->getCode(), $headers);
         }
     }
 

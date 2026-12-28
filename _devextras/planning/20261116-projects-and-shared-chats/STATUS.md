@@ -5891,12 +5891,41 @@ The flag migration that turns projects and mails as files on is #3778.
     wall-clock time, so the export renews its limit with every piece it
     sends (600 seconds) and puts the old one back. A slow download holds one
     of the 16 places for long answers until it is done.
+  - **A few exports per server** (§0 #152 answer 4, addition of
+    2026-12-28). All exports of one server together take at most a quarter
+    of the pool for long answers, and at least one place
+    (`ProjectExportPlaces`: numbered file locks, taken and given back with
+    the person's turn). Past it the answer is `503 export_busy` with
+    `Retry-After: 60`, and the app says that other people's exports are
+    running. No setting; the number follows `FRANKENPHP_STREAM_WORKER_NUM`.
+    Measured on the web server of the image with production's two pools and
+    Redis, four workers for long answers, readers of 100 KB/s from different
+    accounts. **Before:** four exports held all four workers; a chat answer,
+    a widget answer and an MCP call each got `503 server_busy` after
+    15.0 s, the fifth person's export after 15.2 s. **After:** one export
+    runs, the next persons are told within 0.1 to 0.3 s, chat, widget and
+    MCP are answered within 0.4 s, and the next person's export starts
+    0.8 s after the place is free. Places for a pool of 1, 2, 4, 8, 16 and
+    an unset number: 1, 1, 1, 2, 4, 4. `HEAD` and `plan` keep none, a
+    refused person keeps nothing, the same person never holds two. After
+    `kill -9` of the web server under four running exports the places are
+    free at once; a killed person's own turn runs out with the shared lock
+    (five minutes at most), and an empty lock file stays until its number
+    or person comes again.
+  - **Review pass** (in #4228). Fixed: one export per person held only as
+    long as the shared lock lived (now a file lock on the server beside
+    it); mail addresses and a wrong "You" in the ZIP; a refusal after the
+    click replaced the app with a page of JSON (now the ZIP is fetched in a
+    hidden frame and the app says why); a plan that never answered; the
+    keyboard in the dialog of the groups; names too long for Windows. The
+    web server's own busy answer (`server_busy`) now reads "The server is
+    busy right now" instead of "failed".
   - **Walked** in the browser: five languages, light and dark, phone width,
     one group, chats turned off, a second export while one runs. ZIPs
     unpacked and looked through.
   - **Not tested:** a real phone, the file name in Firefox and Safari, real
-    Excel, Windows, a connection that really breaks, the lock in Redis under
-    real workers.
+    Excel, Windows, a connection that really breaks, a proxy in front of
+    the web server.
   - **Found on the way, not fixed here:** 1) On a phone the menu has no
     entry for projects; a project page is reached there only by a link.
     2) The item API names an item's source file and the ID of its parent

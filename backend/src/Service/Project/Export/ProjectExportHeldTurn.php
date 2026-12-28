@@ -10,8 +10,17 @@ use Symfony\Component\Lock\LockInterface;
 /** The turn of one export, from the first byte collected to the last one sent. */
 final readonly class ProjectExportHeldTurn
 {
-    public function __construct(private LockInterface $shared, private ?LockInterface $onThisServer)
+    /** @param ?LockInterface $place one of the places this server has for exports */
+    public function __construct(
+        private LockInterface $shared,
+        private ?LockInterface $onThisServer,
+        private ?LockInterface $place = null,
+    ) {
+    }
+
+    public function with(?LockInterface $place): self
     {
+        return new self($this->shared, $this->onThisServer, $place);
     }
 
     /** A download that takes longer than the shared lock lives keeps its turn; losing it is no reason to stop. */
@@ -28,9 +37,13 @@ final readonly class ProjectExportHeldTurn
         try {
             $this->shared->release();
         } catch (LockException) {
-            // It ran out or its store is away; the lock of this server is still given back.
+            // It ran out or its store is away; what this server holds is still given back.
         } finally {
-            $this->onThisServer?->release();
+            try {
+                $this->onThisServer?->release();
+            } finally {
+                $this->place?->release();
+            }
         }
     }
 }

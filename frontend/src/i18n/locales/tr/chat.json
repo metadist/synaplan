@@ -1811,6 +1811,8 @@
       "inDocuments": "Belgeler klasörüne kaydedildi: {name}",
       "withoutChats": "Sohbetler dahil değil: Yöneticin sohbetlerin dışa aktarılmasını kapattı.",
       "running": "Bir dışa aktarma hâlâ sürüyor. Bitmesini bekle.",
+      "busy": "Şu anda başka kişilerin dışa aktarmaları sürüyor. Birkaç dakika sonra tekrar dene.",
+      "serverBusy": "Sunucu şu anda meşgul. Birkaç dakika sonra tekrar dene.",
       "failed": "Proje dışa aktarılamadı. Lütfen tekrar dene.",
       "title": "“{name}” projesini dışa aktar",
       "tooLarge": "Proje tek seferde dışa aktarılamayacak kadar büyük. Dosyalarını grup grup dışa aktar.",

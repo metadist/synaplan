@@ -21,6 +21,9 @@ use Symfony\Component\Lock\Store\FlockStore;
  * a minute), which nothing here sets. The lock on this server does not
  * depend on it: it is a file lock, and the system holds it until the request
  * ends, however it ends. So a person never holds two workers of one server.
+ *
+ * With the turn comes one of the places this server has for exports
+ * ({@see ProjectExportPlaces}), and goes with it.
  */
 final readonly class ProjectExportTurn
 {
@@ -30,14 +33,16 @@ final readonly class ProjectExportTurn
     public function __construct(
         private LockFactory $locks,
         private LoggerInterface $logger,
+        private ProjectExportPlaces $places,
         private ?string $folder = null,
     ) {
     }
 
+    /** Whether an export of this person runs; it takes no place of the server. */
     public function isTaken(int $userId): bool
     {
         try {
-            $this->take($userId)->release();
+            $this->own($userId)->release();
         } catch (ProjectException) {
             return true;
         }
@@ -45,8 +50,23 @@ final readonly class ProjectExportTurn
         return false;
     }
 
-    /** @throws ProjectException while another export of this person runs */
+    /** @throws ProjectException while another export of this person runs, or while this server sends as many exports as it may */
     public function take(int $userId): ProjectExportHeldTurn
+    {
+        $own = $this->own($userId);
+        $place = $this->places->take();
+        if (false === $place) {
+            // The person's own turn goes back: they are not waiting for an export of theirs.
+            $own->release();
+
+            throw ProjectException::exportBusy();
+        }
+
+        return $own->with($place);
+    }
+
+    /** @throws ProjectException while another export of this person runs */
+    private function own(int $userId): ProjectExportHeldTurn
     {
         $shared = $this->locks->createLock('project-export-'.$userId, self::TTL_SECONDS);
         if (!$shared->acquire()) {
