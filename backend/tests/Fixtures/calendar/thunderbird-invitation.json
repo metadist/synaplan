@@ -1,0 +1,21 @@
+{
+  "about": "An invitation by Thunderbird, with a duration in place of an end.",
+  "zone": "Europe/Berlin",
+  "steps": [
+    {
+      "read": "thunderbird-invitation.ics",
+      "dates": [
+        {
+          "title": "Handover of the keys",
+          "start": "2027-03-01T08:00Z",
+          "end": "2027-03-01T09:15Z",
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null
+        }
+      ]
+    }
+  ]
+}

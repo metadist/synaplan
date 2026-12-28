@@ -898,6 +898,7 @@ are identical in every locale.
 | Add a note … | Notiz hinzufügen … | Añadir una nota… | Ajouter une note… | Not ekle… |
 | Export | Exportieren | Exportar | Exporter | Dışa aktar |
 | Download as calendar file | Als Kalenderdatei herunterladen | Descargar como archivo de calendario | Télécharger comme fichier d'agenda | Takvim dosyası olarak indir |
+| With its title, time, place, details and contact. | Mit Titel, Zeit, Ort, Details und Kontakt. | Con su título, hora, lugar, detalles y contacto. | Avec son titre, son heure, son lieu, ses détails et son contact. | Başlığı, saati, yeri, ayrıntıları ve ilgili kişisiyle. |
 | Drop a calendar file here to add its dates | Kalenderdatei hierher ziehen, um ihre Termine hinzuzufügen | Suelta aquí un archivo de calendario para añadir sus citas | Déposez ici un fichier d'agenda pour ajouter ses rendez-vous | Randevularını eklemek için bir takvim dosyasını buraya bırak |
 | Invite | Einladen | Invitar | Inviter | Davet et |
 | Model | Modell | Modelo | Modèle | Model |

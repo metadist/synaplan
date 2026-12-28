@@ -1656,6 +1656,7 @@
       "undoKept": "{count} elemento se cambió después y se queda como está. | {count} elementos se cambiaron después y se quedan como están.",
       "addQuestion": "¿Añadir «{title}» al proyecto?",
       "doneQuestion": "¿Marcar «{title}» como hecho?",
+      "cancelledQuestion": "{title} se canceló. ¿Quitar?",
       "changeQuestion": "¿Cambiar «{title}» a {to}?",
       "changeQuestionPlain": "¿Cambiar «{title}» como se propone?",
       "add": "Añadir",
@@ -1709,7 +1710,12 @@
         "monthly": "Cada mes",
         "yearly": "Cada año"
       },
+      "gone": {
+        "place": "sin lugar",
+        "rhythm": "sin repetición"
+      },
       "proposedDone": "Propuesta: marcar como hecha.",
+      "proposedCancelled": "Propuesta: quitar, la cita se canceló.",
       "proposedChange": "Cambio propuesto: {to}.",
       "proposedPlain": "Hay un cambio propuesto.",
       "fromFile": "De «{name}»",
@@ -1855,6 +1861,17 @@
         "member": "Miembro",
         "assistant": "IA"
       }
+    },
+    "calendarFile": {
+      "drop": "Suelta aquí un archivo de calendario para añadir sus citas",
+      "choose": "Elige un archivo de calendario para añadir sus citas",
+      "read": "Leído. Sus citas esperan tu sí.",
+      "done": "Leído.",
+      "nothing": "Leído. No contiene nada nuevo.",
+      "unreadable": "No se pudo leer este archivo de calendario",
+      "tooMany": "Este archivo de calendario tiene demasiadas citas",
+      "full": "Este proyecto está lleno. Quita entradas que ya no necesites y el archivo se volverá a leer.",
+      "later": "Aún no se ha leído. Tarda más de lo habitual. Sus citas aparecen en cuanto se lea."
     }
   },
   "promoTips": {

@@ -146,7 +146,7 @@ import { getApiBaseUrl } from '@/services/api/httpClient'
 import { useMediaSrc } from '@/services/api/mediaAuth'
 import {
   failureTextOf,
-  leftOutLineOf,
+  missingLineOf,
   mailSender,
   mailSentAt,
   previewKindOf,
@@ -246,7 +246,7 @@ const shownState = computed(() =>
 )
 
 const failureText = computed(() => failureTextOf(props.file, t, te))
-const leftOutLine = computed(() => leftOutLineOf(props.file, t))
+const leftOutLine = computed(() => missingLineOf(props.file, t))
 
 /**
  * A link is fetched again; a file is read again. Pasted text has nothing to

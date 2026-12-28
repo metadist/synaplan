@@ -1,6 +1,10 @@
 <template>
   <section ref="section" :data-testid="`section-project-${kind}s`">
     <ProjectQuickAdd v-if="!board.failed.value" :kind="kind" :quick="quick" @added="reveal" />
+    <ProjectCalendarDrop
+      v-if="kind === 'date' && calendar && !board.failed.value"
+      :calendar="calendar"
+    />
 
     <p v-if="board.loading.value" class="text-sm txt-secondary" role="status">
       {{ $t('projects.items.loading') }}
@@ -95,6 +99,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CalendarDaysIcon, ClipboardDocumentCheckIcon } from '@heroicons/vue/24/outline'
 import EmptyState from '@/components/common/EmptyState.vue'
+import ProjectCalendarDrop from './ProjectCalendarDrop.vue'
 import ProjectItemRow from './ProjectItemRow.vue'
 import ProjectItemsRest from './ProjectItemsRest.vue'
 import ProjectQuickAdd from './ProjectQuickAdd.vue'
@@ -102,6 +107,7 @@ import ProjectRows from './ProjectRows.vue'
 import { readBoardNow, useBoardNow } from '@/composables/useBoardNow'
 import { useBoardRowFocus } from '@/composables/useBoardRowFocus'
 import { useBoardSpot } from '@/composables/useBoardSpot'
+import type { ProjectCalendarFiles } from '@/composables/useProjectCalendarFiles'
 import type { ProjectItems } from '@/composables/useProjectItems'
 import type { ProjectQuickAdd as QuickAdd } from '@/composables/useProjectQuickAdd'
 import type { BoardItem } from '@/services/api/projectBoardApi'
@@ -117,7 +123,12 @@ import {
  * The Tasks or the Calendar tab of a project: its tasks or dates as a list
  * in groups by day, with a line to add one and a choice of which ones to show.
  */
-const props = defineProps<{ kind: 'task' | 'date'; board: ProjectItems; quick: QuickAdd }>()
+const props = defineProps<{
+  kind: 'task' | 'date'
+  board: ProjectItems
+  quick: QuickAdd
+  calendar?: ProjectCalendarFiles
+}>()
 const emit = defineEmits<{ openFile: [fileId: number] }>()
 
 const { t, locale } = useI18n()

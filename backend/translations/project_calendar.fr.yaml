@@ -1,0 +1,7 @@
+project_calendar:
+  untitled: 'Rendez-vous sans titre'
+  series: 'Ce rendez-vous se répète. Seul celui-ci a été repris.'
+  zone: 'Le fichier indique un fuseau horaire inconnu ici. Veuillez vérifier l’heure.'
+  replaces: 'Remplace le rendez-vous du %day%.'
+  # How PHP writes a day in this language.
+  day: 'd/m/Y'

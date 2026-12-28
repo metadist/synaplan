@@ -1,0 +1,21 @@
+{
+  "about": "A time without a zone is a time of the project.",
+  "zone": "Europe/Berlin",
+  "steps": [
+    {
+      "read": "time-without-a-zone.ics",
+      "dates": [
+        {
+          "title": "Lunch",
+          "start": "2027-07-04T10:30Z",
+          "end": "2027-07-04T11:30Z",
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null
+        }
+      ]
+    }
+  ]
+}

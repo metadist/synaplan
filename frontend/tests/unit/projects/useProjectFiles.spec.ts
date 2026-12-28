@@ -190,6 +190,37 @@ describe('useProjectFiles', () => {
     expect(files.uploading.value).toBeNull()
   })
 
+  it('tells who sent a selection which files it added, also when it joins the line', async () => {
+    const files = await start()
+    const firstAdded = vi.fn()
+    const secondAdded = vi.fn()
+    const first = files.upload(photos(25), firstAdded)
+    const second = files.upload(photos(5), secondAdded)
+    await Promise.all([first, second])
+
+    expect(firstAdded.mock.calls.map(([added]) => added.length)).toEqual([20, 5])
+    expect(secondAdded.mock.calls.map(([added]) => added.length)).toEqual([5])
+    const told = secondAdded.mock.calls[0][0].map((file: { id: number }) => file.id)
+    expect(files.files.value.filter((file) => told.includes(file.id))).toHaveLength(5)
+  })
+
+  it('does not tell of files that went to a project the page has left', async () => {
+    let add: (result: unknown) => void = () => undefined
+    api.addFiles.mockImplementationOnce(
+      () => new Promise((done) => (add = done as (result: unknown) => void))
+    )
+    const project = ref('p1')
+    const files = await start(project)
+    const added = vi.fn()
+    const sent = files.upload(photos(1), added)
+    project.value = 'p2'
+    await flushPromises()
+    add({ sources: [projectFile({ id: 99 })], errors: [] })
+    await sent
+
+    expect(added).not.toHaveBeenCalled()
+  })
+
   it('names the first refused files and counts the rest', async () => {
     api.addFiles.mockImplementation(async (_id, part) => ({
       sources: [],

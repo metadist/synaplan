@@ -1,0 +1,22 @@
+{
+  "about": "A series that leaves out a date and moves one comes in as its next single date and says so.",
+  "zone": "Europe/Berlin",
+  "steps": [
+    {
+      "read": "series-with-exceptions.ics",
+      "dates": [
+        {
+          "title": "Site meeting",
+          "start": "2027-01-12T13:00Z",
+          "end": "2027-01-12T14:00Z",
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null,
+          "says": "This date repeats"
+        }
+      ]
+    }
+  ]
+}

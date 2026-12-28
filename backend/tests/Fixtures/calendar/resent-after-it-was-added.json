@@ -1,0 +1,115 @@
+{
+  "about": "Sent again after its date was added: the date stays and the change waits. Cancelled: removing it waits.",
+  "zone": "Europe/Berlin",
+  "steps": [
+    {
+      "read": "resent-after-it-was-added.first.ics",
+      "dates": [
+        {
+          "title": "Menu tasting",
+          "start": "2027-01-14T17:00Z",
+          "end": "2027-01-14T18:30Z",
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null
+        }
+      ]
+    },
+    {
+      "answer": "yes"
+    },
+    {
+      "read": "resent-after-it-was-added.moved.ics",
+      "dates": [
+        {
+          "title": "Menu tasting",
+          "start": "2027-01-14T17:00Z",
+          "end": "2027-01-14T18:30Z",
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "open",
+          "change": {
+            "startAt": "2027-01-15T18:00:00+00:00",
+            "endAt": "2027-01-15T19:30:00+00:00",
+            "allDay": false
+          }
+        }
+      ]
+    },
+    {
+      "read": "resent-after-it-was-added.first.ics",
+      "dates": [
+        {
+          "title": "Menu tasting",
+          "start": "2027-01-14T17:00Z",
+          "end": "2027-01-14T18:30Z",
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "open",
+          "change": {
+            "startAt": "2027-01-15T18:00:00+00:00",
+            "endAt": "2027-01-15T19:30:00+00:00",
+            "allDay": false
+          }
+        }
+      ]
+    },
+    {
+      "change": "yes"
+    },
+    {
+      "read": "resent-after-it-was-added.moved.ics",
+      "dates": [
+        {
+          "title": "Menu tasting",
+          "start": "2027-01-15T18:00Z",
+          "end": "2027-01-15T19:30Z",
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "open",
+          "change": null
+        }
+      ]
+    },
+    {
+      "read": "resent-after-it-was-added.cancelled.ics",
+      "dates": [
+        {
+          "title": "Menu tasting",
+          "start": "2027-01-15T18:00Z",
+          "end": "2027-01-15T19:30Z",
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "open",
+          "change": {
+            "state": "dropped"
+          }
+        }
+      ]
+    },
+    {
+      "change": "no"
+    },
+    {
+      "read": "resent-after-it-was-added.cancelled.ics",
+      "dates": [
+        {
+          "title": "Menu tasting",
+          "start": "2027-01-15T18:00Z",
+          "end": "2027-01-15T19:30Z",
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "open",
+          "change": null
+        }
+      ]
+    }
+  ]
+}
