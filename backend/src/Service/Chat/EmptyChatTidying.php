@@ -73,8 +73,9 @@ final readonly class EmptyChatTidying
 
     /**
      * A turn opens its run before it stores the question, so this also sees
-     * a message that is not in the database yet. A research run writes its
-     * report into the chat only at the end.
+     * a message that is not in the database yet, whoever sent it. A research
+     * run writes its report into the chat only at the end; nobody but the
+     * owner can start one there.
      */
     private function isWorkedOn(int $userId, int $chatId): bool
     {

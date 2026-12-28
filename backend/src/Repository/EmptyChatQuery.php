@@ -45,16 +45,18 @@ final readonly class EmptyChatQuery
 
     /**
      * A message (a hidden one counts), a project file that came from the
-     * chat, or work that will still write into it: a chat run, a voice call,
-     * a run on the person's computer.
+     * chat, or work that will still write into it: a chat run or a voice
+     * call, whoever asked for it, and a run on the owner's computer. A run
+     * on somebody else's computer never writes into this chat, and whoever
+     * starts one can name any chat.
      */
     public function hasContent(int $userId, int $chatId): bool
     {
         return (bool) $this->connection->fetchOne(
             'SELECT EXISTS (SELECT 1 FROM BMESSAGES WHERE BCHATID = :chat)'
             .' OR EXISTS (SELECT 1 FROM BPROJECTFILES WHERE BCHATID = :chat)'
-            .' OR EXISTS (SELECT 1 FROM BRUNS WHERE BUSERID = :user AND BCHATID = :chat AND BSTATUS NOT IN (:runEnded))'
-            .' OR EXISTS (SELECT 1 FROM BVOICESESSIONS WHERE BUSERID = :user AND BCHATID = :chat AND BSTATUS IN (:callOpen))'
+            .' OR EXISTS (SELECT 1 FROM BRUNS WHERE BCHATID = :chat AND BSTATUS NOT IN (:runEnded))'
+            .' OR EXISTS (SELECT 1 FROM BVOICESESSIONS WHERE BCHATID = :chat AND BSTATUS IN (:callOpen))'
             .' OR EXISTS (SELECT 1 FROM BDESKTOPJOBS WHERE BOWNERID = :user AND BCHATID = :chat AND BSTATUS NOT IN (:jobEnded))',
             [
                 'chat' => $chatId,

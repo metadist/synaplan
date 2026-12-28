@@ -13,6 +13,7 @@ use App\Repository\MessageRepository;
 use App\Service\Billing\PremiumFeatureGate;
 use App\Service\Chat\Shared\ChatWriters;
 use App\Service\Exception\EnhancePromptMissingException;
+use App\Service\Exception\OriginalMessageNotFoundException;
 use App\Service\File\FileHelper;
 use App\Service\File\FileProcessor;
 use App\Service\File\FileReadingLimit;
@@ -612,6 +613,8 @@ class MessageController extends AbstractController
             $result = $this->againHandler->processAgainRequest($user, $data);
 
             return $this->json($result);
+        } catch (OriginalMessageNotFoundException $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_NOT_FOUND);
         } catch (\Exception $e) {
             $this->logger->error('Again request failed', [
                 'user_id' => $user->getId(),
