@@ -1,5 +1,10 @@
 <template>
-  <div ref="dropdownRef" class="relative min-w-0 max-w-full" data-testid="comp-model-dropdown">
+  <!-- Down to its icons the button gives no more room away; the project name beside it does. -->
+  <div
+    ref="dropdownRef"
+    :class="['relative max-w-full', collapseName ? 'flex-shrink-0' : 'min-w-0']"
+    data-testid="comp-model-dropdown"
+  >
     <button
       ref="triggerRef"
       type="button"
@@ -24,6 +29,7 @@
       <Icon v-else icon="mdi:robot-outline" class="h-4 w-4 flex-shrink-0" />
       <span
         v-if="!collapseName"
+        ref="nameRef"
         class="min-w-0 truncate text-xs font-medium"
         data-testid="model-chip-name"
       >
@@ -254,6 +260,9 @@ const emit = defineEmits<{
 /** Short lists scan faster than they filter; the field appears from here. */
 const MODEL_FILTER_MIN = 6
 
+/** A name cut shorter than this many pixels says less than the icon alone. */
+const READABLE_NAME_PX = 48
+
 const { t, locale } = useI18n()
 const aiConfigStore = useAiConfigStore()
 const authStore = useAuthStore()
@@ -296,6 +305,7 @@ const defaultRef = ref<HTMLElement | null>(null)
 const modelRefs = ref<HTMLElement[]>([])
 const dropdownRef = ref<HTMLElement | null>(null)
 const triggerRef = ref<HTMLElement | null>(null)
+const nameRef = ref<HTMLElement | null>(null)
 const panelStyle = ref<{ width: string; right: string }>({
   width: 'min(23rem, calc(100vw - 1.5rem))',
   right: '0px',
@@ -548,6 +558,16 @@ const handleClickOutside = (event: MouseEvent) => {
 }
 
 const onResize = () => isOpen.value && placePanel()
+
+/** The closed button lacks room: its icons are cut, or its name is unreadable. */
+const isCut = (): boolean => {
+  const button = triggerRef.value
+  const name = nameRef.value
+  if (button && button.scrollWidth - button.clientWidth > 1) return true
+  return name !== null && name.clientWidth < Math.min(name.scrollWidth, READABLE_NAME_PX)
+}
+
+defineExpose({ isCut })
 
 onMounted(() => {
   document.addEventListener('click', handleClickOutside)
