@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Message\FileAnalysis;
 
+use App\Entity\Message;
 use App\Service\Iam\Policy\GroupPolicyService;
 use App\Service\ModelConfigService;
 
@@ -67,7 +68,7 @@ final readonly class AnalysisModel
             'model_id' => $this->id,
             'provider' => $this->provider,
             'model' => $this->name,
-            'user_id' => $context->message->getUserId(),
+            'user_id' => Message::personOf($context->message),
             'effective_user_id' => $this->effectiveUserId,
         ];
     }

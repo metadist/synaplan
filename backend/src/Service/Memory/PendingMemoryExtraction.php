@@ -102,7 +102,7 @@ final readonly class PendingMemoryExtraction
     ): ?ExtractMemoriesCommand {
         $skipped = $this->skipReason($message, $disabledByRequest, $disabledByUser, $requestDisableContext, $incognito);
         if (null !== $skipped) {
-            $this->logger->info($skipped[0], array_merge(['user_id' => $message->getUserId()], $skipped[1]));
+            $this->logger->info($skipped[0], array_merge(['user_id' => Message::personOf($message)], $skipped[1]));
 
             return null;
         }
@@ -111,7 +111,7 @@ final readonly class PendingMemoryExtraction
 
         return new ExtractMemoriesCommand(
             messageId: $message->getId(),
-            userId: $message->getUserId(),
+            userId: Message::personOf($message),
             aiResponse: $aiResponse,
             threadSnapshot: $threadSnapshot,
             relevantMemories: $loadedMemories,
@@ -193,7 +193,7 @@ final readonly class PendingMemoryExtraction
             return ['ChatHandler: Memory extraction disabled by user setting, skipping', []];
         }
 
-        if (!$this->perfPipelineFlag->isEnabled($message->getUserId())) {
+        if (!$this->perfPipelineFlag->isEnabled(Message::personOf($message))) {
             // Phase 4 kill switch: the operator has disabled the v2 perf
             // pipeline for this user (or globally). Skip memory extraction
             // entirely rather than reviving the inline path. Memories will

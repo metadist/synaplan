@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Multitask\Execution;
 
+use App\Entity\Message;
 use App\Entity\User;
 use App\Model\AccountLanguage;
 use App\Repository\UserRepository;
@@ -36,7 +37,7 @@ final readonly class StepApprovalGate
     public function consult(NodeContext $context, TaskNode $node, string $toolName, array $arguments, ?string $askRefusal = null, bool $deliversToOwner = false): ?NodeResult
     {
         $override = is_string($node->params['approval'] ?? null) ? $node->params['approval'] : null;
-        $userId = (int) ($context->userId ?? $context->message->getUserId());
+        $userId = (int) ($context->userId ?? Message::personOf($context->message));
         $actor = $userId > 0 ? $this->users->find($userId) : null;
         // Without an account there is no account language: the run's own one.
         $locale = $actor instanceof User

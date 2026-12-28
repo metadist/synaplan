@@ -46,7 +46,7 @@ final readonly class EmbeddingRoute
      */
     public function match(Message $message, string $text, ?int $overrideModelId, bool $needsTheSorter, bool $forceWebSearch): EmbeddingVerdict
     {
-        $userId = $message->getUserId();
+        $userId = Message::personOf($message);
         $messageId = $message->getId();
 
         if (null === $overrideModelId

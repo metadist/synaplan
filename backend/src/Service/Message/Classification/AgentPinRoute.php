@@ -119,7 +119,7 @@ final readonly class AgentPinRoute
             return $classification;
         }
 
-        $userId = $message->getUserId();
+        $userId = Message::personOf($message);
         if (!$this->agentConfig->isEnabled($userId) || !$this->agentConfig->isRoutableEnabled($userId)) {
             return $classification;
         }
@@ -194,7 +194,7 @@ final readonly class AgentPinRoute
             return $noVote;
         }
 
-        $result = $this->messageSorter->classify($this->sorterInput->for($message), $conversationHistory, $message->getUserId(), $message->getChatId());
+        $result = $this->messageSorter->classify($this->sorterInput->for($message), $conversationHistory, Message::personOf($message), $message->getChatId());
         $readPages = $result['read_pages'] ?? null;
 
         return [

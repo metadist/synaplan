@@ -97,7 +97,7 @@ final readonly class LinkedContentReader
         }
 
         try {
-            $read = $this->webResearch->readMentionedUrls($urls, (string) $message->getText(), $message->getUserId(), $status->asCallable());
+            $read = $this->webResearch->readMentionedUrls($urls, (string) $message->getText(), Message::personOf($message), $status->asCallable());
         } catch (\Throwable $e) {
             $this->logger->warning('MessageProcessor: reading linked pages failed', [
                 'message_id' => $message->getId(),
@@ -135,7 +135,7 @@ final readonly class LinkedContentReader
     private function readThroughConnections(Message $message, array $urls, array $classification, TurnStatus $status, array $promptMetadata): array
     {
         $mayRead = true === ($promptMetadata['tool_mcp'] ?? null)
-            && $this->routing->isFeatureEnabled(MultitaskRoutingConfig::KEY_MCP_FETCH_ENABLED, $message->getUserId(), false);
+            && $this->routing->isFeatureEnabled(MultitaskRoutingConfig::KEY_MCP_FETCH_ENABLED, Message::personOf($message), false);
         $allowlist = $mayRead ? $this->mcpServerAllowlist($promptMetadata) : [];
 
         // Notion links are claimed even when this chat cannot call MCP, so a
@@ -143,7 +143,7 @@ final readonly class LinkedContentReader
         if (null !== $this->notionPages) {
             $read = $this->notionPages->read(
                 $urls,
-                $message->getUserId(),
+                Message::personOf($message),
                 $mayRead ? $allowlist : [],
                 $mayRead ? static fn () => $status->report('fetching_urls', 'Reading the Notion page from your connection...') : null,
                 $mayRead,
@@ -156,12 +156,12 @@ final readonly class LinkedContentReader
         }
 
         if (null !== $this->confluencePages) {
-            $read = $this->confluencePages->read($urls, $message->getUserId(), $allowlist,
+            $read = $this->confluencePages->read($urls, Message::personOf($message), $allowlist,
                 static fn () => $status->report('fetching_urls', 'Reading the Confluence page from your connection...'));
             $classification = $this->applyLinkedRead($classification, $read, $urls, 'confluence');
         }
         if (null !== $this->jiraIssues) {
-            $read = $this->jiraIssues->read($urls, $message->getUserId(), $allowlist,
+            $read = $this->jiraIssues->read($urls, Message::personOf($message), $allowlist,
                 static fn () => $status->report('fetching_urls', 'Reading the Jira issue from your connection...'));
             $classification = $this->applyLinkedRead($classification, $read, $urls, 'jira');
         }

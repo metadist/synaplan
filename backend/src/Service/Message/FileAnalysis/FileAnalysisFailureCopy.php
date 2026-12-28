@@ -159,7 +159,7 @@ final readonly class FileAnalysisFailureCopy
     private function audioFailedCopy(Message $message): array
     {
         $reason = null;
-        if (null !== $this->whisperService && !$this->aiFacade->hasConfiguredSttProvider($message->getUserId())) {
+        if (null !== $this->whisperService && !$this->aiFacade->hasConfiguredSttProvider(Message::personOf($message))) {
             // Null means the files are present and something else failed
             // (FFmpeg, a binary that cannot start). That stays the generic
             // transcription failure, not "speech recognition is not installed".

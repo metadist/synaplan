@@ -40,7 +40,7 @@ final readonly class SorterVerdict
      */
     public function classify(Message $message, string $text, array $conversationHistory, ?int $overrideModelId, bool $forceWebSearch, bool $spokenOutput): array
     {
-        $userId = $message->getUserId();
+        $userId = Message::personOf($message);
         $messageId = $message->getId();
 
         $messageData = $this->sorterInput->for($message);

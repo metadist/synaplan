@@ -109,7 +109,7 @@ final readonly class GeneratedDocumentStore
             $content = $resolvedDocument['content'];
 
             $source = $this->persistBinary(
-                $message->getUserId(),
+                Message::personOf($message),
                 $filename,
                 $content,
                 $extension,

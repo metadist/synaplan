@@ -68,7 +68,7 @@ final readonly class ChatTurnContextLoader
         $topic = $classification['topic'] ?? 'general';
         $promptData = is_array($options['resolved_prompt_data'] ?? null)
             ? $options['resolved_prompt_data']
-            : $this->promptService->getPromptWithMetadata($topic, $message->getUserId(), $classification['language'] ?? 'en');
+            : $this->promptService->getPromptWithMetadata($topic, Message::personOf($message), $classification['language'] ?? 'en');
 
         $searchResults = $options['search_results'] ?? null;
         unset($options['search_results']);
@@ -79,14 +79,14 @@ final readonly class ChatTurnContextLoader
 
         [$ragGroupKey, $ragLimit, $ragMinScore] = $this->knowledge->settings($profile, $classification, $options);
         $isRagQuery = Capability::RagQuery->value === ($classification['intent'] ?? '');
-        $agentScopes = $this->knowledge->assistantScopes($profile, $message->getUserId());
+        $agentScopes = $this->knowledge->assistantScopes($profile, Message::personOf($message));
         $searchKnowledge = $this->knowledge->shouldSearch(
             $agentScopes,
             (string) $message->getText(),
             $classification,
             $options,
             $isRagQuery,
-            $message->getUserId(),
+            Message::personOf($message),
         );
         $knowledge = ['context' => '', 'sources' => []];
         if ($searchKnowledge) {
@@ -113,7 +113,7 @@ final readonly class ChatTurnContextLoader
         // never extracted from the conversation. Mirror the streaming
         // path so every channel benefits from the user's stored
         // memories + feedback corrections.
-        $user = $this->em->getRepository(User::class)->find($message->getUserId());
+        $user = $this->em->getRepository(User::class)->find(Message::personOf($message));
 
         return $this->withPersonalContext($turn, $user, $progressCallback, $resolveSharedVector, false);
     }
@@ -138,14 +138,14 @@ final readonly class ChatTurnContextLoader
             $promptData = $options['resolved_prompt_data'];
         } else {
             $perfTimer->start('prompt_chathandler');
-            $promptData = $this->promptService->getPromptWithMetadata($topic, $message->getUserId(), $classification['language'] ?? 'en');
+            $promptData = $this->promptService->getPromptWithMetadata($topic, Message::personOf($message), $classification['language'] ?? 'en');
             $perfTimer->stop('prompt_chathandler');
         }
 
         $this->logger->info('ChatHandler: Loaded prompt metadata', [
             'topic' => $topic,
             'metadata' => $promptData['metadata'] ?? [],
-            'user_id' => $message->getUserId(),
+            'user_id' => Message::personOf($message),
         ]);
 
         // Phase 1a: embed the user query exactly once and reuse the vector
@@ -157,7 +157,7 @@ final readonly class ChatTurnContextLoader
         $resolveSharedVector = $this->memory->queryVectorResolver($asked, $perfTimer);
 
         [$ragGroupKey, $ragLimit, $ragMinScore] = $this->knowledge->settings($profile, $classification, $options);
-        $agentScopes = $this->knowledge->assistantScopes($profile, $message->getUserId());
+        $agentScopes = $this->knowledge->assistantScopes($profile, Message::personOf($message));
         $isRagQuery = Capability::RagQuery->value === ($classification['intent'] ?? '');
         $searchKnowledge = $this->knowledge->shouldSearch(
             $agentScopes,
@@ -165,7 +165,7 @@ final readonly class ChatTurnContextLoader
             $classification,
             $options,
             $isRagQuery,
-            $message->getUserId(),
+            Message::personOf($message),
         );
         $knowledge = $this->knowledge->loadForStream(
             $asked,
@@ -196,7 +196,7 @@ final readonly class ChatTurnContextLoader
             return $turn->withKnowledgeMiss($this->slashReplies->docsNotFound($classification));
         }
 
-        $user = $this->em->getRepository(User::class)->find($message->getUserId());
+        $user = $this->em->getRepository(User::class)->find(Message::personOf($message));
 
         return $this->withPersonalContext($turn, $user, $progressCallback, $resolveSharedVector, true, $asked);
     }

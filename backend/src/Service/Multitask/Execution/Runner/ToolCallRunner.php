@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Multitask\Execution\Runner;
 
 use App\Entity\CustomTool;
+use App\Entity\Message;
 use App\Entity\User;
 use App\Model\AccountLanguage;
 use App\Repository\CustomToolRepository;
@@ -91,7 +92,7 @@ final readonly class ToolCallRunner implements TaskRunner
 
     public function run(TaskNode $node, NodeContext $context): NodeResult
     {
-        $userId = $context->userId ?? $context->message->getUserId();
+        $userId = $context->userId ?? Message::personOf($context->message);
         $toolName = is_string($node->params['tool'] ?? null) ? trim($node->params['tool']) : '';
         if ($userId <= 0 || '' === $toolName) {
             return NodeResult::failed('This step needs a tool');

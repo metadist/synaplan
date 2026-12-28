@@ -17,6 +17,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(columns: ['BLANG'], name: 'BLANG')]
 #[ORM\Index(columns: ['BTOPIC'], name: 'BTOPIC')]
 #[ORM\Index(columns: ['BCHATID'], name: 'idx_message_chat')]
+#[ORM\Index(columns: ['BAUTHORID'], name: 'idx_message_author')]
 #[ORM\Index(columns: ['BSTATUS', 'BUNIXTIMES'], name: 'idx_message_status_unix')]
 class Message
 {
@@ -42,6 +43,10 @@ class Message
 
     #[ORM\Column(name: 'BUSERID', type: 'bigint')]
     private int $userId;
+
+    /** Null: the account of the chat wrote it, as every message from before the column. */
+    #[ORM\Column(name: 'BAUTHORID', type: 'bigint', nullable: true)]
+    private ?int $authorId = null;
 
     #[ORM\Column(name: 'BCHATID', type: 'integer', nullable: true)]
     private ?int $chatId = null;
@@ -98,6 +103,7 @@ class Message
         return $this->id;
     }
 
+    /** The account the message lies in, which is the owner of its chat. Its turn runs for {@see self::personOf()}. */
     public function getUserId(): int
     {
         return $this->userId;
@@ -106,6 +112,40 @@ class Message
     public function setUserId(int $userId): self
     {
         $this->userId = $userId;
+
+        return $this;
+    }
+
+    /** Who wrote the message. An answer has no author. */
+    public function authorId(): ?int
+    {
+        return 'IN' === $this->direction ? $this->authorId ?? $this->userId : null;
+    }
+
+    public function setAuthorId(?int $authorId): self
+    {
+        $this->authorId = $authorId;
+
+        return $this;
+    }
+
+    /**
+     * The person the turn of this message runs for: with their files, apps,
+     * memories and models, and at their expense. A widget visitor and a guest
+     * write as the account of their chat.
+     *
+     * Static, so that a test double which only knows its account answers too.
+     */
+    public static function personOf(self $message): int
+    {
+        return $message->authorId ?? $message->getUserId();
+    }
+
+    /** Makes this a working copy for one step of the turn of that message. */
+    public function forTurnOf(self $message): self
+    {
+        $this->userId = $message->getUserId();
+        $this->authorId = $message->authorId;
 
         return $this;
     }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Multitask\Execution\Recovery;
 
 use App\Entity\McpServerConfig;
+use App\Entity\Message;
 use App\Repository\McpServerConfigRepository;
 use App\Service\Mcp\McpArgumentCheck;
 use App\Service\Mcp\McpToolAnnotations;
@@ -70,7 +71,7 @@ final readonly class ToolCallRecovery
             return $result;
         }
 
-        $userId = (int) ($context->userId ?? $context->message->getUserId());
+        $userId = (int) ($context->userId ?? Message::personOf($context->message));
         $serverId = is_numeric($node->params['server_id'] ?? null) ? (int) $node->params['server_id'] : 0;
         $toolName = is_string($node->params['tool'] ?? null) ? trim($node->params['tool']) : '';
         $tool = $this->currentTool($serverId, $userId, $toolName);

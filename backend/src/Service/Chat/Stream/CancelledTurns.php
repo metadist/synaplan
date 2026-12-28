@@ -199,7 +199,7 @@ final readonly class CancelledTurns
         $responseTimestamp = max(time(), $incoming->getUnixTimestamp() + 1);
 
         $outgoing = new Message();
-        $outgoing->setUserId($user->getId());
+        $outgoing->setUserId($incoming->getUserId());
         $outgoing->setChat($chat);
         $outgoing->setTrackingId((int) $data['trackId']);
         $outgoing->setProviderIndex($incoming->getProviderIndex());

@@ -28,7 +28,7 @@ final readonly class ConnectedFolderReadHonestyPrompt
      */
     public function forChatHandler(Message $message, array $thread): string
     {
-        $userId = (int) $message->getUserId();
+        $userId = Message::personOf($message);
         if ($userId <= 0) {
             return '';
         }
@@ -53,7 +53,7 @@ final readonly class ConnectedFolderReadHonestyPrompt
         NodeContext $context,
         array $inputs,
     ): string {
-        $userId = $context->userId ?? (int) $context->message->getUserId();
+        $userId = $context->userId ?? Message::personOf($context->message);
         if ($userId <= 0) {
             return '';
         }

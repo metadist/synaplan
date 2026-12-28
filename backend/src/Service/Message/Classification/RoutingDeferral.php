@@ -53,7 +53,7 @@ final readonly class RoutingDeferral
      */
     public function defer(Message $message, string $text, ?int $overrideModelId, bool $allowed, bool $forceWebSearch, bool $requested = false): ?array
     {
-        $userId = $message->getUserId();
+        $userId = Message::personOf($message);
         $messageId = $message->getId();
 
         if ($allowed

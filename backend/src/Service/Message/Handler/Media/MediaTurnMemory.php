@@ -40,7 +40,7 @@ final readonly class MediaTurnMemory
 
         $disabledByUser = false;
         if (!$incognito && !$disabledByRequest) {
-            $user = $this->em->getRepository(User::class)->find($message->getUserId());
+            $user = $this->em->getRepository(User::class)->find(Message::personOf($message));
             $disabledByUser = !$user || !$user->isMemoriesEnabled();
         }
 

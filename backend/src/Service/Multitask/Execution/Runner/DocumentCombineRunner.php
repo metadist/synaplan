@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Multitask\Execution\Runner;
 
 use App\Entity\File;
+use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\FileRepository;
 use App\Repository\UserRepository;
@@ -116,7 +117,7 @@ final readonly class DocumentCombineRunner implements TaskRunner
             $sources[] = $source;
         }
 
-        $userId = (int) ($context->userId ?? $context->message->getUserId());
+        $userId = (int) ($context->userId ?? Message::personOf($context->message));
         $user = $this->users->find($userId);
         if (!$user instanceof User) {
             return NodeResult::failed('document_combine: user not found');
@@ -282,7 +283,7 @@ final readonly class DocumentCombineRunner implements TaskRunner
 
     private function loadFile(ConversationFile $entry, NodeContext $context): ?File
     {
-        $userId = (int) ($context->userId ?? $context->message->getUserId());
+        $userId = (int) ($context->userId ?? Message::personOf($context->message));
 
         if (null !== $entry->fileId) {
             $file = $this->files->find($entry->fileId);

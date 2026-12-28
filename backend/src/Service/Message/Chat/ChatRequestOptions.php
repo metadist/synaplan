@@ -9,6 +9,7 @@ use App\AI\Provider\ReasoningLevelCatalog;
 use App\AI\Stream\VisibleAnswer;
 use App\AI\StructuredOutput\Schema\FileGenerationSchema;
 use App\AI\StructuredOutput\StructuredOutputConfig;
+use App\Entity\Message;
 use App\Entity\Model;
 use App\Service\RateLimitService;
 use App\Service\Runtime\RuntimeProfile;
@@ -107,7 +108,7 @@ final readonly class ChatRequestOptions
      */
     private function withDocumentSchema(array $aiOptions, ChatTurn $turn, ?array $routingTools): array
     {
-        if ('officemaker' === $turn->topic() && $this->structuredOutputConfig->isEnabled($turn->message->getUserId())) {
+        if ('officemaker' === $turn->topic() && $this->structuredOutputConfig->isEnabled(Message::personOf($turn->message))) {
             $aiOptions['structured_output'] = FileGenerationSchema::build();
         }
 
@@ -151,7 +152,7 @@ final readonly class ChatRequestOptions
      */
     private function tuned(array $aiOptions, ChatTurn $turn, ChatModelChoice $model, array $options): array
     {
-        $aiOptions = $this->applyProfileGenerationOptions($aiOptions, $turn->profile, $turn->message->getUserId());
+        $aiOptions = $this->applyProfileGenerationOptions($aiOptions, $turn->profile, Message::personOf($turn->message));
         $aiOptions = $this->applyReasoningLevel($aiOptions, $model->model, $options);
         $aiOptions = $this->applyLocalThinkingBudget($aiOptions);
         // Live voice folds this answer into its own session row. Metering it

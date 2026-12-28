@@ -5,6 +5,7 @@ namespace App\Service\Message\Handler\Media;
 use App\AI\Exception\ProviderCancelledException;
 use App\AI\Exception\ProviderException;
 use App\AI\Service\AiFacade;
+use App\Entity\Message;
 use App\Entity\User;
 use App\Model\ImageFrame;
 use App\Model\SpeechTokenUsage;
@@ -65,7 +66,7 @@ final readonly class MediaGenerationRun
                     return $this->jobs->detach(MediaJob::TYPE_VIDEO, $request, $videoOptions, $inputRef, $streamCallback, $progressCallback);
                 }
 
-                $result = $this->aiFacade->generateVideo($request->prompt, $request->message->getUserId(), $videoOptions);
+                $result = $this->aiFacade->generateVideo($request->prompt, Message::personOf($request->message), $videoOptions);
                 $media = $result['videos'] ?? [];
             } else {
                 $imageOptions = $this->imageOptions($request);
@@ -83,7 +84,7 @@ final readonly class MediaGenerationRun
                     $imageOptions['cancel_check'] = $cancelCheck;
                 }
 
-                $result = $this->aiFacade->generateImage($request->prompt, $request->message->getUserId(), $imageOptions);
+                $result = $this->aiFacade->generateImage($request->prompt, Message::personOf($request->message), $imageOptions);
                 $media = $result['images'] ?? [];
             }
 
@@ -122,7 +123,7 @@ final readonly class MediaGenerationRun
         $result = $this->aiFacade->synthesize(
             $prompt,
             $ttsLanguage,
-            $message->getUserId(),
+            Message::personOf($message),
             [
                 'provider' => $provider,
                 'model' => $modelName,
@@ -261,7 +262,7 @@ final readonly class MediaGenerationRun
                 continue;
             }
 
-            $publicImageUrl = $this->uploadStore->publishInputImageForRemoteFetch($attachedImagePath, $request->message->getUserId());
+            $publicImageUrl = $this->uploadStore->publishInputImageForRemoteFetch($attachedImagePath, Message::personOf($request->message));
             if (null !== $publicImageUrl) {
                 $referenceImageUrls[] = $publicImageUrl;
             } else {
