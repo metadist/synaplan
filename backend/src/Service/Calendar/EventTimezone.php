@@ -39,25 +39,35 @@ final class EventTimezone
         // 1. A zone the user named outright (IANA identifier or bare UTC/GMT
         // token) wins even when the planner emitted something else.
         $namedTz = self::namedIn($messageText);
-        if (null !== $namedTz && $namedTz !== $profileZone) {
-            return [new \DateTimeZone($namedTz), $namedTz, false];
+        if (null !== $namedTz && !self::isProfileZone($namedTz, $profileZone)) {
+            return self::zoned($namedTz, false);
         }
         // 2. A planner zone corroborated by the user's own words (e.g. the
         // city it is named after) wins for this event.
-        if (null !== $plannerTz && $plannerTz !== $profileZone && self::isNamedBy($plannerTz, $messageText)) {
-            return [new \DateTimeZone($plannerTz), $plannerTz, false];
+        if (null !== $plannerTz && !self::isProfileZone($plannerTz, $profileZone) && self::isNamedBy($plannerTz, $messageText)) {
+            return self::zoned($plannerTz, false);
         }
         // 3. The stored profile zone is authoritative.
         if (null !== $profileZone) {
-            return [new \DateTimeZone($profileZone), $profileZone, true];
+            return self::zoned($profileZone, true);
         }
         // 4. A planner zone that is not a silent UTC default (country inference).
         if (null !== $plannerTz && 'UTC' !== strtoupper($plannerTz)) {
-            return [new \DateTimeZone($plannerTz), $plannerTz, false];
+            return self::zoned($plannerTz, false);
         }
 
         // 5. Server time only — never stamp it onto a wall-clock request.
         return null;
+    }
+
+    /**
+     * @return array{0: \DateTimeZone, 1: string, 2: bool}
+     */
+    private static function zoned(string $name, bool $stripExplicitOffset): array
+    {
+        $zone = TimeZoneName::zone($name) ?? new \DateTimeZone($name);
+
+        return [$zone, $zone->getName(), $stripExplicitOffset];
     }
 
     /**
@@ -75,7 +85,7 @@ final class EventTimezone
             return null;
         }
 
-        return self::canonical($name) ?? $name;
+        return TimeZoneName::spelled($name) ?? $name;
     }
 
     public static function parse(string $value, \DateTimeZone $zone, bool $stripExplicitOffset): \DateTimeImmutable
@@ -116,7 +126,7 @@ final class EventTimezone
             // Canonical lookup doubles as validation: lookalikes ("and/or",
             // "Q3/2026") are not zones, and any casing ("europe/berlin")
             // resolves to the spelled name ("Europe/Berlin").
-            $canonical = self::canonical($candidate);
+            $canonical = TimeZoneName::spelled($candidate);
             if (null !== $canonical) {
                 return $canonical;
             }
@@ -125,21 +135,10 @@ final class EventTimezone
         return null;
     }
 
-    /**
-     * Canonical IANA spelling for a zone name in any casing, or null when it
-     * names no zone at all. Cached per request; the list is ~400 entries.
-     */
-    private static function canonical(string $candidate): ?string
+    /** "Kolkata" said by a person whose browser stored `Asia/Calcutta` names no other zone. */
+    private static function isProfileZone(string $name, ?string $profileZone): bool
     {
-        static $byLower = null;
-        if (null === $byLower) {
-            $byLower = [];
-            foreach (\DateTimeZone::listIdentifiers() as $id) {
-                $byLower[strtolower($id)] = $id;
-            }
-        }
-
-        return $byLower[strtolower($candidate)] ?? null;
+        return null !== $profileZone && TimeZoneName::isSameZone($name, $profileZone);
     }
 
     /**

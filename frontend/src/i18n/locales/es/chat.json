@@ -1710,10 +1710,16 @@
       "fromGoneFile": "De un archivo que ya no está en el proyecto",
       "fromPasted": "De un texto o un archivo del chat",
       "addAll": "Añadir los {count}",
+      "removeAll": "Quitar los {count}",
+      "acceptAll": "Aceptar los {count}",
       "rejectAll": "Rechazar los {count}",
       "addedAll": "{count} sugerencia añadida. | {count} sugerencias añadidas.",
+      "removedAll": "{count} entrada quitada. | {count} entradas quitadas.",
+      "acceptedAll": "{count} sugerencia aceptada. | {count} sugerencias aceptadas.",
       "rejectedAll": "{count} sugerencia rechazada. | {count} sugerencias rechazadas.",
       "rejected": "«{title}» rechazado.",
+      "changeAccepted": "«{title}» cambiado.",
+      "changeRejected": "«{title}» se queda como está.",
       "answerKept": "{count} entrada ha cambiado entretanto y se queda como está. | {count} entradas han cambiado entretanto y se quedan como están.",
       "quick": {
         "placeholder": {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Project\Calendar;
 
+use App\Service\Calendar\TimeZoneName;
 use Sabre\VObject\Component;
 use Sabre\VObject\Component\VCalendar;
 use Sabre\VObject\DateTimeParser;
@@ -100,6 +101,10 @@ final class CalendarFileZones
             $tries[] = substr($match[1], (int) strpos($match[1], '/') + 1);
         }
         foreach ($tries as $try) {
+            // The library misses some older names, `Europe/Kiev` among them.
+            if (null !== $zone = TimeZoneName::zone($try)) {
+                return $this->named[$tzid] = $zone;
+            }
             try {
                 return $this->named[$tzid] = TimeZoneUtil::getTimeZone($try, $try === $tzid ? $this->calendar : null, true);
             } catch (\Throwable) {

@@ -216,6 +216,7 @@ describe('the items of a project board', () => {
     expect(items.items.value.map((item) => [item.id, item.state])).toEqual([['yes', 'open']])
     // A yes stays on the page; a no can be taken back.
     expect(toast.push).toHaveBeenCalledOnce()
+    expect(toast.push.mock.calls[0][0].message).toBe('“Buy a rake” rejected.')
     api.answer.mockResolvedValue({ items: [boardItem({ id: 'no', state: 'proposed' })], kept: 0 })
     toast.push.mock.calls[0][0].action.onClick()
     await flushPromises()
@@ -237,23 +238,66 @@ describe('the items of a project board', () => {
     expect(api.decide).toHaveBeenLastCalledWith(KITCHEN, 'a', { proposedChange: 'reject' })
   })
 
-  it('offers Undo after a yes to removing a cancelled date', async () => {
-    const date = boardItem({ id: 'a', kind: 'date', proposedChange: { state: 'dropped' } })
+  it('says that a date stays as it is after a no to a change of it, and offers the change again', async () => {
+    const date = boardItem({ id: 'a', kind: 'date', proposedChange: { startAt: '2027-01-08' } })
     api.items.mockResolvedValue(itemsPart([date]))
-    api.decide.mockResolvedValueOnce({ ...date, state: 'dropped', proposedChange: null })
+    api.decide.mockResolvedValueOnce({ ...date, proposedChange: null })
+    const items = mountItems(ref(KITCHEN))
+    await flushPromises()
+
+    await items.answer(items.items.value[0], false)
+
+    const shown = toast.push.mock.calls[0][0]
+    expect(shown.message).toBe('“Buy a rake” stays as it is.')
+    api.answer.mockResolvedValueOnce({ items: [date], kept: 0 })
+    shown.action.onClick()
+    await flushPromises()
+    expect(api.answer).toHaveBeenCalledExactlyOnceWith(KITCHEN, ['a'], 'undo')
+  })
+
+  it('says what a yes to a change did, and brings the old values back by Undo', async () => {
+    const change = { title: 'Buy two rakes', startAt: '2027-01-08' }
+    const date = boardItem({ id: 'a', kind: 'date', startAt: '2027-01-05', proposedChange: change })
+    api.items.mockResolvedValue(itemsPart([date]))
+    api.decide.mockResolvedValueOnce({ ...date, ...change, proposedChange: null })
     const items = mountItems(ref(KITCHEN))
     await flushPromises()
 
     await items.answer(items.items.value[0], true)
-    expect(api.decide).toHaveBeenLastCalledWith(KITCHEN, 'a', { proposedChange: 'accept' })
-    expect(items.items.value).toEqual([])
 
-    api.decide.mockResolvedValueOnce({ ...date, proposedChange: null })
-    toast.push.mock.calls[0][0].action.onClick()
+    expect(items.items.value[0].startAt).toBe('2027-01-08')
+    const shown = toast.push.mock.calls[0][0]
+    expect(shown.message).toBe('“Buy two rakes” changed.')
+    api.answer.mockResolvedValueOnce({ items: [date], kept: 0 })
+    shown.action.onClick()
     await flushPromises()
-    expect(api.decide).toHaveBeenLastCalledWith(KITCHEN, 'a', { state: 'open' })
-    expect(items.items.value.map((item) => item.id)).toEqual(['a'])
+    expect(api.answer).toHaveBeenCalledExactlyOnceWith(KITCHEN, ['a'], 'undo')
+    expect(items.items.value).toEqual([date])
   })
+
+  it.each(['open', 'done'] as const)(
+    'puts an item that was %s back with its proposal by Undo after a yes to removing it',
+    async (state) => {
+      const date = boardItem({ id: 'a', kind: 'date', state, proposedChange: { state: 'dropped' } })
+      api.items.mockResolvedValue(itemsPart([date]))
+      api.decide.mockResolvedValueOnce({ ...date, state: 'dropped', proposedChange: null })
+      const items = mountItems(ref(KITCHEN))
+      await flushPromises()
+
+      await items.answer(items.items.value[0], true)
+      expect(api.decide).toHaveBeenLastCalledWith(KITCHEN, 'a', { proposedChange: 'accept' })
+      expect(items.items.value).toEqual([])
+      const shown = toast.push.mock.calls[0][0]
+      expect(shown.message).toBe('Removed “Buy a rake”.')
+
+      api.answer.mockResolvedValueOnce({ items: [date], kept: 0 })
+      shown.action.onClick()
+      await flushPromises()
+      expect(api.answer).toHaveBeenCalledExactlyOnceWith(KITCHEN, ['a'], 'undo')
+      expect(api.decide).toHaveBeenCalledOnce()
+      expect(items.items.value).toEqual([date])
+    }
+  )
 
   it('answers several proposals in one call, with one Undo for all', async () => {
     const waiting = [
@@ -281,6 +325,36 @@ describe('the items of a project board', () => {
     await flushPromises()
     expect(api.answer).toHaveBeenLastCalledWith(KITCHEN, ['a', 'b'], 'undo')
     expect(items.items.value).toHaveLength(2)
+  })
+
+  const isNew = boardItem({ id: 'new', state: 'proposed' })
+  const moves = boardItem({ id: 'moves', proposedChange: { startAt: '2027-01-08' } })
+  const goes = boardItem({ id: 'goes', proposedChange: { state: 'dropped' } })
+  const goesToo = { ...goes, id: 'goes-too' }
+
+  it.each([
+    ['1 suggestion added.', [isNew], [isNew]],
+    ['2 entries removed.', [goes, goesToo], [goes, goesToo]],
+    ['1 suggestion accepted.', [moves], [moves]],
+    ['3 suggestions accepted.', [isNew, moves, goes], [isNew, moves, goes]],
+    // What was left alone does not count: only the date was removed.
+    ['1 entry removed.', [isNew, goes], [goes]],
+  ])('says "%s" after a yes to all, by what it did', async (message, sent, answered) => {
+    api.items.mockResolvedValue(itemsPart(sent))
+    const items = mountItems(ref(KITCHEN))
+    await flushPromises()
+    api.answer.mockResolvedValueOnce({
+      items: answered.map((item) => ({
+        ...item,
+        state: item.proposedChange?.state ?? 'open',
+        proposedChange: null,
+      })),
+      kept: sent.length - answered.length,
+    })
+
+    await items.answerAll(sent, true)
+
+    expect(toast.push.mock.calls[0][0].message).toBe(message)
   })
 
   it('reads the list again and says so when some had changed, and when the answer failed', async () => {

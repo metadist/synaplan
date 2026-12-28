@@ -63,6 +63,17 @@ export function proposalSources(items: BoardItem[]): ProposalSource[] {
 }
 
 /**
+ * What a yes to all of these does: it adds what is new, or it removes what
+ * was cancelled. Anything else, a mix included, is suggestions accepted.
+ */
+export function yesToAll(items: BoardItem[]): 'add' | 'remove' | 'accept' {
+  if (items.every((item) => item.state === 'proposed')) return 'add'
+  const removes = (item: BoardItem) =>
+    item.state !== 'proposed' && item.proposedChange?.state === 'dropped'
+  return items.every(removes) ? 'remove' : 'accept'
+}
+
+/**
  * What the Overview tab shows of a board, read from the same list as the
  * Tasks and Calendar tabs and in their order. An item that waits for an
  * answer stands under "To confirm" only. A note is there while it waits for

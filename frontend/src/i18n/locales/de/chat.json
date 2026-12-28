@@ -1767,10 +1767,16 @@
       "fromGoneFile": "Aus einer Datei, die nicht mehr im Projekt ist",
       "fromPasted": "Aus einem Text oder einer Datei im Chat",
       "addAll": "Alle {count} hinzufügen",
+      "removeAll": "Alle {count} entfernen",
+      "acceptAll": "Alle {count} annehmen",
       "rejectAll": "Alle {count} ablehnen",
       "addedAll": "{count} Vorschlag hinzugefügt. | {count} Vorschläge hinzugefügt.",
+      "removedAll": "{count} Eintrag entfernt. | {count} Einträge entfernt.",
+      "acceptedAll": "{count} Vorschlag angenommen. | {count} Vorschläge angenommen.",
       "rejectedAll": "{count} Vorschlag abgelehnt. | {count} Vorschläge abgelehnt.",
       "rejected": "„{title}“ abgelehnt.",
+      "changeAccepted": "„{title}“ geändert.",
+      "changeRejected": "„{title}“ bleibt unverändert.",
       "answerKept": "{count} Eintrag wurde inzwischen geändert und bleibt, wie er ist. | {count} Einträge wurden inzwischen geändert und bleiben, wie sie sind.",
       "quick": {
         "placeholder": {

@@ -448,7 +448,11 @@ final class ProjectItemControllerTest extends WebTestCase
         self::assertSame('Europe/Vienna', $this->json()['project']['timezone']);
         self::assertSame('CHF', $this->json()['project']['currency']);
 
-        foreach (['{"timezone":"Mars/Base"}', '{"currency":"euro"}'] as $body) {
+        $this->client->request('PATCH', '/api/v1/projects/'.$project->getUuid(), server: ['CONTENT_TYPE' => 'application/json'], content: '{"timezone":"Asia/Calcutta"}');
+        self::assertSame(Response::HTTP_OK, $this->httpStatus(), 'the older name a browser still gives');
+        self::assertSame('Asia/Calcutta', $this->json()['project']['timezone'], 'the name comes back as it was sent');
+
+        foreach (['{"timezone":"Mars/Base"}', '{"timezone":"+05:30"}', '{"timezone":"IST"}', '{"timezone":"asia/calcutta"}', '{"currency":"euro"}'] as $body) {
             $this->client->request('PATCH', '/api/v1/projects/'.$project->getUuid(), server: ['CONTENT_TYPE' => 'application/json'], content: $body);
             self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->httpStatus());
         }

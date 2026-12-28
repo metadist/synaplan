@@ -1769,10 +1769,16 @@
       "fromGoneFile": "From a file that is no longer in the project",
       "fromPasted": "From a text or a file in the chat",
       "addAll": "Add all {count}",
+      "removeAll": "Remove all {count}",
+      "acceptAll": "Accept all {count}",
       "rejectAll": "Reject all {count}",
       "addedAll": "{count} suggestion added. | {count} suggestions added.",
+      "removedAll": "{count} entry removed. | {count} entries removed.",
+      "acceptedAll": "{count} suggestion accepted. | {count} suggestions accepted.",
       "rejectedAll": "{count} suggestion rejected. | {count} suggestions rejected.",
       "rejected": "“{title}” rejected.",
+      "changeAccepted": "“{title}” changed.",
+      "changeRejected": "“{title}” stays as it is.",
       "answerKept": "{count} entry had changed meanwhile and stays as it is. | {count} entries had changed meanwhile and stay as they are.",
       "quick": {
         "placeholder": {

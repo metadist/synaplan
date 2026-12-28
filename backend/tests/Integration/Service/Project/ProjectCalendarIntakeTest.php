@@ -27,6 +27,7 @@ use App\Service\Project\Item\ProjectItemService;
 use App\Tests\Trait\ProjectFixturesTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 
@@ -258,7 +259,6 @@ final class ProjectCalendarIntakeTest extends KernelTestCase
         self::assertSame(['Fine'], array_column($this->dates($project), 'title'));
     }
 
-    /** A file the storage does not give right now is not called unreadable: it is read when it is there. */
     /** A series from a zone with other clock changes comes in as its next date; its cancellation still reaches that date. */
     #[DataProvider('seriesTheBoardHoldsOneDateOf')]
     public function testACancelledSeriesTakesTheOneDateTheBoardHoldsOfIt(string $rule): void
@@ -288,6 +288,7 @@ final class ProjectCalendarIntakeTest extends KernelTestCase
         yield 'a rule the board cannot hold' => ['RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1'];
     }
 
+    /** A file the storage does not give right now is not called unreadable: it is read when it is there. */
     public function testAFileThatIsNotInTheStorageIsNotCalledUnreadable(): void
     {
         $project = $this->project();
@@ -403,6 +404,44 @@ final class ProjectCalendarIntakeTest extends KernelTestCase
         self::assertSame([null, true], [$shown['proposedChangeFile'], $shown['proposedChangeFileGone']]);
     }
 
+    /** Google writes today's name of a zone, a browser gave the project the older one: the clock is the same. */
+    #[TestWith(['Asia/Calcutta', 'Asia/Kolkata'])]
+    #[TestWith(['Asia/Kolkata', 'Asia/Calcutta'])]
+    #[TestWith(['Europe/Kiev', 'Europe/Kyiv'])]
+    #[TestWith(['Europe/Kiev', 'Europe/Kiev'])]
+    public function testASeriesInTheZoneOfTheProjectByItsOtherNameStaysASeries(string $ours, string $theirs): void
+    {
+        $project = $this->project($ours);
+
+        $this->read($project, self::calendar("UID:a\nSUMMARY:Yoga\nDTSTART;TZID=".$theirs.":20270315T180000\nRRULE:FREQ=WEEKLY;BYDAY=MO"));
+
+        $date = $this->shown($project);
+        self::assertSame('FREQ=WEEKLY;BYDAY=MO', $date['rrule']);
+        self::assertSame((new \DateTimeImmutable('2027-03-15 18:00', new \DateTimeZone($theirs)))->getTimestamp(), (new \DateTimeImmutable((string) $date['startAt']))->getTimestamp());
+    }
+
+    /** The file describes the zone it names, as every file of Synaplan and of Google does. */
+    #[TestWith(['Europe/Kiev', 'Europe/Kiev'])]
+    #[TestWith(['Europe/Kiev', 'Europe/Kyiv'])]
+    #[TestWith(['Europe/Kyiv', 'Europe/Kiev'])]
+    #[TestWith(['Asia/Calcutta', 'Asia/Kolkata'])]
+    #[TestWith(['America/Godthab', 'America/Nuuk'])]
+    #[TestWith(['US/Eastern', 'America/New_York'])]
+    public function testASeriesWrittenOutInAnOlderZoneNameStaysASeriesInAnotherProject(string $from, string $to): void
+    {
+        $first = $this->project($from);
+        $file = $this->writtenOut($first, $this->own($first, ['title' => 'Yoga', 'startAt' => '2027-03-15T18:00', 'rrule' => 'FREQ=WEEKLY;BYDAY=MO']));
+        self::assertStringContainsString('BEGIN:VTIMEZONE', $file);
+        $second = $this->project($to);
+
+        $this->read($second, $file);
+
+        $date = $this->shown($second);
+        self::assertSame('FREQ=WEEKLY;BYDAY=MO', $date['rrule']);
+        self::assertSame($this->shown($first)['startAt'], $date['startAt']);
+        self::assertNull($date['detail'], 'nothing is left to check');
+    }
+
     public function testAnotherProjectIsNeverTouched(): void
     {
         $mine = $this->project();
@@ -415,6 +454,25 @@ final class ProjectCalendarIntakeTest extends KernelTestCase
 
         self::assertSame($before, $this->dates($theirs));
         self::assertCount(1, $this->dates($mine));
+    }
+
+    public function testUndoAfterAYesToACancellationBringsBackTheDateItsFileAndTheProposal(): void
+    {
+        $project = $this->project();
+        $event = "UID:castle@example.com\nDTSTAMP:20261220T000000Z\nSEQUENCE:0\nSUMMARY:Castle\nDTSTART;VALUE=DATE:20270104";
+        $this->read($project, self::calendar($event));
+        $this->answer($project, ['answer' => 'yes']);
+        $this->read($project, str_replace(['SEQUENCE:0', 'VERSION:2.0'], ['SEQUENCE:1', "VERSION:2.0\nMETHOD:CANCEL"], self::calendar($event."\nSTATUS:CANCELLED")));
+        $waits = $this->shown($project);
+        self::assertSame(['open', ['state' => 'dropped']], [$waits['state'], $waits['proposedChange']]);
+        self::assertNotSame($waits['sourceFile'], $waits['proposedChangeFile']);
+        $uuid = $this->items($project)[0]->getUuid();
+
+        $this->answer($project, ['change' => 'yes']);
+        self::assertSame([], $this->items($project));
+        static::getContainer()->get(ProjectItemAnswers::class)->answer($project, $project->getUserId(), ['items' => [$uuid], 'answer' => ProjectItemAnswers::UNDO]);
+
+        self::assertSame($waits, $this->shown($project));
     }
 
     private function project(string $zone = 'Europe/Berlin'): Project
