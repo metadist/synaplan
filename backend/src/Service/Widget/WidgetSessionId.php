@@ -36,6 +36,6 @@ final class WidgetSessionId
 
     public static function forTest(string $sessionId): string
     {
-        return str_starts_with($sessionId, WidgetSession::TEST_PREFIX) ? $sessionId : WidgetSession::TEST_PREFIX.$sessionId;
+        return WidgetSession::isTestId($sessionId) ? $sessionId : WidgetSession::TEST_PREFIX.$sessionId;
     }
 }

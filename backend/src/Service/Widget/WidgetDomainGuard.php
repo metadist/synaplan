@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service\Widget;
 
+use App\Entity\User;
+use App\Entity\Widget;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
@@ -13,8 +15,9 @@ use Symfony\Component\HttpFoundation\Response;
  * The domain allowlist of a widget's public endpoints. An empty list lets
  * every site embed the widget; otherwise the requesting host (X-Widget-Host,
  * then Origin, then Referer) must match an entry, with `*.example.com`
- * wildcards and optional ports. The signed-in owner's test and internal
- * requests skip the check.
+ * wildcards and optional ports. The dashboard is no site on that list: a test
+ * ({@see WidgetTestAccess}) and the signed-in owner's internal chat skip the
+ * check.
  */
 final readonly class WidgetDomainGuard
 {
@@ -22,37 +25,23 @@ final readonly class WidgetDomainGuard
         private Security $security,
         private LoggerInterface $logger,
         private WidgetOriginValidator $origins,
+        private WidgetTestAccess $testAccess,
     ) {
     }
 
     /**
-     * @param array<string, mixed> $config the widget's configuration
-     *
-     * @throws WidgetRequestRefused when the requesting host may not use the widget
+     * @throws WidgetRequestRefused when the requesting host may not use the
+     *                              widget, or a test is asked for without the right to
      */
-    public function check(array $config, Request $request, ?int $widgetOwnerId = null): void
+    public function check(Widget $widget, Request $request): void
     {
-        $isTestOrInternal = 'true' === $request->headers->get('X-Widget-Test-Mode')
-            || 'true' === $request->headers->get('X-Widget-Internal-Mode');
-
-        if ($isTestOrInternal && $widgetOwnerId) {
-            $user = $this->security->getUser();
-            if ($user && method_exists($user, 'getId') && $user->getId() === $widgetOwnerId) {
-                $this->logger->info('Widget domain check bypassed for owner in test/internal mode', [
-                    'user_id' => $user->getId(),
-                    'widget_owner_id' => $widgetOwnerId,
-                ]);
-
-                return;
-            }
+        // Asked first: a sign-in that ran out is renewed by the dashboard,
+        // which must not hear that the domain is wrong.
+        if ($this->testAccess->isGranted($request, $widget) || $this->isOwnersInternalChat($request, $widget)) {
+            return;
         }
 
-        // Before the domain check: the dashboard renews the sign-in and asks again.
-        if (WidgetTestAccess::isRequested($request) && null === $this->security->getUser()) {
-            throw WidgetTestAccess::signInRequired();
-        }
-
-        $allowedDomains = $config['allowedDomains'] ?? [];
+        $allowedDomains = $widget->getConfig()['allowedDomains'] ?? [];
         if (empty($allowedDomains)) {
             return;
         }
@@ -70,5 +59,15 @@ final readonly class WidgetDomainGuard
 
             throw WidgetRequestRefused::json(['error' => 'Domain not allowed', 'reason' => 'domain_not_whitelisted'], Response::HTTP_FORBIDDEN);
         }
+    }
+
+    private function isOwnersInternalChat(Request $request, Widget $widget): bool
+    {
+        if ('true' !== $request->headers->get('X-Widget-Internal-Mode')) {
+            return false;
+        }
+        $user = $this->security->getUser();
+
+        return $user instanceof User && $user->getId() === $widget->getOwnerId();
     }
 }

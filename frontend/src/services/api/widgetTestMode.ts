@@ -2,6 +2,7 @@ import { authedFetch } from './authedFetch'
 import { httpClient } from './httpClient'
 
 type WidgetHeaders = Record<string, string> | undefined
+type WidgetFetch = (url: string, init: RequestInit) => Promise<Response>
 
 const isTestMode = (headers: WidgetHeaders): boolean => headers?.['X-Widget-Test-Mode'] === 'true'
 
@@ -15,10 +16,7 @@ export function widgetCredentials(headers: WidgetHeaders): RequestCredentials {
  * the sign-in ran out while they typed, the server refuses with a 401, and the
  * request is sent again with a renewed one.
  */
-export function widgetFetch(headers: WidgetHeaders): (
-  url: string,
-  init: RequestInit
-) => Promise<Response> {
+export function widgetFetch(headers: WidgetHeaders): WidgetFetch {
   return isTestMode(headers) ? authedFetch : (url, init) => fetch(url, init)
 }
 

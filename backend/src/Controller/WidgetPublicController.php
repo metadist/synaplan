@@ -5,6 +5,7 @@ namespace App\Controller;
 use App\Entity\Chat;
 use App\Entity\File;
 use App\Entity\Message;
+use App\Entity\Widget;
 use App\Entity\WidgetSession;
 use App\Repository\ChatRepository;
 use App\Repository\FileRepository;
@@ -25,8 +26,10 @@ use App\Service\Widget\WidgetDomainGuard;
 use App\Service\Widget\WidgetHandoff;
 use App\Service\Widget\WidgetRequestRefused;
 use App\Service\Widget\WidgetService;
+use App\Service\Widget\WidgetSessionId;
 use App\Service\Widget\WidgetSessionResolver;
 use App\Service\Widget\WidgetSessionService;
+use App\Service\Widget\WidgetTestAccess;
 use Doctrine\ORM\EntityManagerInterface;
 use OpenApi\Attributes as OA;
 use Psr\Log\LoggerInterface;
@@ -148,7 +151,7 @@ class WidgetPublicController extends AbstractController
         }
 
         $config = $widget->getConfig();
-        if ($domainError = $this->ensureDomainAllowed($config, $request, $widget->getOwnerId())) {
+        if ($domainError = $this->ensureDomainAllowed($widget, $request)) {
             return $domainError;
         }
 
@@ -235,7 +238,7 @@ class WidgetPublicController extends AbstractController
         }
 
         $config = $widget->getConfig();
-        if ($domainError = $this->ensureDomainAllowed($config, $request, $widget->getOwnerId())) {
+        if ($domainError = $this->ensureDomainAllowed($widget, $request)) {
             return $domainError;
         }
 
@@ -248,7 +251,7 @@ class WidgetPublicController extends AbstractController
             ], Response::HTTP_BAD_REQUEST);
         }
 
-        $session = $this->em->getRepository(WidgetSession::class)->findByWidgetAndSession($widgetId, $sessionId);
+        $session = $this->storedSession($request, $widgetId, $sessionId);
         if (!$session) {
             return $this->json(['error' => 'Session not found'], Response::HTTP_NOT_FOUND);
         }
@@ -382,10 +385,10 @@ class WidgetPublicController extends AbstractController
         if (!$widget || !$this->widgetService->isWidgetActive($widget)) {
             return $this->json(['error' => 'Widget not found'], Response::HTTP_NOT_FOUND);
         }
-        if ($domainError = $this->ensureDomainAllowed($widget->getConfig(), $request, $widget->getOwnerId())) {
+        if ($domainError = $this->ensureDomainAllowed($widget, $request)) {
             return $domainError;
         }
-        $session = $this->sessionService->getSession($widgetId, $sessionId);
+        $session = $this->storedSession($request, $widgetId, $sessionId);
         $chatId = $session?->getChatId();
         if (!$session || null === $chatId || $chatId <= 0) {
             return $this->json(['success' => false, 'error' => 'Passage not found'], Response::HTTP_NOT_FOUND);
@@ -466,7 +469,7 @@ class WidgetPublicController extends AbstractController
 
         // Check domain whitelist
         $config = $widget->getConfig();
-        if ($domainError = $this->ensureDomainAllowed($config, $request, $widget->getOwnerId())) {
+        if ($domainError = $this->ensureDomainAllowed($widget, $request)) {
             return $domainError;
         }
 
@@ -736,12 +739,11 @@ class WidgetPublicController extends AbstractController
             ], Response::HTTP_NOT_FOUND);
         }
 
-        $config = $widget->getConfig();
-        if ($domainError = $this->ensureDomainAllowed($config, $request, $widget->getOwnerId())) {
+        if ($domainError = $this->ensureDomainAllowed($widget, $request)) {
             return $domainError;
         }
 
-        $session = $this->sessionService->getSession($widgetId, $sessionId);
+        $session = $this->storedSession($request, $widgetId, $sessionId);
         if (!$session) {
             return $this->json([
                 'success' => true,
@@ -898,13 +900,12 @@ class WidgetPublicController extends AbstractController
         }
 
         // Check domain restrictions
-        $config = $widget->getConfig();
-        if ($domainError = $this->ensureDomainAllowed($config, $request, $widget->getOwnerId())) {
+        if ($domainError = $this->ensureDomainAllowed($widget, $request)) {
             return $domainError;
         }
 
         // Get the session
-        $session = $this->sessionService->getSession($widgetId, $sessionId);
+        $session = $this->storedSession($request, $widgetId, $sessionId);
         if (!$session) {
             return $this->json(['error' => 'Session not found'], Response::HTTP_NOT_FOUND);
         }
@@ -976,14 +977,12 @@ class WidgetPublicController extends AbstractController
     }
 
     /**
-     * @param array<string, mixed> $config
-     *
      * @see WidgetDomainGuard
      */
-    private function ensureDomainAllowed(array $config, Request $request, ?int $widgetOwnerId = null): ?JsonResponse
+    private function ensureDomainAllowed(Widget $widget, Request $request): ?JsonResponse
     {
         try {
-            $this->domainGuard->check($config, $request, $widgetOwnerId);
+            $this->domainGuard->check($widget, $request);
         } catch (WidgetRequestRefused $refused) {
             return $this->json($refused->payload, $refused->httpStatus);
         }
@@ -992,11 +991,26 @@ class WidgetPublicController extends AbstractController
     }
 
     /**
+     * The session a request reads. A test is stored under the server's
+     * prefix, which the browser does not know; ensureDomainAllowed() has
+     * refused a test that is asked for without the right to. To a visitor
+     * an id that names a test finds nothing.
+     */
+    private function storedSession(Request $request, string $widgetId, string $sessionId): ?WidgetSession
+    {
+        if (WidgetTestAccess::isRequested($request)) {
+            return $this->sessionService->getSession($widgetId, WidgetSessionId::forTest($sessionId));
+        }
+
+        return WidgetSessionId::claimsTest($sessionId) ? null : $this->sessionService->getSession($widgetId, $sessionId);
+    }
+
+    /**
      * @see WidgetSessionResolver
      *
      * @return WidgetSession|JsonResponse the session, or the answer that refuses it
      */
-    private function resolveSessionWithMode(Request $request, \App\Entity\Widget $widget, string $sessionId): WidgetSession|JsonResponse
+    private function resolveSessionWithMode(Request $request, Widget $widget, string $sessionId): WidgetSession|JsonResponse
     {
         try {
             return $this->sessionResolver->resolve($request, $widget, $sessionId);

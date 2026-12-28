@@ -13,6 +13,12 @@ use Doctrine\Persistence\ManagerRegistry;
  */
 class WidgetSessionRepository extends ServiceEntityRepository
 {
+    /**
+     * Leaves tests out of a list or a count. `LIKE 'test_%'` would also hide
+     * a visitor's `testing…`: there `_` stands for any character.
+     */
+    private const NOT_A_TEST = 'SUBSTRING(ws.sessionId, 1, 5) <> :testPrefix';
+
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, WidgetSession::class);
@@ -73,27 +79,29 @@ class WidgetSessionRepository extends ServiceEntityRepository
     }
 
     /**
-     * Row ids of test sessions without a message since then, in id order.
+     * Sessions the database takes for a test and that had no message since
+     * then, in id order. Its comparison ignores case, so the caller asks
+     * {@see WidgetSession::isTestId()} before it deletes one.
      *
-     * @return list<int>
+     * @return array<int, string> session id by row id
      */
-    public function idleTestIdsAfter(int $afterId, int $idleSince, int $limit): array
+    public function idleTestsAfter(int $afterId, int $idleSince, int $limit): array
     {
-        $ids = $this->createQueryBuilder('ws')
-            ->select('ws.id')
+        $rows = $this->createQueryBuilder('ws')
+            ->select('ws.id, ws.sessionId')
             ->where('ws.id > :after')
-            ->andWhere('SUBSTRING(ws.sessionId, 1, 5) = :prefix')
+            ->andWhere('SUBSTRING(ws.sessionId, 1, 5) = :testPrefix')
             ->andWhere('ws.lastMessage < :idleSince')
             ->andWhere('ws.created < :idleSince')
             ->setParameter('after', $afterId)
-            ->setParameter('prefix', WidgetSession::TEST_PREFIX)
+            ->setParameter('testPrefix', WidgetSession::TEST_PREFIX)
             ->setParameter('idleSince', $idleSince)
             ->orderBy('ws.id', 'ASC')
             ->setMaxResults($limit)
             ->getQuery()
-            ->getSingleColumnResult();
+            ->getArrayResult();
 
-        return array_map(intval(...), $ids);
+        return array_column($rows, 'sessionId', 'id');
     }
 
     /**
@@ -124,10 +132,10 @@ class WidgetSessionRepository extends ServiceEntityRepository
             ->select('COUNT(ws.id)')
             ->where('ws.widgetId = :widgetId')
             ->andWhere('ws.lastMessage > :threshold')
-            ->andWhere('ws.sessionId NOT LIKE :testPrefix')
+            ->andWhere(self::NOT_A_TEST)
             ->setParameter('widgetId', $widgetId)
             ->setParameter('threshold', $activeThreshold)
-            ->setParameter('testPrefix', 'test_%')
+            ->setParameter('testPrefix', WidgetSession::TEST_PREFIX)
             ->getQuery()
             ->getSingleScalarResult();
     }
@@ -143,9 +151,9 @@ class WidgetSessionRepository extends ServiceEntityRepository
         $results = $this->createQueryBuilder('ws')
             ->select('ws.mode, COUNT(ws.id) as cnt')
             ->where('ws.widgetId = :widgetId')
-            ->andWhere('ws.sessionId NOT LIKE :testPrefix')
+            ->andWhere(self::NOT_A_TEST)
             ->setParameter('widgetId', $widgetId)
-            ->setParameter('testPrefix', 'test_%')
+            ->setParameter('testPrefix', WidgetSession::TEST_PREFIX)
             ->groupBy('ws.mode')
             ->getQuery()
             ->getArrayResult();
@@ -184,9 +192,9 @@ class WidgetSessionRepository extends ServiceEntityRepository
         $qb = $this->createQueryBuilder('ws')
             ->select('ws.mode, COUNT(ws.id) AS cnt')
             ->where('ws.widgetId = :widgetId')
-            ->andWhere('ws.sessionId NOT LIKE :testPrefix')
+            ->andWhere(self::NOT_A_TEST)
             ->setParameter('widgetId', $widgetId)
-            ->setParameter('testPrefix', 'test_%');
+            ->setParameter('testPrefix', WidgetSession::TEST_PREFIX);
 
         $this->applyWidgetSessionListFilters($qb, $filters);
         $qb->groupBy('ws.mode');
@@ -224,9 +232,9 @@ class WidgetSessionRepository extends ServiceEntityRepository
         $qb = $this->createQueryBuilder('ws')
             ->select('COUNT(ws.id)')
             ->where('ws.widgetId = :widgetId')
-            ->andWhere('ws.sessionId NOT LIKE :testPrefix')
+            ->andWhere(self::NOT_A_TEST)
             ->setParameter('widgetId', $widgetId)
-            ->setParameter('testPrefix', 'test_%');
+            ->setParameter('testPrefix', WidgetSession::TEST_PREFIX);
 
         $this->applyWidgetSessionListFilters($qb, $filters);
 
@@ -251,9 +259,9 @@ class WidgetSessionRepository extends ServiceEntityRepository
         $qb = $this->createQueryBuilder('ws')
             ->select('COALESCE(SUM(ws.messageCount), 0)')
             ->where('ws.widgetId = :widgetId')
-            ->andWhere('ws.sessionId NOT LIKE :testPrefix')
+            ->andWhere(self::NOT_A_TEST)
             ->setParameter('widgetId', $widgetId)
-            ->setParameter('testPrefix', 'test_%');
+            ->setParameter('testPrefix', WidgetSession::TEST_PREFIX);
 
         $this->applyWidgetSessionListFilters($qb, $filters);
 
@@ -271,9 +279,9 @@ class WidgetSessionRepository extends ServiceEntityRepository
         return $this->createQueryBuilder('ws')
             ->select('SUM(ws.messageCount)')
             ->where('ws.widgetId = :widgetId')
-            ->andWhere('ws.sessionId NOT LIKE :testPrefix')
+            ->andWhere(self::NOT_A_TEST)
             ->setParameter('widgetId', $widgetId)
-            ->setParameter('testPrefix', 'test_%')
+            ->setParameter('testPrefix', WidgetSession::TEST_PREFIX)
             ->getQuery()
             ->getSingleScalarResult() ?? 0;
     }
@@ -338,9 +346,9 @@ class WidgetSessionRepository extends ServiceEntityRepository
     ): array {
         $qb = $this->createQueryBuilder('ws')
             ->where('ws.widgetId = :widgetId')
-            ->andWhere('ws.sessionId NOT LIKE :testPrefix')
+            ->andWhere(self::NOT_A_TEST)
             ->setParameter('widgetId', $widgetId)
-            ->setParameter('testPrefix', 'test_%');
+            ->setParameter('testPrefix', WidgetSession::TEST_PREFIX);
 
         $this->applyWidgetSessionListFilters($qb, $filters);
 
@@ -379,10 +387,10 @@ class WidgetSessionRepository extends ServiceEntityRepository
         return $this->createQueryBuilder('ws')
             ->where('ws.widgetId = :widgetId')
             ->andWhere('ws.mode = :mode')
-            ->andWhere('ws.sessionId NOT LIKE :testPrefix')
+            ->andWhere(self::NOT_A_TEST)
             ->setParameter('widgetId', $widgetId)
             ->setParameter('mode', WidgetSession::MODE_WAITING)
-            ->setParameter('testPrefix', 'test_%')
+            ->setParameter('testPrefix', WidgetSession::TEST_PREFIX)
             ->orderBy('ws.lastMessage', 'DESC')
             ->getQuery()
             ->getResult();

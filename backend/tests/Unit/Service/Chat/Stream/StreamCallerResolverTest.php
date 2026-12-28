@@ -24,7 +24,6 @@ use Doctrine\ORM\EntityRepository;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
-use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\InputBag;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
@@ -101,7 +100,7 @@ final class StreamCallerResolverTest extends TestCase
         self::assertNotNull($caller->guestSession);
     }
 
-    public function testATestWithoutTheOwnersSignInIsRefusedAndNotKeptAsAVisit(): void
+    public function testATestIsRefusedAndNotKeptAsAVisit(): void
     {
         $request = self::widgetRequest('sess-1');
         $request->headers->set('X-Widget-Test-Mode', 'true');
@@ -152,7 +151,6 @@ final class StreamCallerResolverTest extends TestCase
             $guests ?? $this->createStub(GuestSessionService::class),
             $guestConfig,
             $em,
-            $this->createStub(Security::class),
             $this->createStub(ProviderDiagnosticsAccess::class),
             new NullLogger(),
             $connections ?? new WidgetConnectionLimit(self::window('widget_message_ip', 0, '1 minute'), new NullLogger()),

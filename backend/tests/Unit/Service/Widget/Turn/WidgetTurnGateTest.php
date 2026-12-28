@@ -8,6 +8,7 @@ use App\Entity\User;
 use App\Entity\Widget;
 use App\Entity\WidgetSession;
 use App\Service\Http\LimitWindow;
+use App\Service\Iam\AccessGate;
 use App\Service\Widget\Turn\WidgetTurn;
 use App\Service\Widget\Turn\WidgetTurnGate;
 use App\Service\Widget\WidgetConnectionLimit;
@@ -16,6 +17,7 @@ use App\Service\Widget\WidgetRequestRefused;
 use App\Service\Widget\WidgetService;
 use App\Service\Widget\WidgetSessionResolver;
 use App\Service\Widget\WidgetSessionService;
+use App\Service\Widget\WidgetTestAccess;
 use App\Service\Widget\WidgetVisitorIdentity;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
@@ -279,7 +281,10 @@ final class WidgetTurnGateTest extends TestCase
             $this->connectionLimit,
         );
 
-        return new WidgetTurnGate($widgets, new WidgetDomainGuard($this->createStub(Security::class), new NullLogger(), new \App\Service\Widget\WidgetOriginValidator()), $resolver, $sessions, $em, $this->identity(), new WidgetConnectionLimit($this->connectionWindow, new NullLogger()));
+        $security = $this->createStub(Security::class);
+        $domains = new WidgetDomainGuard($security, new NullLogger(), new \App\Service\Widget\WidgetOriginValidator(), new WidgetTestAccess($security, $this->createStub(AccessGate::class)));
+
+        return new WidgetTurnGate($widgets, $domains, $resolver, $sessions, $em, $this->identity(), new WidgetConnectionLimit($this->connectionWindow, new NullLogger()));
     }
 
     /**

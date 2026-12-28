@@ -105,11 +105,17 @@ final class WidgetTestSessionControllerTest extends WebTestCase implements Route
         $this->sessionOn($widget, 'test_sess_1', $private, time());
         $this->sessionOn($widget, 'test_sess_2', $visitors, time());
 
+        // A widget chat of another account that no session uses.
+        $foreign = $this->chatOf($this->createUser('widget-test-stranger'));
+        $this->sessionOn($widget, 'test_sess_3', $foreign, time());
+
         $this->end($widget, 'sess_1', $owner);
         $this->end($widget, 'sess_2', $owner);
+        $this->end($widget, 'sess_3', $owner);
 
         self::assertTrue($this->isStored(Chat::class, $private->getId()));
         self::assertTrue($this->isStored(Chat::class, $visitors->getId()));
+        self::assertTrue($this->isStored(Chat::class, $foreign->getId()));
     }
 
     public function testOnlyThePeopleWhoMayTestTheWidgetCloseATest(): void
@@ -168,6 +174,51 @@ final class WidgetTestSessionControllerTest extends WebTestCase implements Route
         $this->end($widget, 'sess_1', $owner);
         $session = $this->em->getRepository(WidgetSession::class)->findOneBy(['widgetId' => $widget->getWidgetId()]);
         self::assertSame(0, $this->em->getRepository(File::class)->count(['userSessionId' => $session?->getId()]));
+    }
+
+    /**
+     * The test shows the widget as a visitor sees it, the download of an
+     * uploaded file included. The browser does not know the id the test is
+     * stored under, and the dashboard is not on the widget's list of sites.
+     */
+    public function testAnUploadOfATestIsDownloadedByThoseWhoMayTestOnly(): void
+    {
+        $owner = $this->createUser('widget-test-owner');
+        $stranger = $this->createUser('widget-test-stranger');
+        $widget = $this->widgetOf($owner);
+        $widget->setConfig(['allowFileUpload' => true, 'allowedDomains' => ['shop.example.com']]);
+        $chat = $this->chatOf($owner);
+        $session = $this->sessionOn($widget, 'test_sess_1', $chat, time());
+        [$file] = $this->uploadIn($session);
+        $this->em->getRepository(Message::class)->findOneBy(['chatId' => $chat->getId()])?->addFile($file);
+        $this->em->flush();
+        $uri = '/api/v1/widget/'.$widget->getWidgetId().'/files/'.$file->getId().'/download?sessionId=sess_1';
+        $asTest = ['HTTP_X_WIDGET_TEST_MODE' => 'true'];
+
+        $this->client->request('GET', $uri, [], [], $asTest);
+        self::assertResponseStatusCodeSame(401);
+
+        $this->authenticateClient($this->client, $stranger);
+        $this->client->request('GET', $uri, [], [], $asTest);
+        self::assertResponseStatusCodeSame(403);
+
+        $this->authenticateClient($this->client, $owner);
+        $this->client->request('GET', $uri, [], [], ['HTTP_ORIGIN' => 'https://shop.example.com']);
+        self::assertResponseStatusCodeSame(404, 'A visitor does not reach a test under the id the browser knows.');
+        $stored = str_replace('sess_1', 'Test_sess_1', $uri);
+        $this->client->request('GET', $stored, [], [], ['HTTP_ORIGIN' => 'https://shop.example.com']);
+        self::assertResponseStatusCodeSame(404, 'Nor under the id it is stored as, which the database compares without case.');
+        $history = '/api/v1/widget/'.$widget->getWidgetId().'/history?sessionId=test_sess_1';
+        $this->client->request('GET', $history, [], [], ['HTTP_ORIGIN' => 'https://shop.example.com']);
+        self::assertNull(json_decode((string) $this->client->getResponse()->getContent(), true)['chatId']);
+        $this->client->request('GET', str_replace('test_sess_1', 'sess_1', $history), [], [], $asTest);
+        self::assertSame($chat->getId(), json_decode((string) $this->client->getResponse()->getContent(), true)['chatId']);
+
+        $this->client->request('GET', $uri, [], [], $asTest);
+        self::assertResponseIsSuccessful((string) $this->client->getResponse()->getContent());
+        self::assertStringContainsString('order.txt', (string) $this->client->getResponse()->headers->get('content-disposition'));
+
+        $this->end($widget, 'sess_1', $owner);
     }
 
     public function testAnUploadInTestModeWithoutASignInIsRefusedAndNotKept(): void

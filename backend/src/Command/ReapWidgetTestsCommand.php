@@ -88,9 +88,13 @@ final class ReapWidgetTestsCommand extends Command
         $failed = 0;
         $afterId = 0;
         do {
-            $ids = $this->sessions->idleTestIdsAfter($afterId, $idleSince, self::PAGE_SIZE);
-            foreach ($ids as $id) {
+            $page = $this->sessions->idleTestsAfter($afterId, $idleSince, self::PAGE_SIZE);
+            foreach ($page as $id => $sessionId) {
                 $afterId = $id;
+                if (!WidgetSession::isTestId($sessionId)) {
+                    // `Test_…`: the database ignores case, a test's id does not.
+                    continue;
+                }
                 if ($dryRun || $this->reap($id)) {
                     ++$deleted;
                     continue;
@@ -101,11 +105,14 @@ final class ReapWidgetTestsCommand extends Command
                     return [$deleted, $failed];
                 }
             }
-        } while (self::PAGE_SIZE === \count($ids));
+        } while (self::PAGE_SIZE === \count($page));
 
         return [$deleted, $failed];
     }
 
+    /**
+     * @return bool false when the deletion failed; a test that is gone by now counts as deleted
+     */
     private function reap(int $id): bool
     {
         try {

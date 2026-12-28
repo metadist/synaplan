@@ -660,6 +660,7 @@ import { useDateFormat } from '@/composables/useDateFormat'
 import { parseAIResponse } from '@/utils/responseParser'
 import { createSmoothStream, type SmoothStream } from '@/utils/smoothStream'
 import { createUuid } from '@/utils/uuid'
+import { widgetCredentials, widgetFetch } from '@/services/api/widgetTestMode'
 import { getMarkdownRenderer } from '@/composables/useMarkdown'
 import {
   subscribeToWidgetSessionRealtime,
@@ -1879,11 +1880,10 @@ const downloadFileById = async (fileId: number | undefined, filename: string | u
   const downloadFilename = filename || 'file'
 
   try {
-    // Use public widget file download endpoint (no auth required)
     const downloadUrl = `${props.apiUrl}/api/v1/widget/${props.widgetId}/files/${fileId}/download?sessionId=${encodeURIComponent(sessionId.value)}`
-    const response = await fetch(downloadUrl, {
+    const response = await widgetFetch(testModeHeaders.value)(downloadUrl, {
       method: 'GET',
-      credentials: props.testMode ? 'include' : 'omit',
+      credentials: widgetCredentials(testModeHeaders.value),
       headers: testModeHeaders.value,
     })
 

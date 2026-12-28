@@ -67,30 +67,42 @@ final readonly class WidgetTestSessionCleanup
             throw new \LogicException('Only a test session is cleared.');
         }
 
-        $this->deleteChat($session);
-        $this->deleteUploads($session);
+        $widgetOwnerId = $this->widgets->findByWidgetId($session->getWidgetId())?->getOwnerId();
+        $chat = $this->ownChat($session, $widgetOwnerId);
+        // Uploads of earlier releases sit in the owner's search index. Once
+        // the widget is deleted, the test's chat still names the account.
+        $ownerId = $widgetOwnerId ?? $chat?->getUserId() ?? 0;
 
-        $session->setChatId(null);
-        $session->setMessageCount(0);
-        $session->setFileCount(0);
-        $session->setLastMessagePreview(null);
-        $session->setTitle(null);
+        if (null !== $chat) {
+            $this->deleteChat($chat);
+        }
+        $this->deleteUploads($session, $ownerId);
+
+        $session->forgetTest();
         $this->em->flush();
     }
 
     /**
      * Earlier releases took the chat id from the browser, so an old test
-     * session can name a chat that is not its own: only a widget chat that
-     * no visitor's session uses is deleted.
+     * session can name a chat that is not its own: only a widget chat of the
+     * widget's owner that no visitor's session uses is the test's.
      */
-    private function deleteChat(WidgetSession $session): void
+    private function ownChat(WidgetSession $session, ?int $widgetOwnerId): ?Chat
     {
         $chatId = $session->getChatId();
         $chat = null !== $chatId ? $this->chats->find($chatId) : null;
-        if (!$chat instanceof Chat || self::CHAT_SOURCE !== $chat->getSource() || $this->sessions->isVisitorChat((int) $chatId)) {
-            return;
+        if (!$chat instanceof Chat || self::CHAT_SOURCE !== $chat->getSource()) {
+            return null;
+        }
+        if (null !== $widgetOwnerId && $chat->getUserId() !== $widgetOwnerId) {
+            return null;
         }
 
+        return $this->sessions->isVisitorChat((int) $chatId) ? null : $chat;
+    }
+
+    private function deleteChat(Chat $chat): void
+    {
         $this->em->wrapInTransaction(function () use ($chat): void {
             // An answer stored meanwhile waits for this lock and then finds
             // no chat; without it, its row would outlive the chat.
@@ -99,15 +111,9 @@ final readonly class WidgetTestSessionCleanup
         });
     }
 
-    private function deleteUploads(WidgetSession $session): void
+    private function deleteUploads(WidgetSession $session, int $ownerId): void
     {
-        $uploads = $this->uploads->ofSession((int) $session->getId());
-        if ([] === $uploads) {
-            return;
-        }
-
-        $ownerId = (int) $this->widgets->findByWidgetId($session->getWidgetId())?->getOwnerId();
-        foreach ($uploads as $upload) {
+        foreach ($this->uploads->ofSession((int) $session->getId()) as $upload) {
             $this->files->deleteFile($ownerId, $upload);
         }
     }
