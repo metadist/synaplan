@@ -9,6 +9,7 @@ use App\Message\RunChatUnit;
 use App\Repository\ApprovalRepository;
 use App\Service\Chat\Loop\ChatRunApprovals;
 use App\Service\Chat\Loop\ChatRunEnd;
+use App\Service\Chat\Loop\ChatRunEvents;
 use App\Service\Chat\Loop\ChatRunMediaWake;
 use App\Service\Chat\Loop\ChatRunReapPolicy;
 use App\Service\Chat\Loop\ChatRunRejectNote;
@@ -73,6 +74,7 @@ final class ChatRunReapTest extends ChatLoopCase
         self::assertSame(ChatRunEnd::Answered, $stored->end);
         self::assertSame(FakeChatRunToolbox::APPROVAL_ID, $this->tools->runs[1]['approvalId']);
         self::assertCount(2, $this->tools->runs);
+        self::assertSame(['declined' => false, 'failed' => false], $this->shownStep($state->runId));
     }
 
     public function testADeclinedWriteIsNotRunAndTheModelIsTold(): void
@@ -88,6 +90,7 @@ final class ChatRunReapTest extends ChatLoopCase
         self::assertCount(1, $this->tools->runs);
         self::assertSame(ChatRunStep::DECLINED, $model->calls[1]['messages'][3]['content']);
         self::assertSame(ChatRunEnd::Answered, $this->stored($state->runId)->end);
+        self::assertSame(['declined' => true, 'failed' => false], $this->shownStep($state->runId));
     }
 
     public function testTheNoteOnADeclinedWriteReachesTheModelAsThePersonsWords(): void
@@ -106,6 +109,7 @@ final class ChatRunReapTest extends ChatLoopCase
         self::assertStringContainsString("\"take the other 'offer' instead\"", $told);
         self::assertStringContainsString('Do not run the same action again', $told);
         self::assertCount(1, $this->tools->runs, 'the declined call never ran');
+        self::assertSame(['declined' => true, 'failed' => false], $this->shownStep($state->runId));
         self::assertSame(ChatRunEnd::Answered, $this->stored($state->runId)->end);
     }
 
@@ -161,6 +165,7 @@ final class ChatRunReapTest extends ChatLoopCase
 
         self::assertCount(1, $this->tools->runs);
         self::assertSame(ChatRunEnd::Answered, $this->stored($state->runId)->end);
+        self::assertSame(['declined' => true, 'failed' => false], $this->shownStep($state->runId), 'an approval that ran out was not approved either');
     }
 
     public function testAnApprovalForAnotherRunDoesNotResumeThisOne(): void
@@ -233,6 +238,19 @@ final class ChatRunReapTest extends ChatLoopCase
         (new \ReflectionProperty(Approval::class, 'id'))->setValue($this->approval, FakeChatRunToolbox::APPROVAL_ID);
 
         return $stored;
+    }
+
+    /**
+     * How the step list shows the run's only tool call.
+     *
+     * @return array{declined: mixed, failed: mixed}
+     */
+    private function shownStep(string $runId): array
+    {
+        $steps = array_values(array_filter($this->events->replay($runId, 0), static fn (array $event): bool => ChatRunEvents::TOOL_RESULT === $event['event']));
+        self::assertCount(1, $steps);
+
+        return ['declined' => $steps[0]['data']['declined'] ?? null, 'failed' => $steps[0]['data']['failed'] ?? null];
     }
 
     private function waitingApproval(): Approval

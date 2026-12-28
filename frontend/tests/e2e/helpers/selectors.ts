@@ -224,6 +224,11 @@ export const selectors = {
     katexFormula: '.katex',
     katexDisplay: '.katex-display',
     katexError: '.katex-error',
+    /** Footer of a message: when it was written, its details, the pager of its versions, "…" */
+    messageTime: '[data-testid="message-time"]',
+    messageInfo: '[data-testid="btn-message-info"]',
+    messageVersions: '[data-testid="message-versions"]',
+    messageMore: '[data-testid="btn-message-more"]',
     /** Audio player section rendered for an `audio` message part (TTS / voice reply / uploads) */
     messageAudio: '[data-testid="section-message-audio"]',
     // The "Again with… ▾" control is a single button that opens the model
@@ -234,6 +239,7 @@ export const selectors = {
     againDropdownPanel: '[data-testid="dropdown-again-models"]',
     againDropdownItem: 'button.dropdown-item',
     modelToggle: '[data-testid="btn-model-toggle"]',
+    modelPanel: '[data-testid="dropdown-model-panel"]',
     toolsToggle: '[data-testid="btn-tools-toggle"]',
     toolsPanel: '[data-testid="dropdown-tools-panel"]',
     toolsActiveBadge: '[data-testid="badge-tools-active"]',

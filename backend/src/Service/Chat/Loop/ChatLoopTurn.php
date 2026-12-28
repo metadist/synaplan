@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Loop;
 
+use App\AI\Provider\PromptCacheKey;
 use App\AI\Tool\TextToolProtocol;
 use App\AI\ToolCalling\ToolCallParser;
 use App\Entity\Chat;
@@ -82,11 +83,19 @@ final readonly class ChatLoopTurn
         $aiOptions['tools'] = [...$this->tools->declarations($scope), ChatLoopTools::updatePlan(), ChatRunQuestions::declaration()];
         $aiOptions['tool_choice'] = 'auto';
         $messages = ChatLoopPrompt::withTableRule($messages, $aiOptions['tools']);
-        if (self::searchAsked($turn, $options, $aiOptions['tools'])) {
-            $messages[0]['content'] .= "\n\n".ChatLoopPrompt::SEARCH_ASKED;
-        }
-        if (!$this->loopModels->sendsTools($model->provider, $model->modelName)) {
+        $asText = !$this->loopModels->sendsTools($model->provider, $model->modelName);
+        if ($asText) {
             $aiOptions[TextToolProtocol::OPTION] = true;
+        }
+        $citation = ChatRunCitationNote::for($model->provider, $asText);
+        if (ChatRunSearchResults::offersWeb($aiOptions['tools'])) {
+            $messages = $citation->onto($messages);
+        }
+        if (self::searchAsked($turn, $options, $aiOptions['tools'])) {
+            $messages = ChatLoopPrompt::withSearchOrder($messages, $citation->claude);
+            if ($citation->claude) {
+                $aiOptions[PromptCacheKey::LAST_BLOCK_ONCE] = true;
+            }
         }
         // The run sends the whole transcript; a stored provider response would skip it.
         unset($aiOptions['previous_response_id']);

@@ -141,6 +141,25 @@ final class ChatRunEdgesTest extends TestCase
         self::assertStringEndsWith(ChatRunNumberedSources::NOTE, $sent[0]['content']);
     }
 
+    public function testAFinishCallOfAnotherModelGetsTheNoteOnlyOnceItHoldsPages(): void
+    {
+        $rules = ['role' => 'system', 'content' => 'Rules.'];
+        $page = ['role' => 'tool', 'tool_call_id' => 'c1', 'name' => 'web_fetch', 'content' => "Title: Report\nURL: https://example.org/report\n\nRevenue rose 12%."];
+        $sent = [];
+        $ai = $this->createMock(AiFacade::class);
+        $ai->expects(self::exactly(2))->method('chat')
+            ->willReturnCallback(static function (array $m) use (&$sent): array {
+                $sent[] = $m[0]['content'];
+
+                return ['content' => 'ok'];
+            });
+
+        $this->model($ai, true)->call($this->state('openai'), [$rules, ['role' => 'user', 'content' => 'Hi']], [ChatLoopTools::finish()], 'required');
+        $this->model($ai, true)->call($this->state('openai'), [$rules, $page], [ChatLoopTools::finish()], 'required');
+
+        self::assertSame(['Rules.', "Rules.\n\n".ChatRunNumberedSources::NOTE], $sent);
+    }
+
     public function testAClaudeCallWithoutTheWebToolsReadsThePagesAsTextAndGetsNoCitationNote(): void
     {
         $page = "Title: Report\nURL: https://example.org/report\n\nRevenue rose 12%.";

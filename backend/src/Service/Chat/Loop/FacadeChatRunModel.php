@@ -23,7 +23,6 @@ use Psr\Log\LoggerInterface;
 final readonly class FacadeChatRunModel implements ChatRunModel
 {
     private const MICRO = 1_000_000;
-    private const ANTHROPIC = 'anthropic';
 
     public function __construct(
         private AiFacade $ai,
@@ -64,11 +63,12 @@ final readonly class FacadeChatRunModel implements ChatRunModel
         // Every other model reads them numbered and writes [n], which becomes the link, also in a finish call's answer.
         $pages = [];
         $flush = null;
-        $claude = !$asText && self::ANTHROPIC === strtolower($provider);
-        if ($claude && ChatRunSearchResults::offersWeb($tools)) {
+        $citation = ChatRunCitationNote::for($provider, $asText);
+        $offersWeb = ChatRunSearchResults::offersWeb($tools);
+        if ($citation->claude && $offersWeb) {
             $messages = ChatRunSearchResults::forClaude($messages);
-        } elseif (!$claude && ChatRunNumberedSources::answersWithSources($tools)) {
-            $numbered = ChatRunNumberedSources::number($messages, ChatRunSearchResults::offersWeb($tools));
+        } elseif (!$citation->claude && ChatRunNumberedSources::answersWithSources($tools)) {
+            $numbered = ChatRunNumberedSources::number($messages);
             $messages = $numbered->messages;
             $pages = $numbered->pages;
             if ([] !== $pages) {
@@ -81,6 +81,10 @@ final readonly class FacadeChatRunModel implements ChatRunModel
                     $shown($cited->end());
                 };
             }
+        }
+        // The note stands there from the turn's first call on, or once a finish call holds pages.
+        if ($offersWeb || [] !== $pages) {
+            $messages = $citation->onto($messages);
         }
         if ([] !== $tools) {
             $options['tools'] = $tools;

@@ -79,17 +79,22 @@ describe('getCostTier', () => {
     expect(getCostTier(rows[0]!, rows).tier).toBe('mid')
   })
 
-  it('falls back to the average when an image row has no capability price', () => {
-    const priced = image('Flare', 0.01317, 0.05268)
-    const bare = model(0, 0.2)
-    const peers = [priced, bare]
+  it('compares an image row without capability prices by its price per image', () => {
+    const cheap = image('Flare', 0.01317, 0.05268)
+    const bare = priced('Bare', 0.2, 'image')
 
-    expect(getCostTier(bare, peers, 'PIC2PIC').tier).toBe('mid')
-    expect(getCostTier(bare, peers, 'PIC2PIC').tier).toBe(getCostTier(bare, peers).tier)
+    expect(getCostTier(bare, [cheap, bare, cheap], 'PIC2PIC').tier).toBe('high')
+  })
+
+  it('does not compare an image model priced per token with prices per image', () => {
+    const perToken = { ...image('Own', 40, 40), comparablePrice: { amount: 45, unit: '1M tokens' } }
+    const rows = [image('A', 0.02, 0.02), image('B', 0.04, 0.04), perToken]
+
+    expect(getCostTier(perToken, rows, 'TEXT2PIC').tier).toBe('mid')
   })
 
   it.each(['TEXT2PIC', 'PIC2PIC'])(
-    'falls back to the average price for %s when a row has no capability prices',
+    'falls back to the listed prices for %s when a row has no capability prices',
     (capability) => {
       const rows: AIModel[] = [
         flatImage('Cheap', 0.01),
@@ -102,7 +107,65 @@ describe('getCostTier', () => {
       expect(getCostTier(rows[2]!, rows, capability).tier).toBe('high')
     }
   )
+
+  it('labels speech recognition by the price per hour, whatever unit the catalog uses', () => {
+    const rows = [
+      priced('whisper-large-v3-turbo', 0.04, 'hour', { priceIn: 0.04 }),
+      priced('Grok STT', 0.1, 'hour', { priceIn: 0.1 }),
+      priced('whisper-large-v3', 0.111, 'hour', { priceIn: 0.111 }),
+      priced('Muse Voice Transcribe', 0.18, 'hour', { priceIn: 0.18 }),
+      priced('Scaleway Whisper Large v3', 0.198, 'hour', { priceIn: 0.0033 }),
+      priced('Voxtral Mini Transcribe 3', 0.21, 'hour', { priceIn: 0.0035 }),
+      priced('GPT Transcribe', 0.27, 'hour', { priceIn: 0.0045 }),
+      priced('Gemini 3.5 Transcribe', 0.3, 'hour', { priceIn: 0.003, priceOut: 0.002 }),
+      { ...model(0, 0, true), name: 'Whisper on this server', comparablePrice: null },
+    ]
+
+    expect(rows.map((row) => [row.name, getCostTier(row, rows).tier])).toEqual([
+      ['whisper-large-v3-turbo', 'low'],
+      ['Grok STT', 'mid'],
+      ['whisper-large-v3', 'mid'],
+      ['Muse Voice Transcribe', 'mid'],
+      ['Scaleway Whisper Large v3', 'mid'],
+      ['Voxtral Mini Transcribe 3', 'mid'],
+      ['GPT Transcribe', 'mid'],
+      ['Gemini 3.5 Transcribe', 'mid'],
+      ['Whisper on this server', 'free'],
+    ])
+  })
+
+  it('never compares a price per character with a price per token', () => {
+    const perCharacter = [
+      priced('Voice A', 3, '1M characters'),
+      priced('Voice B', 13, '1M characters'),
+      priced('Voice C', 15, '1M characters'),
+    ]
+    const withTokens = [...perCharacter, priced('Speech', 900, '1M tokens')]
+    const tiers = (rows: AIModel[]) => perCharacter.map((row) => getCostTier(row, rows).tier)
+
+    expect(tiers(perCharacter)).toEqual(['low', 'mid', 'mid'])
+    expect(tiers(withTokens)).toEqual(tiers(perCharacter))
+  })
+
+  it('says unknown, not free, when the server names no price', () => {
+    const row = { ...model(0, 0, false), comparablePrice: null }
+    expect(getCostTier(row, [row, ...peers]).tier).toBe('unknown')
+  })
+
+  it('compares the listed prices of a server that names no comparable price', () => {
+    const rows = [model(1, 1), model(2, 6), model(10, 30)]
+    expect(rows.map((row) => getCostTier(row, rows).tier)).toEqual(['low', 'mid', 'high'])
+  })
 })
+
+function priced(
+  name: string,
+  amount: number,
+  unit: string,
+  listed: Partial<AIModel> = {}
+): AIModel {
+  return { ...model(0, 0), name, comparablePrice: { amount, unit }, ...listed }
+}
 
 function image(name: string, textPrice: number, editPrice: number, flatPrice = textPrice): AIModel {
   return {

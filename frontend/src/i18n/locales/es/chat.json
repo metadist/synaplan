@@ -169,6 +169,19 @@
         "connected_tools": "Revisó tus herramientas conectadas",
         "tool": "Ejecutó"
       },
+      "notDone": {
+        "web_search": "No buscó en la web",
+        "web_fetch": "No leyó la página",
+        "send_mail": "No envió el correo",
+        "share_link": "No creó el enlace público",
+        "save_to_folder": "No guardó en tu carpeta",
+        "save_to_notion": "No guardó en Notion",
+        "send_to_platform": "No envió a tu nube",
+        "add_to_calendar": "No creó la entrada de calendario",
+        "add_to_knowledge": "No añadió a tu conocimiento",
+        "run_code": "No ejecutó el código",
+        "tool": "No ejecutó"
+      },
       "count": {
         "search": "{count} búsqueda | {count} búsquedas",
         "page": "{count} página | {count} páginas",
@@ -176,7 +189,8 @@
         "table": "{count} cálculo | {count} cálculos",
         "app": "{count} herramienta | {count} herramientas",
         "made": "{count} archivo nuevo | {count} archivos nuevos",
-        "failed": "{count} fallido | {count} fallidos"
+        "failed": "{count} fallido | {count} fallidos",
+        "declined": "{count} no aprobado | {count} no aprobados"
       },
       "table": {
         "contains": "{column} contiene {value}",
@@ -199,7 +213,8 @@
       "result": "Resultado",
       "noResult": "No se devolvió nada.",
       "truncated": "Acortado: solo se muestra el principio.",
-      "failed": "falló"
+      "failed": "falló",
+      "declined": "no aprobado"
     },
     "listOrigin": {
       "web": "Chat",

@@ -21,7 +21,8 @@ use App\Service\Research\Run\Ledger\CanonicalUrl;
  * that holds no page, such as a failed read, stays text. Claude takes a
  * tool result of search results only, with no text beside them, so what
  * Claude must know about them stands in the system prompt, the same in
- * every call that offers the web tools ({@see self::offersWeb()}).
+ * every call that offers the web tools ({@see self::offersWeb()},
+ * {@see ChatRunCitationNote}).
  */
 final class ChatRunSearchResults
 {
@@ -65,9 +66,6 @@ final class ChatRunSearchResults
      */
     public static function forClaude(array $messages): array
     {
-        if ('system' === ($messages[0]['role'] ?? null) && \is_string($messages[0]['content'] ?? null)) {
-            $messages[0]['content'] = rtrim($messages[0]['content'])."\n\n".self::NOTE;
-        }
         foreach ($messages as $i => $message) {
             $content = $message['content'] ?? null;
             if ('tool' !== ($message['role'] ?? null) || !\is_string($content)) {

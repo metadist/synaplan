@@ -74,17 +74,6 @@ final class ChatRunSearchResultsTest extends TestCase
         }
     }
 
-    public function testTheSystemPromptTellsClaudeHowToReadAndCiteThePages(): void
-    {
-        $messages = ChatRunSearchResults::forClaude([
-            ['role' => 'system', 'content' => "Base prompt.\n"],
-            ['role' => 'user', 'content' => 'Hi'],
-        ]);
-
-        self::assertSame("Base prompt.\n\n".ChatRunSearchResults::NOTE, $messages[0]['content']);
-        self::assertSame('Hi', $messages[1]['content']);
-    }
-
     public function testAToolResultWithoutAPageStaysText(): void
     {
         $messages = [

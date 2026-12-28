@@ -74,7 +74,7 @@ final readonly class ChatRunKnowledge
         if (null !== $approvalId) {
             $approved = $this->approvals->approvedArgs($approvalId, $state, $descriptor->name);
             if (null === $approved) {
-                return ChatToolResult::text($this->approvals->alreadyRan($approvalId, $state) ? RegistryChatRunToolbox::ALREADY_RAN : ChatRunStep::DECLINED);
+                return $this->approvals->notRun($approvalId, $state);
             }
             $send = $approved;
         }

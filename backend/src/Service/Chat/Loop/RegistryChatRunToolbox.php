@@ -129,7 +129,7 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
         if (null !== $approvalId) {
             $approved = $this->approvals->approvedArgs($approvalId, $state, $descriptor->name);
             if (null === $approved) {
-                return ChatToolResult::text($this->approvals->alreadyRan($approvalId, $state) ? self::ALREADY_RAN : ChatRunStep::DECLINED);
+                return $this->approvals->notRun($approvalId, $state)->named($descriptor->title, $descriptor->source->value);
             }
             $args = $approved;
         }
@@ -160,6 +160,14 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
         }
 
         return $result->named($descriptor->title, $descriptor->source->value);
+    }
+
+    public function declined(ChatRunScope $scope, string $name, string $text): ChatToolResult
+    {
+        $result = ChatToolResult::declined($text);
+        $descriptor = $this->find($scope, $name);
+
+        return null === $descriptor ? $result : $result->named($descriptor->title, $descriptor->source->value);
     }
 
     public function isRead(string $name): bool

@@ -134,6 +134,7 @@ final readonly class ModelListingService
             'priceIn' => $model->getPriceIn(),
             'priceOut' => $model->getPriceOut(),
             'priceKnown' => $model->isPriceKnown(),
+            'comparablePrice' => ComparablePrice::of($model),
             'available' => $available,
             'unavailableReason' => $unavailableReason,
             'released' => ModelReleaseMonths::of($model->getService(), $model->getProviderId()),
