@@ -12,6 +12,7 @@ use App\AI\Messages\MessagesUsage;
 use App\AI\Provider\Anthropic\AnthropicCitations;
 use App\AI\Provider\Anthropic\AnthropicPromptCache;
 use App\AI\Stream\AnthropicStreamDecoder;
+use App\AI\Stream\UsageAtStop;
 use App\AI\StructuredOutput\StructuredOutputCapability;
 use App\AI\StructuredOutput\StructuredOutputSchema;
 use App\AI\StructuredOutput\StructuredOutputTranslator;
@@ -1461,6 +1462,7 @@ class AnthropicProvider implements ChatProviderInterface, ToolCallingChatProvide
     private function parseSSEStream(ResponseInterface $response, callable $callback, ?ToolCallAccumulator $toolCalls = null): array
     {
         $decoder = $this->streamDecoder(null !== $toolCalls);
+        $callback = UsageAtStop::carriedBy($callback, $decoder->usage(...));
         foreach ($this->httpClient->stream($response) as $chunk) {
             if ($chunk->isLast()) {
                 break;

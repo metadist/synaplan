@@ -21,8 +21,8 @@ use Psr\Clock\ClockInterface;
  * Posts a finished chat run into its chat, once, on the server. The text is
  * what the run already said while it worked, then its answer when that was
  * not said as it came; a run that ended without one gets the one true
- * sentence for why it ended, except a run its person stopped: that one keeps
- * what it said and adds nothing.
+ * sentence for why it ended, except where nothing is left to explain
+ * ({@see last()}).
  * Once posted, the run queues the project brief and the memory step and
  * names a chat that has no title yet.
  */
@@ -119,7 +119,11 @@ final readonly class ChatRunDelivery
         return str_ends_with($text, "\n\n") ? '' : "\n\n";
     }
 
-    /** The answer, or the sentence for why the run ended without one. A stop by its person adds nothing, and neither does their answer in a chat message. */
+    /**
+     * The answer, or the sentence for why the run ended without one. A stop by
+     * its person adds nothing, and neither does their answer in a chat message
+     * or a run whose answer is the media it made.
+     */
     private static function last(ChatRunState $state): string
     {
         if (null !== $state->answer && '' !== trim($state->answer)) {
@@ -127,6 +131,9 @@ final readonly class ChatRunDelivery
         }
         $end = $state->end ?? ChatRunEnd::NoProgress;
         if (ChatRunEnd::StoppedByUser === $end || ChatRunEnd::AnsweredInChat === $end) {
+            return '';
+        }
+        if (ChatRunEnd::Answered === $end && ChatRunMediaBook::hasFile($state)) {
             return '';
         }
         $sentence = $end->sentence($state->locale);

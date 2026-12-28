@@ -70,7 +70,7 @@ final class Gemini4CacheWriteCostTest extends TestCase
         self::assertSame(self::dollars(4096 * $row['priceIn'] * $multiple), $cost->totalCost);
     }
 
-    /** A stopped stream has no usage from Google: its row is estimated, written tokens included (#4142). */
+    /** Stopped before Google named its usage: the row is estimated, written tokens included (#4142). */
     #[DataProvider('bothSidesOfTheDate')]
     public function testAStoppedStreamOfAPromptAtTheMinimumIsBilledAsWritten(string $at, float $multiple): void
     {

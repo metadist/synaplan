@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Service\Chat\Loop;
 
 use App\Message\RunChatUnit;
 use App\Service\Chat\Loop\ChatRunCodec;
+use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunEnd;
 use App\Service\Chat\Loop\ChatRunEvents;
 use App\Service\Chat\Loop\ChatRunMedia;
@@ -149,6 +150,25 @@ final class ChatRunMediaLoopTest extends ChatLoopCase
         self::assertCount(1, $said, 'only the text beside another call is a sentence between steps');
         self::assertSame('I start the fox.', $said[0]['data']['text']);
         self::assertSame(ChatRunEnd::Answered, $this->stored($state->runId)->end);
+    }
+
+    /** Told that the file is attached by itself, a model may have nothing left to say. */
+    public function testAModelWithNothingLeftToSayAfterItsPictureEndsWithWhatItSaid(): void
+    {
+        $this->done = true;
+        $this->model(new ScriptedChatRunModel(
+            new ChatRunReply('A fox.', [['id' => 'call_1', 'name' => ChatRunMedia::IMAGE, 'args' => ['prompt' => 'a fox']]], 1_000),
+            ScriptedChatRunModel::says(''),
+            ScriptedChatRunModel::says(''),
+        ));
+        $state = $this->open('Make a picture of a fox.');
+
+        $this->drain();
+
+        $stored = $this->stored($state->runId);
+        self::assertSame(ChatRunEnd::Answered, $stored->end);
+        self::assertNull($stored->answer);
+        self::assertSame('A fox.', trim(ChatRunDelivery::text($stored)));
     }
 
     public function testAJobOfAnotherAccountNeverWakesTheRun(): void

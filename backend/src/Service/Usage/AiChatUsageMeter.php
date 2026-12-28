@@ -68,12 +68,14 @@ final readonly class AiChatUsageMeter
 
     /**
      * A stream the person stopped still cost the provider the prompt and every
-     * token streamed until then (#1146). The provider reports its usage with
-     * the last chunk, which a stopped stream never gets, so the row is
-     * estimated from the prompt that was sent, its tool definitions included,
-     * and the text that streamed, reasoning included, at the catalog price of
-     * the model that streamed. Where the provider charged the prompt as a
-     * cache write, the row holds those tokens ({@see StoppedStreamUsage}).
+     * token streamed until then (#1146). The row holds the counts the provider
+     * had named by then, which the Stop carries ({@see \App\AI\Stream\UsageAtStop}).
+     * Most providers name them with the last chunk only, which a stopped
+     * stream never gets. Their row is estimated from the prompt that was sent,
+     * its tool definitions included, and the text that streamed, reasoning
+     * included; where the provider charged the prompt as a cache write, it
+     * holds those tokens. Both rules are in {@see StoppedStreamUsage}. The
+     * price is the catalog price of the model that streamed.
      * Any other failure ends here unbilled, as before.
      *
      * The caller rethrows the Stop right after this. A failing write is only
@@ -101,7 +103,8 @@ final readonly class AiChatUsageMeter
                 'provider' => $call->provider,
                 'model' => (string) $call->model,
                 'content' => $content,
-                'usage' => StoppedStreamUsage::of($call, self::textOf($prompt), self::textOf(self::beforeTheCurrentTurn($call->payload->messages)), $content),
+                'usage' => StoppedStreamUsage::named($reason->carriedUsage(), $content)
+                    ?: StoppedStreamUsage::of($call, self::textOf($prompt), self::textOf(self::beforeTheCurrentTurn($call->payload->messages)), $content),
             ], $prompt, ['model_id' => $call->options->modelId], $context, ['status' => 'cancelled']);
         } catch (\Throwable $e) {
             $this->logger->warning('AiChatUsageMeter: failed to record a stopped stream', [
