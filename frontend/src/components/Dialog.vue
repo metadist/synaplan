@@ -65,7 +65,7 @@
             :placeholder="dialog.placeholder"
             class="w-full min-h-15 px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm pointer-coarse:text-base/5 focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
             data-testid="input-dialog-prompt"
-            @keydown.esc="handleCancel"
+            @keydown.esc.prevent="handleCancel"
           />
           <input
             v-else-if="dialog.type === 'prompt'"
@@ -76,7 +76,7 @@
             class="w-full px-4 py-2.5 rounded-xl border border-light-border/30 dark:border-dark-border/20 surface-card txt-primary text-sm pointer-coarse:text-base/5 focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-all"
             data-testid="input-dialog-prompt"
             @keydown.enter.prevent="handleConfirm"
-            @keydown.esc="handleCancel"
+            @keydown.esc.prevent="handleCancel"
           />
 
           <DialogAcknowledge

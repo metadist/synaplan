@@ -1514,6 +1514,10 @@
     "create": "Anlegen",
     "createFailed": "Das Projekt konnte nicht angelegt werden.",
     "sidebarEmpty": "Noch keine Projekte.",
+    "showAll": "Alle {count} Projekte anzeigen",
+    "showFewer": "Weniger anzeigen",
+    "listLoading": "Projekte werden geladen",
+    "listFailed": "Deine Projekte konnten nicht geladen werden.",
     "beta": "Beta",
     "betaHint": "Projekte sind neu. Einiges kann sich noch ändern.",
     "unavailable": "Projekte sind hier nicht verfügbar.",
@@ -1831,6 +1835,7 @@
       "none": "Kein Projekt",
       "open": "Projekt öffnen",
       "empty": "Du hast noch keine Projekte. Lege eines im Chats-Bereich an.",
+      "emptyPhone": "Du hast noch keine Projekte. Öffne oben links das Menü und tippe neben Projekte auf +.",
       "row": "Projekt"
     },
     "move": {

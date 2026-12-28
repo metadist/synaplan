@@ -4,7 +4,6 @@
       type="button"
       class="project-row-menu-btn icon-ghost inline-flex h-full items-center justify-center px-1.5"
       :aria-label="project.pinned ? $t('projects.unpin') : $t('projects.pin')"
-      :aria-pressed="project.pinned"
       data-testid="btn-sidebar-project-pin"
       @click="actions.togglePin(project)"
     >
@@ -32,7 +31,7 @@
       <div
         ref="panel"
         role="menu"
-        class="fixed w-max min-w-44 max-w-[calc(100vw-16px)] whitespace-nowrap dropdown-panel origin-top-left"
+        class="fixed w-max min-w-44 max-w-[calc(100vw-16px)] max-h-[calc(100dvh-16px)] overflow-y-auto whitespace-nowrap dropdown-panel origin-top-left"
         :style="style"
         @click.stop
         @keydown="onPanelKeydown"
@@ -74,6 +73,7 @@
 
 <script setup lang="ts">
 import { nextTick, onUnmounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import {
   ChatBubbleLeftIcon,
@@ -89,6 +89,7 @@ const SIDE_GAP = 6
 const EDGE_GAP = 8
 
 const props = defineProps<{ project: ProjectItem }>()
+const route = useRoute()
 
 const actions = useProjectActions()
 const open = ref(false)
@@ -152,11 +153,15 @@ function place(anchor: DOMRect, row: DOMRect): void {
 
 function run(action: (project: ProjectItem) => Promise<void>): void {
   open.value = false
+  // A dialog the action opens hands the focus back here, not to an entry that is gone.
+  trigger?.focus()
   void action(props.project)
 }
 
 function onKeydown(event: KeyboardEvent): void {
   if (event.key !== 'Escape') return
+  // The phone menu underneath listens too: one Escape closes one layer.
+  event.preventDefault()
   open.value = false
   trigger?.focus()
 }
@@ -183,6 +188,8 @@ function listen(on: boolean): void {
 }
 
 watch(open, listen)
+// The back button leaves the page, and the phone menu closes with it.
+watch(() => route.fullPath, close)
 onUnmounted(() => listen(false))
 </script>
 
@@ -237,6 +244,25 @@ onUnmounted(() => listen(false))
   .group\/project:hover .project-row-menu,
   .group\/project:focus-within .project-row-menu {
     opacity: 1;
+  }
+}
+
+/* In the phone menu (same query as `.v2-phone-chrome`): always there, and as big
+   as a finger. The name ends before the buttons, so they need no plate. */
+@media (max-width: 767px), (max-height: 519px) {
+  .project-row-menu {
+    padding-left: 0;
+    background: none;
+    opacity: 1;
+  }
+
+  .project-row-menu-btn.icon-ghost {
+    width: 2.75rem;
+    pointer-events: auto;
+  }
+
+  .dropdown-item {
+    min-height: 2.75rem;
   }
 }
 </style>

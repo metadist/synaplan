@@ -1516,6 +1516,10 @@
     "create": "Créer",
     "createFailed": "Le projet n’a pas pu être créé.",
     "sidebarEmpty": "Aucun projet pour l’instant.",
+    "showAll": "Afficher les {count} projets",
+    "showFewer": "Afficher moins",
+    "listLoading": "Chargement des projets",
+    "listFailed": "Vos projets n’ont pas pu être chargés.",
     "beta": "Bêta",
     "betaHint": "Les projets sont nouveaux. Certaines choses peuvent encore changer.",
     "unavailable": "Les projets ne sont pas disponibles ici.",
@@ -1833,6 +1837,7 @@
       "none": "Aucun projet",
       "open": "Ouvrir le projet",
       "empty": "Vous n’avez pas encore de projet. Créez-en un dans le panneau des conversations.",
+      "emptyPhone": "Vous n’avez pas encore de projet. Ouvrez le menu en haut à gauche et appuyez sur + à côté de Projets.",
       "row": "Projet"
     },
     "move": {

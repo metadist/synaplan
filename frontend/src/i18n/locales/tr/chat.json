@@ -1457,6 +1457,10 @@
     "create": "Oluştur",
     "createFailed": "Proje oluşturulamadı.",
     "sidebarEmpty": "Henüz proje yok.",
+    "showAll": "{count} projenin tümünü göster",
+    "showFewer": "Daha az göster",
+    "listLoading": "Projeler yükleniyor",
+    "listFailed": "Projeleriniz yüklenemedi.",
     "beta": "Beta",
     "betaHint": "Projeler yeni. Bazı şeyler hâlâ değişebilir.",
     "unavailable": "Projeler burada kullanılamıyor.",
@@ -1774,6 +1778,7 @@
       "none": "Proje yok",
       "open": "Projeyi aç",
       "empty": "Henüz projeniz yok. Sohbetler panelinden bir tane oluşturun.",
+      "emptyPhone": "Henüz projeniz yok. Sol üstteki menüyü açın ve Projeler'in yanındaki + düğmesine basın.",
       "row": "Proje"
     },
     "move": {
