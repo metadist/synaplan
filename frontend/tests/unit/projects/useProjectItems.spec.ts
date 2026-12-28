@@ -255,6 +255,26 @@ describe('the items of a project board', () => {
     expect(api.answer).toHaveBeenCalledExactlyOnceWith(KITCHEN, ['a'], 'undo')
   })
 
+  it('says what a yes to a change did, and brings the old values back by Undo', async () => {
+    const change = { title: 'Buy two rakes', startAt: '2027-01-08' }
+    const date = boardItem({ id: 'a', kind: 'date', startAt: '2027-01-05', proposedChange: change })
+    api.items.mockResolvedValue(itemsPart([date]))
+    api.decide.mockResolvedValueOnce({ ...date, ...change, proposedChange: null })
+    const items = mountItems(ref(KITCHEN))
+    await flushPromises()
+
+    await items.answer(items.items.value[0], true)
+
+    expect(items.items.value[0].startAt).toBe('2027-01-08')
+    const shown = toast.push.mock.calls[0][0]
+    expect(shown.message).toBe('“Buy two rakes” changed.')
+    api.answer.mockResolvedValueOnce({ items: [date], kept: 0 })
+    shown.action.onClick()
+    await flushPromises()
+    expect(api.answer).toHaveBeenCalledExactlyOnceWith(KITCHEN, ['a'], 'undo')
+    expect(items.items.value).toEqual([date])
+  })
+
   it.each(['open', 'done'] as const)(
     'puts an item that was %s back with its proposal by Undo after a yes to removing it',
     async (state) => {

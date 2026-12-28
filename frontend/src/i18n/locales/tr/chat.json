@@ -1714,6 +1714,7 @@
       "acceptedAll": "{count} öneri kabul edildi. | {count} öneri kabul edildi.",
       "rejectedAll": "{count} öneri reddedildi. | {count} öneri reddedildi.",
       "rejected": "“{title}” reddedildi.",
+      "changeAccepted": "“{title}” değiştirildi.",
       "changeRejected": "“{title}” olduğu gibi kalıyor.",
       "answerKept": "{count} kayıt bu arada değişti ve olduğu gibi kalıyor. | {count} kayıt bu arada değişti ve olduğu gibi kalıyor.",
       "quick": {

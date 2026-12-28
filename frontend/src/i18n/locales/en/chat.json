@@ -1773,6 +1773,7 @@
       "acceptedAll": "{count} suggestion accepted. | {count} suggestions accepted.",
       "rejectedAll": "{count} suggestion rejected. | {count} suggestions rejected.",
       "rejected": "“{title}” rejected.",
+      "changeAccepted": "“{title}” changed.",
       "changeRejected": "“{title}” stays as it is.",
       "answerKept": "{count} entry had changed meanwhile and stays as it is. | {count} entries had changed meanwhile and stay as they are.",
       "quick": {

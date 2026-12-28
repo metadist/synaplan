@@ -89,6 +89,12 @@ function doneByYes(asked: BoardItem[], answered: BoardItem[]): string {
     : 'projects.items.acceptedAll'
 }
 
+/** What the answer to one proposal did. */
+function doneByAnswer(isNew: boolean, yes: boolean, answered: BoardItem): string {
+  if (!yes) return isNew ? 'projects.items.rejected' : 'projects.items.changeRejected'
+  return answered.state === 'dropped' ? 'projects.items.removed' : 'projects.items.changeAccepted'
+}
+
 /** One answer to several proposals of a project, and the Undo of a yes or no. */
 function useProposalAnswers(
   projectId: Ref<string>,
@@ -216,13 +222,9 @@ export function useProjectItems(projectId: Ref<string>): ProjectItems {
       ? await change(item, { state: yes ? 'open' : 'dropped' })
       : await change(item, { proposedChange: yes ? 'accept' : 'reject' })
     if (!answered) return
-    // A no leaves nothing on the page to correct it with, nor does a yes to removing it.
-    if (!yes) {
-      const key = isNew ? 'projects.items.rejected' : 'projects.items.changeRejected'
-      offerBack(project, [answered], t(key, { title: item.title }))
-    } else if (answered.state === 'dropped') {
-      offerBack(project, [answered], t('projects.items.removed', { title: item.title }))
-    }
+    // Only a yes to a new entry needs no way back: it stands on the page with its cross.
+    if (isNew && yes) return
+    offerBack(project, [answered], t(doneByAnswer(isNew, yes, answered), { title: answered.title }))
   }
 
   /** Back on the board as it was: open, and done again when it was done. */

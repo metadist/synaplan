@@ -1714,6 +1714,7 @@
       "acceptedAll": "{count} sugerencia aceptada. | {count} sugerencias aceptadas.",
       "rejectedAll": "{count} sugerencia rechazada. | {count} sugerencias rechazadas.",
       "rejected": "«{title}» rechazado.",
+      "changeAccepted": "«{title}» cambiado.",
       "changeRejected": "«{title}» se queda como está.",
       "answerKept": "{count} entrada ha cambiado entretanto y se queda como está. | {count} entradas han cambiado entretanto y se quedan como están.",
       "quick": {
