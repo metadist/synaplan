@@ -1147,6 +1147,8 @@ from files and the search. PJ56 comes before PJ37, because it brings the
 parser and the one writer the feed uses. The briefs of PJ29, PJ31–PJ34,
 PJ22, PJ37, PJ42 and PJ43 are above, each with its line of 2026-11-29.
 The mockup, PJ54, is part of release 1.
+PJ89 (§0 #225) comes after PJ56 and before PJ58, and waits for neither
+PJ37 nor PJ57.
 
 ### PJ55 — the board is on
 
@@ -1224,13 +1226,84 @@ The mockup, PJ54, is part of release 1.
 
 ### PJ58 — calendar files and the export are on
 
-- **Release, class:** R2 · backend-only. Needs PJ37, PJ56 and PJ57
-  merged.
+- **Release, class:** R2 · backend-only. Needs PJ37, PJ56, PJ57 and
+  PJ89 merged.
 - **Do:** the gates G22, G35 and G36 with numbers in `STATUS.md`. The
   subscription checked by hand in Outlook, Thunderbird, Apple Calendar
   and Google Calendar, tasks with a due day included. A migration sets
   `PROJECTS.CALENDAR_FEED_ENABLED` and `PROJECTS.EXPORT_ENABLED` to 1.
 - **Exit:** the gate table of R2 is green in `STATUS.md`.
+
+### PJ89 — a forged calendar file no longer holds a date back
+
+- **Release, class:** R2 · ota-candidate. Needs both parts of PJ56 and
+  §0 #225; its two columns are released (owner, 2026-12-28). Comes
+  before PJ58; that order is this plan's proposal, not yet ticked.
+- **Flag:** `PROJECTS.CALENDAR_FEED_ENABLED`, off until PJ58.
+- **Goal:** §0 #225; `03` §21, "The same event again" and "What counts
+  as newer".
+- **What is wrong today:** `CalendarProposalWriter::remember()` keeps the
+  version of every event it has seen on the date, also of a change that
+  is only asked (`suggest()`) or was refused, and `isNews()` compares
+  with that one value. A file with the `UID` of a date and
+  `SEQUENCE:999999` sets the bar for good, whatever the person answers.
+  The organizer's own later versions are left out, and their file says
+  "Read. There is nothing new in it."
+- **Reads:** `Service/Project/Calendar/CalendarProposalWriter.php`
+  (`one`, `isNews`, `remember`, `suggest`, `cancel`, `change`),
+  `CalendarEvent.php`, `CalendarFileReader.php`,
+  `CalendarItemMatches.php`, `ProjectCalendarIntake.php`,
+  `Service/Project/Item/ProjectItemService.php` (the yes and the no to a
+  proposed change, and their undo), `ProjectItemSnapshot.php`,
+  `Entity/ProjectFile.php` (the outcomes of a calendar file),
+  `composables/useProjectCalendarFiles.ts`.
+- **Tests first:** each one fails before the change.
+  - A confirmed date at version 2. A file with its `UID`, the same
+    organizer and `SEQUENCE:999999` asks for a change, and the person
+    says no. The organizer's version 3 is asked. The refused file, read
+    once more, asks nothing.
+  - The same with a yes: the date holds the high version, version 3
+    changes nothing, and the line of its file says that it is older
+    than the date and was left out.
+  - Both again for a cancellation, and for a date that is still a
+    proposal.
+  - A yes that is taken back puts the version and the organizer back.
+  - An event with the `UID` of a date and another organizer is a
+    proposal of its own. The date, its version and its open question
+    are untouched. A cancellation from another organizer does nothing.
+  - Honest cases stay as they are. `MAILTO:Anna@Example.org` and
+    `mailto:anna@example.org` are one organizer. A date whose event
+    named no organizer takes a later version that names one, and the
+    other way round. A file the project wrote, read in again, meets
+    its date.
+  - Three versions of one invitation, read in the order 3, 1, 2: one
+    date at version 3, and two files that say they are older.
+  - No address is in the database, the log, the item's history or an
+    answer of the API. Only the hash is.
+- **Do:** the two columns, as raw idempotent SQL (`docs/MIGRATIONS.md`).
+  The reader takes `ORGANIZER`, lower case and without `mailto:`, and
+  the writer keeps its SHA-256 when it makes the date, or when a date
+  without one takes a version; a version that is only asked or was
+  refused never sets it. The open question carries its version; a yes
+  writes it to `BSOURCEVERSION`, a no to `BSOURCEREFUSED`. An event is
+  news when its version is above the one the date holds and is neither
+  the open nor the refused one. A new outcome of a calendar file,
+  `older`, with its sentence in all five languages, on the Calendar tab
+  and under Files. `03` §21 and `docs/PROJECTS.md` in the same pull
+  request.
+- **Not in this step:** comparing the sender of a mail with the
+  organizer: a forwarded invitation and one from a booking service have
+  another sender, and the sender in an uploaded mail proves nothing.
+  Reading what a mail server wrote about the sender. Replies to
+  invitations. A way to take an older version anyway: the person
+  changes the date by hand.
+- **Stop and ask:** the fix needs another column or a third one (only
+  the two of §0 #225 are released); one of the honest cases cannot be
+  kept.
+- **Exit:** the tests above; the corpus of G35 still passes; walked in
+  the browser with made-up files: the forged file, the no, the honest
+  version after it, and the line of a file that is older; the five exit
+  bullets.
 
 ---
 

@@ -272,10 +272,11 @@ export with PJ58)
 | PJ56 | `feat(projects): dates from a calendar file, and a date as one` | ota-candidate | #149, #150, #151 | G35, the files |
 | PJ37 🔒 | `feat(projects): the project's dates as a calendar subscription` | ota-candidate | PJ56, #151 | G22; G35, the feed |
 | PJ57 🔒 | `feat(projects): take the project with you as one ZIP` | ota-candidate | PJ56, #152 | G36 |
-| PJ58 | `feat(projects): calendar files and the export are on` | backend-only | G22, G35, G36 green | — |
+| PJ89 | `fix(projects): a forged calendar file no longer holds a date back` | ota-candidate | PJ56, #225 | G35, the files |
+| PJ58 | `feat(projects): calendar files and the export are on` | backend-only | G22, G35, G36 green; PJ89 merged | — |
 
 PJ29 changes nothing a person sees. Every other step up to PJ55 is behind
-`PROJECTS.BOARD_ENABLED`. PJ56 and PJ37 are behind
+`PROJECTS.BOARD_ENABLED`. PJ56, PJ37 and PJ89 are behind
 `PROJECTS.CALENDAR_FEED_ENABLED`, PJ57 behind `PROJECTS.EXPORT_ENABLED`.
 A step never ships by being merged: its flag turns on in PJ55 or PJ58.
 
