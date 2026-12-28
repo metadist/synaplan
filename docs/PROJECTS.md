@@ -77,7 +77,7 @@ A file that could not be read shows **Try again**. Files that are still waiting 
 
 Press a file to see it: pictures, films, PDFs and mails open in a preview. A file's `⋯` menu holds **Download** and **Delete**. A deleted file can no longer be used by the chats of the project. Deleting a mail asks whether its attachments go too.
 
-A project holds up to 500 files (`PROJECTS.MAX_SOURCES`).
+A project holds as many files as your storage allows. An operator can set a limit (`PROJECTS.MAX_SOURCES`); a project that has reached it takes no more files until one is deleted. A group with more than 100 files shows the newest 100 first and **Show all** below them.
 
 ---
 

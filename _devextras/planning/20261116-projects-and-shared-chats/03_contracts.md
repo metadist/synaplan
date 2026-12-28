@@ -374,7 +374,8 @@ The account's own address counts as confirmed without a row.
 
 Index on (`BPROJECTID`, `BKIND`, `BSTATE`), (`BPROJECTID`, `BSTARTAT`) and
 (`BPARENTID`).
-`PROJECTS.MAX_ITEMS` (1000) per project, until §0 #219 is built.
+No limit per project. An operator may set one, `PROJECTS.MAX_ITEMS`
+(§0 #219, #220).
 
 ### 2.9 `BPROJECTITEMLOG`
 
@@ -717,7 +718,8 @@ reads `apps_used`.
   - Link: `UrlContentService` → text → the `FileIngestExecutor` path; meta
     `source_url`, `fetched_at`. "Refresh" repeats it into the same row.
   - Text: the `FileIngestExecutor` path with a title.
-  - Limits: the upload limits of the plan, and `PROJECTS.MAX_SOURCES`.
+  - Limits: the upload limits of the plan, and `PROJECTS.MAX_SOURCES`
+    where an operator set it (§0 #220).
 - **A chat in a project:** the knowledge folder is pinned on the server
   from `BCHATS.BPROJECTID`, not from the request. The instructions are one
   block in `ChatSystemPromptAssembler`, cut at
@@ -872,11 +874,11 @@ regenerated in the same PR.
 
 | `GET /projects/{uuid}/board` | PJ33 | `{statusText, statusAt, done, total}`: the written status and the count of tasks the caller sees, in two queries (G37). Built in PJ33 part 1. No `cards`: the Overview computes them from `GET …/items`, which the page loads anyway (owner, 2026-12-22) |
 | `POST /projects/{uuid}/board/refresh` | PJ33 | `{queued}`: asks for the status to be written anew when the page finds it of an earlier day; queues nothing while the status is younger than five minutes, a change of the last minute waits for its own status, nothing is open, or it was asked for in the last five minutes. Built in PJ33 part 2 |
-| `GET` · `POST /projects/{uuid}/items` | PJ30 | filter `kind`, `state`, `waiting` · `{kind, title, …}` |
+| `GET` · `POST /projects/{uuid}/items` | PJ30 | filter `kind`, `state`, `waiting`, and `after` · `{kind, title, …}`. The list comes in parts of at most 1,000: `{items, next, openLeft}`. `after` is the `next` of the part before, `next` is null in the last part. First what is ahead (proposals, open tasks, repeating dates and dates that are not surely over), then the rest (done tasks, past dates, costs, decisions, notes), the newest first in each half; `openLeft` says that the next part still has some of the first half (§0 #219) |
 | `PATCH` · `DELETE /projects/{uuid}/items/{itemUuid}` | PJ30 | |
 | `POST /projects/{uuid}/items/answer` | PJ43 | `{items: [uuid, …], answer: "accept" \| "reject" \| "undo"}` → `{items[], kept}`: one answer to several proposals (new items and changes that wait on an item), in one transaction; `kept` counts what no longer waits, changed since or is not in the project. One proposal alone goes through `PATCH …/items/{itemUuid}` (`state`, `proposedChange`), so there is no `accept` or `ignore` route |
 | `POST /projects/{uuid}/undo` | PJ31 | `{messageId}`, `{runId}` or `{itemUuid}`; restores from `BPROJECTITEMLOG` |
-| `POST /projects/{uuid}/items/quick` | PJ32 | `{kind: "task" \| "date", text, timezone?}` → `{items[], asTyped}`; the person's model reads the line (day, time, repetition, person), several things become several items, all `open`, source `manual`, or none. 422 with `code` `day_missing`, `not_read` or `project_full` |
+| `POST /projects/{uuid}/items/quick` | PJ32 | `{kind: "task" \| "date", text, timezone?}` → `{items[], asTyped}`; the person's model reads the line (day, time, repetition, person), several things become several items, all `open`, source `manual`, or none. 422 with `code` `day_missing`, `not_read` or, where an operator set a limit, `project_full` |
 | `POST /projects/{uuid}/items/{itemUuid}/share` | PJ20 | a private item becomes `project` (§0 #99) |
 | `GET` · `PUT /projects/{uuid}/layout` | PJ32 | `{chatWidthPercent, hidden: "none" \| "board" \| "chat"}`, per person |
 | `POST /projects/{uuid}/mails` | PJ38 | `{itemUuid, purpose}` → a draft with variants |
@@ -888,7 +890,7 @@ regenerated in the same PR.
 | `GET /projects/{uuid}/search?q=&offset=` | PJ34 | messages (paged by `next`) and names of the chats the caller can see, plus board items and files by name with the first page |
 | `GET` · `POST /projects/{uuid}/watches` · `PATCH` · `DELETE …/{watchUuid}` | PJ44 | |
 | `GET /projects/{uuid}/since` | PJ47 | changes since the caller's last visit |
-| `GET /projects/{uuid}/sources` (exists) | PJ50 | gains `group`, `summary`, `origin`, `parentId`, `attachments`, `mail`, `takenAt`, `thumbUrl` per row and the state `unread` (§20.5) |
+| `GET /projects/{uuid}/sources` (exists) | PJ50 | gains `group`, `summary`, `origin`, `parentId`, `attachments`, `mail`, `takenAt`, `thumbUrl` per row and the state `unread` (§20.5). In parts of at most 1,000, the newest row first: `{sources, next}`, and `after` is the `next` of the part before (§0 #219) |
 | `POST /projects/{uuid}/sources/{fileId}/refresh` (exists) | PJ50a | also reads a file that is `unread` or `failed`; over the budget 429 and the file stays `unread` (§20.4) |
 | `PATCH /projects/{uuid}/sources/{fileId}` | PJ50 | `{group}`; the file counts as moved by a person |
 | `POST /projects/{uuid}/groups/rename` | PJ50 | `{from, to}`; onto an existing name the two merge |
@@ -923,7 +925,7 @@ existing installs ships as a migration `UPDATE`.
 | `PROJECTS` | `NOTES_PROMPT_MAX_TOKENS` | not set | an operator's own limit for the notes an answer sees; not set, only the model's window limits them (§0 #216) |
 | `PROJECTS` | `CALENDAR_FEED_ENABLED` | 0 | the calendar subscription, and calendar files in and out (§16, §21), after G22 and G35 |
 | `PROJECTS` | `EXPORT_ENABLED` | 0 | the export of a project as one ZIP (§22), after G36 |
-| `PROJECTS` | `MAX_ITEMS` | 1000 | per project; goes with §0 #219 |
+| `PROJECTS` | `MAX_ITEMS` | not set | per project; a limit only where an operator sets one (§0 #219, #220) |
 | `PROJECTS` | `REMINDERS_ENABLED` | 0 | reminders and the weekly overview |
 | `PROJECTS` | `REMINDER_EVENING_HOUR` / `WEEKLY_DAY` / `WEEKLY_HOUR` | 19 / 1 / 8 | §15, in the person's time zone |
 | `PROJECTS` | `MAIL_ENABLED` | 0 | the mail preview (copy, mail app) and "Send" through Microsoft 365 |
@@ -936,7 +938,7 @@ existing installs ships as a migration `UPDATE`.
 | `PUSH` | `RELAY_URL` | empty | set by the seeder to Synaplan's relay once it exists |
 | `PUSH` | `DELAY_SECONDS` | 20 | §8.4 |
 | `FILES` | `MAIL_ENABLED` | 0 | `.eml` and `.msg` are accepted as files and read (§20.3). Off: refused as today |
-| `PROJECTS` | `MAX_SOURCES` | 500 | per project, from PJ50 on (50 until then; a code default, no row is seeded); goes with §0 #219 |
+| `PROJECTS` | `MAX_SOURCES` | not set | per project; a limit only where an operator sets one (§0 #219, #220). It was 50 until PJ50 and 500 until 2026-12-28, a code default; no row was ever seeded |
 | `PROJECTS` | `MAIL_MAX_ATTACHMENTS` / `MAIL_MAX_DEPTH` | 25 / 2 | §20.3 |
 | `PROJECTS` | `CALENDAR_FILE_MAX_EVENTS` | 500 | §21 |
 | `PROJECTS` | `EXPORT_MAX_MB` | 2048 | §22 |
@@ -1254,8 +1256,9 @@ file, with the project and with the account (`ProjectEraser`, G29).
 
 - The project is read from the chat's row on the server, never from the
   request.
-- A full project (`MAX_SOURCES`) does not stop a chat: the file stays a
-  chat attachment, and the chat says so once.
+- A full project (only where an operator set `MAX_SOURCES`, §0 #220) does
+  not stop a chat: the file stays a chat attachment, and the chat says so
+  once.
 - Deleting the chat keeps the file in the project. Moving the chat out of
   the project keeps it too; the chat still shows its own attachments and
   no longer searches the project (§0 #7).

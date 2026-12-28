@@ -787,7 +787,8 @@ See `docs/PROJECTS.md`.
 | Group / Key | Default | Description |
 |-------------|---------|-------------|
 | `PROJECTS / ENABLED` | `1` | Master switch: `1`, `paid`, `admins` or `0`. Off means every project route answers `404 feature_not_configured`, and a chat in a project works as a plain chat. Env: `PROJECTS_ENABLED`. |
-| `PROJECTS / MAX_SOURCES` | `500` | Most files one project holds. A lower value lowers the limit; a higher one is capped at `500`. |
+| `PROJECTS / MAX_SOURCES` | not set | A limit of your own for the files one project holds. Not set: as many as the person needs; only the storage and file quotas of the account hold. |
+| `PROJECTS / MAX_ITEMS` | not set | A limit of your own for the board items (tasks, dates, decisions, costs, notes) one project holds; removed ones do not count. Not set: as many as the person needs. |
 | `PROJECTS / INSTRUCTIONS_MAX_CHARS` | `4000` | Longest project instructions. |
 | `PROJECTS / MAIL_MAX_ATTACHMENTS` | `25` | Most attachments taken from one mail. |
 | `PROJECTS / MAIL_MAX_DEPTH` | `2` | How deep mails inside mails are opened. |
@@ -1937,11 +1938,11 @@ follow the stored value.
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `FEATURE_FILES_MAIL_ENABLED` | *unset* | `true` accepts `.eml` and `.msg` files and reads them; `false` refuses them. Stored as `FILES.MAIL_ENABLED`, which is on. A feature flag like the ones above: a value that is neither true nor false is passed over |
-| `CONFIG_PROJECTS_MAX_SOURCES` | `500` | Most files one project holds. A lower value lowers the limit; a higher one stays at `500` |
+| `CONFIG_PROJECTS_MAX_SOURCES` | not set | A limit of your own for the files one project holds; not set, only the quotas of the account limit them |
 | `CONFIG_PROJECTS_INSTRUCTIONS_MAX_CHARS` | `4000` | Longest project instructions |
 | `CONFIG_PROJECTS_MAIL_MAX_ATTACHMENTS` | `25` | Most attachments taken from one mail. A higher value stays at `25` |
 | `CONFIG_PROJECTS_MAIL_MAX_DEPTH` | `2` | How deep mails inside mails are opened. A higher value stays at `2` |
-| `CONFIG_PROJECTS_MAX_ITEMS` | `1000` | Most board items one project holds; removed ones do not count |
+| `CONFIG_PROJECTS_MAX_ITEMS` | not set | A limit of your own for the board items one project holds; removed ones do not count. Not set, a project takes as many as the person needs |
 | `CONFIG_PROJECTS_BOARD_ITEMS_IN_PROMPT` | `40` | Most board items an answer in a project chat is told of |
 | `CONFIG_PROJECTS_BOARD_PROMPT_MAX_TOKENS` | `2000` | Most tokens those items take in the prompt of an answer, with their introduction; below about 400 nothing is told |
 | `CONFIG_PROJECTS_NOTES_PROMPT_MAX_TOKENS` | not set | A limit of your own, in tokens, for the project notes in the prompt of an answer; not set, only the model's context window limits them |
