@@ -311,7 +311,7 @@
       "grantNone": "Kayıtlı bir hak yok.",
       "grantLine": "{source} üzerinden {level}",
       "grantRemove": "Yönetici hakkını kaldır",
-      "grantRemoveConfirm": "{removed} yönetici hakkı kaldırılır. Hesap bundan sonra kalan en yüksek hakkı tutar.",
+      "grantRemoveConfirm": "{email} hesabının {removed} yönetici hakkı kaldırılır. Hesap bundan sonra kalan en yüksek hakkı tutar.",
       "levelKept": "Bu hesabın {source} üzerinden de {level} hakkı var; gösterilen düzey en yüksek olanıdır.",
       "grantRemovedKeeps": "{removed} yönetici hakkı kaldırıldı. Hesap {source} üzerinden {level} düzeyini korur.",
       "grantRemovedNow": "{removed} yönetici hakkı kaldırıldı. Hesap artık {level}.",
@@ -328,7 +328,7 @@
       },
       "grantSource": {
         "stripe": "Stripe",
-        "iap": "App Store",
+        "iap": "bir uygulama mağazası",
         "code": "bir kayıt kodu",
         "admin": "bir yönetici",
         "directory": "dizin",

@@ -311,7 +311,7 @@
       "grantNone": "No hay ninguna concesión registrada.",
       "grantLine": "{level} mediante {source}",
       "grantRemove": "Quitar la concesión de administrador",
-      "grantRemoveConfirm": "Se quita la concesión de administrador de {removed}. La cuenta se queda con la concesión más alta que quede.",
+      "grantRemoveConfirm": "Se le quita a {email} la concesión de administrador de {removed}. La cuenta se queda con la concesión más alta que quede.",
       "levelKept": "Esta cuenta también tiene {level} mediante {source}; el nivel que se muestra es el más alto.",
       "grantRemovedKeeps": "Se ha quitado la concesión de administrador de {removed}. La cuenta conserva {level} mediante {source}.",
       "grantRemovedNow": "Se ha quitado la concesión de administrador de {removed}. La cuenta ahora es {level}.",
@@ -328,7 +328,7 @@
       },
       "grantSource": {
         "stripe": "Stripe",
-        "iap": "la App Store",
+        "iap": "una tienda de aplicaciones",
         "code": "un código de registro",
         "admin": "un administrador",
         "directory": "el directorio",

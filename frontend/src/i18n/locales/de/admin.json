@@ -312,7 +312,7 @@
       "grantNone": "Keine Zuweisung gespeichert.",
       "grantLine": "{level} über {source}",
       "grantRemove": "Admin-Zuweisung entfernen",
-      "grantRemoveConfirm": "Die Admin-Zuweisung von {removed} wird entfernt. Das Konto behält danach die höchste verbleibende Zuweisung.",
+      "grantRemoveConfirm": "Die Admin-Zuweisung von {removed} für {email} wird entfernt. Das Konto behält danach die höchste verbleibende Zuweisung.",
       "levelKept": "Dieses Konto hat {level} auch über {source}; angezeigt wird die höchste Stufe.",
       "grantRemovedKeeps": "Die Admin-Zuweisung von {removed} ist entfernt. Das Konto behält {level} über {source}.",
       "grantRemovedNow": "Die Admin-Zuweisung von {removed} ist entfernt. Das Konto ist jetzt {level}.",
@@ -329,7 +329,7 @@
       },
       "grantSource": {
         "stripe": "Stripe",
-        "iap": "den App Store",
+        "iap": "einen App-Store",
         "code": "einen Anmeldecode",
         "admin": "einen Administrator",
         "directory": "das Verzeichnis",

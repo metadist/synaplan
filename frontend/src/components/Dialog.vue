@@ -43,13 +43,16 @@
             </div>
 
             <!-- Title -->
-            <h3 id="modal-dialog-title" class="text-lg font-semibold txt-primary">
+            <h3
+              id="modal-dialog-title"
+              class="min-w-0 break-words text-lg font-semibold txt-primary"
+            >
               {{ dialog.title }}
             </h3>
           </div>
 
           <!-- Message -->
-          <p id="modal-dialog-message" class="txt-secondary text-sm leading-relaxed">
+          <p id="modal-dialog-message" class="break-words txt-secondary text-sm leading-relaxed">
             {{ dialog.message }}
           </p>
 

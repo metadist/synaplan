@@ -33,6 +33,9 @@ const levels = LEVEL_ORDER
 const hasUnlistedLevel = computed(() => planRank(props.user.level) < 0)
 const grants = computed(() => props.user.grants ?? [])
 
+/** How a dialog names the account: its email, or its number without one. */
+const accountName = computed(() => props.user.email ?? `#${props.user.id}`)
+
 function levelWord(level: string): string {
   const key = `admin.users.levelName.${level}`
   return te(key) ? t(key) : level
@@ -80,7 +83,7 @@ async function onChange(event: Event): Promise<void> {
   const previous = props.user.level
   if (next === previous) return
 
-  const email = props.user.email ?? `#${props.user.id}`
+  const email = accountName.value
   const confirmed = await confirm({
     title: t('admin.users.levelConfirmTitle', { email }),
     message:
@@ -115,7 +118,10 @@ async function onChange(event: Event): Promise<void> {
 async function removeGrant(grant: LevelGrant): Promise<void> {
   const confirmed = await confirm({
     title: t('admin.users.grantRemove'),
-    message: t('admin.users.grantRemoveConfirm', { removed: levelWord(grant.level) }),
+    message: t('admin.users.grantRemoveConfirm', {
+      removed: levelWord(grant.level),
+      email: accountName.value,
+    }),
     confirmText: t('admin.users.grantRemove'),
     danger: true,
     ...managedAccount.gate(props.user.managed),
@@ -137,7 +143,7 @@ async function removeGrant(grant: LevelGrant): Promise<void> {
   <div class="min-w-0 space-y-2">
     <select
       :value="user.level"
-      class="w-full max-w-full px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:ring-2 focus:ring-[var(--brand)] focus:outline-none"
+      class="w-full min-w-max px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:ring-2 focus:ring-[var(--brand)] focus:outline-none"
       :disabled="user.id === currentUserId"
       :data-testid="`select-user-level-${user.id}`"
       @change="onChange"
@@ -173,7 +179,7 @@ async function removeGrant(grant: LevelGrant): Promise<void> {
           :data-testid="`btn-remove-admin-grant-${user.id}`"
           @click="removeGrant(grant)"
         >
-          <XMarkIcon class="w-4 h-4" />
+          <XMarkIcon class="w-4 h-4 shrink-0" />
           {{ t('admin.users.grantRemove') }}
         </button>
       </li>
