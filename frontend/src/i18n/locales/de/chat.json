@@ -1668,6 +1668,7 @@
       "intro": "Chats in diesem Projekt antworten aus seinen Dateien und folgen seinen Anweisungen.",
       "new": "Neuer Chat",
       "empty": "Noch keine Chats in diesem Projekt.",
+      "creating": "Neuer Chat wird angelegt …",
       "createFailed": "Der Chat konnte nicht angelegt werden.",
       "leave": "Aus Projekt entfernen",
       "leaveTitle": "Chat aus dem Projekt entfernen?",

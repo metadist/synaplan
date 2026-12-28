@@ -927,6 +927,7 @@ const sendDesktopRun = async (
   prompt: string,
   chatId: number | null
 ) => {
+  if (props.chatHandover) return // New Chat is replacing the chat this would go to.
   try {
     const { jobId, chatTitle } = await desktopApi.enqueueJob({
       deviceId,

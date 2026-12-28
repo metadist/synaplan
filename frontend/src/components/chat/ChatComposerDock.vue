@@ -52,7 +52,7 @@
     <ScrollToBottomButton :visible="jumpVisible" @jump="emit('jump')" />
     <ChatInput
       ref="input"
-      :is-streaming="streaming || runWorking"
+      :is-streaming="(streaming || runWorking) && !newChatOpening"
       :stopping="runStopping"
       :send-locked="!threadReady || newChatOpening || freeApiStore.busy"
       :chat-handover="!threadReady || newChatOpening"
@@ -68,10 +68,11 @@
       @guest-feature-gate="gates.openFeatureGate"
       @clear-quote="clearPendingQuote"
     >
-      <!-- In incognito the shared chat stays selected: its files stay out of reach. -->
+      <!-- In incognito the shared chat stays selected: its files stay out of reach.
+           So do the files of the chat that New Chat is replacing. -->
       <template #beside-plus>
         <ConversationFilesBar
-          v-if="!incognitoStore.active"
+          v-if="!incognitoStore.active && !newChatOpening"
           :files="chatFiles"
           :can-attach="canCompose"
           :can-delete="canCompose && !isGuest"
@@ -81,11 +82,15 @@
         />
       </template>
       <template #beside-model>
-        <ChatProjectPicker ref="projectPicker" :enabled="projectPickerEnabled" />
+        <ChatProjectPicker
+          ref="projectPicker"
+          :enabled="projectPickerEnabled"
+          :locked="newChatOpening"
+        />
       </template>
       <template #plus-extra="{ anchor, close }">
         <ChatProjectPlusRow
-          :enabled="projectPickerEnabled"
+          :enabled="projectPickerEnabled && !newChatOpening"
           @pick="(close(), projectPicker?.openAt(anchor()))"
         />
       </template>

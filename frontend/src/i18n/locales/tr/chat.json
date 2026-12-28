@@ -1611,6 +1611,7 @@
       "intro": "Bu projedeki sohbetler dosyalarından yanıt verir ve talimatlarını izler.",
       "new": "Yeni sohbet",
       "empty": "Bu projede henüz sohbet yok.",
+      "creating": "Yeni sohbet oluşturuluyor …",
       "createFailed": "Sohbet oluşturulamadı.",
       "leave": "Projeden çıkar",
       "leaveTitle": "Sohbet projeden çıkarılsın mı?",

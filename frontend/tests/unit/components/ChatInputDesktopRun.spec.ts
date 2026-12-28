@@ -243,6 +243,17 @@ describe('ChatInput run on this computer', () => {
     expect(wrapper.find('[data-testid="desktop-skill-picker"]').exists()).toBe(false)
   })
 
+  it('sends nothing to the chat New Chat is replacing', async () => {
+    const wrapper = await mountInput()
+    await chooseComputer(wrapper)
+    await wrapper.setProps({ chatHandover: true })
+    await wrapper.get('[data-testid="btn-desktop-skill-pptx"]').trigger('click')
+    await flushPromises()
+
+    expect(harness.enqueueJob).not.toHaveBeenCalled()
+    expect(harness.success).not.toHaveBeenCalled()
+  })
+
   it('drops the skill picker when the open chat changes', async () => {
     const wrapper = await mountInput()
     await chooseComputer(wrapper)
