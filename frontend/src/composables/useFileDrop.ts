@@ -9,7 +9,7 @@ const hasFiles = (event: DragEvent): boolean => event.dataTransfer?.types.includ
  * right now; without it the overlay stays hidden and a drop is ignored.
  */
 export function useFileDrop(
-  onFiles: (files: File[]) => Promise<void> | void,
+  onFiles: (files: File[]) => Promise<unknown> | void,
   canDrop: () => boolean = () => true
 ) {
   const dragging = ref(false)

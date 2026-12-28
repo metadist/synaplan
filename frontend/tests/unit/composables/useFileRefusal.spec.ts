@@ -2,11 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
-import {
-  isAboutLimit,
-  useUploadRefusal,
-  type RefusedFile,
-} from '@/composables/useFileRefusal'
+import { isAboutLimit, useUploadRefusal, type RefusedFile } from '@/composables/useFileRefusal'
 import { ApiError } from '@/services/api/httpClient'
 import { UploadFailedError } from '@/services/filesService'
 import de from '@/i18n/locales/de/files.json'

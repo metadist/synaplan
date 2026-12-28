@@ -1714,8 +1714,7 @@ const uploadFiles = async (files: File[]): Promise<number> => {
       const index = uploadedFiles.value.findIndex((f) => f.name === file.name && f.processing)
       if (index !== -1) uploadedFiles.value.splice(index, 1)
       // A used-up limit refuses the files that follow too: they are named with this one.
-      const refused = isAboutLimit(err) ? files.slice(files.indexOf(file)) : [file]
-      refusal.sayUpload(err, refused)
+      refusal.sayUpload(err, isAboutLimit(err) ? files.slice(files.indexOf(file)) : [file])
       if (isAboutLimit(err)) break
     }
   }
