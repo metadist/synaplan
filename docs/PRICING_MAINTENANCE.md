@@ -415,6 +415,21 @@ The Voxtral 3 rows use the pinned ids `voxtral-mini-transcribe-3-0` and `voxtral
 
 **Not retired, price unverified.** TheHive image rows (130–134), the Higgsfield rows and Cohere `rerank-v3.5` (346) stay as they are: no deprecation notice was found, and the price is not on a public page. A price the provider shows only after sign-in (an invoice, Higgsfield's estimate endpoint) counts as evidence; record it here with the read date and the source "account".
 
+### TrustedTokens Qwen3.6 35B shutdown (2026-12-28)
+
+TrustedTokens no longer serves `Qwen/Qwen3.6-35B-A3B-FP8`. A dry run of the price sync, which reads the provider's own list, named both rows as missing from it, and a check with a valid key confirmed it on 2026-12-28: `GET /v1/models` lists 17 models without it, and a chat request to it gets HTTP 400 ("could not auto resolve a provider for the request"), the same answer as a request to a made-up id. GLM-5.3-Flash answered HTTP 200 with the same key in the same run.
+
+| BID | Model | `providerId` | Successor |
+| --- | ----- | ------------ | --------- |
+| 310 | Qwen3.6 35B | `Qwen/Qwen3.6-35B-A3B-FP8` | `trustedtokens:zai-org/GLM-5.3-Flash:chat` (BID 332) |
+| 311 | Qwen3.6 35B (Vision) | `Qwen/Qwen3.6-35B-A3B-FP8` | `trustedtokens:zai-org/GLM-5.3-Flash:pic2text` (BID 333) |
+
+GLM-5.3-Flash takes images, reasons and calls tools like its predecessor, and the public list marks it `stable`. It costs €0.30 / €0.60 (cache €0.06) per 1M tokens against €0.25 / €1.50 (cache €0.05): input is a fifth dearer, output costs less than half. The two Qwen models on the list have no row: `Qwen/Qwen4-35B-A3B-FP8` has the price of the old model but is marked `experimental` ("may change or be retired without prior notice", [home page](https://trustedtokens.eu/)), and `Qwen/Qwen3.8-27B` is `stable` but costs €0.40 / €2.70. `app:models:check-availability` suggests GPT OSS 120B for BID 310; that model takes no images.
+
+GLM-5.3-Flash thinks by default, and thinking counts against the output cap of an image call. Measured on 2026-12-28 at the default level it spent 0 to 31 tokens on it: a page of 58 text lines came back whole within the 2,048-token cap (1,402 tokens), and a short subject line within 150. `TrustedTokensProvider` therefore sends no reasoning level for images.
+
+Retired via the registry, no migration: a stored binding follows `BSUCCESSORID`. The TrustedTokens `PIC2TEXT` recommendation and `TrustedTokensProvider::DEFAULT_VISION_MODEL` moved to GLM-5.3-Flash.
+
 ## Maintenance links
 
 **Official provider price pages** (use these first — step 2 of the playbook):
@@ -566,7 +581,7 @@ German sovereign OpenAI-compatible inference (`https://api.trustedtokens.eu/v1`)
 | 335 | `deepseek-ai/DeepSeek-V4-Flash` | retired 2026-09-08 — see [TrustedTokens DeepSeek V4 Flash shutdown](#trustedtokens-deepseek-v4-flash-shutdown-2026-09-08) | — | — |
 | 336 | `deepseek-ai/DeepSeek-V4-Flash-0731` | retired 2026-09-17 — see [TrustedTokens DeepSeek V4 Flash 0731 and V4 Pro shutdown](#trustedtokens-deepseek-v4-flash-0731-and-v4-pro-shutdown-2026-09-17) | — | — |
 | 337 | `deepseek-ai/DeepSeek-V4-Pro-0813` | retired 2026-09-17 — see [TrustedTokens DeepSeek V4 Flash 0731 and V4 Pro shutdown](#trustedtokens-deepseek-v4-flash-0731-and-v4-pro-shutdown-2026-09-17) | — | — |
-| 310 / 311 | `Qwen/Qwen3.6-35B-A3B-FP8` (chat + vision) | $0.2791 / $1.6748 (cache $0.0558) | €0.25 / €1.50 (cache €0.05) | 262k |
+| 310 / 311 | `Qwen/Qwen3.6-35B-A3B-FP8` (chat + vision) | retired 2026-12-28 — see [TrustedTokens Qwen3.6 35B shutdown](#trustedtokens-qwen36-35b-shutdown-2026-12-28) | — | — |
 | 312 | `openai/gpt-oss-120b` | $0.1675 / $0.6699 (cache $0.0558) | €0.15 / €0.60 (cache €0.05) | 131k |
 
 Not in LiteLLM; the daily check compares every row the list names with `https://trustedtokens.eu/api/public/models` itself (`providers[].pricing`, EUR per token), see [The providers' own price lists](#the-providers-own-price-lists). New BIDs land on existing installs through `ModelSeeder` (`app:seed` on container start) — no data migration is required for additive catalog rows.
