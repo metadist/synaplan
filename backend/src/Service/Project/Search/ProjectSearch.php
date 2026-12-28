@@ -72,7 +72,7 @@ final readonly class ProjectSearch
             return 'assistant';
         }
 
-        return $message->getChat()?->getUserId() === $viewerId ? 'me' : 'member';
+        return $message->authorId() === $viewerId ? 'me' : 'member';
     }
 
     /**

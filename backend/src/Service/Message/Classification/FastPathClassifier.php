@@ -154,7 +154,7 @@ final readonly class FastPathClassifier
         // Falls through to the full sorter on any signal of ambiguity.
         if (null === $overrideModelId
             && !empty($text)
-            && $this->isClassifierFastPathEnabled($message->getUserId())
+            && $this->isClassifierFastPathEnabled(Message::personOf($message))
             && $this->canFastPathClassify($message, $text, $conversationHistory)
         ) {
             // The fast-path skips the AI sorter, so it has to determine the
@@ -277,7 +277,7 @@ final readonly class FastPathClassifier
             return false;
         }
 
-        if ($this->selfAware->matches($trimmed, $message->getUserId() > 0 ? $message->getUserId() : null)) {
+        if ($this->selfAware->matches($trimmed, Message::personOf($message) > 0 ? Message::personOf($message) : null)) {
             return false;
         }
 

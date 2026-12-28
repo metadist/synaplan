@@ -136,7 +136,7 @@ final readonly class ChatSystemPromptBuilder
                 $query = 'What can you do here?';
             }
             try {
-                $docsHits = $this->platformDocsRetriever->retrieve($query, $message->getUserId());
+                $docsHits = $this->platformDocsRetriever->retrieve($query, Message::personOf($message));
                 $docsList = $docsHits->toClientList();
             } catch (\Throwable $e) {
                 $this->logger->warning('ChatHandler: Platform docs retrieval failed, continuing without', [
@@ -162,7 +162,7 @@ final readonly class ChatSystemPromptBuilder
             'prompt' => $this->selfAwarePromptDecorator->apply(
                 $systemPrompt,
                 $topic,
-                $message->getUserId(),
+                Message::personOf($message),
                 $isWidget,
                 $docsHits,
                 $modelId,
@@ -186,9 +186,9 @@ final readonly class ChatSystemPromptBuilder
 
         foreach ($this->pluginContextProviders as $provider) {
             try {
-                if ($provider->supports($message->getUserId(), $classification, $options)) {
+                if ($provider->supports(Message::personOf($message), $classification, $options)) {
                     $ctx = $provider->getContext(
-                        $message->getUserId(),
+                        Message::personOf($message),
                         $message->getText(),
                         $classification,
                         $options

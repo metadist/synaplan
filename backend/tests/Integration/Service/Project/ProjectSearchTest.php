@@ -82,6 +82,16 @@ final class ProjectSearchTest extends KernelTestCase
         self::assertSame([$shared->getId()], array_column($found['chats'], 'id'));
     }
 
+    public function testWhoWroteAMessageIsItsAuthorNotTheAccountOfItsChat(): void
+    {
+        $shared = $this->chat($this->member, 'Tiles and grout', shared: true);
+        $this->message($shared, 'IN', 'Which tiles?')->setAuthorId((int) $this->owner->getId());
+        $this->em->flush();
+
+        self::assertSame('me', $this->search('tiles')['messages'][0]['from'], 'the owner wrote it, into the chat of the member');
+        self::assertSame('member', $this->search('tiles', $this->member)['messages'][0]['from']);
+    }
+
     public function testOtherProjectsPlainChatsAndHiddenRowsStayOut(): void
     {
         $other = $this->newProject($this->owner, 'Garden');

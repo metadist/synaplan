@@ -7,6 +7,7 @@ namespace App\Service\Message\FileAnalysis;
 use App\AI\Exception\ChatFailureClassifier;
 use App\AI\Exception\ChatFailureReason;
 use App\AI\Service\AiFacade;
+use App\Entity\Message;
 use App\Service\Context\ContextCondenser;
 use App\Service\Context\ModelContextWindow;
 use App\Service\File\ReadingNote;
@@ -52,7 +53,7 @@ final readonly class DocumentAnalysis
             'document_count' => count($documents),
         ]);
 
-        $userId = $context->message->getUserId();
+        $userId = Message::personOf($context->message);
         $outputTokens = $this->answerOutputTokens($model->id);
         $finalPrompt = $this->userPrompt($context->message->getText(), $documents);
         $fitted = $this->fitDocumentsToModel($documents, $finalPrompt, $model->id, $userId, $outputTokens, $context);
@@ -163,7 +164,7 @@ final readonly class DocumentAnalysis
     private function chatWithOverflowRetry(AnalysisContext $context, array $documents, string $finalPrompt, array $aiOptions): array
     {
         $languageDirective = $context->languageDirective();
-        $userId = $context->message->getUserId();
+        $userId = Message::personOf($context->message);
         $messages = [
             ['role' => 'system', 'content' => $this->systemPrompt($documents).$languageDirective],
             ['role' => 'user', 'content' => $finalPrompt],

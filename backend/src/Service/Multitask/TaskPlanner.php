@@ -601,7 +601,7 @@ final readonly class TaskPlanner
     private function resolveTimeSignals(?Message $message, array $options): array
     {
         $userTimezone = null;
-        $userId = $message?->getUserId();
+        $userId = null === $message ? null : Message::personOf($message);
         if (null !== $userId && $userId > 0) {
             $details = $this->userRepository->find($userId)?->getUserDetails() ?? [];
             $tz = $details['timezone'] ?? null;
@@ -663,7 +663,7 @@ final readonly class TaskPlanner
         }
         if ('' !== $fileText) {
             $digest = $this->attachmentDigest ?? new AttachmentDigest(new TokenEstimator());
-            $fileText = $digest->forRoutingWithConfig($fileText, $message->getUserId(), $message->getFileType());
+            $fileText = $digest->forRoutingWithConfig($fileText, Message::personOf($message), $message->getFileType());
         }
 
         $data = [

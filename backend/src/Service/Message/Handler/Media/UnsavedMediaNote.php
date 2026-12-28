@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Message\Handler\Media;
 
+use App\Entity\Message;
 use App\Service\Destination\RequestedFolderDelivery;
 
 /**
@@ -63,7 +64,7 @@ final readonly class UnsavedMediaNote
         if (!empty($request->options['incognito'])) {
             return $this->folders->userAskedToSaveToFolder($text) ? self::incognitoSentence($request->mediaType, $request->language()) : null;
         }
-        $cloud = $this->folders->missingFolderFor($request->message->getUserId(), $text);
+        $cloud = $this->folders->missingFolderFor(Message::personOf($request->message), $text);
 
         return null === $cloud ? null : self::sentence($cloud, $request->mediaType, $request->language());
     }

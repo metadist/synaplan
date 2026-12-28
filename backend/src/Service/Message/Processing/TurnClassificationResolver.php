@@ -77,7 +77,7 @@ final readonly class TurnClassificationResolver
         if (empty($options['agentId'])) {
             return $options;
         }
-        if (self::fixedPromptOwnsTheTurn($options) || !$this->agentConfig->isEnabled($message->getUserId())) {
+        if (self::fixedPromptOwnsTheTurn($options) || !$this->agentConfig->isEnabled(Message::personOf($message))) {
             unset($options['agentId'], $options['agentDraft']);
 
             return $options;
@@ -116,7 +116,7 @@ final readonly class TurnClassificationResolver
      */
     public function announceSorting(Message $message, TurnStatus $status): array
     {
-        $id = $this->modelConfigService->getDefaultModel('SORT', $message->getUserId());
+        $id = $this->modelConfigService->getDefaultModel('SORT', Message::personOf($message));
         $sorting = [$id, $id ? $this->modelConfigService->getProviderForModel($id) : null, $id ? $this->modelConfigService->getModelName($id) : null];
         $status->report('classifying', 'Analyzing message intent...', ['model_id' => $sorting[0], 'provider' => $sorting[1], 'model_name' => $sorting[2]]);
 
@@ -399,7 +399,7 @@ final readonly class TurnClassificationResolver
         }
 
         $perfTimer?->start('prompt');
-        $promptData = $this->promptService->getPromptWithMetadata($classification['topic'] ?? 'general', $message->getUserId(), $classification['language'] ?? 'en');
+        $promptData = $this->promptService->getPromptWithMetadata($classification['topic'] ?? 'general', Message::personOf($message), $classification['language'] ?? 'en');
         $perfTimer?->stop('prompt');
         if (null === $promptData) {
             return [$classification, $options, []];

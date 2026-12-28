@@ -176,7 +176,7 @@ final readonly class ChatModelSelector
     {
         $classification = $turn->classification;
         $profile = $turn->profile;
-        $userId = $turn->message->getUserId();
+        $userId = Message::personOf($turn->message);
 
         if (isset($classification['model_id']) && $classification['model_id']) {
             $modelId = (int) $classification['model_id'];
@@ -249,7 +249,7 @@ final readonly class ChatModelSelector
             $this->logger->warning('ChatHandler: Configured model is no longer usable, falling back', [
                 'configured_model_id' => $modelId,
                 'model_id' => $usableModelId,
-                'user_id' => $message->getUserId(),
+                'user_id' => Message::personOf($message),
                 'effective_user_id' => $effectiveUserId,
             ]);
         }

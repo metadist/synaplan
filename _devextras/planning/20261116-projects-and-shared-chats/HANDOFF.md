@@ -40,8 +40,8 @@ is in English because text that leaves the chat is English from now on
 
 ### Update 2026-12-28 — PJ56, calendar files
 
-Two pull requests, #4207 (a date as a calendar file) and #4227 (dates from
-a calendar file); the owner merges. The flag
+Two pull requests, #4207 (a date as a calendar file, merged) and #4227
+(dates from a calendar file); the owner merges. The flag
 `PROJECTS_CALENDAR_FEED_ENABLED` is off. Detail and numbers: `STATUS.md`,
 2026-12-28. What to know before you write there:
 
@@ -124,6 +124,10 @@ each one starts)
    the owner's word; its writer is `ProjectCalendarWriter`),
    PJ57 (export as ZIP), PJ58 (turns them on), then R3 with shared
    projects. `06` §5 has the order; their Ask rows in `00` §0 come first.
+4. **R3 has started beside them, on 2026-12-28: PJ12**, writing together in
+   a project chat, in two pull requests. Part 1 (`refactor/message-author`)
+   stores who wrote a message. Part 2 is the writing itself, behind
+   `PROJECTS.SHARING_ENABLED`, off.
 
 **Owner decisions of 2026-12-24** (in force)
 
@@ -145,6 +149,10 @@ each one starts)
 - Calendar files (§0 #149 to #151, #221 to #224): four columns, two
   libraries, always as proposals, only running and coming dates, 1 MB and
   500 events per file, two pull requests.
+- Writing together (PJ12): "Can write" on one chat of a project, for people
+  and groups, before a whole project can be shared (§0 #34, #71). Answers
+  come one after the other (§0 #37), on the model of whoever wrote
+  (§0 #67). The column `BMESSAGES.BAUTHORID` (§0 #63).
 
 **What to watch** (new; the lists in the updates below still hold)
 
@@ -177,6 +185,12 @@ each one starts)
 - **`ProjectWorkspace.vue` has 300 lines, the limit is 300**, and
   `createFileList()` in `useProjectFiles.ts` 99 of 100. New code for the
   project page goes into a file of its own.
+- **The account of a chat and the person are two things** (PJ12).
+  `Message::getUserId()` is the account the chat lies in: its messages, its
+  answers, its project. `Message::personOf($message)` is who wrote: files,
+  apps, memories, model, language and budget of a turn go by it. New code
+  that runs for a message asks `personOf()`; `MessageAccountReadersTest`
+  lists every place that means the account, with the reason.
 - **Merging needs the owner's word for each pull request**, also when CI
   is green. A "merge without review" covered only the one it was said for.
 - **Ask first, short and simple**, when the plan leaves something open or

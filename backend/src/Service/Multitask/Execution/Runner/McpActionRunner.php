@@ -6,6 +6,7 @@ namespace App\Service\Multitask\Execution\Runner;
 
 use App\AI\Provider\ConnectedSystemSortVote;
 use App\Entity\McpServerConfig;
+use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\McpServerConfigRepository;
 use App\Repository\UserRepository;
@@ -126,7 +127,7 @@ final readonly class McpActionRunner implements TaskRunner
 
     public function run(TaskNode $node, NodeContext $context): NodeResult
     {
-        $userId = $context->userId ?? $context->message->getUserId();
+        $userId = $context->userId ?? Message::personOf($context->message);
 
         // Flags (defense in depth — the catalog already hid the block).
         if (!$this->clientConfig->isClientEnabled($userId)

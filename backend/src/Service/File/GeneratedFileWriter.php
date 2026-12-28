@@ -43,7 +43,7 @@ final readonly class GeneratedFileWriter
      */
     public function store(array $fileData, Message $message, bool $ephemeral = false): ?File
     {
-        $userId = $message->getUserId();
+        $userId = Message::personOf($message);
         $filename = $fileData['filename'];
         $content = $fileData['content'];
         $extension = $fileData['extension'];

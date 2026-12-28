@@ -60,6 +60,36 @@ final class ConversationCopyServiceTest extends TestCase
         self::assertNull($copied->getMeta(RagScopeResolver::SHARED_FILE_REF));
     }
 
+    public function testACopyIsWrittenByNobodyButItsNewAccount(): void
+    {
+        $em = $this->createStub(EntityManagerInterface::class);
+        $messages = $this->createStub(MessageRepository::class);
+        $files = $this->createStub(FileRepository::class);
+
+        $source = (new Chat())->setUserId(1)->setTitle('Written together');
+        $original = (new Message())->setUserId(1)->setAuthorId(3)->setTrackingId(10)->setDirection('IN')->setText('Two metres.')->setFile(0);
+        self::assertSame([3, 3], [$original->authorId(), Message::personOf($original)]);
+
+        $messages->method('findBy')->willReturn([$original]);
+        $files->method('findBy')->willReturn([]);
+        $persisted = [];
+        $em->method('persist')->willReturnCallback(static function (object $entity) use (&$persisted): void {
+            $persisted[] = $entity;
+        });
+
+        $member = $this->createStub(User::class);
+        $member->method('getId')->willReturn(7);
+        (new ConversationCopyService($em, $messages, $files))->copyForUser($source, $member);
+
+        $copied = array_values(array_filter($persisted, static fn (object $e): bool => $e instanceof Message));
+        self::assertCount(1, $copied);
+        self::assertSame(
+            [7, 7, 7],
+            [$copied[0]->getUserId(), $copied[0]->authorId(), Message::personOf($copied[0])],
+            'the copy holds no user id of the chat it came from, and a turn on it runs for its new account',
+        );
+    }
+
     public function testCopyStripsOwnerMemoryReferencesFromMessageText(): void
     {
         $em = $this->createMock(EntityManagerInterface::class);
