@@ -55,6 +55,12 @@ final class ChatRunMediaBook
         return array_keys(array_filter($state->media, static fn (array $entry): bool => true !== ($entry['told'] ?? false)));
     }
 
+    /** Whether at least one entry ended with a file, which then shows under the answer. */
+    public static function hasFile(ChatRunState $state): bool
+    {
+        return array_any($state->media, static fn (array $entry): bool => isset($entry['file']));
+    }
+
     public static function label(string $text): string
     {
         $line = trim((string) preg_replace('/\s+/u', ' ', $text));
