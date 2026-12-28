@@ -21,6 +21,7 @@ import { buildChatShareUrl } from '@/utils/urlHelper'
 import { CHAT_HISTORY_PAGE } from '@/components/sidebar/chatHistoryPaging'
 import { saveChatExport } from '@/services/chatExport'
 import { applyChatArchived, forgetPagedChat, useChatArchiveStore } from '@/stores/chatArchive'
+import { openEmptyChat, tidyAwayEmptyChats, type EmptyChatDeps } from '@/stores/emptyChats'
 
 const ACTIVE_CHAT_STORAGE_KEY = 'synaplan_active_chat_id'
 /** Finished-but-unopened chats, per user. A reload must keep the dot until that chat is opened. */
@@ -875,24 +876,6 @@ export const useChatsStore = defineStore('chats', () => {
   }
 
   /**
-   * Check if a chat is truly empty (no messages, no content).
-   */
-  function isChatEmpty(chat: Chat): boolean {
-    // Widget sessions are never considered empty for reuse
-    if (chat.widgetSession) return false
-
-    // Has messages - not empty
-    if (chat.messageCount && chat.messageCount > 0) return false
-
-    // Has first message preview - not empty
-    if (chat.firstMessagePreview) return false
-
-    if (!isDefaultChatTitle(chat.title)) return false
-
-    return true
-  }
-
-  /**
    * Find an existing empty chat or create a new one.
    * Prevents creating multiple empty chats unnecessarily.
    * Also cleans up stale empty chats to prevent accumulation.
@@ -931,41 +914,23 @@ export const useChatsStore = defineStore('chats', () => {
       await loadChats()
     }
 
-    // Find all empty chats (not widget sessions, no messages, default title).
-    // #732: exclude the active chat when local history already has messages
-    // (e.g. cancelled stream) — list metadata can still look empty, so reuse
-    // would leave the user on the same thread with no visible change.
-    const historyStore = useHistoryStore()
-    const emptyChats = chats.value.filter((chat) => {
-      if (!isChatEmpty(chat)) return false
-      if (useProjectChatsStore().projectIdOfChat.has(chat.id)) return false // never reuse a project chat
-      if (chat.id === activeChatId.value && historyStore.messages.length > 0) {
-        return false
-      }
-      return true
-    })
+    return await openEmptyChat(emptyChatDeps)
+  }
 
-    if (emptyChats.length > 0) {
-      const chatToReuse = emptyChats.find((chat) => chat.id === activeChatId.value) ?? emptyChats[0]
-      console.log('♻️ Reusing existing empty chat:', chatToReuse.id)
+  const emptyChatDeps: EmptyChatDeps = {
+    chats,
+    activeChatId,
+    invalidateInFlightChatsLoad,
+    removeDeletedChat,
+    updateActiveChatSelection,
+    createChat,
+    loadChats,
+    loadRailChats,
+  }
 
-      const staleEmptyChats = emptyChats.filter((chat) => chat.id !== chatToReuse.id)
-      if (staleEmptyChats.length > 0) {
-        console.log(`🧹 Cleaning up ${staleEmptyChats.length} stale empty chat(s)`)
-        for (const extra of staleEmptyChats) {
-          // Delete silently to avoid UI noise
-          deleteChat(extra.id, true).catch((err) => {
-            console.warn('Failed to clean up stale empty chat:', err)
-          })
-        }
-      }
-
-      updateActiveChatSelection(chatToReuse.id)
-      return chatToReuse
-    }
-
-    // No empty chat found - create a new one
-    return await createChat()
+  /** Delete a chat the person left empty, unless the server knows better. */
+  async function tidyAwayLeftChat(chatId: number) {
+    if (checkAuthOrRedirect()) await tidyAwayEmptyChats([chatId], emptyChatDeps)
   }
 
   async function toggleChatPin(chatId: number) {
@@ -1091,6 +1056,27 @@ export const useChatsStore = defineStore('chats', () => {
     await saveChatExport(chatId, format)
   }
 
+  /** Forget a chat the server no longer has. */
+  async function removeDeletedChat(chatId: number) {
+    const wasActiveChat = activeChatId.value === chatId
+    locallyCreatedIds.delete(chatId)
+    stopDetachedRunWatch(chatId)
+    dismissReadyChat(chatId)
+    forgetDepartedChat(chatId)
+    chats.value = chats.value.filter((c) => c.id !== chatId)
+    removedChatIds.add(chatId)
+    forgetRailChat(chatId)
+    forgetPagedChat(historyChats, historyOffset, chatId)
+    archive().removeArchived(chatId)
+    invalidateInFlightChatsLoad()
+
+    if (wasActiveChat) {
+      const next = chats.value.find((chat) => !chat.widgetSession)
+      if (next) updateActiveChatSelection(next.id)
+      else await createChat()
+    }
+  }
+
   async function deleteChat(chatId: number, silent: boolean = false) {
     if (!checkAuthOrRedirect()) return
 
@@ -1101,23 +1087,7 @@ export const useChatsStore = defineStore('chats', () => {
         method: 'DELETE',
       })
 
-      const wasActiveChat = activeChatId.value === chatId
-      locallyCreatedIds.delete(chatId)
-      stopDetachedRunWatch(chatId)
-      dismissReadyChat(chatId)
-      forgetDepartedChat(chatId)
-      chats.value = chats.value.filter((c) => c.id !== chatId)
-      removedChatIds.add(chatId)
-      forgetRailChat(chatId)
-      forgetPagedChat(historyChats, historyOffset, chatId)
-      archive().removeArchived(chatId)
-      invalidateInFlightChatsLoad()
-
-      if (wasActiveChat) {
-        const next = chats.value.find((chat) => !chat.widgetSession)
-        if (next) updateActiveChatSelection(next.id)
-        else await createChat()
-      }
+      await removeDeletedChat(chatId)
     } catch (err: unknown) {
       if (!silent) {
         error.value = getErrorMessage(err) || 'Failed to delete chat'
@@ -1493,6 +1463,7 @@ export const useChatsStore = defineStore('chats', () => {
     loadChatHistory,
     createChat,
     findOrCreateEmptyChat,
+    tidyAwayLeftChat,
     updateChatTitle,
     updateChatTags,
     toggleChatPin,

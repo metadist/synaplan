@@ -1,0 +1,298 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Controller;
+
+use App\Entity\Chat;
+use App\Entity\DesktopJob;
+use App\Entity\Message;
+use App\Entity\ProjectFile;
+use App\Entity\Run;
+use App\Entity\User;
+use App\Entity\VoiceSession;
+use App\Service\Chat\Run\ChatRun;
+use App\Service\Chat\Run\ChatRunBuffer;
+use App\Service\Chat\Run\ChatRunService;
+use App\Service\Infrastructure\RedisService;
+use App\Service\Research\Run\ResearchBudget;
+use App\Service\Research\Run\ResearchBudgetConfig;
+use App\Service\Research\Run\ResearchDepth;
+use App\Service\Research\Run\ResearchRunRef;
+use App\Service\Research\Run\ResearchRunState;
+use App\Service\Research\Run\ResearchStateStore;
+use App\Tests\Trait\AuthenticatedTestTrait;
+use App\Tests\Trait\ProjectFixturesTrait;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * DELETE /api/v1/chats/{id}?onlyIfEmpty=1: what the app sends when it tidies
+ * up empty chats by itself. Its list can be hours old, so the server decides.
+ */
+final class ChatDeleteOnlyIfEmptyTest extends WebTestCase
+{
+    use AuthenticatedTestTrait;
+    use ProjectFixturesTrait;
+
+    private KernelBrowser $client;
+    private EntityManagerInterface $em;
+    private User $user;
+
+    protected function setUp(): void
+    {
+        self::ensureKernelShutdown();
+        $this->client = static::createClient();
+        $this->em = static::getContainer()->get(EntityManagerInterface::class);
+        $this->user = $this->newUser('empty-chat');
+        $this->authenticateClient($this->client, $this->user);
+    }
+
+    protected function entityManager(): EntityManagerInterface
+    {
+        return $this->em;
+    }
+
+    public function testAnEmptyChatIsDeleted(): void
+    {
+        $chatId = $this->chat($this->user);
+
+        $this->tidy($chatId);
+
+        self::assertResponseIsSuccessful();
+        self::assertSame(['success' => true], $this->body());
+        self::assertFalse($this->exists($chatId));
+    }
+
+    public function testAChatWithAMessageIsKept(): void
+    {
+        $chatId = $this->chat($this->user);
+        $this->message($chatId, 'IN');
+
+        $this->tidy($chatId);
+
+        $this->assertKept($chatId);
+        self::assertSame(1, (int) $this->em->getConnection()->fetchOne('SELECT COUNT(*) FROM BMESSAGES WHERE BCHATID = ?', [$chatId]));
+    }
+
+    public function testAMessageSomebodyElseWroteKeepsTheChat(): void
+    {
+        $chatId = $this->chat($this->user);
+        $this->message($chatId, 'OUT', $this->newUser('empty-chat-guest'));
+
+        $this->tidy($chatId);
+
+        $this->assertKept($chatId);
+    }
+
+    public function testAProjectFileFromTheChatKeepsIt(): void
+    {
+        $chatId = $this->chat($this->user);
+        $file = $this->newProjectFile($this->newProject($this->user), 'plan.pdf');
+        $this->em->getConnection()->update('BPROJECTFILES', ['BCHATID' => $chatId, 'BORIGIN' => ProjectFile::ORIGIN_CHAT], ['BFILEID' => (int) $file->getId()]);
+
+        $this->tidy($chatId);
+
+        $this->assertKept($chatId);
+    }
+
+    public function testARunThatIsNotOverKeepsTheChatAndAFinishedOneDoesNot(): void
+    {
+        $open = $this->chat($this->user);
+        $finished = $this->chat($this->user);
+        foreach ([$open => Run::STATUS_WAITING, $finished => Run::STATUS_STOPPED] as $chatId => $status) {
+            $run = new Run(substr(strtoupper(bin2hex(random_bytes(13))), 0, 26), Run::KIND_CHAT, (int) $this->user->getId(), 'chat', 'Compare the offers', time());
+            $run->setChatId($chatId);
+            $this->em->persist($run);
+            $this->em->flush();
+            $this->em->getConnection()->update('BRUNS', ['BSTATUS' => $status], ['BID' => $run->getId()]);
+        }
+
+        $this->tidy($open);
+        $this->assertKept($open);
+
+        $this->tidy($finished);
+        self::assertResponseIsSuccessful();
+        self::assertFalse($this->exists($finished));
+    }
+
+    public function testAnOpenVoiceCallKeepsTheChatAndAnEndedOneDoesNot(): void
+    {
+        $open = $this->chat($this->user);
+        $ended = $this->chat($this->user);
+        foreach ([$open => 'live', $ended => 'ended'] as $chatId => $status) {
+            $this->em->persist((new VoiceSession())
+                ->setUserId((int) $this->user->getId())
+                ->setChatId($chatId)
+                ->setModelId(1)
+                ->setProvider('test')
+                ->setStatus($status)
+                ->setStarted(time())
+                ->setClient('web')
+                ->setTransport('webrtc'));
+        }
+        $this->em->flush();
+
+        $this->tidy($open);
+        $this->assertKept($open);
+
+        $this->tidy($ended);
+        self::assertResponseIsSuccessful();
+        self::assertFalse($this->exists($ended));
+    }
+
+    public function testAJobOnThePersonsComputerKeepsTheChatUntilItIsOver(): void
+    {
+        $open = $this->chat($this->user);
+        $over = $this->chat($this->user);
+        foreach ([$open => DesktopJob::STATUS_LEASED, $over => DesktopJob::STATUS_SUCCEEDED] as $chatId => $status) {
+            $this->em->persist((new DesktopJob())
+                ->setOwnerId((int) $this->user->getId())
+                ->setChatId($chatId)
+                ->setStatus($status)
+                ->setCreated(time()));
+        }
+        $this->em->flush();
+
+        $this->tidy($open);
+        $this->assertKept($open);
+
+        $this->tidy($over);
+        self::assertResponseIsSuccessful();
+        self::assertFalse($this->exists($over));
+    }
+
+    public function testARunningAnswerKeepsTheChatBeforeItsQuestionIsStored(): void
+    {
+        $redis = static::getContainer()->get(RedisService::class);
+        if (!$redis->isAvailable()) {
+            self::markTestSkipped('Redis is not reachable.');
+        }
+        $chatId = $this->chat($this->user);
+        $buffer = new ChatRunBuffer($redis);
+        $run = new ChatRun('run-'.uniqid(), ChatRunService::ownerKeyForUser((int) $this->user->getId()), $chatId, (string) time());
+        self::assertTrue($buffer->save($run));
+
+        try {
+            $this->tidy($chatId);
+            $this->assertKept($chatId);
+        } finally {
+            $buffer->forget($run);
+        }
+
+        $this->tidy($chatId);
+        self::assertResponseIsSuccessful();
+    }
+
+    public function testAResearchKeepsTheChatUntilItsReportIsThere(): void
+    {
+        if (!static::getContainer()->get(RedisService::class)->isAvailable()) {
+            self::markTestSkipped('Redis is not reachable.');
+        }
+        $chatId = $this->chat($this->user);
+        $store = static::getContainer()->get(ResearchStateStore::class);
+        $ref = ResearchRunRef::start((int) $this->user->getId(), ResearchDepth::Standard, 'What does a kitchen cost?', $chatId);
+        $store->save(ResearchRunState::open($ref, ResearchBudget::for($ref->depth, ResearchBudgetConfig::defaults($ref->depth), $ref->createdAt)));
+
+        try {
+            $this->tidy($chatId);
+            $this->assertKept($chatId);
+
+            $store->markDelivered($ref->id);
+            $this->tidy($chatId);
+            self::assertResponseIsSuccessful();
+        } finally {
+            $store->delete($ref->id);
+        }
+    }
+
+    public function testAnotherAccountIsToldThereIsNoSuchChat(): void
+    {
+        $other = $this->newUser('empty-chat-other');
+        $empty = $this->chat($other);
+        $written = $this->chat($other);
+        $this->message($written, 'IN', $other);
+
+        foreach ([$empty, $written] as $chatId) {
+            $this->tidy($chatId);
+
+            self::assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND, 'the answer does not tell whether the chat has messages');
+            self::assertTrue($this->exists($chatId));
+        }
+    }
+
+    public function testDeletingByHandStillTakesTheMessagesAlong(): void
+    {
+        foreach (['', '?onlyIfEmpty=0', '?onlyIfEmpty=false'] as $query) {
+            $chatId = $this->chat($this->user);
+            $this->message($chatId, 'IN');
+
+            $this->client->request('DELETE', '/api/v1/chats/'.$chatId.$query);
+
+            self::assertResponseIsSuccessful();
+            self::assertFalse($this->exists($chatId));
+        }
+    }
+
+    public function testAValueThatIsNotABooleanDeletesNothing(): void
+    {
+        $chatId = $this->chat($this->user);
+
+        $this->client->request('DELETE', '/api/v1/chats/'.$chatId.'?onlyIfEmpty=perhaps');
+
+        self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
+        self::assertTrue($this->exists($chatId));
+    }
+
+    private function tidy(int $chatId): void
+    {
+        $this->client->request('DELETE', '/api/v1/chats/'.$chatId.'?onlyIfEmpty=true');
+    }
+
+    private function assertKept(int $chatId): void
+    {
+        self::assertResponseStatusCodeSame(Response::HTTP_CONFLICT);
+        self::assertSame('chat_not_empty', $this->body()['code'] ?? null);
+        self::assertTrue($this->exists($chatId));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function body(): array
+    {
+        return json_decode((string) $this->client->getResponse()->getContent(), true, 512, \JSON_THROW_ON_ERROR);
+    }
+
+    private function exists(int $chatId): bool
+    {
+        return false !== $this->em->getConnection()->fetchOne('SELECT BID FROM BCHATS WHERE BID = ?', [$chatId]);
+    }
+
+    private function chat(User $owner): int
+    {
+        $chat = (new Chat())->setUserId((int) $owner->getId())->setTitle('New Chat')->setSource('web');
+        $this->em->persist($chat);
+        $this->em->flush();
+
+        return (int) $chat->getId();
+    }
+
+    private function message(int $chatId, string $direction, ?User $author = null): void
+    {
+        $chat = $this->em->find(Chat::class, $chatId);
+        self::assertInstanceOf(Chat::class, $chat);
+        $this->em->persist((new Message())
+            ->setUserId((int) ($author ?? $this->user)->getId())
+            ->setChat($chat)
+            ->setText('What does the new kitchen cost?')
+            ->setDirection($direction)
+            ->setTrackingId(time())
+            ->setProviderIndex('WEB')
+            ->setDateTime(date('YmdHis'))
+            ->setUnixTimestamp(time()));
+        $this->em->flush();
+    }
+}
