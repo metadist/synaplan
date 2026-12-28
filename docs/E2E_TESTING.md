@@ -175,7 +175,8 @@ pictures again, always on GitHub: a laptop draws fonts differently.
    and commits them to the branch.
 3. Look at every changed picture in the pull request.
 4. Pull, then push a commit of your own, an empty one if there is nothing else
-   to push: the commit of the workflow does not start CI.
+   to push: GitHub does not run the checks for the workflow's commit by itself
+   (they stand at `action_required`).
 
 A new picture must look the same every day, on every account and in every
 release. Fix the time (`page.clock.setFixedTime`) and the time zone
