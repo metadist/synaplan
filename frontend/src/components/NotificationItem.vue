@@ -3,11 +3,12 @@
     ref="rootEl"
     :class="[
       'flex items-start gap-3 p-4 rounded-xl shadow-lg border backdrop-blur-sm transition-all duration-300',
-      'min-w-[320px] max-w-[420px] touch-pan-y',
+      'min-w-[min(320px,calc(100vw-2rem))] max-w-[min(420px,calc(100vw-2rem))] touch-pan-y',
       dragging ? 'cursor-grabbing' : 'cursor-grab',
       typeClasses[notification.type],
     ]"
     :style="dragStyle"
+    :role="URGENT.has(notification.type) ? 'alert' : 'status'"
     data-testid="comp-notification-item"
     :data-notification-type="notification.type"
     @pointerdown="onPointerDown"
@@ -68,6 +69,8 @@ import {
 } from '@heroicons/vue/24/outline'
 import type { Notification } from '@/composables/useNotification'
 
+/** A screen reader says these at once; the others when it has finished its sentence. */
+const URGENT = new Set<Notification['type']>(['error', 'warning'])
 /** Movement that distinguishes a swipe from a tap. */
 const SWIPE_SLOP_PX = 8
 /** Rightward travel that dismisses the toast on release. */

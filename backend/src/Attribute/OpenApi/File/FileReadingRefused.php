@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace App\Attribute\OpenApi\Project;
+namespace App\Attribute\OpenApi\File;
 
 use OpenApi\Attributes as OA;
 
-/** The 429 of a project whose files cannot be read now, with the code that says why. */
+/** The 429 where files cannot be read now, with the code that says why. */
 #[\Attribute(\Attribute::TARGET_METHOD | \Attribute::IS_REPEATABLE)]
 final class FileReadingRefused extends OA\Response
 {

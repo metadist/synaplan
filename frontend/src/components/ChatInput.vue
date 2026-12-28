@@ -542,6 +542,7 @@ import {
 import { type Command, useCommandsStore } from '@/stores/commands'
 import { useAiConfigStore } from '@/stores/aiConfig'
 import { useNotification } from '@/composables/useNotification'
+import { isAboutLimit, useUploadRefusal } from '@/composables/useFileRefusal'
 import { useKeyboardOpen } from '@/composables/useKeyboardOpen'
 import { useControlBarFit } from '@/composables/useControlBarFit'
 import { useSummarizeTool, type SummarizeLength } from '@/composables/useSummarizeTool'
@@ -798,6 +799,7 @@ const commandsStore = useCommandsStore()
 const incognitoStore = useIncognitoStore()
 const dialog = useDialog()
 const { warning, error: showError, success } = useNotification()
+const refusal = useUploadRefusal()
 
 // DS16: jobs dispatched to a paired computer via "Run on this computer".
 // Rendered as waiting/failed cards above the composer until dismissed.
@@ -846,17 +848,7 @@ const handleRunOnDevice = async (device: {
   }
 
   const skills = reportedSkills(fresh.enabledSkills ?? device.enabledSkills)
-  if (fresh.skillsReported && skills.length === 0) {
-    pendingDesktopRun.value = {
-      deviceId: fresh.id,
-      deviceName: fresh.name,
-      skills: [],
-      prompt: promptText,
-      chatId,
-    }
-    return
-  }
-  if (skills.length > 0) {
+  if (fresh.skillsReported || skills.length > 0) {
     pendingDesktopRun.value = {
       deviceId: fresh.id,
       deviceName: fresh.name,
@@ -1613,12 +1605,8 @@ const handlePaste = async (event: ClipboardEvent) => {
         emit('guestFeatureGate', 'files')
         return
       }
-      try {
-        await uploadFiles(filesToUpload)
-        success(t('chatInput.filesPasted', { count: filesToUpload.length }))
-      } catch {
-        showError(t('chatInput.uploadError'))
-      }
+      const count = await uploadFiles(filesToUpload)
+      if (count > 0) success(t('chatInput.filesPasted', { count }))
       return
     }
   }
@@ -1636,9 +1624,11 @@ const handlePaste = async (event: ClipboardEvent) => {
   addPastedBlock(pastedText)
 }
 
-const uploadFiles = async (files: File[]) => {
+/** Attaches the files one after another. Answers how many of them are attached now. */
+const uploadFiles = async (files: File[]): Promise<number> => {
   isDragging.value = false
   uploading.value = true
+  let attached = 0
 
   if (uploadAbortController.value) {
     uploadAbortController.value.abort()
@@ -1692,6 +1682,7 @@ const uploadFiles = async (files: File[]) => {
       const index = uploadedFiles.value.findIndex((f) => f.name === file.name && f.processing)
       const previous = index === -1 ? undefined : uploadedFiles.value[index]
       if (previous) uploadedFiles.value[index] = readyUploadedFile(previous, result)
+      attached += previous ? 1 : 0
 
       // The file stays attached: part of it was read. Say so now, before the
       // person asks about pages the answer cannot cover.
@@ -1705,25 +1696,23 @@ const uploadFiles = async (files: File[]) => {
         const languageInfo = result.language ? ` (${result.language})` : ''
         success(t('chatInput.transcribed', { language: languageInfo, preview }))
       }
-
-      console.log('✅ File uploaded and processed:', result)
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
         uploadedFiles.value = uploadedFiles.value.filter((f) => !f.processing)
         break
       }
       console.error('❌ File upload failed:', err)
-      showError(t('chatInput.uploadError'))
-
-      const index = uploadedFiles.value.findIndex((f) => f.name === file.name)
-      if (index !== -1) {
-        uploadedFiles.value.splice(index, 1)
-      }
+      const index = uploadedFiles.value.findIndex((f) => f.name === file.name && f.processing)
+      if (index !== -1) uploadedFiles.value.splice(index, 1)
+      // A used-up limit refuses the files that follow too: they are named with this one.
+      refusal.sayUpload(err, isAboutLimit(err) ? files.slice(files.indexOf(file)) : [file])
+      if (isAboutLimit(err)) break
     }
   }
 
   uploading.value = false
   uploadAbortController.value = null
+  return attached
 }
 
 onMounted(() => {
@@ -2001,7 +1990,7 @@ const submitText = async (text: string): Promise<boolean> => {
 // ATTENTION: needs to be typed when using vue-tsc -b
 defineExpose<{
   textareaRef: Ref<InstanceType<typeof Textarea> | null>
-  uploadFiles: (files: File[]) => Promise<void>
+  uploadFiles: (files: File[]) => Promise<number>
   attachExistingFile: (file: ExistingAttachment) => void
   setInputText: (text: string) => void
   submitText: (text: string) => Promise<boolean>

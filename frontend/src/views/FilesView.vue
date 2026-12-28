@@ -1399,7 +1399,7 @@ import {
 import filesService, {
   type FileItem,
   type UploadProgress,
-  UploadBlockedError,
+  type UploadResponse,
 } from '@/services/filesService'
 import {
   LIBRARY_FILTER_SOURCES,
@@ -1413,9 +1413,10 @@ import {
   previewIconForName,
 } from '@/services/filePreview'
 import { isDocumentToolsEnabled } from '@/composables/useDocumentToolsFeature'
-import { filesAccept, unreadUploads } from '@/utils/uploadAccept'
+import { filesAccept, notStored, unreadUploads } from '@/utils/uploadAccept'
 import { isModuleConfigured } from '@/composables/useModuleFeature'
 import { useNotification } from '@/composables/useNotification'
+import { useUploadRefusal } from '@/composables/useFileRefusal'
 import { useNotionFilePush } from '@/composables/useNotionFilePush'
 import { useDialog } from '@/composables/useDialog'
 import { ApiError } from '@/services/api/httpClient'
@@ -1479,6 +1480,7 @@ function onFolderCardClick(folder: DisplayedFolder): void {
   enterFolder(folder)
 }
 const { success: showSuccess, error: showError, info: showInfo } = useNotification()
+const refusal = useUploadRefusal()
 const { confirm } = useDialog()
 
 // File persistence - save selected files metadata
@@ -1889,10 +1891,10 @@ const describeAndSort = async (file: FileItem) => {
       }
       await loadFileGroups()
     } else {
-      showError(res.error || t('files.describeSortFailed'))
+      showError(t('files.describeSortFailed'))
     }
   } catch (err: unknown) {
-    showError(getErrorMessage(err) || t('files.describeSortFailed'))
+    refusal.sayRequest(err, 'files.describeSortFailed')
   } finally {
     describingIds.value = describingIds.value.filter((x) => x !== file.id)
     // Success or not, the row shows what the server now holds (a failure keeps its reason).
@@ -1996,22 +1998,13 @@ const onFolderDrop = async (event: DragEvent, folderName: string) => {
       },
     })
 
-    if (result.success) {
-      showSuccess(t('files.droppedToFolder', { count: result.files.length, folder: folderName }))
-      unreadUploads(result).forEach((line) => showError(line))
-      await Promise.all([loadFileGroups(), loadFiles()])
-      if (storageWidget.value) await storageWidget.value.refresh()
-    } else {
-      result.errors.forEach((err) => showError(`${err.filename}: ${err.error}`))
-    }
+    const count = result.files.length
+    if (count > 0) showSuccess(t('files.droppedToFolder', { count, folder: folderName }, count))
+    await showWhatArrived(result)
   } catch (err) {
-    if (err instanceof UploadBlockedError) {
-      showError(translateUploadBlocked(err))
-      if (storageWidget.value) await storageWidget.value.refresh()
-    } else {
-      console.error('Upload error:', err)
-      showError('Failed to upload files: ' + (err as Error).message)
-    }
+    console.error('Upload error:', err)
+    showError(refusal.ofTransfer(err, Array.from(droppedFiles)))
+    await showWhatArrived()
   } finally {
     isUploading.value = false
     uploadProgress.value = null
@@ -2084,12 +2077,22 @@ function cancelUpload(): void {
   uploadAbortController.value?.abort()
 }
 
-const uploadFiles = async () => {
-  if (openSharedFolder.value) return
-  if (selectedFiles.value.length === 0) {
-    showError('Please select files to upload')
-    return
+/**
+ * After an upload: says which files were refused and why, then shows what did
+ * arrive. One refused file does not hide the others, and a transfer that
+ * broke off may still have left files behind.
+ */
+const showWhatArrived = async (result?: UploadResponse): Promise<void> => {
+  if (result) {
+    refusal.sayFiles(result.errors)
+    unreadUploads(result).forEach((line) => showError(line))
   }
+  await Promise.all([loadFileGroups(), loadFiles()])
+  if (storageWidget.value) await storageWidget.value.refresh()
+}
+
+const uploadFiles = async () => {
+  if (openSharedFolder.value || selectedFiles.value.length === 0) return
 
   const groupKey = activeUploadFolder.value
   const controller = new AbortController()
@@ -2112,42 +2115,32 @@ const uploadFiles = async () => {
       },
     })
 
-    if (result.success) {
-      showSuccess(`Successfully uploaded ${result.files.length} file(s)`)
-      unreadUploads(result).forEach((line) => showError(line))
-      selectedFiles.value = []
+    const count = result.files.length
+    if (count > 0) showSuccess(t('files.uploadedCount', { count }, count))
+    // What was stored leaves the selection, so the next press cannot store it
+    // a second time. What was refused stays, to be removed or tried again.
+    selectedFiles.value = notStored(selectedFiles.value, result.errors)
+    if (fileInputRef.value) fileInputRef.value.value = ''
+    if (selectedFiles.value.length > 0) {
+      saveFileMetadata(selectedFiles.value)
+    } else {
       if (!openFolder.value) {
         groupKeyword.value = ''
         selectedGroup.value = ''
       }
       isCreatingNewFolder.value = false
-      if (fileInputRef.value) fileInputRef.value.value = ''
       clearFiles()
-
-      await loadFileGroups()
-      await loadFiles()
-      if (storageWidget.value) {
-        await storageWidget.value.refresh()
-      }
-    } else {
-      // Show errors
-      result.errors.forEach((error) => {
-        showError(`${error.filename}: ${error.error}`)
-      })
     }
+    await showWhatArrived(result)
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') {
       await loadFiles()
       showSuccess(t('files.uploadCancelled'))
       return
     }
-    if (error instanceof UploadBlockedError) {
-      showError(translateUploadBlocked(error))
-      if (storageWidget.value) await storageWidget.value.refresh()
-    } else {
-      console.error('Upload error:', error)
-      showError('Failed to upload files: ' + (error as Error).message)
-    }
+    console.error('Upload error:', error)
+    showError(refusal.ofTransfer(error, selectedFiles.value))
+    await showWhatArrived()
   } finally {
     isUploading.value = false
     uploadProgress.value = null
@@ -2155,29 +2148,8 @@ const uploadFiles = async () => {
   }
 }
 
-const translateUploadBlocked = (err: UploadBlockedError): string => {
-  const params = {
-    filename: err.filename,
-    message: err.check.message ?? '',
-  }
-  const reasonKey = `files.uploadBlocked.${err.reason}`
-  const reasonTranslated = t(reasonKey, params)
-  if (reasonTranslated !== reasonKey) return reasonTranslated
-
-  // Reason-specific copy missing in the active locale → try the generic localized template.
-  const genericKey = 'files.uploadBlocked.generic'
-  const genericTranslated = t(genericKey, params)
-  if (genericTranslated !== genericKey) return genericTranslated
-
-  // Both keys missing → never show the raw `files.uploadBlocked.x`
-  // dot-path to the user. Fall back to a non-i18n string that still
-  // carries the filename + backend message.
-  return params.message ? `${params.filename}: ${params.message}` : params.filename
-}
-
 const handleUpgrade = () => {
-  // Navigate to pricing/subscription page
-  showInfo('Upgrade functionality coming soon! Contact support@synaplan.com for premium plans.')
+  void router.push({ name: 'subscription' })
 }
 
 const buildDateTimestamp = (dateStr: string, end = false): number | undefined => {
