@@ -5,6 +5,7 @@ import { ChatHelper } from '../helpers/chat'
 import { CREDENTIALS } from '../config/credentials'
 import { TIMEOUTS, getApiUrl } from '../config/config'
 import { axeIn, expectNoHorizontalOverflow } from '../helpers/layout'
+import { withNewProject } from '../helpers/projects'
 
 const PROJECTS = selectors.projects
 
@@ -78,7 +79,8 @@ test.describe('@ci Projects', () => {
       // The chat sits beside the tabs; its other chats are behind its title.
       await page.locator(PROJECTS.chatSwitch).click()
       await page.locator(PROJECTS.chatSwitchNew).click()
-      await expect(page.locator(PROJECTS.chatPane)).toBeVisible()
+      // Until the server has made it, the chat from before is on screen, and it looks the same.
+      await expect(page).toHaveURL(/[?&]chat=\d+/, { timeout: TIMEOUTS.STANDARD })
     })
 
     await test.step('Assert: the composer names the project', async () => {
@@ -194,21 +196,12 @@ test.describe('@ci Projects', () => {
     credentials: Parameters<typeof getAuthHeaders>[1],
     run: (projectId: string) => Promise<void>
   ): Promise<void> {
-    const headers = await getAuthHeaders(request, credentials)
-    const created = await request.post(`${getApiUrl()}/api/v1/projects`, {
-      headers,
-      data: { name: `Files ${Date.now()}` },
-    })
-    expect(created.ok()).toBeTruthy()
-    const projectId = ((await created.json()) as { project: { id: string } }).project.id
-    try {
+    await withNewProject(request, credentials, `Files ${Date.now()}`, async (projectId) => {
       await openApp(page)
       await page.goto(`/projects/${projectId}`)
       await expect(page.locator(PROJECTS.filesEmpty)).toBeVisible({ timeout: TIMEOUTS.STANDARD })
       await run(projectId)
-    } finally {
-      await request.delete(`${getApiUrl()}/api/v1/projects/${projectId}?chats=delete`, { headers })
-    }
+    })
   }
 
   /** A calendar day this many days from today, as the board stores it. */

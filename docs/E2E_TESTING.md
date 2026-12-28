@@ -26,6 +26,7 @@ frontend/tests/e2e/
 │   ├── widget.ts          # createTestWidget(), openWidgetOnTestPage(), waitForWidgetAnswer()
 │   ├── email.ts           # MailHog helpers
 │   ├── billing.ts         # Subscription/billing helpers
+│   ├── projects.ts        # withNewProject(): a project that is deleted again
 │   ├── webhook.ts         # Webhook test helpers
 │   ├── ollama-stub.ts     # Ollama stub server control
 │   └── whatsapp-stub.ts   # WhatsApp stub server control
@@ -155,6 +156,31 @@ firefox-only flake, without new signal.
 Do NOT tag browser-agnostic logic (chat rename/delete, memories, task prompts,
 profile, settings CRUD, …) — chromium already covers it. Keep the
 `@crossbrowser` set small and high-value; it is a required gate.
+
+### Visual snapshots (`@visual`)
+
+`tests/visual.spec.ts` compares a few pictures (at most ten) with the ones
+committed in `tests/visual.spec.ts-snapshots/`: the sidebar, the "+" menu, the
+upload form, the assistants panel and the project page. The CI job **E2E Visual
+Snapshots** fails when one of them differs by more than ten pixels; an icon that
+is gone moves about twenty. Its artifact `playwright-results-visual` holds the
+expected picture, the new one and the difference.
+
+A difference nobody wanted is a bug. After a change made on purpose, record the
+pictures again, always on GitHub: a laptop draws fonts differently.
+
+1. Push the change to its pull request and wait until the CI run has ended. The
+   workflow uses the image of that run, which is kept for one day.
+2. `gh workflow run visual-baselines.yml --ref <branch>` records the pictures
+   and commits them to the branch.
+3. Look at every changed picture in the pull request.
+4. Pull, then push a commit of your own, an empty one if there is nothing else
+   to push: the commit of the workflow does not start CI.
+
+A new picture must look the same every day, on every account and in every
+release. Fix the time (`page.clock.setFixedTime`) and the time zone
+(`test.use({ timezoneId })`), and mask the account, the version and what other
+tests cover.
 
 ### Tests that change installation-wide state need their own project
 
