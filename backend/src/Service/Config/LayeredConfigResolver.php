@@ -138,7 +138,7 @@ final class LayeredConfigResolver implements ResetInterface
             && $globalRow instanceof Config
             && $globalRow->isBlocked()
         ) {
-            return null !== $global ? 'admin' : null;
+            return 'admin';
         }
 
         if (null !== $user) {
