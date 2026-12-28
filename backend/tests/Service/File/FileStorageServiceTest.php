@@ -5,6 +5,7 @@ namespace App\Tests\Service\File;
 use App\Service\File\FileStorageService;
 use App\Service\File\HeicConverter;
 use App\Service\File\ThumbnailService;
+use App\Service\File\UploadRefusal;
 use App\Service\File\UserUploadPathBuilder;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -84,6 +85,51 @@ class FileStorageServiceTest extends TestCase
 
         $this->assertFalse($result['success']);
         $this->assertStringContainsString('not allowed', $result['error']);
+        $this->assertSame(UploadRefusal::TYPE, $result['code']);
+    }
+
+    public function testAnEmptyFileIsRefusedWithItsCode(): void
+    {
+        $uploadedFile = new UploadedFile($this->createTestFile('empty.txt', ''), 'empty.txt', 'text/plain', null, true);
+
+        $result = $this->service->storeUploadedFile($uploadedFile, 123);
+
+        $this->assertFalse($result['success']);
+        $this->assertSame(UploadRefusal::EMPTY, $result['code']);
+    }
+
+    /** PHP keeps nothing of a file above its own limit: there is no body to measure, only the reason. */
+    public function testAFileAboveTheLimitOfPhpIsTooLarge(): void
+    {
+        $result = $this->service->storeUploadedFile(new UploadedFile('', 'film.pdf', 'application/pdf', \UPLOAD_ERR_INI_SIZE), 123);
+
+        $this->assertFalse($result['success']);
+        $this->assertSame(UploadRefusal::TOO_LARGE, $result['code']);
+    }
+
+    public function testAnUploadThatBrokeOffNamesNoReasonThePersonCanChange(): void
+    {
+        $result = $this->service->storeUploadedFile(new UploadedFile('', 'film.pdf', 'application/pdf', \UPLOAD_ERR_PARTIAL), 123);
+
+        $this->assertFalse($result['success']);
+        $this->assertArrayNotHasKey('code', $result);
+    }
+
+    /** What went wrong on the server can name a path: it is kept apart from the sentence every account reads. */
+    public function testAFailureOnTheServerKeepsItsDetailOutOfTheSentence(): void
+    {
+        $uploadedFile = $this->getMockBuilder(UploadedFile::class)
+            ->setConstructorArgs([$this->createTestFile('plan.txt', 'plan'), 'plan.txt', 'text/plain', null, true])
+            ->onlyMethods(['getContent'])
+            ->getMock();
+        $uploadedFile->method('getContent')->willThrowException(new \RuntimeException('Failed to write file content to /srv/uploads/01/000/plan.txt'));
+
+        $result = $this->service->storeUploadedFile($uploadedFile, 123);
+
+        $this->assertFalse($result['success']);
+        $this->assertSame('Failed to store file', $result['error']);
+        $this->assertArrayNotHasKey('code', $result);
+        $this->assertStringContainsString('/srv/uploads', $result['error_detail']);
     }
 
     public function testJarUploadsAreAllowedAndNeverExtracted(): void
@@ -126,6 +172,7 @@ class FileStorageServiceTest extends TestCase
 
         $this->assertFalse($result['success']);
         $this->assertStringContainsString('too large', $result['error']);
+        $this->assertSame(UploadRefusal::TOO_LARGE, $result['code']);
     }
 
     public function testStoreUploadedFileTranscodesHeicToJpeg(): void

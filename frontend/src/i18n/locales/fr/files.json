@@ -138,6 +138,7 @@
     "dropFilesHint": "Relâchez pour ajouter les fichiers à la file d’envoi",
     "filesAddedToQueue": "{count} fichier ajouté — prêt à téléverser | {count} fichiers ajoutés — prêts à téléverser",
     "droppedToFolder": "{count} fichier téléversé vers {folder} | {count} fichiers téléversés vers {folder}",
+    "uploadedCount": "{count} fichier téléversé | {count} fichiers téléversés",
     "target": "Cible",
     "rootFolder": "Tous les fichiers",
     "changeTarget": "Changer",
@@ -296,8 +297,41 @@
       "page_unsupported": "Ce lien ne mène pas à une page avec du texte. S’il mène à un fichier, téléchargez-le et importez-le ici.",
       "page_no_text": "Aucun texte n’a été trouvé sur cette page. Copiez ce dont vous avez besoin et ajoutez-le vous-même.",
       "page_unreachable": "Cette page est injoignable. Vérifiez l’adresse ou réessayez plus tard.",
-      "storage_full": "Votre espace de stockage est plein. Supprimez des fichiers ou passez à une offre plus grande, puis réessayez.",
       "not_saved": "Le texte n’a pas pu être enregistré. Réessayez plus tard."
+    },
+    "refusal": {
+      "limit": {
+        "plan": "Votre limite de lecture de fichiers est atteinte. Passez à une offre plus grande pour faire lire d’autres fichiers.",
+        "ask": "Votre limite de lecture de fichiers est atteinte. Demandez à la personne qui gère ce Synaplan de l’augmenter.",
+        "only": "Votre limite de lecture de fichiers est atteinte.",
+        "until": "Votre limite de lecture de fichiers est atteinte pour le moment. Des fichiers pourront de nouveau être lus à partir du {date}."
+      },
+      "storage": {
+        "plan": "Votre espace de stockage est plein. Supprimez des fichiers ou passez à une offre plus grande.",
+        "ask": "Votre espace de stockage est plein. Supprimez des fichiers ou demandez à la personne qui gère ce Synaplan de l’agrandir.",
+        "only": "Votre espace de stockage est plein. Supprimez des fichiers pour libérer de la place."
+      },
+      "budget": "Votre budget d’utilisation est épuisé. Des fichiers pourront de nouveau être lus dès qu’il y aura du budget.",
+      "limitOrBudget": "Votre limite de lecture de fichiers est atteinte ou votre budget d’utilisation est épuisé.",
+      "names": "{names} et un autre | {names} et {n} autres",
+      "file": {
+        "limit": {
+          "plan": "{name} : votre limite de lecture de fichiers est atteinte. Passez à une offre plus grande pour faire lire d’autres fichiers.",
+          "ask": "{name} : votre limite de lecture de fichiers est atteinte. Demandez à la personne qui gère ce Synaplan de l’augmenter.",
+          "only": "{name} : votre limite de lecture de fichiers est atteinte.",
+          "until": "{name} : votre limite de lecture de fichiers est atteinte pour le moment. Des fichiers pourront de nouveau être lus à partir du {date}."
+        },
+        "storage": {
+          "plan": "{name} : votre espace de stockage est plein. Supprimez des fichiers ou passez à une offre plus grande.",
+          "ask": "{name} : votre espace de stockage est plein. Supprimez des fichiers ou demandez à la personne qui gère ce Synaplan de l’agrandir.",
+          "only": "{name} : votre espace de stockage est plein. Supprimez des fichiers pour libérer de la place."
+        },
+        "type_refused": "{name} : ce type de fichier ne peut pas être ajouté.",
+        "too_large": "{name} : le fichier est trop volumineux. | {name} : ces fichiers sont trop volumineux.",
+        "too_large_max": "{name} : le fichier est trop volumineux. Un fichier peut faire au plus {max}. | {name} : ces fichiers sont trop volumineux. Un fichier peut faire au plus {max}.",
+        "empty": "{name} : le fichier est vide. S’il se trouve dans un dossier cloud, téléchargez-le d’abord. | {name} : ces fichiers sont vides. S’ils se trouvent dans un dossier cloud, téléchargez-les d’abord.",
+        "failed": "{name} : le fichier n’a pas pu être ajouté. | {name} : ces fichiers n’ont pas pu être ajoutés."
+      }
     },
     "help": {
       "vectorized": "Lorsqu’un fichier est recherchable par l’IA, son contenu est ajouté à votre base de connaissances afin que l’IA puisse s’en servir pour vous répondre.",
@@ -493,6 +527,7 @@
     "reVectorizeSuccess": "Fichier retraité avec succès ({chunks} parties indexées)",
     "reVectorizeFailed": "Le retraitement a échoué",
     "uploadSuccess": "{count} fichier(s) téléversé(s) avec succès",
+    "readFailed": "{name} : le fichier a été ajouté, mais il n’a pas pu être lu.",
     "uploadCancelled": "Téléversement annulé",
     "uploadInterrupted": "Transfert interrompu. La liste des fichiers a été actualisée — ce qui avait déjà atteint le serveur peut encore apparaître.",
     "uploadSlow": "plus long que d’habitude…",
@@ -506,14 +541,6 @@
       "network": "{filename} : la connexion a été perdue pendant le téléversement. Vérifiez votre réseau et réessayez.",
       "invalid_response": "{filename} : le serveur a renvoyé une réponse inattendue. Veuillez réessayer.",
       "http_error": "{filename} : le téléversement a échoué (erreur {status}). Veuillez réessayer."
-    },
-    "uploadBlocked": {
-      "storage_exceeded": "{filename} : stockage insuffisant. {message}",
-      "file_too_large": "{filename} : le fichier est trop volumineux. {message}",
-      "file_empty": "{filename} : le fichier est vide. {message}",
-      "extension_not_allowed": "{filename} : ce type de fichier n’est pas pris en charge. {message}",
-      "rate_limit_exceeded": "{filename} : limite de fréquence d’envoi atteinte. {message}",
-      "generic": "{filename} : le téléversement n’est pas autorisé. {message}"
     },
     "helper": "Les fichiers joints sont envoyés à l’IA pour ce message. Les fichiers marqués ✅ sont également recherchables dans tous vos chats.",
     "searchYourFiles": "Rechercher dans vos fichiers",
@@ -583,7 +610,6 @@
     },
     "remaining": "Restant",
     "used": "Utilisé",
-    "limitReached": "Limite de stockage atteinte ! Veuillez supprimer des fichiers ou passer à une formule supérieure.",
     "almostFull": "Stockage presque plein ! Il ne reste que {remaining}.",
     "upgradePlan": "Changer de formule",
     "unlimited": "Illimité"
