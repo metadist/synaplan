@@ -209,10 +209,13 @@ useProjectBoardOpened(
   projectId,
   computed(() => settled.value && tabsShown.value && boardTab.value)
 )
-/** The gutter keeps the content in place when a growing list brings the scrollbar. */
+/**
+ * Beside the chat, whose scrolling closes a menu that lost its button, the
+ * gutter keeps the content in place when a growing list brings the scrollbar.
+ */
 const tabsClass = computed(() => {
   if (wide.value) return 'flex-1 overflow-y-auto scroll-gutter'
-  return chatTab.value ? 'order-1 flex-none' : 'order-1 flex-1 overflow-y-auto scroll-gutter'
+  return chatTab.value ? 'order-1 flex-none' : 'order-1 flex-1 overflow-y-auto'
 })
 const tabsLabel = computed(() =>
   t(tabsShown.value ? 'projects.panes.hideTabs' : 'projects.panes.showTabs')
