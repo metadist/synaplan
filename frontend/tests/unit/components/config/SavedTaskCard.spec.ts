@@ -98,6 +98,7 @@ function task(overrides: Partial<SavedTask> = {}): SavedTask {
     lastRunAt: null,
     consecutiveFailures: 0,
     autoPaused: false,
+    stoppedAgent: null,
     summary: {
       key: 'config.savedTasks.summary.simple',
       params: { when: 'manual' },
@@ -210,6 +211,30 @@ describe('SavedTaskCard', () => {
     // Raw ISO strings are formatted for humans, never shown verbatim.
     expect(text).not.toContain('2026-08-17T05:00:00+00:00')
     expect(text).toContain('2026')
+  })
+
+  it.each([
+    ['paused', 'Not running: its agent is paused'],
+    ['archived', 'Not running: its agent is archived'],
+  ] as const)('names no next run while its agent is %s', (stoppedAgent, sentence) => {
+    const wrapper = mountCard(
+      task({
+        triggerType: 'schedule',
+        nextRunAt: '2026-08-17T05:00:00+00:00',
+        lastRunAt: '2026-08-14T05:00:00+00:00',
+        stoppedAgent,
+      })
+    )
+    expect(wrapper.get('[data-testid="saved-task-last-run"]').text()).toBe(sentence)
+    // The task itself stays on: it runs again once the agent does.
+    expect(
+      wrapper.get<HTMLInputElement>('[data-testid="saved-task-enabled"]').element.checked
+    ).toBe(true)
+  })
+
+  it('says only that a task turned off with its archived agent is not running', () => {
+    const wrapper = mountCard(task({ enabled: false, stoppedAgent: 'archived' }))
+    expect(wrapper.get('[data-testid="saved-task-last-run"]').text()).toBe('Not running')
   })
 
   it('shows the start of the instruction so users know what runs', () => {

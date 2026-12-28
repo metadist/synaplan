@@ -103,7 +103,9 @@
         "scheduled": "Programada — primera ejecución {when}",
         "running": "Ejecutándose ahora",
         "lastRun": "Última ejecución: {when}",
-        "autoPaused": "Pausada automáticamente"
+        "autoPaused": "Pausada automáticamente",
+        "agentPaused": "No se está ejecutando: su agente está en pausa",
+        "agentArchived": "No se está ejecutando: su agente está archivado"
       },
       "schedule": {
         "off": "Sin programación",

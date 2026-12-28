@@ -73,6 +73,7 @@ final class SavedTaskController extends AbstractController
                                 new OA\Property(property: 'lastRunAt', type: 'string', nullable: true),
                                 new OA\Property(property: 'consecutiveFailures', type: 'integer'),
                                 new OA\Property(property: 'autoPaused', type: 'boolean'),
+                                new OA\Property(property: 'stoppedAgent', type: 'string', enum: ['paused', 'archived'], nullable: true, description: 'Set while the agent of the task is paused or archived: the task does not start until the agent runs again.'),
                                 new OA\Property(property: 'summary', type: 'object', properties: [
                                     new OA\Property(property: 'key', type: 'string'),
                                     new OA\Property(property: 'params', type: 'object'),
@@ -145,6 +146,7 @@ final class SavedTaskController extends AbstractController
                                 new OA\Property(property: 'lastRunAt', type: 'string', nullable: true),
                                 new OA\Property(property: 'consecutiveFailures', type: 'integer'),
                                 new OA\Property(property: 'autoPaused', type: 'boolean'),
+                                new OA\Property(property: 'stoppedAgent', type: 'string', enum: ['paused', 'archived'], nullable: true, description: 'Set while the agent of the task is paused or archived: the task does not start until the agent runs again.'),
                                 new OA\Property(property: 'summary', type: 'object', properties: [
                                     new OA\Property(property: 'key', type: 'string'),
                                     new OA\Property(property: 'params', type: 'object'),
@@ -216,6 +218,7 @@ final class SavedTaskController extends AbstractController
                                 new OA\Property(property: 'lastRunAt', type: 'string', nullable: true),
                                 new OA\Property(property: 'consecutiveFailures', type: 'integer'),
                                 new OA\Property(property: 'autoPaused', type: 'boolean'),
+                                new OA\Property(property: 'stoppedAgent', type: 'string', enum: ['paused', 'archived'], nullable: true, description: 'Set while the agent of the task is paused or archived: the task does not start until the agent runs again.'),
                                 new OA\Property(property: 'summary', type: 'object', properties: [
                                     new OA\Property(property: 'key', type: 'string'),
                                     new OA\Property(property: 'params', type: 'object'),
@@ -326,6 +329,7 @@ final class SavedTaskController extends AbstractController
                                 new OA\Property(property: 'lastRunAt', type: 'string', nullable: true),
                                 new OA\Property(property: 'consecutiveFailures', type: 'integer'),
                                 new OA\Property(property: 'autoPaused', type: 'boolean'),
+                                new OA\Property(property: 'stoppedAgent', type: 'string', enum: ['paused', 'archived'], nullable: true, description: 'Set while the agent of the task is paused or archived: the task does not start until the agent runs again.'),
                                 new OA\Property(property: 'summary', type: 'object', properties: [
                                     new OA\Property(property: 'key', type: 'string'),
                                     new OA\Property(property: 'params', type: 'object'),
@@ -438,6 +442,7 @@ final class SavedTaskController extends AbstractController
                                 new OA\Property(property: 'lastRunAt', type: 'string', nullable: true),
                                 new OA\Property(property: 'consecutiveFailures', type: 'integer'),
                                 new OA\Property(property: 'autoPaused', type: 'boolean'),
+                                new OA\Property(property: 'stoppedAgent', type: 'string', enum: ['paused', 'archived'], nullable: true, description: 'Set while the agent of the task is paused or archived: the task does not start until the agent runs again.'),
                                 new OA\Property(property: 'summary', type: 'object', properties: [
                                     new OA\Property(property: 'key', type: 'string'),
                                     new OA\Property(property: 'params', type: 'object'),
@@ -592,6 +597,7 @@ final class SavedTaskController extends AbstractController
                                 new OA\Property(property: 'lastRunAt', type: 'string', nullable: true),
                                 new OA\Property(property: 'consecutiveFailures', type: 'integer'),
                                 new OA\Property(property: 'autoPaused', type: 'boolean'),
+                                new OA\Property(property: 'stoppedAgent', type: 'string', enum: ['paused', 'archived'], nullable: true, description: 'Set while the agent of the task is paused or archived: the task does not start until the agent runs again.'),
                                 new OA\Property(property: 'summary', type: 'object', properties: [
                                     new OA\Property(property: 'key', type: 'string'),
                                     new OA\Property(property: 'params', type: 'object'),

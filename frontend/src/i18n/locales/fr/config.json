@@ -572,7 +572,9 @@
         "scheduled": "Planifiée — première exécution {when}",
         "running": "En cours d’exécution",
         "lastRun": "Dernière exécution : {when}",
-        "autoPaused": "En pause automatiquement"
+        "autoPaused": "En pause automatiquement",
+        "agentPaused": "À l’arrêt : son agent est en pause",
+        "agentArchived": "À l’arrêt : son agent est archivé"
       },
       "schedule": {
         "off": "Pas de planning",

@@ -38,6 +38,12 @@ class Agent
         self::STATUS_ARCHIVED,
     ];
 
+    /** An agent in one of these states starts nothing: no schedule, no mail rule, no run by hand. */
+    public const STOPPED_STATUSES = [
+        self::STATUS_PAUSED,
+        self::STATUS_ARCHIVED,
+    ];
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column(name: 'BID', type: 'bigint')]
@@ -183,6 +189,11 @@ class Agent
     public function isPaused(): bool
     {
         return self::STATUS_PAUSED === $this->status;
+    }
+
+    public function isStopped(): bool
+    {
+        return in_array($this->status, self::STOPPED_STATUSES, true);
     }
 
     public function setStatus(string $status): self

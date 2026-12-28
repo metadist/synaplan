@@ -573,7 +573,9 @@
         "scheduled": "Geplant — erste Ausführung {when}",
         "running": "Läuft gerade",
         "lastRun": "Letzte Ausführung: {when}",
-        "autoPaused": "Automatisch pausiert"
+        "autoPaused": "Automatisch pausiert",
+        "agentPaused": "Läuft nicht: Der Agent dieser Aufgabe ist pausiert",
+        "agentArchived": "Läuft nicht: Der Agent dieser Aufgabe ist archiviert"
       },
       "schedule": {
         "off": "Kein Zeitplan",

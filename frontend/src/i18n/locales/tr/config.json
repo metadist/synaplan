@@ -103,7 +103,9 @@
         "scheduled": "Zamanlandı — ilk çalıştırma {when}",
         "running": "Şu anda çalışıyor",
         "lastRun": "Son çalıştırma: {when}",
-        "autoPaused": "Otomatik olarak duraklatıldı"
+        "autoPaused": "Otomatik olarak duraklatıldı",
+        "agentPaused": "Çalışmıyor: ajanı duraklatıldı",
+        "agentArchived": "Çalışmıyor: ajanı arşivlendi"
       },
       "schedule": {
         "off": "Zamanlama yok",
