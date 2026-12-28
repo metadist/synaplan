@@ -3,7 +3,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import FileSelectionModal from '@/components/FileSelectionModal.vue'
 import files from '@/i18n/locales/en/files.json'
-import filesService, { UploadBlockedError } from '@/services/filesService'
+import filesService, { UploadFailedError } from '@/services/filesService'
 
 const notify = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }))
 vi.mock('@/composables/useNotification', () => ({ useNotification: () => notify }))
@@ -44,6 +44,14 @@ async function pick(wrapper: VueWrapper, names: string[]): Promise<void> {
   await flushPromises()
 }
 
+const refused = (filename: string, code: string, error?: string) => ({
+  success: false,
+  files: [],
+  errors: [{ filename, code, error }],
+  total_time_ms: 1,
+  process_level: 'store',
+})
+
 const stored = (id: number, filename: string) => ({
   success: true,
   files: [
@@ -72,14 +80,9 @@ describe('FileSelectionModal refusals', () => {
 
   it('says one sentence for each reason, whichever step refused the file', async () => {
     upload
-      .mockRejectedValueOnce(new UploadBlockedError([{ filename: 'a.pdf', code: 'storage_full' }]))
-      .mockResolvedValueOnce({
-        ...stored(1, 'b.pdf'),
-        success: false,
-        files: [],
-        errors: [{ filename: 'b.pdf', error: ENGLISH, code: 'storage_full' }],
-      })
-      .mockRejectedValueOnce(new UploadBlockedError([{ filename: 'c.zip', code: 'type_refused' }]))
+      .mockResolvedValueOnce(refused('a.pdf', 'storage_full'))
+      .mockResolvedValueOnce(refused('b.pdf', 'storage_full', ENGLISH))
+      .mockResolvedValueOnce(refused('c.zip', 'type_refused'))
     await pick(mountModal(), ['a.pdf', 'b.pdf', 'c.zip'])
 
     expect(notify.error.mock.calls).toEqual([
@@ -103,6 +106,34 @@ describe('FileSelectionModal refusals', () => {
     expect(process.mock.calls).toEqual([[1], [2]])
     expect(notify.error.mock.calls).toEqual([
       [limit.ask.replace('{name}', 'a.pdf, b.pdf'), LIMIT_TOAST_MS],
+    ])
+  })
+
+  it('says that a file was added but not read when the reading fails without a reason', async () => {
+    upload.mockResolvedValueOnce(stored(1, 'a.pdf')).mockResolvedValueOnce(stored(2, 'b.pdf'))
+    process
+      .mockResolvedValueOnce({ success: false, status: 'error', error: ENGLISH })
+      .mockResolvedValueOnce({ success: true, status: 'vectorized' })
+    await pick(mountModal(), ['a.pdf', 'b.pdf'])
+
+    expect(notify.error.mock.calls).toEqual([
+      [files.fileSelection.readFailed.replace('{name}', 'a.pdf')],
+    ])
+  })
+
+  it('never shows the words of the server or of the browser', async () => {
+    upload
+      .mockRejectedValueOnce(new UploadFailedError('server_error', ENGLISH, 500))
+      .mockRejectedValueOnce(new TypeError(ENGLISH))
+      .mockResolvedValueOnce(stored(3, 'c.pdf'))
+    process.mockRejectedValueOnce(new Error(ENGLISH))
+    await pick(mountModal(), ['a.pdf', 'b.pdf', 'c.pdf'])
+
+    const { uploadFailed, readFailed } = files.fileSelection
+    expect(notify.error.mock.calls).toEqual([
+      [uploadFailed.server_error.replace('{filename}', 'a.pdf').replace('{status}', '500')],
+      [files.files.refusal.file.failed.split(' | ')[0].replace('{name}', 'b.pdf')],
+      [readFailed.replace('{name}', 'c.pdf')],
     ])
   })
 })

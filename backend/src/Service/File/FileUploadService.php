@@ -60,7 +60,7 @@ final readonly class FileUploadService
                     $result['processing_time_ms'] = (int) ((microtime(true) - $fileStartTime) * 1000);
                     $results[] = $result;
                 } else {
-                    $errors[] = $this->refused($uploadedFile, (string) $result['error'], $result['resetAt'] ?? null);
+                    $errors[] = $this->refused($uploadedFile, (string) $result['error'], $result['code'] ?? null, $result['resetAt'] ?? null);
                 }
             } catch (\Throwable $e) {
                 $this->logger->error('FileUploadService: File upload failed', [
@@ -69,7 +69,8 @@ final readonly class FileUploadService
                     'error' => $e->getMessage(),
                 ]);
 
-                $errors[] = $this->refused($uploadedFile, 'Upload failed: '.$e->getMessage());
+                // The exception can name a path or a query: only an administrator reads it.
+                $errors[] = $this->refused($uploadedFile, FileHelper::withAdminDiagnostics('Upload failed', $user->isAdmin(), $e->getMessage()));
             }
         }
 
@@ -83,17 +84,14 @@ final readonly class FileUploadService
     }
 
     /**
-     * A file the upload did not take, with the code that says why.
+     * A file the upload did not take, with the code that says why. The code
+     * comes from where the file was refused, never from the sentence.
      *
      * @return array{filename: string, error: string, code: string, resetAt?: int}
      */
-    private function refused(UploadedFile $uploadedFile, string $error, ?int $resetAt = null): array
+    private function refused(UploadedFile $uploadedFile, string $error, ?string $code = null, ?int $resetAt = null): array
     {
-        $refused = [
-            'filename' => $uploadedFile->getClientOriginalName(),
-            'error' => $error,
-            'code' => UploadRefusal::codeOf($error),
-        ];
+        $refused = ['filename' => $uploadedFile->getClientOriginalName(), 'error' => $error, 'code' => $code ?? UploadRefusal::FAILED];
 
         return null === $resetAt ? $refused : [...$refused, 'resetAt' => $resetAt];
     }
@@ -225,24 +223,20 @@ final readonly class FileUploadService
         }
 
         try {
-            $this->storageQuotaService->checkStorageLimit($user, $uploadedFile->getSize());
+            // A file PHP did not take has no size to ask about: the checks of the file say why.
+            if (UPLOAD_ERR_OK === $uploadedFile->getError()) {
+                $this->storageQuotaService->checkStorageLimit($user, $uploadedFile->getSize());
+            }
         } catch (\RuntimeException $e) {
-            return [
-                'success' => false,
-                'error' => $e->getMessage(),
-                'storage_exceeded' => true,
-            ];
+            return ['success' => false, 'error' => $e->getMessage(), 'code' => UploadRefusal::STORAGE_FULL, 'storage_exceeded' => true];
         }
 
         $storageResult = $this->storageService->storeUploadedFile($uploadedFile, $user->getId());
         if (!$storageResult['success']) {
             return [
                 'success' => false,
-                'error' => FileHelper::withAdminDiagnostics(
-                    (string) $storageResult['error'],
-                    $user->isAdmin(),
-                    $storageResult['error_detail'] ?? null,
-                ),
+                'error' => FileHelper::withAdminDiagnostics((string) $storageResult['error'], $user->isAdmin(), $storageResult['error_detail'] ?? null),
+                'code' => $storageResult['code'] ?? UploadRefusal::FAILED,
             ];
         }
 
@@ -546,7 +540,9 @@ final readonly class FileUploadService
             $file->setStatus('error');
             $this->em->flush();
 
-            return ['success' => false, 'error' => 'Text extraction failed: '.$e->getMessage(), 'status' => 'error'];
+            // The row is stored: it is answered with the failure on it, in the sentence
+            // of an empty extract, never as a refused upload. What broke is in the log.
+            return array_merge($result, ['success' => true, 'status' => 'error', 'extracted_text_length' => 0, 'error' => self::EMPTY_DOCUMENT_EXTRACT]);
         }
 
         return $result;

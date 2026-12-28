@@ -108,6 +108,48 @@ final class FileReadingLimitTest extends WebTestCase
         self::assertArrayNotHasKey('resetAt', $errors[0]);
     }
 
+    /**
+     * The checks of the file itself answer with a code too, at the Files page
+     * and in the chat, so neither has to read the reason out of the sentence.
+     */
+    #[DataProvider('filesTheChecksRefuse')]
+    public function testAFileTheChecksRefuseNamesItsReason(string $name, string $content, string $code): void
+    {
+        $this->userOf('PRO');
+
+        $errors = $this->upload('/api/v1/files/upload', 'files', $name, $content)['errors'];
+        self::assertSame([$name, $code], [$errors[0]['filename'], $errors[0]['code']], $this->body());
+
+        $chat = $this->upload('/api/v1/messages/upload-file', 'file', $name, $content);
+        self::assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode(), $this->body());
+        self::assertSame($code, $chat['code'] ?? null, $this->body());
+    }
+
+    /** @return iterable<string, array{string, string, string}> */
+    public static function filesTheChecksRefuse(): iterable
+    {
+        yield 'a type that is not taken' => ['plan.exe', 'MZ', 'type_refused'];
+        yield 'an empty file' => ['plan.txt', '', 'empty'];
+    }
+
+    /**
+     * PHP keeps nothing of a file above its own limit. It is too large, at
+     * both places, and not a full storage: there is no size to ask about.
+     */
+    public function testAFileAboveTheLimitOfPhpIsTooLargeAndNotAFullStorage(): void
+    {
+        $this->userOf('PRO');
+        $tooLarge = static fn (): UploadedFile => new UploadedFile('', 'film.pdf', 'application/pdf', \UPLOAD_ERR_INI_SIZE, true);
+
+        $this->client->request('POST', '/api/v1/files/upload', files: ['files' => [$tooLarge()]]);
+        $errors = $this->answer()['errors'];
+        self::assertSame(['film.pdf', 'too_large'], [$errors[0]['filename'], $errors[0]['code']], $this->body());
+
+        $this->client->request('POST', '/api/v1/messages/upload-file', files: ['file' => $tooLarge()]);
+        self::assertSame(Response::HTTP_BAD_REQUEST, $this->client->getResponse()->getStatusCode(), $this->body());
+        self::assertSame('too_large', $this->answer()['code'] ?? null, $this->body());
+    }
+
     /** The app falls back to its own words, but an older client still reads these. */
     public function testTheAnswerKeepsWhatItSaidBefore(): void
     {
@@ -176,11 +218,11 @@ final class FileReadingLimitTest extends WebTestCase
     /**
      * @return array<string, mixed>
      */
-    private function upload(string $path, string $field): array
+    private function upload(string $path, string $field, string $name = 'plan.txt', string $content = 'The niche is 560 x 590 mm'): array
     {
         $stored = (string) tempnam(sys_get_temp_dir(), 'file-limit');
-        file_put_contents($stored, 'The niche is 560 x 590 mm');
-        $file = new UploadedFile($stored, 'plan.txt', 'text/plain', null, true);
+        file_put_contents($stored, $content);
+        $file = new UploadedFile($stored, $name, 'text/plain', null, true);
         $this->client->request('POST', $path, files: [$field => 'files' === $field ? [$file] : $file]);
         if (is_file($stored)) {
             unlink($stored);

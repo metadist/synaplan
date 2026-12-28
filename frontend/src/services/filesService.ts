@@ -17,21 +17,6 @@ import {
 export type UploadCheckResponse = z.infer<typeof PostApiFilesCheckUploadResponseSchema>
 
 /**
- * UploadBlockedError — thrown when the server's pre-flight check rejects an upload.
- * Nothing was sent. `refused` holds every rejected file with the code that says
- * why, so the UI can tell the person in their language (`useFileRefusal`).
- */
-export class UploadBlockedError extends Error {
-  public readonly refused: RefusedFile[]
-
-  constructor(refused: RefusedFile[]) {
-    super('Upload not allowed')
-    this.name = 'UploadBlockedError'
-    this.refused = refused
-  }
-}
-
-/**
  * Pre-flight check before uploading a file body. Sends only metadata so the
  * server can reject quota/size/extension/rate-limit violations in milliseconds.
  */
@@ -140,10 +125,19 @@ export interface UploadedFile {
   processing_time_ms: number
 }
 
+/**
+ * A file that was not stored, with the code that says why: one the question
+ * before the upload refused (nothing of it was sent), or one the server
+ * refused when it arrived.
+ */
+export type UploadRefusedFile =
+  NonNullable<z.infer<typeof PostApiFilesUploadResponseSchema>['errors']>[number] | RefusedFile
+
 export interface UploadResponse {
+  /** False as soon as one file was not stored. `files` still lists the stored ones. */
   success: boolean
   files: UploadedFile[]
-  errors: z.infer<typeof PostApiFilesUploadResponseSchema>['errors']
+  errors: UploadRefusedFile[]
   total_time_ms: number
   process_level: string
 }
@@ -256,8 +250,9 @@ const DEFAULT_MAX_FILES_PER_REQUEST = 20
  * reasons fail FAST and deterministically — preventing client/proxy timeouts
  * when streaming a large body that is going to be rejected anyway.
  *
- * Throws {@link UploadBlockedError} when the pre-flight rejects a file. The UI
- * should catch this and surface the localized message to the user.
+ * A file the pre-flight refuses is not sent and comes back in `errors`, with
+ * the code that says why; the files it allows are uploaded all the same, so
+ * one refused file does not hold back the rest of a selection.
  *
  * Splits the file list into batches sized by the server's published
  * `max_files_per_request` (PHP `max_file_uploads`) so the user can drop 50+
@@ -278,26 +273,38 @@ export const uploadFiles = async (options: UploadFileOptions): Promise<UploadRes
   const checks = await Promise.all(
     options.files.map((file) => checkUpload(file.name, file.size, file.type))
   )
-  const refused = checks.flatMap((check, i) =>
-    check.allowed
-      ? []
-      : [
-          {
-            filename: options.files[i].name,
-            code: check.code,
-            resetAt: check.resetAt,
-            maxSize: check.max_file_size,
-          },
-        ]
-  )
-  if (refused.length > 0) throw new UploadBlockedError(refused)
+  const refused: UploadRefusedFile[] = []
+  const allowed: File[] = []
+  checks.forEach((check, i) => {
+    const file = options.files[i]
+    if (check.allowed) allowed.push(file)
+    else {
+      const { code, resetAt, max_file_size: maxSize } = check
+      refused.push({ filename: file.name, code, resetAt, maxSize })
+    }
+  })
+
+  const sent = await uploadAllowed({ ...options, files: allowed }, checks[0]?.max_files_per_request)
+  return {
+    ...sent,
+    success: sent.success && refused.length === 0,
+    errors: [...refused, ...sent.errors],
+  }
+}
+
+/** Uploads the files the pre-flight allowed, in as many requests as the server takes. */
+const uploadAllowed = async (
+  options: UploadFileOptions,
+  maxFilesPerRequest: unknown
+): Promise<UploadResponse> => {
+  if (options.files.length === 0) {
+    const process_level = options.processLevel ?? 'vectorize'
+    return { success: true, files: [], errors: [], total_time_ms: 0, process_level }
+  }
 
   // Use the cap reported by the pre-flight (same value from every file —
   // all checks hit the same backend). Falls back to 20 if absent.
-  const batchSize = Math.max(
-    1,
-    Number(checks[0]?.max_files_per_request) || DEFAULT_MAX_FILES_PER_REQUEST
-  )
+  const batchSize = Math.max(1, Number(maxFilesPerRequest) || DEFAULT_MAX_FILES_PER_REQUEST)
 
   // Total upload size in bytes — kept in real units across batches so the
   // UI's `formatFileSize(loaded)` / `formatFileSize(total)` render truthful

@@ -2,6 +2,7 @@ import { useI18n } from 'vue-i18n'
 import { useNotification } from '@/composables/useNotification'
 import { canBuyPlan } from '@/composables/usePartnerPlan'
 import { ApiError } from '@/services/api/httpClient'
+import { UploadFailedError } from '@/services/filesService'
 import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
 import { isTopLevel } from '@/utils/accountLevels'
@@ -9,10 +10,13 @@ import { formatFileSize } from '@/utils/messageFileDisplay'
 
 const LIMIT_USED_UP = 'rate_limited'
 const STORAGE_FULL = 'storage_full'
+const BUDGET_USED_UP = 'budget_used_up'
 const TOO_LARGE = 'too_large'
 /** Every other code is one this page does not know: the file could not be added. */
 const FILE_CODES = new Set([LIMIT_USED_UP, STORAGE_FULL, 'type_refused', TOO_LARGE, 'empty'])
 const UNKNOWN = 'failed'
+/** The HTTP status of a request whose body is larger than a server in front takes. */
+const BODY_TOO_LARGE = 413
 const MINUTE_S = 60
 /** A sentence about the limit names a date or a step, so it stays longer than a short one. */
 const LIMIT_TOAST_MS = 10000
@@ -76,7 +80,7 @@ export function useFileRefusal() {
       return date ? t('files.refusal.limit.until', { date }) : t(`files.refusal.limit.${wayOut()}`)
     }
     if (error.code === STORAGE_FULL) return storageFull()
-    if (error.code === 'budget_used_up') return t('files.refusal.budget')
+    if (error.code === BUDGET_USED_UP) return t('files.refusal.budget')
     // A server that is older than this page does not say which of the two it is.
     return t(error.status === 429 ? 'files.refusal.limitOrBudget' : otherwise)
   }
@@ -132,7 +136,50 @@ export function useFileRefusal() {
     for (const [code, files] of byReason) say(ofSameReason(code, files), isAboutLimit(files[0]))
   }
 
-  return { ofRequest, ofStored, storageFull, sayRequest, sayFiles }
+  return { ofRequest, ofStored, storageFull, namesOf, sayRequest, sayFiles }
+}
+
+/**
+ * {@link useFileRefusal} for the places that send files themselves: the Files
+ * page, the chat and the file picker. It adds what to say when the request of
+ * one file is refused and when a transfer breaks off.
+ */
+export function useUploadRefusal() {
+  const { t } = useI18n()
+  const refusal = useFileRefusal()
+
+  /**
+   * Why the upload of one file was refused, naming it. `files` holds the file
+   * the request carried and, where its reason refuses them as well, the files
+   * that were to follow it: nobody has to guess which ones are not there.
+   */
+  function sayUpload(error: unknown, files: { name: string }[]): void {
+    const api = error instanceof ApiError ? error : undefined
+    // Above the limit of a proxy the body never reaches the server, which could name the code.
+    const code = api?.status === BODY_TOO_LARGE ? TOO_LARGE : api?.code
+    const known = code !== undefined && FILE_CODES.has(code)
+    // The budget, or a limit an older server does not name: a sentence about the account.
+    if (api && !known && (code === BUDGET_USED_UP || api.status === 429)) {
+      return refusal.sayRequest(api, 'files.refusal.limitOrBudget')
+    }
+    const resetAt = typeof api?.details?.resetAt === 'number' ? api.details.resetAt : undefined
+    refusal.sayFiles(files.map(({ name }) => ({ filename: name, code, resetAt })))
+  }
+
+  /**
+   * Why a transfer broke off before the server answered, for the files that
+   * were on their way. The server's own words are never shown.
+   */
+  function ofTransfer(error: unknown, files: { name: string }[]): string {
+    if (!(error instanceof UploadFailedError)) return t('fileSelection.uploadInterrupted')
+    return t(`fileSelection.uploadFailed.${error.code}`, {
+      filename: refusal.namesOf(files.map(({ name }) => ({ filename: name }))),
+      percent: error.percentReached ?? 0,
+      status: error.status ?? 0,
+    })
+  }
+
+  return { ...refusal, sayUpload, ofTransfer }
 }
 
 export type FileRefusal = ReturnType<typeof useFileRefusal>

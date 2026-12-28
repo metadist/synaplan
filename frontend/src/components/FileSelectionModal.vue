@@ -205,11 +205,10 @@ import { Icon } from '@iconify/vue'
 import filesService, {
   type FileItem,
   type UploadPhase,
-  UploadBlockedError,
   UploadFailedError,
 } from '@/services/filesService'
 import { useNotification } from '@/composables/useNotification'
-import { useFileRefusal, type RefusedFile } from '@/composables/useFileRefusal'
+import { useUploadRefusal, type RefusedFile } from '@/composables/useFileRefusal'
 import FileContentModal from './FileContentModal.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
 import FilePickerBrowser from './files/FilePickerBrowser.vue'
@@ -227,18 +226,7 @@ const emit = defineEmits<{
 }>()
 
 const { success, error: showError, warning } = useNotification()
-const refusal = useFileRefusal()
-
-// Localized message for a transfer-level failure (stall, timeout, proxy
-// limit, network drop). Keeps the user informed with a remediation hint
-// instead of a silent spinner, and never echoes server internals.
-const translateUploadFailed = (filename: string, err: UploadFailedError): string => {
-  const key = `fileSelection.uploadFailed.${err.code}`
-  const params = { filename, percent: err.percentReached ?? 0, status: err.status ?? 0 }
-  const translated = t(key, params)
-  if (translated !== key) return translated
-  return `${filename}: ${err.message}`
-}
+const refusal = useUploadRefusal()
 
 // State
 const isUploading = ref(false)
@@ -460,10 +448,6 @@ const uploadFiles = async (filesToUpload: File[]) => {
           await notifyUploadInterrupted()
           break
         }
-        if (err instanceof UploadBlockedError) {
-          refused.push(...err.refused)
-          continue
-        }
         if (err instanceof UploadFailedError) {
           // Stall / timeout failures may have left a partial file on the
           // server (#589) — refresh the list so a stored-but-unfinished
@@ -471,12 +455,11 @@ const uploadFiles = async (filesToUpload: File[]) => {
           if (err.code === 'transfer_stalled' || err.code === 'server_timeout') {
             await reloadPicker()
           }
-          showError(translateUploadFailed(file.name, err))
+          showError(refusal.ofTransfer(err, [file]))
           continue
         }
         console.error('Upload failed:', file.name, err)
-        const msg = err instanceof Error ? err.message : 'Unknown error'
-        showError(`${file.name}: ${msg}`)
+        refused.push({ filename: file.name })
       } finally {
         uploadBytePercent.value = null
         isFinishingUpload.value = false
@@ -498,13 +481,10 @@ const uploadFiles = async (filesToUpload: File[]) => {
       startPolling()
     }
   } catch (err: unknown) {
-    if (err instanceof DOMException && err.name === 'AbortError') {
-      await notifyUploadInterrupted()
-    } else {
+    if (!(err instanceof DOMException && err.name === 'AbortError')) {
       console.error('Upload failed:', err)
-      const msg = err instanceof Error ? err.message : 'Unknown error'
-      showError(`Upload failed: ${msg}`)
     }
+    await notifyUploadInterrupted()
   } finally {
     isUploading.value = false
     uploadProgress.value = null
@@ -520,12 +500,13 @@ const readUploaded = async (files: { id: number; filename: string }[]) => {
   const answers = await Promise.all(
     files.map(async ({ id, filename }): Promise<RefusedFile[]> => {
       try {
-        const { code, resetAt } = await filesService.processFile(id)
-        return code ? [{ filename, code, resetAt }] : []
+        const { success: read, code, resetAt } = await filesService.processFile(id)
+        if (code) return [{ filename, code, resetAt }]
+        if (!read) showError(t('fileSelection.readFailed', { name: filename }))
+        return []
       } catch (err) {
         console.error('Background processing failed for file', id, err)
-        const msg = err instanceof Error ? err.message : 'Unknown error'
-        showError(`Background processing failed for file: ${msg}`)
+        showError(t('fileSelection.readFailed', { name: filename }))
         return []
       } finally {
         void reloadPicker()

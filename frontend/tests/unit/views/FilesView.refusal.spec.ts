@@ -5,7 +5,6 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { ref } from 'vue'
 import files from '@/i18n/locales/en/files.json'
 import { ApiError } from '@/services/api/httpClient'
-import type { RefusedFile } from '@/composables/useFileRefusal'
 
 const svc = vi.hoisted(() => ({
   listFiles: vi.fn(),
@@ -18,9 +17,13 @@ const notify = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn
 
 vi.mock('@/services/filesService', () => ({
   default: svc,
-  UploadBlockedError: class UploadBlockedError extends Error {
-    constructor(public refused: RefusedFile[]) {
-      super('Upload not allowed')
+  UploadFailedError: class UploadFailedError extends Error {
+    constructor(
+      public code: string,
+      message: string,
+      public status?: number
+    ) {
+      super(message)
     }
   },
 }))
@@ -40,10 +43,11 @@ vi.mock('@/composables/useNotionFilePush', () => ({
 vi.mock('@/composables/useIamFeature', () => ({ isIamSharingEnabled: () => false }))
 vi.mock('@iconify/vue', () => ({ Icon: { template: '<i />' } }))
 
-import { UploadBlockedError } from '@/services/filesService'
+import { UploadFailedError } from '@/services/filesService'
 import FilesView from '@/views/FilesView.vue'
 
 const { limit, file: perFile } = files.files.refusal
+const one = (sentence: string) => sentence.split(' | ')[0]
 /** The server's own words, which nobody may see. */
 const ENGLISH = 'Rate limit exceeded for FILE_ANALYSIS. Used: 10/10'
 const LIMIT_TOAST_MS = 10000
@@ -70,6 +74,7 @@ async function mountView(): Promise<VueWrapper> {
     routes: [
       { path: '/', component: { template: '<div />' } },
       { path: '/files', component: FilesView },
+      { path: '/subscription', name: 'subscription', component: { template: '<div />' } },
     ],
   })
   await router.push('/files')
@@ -81,7 +86,11 @@ async function mountView(): Promise<VueWrapper> {
         MainLayout: { template: '<div><slot /></div>' },
         FilesTabs: true,
         FilesIntegrationsBanner: true,
-        StorageQuotaWidget: { template: '<div />', methods: { refresh: () => undefined } },
+        StorageQuotaWidget: {
+          template: '<i data-testid="stub-upgrade" @click="$emit(\'upgrade\')" />',
+          emits: ['upgrade'],
+          methods: { refresh: () => undefined },
+        },
         FileContentModal: true,
         FileShareDialog: true,
         ShareDialog: true,
@@ -125,36 +134,103 @@ describe('FilesView refusals', () => {
     svc.getFacets.mockResolvedValue({ source: {}, vector_state: {}, incoming: 0, total: 1 })
   })
 
+  it('leads from the upgrade button of the storage widget to the plans', async () => {
+    const wrapper = await mountView()
+    await wrapper.get('[data-testid="stub-upgrade"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.vm.$router.currentRoute.value.name).toBe('subscription')
+    expect(notify.info).not.toHaveBeenCalled()
+  })
+
   const names = ['a.pdf', 'b.pdf']
   const sentence = perFile.limit.ask.replace('{name}', 'a.pdf, b.pdf')
+
+  const answer = (
+    stored: string[],
+    errors: { filename: string; code?: string; error?: string }[]
+  ) => ({
+    success: errors.length === 0,
+    files: stored.map((filename, id) => ({ id, filename })),
+    errors,
+    total_time_ms: 1,
+    process_level: 'vectorize',
+  })
+  const sentFiles = (call: number) =>
+    (svc.uploadFiles.mock.calls[call][0].files as File[]).map(({ name }) => name)
 
   it.each([
     ['the button', pressUpload],
     ['a folder', dropOnFolder],
-  ])('says a limit the check found once for all files: %s', async (_case, upload) => {
-    svc.uploadFiles.mockRejectedValueOnce(
-      new UploadBlockedError(names.map((filename) => ({ filename, code: 'rate_limited' })))
+  ])('says a used-up limit once for all files: %s', async (_case, upload) => {
+    svc.uploadFiles.mockResolvedValueOnce(
+      answer(
+        [],
+        names.map((filename) => ({ filename, error: ENGLISH, code: 'rate_limited' }))
+      )
     )
     await upload(await mountView(), names)
 
     expect(notify.error.mock.calls).toEqual([[sentence, LIMIT_TOAST_MS]])
+    expect(notify.success).not.toHaveBeenCalled()
+  })
+
+  it('says what arrived and what was refused, and stores no file a second time', async () => {
+    svc.uploadFiles.mockResolvedValueOnce(
+      answer(['a.pdf'], [{ filename: 'tool.exe', code: 'type_refused' }])
+    )
+    const wrapper = await mountView()
+    const listed = svc.listFiles.mock.calls.length
+    await pressUpload(wrapper, ['a.pdf', 'tool.exe'])
+
+    expect(notify.success.mock.calls).toEqual([
+      [one(files.files.uploadedCount).replace('{count}', '1')],
+    ])
+    expect(notify.error.mock.calls).toEqual([[perFile.type_refused.replace('{name}', 'tool.exe')]])
+    expect(svc.listFiles.mock.calls.length).toBeGreaterThan(listed)
+
+    svc.uploadFiles.mockResolvedValueOnce(
+      answer([], [{ filename: 'tool.exe', code: 'type_refused' }])
+    )
+    await wrapper.get('[data-testid="btn-upload"]').trigger('click')
+    await flushPromises()
+
+    expect(sentFiles(0)).toEqual(['a.pdf', 'tool.exe'])
+    expect(sentFiles(1)).toEqual(['tool.exe'])
+  })
+
+  it('says what arrived in a folder although another file was refused', async () => {
+    svc.uploadFiles.mockResolvedValueOnce(
+      answer(['a.pdf'], [{ filename: 'empty.txt', code: 'empty' }])
+    )
+    const wrapper = await mountView()
+    const listed = svc.listFiles.mock.calls.length
+    await dropOnFolder(wrapper, ['a.pdf', 'empty.txt'])
+
+    expect(notify.success.mock.calls).toEqual([
+      [one(files.files.droppedToFolder).replace('{count}', '1').replace('{folder}', 'Contracts')],
+    ])
+    expect(notify.error.mock.calls).toEqual([[one(perFile.empty).replace('{name}', 'empty.txt')]])
+    expect(svc.listFiles.mock.calls.length).toBeGreaterThan(listed)
   })
 
   it.each([
     ['the button', pressUpload],
     ['a folder', dropOnFolder],
-  ])('says a limit used up during the upload the same way: %s', async (_case, upload) => {
-    svc.uploadFiles.mockResolvedValueOnce({
-      success: false,
-      files: [],
-      errors: names.map((filename) => ({ filename, error: ENGLISH, code: 'rate_limited' })),
-      total_time_ms: 1,
-      process_level: 'vectorize',
-    })
-    await upload(await mountView(), names)
+  ])(
+    'says a broken transfer in its own words and shows what arrived: %s',
+    async (_case, upload) => {
+      svc.uploadFiles.mockRejectedValueOnce(new UploadFailedError('network', ENGLISH, 0))
+      const wrapper = await mountView()
+      const listed = svc.listFiles.mock.calls.length
+      await upload(wrapper, names)
 
-    expect(notify.error.mock.calls).toEqual([[sentence, LIMIT_TOAST_MS]])
-  })
+      expect(notify.error.mock.calls).toEqual([
+        [files.fileSelection.uploadFailed.network.replace('{filename}', 'a.pdf, b.pdf')],
+      ])
+      expect(svc.listFiles.mock.calls.length).toBeGreaterThan(listed)
+    }
+  )
 
   it('says why a file was not made searchable, without the words of the server', async () => {
     const wrapper = await mountView()

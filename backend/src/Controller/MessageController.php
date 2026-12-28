@@ -638,6 +638,7 @@ class MessageController extends AbstractController
      * "extraction_coverage": { "unit": "page"|"slide", "total": 40, "unread": 30 }.
      * A used-up limit for reading files is a 429 with "code": "rate_limited" and,
      * where the limit frees again by itself, "resetAt" (Unix time).
+     * A file the checks refuse is a 400 with "code": type_refused, too_large or empty.
      */
     #[Route('/upload-file', name: 'upload_file', methods: ['POST'])]
     public function uploadFileForChat(
@@ -689,13 +690,11 @@ class MessageController extends AbstractController
             $storageResult = $this->fileStorageService->storeUploadedFile($uploadedFile, $user->getId());
 
             if (!$storageResult['success']) {
-                return $this->json([
-                    'error' => FileHelper::withAdminDiagnostics(
-                        'File storage failed: '.$storageResult['error'],
-                        $user->isAdmin(),
-                        $storageResult['error_detail'] ?? null,
-                    ),
-                ], Response::HTTP_INTERNAL_SERVER_ERROR);
+                $error = FileHelper::withAdminDiagnostics('File storage failed: '.$storageResult['error'], $user->isAdmin(), $storageResult['error_detail'] ?? null);
+                // A file the checks refused (type, size, empty) is the sender's to change, and says which.
+                $code = $storageResult['code'] ?? null;
+
+                return $this->json(null === $code ? ['error' => $error] : ['error' => $error, 'code' => $code], null === $code ? Response::HTTP_INTERNAL_SERVER_ERROR : Response::HTTP_BAD_REQUEST);
             }
 
             $relativePath = $storageResult['path'];

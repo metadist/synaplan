@@ -4,11 +4,11 @@ import { mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import {
   isAboutLimit,
-  useFileRefusal,
-  type FileRefusal,
+  useUploadRefusal,
   type RefusedFile,
 } from '@/composables/useFileRefusal'
 import { ApiError } from '@/services/api/httpClient'
+import { UploadFailedError } from '@/services/filesService'
 import de from '@/i18n/locales/de/files.json'
 import en from '@/i18n/locales/en/files.json'
 import es from '@/i18n/locales/es/files.json'
@@ -38,11 +38,13 @@ const OTHERWISE = 'files.describeSortFailed'
 const FILE: RefusedFile = { filename: 'plan.pdf', code: 'rate_limited' }
 const STORAGE = new ApiError(409, 'A sentence of the server', 'storage_full')
 
-function refusalIn(locale: Locale): FileRefusal & { ofFile: (file: RefusedFile) => string } {
-  let refusal!: FileRefusal
+type UploadRefusal = ReturnType<typeof useUploadRefusal>
+
+function refusalIn(locale: Locale): UploadRefusal & { ofFile: (file: RefusedFile) => string } {
+  let refusal!: UploadRefusal
   const Host = defineComponent({
     setup() {
-      refusal = useFileRefusal()
+      refusal = useUploadRefusal()
       return () => h('div')
     },
   })
@@ -319,6 +321,71 @@ describe('useFileRefusal', () => {
     const { ofFile } = refusalIn('en')
     expect(ofFile({ filename: 'a.pdf', code })).toBe('a.pdf: the file could not be added.')
   })
+
+  it('names the file of an upload, and the ones a used-up limit refuses with it', () => {
+    const { sayUpload } = refusalIn('en')
+    const picked = [{ name: 'a.pdf' }, { name: 'b.pdf' }]
+
+    sayUpload(refused('rate_limited', { resetAt: RESET_AT }), picked)
+    sayUpload(new ApiError(400, 'A sentence of the server', 'type_refused'), [picked[0]])
+    sayUpload(new ApiError(400, 'A sentence of the server', 'empty'), [picked[0]])
+    sayUpload(new ApiError(413, 'Request Entity Too Large'), [picked[0]])
+    sayUpload(new ApiError(500, 'A sentence of the server'), [picked[0]])
+    sayUpload(new TypeError('Failed to fetch'), [picked[0]])
+
+    expect(error.mock.calls).toEqual([
+      [
+        `a.pdf, b.pdf: your limit for reading files is used up for now. Files can be read again from ${written('en', RESET_AT + 30)}.`,
+        LIMIT_TOAST_MS,
+      ],
+      ['a.pdf: this kind of file cannot be added.'],
+      ['a.pdf: the file is empty. If it sits in a cloud folder, download it first.'],
+      ['a.pdf: the file is too large.'],
+      ['a.pdf: the file could not be added.'],
+      ['a.pdf: the file could not be added.'],
+    ])
+  })
+
+  it('says a refusal about the account that names no file reason as one about the account', () => {
+    const { sayUpload } = refusalIn('en')
+    sayUpload(refused('budget_used_up'), [{ name: 'a.pdf' }])
+    sayUpload(refused(), [{ name: 'a.pdf' }])
+
+    expect(error.mock.calls).toEqual([
+      [
+        'Your usage budget is used up. Files can be read again as soon as there is budget.',
+        LIMIT_TOAST_MS,
+      ],
+      ['Your limit for reading files or your usage budget is used up.', LIMIT_TOAST_MS],
+    ])
+  })
+
+  it.each(Object.keys(messages) as Locale[])(
+    'says a broken transfer without the words of the server in %s',
+    (l) => {
+      const { ofTransfer } = refusalIn(l)
+      const picked = ['a.pdf', 'b.pdf', 'c.pdf', 'd.pdf'].map((name) => ({ name }))
+      const codes = [
+        'too_large',
+        'forbidden',
+        'gateway',
+        'server_error',
+        'network',
+        'transfer_stalled',
+        'server_timeout',
+        'invalid_response',
+        'http_error',
+      ] as const
+      for (const code of codes) {
+        const sentence = ofTransfer(new UploadFailedError(code, 'SERVER WORDS', 502, 89), picked)
+        expect(sentence).toContain('a.pdf, b.pdf, c.pdf')
+        expect(sentence).not.toMatch(/SERVER WORDS|fileSelection\.|[{}]/)
+      }
+      expect(ofTransfer(new TypeError('SERVER WORDS'), picked)).toBe(
+        messages[l].fileSelection.uploadInterrupted
+      )
+    }
+  )
 
   it('knows which refusals are about the account and not about the one file', () => {
     expect(isAboutLimit(refused('rate_limited'))).toBe(true)

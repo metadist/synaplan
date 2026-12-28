@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { checkUpload, uploadFiles, UploadBlockedError } from '@/services/filesService'
+import { checkUpload, uploadFiles } from '@/services/filesService'
 import { httpClient } from '@/services/api/httpClient'
 
 vi.mock('@/services/api/httpClient', () => ({
@@ -54,7 +54,7 @@ describe('filesService', () => {
   })
 
   describe('uploadFiles pre-flight integration', () => {
-    it('throws UploadBlockedError BEFORE attempting the actual upload when quota is exceeded', async () => {
+    it('sends nothing when the pre-flight refuses the only file, and names it with its code', async () => {
       mockedHttpClient.mockResolvedValueOnce({
         allowed: false,
         reason: 'storage_exceeded',
@@ -67,9 +67,18 @@ describe('filesService', () => {
 
       const file = new File(['hello'], 'doc.pdf', { type: 'application/pdf' })
 
-      await expect(
-        uploadFiles({ files: [file], processLevel: 'vectorize' })
-      ).rejects.toBeInstanceOf(UploadBlockedError)
+      const result = await uploadFiles({ files: [file], processLevel: 'vectorize' })
+
+      expect(result.success).toBe(false)
+      expect(result.files).toEqual([])
+      expect(result.errors).toEqual([
+        {
+          filename: 'doc.pdf',
+          code: 'storage_full',
+          resetAt: undefined,
+          maxSize: 128 * 1024 * 1024,
+        },
+      ])
 
       // The check-upload call happened, but the actual /upload call did NOT
       expect(httpClient).toHaveBeenCalledTimes(1)
@@ -79,7 +88,7 @@ describe('filesService', () => {
       )
     })
 
-    it('names every refused file with its code on UploadBlockedError', async () => {
+    it('uploads the files that are allowed and names every refused one with its code', async () => {
       mockedHttpClient
         .mockResolvedValueOnce({
           allowed: true,
@@ -105,22 +114,64 @@ describe('filesService', () => {
         remaining: 50 * 1024 * 1024,
       })
 
+      const stored = {
+        id: 1,
+        filename: 'fine.pdf',
+        size: 1,
+        mime: 'application/pdf',
+        path: '/tmp/fine.pdf',
+        group_key: 'TEST',
+        processing_time_ms: 5,
+      }
+      mockedHttpClient.mockResolvedValueOnce({
+        success: true,
+        files: [stored],
+        errors: [],
+        total_time_ms: 5,
+        process_level: 'vectorize',
+      })
+
       const files = ['fine.pdf', 'late.pdf', 'huge.pdf'].map(
         (name) => new File(['x'], name, { type: 'application/pdf' })
       )
 
-      try {
-        await uploadFiles({ files, processLevel: 'vectorize' })
-        expect.unreachable('Expected UploadBlockedError')
-      } catch (err) {
-        expect(err).toBeInstanceOf(UploadBlockedError)
-        const blocked = err as UploadBlockedError
-        const maxSize = 128 * 1024 * 1024
-        expect(blocked.refused).toEqual([
-          { filename: 'late.pdf', code: 'rate_limited', resetAt: 1_800_000_000, maxSize },
-          { filename: 'huge.pdf', code: 'too_large', resetAt: undefined, maxSize },
-        ])
-      }
+      const result = await uploadFiles({ files, processLevel: 'vectorize' })
+
+      const maxSize = 128 * 1024 * 1024
+      expect(result.success).toBe(false)
+      expect(result.files).toEqual([stored])
+      expect(result.errors).toEqual([
+        { filename: 'late.pdf', code: 'rate_limited', resetAt: 1_800_000_000, maxSize },
+        { filename: 'huge.pdf', code: 'too_large', resetAt: undefined, maxSize },
+      ])
+      const upload = mockedHttpClient.mock.calls[3]
+      expect(upload[0]).toBe('/api/v1/files/upload')
+      const sent = (upload[1]?.body as FormData).getAll('files[]') as File[]
+      expect(sent.map((file) => file.name)).toEqual(['fine.pdf'])
+    })
+
+    it('puts what the server refused on arrival after what the pre-flight refused', async () => {
+      mockedHttpClient
+        .mockResolvedValueOnce({ allowed: false, code: 'type_refused', max_file_size: 1 })
+        .mockResolvedValueOnce({ allowed: true, max_file_size: 1 })
+        .mockResolvedValueOnce({
+          success: false,
+          files: [],
+          errors: [
+            { filename: 'full.pdf', error: 'Storage limit exceeded.', code: 'storage_full' },
+          ],
+          total_time_ms: 5,
+          process_level: 'vectorize',
+        })
+
+      const files = ['tool.exe', 'full.pdf'].map((name) => new File(['x'], name))
+      const result = await uploadFiles({ files, processLevel: 'vectorize' })
+
+      expect(result.success).toBe(false)
+      expect(result.errors.map(({ filename, code }) => [filename, code])).toEqual([
+        ['tool.exe', 'type_refused'],
+        ['full.pdf', 'storage_full'],
+      ])
     })
 
     it('proceeds to the upload call when the pre-flight allows it', async () => {
