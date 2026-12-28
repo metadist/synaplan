@@ -261,8 +261,9 @@ final readonly class CancelledTurns
     /**
      * #1146: a stopped turn still uses one message of the allowance. What it
      * cost is billed by the stream that stopped: the chat call writes its own
-     * row at the model that streamed, from the prompt it sent and the text it
-     * streamed ({@see \App\Service\Usage\AiChatUsageMeter::recordStopped()}).
+     * row at the model that streamed, from the tokens the provider had named
+     * by then, else from the prompt it sent and the text it streamed
+     * ({@see \App\Service\Usage\AiChatUsageMeter::recordStopped()}).
      * This row is only the allowance, as for a finished turn, so the call is
      * not billed twice. It is only accounting: a failure here must not turn a
      * stored cancellation into an error.

@@ -19,6 +19,28 @@ namespace App\Service\Exception;
  */
 final class StreamCancelledException extends \RuntimeException
 {
+    /** @var array<string, int> */
+    private array $usage = [];
+
+    /**
+     * Keeps what the provider had named of its usage when the stream was
+     * stopped ({@see \App\AI\Stream\UsageAtStop}).
+     *
+     * @param array<string, int> $usage
+     */
+    public function carryUsage(array $usage): void
+    {
+        $this->usage = $usage;
+    }
+
+    /**
+     * @return array<string, int> empty when the provider named nothing before the Stop
+     */
+    public function carriedUsage(): array
+    {
+        return $this->usage;
+    }
+
     /**
      * The Stop inside an error. A provider's stream loop catches what the
      * chunk callback threw and wraps it into an error of its own, which

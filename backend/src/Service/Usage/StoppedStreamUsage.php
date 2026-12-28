@@ -12,11 +12,14 @@ use App\Model\SpeechTokenUsage;
 use App\Service\RateLimitService;
 
 /**
- * Token counts for the row of a stream the person stopped, where the prompt
- * was written to the provider's cache.
+ * Token counts for the row of a stream the person stopped.
  *
- * A stopped stream gets no usage from the provider, so its row is an
- * estimate from the bytes of the prompt and of the text that streamed
+ * {@see named()}: Claude names the whole input side with the first event of
+ * the stream, Gemini its running counts with every chunk. What they named
+ * until the Stop is what the row holds.
+ *
+ * {@see of()}: a stream that was stopped before the provider named anything
+ * is an estimate from the bytes of the prompt and of the text that streamed
  * ({@see RateLimitService::recordUsage()}). That estimate knows no cache: a
  * prompt the provider charged as a cache write went onto the row at the plain
  * input rate. Two providers have a rule the written tokens follow from:
@@ -28,10 +31,10 @@ use App\Service\RateLimitService;
  *   request when it may continue as a tool loop, otherwise the thread before
  *   the current message. A call without a cache key carries no breakpoint.
  *
- * Nothing is counted as read from the cache, because what the provider found
- * there is not known. So the row is the most the stream can have cost, never
- * less. The prompt and completion tokens are the ones the byte estimate
- * gives; a call no rule applies to gets no usage from here and is estimated
+ * The estimate counts nothing as read from the cache, because what the
+ * provider found there is not known. So it is the most the stream can have
+ * cost, never less. The prompt and completion tokens are the byte estimate's
+ * own; a call no rule applies to gets no usage from here and is estimated
  * there as before.
  */
 final class StoppedStreamUsage
@@ -42,6 +45,37 @@ final class StoppedStreamUsage
 
     private function __construct()
     {
+    }
+
+    /**
+     * The counts the provider named until the Stop. Output it had not named
+     * yet is estimated from the text that streamed: Claude names it with its
+     * last events. Gemini's running count wins over that text, because it
+     * holds the thinking the stream does not show.
+     *
+     * @param array<string, mixed> $named    usage the Stop carried
+     * @param string               $streamed text that reached the person, reasoning included
+     *
+     * @return array<string, mixed> empty when the provider had named no prompt
+     */
+    public static function named(array $named, string $streamed): array
+    {
+        $promptTokens = (int) ($named['prompt_tokens'] ?? 0);
+        if ($promptTokens <= 0) {
+            return [];
+        }
+
+        $completionTokens = (int) ($named['completion_tokens'] ?? 0);
+        if ($completionTokens <= 0) {
+            $completionTokens = RateLimitService::estimateTokens(\strlen($streamed));
+        }
+
+        return [
+            'prompt_tokens' => $promptTokens,
+            'completion_tokens' => $completionTokens,
+            'total_tokens' => $promptTokens + $completionTokens,
+            SpeechTokenUsage::ESTIMATED_KEY => true,
+        ] + $named;
     }
 
     /**
