@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { defineComponent, h, type Component } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import ProjectsSidebarSection from '@/components/projects/ProjectsSidebarSection.vue'
 import { useProjectsStore } from '@/stores/projects'
-import { englishI18n } from './fixtures'
+import { englishI18n, projectItem } from './fixtures'
 
 let signedIn = true
 
@@ -19,12 +20,16 @@ vi.mock('@/stores/auth', () => ({
 let loadOnce: ReturnType<typeof vi.spyOn>
 
 /** The section as one account sees it: `available` is what the list call answered. */
-function mountSection(available: boolean, loaded = true) {
+function mountSection(
+  available: boolean,
+  loaded = true,
+  component: Component = ProjectsSidebarSection
+) {
   const store = useProjectsStore()
   loadOnce = vi.spyOn(store, 'loadOnce').mockResolvedValue(undefined)
   store.available = available
   store.loaded = loaded
-  return mount(ProjectsSidebarSection, {
+  return mount(component, {
     global: {
       plugins: [englishI18n()],
       stubs: { ProjectRowMenu: true, RouterLink: true },
@@ -76,6 +81,27 @@ describe('ProjectsSidebarSection', () => {
     useProjectsStore().loaded = false
     await wrapper.vm.$nextTick()
     expect(loadOnce).toHaveBeenCalledTimes(2)
+  })
+
+  it('says when a project was chosen, so the phone menu can close', async () => {
+    const wrapper = mountSection(true)
+    useProjectsStore().projects = [projectItem({ id: 'p1' })]
+    await wrapper.vm.$nextTick()
+
+    await wrapper.get('[data-testid="link-sidebar-project-p1"]').trigger('click')
+
+    expect(wrapper.emitted('open')).toHaveLength(1)
+  })
+
+  it('folds its own list when the sidebar and the phone menu are both in the page', () => {
+    const Both = defineComponent(() => () => [h(ProjectsSidebarSection), h(ProjectsSidebarSection)])
+    const wrapper = mountSection(true, true, Both)
+
+    const lists = wrapper
+      .findAll('[data-testid="btn-sidebar-projects-toggle"]')
+      .map((toggle) => toggle.attributes('aria-controls'))
+    expect(new Set(lists).size).toBe(2)
+    for (const id of lists) expect(wrapper.find(`[id="${id}"]`).exists()).toBe(true)
   })
 
   it('shows nothing to a guest', () => {

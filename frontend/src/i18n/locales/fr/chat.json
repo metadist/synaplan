@@ -1831,6 +1831,7 @@
       "none": "Aucun projet",
       "open": "Ouvrir le projet",
       "empty": "Vous n’avez pas encore de projet. Créez-en un dans le panneau des conversations.",
+      "emptyPhone": "Vous n’avez pas encore de projet. Ouvrez le menu en haut à gauche et appuyez sur + à côté de Projets.",
       "row": "Projet"
     },
     "move": {

@@ -157,6 +157,8 @@ function run(action: (project: ProjectItem) => Promise<void>): void {
 
 function onKeydown(event: KeyboardEvent): void {
   if (event.key !== 'Escape') return
+  // The phone menu underneath listens too: one Escape closes one layer.
+  event.preventDefault()
   open.value = false
   trigger?.focus()
 }
@@ -237,6 +239,25 @@ onUnmounted(() => listen(false))
   .group\/project:hover .project-row-menu,
   .group\/project:focus-within .project-row-menu {
     opacity: 1;
+  }
+}
+
+/* In the phone menu (same query as `.v2-phone-chrome`): always there, and as big
+   as a finger. The name ends before the buttons, so they need no plate. */
+@media (max-width: 767px), (max-height: 519px) {
+  .project-row-menu {
+    padding-left: 0;
+    background: none;
+    opacity: 1;
+  }
+
+  .project-row-menu-btn.icon-ghost {
+    width: 2.75rem;
+    pointer-events: auto;
+  }
+
+  .dropdown-item {
+    min-height: 2.75rem;
   }
 }
 </style>

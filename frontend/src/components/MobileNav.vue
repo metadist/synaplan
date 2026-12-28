@@ -1,11 +1,8 @@
 <template>
   <!--
-    Mobile push-drawer content (§4.3): primary navigation on phones. Rendered
-    underneath the sliding content by MainLayout. A single scroll column holds
-    the primary buttons (New chat, Library, More), the expandable "More"
-    section and the paginated chat history (infinite scroll). The list sits
-    under the buttons, so there is no separate History control. Hidden on
-    md+ (desktop uses the SidebarV2 rail).
+    Mobile push-drawer content (§4.3): the phone's navigation, underneath the
+    sliding content of MainLayout. One scroll column: primary buttons, "More",
+    projects, chat history (infinite scroll). A computer has the SidebarV2 rail.
   -->
   <div class="v2-drawer-nav flex flex-col h-full" data-testid="nav-mobile-drawer-content">
     <!-- Clearance for the fixed toggle button + safe area -->
@@ -423,6 +420,8 @@
         </Transition>
       </nav>
 
+      <MobileNavProjects />
+
       <!-- Chat history (paginated, infinite scroll) -->
       <div
         id="section-mobile-history"
@@ -646,6 +645,7 @@ import GuestHintPopover from './guest/GuestHintPopover.vue'
 import SchedulerStaleHint from './SchedulerStaleHint.vue'
 import ChatShareModal from './ChatShareModal.vue'
 import ShareDialog from './iam/ShareDialog.vue'
+import MobileNavProjects from './sidebar/MobileNavProjects.vue'
 import MobileNavRoleLink from './sidebar/MobileNavRoleLink.vue'
 
 const { t } = useI18n()

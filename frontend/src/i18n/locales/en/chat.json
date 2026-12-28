@@ -1831,6 +1831,7 @@
       "none": "No project",
       "open": "Open project",
       "empty": "You have no projects yet. Create one in the Chats panel.",
+      "emptyPhone": "You have no projects yet. Open the menu at the top left and press + next to Projects.",
       "row": "Project"
     },
     "move": {

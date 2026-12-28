@@ -1,7 +1,7 @@
 <template>
   <div
     v-if="signedIn && store.loaded && store.available"
-    class="mt-5"
+    class="projects-section mt-5"
     data-testid="section-sidebar-projects"
   >
     <div class="group/section relative">
@@ -9,7 +9,7 @@
         type="button"
         :class="toggleClass"
         :aria-expanded="expanded"
-        aria-controls="sidebar-projects-list"
+        :aria-controls="listId"
         data-testid="btn-sidebar-projects-toggle"
         @click="expanded = !expanded"
       >
@@ -35,7 +35,7 @@
         <PlusIcon class="h-4 w-4" aria-hidden="true" />
       </button>
     </div>
-    <div v-show="expanded" id="sidebar-projects-list" class="px-2">
+    <div v-show="expanded" :id="listId" class="projects-section-body px-2">
       <p
         v-if="store.loaded && store.projects.length === 0"
         class="sidebar-empty-hint px-3 py-2 text-sm"
@@ -54,6 +54,7 @@
             class="project-row-link flex items-center rounded-lg text-[15px] leading-5 truncate hover:bg-black/[0.04] dark:hover:bg-white/[0.04]"
             active-class="project-row-link-active"
             :data-testid="`link-sidebar-project-${project.id}`"
+            @click="emit('open')"
           >
             <Icon
               v-if="project.pinned"
@@ -73,7 +74,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { ChevronDownIcon, FolderIcon, PlusIcon } from '@heroicons/vue/24/outline'
@@ -86,6 +87,12 @@ import { useNotification } from '@/composables/useNotification'
 
 const EXPANDED_KEY = 'sidebar-projects-expanded'
 const NAME_MAX = 120
+
+/** A project was chosen, also the one on screen, which is no navigation. */
+const emit = defineEmits<{ open: [] }>()
+
+/** The computer's sidebar and the phone menu can both be in the page. */
+const listId = useId()
 
 const { t } = useI18n()
 const router = useRouter()
@@ -114,11 +121,11 @@ watch(expanded, (open) => {
 })
 
 const toggleClass =
-  'sidebar-section-label mb-0.5 flex w-full items-center gap-1.5 bg-transparent px-4 py-1 text-left text-[15px] font-semibold hover:bg-transparent focus:bg-transparent focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--brand)]'
+  'sidebar-section-label project-section-toggle mb-0.5 flex w-full items-center gap-1.5 bg-transparent px-4 py-1 text-left text-[15px] font-semibold hover:bg-transparent focus:bg-transparent focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--brand)]'
 
 const chevronClass = computed(() =>
   expanded.value
-    ? 'h-3.5 w-3.5 flex-shrink-0 opacity-0 group-hover/section:opacity-100 transition-opacity'
+    ? 'project-section-chevron h-3.5 w-3.5 flex-shrink-0 opacity-0 group-hover/section:opacity-100 transition-opacity'
     : 'h-3.5 w-3.5 flex-shrink-0 -rotate-90 opacity-100'
 )
 
@@ -191,6 +198,46 @@ watch(
   .group\/project:hover .project-row-link,
   .group\/project:focus-within .project-row-link {
     padding-right: 4rem;
+  }
+}
+
+/* In the phone menu (same query as `.v2-phone-chrome`): rows as tall as a
+   finger, in line with the menu's own rows, and nothing that waits for hover. */
+@media (max-width: 767px), (max-height: 519px) {
+  .projects-section {
+    margin-top: 1rem;
+    padding-top: 0.5rem;
+  }
+
+  .projects-section-body {
+    padding-inline: 0;
+  }
+
+  .project-section-toggle {
+    min-height: 2.75rem;
+    padding: 0.5rem 3rem 0.5rem 0.75rem;
+  }
+
+  .project-section-chevron {
+    opacity: 1;
+  }
+
+  .project-new-btn {
+    right: 0;
+    width: 2.75rem;
+    height: 2.75rem;
+    pointer-events: auto;
+    opacity: 1;
+  }
+
+  .project-row-link {
+    min-height: 2.75rem;
+  }
+
+  .project-row-link,
+  .group\/project:hover .project-row-link,
+  .group\/project:focus-within .project-row-link {
+    padding: 0.5rem 5.75rem 0.5rem 0.75rem;
   }
 }
 

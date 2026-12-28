@@ -1772,6 +1772,7 @@
       "none": "Proje yok",
       "open": "Projeyi aç",
       "empty": "Henüz projeniz yok. Sohbetler panelinden bir tane oluşturun.",
+      "emptyPhone": "Henüz projeniz yok. Sol üstteki menüyü açın ve Projeler'in yanındaki + düğmesine basın.",
       "row": "Proje"
     },
     "move": {

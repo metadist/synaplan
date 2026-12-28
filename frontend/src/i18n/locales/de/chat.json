@@ -1829,6 +1829,7 @@
       "none": "Kein Projekt",
       "open": "Projekt öffnen",
       "empty": "Du hast noch keine Projekte. Lege eines im Chats-Bereich an.",
+      "emptyPhone": "Du hast noch keine Projekte. Öffne oben links das Menü und tippe neben Projekte auf +.",
       "row": "Projekt"
     },
     "move": {
