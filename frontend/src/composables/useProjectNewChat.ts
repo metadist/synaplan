@@ -7,8 +7,13 @@ import { useProjectChatsStore } from '@/stores/projectChats'
 
 export interface ProjectNewChatOptions {
   projectId: () => string
-  /** The page start opens a chat of its own: the new one comes after it. */
-  booted: () => Promise<void>
+  /**
+   * The page start opens a chat of its own: the new one comes after it. A
+   * page start that was still under way and had to make the project's first
+   * chat names that chat: it is the new one. Rejects when the page shows no
+   * chat.
+   */
+  pageStart: () => Promise<number | null>
   /** Puts a chat on screen in place of the one before. */
   show: (chatId: number) => void
 }
@@ -29,13 +34,19 @@ export function useProjectNewChat(options: ProjectNewChatOptions) {
   const starting = ref(false)
   /** The server is making it, whether someone waits for it or not. */
   let making = false
+  /** The page is gone: nobody waits for the chat, or for word of it. */
+  let left = false
   let releaseComposer = () => {}
 
   async function make(): Promise<void> {
     making = true
     try {
-      await options.booted()
+      const firstChat = await options.pageStart()
       if (!starting.value) return
+      if (firstChat !== null) {
+        options.show(firstChat)
+        return
+      }
       const chat = await projectChats.create(options.projectId())
       if (!starting.value) return
       options.show(chat.id)
@@ -44,7 +55,7 @@ export function useProjectNewChat(options: ProjectNewChatOptions) {
       await nextTick()
       history.clear()
     } catch {
-      showError(t('projects.chats.createFailed'))
+      if (!left) showError(t('projects.chats.createFailed'))
     } finally {
       making = false
       starting.value = false
@@ -62,8 +73,8 @@ export function useProjectNewChat(options: ProjectNewChatOptions) {
   }
 
   /**
-   * Another chat was asked for, or the page is left. The composer is free for
-   * it once it is `onScreen`: what was typed must not go to the chat before.
+   * Another chat was asked for. The composer is free for it once it is
+   * `onScreen`: what was typed must not go to the chat before.
    */
   function giveWay(onScreen: Promise<unknown> = nextTick()): void {
     starting.value = false
@@ -73,5 +84,11 @@ export function useProjectNewChat(options: ProjectNewChatOptions) {
     void onScreen.then(release, release)
   }
 
-  return { starting, start, giveWay }
+  /** The page is left: the composer is free for the page that follows. */
+  function leave(): void {
+    left = true
+    giveWay()
+  }
+
+  return { starting, start, giveWay, leave }
 }

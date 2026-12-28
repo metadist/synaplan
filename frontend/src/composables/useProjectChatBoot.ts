@@ -48,10 +48,13 @@ export function useProjectChatBoot(options: ProjectChatBootOptions) {
   const projectChats = useProjectChatsStore()
   const ready = ref(false)
   const failed = ref(false)
+  /** The chat this start made itself, because the project had none. */
+  let firstChat: number | null = null
 
   async function start(): Promise<void> {
     ready.value = false
     failed.value = false
+    firstChat = null
     const projectId = options.projectId()
     subscribeChatRealtime(auth)
     loadBadgesInBackground()
@@ -64,9 +67,8 @@ export function useProjectChatBoot(options: ProjectChatBootOptions) {
         aiConfig.loadDefaults(),
       ])
       if (options.isUnmounted()) return
-      const chatId =
-        projectChatToOpen(projectChats.chatsOf(projectId), options.askedChat()) ??
-        (await projectChats.create(projectId)).id
+      const existing = projectChatToOpen(projectChats.chatsOf(projectId), options.askedChat())
+      const chatId = existing ?? (await projectChats.create(projectId)).id
       if (options.isUnmounted()) return
       // What the history holds belongs to another chat: a failed load must
       // not show it under this one.
@@ -77,6 +79,7 @@ export function useProjectChatBoot(options: ProjectChatBootOptions) {
       options.loads.loadedChat.set(chatId)
       options.loads.settleBoot()
       options.markBootstrapped()
+      if (existing === null) firstChat = chatId
       ready.value = true
       prefetchSseToken()
     } catch {
@@ -84,5 +87,5 @@ export function useProjectChatBoot(options: ProjectChatBootOptions) {
     }
   }
 
-  return { ready, failed, start }
+  return { ready, failed, start, firstChat: () => firstChat }
 }

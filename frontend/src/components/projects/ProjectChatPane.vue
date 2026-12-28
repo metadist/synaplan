@@ -30,14 +30,16 @@
       @sent="readChats"
     >
       <template #chrome>
-        <p
-          v-if="newChat.starting.value"
-          class="absolute inset-x-0 top-0 z-30 px-4 py-8 text-center text-sm txt-secondary"
-          role="status"
-          data-testid="text-project-chat-creating"
-        >
-          {{ $t('projects.chats.creating') }}
-        </p>
+        <!-- Always there: a screen reader says a line that appears in it. -->
+        <div class="pointer-events-none absolute inset-x-0 top-0 z-30" role="status">
+          <p
+            v-if="newChat.starting.value"
+            class="px-4 py-8 text-center text-sm txt-secondary"
+            data-testid="text-project-chat-creating"
+          >
+            {{ $t('projects.chats.creating') }}
+          </p>
+        </div>
       </template>
     </ChatArea>
     <p
@@ -124,9 +126,32 @@ function show(chatId: number): void {
   nameInAddress(chatId)
 }
 
+/** The chat with its history, then the place in it the person asked for. */
+async function startPage(): Promise<void> {
+  await boot.start()
+  if (unmounted || !boot.ready.value) return
+  await nextTick()
+  chatArea.value?.resumeRun()
+  if (asked) void openMessage(asked.chatId, asked.messageId)
+  else chatArea.value?.scrollToBottom(true)
+}
+
+/**
+ * What New chat waits for: the page start, tried again when it failed. Asked
+ * for before the page showed a chat, the first chat a project gets from the
+ * page start is the new chat.
+ */
+async function pageStartForNewChat(): Promise<number | null> {
+  const early = !boot.ready.value
+  if (boot.failed.value) booted = startPage()
+  await booted
+  if (!boot.ready.value) throw new Error('The project chat did not start')
+  return early ? boot.firstChat() : null
+}
+
 const newChat = useProjectNewChat({
   projectId: () => props.projectId,
-  booted: () => booted,
+  pageStart: pageStartForNewChat,
   show,
 })
 
@@ -173,20 +198,14 @@ watch(titlesReadAfterRun, () => {
 
 defineExpose({ open, openMessage })
 
-onMounted(async () => {
+onMounted(() => {
   windowEvents.listen(true)
-  booted = boot.start()
-  await booted
-  if (unmounted || !boot.ready.value) return
-  await nextTick()
-  chatArea.value?.resumeRun()
-  if (asked) void openMessage(asked.chatId, asked.messageId)
-  else chatArea.value?.scrollToBottom(true)
+  booted = startPage()
 })
 
 onBeforeUnmount(() => {
   unmounted = true
-  newChat.giveWay()
+  newChat.leave()
   windowEvents.stop()
 })
 </script>

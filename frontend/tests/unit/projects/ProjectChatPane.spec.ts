@@ -335,6 +335,15 @@ describe('New chat on a project page', () => {
     expect(chatOnScreen().chat).toBe(NEW)
   })
 
+  it('says the wait in a status line that is on the page before', async () => {
+    await openPage()
+    const line = wrapper.get('[data-testid="section-chat-area"] [role="status"]')
+    expect(line.text()).toBe('')
+
+    await press()
+    expect(line.text()).toBe('Creating the new chat …')
+  })
+
   it('lets go of everything when the page is left', async () => {
     await openPage()
     const moveTo = vi.spyOn(router, 'replace')
@@ -346,6 +355,17 @@ describe('New chat on a project page', () => {
     await answer()
     expect(useChatsStore().activeChatId).toBe(BEFORE)
     expect(moveTo).not.toHaveBeenCalled()
+  })
+
+  it('says nothing about a chat the server could not make once the page is left', async () => {
+    await openPage()
+    await press()
+    wrapper.unmount()
+    made.reject(new Error('offline'))
+    await flushPromises()
+
+    expect(notifyError).not.toHaveBeenCalled()
+    expect(newChatOpening.value).toBe(false)
   })
 
   it('comes after the chat the page start opens', async () => {
@@ -365,5 +385,50 @@ describe('New chat on a project page', () => {
     await answer()
     expect(waiting()).toEqual(READY)
     expect(chatOnScreen()).toEqual({ chat: NEW, messages: 0, address: String(NEW) })
+  })
+
+  it('takes the first chat of a project for the new one when pressed while the page starts', async () => {
+    const chats = later<ProjectChatItem[]>()
+    list.mockImplementation(() => chats.promise)
+    readMessages.mockImplementation(async () => ({ success: true, messages: [] }))
+    await openPage()
+    await press()
+    expect(wrapper.get('[role="status"]').text()).toBe('Creating the new chat …')
+
+    // The project has no chat: the page start makes its first one.
+    chats.resolve([])
+    await answer()
+
+    expect(create).toHaveBeenCalledOnce()
+    expect(waiting()).toEqual(READY)
+    expect(chatOnScreen()).toEqual({ chat: NEW, messages: 0, address: String(NEW) })
+    expect(newChatOpening.value).toBe(false)
+  })
+
+  it('tries a page start that failed again, then makes the chat', async () => {
+    const failed = () => wrapper.find('[data-testid="text-project-chat-failed"]').exists()
+    list.mockRejectedValueOnce(new Error('offline'))
+    await openPage()
+    expect(failed()).toBe(true)
+
+    await press()
+    expect(failed()).toBe(false)
+    expect(create).toHaveBeenCalledOnce()
+    expect(waiting()).toEqual(WAITS)
+
+    await answer()
+    expect(waiting()).toEqual(READY)
+    expect(chatOnScreen()).toEqual({ chat: NEW, messages: 0, address: String(NEW) })
+  })
+
+  it('says so and makes no chat when the page start fails again', async () => {
+    list.mockRejectedValue(new Error('offline'))
+    await openPage()
+    await press()
+
+    expect(create).not.toHaveBeenCalled()
+    expect(notifyError).toHaveBeenCalledExactlyOnceWith('The chat could not be created.')
+    expect(wrapper.find('[data-testid="text-project-chat-failed"]').exists()).toBe(true)
+    expect(newChatOpening.value).toBe(false)
   })
 })

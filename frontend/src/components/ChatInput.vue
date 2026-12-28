@@ -35,7 +35,7 @@
       />
 
       <div
-        v-if="pendingDesktopRun"
+        v-if="pendingDesktopRun && !chatHandover"
         class="mb-3 surface-card rounded-lg p-3"
         data-testid="desktop-skill-picker"
       >
@@ -861,7 +861,7 @@ const handleRunOnDevice = async (device: {
   const chatId = chatsStore.activeChatId
 
   await reloadDesktopDevices()
-  if (chatsStore.activeChatId !== chatId) return
+  if (chatsStore.activeChatId !== chatId || props.chatHandover) return
 
   const fresh = devices.value.find((row) => row.id === device.id && row.status === 'active')
   if (!fresh) {
