@@ -55,17 +55,29 @@ final class TimeZoneNameTest extends TestCase
 
     public function testEveryNameOfTheDatabaseIsKnown(): void
     {
-        self::assertSame([], array_filter(self::namesOfTheDatabase(), static fn (string $name): bool => !TimeZoneName::isKnown($name)));
+        $unknown = static fn (array $names): array => array_values(array_filter($names, static fn (string $name): bool => !TimeZoneName::isKnown($name)));
+
+        self::assertSame([], $unknown(\DateTimeZone::listIdentifiers()));
+        $all = \DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC);
+        self::assertSame(self::withoutAZone($all), $unknown($all));
     }
 
     /**
-     * @return list<string> what PHP lists, without the files a system keeps beside its zones (`leapseconds`)
+     * @param list<string> $names
+     *
+     * @return list<string> the files a system keeps beside its zones (`localtime`), and what PHP lists and cannot build
      */
-    private static function namesOfTheDatabase(): array
+    private static function withoutAZone(array $names): array
     {
-        $names = [...\DateTimeZone::listIdentifiers(), ...\DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC)];
+        return array_values(array_filter($names, static function (string $name): bool {
+            try {
+                new \DateTimeZone($name);
+            } catch (\Exception) {
+                return true;
+            }
 
-        return array_values(array_filter($names, static fn (string $name): bool => ctype_upper($name[0])));
+            return !ctype_upper($name[0]);
+        }));
     }
 
     /** A system gives these too: Linux by the file it links to, Windows for its plain offsets. */
@@ -102,8 +114,10 @@ final class TimeZoneNameTest extends TestCase
 
     public function testEveryKnownNameGivesAZone(): void
     {
-        foreach (self::namesOfTheDatabase() as $name) {
-            self::assertInstanceOf(\DateTimeZone::class, TimeZoneName::zone($name), $name);
+        $names = \DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC);
+        $noZones = self::withoutAZone($names);
+        foreach ($names as $name) {
+            self::assertSame(!\in_array($name, $noZones, true), TimeZoneName::zone($name) instanceof \DateTimeZone, $name);
         }
         self::assertSame('Asia/Calcutta', TimeZoneName::zone('Asia/Calcutta')?->getName());
         self::assertNull(TimeZoneName::zone('+05:30'));

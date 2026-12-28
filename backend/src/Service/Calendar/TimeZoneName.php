@@ -53,7 +53,9 @@ final class TimeZoneName
      */
     public static function spelled(string $name): ?string
     {
-        return self::names()[strtolower($name)] ?? null;
+        $listed = self::names()[strtolower($name)] ?? null;
+
+        return null !== $listed && self::isZone($listed) ? $listed : null;
     }
 
     /**
@@ -76,7 +78,22 @@ final class TimeZoneName
     }
 
     /**
-     * @return array<string, string> every known name by its lower case
+     * A listed name PHP cannot build a zone from is no name. Only the one
+     * asked for is tried, not the whole list.
+     */
+    private static function isZone(string $listed): bool
+    {
+        try {
+            new \DateTimeZone($listed);
+        } catch (\Exception) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * @return array<string, string> every listed name by its lower case
      */
     private static function names(): array
     {
