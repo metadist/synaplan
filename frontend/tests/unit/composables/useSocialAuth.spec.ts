@@ -76,6 +76,19 @@ describe('useSocialAuth native human check', () => {
     expect(auth.busy.value).toBe(false)
   })
 
+  it('says in the interface language that a sign-in did not work', async () => {
+    const auth = useSocialAuth()
+
+    startNativeOAuth.mockResolvedValue({ success: false })
+    await expect(auth.signInWith('github')).resolves.toBe(false)
+    expect(auth.error.value).toBe('auth.signupBlocked.loginFailed')
+
+    startNativeOAuth.mockResolvedValue({ success: true })
+    handleOAuthCallback.mockResolvedValueOnce(false)
+    await expect(auth.signInWith('github')).resolves.toBe(false)
+    expect(auth.error.value).toBe('auth.signupBlocked.loginFailed')
+  })
+
   it('leaves the iOS Apple sheet on its signed-token path', async () => {
     platform = 'ios'
     const auth = useSocialAuth()

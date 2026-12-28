@@ -92,6 +92,18 @@ async function mountView() {
   })
 }
 
+describe('RegisterView address', () => {
+  it('asks for a valid address in a sentence of the interface language', async () => {
+    setActivePinia(createPinia())
+    const wrapper = await mountView()
+    await wrapper.get('[data-testid="input-email"]').setValue('abc')
+    await wrapper.get('[data-testid="form-register"]').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Enter a valid email address.')
+  })
+})
+
 describe('RegisterView password rules', () => {
   it('shows a broken rule as a sentence', async () => {
     setActivePinia(createPinia())
