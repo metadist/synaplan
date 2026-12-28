@@ -98,11 +98,11 @@ final readonly class ProjectSearch
     private function items(int $projectId, int $viewerId, array $words): array
     {
         $items = $this->items->listVisible($projectId, $viewerId, null, null, false);
-        $texts = array_map(static fn (ProjectItem $item): string => $item->getTitle()."\n".$item->getDetail()."\n".$item->getContact(), $items);
+        $texts = array_map(static fn (ProjectItem $item): string => $item->getTitle()."\n".self::more($item), $items);
 
         return array_map(static function (int $key) use ($items, $words): array {
             $item = $items[$key];
-            $more = trim($item->getDetail()."\n".$item->getContact());
+            $more = self::more($item);
 
             return [
                 'id' => $item->getUuid(),
@@ -112,6 +112,12 @@ final readonly class ProjectSearch
                 'detail' => [] === ProjectSearchText::found($more, $words) ? null : ProjectSearchText::passage($more, $words, self::PASSAGE_CHARS, self::PASSAGE_LEAD),
             ];
         }, ProjectSearchRank::best($texts, $words));
+    }
+
+    /** What an item says beside its title. */
+    private static function more(ProjectItem $item): string
+    {
+        return implode("\n", array_filter([$item->getDetail(), $item->getPlace(), $item->getContact()]));
     }
 
     /**

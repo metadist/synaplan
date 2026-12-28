@@ -1781,7 +1781,9 @@
         }
       },
       "paid": "Paid",
-      "about": "about {amount}"
+      "about": "about {amount}",
+      "dateMenu": "Options: {name}",
+      "downloadDate": "Download as calendar file"
     },
     "status": {
       "sinceToday": "since today",

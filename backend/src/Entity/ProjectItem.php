@@ -21,6 +21,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(columns: ['BPROJECTID', 'BKIND', 'BSTATE'], name: 'idx_project_item_kind_state')]
 #[ORM\Index(columns: ['BPROJECTID', 'BSTARTAT'], name: 'idx_project_item_start')]
 #[ORM\Index(columns: ['BPARENTID'], name: 'idx_project_item_parent')]
+#[ORM\Index(columns: ['BPROJECTID', 'BSOURCEUID'], name: 'idx_project_item_source_uid')]
 class ProjectItem
 {
     public const KIND_TASK = 'task';
@@ -90,6 +91,10 @@ class ProjectItem
     #[ORM\Column(name: 'BRRULE', type: 'string', length: 255, nullable: true)]
     private ?string $rrule = null;
 
+    /** Where a date takes place. */
+    #[ORM\Column(name: 'BPLACE', type: 'string', length: 200, nullable: true)]
+    private ?string $place = null;
+
     #[ORM\Column(name: 'BASSIGNEEID', type: 'bigint', nullable: true)]
     private ?int $assigneeId = null;
 
@@ -107,6 +112,18 @@ class ProjectItem
 
     #[ORM\Column(name: 'BSOURCEID', type: 'bigint', nullable: true)]
     private ?int $sourceId = null;
+
+    /** The SHA-256 of the UID of the calendar event the item came from, in hex. */
+    #[ORM\Column(name: 'BSOURCEUID', type: 'string', length: 64, nullable: true, options: ['fixed' => true])]
+    private ?string $sourceUid = null;
+
+    /** The original start of the one occurrence of a series the item stands for. */
+    #[ORM\Column(name: 'BSOURCEOCCURRENCE', type: 'datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $sourceOccurrence = null;
+
+    /** The version of that event last seen, written so that a later one sorts after it. */
+    #[ORM\Column(name: 'BSOURCEVERSION', type: 'string', length: 32, nullable: true)]
+    private ?string $sourceVersion = null;
 
     #[ORM\Column(name: 'BCREATEDBY', type: 'bigint')]
     private int $createdBy;
@@ -276,6 +293,17 @@ class ProjectItem
         $this->touch();
     }
 
+    public function getPlace(): ?string
+    {
+        return $this->place;
+    }
+
+    public function setPlace(?string $place): void
+    {
+        $this->place = $place;
+        $this->touch();
+    }
+
     public function getAssigneeId(): ?int
     {
         return null === $this->assigneeId ? null : (int) $this->assigneeId;
@@ -328,6 +356,31 @@ class ProjectItem
     public function setSourceId(?int $sourceId): void
     {
         $this->sourceId = $sourceId;
+    }
+
+    /** The SHA-256 of the UID of the calendar event this item came from. */
+    public function getSourceUid(): ?string
+    {
+        return $this->sourceUid;
+    }
+
+    /** The original start of the one occurrence it stands for, null for a whole event. */
+    public function getSourceOccurrence(): ?\DateTimeImmutable
+    {
+        return self::asUtc($this->sourceOccurrence);
+    }
+
+    public function getSourceVersion(): ?string
+    {
+        return $this->sourceVersion;
+    }
+
+    /** Which calendar event the item stands for, and the version of it last seen. */
+    public function setSourceEvent(string $uid, ?\DateTimeImmutable $occurrence, string $version): void
+    {
+        $this->sourceUid = $uid;
+        $this->sourceOccurrence = self::toUtc($occurrence);
+        $this->sourceVersion = $version;
     }
 
     /**

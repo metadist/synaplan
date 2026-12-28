@@ -1722,7 +1722,9 @@
         }
       },
       "paid": "Ödendi",
-      "about": "yaklaşık {amount}"
+      "about": "yaklaşık {amount}",
+      "dateMenu": "Seçenekler: {name}",
+      "downloadDate": "Takvim dosyası olarak indir"
     },
     "status": {
       "sinceToday": "bugünden beri",

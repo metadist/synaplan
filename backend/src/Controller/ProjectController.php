@@ -54,11 +54,12 @@ final class ProjectController extends AbstractController
         tags: ['Projects'],
         responses: [
             new OA\Response(response: 200, description: 'Projects, most recently changed first', content: new OA\JsonContent(
-                required: ['success', 'projects', 'board'],
+                required: ['success', 'projects', 'board', 'calendarFiles'],
                 properties: [
                     new OA\Property(property: 'success', type: 'boolean', example: true),
                     new OA\Property(property: 'projects', type: 'array', items: new OA\Items(ref: '#/components/schemas/Project')),
                     new OA\Property(property: 'board', type: 'boolean', description: 'The project board is on for this account', example: false),
+                    new OA\Property(property: 'calendarFiles', type: 'boolean', description: 'A date of the board can be downloaded as a calendar file by this account', example: false),
                 ]
             )),
             new OA\Response(response: 401, description: 'Not authenticated'),
@@ -76,6 +77,7 @@ final class ProjectController extends AbstractController
             'success' => true,
             'projects' => array_map($this->presenter->project(...), $this->projects->list((int) $user->getId())),
             'board' => $this->access->allowsBoard($user),
+            'calendarFiles' => $this->access->allowsCalendar($user),
         ]);
     }
 

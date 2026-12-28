@@ -27,6 +27,8 @@ function boardOf(
     answerAll: vi.fn<ProjectItems['answerAll']>(async () => undefined),
     remove: vi.fn<ProjectItems['remove']>(async () => undefined),
     edit: vi.fn(async () => true),
+    savesDates: computed(() => true),
+    saveDate: vi.fn(async () => undefined),
   } satisfies ProjectItems
 }
 

@@ -1,6 +1,6 @@
 /**
- * A proposed change to a board item in a few words: the new day, amount
- * or title. A day with a time of day names the time too, so a change of
+ * A proposed change to a board item in a few words: the new day, place,
+ * amount or title. A day with a time of day names the time too, so a change of
  * the hour alone does not read like no change. Fields it has no words for
  * are left out; an empty string means the caller asks without naming the
  * change.
@@ -11,10 +11,10 @@ export function proposedChangeText(
   clock: (date: Date) => string
 ): string {
   const parts: string[] = []
-  for (const key of ['title', 'dueAt', 'startAt', 'endAt', 'amount']) {
+  for (const key of ['title', 'dueAt', 'startAt', 'endAt', 'place', 'amount']) {
     const value = fields[key]
     if (value === undefined || value === null || value === '') continue
-    if (key === 'title' || key === 'amount') {
+    if (key === 'title' || key === 'place' || key === 'amount') {
       if (typeof value === 'string' || typeof value === 'number') parts.push(String(value))
       continue
     }

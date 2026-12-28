@@ -82,6 +82,7 @@ final readonly class ProjectItemPresenter
             'dueAt' => $isTask ? $this->time($item->getEndAt(), $item->isAllDay()) : null,
             'allDay' => $item->isAllDay(),
             'rrule' => $item->getRrule(),
+            'place' => $item->getPlace(),
             'contact' => $item->getContact(),
             'amount' => $item->getAmount(),
             'estimated' => $item->isEstimated(),

@@ -1779,7 +1779,9 @@
         }
       },
       "paid": "Bezahlt",
-      "about": "ca. {amount}"
+      "about": "ca. {amount}",
+      "dateMenu": "Optionen: {name}",
+      "downloadDate": "Als Kalenderdatei herunterladen"
     },
     "status": {
       "sinceToday": "seit heute",

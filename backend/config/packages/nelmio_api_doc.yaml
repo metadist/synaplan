@@ -98,7 +98,7 @@ nelmio_api_doc:
                 ProjectBoardItem:
                     type: object
                     description: "One item of a project's board. An all-day time is a calendar day (2026-11-30), any other time ISO 8601 in UTC."
-                    required: [id, kind, state, parentId, sort, visibility, waitingSince, title, detail, startAt, endAt, dueAt, allDay, rrule, contact, amount, estimated, sourceKind, sourceChat, sourceFile, sourceFileGone, proposedChange, createdAt, updatedAt]
+                    required: [id, kind, state, parentId, sort, visibility, waitingSince, title, detail, startAt, endAt, dueAt, allDay, rrule, place, contact, amount, estimated, sourceKind, sourceChat, sourceFile, sourceFileGone, proposedChange, createdAt, updatedAt]
                     properties:
                         id: {type: string, format: uuid}
                         kind: {type: string, enum: [task, date, decision, cost, note]}
@@ -114,6 +114,7 @@ nelmio_api_doc:
                         dueAt: {type: string, nullable: true, description: "A task's due time"}
                         allDay: {type: boolean}
                         rrule: {type: string, nullable: true, example: "FREQ=WEEKLY;BYDAY=MO", description: "Repetition of a date, a subset of RFC 5545"}
+                        place: {type: string, nullable: true, example: "Schloss Berg, Seestrasse 17", description: "Where a date takes place"}
                         contact: {type: string, nullable: true, example: "Mr Vogt, kitchen studio"}
                         amount: {type: string, nullable: true, example: "8400.00", description: "A cost's amount in the project's currency"}
                         estimated: {type: boolean, description: "The amount is an estimate"}
@@ -157,7 +158,7 @@ nelmio_api_doc:
                                     item: {$ref: '#/components/schemas/ProjectBoardItem'}
                 ProjectBoardItemChange:
                     type: object
-                    description: "The fields of an item. A kind takes only its own: task (title, detail, parentId, sort, dueAt, allDay, contact, waiting), date (title, detail, sort, startAt, endAt, allDay, rrule, contact), decision and note (title, detail), cost (title, detail, parentId, amount, estimated). A time without a zone is read in the project's zone; a calendar day makes the item all-day."
+                    description: "The fields of an item. A kind takes only its own: task (title, detail, parentId, sort, dueAt, allDay, contact, waiting), date (title, detail, sort, startAt, endAt, allDay, rrule, place, contact), decision and note (title, detail), cost (title, detail, parentId, amount, estimated). A time without a zone is read in the project's zone; a calendar day makes the item all-day."
                     properties:
                         proposedChange: {type: string, enum: [accept, reject], description: "Decides the change proposed to the item. Sent alone, without other fields."}
                         state: {type: string, enum: [open, done, dropped]}
@@ -170,6 +171,7 @@ nelmio_api_doc:
                         dueAt: {type: string, nullable: true, example: "2026-12-02"}
                         allDay: {type: boolean}
                         rrule: {type: string, nullable: true, example: "FREQ=WEEKLY;BYDAY=MO"}
+                        place: {type: string, maxLength: 200, nullable: true}
                         contact: {type: string, maxLength: 200, nullable: true}
                         waiting: {type: boolean, description: "The task waits on someone else"}
                         amount: {oneOf: [{type: string}, {type: number}], example: "8400.00"}
@@ -189,6 +191,7 @@ nelmio_api_doc:
                         dueAt: {type: string, nullable: true, example: "2026-12-02"}
                         allDay: {type: boolean}
                         rrule: {type: string, nullable: true}
+                        place: {type: string, maxLength: 200, nullable: true}
                         contact: {type: string, maxLength: 200, nullable: true}
                         waiting: {type: boolean}
                         amount: {oneOf: [{type: string}, {type: number}], example: "8400.00"}
@@ -227,7 +230,7 @@ nelmio_api_doc:
                         kind: {type: string, enum: [task, date, decision, cost, note]}
                         state: {type: string, enum: [proposed, open, done, dropped]}
                         title: {type: array, items: {$ref: '#/components/schemas/ProjectSearchPart'}}
-                        detail: {type: array, nullable: true, items: {$ref: '#/components/schemas/ProjectSearchPart'}, description: "The passage of the detail or the contact, when a word is in it"}
+                        detail: {type: array, nullable: true, items: {$ref: '#/components/schemas/ProjectSearchPart'}, description: "The passage of the detail, the place or the contact, when a word is in it"}
                 ProjectSearchFile:
                     type: object
                     description: "A file of a project whose name matches a search"

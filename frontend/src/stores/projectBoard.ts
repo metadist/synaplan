@@ -97,11 +97,19 @@ const PAGE = 100
 
 /**
  * Whether the project board is on for the signed-in person. The project
- * list says so each time it is read; off until then.
+ * list says so each time it is read; off until then. The same holds for
+ * dates as calendar files.
  */
 export const useProjectBoardSwitch = defineStore('projectBoardSwitch', () => {
   const on = ref(false)
-  return { on }
+  const calendarFiles = ref(false)
+
+  function take(list: { board: boolean; calendarFiles: boolean }): void {
+    on.value = list.board
+    calendarFiles.value = list.calendarFiles
+  }
+
+  return { on, calendarFiles, take }
 })
 
 /**

@@ -1722,7 +1722,9 @@
         }
       },
       "paid": "Pagado",
-      "about": "aprox. {amount}"
+      "about": "aprox. {amount}",
+      "dateMenu": "Opciones: {name}",
+      "downloadDate": "Descargar como archivo de calendario"
     },
     "status": {
       "sinceToday": "desde hoy",

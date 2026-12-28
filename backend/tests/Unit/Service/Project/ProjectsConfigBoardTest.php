@@ -64,6 +64,25 @@ final class ProjectsConfigBoardTest extends TestCase
         self::assertSame(ProjectsAudience::Off, $this->config(['ENABLED' => '0', 'BOARD_ENABLED' => 'paid'])->boardAudience());
     }
 
+    public function testCalendarFilesShipOffAndNeedTheBoard(): void
+    {
+        self::assertFalse($this->config(['ENABLED' => '1', 'BOARD_ENABLED' => '1'])->isCalendarEnabled());
+        self::assertFalse($this->config(['ENABLED' => '1', 'CALENDAR_FEED_ENABLED' => '1'])->isCalendarEnabled());
+        self::assertFalse($this->config(['ENABLED' => '0', 'BOARD_ENABLED' => '1', 'CALENDAR_FEED_ENABLED' => '1'])->isCalendarEnabled());
+        self::assertTrue($this->config(['ENABLED' => '1', 'BOARD_ENABLED' => '1', 'CALENDAR_FEED_ENABLED' => '1'])->isCalendarEnabled());
+    }
+
+    public function testCalendarFilesNeverReachFurtherThanTheBoardAndTheVariableWins(): void
+    {
+        $on = ['ENABLED' => '1', 'BOARD_ENABLED' => '1'];
+
+        self::assertSame(ProjectsAudience::Admins, $this->config(['ENABLED' => '1', 'BOARD_ENABLED' => 'admins', 'CALENDAR_FEED_ENABLED' => '1'])->calendarAudience());
+        self::assertSame(ProjectsAudience::Paid, $this->config($on + ['CALENDAR_FEED_ENABLED' => 'paid'])->calendarAudience());
+        self::assertSame(ProjectsAudience::Admins, $this->config($on, calendarEnv: 'admins')->calendarAudience());
+        self::assertSame(ProjectsAudience::Off, $this->config($on + ['CALENDAR_FEED_ENABLED' => '1'], calendarEnv: '0')->calendarAudience());
+        self::assertSame(ProjectsAudience::Everyone, $this->config($on + ['CALENDAR_FEED_ENABLED' => '1'], calendarEnv: 'maybe')->calendarAudience(), 'an unreadable variable pins nothing');
+    }
+
     public function testAProjectHoldsAnyNumberOfItemsAndFilesUnlessTheOperatorSetsALimit(): void
     {
         self::assertNull($this->config([])->maxItems());
@@ -97,11 +116,11 @@ final class ProjectsConfigBoardTest extends TestCase
     /**
      * @param array<string, string> $stored
      */
-    private function config(array $stored, string $env = '', string $boardEnv = ''): ProjectsConfig
+    private function config(array $stored, string $env = '', string $boardEnv = '', string $calendarEnv = ''): ProjectsConfig
     {
         $repository = $this->createStub(ConfigRepository::class);
         $repository->method('getValue')->willReturnCallback(static fn (int $owner, string $group, string $setting): ?string => $stored[$setting] ?? null);
 
-        return new ProjectsConfig($repository, $env, $boardEnv);
+        return new ProjectsConfig($repository, $env, $boardEnv, $calendarEnv);
     }
 }

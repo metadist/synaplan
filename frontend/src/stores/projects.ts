@@ -77,8 +77,8 @@ export const useProjectsStore = defineStore('projects', () => {
       if (seq !== loadSeq) return
       projects.value = newestFirst(answer.projects)
       chats.replaceAll(byProject)
-      // Only the newest call says whether the board is on for this person.
-      useProjectBoardSwitch().on = answer.board
+      // Only the newest call says what of the board is on for this person.
+      useProjectBoardSwitch().take(answer)
       available.value = true
     } catch (error) {
       if (seq !== loadSeq) return

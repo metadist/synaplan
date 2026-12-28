@@ -146,6 +146,20 @@ final class ProjectsAccessTest extends TestCase
         self::assertTrue($everyone->allowsBoardOwner(2));
     }
 
+    public function testCalendarFilesHaveTheirOwnAudience(): void
+    {
+        $config = $this->createStub(ProjectsConfig::class);
+        $config->method('boardAudience')->willReturn(ProjectsAudience::Everyone);
+        $config->method('calendarAudience')->willReturn(ProjectsAudience::Admins);
+        $config->method('isCalendarEnabled')->willReturn(true);
+        $access = new ProjectsAccess($config, $this->createStub(UserRepository::class), $this->plans());
+
+        self::assertTrue($access->calendarExists());
+        self::assertTrue($access->allowsCalendar($this->user('ADMIN')));
+        self::assertFalse($access->allowsCalendar($this->user('PRO')));
+        self::assertFalse($access->allowsCalendar(null));
+    }
+
     private function user(string $level): User
     {
         return (new User())->setUserLevel($level);

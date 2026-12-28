@@ -1781,7 +1781,9 @@
         }
       },
       "paid": "Payé",
-      "about": "env. {amount}"
+      "about": "env. {amount}",
+      "dateMenu": "Options : {name}",
+      "downloadDate": "Télécharger comme fichier d’agenda"
     },
     "status": {
       "sinceToday": "depuis aujourd'hui",
