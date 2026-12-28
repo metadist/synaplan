@@ -80,6 +80,15 @@ function useUndoOffer(): OfferUndo {
   }
 }
 
+/** What a yes to several proposals did, by the items the server changed: some may have been left alone. */
+function doneByYes(asked: BoardItem[], answered: BoardItem[]): string {
+  if (answered.every((item) => item.state === 'dropped')) return 'projects.items.removedAll'
+  const isNew = new Set(asked.filter((item) => item.state === 'proposed').map((item) => item.id))
+  return answered.every((item) => isNew.has(item.id))
+    ? 'projects.items.addedAll'
+    : 'projects.items.acceptedAll'
+}
+
 /** One answer to several proposals of a project, and the Undo of a yes or no. */
 function useProposalAnswers(
   projectId: Ref<string>,
@@ -129,7 +138,7 @@ function useProposalAnswers(
     const answered = await send(project, ids, yes ? 'accept' : 'reject')
     if (!answered || answered.length === 0) return
     const count = answered.length
-    const key = yes ? 'projects.items.addedAll' : 'projects.items.rejectedAll'
+    const key = yes ? doneByYes(items, answered) : 'projects.items.rejectedAll'
     offerBack(project, answered, t(key, { count }, count))
   }
 

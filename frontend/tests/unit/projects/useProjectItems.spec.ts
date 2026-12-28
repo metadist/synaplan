@@ -307,6 +307,36 @@ describe('the items of a project board', () => {
     expect(items.items.value).toHaveLength(2)
   })
 
+  const isNew = boardItem({ id: 'new', state: 'proposed' })
+  const moves = boardItem({ id: 'moves', proposedChange: { startAt: '2027-01-08' } })
+  const goes = boardItem({ id: 'goes', proposedChange: { state: 'dropped' } })
+  const goesToo = { ...goes, id: 'goes-too' }
+
+  it.each([
+    ['1 suggestion added.', [isNew], [isNew]],
+    ['2 entries removed.', [goes, goesToo], [goes, goesToo]],
+    ['1 suggestion accepted.', [moves], [moves]],
+    ['3 suggestions accepted.', [isNew, moves, goes], [isNew, moves, goes]],
+    // What was left alone does not count: only the date was removed.
+    ['1 entry removed.', [isNew, goes], [goes]],
+  ])('says "%s" after a yes to all, by what it did', async (message, sent, answered) => {
+    api.items.mockResolvedValue(itemsPart(sent))
+    const items = mountItems(ref(KITCHEN))
+    await flushPromises()
+    api.answer.mockResolvedValueOnce({
+      items: answered.map((item) => ({
+        ...item,
+        state: item.proposedChange?.state ?? 'open',
+        proposedChange: null,
+      })),
+      kept: sent.length - answered.length,
+    })
+
+    await items.answerAll(sent, true)
+
+    expect(toast.push.mock.calls[0][0].message).toBe(message)
+  })
+
   it('reads the list again and says so when some had changed, and when the answer failed', async () => {
     const items = mountItems(ref(KITCHEN))
     await flushPromises()

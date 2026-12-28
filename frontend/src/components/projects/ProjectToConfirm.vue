@@ -32,7 +32,7 @@
               data-testid="btn-project-confirm-add-all"
               @click="emit('answerAll', source.items, true)"
             >
-              {{ $t('projects.items.addAll', { count: source.items.length }) }}
+              {{ $t(YES_TO_ALL[yesToAll(source.items)], { count: source.items.length }) }}
             </button>
             <button
               type="button"
@@ -85,7 +85,7 @@ import { useI18n } from 'vue-i18n'
 import ProjectItemRow from './ProjectItemRow.vue'
 import { useBoardSpot } from '@/composables/useBoardSpot'
 import type { BoardItem } from '@/services/api/projectBoardApi'
-import { proposalSources, type ProposalSource } from '@/utils/projectOverview'
+import { proposalSources, yesToAll, type ProposalSource } from '@/utils/projectOverview'
 
 /**
  * What the AI proposed and a person has not answered yet, by the file or
@@ -113,6 +113,13 @@ const LIST_SHORT = 5
 
 const LINK =
   'rounded py-2 text-sm font-medium hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] disabled:opacity-50'
+
+/** The button says what it does: a yes to cancellations removes dates. */
+const YES_TO_ALL = {
+  add: 'projects.items.addAll',
+  remove: 'projects.items.removeAll',
+  accept: 'projects.items.acceptAll',
+} as const
 
 const { t } = useI18n()
 
