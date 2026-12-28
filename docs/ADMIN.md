@@ -457,12 +457,15 @@ another 30 days.
 
 **What ends a session, and what does not.** The web app and the mobile app
 end a session only when Synaplan itself refuses the refresh: a `4xx` answer
-whose JSON body carries a `code` (`INVALID_REFRESH_TOKEN`, `NO_REFRESH_TOKEN`,
-`OIDC_SESSION_EXPIRED`, `IMPERSONATION_EXPIRED`, `USER_NOT_FOUND`,
-`ACCOUNT_SUSPENDED`). Everything else leaves the person signed in and is
-tried again: no network, a `5xx` during a restart or a rollout, `408`, `429`,
-and a `401` or `403` that a reverse proxy, a web application firewall, a bot
-filter or a captive portal answers with a page of its own. A filter in front
+whose JSON body carries one of these six values as `code`:
+`INVALID_REFRESH_TOKEN`, `NO_REFRESH_TOKEN`, `OIDC_SESSION_EXPIRED`,
+`IMPERSONATION_EXPIRED`, `USER_NOT_FOUND`, `ACCOUNT_SUSPENDED`. Everything
+else leaves the person signed in and is tried again: no network, a `5xx`
+during a restart or a rollout, `408`, `429`, and a `401` or `403` that a
+reverse proxy, a web application firewall, a bot filter or a captive portal
+answers with a page or with JSON of its own, whatever `code` that JSON
+carries. A client build that meets a code it does not know shows the
+Reconnecting screen, where the person can sign in again. A filter in front
 of `/api/v1/auth/refresh` therefore cannot sign anybody out, and in the
 mobile app it cannot delete the stored tokens. One older safety valve
 remains: a request that is answered `401` again right after a successful
