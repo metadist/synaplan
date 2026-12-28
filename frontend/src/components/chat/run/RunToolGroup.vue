@@ -8,10 +8,13 @@
       data-testid="btn-run-group"
       @click="open = !open"
     >
-      <span class="flex-shrink-0">{{ t(`chat.run.${groupVerbKey(tools)}`) }}</span>{{ ' ' }}
-      <span class="truncate txt-primary">{{ summary }}</span>{{ ' ' }}
+      <span v-if="verb" class="flex-shrink-0">{{ t(`chat.run.${verb}`) }}</span>{{ ' ' }}
+      <span v-if="summary" class="truncate txt-primary">{{ summary }}</span>{{ ' ' }}
       <span v-if="failed > 0" class="flex-shrink-0 text-red-600 dark:text-red-400"
         >{{ summary ? '· ' : '' }}{{ t('chat.run.count.failed', failed) }}</span
+      >{{ ' ' }}
+      <span v-if="declined > 0" class="min-w-0"
+        >{{ summary || failed > 0 ? '· ' : '' }}{{ t('chat.run.count.declined', declined) }}</span
       >
       <ChevronDownIcon
         class="w-3.5 h-3.5 flex-shrink-0 transition-all"
@@ -43,10 +46,12 @@ const props = defineProps<{
 const { t } = useI18n()
 const open = ref(false)
 
+const verb = computed(() => groupVerbKey(props.tools))
 const summary = computed(() =>
   toolCounts(props.tools)
     .map(({ kind, count }) => t(`chat.run.count.${kind}`, count))
     .join(', ')
 )
 const failed = computed(() => props.tools.filter((tool) => tool.failed).length)
+const declined = computed(() => props.tools.filter((tool) => tool.declined).length)
 </script>

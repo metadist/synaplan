@@ -81,6 +81,11 @@ final class FakeChatRunToolbox implements ChatRunToolbox
         return ChatToolResult::text('result of '.$call['name']);
     }
 
+    public function declined(ChatRunScope $scope, string $name, string $text): ChatToolResult
+    {
+        return ChatToolResult::declined($text);
+    }
+
     public function isRead(string $name): bool
     {
         return \in_array($name, ['web_search', 'knowledge_search'], true);

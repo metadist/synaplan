@@ -340,6 +340,23 @@ final class RegistryChatRunToolboxTest extends TestCase
         $result = $toolbox->run($this->scope(), $this->state(), ['id' => 'c1', 'name' => 'custom_order', 'args' => []], 77);
 
         self::assertSame(ChatRunStep::DECLINED, $result->text);
+        self::assertTrue($result->declined);
+    }
+
+    public function testADeclinedCallCarriesTheTitleOfItsToolAndRunsNothing(): void
+    {
+        $invoker = $this->createMock(ToolInvoker::class);
+        $invoker->expects(self::never())->method('invoke');
+        $toolbox = $this->toolbox(registry: true, invoker: $invoker);
+
+        $own = $toolbox->declined($this->scope(), 'custom_order', 'Not approved.');
+        self::assertTrue($own->declined);
+        self::assertSame('Not approved.', $own->text);
+        self::assertSame(self::descriptor('custom:order', ToolSource::Custom)->title, $own->title);
+
+        $gone = $toolbox->declined($this->scope(), 'a_tool_taken_away', 'Not approved.');
+        self::assertTrue($gone->declined);
+        self::assertNull($gone->title);
     }
 
     public function testAnApprovedCallThatAlreadyRanIsNotRunAgainAndNotCalledDeclined(): void
@@ -356,6 +373,7 @@ final class RegistryChatRunToolboxTest extends TestCase
         $result = $toolbox->run($this->scope(), $this->state(), ['id' => 'c1', 'name' => 'custom_order', 'args' => []], 77);
 
         self::assertSame(RegistryChatRunToolbox::ALREADY_RAN, $result->text);
+        self::assertFalse($result->declined, 'the action happened');
     }
 
     public function testAToolNamedLikeALoopToolIsNotOffered(): void

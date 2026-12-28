@@ -75,7 +75,7 @@ final readonly class ChatRunSendGate
         }
         $approved = $this->approvals->approvedArgs($approvalId, $state, $tool);
         if (null === $approved) {
-            return ChatToolResult::text($this->approvals->alreadyRan($approvalId, $state) ? RegistryChatRunToolbox::ALREADY_RAN : ChatRunStep::DECLINED);
+            return $this->approvals->notRun($approvalId, $state);
         }
 
         return $approved;
