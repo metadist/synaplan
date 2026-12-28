@@ -101,12 +101,26 @@ final class ChatDeleteOnlyIfEmptyTest extends WebTestCase
         $this->assertKept($chatId);
     }
 
-    public function testARunThatIsNotOverKeepsTheChatAndAFinishedOneDoesNot(): void
+    /**
+     * Whoever was let into the chat may be at work there, also after the
+     * share was taken back.
+     *
+     * @return iterable<string, array{bool}>
+     */
+    public static function whoIsAtWork(): iterable
     {
+        yield 'its owner' => [true];
+        yield 'somebody who was let in' => [false];
+    }
+
+    #[DataProvider('whoIsAtWork')]
+    public function testARunThatIsNotOverKeepsTheChatAndAFinishedOneDoesNot(bool $owner): void
+    {
+        $person = $owner ? $this->user : $this->newUser('empty-chat-member');
         $open = $this->chat($this->user);
         $finished = $this->chat($this->user);
         foreach ([$open => Run::STATUS_WAITING, $finished => Run::STATUS_STOPPED] as $chatId => $status) {
-            $run = new Run(substr(strtoupper(bin2hex(random_bytes(13))), 0, 26), Run::KIND_CHAT, (int) $this->user->getId(), 'chat', 'Compare the offers', time());
+            $run = new Run(substr(strtoupper(bin2hex(random_bytes(13))), 0, 26), Run::KIND_CHAT, (int) $person->getId(), 'chat', 'Compare the offers', time());
             $run->setChatId($chatId);
             $this->em->persist($run);
             $this->em->flush();
@@ -121,13 +135,15 @@ final class ChatDeleteOnlyIfEmptyTest extends WebTestCase
         self::assertFalse($this->exists($finished));
     }
 
-    public function testAnOpenVoiceCallKeepsTheChatAndAnEndedOneDoesNot(): void
+    #[DataProvider('whoIsAtWork')]
+    public function testAnOpenVoiceCallKeepsTheChatAndAnEndedOneDoesNot(bool $owner): void
     {
+        $person = $owner ? $this->user : $this->newUser('empty-chat-member');
         $open = $this->chat($this->user);
         $ended = $this->chat($this->user);
         foreach ([$open => 'live', $ended => 'ended'] as $chatId => $status) {
             $this->em->persist((new VoiceSession())
-                ->setUserId((int) $this->user->getId())
+                ->setUserId((int) $person->getId())
                 ->setChatId($chatId)
                 ->setModelId(1)
                 ->setProvider('test')
@@ -167,15 +183,34 @@ final class ChatDeleteOnlyIfEmptyTest extends WebTestCase
         self::assertFalse($this->exists($over));
     }
 
-    public function testARunningAnswerKeepsTheChatBeforeItsQuestionIsStored(): void
+    /** Its number is all somebody else needs to name the chat, and such a job never writes into it. */
+    public function testAJobOfSomebodyElseDoesNotKeepTheChat(): void
+    {
+        $chatId = $this->chat($this->user);
+        $this->em->persist((new DesktopJob())
+            ->setOwnerId((int) $this->newUser('empty-chat-other')->getId())
+            ->setChatId($chatId)
+            ->setStatus(DesktopJob::STATUS_LEASED)
+            ->setCreated(time()));
+        $this->em->flush();
+
+        $this->tidy($chatId);
+
+        self::assertResponseIsSuccessful();
+        self::assertFalse($this->exists($chatId));
+    }
+
+    #[DataProvider('whoIsAtWork')]
+    public function testARunningAnswerKeepsTheChatBeforeItsQuestionIsStored(bool $owner): void
     {
         $redis = static::getContainer()->get(RedisService::class);
         if (!$redis->isAvailable()) {
             self::markTestSkipped('Redis is not reachable.');
         }
+        $person = $owner ? $this->user : $this->newUser('empty-chat-member');
         $chatId = $this->chat($this->user);
         $buffer = new ChatRunBuffer($redis);
-        $run = new ChatRun('run-'.uniqid(), ChatRunService::ownerKeyForUser((int) $this->user->getId()), $chatId, (string) time());
+        $run = new ChatRun('run-'.uniqid(), ChatRunService::ownerKeyForUser((int) $person->getId()), $chatId, (string) time());
         self::assertTrue($buffer->save($run));
 
         try {
@@ -265,19 +300,26 @@ final class ChatDeleteOnlyIfEmptyTest extends WebTestCase
     public function testAChatSharedWithSomebodyIsKeptWithItsShare(): void
     {
         $chatId = $this->chat($this->user);
-        $this->em->persist((new Share())
-            ->setResourceKind(ConversationKind::KEY)
-            ->setResourceId((string) $chatId)
-            ->setSubjectType(Share::SUBJECT_USER)
-            ->setSubjectId((int) $this->newUser('empty-chat-member')->getId())
-            ->setPermission('read')
-            ->setGrantedBy((int) $this->user->getId()));
-        $this->em->flush();
+        $this->share($chatId, $this->newUser('empty-chat-member'), 'read');
 
         $this->tidy($chatId);
 
         $this->assertKept($chatId);
         self::assertSame(1, (int) $this->em->getConnection()->fetchOne('SELECT COUNT(*) FROM BSHARES WHERE BRESOURCEKIND = ? AND BRESOURCEID = ?', [ConversationKind::KEY, (string) $chatId]));
+    }
+
+    /** With "Can write" as well: only its owner tidies a chat away. */
+    public function testSomebodyWhoMayWriteTidiesNothing(): void
+    {
+        $chatId = $this->chat($this->user);
+        $member = $this->newUser('empty-chat-member');
+        $this->share($chatId, $member, 'edit');
+        $this->authenticateClient($this->client, $member);
+
+        $this->tidy($chatId);
+
+        self::assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND);
+        self::assertTrue($this->exists($chatId));
     }
 
     public function testAShareOfAnotherChatDoesNotKeepThisOne(): void
@@ -383,6 +425,18 @@ final class ChatDeleteOnlyIfEmptyTest extends WebTestCase
         $this->em->flush();
 
         return (int) $chat->getId();
+    }
+
+    private function share(int $chatId, User $with, string $permission): void
+    {
+        $this->em->persist((new Share())
+            ->setResourceKind(ConversationKind::KEY)
+            ->setResourceId((string) $chatId)
+            ->setSubjectType(Share::SUBJECT_USER)
+            ->setSubjectId((int) $with->getId())
+            ->setPermission($permission)
+            ->setGrantedBy((int) $this->user->getId()));
+        $this->em->flush();
     }
 
     private function message(int $chatId, string $direction, ?User $author = null): void

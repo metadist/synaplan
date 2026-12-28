@@ -413,8 +413,7 @@ final class SharedChatWritingTest extends WebTestCase implements RouteAccessProb
             self::assertSame(404, $this->post($this->ben, '/api/v1/messages/'.$next->getId().'/turn-link', ['kind' => $kind, 'previousId' => $answer->getId()]), $kind);
         }
         self::assertSame(404, $this->post($this->ben, '/api/v1/messages/'.$answer->getId().'/select-version', ['kind' => 'answer']));
-        self::assertSame(500, $this->post($this->ana, '/api/v1/messages/again', ['originalMessageId' => $next->getId()]), 'not even the owner of the chat');
-        self::assertStringContainsString('access denied', (string) $this->client->getResponse()->getContent());
+        self::assertSame(404, $this->post($this->ana, '/api/v1/messages/again', ['originalMessageId' => $next->getId()]), 'not even the owner of the chat');
         self::assertCount(3, $this->rows($this->chat));
     }
 

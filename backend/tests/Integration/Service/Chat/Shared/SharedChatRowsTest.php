@@ -15,12 +15,15 @@ use App\Repository\ChatFileRepository;
 use App\Repository\FileRepository;
 use App\Service\Chat\ChatDeletionService;
 use App\Service\Chat\Loop\ChatRunDelivery;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\Iam\ConversationCopyService;
 use App\Service\Iam\UserDeletionService;
 use App\Service\Message\Processing\TurnHistoryLoader;
+use App\Service\Multitask\Execution\NodeContextRehydrator;
 use App\Service\Project\Board\ProjectBoardExchange;
 use App\Service\Project\Brief\ProjectBriefCall;
 use App\Service\Project\Brief\ProjectBriefUpdater;
+use App\Service\Project\File\ProjectFileIntake;
 use App\Tests\Trait\SharedChatFixturesTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -108,6 +111,33 @@ final class SharedChatRowsTest extends KernelTestCase
         self::assertSame($hers->getId(), $inChat->findInChat($ana, $chat, null, (int) $hers->getId())?->getId());
         self::assertNull($inChat->findInChat($ana, $chat, null, (int) $private->getId()), 'their other files are not the chat\'s');
         self::assertSame(['offer.pdf', 'plan.pdf'], $names(static::getContainer()->get(FileRepository::class)->findFilesByChatId($ana, $chat)));
+    }
+
+    /** The sources of a project are its owner's: what somebody else brings into one of its chats is only in that chat. */
+    public function testWhatAWriterAddsIsNoSourceOfTheProject(): void
+    {
+        $intake = static::getContainer()->get(ProjectFileIntake::class);
+        [$hers, $his] = [$this->said($this->chat, 'My plan.', $this->ana), $this->said($this->chat, 'My offer.', $this->ben)];
+        [$plan, $offer] = [$this->attached($hers, $this->ana, 'plan.pdf'), $this->attached($his, $this->ben, 'offer.pdf')];
+
+        self::assertTrue($intake->attached($plan, $this->chat, $hers));
+        self::assertFalse($intake->attached($offer, $this->chat, $his));
+        self::assertFalse($intake->made($offer, (int) $his->getId()));
+    }
+
+    /** Also a plan that goes on after a pause knows it: somebody may have joined meanwhile. */
+    public function testATurnIsToldThatSeveralPeopleWriteHere(): void
+    {
+        $asked = $this->said($this->chat, 'Make a picture.', $this->ben);
+        $told = [SharedChats::TURN_OPTION => true, SharedChats::ASKER_OPTION => 'Ben Maler', 'skip_folder_delivery' => true];
+        $shared = static::getContainer()->get(SharedChats::class);
+
+        self::assertSame($told, $shared->turnOptions($asked));
+        self::assertEquals(
+            $told + ['web_search' => true],
+            static::getContainer()->get(NodeContextRehydrator::class)->fromMessage($asked, ['web_search' => true, SharedChats::TURN_OPTION => false])->options,
+        );
+        self::assertSame([], $shared->turnOptions($this->said($this->newChat($this->ana), 'Make a picture.', $this->ana)));
     }
 
     /** A copy shows the files of the original but does not own them, as before. */

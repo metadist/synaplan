@@ -115,7 +115,7 @@ final class MessageAuthorOpensNothingTest extends WebTestCase
         $this->client->request('POST', '/api/v1/messages/again', [], [], ['CONTENT_TYPE' => 'application/json'], (string) json_encode([
             'originalMessageId' => $this->question->getId(),
         ]));
-        self::assertGreaterThanOrEqual(400, $this->client->getResponse()->getStatusCode(), 'their own message, but not their chat');
+        self::assertSame(404, $this->client->getResponse()->getStatusCode(), 'their own message, but not their chat');
 
         self::assertSame(2, (int) $this->em->getConnection()->fetchOne('SELECT COUNT(*) FROM BMESSAGES WHERE BCHATID = ?', [(int) $chatId]), 'and nothing was written');
         self::assertSame(0, (int) $this->em->getConnection()->fetchOne('SELECT COUNT(*) FROM BMESSAGES WHERE BUSERID = ?', [(int) $this->writer->getId()]));
