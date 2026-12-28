@@ -14,6 +14,7 @@ use App\Service\Billing\PremiumFeatureGate;
 use App\Service\Exception\EnhancePromptMissingException;
 use App\Service\File\FileHelper;
 use App\Service\File\FileProcessor;
+use App\Service\File\FileReadingLimit;
 use App\Service\File\FileStorageService;
 use App\Service\File\PartialRead;
 use App\Service\File\VectorizationService;
@@ -635,6 +636,9 @@ class MessageController extends AbstractController
      * speech_failure is a stable code. The provider's error text is not returned.
      * A document read only in part includes "extraction_quality": "partial" and
      * "extraction_coverage": { "unit": "page"|"slide", "total": 40, "unread": 30 }.
+     * A used-up limit for reading files is a 429 with "code": "rate_limited" and,
+     * where the limit frees again by itself, "resetAt" (Unix time).
+     * A file the checks refuse is a 400 with "code": type_refused, too_large or empty.
      */
     #[Route('/upload-file', name: 'upload_file', methods: ['POST'])]
     public function uploadFileForChat(
@@ -673,16 +677,10 @@ class MessageController extends AbstractController
         // TRANSCRIPTION so it does not consume a FILE_ANALYSIS slot.
         // Other chat uploads still gate on FILE_ANALYSIS before staging
         // (billing itself stays deferred until send — issue #887 / #1911).
-        $gateAction = $isDictation ? TranscriptionUsageRecorder::ACTION : 'FILE_ANALYSIS';
+        $gateAction = $isDictation ? TranscriptionUsageRecorder::ACTION : FileReadingLimit::ACTION;
         $rateLimitCheck = $this->rateLimitService->checkLimit($user, $gateAction);
         if (!$rateLimitCheck['allowed']) {
-            return $this->json([
-                'error' => 'Rate limit exceeded for '.$gateAction,
-                'rate_limit_exceeded' => true,
-                'action' => $gateAction,
-                'used' => $rateLimitCheck['used'],
-                'limit' => $rateLimitCheck['limit'],
-            ], Response::HTTP_TOO_MANY_REQUESTS);
+            return $this->json(FileReadingLimit::answer($gateAction, $rateLimitCheck), Response::HTTP_TOO_MANY_REQUESTS);
         }
 
         /** @var File|null $messageFile */
@@ -692,13 +690,11 @@ class MessageController extends AbstractController
             $storageResult = $this->fileStorageService->storeUploadedFile($uploadedFile, $user->getId());
 
             if (!$storageResult['success']) {
-                return $this->json([
-                    'error' => FileHelper::withAdminDiagnostics(
-                        'File storage failed: '.$storageResult['error'],
-                        $user->isAdmin(),
-                        $storageResult['error_detail'] ?? null,
-                    ),
-                ], Response::HTTP_INTERNAL_SERVER_ERROR);
+                $error = FileHelper::withAdminDiagnostics('File storage failed: '.$storageResult['error'], $user->isAdmin(), $storageResult['error_detail'] ?? null);
+                // A file the checks refused (type, size, empty) is the sender's to change, and says which.
+                $code = $storageResult['code'] ?? null;
+
+                return $this->json(null === $code ? ['error' => $error] : ['error' => $error, 'code' => $code], null === $code ? Response::HTTP_INTERNAL_SERVER_ERROR : Response::HTTP_BAD_REQUEST);
             }
 
             $relativePath = $storageResult['path'];

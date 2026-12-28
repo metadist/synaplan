@@ -171,6 +171,25 @@ final class MessageControllerDictationUploadTest extends TestCase
         self::assertSame('Microphone dictation only accepts audio recordings. Nothing was stored.', $body['error']);
     }
 
+    public function testAUsedUpDictationLimitIsNotCalledTheOneForReadingFiles(): void
+    {
+        $user = $this->makeUser(7);
+        $this->rateLimits->method('checkLimit')
+            ->willReturn(['allowed' => false, 'used' => 5, 'limit' => 5, 'reset_at' => 1767225600]);
+        $this->storage->expects(self::never())->method('storeUploadedFile');
+
+        $response = $this->controller->uploadFileForChat($this->dictationRequest(), $user);
+
+        self::assertSame(Response::HTTP_TOO_MANY_REQUESTS, $response->getStatusCode());
+        self::assertSame([
+            'error' => 'Rate limit exceeded for '.TranscriptionUsageRecorder::ACTION,
+            'rate_limit_exceeded' => true,
+            'action' => TranscriptionUsageRecorder::ACTION,
+            'used' => 5,
+            'limit' => 5,
+        ], json_decode((string) $response->getContent(), true));
+    }
+
     private function dictationRequest(): Request
     {
         $tmp = tempnam(sys_get_temp_dir(), 'dict');

@@ -179,6 +179,7 @@
     "dropFilesHint": "Loslassen, um Dateien zur Upload-Warteschlange hinzuzufügen",
     "filesAddedToQueue": "{count} Datei hinzugefügt - bereit zum Hochladen | {count} Dateien hinzugefügt - bereit zum Hochladen",
     "droppedToFolder": "{count} Datei in {folder} hochgeladen | {count} Dateien in {folder} hochgeladen",
+    "uploadedCount": "{count} Datei hochgeladen | {count} Dateien hochgeladen",
     "target": "Ziel",
     "rootFolder": "Alle Dateien",
     "changeTarget": "Ändern",
@@ -337,8 +338,41 @@
       "page_unsupported": "Dieser Link führt nicht zu einer Seite mit Text. Ist es eine Datei, lade sie herunter und füge sie hier hinzu.",
       "page_no_text": "Auf dieser Seite wurde kein Text gefunden. Kopiere, was du brauchst, und füge es selbst hinzu.",
       "page_unreachable": "Diese Seite war nicht erreichbar. Prüfe die Adresse oder versuch es später noch einmal.",
-      "storage_full": "Dein Speicher ist voll. Lösche Dateien oder wechsle zu einem größeren Plan und versuch es noch einmal.",
       "not_saved": "Der Text konnte nicht gespeichert werden. Versuch es später noch einmal."
+    },
+    "refusal": {
+      "limit": {
+        "plan": "Dein Limit zum Lesen von Dateien ist aufgebraucht. Wechsle zu einem größeren Plan, um weitere lesen zu lassen.",
+        "ask": "Dein Limit zum Lesen von Dateien ist aufgebraucht. Frag die Person, die dieses Synaplan betreibt, nach mehr.",
+        "only": "Dein Limit zum Lesen von Dateien ist aufgebraucht.",
+        "until": "Dein Limit zum Lesen von Dateien ist zurzeit aufgebraucht. Ab {date} Uhr können wieder Dateien gelesen werden."
+      },
+      "storage": {
+        "plan": "Dein Speicher ist voll. Lösche Dateien oder wechsle zu einem größeren Plan.",
+        "ask": "Dein Speicher ist voll. Lösche Dateien oder frag die Person, die dieses Synaplan betreibt, nach mehr.",
+        "only": "Dein Speicher ist voll. Lösche Dateien, um Platz zu schaffen."
+      },
+      "budget": "Dein Nutzungsguthaben ist aufgebraucht. Sobald wieder Guthaben da ist, können wieder Dateien gelesen werden.",
+      "limitOrBudget": "Dein Limit zum Lesen von Dateien oder dein Nutzungsguthaben ist aufgebraucht.",
+      "names": "{names} und eine weitere | {names} und {n} weitere",
+      "file": {
+        "limit": {
+          "plan": "{name}: Dein Limit zum Lesen von Dateien ist aufgebraucht. Wechsle zu einem größeren Plan, um weitere lesen zu lassen.",
+          "ask": "{name}: Dein Limit zum Lesen von Dateien ist aufgebraucht. Frag die Person, die dieses Synaplan betreibt, nach mehr.",
+          "only": "{name}: Dein Limit zum Lesen von Dateien ist aufgebraucht.",
+          "until": "{name}: Dein Limit zum Lesen von Dateien ist zurzeit aufgebraucht. Ab {date} Uhr können wieder Dateien gelesen werden."
+        },
+        "storage": {
+          "plan": "{name}: Dein Speicher ist voll. Lösche Dateien oder wechsle zu einem größeren Plan.",
+          "ask": "{name}: Dein Speicher ist voll. Lösche Dateien oder frag die Person, die dieses Synaplan betreibt, nach mehr.",
+          "only": "{name}: Dein Speicher ist voll. Lösche Dateien, um Platz zu schaffen."
+        },
+        "type_refused": "{name}: Diese Art von Datei kann nicht hinzugefügt werden.",
+        "too_large": "{name}: Die Datei ist zu groß. | {name}: Diese Dateien sind zu groß.",
+        "too_large_max": "{name}: Die Datei ist zu groß. Eine Datei darf höchstens {max} haben. | {name}: Diese Dateien sind zu groß. Eine Datei darf höchstens {max} haben.",
+        "empty": "{name}: Die Datei ist leer. Liegt sie in einem Cloud-Ordner, lade sie zuerst herunter. | {name}: Diese Dateien sind leer. Liegen sie in einem Cloud-Ordner, lade sie zuerst herunter.",
+        "failed": "{name}: Die Datei konnte nicht hinzugefügt werden. | {name}: Diese Dateien konnten nicht hinzugefügt werden."
+      }
     },
     "help": {
       "vectorized": "Wenn eine Datei KI-durchsuchbar ist, wird ihr Inhalt deiner Wissensbasis hinzugefügt, damit die KI ihn für Antworten nutzen kann.",
@@ -534,6 +568,7 @@
     "reVectorizeSuccess": "Datei erfolgreich neu verarbeitet ({chunks} Teile indiziert)",
     "reVectorizeFailed": "Neuverarbeitung fehlgeschlagen",
     "uploadSuccess": "{count} Datei(en) erfolgreich hochgeladen",
+    "readFailed": "{name}: Die Datei wurde hinzugefügt, konnte aber nicht gelesen werden.",
     "uploadCancelled": "Upload abgebrochen",
     "uploadInterrupted": "Übertragung unterbrochen. Die Liste wurde aktualisiert — Dateien, die den Server schon erreicht hatten, können weiterhin erscheinen.",
     "uploadSlow": "dauert länger als gewöhnlich…",
@@ -547,14 +582,6 @@
       "network": "{filename}: Die Verbindung wurde während des Uploads unterbrochen. Bitte Netzwerk prüfen und erneut versuchen.",
       "invalid_response": "{filename}: Der Server hat eine unerwartete Antwort zurückgegeben. Bitte erneut versuchen.",
       "http_error": "{filename}: Upload fehlgeschlagen (Fehler {status}). Bitte erneut versuchen."
-    },
-    "uploadBlocked": {
-      "storage_exceeded": "{filename}: Nicht genug Speicherplatz. {message}",
-      "file_too_large": "{filename}: Datei ist zu groß. {message}",
-      "file_empty": "{filename}: Datei ist leer. {message}",
-      "extension_not_allowed": "{filename}: Dateityp wird nicht unterstützt. {message}",
-      "rate_limit_exceeded": "{filename}: Upload-Limit erreicht. {message}",
-      "generic": "{filename}: Upload nicht erlaubt. {message}"
     },
     "helper": "Angehängte Dateien werden für diese Nachricht an die KI gesendet. Mit ✅ markierte Dateien sind außerdem in all deinen Chats durchsuchbar.",
     "searchYourFiles": "Deine Dateien durchsuchen",
@@ -583,7 +610,6 @@
     },
     "remaining": "Verfügbar",
     "used": "Genutzt",
-    "limitReached": "Speicherlimit erreicht! Bitte löschen Sie Dateien oder upgraden Sie Ihren Tarif.",
     "almostFull": "Speicher fast voll! Nur noch {remaining} verfügbar.",
     "upgradePlan": "Tarif upgraden",
     "unlimited": "Unbegrenzt"
