@@ -4,8 +4,9 @@
 which is on the state of 2026-12-28: what is done, what is next and what to
 watch. It wins over everything below it; after it the newer update wins
 over the older one. All steps before PJ55 are merged. PJ55, which turns the
-board on, is under way: the fixed limits on items and files are gone
-(§0 #219), and the next task is the visual snapshots (G34).**
+board on, is under way: G14, G20, G34 and G37 are met (G14 on a local model
+is 78 %, which the owner accepted). The next task is the board for
+administrators, and it needs the owner's yes first.**
 
 Stand: 2026-12-07. Release-Plan (`06_release_plan.md`, §0 #133–#158): drei Releases
 und ein Schlussblock, jedes mit eigenen Flags und Gates, gebaut von Coding-Agenten
@@ -87,25 +88,19 @@ does not depend on the board: whoever has projects has it
 | G14 (right items) | met on `gpt-oss-120b`: 98.0 and 98.7 %, weakest kind 91.7 %. Another memory model needs a walk of `app:eval:project-board` |
 | G20 (cost) | met: 5.7 % dearer than a turn outside a project at the same answer length, bar 15 % |
 | G37 (large project) | met: 6 queries, bar 8; 100 to 124 KB as sent, bar 150 KB (§0 #218); above 1,000 items both hold for each part (§0 #219) |
-| G34 (snapshots) | **open**: not built |
+| G34 (snapshots) | met: three pictures of the project page, compared in every full CI run (`docs/E2E_TESTING.md`, "Visual snapshots") |
 
 **Next, in this order** (one topic, one pull request; the owner says when
 each one starts)
 
-1. **Visual snapshots of the project page (G34)**: new, filled, and on the
-   phone. In the same step, fix the E2E test "a project takes a note as a
-   file, hosts a chat and can be deleted" (`projects.spec.ts`). After "New
-   chat" it does not wait for the new chat, so it can take the old one out
-   of the project and fail. Seen once locally, then green six times in a
-   row and in CI. Wait for the new chat; do not raise a timeout.
-2. **The board on for administrators** (`PROJECTS_BOARD_ENABLED=admins`),
+1. **The board on for administrators** (`PROJECTS_BOARD_ENABLED=admins`),
    only after the owner's yes. Suggested to the owner: two to four weeks
    of real use, then paid accounts, because administrators alone are too
    few for the comparison of §0 #129.
-3. **The board on for everyone**: a migration sets `PROJECTS.BOARD_ENABLED`
+2. **The board on for everyone**: a migration sets `PROJECTS.BOARD_ENABLED`
    to 1, only after the owner has read the numbers and said so. Stop and
    ask when undo is at 10 % or more, or accept at 60 % or less.
-4. **After PJ55:** PJ56 (calendar files), PJ37 (calendar subscription),
+3. **After PJ55:** PJ56 (calendar files), PJ37 (calendar subscription),
    PJ57 (export as ZIP), PJ58 (turns them on), then R3 with shared
    projects. `06` §5 has the order; their Ask rows in `00` §0 come first.
 
@@ -399,7 +394,9 @@ unless it comes up)
 - **Knowing a turned-down item in other words** was walked on five
   turns in the browser only. The corpus is frozen and has no such
   turns; turns for it are a pull request of their own.
-- **G34 (visual snapshots)** is not built. G37 is met since 2026-12-28.
+- **Two small faults, seen and not fixed** (`STATUS.md`, last block): the
+  words for a used-up file limit, and "New chat" without a sign that it
+  is being made.
 - **Board tabs:** a repeating date is listed once with its rhythm and
   shows the day it started, not its next occurrence; a title or a day
   cannot be edited; the dark theme was not looked at again after the

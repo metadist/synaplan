@@ -198,9 +198,9 @@ test('a promoted amd64 image is published with the version of its tag', () => {
   // The manifest job joins exactly what this step answers.
   assert.match(text, /echo "ref=\$\{release_tag\}@\$\{digest\}" >> "\$GITHUB_OUTPUT"/)
   assert.match(text, /echo "digest=\$\{digest\}" >> "\$GITHUB_OUTPUT"/)
-  assert.ok(
-    body.indexOf('sparse-checkout: scripts/relabel-image-version.sh') <
-      body.indexOf('- name: Reuse the already-tested amd64 image'),
+  assert.match(
+    body.slice(0, body.indexOf('- name: Reuse the already-tested amd64 image')),
+    /sparse-checkout: \|\n(?: +scripts\/\S+\n)* +scripts\/relabel-image-version\.sh\n/,
     'the script should be checked out before it runs'
   )
 })
@@ -219,9 +219,9 @@ test('a promoted arm64 image is published with the version of its tag', () => {
     /scripts\/relabel-image-version\.sh \\\n\s+"\$\{temporary_tag\}@\$\{built_digest\}" linux\/arm64 "\$APP_VERSION" "\$\{temporary_tag\}-release"/
   )
   assert.match(text, /echo "digest=\$\{digest\}" >> "\$GITHUB_OUTPUT"/)
-  assert.ok(
-    body.indexOf('sparse-checkout: scripts/relabel-image-version.sh') <
-      body.indexOf('- name: Reuse the already-built arm64 image'),
+  assert.match(
+    body.slice(0, body.indexOf('- name: Reuse the already-built arm64 image')),
+    /sparse-checkout: scripts\/relabel-image-version\.sh\n/,
     'the script should be checked out before it runs'
   )
 })

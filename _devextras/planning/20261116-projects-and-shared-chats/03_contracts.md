@@ -1595,7 +1595,7 @@ may pick a better one of the same kind.
 | G27 | live corpus with a second reader, and recorded answers and verdicts | `backend/tests/Eval/ProjectFiles/` (`corpus.json`, `recorded.json`), `app:eval:project-files`, unit tests for the clean-up |
 | G28, G38 | route list test | `backend/tests/Controller/ProjectAccessMatrixTest.php` |
 | G29 | table list test | `backend/tests/Integration/Service/Project/ProjectErasureCoverageTest.php` |
-| G30, G32, G34, G42 | Playwright | `frontend/tests/e2e/tests/projects*.spec.ts`, `layout.spec.ts` |
+| G30, G32, G34, G42 | Playwright | `frontend/tests/e2e/tests/projects*.spec.ts`, `layout.spec.ts`; the pictures of G34 `visual.spec.ts` |
 | G31, G37 | query count; G37 also the size as sent | `backend/tests/Integration/Service/Project/` |
 | G35 | corpus with gold files | `backend/tests/Fixtures/calendar/` |
 | G36 | integration | `backend/tests/Integration/Service/Project/` |

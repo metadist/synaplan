@@ -2185,7 +2185,7 @@
             },
             "TRUSTEDTOKENS_API_KEY": {
                 "default": "",
-                "description": "TrustedTokens API key — sovereign inference on German GPUs (GLM, DeepSeek, Qwen, GPT OSS)",
+                "description": "TrustedTokens API key — sovereign inference on German GPUs (GLM, DeepSeek, GPT OSS)",
                 "managedBy": "ai-infrastructure",
                 "section": "cloud",
                 "sensitive": true,
@@ -7956,7 +7956,7 @@
             },
             "TRUSTEDTOKENS_API_KEY": {
                 "default": "",
-                "description": "TrustedTokens API key — sovereign inference on German GPUs (GLM, DeepSeek, Qwen, GPT OSS)",
+                "description": "TrustedTokens API key — sovereign inference on German GPUs (GLM, DeepSeek, GPT OSS)",
                 "managedBy": "ai-infrastructure",
                 "section": "cloud",
                 "sensitive": true,

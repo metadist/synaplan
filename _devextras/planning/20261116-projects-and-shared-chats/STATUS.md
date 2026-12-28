@@ -52,7 +52,7 @@ to them.
 | PJ85 | set aside | — | Measured on production, 2026-12-16 (14 days, 36 chat runs of admins, the loop was admins-only): 1,282 s in all, 257 s in tools (20 %); 33 of 54 steps with tools made more than one read call, but running them side by side would have saved 65 s, 5 % of the time, 1.8 s a run. The time is in the model. Set aside by the owner, 2026-12-16: measure again with the same query once the loop is on for everyone. Owner, 2026-12-11 (§0 #185): the reading tools of one step run at the same time, after PJ79, measured first. No sub-agents. The loop rules already ask for independent calls in one reply (PJ77's pull request). |
 | PJ53 (R1) | merged 2026-12-16 | #3778 | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
 | PJ31–PJ34, PJ22, PJ42, PJ43 | merged | in the section | The board of R2, flag off. See "2026-12-17 — R2 starts with the board" below. |
-| PJ55 | under way | #4111, #4114, #4183 | The board is still off. G14, G20 and G37 are met, G34 is open. The fixed limits on items and files are gone (§0 #219). |
+| PJ55 | under way | #4111, #4114, #4183, #4199, #4201 | The board is still off. G14, G20, G34 and G37 are met. The fixed limits on items and files are gone (§0 #219). |
 | PJ56, PJ37, PJ57, PJ58 | not started | — | The rest of R2, `06` §5 |
 | R3 and the final set | not started | — | `06` §5; every ☐ and Ask row of §0 waits for its step |
 
@@ -5779,3 +5779,41 @@ The flag migration that turns projects and mails as files on is #3778.
     (iOS 27.3, built frontend): moving a file and Undo, removing a task
     and Undo, the question before deleting, links that failed.
   - **Not tested:** a real phone. In the simulator only taps, no typing.
+- **PJ55: the visual snapshots of G34** (branch
+  `test/projects-visual-snapshots`, #4201). Tests and docs only. The other
+  parts of G34 were done in PJ29 and PJ32.
+  - **Three pictures** in `visual.spec.ts`: a new project, a filled one in
+    two panes, the filled one on a phone (375 px). The day (2026-12-07) and
+    the time zone are fixed. The test stack has no model, so proposals and
+    the written status are laid over the server's answers. The chat is
+    masked; it has its own tests.
+  - **The check is on now.** CI skips "E2E Visual Snapshots" while no
+    pictures are committed, and none ever were. From this pull request on it
+    compares eight pictures in every full run. A page changed on purpose
+    needs its picture recorded again: `docs/E2E_TESTING.md`, "Visual
+    snapshots".
+  - **Recorded on GitHub** by "Update Visual Baselines" (run 52292599904),
+    as those steps say, and each of the eight was looked at. Pictures from
+    another machine differ in every letter and cannot be committed.
+  - **The five older pictures were wrong** and are corrected: the dark
+    sidebar was the light one (the app follows the system only when told
+    to), and the version and the address of the test account were in the
+    picture.
+  - **Ten pixels may differ**, before one percent. Measured on the filled
+    project with `maxDiffPixels: 0`: no change 0, an icon gone 22, a cross
+    gone 31, another word 38, a card one pixel lower 4,361.
+  - **"A project takes a note as a file, hosts a chat and can be deleted"**
+    waits for the new chat now (`?chat=` in the address). With a server that
+    answers "New chat" only once the picker takes a chat out of the project,
+    the old wait failed two times out of three, the new one passed three out
+    of three.
+  - **Tests.** `npm run test:e2e:visual -- visual.spec.ts --repeat-each=5`
+    against pictures from another fresh stack: no difference.
+    `projects.spec.ts`: 9 passed. `npm run lint`, `npm run check:types`,
+    `npx vitest run tests/unit/architecture`: green.
+  - **Found on the way, not fixed here:** 1) Whoever has used up their file
+    limit reads "Too many files in a short time. Try again in a minute."
+    (`projects.files.errorRate`), but the limit is ten files in all on a free
+    account and a number per month on a paid one. 2) After "New chat" nothing
+    shows that the server is still making it (`ProjectChatPane.vue`,
+    `startNew`); the project picker acts on the chat before until then.
