@@ -62,8 +62,9 @@ final class EventTimezoneTest extends TestCase
         self::assertSame('Europe/Kiev', EventTimezone::valid('Europe/Kiev'));
 
         $resolved = EventTimezone::resolve('', 'Call tomorrow at 10:00 asia/calcutta', 'Europe/Berlin');
-        self::assertSame('Asia/Calcutta', $resolved[1] ?? null);
-        self::assertFalse($resolved[2] ?? null);
+        self::assertNotNull($resolved);
+        self::assertSame('Asia/Calcutta', $resolved[1]);
+        self::assertFalse($resolved[2]);
     }
 
     public function testAnOffsetOrAnAbbreviationInTheMessageNamesNoZone(): void
@@ -84,8 +85,9 @@ final class EventTimezoneTest extends TestCase
     {
         $resolved = EventTimezone::resolve($planner, 'Call tomorrow at 10:00 '.$said.' time', $profile);
 
-        self::assertSame($profile, $resolved[1] ?? null);
-        self::assertTrue($resolved[2] ?? null);
+        self::assertNotNull($resolved);
+        self::assertSame($profile, $resolved[1]);
+        self::assertTrue($resolved[2]);
     }
 
     public function testParsePlacesAWallClockInTheZone(): void
