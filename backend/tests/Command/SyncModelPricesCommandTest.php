@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Command;
 
+use App\AI\Service\HuggingFaceRouterPins;
+use App\AI\Service\ModelPriceReferences;
 use App\Command\SyncModelPricesCommand;
 use App\Entity\Model;
 use App\Entity\ModelPriceHistory;
@@ -59,7 +61,7 @@ class SyncModelPricesCommandTest extends TestCase
     private function buildCommandTester(array $deviations): CommandTester
     {
         $command = new SyncModelPricesCommand(
-            $this->httpClient,
+            new ModelPriceReferences($this->httpClient),
             $this->modelRepository,
             $this->priceHistoryRepository,
             $this->em,
@@ -1713,6 +1715,126 @@ class SyncModelPricesCommandTest extends TestCase
 
         $this->assertSame(2, $this->commandTester->getStatusCode());
         $this->assertStringContainsString('[DRY-RUN] gemini-2.5-pro', $this->commandTester->getDisplay());
+    }
+
+    /**
+     * LiteLLM carries no TrustedTokens row, so a dry run compares it with the
+     * provider's own list, and a difference counts like any other.
+     */
+    public function testARowLiteLLMDoesNotCarryIsComparedWithTheProvidersOwnList(): void
+    {
+        $this->mockPriceLists();
+        // @phpstan-ignore-next-line
+        $this->modelRepository->method('findAll')->willReturn([
+            $this->createModelMock('TrustedTokens', 'zai-org/GLM-5.3', 1.6748, 5.0243, 331, ['cache_read_price_per_1M' => 0.335]),
+            $this->createModelMock('HuggingFace', 'moonshotai/Kimi-K3:deepinfra', 2.85, 14.25, 328),
+            $this->createModelMock('Higgsfield', 'reve/text-to-image', 1.0, 1.0, 305),
+        ]);
+
+        $this->commandTester->execute(['--dry-run' => true, '--fail-on-drift' => true]);
+
+        $display = $this->commandTester->getDisplay();
+        $this->assertSame(2, $this->commandTester->getStatusCode());
+        $this->assertStringContainsString('HuggingFace/moonshotai/Kimi-K3:deepinfra (ID 328) — cache read: catalog 1.425000 (effective, fallback 0.5x) vs litellm 0.285000', $display);
+        $this->assertStringContainsString('Price sync complete: 0 updated, 0 non-per-token drift, 1 cache/tier drift', $display, 'only the Kimi rate differs: the euro figures are the catalog\'s dollars');
+        // .github/workflows/price-drift.yml reads this line for its Discord title.
+        $this->assertStringContainsString("\n Compared 2 of 3 model prices; 1 have no reference price, 0 are billed in another unit.\n", $display);
+    }
+
+    /**
+     * The providers' own lists are for the check. A live sync would bill what
+     * it writes, so it does not even read them.
+     */
+    public function testALiveSyncNeverReadsOrWritesFromTheProvidersOwnLists(): void
+    {
+        $urls = $this->mockPriceLists();
+        // @phpstan-ignore-next-line
+        $this->modelRepository->method('findAll')->willReturn([
+            $this->createModelMock('TrustedTokens', 'zai-org/GLM-5.3', 9.0, 9.0, 331),
+        ]);
+        $this->em->expects($this->never())->method('persist');
+
+        $this->commandTester->execute([]);
+
+        $this->assertSame([ModelPriceReferences::LITELLM_URL], $urls->getArrayCopy());
+        $this->assertStringContainsString('TrustedTokens/zai-org/GLM-5.3 (ID 331)', $this->commandTester->getDisplay(), 'it stays under "Unmatched"');
+    }
+
+    /**
+     * The list was read and no longer names the model: nothing to compare, and
+     * a hint that the provider dropped it. An id the list never prices (no
+     * partner, or a routing policy) stays an ordinary unmatched row.
+     */
+    public function testARowItsProvidersOwnListDroppedIsNamedApart(): void
+    {
+        $this->mockPriceLists();
+        // @phpstan-ignore-next-line
+        $this->modelRepository->method('findAll')->willReturn([
+            $this->createModelMock('TrustedTokens', 'example/dropped-model', 0.2791, 1.6748, 310),
+            $this->createModelMock('HuggingFace', 'moonshotai/Kimi-K3:together', 3.0, 15.0, 329),
+            $this->createModelMock('HuggingFace', 'moonshotai/Kimi-K3:fastest', 3.0, 15.0, 900),
+            $this->createModelMock('HuggingFace', 'BAAI/bge-m3', 0.1, 0.0, 901),
+        ]);
+
+        $this->commandTester->execute(['--dry-run' => true, '--fail-on-drift' => true]);
+
+        $display = $this->commandTester->getDisplay();
+        $this->assertSame(Command::SUCCESS, $this->commandTester->getStatusCode());
+        // .github/workflows/price-drift.yml cuts this section out by its title.
+        $this->assertMatchesRegularExpression('/^Not on the provider\'s own price list .* \(2\)$/m', $display);
+        $this->assertMatchesRegularExpression('/\(ID 310\) — not on the provider\'s own price list$.*\(ID 329\).*^Unmatched .* \(2\)$.*\(ID 900\).*\(ID 901\)/ms', $display);
+    }
+
+    public function testAProviderListThatIsDownIsReportedAndIsNoDrift(): void
+    {
+        $this->mockPriceLists(down: HuggingFaceRouterPins::MODELS_URL);
+        // @phpstan-ignore-next-line
+        $this->modelRepository->method('findAll')->willReturn([
+            $this->createModelMock('HuggingFace', 'moonshotai/Kimi-K3:deepinfra', 2.85, 14.25, 328),
+        ]);
+
+        $this->commandTester->execute(['--dry-run' => true, '--fail-on-drift' => true]);
+
+        $display = $this->commandTester->getDisplay();
+        $this->assertSame(Command::SUCCESS, $this->commandTester->getStatusCode());
+        // .github/workflows/price-drift.yml cuts this section out by its title.
+        $this->assertMatchesRegularExpression('/^Price list not loaded .*\n-+\n\n \* '.preg_quote(HuggingFaceRouterPins::MODELS_URL, '/').' — down$/m', $display);
+        $this->assertStringContainsString('Compared 0 of 1 model prices', $display);
+        $this->assertStringNotContainsString('Not on the provider', $display, 'an unread list says nothing about its rows');
+    }
+
+    /**
+     * An empty LiteLLM list and one model in each provider's own list.
+     *
+     * @return \ArrayObject<int, string> the requested URLs, in order
+     */
+    private function mockPriceLists(?string $down = null): \ArrayObject
+    {
+        $bodies = [
+            ModelPriceReferences::LITELLM_URL => [],
+            HuggingFaceRouterPins::MODELS_URL => ['data' => [['id' => 'moonshotai/Kimi-K3', 'providers' => [
+                ['provider' => 'deepinfra', 'status' => 'live', 'pricing' => ['input' => 2.85, 'output' => 14.25, 'input_cache_read' => 0.285]],
+            ]]]],
+            ModelPriceReferences::TRUSTEDTOKENS_URL => ['models' => [['name' => 'zai-org/GLM-5.3', 'default_provider_index' => 0, 'providers' => [
+                ['pricing' => ['input' => 0.0000015, 'output' => 0.0000045, 'cache_read' => 3E-7]],
+            ]]]],
+        ];
+
+        /** @var \ArrayObject<int, string> $urls */
+        $urls = new \ArrayObject();
+        // @phpstan-ignore-next-line
+        $this->httpClient->method('request')->willReturnCallback(function (string $method, string $url) use ($bodies, $down, $urls): ResponseInterface {
+            $urls->append($url);
+            if ($url === $down) {
+                throw new \RuntimeException('down');
+            }
+            $response = $this->createMock(ResponseInterface::class);
+            $response->method('toArray')->willReturn($bodies[$url]);
+
+            return $response;
+        });
+
+        return $urls;
     }
 
     private function mockLiteLLMResponse(array $data): void

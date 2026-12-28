@@ -33,6 +33,7 @@ Living playbook for keeping Synaplan's model prices correct **and** billed the w
 | Cost calc (per_token / per_character / per_image / per_second, cache discount, GPT Image tokens, Gemini TTS tokens) | `backend/src/Service/Usage/CostCalculationService.php` |
 | Charge = raw × (1+markup) | `backend/src/Service/RateLimitService.php` |
 | Auto price pull from LiteLLM | `backend/src/Command/SyncModelPricesCommand.php` (`app:sync-model-prices`, `--dry-run`) |
+| Prices the sync compares with: LiteLLM, and in a dry run the public lists of HuggingFace and TrustedTokens | `backend/src/AI/Service/ModelPriceReferences.php` — see §"The providers' own price lists" |
 | Verified LiteLLM errors (silenced in the drift check) | `ModelCatalog::LITELLM_DEVIATIONS` — see §"Known LiteLLM deviations" |
 | A price the provider announced for a fixed date | `backend/src/Model/ScheduledPriceSteps.php` — see §"Dated price steps" |
 | A cache-write charge the provider announced for a fixed date | `ScheduledPriceSteps::CACHE_WRITE_STEPS` — see §"Dated cache-write steps" |
@@ -568,7 +569,7 @@ German sovereign OpenAI-compatible inference (`https://api.trustedtokens.eu/v1`)
 | 310 / 311 | `Qwen/Qwen3.6-35B-A3B-FP8` (chat + vision) | $0.2791 / $1.6748 (cache $0.0558) | €0.25 / €1.50 (cache €0.05) | 262k |
 | 312 | `openai/gpt-oss-120b` | $0.1675 / $0.6699 (cache $0.0558) | €0.15 / €0.60 (cache €0.05) | 131k |
 
-Not in LiteLLM → lands in the sync's `unmatched` bucket; re-verify via `curl https://trustedtokens.eu/api/public/models` (`providers[].pricing`, EUR per token). New BIDs land on existing installs through `ModelSeeder` (`app:seed` on container start) — no data migration is required for additive catalog rows.
+Not in LiteLLM; the daily check compares every row the list names with `https://trustedtokens.eu/api/public/models` itself (`providers[].pricing`, EUR per token), see [The providers' own price lists](#the-providers-own-price-lists). New BIDs land on existing installs through `ModelSeeder` (`app:seed` on container start) — no data migration is required for additive catalog rows.
 
 The Context column is `providers[].max_total_tokens` of the same JSON, input and output together (read 2026-12-10), and the catalog holds it as `meta.context_window`. That value sizes what the app sends: the share of an attachment that goes out verbatim, the point where a chat run folds its transcript into notes and the batches of its checker. A research run reads it only to tell the user that its reader has a short context. A value above the provider's lets a request grow past what the provider accepts, so re-read it together with the prices. Until 2026-12-10 the catalog held 1M for GLM-5.3 (BID 331) and 164k for R1T2 Chimera (BID 334), from the day the rows were added (2026-08-29); TrustedTokens publishes 230,000 and 65,536. A corrected window is not a price, so it needs no migration: `ModelSeeder` applies it on the next container start to every row nobody edited. A row an operator edited keeps the window it has, like every other field of that row.
 
@@ -715,7 +716,22 @@ Three comparison rules keep the same-mode bucket honest (the first two from #177
 
 Every flagged line also prints LiteLLM's own `source` URL, so whoever verifies starts at the provider page LiteLLM used — and this repo does not keep a list of price URLs that go stale.
 
-Models not present in LiteLLM at all (Higgsfield, DeepInfra-pinned Kimi, Cloudflare `@cf/…`, Voxtral, nano-banana) land in **`unmatched`** — no upstream reference exists, verify manually.
+Models that no reference list carries (Higgsfield, Cloudflare `@cf/…`, Scaleway, A2Agent) land in **`unmatched`** — verify manually.
+
+### The providers' own price lists
+
+LiteLLM carries neither our HuggingFace pins nor TrustedTokens. Both publish their prices without a key, so a **dry run** (the daily check) also reads their own lists and compares those rows like any other, with the cached-input rate where the list prints one:
+
+| Provider | List | How a row is matched |
+| --- | --- | --- |
+| HuggingFace | https://router.huggingface.co/v1/models (USD per 1M) | the pin `<model>:<partner>`, at that partner's price, while the partner is `live`. An id without a partner has no one price and is not compared |
+| TrustedTokens | https://trustedtokens.eu/api/public/models (EUR per token) | the model name; converted at `ModelPriceReferences::USD_PER_EUR` and rounded to four decimals, as the catalog rows were |
+
+- **Compared only, never written.** A live sync does not read these lists, so on an installation the rows stay under `unmatched` and keep the catalog price.
+- **LiteLLM comes first.** Once LiteLLM carries one of these rows, it is the reference again.
+- **A new euro rate** goes into `USD_PER_EUR` in the same change that converts the TrustedTokens rows. Until both agree, every TrustedTokens row reads as drift.
+- **A list that cannot be read, or that names no price, is no drift.** The report names it under "Price list not loaded", its rows fall back to `unmatched`, and the Discord post says so. While a drift issue is open, the workflow does not comment on it that day, because the flagged set is incomplete.
+- **A row its provider dropped from the list** is named under "Not on the provider's own price list", also in the Discord post. The run stays green, because no price moved. Check whether the provider still serves the model: see [Discontinuation detection](#discontinuation-detection--appmodelscheck-availability).
 
 ### Known LiteLLM deviations — `ModelCatalog::LITELLM_DEVIATIONS`
 
@@ -764,11 +780,11 @@ An admin edit (the stored fingerprint no longer matches the row, and the row is 
 
 ### Automated daily drift check (CI)
 
-`.github/workflows/price-drift.yml` runs every day at 06:00 UTC (and on manual dispatch): it seeds the catalog and runs `app:sync-model-prices --dry-run --fail-on-drift`. The flag exits with code **2** when any per-token model **or** any same-mode non-per-token model (whisper/tts/veo/imagen, individual resolution tiers included) differs from LiteLLM. Mode-mismatch and unmatched rows never trip it (no false alarms). It lives outside the PR CI on purpose: it depends on the external LiteLLM source, which must never turn a code PR red.
+`.github/workflows/price-drift.yml` runs every day at 06:00 UTC (and on manual dispatch): it seeds the catalog and runs `app:sync-model-prices --dry-run --fail-on-drift`. The flag exits with code **2** when any per-token model **or** any same-mode non-per-token model (whisper/tts/veo/imagen, individual resolution tiers included) differs from its reference price: LiteLLM, or the provider's own list for HuggingFace and TrustedTokens. Mode-mismatch and unmatched rows never trip it (no false alarms). It lives outside the PR CI on purpose: it depends on external sources, which must never turn a code PR red.
 
 Two reporting paths, and they are deliberately different:
 
-- **Discord `#report-logs`, every run.** The daily record: a status embed with the counter block and the flagged models, posted whether or not there is drift, and also when the check broke before it could compare anything (a monitor that silently stops reporting is worse than a noisy one). Needs the repository secret `DISCORD_REPORT_LOGS_WEBHOOK`, the webhook for that channel — the same secret the flaky-test report in `ci.yml` uses, because it is named after the destination rather than one producer. Without it the step is a no-op, exactly like the other optional Discord hooks in this repo.
+- **Discord `#report-logs`, every run.** The daily record: a status embed with the counter block and the flagged models. Its title says how many rows were compared (`104 of 171 models compared` on 2026-12-28), because a green check says nothing about the others. It is posted whether or not there is drift, and also when the check broke before it could compare anything (a monitor that silently stops reporting is worse than a noisy one). Needs the repository secret `DISCORD_REPORT_LOGS_WEBHOOK`, the webhook for that channel — the same secret the flaky-test report in `ci.yml` uses, because it is named after the destination rather than one producer. Without it the step is a no-op, exactly like the other optional Discord hooks in this repo.
 - **GitHub issue, on drift only.** Opens — or comments on — an issue titled "Price drift detected …" carrying the full dry-run report and pointing at the resolution procedure (`docs/PRICE_DRIFT_PROCEDURE.md`), so a human or an agent verifies against the official page and either corrects `ModelCatalog.php` or records a LiteLLM error. Because the check is daily, the step first compares a `<!-- drift-signature: … -->` marker (a hash of the flagged model lines, timestamp excluded) against the issue body and its comments and stays silent while the same drift is unresolved. A **changed** flagged set always produces a new comment. The signature covers only the two actionable sections (`[DRY-RUN]` lines and `Non-per-token price drift`); known deviations, mode mismatches and unmatched rows are steady state and stay out of it.
 
 Since the check is daily, the *absence* of a Discord post is itself a signal: the workflow did not run at all.

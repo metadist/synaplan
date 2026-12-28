@@ -152,6 +152,24 @@ final class HuggingFaceRouterPinsTest extends TestCase
         yield 'not allowed' => [$pin, 403, [], ModelProbeResult::Inconclusive];
     }
 
+    public function testEveryLivePartnerWithAPriceIsPricedUnderItsPin(): void
+    {
+        $prices = HuggingFaceRouterPins::prices(['data' => [
+            ['id' => 'moonshotai/Kimi-K2.6', 'providers' => [
+                HuggingFaceRouterStub::partner('DeepInfra'),
+                HuggingFaceRouterStub::partner('novita', priced: false),
+                HuggingFaceRouterStub::partner('azure', status: 'staging'),
+            ]],
+        ]]);
+
+        self::assertSame(
+            ['moonshotai/Kimi-K2.6:deepinfra' => ['input' => 0.75, 'output' => 3.5, 'cache_read' => 0.0, 'cache_write' => 0.0]],
+            $prices,
+            'the model keeps its case, and neither a partner without a price nor one that is not live has one',
+        );
+        self::assertSame([], HuggingFaceRouterPins::prices(['error' => 'no list']));
+    }
+
     /**
      * A 200 that does not name the model's partners says nothing, and must
      * not read as "no partner serves it".

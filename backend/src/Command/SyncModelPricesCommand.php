@@ -6,6 +6,7 @@ namespace App\Command;
 
 use App\AI\Catalog\ProviderCatalog;
 use App\AI\Catalog\ProviderPricing;
+use App\AI\Service\ModelPriceReferences;
 use App\Entity\Model;
 use App\Entity\ModelPriceHistory;
 use App\Model\CatalogPriceOwnership;
@@ -22,7 +23,6 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
-use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 #[AsCommand(
     name: 'app:sync-model-prices',
@@ -57,8 +57,6 @@ class SyncModelPricesCommand extends Command
      * mode-mismatch bucket — visible, never counted as drift.
      */
     private const MODE_PER_REQUEST = 'per_request';
-
-    private const LITELLM_URL = 'https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json';
 
     /**
      * LiteLLM key prefix for a per-second rate that applies to one resolution
@@ -127,7 +125,7 @@ class SyncModelPricesCommand extends Command
      * }>|null $litellmDeviations
      */
     public function __construct(
-        private HttpClientInterface $httpClient,
+        private ModelPriceReferences $priceReferences,
         private ModelRepository $modelRepository,
         private ModelPriceHistoryRepository $priceHistoryRepository,
         private EntityManagerInterface $em,
@@ -150,7 +148,7 @@ class SyncModelPricesCommand extends Command
     protected function configure(): void
     {
         $this
-            ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Show changes without applying')
+            ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Show changes without applying, and compare the rows LiteLLM does not carry with the provider\'s own public price list where there is one')
             ->addOption('force', null, InputOption::VALUE_NONE, 'Override admin-set prices')
             ->addOption('provider', null, InputOption::VALUE_REQUIRED, 'Only sync a specific provider')
             ->addOption('fail-on-drift', null, InputOption::VALUE_NONE, 'Exit with code 2 if any price drift is detected — per-token, same-mode non-per-token including resolution tiers, or cache/long-context rates (for the scheduled CI drift check; use with --dry-run)');
@@ -171,7 +169,7 @@ class SyncModelPricesCommand extends Command
         $io->title('Syncing model prices from LiteLLM');
 
         try {
-            $litellmData = $this->fetchLiteLLMPrices();
+            $litellmData = $this->priceReferences->litellm();
         } catch (\Exception $e) {
             $io->error('Failed to fetch LiteLLM prices: '.$e->getMessage());
             $this->logger->error('Price sync failed: could not fetch LiteLLM data', ['error' => $e->getMessage()]);
@@ -179,9 +177,12 @@ class SyncModelPricesCommand extends Command
             return Command::FAILURE;
         }
 
-        $io->info(sprintf('Loaded %d models from LiteLLM', count($litellmData)));
+        $lists = $dryRun ? $this->priceReferences->providerLists() : ['entries' => [], 'services' => [], 'notLoaded' => []];
+        $io->info(sprintf('Loaded %d models from LiteLLM, %d from the providers\' own lists', count($litellmData), count($lists['entries'])));
+        $litellmData += $lists['entries'];
 
         $dbModels = $this->modelRepository->findAll();
+        $rows = 0;
         $updated = 0;
         $unchanged = 0;
         $skipped = 0;
@@ -193,6 +194,7 @@ class SyncModelPricesCommand extends Command
         $pricePinned = 0;
         $notMatched = 0;
         $unmatchedList = [];
+        $delistedList = [];
         $nullPriceList = [];
         $modeMismatchList = [];
         $nonTokenDriftList = [];
@@ -212,10 +214,16 @@ class SyncModelPricesCommand extends Command
                 continue;
             }
 
+            ++$rows;
             $litellmKey = $this->findLiteLLMKey($model, $litellmData);
             if (!$litellmKey) {
                 ++$notMatched;
-                $unmatchedList[] = $this->describeUnmatched($model, $service, $litellmData);
+                $line = $this->describeUnmatched($model, $service, $litellmData);
+                if (ModelPriceReferences::shouldBeListed($service, $model->getProviderId(), $lists['services'])) {
+                    $delistedList[] = $line.' — not on the provider\'s own price list';
+                } else {
+                    $unmatchedList[] = $line;
+                }
                 continue;
             }
 
@@ -433,47 +441,28 @@ class SyncModelPricesCommand extends Command
             $this->em->flush();
         }
 
-        if ([] !== $nullPriceList) {
-            $io->section(sprintf('Null-price protected (%d)', count($nullPriceList)));
-            $io->listing($nullPriceList);
-        }
+        // Section titles are matched by .github/workflows/price-drift.yml to cut
+        // the "act on this" part out of the report — rename them there too.
+        $this->reportSection($io, 'Price list not loaded — its rows are under "Unmatched"', $lists['notLoaded']);
+        $this->reportSection($io, 'Not on the provider\'s own price list — check whether it still serves the model', $delistedList);
+        $this->reportSection($io, 'Null-price protected', $nullPriceList);
+        $this->reportSection($io, 'Non-per-token price drift — verify & update ModelCatalog.php', $nonTokenDriftList);
+        $this->reportSection($io, 'Cache / long-context price drift', $cacheTierDriftList);
+        $this->reportSection($io, 'Known LiteLLM deviations — catalog keeps the verified official rate, not drift', $knownDeviationList);
+        $this->reportSection($io, 'Catalog price pinned — LiteLLM was not written', $pricePinnedList);
+        $this->reportSection($io, 'Obsolete LiteLLM deviations — LiteLLM now agrees, remove the registry entry', $obsoleteDeviationList);
+        $this->reportSection($io, 'Pricing-mode mismatch — structural, manual only', $modeMismatchList);
+        $this->reportSection($io, 'Unmatched — no reference price, verify manually', $unmatchedList);
 
-        if ([] !== $nonTokenDriftList) {
-            $io->section(sprintf('Non-per-token price drift — verify & update ModelCatalog.php (%d)', count($nonTokenDriftList)));
-            $io->listing($nonTokenDriftList);
-        }
-
-        if ([] !== $cacheTierDriftList) {
-            $io->section(sprintf('Cache / long-context price drift (%d)', count($cacheTierDriftList)));
-            $io->listing($cacheTierDriftList);
-        }
-
-        // Section titles below are matched by .github/workflows/price-drift.yml to
-        // cut the "act on this" part out of the report — rename them there too.
-        if ([] !== $knownDeviationList) {
-            $io->section(sprintf('Known LiteLLM deviations — catalog keeps the verified official rate, not drift (%d)', count($knownDeviationList)));
-            $io->listing($knownDeviationList);
-        }
-
-        if ([] !== $pricePinnedList) {
-            $io->section(sprintf('Catalog price pinned — LiteLLM was not written (%d)', count($pricePinnedList)));
-            $io->listing($pricePinnedList);
-        }
-
-        if ([] !== $obsoleteDeviationList) {
-            $io->section(sprintf('Obsolete LiteLLM deviations — LiteLLM now agrees, remove the registry entry (%d)', count($obsoleteDeviationList)));
-            $io->listing($obsoleteDeviationList);
-        }
-
-        if ([] !== $modeMismatchList) {
-            $io->section(sprintf('Pricing-mode mismatch — structural, manual only (%d)', count($modeMismatchList)));
-            $io->listing($modeMismatchList);
-        }
-
-        if ([] !== $unmatchedList) {
-            $io->section(sprintf('Unmatched — no LiteLLM reference, verify manually (%d)', count($unmatchedList)));
-            $io->listing($unmatchedList);
-        }
+        // The workflow reads the two numbers for its Discord title, so a green
+        // run says how much of the catalog it did not look at.
+        $io->text(sprintf(
+            'Compared %d of %d model prices; %d have no reference price, %d are billed in another unit.',
+            $rows - $notMatched - $nullPriceSkipped - $modeMismatch,
+            $rows,
+            $notMatched + $nullPriceSkipped,
+            $modeMismatch,
+        ));
 
         $totalDrift = $updated + $nonTokenDrift + $cacheTierDrift;
 
@@ -509,7 +498,7 @@ class SyncModelPricesCommand extends Command
 
         if ($failOnDrift && $totalDrift > 0) {
             $io->warning(sprintf(
-                'Price drift detected: %d per-token model(s) + %d non-per-token model(s) + %d cache/tier finding(s) differ from LiteLLM. This is a signal to verify, not a value to copy: check each model against the official provider page (the LiteLLM "source" URL above is a starting point), then either correct ModelCatalog.php or record a LiteLLM error in ModelCatalog::LITELLM_DEVIATIONS. Procedure: docs/PRICE_DRIFT_PROCEDURE.md.',
+                'Price drift detected: %d per-token model(s) + %d non-per-token model(s) + %d cache/tier finding(s) differ from their reference price. This is a signal to verify, not a value to copy: check each model against the official provider page (the "source" URL above is a starting point), then either correct ModelCatalog.php or record a LiteLLM error in ModelCatalog::LITELLM_DEVIATIONS. Procedure: docs/PRICE_DRIFT_PROCEDURE.md.',
                 $updated,
                 $nonTokenDrift,
                 $cacheTierDrift,
@@ -519,6 +508,17 @@ class SyncModelPricesCommand extends Command
         }
 
         return Command::SUCCESS;
+    }
+
+    /**
+     * @param list<string> $lines
+     */
+    private function reportSection(SymfonyStyle $io, string $title, array $lines): void
+    {
+        if ([] !== $lines) {
+            $io->section(sprintf('%s (%d)', $title, count($lines)));
+            $io->listing($lines);
+        }
     }
 
     /**
@@ -980,18 +980,6 @@ class SyncModelPricesCommand extends Command
         $scale = max(abs($a), abs($b));
 
         return abs($a - $b) > max(1e-12, $scale * 0.001);
-    }
-
-    /**
-     * @return array<string, array<string, mixed>>
-     */
-    private function fetchLiteLLMPrices(): array
-    {
-        $response = $this->httpClient->request('GET', self::LITELLM_URL, [
-            'timeout' => 30,
-        ]);
-
-        return $response->toArray();
     }
 
     /**
