@@ -23,7 +23,7 @@ use App\AI\StructuredOutput\StructuredOutputDialect;
  * by TNG Technology Consulting (EU data residency).
  *
  * Chat and vision share the same `/v1/chat/completions` endpoint. Vision is
- * only offered by models that advertise it (Qwen3.6 and GLM-5.3-Flash);
+ * only offered by models that advertise it (GLM-5.3-Flash);
  * GLM-5.3, Chimera and GPT OSS 120B are text-only.
  *
  * @see https://trustedtokens.eu/docs/
@@ -35,7 +35,7 @@ class TrustedTokensProvider extends AbstractChatCompletionsCloudProvider
     private const PROVIDER_NAME = 'trustedtokens';
     private const BASE_URI = 'https://api.trustedtokens.eu/v1';
     private const DEFAULT_CHAT_MODEL = 'zai-org/GLM-5.3';
-    private const DEFAULT_VISION_MODEL = 'Qwen/Qwen3.6-35B-A3B-FP8';
+    private const DEFAULT_VISION_MODEL = 'zai-org/GLM-5.3-Flash';
 
     public static function descriptor(): ProviderDescriptor
     {
@@ -50,7 +50,7 @@ class TrustedTokensProvider extends AbstractChatCompletionsCloudProvider
                 validation: ProviderKeyValidation::bearer(self::BASE_URI.'/models'),
                 listOrder: 6,
                 modelListing: ModelListing::Lists,
-                fieldDescription: 'TrustedTokens API key — sovereign inference on German GPUs (GLM, DeepSeek, Qwen, GPT OSS)',
+                fieldDescription: 'TrustedTokens API key — sovereign inference on German GPUs (GLM, DeepSeek, GPT OSS)',
                 configSection: ProviderKeyPresentation::SECTION_CLOUD,
                 configOrder: 9,
             ),
@@ -65,7 +65,7 @@ class TrustedTokensProvider extends AbstractChatCompletionsCloudProvider
                 'SORT' => 'trustedtokens:openai/gpt-oss-120b:chat',
                 'PLAN' => 'trustedtokens:openai/gpt-oss-120b:chat',
                 'SUMMARIZE' => 'trustedtokens:openai/gpt-oss-120b:chat',
-                'PIC2TEXT' => 'trustedtokens:Qwen/Qwen3.6-35B-A3B-FP8:pic2text',
+                'PIC2TEXT' => 'trustedtokens:zai-org/GLM-5.3-Flash:pic2text',
             ], preferenceRank: 6),
             pricing: ProviderPricing::byServiceName(),
             liveVoiceSessions: null,

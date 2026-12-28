@@ -40,12 +40,14 @@ final class Version20261209170000Test extends KernelTestCase
 
     /**
      * Description and context window the migration froze on 2026-12-09. The
-     * catalog has since taken the windows TrustedTokens publishes.
+     * catalog has since taken the windows TrustedTokens publishes and dropped
+     * the word "experimental" for the two GLM-5.3 chat rows.
      *
      * BID => [description, context window]
      */
     private const FROZEN_CONTEXT = [
         331 => ['Z.ai GLM-5.3 via TrustedTokens (Germany) — experimental flagship for coding. Reasoning + tools. ~1M context.', '1048576'],
+        332 => ['Z.ai GLM-5.3-Flash via TrustedTokens (Germany) — experimental fast multimodal model for agentic coding. Reasoning + tools + vision. ~1M context.', '1048576'],
         334 => ['TNG DeepSeek R1T2 Chimera via TrustedTokens (Germany) — production-stable merge of DeepSeek-R1, R1-0528 and V3-0324 for complex coding. Reasoning + tools. ~164K context.', '163840'],
     ];
 
@@ -110,13 +112,13 @@ final class Version20261209170000Test extends KernelTestCase
 
     public function testTheSeederLeavesACorrectedRowAsItIs(): void
     {
-        $this->givenPreviousRow(332);
+        $this->givenPreviousRow(333);
         $this->runMigration();
-        $corrected = $this->fetchRow(332);
+        $corrected = $this->fetchRow(333);
 
         self::getContainer()->get(ModelSeeder::class)->seed();
 
-        self::assertSame($corrected, $this->fetchRow(332));
+        self::assertSame($corrected, $this->fetchRow(333));
     }
 
     /**

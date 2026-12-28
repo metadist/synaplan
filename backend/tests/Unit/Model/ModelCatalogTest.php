@@ -1310,7 +1310,8 @@ class ModelCatalogTest extends TestCase
     /**
      * TrustedTokens (TNG, Germany) — chat + vision rows from
      * https://trustedtokens.eu/api/public/models (read 2026-12-09; BIDs
-     * 335–337 retired; BID 309 (GLM-5.2) retired 2026-11-26).
+     * 335–337 retired; BID 309 (GLM-5.2) retired 2026-11-26; BIDs 310 and
+     * 311 (Qwen3.6 35B) retired 2026-12-28).
      * Provider ids keep the upstream org/name form. TrustedTokens publishes
      * EUR per 1M; the live rows hold USD per 1M at 1 EUR = 1.1165 USD. The
      * retired rows keep the figures they were last sold at. The context
@@ -1373,6 +1374,17 @@ class ModelCatalogTest extends TestCase
         $this->assertTrue(ModelCatalog::isRetired(337));
         $this->assertSame(331, ModelCatalog::successorBid(337));
         $this->assertSame('Qwen/Qwen3.6-35B-A3B-FP8', $qwenChat[0]['providerId']);
+        $this->assertSame(310, $qwenChat[0]['id']);
+        $this->assertSame(0, $qwenChat[0]['active']);
+        $this->assertSame(0, $qwenChat[0]['selectable']);
+        $this->assertTrue(ModelCatalog::isRetired(310));
+        $this->assertSame(332, ModelCatalog::successorBid(310));
+        $this->assertSame('Qwen/Qwen3.6-35B-A3B-FP8', $qwenVision[0]['providerId']);
+        $this->assertSame(311, $qwenVision[0]['id']);
+        $this->assertSame(0, $qwenVision[0]['active']);
+        $this->assertSame(0, $qwenVision[0]['selectable']);
+        $this->assertTrue(ModelCatalog::isRetired(311));
+        $this->assertSame(333, ModelCatalog::successorBid(311));
         $this->assertSame('openai/gpt-oss-120b', $gptOss[0]['providerId']);
 
         $this->assertEqualsWithDelta(1.50, (float) $glm[0]['priceIn'], 1e-9);

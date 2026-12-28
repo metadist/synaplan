@@ -43,7 +43,7 @@ class TrustedTokensProviderTest extends TestCase
         $defaults = $this->makeProvider()->getDefaultModels();
 
         $this->assertSame('zai-org/GLM-5.3', $defaults['chat']);
-        $this->assertSame('Qwen/Qwen3.6-35B-A3B-FP8', $defaults['vision']);
+        $this->assertSame('zai-org/GLM-5.3-Flash', $defaults['vision']);
     }
 
     public function testStatusHealthyWhenConfigured(): void

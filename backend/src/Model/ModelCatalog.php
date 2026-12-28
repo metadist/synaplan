@@ -904,6 +904,26 @@ class ModelCatalog
             'successor' => null,
             'reason' => 'Perplexity ended support for Sonar Chat Completions on 2026-09-27 (https://docs.perplexity.ai/docs/agent-api/migrate-from-sonar/overview, read 2026-12-24) and publishes no price for it any more. The catalog has no Agent API row to move to.',
         ],
+
+        // --- 2026-12-28 (TrustedTokens dropped Qwen3.6 35B) ---
+        // The id is gone from TrustedTokens' model list and a request to it is
+        // answered like one to a made-up id. GLM-5.3-Flash (BIDs 332/333) is
+        // the live row with the same abilities (image input, reasoning, tools)
+        // on the same key. The Qwen models TrustedTokens lists have no row:
+        // Qwen4-35B-A3B-FP8 is marked experimental there, Qwen3.8-27B is
+        // stable and costs more than the retired model.
+        310 => [
+            'providerId' => 'Qwen/Qwen3.6-35B-A3B-FP8',
+            'retiredOn' => '2026-12-28',
+            'successor' => 'trustedtokens:zai-org/GLM-5.3-Flash:chat',
+            'reason' => 'TrustedTokens no longer serves Qwen/Qwen3.6-35B-A3B-FP8 (GET /v1/models and a chat request, 2026-12-28). Migrate to GLM-5.3-Flash.',
+        ],
+        311 => [
+            'providerId' => 'Qwen/Qwen3.6-35B-A3B-FP8',
+            'retiredOn' => '2026-12-28',
+            'successor' => 'trustedtokens:zai-org/GLM-5.3-Flash:pic2text',
+            'reason' => 'TrustedTokens no longer serves Qwen/Qwen3.6-35B-A3B-FP8 (GET /v1/models and a chat request, 2026-12-28). Migrate to GLM-5.3-Flash.',
+        ],
     ];
 
     /**
@@ -5916,8 +5936,8 @@ class ModelCatalog
         // GLM-5.3 / GLM-5.3-Flash / DeepSeek V4 + Chimera added 2026-08-29
         // (BIDs 331–337).
         // BID 335 retired 2026-09-08; BIDs 336 and 337 retired 2026-09-17;
-        // BID 309 retired 2026-11-26.
-        // See ModelCatalog::RETIREMENTS[309], [335], [336], [337].
+        // BID 309 retired 2026-11-26; BIDs 310 and 311 retired 2026-12-28.
+        // See ModelCatalog::RETIREMENTS[309], [310], [311], [335], [336], [337].
         [
             'id' => 309,
             'service' => 'TrustedTokens',
@@ -5953,8 +5973,10 @@ class ModelCatalog
             'service' => 'TrustedTokens',
             'name' => 'Qwen3.6 35B',
             'tag' => 'chat',
-            'selectable' => 1,
-            'active' => 1,
+            // Retired: TrustedTokens no longer serves Qwen3.6 35B. See
+            // ModelCatalog::RETIREMENTS[310].
+            'selectable' => 0,
+            'active' => 0,
             'providerId' => 'Qwen/Qwen3.6-35B-A3B-FP8',
             // €0.25 in / €1.50 out / €0.05 cached per 1M, converted at the
             // rate in the section comment.
@@ -5984,8 +6006,10 @@ class ModelCatalog
             'service' => 'TrustedTokens',
             'name' => 'Qwen3.6 35B (Vision)',
             'tag' => 'pic2text',
-            'selectable' => 1,
-            'active' => 1,
+            // Retired: TrustedTokens no longer serves Qwen3.6 35B. See
+            // ModelCatalog::RETIREMENTS[311].
+            'selectable' => 0,
+            'active' => 0,
             'providerId' => 'Qwen/Qwen3.6-35B-A3B-FP8',
             // €0.25 in / €1.50 out / €0.05 cached per 1M, converted at the
             // rate in the section comment.
@@ -6056,7 +6080,7 @@ class ModelCatalog
             'quality' => 10,
             'rating' => 1,
             'json' => [
-                'description' => 'Z.ai GLM-5.3 via TrustedTokens (Germany) — experimental flagship for coding. Reasoning + tools. ~230K context.',
+                'description' => 'Z.ai GLM-5.3 via TrustedTokens (Germany) — flagship for coding. Reasoning + tools. ~230K context.',
                 'max_tokens' => 32768,
                 'params' => ['model' => 'zai-org/GLM-5.3'],
                 'features' => ['reasoning', 'tool_use', 'code', 'multilingual'],
@@ -6087,7 +6111,7 @@ class ModelCatalog
             'quality' => 9,
             'rating' => 1,
             'json' => [
-                'description' => 'Z.ai GLM-5.3-Flash via TrustedTokens (Germany) — experimental fast multimodal model for agentic coding. Reasoning + tools + vision. ~1M context.',
+                'description' => 'Z.ai GLM-5.3-Flash via TrustedTokens (Germany) — fast multimodal model for agentic coding. Reasoning + tools + vision. ~1M context.',
                 'max_tokens' => 32768,
                 'params' => ['model' => 'zai-org/GLM-5.3-Flash'],
                 'features' => ['reasoning', 'tool_use', 'vision', 'code', 'multilingual'],

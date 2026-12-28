@@ -36,7 +36,6 @@ final class PresetModelFamilyTest extends TestCase
             'openai:gpt-6.1-sol:chat' => ['openai', 'US'],
             'trustedtokens:zai-org/glm-5.3-flash:chat' => ['zhipu', 'DE'],
             'trustedtokens:openai/gpt-oss-120b:chat' => ['openai', 'DE'],
-            'trustedtokens:qwen/qwen3.6-35b-a3b-fp8:chat' => ['alibaba', 'DE'],
             'trustedtokens:zai-org/glm-5.3:chat' => ['zhipu', 'DE'],
             'google:gemini-3.8-flash:chat' => ['google', 'US'],
             'google:gemini-3.1-pro-preview:chat' => ['google', 'US'],
