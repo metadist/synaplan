@@ -11,7 +11,9 @@ use App\Entity\User;
 use App\Repository\ChatRepository;
 use App\Repository\UserRepository;
 use App\Service\Desktop\DesktopJobResultNotifier;
+use App\Tests\Support\ChatOfOnePerson;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -22,15 +24,15 @@ final class DesktopJobResultNotifierTest extends TestCase
     private ChatRepository&MockObject $chats;
     private UserRepository&MockObject $users;
     private EntityManagerInterface&MockObject $em;
-    private DesktopJobResultNotifier $notifier;
+    private TranslatorInterface&MockObject $translator;
 
     protected function setUp(): void
     {
         $this->chats = $this->createMock(ChatRepository::class);
         $this->users = $this->createMock(UserRepository::class);
         $this->em = $this->createMock(EntityManagerInterface::class);
-        $translator = $this->createMock(TranslatorInterface::class);
-        $translator->method('trans')->willReturnCallback(
+        $this->translator = $this->createMock(TranslatorInterface::class);
+        $this->translator->method('trans')->willReturnCallback(
             static function (string $id, array $parameters = []): string {
                 $skill = $parameters['%skill%'] ?? '';
                 $reason = $parameters['%reason%'] ?? '';
@@ -46,14 +48,6 @@ final class DesktopJobResultNotifierTest extends TestCase
                     default => $id,
                 };
             }
-        );
-
-        $this->notifier = new DesktopJobResultNotifier(
-            $this->chats,
-            $this->users,
-            $this->em,
-            $translator,
-            $this->createMock(LoggerInterface::class),
         );
     }
 
@@ -111,13 +105,27 @@ final class DesktopJobResultNotifierTest extends TestCase
         );
     }
 
+    /**
+     * What the computer of one person found is not for everybody who writes there.
+     *
+     * @param array<string, mixed> $result
+     */
+    #[TestWith([DesktopJob::STATUS_SUCCEEDED, null, ['summary' => 'Listed 12 files.', 'fileIds' => [42]], 'The "hello-files" task finished on your computer.'])]
+    #[TestWith([DesktopJob::STATUS_FAILED, 'local_error', ['message' => 'No access to /Users/ada/taxes.'], 'The "hello-files" task on your computer did not finish. This computer could not finish the task.'])]
+    public function testInAChatSeveralPeopleWriteInTheNoteSaysOnlyHowTheJobEnded(string $status, ?string $errorCode, array $result, string $expected): void
+    {
+        $this->ownerSpeaks('en');
+
+        self::assertSame($expected, $this->capture($this->job($status, $errorCode, $result), shared: true)->getText());
+    }
+
     private function ownerSpeaks(string $locale): void
     {
         $user = (new User())->setUserDetails(['language' => $locale]);
         $this->users->method('find')->willReturn($user);
     }
 
-    private function capture(DesktopJob $job): Message
+    private function capture(DesktopJob $job, bool $shared = false): Message
     {
         $captured = null;
         $this->em->expects(self::once())->method('persist')->willReturnCallback(
@@ -127,7 +135,14 @@ final class DesktopJobResultNotifierTest extends TestCase
         );
         $this->em->method('flush');
 
-        $this->notifier->notify($job);
+        (new DesktopJobResultNotifier(
+            $this->chats,
+            $this->users,
+            $this->em,
+            $this->translator,
+            $this->createMock(LoggerInterface::class),
+            $shared ? ChatOfOnePerson::joinedByOthers() : ChatOfOnePerson::shared(),
+        ))->notify($job);
 
         self::assertInstanceOf(Message::class, $captured);
 
@@ -140,6 +155,7 @@ final class DesktopJobResultNotifierTest extends TestCase
     private function job(string $status, ?string $errorCode, ?array $result): DesktopJob
     {
         $chat = (new Chat())->setUserId(5)->setTitle('New Chat');
+        (new \ReflectionProperty(Chat::class, 'id'))->setValue($chat, 9);
         $this->chats->expects(self::once())->method('find')->with(9)->willReturn($chat);
 
         return (new DesktopJob())

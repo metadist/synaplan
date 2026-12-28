@@ -36,12 +36,10 @@ final class MessageAccountReadersTest extends TestCase
      */
     private const ACCOUNT_IS_MEANT = [
         'a route opens a message for the account of its chat only' => [
-            'Controller/ChatAskUserController.php' => 1,
             'Controller/FileServeController.php' => 3,
             'Controller/LegacyApiController.php' => 4,
             'Controller/MessageController.php' => 2,
             'Controller/MessageExportController.php' => 1,
-            'Controller/MessageVersionController.php' => 1,
             'Controller/PromptController.php' => 1,
             'Controller/StaticUploadController.php' => 2,
             'Service/Message/AgainHandler.php' => 1,
@@ -50,35 +48,30 @@ final class MessageAccountReadersTest extends TestCase
         'an answer lies in the account of its question' => [
             'MessageHandler/ExtractMemoriesCommandHandler.php' => 1,
             'MessageHandler/ProcessMessageCommandHandler.php' => 2,
-            'Service/Chat/Loop/ChatLoopTurn.php' => 1,
-            'Service/Chat/Stream/CancelledTurns.php' => 1,
-            'Service/Chat/Stream/NonStreamingTurn.php' => 1,
-            'Service/Chat/Stream/StreamFailureReporter.php' => 1,
-            'Service/Chat/Stream/StreamReplyPersister.php' => 3,
-            'Service/Guard/InjectionTurnRecorder.php' => 1,
+            'Service/Chat/Stream/StreamReplyPersister.php' => 2,
             'Service/Tool/ChatApprovalAnswer.php' => 2,
         ],
         'the rows and files of a chat are found by the account it lies in' => [
+            'Service/Chat/Loop/ChatLoopGate.php' => 2,
+            'Service/Chat/Loop/ChatRunMemory.php' => 1,
             'Service/Chat/Stream/StreamTurnPreparer.php' => 1,
             'Service/Digest/DigestSearchService.php' => 1,
+            'Service/Document/Tool/DocumentFileAccess.php' => 3,
             'Service/File/ConversationFileCatalog.php' => 1,
-            'Service/File/DocumentImageReferenceResolver.php' => 4,
+            'Service/File/DocumentImageReferenceResolver.php' => 1,
             'Service/Message/Processing/TurnHistoryLoader.php' => 3,
+            'Service/Multitask/Execution/Runner/CodeRunInputFiles.php' => 1,
             'Service/SmartSearch/Index/Source/ChatDocumentSource.php' => 2,
         ],
-        'work that goes on after the request takes up only a message of the account it started for' => [
-            'Service/Chat/Loop/ChatLoopGate.php' => 2,
-            'Service/Chat/Loop/ChatRunContinuation.php' => 1,
-            'Service/Chat/Loop/ChatRunDelivery.php' => 1,
-            'Service/Chat/Loop/ChatRunMemory.php' => 1,
-            'Service/Chat/Loop/ChatRunReplyFiles.php' => 1,
-            'Service/Chat/Stream/AnswerCutOff.php' => 1,
-            'Service/Media/MediaDependentPlanContinuation.php' => 1,
-            'Service/Media/MediaJobMessageSync.php' => 1,
+        'the owner of a chat may always write in it' => [
+            'Service/Chat/Shared/ChatWriters.php' => 1,
+        ],
+        'who owns the chat is "You" in its transcript, and nobody else is' => [
+            'Service/Chat/ChatTranscriptExporter.php' => 1,
         ],
         'a project lies in the account of its chats' => [
             'Service/Project/File/ProjectFileIntake.php' => 1,
-            'Service/RAG/ChatKnowledgeContextLoader.php' => 2,
+            'Service/RAG/ChatKnowledgeContextLoader.php' => 3,
         ],
         'only the account itself writes there: mail, Telegram, saved tasks, voice' => [
             'Service/Email/Turn/InboundEmailIntake.php' => 1,
@@ -110,12 +103,14 @@ final class MessageAccountReadersTest extends TestCase
 
     /**
      * Where the author of a message is stored: only where a signed-in person
-     * sends one, and from the request's caller, never from what the client
-     * sent.
+     * sends one, from the request's caller and never from what the client
+     * sent, and on the answer of a run, which names the person whose question
+     * it answers.
      *
      * @var array<string, int>
      */
     private const AUTHOR_IS_STORED = [
+        'Service/Chat/Loop/ChatRunDelivery.php' => 1,
         'Service/Chat/Stream/StreamTurnPreparer.php' => 1,
     ];
 

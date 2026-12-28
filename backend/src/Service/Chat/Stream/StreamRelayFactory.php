@@ -24,7 +24,7 @@ final readonly class StreamRelayFactory
      */
     public function chunks(SseWriter $sse, StreamTurnRequest $turn, ?ContinuationSeam $seam = null): StreamChunkRelay
     {
-        return new StreamChunkRelay($sse, $this->cancellationStore, (string) $turn->trackId, seam: $seam);
+        return new StreamChunkRelay($sse, $this->cancellationStore, (int) $turn->caller->user->getId(), (string) $turn->trackId, seam: $seam);
     }
 
     public function statuses(SseWriter $sse): StreamStatusRelay

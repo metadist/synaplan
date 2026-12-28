@@ -347,7 +347,7 @@ class GuestChatControllerTest extends WebTestCase
         $this->assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND);
 
         $cancellationStore = static::getContainer()->get(MediaCancellationStore::class);
-        $this->assertFalse($cancellationStore->isCancelled((string) $foreignTrackId));
+        $this->assertFalse($cancellationStore->isCancelled(0, (string) $foreignTrackId));
     }
 
     public function testStopStreamFlagsCancellationForOwnTurn(): void
@@ -362,7 +362,7 @@ class GuestChatControllerTest extends WebTestCase
         $this->assertTrue($data['success']);
 
         $cancellationStore = static::getContainer()->get(MediaCancellationStore::class);
-        $this->assertTrue($cancellationStore->isCancelled((string) $turn['trackId']));
+        $this->assertTrue($cancellationStore->isCancelled(0, (string) $turn['trackId']));
     }
 
     /**

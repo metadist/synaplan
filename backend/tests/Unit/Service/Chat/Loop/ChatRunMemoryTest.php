@@ -86,6 +86,8 @@ final class ChatRunMemoryTest extends TestCase
         foreach ([[self::CHAT_ID + 1, self::OWNER, 'IN'], [self::CHAT_ID, self::OWNER + 1, 'IN'], [self::CHAT_ID, self::OWNER, 'OUT']] as [$chatId, $userId, $direction]) {
             $this->memory($this->message(self::INCOMING, 'I live in Bonn.', 300, $chatId, $userId, $direction))->afterAnswer($this->ended(ChatRunEnd::Finished), 'The answer.');
         }
+        // In their own chat, but somebody else wrote it.
+        $this->memory($this->message(self::INCOMING, 'I live in Bonn.', 300)->setAuthorId(self::OWNER + 1))->afterAnswer($this->ended(ChatRunEnd::Finished), 'The answer.');
 
         self::assertSame([], $this->queued);
     }

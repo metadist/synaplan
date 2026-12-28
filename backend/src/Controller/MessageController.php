@@ -11,6 +11,7 @@ use App\Model\FileCategory;
 use App\Model\FileTypes;
 use App\Repository\MessageRepository;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Chat\Shared\ChatWriters;
 use App\Service\Exception\EnhancePromptMissingException;
 use App\Service\File\FileHelper;
 use App\Service\File\FileProcessor;
@@ -499,20 +500,19 @@ class MessageController extends AbstractController
     public function getMessage(
         int $messageId,
         #[CurrentUser] ?User $user,
+        ChatWriters $writers,
     ): JsonResponse {
         if (!$user) {
             return $this->json(['error' => 'Not authenticated'], Response::HTTP_UNAUTHORIZED);
         }
-
         $message = $this->messageRepository->find($messageId);
-
-        if (!$message || $message->getUserId() !== $user->getId()) {
+        if (!$message || ($message->getUserId() !== $user->getId() && !$writers->ownsTurn($user, $message))) {
             return $this->json(['error' => 'Message not found'], Response::HTTP_NOT_FOUND);
         }
 
         return $this->json([
             'success' => true,
-            'message' => $this->messageApiFormatter->format($message),
+            'message' => $this->messageApiFormatter->formatOne($message),
         ]);
     }
 

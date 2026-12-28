@@ -9,6 +9,7 @@ use App\Entity\Message;
 use App\Repository\MessageRepository;
 use App\Repository\SearchResultRepository;
 use App\Service\Auth\ProviderDiagnosticsAccess;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\Chat\Stream\AnswerCutOff;
 use App\Service\Chat\Stream\StreamMessageMeta;
 use App\Service\Chat\StuckChatReaper;
@@ -36,20 +37,49 @@ final readonly class MessageApiFormatter
         private SearchResultRepository $searchResultRepository,
         private DataUrlFixer $dataUrlFixer,
         private ProviderDiagnosticsAccess $diagnostics,
+        private ?SharedChats $shared = null,
     ) {
     }
 
     /**
+     * The rows of one chat. In a chat several people write in, each row says
+     * who wrote it (`authorId`) or whose question it answers (`replyTo`).
+     *
      * @param list<Message> $messages oldest first
      *
      * @return list<array<string, mixed>>
      */
     public function formatMany(array $messages): array
     {
+        return $this->rows($messages, [] !== $messages && $this->severalWriteWith($messages[0]));
+    }
+
+    /**
+     * One message, in the shape {@see self::formatMany()} gives it.
+     *
+     * @return array<string, mixed>
+     */
+    public function formatOne(Message $message): array
+    {
+        return $this->format($message) + ($this->severalWriteWith($message) ? self::people($message) : []);
+    }
+
+    private function severalWriteWith(Message $message): bool
+    {
+        return true === $this->shared?->countsId($message->getChatId());
+    }
+
+    /**
+     * @param list<Message> $messages
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function rows(array $messages, bool $withPeople): array
+    {
         $rows = [];
         foreach ($messages as $message) {
             if (!$message->isContinuationRequest()) {
-                $rows[] = $this->format($message);
+                $rows[] = $this->format($message) + ($withPeople ? self::people($message) : []);
             }
         }
 
@@ -57,11 +87,20 @@ final readonly class MessageApiFormatter
     }
 
     /**
+     * @return array{authorId: ?int, replyTo: ?int}
+     */
+    private static function people(Message $message): array
+    {
+        return ['authorId' => $message->authorId(), 'replyTo' => $message->replyTo()];
+    }
+
+    /**
      * The rows of a publicly shared chat. Its reader is not told about the
-     * owner's project, so no row says that the project is full. An answer
-     * that is still being written is left out: until its turn ends, its row
-     * holds nothing, or only what the AI said before it started working.
-     * {@see self::isAnswering()} tells the reader to come back for it.
+     * owner's project, so no row says that the project is full, and not who
+     * wrote in the chat. An answer that is still being written is left out:
+     * until its turn ends, its row holds nothing, or only what the AI said
+     * before it started working. {@see self::isAnswering()} tells the reader
+     * to come back for it.
      *
      * @param list<Message> $messages oldest first
      *
@@ -77,7 +116,7 @@ final readonly class MessageApiFormatter
 
         return array_map(
             static fn (array $row): array => ['projectFull' => false, 'truncated' => false] + $row,
-            $this->formatMany($finished),
+            $this->rows($finished, withPeople: false),
         );
     }
 

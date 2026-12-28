@@ -18,9 +18,14 @@ namespace App\Message;
  */
 final readonly class RefreshConversationSummaryCommand
 {
+    /**
+     * @param int      $userId  whose chat it is
+     * @param int|null $payerId who wrote the message it follows, when that is somebody else
+     */
     public function __construct(
         private int $chatId,
         private int $userId,
+        private ?int $payerId = null,
     ) {
     }
 
@@ -32,5 +37,11 @@ final readonly class RefreshConversationSummaryCommand
     public function getUserId(): int
     {
         return $this->userId;
+    }
+
+    public function getPayerId(): int
+    {
+        // Unset in a command that was queued before this field existed.
+        return $this->payerId ?? $this->userId;
     }
 }

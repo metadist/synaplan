@@ -13,6 +13,7 @@ use App\Tests\Controller\IncognitoAccessTest;
 use App\Tests\Controller\InternalVoiceCallbackSignatureTest;
 use App\Tests\Controller\OwnedRecordsAccessTest;
 use App\Tests\Controller\ProjectAccessMatrixTest;
+use App\Tests\Controller\SharedChatWritingTest;
 use App\Tests\Controller\WidgetOwnerAccessTest;
 use App\Tests\Controller\WidgetTestSessionControllerTest;
 use App\Tests\Integration\Controller\Research\ResearchRunAccessTest;
@@ -49,6 +50,7 @@ final class RouteIsolationLedgerTest extends KernelTestCase
         OwnedRecordsAccessTest::class,
         ProjectAccessMatrixTest::class,
         ResearchRunAccessTest::class,
+        SharedChatWritingTest::class,
         WidgetOwnerAccessTest::class,
         WidgetTestSessionControllerTest::class,
     ];

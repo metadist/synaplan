@@ -7,6 +7,7 @@ namespace App\Service\Multitask\Execution\Runner;
 use App\Entity\File;
 use App\Entity\Message;
 use App\Repository\FileRepository;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\File\ConversationFileCatalog;
 use App\Service\Message\ChatErrorPresenter;
 use App\Service\Message\Handler\FileAnalysisHandler;
@@ -262,7 +263,7 @@ final readonly class FileAnalysisRunner implements TaskRunner
                 continue;
             }
             $file = $this->fileRepository->find($pick->fileId);
-            if ($file instanceof File && $file->getUserId() === $userId) {
+            if ($file instanceof File && SharedChats::mayOpen($file, $userId, $context->options)) {
                 $synthetic->addFile($file);
                 ++$attached;
             }

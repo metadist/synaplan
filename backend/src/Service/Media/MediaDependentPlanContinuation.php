@@ -270,7 +270,7 @@ final readonly class MediaDependentPlanContinuation
             }
             $type = is_string($file['type'] ?? null) ? $file['type'] : 'file';
             $sourceText = is_string($file['source_text'] ?? null) ? $file['source_text'] : null;
-            $registered = $this->files->register((int) $message->getUserId(), $path, $type, $messageId, fileText: $sourceText);
+            $registered = $this->files->register(Message::personOf($message), $path, $type, $messageId, fileText: $sourceText);
             if (null !== $registered) {
                 $message->addFile($registered);
             }

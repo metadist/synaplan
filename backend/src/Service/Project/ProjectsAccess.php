@@ -17,7 +17,8 @@ use App\Service\Billing\PremiumFeatureGate;
  * {@see PremiumFeatureGate}, the one place that decides it for every paid
  * feature. The board has its own switch with the same positions
  * ({@see ProjectsConfig::boardAudience()}), and so have calendar files
- * ({@see ProjectsConfig::calendarAudience()}).
+ * ({@see ProjectsConfig::calendarAudience()}) and writing together
+ * ({@see ProjectsConfig::sharingAudience()}).
  */
 final readonly class ProjectsAccess
 {
@@ -79,6 +80,12 @@ final readonly class ProjectsAccess
     public function allowsCalendarOwner(?int $userId): bool
     {
         return $this->reachesOwner($this->config->calendarAudience(), $userId);
+    }
+
+    /** Whether other people can write in the project chats of this account. */
+    public function allowsSharingOwner(?int $userId): bool
+    {
+        return $this->reachesOwner($this->config->sharingAudience(), $userId);
     }
 
     private function reaches(ProjectsAudience $audience, ?User $user): bool

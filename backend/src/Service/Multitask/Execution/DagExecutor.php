@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Multitask\Execution;
 
+use App\Service\Chat\Shared\ChatWriters;
 use App\Service\Exception\StreamCancelledException;
 use App\Service\Multitask\Execution\Parallel\MediaNodeDispatcher;
 use App\Service\Multitask\Execution\Parallel\MediaNodeRequest;
@@ -62,6 +63,7 @@ final readonly class DagExecutor
         private SearchRecovery $searchRecovery,
         private ?ToolCallRecovery $toolCallRecovery = null,
         private ?ModelFallbackRecovery $modelFallback = null,
+        private ?ChatWriters $writers = null,
     ) {
     }
 
@@ -192,8 +194,10 @@ final readonly class DagExecutor
                         if (count($inflight) >= $cap) {
                             continue; // wait for a slot
                         }
-                        $inflight[$node->id] = $this->mediaDispatcher->dispatch($this->mediaRequest($node, $context));
-                        $this->emitState($progressCallback, $node, 'running');
+                        if (!$this->refuse($node, $context, $progressCallback)) {
+                            $inflight[$node->id] = $this->mediaDispatcher->dispatch($this->mediaRequest($node, $context));
+                            $this->emitState($progressCallback, $node, 'running');
+                        }
                         $progressed = true;
                     } else {
                         $this->runNodeInline($plan, $context, $node, $progressCallback);
@@ -225,16 +229,10 @@ final readonly class DagExecutor
     /**
      * Run a node synchronously in the current process (text/other; and the media
      * fallback in sequential mode). Sets the result and emits files + state.
-     * An incognito chat does not run a step the loop leaves out of its runs
-     * ({@see IncognitoPlanSteps}).
      */
     private function runNodeInline(TaskPlan $plan, NodeContext $context, TaskNode $node, ?callable $progressCallback): void
     {
-        $refused = IncognitoPlanSteps::refusal($node->capability, $context);
-        if (null !== $refused) {
-            $context->setResult($node->id, $refused);
-            $this->emitNodeOutcome($progressCallback, $node, $refused, $context);
-
+        if ($this->refuse($node, $context, $progressCallback)) {
             return;
         }
 
@@ -322,6 +320,22 @@ final readonly class DagExecutor
         $context->setResult($node->id, $result);
         $this->emitFilesFor($node, $result, $progressCallback);
         $this->emitNodeOutcome($progressCallback, $node, $result, $context);
+    }
+
+    /**
+     * Settles a step that an incognito chat or a chat several people write in
+     * does not run ({@see IncognitoPlanSteps}, {@see SharedChatPlanSteps}).
+     */
+    private function refuse(TaskNode $node, NodeContext $context, ?callable $progressCallback): bool
+    {
+        $refused = IncognitoPlanSteps::refusal($node->capability, $context) ?? SharedChatPlanSteps::refusal($node->capability, $context, $this->writers);
+        if (null === $refused) {
+            return false;
+        }
+        $context->setResult($node->id, $refused);
+        $this->emitNodeOutcome($progressCallback, $node, $refused, $context);
+
+        return true;
     }
 
     /**

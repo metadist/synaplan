@@ -8,6 +8,7 @@ use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\MessageMeta;
 use App\Entity\User;
+use App\Repository\ChatRepository;
 use App\Repository\UserRepository;
 use App\Service\Chat\Shared\ChatWriters;
 use App\Service\Chat\Shared\WritableChats;
@@ -62,6 +63,17 @@ final class ChatWritersTest extends TestCase
         self::assertFalse($this->writers(shared: true, level: Permission::Edit)->mayGoOn($this->chat(), 404, true));
     }
 
+    #[TestWith([self::OWNER, 5, null, true])]
+    #[TestWith([self::MEMBER, 5, Permission::Read, true])]
+    #[TestWith([self::MEMBER, 5, null, false])]
+    #[TestWith([404, 5, Permission::Edit, false])]
+    #[TestWith([self::MEMBER, null, null, true])]
+    #[TestWith([self::MEMBER, 6, null, true])]
+    public function testAPersonReadsTheAnswersToThemAsLongAsTheyReadTheChat(int $person, ?int $chat, ?Permission $level, bool $expected): void
+    {
+        self::assertSame($expected, $this->writers(shared: true, level: $level)->stillReads($person, $chat));
+    }
+
     private function writers(bool $shared, ?Permission $level): ChatWriters
     {
         $writable = $this->createStub(WritableChats::class);
@@ -76,7 +88,10 @@ final class ChatWritersTest extends TestCase
             return 404 === $id ? null : $user;
         });
 
-        return new ChatWriters($writable, $gate, $users, $shared ? ChatOfOnePerson::joinedByOthers() : ChatOfOnePerson::shared());
+        $chats = $this->createStub(ChatRepository::class);
+        $chats->method('find')->willReturnCallback(fn (int $id): ?Chat => 5 === $id ? $this->chat() : null);
+
+        return new ChatWriters($writable, $gate, $users, $shared ? ChatOfOnePerson::joinedByOthers() : ChatOfOnePerson::shared(), $chats);
     }
 
     private function chat(): Chat

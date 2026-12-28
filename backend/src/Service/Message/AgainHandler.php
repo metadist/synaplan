@@ -51,7 +51,8 @@ final readonly class AgainHandler
         // Get original incoming message
         $originalMessage = $this->em->getRepository(Message::class)->find($originalMessageId);
 
-        if (!$originalMessage || $originalMessage->getUserId() !== $user->getId()) {
+        // In a chat several people write in, everybody repeats their own questions only.
+        if (!$originalMessage || $originalMessage->getUserId() !== $user->getId() || Message::personOf($originalMessage) !== $user->getId()) {
             throw new \RuntimeException('Original message not found or access denied');
         }
 

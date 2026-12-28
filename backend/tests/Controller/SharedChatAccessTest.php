@@ -12,18 +12,24 @@ use App\Entity\File;
 use App\Entity\GroupMember;
 use App\Entity\Message;
 use App\Entity\Project;
+use App\Entity\Run;
 use App\Entity\User;
 use App\Repository\ConfigRepository;
+use App\Repository\RunRepository;
+use App\Service\Chat\Loop\ChatRunRecords;
 use App\Service\Project\ProjectsConfig;
 use App\Service\Research\Run\ResearchConfig;
 use App\Service\Research\Run\ResearchStateStore;
+use App\Service\Run\RedisRunKeys;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use App\Tests\Trait\SharedChatFixturesTrait;
+use App\Tests\Unit\Service\Run\MemoryRunKeys;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
@@ -94,6 +100,39 @@ final class SharedChatAccessTest extends WebTestCase
         $this->shareChat($this->chat, $this->ben, null);
 
         self::assertContains($attach(), [403, 404], 'the chat refuses him now, and so must the answer that is written into it');
+    }
+
+    /** The run is his, but what it says and does is part of the chat. */
+    public function testARemovedPersonReachesNoRunOfTheirOwnInTheChat(): void
+    {
+        static::getContainer()->set(RedisRunKeys::class, new MemoryRunKeys(new MockClock()));
+        $this->shareChat($this->chat, $this->ben);
+        $id = '01JD6Q3Z8Y9X7W6V5T4S300017';
+        $run = new Run($id, Run::KIND_CHAT, (int) $this->ben->getId(), ChatRunRecords::ORIGIN, 'Compare the offers.', time());
+        $run->setStartedBy((int) $this->ben->getId());
+        $run->setChatId((int) $this->chat->getId());
+        $run->progress(Run::STATUS_RUNNING, null, 1, 0, null, time());
+        static::getContainer()->get(RunRepository::class)->save($run);
+        $reached = function () use ($id): array {
+            $codes = [];
+            foreach (['', '/events', '/steps'] as $part) {
+                $codes['GET '.$part] = $this->get($this->ben, '/api/v1/runs/'.$id.$part);
+            }
+            $codes['stop'] = $this->post($this->ben, '/api/v1/runs/'.$id.'/stop', []);
+            $codes['answer'] = $this->post($this->ben, '/api/v1/runs/'.$id.'/answer', ['answers' => ['Blue']]);
+            $codes['go on'] = $this->post($this->ben, '/api/v1/runs', ['continueFrom' => $id]);
+            $this->get($this->ben, '/api/v1/runs?chatId='.$this->chat->getId());
+            $codes['listed'] = \count(json_decode((string) $this->client->getResponse()->getContent(), true)['runs']);
+
+            return $codes;
+        };
+        self::assertSame(['GET ' => 200, 'GET /events' => 200, 'GET /steps' => 200, 'stop' => 200, 'answer' => 409, 'go on' => 409, 'listed' => 1], $reached());
+
+        $this->shareChat($this->chat, $this->ben, 'read');
+        self::assertSame(200, $this->get($this->ben, '/api/v1/runs/'.$id.'/events'), 'who may read the chat reads on');
+        $this->shareChat($this->chat, $this->ben, null);
+
+        self::assertSame(['GET ' => 404, 'GET /events' => 404, 'GET /steps' => 404, 'stop' => 404, 'answer' => 404, 'go on' => 404, 'listed' => 0], $reached());
     }
 
     /** A file of their own stays theirs, whatever happens to the chat it was sent in. */
@@ -183,11 +222,13 @@ final class SharedChatAccessTest extends WebTestCase
         $his = $this->newProject($this->ben, 'Garden');
 
         $this->authenticateClient($this->client, $this->ben);
-        $this->client->request('PUT', '/api/v1/projects/'.$his->getUuid().'/chats/'.$this->chat->getId());
-        self::assertContains($this->client->getResponse()->getStatusCode(), [403, 404]);
-        $this->client->request('DELETE', '/api/v1/projects/'.$this->project->getUuid().'/chats/'.$this->chat->getId());
-        self::assertContains($this->client->getResponse()->getStatusCode(), [403, 404]);
+        $answers = [];
+        foreach (['PUT' => $his, 'DELETE' => $this->project] as $method => $project) {
+            $this->client->request($method, '/api/v1/projects/'.$project->getUuid().'/chats/'.$this->chat->getId());
+            $answers[$method] = $this->client->getResponse()->getStatusCode();
+        }
 
+        self::assertSame(['PUT' => 404, 'DELETE' => 404], $answers);
         self::assertSame((int) $this->project->getId(), (int) $this->em->getConnection()->fetchOne('SELECT BPROJECTID FROM BCHATS WHERE BID = ?', [$this->chat->getId()]));
     }
 
@@ -213,16 +254,55 @@ final class SharedChatAccessTest extends WebTestCase
         $share = static fn (User $to, string $as): array => ['kind' => 'conversation', 'subjectType' => 'user', 'subjectId' => (int) $to->getId(), 'permission' => $as];
         $chat = ['resource' => (string) $this->chat->getId()];
 
-        self::assertContains($this->post($this->ben, '/api/v1/shares', $share($cem, 'read') + $chat), [403, 404], 'he lets nobody in');
-        self::assertContains($this->post($this->ben, '/api/v1/shares', $share($this->ben, 'edit') + $chat), [400, 403, 404], 'he does not raise himself');
-        self::assertContains($this->post($this->ben, '/api/v1/shares', $share($dora, 'edit') + $chat), [403, 404], 'he raises nobody else');
-        $this->authenticateClient($this->client, $this->ben);
+        $answers = [
+            'he lets somebody in' => $this->post($this->ben, '/api/v1/shares', $share($cem, 'read') + $chat),
+            'he raises himself' => $this->post($this->ben, '/api/v1/shares', $share($this->ben, 'edit') + $chat),
+            'he raises somebody else' => $this->post($this->ben, '/api/v1/shares', $share($dora, 'edit') + $chat),
+            'he makes a public link' => $this->post($this->ben, '/api/v1/chats/'.$this->chat->getId().'/share', ['enable' => true]),
+        ];
         $this->client->request('DELETE', '/api/v1/shares?'.http_build_query($share($dora, 'read') + $chat));
-        self::assertContains($this->client->getResponse()->getStatusCode(), [403, 404], 'he puts nobody out');
-        self::assertContains($this->post($this->ben, '/api/v1/chats/'.$this->chat->getId().'/share', ['enable' => true]), [403, 404], 'he makes no public link');
+        $answers['he puts somebody out'] = $this->client->getResponse()->getStatusCode();
 
+        self::assertSame([
+            'he lets somebody in' => 403,
+            'he raises himself' => 422,
+            'he raises somebody else' => 422,
+            'he makes a public link' => 404,
+            'he puts somebody out' => 403,
+        ], $answers);
         self::assertSame([$level, null, 'read'], [$this->levelOf($this->chat, $this->ben), $this->levelOf($this->chat, $cem), $this->levelOf($this->chat, $dora)]);
         self::assertSame(0, (int) $this->em->getConnection()->fetchOne('SELECT BISPUBLIC FROM BCHATS WHERE BID = ?', [$this->chat->getId()]));
+    }
+
+    /** Whether a chat is in a project, and whether its owner may write together with others, is told to nobody who may not share it. */
+    public function testARefusedShareTellsAStrangerNothingAboutTheChat(): void
+    {
+        $cem = $this->newPerson('Cem Aksoy');
+        $plain = $this->newChat($this->ana);
+        $answer = function (Chat $chat) use ($cem): array {
+            $status = $this->post($cem, '/api/v1/shares', [
+                'kind' => 'conversation', 'resource' => (string) $chat->getId(), 'subjectType' => 'user', 'subjectId' => (int) $this->ben->getId(), 'permission' => 'edit',
+            ]);
+
+            return [$status, $this->client->getResponse()->getContent()];
+        };
+
+        $asked = $answer($this->chat);
+        self::assertSame([422, '{"error":"This item cannot be shared with \u0022edit\u0022."}'], $asked);
+        self::assertSame($asked, $answer($plain));
+        $this->switchSharing(writingTogether: false);
+        self::assertSame($asked, $answer($this->chat));
+    }
+
+    /** Nobody but the owner manages a chat. */
+    public function testThereIsNoLevelAboveTheRightToWrite(): void
+    {
+        $this->shareChat($this->chat, $this->ben);
+
+        self::assertSame(422, $this->post($this->ana, '/api/v1/shares', [
+            'kind' => 'conversation', 'resource' => (string) $this->chat->getId(), 'subjectType' => 'user', 'subjectId' => (int) $this->ben->getId(), 'permission' => 'manage',
+        ]));
+        self::assertSame('edit', $this->levelOf($this->chat, $this->ben));
     }
 
     // --- ids in the body of a message ---

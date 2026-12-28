@@ -10,6 +10,7 @@ use App\Repository\FileRepository;
 use App\Repository\ModerationBlockRepository;
 use App\Repository\PromptRepository;
 use App\Repository\WidgetRepository;
+use App\Service\Chat\Shared\WritableChats;
 use App\Service\File\KnowledgeFolderLabels;
 use App\Service\Iam\ConversationFeedbackCleanup;
 use App\Service\Iam\Exception\UnknownResourceKindException;
@@ -64,6 +65,7 @@ final class ResourceKindRegistryTest extends TestCase
             $this->createStub(ConversationFeedbackCleanup::class),
             new NullLogger(),
             $this->createStub(ModerationBlockRepository::class),
+            $this->createStub(WritableChats::class),
         );
 
         self::assertSame('conversation', $kind->key());

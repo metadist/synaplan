@@ -68,7 +68,7 @@ final class MessageProcessorFactory
         return new MessageProcessor(
             $preProcessor,
             new TurnClassificationResolver($classifier, $modelConfigService, $agentConfig, $promptService, new TopicIntentRule(new SystemCapabilityRegistry()), $logger),
-            new TurnHistoryLoader($messageRepository, $conversationSummaryService, $logger),
+            new TurnHistoryLoader($messageRepository, $conversationSummaryService, $logger, ChatOfOnePerson::shared()),
             new TurnWebSearch(
                 $webSearch,
                 $searchQueryGenerator,
@@ -80,6 +80,7 @@ final class MessageProcessorFactory
             ),
             new TurnDispatcher($router, $taskPlanExecutor, $taskPlanner, $taskPlanStore, $multitaskConfig, $modelConfigService, $logger),
             $logger,
+            ChatOfOnePerson::shared(),
             $autoResearch,
         );
     }

@@ -122,6 +122,12 @@ class Message
         return 'IN' === $this->direction ? $this->authorId ?? $this->userId : null;
     }
 
+    /** The person whose message this answer answers. Unknown for answers written before the author was stored. */
+    public function replyTo(): ?int
+    {
+        return 'IN' === $this->direction ? null : $this->authorId;
+    }
+
     public function setAuthorId(?int $authorId): self
     {
         $this->authorId = $authorId;

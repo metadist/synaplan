@@ -91,12 +91,13 @@ final readonly class KnowledgeSearchTool
      * run that has no request to read the folder from.
      *
      * @param array<string, mixed> $input
+     * @param int|null             $ownerId whose folder it is, when it is not the person's own; the caller has checked that they may read it
      *
      * @return array{text: string, isError: bool, summary: string}
      */
-    public function executeInFolder(array $input, User $user, string $ragGroupKey): array
+    public function executeInFolder(array $input, User $user, string $ragGroupKey, ?int $ownerId = null): array
     {
-        return $this->search($input, $user, null, $ragGroupKey);
+        return $this->search($input, $user, null, $ragGroupKey, ownerId: $ownerId);
     }
 
     /**
@@ -117,23 +118,21 @@ final readonly class KnowledgeSearchTool
      *
      * @return array{text: string, isError: bool, summary: string}
      */
-    private function search(array $input, User $user, ?RuntimeProfile $assistant, ?string $ragGroupKey, bool $library = false): array
+    private function search(array $input, User $user, ?RuntimeProfile $assistant, ?string $ragGroupKey, bool $library = false, ?int $ownerId = null): array
     {
         $query = \is_string($input['query'] ?? null) ? trim($input['query']) : '';
         if ('' === $query) {
             return $this->error('', 'knowledge_search requires a query.');
         }
 
+        $userId = (int) $user->getId();
+        $limit = $this->limit($input['limit'] ?? null);
         try {
-            $found = $library
-                ? $this->knowledge->searchLibraryForTool((int) $user->getId(), $query, $this->limit($input['limit'] ?? null))
-                : $this->knowledge->searchForTool(
-                    (int) $user->getId(),
-                    $query,
-                    $ragGroupKey,
-                    $assistant,
-                    $this->limit($input['limit'] ?? null),
-                );
+            $found = match (true) {
+                $library => $this->knowledge->searchLibraryForTool($userId, $query, $limit),
+                null !== $ownerId && null !== $ragGroupKey => $this->knowledge->searchFolderOf($ownerId, $ragGroupKey, $userId, $query, $limit),
+                default => $this->knowledge->searchForTool($userId, $query, $ragGroupKey, $assistant, $limit),
+            };
         } catch (\Throwable $e) {
             $this->logger->warning('KnowledgeSearchTool: search failed', [
                 'user_id' => $user->getId(),

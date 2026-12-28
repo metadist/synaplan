@@ -178,7 +178,7 @@ final readonly class ChatLoopTurn
                 (int) $scope->user->getId(),
                 $scope->chatId(),
                 $message->getId(),
-                new ChatRunPrompt($model->provider, $model->modelName, $turn->language(), $call->basePrompt, $call->transcript, $this->gate->rates($model->model), $model->model?->getContextWindowTokens(), $remembers && !$scope->isAccountFree(), self::incognito($scope), self::maxOutput($call->aiOptions)),
+                new ChatRunPrompt($model->provider, $model->modelName, $turn->language(), $call->basePrompt, $call->transcript, $this->gate->rates($model->model), new ChatRunTokenLimits($model->model?->getContextWindowTokens(), self::maxOutput($call->aiOptions)), $remembers && !$scope->isAccountFree(), self::incognito($scope), $scope->shared),
                 $scope->isIncognito() ? '' : mb_substr($message->getText(), 0, 500),
                 self::idempotencyKey($message, $turn, $scope),
                 new ChatRunReply($preamble, ChatRunCalls::read($this->parser, $reply->toolCalls), FacadeChatRunModel::micro($reply->metadata['facade_charged_cost'] ?? null), tokens: FacadeChatRunModel::tokens($reply->metadata['usage'] ?? null)),
@@ -200,7 +200,7 @@ final readonly class ChatLoopTurn
         }
 
         // The tail replays the run's log from the start, its `started` event included.
-        $state = $this->tail->follow($start->runId, (string) ($turn->options['track_id'] ?? ''), $streamCallback, $progressCallback);
+        $state = $this->tail->follow($start->runId, (int) $scope->user->getId(), (string) ($turn->options['track_id'] ?? ''), $streamCallback, $progressCallback);
         if (null !== $state && $state->isTerminal()) {
             // Whoever comes first posts it; the stream must not wait for the worker.
             $this->delivery->deliver($state);
@@ -302,7 +302,7 @@ final readonly class ChatLoopTurn
         $message = $turn->message;
         $now = time();
         $row = (new Message())
-            ->setUserId((int) $message->getUserId())
+            ->forTurnOf($message)
             ->setChat($chat)
             ->setTrackingId($message->getTrackingId())
             ->setProviderIndex($message->getProviderIndex())

@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Service\Chat\Shared;
 
 use App\Entity\Chat;
+use App\Entity\ChatSummary;
 use App\Entity\File;
 use App\Entity\Message;
+use App\Entity\MessageMeta;
+use App\Entity\SearchResult;
 use App\Entity\User;
 use App\Repository\ChatFileRepository;
 use App\Repository\FileRepository;
 use App\Service\Chat\ChatDeletionService;
+use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Iam\ConversationCopyService;
 use App\Service\Iam\UserDeletionService;
 use App\Service\Message\Processing\TurnHistoryLoader;
@@ -143,11 +147,20 @@ final class SharedChatRowsTest extends KernelTestCase
     {
         $own = $this->newChat($this->ben);
         $this->said($own, 'My diary.');
-        $this->said($this->chat, 'My phone number is 555.', $this->ben)->setFileText('the text of my file');
-        $this->said($this->chat, 'Noted.', $this->ben, 'OUT');
-        $this->said($this->chat, 'Hello Ben.');
-        $this->em->flush();
+        $his = $this->said($this->chat, 'My phone number is 555.', $this->ben)->setFileText('the text of my file')->setMeta('quoted_text', 'My quote.')->setMeta('kept', 'yes')->setMeta('web_search_query', 'who has 555');
+        $this->attached($his, $this->ben, 'offer.pdf');
+        $answer = $this->said($this->chat, 'Noted.', $this->ben, 'OUT')->setMeta('web_search_query', 'who has 555')->setMeta('media_prompt', 'a card with 555')
+            ->setMeta('task_plan_definition', '{"nodes":[{"params":{"text":"555"}}]}');
+        $this->said($this->chat, 'Hello Ben.')->setMeta('quoted_text', 'Her quote.')->setMeta('quoted_message_id', (string) $answer->getId());
+        $this->said($this->chat, 'Is that right?')->setMeta('quoted_text', '555')->setMeta('quoted_message_id', (string) $his->getId());
+        $this->em->persist((new SearchResult())->setMessage($his)->setQuery('who has 555')->setTitle('Phone book')->setUrl('https://example.test'));
+        $this->em->getConnection()->insert('BMESSAGE_TASKS', [
+            'BMESSAGEID' => $his->getId(), 'BNODEID' => 'n1', 'BCAPABILITY' => 'chat', 'BSTATUS' => 'done',
+            'BRESULTREF' => '{"text":"Noted.","query":"who has 555","step_input":"My phone number is 555."}',
+        ]);
         [$ana, $ben] = [(int) $this->ana->getId(), (int) $this->ben->getId()];
+        $this->em->persist((new ChatSummary())->setChatId((int) $this->chat->getId())->setUserId($ana)->setSummary('Ben has the phone number 555.'));
+        $this->em->flush();
 
         static::getContainer()->get(UserDeletionService::class)->deleteUser($this->ben);
 
@@ -155,8 +168,24 @@ final class SharedChatRowsTest extends KernelTestCase
             ['BDIRECT' => 'IN', 'BUSERID' => $ana, 'BAUTHORID' => $ben, 'BSTATUS' => 'complete', 'BTEXT' => 'Message deleted'],
             ['BDIRECT' => 'OUT', 'BUSERID' => $ana, 'BAUTHORID' => $ben, 'BSTATUS' => 'complete', 'BTEXT' => 'Noted.'],
             ['BDIRECT' => 'IN', 'BUSERID' => $ana, 'BAUTHORID' => null, 'BSTATUS' => 'complete', 'BTEXT' => 'Hello Ben.'],
+            ['BDIRECT' => 'IN', 'BUSERID' => $ana, 'BAUTHORID' => null, 'BSTATUS' => 'complete', 'BTEXT' => 'Is that right?'],
         ], $this->rows($this->chat));
-        self::assertSame('', $this->em->getConnection()->fetchOne('SELECT BFILETEXT FROM BMESSAGES WHERE BCHATID = ? ORDER BY BID LIMIT 1', [$this->chat->getId()]));
+        $connection = $this->em->getConnection();
+        self::assertSame('', $connection->fetchOne('SELECT BFILETEXT FROM BMESSAGES WHERE BCHATID = ? ORDER BY BID LIMIT 1', [$this->chat->getId()]));
+        self::assertSame([
+            ['kept', 'yes'],
+            ['quoted_text', 'Her quote.'],
+            ['quoted_message_id', (string) $answer->getId()],
+            ['quoted_message_id', (string) $his->getId()],
+        ], $connection->fetchAllNumeric(
+            // Every message of a shared project chat also carries the marks of both.
+            'SELECT q.BMETAKEY, q.BMETAVALUE FROM BMESSAGEMETA q INNER JOIN BMESSAGES m ON m.BID = q.BMESSAGEID WHERE m.BCHATID = ? AND q.BMETAKEY NOT IN (?, ?) ORDER BY m.BID, q.BID',
+            [$this->chat->getId(), MessageMeta::KEY_PROJECT, MessageMeta::KEY_SHARED],
+        ));
+        self::assertSame(['text' => 'Noted.'], json_decode((string) $connection->fetchOne('SELECT BRESULTREF FROM BMESSAGE_TASKS WHERE BMESSAGEID = ?', [$his->getId()]), true));
+        self::assertSame([['', 'Phone book']], $connection->fetchAllNumeric('SELECT BQUERY, BTITLE FROM BSEARCHRESULTS WHERE BMESSAGEID = ?', [$his->getId()]));
+        self::assertSame([], static::getContainer()->get(FileRepository::class)->findFilesByChatId($ana, (int) $this->chat->getId()));
+        self::assertSame(0, (int) $connection->fetchOne('SELECT COUNT(*) FROM BCHATSUMMARIES WHERE BCHATID = ?', [$this->chat->getId()]), 'a summary retells it');
         self::assertSame([], $this->rows($own));
     }
 
@@ -184,6 +213,23 @@ final class SharedChatRowsTest extends KernelTestCase
         self::assertStringContainsString('White it is.', $read[0]);
         self::assertStringNotContainsStringIgnoringCase('black', $read[0]);
         self::assertSame(['We paint it white.', 'White it is.'], [$exchange['question']->getText(), $exchange['answer']->getText()]);
+    }
+
+    /** While a run of the owner waits for them, what somebody else writes is not taken for their words. */
+    public function testAWaitingRunIsReadWithTheQuestionOfItsPerson(): void
+    {
+        $question = $this->said($this->chat, 'Remind me to call the notary.', $this->ana, secondsAgo: 60);
+        $reply = $this->said($this->chat, '', $this->ana, 'OUT', 50)->setMeta(ChatRunDelivery::META, 'run-ana');
+        $this->said($this->chat, 'Remind me to sell the flat.', $this->ben, secondsAgo: 40);
+        $this->said($this->chat, '', $this->ben, 'OUT', 30)->setMeta(ChatRunDelivery::META, 'run-ben');
+        $this->em->flush();
+        $exchange = static::getContainer()->get(ProjectBoardExchange::class);
+        $chat = (int) $this->chat->getId();
+
+        $asking = $exchange->asking($chat, (int) $this->ana->getId(), 'run-ana');
+
+        self::assertSame([$question->getId(), $reply->getId()], [$asking['question']->getId(), $asking['reply']?->getId()]);
+        self::assertNull($exchange->asking($chat, (int) $this->ben->getId(), 'run-ben'));
     }
 
     /**

@@ -138,6 +138,17 @@ class ShareRepository extends ServiceEntityRepository
         ?string $kind = null,
         ?string $resourceId = null,
     ): array {
+        /** @var list<Share> $rows */
+        $rows = $this->reaching($userId, $groupIds, $kind, $resourceId)->orderBy('s.created', 'ASC')->getQuery()->getResult();
+
+        return $rows;
+    }
+
+    /**
+     * @param list<int> $groupIds
+     */
+    private function reaching(int $userId, array $groupIds, ?string $kind, ?string $resourceId): QueryBuilder
+    {
         $qb = $this->createQueryBuilder('s');
         $or = $qb->expr()->orX(
             $qb->expr()->andX(
@@ -167,10 +178,7 @@ class ShareRepository extends ServiceEntityRepository
             $qb->andWhere('s.resourceId = :resourceId')->setParameter('resourceId', $resourceId);
         }
 
-        /** @var list<Share> $rows */
-        $rows = $qb->orderBy('s.created', 'ASC')->getQuery()->getResult();
-
-        return $rows;
+        return $qb;
     }
 
     /**
@@ -181,7 +189,7 @@ class ShareRepository extends ServiceEntityRepository
      * wrote stays on the row and works again once the audience is back on (#2096).
      *
      * This is the one read seam for access: AccessGate, shared-with-me, RAG
-     * scopes, shared prompts and tools all come through findForSubjects.
+     * scopes, shared prompts and tools all come through {@see reaching()}.
      */
     private function everyoneSubjectExpression(QueryBuilder $qb): Composite|string
     {
@@ -200,6 +208,10 @@ class ShareRepository extends ServiceEntityRepository
     /**
      * Highest permission this user holds on one resource, or null if none.
      *
+     * It reads the column, not the share: an object this process has loaded
+     * before keeps the level it had then, and an answer that takes minutes
+     * asks again whether its person may still write.
+     *
      * @param list<int> $groupIds
      */
     public function highestPermission(
@@ -209,8 +221,8 @@ class ShareRepository extends ServiceEntityRepository
         string $resourceId,
     ): ?Permission {
         $highest = null;
-        foreach ($this->findForSubjects($userId, $groupIds, $kind, $resourceId) as $share) {
-            $permission = Permission::tryFrom($share->getPermission());
+        foreach ($this->reaching($userId, $groupIds, $kind, $resourceId)->select('s.permission')->getQuery()->getSingleColumnResult() as $level) {
+            $permission = Permission::tryFrom((string) $level);
             if (null === $permission) {
                 continue;
             }
@@ -230,6 +242,23 @@ class ShareRepository extends ServiceEntityRepository
             ->andWhere('s.resourceId = :resourceId')
             ->setParameter('kind', $kind)
             ->setParameter('resourceId', $resourceId)
+            ->getQuery()
+            ->execute();
+    }
+
+    /** Every share of the resource at one level gets another one. */
+    public function lower(string $kind, string $resourceId, Permission $from, Permission $to): void
+    {
+        $this->createQueryBuilder('s')
+            ->update()
+            ->set('s.permission', ':to')
+            ->where('s.resourceKind = :kind')
+            ->andWhere('s.resourceId = :resourceId')
+            ->andWhere('s.permission = :from')
+            ->setParameter('kind', $kind)
+            ->setParameter('resourceId', $resourceId)
+            ->setParameter('from', $from->value)
+            ->setParameter('to', $to->value)
             ->getQuery()
             ->execute();
     }

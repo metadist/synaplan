@@ -14,6 +14,7 @@ use App\Repository\UserRepository;
 use App\Service\Iam\Exception\ShareNotAllowedException;
 use App\Service\Iam\Exception\UnknownResourceKindException;
 use App\Service\Iam\ResourceKind\ConversationKind;
+use App\Service\Iam\ResourceKind\KindVeto;
 use App\Service\Iam\ResourceKind\ResourceCard;
 use App\Service\Iam\ResourceKind\ResourceKindRegistry;
 use App\Service\Iam\ResourceKind\ShareableResourceKindInterface;
@@ -92,7 +93,7 @@ final readonly class ShareService
         if (0 === $ownerId) {
             throw new ShareNotAllowedException('This item cannot be shared.');
         }
-        $this->assertKindAllows($kindImpl, $resourceId, $level);
+        KindVeto::assertAllows($kindImpl, $resourceId, $subjectType, $level, fn (): bool => $this->accessGate->decide($actor, $kind, $resourceId, Permission::Manage));
 
         if (Share::SUBJECT_EVERYONE === $subjectType) {
             $subjectId = 0;
@@ -168,7 +169,7 @@ final readonly class ShareService
         if (0 !== $kindImpl->ownerId($resourceId)) {
             throw new ShareNotAllowedException('Only system-owned items can be shared by the platform.');
         }
-        $this->assertKindAllows($kindImpl, $resourceId, $level);
+        KindVeto::assertAllows($kindImpl, $resourceId, $subjectType, $level, static fn (): bool => true);
         if (Share::SUBJECT_EVERYONE === $subjectType) {
             $subjectId = 0;
         } else {
@@ -176,14 +177,6 @@ final readonly class ShareService
         }
 
         return $this->writeGrant(Share::PLATFORM_GRANTOR, $kindImpl, $resourceId, $subjectType, $subjectId, $level, '');
-    }
-
-    private function assertKindAllows(ShareableResourceKindInterface $kindImpl, string $resourceId, Permission $level): void
-    {
-        $kindImpl->assertShareable($resourceId);
-        if (!in_array($level, $kindImpl->supportedPermissions(), true)) {
-            throw new ShareNotAllowedException(sprintf('This item cannot be shared with "%s".', $level->value));
-        }
     }
 
     private function writeGrant(

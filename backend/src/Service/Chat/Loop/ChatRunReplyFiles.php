@@ -160,7 +160,7 @@ final readonly class ChatRunReplyFiles
     {
         $message = null === $id || $id <= 0 ? null : $this->messages->find($id);
         if (!$message instanceof Message
-            || $message->getUserId() !== $state->userId
+            || Message::personOf($message) !== $state->userId
             || $message->getChatId() !== $state->chatId
             || $direction !== $message->getDirection()) {
             return null;

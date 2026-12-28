@@ -28,6 +28,7 @@ use App\Service\Project\ProjectChatScope;
 use App\Service\Project\ProjectOverview;
 use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectsConfig;
+use App\Tests\Support\ChatOfOnePerson;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -129,11 +130,12 @@ final class StreamRagGroupKeyTest extends TestCase
             $this->createStub(MessageForwardingService::class),
             new StreamMessageMeta(new NullLogger()),
             new NullLogger(),
-            new ProjectChatScope($config, $repo, $access, $overview, $this->createStub(\App\Repository\ProjectBriefRepository::class), $this->createStub(\App\Service\Project\Board\ProjectBoardContext::class), $this->createStub(\App\Service\Project\Board\ProjectNotesContext::class)),
+            new ProjectChatScope($config, $repo, $access, $overview, $this->createStub(\App\Repository\ProjectBriefRepository::class), $this->createStub(\App\Service\Project\Board\ProjectBoardContext::class), $this->createStub(\App\Service\Project\Board\ProjectNotesContext::class), ChatOfOnePerson::shared()),
             new StreamAttachmentGate($this->createStub(MessageRepository::class)),
             $this->createStub(ProjectFileIntake::class),
             $this->createStub(ChatRunMessageAnswer::class),
             new StreamGuestTrial($this->createStub(GuestSessionService::class)),
+            ChatOfOnePerson::writers(),
         );
 
         $state = new StreamTurnState($turn, new PerfTimer(), ['id' => null, 'name' => null, 'provider' => null]);

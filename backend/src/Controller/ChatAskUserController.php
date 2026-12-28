@@ -8,6 +8,7 @@ use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\MessageRepository;
 use App\Service\Chat\ChatAskUserService;
+use App\Service\Chat\Shared\ChatWriters;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -23,6 +24,7 @@ final class ChatAskUserController extends AbstractController
     public function __construct(
         private MessageRepository $messages,
         private ChatAskUserService $askUser,
+        private ChatWriters $writers,
     ) {
     }
 
@@ -48,7 +50,7 @@ final class ChatAskUserController extends AbstractController
             return $this->json(['error' => 'Not authenticated'], Response::HTTP_UNAUTHORIZED);
         }
         $message = $this->messages->find($id);
-        if (!$message instanceof Message || $message->getUserId() !== $user->getId()) {
+        if (!$message instanceof Message || !$this->writers->ownsTurn($user, $message)) {
             return $this->json(['error' => 'Message not found'], Response::HTTP_NOT_FOUND);
         }
         $payload = json_decode($request->getContent(), true);

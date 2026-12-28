@@ -184,7 +184,7 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
             return ChatToolResult::text(self::NOT_AVAILABLE);
         }
         $result = null !== $scope->project
-            ? $this->knowledge->executeInFolder($args, $scope->user, $scope->project->groupKey)
+            ? $this->knowledge->executeInFolder($args, $scope->user, $scope->project->groupKey, $scope->shared ? $scope->accountId() : null)
             : $this->knowledge->executeInLibrary($args, $scope->user);
 
         return ChatToolResult::text($result['text']);
@@ -194,7 +194,8 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
      * A project chat searches its project's folder. Any other chat of a
      * person searches their own library, as the chat does by itself when
      * asked about it; an incognito chat too while "Use saved memories and
-     * knowledge" is on. A guest has no library to search.
+     * knowledge" is on. A guest has no library to search, and where several
+     * people write nobody's library is searched.
      */
     private function searchesKnowledge(ChatRunScope $scope): bool
     {

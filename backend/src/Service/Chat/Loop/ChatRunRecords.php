@@ -7,6 +7,7 @@ namespace App\Service\Chat\Loop;
 use App\Entity\Run;
 use App\Repository\RunRepository;
 use App\Service\Chat\Incognito\IncognitoSessions;
+use App\Service\Chat\Shared\ChatWriters;
 use Psr\Clock\ClockInterface;
 
 /**
@@ -22,6 +23,7 @@ final readonly class ChatRunRecords
         private RunRepository $runs,
         private ClockInterface $clock,
         private IncognitoSessions $incognito,
+        private ChatWriters $writers,
     ) {
     }
 
@@ -83,7 +85,10 @@ final readonly class ChatRunRecords
         $this->runs->save($run);
     }
 
-    /** The run when $userId started it (a row without a starter: its owner); null for everyone else. */
+    /**
+     * The run when $userId started it (a row without a starter: its owner);
+     * null for everyone else, and for somebody who was taken out of its chat.
+     */
     public function forCaller(string $runId, int $userId): ?Run
     {
         $run = $this->runs->findOneByUuid($runId);
@@ -92,6 +97,12 @@ final readonly class ChatRunRecords
         }
         $starter = $run->getStartedBy() ?? $run->getUserId();
 
-        return $starter === $userId ? $run : null;
+        return $starter === $userId && $this->writers->stillReads($userId, $run->getChatId()) ? $run : null;
+    }
+
+    /** @return list<Run> the runs this person started in a chat, the newest first */
+    public function startedBy(int $userId, int $chatId, int $limit): array
+    {
+        return $this->writers->stillReads($userId, $chatId) ? $this->runs->chatRunsStartedBy($userId, $chatId, $limit) : [];
     }
 }

@@ -39,6 +39,9 @@ final class StreamTurnState
     /** The quoted source message, once it is proven to belong to this chat and person. */
     public ?int $quotedMessageId = null;
 
+    /** What the turn streams, from the moment a model may answer. */
+    public ?StreamChunkRelay $relay = null;
+
     /** What the turn processes: the person's text, or the continuation request. */
     public string $messageText;
 

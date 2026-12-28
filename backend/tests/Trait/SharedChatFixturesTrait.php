@@ -131,7 +131,7 @@ trait SharedChatFixturesTrait
      */
     private function scriptTheModel(?\Closure $meanwhile = null): void
     {
-        $processor = $this->createMock(MessageProcessor::class);
+        $processor = $this->createStub(MessageProcessor::class);
         $processor->method('processStream')->willReturnCallback(function (Message $message, callable $stream, ?callable $status = null, array $options = []) use ($meanwhile): array {
             $this->asked[] = ['message' => (int) $message->getId(), 'person' => Message::personOf($message), 'options' => $options];
             $stream('Two metres.');

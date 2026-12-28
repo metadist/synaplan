@@ -155,8 +155,9 @@ final readonly class ChatDeletionService
     }
 
     /**
-     * Detach the user's library files from the conversation and remove the
-     * session-only (ephemeral) ones.
+     * Detach the library files of everybody who wrote in the conversation and
+     * remove the session-only (ephemeral) ones. Each file stays in the library
+     * of the person it belongs to.
      *
      * @param list<int>     $messageIds
      * @param list<Message> $messages
@@ -166,14 +167,15 @@ final readonly class ChatDeletionService
     private function releaseFiles(int $userId, array $messageIds, array $messages): array
     {
         $files = [];
-        if ([] !== $messageIds) {
-            foreach ($this->fileRepository->findAllFilesByMessageIds($userId, $messageIds) as $file) {
+        $people = array_unique([$userId, ...array_map(Message::personOf(...), $messages)]);
+        foreach ([] === $messageIds ? [] : $people as $person) {
+            foreach ($this->fileRepository->findAllFilesByMessageIds($person, $messageIds) as $file) {
                 $files[$this->fileIdentity($file)] = $file;
             }
         }
         foreach ($messages as $message) {
             foreach ($message->getFiles() as $file) {
-                if ($file->getUserId() === $userId) {
+                if (\in_array($file->getUserId(), $people, true)) {
                     $files[$this->fileIdentity($file)] = $file;
                 }
             }
@@ -182,7 +184,7 @@ final readonly class ChatDeletionService
         $keptPaths = [];
         foreach ($files as $file) {
             if ($file->isEphemeral()) {
-                $this->removeEphemeralFile($userId, $file);
+                $this->removeEphemeralFile($file);
                 continue;
             }
 
@@ -203,12 +205,12 @@ final readonly class ChatDeletionService
         return null !== $id ? 'id:'.$id : 'obj:'.spl_object_id($file);
     }
 
-    private function removeEphemeralFile(int $userId, File $file): void
+    private function removeEphemeralFile(File $file): void
     {
         $fileId = $file->getId();
         if (null !== $fileId) {
             $this->documentRevisions->deleteForFile((int) $fileId);
-            $this->vectorStorage->deleteByFile($userId, (int) $fileId);
+            $this->vectorStorage->deleteByFile($file->getUserId(), (int) $fileId);
         }
 
         $path = $file->getFilePath();

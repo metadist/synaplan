@@ -17,8 +17,10 @@ use App\Service\Config\PositiveIntSetting;
  * else. `paid`: on for accounts on a paid plan and for administrators, off
  * for an account that pays nothing. The board's switch
  * (`PROJECTS.BOARD_ENABLED`, `PROJECTS_BOARD_ENABLED`) has the same four
- * values, and so has the one for calendar files and the subscription
- * (`PROJECTS.CALENDAR_FEED_ENABLED`, `PROJECTS_CALENDAR_FEED_ENABLED`).
+ * values, and so have the one for calendar files and the subscription
+ * (`PROJECTS.CALENDAR_FEED_ENABLED`, `PROJECTS_CALENDAR_FEED_ENABLED`) and
+ * the one for writing together in a project chat
+ * (`PROJECTS.SHARING_ENABLED`, `PROJECTS_SHARING_ENABLED`).
  * Whether one person has projects, the board or the calendar is
  * {@see ProjectsAccess}.
  */
@@ -31,6 +33,7 @@ final readonly class ProjectsConfig
     public const BOARD_ENABLED = 'BOARD_ENABLED';
     public const CALENDAR_FEED_ENABLED = 'CALENDAR_FEED_ENABLED';
     public const CALENDAR_FILE_MAX_EVENTS = 'CALENDAR_FILE_MAX_EVENTS';
+    public const SHARING_ENABLED = 'SHARING_ENABLED';
     public const MAX_ITEMS = 'MAX_ITEMS';
     public const BOARD_ITEMS_IN_PROMPT = 'BOARD_ITEMS_IN_PROMPT';
     public const BOARD_PROMPT_MAX_TOKENS = 'BOARD_PROMPT_MAX_TOKENS';
@@ -51,6 +54,7 @@ final readonly class ProjectsConfig
         private string $envValue = '',
         private string $boardEnvValue = '',
         private string $calendarEnvValue = '',
+        private string $sharingEnvValue = '',
     ) {
     }
 
@@ -94,15 +98,7 @@ final readonly class ProjectsConfig
      */
     public function boardAudience(): ProjectsAudience
     {
-        $projects = $this->audience();
-        if (ProjectsAudience::Off === $projects) {
-            return ProjectsAudience::Off;
-        }
-        $board = $this->read($this->boardEnvValue)
-            ?? $this->read((string) $this->configRepository->getValue(0, self::GROUP, self::BOARD_ENABLED))
-            ?? ProjectsAudience::Off;
-
-        return $projects->narrowerOf($board);
+        return $this->withinProjects($this->boardEnvValue, self::BOARD_ENABLED);
     }
 
     /** Whether the board exists on this install, for someone. */
@@ -140,6 +136,22 @@ final readonly class ProjectsConfig
     public function calendarFileMaxEvents(): int
     {
         return $this->positiveInt(self::CALENDAR_FILE_MAX_EVENTS, self::DEFAULT_CALENDAR_FILE_MAX_EVENTS);
+    }
+
+    /**
+     * Whose project chats other people can write in
+     * (`PROJECTS.SHARING_ENABLED`). The owner of the chat needs it, the
+     * people they invite do not. Never wider than projects, like the board.
+     */
+    public function sharingAudience(): ProjectsAudience
+    {
+        return $this->withinProjects($this->sharingEnvValue, self::SHARING_ENABLED);
+    }
+
+    /** Whether writing together exists on this install, for someone. */
+    public function isSharingEnabled(): bool
+    {
+        return ProjectsAudience::Off !== $this->sharingAudience();
     }
 
     /**
@@ -186,6 +198,20 @@ final readonly class ProjectsConfig
     public function instructionsMaxChars(): int
     {
         return $this->positiveInt(self::INSTRUCTIONS_MAX_CHARS, self::DEFAULT_INSTRUCTIONS_MAX_CHARS);
+    }
+
+    /** A part of the projects feature with a switch of its own, off unless something names a position. */
+    private function withinProjects(string $envValue, string $setting): ProjectsAudience
+    {
+        $projects = $this->audience();
+        if (ProjectsAudience::Off === $projects) {
+            return ProjectsAudience::Off;
+        }
+        $part = $this->read($envValue)
+            ?? $this->read((string) $this->configRepository->getValue(0, self::GROUP, $setting))
+            ?? ProjectsAudience::Off;
+
+        return $projects->narrowerOf($part);
     }
 
     private function read(string $value): ?ProjectsAudience

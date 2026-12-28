@@ -6,6 +6,7 @@ namespace App\Service\Message\Chat;
 
 use App\Entity\Message;
 use App\Entity\User;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\Infrastructure\PerfTimer;
 use App\Service\Memory\ChatMemoryContextLoader;
 use App\Service\Message\Processing\TurnHistoryLoader;
@@ -79,7 +80,7 @@ final readonly class ChatTurnContextLoader
 
         [$ragGroupKey, $ragLimit, $ragMinScore] = $this->knowledge->settings($profile, $classification, $options);
         $isRagQuery = Capability::RagQuery->value === ($classification['intent'] ?? '');
-        $agentScopes = $this->knowledge->assistantScopes($profile, Message::personOf($message));
+        $agentScopes = $this->knowledge->turnScopes($profile, $message, $options);
         $searchKnowledge = $this->knowledge->shouldSearch(
             $agentScopes,
             (string) $message->getText(),
@@ -157,7 +158,7 @@ final readonly class ChatTurnContextLoader
         $resolveSharedVector = $this->memory->queryVectorResolver($asked, $perfTimer);
 
         [$ragGroupKey, $ragLimit, $ragMinScore] = $this->knowledge->settings($profile, $classification, $options);
-        $agentScopes = $this->knowledge->assistantScopes($profile, Message::personOf($message));
+        $agentScopes = $this->knowledge->turnScopes($profile, $message, $options);
         $isRagQuery = Capability::RagQuery->value === ($classification['intent'] ?? '');
         $searchKnowledge = $this->knowledge->shouldSearch(
             $agentScopes,
@@ -179,7 +180,8 @@ final readonly class ChatTurnContextLoader
             $resolveSharedVector,
             $perfTimer,
             $progressCallback,
-            $this->knowledge->searchesOwnLibrary($agentScopes, $options),
+            // No second search in a topic's folder: that one lies in the asking person's account.
+            $this->knowledge->searchesOwnLibrary($agentScopes, $options) || !empty($options[SharedChats::TURN_OPTION]),
         );
 
         $turn = new ChatTurn(
@@ -204,7 +206,8 @@ final readonly class ChatTurnContextLoader
     /**
      * The message the searches of this turn ask with. The rest of a cut-off
      * answer is asked for by an internal sentence, which finds nothing the
-     * answer is about: its searches ask with the question of that answer.
+     * answer is about: its searches ask with the question of that answer,
+     * which is this person's own.
      *
      * @param array<int, array{role: string, content: string}|Message> $thread
      * @param array<string, mixed>                                     $options
@@ -215,7 +218,7 @@ final readonly class ChatTurnContextLoader
             return $message;
         }
         foreach (array_reverse($thread) as $entry) {
-            if ($entry instanceof Message && 'IN' === $entry->getDirection() && !$entry->isContinuationRequest() && '' !== trim($entry->getText())) {
+            if ($entry instanceof Message && 'IN' === $entry->getDirection() && Message::personOf($entry) === Message::personOf($message) && !$entry->isContinuationRequest() && '' !== trim($entry->getText())) {
                 return $entry;
             }
         }

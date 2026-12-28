@@ -12,6 +12,7 @@ use App\Entity\WidgetSession;
 use App\Service\Chat\GuestSessionService;
 use App\Service\Chat\Run\ChatRun;
 use App\Service\Chat\Run\ChatRunService;
+use App\Service\Chat\Shared\ChatWriters;
 use App\Service\Widget\WidgetService;
 use App\Service\Widget\WidgetSessionService;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -39,6 +40,8 @@ final class StreamAttachControllerTest extends TestCase
     private WidgetService&Stub $widgetService;
     private WidgetSessionService&Stub $widgetSessionService;
     private GuestSessionService&Stub $guestSessionService;
+    private ChatWriters&Stub $writers;
+    private bool $stillReads = true;
 
     protected function setUp(): void
     {
@@ -46,6 +49,8 @@ final class StreamAttachControllerTest extends TestCase
         $this->widgetService = $this->createStub(WidgetService::class);
         $this->widgetSessionService = $this->createStub(WidgetSessionService::class);
         $this->guestSessionService = $this->createStub(GuestSessionService::class);
+        $this->writers = $this->createStub(ChatWriters::class);
+        $this->writers->method('stillReads')->willReturnCallback(fn (): bool => $this->stillReads);
     }
 
     public function testAMissingRunIdIsRejectedBeforeAnyIdentityWork(): void
@@ -82,6 +87,18 @@ final class StreamAttachControllerTest extends TestCase
         // the endpoint must not tell the two apart — otherwise it becomes a
         // probe for which run ids exist.
         $this->chatRunService->expects(self::once())->method('authorize')->willReturn(null);
+
+        $response = $this->controller()->attach($this->attachRequest(), $this->userWithId(42));
+
+        self::assertSame(Response::HTTP_NOT_FOUND, $response->getStatusCode());
+        self::assertSame('{"error":"Run not found"}', (string) $response->getContent());
+    }
+
+    /** The run is theirs, but the answer is written into a chat they were taken out of. */
+    public function testWhoeverMayNoLongerReadTheChatNoLongerFollowsItsAnswer(): void
+    {
+        $this->chatRunService->method('authorize')->willReturn($this->runningRun('user:42'));
+        $this->stillReads = false;
 
         $response = $this->controller()->attach($this->attachRequest(), $this->userWithId(42));
 
@@ -179,6 +196,7 @@ final class StreamAttachControllerTest extends TestCase
             $this->widgetSessionService,
             $this->guestSessionService,
             new NullLogger(),
+            $this->writers,
         );
 
         // AbstractController::json() reaches into the container to look for a

@@ -62,6 +62,7 @@ final class StreamChunkRelay
     public function __construct(
         private readonly SseWriter $sse,
         private readonly MediaCancellationStore $cancellationStore,
+        private readonly int $personId,
         private readonly string $trackId,
         ?\Closure $clock = null,
         private readonly ?ContinuationSeam $seam = null,
@@ -92,7 +93,7 @@ final class StreamChunkRelay
      */
     public function onChunk(mixed $chunk): void
     {
-        if ('' !== $this->trackId && $this->cancellationStore->isCancelled($this->trackId)) {
+        if ('' !== $this->trackId && $this->cancellationStore->isCancelled($this->personId, $this->trackId)) {
             throw new StreamCancelledException('Stream cancelled by user');
         }
 

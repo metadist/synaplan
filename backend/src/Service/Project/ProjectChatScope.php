@@ -8,6 +8,7 @@ use App\Entity\Chat;
 use App\Entity\Project;
 use App\Repository\ProjectBriefRepository;
 use App\Repository\ProjectRepository;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\Project\Board\ProjectBoardContext;
 use App\Service\Project\Board\ProjectNotesContext;
 use App\Service\Project\Brief\ProjectBriefText;
@@ -17,6 +18,11 @@ use App\Service\Project\Brief\ProjectBriefText;
  * chat's own `BPROJECTID`, never from a request parameter. A chat whose
  * project is gone, belongs to someone else, or whose owner has no projects
  * ({@see ProjectsAccess}), is a plain chat.
+ *
+ * Where other people write, everybody reads the answers. Such a chat is told
+ * the project's instructions and files, which its owner shares with the
+ * right to write (§0 #71), and nothing of the project's other chats, its
+ * status text, its notes and its board.
  */
 final readonly class ProjectChatScope
 {
@@ -28,6 +34,7 @@ final readonly class ProjectChatScope
         private ProjectBriefRepository $briefs,
         private ProjectBoardContext $board,
         private ProjectNotesContext $notes,
+        private SharedChats $shared,
     ) {
     }
 
@@ -39,6 +46,10 @@ final readonly class ProjectChatScope
         $project = $this->projectOf($chat);
         if (!$project instanceof Project) {
             return null;
+        }
+        if ($this->shared->counts($chat)) {
+            // Without the project's id: nothing reads its other chats through this context.
+            return new ProjectTurnContext($project->getGroupKey(), $project->getName(), $this->cut($project->getInstructions()), $this->overview->block($project, $chat, false));
         }
 
         return new ProjectTurnContext(

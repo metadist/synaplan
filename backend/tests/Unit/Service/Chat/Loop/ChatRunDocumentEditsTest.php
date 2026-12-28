@@ -69,6 +69,29 @@ final class ChatRunDocumentEditsTest extends TestCase
         self::assertCount(1, $this->incoming->getFiles());
     }
 
+    /** The editor opens only a file of the asker, unless the run took it from a chat several people write in. */
+    public function testOnlyWhereSeveralPeopleWriteMayTheFileBeSomebodyElses(): void
+    {
+        $ofTheChat = [];
+        $editor = $this->createStub(DocumentEditCoordinator::class);
+        $editor->method('editCopy')->willReturnCallback(function (File $file, Message $message, array $messages, array $options, bool $anybodys = false) use (&$ofTheChat): DocumentEditResult {
+            $ofTheChat[] = $anybodys;
+
+            return $this->edited($this->file(80, 'Concept.docx', 'docx'), 'Done.', '0');
+        });
+
+        foreach ([false, true] as $shared) {
+            $user = $this->createStub(User::class);
+            $user->method('getId')->willReturn(self::USER);
+            $chat = $this->createStub(Chat::class);
+            $chat->method('getId')->willReturn(self::CHAT);
+            $chat->method('getUserId')->willReturn(self::USER);
+            self::assertFalse($this->tool($editor)->run(new ChatRunScope($user, $chat, null, shared: $shared), $this->state(), ['file_id' => 55, 'changes' => 'x'])->failed);
+        }
+
+        self::assertSame([false, true], $ofTheChat);
+    }
+
     public function testACopyThatLostImagesSaysSoSoTheAnswerCannotClaimThem(): void
     {
         $copy = $this->file(80, 'Concept.docx', 'docx');

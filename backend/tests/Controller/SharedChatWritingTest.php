@@ -6,6 +6,7 @@ namespace App\Tests\Controller;
 
 use App\Controller\StreamController;
 use App\Entity\Chat;
+use App\Entity\File;
 use App\Entity\Message;
 use App\Entity\Project;
 use App\Entity\User;
@@ -51,6 +52,10 @@ final class SharedChatWritingTest extends WebTestCase implements RouteAccessProb
         $this->client = static::createClient();
         $this->client->disableReboot();
         $this->em = static::getContainer()->get('doctrine')->getManager();
+        // Projects follow their row here, not the variable of the test environment: a case switches them off later.
+        $config = static::getContainer()->get(ConfigRepository::class);
+        $config->setValue(0, 'PROJECTS', 'ENABLED', '1');
+        static::getContainer()->set(ProjectsConfig::class, new ProjectsConfig($config, '', '1'));
         $this->switchSharing();
         $this->scriptTheModel();
         $this->ana = $this->newPerson('Ana Keller');
@@ -153,7 +158,7 @@ final class SharedChatWritingTest extends WebTestCase implements RouteAccessProb
             'a person whose chat left the project' => $this->chat->setProjectId(null),
             'a person while writing together is off' => $this->switchSharing(writingTogether: false),
             'a person while writing together is on for admins only' => static::getContainer()->get(ConfigRepository::class)->setValue(0, 'PROJECTS', 'SHARING_ENABLED', 'admins'),
-            'a person while projects are off' => static::getContainer()->set(ProjectsConfig::class, new ProjectsConfig(static::getContainer()->get(ConfigRepository::class), '0')),
+            'a person while projects are off' => static::getContainer()->get(ConfigRepository::class)->setValue(0, 'PROJECTS', 'ENABLED', '0'),
             'a person while sharing is off' => $this->switchSharing(sharing: false),
             default => null,
         };
@@ -264,6 +269,36 @@ final class SharedChatWritingTest extends WebTestCase implements RouteAccessProb
         $this->client->request('GET', '/api/v1/chats/shared/a-public-link');
         self::assertResponseIsSuccessful();
         self::assertStringNotContainsString('authorId', (string) $this->client->getResponse()->getContent(), 'a public link names nobody');
+    }
+
+    /** The app reads the stored answer back when its stream has ended. */
+    public function testAPersonReadsBackTheirOwnTurn(): void
+    {
+        $this->shareChat($this->chat, $this->ben);
+        $this->say($this->ana, $this->chat, 'Hello Ben.');
+        $this->say($this->ben, $this->chat, 'Hello Ana.');
+        [$hers, $herAnswer, $his, $hisAnswer] = $this->messages($this->ben, $this->chat);
+
+        $readBack = function (array $message): ?array {
+            $this->client->request('GET', '/api/v1/messages/'.$message['id']);
+            if (200 !== $this->client->getResponse()->getStatusCode()) {
+                self::assertResponseStatusCodeSame(404);
+
+                return null;
+            }
+
+            return array_intersect_key($this->json()['message'], ['id' => 1, 'text' => 1, 'authorId' => 1, 'replyTo' => 1, 'waiting' => 1]);
+        };
+        foreach ([$his, $hisAnswer] as $own) {
+            self::assertEquals(array_intersect_key($own, ['id' => 1, 'text' => 1, 'authorId' => 1, 'replyTo' => 1, 'waiting' => 1]), $readBack($own));
+        }
+        self::assertNull($readBack($hers));
+        self::assertNull($readBack($herAnswer), 'the list has it; alone it is for the person who asked');
+
+        $this->shareChat($this->chat, $this->ben, 'use');
+        self::assertNull($readBack($hisAnswer), 'no longer while they may not write');
+        $this->authenticateClient($this->client, $this->ana);
+        self::assertNotNull($readBack($hisAnswer), 'the owner of the chat reads every message, as before');
     }
 
     public function testTheLevelOfAWriterIsShownWithTheChat(): void
@@ -378,6 +413,9 @@ final class SharedChatWritingTest extends WebTestCase implements RouteAccessProb
             self::assertSame(404, $this->post($this->ben, '/api/v1/messages/'.$next->getId().'/turn-link', ['kind' => $kind, 'previousId' => $answer->getId()]), $kind);
         }
         self::assertSame(404, $this->post($this->ben, '/api/v1/messages/'.$answer->getId().'/select-version', ['kind' => 'answer']));
+        self::assertSame(500, $this->post($this->ana, '/api/v1/messages/again', ['originalMessageId' => $next->getId()]), 'not even the owner of the chat');
+        self::assertStringContainsString('access denied', (string) $this->client->getResponse()->getContent());
+        self::assertCount(3, $this->rows($this->chat));
     }
 
     /** What an edit replaces is hidden from then on, so it may only be the writer's own. */
@@ -394,6 +432,23 @@ final class SharedChatWritingTest extends WebTestCase implements RouteAccessProb
 
         self::assertContains((int) $hers->getId(), array_column($this->messages($this->ana, $this->chat), 'id'));
         self::assertContains('Noted.', array_column($this->messages($this->ana, $this->chat), 'text'));
+    }
+
+    /** Taking a file out of a chat is writing in it. Who may only use the chat could take out the files of its owner before. */
+    public function testWhoTakesFilesOutOfTheChat(): void
+    {
+        $this->shareChat($this->chat, $this->ben);
+        $cem = $this->newPerson('Cem Usta');
+        $this->shareChat($this->chat, $cem, 'use');
+        $file = fn (User $owner): string => '/api/v1/chats/'.$this->chat->getId().'/files/'.$this->fileIn($this->chat, $owner).'/detach';
+        [$hers, $his, $another] = [$file($this->ana), $file($this->ben), $file($this->ben)];
+
+        self::assertSame(403, $this->post($cem, $hers, []));
+        self::assertSame(404, $this->post($this->newPerson('Dora Fremd'), $hers, []));
+        self::assertSame(404, $this->post($this->ben, $hers, []));
+        self::assertSame(200, $this->post($this->ben, $his, []));
+        self::assertSame(200, $this->post($this->ana, $hers, []));
+        self::assertSame(200, $this->post($this->ana, $another, []));
     }
 
     // --- a chat that was never shared ---
@@ -415,9 +470,9 @@ final class SharedChatWritingTest extends WebTestCase implements RouteAccessProb
             $this->switchSharing($on, $on);
             // A project of its own each time: a chat is told the titles of the others in its project.
             $chat = $this->newChat($this->ana, $inProject ? $this->newProject($this->ana) : null);
-            $this->asked = [];
+            $turn = \count($this->asked);
             $events = $this->say($this->ana, $chat, 'How wide is the niche?');
-            $options = $this->asked[0]['options'];
+            $options = $this->asked[$turn]['options'];
             unset($options['perf_timer']);
             $seen[] = $this->withoutIds([
                 'events' => array_values(array_filter($events, static fn (array $event): bool => 'perf' !== $event['status'])),
@@ -503,6 +558,24 @@ final class SharedChatWritingTest extends WebTestCase implements RouteAccessProb
     private function member(User $user, string $name, string $initials, string $role): array
     {
         return ['userId' => (int) $user->getId(), 'name' => $name, 'initials' => $initials, 'colorIndex' => (int) $user->getId() % 8, 'role' => $role];
+    }
+
+    /** A file under a message of its owner in the chat. */
+    private function fileIn(Chat $chat, User $owner): int
+    {
+        $file = (new File())
+            ->setUserId((int) $owner->getId())
+            ->setFileName('offer.pdf')
+            ->setFilePath('shared-chat-test/'.uniqid().'.pdf')
+            ->setFileType('pdf')
+            ->setFileSize(1)
+            ->setFileMime('application/pdf')
+            ->setStatus('processed');
+        $this->em->persist($file);
+        $this->said($chat, 'Here it is.', $owner)->addFile($file);
+        $this->em->flush();
+
+        return (int) $file->getId();
     }
 
     private function paidBy(User $user): int
