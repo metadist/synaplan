@@ -103,7 +103,7 @@ final readonly class MessageClassifier
 
         $this->logger->info('MessageClassifier: Starting classification', [
             'message_id' => $message->getId(),
-            'user_id' => $message->getUserId(),
+            'user_id' => Message::personOf($message),
             'has_text' => !empty($text),
             'override_model_id' => $overrideModelId,
         ]);

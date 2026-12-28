@@ -247,7 +247,7 @@ final readonly class ChatKnowledgeContextLoader
             $this->logger->info('ChatHandler: RAG context loaded', [
                 'topic' => $topic,
                 'chunks_found' => count($ragResults),
-                'user_id' => $message->getUserId(),
+                'user_id' => Message::personOf($message),
                 'group_key' => $groupKey,
             ]);
 
@@ -345,7 +345,7 @@ final readonly class ChatKnowledgeContextLoader
                     $this->logger->info('ChatHandler: RAG context loaded', [
                         'topic' => $topic,
                         'chunks_found' => $ragResultsCount,
-                        'user_id' => $message->getUserId(),
+                        'user_id' => Message::personOf($message),
                         'group_key' => $ragGroupKey,
                     ]);
                 }
@@ -387,7 +387,7 @@ final readonly class ChatKnowledgeContextLoader
             // Phase 1a: reuse the shared embedding instead of having
             // VectorSearchService call ->embed() again.
             return $this->vectorSearchService->semanticSearchByVector(
-                $message->getUserId(),
+                Message::personOf($message),
                 $sharedVector,
                 $groupKey,
                 limit: $limit,
@@ -399,7 +399,7 @@ final readonly class ChatKnowledgeContextLoader
 
         return $this->vectorSearchService->semanticSearch(
             $message->getText(),
-            $message->getUserId(),
+            Message::personOf($message),
             $groupKey,
             limit: $limit,
             minScore: $minScore,

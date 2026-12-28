@@ -135,7 +135,7 @@ final readonly class McpFetchRunner implements TaskRunner
 
     public function run(TaskNode $node, NodeContext $context): NodeResult
     {
-        $userId = $context->userId ?? $context->message->getUserId();
+        $userId = $context->userId ?? Message::personOf($context->message);
 
         // Flags (defense in depth — the catalog already hid the block).
         if (!$this->clientConfig->isClientEnabled($userId)

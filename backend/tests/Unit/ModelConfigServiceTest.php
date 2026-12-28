@@ -1276,6 +1276,13 @@ class ModelConfigServiceTest extends TestCase
         $this->assertEquals($userId, $result, 'Web channel should always return userId');
     }
 
+    public function testAMessageOfSomebodyElseUsesTheModelsOfItsAuthor(): void
+    {
+        $message = (new \App\Entity\Message())->setUserId(10)->setAuthorId(12)->setDirection('IN');
+
+        $this->assertSame(12, $this->service->getEffectiveUserIdForMessage($message));
+    }
+
     public function testGetEffectiveUserIdForMessageWithEmailChannel(): void
     {
         $userId = 15;

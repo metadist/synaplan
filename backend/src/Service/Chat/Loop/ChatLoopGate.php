@@ -122,7 +122,7 @@ final readonly class ChatLoopGate
      */
     public function picturesByTool(Message $message, array $options, array $classification): bool
     {
-        return $this->forTurn($message, $options, $classification) && true === $this->vision?->isAvailable($message->getUserId());
+        return $this->forTurn($message, $options, $classification) && true === $this->vision?->isAvailable(Message::personOf($message));
     }
 
     /**
@@ -141,7 +141,7 @@ final readonly class ChatLoopGate
                 return false;
             }
         }
-        if (!$this->config->allows($message->getUserId())) {
+        if (!$this->config->allows(Message::personOf($message))) {
             return false;
         }
 

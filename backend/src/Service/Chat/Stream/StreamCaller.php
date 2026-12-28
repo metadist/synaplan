@@ -48,6 +48,12 @@ final readonly class StreamCaller
         return null !== $this->guestSession;
     }
 
+    /** The signed-in person. A widget visitor and a guest have no account of their own. */
+    public function personId(): ?int
+    {
+        return $this->isWidget() || $this->isGuest() ? null : $this->user->getId();
+    }
+
     /**
      * A widget visitor and a guest stream as a user they are not, so that
      * user's chats are not theirs: they write only into the chat their own

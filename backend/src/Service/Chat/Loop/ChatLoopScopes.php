@@ -32,7 +32,7 @@ final readonly class ChatLoopScopes
      */
     public function forTurn(Message $message, ?User $user, array $options, ?int $window = null): ?ChatRunScope
     {
-        $user ??= $this->users->find($message->getUserId());
+        $user ??= $this->users->find(Message::personOf($message));
         if (!$user instanceof User || !$user->isActive()) {
             return null;
         }
