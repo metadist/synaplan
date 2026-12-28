@@ -123,7 +123,10 @@ enum BillingSetting: string
     /** The remaining budget in euros at or under which an automatic reload starts. */
     case RELOAD_TRIGGER_EUR = 'RELOAD_TRIGGER_EUR';
 
-    /** How many automatic reloads one account may start in one billing month. */
+    /**
+     * The most automatic reloads a person can choose for one billing month,
+     * and the number that applies until they choose.
+     */
     case RELOAD_MAX_PER_PERIOD = 'RELOAD_MAX_PER_PERIOD';
 
     /** The smallest reload a person can choose, in whole euros. */
@@ -184,9 +187,9 @@ enum BillingSetting: string
             self::PAY_FIRST => 'false',
             self::AUTO_RELOAD => 'false',
             self::RELOAD_TRIGGER_EUR => '1.00',
-            self::RELOAD_MAX_PER_PERIOD => '3',
+            self::RELOAD_MAX_PER_PERIOD => '5',
             self::RELOAD_MIN_EUR => '10',
-            self::RELOAD_MAX_EUR => '100',
+            self::RELOAD_MAX_EUR => '200',
             // A level that is not named here has no default: its accounts reload only an amount they chose.
             self::RELOAD_DEFAULT_EUR => '{"EDU":10,"CORE":30,"PRO":50}',
             self::RELOAD_TAX_BEHAVIOR => 'exclusive',

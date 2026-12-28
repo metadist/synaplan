@@ -19,9 +19,7 @@
             {{ $t(`billing.auto.status.${status}`) }}
           </span>
         </h2>
-        <p v-if="offered" class="mt-1 text-sm txt-secondary">
-          {{ $t('billing.auto.intro', { trigger: triggerShown }) }}
-        </p>
+        <p v-if="offered" class="mt-1 text-sm txt-secondary">{{ $t('billing.auto.intro') }}</p>
       </div>
       <button
         v-if="offered"
@@ -61,66 +59,60 @@
       </p>
     </template>
 
-    <fieldset class="border-0 p-0 m-0 min-w-0" :class="offered ? 'mt-6' : 'mt-1'">
-      <!-- Without the automatic reload the amount is the card's own heading. -->
-      <legend :class="offered ? 'txt-primary font-medium' : 'sr-only'">
-        {{ $t('billing.amount.label') }}
-      </legend>
-      <p class="mt-1 text-sm txt-secondary">
-        {{ $t('billing.amount.hint', { min: minShown, max: maxShown }) }}
-      </p>
-      <div class="mt-3 flex flex-wrap items-center gap-2">
-        <button
-          v-for="preset in presets"
-          :key="preset"
-          type="button"
-          class="px-4 py-2.5 text-sm font-medium"
-          :class="picked === preset ? 'btn-primary' : 'btn-secondary'"
-          :aria-pressed="picked === preset"
-          :data-testid="`btn-amount-${preset}`"
-          @click="picked = preset"
-        >
-          {{ euros(preset) }}
-        </button>
-        <label class="flex items-center gap-2 text-sm txt-secondary">
-          {{ $t('billing.amount.other') }}
-          <input
-            type="number"
-            inputmode="numeric"
-            step="1"
-            :min="settings.limits.min_eur"
-            :max="settings.limits.max_eur"
-            :value="picked ?? ''"
-            :aria-invalid="amountRefused"
-            :aria-describedby="amountRefused ? 'reload-amount-error' : undefined"
-            class="w-24 px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:ring-2 focus:ring-[var(--brand)] focus:outline-none"
-            data-testid="input-reload-amount"
-            @input="onCustom"
-            @keydown.enter.prevent="save"
-          />
-          €
-        </label>
-        <button
-          v-if="changed"
-          type="button"
-          class="btn-primary px-4 py-2.5 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
-          :disabled="busy || !valid"
-          data-testid="btn-save-reload-amount"
-          @click="save"
-        >
-          {{ $t('billing.amount.save') }}
-        </button>
-      </div>
-      <p
-        v-if="amountRefused"
-        id="reload-amount-error"
-        class="mt-2 text-sm text-red-600 dark:text-red-400"
-        role="alert"
-        data-testid="error-reload-amount"
-      >
-        {{ $t('billing.errors.amountRange', { min: minShown, max: maxShown }) }}
-      </p>
-    </fieldset>
+    <!-- The rule reads left to right: when this is left, add this much, at most this often. -->
+    <div class="mt-5 grid gap-4" :class="offered ? 'sm:grid-cols-3' : 'sm:max-w-xs'">
+      <BillingReloadSelect
+        v-if="offered && triggerOptions.length > 0"
+        v-model="trigger"
+        :label="$t('billing.auto.fields.trigger')"
+        :options="triggerOptions"
+        :disabled="busy"
+        test-id="select-reload-trigger"
+      />
+      <BillingReloadSelect
+        v-model="amount"
+        :label="$t('billing.auto.fields.amount')"
+        :options="amountOptions"
+        :placeholder="$t('billing.auto.fields.choose')"
+        :disabled="busy"
+        :invalid="amountMissing"
+        described-by="reload-amount-error"
+        test-id="select-reload-amount"
+      />
+      <BillingReloadSelect
+        v-if="offered && capOptions.length > 1"
+        v-model="cap"
+        :label="$t('billing.auto.fields.cap')"
+        :options="capOptions"
+        :disabled="busy"
+        test-id="select-reload-cap"
+      />
+    </div>
+    <p class="mt-2 text-sm txt-secondary">{{ $t('billing.amount.hint') }}</p>
+    <p
+      v-if="amountMissing"
+      id="reload-amount-error"
+      class="mt-2 text-sm text-red-600 dark:text-red-400"
+      role="alert"
+      data-testid="error-reload-amount"
+    >
+      {{
+        $t('billing.errors.amountRange', {
+          min: euros(settings.limits.min_eur),
+          max: euros(settings.limits.max_eur),
+        })
+      }}
+    </p>
+    <button
+      v-if="changed"
+      type="button"
+      class="btn-primary mt-4 px-4 py-2.5 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+      :disabled="busy"
+      data-testid="btn-save-reload"
+      @click="save"
+    >
+      {{ $t('billing.amount.save') }}
+    </button>
 
     <BillingSavedCard
       class="mt-6"
@@ -150,31 +142,31 @@
 
 <script setup lang="ts">
 /**
- * The automatic reload of the usage budget: a switch, the amount, the
- * payment method it charges ({@link BillingSavedCard}), and the limits
- * that keep it safe.
+ * The automated reload of the usage budget as one rule a person sets: when
+ * this much is left, add this much, at most this often in a billing month.
+ * Next to it are the switch, the payment method it charges
+ * ({@link BillingSavedCard}), and how many reloads the month has had.
  *
  * The card decides nothing about money. It shows what the server holds and
- * tells its parent what the person asked for (`set-auto`, `save-amount`,
- * `portal`); the parent confirms and calls the server. The switch cannot be
- * turned on while something the automatic reload needs is missing, and the
- * card says what. It can always be turned off.
+ * tells its parent what the person asked for (`set-auto`, `save`, `portal`);
+ * the parent confirms and calls the server. The three numbers are dropdowns
+ * that offer only what the server accepts. The switch cannot be turned on
+ * while something the automated reload needs is missing, and the card says
+ * what. It can always be turned off.
  *
- * The amount is the one a reload by hand charges as well, so the picker
- * works with the switch off. Where the operator has not switched the
- * automatic reload on, and the account never did, the card is the amount
- * and the payment method alone: nothing is said about a switch nobody can
- * use.
+ * The amount is the one a reload by hand charges as well, so it is shown
+ * with the switch off. Where the operator has not switched the automated
+ * reload on, and the account never did, the card is the amount and the
+ * payment method alone: nothing is said about a switch nobody can use.
  */
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowPathIcon, EnvelopeIcon, ShieldCheckIcon } from '@heroicons/vue/24/outline'
+import BillingReloadSelect from '@/components/billing/BillingReloadSelect.vue'
 import BillingSavedCard from '@/components/billing/BillingSavedCard.vue'
-import type { ReloadCard, ReloadSettings } from '@/services/api/subscriptionApi'
+import type { ReloadCard, ReloadNumbers, ReloadSettings } from '@/services/api/subscriptionApi'
 import { formatEuros } from '@/utils/formatPrice'
-
-/** The amounts offered as buttons, where the install allows them. */
-const PRESETS = [10, 20, 50, 100]
+import { amountChoices, changedNumbers, lineChoices, lineUnder, ruleOf } from '@/utils/reloadRule'
 
 const props = defineProps<{
   settings: ReloadSettings
@@ -186,55 +178,64 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  /** Switch the automatic reload on, for this amount, or off. */
-  'set-auto': [on: boolean, amount: number | null]
-  /** Store another reload amount. */
-  'save-amount': [amount: number]
+  /** Switch the automated reload on, with the rule as the card shows it, or off. */
+  'set-auto': [on: boolean, numbers: ReloadNumbers | null]
+  /** Store other numbers: the whole rule while it is on, what changed while it is off. */
+  save: [numbers: ReloadNumbers]
   /** Open the customer portal of the payment provider. */
   portal: []
 }>()
 
 const { t } = useI18n()
 
-const picked = ref<number | null>(props.settings.amount_eur)
-/** The switch was asked for without an amount that can be charged. */
+const amount = ref<number | null>(props.settings.amount_eur)
+const trigger = ref(props.settings.trigger_eur)
+const cap = ref(props.settings.cap)
+/** The switch was asked for without an amount. */
 const asked = ref(false)
+// What the server holds replaces what was picked: after a save, and when it changed elsewhere.
 watch(
-  () => props.settings.amount_eur,
-  (stored) => {
-    picked.value = stored
+  [() => props.settings.amount_eur, () => props.settings.trigger_eur, () => props.settings.cap],
+  ([storedAmount, storedTrigger, storedCap]) => {
+    amount.value = storedAmount
+    trigger.value = storedTrigger
+    cap.value = storedCap
   }
 )
-
-const euros = (amount: number): string => formatEuros(amount, true)
-const minShown = computed(() => euros(props.settings.limits.min_eur))
-const maxShown = computed(() => euros(props.settings.limits.max_eur))
-const triggerShown = computed(() => formatEuros(props.settings.limits.trigger_eur))
-
-const presets = computed(() =>
-  PRESETS.filter(
-    (amount) => amount >= props.settings.limits.min_eur && amount <= props.settings.limits.max_eur
-  )
-)
-
-const changed = computed(() => picked.value !== props.settings.amount_eur)
-const valid = computed(() => {
-  const amount = picked.value
-  return (
-    amount !== null &&
-    Number.isInteger(amount) &&
-    amount >= props.settings.limits.min_eur &&
-    amount <= props.settings.limits.max_eur
-  )
+// A reload has to lift the budget over the line that started it.
+watch(amount, (picked) => {
+  const under = picked === null ? null : lineUnder(picked)
+  if (picked !== null && trigger.value >= picked && under !== null) trigger.value = under
 })
 
-/** The amount in the field cannot be stored, and the person tried or changed it. */
-const amountRefused = computed(() => (changed.value || asked.value) && !valid.value)
+/** Whole euros without cents, anything else with them. */
+const euros = (value: number): string => formatEuros(value, Number.isInteger(value))
+const asOptions = (values: number[]) => values.map((value) => ({ value, label: euros(value) }))
 
-/** Whether the automatic reload is something this account can have, or already has. */
+const amountOptions = computed(() => asOptions(amountChoices(props.settings)))
+const triggerOptions = computed(() =>
+  asOptions(lineChoices(props.settings, amount.value, trigger.value))
+)
+
+const capOptions = computed(() =>
+  Array.from({ length: props.settings.limits.max_per_period }, (_, index) => ({
+    value: index + 1,
+    label: t('billing.auto.fields.capOption', index + 1),
+  }))
+)
+
+const picked = computed(() => ({ amount: amount.value, trigger: trigger.value, cap: cap.value }))
+/** The numbers that differ from what the server holds. */
+const changes = computed(() => changedNumbers(props.settings, picked.value))
+const changed = computed(() => Object.keys(changes.value).length > 0)
+/** The rule as the card shows it: a consent is sent with all of it. */
+const rule = computed(() => ruleOf(props.settings, picked.value))
+const amountMissing = computed(() => asked.value && amount.value === null)
+
+/** Whether the automated reload is something this account can have, or already has. */
 const offered = computed(() => props.settings.auto_available || props.settings.auto)
 
-/** What keeps the automatic reload from being switched on, or null. */
+/** What keeps the automated reload from being switched on, or null. */
 const blocked = computed<'paused' | 'noSubscription' | 'noCard' | null>(() => {
   if (!props.settings.auto_available) return 'paused'
   if (props.settings.payer !== 'stripe') return 'noSubscription'
@@ -255,25 +256,23 @@ const statusPill = computed(() => {
 const statusLine = computed(() =>
   t(`billing.auto.line.${status.value}`, {
     amount: euros(props.settings.amount_eur ?? 0),
-    trigger: triggerShown.value,
+    trigger: euros(props.settings.trigger_eur),
+    cap: props.settings.cap,
   })
 )
-
-function onCustom(event: Event): void {
-  const text = (event.target as HTMLInputElement).value
-  picked.value = text === '' ? null : Number(text)
-}
 
 function toggle(): void {
   if (props.settings.auto) {
     emit('set-auto', false, null)
     return
   }
-  asked.value = !valid.value
-  if (valid.value) emit('set-auto', true, picked.value)
+  asked.value = amount.value === null
+  if (amount.value !== null) emit('set-auto', true, rule.value)
 }
 
 function save(): void {
-  if (changed.value && valid.value && picked.value !== null) emit('save-amount', picked.value)
+  if (!changed.value) return
+  // While it is on, other numbers are a new consent to the whole rule.
+  emit('save', props.settings.auto ? rule.value : changes.value)
 }
 </script>

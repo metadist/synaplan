@@ -1043,7 +1043,6 @@
       "creditHint": "Wird danach verbraucht. Bleibt, bis du es verbraucht hast, auch über das Monatsende hinaus.",
       "used": "Diesen Monat verbraucht",
       "usedHint": "Was deine Nutzung seit Beginn dieses Abrechnungsmonats gekostet hat.",
-      "manage": "Nachladen und automatisches Nachladen",
       "link": "Guthaben und Nachladen",
       "topup": "Dazu kommen {amount} aus einer Aufladung. Sie zählen bis zum Ende dieses Abrechnungsmonats.",
       "includedHintEnds": "Wird zuerst verbraucht. Dein Abo endet mit diesem Abrechnungsmonat, deshalb kommt kein neuer Betrag dazu."
@@ -1063,22 +1062,24 @@
       "end": "Nachladung beenden",
       "endTitle": "Diese Nachladung beenden?",
       "endBody": "Die Rechnung wird zurückgenommen und nichts wird abgebucht. Danach kannst du neu nachladen.",
+      "endBodyAuto": "Die Rechnung wird zurückgenommen und nichts wird abgebucht. Das automatische Nachladen wird ebenfalls ausgeschaltet, damit später nichts ohne dich abgebucht wird. Du kannst es jederzeit wieder einschalten.",
       "ended": "Die Nachladung wurde beendet. Es wurde nichts abgebucht.",
+      "endedAutoOff": "Die Nachladung wurde beendet, es wurde nichts abgebucht. Das automatische Nachladen ist jetzt aus.",
       "retryTitle": "Die Nachladung über {amount} noch einmal versuchen?",
       "notEnded": "Diese Nachladung konnte nicht beendet werden, weil ihre Zahlung noch offen ist. Prüfe es gleich noch einmal.",
       "paidNotCredited": "Diese Nachladung wurde bezahlt, aber wir konnten sie deinem Guthaben nicht gutschreiben. Bitte melde dich beim Support, damit wir das in Ordnung bringen."
     },
     "auto": {
       "title": "Automatisch nachladen",
-      "intro": "Wenn {trigger} oder weniger von deinem Guthaben übrig sind, laden wir es über dein gespeichertes Zahlungsmittel nach, damit deine Arbeit nicht stehen bleibt.",
+      "intro": "Wird dein Guthaben knapp, laden wir es über dein gespeichertes Zahlungsmittel nach, damit deine Arbeit nicht stehen bleibt.",
       "status": {
         "on": "An",
         "off": "Aus",
         "paused": "Pausiert"
       },
       "line": {
-        "on": "Wir laden {amount} nach, sobald {trigger} oder weniger übrig sind.",
-        "off": "Aus. Ist dein Guthaben aufgebraucht, lädst du selbst nach.",
+        "on": "An: Sobald {trigger} oder weniger übrig sind, laden wir {amount} nach. Höchstens {cap}-mal pro Abrechnungsmonat.",
+        "off": "Aus: Ist dein Guthaben aufgebraucht, lädst du selbst nach.",
         "paused": "Auf diesem Synaplan pausiert. Im Moment wird nichts von selbst abgebucht."
       },
       "blocked": {
@@ -1086,7 +1087,7 @@
         "noSubscription": "Das automatische Nachladen belastet das Zahlungsmittel deines Abonnements. Dieses Konto hat kein Abonnement, das per Karte bezahlt wird.",
         "noCard": "Für dein Abonnement ist keine Karte und kein Link gespeichert. Hinterlege ein Zahlungsmittel und schalte das automatische Nachladen dann ein."
       },
-      "capLine": "Höchstens {cap} automatische Nachladungen pro Abrechnungsmonat. Bisher {count} von {cap} genutzt.",
+      "capLine": "{count} von {cap} automatischen Nachladungen in diesem Abrechnungsmonat genutzt.",
       "receiptLine": "Jede Nachladung ist eine Rechnung, und du bekommst einen Beleg per E-Mail. Du kannst das jederzeit ausschalten.",
       "consentTitle": "Automatisches Nachladen einschalten?",
       "consentBody": "Sobald {trigger} oder weniger von deinem Guthaben übrig sind, buchen wir {amount}, zuzüglich MwSt., wo sie anfällt, von {card} ab, ohne noch einmal zu fragen. Höchstens {cap}-mal pro Abrechnungsmonat. Du bekommst jedes Mal eine Rechnung und eine E-Mail und kannst das jederzeit ausschalten.",
@@ -1094,16 +1095,23 @@
       "consentButton": "Einschalten",
       "switchedOn": "Das automatische Nachladen ist an: {amount}.",
       "switchedOff": "Das automatische Nachladen ist aus.",
-      "amountSaved": "Nachladebetrag gespeichert: {amount}.",
-      "fromDialog": "Beim nächsten Mal automatisch nachladen",
-      "changeTitle": "Automatisches Nachladen auf {amount} ändern?",
-      "changeButton": "Betrag ändern"
+      "fromDialog": "Automatisches Nachladen einrichten",
+      "changeTitle": "Automatisches Nachladen ändern?",
+      "changeButton": "Änderungen speichern",
+      "saved": "Deine Einstellungen zum Nachladen sind gespeichert.",
+      "fields": {
+        "trigger": "Nachladen, wenn so viel übrig ist",
+        "amount": "So viel nachladen",
+        "cap": "Höchstens pro Abrechnungsmonat",
+        "choose": "Auswählen …",
+        "capOption": "1 Nachladung | {count} Nachladungen"
+      }
     },
     "amount": {
       "label": "Nachladebetrag",
-      "hint": "Zwischen {min} und {max}, in ganzen Euro. Derselbe Betrag gilt, wenn du von Hand nachlädst.",
+      "hint": "Auch beim Nachladen von Hand wird dieser Betrag geladen.",
       "other": "Anderer Betrag",
-      "save": "Betrag speichern"
+      "save": "Speichern"
     },
     "card": {
       "label": "Zahlungsmittel",
@@ -1143,7 +1151,8 @@
       "inProgress": "Die Zahlung dieser Nachladung wird noch verarbeitet. Prüfe gleich noch einmal.",
       "alreadyOpen": "Eine Nachladung ist bereits offen. Schließe sie zuerst ab oder beende sie.",
       "provider": "Der Zahlungsanbieter hat nicht geantwortet. Dein Guthaben wurde noch nicht nachgeladen. Prüfe es gleich noch einmal.",
-      "portal": "Wir konnten das Rechnungsportal nicht öffnen. Bitte versuche es noch einmal."
+      "portal": "Wir konnten das Rechnungsportal nicht öffnen. Bitte versuche es noch einmal.",
+      "numbers": "Dieser Wert lässt sich nicht mehr wählen. Bitte wähle noch einmal aus der Liste."
     }
   }
 }

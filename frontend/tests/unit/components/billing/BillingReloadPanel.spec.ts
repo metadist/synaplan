@@ -7,7 +7,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import SettingsBillingReload from '@/components/settings/SettingsBillingReload.vue'
+import BillingReloadPanel from '@/components/billing/BillingReloadPanel.vue'
 
 const api = vi.hoisted(() => ({
   getReload: vi.fn(),
@@ -63,13 +63,14 @@ function settings(overrides: Record<string, unknown> = {}) {
     hosted_invoice_url: null,
     payment_method: null,
     reloads_this_period: 0,
-    cap: 3,
+    cap: 5,
+    trigger_eur: 1,
     auto_available: true,
     payer: 'stripe',
     replaces_topup: true,
     seat_budget: true,
     plan_renews: true,
-    limits: { min_eur: 10, max_eur: 100, trigger_eur: 1 },
+    limits: { min_eur: 10, max_eur: 200, trigger_eur: 1, max_per_period: 5 },
     ...overrides,
   }
 }
@@ -101,7 +102,7 @@ const VISA = {
 }
 
 async function mountPage() {
-  const wrapper = mount(SettingsBillingReload)
+  const wrapper = mount(BillingReloadPanel)
   await flushPromises()
   return wrapper
 }
@@ -109,7 +110,7 @@ async function mountPage() {
 const text = (wrapper: Awaited<ReturnType<typeof mountPage>>, id: string): string =>
   wrapper.get(`[data-testid="${id}"]`).text().replace(/\s+/g, ' ')
 
-describe('SettingsBillingReload', () => {
+describe('BillingReloadPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     env.billing.enabled = true
@@ -179,11 +180,12 @@ describe('SettingsBillingReload', () => {
     expect(api.getReload).not.toHaveBeenCalled()
   })
 
-  it('shows no budget card to an account that is not on a seat', async () => {
+  it('shows nothing at all to an account that is not on a seat, so the page keeps no empty box', async () => {
     api.getReload.mockResolvedValue(settings({ replaces_topup: false, seat_budget: false }))
 
     const page = await mountPage()
 
+    expect(page.find('[data-testid="section-billing-reload"]').exists()).toBe(false)
     expect(page.find('[data-testid="section-billing-budget"]').exists()).toBe(false)
     expect(page.find('[data-testid="section-auto-reload"]').exists()).toBe(false)
     expect(api.getReloadHistory).not.toHaveBeenCalled()
@@ -207,11 +209,11 @@ describe('SettingsBillingReload', () => {
     env.level = 'NEW'
     api.getReload.mockRejectedValue(new Error('offline'))
 
-    const page = mount(SettingsBillingReload)
-    expect(page.find('[data-testid="state-billing-loading"]').exists()).toBe(false)
+    const page = mount(BillingReloadPanel)
+    expect(page.find('[data-testid="section-billing-reload"]').exists()).toBe(false)
     await flushPromises()
 
-    expect(page.find('[data-testid="state-billing-load-failed"]').exists()).toBe(false)
+    expect(page.find('[data-testid="section-billing-reload"]').exists()).toBe(false)
   })
 
   it('says that the figures may be old when the read after a charge fails', async () => {
@@ -329,23 +331,48 @@ describe('SettingsBillingReload', () => {
     expect(page.get('[data-testid="btn-reload-now"]').attributes('disabled')).toBeUndefined()
   })
 
-  it('switches the automatic reload on only with the ticked consent, for the picked amount', async () => {
-    api.saveReload.mockResolvedValue(settings({ auto: true, amount_eur: 20 }))
+  it('switches the automated reload on only with the ticked consent, for the picked numbers', async () => {
+    api.saveReload.mockResolvedValue(
+      settings({ auto: true, amount_eur: 20, trigger_eur: 5, cap: 3 })
+    )
     const page = await mountPage()
 
-    await page.get('[data-testid="btn-amount-20"]').trigger('click')
+    await page.get('[data-testid="select-reload-amount"]').setValue('20')
+    await page.get('[data-testid="select-reload-trigger"]').setValue('5')
+    await page.get('[data-testid="select-reload-cap"]').setValue('3')
     await page.get('[data-testid="toggle-auto-reload"]').trigger('click')
     await flushPromises()
 
     const asked = dialog.confirm.mock.calls[0][0]
+    expect(asked.title).toBe('Switch on the automated reload?')
     expect(asked.message).toBe(
-      'Whenever €1.00 or less of your budget is left, we charge €20, plus VAT where it applies, to Visa ending in 4242, without asking again. At most 3 times in one billing month. You get an invoice and an email each time, and you can switch this off at any time.'
+      'When €5 or less of your budget is left, we charge €20, plus VAT where it applies, to Visa ending in 4242, without asking again. At most 3 times in one billing month. You get an invoice and an email each time, and you can switch this off at any time.'
     )
     expect(asked.acknowledge).toBe(
       'I agree that €20 is charged to my saved payment method automatically.'
     )
-    expect(api.saveReload).toHaveBeenCalledWith({ amountEur: 20, auto: true })
-    expect(notify.success).toHaveBeenCalledWith('The automatic reload is on: €20.')
+    expect(api.saveReload).toHaveBeenCalledWith({
+      amountEur: 20,
+      triggerEur: 5,
+      maxPerPeriod: 3,
+      auto: true,
+    })
+    expect(notify.success).toHaveBeenCalledWith('The automated reload is on: €20.')
+  })
+
+  it('names the stored numbers in the consent when the person changed none', async () => {
+    api.getReload.mockResolvedValue(settings({ amount_eur: 30, trigger_eur: 2.5, cap: 4 }))
+    api.saveReload.mockResolvedValue(settings({ auto: true, amount_eur: 30 }))
+    const page = await mountPage()
+
+    await page.get('[data-testid="toggle-auto-reload"]').trigger('click')
+    await flushPromises()
+
+    expect(dialog.confirm.mock.calls[0][0].message).toContain(
+      'When €2.50 or less of your budget is left, we charge €30, plus VAT where it applies, to Visa ending in 4242, without asking again. At most 4 times in one billing month.'
+    )
+    // A line that is no whole euro cannot be sent: the server stores the one it shows.
+    expect(api.saveReload).toHaveBeenCalledWith({ amountEur: 30, maxPerPeriod: 4, auto: true })
   })
 
   it('stores no consent when the person closes the consent dialog', async () => {
@@ -358,12 +385,12 @@ describe('SettingsBillingReload', () => {
     expect(api.saveReload).not.toHaveBeenCalled()
   })
 
-  it('switches the automatic reload off without a question', async () => {
+  it('switches the automated reload off without a question', async () => {
     api.getReload.mockResolvedValue(settings({ auto: true }))
     api.saveReload.mockResolvedValue(settings())
     const page = await mountPage()
     expect(text(page, 'text-auto-reload-status')).toBe(
-      'We reload €10 whenever €1.00 or less is left.'
+      'On: when €1 or less is left, we add €10. At most 5 per billing month.'
     )
 
     await page.get('[data-testid="toggle-auto-reload"]').trigger('click')
@@ -371,63 +398,88 @@ describe('SettingsBillingReload', () => {
 
     expect(dialog.confirm).not.toHaveBeenCalled()
     expect(api.saveReload).toHaveBeenCalledWith({ auto: false })
-    expect(notify.info).toHaveBeenCalledWith('The automatic reload is off.')
+    expect(notify.info).toHaveBeenCalledWith('The automated reload is off.')
   })
 
-  it('asks for a new consent when the amount changes while the automatic reload is on', async () => {
+  it('asks for a new consent when the amount changes while the automated reload is on', async () => {
     api.getReload.mockResolvedValue(settings({ auto: true }))
     api.saveReload.mockResolvedValue(settings({ auto: true, amount_eur: 50 }))
     const page = await mountPage()
 
-    await page.get('[data-testid="btn-amount-50"]').trigger('click')
-    await page.get('[data-testid="btn-save-reload-amount"]').trigger('click')
+    await page.get('[data-testid="select-reload-amount"]').setValue('50')
+    await page.get('[data-testid="btn-save-reload"]').trigger('click')
     await flushPromises()
 
     const asked = dialog.confirm.mock.calls[0][0]
-    expect(asked.title).toBe('Change the automatic reload to €50?')
-    expect(asked.confirmText).toBe('Change amount')
+    expect(asked.title).toBe('Change the automated reload?')
+    expect(asked.confirmText).toBe('Save changes')
     expect(asked.acknowledge).toContain('€50')
-    expect(api.saveReload).toHaveBeenCalledWith({ amountEur: 50 })
+    // The call carries the rule the dialog named, not the amount alone.
+    expect(api.saveReload).toHaveBeenCalledWith({ amountEur: 50, triggerEur: 1, maxPerPeriod: 5 })
   })
 
-  it('keeps the old amount when the person does not agree to the new one', async () => {
+  it('asks for a new consent when the line or the number of reloads changes while it is on', async () => {
+    api.getReload.mockResolvedValue(settings({ auto: true, amount_eur: 20 }))
+    api.saveReload.mockResolvedValue(
+      settings({ auto: true, amount_eur: 20, trigger_eur: 10, cap: 2 })
+    )
+    const page = await mountPage()
+
+    await page.get('[data-testid="select-reload-trigger"]').setValue('10')
+    await page.get('[data-testid="select-reload-cap"]').setValue('2')
+    await page.get('[data-testid="btn-save-reload"]').trigger('click')
+    await flushPromises()
+
+    // The dialog names the rule as it will apply: the new numbers, and the stored amount.
+    expect(dialog.confirm.mock.calls[0][0].message).toContain(
+      'When €10 or less of your budget is left, we charge €20, plus VAT where it applies, to Visa ending in 4242, without asking again. At most 2 times in one billing month.'
+    )
+    expect(api.saveReload).toHaveBeenCalledWith({ amountEur: 20, triggerEur: 10, maxPerPeriod: 2 })
+    expect(notify.success).toHaveBeenCalledWith('Your reload settings are saved.')
+  })
+
+  it('keeps the old numbers when the person does not agree to the new ones', async () => {
     api.getReload.mockResolvedValue(settings({ auto: true }))
     dialog.confirm.mockResolvedValue(false)
     const page = await mountPage()
 
-    await page.get('[data-testid="btn-amount-50"]').trigger('click')
-    await page.get('[data-testid="btn-save-reload-amount"]').trigger('click')
+    await page.get('[data-testid="select-reload-amount"]').setValue('50')
+    await page.get('[data-testid="btn-save-reload"]').trigger('click')
     await flushPromises()
 
     expect(api.saveReload).not.toHaveBeenCalled()
   })
 
-  it('stores the amount with Enter in its field', async () => {
-    api.saveReload.mockResolvedValue(settings({ amount_eur: 35 }))
+  it('stores other numbers without a question while the automated reload is off', async () => {
+    api.saveReload.mockResolvedValue(settings({ amount_eur: 50, trigger_eur: 20 }))
     const page = await mountPage()
 
-    const field = page.get('[data-testid="input-reload-amount"]')
-    await field.setValue('35')
-    await field.trigger('keydown.enter')
-    await flushPromises()
-
-    expect(api.saveReload).toHaveBeenCalledWith({ amountEur: 35 })
-  })
-
-  it('stores another amount without a question while the automatic reload is off', async () => {
-    api.saveReload.mockResolvedValue(settings({ amount_eur: 50 }))
-    const page = await mountPage()
-
-    await page.get('[data-testid="btn-amount-50"]').trigger('click')
-    await page.get('[data-testid="btn-save-reload-amount"]').trigger('click')
+    await page.get('[data-testid="select-reload-amount"]').setValue('50')
+    await page.get('[data-testid="select-reload-trigger"]').setValue('20')
+    await page.get('[data-testid="btn-save-reload"]').trigger('click')
     await flushPromises()
 
     expect(dialog.confirm).not.toHaveBeenCalled()
-    expect(api.saveReload).toHaveBeenCalledWith({ amountEur: 50 })
-    expect(notify.success).toHaveBeenCalledWith('Reload amount saved: €50.')
+    // The page shows it as off, and says so: no dialog confirmed these numbers for a charge.
+    expect(api.saveReload).toHaveBeenCalledWith({ amountEur: 50, triggerEur: 20, auto: false })
+    expect(notify.success).toHaveBeenCalledWith('Your reload settings are saved.')
   })
 
-  it('keeps the amount picker where the operator has not switched the automatic reload on', async () => {
+  it('says that a number cannot be chosen any more when the server refuses it', async () => {
+    api.saveReload.mockRejectedValue(new http.ApiError('cap', 422, 'RELOAD_MAX_PER_PERIOD_INVALID'))
+    const page = await mountPage()
+
+    await page.get('[data-testid="select-reload-cap"]').setValue('4')
+    await page.get('[data-testid="btn-save-reload"]').trigger('click')
+    await flushPromises()
+
+    expect(text(page, 'error-billing-reload')).toBe(
+      'That value cannot be chosen any more. Please choose again from the list.'
+    )
+    expect(notify.success).not.toHaveBeenCalled()
+  })
+
+  it('keeps the amount where the operator has not switched the automated reload on', async () => {
     api.getReload.mockResolvedValue(settings({ auto_available: false }))
 
     const page = await mountPage()
@@ -435,7 +487,8 @@ describe('SettingsBillingReload', () => {
     expect(page.find('[data-testid="toggle-auto-reload"]').exists()).toBe(false)
     expect(page.find('[data-testid="text-auto-reload-status"]').exists()).toBe(false)
     expect(page.get('#auto-reload-title').text()).toBe('Reload amount')
-    expect(page.find('[data-testid="btn-amount-20"]').exists()).toBe(true)
+    expect(page.find('[data-testid="select-reload-amount"]').exists()).toBe(true)
+    expect(page.find('[data-testid="select-reload-trigger"]').exists()).toBe(false)
   })
 
   it('does not read again after a consent while the budget is above the trigger', async () => {
@@ -498,6 +551,37 @@ describe('SettingsBillingReload', () => {
 
     expect(dialog.confirm.mock.calls[0][0].danger).toBe(true)
     expect(api.cancelReload).toHaveBeenCalledWith(7)
+    expect(notify.info).toHaveBeenCalledWith('The reload was ended. Nothing was charged.')
+  })
+
+  it('says that ending a reload switches the automated reload off, before and after', async () => {
+    const open = { state: 'failed', reload_id: 7, reload_amount_eur: 10 }
+    api.getReload
+      .mockResolvedValueOnce(settings({ ...open, auto: true, auto_available: true }))
+      .mockResolvedValue(settings({ auto: false, auto_available: true }))
+    api.cancelReload.mockResolvedValue({ state: 'none', reload_id: 7, amount_eur: 10 })
+    const page = await mountPage()
+
+    await page.get('[data-testid="btn-open-reload-end"]').trigger('click')
+    await flushPromises()
+
+    expect(dialog.confirm.mock.calls[0][0].message).toBe(
+      'The invoice is taken back and nothing is charged. The automated reload is switched off too, so nothing is charged later without you. You can switch it on again anytime.'
+    )
+    expect(notify.info).toHaveBeenCalledWith(
+      'The reload was ended and nothing was charged. The automated reload is now off.'
+    )
+  })
+
+  it('does not say the automated reload is off when the server left it on', async () => {
+    const open = { state: 'failed', reload_id: 7, reload_amount_eur: 10 }
+    api.getReload.mockResolvedValue(settings({ ...open, auto: true, auto_available: true }))
+    api.cancelReload.mockResolvedValue({ state: 'none', reload_id: 7, amount_eur: 10 })
+    const page = await mountPage()
+
+    await page.get('[data-testid="btn-open-reload-end"]').trigger('click')
+    await flushPromises()
+
     expect(notify.info).toHaveBeenCalledWith('The reload was ended. Nothing was charged.')
   })
 
@@ -607,8 +691,8 @@ describe('SettingsBillingReload', () => {
     ['RELOAD_AMOUNT_CHANGED', 'The reload amount has changed. Check it and confirm again.'],
     ['IMPERSONATION', 'An administrator acting as this person cannot change or charge'],
     ['PAYER_NOT_STRIPE', 'An app store or a partner bills this account'],
-    ['RELOAD_AMOUNT_TOO_LOW', 'Choose a whole amount between €10 and €100.'],
-    ['RELOAD_AMOUNT_INVALID', 'Choose a whole amount between €10 and €100.'],
+    ['RELOAD_AMOUNT_TOO_LOW', 'Choose a whole amount between €10 and €200.'],
+    ['RELOAD_AMOUNT_INVALID', 'Choose a whole amount between €10 and €200.'],
     ['RELOAD_IN_PROGRESS', 'The payment of this reload is still being processed.'],
     ['RELOAD_ALREADY_OPEN', 'A reload is already open. Finish or end it first.'],
     [
@@ -635,7 +719,7 @@ describe('SettingsBillingReload', () => {
     await flushPromises()
 
     expect(text(page, 'error-billing-reload')).toContain(
-      'The automatic reload needs a subscription that is paid by card'
+      'The automated reload needs a subscription that is paid by card'
     )
     expect(notify.success).not.toHaveBeenCalled()
   })
@@ -691,7 +775,7 @@ describe('SettingsBillingReload', () => {
 
     expect(page.find('[data-testid="btn-reload-now"]').exists()).toBe(false)
     expect(page.find('[data-testid="text-reload-other-payer"]').exists()).toBe(false)
-    expect(page.find('[data-testid="btn-amount-20"]').exists()).toBe(true)
+    expect(page.find('[data-testid="select-reload-amount"]').exists()).toBe(true)
   })
 
   it('lists the reloads and opens the invoice the server names at the click', async () => {
@@ -725,7 +809,7 @@ describe('SettingsBillingReload', () => {
     const rows = page.findAll('[data-testid="row-reload"]')
     expect(rows).toHaveLength(2)
     expect(rows[0].text()).toContain('€10.00')
-    expect(rows[0].text()).toContain('Automatic')
+    expect(rows[0].text()).toContain('Automated')
     expect(rows[1].text()).toContain('By hand')
     expect(rows[1].text()).toContain('Not charged')
     expect(rows[1].find('[data-testid="btn-reload-invoice"]').exists()).toBe(false)

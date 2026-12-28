@@ -90,6 +90,7 @@ final readonly class ReloadCharger
         private ReloadChargeGateway $gateway,
         private ReloadCredit $credit,
         private ReloadLimits $limits,
+        private ReloadSettingsChange $choices,
         private ClockInterface $clock,
         private LoggerInterface $logger,
         private bool $stripeAutomaticTaxEnabled,
@@ -139,7 +140,8 @@ final readonly class ReloadCharger
      * retry settles it. An invoice that turns out paid is credited instead:
      * the money arrived. The reload is ended as it was read here, and only
      * after its invoice was taken back, so nobody can pay for a reload that
-     * is closed.
+     * is closed. Ending a reload also switches the automatic reload of the
+     * account off: nothing is charged afterwards until the person says so.
      *
      * @param int|null $reloadId the reload the app asks to end; null for the open one
      *
@@ -187,8 +189,13 @@ final readonly class ReloadCharger
                 return $this->paidOrRefused($reloadId, $amount, ReloadRefused::gatewayUnavailable());
             }
         }
-        $this->reloads->markVoidUnlessMoved($reloadId, $open->getUpdated(), $this->time());
-        $this->logger->info('Reload ended by the person', ['user_id' => $user->getId(), 'reload_id' => $reloadId]);
+        if ($this->reloads->markVoidUnlessMoved($reloadId, $open->getUpdated(), $this->time())) {
+            $this->logger->info('Reload ended by the person', ['user_id' => $user->getId(), 'reload_id' => $reloadId]);
+            // The person took a charge back while their budget is low. With the automatic
+            // reload still on, the next check would charge the same card again without
+            // them, so it is switched off with its consent. They switch it on again.
+            $this->choices->apply($user, null, false);
+        }
 
         return $this->outcome($reloadId, $amount);
     }

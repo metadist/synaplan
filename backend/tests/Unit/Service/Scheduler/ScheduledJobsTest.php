@@ -24,6 +24,7 @@ final class ScheduledJobsTest extends TestCase
                 'app:process-emails',
                 'app:cloud-watches:sweep',
                 'app:runs:reap',
+                'app:reloads:sweep',
             ],
             'tasks' => [
                 'app:saved-tasks:tick',

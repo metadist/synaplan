@@ -150,7 +150,7 @@ final class BillingSettingsTest extends TestCase
             $logger,
         );
 
-        self::assertSame([10, 100], $limits->range());
+        self::assertSame([10, 200], $limits->range());
     }
 
     public function testThePinnedPlanMapLetsEduUseACoreModelWhileTheStoredMapKeepsItForCore(): void

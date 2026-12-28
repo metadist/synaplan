@@ -560,16 +560,16 @@ final class ReloadByHandTest extends WebTestCase
     {
         $user = $this->subscriber('cus_test_many');
 
-        // The cap of automatic reloads is three a month.
-        for ($i = 0; $i < 4; ++$i) {
+        // The cap of automatic reloads is five a month.
+        for ($i = 0; $i < 6; ++$i) {
             $this->post(self::NOW_URL, ['amount_eur' => 10]);
             self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
             self::assertSame('paid', $this->json()['state']);
         }
 
-        self::assertSame('40.00', $this->reloads()->totalsFor((int) $user->getId())->paid);
+        self::assertSame('60.00', $this->reloads()->totalsFor((int) $user->getId())->paid);
         $this->client->request('GET', '/api/v1/subscription/reload');
-        self::assertSame(3, $this->json()['cap']);
+        self::assertSame(5, $this->json()['cap']);
         self::assertSame(0, $this->json()['reloads_this_period'], 'none of them is an automatic reload');
     }
 

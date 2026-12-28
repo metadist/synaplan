@@ -16,8 +16,8 @@ use Psr\Log\LoggerInterface;
  * the default. This class adds the rules a value has to meet beyond its
  * kind. A value that breaks one is logged and the default in code applies.
  * So a limit that cannot be read, is under one euro, or contradicts the
- * other limit gives the default range of 10 to 100 euros, and a cap that
- * cannot be read or is below zero gives the default cap of 3. A broken upper
+ * other limit gives the default range of 10 to 200 euros, and a cap that
+ * cannot be read or is below zero gives the default cap of 5. A broken upper
  * limit therefore means the default, which can be higher than what the
  * operator meant.
  *
@@ -53,7 +53,7 @@ final readonly class ReloadLimits
         return $this->settings->boolOffWhenPinIsUnreadable(BillingSetting::AUTO_RELOAD);
     }
 
-    /** The remaining budget in euros at or under which an automatic reload starts. */
+    /** The remaining budget in euros at or under which an automatic reload starts for a person who chose none. */
     public function triggerEur(): float
     {
         $value = $this->settings->float(BillingSetting::RELOAD_TRIGGER_EUR);
@@ -65,7 +65,10 @@ final readonly class ReloadLimits
         return (float) BillingSetting::RELOAD_TRIGGER_EUR->default();
     }
 
-    /** How many automatic reloads one account may start in one billing month. Zero means none. */
+    /**
+     * The most automatic reloads one account may start in one billing
+     * month, whatever its person chose. Zero means none.
+     */
     public function maxPerPeriod(): int
     {
         $value = $this->settings->int(BillingSetting::RELOAD_MAX_PER_PERIOD);
@@ -75,6 +78,46 @@ final readonly class ReloadLimits
         $this->ignored(BillingSetting::RELOAD_MAX_PER_PERIOD, 'is below zero');
 
         return (int) BillingSetting::RELOAD_MAX_PER_PERIOD->default();
+    }
+
+    /**
+     * How many automatic reloads one billing month allows a person whose
+     * stored choice is $chosen. A person who chose a number of at least one
+     * keeps it, and it never reads above the operator's number
+     * ({@see maxPerPeriod()}). A person who chose none gets the operator's
+     * number.
+     */
+    public function perPeriodFor(mixed $chosen): int
+    {
+        $most = $this->maxPerPeriod();
+
+        return is_int($chosen) && $chosen >= 1 ? min($chosen, $most) : $most;
+    }
+
+    /**
+     * The remaining budget in euros at or under which an automatic reload
+     * starts for a person whose stored choice is $chosen and whose reload
+     * amount is $amountEur. A stored number is the person's: the whole
+     * euros they picked, or the line they were shown when they switched the
+     * automatic reload on. Without one the operator's value applies
+     * ({@see triggerEur()}). Either always reads under the amount: a reload
+     * has to lift the budget over the line that started it, or the next one
+     * follows at once.
+     */
+    public function triggerFor(mixed $chosen, ?int $amountEur): float
+    {
+        $line = (is_int($chosen) || is_float($chosen)) && $chosen >= 0 ? (float) $chosen : $this->triggerEur();
+
+        return null === $amountEur ? $line : min($line, (float) max(0, $amountEur - 1));
+    }
+
+    /**
+     * Whether this install starts any reload without a click: the
+     * operator's switch is on, and a billing month allows at least one.
+     */
+    public function startsAutomaticReloads(): bool
+    {
+        return $this->autoReloadOn() && $this->maxPerPeriod() >= 1;
     }
 
     /**

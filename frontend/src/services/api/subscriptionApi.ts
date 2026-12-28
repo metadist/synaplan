@@ -115,6 +115,13 @@ export type ReloadHistory = z.infer<typeof GetSubscriptionReloadHistoryResponseS
 export type ReloadHistoryRow = ReloadHistory['reloads'][number]
 /** The saved payment method a reload charges, as far as a person may see it. */
 export type ReloadCard = z.infer<typeof GetSubscriptionReloadCardResponseSchema>
+/**
+ * The numbers a person sets for their reload, in whole euros: what one
+ * reload adds, the budget left at which the automated reload starts, and
+ * how many automated reloads a billing month may have. One that is left
+ * out stays as the server holds it.
+ */
+export type ReloadNumbers = { amountEur?: number; triggerEur?: number; maxPerPeriod?: number }
 
 export const subscriptionApi = {
   async getPlans(): Promise<SubscriptionPlansResponse> {
@@ -179,16 +186,18 @@ export const subscriptionApi = {
   },
 
   /**
-   * Store the person's reload choice: the amount, the automatic reload, or
-   * both. Switching `auto` on is their consent to be charged without a
-   * click, so only a click of the person sends it. Answers the settings as
-   * they are stored afterwards.
+   * Store the person's reload choice: the numbers of the reload, the
+   * automated reload, or both. Switching `auto` on is their consent to be
+   * charged without a click, so only a click of the person sends it.
+   * Answers the settings as they are stored afterwards.
    */
-  async saveReload(choice: { amountEur?: number; auto?: boolean }): Promise<ReloadSettings> {
+  async saveReload(choice: ReloadNumbers & { auto?: boolean }): Promise<ReloadSettings> {
     return httpClient('/api/v1/subscription/reload', {
       method: 'PUT',
       body: JSON.stringify({
         ...(choice.amountEur === undefined ? {} : { amount_eur: choice.amountEur }),
+        ...(choice.triggerEur === undefined ? {} : { trigger_eur: choice.triggerEur }),
+        ...(choice.maxPerPeriod === undefined ? {} : { max_per_period: choice.maxPerPeriod }),
         ...(choice.auto === undefined ? {} : { auto: choice.auto }),
       }),
       schema: PutSubscriptionReloadSaveResponseSchema,

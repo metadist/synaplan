@@ -20,7 +20,7 @@ function settings(overrides: Record<string, unknown> = {}) {
     auto_available: true,
     replaces_topup: true,
     seat_budget: true,
-    limits: { min_eur: 10, max_eur: 100, trigger_eur: 1 },
+    limits: { min_eur: 10, max_eur: 200, trigger_eur: 1, max_per_period: 5 },
     ...overrides,
   }
 }
@@ -54,13 +54,13 @@ describe('PlanBudgetLine', () => {
     expect(line.find(id('text-plan-auto-reload')).exists()).toBe(false)
   })
 
-  it('says what the automatic reload does once it is on', async () => {
-    api.getReload.mockResolvedValue(settings({ auto: true }))
+  it('says what the automated reload does once it is on', async () => {
+    api.getReload.mockResolvedValue(settings({ auto: true, trigger_eur: 5, cap: 3 }))
 
     const line = await mountLine()
 
     expect(line.get(id('text-plan-auto-reload')).text()).toBe(
-      'We reload €30 whenever €1.00 or less is left.'
+      'On: when €5 or less is left, we add €30. At most 3 per billing month.'
     )
   })
 
