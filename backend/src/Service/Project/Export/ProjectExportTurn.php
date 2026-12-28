@@ -37,7 +37,7 @@ final readonly class ProjectExportTurn
     {
         $lock = $this->lock($userId);
         if (!$lock->acquire()) {
-            throw ProjectException::rateLimited('Another export is still running. Wait until it is done.', ProjectException::EXPORT_RUNNING);
+            throw ProjectException::exportRunning();
         }
 
         return $lock;

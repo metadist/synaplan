@@ -7,6 +7,7 @@ namespace App\Service\SavedTask;
 use App\Entity\Prompt;
 use App\Entity\SavedTask;
 use App\Entity\SavedTaskRun;
+use App\Repository\AgentRepository;
 use App\Repository\PromptRepository;
 use App\Repository\SavedTaskRunRepository;
 use App\Service\Multitask\Plan\Capability;
@@ -23,6 +24,7 @@ final readonly class SavedTaskSerializer
     public function __construct(
         private SavedTaskSummary $summary,
         private PromptRepository $prompts,
+        private AgentRepository $agents,
         private ?SavedTaskRunRepository $runs = null,
         private SavedTaskDelivery $delivery = new SavedTaskDelivery(),
     ) {
@@ -52,6 +54,7 @@ final readonly class SavedTaskSerializer
             'lastRunAt' => $task->getLastRunAt()?->format(\DateTimeInterface::ATOM),
             'consecutiveFailures' => $task->getConsecutiveFailures(),
             'autoPaused' => $task->isAutoPaused(),
+            'stoppedAgent' => $this->stoppedAgent($task),
             'summary' => $summary,
             'delivery' => $this->delivery->summaryCode($task),
             'instructionPreview' => $this->instructionPreview($task->getPromptId()),
@@ -130,6 +133,18 @@ final readonly class SavedTaskSerializer
         }
 
         return $graph;
+    }
+
+    /**
+     * How the agent of the task is stopped, or null. The same rule leaves the
+     * task out when it is due ({@see \App\Repository\SavedTaskRepository::findDueScheduled()}):
+     * the agent on the task's prompt, of the same owner. The task itself stays on.
+     */
+    private function stoppedAgent(SavedTask $task): ?string
+    {
+        $agent = $this->agents->findByPromptIdAndOwner($task->getPromptId(), $task->getOwnerId());
+
+        return null !== $agent && $agent->isStopped() ? $agent->getStatus() : null;
     }
 
     private function instructionPreview(int $promptId): ?string

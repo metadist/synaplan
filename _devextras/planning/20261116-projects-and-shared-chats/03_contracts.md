@@ -859,7 +859,7 @@ regenerated in the same PR.
 | `GET /projects` · `POST /projects` | PJ3 | list (pinned first) · `{name, description?}` |
 | `GET` · `PATCH` · `DELETE /projects/{uuid}` | PJ3, PJ4 | `{name, description, instructions, pinned}`; delete takes `?chats=keep \| delete` |
 | `GET /projects/{uuid}/sources` | PJ3 | rows with state `reading \| ready \| failed` |
-| `POST /projects/{uuid}/sources` | PJ3 | multipart file, or `{type: "link", url}`, or `{type: "text", title, text}`. A refusal that has a known reason carries `code`: `project_full`, `storage_full` or `text_too_long` |
+| `POST /projects/{uuid}/sources` | PJ3 | multipart file, or `{type: "link", url}`, or `{type: "text", title, text}`. A refusal that has a known reason carries `code`: `project_full`, `storage_full`, `text_too_long` or `rate_limited`, the last with `resetAt` (Unix time) when the limit frees again by itself |
 | `POST /projects/{uuid}/sources/{fileId}/refresh` · `DELETE …/{fileId}` | PJ3 | |
 | `GET /projects/{uuid}/chats` · `POST /projects/{uuid}/chats` | PJ3 | list · new chat in the project `{title}` |
 | `PUT` · `DELETE /projects/{uuid}/chats/{chatId}` | PJ3 | move a chat into the project · out of it |
@@ -893,7 +893,7 @@ regenerated in the same PR.
 | `GET` · `POST /projects/{uuid}/watches` · `PATCH` · `DELETE …/{watchUuid}` | PJ44 | |
 | `GET /projects/{uuid}/since` | PJ47 | changes since the caller's last visit |
 | `GET /projects/{uuid}/sources` (exists) | PJ50 | gains `group`, `summary`, `origin`, `parentId`, `attachments`, `mail`, `takenAt`, `thumbUrl` per row and the state `unread` (§20.5). In parts of at most 1,000, the newest row first: `{sources, next}`, and `after` is the `next` of the part before (§0 #219) |
-| `POST /projects/{uuid}/sources/{fileId}/refresh` (exists) | PJ50a | also reads a file that is `unread` or `failed`; over the budget 429 and the file stays `unread` (§20.4) |
+| `POST /projects/{uuid}/sources/{fileId}/refresh` (exists) | PJ50a | also reads a file that is `unread` or `failed`; over the limit or the budget 429 and the file stays `unread` (§20.4) |
 | `PATCH /projects/{uuid}/sources/{fileId}` | PJ50 | `{group}`; the file counts as moved by a person |
 | `POST /projects/{uuid}/groups/rename` | PJ50 | `{from, to}`; onto an existing name the two merge |
 | `POST /projects/{uuid}/sources/read` | PJ50b | queues every file of the project that waits `unread` (§20.4) |
@@ -1372,9 +1372,15 @@ file, with the project and with the account (`ProjectEraser`, G29).
 - **The brake is the budget.** When the person's rate limit or budget
   stops a unit, the file stays stored and the row shows `unread`: "Not
   read yet" + "Read now". "Read now" is `POST …/sources/{fileId}/refresh`
-  for one row and `POST …/sources/read` for all of them; over the budget
-  both answer 429 and nothing changes. A file that is read and gives no
-  text is `failed` with the reason and "Try again".
+  for one row and `POST …/sources/read` for all of them; over either
+  both answer 429 and nothing changes. `code` says which one it is:
+  `rate_limited`, with `resetAt` when the limit frees again by itself, or
+  `budget_used_up`. `resetAt` is the last second that is still refused,
+  so the page names the minute after it. Without `resetAt` the page names
+  the step that is left: a larger plan where one can be bought, the
+  person who runs the server where it sells none, and no step otherwise.
+  A file that is read and gives no text is `failed` with the reason and
+  "Try again".
 - **Until PJ50b** there is no queue: an uploaded picture, film or
   recording waits `unread` until someone presses "Read now" (PJ50a).
 - A picture's capture time goes into `BTAKENAT` when the server can read

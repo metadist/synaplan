@@ -71,6 +71,8 @@
     "statusArchived": "Arşivlendi",
     "cardSummary": {
       "draft": "Henüz etkin değil.",
+      "paused": "Duraklatıldı. Sürdürülene kadar çalışmaz.",
+      "archived": "Arşivlendi. Çalışmaz.",
       "sentence": "{when} çalışır. {reads} okur ve {saves} iletir.",
       "when": {
         "chat": "Bir sohbet başlattığınızda",

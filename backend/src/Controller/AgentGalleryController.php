@@ -62,7 +62,7 @@ final class AgentGalleryController extends AbstractController
                                 new OA\Property(
                                     property: 'summary',
                                     type: 'object',
-                                    description: 'Language-neutral card sentence. Drafts use assistants.cardSummary.draft; every other status uses assistants.cardSummary.sentence with when, reads and saves codes.',
+                                    description: 'Language-neutral card sentence. Draft, paused and archived agents use assistants.cardSummary.draft, .paused and .archived without params; a published one uses assistants.cardSummary.sentence with when, reads and saves codes.',
                                     properties: [
                                         new OA\Property(property: 'key', type: 'string', example: 'assistants.cardSummary.sentence'),
                                         new OA\Property(

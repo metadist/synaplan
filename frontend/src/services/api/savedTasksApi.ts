@@ -46,6 +46,8 @@ export interface SavedTask {
   lastRunAt: string | null
   consecutiveFailures: number
   autoPaused: boolean
+  /** Set while the agent of the task is paused or archived: nothing starts the task. */
+  stoppedAgent: 'paused' | 'archived' | null
   summary: SavedTaskSummary
   /** First ~60 characters of the underlying instruction ("what runs"). */
   instructionPreview: string | null
@@ -104,6 +106,7 @@ function asTask(raw: RawTask | undefined): SavedTask {
     lastRunAt: raw.lastRunAt ?? null,
     consecutiveFailures: raw.consecutiveFailures ?? 0,
     autoPaused: raw.autoPaused === true,
+    stoppedAgent: raw.stoppedAgent ?? null,
     summary: {
       key: raw.summary?.key ?? 'config.savedTasks.summary.simple',
       params: Object.fromEntries(

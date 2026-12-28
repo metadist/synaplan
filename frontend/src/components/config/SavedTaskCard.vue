@@ -189,6 +189,8 @@ const lastRunLine = computed(() => {
   if (running.value) return t('config.savedTasks.state.running')
   if (props.task.autoPaused) return t('config.savedTasks.state.autoPaused')
   if (!props.task.enabled) return t('config.savedTasks.state.off')
+  if (props.task.stoppedAgent === 'paused') return t('config.savedTasks.state.agentPaused')
+  if (props.task.stoppedAgent === 'archived') return t('config.savedTasks.state.agentArchived')
   if (!props.task.lastRunAt) {
     return props.task.nextRunAt
       ? t('config.savedTasks.state.scheduled', { when: formatWhen(props.task.nextRunAt) })

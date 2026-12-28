@@ -11,6 +11,7 @@ use App\Service\File\FileFailure;
 use App\Service\File\FileHelper;
 use App\Service\File\FileStorageService;
 use App\Service\File\VectorizationService;
+use App\Service\Project\File\FileReadingAdmission;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use App\Service\RateLimitService;
 use App\Service\Usage\StorageQuotaService;
@@ -40,9 +41,7 @@ final readonly class ProjectSourceIndexer
      */
     public function assertRate(User $user): void
     {
-        if (!($this->rates->checkLimit($user, 'FILE_ANALYSIS')['allowed'] ?? false)) {
-            throw ProjectException::rateLimited('Rate limit exceeded for file analysis');
-        }
+        FileReadingAdmission::limit($this->rates, $user);
     }
 
     /**
@@ -51,9 +50,16 @@ final readonly class ProjectSourceIndexer
      */
     public function assertBudget(User $user): void
     {
-        if (!$this->rates->checkCostBudget($user)['allowed']) {
-            throw ProjectException::rateLimited('Your budget for this month is used up');
-        }
+        FileReadingAdmission::budget($this->rates, $user);
+    }
+
+    /**
+     * When the limit behind a refused file lets the next one through (Unix
+     * time), or null when it never does by itself.
+     */
+    public function freeAgainAt(User $user): ?int
+    {
+        return FileReadingAdmission::freeAgainAt($this->rates, $user);
     }
 
     public function assertStorage(User $user, int $bytes): void

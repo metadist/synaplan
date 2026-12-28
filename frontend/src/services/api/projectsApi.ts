@@ -40,8 +40,12 @@ export interface ProjectPatch {
 
 export interface AddSourcesResult {
   sources: ProjectSourceItem[]
-  /** `code` says why in a word the app translates; `error` is the server's English text. */
-  errors: { filename: string; error: string; code?: string }[]
+  /**
+   * `code` says why in a word the app translates; `error` is the server's
+   * English text. `resetAt` is the Unix time at which a used-up limit frees
+   * again.
+   */
+  errors: { filename: string; error: string; code?: string; resetAt?: number }[]
 }
 
 /** One part of a project's files: a long list is handed out in several. */
@@ -57,6 +61,18 @@ const BASE = '/api/v1/projects'
 
 function path(projectId: string, rest = ''): string {
   return `${BASE}/${encodeURIComponent(projectId)}${rest}`
+}
+
+function addedOf(data: z.infer<typeof PostApiProjectsSourcesAddResponseSchema>): AddSourcesResult {
+  return {
+    sources: data.sources,
+    errors: data.errors.map((e) => ({
+      filename: e.filename ?? '',
+      error: e.error ?? '',
+      code: e.code,
+      resetAt: e.resetAt,
+    })),
+  }
 }
 
 export const projectsApi = {
@@ -126,14 +142,7 @@ export const projectsApi = {
       body: form,
       schema: PostApiProjectsSourcesAddResponseSchema,
     })
-    return {
-      sources: data.sources,
-      errors: data.errors.map((e) => ({
-        filename: e.filename ?? '',
-        error: e.error ?? '',
-        code: e.code,
-      })),
-    }
+    return addedOf(data)
   },
 
   async addSource(projectId: string, input: ProjectSourceInput): Promise<AddSourcesResult> {
@@ -142,14 +151,7 @@ export const projectsApi = {
       body: JSON.stringify(input),
       schema: PostApiProjectsSourcesAddResponseSchema,
     })
-    return {
-      sources: data.sources,
-      errors: data.errors.map((e) => ({
-        filename: e.filename ?? '',
-        error: e.error ?? '',
-        code: e.code,
-      })),
-    }
+    return addedOf(data)
   },
 
   async refreshSource(projectId: string, fileId: number): Promise<ProjectSourceItem> {

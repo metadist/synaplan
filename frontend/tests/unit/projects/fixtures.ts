@@ -5,6 +5,12 @@ import files from '@/i18n/locales/en/files.json'
 import type { BoardItem, BoardItemsPart } from '@/services/api/projectBoardApi'
 import type { ProjectSourceItem, ProjectSourcesPart } from '@/services/api/projectsApi'
 
+/**
+ * When a used-up limit frees again: 15 January 2027, 12:00:30 in UTC. Noon,
+ * so the day is the same in the time zone a test runs in.
+ */
+export const RESET_AT = Date.UTC(2027, 0, 15, 12, 0, 30) / 1000
+
 export function projectFile(overrides: Partial<ProjectSourceItem> = {}): ProjectSourceItem {
   return {
     id: 7,
