@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Loop;
 
+use App\AI\Provider\PromptCacheKey;
 use App\Prompt\PromptCatalog;
 use App\Service\Project\ProjectTableCounts;
 use App\Service\Prompt\ChatPromptBlocks;
@@ -24,9 +25,11 @@ final class ChatLoopPrompt
         .'that a deeper answer was not possible because the monthly budget is nearly used up.';
 
     /**
-     * Ends the first call's prompt when the person asked for a search for
-     * this message (in its words, with the chat's web switch or `/search`).
-     * The general rule alone lost against an answer the model thought it knew.
+     * Said in the first call when the person asked for a search for this
+     * message (in its words, with the chat's web switch or `/search`). The
+     * general rule alone lost against an answer the model thought it knew.
+     * It holds for that call only, so it stands behind the person's message
+     * and not in the system prompt ({@see withSearchOrder()}).
      */
     public const SEARCH_ASKED = 'The user asked for a web search for this message. Call web_search before you answer: '
         .'do not answer this message from memory or from the earlier conversation alone.';
@@ -163,6 +166,32 @@ RULE;
                 }
                 $messages[$i]['content'] = $content;
             }
+        }
+
+        return $messages;
+    }
+
+    /**
+     * The first call with the order to search behind the person's message.
+     * The run does not keep it, so a provider's cache can hold the request up
+     * to the message and no further. Claude caches whole blocks only: there
+     * the order is a block of its own ({@see PromptCacheKey::LAST_BLOCK_ONCE}).
+     *
+     * @param list<array<string, mixed>> $messages
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function withSearchOrder(array $messages, bool $ownBlock): array
+    {
+        $last = array_key_last($messages);
+        $content = null === $last ? null : ($messages[$last]['content'] ?? null);
+        if (\is_string($content) && !$ownBlock) {
+            $messages[$last]['content'] = $content."\n\n".self::SEARCH_ASKED;
+        } elseif (\is_string($content) || \is_array($content)) {
+            $messages[$last]['content'] = [
+                ...(\is_string($content) ? [['type' => 'text', 'text' => $content]] : $content),
+                ['type' => 'text', 'text' => self::SEARCH_ASKED],
+            ];
         }
 
         return $messages;
