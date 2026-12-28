@@ -123,6 +123,21 @@ including the first write. The same run with the sorter on `gpt-6-luna`
 (OpenAI) read 96 to 98 percent from the cache from the second call on; the
 planner on `grok-4.7` (xAI) read 57 percent from the third call on.
 
+The lead of a research run, 28 December 2026: three turns (what a standard run
+allows) on `claude-sonnet-5-5` with the same scripted search results, before and
+after the budget and the plan moved behind the last message:
+
+| Run | Turn | Input tokens | Read from cache | Written to cache | Cost (USD) |
+| --- | ---- | -----------: | --------------: | ---------------: | ---------: |
+| Before | 1 | 1,898 | 0 | 0 | 0.005176 |
+| Before | 2 | 3,319 | 0 | 0 | 0.008128 |
+| Before | 3 | 4,740 | 0 | 0 | 0.010990 |
+| After | 1 | 1,945 | 0 | 1,941 | 0.007421 |
+| After | 2 | 3,369 | 1,795 | 1,513 | 0.007034 |
+| After | 3 | 4,790 | 3,308 | 1,421 | 0.005575 |
+
+The three turns cost 18 percent less, the first write and the answers included.
+
 ## Checking it on an install
 
 Two messages in one chat, then:
