@@ -14,6 +14,7 @@ final class ProjectCaptureTimeTest extends TestCase
         $taken = ProjectCaptureTime::parse('2026:06:14 18:30:00', '+02:00', 'America/New_York');
 
         self::assertSame('2026-06-14T16:30:00+00:00', $taken?->format(\DATE_ATOM));
+        self::assertSame('2026-06-14T16:30:00+00:00', ProjectCaptureTime::parse('2026:06:14 18:30:00', '+02:00', 'Asia/Calcutta')?->format(\DATE_ATOM));
     }
 
     public function testWithoutAnOffsetTheProjectZoneIsUsed(): void
@@ -23,8 +24,21 @@ final class ProjectCaptureTimeTest extends TestCase
         self::assertSame('2026-01-10T08:00:00+00:00', $taken?->format(\DATE_ATOM));
     }
 
+    public function testTheOlderNameOfAZoneIsTheSameClock(): void
+    {
+        foreach (['Asia/Calcutta', 'Asia/Kolkata'] as $name) {
+            self::assertSame('2026-01-10T03:30:00+00:00', ProjectCaptureTime::parse('2026:01:10 09:00:00', null, $name)?->format(\DATE_ATOM), $name);
+        }
+        foreach (['Europe/Kiev', 'Europe/Kyiv'] as $name) {
+            self::assertSame('2026-07-10T06:00:00+00:00', ProjectCaptureTime::parse('2026:07:10 09:00:00', null, $name)?->format(\DATE_ATOM), $name);
+        }
+    }
+
     public function testWithoutAnyZoneItIsUtc(): void
     {
+        foreach (['+05:30', 'GMT', 'EST', 'Etc/GMT-5'] as $noPlace) {
+            self::assertSame('2026-01-10T09:00:00+00:00', ProjectCaptureTime::parse('2026:01:10 09:00:00', null, $noPlace)?->format(\DATE_ATOM), $noPlace);
+        }
         self::assertSame('2026-01-10T09:00:00+00:00', ProjectCaptureTime::parse('2026:01:10 09:00:00', 'junk', 'Not/AZone')?->format(\DATE_ATOM));
     }
 

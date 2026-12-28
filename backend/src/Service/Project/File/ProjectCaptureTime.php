@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service\Project\File;
 
+use App\Service\Calendar\TimeZoneName;
+
 /**
  * When a picture was taken, from `DateTimeOriginal` of its EXIF block
  * (`03` §20.4), in UTC. Only a JPEG is read here: it is the picture the
@@ -61,7 +63,7 @@ final class ProjectCaptureTime
         if (\is_string($offset) && 1 === preg_match('/^[+-]\d{2}:\d{2}$/', trim($offset))) {
             return new \DateTimeZone(trim($offset));
         }
-        if (null !== $timezone && \in_array($timezone, \DateTimeZone::listIdentifiers(), true)) {
+        if (null !== $timezone && TimeZoneName::isKnown($timezone)) {
             return new \DateTimeZone($timezone);
         }
 

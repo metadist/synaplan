@@ -27,6 +27,7 @@ use App\Service\Project\Item\ProjectItemService;
 use App\Tests\Trait\ProjectFixturesTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 
@@ -401,6 +402,43 @@ final class ProjectCalendarIntakeTest extends KernelTestCase
         $this->em->flush();
         $shown = $this->shown($project);
         self::assertSame([null, true], [$shown['proposedChangeFile'], $shown['proposedChangeFileGone']]);
+    }
+
+    /** Google writes today's name of a zone, a browser gave the project the older one: the clock is the same. */
+    #[TestWith(['Asia/Calcutta', 'Asia/Kolkata'])]
+    #[TestWith(['Asia/Kolkata', 'Asia/Calcutta'])]
+    #[TestWith(['Europe/Kiev', 'Europe/Kyiv'])]
+    #[TestWith(['Europe/Kiev', 'Europe/Kiev'])]
+    public function testASeriesInTheZoneOfTheProjectByItsOtherNameStaysASeries(string $ours, string $theirs): void
+    {
+        $project = $this->project($ours);
+
+        $this->read($project, self::calendar("UID:a\nSUMMARY:Yoga\nDTSTART;TZID=".$theirs.":20270315T180000\nRRULE:FREQ=WEEKLY;BYDAY=MO"));
+
+        $date = $this->shown($project);
+        self::assertSame('FREQ=WEEKLY;BYDAY=MO', $date['rrule']);
+        self::assertSame((new \DateTimeImmutable('2027-03-15 18:00', new \DateTimeZone($theirs)))->getTimestamp(), (new \DateTimeImmutable((string) $date['startAt']))->getTimestamp());
+    }
+
+    /** The file describes the zone it names, as every file of Synaplan and of Google does. */
+    #[TestWith(['Europe/Kiev', 'Europe/Kiev'])]
+    #[TestWith(['Europe/Kiev', 'Europe/Kyiv'])]
+    #[TestWith(['Europe/Kyiv', 'Europe/Kiev'])]
+    #[TestWith(['Asia/Calcutta', 'Asia/Kolkata'])]
+    #[TestWith(['America/Godthab', 'America/Nuuk'])]
+    public function testASeriesWrittenOutInAnOlderZoneNameStaysASeriesInAnotherProject(string $from, string $to): void
+    {
+        $first = $this->project($from);
+        $file = $this->writtenOut($first, $this->own($first, ['title' => 'Yoga', 'startAt' => '2027-03-15T18:00', 'rrule' => 'FREQ=WEEKLY;BYDAY=MO']));
+        self::assertStringContainsString('BEGIN:VTIMEZONE', $file);
+        $second = $this->project($to);
+
+        $this->read($second, $file);
+
+        $date = $this->shown($second);
+        self::assertSame('FREQ=WEEKLY;BYDAY=MO', $date['rrule']);
+        self::assertSame($this->shown($first)['startAt'], $date['startAt']);
+        self::assertNull($date['detail'], 'nothing is left to check');
     }
 
     public function testAnotherProjectIsNeverTouched(): void

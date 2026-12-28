@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Calendar;
 
 use App\Service\Calendar\EventTimezone;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -53,6 +54,38 @@ final class EventTimezoneTest extends TestCase
         self::assertSame('UTC', EventTimezone::valid('UTC'));
         self::assertNull(EventTimezone::valid(''));
         self::assertNull(EventTimezone::valid('Mars/Olympus'));
+    }
+
+    public function testTheOlderNameOfAZoneIsKnownInAnyCasing(): void
+    {
+        self::assertSame('Asia/Calcutta', EventTimezone::valid('asia/calcutta'));
+        self::assertSame('Europe/Kiev', EventTimezone::valid('Europe/Kiev'));
+
+        $resolved = EventTimezone::resolve('', 'Call tomorrow at 10:00 asia/calcutta', 'Europe/Berlin');
+        self::assertSame('Asia/Calcutta', $resolved[1] ?? null);
+        self::assertFalse($resolved[2] ?? null);
+    }
+
+    public function testAnOffsetOrAnAbbreviationInTheMessageNamesNoZone(): void
+    {
+        foreach (['10:00 Etc/GMT+5', '10:00 EST', '10:00 +05:30', '10:00 and/or later'] as $text) {
+            self::assertSame('Europe/Berlin', EventTimezone::resolve('', 'Call tomorrow at '.$text, 'Europe/Berlin')[1] ?? null, $text);
+        }
+    }
+
+    /**
+     * Whoever says the zone of their profile by its other name says the zone
+     * of their profile: a planner "Z" stays the wall clock there.
+     */
+    #[TestWith(['Asia/Kolkata', 'Asia/Calcutta', ''])]
+    #[TestWith(['Asia/Calcutta', 'Asia/Kolkata', ''])]
+    #[TestWith(['Kolkata', 'Asia/Calcutta', 'Asia/Kolkata'])]
+    public function testTheOtherNameOfTheProfileZoneIsTheProfileZone(string $said, string $profile, string $planner): void
+    {
+        $resolved = EventTimezone::resolve($planner, 'Call tomorrow at 10:00 '.$said.' time', $profile);
+
+        self::assertSame($profile, $resolved[1] ?? null);
+        self::assertTrue($resolved[2] ?? null);
     }
 
     public function testParsePlacesAWallClockInTheZone(): void

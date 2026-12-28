@@ -7,6 +7,7 @@ namespace App\Service\Project\Item;
 use App\Entity\Project;
 use App\Entity\User;
 use App\Repository\UserRepository;
+use App\Service\Calendar\TimeZoneName;
 
 /**
  * The time zone a project's times are read and said in: the project's own
@@ -45,8 +46,9 @@ final readonly class ProjectZone
         return new \DateTimeZone(\is_string($profile) && self::isValid($profile) ? $profile : self::FALLBACK);
     }
 
+    /** Older names count: browsers still give them ({@see TimeZoneName}). */
     public static function isValid(string $zone): bool
     {
-        return \in_array($zone, \DateTimeZone::listIdentifiers(), true);
+        return TimeZoneName::isKnown($zone);
     }
 }
