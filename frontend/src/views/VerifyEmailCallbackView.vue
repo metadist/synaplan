@@ -34,8 +34,8 @@
               ></path>
             </svg>
           </div>
-          <h2 class="text-2xl font-bold txt-primary mb-2">Verifying Email...</h2>
-          <p class="txt-secondary">Please wait while we verify your email address.</p>
+          <h2 class="text-2xl font-bold txt-primary mb-2">{{ $t('auth.verifyEmailWorking') }}</h2>
+          <p class="txt-secondary">{{ $t('auth.verifyEmailWorkingDesc') }}</p>
         </div>
 
         <div v-else-if="verified" data-testid="state-success">
@@ -56,14 +56,14 @@
               ></path>
             </svg>
           </div>
-          <h2 class="text-2xl font-bold txt-primary mb-2">Email Verified!</h2>
-          <p class="txt-secondary mb-6">Your email has been successfully verified.</p>
+          <h2 class="text-2xl font-bold txt-primary mb-2">{{ $t('auth.emailVerified') }}</h2>
+          <p class="txt-secondary mb-6">{{ $t('auth.emailVerifiedDesc') }}</p>
           <router-link
             to="/login"
             class="btn-primary px-6 py-3 rounded-xl inline-block"
             data-testid="link-success-login"
           >
-            Go to Login
+            {{ $t('auth.continueToApp') }}
           </router-link>
         </div>
 
@@ -80,14 +80,18 @@
               ></path>
             </svg>
           </div>
-          <h2 class="text-2xl font-bold txt-primary mb-2">Verification Failed</h2>
-          <p class="txt-secondary mb-6">{{ error || 'Invalid or expired verification token.' }}</p>
+          <h2 class="text-2xl font-bold txt-primary mb-2">
+            {{ $t(linkDead ? 'auth.verifyEmailLinkInvalidTitle' : 'auth.verifyEmailFailed') }}
+          </h2>
+          <p class="txt-secondary mb-6">
+            {{ $t(linkDead ? 'auth.verifyEmailLinkInvalid' : 'auth.emailChangeFailed') }}
+          </p>
           <router-link
             to="/login"
             class="btn-secondary px-6 py-3 rounded-xl inline-block"
             data-testid="link-error-login"
           >
-            Back to Login
+            {{ $t('auth.backToLogin') }}
           </router-link>
         </div>
       </div>
@@ -96,13 +100,13 @@
 </template>
 
 <script setup lang="ts">
-import { getErrorMessage } from '@/utils/errorMessage'
 import { ref, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useTheme } from '../composables/useTheme'
 import { useBrandLogo } from '@/composables/useBrandLogo'
 import { useConfigStore } from '@/stores/config'
 import { authApi } from '@/services/api'
+import { ApiError } from '@/services/api/httpClient'
 
 const route = useRoute()
 const themeStore = useTheme()
@@ -111,13 +115,14 @@ const { logoSrc } = useBrandLogo(themeStore.isDark)
 
 const loading = ref(true)
 const verified = ref(false)
-const error = ref('')
+// A dead link says nothing about the address: a second click on a used link
+// comes from a person whose address is confirmed.
+const linkDead = ref(true)
 
 onMounted(async () => {
   const token = route.query.token as string
 
   if (!token) {
-    error.value = 'No verification token provided.'
     loading.value = false
     return
   }
@@ -127,8 +132,8 @@ onMounted(async () => {
     verified.value = true
   } catch (err: unknown) {
     console.error('Email verification failed:', err)
-    const ax = err as { response?: { data?: { error?: string } } }
-    error.value = ax.response?.data?.error || getErrorMessage(err) || 'Verification failed.'
+    // Only a 400 is about the link. An outage leaves it usable.
+    linkDead.value = err instanceof ApiError && err.status === 400
     verified.value = false
   } finally {
     loading.value = false
