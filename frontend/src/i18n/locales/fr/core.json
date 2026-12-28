@@ -92,6 +92,7 @@
     "subscriptionSuccess": "Abonnement réussi",
     "subscriptionCancel": "Abonnement annulé",
     "loggedOut": "Déconnecté",
+    "reconnect": "Reconnexion",
     "notFound": "Page introuvable",
     "widgetSessions": "Sessions du widget",
     "widgetChats": "Chats du widget",

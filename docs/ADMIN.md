@@ -453,9 +453,64 @@ stack therefore keeps every browser and mobile-app session. Login is not a
 Redis or PHP session — the API firewall is stateless. The browser keeps the
 refresh cookie; MariaDB keeps the matching `BTOKENS` row; `/auth/refresh`
 mints a new 5-minute access cookie and slides the refresh expiry forward
-another 30 days. The web app retries `/auth/refresh` through a 5xx/network
-blip instead of treating it as a sign-out, and only a definitive `401`/`403`
-ends the session.
+another 30 days.
+
+**What ends a session, and what does not.** The web app and the mobile app
+end a session only when Synaplan itself refuses the refresh: a `4xx` answer
+whose JSON body carries a `code` (`INVALID_REFRESH_TOKEN`, `NO_REFRESH_TOKEN`,
+`OIDC_SESSION_EXPIRED`, `IMPERSONATION_EXPIRED`, `USER_NOT_FOUND`,
+`ACCOUNT_SUSPENDED`). Everything else leaves the person signed in and is
+tried again: no network, a `5xx` during a restart or a rollout, `408`, `429`,
+and a `401` or `403` that a reverse proxy, a web application firewall, a bot
+filter or a captive portal answers with a page of its own. A filter in front
+of `/api/v1/auth/refresh` therefore cannot sign anybody out, and in the
+mobile app it cannot delete the stored tokens. One older safety valve
+remains: a request that is answered `401` again right after a successful
+refresh signs the person out, whoever answered it.
+
+While a stored session cannot be checked, the person sees a **Reconnecting**
+screen (`/reconnect`) in place of the sign-in form. It asks again by itself
+(after 2, 4, 8, 15 and then every 30 seconds, when the browser reports a
+connection, and when the tab or the app comes back to the front) and goes on
+to the page that was asked for. "Sign in again" on that screen is the way out.
+
+**What the client keeps.**
+
+- *Browser.* The two cookies above, and `sh` in `localStorage`, a note for
+  the app itself. `sh=1`: a session was seen here. `sh=0`: nobody is signed
+  in here (a sign-out, a session the server ended, or a "no session" answer).
+  The note decides nothing about the session. Browsers delete
+  script-writable storage on their own (Safari after seven days without a
+  visit) and keep the cookies, so a page that starts without the note asks
+  `POST /api/v1/auth/refresh` once. With a valid refresh cookie the person is
+  signed in again. A visitor who never signed in gets one `401` with the code
+  `NO_REFRESH_TOKEN`, once per browser and not once per page: the answer is
+  written down as `sh=0`. That one `401` is expected and shows in the browser
+  console and the access log.
+- *Signing out in the browser.* `POST /api/v1/auth/logout` deletes the refresh
+  token on the server, and it answers only to a live access cookie. A tab
+  that sat idle for more than five minutes renews the cookie once and signs
+  out again, so the server ends the session there too. When the server cannot
+  be reached at that moment, the browser is signed out all the same (`sh=0`),
+  but the refresh token stays valid on the server until it runs out after its
+  30 days. A browser that loses its `localStorage` in that time asks once, as
+  described above, and is signed in again. `POST /api/v1/auth/revoke-all`
+  from another session of the account ends it at once.
+- *Mobile app.* No cookies. The access and the refresh token are in the
+  iOS Keychain or the Android Keystore; the refresh token is the session. On
+  iOS they are stored so that they can be read once the phone has been
+  unlocked after a restart (`afterFirstUnlockThisDeviceOnly`), which is what
+  CarPlay and a start from a notification need. iOS answers a read on a
+  locked phone with "no item". The app therefore takes "no item" for a
+  sign-out only while it is in front; behind a lock screen it shows the
+  Reconnecting screen and reads again when the person opens it. It deletes
+  from secure storage only tokens it has read or received itself; a change
+  of server in the app is the exception and deletes the tokens of every
+  server on purpose. Signing
+  out in the app deletes the tokens on the device. The server does not
+  revoke the app's refresh token at sign-out yet (`/auth/logout` reads the
+  cookie only); it runs out after its 30 days, and
+  `POST /api/v1/auth/revoke-all` ends every session of the account at once.
 
 `CookieTokenAuthenticator` must not claim `/auth/refresh` (or login). If it
 does, a stale access cookie — expired during downtime, or signed with a

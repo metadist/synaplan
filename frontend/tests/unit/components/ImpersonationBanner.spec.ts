@@ -181,12 +181,13 @@ describe('ImpersonationBanner', () => {
 
     const wrapper = await mountBanner()
     await wrapper.find('[data-testid="btn-impersonation-exit"]').trigger('click')
-    // Allow the awaited stop + resetUserScopedClientState (dynamic imports of
-    // chats/history/model pick) + refreshUser() chain to flush before asserting.
+    // The awaited stop + resetUserScopedClientState (dynamic imports of real
+    // stores) + refreshUser() chain takes as long as those modules take to
+    // load, so wait for its end and not for one turn of the event loop.
+    await vi.waitFor(() => expect(successMock).toHaveBeenCalledWith('Admin session restored.'))
     await flushPromises()
 
     expect(stopImpersonationMock).toHaveBeenCalledTimes(1)
-    expect(successMock).toHaveBeenCalledWith('Admin session restored.')
     expect(wrapper.vm.$router.currentRoute.value.name).toBe('admin-people')
     expect(wrapper.vm.$router.currentRoute.value.path).toBe('/admin/people')
   })
@@ -205,9 +206,8 @@ describe('ImpersonationBanner', () => {
 
     const wrapper = await mountBanner()
     await wrapper.find('[data-testid="btn-impersonation-exit"]').trigger('click')
-    await flushPromises()
+    await vi.waitFor(() => expect(wrapper.vm.$router.currentRoute.value.name).toBe('admin-people'))
 
-    expect(wrapper.vm.$router.currentRoute.value.name).toBe('admin-people')
     expect(wrapper.vm.$router.currentRoute.value.path).toBe('/admin/people')
   })
 

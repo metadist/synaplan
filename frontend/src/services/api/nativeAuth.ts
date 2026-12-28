@@ -14,12 +14,26 @@
  * Because secure storage is asynchronous but the HTTP layer attaches the Bearer
  * header synchronously, we keep an in-memory cache as the synchronous source of
  * truth and treat secure storage as the durable backing store:
- *   - `loadNativeTokens()` hydrates the cache once at app boot.
+ *   - `loadNativeTokens()` hydrates the cache at app boot, and again later when
+ *     the first read failed (a locked phone).
  *   - reads (`getNative*`/`hasNativeTokens`) are synchronous against the cache.
- *   - writes (`setNativeTokens`/`clearNativeTokens`) update the cache
- *     immediately and persist to secure storage best-effort in the background.
+ *   - writes (`setNativeTokens`/`clearNativeTokens`) update the cache at once
+ *     and resolve when secure storage holds the same. A write that fails is
+ *     kept in memory and repeated by `saveUnsavedNativeTokens()`.
+ *
+ * THE SESSION IS THE REFRESH TOKEN. The access token lives five minutes; a
+ * missing or stale one is renewed, it never means "signed out".
+ *
+ * A READ THAT FINDS NOTHING IS NOT ALWAYS "SIGNED OUT". iOS refuses a Keychain
+ * read while the phone is locked, and it can start the app in the background
+ * then (CarPlay, a notification). The plugin reports that refusal as "no
+ * item", not as an error. So "no item" counts only while the app is in front,
+ * which a locked phone never is. Behind a lock screen the answer is "cannot
+ * tell": `nativeSessionUnknown()` says so, and the auth check reads again
+ * when the person opens the app. For the same reason storage is emptied only
+ * of tokens this run has seen (`clearNativeTokens()`).
  */
-import { SecureStorage } from '@aparajita/capacitor-secure-storage'
+import { KeychainAccess, SecureStorage } from '@aparajita/capacitor-secure-storage'
 import { getNativeApiBaseUrl, isNativeApp } from '@/services/api/nativeRuntime'
 
 /**
@@ -64,34 +78,113 @@ let accessToken: string | null = null
 let refreshToken: string | null = null
 
 /**
+ * What the last read of secure storage said. `unreadable` means it answered
+ * with an error for the refresh token, or with "no item" while the app was
+ * not in front: a session may be there.
+ */
+let storage: 'unread' | 'read' | 'unreadable' = 'unread'
+
+/**
+ * Writes and deletes run one after another, each with the cache as it is when
+ * its turn comes. A delete that is slower than the sign-in after it cannot
+ * empty the new session that way.
+ */
+let writing: Promise<void> = Promise.resolve()
+
+/**
+ * A storage call that never answers must not hold up the sign-in or the
+ * sign-out that waits for it. After this long the write counts as failed: the
+ * app goes on from memory and writes again later.
+ */
+const WRITE_MS = 5000
+
+/** Keys whose value in secure storage is behind the cache (a failed write or delete). */
+const unsaved = new Set<string>()
+
+/** The refresh token was written in this run, with the access option of this build. */
+let refreshTokenSavedThisRun = false
+
+/**
  * Hydrate the in-memory cache from secure storage. Must be awaited once at app
  * boot (main.ts) before the first authenticated request so a restarted app
- * restores its session. No-op on web.
+ * restores its session. Safe to call again, and called again while the app
+ * holds no session: it never replaces a token that arrived in the meantime (a
+ * sign-in is newer than storage), and it never brings back a token whose
+ * delete has not reached storage yet (a sign-out is newer too). No-op on web.
  */
 export async function loadNativeTokens(): Promise<void> {
   if (!isNativeApp()) {
     return
   }
-  accessToken = await readSecure(ACCESS_TOKEN_KEY)
-  refreshToken = await readSecure(REFRESH_TOKEN_KEY)
+  await keepReadableAfterFirstUnlock()
+  await writing
+  if (memoryIsNewer()) {
+    storage = 'read'
+    return
+  }
+
+  // In front when the read is asked and when it is answered: a read that was
+  // asked behind the lock screen says "no item" whenever its answer arrives.
+  const inFront = appInFront()
+  const [access, refresh] = await Promise.all([
+    readSecure(ACCESS_TOKEN_KEY),
+    readSecure(REFRESH_TOKEN_KEY),
+  ])
+  if (memoryIsNewer()) {
+    storage = 'read'
+    return
+  }
+  if (refresh.failed || (null === refresh.value && !(inFront && appInFront()))) {
+    storage = 'unreadable'
+    return
+  }
+
+  storage = 'read'
+  refreshToken = refresh.value
+  // Without its refresh token a stored access token is a leftover, not a session.
+  accessToken = null === refresh.value ? null : (accessToken ?? access.value)
 }
 
-/** Persist the access (and optionally refresh) token from a login/refresh body. */
-export function setNativeTokens(payload: NativeTokenPayload | null | undefined): void {
+/** The cache holds a session, or a sign-out that storage has not caught up with. */
+function memoryIsNewer(): boolean {
+  return null !== refreshToken || unsaved.has(REFRESH_TOKEN_KEY)
+}
+
+/** A phone that shows the app is unlocked, so its Keychain answers truthfully. */
+function appInFront(): boolean {
+  return 'visible' === document.visibilityState
+}
+
+/**
+ * Keep the access (and optionally refresh) token from a login/refresh body.
+ * The cache is updated at once; the promise resolves when secure storage has
+ * the tokens too, so a caller that reloads the WebView next can wait for it.
+ */
+export async function setNativeTokens(
+  payload: NativeTokenPayload | null | undefined
+): Promise<void> {
   if (!payload) {
     return
   }
 
+  const writes: Promise<void>[] = []
   if ('string' === typeof payload.accessToken && '' !== payload.accessToken) {
     accessToken = payload.accessToken
-    void writeSecure(ACCESS_TOKEN_KEY, payload.accessToken)
+    writes.push(save(ACCESS_TOKEN_KEY))
   }
-  // Refresh tokens are only re-issued on full login; a plain access-token
-  // refresh keeps the existing one, so only overwrite when present.
+  // A refresh answers with the same refresh token. It is written again only
+  // when it changed, when its last write failed, or once per run: that one
+  // rewrite moves an item stored by an older build to the Keychain option of
+  // this one (`keepReadableAfterFirstUnlock`).
   if ('string' === typeof payload.refreshToken && '' !== payload.refreshToken) {
+    const changed = refreshToken !== payload.refreshToken
     refreshToken = payload.refreshToken
-    void writeSecure(REFRESH_TOKEN_KEY, payload.refreshToken)
+    storage = 'read'
+    if (changed || !refreshTokenSavedThisRun || unsaved.has(REFRESH_TOKEN_KEY)) {
+      writes.push(save(REFRESH_TOKEN_KEY))
+    }
   }
+  await Promise.all(writes)
 }
 
 export function getNativeAccessToken(): string | null {
@@ -102,17 +195,49 @@ export function getNativeRefreshToken(): string | null {
   return refreshToken
 }
 
-/** True when a Bearer access token is available (native "session hint"). */
+/**
+ * True when the app holds a session: its refresh token. The access token is
+ * not asked, a missing one is renewed from the refresh token.
+ */
 export function hasNativeTokens(): boolean {
-  return null !== accessToken
+  return null !== refreshToken
 }
 
-/** Drop all native tokens (logout / auth failure). */
-export function clearNativeTokens(): void {
+/**
+ * True when secure storage could not be read and no sign-in has happened
+ * since: the app cannot tell whether a session is stored. Not "signed out".
+ */
+export function nativeSessionUnknown(): boolean {
+  return isNativeApp() && 'unreadable' === storage && null === refreshToken
+}
+
+/**
+ * Drop all native tokens (logout / the server ended the session). The cache is
+ * empty at once; the promise resolves when secure storage is empty too.
+ *
+ * Storage is emptied only of what this run has seen. An app that holds nothing
+ * (it may have started behind a lock screen, see the module docblock) leaves
+ * storage alone: a request that fails there must not delete a session the app
+ * never read.
+ */
+export async function clearNativeTokens(): Promise<void> {
+  const seen = null !== accessToken || null !== refreshToken || unsaved.size > 0
   accessToken = null
   refreshToken = null
-  void deleteSecure(ACCESS_TOKEN_KEY)
-  void deleteSecure(REFRESH_TOKEN_KEY)
+  if (!seen) {
+    return
+  }
+  storage = 'read'
+  await Promise.all([save(ACCESS_TOKEN_KEY), save(REFRESH_TOKEN_KEY)])
+}
+
+/**
+ * Repeat the writes and deletes that did not reach secure storage. Called when
+ * the app comes back to the foreground: a token that only lives in memory is
+ * gone with the next kill, and a token that should be gone would come back.
+ */
+export async function saveUnsavedNativeTokens(): Promise<void> {
+  await Promise.all([...unsaved].map((key) => save(key)))
 }
 
 /**
@@ -128,50 +253,92 @@ export function clearNativeTokens(): void {
 export async function clearAllNativeTokens(): Promise<void> {
   accessToken = null
   refreshToken = null
+  storage = 'read'
+  unsaved.clear()
   if (!isNativeApp()) {
     return
   }
-  try {
-    await SecureStorage.clear()
-  } catch {
-    /* best-effort: the in-memory cache is already cleared above */
-  }
+  writing = writing.then(() =>
+    withinTime(
+      SecureStorage.clear().catch(() => {
+        /* best-effort: the in-memory cache is already cleared above */
+      })
+    )
+  )
+  await writing
 }
 
 // ── Secure storage helpers (async, native only) ────────────────────────────
-// All wrapped so a storage failure degrades to a non-persisted session rather
-// than throwing into the auth flow.
+// None of them throws into the auth flow: a failed read is reported, a failed
+// write or delete is remembered in `unsaved`.
 
-async function readSecure(key: string): Promise<string | null> {
+/**
+ * iOS only: store the tokens so they can be read once the phone has been
+ * unlocked after a restart, on this device only. The plugin's default
+ * (`whenUnlocked`) refuses every read while the screen is locked, which is
+ * when iOS starts the app for CarPlay or a notification. Items written by an
+ * older build keep their option until they are written again, which the
+ * first refresh of a run does. A no-op on Android.
+ */
+async function keepReadableAfterFirstUnlock(): Promise<void> {
+  try {
+    await SecureStorage.setDefaultKeychainAccess(KeychainAccess.afterFirstUnlockThisDeviceOnly)
+  } catch {
+    // The plugin's default stays; reads while locked keep failing and are retried.
+  }
+}
+
+/** Codes of the plugin that mean "there is no usable item", not "ask again". */
+const NO_ITEM_CODES = ['missingKey', 'invalidData']
+
+async function readSecure(key: string): Promise<{ value: string | null; failed: boolean }> {
   if (!isNativeApp()) {
-    return null
+    return { value: null, failed: false }
   }
   try {
     const value = await SecureStorage.getItem(key)
-    return 'string' === typeof value ? value : null
-  } catch {
-    return null
+    return { value: 'string' === typeof value ? value : null, failed: false }
+  } catch (error) {
+    const code = (error as { code?: unknown } | null)?.code
+    return { value: null, failed: !NO_ITEM_CODES.includes(String(code)) }
   }
 }
 
-async function writeSecure(key: string, value: string): Promise<void> {
-  if (!isNativeApp()) {
-    return
-  }
-  try {
-    await SecureStorage.setItem(key, value)
-  } catch {
-    // Persist best-effort; the in-memory cache still serves this session.
-  }
+/** Make secure storage hold what the cache holds for this key, after the writes before it. */
+function save(key: string): Promise<void> {
+  writing = writing.then(() => withinTime(write(key), () => unsaved.add(key)))
+  return writing
 }
 
-async function deleteSecure(key: string): Promise<void> {
+/** Wait for a storage call, but not for longer than `WRITE_MS`. */
+async function withinTime(call: Promise<void>, onGivingUp: () => void = () => {}): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const givingUp = new Promise<void>((resolve) => {
+    timer = setTimeout(() => {
+      onGivingUp()
+      resolve()
+    }, WRITE_MS)
+  })
+  await Promise.race([call, givingUp])
+  clearTimeout(timer)
+}
+
+async function write(key: string): Promise<void> {
   if (!isNativeApp()) {
     return
   }
+  const value = ACCESS_TOKEN_KEY === key ? accessToken : refreshToken
   try {
-    await SecureStorage.removeItem(key)
+    if (null === value) {
+      await SecureStorage.removeItem(key)
+    } else {
+      await SecureStorage.setItem(key, value)
+      if (REFRESH_TOKEN_KEY === key) {
+        refreshTokenSavedThisRun = true
+      }
+    }
+    unsaved.delete(key)
   } catch {
-    // Nothing to clear if storage is unavailable.
+    unsaved.add(key)
   }
 }

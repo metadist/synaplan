@@ -49,6 +49,8 @@
                 id="email"
                 v-model="email"
                 type="email"
+                name="email"
+                autocomplete="username"
                 required
                 class="w-full px-4 py-3 rounded-xl surface-chip txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-colors border-0"
                 :placeholder="emailPlaceholder"

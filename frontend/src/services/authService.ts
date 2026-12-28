@@ -13,7 +13,9 @@
 // - Falls back to normal refresh token flow if retries exhausted
 import { ref, type Ref } from 'vue'
 import { getApiBaseUrl } from '@/services/api/httpClient'
-import { setSessionHint, clearSessionHint, hasSessionHint } from '@/services/sessionHint'
+import { setSessionHint, clearSessionHint, sessionRuledOut } from '@/services/sessionHint'
+import { mayHoldSession, readStoredSession } from '@/services/storedSession'
+import { refusalCode } from '@/services/api/refreshVerdict'
 import { isNativeApp } from '@/services/api/nativeRuntime'
 import { referralClickId } from '@/utils/referralClick'
 import {
@@ -21,7 +23,7 @@ import {
   getNativeRefreshToken,
   setNativeTokens,
   clearNativeTokens,
-  hasNativeTokens,
+  nativeSessionUnknown,
 } from '@/services/api/nativeAuth'
 
 /**
@@ -53,11 +55,6 @@ function authFetch(
     headers,
     credentials: native ? 'omit' : 'include',
   })
-}
-
-/** Native has a session when a Bearer token is stored; web uses the UX hint. */
-function hasAuthHint(): boolean {
-  return isNativeApp() ? hasNativeTokens() : hasSessionHint()
 }
 
 /** User payload from /api/v1/auth/me (in-memory only) */
@@ -103,6 +100,28 @@ const isRefreshing = ref(false)
 const isLoggingOut = ref(false) // Prevent auth checks during logout
 let refreshPromise: Promise<boolean> | null = null
 
+/**
+ * What the last look at the session said. `unreachable` is an answer of its
+ * own: the server, or the app's secure storage, could not be asked. That is
+ * not "nobody is signed in", and the login form is the wrong screen for it.
+ */
+export type SessionCheck = 'pending' | 'signed-in' | 'signed-out' | 'unreachable'
+const sessionCheck = ref<SessionCheck>('pending')
+
+/** How the last `POST /auth/refresh` ended. */
+let lastRefresh: 'renewed' | 'ended' | 'unreachable' = 'unreachable'
+
+/** Record the answer of a session check and hand back who is signed in. */
+function settle(check: SessionCheck): AuthUser | null {
+  sessionCheck.value = check
+  return 'signed-out' === check ? null : user.value
+}
+
+/** The server could not be asked: whoever this page already knows stays signed in. */
+function settleUnasked(): AuthUser | null {
+  return settle(user.value ? 'signed-in' : 'unreachable')
+}
+
 export const authService = {
   /**
    * Login User - cookies are set by backend
@@ -135,8 +154,11 @@ export const authService = {
       impersonator.value = (data.impersonator as ImpersonatorInfo | null | undefined) ?? null
       // Native: persist the Bearer tokens from the body (no-op on web, which has
       // no `tokens` field and authenticates via the HttpOnly cookies instead).
-      setNativeTokens(data.tokens)
+      // Awaited: the session must be in secure storage before anything can
+      // reload the WebView.
+      await setNativeTokens(data.tokens)
       setSessionHint()
+      sessionCheck.value = 'signed-in'
 
       return { success: true }
     } catch (error) {
@@ -153,6 +175,7 @@ export const authService = {
   adoptSession(sessionUser: AuthUser): void {
     user.value = sessionUser
     impersonator.value = null
+    sessionCheck.value = 'signed-in'
   },
 
   /**
@@ -214,9 +237,7 @@ export const authService = {
 
     try {
       if (!silent) {
-        const response = await authFetch('/api/v1/auth/logout', {
-          method: 'POST',
-        })
+        const response = await this._askServerToSignOut()
 
         if (response.ok) {
           const data = await response.json()
@@ -228,8 +249,9 @@ export const authService = {
     } finally {
       user.value = null
       impersonator.value = null
+      sessionCheck.value = 'signed-out'
       clearSessionHint()
-      clearNativeTokens()
+      await clearNativeTokens()
       isLoggingOut.value = false
     }
 
@@ -242,7 +264,30 @@ export const authService = {
   },
 
   /**
+   * `POST /auth/logout`, which the server answers only for a live access
+   * cookie (five minutes). A tab that sat idle longer gets a 401 and the
+   * refresh token would stay valid, so the browser renews once and asks
+   * again. The app has no cookie for the server to revoke; it deletes its
+   * tokens from secure storage instead.
+   */
+  async _askServerToSignOut(): Promise<Response> {
+    const signOut = (): Promise<Response> => authFetch('/api/v1/auth/logout', { method: 'POST' })
+
+    const response = await signOut()
+    if (401 !== response.status || isNativeApp()) {
+      return response
+    }
+    const renewed = await authFetch('/api/v1/auth/refresh', { method: 'POST' })
+    return renewed.ok ? signOut() : response
+  },
+
+  /**
    * Get Current User - validates session via cookie
+   *
+   * Three answers, kept in `getSessionCheck()`: signed in, signed out, and
+   * "cannot tell" (no network, a 5xx, a reply that is not Synaplan's, a locked
+   * Keychain). Only "signed out" clears anything.
+   *
    * @param retries Number of retry attempts (used for OAuth callback race conditions)
    * @param retryDelay Initial delay between retries in ms (exponential backoff)
    */
@@ -252,10 +297,9 @@ export const authService = {
       return null
     }
 
-    // Optimization: skip API calls for users who have never logged in.
     // OAuth callbacks pass retries > 0, so always check those.
-    if (!hasAuthHint() && retries === 0) {
-      return null
+    if (0 === retries && !(await this._findStoredSession())) {
+      return settle(sessionCheck.value)
     }
 
     try {
@@ -265,7 +309,7 @@ export const authService = {
       // wizard signs the administrator in while the rest of the API is still
       // closed; wiping the session here would send them to /login at the end.
       if (response.status >= 500) {
-        return user.value
+        return settleUnasked()
       }
 
       if (response.status === 401) {
@@ -293,20 +337,23 @@ export const authService = {
             const data = await retryResponse.json()
             user.value = data.user
             impersonator.value = (data.impersonator as ImpersonatorInfo | null | undefined) ?? null
-            return data.user
+            return settle('signed-in')
           }
         }
-        // A 502/503 refresh during restart leaves the hint in place.
+        // A refresh that could not be asked (a restart, no network, a reply
+        // that is not Synaplan's) leaves the stored session in place.
         // Do not tear the session down — keep whoever we already are.
-        if (hasAuthHint()) {
-          return user.value
+        if (mayHoldSession()) {
+          return settleUnasked()
         }
         await this.logout(true)
-        return null
+        return settle('signed-out')
       }
 
       if (!response.ok) {
-        return null
+        // Synaplan's own refusal (an account that may not sign in) is an
+        // answer. A 403 or 429 from something in between is not.
+        return null === (await refusalCode(response)) ? settleUnasked() : settle('signed-out')
       }
 
       const data = await response.json()
@@ -314,19 +361,74 @@ export const authService = {
       impersonator.value = (data.impersonator as ImpersonatorInfo | null | undefined) ?? null
       setSessionHint()
 
-      return data.user
+      return settle('signed-in')
     } catch {
       // Network errors are expected (e.g., offline) - keep whoever we already
       // are, the same way token refresh does. Returning null would let
       // refreshUser() wipe a session the wizard just opened.
-      return user.value
+      return settleUnasked()
     }
+  },
+
+  /**
+   * Is there a session to ask `/auth/me` about? Sets the session check when
+   * the answer is no.
+   *
+   * App: the refresh token in secure storage. A read that failed at boot (a
+   * locked phone) is repeated here, and stays "cannot tell" while it fails.
+   *
+   * Web: the hint, and without it one `POST /auth/refresh`. The hint lives in
+   * script-writable storage that browsers empty on their own while the
+   * HttpOnly refresh cookie stays, so its absence proves nothing. A "no" is
+   * written down (sessionHint.ts), so a visitor who never signed in is asked
+   * once per browser, and a sign-out stays a sign-out.
+   */
+  async _findStoredSession(): Promise<boolean> {
+    const stored = await readStoredSession()
+    if ('held' === stored) {
+      return true
+    }
+    if ('unknown' === stored) {
+      sessionCheck.value = 'unreachable'
+      return false
+    }
+
+    if (isNativeApp() || sessionRuledOut()) {
+      sessionCheck.value = 'signed-out'
+      return false
+    }
+
+    if (await this.refreshToken({ probe: true })) {
+      return true
+    }
+    // A sign-in that finished while the question was on its way is newer than the answer.
+    if (mayHoldSession()) {
+      return true
+    }
+    if ('ended' !== lastRefresh) {
+      sessionCheck.value = 'unreachable'
+      return false
+    }
+    clearSessionHint()
+    sessionCheck.value = 'signed-out'
+    return false
+  },
+
+  /**
+   * Start looking for the stored session before the app needs the answer
+   * (main.ts, while the runtime config loads). Without the hint the browser
+   * asks the server once; asked this early, that question costs a visitor who
+   * never signed in no time before their first page. The session check joins
+   * the request or finds its answer.
+   */
+  lookAheadForSession(): void {
+    void this._findStoredSession().catch(() => false)
   },
 
   /**
    * Refresh Access Token using Refresh Token cookie
    */
-  async refreshToken(): Promise<boolean> {
+  async refreshToken(options: { probe?: boolean } = {}): Promise<boolean> {
     // Don't refresh during logout
     if (isLoggingOut.value) {
       return false
@@ -344,7 +446,7 @@ export const authService = {
     }
 
     isRefreshing.value = true
-    refreshPromise = this._doRefresh()
+    refreshPromise = this._doRefresh(true === options.probe)
 
     try {
       return await refreshPromise
@@ -364,11 +466,22 @@ export const authService = {
     return isRefreshing.value ? refreshPromise : null
   },
 
-  async _doRefresh(): Promise<boolean> {
+  /**
+   * @param probe True when the web client asks without the hint: a refusal
+   *              then means "nobody is signed in" and there is nothing to tear down.
+   */
+  async _doRefresh(probe = false): Promise<boolean> {
     const { isAuthMutationInProgress } = await import('@/services/api/httpClient')
 
     try {
       const native = isNativeApp()
+      if (native && null === getNativeRefreshToken()) {
+        // Nothing to send. An unreadable store is "cannot tell", an empty one is "signed out".
+        lastRefresh = nativeSessionUnknown() ? 'unreachable' : 'ended'
+        return false
+      }
+
+      const sent = native ? getNativeRefreshToken() : null
       const response = await authFetch(
         '/api/v1/auth/refresh',
         {
@@ -377,36 +490,49 @@ export const authService = {
           ...(native
             ? {
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ refreshToken: getNativeRefreshToken() }),
+                body: JSON.stringify({ refreshToken: sent }),
               }
             : {}),
         },
         { bearer: false }
       )
+      // The whole answer is read before the look at who is signed in: a
+      // sign-out can land while the body is still arriving.
+      const refusal = response.ok ? null : await refusalCode(response)
+      const data = response.ok ? await response.json() : null
+      if (native && sent !== getNativeRefreshToken()) {
+        // Someone signed out, or signed in anew, while this was on its way.
+        // The answer belongs to a session that is gone: drop it.
+        const held = null !== getNativeRefreshToken()
+        lastRefresh = held ? 'renewed' : 'ended'
+        return held
+      }
 
       if (!response.ok) {
-        // Only a genuine auth rejection (401/403) means the refresh token is
-        // invalid/expired → end the session. A transient server/proxy error
-        // (e.g. 502/503/504 while a backend node is restarting or cold-starting
-        // during a rolling deploy) must NOT log the user out: keep the session
-        // and let the caller retry once the node is back. This matches the
-        // network-error branch below, which also preserves the session.
-        if (401 === response.status || 403 === response.status) {
-          if (isAuthMutationInProgress()) {
-            return false
-          }
-          clearSessionHint()
-          await this.logout(true) // Silent logout
+        // Only Synaplan's own refusal ends the session (see refreshVerdict.ts).
+        // A transient server/proxy error (e.g. 502/503/504 while a backend
+        // node is restarting during a rolling deploy) or a reply from
+        // something in between must NOT log the user out: keep the session
+        // and let the caller retry. This matches the network-error branch
+        // below, which also preserves the session.
+        if (null === refusal) {
+          lastRefresh = 'unreachable'
+          return false
         }
+
+        lastRefresh = 'ended'
+        if (probe || isAuthMutationInProgress()) {
+          return false
+        }
+        clearSessionHint()
+        await this.logout(true) // Silent logout
 
         return false
       }
 
-      const data = await response.json()
-
       // Native: persist the rotated access token returned in the body.
       if (native) {
-        setNativeTokens(data?.tokens)
+        await setNativeTokens(data?.tokens)
       }
 
       // Update user info if provided (memory only)
@@ -416,10 +542,12 @@ export const authService = {
       }
 
       setSessionHint()
+      lastRefresh = 'renewed'
       return true
     } catch (error) {
       // Network error - this is unexpected, log it
       console.error('Token refresh network error:', error)
+      lastRefresh = 'unreachable'
       return false
     }
   },
@@ -445,6 +573,11 @@ export const authService = {
    */
   getUser(): Ref<AuthUser | null> {
     return user
+  },
+
+  /** What the last session check said (reactive). */
+  getSessionCheck(): Ref<SessionCheck> {
+    return sessionCheck
   },
 
   /**
@@ -496,8 +629,9 @@ export const authService = {
       // Clear local state (memory only)
       user.value = null
       impersonator.value = null
+      sessionCheck.value = 'signed-out'
       clearSessionHint()
-      clearNativeTokens()
+      await clearNativeTokens()
 
       return { success: true, sessionsRevoked: data.sessions_revoked }
     } catch (error) {

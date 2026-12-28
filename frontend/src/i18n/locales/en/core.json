@@ -91,6 +91,7 @@
     "subscriptionSuccess": "Subscription successful",
     "subscriptionCancel": "Subscription cancelled",
     "loggedOut": "Logged out",
+    "reconnect": "Reconnecting",
     "notFound": "Page not found",
     "widgetSessions": "Widget sessions",
     "widgetChats": "Widget chats",
