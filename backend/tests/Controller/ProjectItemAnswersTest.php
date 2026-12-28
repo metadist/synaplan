@@ -14,6 +14,7 @@ use App\Tests\Trait\AuthenticatedTestTrait;
 use App\Tests\Trait\ProjectFixturesTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Response;
@@ -102,6 +103,21 @@ final class ProjectItemAnswersTest extends WebTestCase
 
         self::assertSame([[], 1], [$back['items'], $back['kept']]);
         self::assertSame('Mine now', $this->fresh($item)->getTitle());
+    }
+
+    /** The row of the page answers with PATCH, and its Undo takes that answer back. */
+    #[TestWith([ProjectItem::STATE_OPEN])]
+    #[TestWith([ProjectItem::STATE_DONE])]
+    public function testUndoAfterAYesToARemovalBringsBackTheStateAndTheProposal(string $state): void
+    {
+        $project = $this->project($user = $this->signIn());
+        $item = $this->item($project, $user, $state, ['state' => 'dropped']);
+        $this->send('PATCH', $project, '/'.$item->getUuid(), ['proposedChange' => 'accept']);
+        self::assertSame(ProjectItem::STATE_DROPPED, $this->fresh($item)->getState());
+
+        $back = $this->answer($project, [$item], 'undo');
+
+        self::assertSame([$state, ['state' => 'dropped'], 0], [$back['items'][0]['state'], $back['items'][0]['proposedChange'], $back['kept']]);
     }
 
     public function testUndoMovesTheTasksOfADateBack(): void

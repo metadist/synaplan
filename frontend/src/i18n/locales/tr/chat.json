@@ -1730,6 +1730,7 @@
       "addedAll": "{count} öneri eklendi. | {count} öneri eklendi.",
       "rejectedAll": "{count} öneri reddedildi. | {count} öneri reddedildi.",
       "rejected": "“{title}” reddedildi.",
+      "changeRejected": "“{title}” olduğu gibi kalıyor.",
       "answerKept": "{count} kayıt bu arada değişti ve olduğu gibi kalıyor. | {count} kayıt bu arada değişti ve olduğu gibi kalıyor.",
       "quick": {
         "placeholder": {

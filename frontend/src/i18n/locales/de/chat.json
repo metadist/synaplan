@@ -1787,6 +1787,7 @@
       "addedAll": "{count} Vorschlag hinzugefügt. | {count} Vorschläge hinzugefügt.",
       "rejectedAll": "{count} Vorschlag abgelehnt. | {count} Vorschläge abgelehnt.",
       "rejected": "„{title}“ abgelehnt.",
+      "changeRejected": "„{title}“ bleibt unverändert.",
       "answerKept": "{count} Eintrag wurde inzwischen geändert und bleibt, wie er ist. | {count} Einträge wurden inzwischen geändert und bleiben, wie sie sind.",
       "quick": {
         "placeholder": {

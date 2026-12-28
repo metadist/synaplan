@@ -1730,6 +1730,7 @@
       "addedAll": "{count} sugerencia añadida. | {count} sugerencias añadidas.",
       "rejectedAll": "{count} sugerencia rechazada. | {count} sugerencias rechazadas.",
       "rejected": "«{title}» rechazado.",
+      "changeRejected": "«{title}» se queda como está.",
       "answerKept": "{count} entrada ha cambiado entretanto y se queda como está. | {count} entradas han cambiado entretanto y se quedan como están.",
       "quick": {
         "placeholder": {
