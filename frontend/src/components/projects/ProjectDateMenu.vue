@@ -19,18 +19,28 @@
         type="button"
         role="menuitem"
         class="dropdown-item"
+        :aria-describedby="hintId"
         data-testid="btn-project-item-download"
         @click="download(close)"
       >
         <ArrowDownTrayIcon class="h-4 w-4 flex-shrink-0" aria-hidden="true" />
         {{ $t('projects.items.downloadDate') }}
       </button>
+      <!-- The row shows two lines of the details; the file holds all of them. -->
+      <p
+        :id="hintId"
+        class="max-w-64 px-3 pb-1 text-xs txt-secondary"
+        role="none"
+        data-testid="text-project-item-download-hint"
+      >
+        {{ $t('projects.items.downloadDateHint') }}
+      </p>
     </template>
   </ProjectPopMenu>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowDownTrayIcon, EllipsisHorizontalIcon } from '@heroicons/vue/24/outline'
 import ProjectPopMenu from './ProjectPopMenu.vue'
@@ -41,6 +51,7 @@ const emit = defineEmits<{ download: [] }>()
 
 const { t } = useI18n()
 const label = computed(() => t('projects.items.dateMenu', { name: props.title }))
+const hintId = useId()
 
 function download(close: () => void): void {
   close()

@@ -1783,7 +1783,8 @@
       "paid": "Payé",
       "about": "env. {amount}",
       "dateMenu": "Options : {name}",
-      "downloadDate": "Télécharger comme fichier d’agenda"
+      "downloadDate": "Télécharger comme fichier d’agenda",
+      "downloadDateHint": "Avec son titre, son heure, son lieu, ses détails et son contact."
     },
     "status": {
       "sinceToday": "depuis aujourd'hui",

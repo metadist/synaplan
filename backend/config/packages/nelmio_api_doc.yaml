@@ -98,7 +98,8 @@ nelmio_api_doc:
                 ProjectBoardItem:
                     type: object
                     description: "One item of a project's board. An all-day time is a calendar day (2026-11-30), any other time ISO 8601 in UTC."
-                    required: [id, kind, state, parentId, sort, visibility, waitingSince, title, detail, startAt, endAt, dueAt, allDay, rrule, place, contact, amount, estimated, sourceKind, sourceChat, sourceFile, sourceFileGone, proposedChange, createdAt, updatedAt]
+                    # `place` is not required: an app can be newer than the server it talks to.
+                    required: [id, kind, state, parentId, sort, visibility, waitingSince, title, detail, startAt, endAt, dueAt, allDay, rrule, contact, amount, estimated, sourceKind, sourceChat, sourceFile, sourceFileGone, proposedChange, createdAt, updatedAt]
                     properties:
                         id: {type: string, format: uuid}
                         kind: {type: string, enum: [task, date, decision, cost, note]}

@@ -58,14 +58,15 @@
         <p v-if="item.detail" class="line-clamp-2 break-words text-xs txt-secondary">
           {{ item.detail }}
         </p>
-        <p v-if="facts.length > 0 || dueText" class="text-xs txt-secondary">
+        <p v-if="facts.length > 0 || dueText" class="break-words text-xs txt-secondary">
           <span
             v-if="dueText"
             :class="late && 'font-medium text-red-600 dark:text-red-400'"
             data-testid="text-project-item-due"
             >{{ dueText }}</span
           >
-          <template v-for="(fact, index) in facts" :key="fact">
+          <!-- By position: a place and a contact can say the same. -->
+          <template v-for="(fact, index) in facts" :key="index">
             <span v-if="index > 0 || dueText" aria-hidden="true"> · </span>{{ fact }}
           </template>
         </p>

@@ -1783,7 +1783,8 @@
       "paid": "Paid",
       "about": "about {amount}",
       "dateMenu": "Options: {name}",
-      "downloadDate": "Download as calendar file"
+      "downloadDate": "Download as calendar file",
+      "downloadDateHint": "With its title, time, place, details and contact."
     },
     "status": {
       "sinceToday": "since today",
