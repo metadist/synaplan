@@ -56,6 +56,16 @@ email:
   approval_request:
     subject: 'Onayınızı bekliyor'
     unnamed_tool: 'Bir araç'
+    # The built-in actions, in the words of the approval card (approvals.skillTitle, config.skills.name in the web app).
+    action:
+      'skill:email_me': 'E-posta gönder'
+      'skill:save_to_folder': 'Klasörüne kaydet'
+      'skill:save_to_notion': 'Notion’a kaydet'
+      'skill:calendar_event': 'Takvimine ekle'
+      'skill:share_link': 'Herkese açık bağlantı oluştur'
+      'skill:send_to_platform': 'Bağlı bir platforma gönder'
+      'skill:mcp_action': 'Bağlı bir uygulamadaki verileri değiştir'
+      'code_run': 'Dosyaları kodla işle'
     body: "%tool% onayınızı bekliyor.\n\nHenüz hiçbir şey gönderilmedi. Onaylamak veya reddetmek için Onaylar'ı açın:\n%url%"
 
   approval_digest:

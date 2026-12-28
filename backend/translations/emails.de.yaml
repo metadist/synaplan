@@ -57,6 +57,16 @@ email:
   approval_request:
     subject: 'Wartet auf deine Freigabe'
     unnamed_tool: 'Ein Tool'
+    # The built-in actions, in the words of the approval card (approvals.skillTitle, config.skills.name in the web app).
+    action:
+      'skill:email_me': 'E-Mail senden'
+      'skill:save_to_folder': 'In deinem Ordner speichern'
+      'skill:save_to_notion': 'In Notion speichern'
+      'skill:calendar_event': 'In deinen Kalender eintragen'
+      'skill:share_link': 'Öffentlichen Link erstellen'
+      'skill:send_to_platform': 'An eine verbundene Plattform senden'
+      'skill:mcp_action': 'Daten in einer verbundenen App ändern'
+      'code_run': 'Dateien mit Code bearbeiten'
     body: "%tool% wartet auf deine Freigabe.\n\nNoch wurde nichts gesendet. Öffne Freigaben, um freizugeben oder abzulehnen:\n%url%"
 
   approval_digest:
