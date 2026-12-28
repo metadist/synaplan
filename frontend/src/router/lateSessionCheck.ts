@@ -7,6 +7,9 @@ import { resolveReconnect } from '@/router/sessionReconnect'
 /** How long a navigation waits for the first session check. */
 const FIRST_CHECK_WAIT_MS = 10000
 
+/** A navigation of this page load has waited that long already. */
+let waitedOut = false
+
 /**
  * The router's wait for the first session check, which loads the person's
  * config with them. Rejects when the check takes longer than a navigation may
@@ -21,6 +24,10 @@ const FIRST_CHECK_WAIT_MS = 10000
  * It does not end the moment the store shows a user: the first check sets the
  * user before it has loaded their config, and a page that opened then would
  * read the config of a visitor.
+ *
+ * The full wait happens once per page load. The navigation it ends in (to the
+ * reconnect screen or the sign-in form) asks again, and a second full wait
+ * kept the page blank for twice as long.
  */
 export function sessionAnswer(waitMs: number = FIRST_CHECK_WAIT_MS): Promise<void> {
   const auth = useAuthStore()
@@ -29,10 +36,14 @@ export function sessionAnswer(waitMs: number = FIRST_CHECK_WAIT_MS): Promise<voi
   }
 
   return new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      if (auth.isAuthenticated) resolve()
-      else reject(new Error('Auth check timeout'))
-    }, waitMs)
+    const timer = setTimeout(
+      () => {
+        waitedOut = true
+        if (auth.isAuthenticated) resolve()
+        else reject(new Error('Auth check timeout'))
+      },
+      waitedOut ? 0 : waitMs
+    )
     void authReady.then(() => {
       clearTimeout(timer)
       resolve()
