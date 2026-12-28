@@ -23,6 +23,7 @@
     </ErrorBoundary>
     <NotificationContainer />
     <Dialog />
+    <ProjectExportDialog />
     <SmartSearchPalette v-if="authStore.isAuthenticated" :key="authStore.user?.id" />
     <AnnouncementModal />
     <AiLiteracyCard />
@@ -43,6 +44,7 @@ import { brandName } from '@/router'
 import AmbientBackground from '@/components/AmbientBackground.vue'
 import NotificationContainer from '@/components/NotificationContainer.vue'
 import Dialog from '@/components/Dialog.vue'
+import ProjectExportDialog from '@/components/projects/ProjectExportDialog.vue'
 import SmartSearchPalette from '@/components/search/SmartSearchPalette.vue'
 import { ensureAccountTimezone, resetAccountTimezone } from '@/composables/useAccountTimezone'
 import { clearSearchRecents } from '@/composables/search/useSearchRecents'

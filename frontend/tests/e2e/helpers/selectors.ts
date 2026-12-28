@@ -708,6 +708,7 @@ export const selectors = {
     noteTitle: '[data-testid="input-project-note-title"]',
     noteSave: '[data-testid="btn-project-note-save"]',
     notesEmpty: '[data-testid="text-project-notes-empty"]',
+    export: '[data-testid="btn-project-export"]',
     delete: '[data-testid="btn-project-delete"]',
     /** Composer: the project picker, its options and the link to the project page */
     chatPicker: '[data-testid="btn-chat-project"]',

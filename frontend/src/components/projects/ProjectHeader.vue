@@ -38,6 +38,17 @@
         <PencilSquareIcon class="h-5 w-5" aria-hidden="true" />
       </button>
       <button
+        v-if="exports.on"
+        type="button"
+        class="icon-ghost inline-flex h-9 w-9 items-center justify-center rounded-lg"
+        :aria-label="$t('projects.export.label')"
+        :title="$t('projects.export.label')"
+        data-testid="btn-project-export"
+        @click="actions.exportProject(project)"
+      >
+        <ArrowDownTrayIcon class="h-5 w-5" aria-hidden="true" />
+      </button>
+      <button
         type="button"
         class="icon-ghost inline-flex h-9 w-9 items-center justify-center rounded-lg"
         :aria-label="$t('projects.delete')"
@@ -54,18 +65,20 @@
 <script setup lang="ts">
 import { nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { PencilSquareIcon, TrashIcon } from '@heroicons/vue/24/outline'
+import { ArrowDownTrayIcon, PencilSquareIcon, TrashIcon } from '@heroicons/vue/24/outline'
 import { useProjectActions } from '@/composables/useProjectActions'
 import { useNotification } from '@/composables/useNotification'
+import { useProjectExportStore } from '@/stores/projectExport'
 import { useProjectsStore } from '@/stores/projects'
 import type { ProjectItem } from '@/services/api/projectsApi'
 
-/** A project's name with rename and delete; the page adds its own buttons in front. */
+/** A project's name with rename, export and delete; the page adds its own buttons in front. */
 const props = defineProps<{ project: ProjectItem }>()
 
 const { t } = useI18n()
 const store = useProjectsStore()
 const actions = useProjectActions()
+const exports = useProjectExportStore()
 const { error: showError } = useNotification()
 
 const renaming = ref(false)

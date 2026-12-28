@@ -1777,6 +1777,21 @@
     "menu": {
       "label": "Proje menüsü: {name}"
     },
+    "export": {
+      "action": "Dışa aktar",
+      "label": "Projeyi dışa aktar",
+      "started": "Dışa aktarma hazırlanıyor. İndirme kendiliğinden başlar.",
+      "inApp": "Dışa aktarma indiriliyor. Uygulamayı açık tut.",
+      "percent": "%{percent}",
+      "inDocuments": "Belgeler klasörüne kaydedildi: {name}",
+      "withoutChats": "Sohbetler dahil değil: Yöneticin sohbetlerin dışa aktarılmasını kapattı.",
+      "running": "Bir dışa aktarma hâlâ sürüyor. Bitmesini bekle.",
+      "failed": "Proje dışa aktarılamadı. Lütfen tekrar dene.",
+      "title": "“{name}” projesini dışa aktar",
+      "tooLarge": "Proje tek seferde dışa aktarılamayacak kadar büyük. Dosyalarını grup grup dışa aktar.",
+      "groupTooLarge": "dışa aktarılamayacak kadar büyük",
+      "groupOf": "{group} grubunu dışa aktar"
+    },
     "notes": {
       "intro": "Burada yazanlar bu projedeki her yanıta eşlik eder. Notlar bir gün yapay zekâ modeline sığmayacak kadar çoğalırsa en yenileri kullanılır, yapay zekâ kalanlara bakabilir. Yapay zekâ sohbette söylediklerinizi ekler; istediğinizi ekleyebilir, düzeltebilir veya kaldırabilirsiniz.",
       "placeholder": "Not ekle …",

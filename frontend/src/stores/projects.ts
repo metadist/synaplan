@@ -9,6 +9,7 @@ import {
 import { featureNotConfigured } from '@/services/api/featureNotConfigured'
 import { useAuthStore } from '@/stores/auth'
 import { useProjectBoardSwitch } from '@/stores/projectBoard'
+import { useProjectExportStore } from '@/stores/projectExport'
 import { useProjectChatsStore } from '@/stores/projectChats'
 
 /** Pinned projects first, then the most recently changed. */
@@ -77,8 +78,9 @@ export const useProjectsStore = defineStore('projects', () => {
       if (seq !== loadSeq) return
       projects.value = newestFirst(answer.projects)
       chats.replaceAll(byProject)
-      // Only the newest call says whether the board is on for this person.
+      // Only the newest call says what is on for this person.
       useProjectBoardSwitch().on = answer.board
+      useProjectExportStore().on = answer.export
       available.value = true
     } catch (error) {
       if (seq !== loadSeq) return

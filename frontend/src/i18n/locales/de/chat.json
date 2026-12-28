@@ -1834,6 +1834,21 @@
     "menu": {
       "label": "Projektmenü: {name}"
     },
+    "export": {
+      "action": "Exportieren",
+      "label": "Projekt exportieren",
+      "started": "Der Export wird vorbereitet. Der Download startet von selbst.",
+      "inApp": "Der Export wird geladen. Lass die App geöffnet.",
+      "percent": "{percent} %",
+      "inDocuments": "Unter Dokumente gespeichert: {name}",
+      "withoutChats": "Die Chats sind nicht dabei: Dein Administrator hat den Export von Chats ausgeschaltet.",
+      "running": "Ein Export läuft noch. Warte, bis er fertig ist.",
+      "failed": "Das Projekt konnte nicht exportiert werden. Bitte versuche es noch einmal.",
+      "title": "„{name}“ exportieren",
+      "tooLarge": "Das Projekt ist zu groß für einen einzigen Export. Exportiere seine Dateien Gruppe für Gruppe.",
+      "groupTooLarge": "zu groß für den Export",
+      "groupOf": "Gruppe {group} exportieren"
+    },
     "notes": {
       "intro": "Was hier steht, geht bei jeder Antwort in diesem Projekt mit. Werden es irgendwann zu viele für das KI-Modell, gehen die neuesten mit und die KI kann die übrigen nachschlagen. Die KI ergänzt, was du im Chat sagst; du kannst alles hinzufügen, korrigieren oder entfernen.",
       "placeholder": "Notiz hinzufügen …",

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { test, expect } from '../test-setup'
 import { selectors } from '../helpers/selectors'
 import { openApp, getAuthHeaders } from '../helpers/auth'
@@ -123,6 +124,19 @@ test.describe('@ci Projects', () => {
       await expect(marker).toBeVisible({ timeout: TIMEOUTS.STANDARD })
       await page.reload()
       await expect(marker).toBeVisible({ timeout: TIMEOUTS.STANDARD })
+    })
+
+    await test.step('Assert: Export downloads the project as one ZIP', async () => {
+      const [download] = await Promise.all([
+        page.waitForEvent('download', { timeout: TIMEOUTS.STANDARD }),
+        page.locator(PROJECTS.export).click(),
+      ])
+      expect(download.suggestedFilename()).toBe(`${name}.zip`)
+      // The ZIP is not packed, so its text can be read as it is.
+      const zip = await readFile(await download.path(), 'utf8')
+      expect(zip.startsWith('PK')).toBe(true)
+      expect(zip).toContain('project.json')
+      expect(zip).toContain('The Zorblax warranty lasts 17 months.')
     })
 
     await test.step('Act: delete the project and keep its chat', async () => {

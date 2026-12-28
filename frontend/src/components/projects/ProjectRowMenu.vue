@@ -58,6 +58,17 @@
           {{ $t('common.rename') }}
         </button>
         <button
+          v-if="exports.on"
+          type="button"
+          role="menuitem"
+          class="dropdown-item"
+          data-testid="btn-sidebar-project-export"
+          @click="run(actions.exportProject)"
+        >
+          <ArrowDownTrayIcon class="h-4 w-4" aria-hidden="true" />
+          {{ $t('projects.export.action') }}
+        </button>
+        <button
           type="button"
           role="menuitem"
           class="dropdown-item dropdown-item--danger"
@@ -76,6 +87,7 @@
 import { nextTick, onUnmounted, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import {
+  ArrowDownTrayIcon,
   ChatBubbleLeftIcon,
   EllipsisHorizontalIcon,
   PencilSquareIcon,
@@ -83,6 +95,7 @@ import {
 } from '@heroicons/vue/24/outline'
 import type { ProjectItem } from '@/services/api/projectsApi'
 import { useProjectActions } from '@/composables/useProjectActions'
+import { useProjectExportStore } from '@/stores/projectExport'
 import { anchorMoved } from '@/utils/anchorMoved'
 
 const SIDE_GAP = 6
@@ -91,6 +104,7 @@ const EDGE_GAP = 8
 const props = defineProps<{ project: ProjectItem }>()
 
 const actions = useProjectActions()
+const exports = useProjectExportStore()
 const open = ref(false)
 const panel = ref<HTMLElement | null>(null)
 const style = ref<Record<string, string>>({})

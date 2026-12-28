@@ -1836,6 +1836,21 @@
     "menu": {
       "label": "Project menu: {name}"
     },
+    "export": {
+      "action": "Export",
+      "label": "Export project",
+      "started": "The export is being prepared. The download starts by itself.",
+      "inApp": "The export is being downloaded. Keep the app open.",
+      "percent": "{percent}%",
+      "inDocuments": "Saved in the documents folder: {name}",
+      "withoutChats": "The chats are not in it: your administrator has turned off exporting chats.",
+      "running": "An export is still running. Wait until it is done.",
+      "failed": "The project could not be exported. Please try again.",
+      "title": "Export \"{name}\"",
+      "tooLarge": "The project is too large for one export. Export its files group by group.",
+      "groupTooLarge": "too large to export",
+      "groupOf": "Export group {group}"
+    },
     "notes": {
       "intro": "What stands here goes along with every answer in this project. If there are ever too many for the AI model, the newest go along and the AI can look up the rest. The AI adds what you say in the chat; you can add, correct or remove anything.",
       "placeholder": "Add a note …",

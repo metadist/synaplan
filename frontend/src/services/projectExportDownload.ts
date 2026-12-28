@@ -1,0 +1,161 @@
+/**
+ * Fetches the ZIP of a project without ever holding it in memory: a project
+ * can be gigabytes.
+ *
+ * On the web the browser downloads the address itself. The app cannot do
+ * that (its requests carry a token, and a `blob:` would have to fit into the
+ * WebView), so the system writes the answer straight to a file:
+ *
+ *  - Android: into Documents, where the Files app shows it. Where Documents
+ *    cannot be written (Android 10), into the app's cache and on to the
+ *    share sheet.
+ *  - iOS: into the app's cache, then the share sheet with "Save to Files".
+ *
+ * The token travels as a header, never in the address.
+ */
+import type { Directory as Folder } from '@capacitor/filesystem'
+import { getNativeAccessToken } from '@/services/api/nativeAuth'
+import { getNativePlatform, isNativeApp } from '@/services/api/nativeRuntime'
+import { ensureFreshSessionToken } from '@/services/api/mediaAuth'
+
+/** Where the export went: the browser has it, it lies in Documents, or the person was handed it. */
+export type ExportOutcome =
+  { place: 'browser' } | { place: 'documents'; name: string } | { place: 'shared' }
+
+const CACHE_FOLDER = 'project-export'
+
+/** `percent` is null while the size is not known. */
+type OnProgress = (percent: number | null) => void
+
+/** @param onArrived the app has the file; the share sheet may still be open for long */
+export async function downloadProjectExport(
+  url: string,
+  name: string,
+  onProgress: OnProgress = () => {},
+  onArrived: () => void = () => {}
+): Promise<ExportOutcome> {
+  if (!isNativeApp()) {
+    openDownload(url)
+    return { place: 'browser' }
+  }
+  const release = await keepScreenOn()
+  try {
+    return await downloadInApp(url, `${safeName(name)}.zip`, onProgress, onArrived)
+  } finally {
+    release()
+  }
+}
+
+/** The server names the file. */
+function openDownload(url: string): void {
+  const link = document.createElement('a')
+  link.href = url
+  link.download = ''
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+}
+
+async function downloadInApp(
+  url: string,
+  filename: string,
+  onProgress: OnProgress,
+  onArrived: () => void
+): Promise<ExportOutcome> {
+  const { Filesystem, Directory } = await import('@capacitor/filesystem')
+  // What an earlier export left behind; Android reads a shared file after the sheet has closed.
+  await Filesystem.rmdir({
+    path: CACHE_FOLDER,
+    directory: Directory.Cache,
+    recursive: true,
+  }).catch(() => {})
+
+  let received = false
+  const listener = await Filesystem.addListener('progress', ({ bytes, contentLength }) => {
+    received = true
+    const known = contentLength > 0 && bytes >= 0 && bytes <= contentLength
+    onProgress(known ? Math.floor((bytes / contentLength) * 100) : null)
+  })
+  const fetchTo = async (path: string, directory: Folder): Promise<void> => {
+    await ensureFreshSessionToken()
+    try {
+      await Filesystem.downloadFile({
+        url,
+        path,
+        directory,
+        recursive: true,
+        progress: true,
+        headers: { Authorization: `Bearer ${getNativeAccessToken() ?? ''}` },
+      })
+    } catch (error) {
+      // Android leaves the part it had written.
+      await Filesystem.deleteFile({ path, directory }).catch(() => {})
+      throw error
+    }
+  }
+
+  try {
+    if (getNativePlatform() === 'android') {
+      const name = await freeName(filename, (path) =>
+        Filesystem.stat({ path, directory: Directory.Documents })
+      )
+      try {
+        await fetchTo(name, Directory.Documents)
+        return { place: 'documents', name }
+      } catch (error) {
+        // Once bytes came in, the folder was not the problem.
+        if (received) throw error
+      }
+    }
+    const path = `${CACHE_FOLDER}/${filename}`
+    await fetchTo(path, Directory.Cache)
+    onArrived()
+    const { uri } = await Filesystem.getUri({ path, directory: Directory.Cache })
+    const { Share } = await import('@capacitor/share')
+    // Closing the sheet without choosing is not a failure.
+    await Share.share({ title: filename, files: [uri] }).catch(() => {})
+    if (getNativePlatform() === 'ios') {
+      await Filesystem.deleteFile({ path, directory: Directory.Cache }).catch(() => {})
+    }
+    return { place: 'shared' }
+  } finally {
+    await listener.remove()
+  }
+}
+
+/** `stat` resolving means the name is taken. */
+async function freeName(
+  filename: string,
+  stat: (path: string) => Promise<unknown>
+): Promise<string> {
+  const stem = filename.slice(0, -'.zip'.length)
+  for (let n = 1; ; n += 1) {
+    const name = n === 1 ? filename : `${stem} (${n}).zip`
+    const taken = await stat(name).then(
+      () => true,
+      () => false
+    )
+    if (!taken) return name
+  }
+}
+
+function safeName(name: string): string {
+  const signs = name.normalize('NFC').replace(/[\p{Cc}\p{Cf}/\\:*?"<>|]/gu, '-')
+  // By signs, not by halves of them: an emoji that is cut in two is no name.
+  const cleaned = Array.from(signs)
+    .slice(0, 80)
+    .join('')
+    .replace(/^[\s.]+|[\s.]+$/g, '')
+  return cleaned === '' ? 'project' : cleaned
+}
+
+/** The download stops with the app, so the phone must not lock itself meanwhile. */
+async function keepScreenOn(): Promise<() => void> {
+  try {
+    const { KeepAwake } = await import('@capacitor-community/keep-awake')
+    await KeepAwake.keepAwake()
+    return () => void KeepAwake.allowSleep().catch(() => {})
+  } catch {
+    return () => {}
+  }
+}

@@ -60,10 +60,10 @@ function path(projectId: string, rest = ''): string {
 }
 
 export const projectsApi = {
-  /** The account's projects, and whether the project board is on for it. */
-  async list(): Promise<{ projects: ProjectItem[]; board: boolean }> {
+  /** The account's projects, and whether the project board and the export are on for it. */
+  async list(): Promise<{ projects: ProjectItem[]; board: boolean; export: boolean }> {
     const data = await httpClient(BASE, { schema: GetApiProjectsListResponseSchema })
-    return { projects: data.projects, board: data.board }
+    return { projects: data.projects, board: data.board, export: data.export === true }
   },
 
   async create(name: string, description?: string): Promise<ProjectItem> {
