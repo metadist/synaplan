@@ -290,7 +290,14 @@
       "mail_encrypted": "Cet e-mail est chiffré, il ne peut donc pas être lu. Réessayer n’y changera rien.",
       "mail_unreadable": "Ce fichier n’a pas pu être lu comme un e-mail. Il est peut-être endommagé.",
       "no_text": "Aucun texte n’a pu être lu dans ce fichier. Réessayez.",
-      "no_speech": "Aucune parole n’a été trouvée dans cet enregistrement. Il est peut-être silencieux ou dans un format illisible."
+      "no_speech": "Aucune parole n’a été trouvée dans cet enregistrement. Il est peut-être silencieux ou dans un format illisible.",
+      "page_login": "Cette page demande une connexion, elle ne peut donc pas être lue. Copiez son texte et ajoutez-le vous-même.",
+      "page_refused": "Ce site web ne se laisse pas lire par des programmes. Copiez son texte et ajoutez-le vous-même.",
+      "page_unsupported": "Ce lien ne mène pas à une page avec du texte. S’il mène à un fichier, téléchargez-le et importez-le ici.",
+      "page_no_text": "Aucun texte n’a été trouvé sur cette page. Copiez ce dont vous avez besoin et ajoutez-le vous-même.",
+      "page_unreachable": "Cette page est injoignable. Vérifiez l’adresse ou réessayez plus tard.",
+      "storage_full": "Votre espace de stockage est plein. Supprimez des fichiers ou passez à une offre plus grande, puis réessayez.",
+      "not_saved": "Le texte n’a pas pu être enregistré. Réessayez plus tard."
     },
     "help": {
       "vectorized": "Lorsqu’un fichier est recherchable par l’IA, son contenu est ajouté à votre base de connaissances afin que l’IA puisse s’en servir pour vous répondre.",

@@ -1625,6 +1625,8 @@
       "removeFailed": "Die Datei konnte nicht gelöscht werden.",
       "errorRate": "Zu viele Dateien in kurzer Zeit. Versuch es in einer Minute noch einmal.",
       "errorLimit": "Das Projekt hat sein Limit an Dateien erreicht.",
+      "errorStorage": "Dein Speicher ist voll. Lösche Dateien oder wechsle zu einem größeren Plan.",
+      "errorTextTooLong": "Dieser Text ist zu lang. Speichere ihn als Datei und lade sie hoch.",
       "errorTooLarge": "Diese Dateien sind zu groß, um sie zusammen hochzuladen.",
       "errorInvalid": "Bitte prüfe deine Eingabe.",
       "errorUpload": "Die Dateien konnten nicht hochgeladen werden.",
@@ -1644,9 +1646,6 @@
         "textLabel": "Text",
         "submit": "Hinzufügen",
         "adding": "Wird hinzugefügt …",
-        "errorRate": "Zu viele Dateien in kurzer Zeit. Versuch es in einer Minute noch einmal.",
-        "errorLimit": "Das Projekt hat sein Limit an Dateien erreicht.",
-        "errorInvalid": "Bitte prüfe deine Eingabe.",
         "errorGeneric": "Das konnte nicht hinzugefügt werden."
       },
       "mail": {

@@ -1,8 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, h, ref } from 'vue'
+import { defineComponent, h, ref, type Ref } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { useProjectFiles, type ProjectFiles } from '@/composables/useProjectFiles'
-import { projectsApi, type ProjectSourcesPart } from '@/services/api/projectsApi'
+import {
+  projectsApi,
+  type AddSourcesResult,
+  type ProjectSourcesPart,
+} from '@/services/api/projectsApi'
 import { ApiError } from '@/services/api/httpClient'
 import { englishI18n, filesPart, projectFile } from './fixtures'
 
@@ -29,7 +33,8 @@ vi.mock('@/services/api/httpClient', () => {
   class ApiError extends Error {
     constructor(
       public status: number,
-      message: string
+      message: string,
+      public code?: string
     ) {
       super(message)
     }
@@ -43,17 +48,23 @@ function photos(count: number): File[] {
   return Array.from({ length: count }, (_, i) => new File(['x'], `IMG_${i}.jpg`))
 }
 
-async function start(): Promise<ProjectFiles> {
+async function openPage(
+  projectId: Ref<string>
+): Promise<{ files: ProjectFiles; leave: () => void }> {
   let files!: ProjectFiles
   const Host = defineComponent({
     setup() {
-      files = useProjectFiles(ref('p1'))
+      files = useProjectFiles(projectId)
       return () => h('div')
     },
   })
-  mount(Host, { global: { plugins: [englishI18n()] } })
+  const page = mount(Host, { global: { plugins: [englishI18n()] } })
   await flushPromises()
-  return files
+  return { files, leave: () => page.unmount() }
+}
+
+async function start(projectId: Ref<string> = ref('p1')): Promise<ProjectFiles> {
+  return (await openPage(projectId)).files
 }
 
 describe('useProjectFiles', () => {
@@ -78,13 +89,67 @@ describe('useProjectFiles', () => {
   })
 
   it('stops the upload when the project is full and says so once', async () => {
-    api.addFiles.mockRejectedValueOnce(new ApiError(409, 'The project is full.'))
+    api.addFiles.mockRejectedValueOnce(
+      new ApiError(409, 'A project holds at most 5 sources', 'project_full')
+    )
     const files = await start()
     await files.upload(photos(45))
 
     expect(api.addFiles).toHaveBeenCalledTimes(1)
     expect(error).toHaveBeenCalledTimes(1)
-    expect(error).toHaveBeenCalledWith('The project is full.')
+    expect(error).toHaveBeenCalledWith('The project has reached its limit of files.')
+  })
+
+  it.each([
+    [
+      409,
+      'storage_full',
+      'Your storage is full. Delete files or move to a larger plan for more space.',
+    ],
+    [413, undefined, 'These files are too large to upload together.'],
+    [422, undefined, 'Please check your input.'],
+    [429, undefined, 'Too many files in a short time. Try again in a minute.'],
+    // A server that is older than this page gives no code.
+    [409, undefined, 'The files could not be uploaded.'],
+  ])('says a refused upload in its own words: %i %s', async (status, code, sentence) => {
+    api.addFiles.mockRejectedValueOnce(new ApiError(status, 'A sentence of the server', code))
+    const files = await start()
+    await files.upload(photos(1))
+    expect(error.mock.calls).toEqual([[sentence]])
+  })
+
+  it('says that an upload failed from another page too, and sends what waits for that one', async () => {
+    let refuse: (reason: unknown) => void = () => undefined
+    api.addFiles.mockImplementationOnce(() => new Promise((_done, no) => (refuse = no)))
+    const project = ref('p1')
+    const files = await start(project)
+    const first = files.upload(photos(25))
+    project.value = 'p2'
+    await flushPromises()
+    const second = files.upload(photos(1))
+    refuse(new ApiError(409, 'A project holds at most 5 sources', 'project_full'))
+    await Promise.all([first, second])
+
+    // "The project is full" would be taken for the one on the page.
+    expect(error.mock.calls).toEqual([['The files could not be uploaded.']])
+    expect(api.addFiles.mock.calls.map((call) => [call[0], call[1].length])).toEqual([
+      ['p1', 20],
+      ['p2', 1],
+    ])
+    expect(files.count.value).toBe(1)
+  })
+
+  it('names a file that was refused after its page was left', async () => {
+    const page = await openPage(ref('p1'))
+    let answer: (result: AddSourcesResult) => void = () => undefined
+    api.addFiles.mockImplementationOnce(() => new Promise((done) => (answer = done)))
+    const sent = page.files.upload(photos(1))
+    page.leave()
+    answer({ sources: [], errors: [{ filename: 'IMG_0.jpg', error: 'File is empty' }] })
+    await sent
+
+    expect(error).toHaveBeenCalledOnce()
+    expect(error.mock.calls[0][0]).toContain('IMG_0.jpg')
   })
 
   it('goes on with the next request after another error', async () => {

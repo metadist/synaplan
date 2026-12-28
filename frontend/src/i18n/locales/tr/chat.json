@@ -1568,6 +1568,8 @@
       "removeFailed": "Dosya silinemedi.",
       "errorRate": "Kısa sürede çok fazla dosya. Bir dakika sonra tekrar dene.",
       "errorLimit": "Proje dosya sınırına ulaştı.",
+      "errorStorage": "Depolama alanın dolu. Dosya sil veya daha büyük bir plana geç.",
+      "errorTextTooLong": "Bu metin çok uzun. Dosya olarak kaydedip onu yükle.",
       "errorTooLarge": "Bu dosyalar birlikte yüklenemeyecek kadar büyük.",
       "errorInvalid": "Lütfen girdiğini kontrol et.",
       "errorUpload": "Dosyalar yüklenemedi.",
@@ -1587,9 +1589,6 @@
         "textLabel": "Metin",
         "submit": "Ekle",
         "adding": "Ekleniyor…",
-        "errorRate": "Kısa sürede çok fazla dosya. Bir dakika sonra tekrar dene.",
-        "errorLimit": "Proje dosya sınırına ulaştı.",
-        "errorInvalid": "Lütfen girdiğini kontrol et.",
         "errorGeneric": "Bu eklenemedi."
       },
       "mail": {

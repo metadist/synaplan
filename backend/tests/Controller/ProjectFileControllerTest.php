@@ -8,9 +8,14 @@ use App\Entity\File;
 use App\Entity\Project;
 use App\Entity\ProjectFile;
 use App\Entity\User;
+use App\Repository\ConfigRepository;
 use App\Repository\FolderFileQuery;
 use App\Repository\ProjectFileRepository;
 use App\Service\File\Mail\MailFileIntake;
+use App\Service\Project\ProjectsConfig;
+use App\Service\Research\UrlContentResult;
+use App\Service\Research\UrlContentService;
+use App\Service\Usage\StorageQuotaService;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use App\Tests\Trait\ProjectFixturesTrait;
 use Doctrine\ORM\EntityManagerInterface;
@@ -230,6 +235,91 @@ final class ProjectFileControllerTest extends WebTestCase
         $row = static::getContainer()->get(ProjectFileRepository::class)->findInProject((int) $project->getId(), $source['id']);
         self::assertInstanceOf(ProjectFile::class, $row);
         self::assertSame(ProjectFile::ORIGIN_TEXT, $row->getOrigin());
+    }
+
+    /**
+     * The page says each of them in the language of the person; the sentence
+     * of the server is for whoever reads the API.
+     */
+    public function testARefusedSourceNamesItsReasonAsACode(): void
+    {
+        $project = $this->signedInProject();
+        $text = ['type' => 'text', 'title' => 'Measurements', 'text' => 'The niche is 560 x 590 mm'];
+
+        $this->send('POST', $project, '/sources', ['text' => str_repeat('a', 500_001)] + $text);
+        $this->assertRefused(Response::HTTP_UNPROCESSABLE_ENTITY, 'text_too_long');
+
+        $this->newProjectFile($project, 'offer.pdf');
+        static::getContainer()->get(ConfigRepository::class)->setValue(0, ProjectsConfig::GROUP, ProjectsConfig::MAX_SOURCES, '1');
+        $this->send('POST', $project, '/sources', $text);
+        $this->assertRefused(Response::HTTP_CONFLICT, 'project_full');
+        $this->send('POST', $project, '/sources', ['type' => 'link', 'url' => 'https://example.com/']);
+        $this->assertRefused(Response::HTTP_CONFLICT, 'project_full');
+
+        self::assertCount(1, $this->list($project), 'nothing was added');
+    }
+
+    public function testAFullStorageIsNotTakenForAFullProject(): void
+    {
+        $project = $this->signedInProject();
+        $quota = $this->createStub(StorageQuotaService::class);
+        $quota->method('checkStorageLimit')->willThrowException(new \RuntimeException('Storage limit exceeded. You have 0 B remaining, but the file is 25 B.'));
+        static::getContainer()->set(StorageQuotaService::class, $quota);
+
+        $this->send('POST', $project, '/sources', ['type' => 'text', 'title' => 'Measurements', 'text' => 'The niche is 560 x 590 mm']);
+
+        $this->assertRefused(Response::HTTP_CONFLICT, 'storage_full');
+    }
+
+    public function testARefusalWithoutAReasonOfItsOwnHasNoCode(): void
+    {
+        $project = $this->signedInProject();
+
+        $this->send('POST', $project, '/sources', ['type' => 'text', 'title' => '', 'text' => 'x']);
+
+        self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->httpStatus(), $this->body());
+        self::assertSame(['error'], array_keys($this->json()));
+    }
+
+    /**
+     * The row of a link that could not be read says why in the language of
+     * the person: the words of the reader are English, with status numbers.
+     */
+    public function testALinkThatCannotBeReadSaysWhyAsACode(): void
+    {
+        $project = $this->signedInProject();
+        $pages = $this->createStub(UrlContentService::class);
+        $pages->method('fetchForReading')->willReturn(new UrlContentResult('https://example.com/a', '', '', 'example.com', false, 'HTTP 403', blockedReason: 'bot_blocked'));
+        static::getContainer()->set(UrlContentService::class, $pages);
+
+        $this->send('POST', $project, '/sources', ['type' => 'link', 'url' => 'https://example.com/a']);
+
+        $source = $this->json()['sources'][0];
+        self::assertSame(['failed', 'page_refused', 'HTTP 403'], [$source['state'], $source['failure'], $source['reason']]);
+        self::assertSame('page_refused', $this->list($project)[0]['failure'], 'and still says so after a reload');
+    }
+
+    public function testALinkThatNoLongerFitsTheStorageSaysSo(): void
+    {
+        $project = $this->signedInProject();
+        $pages = $this->createStub(UrlContentService::class);
+        $pages->method('fetchForReading')->willReturn(new UrlContentResult('https://example.com/a', 'Body', 'Title', 'example.com', true));
+        static::getContainer()->set(UrlContentService::class, $pages);
+        $quota = $this->createStub(StorageQuotaService::class);
+        $quota->method('checkStorageLimit')->willThrowException(new \RuntimeException('Storage limit exceeded. You have 0 B remaining, but the file is 4 B.'));
+        static::getContainer()->set(StorageQuotaService::class, $quota);
+
+        $this->send('POST', $project, '/sources', ['type' => 'link', 'url' => 'https://example.com/a']);
+
+        $source = $this->json()['sources'][0];
+        self::assertSame(['failed', 'storage_full'], [$source['state'], $source['failure']]);
+    }
+
+    private function assertRefused(int $status, string $code): void
+    {
+        self::assertSame($status, $this->httpStatus(), $this->body());
+        self::assertSame($code, $this->json()['code'] ?? null, $this->body());
+        self::assertNotSame('', $this->json()['error']);
     }
 
     private function signedInProject(): Project

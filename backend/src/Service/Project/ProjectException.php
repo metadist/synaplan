@@ -10,8 +10,10 @@ namespace App\Service\Project;
  */
 final class ProjectException extends \RuntimeException
 {
-    /** The reason a full project gives, for a page that says it in its own words. */
+    /** Reasons a page says in its own words, whatever language the person reads. */
     public const PROJECT_FULL = 'project_full';
+    public const STORAGE_FULL = 'storage_full';
+    public const TEXT_TOO_LONG = 'text_too_long';
 
     public const NOT_FOUND = 404;
     public const INVALID = 422;
@@ -29,9 +31,9 @@ final class ProjectException extends \RuntimeException
         return new self($what.' not found', self::NOT_FOUND);
     }
 
-    public static function invalid(string $message): self
+    public static function invalid(string $message, ?string $reason = null): self
     {
-        return new self($message, self::INVALID);
+        return new self($message, self::INVALID, $reason);
     }
 
     /** A project that holds the most items it can. */
@@ -40,9 +42,10 @@ final class ProjectException extends \RuntimeException
         return new self('This project holds the most items it can ('.$max.')', self::INVALID, self::PROJECT_FULL);
     }
 
-    public static function limit(string $message): self
+    /** A limit of the project or of the account: `PROJECT_FULL` or `STORAGE_FULL`. */
+    public static function limit(string $message, string $reason): self
     {
-        return new self($message, self::LIMIT);
+        return new self($message, self::LIMIT, $reason);
     }
 
     public static function rateLimited(string $message): self

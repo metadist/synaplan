@@ -9,6 +9,7 @@ import {
 import { ApiError } from '@/services/api/httpClient'
 import { useNotification } from '@/composables/useNotification'
 import { UPLOAD_BATCH, chunk, commonGroup } from '@/utils/projectFiles'
+import { sourceRefusalKey } from '@/utils/sourceRefusal'
 
 const POLL_FAST_MS = 2000
 const POLL_SLOW_MS = 6000
@@ -351,18 +352,14 @@ function createUpload(
   /** Requests that wait their turn; a drop during an upload joins the line. */
   let waiting: { projectId: string; files: File[] }[] = []
 
-  function errorText(error: unknown): string {
-    if (error instanceof ApiError) {
-      if (error.status === 429) return t('projects.files.errorRate')
-      if (error.status === 409) return error.message || t('projects.files.errorLimit')
-      if (error.status === 413) return t('projects.files.errorTooLarge')
-      if (error.status === 422) return error.message || t('projects.files.errorInvalid')
-    }
-    return t('projects.files.errorUpload')
+  /** On another project's page the reason would be taken for that project's. */
+  function refusalOf(error: unknown, to: string): string {
+    const generic = 'projects.files.errorUpload'
+    return t(list.stale(to) ? generic : sourceRefusalKey(error, generic))
   }
 
   /**
-   * Sends the selection in requests of 20. A full project ends the upload;
+   * Sends the selection in requests of 20. A full project ends its upload;
    * another error skips its request. A selection that comes while an upload
    * runs is sent after it. The first refused files are named, the rest counted.
    */
@@ -381,23 +378,23 @@ function createUpload(
     try {
       for (let part = waiting.shift(); part; part = waiting.shift()) {
         try {
-          const result = await projectsApi.addFiles(part.projectId, part.files)
-          if (!list.stale(part.projectId)) {
-            const failures = intake.take(result)
-            intake.sayRefused(failures.slice(0, Math.max(0, FAILURES_NAMED - refused)))
-            refused += failures.length
-          }
+          const result = await projectsApi.addFiles(to, files)
+          const failures = list.stale(to) ? result.errors : intake.take(result)
+          intake.sayRefused(failures.slice(0, Math.max(0, FAILURES_NAMED - refused)))
+          refused += failures.length
         } catch (error) {
-          if (list.stale(part.projectId)) continue
-          notify.error(errorText(error))
-          if (error instanceof ApiError && (error.status === 409 || error.status === 429)) break
+          notify.error(refusalOf(error, to))
+          if (error instanceof ApiError && (error.status === 409 || error.status === 429)) {
+            waiting = waiting.filter((other) => other.projectId !== to)
+          }
         }
-        done += part.files.length
+        done += files.length
         uploading.value = { done, total: uploading.value?.total ?? done }
       }
     } finally {
       waiting = []
       uploading.value = null
+        const { projectId: to, files } = part
       if (refused > FAILURES_NAMED) {
         notify.error(t('projects.files.moreRefused', refused - FAILURES_NAMED))
       }
@@ -410,8 +407,10 @@ function createUpload(
 /** Reading files again and removing them. */
 function createUpkeep(projectId: Ref<string>, list: FileList, t: Translate, notify: Notify) {
   function readError(err: unknown): void {
-    const limited = err instanceof ApiError && err.status === 429
-    notify.error(t(limited ? 'projects.files.readLimited' : 'projects.files.readFailed'))
+    const status = err instanceof ApiError ? err.status : 0
+    if (status === 429) notify.error(t('projects.files.readLimited'))
+    else if (status === 409) notify.error(t(sourceRefusalKey(err, 'projects.files.readFailed')))
+    else notify.error(t('projects.files.readFailed'))
   }
 
   async function read(fileId: number): Promise<void> {

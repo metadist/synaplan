@@ -37,7 +37,7 @@ final readonly class ProjectFileRows
     public function assertRoom(Project $project, int $adding): void
     {
         if (!$this->hasRoom($project, $adding)) {
-            throw ProjectException::limit('A project holds at most '.$this->config->maxSources().' sources');
+            throw ProjectException::limit('A project holds at most '.$this->config->maxSources().' sources', ProjectException::PROJECT_FULL);
         }
     }
 

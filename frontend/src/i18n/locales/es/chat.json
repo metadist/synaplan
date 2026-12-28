@@ -1568,6 +1568,8 @@
       "removeFailed": "No se pudo eliminar el archivo.",
       "errorRate": "Demasiados archivos en poco tiempo. Inténtalo de nuevo en un minuto.",
       "errorLimit": "El proyecto ha alcanzado su límite de archivos.",
+      "errorStorage": "Tu almacenamiento está lleno. Borra archivos o cambia a un plan más grande para tener más espacio.",
+      "errorTextTooLong": "Este texto es demasiado largo. Guárdalo como archivo y súbelo.",
       "errorTooLarge": "Estos archivos son demasiado grandes para subirlos juntos.",
       "errorInvalid": "Revisa lo que has escrito.",
       "errorUpload": "No se pudieron subir los archivos.",
@@ -1587,9 +1589,6 @@
         "textLabel": "Texto",
         "submit": "Añadir",
         "adding": "Añadiendo…",
-        "errorRate": "Demasiados archivos en poco tiempo. Inténtalo de nuevo en un minuto.",
-        "errorLimit": "El proyecto ha alcanzado su límite de archivos.",
-        "errorInvalid": "Revisa lo que has escrito.",
         "errorGeneric": "No se pudo añadir."
       },
       "mail": {

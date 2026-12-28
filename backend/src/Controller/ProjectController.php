@@ -289,9 +289,9 @@ final class ProjectController extends AbstractController
             )),
             new OA\Response(response: 401, description: 'Not authenticated'),
             new OA\Response(response: 404, description: 'No such project, or the feature is off'),
-            new OA\Response(response: 409, description: 'A limit was reached (sources or storage)'),
+            new OA\Response(response: 409, description: 'A limit was reached: the project holds PROJECTS.MAX_SOURCES files (code `project_full`), or the storage of the account is full (code `storage_full`)'),
             new OA\Response(response: 429, description: 'Too many sources read in a short time'),
-            new OA\Response(response: 422, description: 'The request names no valid source'),
+            new OA\Response(response: 422, description: 'The request names no valid source, or the text is too long (code `text_too_long`)'),
         ]
     )]
     public function sourcesAdd(string $uuid, Request $request, #[CurrentUser] ?User $user): JsonResponse
@@ -339,7 +339,7 @@ final class ProjectController extends AbstractController
             )),
             new OA\Response(response: 401, description: 'Not authenticated'),
             new OA\Response(response: 404, description: 'No such project or source, or the feature is off'),
-            new OA\Response(response: 409, description: 'The storage limit was reached; the earlier snapshot stays'),
+            new OA\Response(response: 409, description: 'The storage of the account is full (code `storage_full`); the earlier snapshot stays'),
             new OA\Response(response: 422, description: 'Pasted text, or a file that is already read or being read'),
             new OA\Response(response: 429, description: 'Too many sources read in a short time, or the monthly budget is used up; the file stays unread'),
             new OA\Response(response: 502, description: 'The page could not be read; the earlier snapshot stays'),
@@ -668,7 +668,7 @@ final class ProjectController extends AbstractController
         try {
             return $action();
         } catch (ProjectException $e) {
-            return $this->json(['error' => $e->getMessage()], $e->getCode());
+            return $this->json(array_filter(['error' => $e->getMessage(), 'code' => $e->reason], \is_string(...)), $e->getCode());
         }
     }
 

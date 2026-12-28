@@ -1627,6 +1627,8 @@
       "removeFailed": "The file could not be deleted.",
       "errorRate": "Too many files in a short time. Try again in a minute.",
       "errorLimit": "The project has reached its limit of files.",
+      "errorStorage": "Your storage is full. Delete files or move to a larger plan for more space.",
+      "errorTextTooLong": "This text is too long. Save it as a file and upload that.",
       "errorTooLarge": "These files are too large to upload together.",
       "errorInvalid": "Please check your input.",
       "errorUpload": "The files could not be uploaded.",
@@ -1646,9 +1648,6 @@
         "textLabel": "Text",
         "submit": "Add",
         "adding": "Adding…",
-        "errorRate": "Too many files in a short time. Try again in a minute.",
-        "errorLimit": "The project has reached its limit of files.",
-        "errorInvalid": "Please check your input.",
         "errorGeneric": "This could not be added."
       },
       "mail": {

@@ -375,7 +375,14 @@
       "mail_encrypted": "Bu e-posta şifreli, bu yüzden okunamıyor. Tekrar denemek bunu değiştirmez.",
       "mail_unreadable": "Bu dosya e-posta olarak okunamadı. Hasarlı olabilir.",
       "no_text": "Bu dosyadan metin okunamadı. Tekrar dene.",
-      "no_speech": "Bu kayıtta konuşma bulunamadı. Sessiz olabilir ya da okunamayan bir biçimde olabilir."
+      "no_speech": "Bu kayıtta konuşma bulunamadı. Sessiz olabilir ya da okunamayan bir biçimde olabilir.",
+      "page_login": "Bu sayfa giriş gerektiriyor, bu yüzden okunamıyor. Metnini kopyalayıp kendin ekle.",
+      "page_refused": "Bu web sitesi programların okumasına izin vermiyor. Metnini kopyalayıp kendin ekle.",
+      "page_unsupported": "Bu bağlantı metin içeren bir sayfaya gitmiyor. Bir dosyaya gidiyorsa dosyayı indirip buraya yükle.",
+      "page_no_text": "Bu sayfada metin bulunamadı. Gerekeni kopyalayıp kendin ekle.",
+      "page_unreachable": "Bu sayfaya ulaşılamadı. Adresi kontrol et ya da daha sonra tekrar dene.",
+      "storage_full": "Depolama alanın dolu. Dosya sil veya daha büyük bir plana geç, sonra tekrar dene.",
+      "not_saved": "Metin kaydedilemedi. Daha sonra tekrar dene."
     },
     "help": {
       "vectorized": "Bir dosya yapay zekâ ile aranabilir olduğunda içeriği bilgi tabanınıza eklenir; böylece yapay zekâ yanıt verirken bunu kullanabilir.",

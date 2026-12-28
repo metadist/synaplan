@@ -7,6 +7,7 @@ namespace App\Service\Project;
 use App\Entity\File;
 use App\Entity\Project;
 use App\Entity\User;
+use App\Service\File\FileFailure;
 use App\Service\File\FileHelper;
 use App\Service\File\FileStorageService;
 use App\Service\File\VectorizationService;
@@ -60,7 +61,7 @@ final readonly class ProjectSourceIndexer
         try {
             $this->quota->checkStorageLimit($user, $bytes);
         } catch (\RuntimeException $e) {
-            throw ProjectException::limit($e->getMessage());
+            throw ProjectException::limit($e->getMessage(), ProjectException::STORAGE_FULL);
         }
     }
 
@@ -72,7 +73,7 @@ final readonly class ProjectSourceIndexer
     {
         $stored = $this->storage->storeRawContent($text, $project->getUserId(), $title.'.txt', 'text/plain');
         if (!$stored['success']) {
-            $this->fail($file, (string) ($stored['error'] ?? 'The text could not be stored'));
+            $this->fail($file, (string) ($stored['error'] ?? 'The text could not be stored'), FileFailure::NOT_SAVED);
 
             return;
         }
@@ -94,7 +95,7 @@ final readonly class ProjectSourceIndexer
         );
         if (!($vector['success'] ?? false)) {
             $error = $vector['error'] ?? null;
-            $this->fail($file, \is_string($error) && '' !== $error ? $error : 'Indexing failed');
+            $this->fail($file, \is_string($error) && '' !== $error ? $error : 'Indexing failed', FileFailure::NOT_SAVED);
 
             return;
         }
@@ -134,11 +135,13 @@ final readonly class ProjectSourceIndexer
     /**
      * Marks a row failed with its reason. The reason lives in the file text
      * of a failed row, which is never indexed.
+     *
+     * @param string|null $failure the {@see FileFailure} code the page says; null keeps the one the reader of the file has set
      */
-    public function fail(File $file, string $reason): void
+    public function fail(File $file, string $reason, ?string $failure = null): void
     {
         $file->setStatus('failed');
-        $file->setVectorState(File::VECTOR_STATE_FAILED);
+        $file->setVectorState(File::VECTOR_STATE_FAILED, $failure);
         $file->setFileText(mb_substr($reason, 0, self::REASON_MAX));
         $this->em->flush();
     }

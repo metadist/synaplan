@@ -290,7 +290,14 @@
       "mail_encrypted": "This mail is encrypted, so it cannot be read. Trying again will not change that.",
       "mail_unreadable": "This file could not be read as a mail. It may be damaged.",
       "no_text": "No text could be read from this file. You can try again.",
-      "no_speech": "No speech was found in this recording. It may be silent or in a format that cannot be read."
+      "no_speech": "No speech was found in this recording. It may be silent or in a format that cannot be read.",
+      "page_login": "This page needs a login, so it cannot be read. Copy its text and add that instead.",
+      "page_refused": "This website does not let programs read it. Copy its text and add that instead.",
+      "page_unsupported": "This link does not lead to a page with text. If it leads to a file, download it and upload it here.",
+      "page_no_text": "No text was found on this page. Copy what you need and add that instead.",
+      "page_unreachable": "This page could not be reached. Check the address or try again later.",
+      "storage_full": "Your storage is full. Delete files or move to a larger plan, then try again.",
+      "not_saved": "The text could not be saved. Try again later."
     },
     "help": {
       "vectorized": "When a file is searchable by AI, its contents are added to your knowledge base so the AI can use them to answer you.",

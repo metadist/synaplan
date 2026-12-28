@@ -331,7 +331,14 @@
       "mail_encrypted": "Diese Mail ist verschlüsselt und kann nicht gelesen werden. Ein neuer Versuch ändert daran nichts.",
       "mail_unreadable": "Diese Datei konnte nicht als Mail gelesen werden. Vielleicht ist sie beschädigt.",
       "no_text": "Aus dieser Datei konnte kein Text gelesen werden. Versuch es noch einmal.",
-      "no_speech": "In dieser Aufnahme wurde keine Sprache gefunden. Vielleicht ist sie still oder in einem Format, das nicht gelesen werden kann."
+      "no_speech": "In dieser Aufnahme wurde keine Sprache gefunden. Vielleicht ist sie still oder in einem Format, das nicht gelesen werden kann.",
+      "page_login": "Diese Seite verlangt eine Anmeldung und kann nicht gelesen werden. Kopiere den Text und füge ihn selbst hinzu.",
+      "page_refused": "Diese Website lässt sich nicht von Programmen lesen. Kopiere den Text und füge ihn selbst hinzu.",
+      "page_unsupported": "Dieser Link führt nicht zu einer Seite mit Text. Ist es eine Datei, lade sie herunter und füge sie hier hinzu.",
+      "page_no_text": "Auf dieser Seite wurde kein Text gefunden. Kopiere, was du brauchst, und füge es selbst hinzu.",
+      "page_unreachable": "Diese Seite war nicht erreichbar. Prüfe die Adresse oder versuch es später noch einmal.",
+      "storage_full": "Dein Speicher ist voll. Lösche Dateien oder wechsle zu einem größeren Plan und versuch es noch einmal.",
+      "not_saved": "Der Text konnte nicht gespeichert werden. Versuch es später noch einmal."
     },
     "help": {
       "vectorized": "Wenn eine Datei KI-durchsuchbar ist, wird ihr Inhalt deiner Wissensbasis hinzugefügt, damit die KI ihn für Antworten nutzen kann.",

@@ -17,6 +17,21 @@ final class FileFailure
     public const MAIL_UNREADABLE = 'mail_unreadable';
     public const NO_TEXT = 'no_text';
     public const NO_SPEECH = 'no_speech';
+    public const PAGE_LOGIN = 'page_login';
+    public const PAGE_REFUSED = 'page_refused';
+    public const PAGE_UNSUPPORTED = 'page_unsupported';
+    public const PAGE_NO_TEXT = 'page_no_text';
+    public const PAGE_UNREACHABLE = 'page_unreachable';
+    public const STORAGE_FULL = 'storage_full';
+    /** The text was there, but it could not be stored or made searchable. */
+    public const NOT_SAVED = 'not_saved';
+
+    private const PAGE = [
+        'login_wall' => self::PAGE_LOGIN,
+        'bot_blocked' => self::PAGE_REFUSED,
+        'unsupported_content' => self::PAGE_UNSUPPORTED,
+        'no_text' => self::PAGE_NO_TEXT,
+    ];
 
     private const MAIL = [
         ParsedMail::NO_TIKA => self::MAIL_NO_READER,
@@ -31,5 +46,13 @@ final class FileFailure
     public static function of(?string $reason, bool $media): string
     {
         return self::MAIL[$reason ?? ''] ?? ($media ? self::NO_SPEECH : self::NO_TEXT);
+    }
+
+    /**
+     * @param string|null $blocked {@see \App\Service\Research\UrlContentResult::$blockedReason}
+     */
+    public static function ofPage(?string $blocked): string
+    {
+        return self::PAGE[$blocked ?? ''] ?? self::PAGE_UNREACHABLE;
     }
 }
