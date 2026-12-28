@@ -83,6 +83,7 @@ import {
 } from '@heroicons/vue/24/outline'
 import type { ProjectItem } from '@/services/api/projectsApi'
 import { useProjectActions } from '@/composables/useProjectActions'
+import { anchorMoved } from '@/utils/anchorMoved'
 
 const SIDE_GAP = 6
 const EDGE_GAP = 8
@@ -94,6 +95,7 @@ const open = ref(false)
 const panel = ref<HTMLElement | null>(null)
 const style = ref<Record<string, string>>({})
 let trigger: HTMLElement | null = null
+let placedAt: DOMRect | null = null
 
 function toggle(event: MouseEvent): void {
   if (open.value) {
@@ -103,6 +105,7 @@ function toggle(event: MouseEvent): void {
   const button = event.currentTarget as HTMLElement
   trigger = button
   const anchor = button.getBoundingClientRect()
+  placedAt = anchor
   const row = button.closest<HTMLElement>('li')?.getBoundingClientRect() ?? anchor
   style.value = { top: `${row.top}px`, left: `${row.right + SIDE_GAP}px` }
   open.value = true
@@ -162,16 +165,20 @@ function close(): void {
   open.value = false
 }
 
+function onScroll(): void {
+  if (placedAt && anchorMoved(trigger, placedAt)) close()
+}
+
 /** Every project row has a menu; only the open one listens to the page. */
 function listen(on: boolean): void {
   if (on) {
     document.addEventListener('keydown', onKeydown)
-    window.addEventListener('scroll', close, true)
+    window.addEventListener('scroll', onScroll, true)
     window.addEventListener('resize', close)
     return
   }
   document.removeEventListener('keydown', onKeydown)
-  window.removeEventListener('scroll', close, true)
+  window.removeEventListener('scroll', onScroll, true)
   window.removeEventListener('resize', close)
 }
 

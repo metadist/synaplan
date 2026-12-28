@@ -186,6 +186,33 @@ describe('ProjectFilesTab', () => {
     wrapper.unmount()
   })
 
+  it('keeps the rows in place while the move menu of a file is open', async () => {
+    const alpha = projectFile({ id: 1, name: 'alpha.pdf' })
+    const files = fakeFiles([alpha])
+    const wrapper = mountTab(files)
+    const order = () =>
+      wrapper
+        .findAll('[data-testid^="item-project-file-"]')
+        .map((row) => row.attributes('data-testid'))
+    const list = find(wrapper, 'list-project-files')
+    await list.trigger('pointerenter')
+    await find(wrapper, 'btn-project-file-move').trigger('click')
+    await flushPromises()
+    // The open menu covers the page: the pointer is no longer on the list.
+    await list.trigger('pointerleave')
+
+    files.files.value = [projectFile({ id: 2, name: 'arrived.pdf' }), alpha]
+    await flushPromises()
+    expect(order()).toEqual(['item-project-file-1', 'item-project-file-2'])
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
+    ;(document.activeElement as HTMLElement).blur()
+    await flushPromises()
+    expect(order()).toEqual(['item-project-file-2', 'item-project-file-1'])
+    wrapper.unmount()
+  })
+
   it('dates an attachment by the mail it came with', () => {
     const wrapper = mountTab(
       fakeFiles([

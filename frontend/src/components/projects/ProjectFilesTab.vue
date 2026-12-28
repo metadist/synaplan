@@ -128,7 +128,13 @@
       </div>
     </div>
 
-    <ProjectMoveMenu ref="rowMenu" :groups="names" :current="moveCurrent" @move="moveOne" />
+    <ProjectMoveMenu
+      ref="rowMenu"
+      :groups="names"
+      :current="moveCurrent"
+      @move="moveOne"
+      @toggled="steady.onRowMenu"
+    />
     <AddSourceDialog
       :open="dialogKind !== null"
       :project-id="project.id"
