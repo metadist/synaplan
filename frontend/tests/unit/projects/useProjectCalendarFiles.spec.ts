@@ -1,0 +1,161 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { computed, defineComponent, nextTick, ref } from 'vue'
+import ProjectCalendarDrop from '@/components/projects/ProjectCalendarDrop.vue'
+import {
+  useProjectCalendarFiles,
+  type ProjectCalendarFiles,
+} from '@/composables/useProjectCalendarFiles'
+import type { ProjectSourceItem } from '@/services/api/projectsApi'
+import { englishI18n, projectFile } from './fixtures'
+
+const notifyError = vi.hoisted(() => vi.fn())
+vi.mock('@/composables/useNotification', () => ({
+  useNotification: () => ({ error: notifyError, warning: vi.fn(), success: vi.fn() }),
+}))
+
+const ics = (name = 'dates.ics') => new File(['BEGIN:VCALENDAR'], name, { type: 'text/calendar' })
+const drop = (...files: File[]) => ({ files, folders: 0 })
+
+/** The Calendar tab's place for calendar files, over a list of files the test holds. */
+function page(options: { on?: boolean; tab?: string; loaded?: boolean } = {}) {
+  const list = ref<ProjectSourceItem[]>([projectFile({ id: 1, name: 'old.ics', calendar: 'read' })])
+  const projectId = ref('p1')
+  const tab = ref(options.tab ?? 'calendar')
+  const upload = vi.fn(async (files: File[]) => {
+    list.value = [
+      ...files.map((file, i) =>
+        projectFile({ id: 10 + i, name: file.name, state: 'reading', calendar: null })
+      ),
+      ...list.value,
+    ]
+  })
+  const load = vi.fn(async () => undefined)
+  const loadBoard = vi.fn(async () => undefined)
+  let calendar!: ProjectCalendarFiles
+  const Host = defineComponent({
+    components: { ProjectCalendarDrop },
+    setup() {
+      calendar = useProjectCalendarFiles(
+        projectId,
+        { files: list, loaded: ref(options.loaded ?? true), upload, load } as never,
+        { savesDates: computed(() => options.on ?? true), load: loadBoard } as never,
+        tab
+      )
+      return { calendar }
+    },
+    template: '<ProjectCalendarDrop :calendar="calendar" />',
+  })
+  const w = mount(Host, { global: { plugins: [englishI18n()] } })
+  const readAs = (outcome: ProjectSourceItem['calendar'], state: ProjectSourceItem['state']) => {
+    list.value = list.value.map((file) =>
+      file.id >= 10 ? { ...file, state, calendar: outcome } : file
+    )
+  }
+  return { w, list, projectId, upload, load, loadBoard, readAs, calendar }
+}
+
+describe('calendar files on the Calendar tab', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    notifyError.mockClear()
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('is absent where calendar files are off, and takes nothing', () => {
+    const { w, calendar, upload } = page({ on: false })
+
+    expect(w.find('[data-testid="section-project-calendar-files"]').exists()).toBe(false)
+    expect(calendar.take(drop(ics()))).toBe(false)
+    expect(upload).not.toHaveBeenCalled()
+  })
+
+  it('leaves everything that is not only calendar files on the Calendar tab to the Files tab', () => {
+    expect(page().calendar.take(drop(ics(), new File([''], 'offer.pdf')))).toBe(false)
+    expect(page().calendar.take(drop())).toBe(false)
+    expect(page().calendar.take({ files: [ics()], folders: 1 })).toBe(false)
+    expect(page({ tab: 'files' }).calendar.take(drop(ics()))).toBe(false)
+  })
+
+  it('adds the file, waits until it is read, and shows its dates', async () => {
+    const { w, calendar, upload, load, loadBoard, readAs } = page()
+
+    expect(calendar.take(drop(ics()))).toBe(true)
+    await flushPromises()
+    expect(upload).toHaveBeenCalledOnce()
+    expect(w.get('[data-testid="text-project-calendar-files"]').text()).not.toBe('')
+    expect(w.text()).not.toContain('old.ics')
+
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(load).toHaveBeenCalledOnce()
+    expect(loadBoard).not.toHaveBeenCalled()
+
+    readAs('read', 'ready')
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(loadBoard).toHaveBeenCalledOnce()
+    expect(w.get('[data-testid="text-project-calendar-file-read"]').text()).toContain('dates.ics')
+
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(load).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(['nothing', 'unreadable', 'tooMany', 'full'] as const)(
+    'says what came of a file: %s',
+    async (outcome) => {
+      const { w, calendar, readAs } = page()
+      calendar.take(drop(ics()))
+      readAs(outcome, 'ready')
+      await flushPromises()
+
+      const line = `[data-testid="text-project-calendar-file-${outcome}"]`
+      expect(w.get(line).text()).toContain('dates.ics')
+      await w.get('[data-testid="btn-project-calendar-file-close"]').trigger('click')
+      expect(w.find(line).exists()).toBe(false)
+    }
+  )
+
+  it('says that a file whose processing failed could not be read', async () => {
+    const { w, calendar, readAs } = page()
+    calendar.take(drop(ics()))
+    await flushPromises()
+    readAs(null, 'failed')
+    await nextTick()
+
+    expect(w.find('[data-testid="text-project-calendar-file-unreadable"]').exists()).toBe(true)
+  })
+
+  it('stops asking after a while, and when another project is opened', async () => {
+    const first = page()
+    first.calendar.take(drop(ics()))
+    await vi.advanceTimersByTimeAsync(200_000)
+    expect(first.calendar.reading.value).toBe(false)
+    expect(first.loadBoard).toHaveBeenCalledOnce()
+
+    const second = page()
+    second.calendar.take(drop(ics()))
+    await flushPromises()
+    second.projectId.value = 'p2'
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(second.load).not.toHaveBeenCalled()
+    expect(second.calendar.lines.value).toEqual([])
+  })
+
+  it('refuses a chosen file that is no calendar, and one before the list is there', async () => {
+    const choose = async (w: ReturnType<typeof page>['w'], file: File) => {
+      const input = w.get('[data-testid="input-project-calendar-file"]')
+      Object.defineProperty(input.element, 'files', { configurable: true, value: [file] })
+      await input.trigger('change')
+    }
+    const { w, upload } = page()
+    await choose(w, new File([''], 'offer.pdf'))
+    expect(notifyError).toHaveBeenCalledOnce()
+    await choose(w, ics())
+    expect(upload).toHaveBeenCalledOnce()
+
+    const early = page({ loaded: false })
+    await choose(early.w, ics())
+    expect(notifyError).toHaveBeenCalledTimes(2)
+    expect(early.upload).not.toHaveBeenCalled()
+  })
+})

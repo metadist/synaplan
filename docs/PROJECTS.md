@@ -114,6 +114,16 @@ The **Tasks** and **Calendar** tabs have a line on top to add an item by hand. T
 
 With `PROJECTS / CALENDAR_FEED_ENABLED` on, a date has **Download as calendar file** in its `⋯` menu, for a calendar outside Synaplan (`GET /api/v1/projects/{uuid}/items/{itemId}.ics`, iCalendar). The file holds the title, the time, the repetition, the place, the detail and the contact. A date keeps the same id in every file, so a calendar that gets a later file of it replaces the earlier one. A repeating date is written in the project's time zone and keeps its hour when the clocks change.
 
+The same switch lets a project take dates **from a calendar file** (`.ics`). Drop one on the Calendar tab or choose it there, add it under Files, or add a mail with an invitation: its running and coming dates wait under **To confirm**, with the file they came from. Nothing reaches the calendar without a yes, and past dates are left out. The file is read by the server itself, without a model call and at no cost. A few rules:
+
+- **A new version of an invitation** updates a date that still waits. For a date already on the board it is a proposed change, and a cancellation is a proposal to remove it. An older version that arrives late changes nothing, and the same file read twice changes nothing.
+- **A repeating date** comes in as one when its rule is daily, weekly, monthly or yearly with an interval, weekdays and an end. With exceptions, with a rule the board cannot hold, or from a time zone whose clocks change on other days, only its next date comes in, and the detail says that it repeats.
+- **People** invited to an event, and their addresses, are not taken over.
+- **A date that a mail names in its text and in its invitation** is proposed once.
+- A file of more than 1 MB or more than 500 dates (`PROJECTS / CALENDAR_FILE_MAX_EVENTS`) is refused as a whole, and the page says so.
+
+With the switch off, a calendar file is a file like any other, and the memory model reads it for the board as it does every file.
+
 What the AI does for a project beside the answer (reading items out of a chat, a file or a typed line, writing the status text and keeping its summary of the project) runs on the person's **memory model** (`DEFAULTMODEL / MEM`), or on their chat model where none is set. The answers in the chats, and a plan the AI writes there, stay on the chat model.
 
 While the board is on for a person, every answer in one of their project chats is told the confirmed items of the project's board (open and done tasks, dates, decisions and costs), read at the start of the turn. A new chat therefore knows what another chat of the project wrote a moment ago. Proposals are not part of it. `PROJECTS / BOARD_ITEMS_IN_PROMPT` (40) and `PROJECTS / BOARD_PROMPT_MAX_TOKENS` (2000) bound what it adds to a turn.

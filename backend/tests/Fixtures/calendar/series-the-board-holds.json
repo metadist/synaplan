@@ -1,0 +1,41 @@
+{
+  "about": "Series inside the rules of the board stay one date each.",
+  "zone": "Europe/Berlin",
+  "steps": [
+    {
+      "read": "series-the-board-holds.ics",
+      "dates": [
+        {
+          "title": "Bins",
+          "start": "2027-01-05T06:00Z",
+          "end": null,
+          "allDay": false,
+          "rrule": "FREQ=WEEKLY;INTERVAL=2;BYDAY=TU",
+          "place": null,
+          "state": "proposed",
+          "change": null
+        },
+        {
+          "title": "Rent",
+          "start": "2027-02-01",
+          "end": null,
+          "allDay": true,
+          "rrule": "FREQ=MONTHLY",
+          "place": null,
+          "state": "proposed",
+          "change": null
+        },
+        {
+          "title": "Anniversary",
+          "start": "2027-06-15",
+          "end": null,
+          "allDay": true,
+          "rrule": "FREQ=YEARLY",
+          "place": null,
+          "state": "proposed",
+          "change": null
+        }
+      ]
+    }
+  ]
+}

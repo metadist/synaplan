@@ -186,14 +186,20 @@ describe('the amount of a cost', () => {
 describe('a proposed change in a few words', () => {
   const day = (date: Date) => `${date.getDate()}.${date.getMonth() + 1}.`
   const clock = (date: Date) => `${date.getHours()}:00`
+  const repeats = (rhythm: string) => `repeats ${rhythm}`
 
   it('names the new place after the new day', () => {
-    expect(proposedChangeText({ startAt: '2027-01-14', place: 'Room 2' }, day, clock)).toBe(
+    expect(proposedChangeText({ startAt: '2027-01-14', place: 'Room 2' }, day, clock, repeats)).toBe(
       '14.1., Room 2'
     )
   })
 
+  it('names a new rhythm, and none for one that stops', () => {
+    expect(proposedChangeText({ rrule: 'FREQ=WEEKLY' }, day, clock, repeats)).toBe('repeats weekly')
+    expect(proposedChangeText({ rrule: null }, day, clock, repeats)).toBe('')
+  })
+
   it('says nothing of a place that is taken away', () => {
-    expect(proposedChangeText({ place: null }, day, clock)).toBe('')
+    expect(proposedChangeText({ place: null }, day, clock, repeats)).toBe('')
   })
 })

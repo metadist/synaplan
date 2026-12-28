@@ -1634,6 +1634,7 @@
       "undoKept": "{count} öğe sonradan değiştirildi ve olduğu gibi kalıyor. | {count} öğe sonradan değiştirildi ve olduğu gibi kalıyor.",
       "addQuestion": "“{title}” projeye eklensin mi?",
       "doneQuestion": "“{title}” tamamlandı olarak işaretlensin mi?",
+      "cancelledQuestion": "{title} iptal edildi. Kaldırılsın mı?",
       "changeQuestion": "“{title}” şuna değiştirilsin mi: {to}?",
       "changeQuestionPlain": "“{title}” önerildiği gibi değiştirilsin mi?",
       "add": "Ekle",
@@ -1688,6 +1689,7 @@
         "yearly": "Her yıl"
       },
       "proposedDone": "Öneri: tamamlandı olarak işaretle.",
+      "proposedCancelled": "Öneri: kaldır, randevu iptal edildi.",
       "proposedChange": "Önerilen değişiklik: {to}.",
       "proposedPlain": "Bir değişiklik önerildi.",
       "fromFile": "Kaynak: “{name}”",
@@ -1832,6 +1834,14 @@
         "member": "Üye",
         "assistant": "Yapay zekâ"
       }
+    },
+    "calendarFile": {
+      "drop": "Randevularını eklemek için bir takvim dosyasını buraya bırak",
+      "read": "Okundu. Randevular onayınızı bekliyor.",
+      "nothing": "Okundu. İçinde yeni bir şey yok.",
+      "unreadable": "Bu takvim dosyası okunamadı",
+      "tooMany": "Bu takvim dosyasında çok fazla randevu var",
+      "full": "Bu proje dolu. Artık gerekmeyen kayıtları kaldırın, dosya yeniden okunur."
     }
   },
   "promoTips": {

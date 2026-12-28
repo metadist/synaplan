@@ -1,0 +1,22 @@
+{
+  "about": "A zone nobody knows is read as the project’s, and the date says so.",
+  "zone": "Europe/Berlin",
+  "steps": [
+    {
+      "read": "unknown-zone.ics",
+      "dates": [
+        {
+          "title": "Call",
+          "start": "2027-07-04T10:30Z",
+          "end": null,
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null,
+          "says": "time zone that is not known"
+        }
+      ]
+    }
+  ]
+}

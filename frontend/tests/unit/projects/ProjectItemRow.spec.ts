@@ -128,6 +128,11 @@ describe('a row of the project board', () => {
         .text()
     ).toContain('Proposed: mark as done.')
     expect(
+      row(boardItem({ kind: 'date', proposedChange: { state: 'dropped' } }))
+        .get(proposal)
+        .text()
+    ).toContain('Proposed: remove, the date was cancelled.')
+    expect(
       row(boardItem({ proposedChange: { contact: 'x' } }))
         .get(proposal)
         .text()

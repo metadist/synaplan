@@ -1693,6 +1693,7 @@
       "undoKept": "{count} item was changed since and stays as it is. | {count} items were changed since and stay as they are.",
       "addQuestion": "Add “{title}” to the project?",
       "doneQuestion": "Mark “{title}” as done?",
+      "cancelledQuestion": "{title} was cancelled. Remove it?",
       "changeQuestion": "Change “{title}” to {to}?",
       "changeQuestionPlain": "Change “{title}” as proposed?",
       "add": "Add",
@@ -1747,6 +1748,7 @@
         "yearly": "Every year"
       },
       "proposedDone": "Proposed: mark as done.",
+      "proposedCancelled": "Proposed: remove, the date was cancelled.",
       "proposedChange": "Proposed change: {to}.",
       "proposedPlain": "A change is proposed.",
       "fromFile": "From “{name}”",
@@ -1891,6 +1893,14 @@
         "member": "Member",
         "assistant": "AI"
       }
+    },
+    "calendarFile": {
+      "drop": "Drop a calendar file here to add its dates",
+      "read": "Read. Its dates wait for your yes.",
+      "nothing": "Read. There is nothing new in it.",
+      "unreadable": "This calendar file could not be read",
+      "tooMany": "This calendar file has too many dates",
+      "full": "This project is full. Remove entries you no longer need, then the file is read again."
     }
   }
 }

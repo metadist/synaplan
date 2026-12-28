@@ -50,9 +50,9 @@
       :class="tabsClass"
       :aria-label="$t('projects.panes.tabs')"
       data-testid="section-project-tabs"
-      v-on="drop.handlers"
+      v-on="handlers"
     >
-      <ProjectDropOverlay v-if="drop.dragging.value" :name="project.name" />
+      <ProjectDropOverlay v-if="dragging" :name="project.name" :calendar="calendarFiles.here.value" />
       <div
         class="mx-auto w-full max-w-4xl px-3 sm:px-4 md:px-6"
         :class="[wide ? 'pt-4' : 'pt-2', { 'pb-4': !chatTab }]"
@@ -87,17 +87,12 @@
             @open-file="showFile"
           />
           <ProjectBoardTab
-            v-else-if="tab === 'tasks'"
-            kind="task"
+            v-else-if="tab === 'tasks' || tab === 'calendar'"
+            :key="tab"
+            :kind="tab === 'tasks' ? 'task' : 'date'"
             :board="board"
             :quick="quick"
-            @open-file="showFile"
-          />
-          <ProjectBoardTab
-            v-else-if="tab === 'calendar'"
-            kind="date"
-            :board="board"
-            :quick="quick"
+            :calendar="calendarFiles"
             @open-file="showFile"
           />
           <ProjectFilesTab v-if="tab === 'files'" :project="project" :files="files" />
@@ -139,6 +134,7 @@ import { usePageDrop, type PageDrop } from '@/composables/usePageDrop'
 import type { ProjectFiles } from '@/composables/useProjectFiles'
 import { useProjectBoardFiles } from '@/composables/useProjectBoardFiles'
 import { useProjectBoardOpened } from '@/composables/useProjectBoardOpened'
+import { useProjectCalendarFiles } from '@/composables/useProjectCalendarFiles'
 import { useProjectItems } from '@/composables/useProjectItems'
 import { useProjectOpening } from '@/composables/useProjectOpening'
 import { useProjectQuickAdd } from '@/composables/useProjectQuickAdd'
@@ -188,6 +184,7 @@ const chatPane = ref<InstanceType<typeof ProjectChatPane> | null>(null)
 const wide = ref(true)
 const pageWidth = ref(0)
 const { tab, pick, reading, fitted } = useProjectWorkspaceTab(projectId, board, wide)
+const calendarFiles = useProjectCalendarFiles(projectId, props.files, board, tab)
 const { openFrom, openItem } = useProjectOpening(root, board, pick)
 
 /** The narrowest chat, as a share of this page: its smallest share, or its smallest width. */
@@ -243,7 +240,8 @@ const tabs = computed<TabNavItem[]>(() => [
 ])
 
 /** Whatever is dropped on the project's side goes to its files; the chat keeps its own drop. */
-const drop = usePageDrop((dropped) => {
+const { dragging, handlers } = usePageDrop((dropped) => {
+  if (calendarFiles.take(dropped)) return
   pick('files')
   emit('dropped', dropped)
 })

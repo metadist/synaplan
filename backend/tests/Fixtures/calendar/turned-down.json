@@ -1,0 +1,47 @@
+{
+  "about": "A date that was turned down comes back only when the event changed.",
+  "zone": "Europe/Berlin",
+  "steps": [
+    {
+      "read": "turned-down.first.ics",
+      "dates": [
+        {
+          "title": "Menu tasting",
+          "start": "2027-01-14T17:00Z",
+          "end": "2027-01-14T18:30Z",
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null
+        }
+      ]
+    },
+    {
+      "answer": "no"
+    },
+    {
+      "read": "turned-down.first.ics",
+      "dates": []
+    },
+    {
+      "read": "turned-down.same.ics",
+      "dates": []
+    },
+    {
+      "read": "turned-down.moved.ics",
+      "dates": [
+        {
+          "title": "Menu tasting",
+          "start": "2027-01-15T18:00Z",
+          "end": "2027-01-15T19:30Z",
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null
+        }
+      ]
+    }
+  ]
+}

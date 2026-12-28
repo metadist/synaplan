@@ -1691,6 +1691,7 @@
       "undoKept": "{count} Eintrag wurde seitdem geändert und bleibt, wie er ist. | {count} Einträge wurden seitdem geändert und bleiben, wie sie sind.",
       "addQuestion": "„{title}“ zum Projekt hinzufügen?",
       "doneQuestion": "„{title}“ als erledigt markieren?",
+      "cancelledQuestion": "{title} wurde abgesagt. Entfernen?",
       "changeQuestion": "„{title}“ ändern auf {to}?",
       "changeQuestionPlain": "„{title}“ wie vorgeschlagen ändern?",
       "add": "Hinzufügen",
@@ -1745,6 +1746,7 @@
         "yearly": "Jedes Jahr"
       },
       "proposedDone": "Vorschlag: als erledigt markieren.",
+      "proposedCancelled": "Vorschlag: entfernen, der Termin wurde abgesagt.",
       "proposedChange": "Vorgeschlagene Änderung: {to}.",
       "proposedPlain": "Eine Änderung ist vorgeschlagen.",
       "fromFile": "Aus „{name}“",
@@ -1889,6 +1891,14 @@
         "member": "Mitglied",
         "assistant": "KI"
       }
+    },
+    "calendarFile": {
+      "drop": "Kalenderdatei hierher ziehen, um ihre Termine hinzuzufügen",
+      "read": "Gelesen. Die Termine warten auf dein Ja.",
+      "nothing": "Gelesen. Es steht nichts Neues darin.",
+      "unreadable": "Diese Kalenderdatei konnte nicht gelesen werden",
+      "tooMany": "Diese Kalenderdatei hat zu viele Termine",
+      "full": "Dieses Projekt ist voll. Entferne Einträge, die du nicht mehr brauchst, dann wird die Datei noch einmal gelesen."
     }
   }
 }

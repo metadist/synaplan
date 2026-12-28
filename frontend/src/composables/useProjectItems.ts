@@ -210,6 +210,10 @@ export function useProjectItems(projectId: Ref<string>): ProjectItems {
     if (answered && !yes) {
       offerBack(project, [answered], t('projects.items.rejected', { title: item.title }))
     }
+    // Nor does a yes to removing it.
+    if (yes && answered?.state === 'dropped') {
+      offerUndo(t('projects.items.removed', { title: item.title }), () => restore(project, item))
+    }
   }
 
   /** Back on the board as it was: open, and done again when it was done. */

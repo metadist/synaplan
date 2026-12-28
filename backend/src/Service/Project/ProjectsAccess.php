@@ -75,6 +75,12 @@ final readonly class ProjectsAccess
         return $this->reaches($this->config->calendarAudience(), $user);
     }
 
+    /** Whether the person who added a file has calendar files, for the work in the background. */
+    public function allowsCalendarOwner(?int $userId): bool
+    {
+        return $this->reachesOwner($this->config->calendarAudience(), $userId);
+    }
+
     private function reaches(ProjectsAudience $audience, ?User $user): bool
     {
         return match ($audience) {

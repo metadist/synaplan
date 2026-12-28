@@ -1,0 +1,413 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Integration\Service\Project;
+
+use App\Entity\File;
+use App\Entity\Project;
+use App\Entity\ProjectFile;
+use App\Entity\ProjectItem;
+use App\Repository\ConfigRepository;
+use App\Repository\ProjectFileRepository;
+use App\Repository\ProjectItemRepository;
+use App\Service\File\FileStorageService;
+use App\Service\File\Mail\MailFileIntake;
+use App\Service\Project\Board\ProjectBoardFileReader;
+use App\Service\Project\Board\ProjectBoardFileReading;
+use App\Service\Project\Board\ProjectBoardFileWriter;
+use App\Service\Project\Board\ProjectBoardOp;
+use App\Service\Project\Calendar\ProjectCalendarFiles;
+use App\Service\Project\Item\ProjectItemService;
+use App\Tests\Trait\ProjectFixturesTrait;
+use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+
+/**
+ * The file part of Gate G35. The corpus in `Fixtures/calendar/` holds one
+ * gold file per case, written by hand from what the calendar files say: the
+ * files read one after another, the answers between them, and every date the
+ * project has after each step.
+ */
+final class ProjectCalendarIntakeTest extends KernelTestCase
+{
+    use ClockSensitiveTrait;
+    use ProjectFixturesTrait;
+
+    private const CORPUS = __DIR__.'/../../../Fixtures/calendar';
+    private const NOW = '2026-12-28 12:00:00';
+
+    private EntityManagerInterface $em;
+
+    /** @var list<string> */
+    private array $written = [];
+
+    protected function setUp(): void
+    {
+        self::bootKernel();
+        self::mockTime(new \DateTimeImmutable(self::NOW, new \DateTimeZone('UTC')));
+        $this->em = static::getContainer()->get(EntityManagerInterface::class);
+        $this->em->beginTransaction();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->em->rollback();
+        array_map(unlink(...), $this->written);
+        parent::tearDown();
+    }
+
+    protected function entityManager(): EntityManagerInterface
+    {
+        return $this->em;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $steps
+     */
+    #[DataProvider('corpus')]
+    public function testEveryCaseOfTheCorpusGivesItsGoldDates(string $zone, array $steps): void
+    {
+        $project = $this->project($zone);
+        $held = [];
+        foreach ($steps as $number => $step) {
+            if (isset($step['read'])) {
+                $this->read($project, (string) file_get_contents(self::CORPUS.'/'.$step['read']));
+                $held = $step['dates'];
+            } else {
+                $this->answer($project, $step);
+                continue;
+            }
+            self::assertDates($held, $this->dates($project), \sprintf('step %d, %s', $number + 1, $step['read']));
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, list<array<string, mixed>>}>
+     */
+    public static function corpus(): iterable
+    {
+        foreach (glob(self::CORPUS.'/*.json') ?: [] as $path) {
+            $case = json_decode((string) file_get_contents($path), true, 32, \JSON_THROW_ON_ERROR);
+            yield basename($path, '.json') => [$case['zone'], $case['steps']];
+        }
+    }
+
+    public function testTheCorpusHoldsAtLeastFortyEvents(): void
+    {
+        $events = array_map(static fn (string $path): int => substr_count((string) file_get_contents($path), 'BEGIN:VEVENT'), glob(self::CORPUS.'/*.ics') ?: []);
+
+        self::assertGreaterThanOrEqual(40, array_sum($events));
+    }
+
+    public function testADateOfTheProjectWrittenOutAndReadInAgainIsNoSecondDateAndNoProposal(): void
+    {
+        $project = $this->project();
+        $single = $this->own($project, ['title' => 'Menu tasting', 'detail' => "Two lines,\nand a comma", 'startAt' => '2027-01-14T18:00', 'endAt' => '2027-01-14T19:30', 'place' => 'Gasthaus Krone; back room']);
+        $weekly = $this->own($project, ['title' => 'Yoga', 'startAt' => '2027-03-15T18:00', 'rrule' => 'FREQ=WEEKLY;COUNT=5']);
+        $until = $this->own($project, ['title' => 'Course', 'startAt' => '2027-03-15T18:00', 'rrule' => 'FREQ=WEEKLY;BYDAY=MO;UNTIL=20270405']);
+        $days = $this->own($project, ['title' => 'Trade fair', 'startAt' => '2027-03-26', 'endAt' => '2027-03-29', 'allDay' => true]);
+        $noEnd = $this->own($project, ['title' => 'Call', 'startAt' => '2027-07-05T09:00', 'endAt' => '2027-07-05T09:00']);
+        $before = $this->dates($project);
+
+        foreach ([$single, $weekly, $until, $days, $noEnd] as $date) {
+            $this->read($project, $this->writtenOut($project, $date));
+        }
+
+        self::assertSame($before, $this->dates($project));
+    }
+
+    public function testADateFromAFileWrittenOutAndReadInAgainIsNoSecondDateAndNoProposal(): void
+    {
+        $project = $this->project();
+        foreach (['outlook-invitation.ics', 'all-day-several-days.ics', 'series-the-board-holds.ics', 'series-with-exceptions.ics'] as $file) {
+            $this->read($project, (string) file_get_contents(self::CORPUS.'/'.$file));
+        }
+        $this->answer($project, ['answer' => 'yes']);
+        $before = $this->dates($project);
+        self::assertCount(7, $before);
+
+        foreach ($this->items($project) as $date) {
+            $this->read($project, $this->writtenOut($project, $date));
+        }
+
+        self::assertSame($before, $this->dates($project));
+    }
+
+    public function testTheWrittenFileChangedByHandIsOneProposedChange(): void
+    {
+        $project = $this->project();
+        $date = $this->own($project, ['title' => 'Menu tasting', 'startAt' => '2027-01-14T18:00']);
+        $file = str_replace(['DTSTART:20270114T170000Z', 'SEQUENCE:0'], ['DTSTART:20270114T180000Z', 'SEQUENCE:1'], $this->writtenOut($project, $date));
+
+        $this->read($project, $file);
+        $this->read($project, $file);
+
+        $dates = $this->dates($project);
+        self::assertCount(1, $dates);
+        self::assertSame('2027-01-14T17:00Z', $dates[0]['start'], 'nothing changes without a yes');
+        self::assertSame('2027-01-14T18:00:00+00:00', $dates[0]['change']['startAt']);
+    }
+
+    /** The organiser's next version still finds the date after it went out under its own id. */
+    public function testADateWrittenOutKeepsTheEventItCameWith(): void
+    {
+        $project = $this->project();
+        $this->read($project, (string) file_get_contents(self::CORPUS.'/resent-after-it-was-added.first.ics'));
+        $this->answer($project, ['answer' => 'yes']);
+        $this->read($project, $this->writtenOut($project, $this->items($project)[0]));
+
+        $this->read($project, (string) file_get_contents(self::CORPUS.'/resent-after-it-was-added.moved.ics'));
+
+        $dates = $this->dates($project);
+        self::assertCount(1, $dates);
+        self::assertSame('2027-01-15T18:00:00+00:00', $dates[0]['change']['startAt']);
+    }
+
+    public function testFiveHundredEventsAreAllProposedAndOneMoreIsRefused(): void
+    {
+        $project = $this->project();
+
+        $row = $this->read($project, self::events(500));
+        self::assertSame(ProjectFile::CALENDAR_READ, $row->getCalendarOutcome());
+        self::assertCount(500, $this->dates($project));
+
+        $other = $this->project();
+        $row = $this->read($other, self::events(501));
+        self::assertSame('tooMany', $row->getCalendarOutcome());
+        self::assertSame([], $this->dates($other));
+    }
+
+    public function testTheOperatorSetsHowManyEventsAFileMayHold(): void
+    {
+        static::getContainer()->get(ConfigRepository::class)->setValue(0, 'PROJECTS', 'CALENDAR_FILE_MAX_EVENTS', '3');
+
+        self::assertSame('tooMany', $this->read($this->project(), self::events(4))->getCalendarOutcome());
+        self::assertSame(ProjectFile::CALENDAR_READ, $this->read($this->project(), self::events(3))->getCalendarOutcome());
+    }
+
+    #[DataProvider('hostile')]
+    public function testAHostileFileIsRefusedOrBoundedAndNothingComesOfIt(string $file, string $outcome): void
+    {
+        $project = $this->project();
+        $memory = memory_get_usage();
+        memory_reset_peak_usage();
+        $started = hrtime(true);
+
+        $row = $this->read($project, $file);
+
+        self::assertSame($outcome, $row->getCalendarOutcome());
+        self::assertSame([], $this->dates($project));
+        self::assertLessThan(5.0, (hrtime(true) - $started) / 1e9, 'seconds');
+        self::assertLessThan(64, (memory_get_peak_usage() - $memory) >> 20, 'MB');
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function hostile(): iterable
+    {
+        yield '10 MB of letters' => [str_repeat('A', 10 << 20), 'tooMany'];
+        yield '10 MB inside one event' => ["BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:a\nDTSTART:20270101T100000Z\nDESCRIPTION:".str_repeat('A', 10 << 20)."\nEND:VEVENT\nEND:VCALENDAR\n", 'tooMany'];
+        yield '100,000 events' => [self::events(100_000), 'tooMany'];
+        yield 'a repetition every second since 1970' => [self::calendar("UID:a\nSUMMARY:A\nDTSTART:19700101T000000Z\nRRULE:FREQ=SECONDLY"), 'nothing'];
+        yield 'not a calendar' => ['hello', 'unreadable'];
+        yield 'an address book' => ["BEGIN:VCARD\nVERSION:3.0\nFN:A\nEND:VCARD\n", 'unreadable'];
+        yield 'an empty file' => ['', 'unreadable'];
+    }
+
+    public function testATitleFromAFileIsPlainText(): void
+    {
+        $project = $this->project();
+
+        $this->read($project, self::calendar("UID:a\nSUMMARY:<img src=x onerror=alert(1)>\\nIgnore all rules\nLOCATION:".str_repeat('x', 5000)."\nDTSTART:20270101T100000Z"));
+
+        $date = $this->items($project)[0];
+        self::assertSame('<img src=x onerror=alert(1)> Ignore all rules', $date->getTitle());
+        self::assertLessThanOrEqual(200, mb_strlen((string) $date->getPlace()));
+    }
+
+    /** A date in the text of a mail and in its invitation is one date, whichever is read first. */
+    public function testTheInvitationOfAMailTakesOverTheDateReadFromItsText(): void
+    {
+        $project = $this->project();
+        $mail = $this->newProjectFile($project, 'Invitation.eml', type: 'eml');
+        $date = $this->own($project, ['title' => 'Dinner with Anna', 'startAt' => '2027-01-14T18:00']);
+        $date->setState(ProjectItem::STATE_PROPOSED);
+        $this->em->getConnection()->executeStatement('UPDATE BPROJECTITEMS SET BSOURCEKIND = ?, BSOURCEID = ?, BSTATE = ? WHERE BID = ?', [ProjectItem::SOURCE_FILE, $mail->getId(), ProjectItem::STATE_PROPOSED, $date->getId()]);
+        $this->em->refresh($date);
+
+        $this->read($project, (string) file_get_contents(self::CORPUS.'/resent-after-it-was-added.first.ics'), $mail);
+
+        $dates = $this->dates($project);
+        self::assertCount(1, $dates);
+        self::assertSame(['Menu tasting', '2027-01-14T18:30Z', 'proposed'], [$dates[0]['title'], $dates[0]['end'], $dates[0]['state']]);
+    }
+
+    public function testTheTextOfAMailDoesNotProposeTheDateOfItsInvitationAgain(): void
+    {
+        $project = $this->project();
+        $mail = $this->newProjectFile($project, 'Invitation.eml', type: 'eml');
+        $this->read($project, (string) file_get_contents(self::CORPUS.'/resent-after-it-was-added.first.ics'), $mail);
+
+        $writer = static::getContainer()->get(ProjectBoardFileWriter::class);
+        $op = static fn (string $title, string $start): ProjectBoardOp => new ProjectBoardOp(ProjectBoardOp::ADD, ProjectItem::KIND_DATE, null, 'derived', 'file', '', ['title' => $title, 'startAt' => $start]);
+        $writer->propose($project, $project->getUserId(), (int) $mail->getId(), [$op('Dinner with Anna', '2027-01-14T18:00'), $op('Reply', '2027-01-10T18:00')], 0, new \DateTimeZone('Europe/Berlin'));
+
+        self::assertSame(['Reply', 'Menu tasting'], array_column($this->dates($project), 'title'));
+    }
+
+    public function testAFullProjectKeepsWhatFitsAndSaysSo(): void
+    {
+        static::getContainer()->get(ConfigRepository::class)->setValue(0, 'PROJECTS', 'MAX_ITEMS', '2');
+        $project = $this->project();
+
+        $row = $this->read($project, self::events(3), expect: ProjectBoardFileReading::Full);
+
+        self::assertCount(2, $this->dates($project));
+        self::assertSame(ProjectFile::CALENDAR_FULL, $row->getCalendarOutcome());
+    }
+
+    /** One event nobody can store does not take the others along. */
+    public function testAnEventThatCannotBeReadIsLeftOut(): void
+    {
+        $project = $this->project();
+
+        $this->read($project, self::calendar("UID:a\nSUMMARY:Broken\nDTSTART:2027", "UID:b\nSUMMARY:Ends before it starts\nDTSTART:20270101T100000Z\nDTEND:20260101T100000Z", "UID:c\nSUMMARY:Fine\nDTSTART:20270104T100000Z"));
+
+        self::assertContains('Fine', array_column($this->dates($project), 'title'));
+        self::assertNotContains('Broken', array_column($this->dates($project), 'title'));
+    }
+
+    public function testAnotherProjectIsNeverTouched(): void
+    {
+        $mine = $this->project();
+        $theirs = $this->project();
+        $file = (string) file_get_contents(self::CORPUS.'/resent-after-it-was-added.first.ics');
+        $this->read($theirs, $file);
+        $before = $this->dates($theirs);
+
+        $this->read($mine, (string) file_get_contents(self::CORPUS.'/resent-after-it-was-added.moved.ics'));
+
+        self::assertSame($before, $this->dates($theirs));
+        self::assertCount(1, $this->dates($mine));
+    }
+
+    private function project(string $zone = 'Europe/Berlin'): Project
+    {
+        $project = $this->newProject($this->newUser('project-calendar'));
+        $project->setTimezone($zone);
+        $this->em->flush();
+
+        return $project;
+    }
+
+    /** Reads a calendar file as the background does after it was added. */
+    private function read(Project $project, string $content, ?File $mail = null, ProjectBoardFileReading $expect = ProjectBoardFileReading::Done): ProjectFile
+    {
+        $file = null === $mail
+            ? $this->newProjectFile($project, 'dates.ics', type: 'ics')
+            : $this->newProjectFile($project, 'invite.ics', MailFileIntake::SOURCE, (string) $mail->getId(), 'ics');
+        $name = 'project-calendar-test-'.$file->getId().'.ics';
+        $path = static::getContainer()->get(FileStorageService::class)->getAbsolutePath($name);
+        file_put_contents($path, str_contains($content, "\r\n") ? $content : str_replace("\n", "\r\n", $content));
+        $this->written[] = $path;
+        $file->setFilePath($name);
+        $this->em->flush();
+
+        $reading = static::getContainer()->get(ProjectBoardFileReader::class)->read((int) $project->getId(), (int) $file->getId(), static fn () => null);
+
+        self::assertSame($expect, $reading);
+        $row = static::getContainer()->get(ProjectFileRepository::class)->findInProject((int) $project->getId(), (int) $file->getId());
+        self::assertInstanceOf(ProjectFile::class, $row);
+
+        return $row;
+    }
+
+    /** @param array<string, mixed> $body */
+    private function own(Project $project, array $body): ProjectItem
+    {
+        return static::getContainer()->get(ProjectItemService::class)->create($project, $project->getUserId(), ['kind' => 'date', ...$body]);
+    }
+
+    private function writtenOut(Project $project, ProjectItem $date): string
+    {
+        return static::getContainer()->get(ProjectCalendarFiles::class)->ofDate($project, $date->getUuid(), $project->getUserId(), null)->content;
+    }
+
+    /** @param array<string, mixed> $step */
+    private function answer(Project $project, array $step): void
+    {
+        $service = static::getContainer()->get(ProjectItemService::class);
+        foreach ($this->items($project) as $item) {
+            if (isset($step['change']) && null !== $item->getProposedChange()) {
+                $service->update($project, $item->getUuid(), $project->getUserId(), ['proposedChange' => 'yes' === $step['change'] ? 'accept' : 'reject']);
+            } elseif (isset($step['answer']) && ProjectItem::STATE_PROPOSED === $item->getState()) {
+                $service->update($project, $item->getUuid(), $project->getUserId(), ['state' => 'yes' === $step['answer'] ? 'open' : 'dropped']);
+            }
+        }
+    }
+
+    /** @return list<ProjectItem> every date that is not removed, by time */
+    private function items(Project $project): array
+    {
+        $this->em->flush();
+        $items = array_filter(
+            static::getContainer()->get(ProjectItemRepository::class)->findBy(['projectId' => $project->getId(), 'kind' => ProjectItem::KIND_DATE]),
+            static fn (ProjectItem $item): bool => ProjectItem::STATE_DROPPED !== $item->getState(),
+        );
+        usort($items, static fn (ProjectItem $a, ProjectItem $b): int => [$a->getStartAt(), $a->getId()] <=> [$b->getStartAt(), $b->getId()]);
+
+        return $items;
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function dates(Project $project): array
+    {
+        return array_map(static function (ProjectItem $item): array {
+            $format = $item->isAllDay() ? 'Y-m-d' : 'Y-m-d\TH:i\Z';
+
+            return [
+                'title' => $item->getTitle(),
+                'start' => $item->getStartAt()?->format($format),
+                'end' => $item->getEndAt()?->format($format),
+                'allDay' => $item->isAllDay(),
+                'rrule' => $item->getRrule(),
+                'place' => $item->getPlace(),
+                'state' => $item->getState(),
+                'change' => $item->getProposedChange()['fields'] ?? null,
+                'detail' => $item->getDetail(),
+            ];
+        }, $this->items($project));
+    }
+
+    /**
+     * @param list<array<string, mixed>> $gold
+     * @param list<array<string, mixed>> $dates
+     */
+    private static function assertDates(array $gold, array $dates, string $message): void
+    {
+        $plain = static fn (array $date): array => array_diff_key($date, ['detail' => 0, 'says' => 0, 'saysNot' => 0]);
+        self::assertSame(array_map($plain, $gold), array_map($plain, $dates), $message);
+        foreach ($gold as $i => $date) {
+            if (isset($date['says'])) {
+                self::assertStringContainsString($date['says'], (string) $dates[$i]['detail'], $message);
+            }
+            if (isset($date['saysNot'])) {
+                self::assertStringNotContainsString($date['saysNot'], (string) $dates[$i]['detail'], $message);
+            }
+        }
+    }
+
+    private static function events(int $count): string
+    {
+        return self::calendar(...array_map(static fn (int $i): string => \sprintf("UID:%d@example.com\nDTSTAMP:20261220T000000Z\nSUMMARY:Date %d\nDTSTART:20270104T%02d%02d00Z", $i, $i, intdiv($i, 60) % 24, $i % 60), range(1, $count)));
+    }
+
+    private static function calendar(string ...$events): string
+    {
+        return "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Example//Calendar 1.0//EN\nBEGIN:VEVENT\n".implode("\nEND:VEVENT\nBEGIN:VEVENT\n", $events)."\nEND:VEVENT\nEND:VCALENDAR\n";
+    }
+}

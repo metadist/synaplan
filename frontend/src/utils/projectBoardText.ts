@@ -1,6 +1,8 @@
+import { repeatRhythm } from './projectBoardGroups'
+
 /**
  * A proposed change to a board item in a few words: the new day, place,
- * amount or title. A day with a time of day names the time too, so a change of
+ * amount, title or rhythm. A day with a time of day names the time too, so a change of
  * the hour alone does not read like no change. Fields it has no words for
  * are left out; an empty string means the caller asks without naming the
  * change.
@@ -8,7 +10,8 @@
 export function proposedChangeText(
   fields: Record<string, unknown>,
   day: (date: Date) => string,
-  clock: (date: Date) => string
+  clock: (date: Date) => string,
+  repeats: (rhythm: string) => string
 ): string {
   const parts: string[] = []
   for (const key of ['title', 'dueAt', 'startAt', 'endAt', 'place', 'amount']) {
@@ -25,6 +28,8 @@ export function proposedChangeText(
     if (Number.isNaN(date.getTime())) continue
     parts.push(allDay ? day(date) : `${day(date)}, ${clock(date)}`)
   }
+  const rhythm = typeof fields.rrule === 'string' ? repeatRhythm(fields.rrule) : null
+  if (rhythm) parts.push(repeats(rhythm))
   return parts.join(', ')
 }
 

@@ -23,6 +23,7 @@ export function projectFile(overrides: Partial<ProjectSourceItem> = {}): Project
     parentId: null,
     attachments: 0,
     mail: null,
+    calendar: null,
     takenAt: null,
     thumbUrl: null,
     sorting: false,
