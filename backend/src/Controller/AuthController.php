@@ -332,7 +332,7 @@ class AuthController extends AbstractController
             ]
         )
     )]
-    #[OA\Response(response: 401, description: 'Invalid credentials')]
+    #[OA\Response(response: 401, description: 'Unknown address or wrong password; the answer does not tell which', content: new OA\JsonContent(required: ['error', 'code'], properties: [new OA\Property(property: 'error', type: 'string', example: 'Invalid credentials'), new OA\Property(property: 'code', type: 'string', example: 'INVALID_CREDENTIALS')]))]
     #[OA\Response(response: 429, description: 'Too many wrong passwords from this connection or for this address (LOGIN_RATE_LIMITED); see Retry-After')]
     #[OA\Response(response: 415, description: 'The body must be sent as application/json (AUTH_JSON_REQUIRED)')]
     #[OA\Response(
@@ -378,11 +378,11 @@ class AuthController extends AbstractController
             $dummy->setPw($dummyHash);
             $this->passwordHasher->isPasswordValid($dummy, $password);
 
-            return $this->json(['error' => 'Invalid credentials'], Response::HTTP_UNAUTHORIZED);
+            return $this->json(['error' => 'Invalid credentials', 'code' => 'INVALID_CREDENTIALS'], Response::HTTP_UNAUTHORIZED);
         }
 
         if (!$this->passwordHasher->isPasswordValid($user, $password)) {
-            return $this->json(['error' => 'Invalid credentials'], Response::HTTP_UNAUTHORIZED);
+            return $this->json(['error' => 'Invalid credentials', 'code' => 'INVALID_CREDENTIALS'], Response::HTTP_UNAUTHORIZED);
         }
 
         // Check email verification

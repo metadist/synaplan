@@ -85,13 +85,15 @@ test.describe('@ci @auth Authentication', () => {
       await page.goto('/login')
       await page.fill(selectors.login.email, email)
       await page.fill(selectors.login.password, password)
+      const answer = page.waitForResponse('**/api/v1/auth/login')
       await page.locator(selectors.login.submit).click()
 
-      const errorEl = page.locator(selectors.login.errorAlert)
-      await errorEl.waitFor({ state: 'visible', timeout: TIMEOUTS.STANDARD })
-      const text = (await errorEl.innerText()).trim().toLowerCase()
-      expect(text).toContain('invalid')
-      expect(text).toContain('credentials')
+      const refused = await answer
+      expect(refused.status()).toBe(401)
+      expect((await refused.json()).code).toBe('INVALID_CREDENTIALS')
+      await expect(page.locator(selectors.login.errorAlert)).toBeVisible({
+        timeout: TIMEOUTS.STANDARD,
+      })
       await expect(page).toHaveURL(/login/)
     })
   })
