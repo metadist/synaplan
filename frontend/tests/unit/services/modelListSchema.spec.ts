@@ -29,4 +29,19 @@ describe('model list schema', () => {
     })
     expect(parsed.models?.CHAT?.[0]?.endpoint).toBe('synaplan-demo')
   })
+
+  it.each(['CHAT', 'SOUND2TEXT', 'TEXT2PIC'])('keeps the comparable price of a %s row', (list) => {
+    const comparablePrice = { amount: 0.27, unit: 'hour' }
+    const capabilityPrices = { TEXT2PIC: 0.04, PIC2PIC: 0.04 }
+    const parsed = GetApiConfigModelsListResponseSchema.parse({
+      models: {
+        [list]: [
+          { ...row, comparablePrice, capabilityPrices },
+          { ...row, comparablePrice: null },
+        ],
+      },
+    })
+    const rows = (parsed.models as Record<string, unknown[]>)[list]
+    expect(rows).toMatchObject([{ comparablePrice }, { comparablePrice: null }])
+  })
 })
