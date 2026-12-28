@@ -846,17 +846,7 @@ const handleRunOnDevice = async (device: {
   }
 
   const skills = reportedSkills(fresh.enabledSkills ?? device.enabledSkills)
-  if (fresh.skillsReported && skills.length === 0) {
-    pendingDesktopRun.value = {
-      deviceId: fresh.id,
-      deviceName: fresh.name,
-      skills: [],
-      prompt: promptText,
-      chatId,
-    }
-    return
-  }
-  if (skills.length > 0) {
+  if (fresh.skillsReported || skills.length > 0) {
     pendingDesktopRun.value = {
       deviceId: fresh.id,
       deviceName: fresh.name,
