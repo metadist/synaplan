@@ -62,7 +62,7 @@ final readonly class ProjectExportFiles
         $onDisk = $isText ? null : $this->onDisk((string) $row['BFILEPATH']);
         if (null !== $onDisk) {
             $path = $names->path($folder, $name, 'file');
-            $spool->addFile($path, $onDisk[0], $onDisk[1]);
+            $spool->addFile($path, $onDisk[0], $onDisk[1], (int) $row['BID']);
 
             return [$path, $onDisk[1]];
         }

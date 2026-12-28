@@ -229,6 +229,53 @@ final class ProjectExportAttackTest extends KernelTestCase
         self::assertSame(1, substr_count($notes, "\n- "), $notes);
     }
 
+    /** A ZIP is passed on: the address of an account is nowhere in it, also of one that has no name. */
+    public function testNobodysMailAddressIsInIt(): void
+    {
+        $this->member->setUserDetails(['full_name' => $this->member->getMail()]);
+        $this->em->flush();
+        $this->newProjectItems($this->project, [
+            ['BKIND' => 'note', 'BTITLE' => 'Grey it is'],
+            ['BKIND' => 'note', 'BTITLE' => 'White is out', 'BCREATEDBY' => $this->member->getId()],
+            ['BTITLE' => 'Order the cake', 'BCREATEDBY' => $this->member->getId()],
+        ]);
+        $this->askedByTheMember($this->chat('How much?', 'Twelve metres'), 'And in white?');
+
+        $content = $this->export();
+        $zip = $this->open($content);
+
+        for ($i = 0; $i < $zip->numFiles; ++$i) {
+            self::assertStringNotContainsString('@', $zip->getNameIndex($i).$zip->getFromIndex($i));
+        }
+        self::assertSame("# Notes\n\n- Grey it is (2026-12-01 10:00)\n- White is out (2026-12-01 10:00)\n", $zip->getFromName('notes.md'));
+        self::assertSame([null, null, null], array_column($this->projectJson($zip)['items'], 'createdBy'));
+        self::assertStringContainsString("\n## Member · 20231114221320\n\nAnd in white?\n", (string) $zip->getFromName('chats/Tiles.md'));
+    }
+
+    /** "You" is the person who takes the ZIP. What another member asked carries that member's name. */
+    public function testWhatAnotherMemberAskedIsNotHeadedYou(): void
+    {
+        $this->member->setUserDetails(['firstName' => "Ada\n## You", 'lastName' => 'Lovelace']);
+        $this->em->flush();
+        $this->askedByTheMember($this->chat('How much?', 'Twelve metres'), 'And in white?');
+        $theirs = $this->newChat($this->member, $this->project)->setTitle('Bath');
+        $this->em->persist($this->message($theirs, $this->member, 'Which tap?', 0));
+        $this->em->persist($this->message($theirs, $this->member, 'The tall one.', 1));
+        $this->em->flush();
+        $this->em->getConnection()->executeStatement('UPDATE BCHATS SET BPROJECTSHARED = 1 WHERE BID = ?', [$theirs->getId()]);
+
+        $zip = $this->open($this->export());
+
+        self::assertSame(
+            "# Tiles\n\n## You · 20231114221320\n\nHow much?\n\n## Assistant · 20231114221320\n\nTwelve metres\n\n## Ada ## You Lovelace · 20231114221320\n\nAnd in white?\n",
+            $zip->getFromName('chats/Tiles.md'),
+        );
+        self::assertSame(
+            "# Bath\n\n## Ada ## You Lovelace · 20231114221320\n\nWhich tap?\n\n## Assistant · 20231114221320\n\nThe tall one.\n",
+            $zip->getFromName('chats/Bath.md'),
+        );
+    }
+
     public function testAStoredPathThatLeadsOutOfTheUploadsIsNotFollowed(): void
     {
         $outside = $this->fileOfTheServer();
@@ -392,24 +439,36 @@ final class ProjectExportAttackTest extends KernelTestCase
     {
         $chat = $this->newChat($this->owner, $this->project)->setTitle('Tiles');
         foreach (array_values($lines) as $i => $line) {
-            $this->em->persist((new Message())
-                ->setUserId((int) $this->owner->getId())
-                ->setChat($chat)
-                ->setTrackingId(1)
-                ->setProviderIndex('WEB')
-                ->setUnixTimestamp(1700000000 + $i)
-                ->setDateTime('20231114221320')
-                ->setMessageType('WEB')
-                ->setFile(0)
-                ->setTopic('CHAT')
-                ->setLanguage('en')
-                ->setText($line)
-                ->setDirection(0 === $i % 2 ? 'IN' : 'OUT')
-                ->setStatus('complete'));
+            $this->em->persist($this->message($chat, $this->owner, $line, $i));
         }
         $this->em->flush();
 
         return $chat;
+    }
+
+    /** A question the member wrote into a chat of the owner: the turn runs for the owner, the words are the member's. */
+    private function askedByTheMember(Chat $chat, string $line): void
+    {
+        $this->em->persist($this->message($chat, $this->owner, $line, 2 * \count($this->messagesOf($chat)))->setAuthorId((int) $this->member->getId()));
+        $this->em->flush();
+    }
+
+    private function message(Chat $chat, User $account, string $line, int $place): Message
+    {
+        return (new Message())
+            ->setUserId((int) $account->getId())
+            ->setChat($chat)
+            ->setTrackingId(1)
+            ->setProviderIndex('WEB')
+            ->setUnixTimestamp(1700000000 + $place)
+            ->setDateTime('20231114221320')
+            ->setMessageType('WEB')
+            ->setFile(0)
+            ->setTopic('CHAT')
+            ->setLanguage('en')
+            ->setText($line)
+            ->setDirection(0 === $place % 2 ? 'IN' : 'OUT')
+            ->setStatus('complete');
     }
 
     /**

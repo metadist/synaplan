@@ -78,42 +78,46 @@ final class ProjectExportSpool
         $this->add($path, $stream);
     }
 
-    /** An uploaded file; it is read when it is sent. */
-    public function addFile(string $path, string $onDisk, int $size): void
+    /**
+     * An uploaded file; it is read when it is sent.
+     *
+     * @param int $fileId what a failure names it by: its name is the person's, and stays out of the log
+     */
+    public function addFile(string $path, string $onDisk, int $size, int $fileId): void
     {
-        $this->entry(['path' => $path, 'size' => $size, 'onDisk' => $onDisk]);
+        $this->entry(['path' => $path, 'size' => $size, 'onDisk' => $onDisk, 'file' => $fileId]);
     }
 
     /**
-     * @return \Generator<int, array{path: string, size: int, offset?: int, onDisk?: string}>
+     * @return \Generator<int, array{path: string, size: int, offset?: int, onDisk?: string, file?: int}>
      */
     public function entries(): \Generator
     {
         rewind($this->index);
         while (false !== $line = fgets($this->index)) {
-            /** @var array{path: string, size: int, offset?: int, onDisk?: string} $entry */
+            /** @var array{path: string, size: int, offset?: int, onDisk?: string, file?: int} $entry */
             $entry = json_decode($line, true, 8, \JSON_THROW_ON_ERROR);
             yield $entry;
         }
     }
 
     /**
-     * @param array{path: string, size: int, offset?: int, onDisk?: string} $entry
+     * @param array{path: string, size: int, offset?: int, onDisk?: string, file?: int} $entry
      *
      * @return resource
      *
-     * @throws \RuntimeException when an uploaded file is not the one that was counted
+     * @throws \RuntimeException when an uploaded file is not the one that was counted; it names the file by its id, never by its name
      */
     public function open(array $entry)
     {
         if (isset($entry['onDisk'])) {
             $stream = @fopen($entry['onDisk'], 'r');
             if (false === $stream) {
-                throw new \RuntimeException('A file of the export is gone: '.$entry['path']);
+                throw new \RuntimeException(\sprintf('File %d of the export is gone', $entry['file'] ?? 0));
             }
             // The rest of a longer file would be left out without a word.
             if ($entry['size'] !== (fstat($stream)['size'] ?? null)) {
-                throw new \RuntimeException('A file of the export changed while it was sent: '.$entry['path']);
+                throw new \RuntimeException(\sprintf('File %d of the export changed while it was sent', $entry['file'] ?? 0));
             }
 
             return $stream;
@@ -122,7 +126,7 @@ final class ProjectExportSpool
         // Not as the offset of the copy: 0 means "from where the stream stands" there.
         fseek($this->texts, $entry['offset'] ?? 0);
         if ($entry['size'] > 0 && $entry['size'] !== stream_copy_to_stream($this->texts, $stream, $entry['size'])) {
-            throw new \RuntimeException('A part of the export could not be read back: '.$entry['path']);
+            throw new \RuntimeException('A written part of the export could not be read back');
         }
         rewind($stream);
 

@@ -110,7 +110,8 @@ A chat started in a project (**Chats → New chat**) answers from the project's 
 | `project.json` | Everything with all details, also what was only proposed or was removed. Its format: [`schemas/project-export.schema.json`](schemas/project-export.schema.json). |
 
 - The ZIP holds what you see in the project, nothing another person keeps private.
-- Names are changed where a system could not unpack them: `/` and similar signs become `-`, and two names that differ only in upper and lower case get a number. `project.json` keeps the original name.
+- Names are changed where a system could not unpack them: `/` and similar signs become `-`, and two names that differ only in upper and lower case get a number. A long name is cut, so that Windows can unpack the ZIP: a path inside it has at most 150 characters, the name of the ZIP at most 60. `project.json` keeps the original name.
+- People are written with the name they gave themselves, never with their mail address. A person without a name has none in the ZIP. In a chat, your own messages stand under **You**, those of another member under their name, or under **Member**.
 - A cell that a spreadsheet would run as a formula starts with an apostrophe.
 - A German Excel shows a comma-separated file in one column when it is opened with a double click. Use **Data → From Text/CSV** there.
 - One export runs at a time per person. There is no size limit unless the operator sets one with `PROJECTS / EXPORT_MAX_MB`; above it, the app offers the files group by group.

@@ -56,7 +56,7 @@ final class ProjectExportAttackZipTest extends TestCase
     #[DataProvider('changes')]
     public function testAFileThatChangedSinceItWasCountedEndsTheDownloadWithAnError(?int $bytes): void
     {
-        $this->spool->addFile('files/offer.docx', $this->file, self::COUNTED);
+        $this->spool->addFile('files/offer.docx', $this->file, self::COUNTED, 1);
         $this->spool->addText('project.json', '{}');
         $said = $this->zip->size($this->spool);
         null === $bytes ? unlink($this->file) : file_put_contents($this->file, str_repeat('b', $bytes));
@@ -78,7 +78,7 @@ final class ProjectExportAttackZipTest extends TestCase
     public function testNothingIsSentAfterTheDownloadWasStopped(): void
     {
         file_put_contents($this->file, str_repeat('a', 5 * self::MEGABYTE));
-        $this->spool->addFile('files/film.mp4', $this->file, 5 * self::MEGABYTE);
+        $this->spool->addFile('files/film.mp4', $this->file, 5 * self::MEGABYTE, 1);
         $this->spool->addText('project.json', '{}');
 
         $pieces = 0;
@@ -100,7 +100,7 @@ final class ProjectExportAttackZipTest extends TestCase
     public function testCountingManyFilesHoldsNextToNothingInMemory(): void
     {
         for ($i = 0; $i < 30000; ++$i) {
-            $this->spool->addFile('files/'.$i.'.pdf', $this->file, self::COUNTED);
+            $this->spool->addFile('files/'.$i.'.pdf', $this->file, self::COUNTED, $i);
         }
         gc_collect_cycles();
         memory_reset_peak_usage();
@@ -136,7 +136,7 @@ final class ProjectExportAttackZipTest extends TestCase
     {
         $library = new ZipStream(operationMode: OperationMode::SIMULATE_STRICT, defaultCompressionMethod: CompressionMethod::STORE, defaultEnableZeroHeader: false, sendHttpHeaders: false);
         foreach ($sizes as $i => $size) {
-            $this->spool->addFile('files/Größe '.$i.'.mp4', $this->file, $size);
+            $this->spool->addFile('files/Größe '.$i.'.mp4', $this->file, $size, $i);
             $library->addFileFromCallback(fileName: 'files/Größe '.$i.'.mp4', callback: static fn (): string => '', exactSize: $size);
         }
 

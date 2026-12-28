@@ -14,6 +14,10 @@ use App\Service\Usage\ContinuedAnswerUsage;
  */
 final class ChatTranscriptExporter
 {
+    private const YOU = 'You';
+    private const ASSISTANT = 'Assistant';
+    private const MEMBER = 'Member';
+
     /**
      * @param list<Message> $messages oldest first
      */
@@ -25,11 +29,17 @@ final class ChatTranscriptExporter
     /**
      * The same text piece by piece, for a chat too long to hold at once.
      *
-     * @param iterable<Message> $messages oldest first
+     * A chat can hold questions of several people. With `$readerId`, only
+     * the reader's own are headed "You"; another person's are headed with
+     * what `$nameOf` says of them, or "Member".
+     *
+     * @param iterable<Message>             $messages oldest first
+     * @param int|null                      $readerId who the file is written for; null heads every question "You"
+     * @param (\Closure(int): ?string)|null $nameOf   the name of another person, on one line
      *
      * @return \Generator<int, string>
      */
-    public function markdownParts(?string $title, iterable $messages): \Generator
+    public function markdownParts(?string $title, iterable $messages, ?int $readerId = null, ?\Closure $nameOf = null): \Generator
     {
         // The file ends with one line break, so a piece's last blanks wait for the next one.
         $blank = '';
@@ -41,20 +51,23 @@ final class ChatTranscriptExporter
             $text = rtrim($blank.$piece);
             $blank = substr($blank.$piece, \strlen($text));
             yield $text;
-            $piece = $this->markdownMessage($message);
+            $piece = $this->markdownMessage($message, $readerId, $nameOf);
         }
 
         yield rtrim($blank.$piece)."\n";
     }
 
-    private function markdownMessage(Message $message): string
+    /**
+     * @param (\Closure(int): ?string)|null $nameOf
+     */
+    private function markdownMessage(Message $message, ?int $readerId, ?\Closure $nameOf): string
     {
-        $role = 'IN' === $message->getDirection() ? 'You' : 'Assistant';
+        $isAnswer = 'IN' !== $message->getDirection();
         $when = $message->getDateTime();
         $model = trim((string) $message->getMeta('ai_chat_model'));
         $cost = trim((string) ContinuedAnswerUsage::chatCost($message));
-        $lines = ['## '.$role.('' !== $when ? ' · '.$when : '')];
-        if ('Assistant' === $role && '' !== $model) {
+        $lines = ['## '.($isAnswer ? self::ASSISTANT : self::asker($message, $readerId, $nameOf)).('' !== $when ? ' · '.$when : '')];
+        if ($isAnswer && '' !== $model) {
             $lines[] = 'Model: '.$model.('' !== $cost ? ' · Cost: '.$cost : '');
         }
         $steps = $this->stepSummary($message);
@@ -63,6 +76,22 @@ final class ChatTranscriptExporter
         }
 
         return implode("\n", [...$lines, '', trim($message->getText()), '', '']);
+    }
+
+    /**
+     * @param (\Closure(int): ?string)|null $nameOf
+     */
+    private static function asker(Message $message, ?int $readerId, ?\Closure $nameOf): string
+    {
+        // Without a reader the file is its owner's, and nobody is looked up.
+        $author = null === $readerId ? null : $message->authorId();
+        if (null === $author || $author === $readerId) {
+            return self::YOU;
+        }
+        $name = null === $nameOf ? null : $nameOf($author);
+
+        // A person called "You" or "Assistant" does not speak as the reader or as the AI.
+        return null === $name || \in_array(mb_strtolower($name), [mb_strtolower(self::YOU), mb_strtolower(self::ASSISTANT)], true) ? self::MEMBER : $name;
     }
 
     /**

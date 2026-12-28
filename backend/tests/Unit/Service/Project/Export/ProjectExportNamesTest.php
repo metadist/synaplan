@@ -79,6 +79,71 @@ final class ProjectExportNamesTest extends TestCase
         self::assertStringEndsWith('ü.pdf', $path);
     }
 
+    public function testAPathIsShortEnoughForWindowsToUnpackIt(): void
+    {
+        $names = new ProjectExportNames();
+        $folder = $names->group(str_repeat('Angebote und Rechnungen ', 3));
+        $paths = [
+            $names->path($folder, str_repeat('Protokoll der Besprechung ', 12).'.pdf', 'file'),
+            $names->path($folder, str_repeat('Protokoll der Besprechung ', 12).'.pdf', 'file'),
+            $names->path($folder, str_repeat('🏡', 120).'.jpg', 'file'),
+            $names->path('chats', str_repeat('Wie groß wird die Küche? ', 12), 'Chat', '.md'),
+        ];
+
+        self::assertSame('files/Angebote und Rechnungen Angebote und Rechn', $folder);
+        foreach ($paths as $path) {
+            self::assertLessThanOrEqual(150, self::units($path), $path);
+            self::assertTrue(mb_check_encoding($path, 'UTF-8'));
+        }
+        self::assertStringEndsWith(' (2).pdf', $paths[1]);
+        self::assertStringEndsWith('🏡.jpg', $paths[2]);
+        self::assertStringEndsWith('.md', $paths[3]);
+    }
+
+    public function testALengthIsCountedInSignsAndNotInBytes(): void
+    {
+        $name = str_repeat('見積書', 20);
+
+        self::assertSame('files/'.$name.'.pdf', (new ProjectExportNames())->path('files', $name.'.pdf', 'file'));
+    }
+
+    public function testACutLeavesNoHalfEmojiAndNoBrokenLetter(): void
+    {
+        $names = new ProjectExportNames();
+        $cook = "👩\u{200D}🍳";
+
+        self::assertSame('files/'.str_repeat('a', 129).'👩.jpg', $names->path('files', str_repeat('a', 129).$cook.$cook.'.jpg', 'file'));
+        self::assertSame('files/'.str_repeat('a', 131).'À.jpg', $names->path('files', str_repeat('a', 131).'À'.str_repeat('b', 60).'.jpg', 'file'));
+    }
+
+    /**
+     * @return iterable<string, array{0: string, 1: ?string, 2: string}>
+     */
+    public static function archives(): iterable
+    {
+        yield 'the project' => ['Häuschen 🏡 Umbau: Plan/2027', null, 'Häuschen 🏡 Umbau- Plan-2027'];
+        yield 'the files without a group' => ['Umbau', '', 'Umbau'];
+        yield 'one group' => ['Umbau', 'Angebote', 'Umbau - Angebote'];
+        yield 'no name left' => ['..', null, 'project'];
+        yield 'a device of Windows' => ['NUL', null, '_NUL'];
+        yield 'a long project' => [str_repeat('Umbau ', 20), null, 'Umbau Umbau Umbau Umbau Umbau Umbau Umbau Umbau Umbau Umbau'];
+        yield 'a long project and a long group' => [str_repeat('Umbau ', 20), str_repeat('Angebote ', 8), 'Umbau Umbau Umbau Umbau Umbau Umbau - Angebote Angebote An'];
+    }
+
+    #[DataProvider('archives')]
+    public function testTheZipHasANameWindowsCanMakeAFolderOf(string $project, ?string $group, string $expected): void
+    {
+        $name = ProjectExportNames::archive($project, $group);
+
+        self::assertSame($expected, $name);
+        self::assertLessThanOrEqual(60, self::units($name));
+    }
+
+    private static function units(string $text): int
+    {
+        return intdiv(\strlen(mb_convert_encoding($text, 'UTF-16LE', 'UTF-8')), 2);
+    }
+
     public function testManyFilesWithOneNameTakeNoLonger(): void
     {
         $names = new ProjectExportNames();

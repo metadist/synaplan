@@ -8,6 +8,7 @@ use App\Entity\Project;
 use App\Entity\User;
 use App\Module\Chat\ProjectsModule;
 use App\Service\Project\Export\ProjectExport;
+use App\Service\Project\Export\ProjectExportHeldTurn;
 use App\Service\Project\Export\ProjectExportNames;
 use App\Service\Project\Export\ProjectExportTurn;
 use App\Service\Project\Export\ProjectExportZip;
@@ -22,7 +23,6 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
-use Symfony\Component\Lock\LockInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
@@ -126,7 +126,7 @@ final class ProjectExportController extends AbstractController
 
                 throw $e;
             }
-            $name = ProjectExportNames::clean($project->getName().('' === (string) $group ? '' : ' - '.$group)) ?: 'project';
+            $name = ProjectExportNames::archive($project->getName(), $group);
             $headers = [
                 'Content-Type' => 'application/zip',
                 'Content-Length' => (string) $size,
@@ -142,7 +142,7 @@ final class ProjectExportController extends AbstractController
 
                 return new Response(headers: $headers);
             }
-            $this->turn->keep($turn);
+            $turn->keep();
 
             return new StreamedResponse(function () use ($spool, $turn, $limit, $uuid): void {
                 try {
@@ -163,7 +163,7 @@ final class ProjectExportController extends AbstractController
     /**
      * @return \Closure(string): void
      */
-    private function output(LockInterface $turn): \Closure
+    private function output(ProjectExportHeldTurn $turn): \Closure
     {
         $kept = time();
 
@@ -178,7 +178,7 @@ final class ProjectExportController extends AbstractController
                 throw new \RuntimeException('The download was stopped');
             }
             if (time() - $kept >= self::KEEP_TURN_SECONDS) {
-                $this->turn->keep($turn);
+                $turn->keep();
                 $kept = time();
             }
         };

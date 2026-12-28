@@ -15,6 +15,7 @@ final readonly class ProjectExportChats
     public function __construct(
         private ProjectExportQuery $query,
         private ChatTranscriptExporter $transcripts,
+        private ProjectExportPeople $people,
     ) {
     }
 
@@ -24,7 +25,7 @@ final readonly class ProjectExportChats
         foreach ($this->query->chats($scope->projectId(), $scope->viewerId) as $chat) {
             $stream = ProjectExportSpool::temporary();
             $parts = 0;
-            foreach ($this->transcripts->markdownParts($chat['title'], $this->query->messages($chat['id'])) as $part) {
+            foreach ($this->transcripts->markdownParts($chat['title'], $this->query->messages($chat['id']), $scope->viewerId, $this->people->name(...)) as $part) {
                 ProjectExportSpool::put($stream, $part);
                 ++$parts;
             }

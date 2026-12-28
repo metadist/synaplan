@@ -1964,6 +1964,13 @@ services:
 
 when@test:
     services:
+        # As LOCK_DSN in phpunit.xml.dist: the file lock store takes the
+        # temporary folder of the system for unwritable in the test run.
+        App\Service\Project\Export\ProjectExportTurn:
+            autowire: true
+            arguments:
+                $folder: '/tmp'
+
         # Bind the no-op publisher so PHPUnit doesn't require a running
         # Centrifugo instance.
         App\Realtime\Publisher\RealtimePublisherInterface:

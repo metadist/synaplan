@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Project\Export;
 
 use App\Entity\ProjectItem;
-use App\Entity\User;
 use App\Repository\ProjectExportQuery;
-use App\Repository\UserRepository;
 use App\Service\Project\Item\ProjectItemPresenter;
 
 /**
@@ -22,7 +20,7 @@ final readonly class ProjectExportItems
     public function __construct(
         private ProjectExportQuery $query,
         private ProjectItemPresenter $presenter,
-        private UserRepository $users,
+        private ProjectExportPeople $people,
     ) {
     }
 
@@ -34,14 +32,14 @@ final readonly class ProjectExportItems
         $notes = ProjectExportSpool::temporary();
         ProjectExportSpool::put($notes, self::NOTES_HEAD);
 
-        $names = [];
         foreach ($this->query->items($scope->projectId(), $scope->viewerId) as $items) {
             $parents = $this->query->seenItems($scope->projectId(), $scope->viewerId, array_values(array_unique(array_filter(
                 array_map(static fn (ProjectItem $item): ?int => $item->getParentId(), $items),
             ))));
             $shapes = $this->shapes($scope, $items, $parents);
             foreach ($items as $index => $item) {
-                $by = $names[$item->getCreatedBy()] ??= $this->name($item->getCreatedBy());
+                // Asked for each item: the person is loaded once, and a missing name is an answer too.
+                $by = $this->people->name($item->getCreatedBy());
                 $all->add([...$shapes[$index], 'createdBy' => $by]);
                 if (!self::isOnTheBoard($item->getState())) {
                     continue;
@@ -100,13 +98,6 @@ final readonly class ProjectExportItems
         return \in_array($state, [ProjectItem::STATE_OPEN, ProjectItem::STATE_DONE], true);
     }
 
-    private function name(int $userId): ?string
-    {
-        $user = $this->users->find($userId);
-
-        return $user instanceof User ? $user->getDisplayName() : null;
-    }
-
     private function due(ProjectExportScope $scope, ProjectItem $item): ?string
     {
         $due = $item->getEndAt();
@@ -144,7 +135,7 @@ final readonly class ProjectExportItems
     {
         $text = trim($item->getTitle().' '.($item->getDetail() ?? '')).' ('.(null === $by ? '' : $by.', ').$when.')';
 
-        // The name as well: a line break in it would start a note nobody wrote.
+        // One line, whatever the note says: a line break would start a note nobody wrote.
         return '- '.trim((string) preg_replace('/\s+/u', ' ', mb_scrub($text, 'UTF-8')))."\n";
     }
 }
