@@ -1,0 +1,58 @@
+{
+  "about": "A UID of 600 characters with a moved occurrence is found again.",
+  "zone": "Europe/Berlin",
+  "steps": [
+    {
+      "read": "uid-of-600-characters.first.ics",
+      "dates": [
+        {
+          "title": "Briefing",
+          "start": "2027-01-12T13:00Z",
+          "end": "2027-01-12T14:00Z",
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null
+        }
+      ]
+    },
+    {
+      "answer": "yes"
+    },
+    {
+      "read": "uid-of-600-characters.first.ics",
+      "dates": [
+        {
+          "title": "Briefing",
+          "start": "2027-01-12T13:00Z",
+          "end": "2027-01-12T14:00Z",
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "open",
+          "change": null
+        }
+      ]
+    },
+    {
+      "read": "uid-of-600-characters.moved.ics",
+      "dates": [
+        {
+          "title": "Briefing",
+          "start": "2027-01-12T13:00Z",
+          "end": "2027-01-12T14:00Z",
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "open",
+          "change": {
+            "startAt": "2027-01-13T13:00:00+00:00",
+            "endAt": "2027-01-13T14:00:00+00:00",
+            "allDay": false
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -37,6 +37,7 @@ final readonly class ChatRunStepDetail
             'id' => $call['id'],
             'chars' => mb_strlen($result->text),
             'failed' => $result->failed,
+            'declined' => $result->declined,
             'ms' => max(0, $ms),
             'args' => self::args($call['args']),
             'result' => mb_substr($text, 0, self::RESULT_CHARS),

@@ -23,7 +23,8 @@ use Symfony\Component\Uid\Uuid;
  *
  * What the board has already, or the person turned down, is not proposed
  * again. The same title with another day or amount is something else: two
- * offers may both have a "Total".
+ * offers may both have a "Total". A date the mail's own invitation has
+ * brought is not proposed a second time under the words of the mail.
  */
 final readonly class ProjectBoardFileWriter
 {
@@ -49,6 +50,7 @@ final readonly class ProjectBoardFileWriter
         $changes = [];
         $this->em->wrapInTransaction(function () use ($ops, $projectId, $userId, $fileId, $turnedDownShown, $zone, $room, &$changes): void {
             $known = [];
+            $invited = $this->items->startsFromCalendarFilesOf($projectId, $fileId);
             foreach ($ops as $op) {
                 if (!$room->takes()) {
                     return;
@@ -65,7 +67,7 @@ final readonly class ProjectBoardFileWriter
                 $title = ProjectBoardWriter::plain($item->getTitle());
                 $facts = ['amount' => $item->getAmount(), 'startAt' => $item->getStartAt(), 'endAt' => $item->getEndAt()];
                 $known[$kind] ??= $this->known($projectId, $kind);
-                if (self::isKnown($facts, $known[$kind][$title] ?? [])) {
+                if (self::isKnown($facts, $known[$kind][$title] ?? []) || (ProjectItem::KIND_DATE === $kind && \in_array($item->getStartAt(), $invited))) {
                     continue;
                 }
                 $this->em->persist($item);

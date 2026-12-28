@@ -32,10 +32,16 @@ class ProjectFile
 
     public const VISIBILITY_PROJECT = 'project';
 
+    /** What came of a calendar file that was read; a refused one carries why. */
+    public const CALENDAR_READ = 'read';
+    public const CALENDAR_NOTHING_NEW = 'nothing';
+    public const CALENDAR_FULL = 'full';
+
     public const META_READ_QUEUED = 'readQueuedAt';
     public const META_BOARD_READ = 'boardRead';
     private const META_BOARD_PARTS = 'boardParts';
     private const META_BOARD_QUEUED = 'boardQueued';
+    private const META_CALENDAR = 'calendar';
 
     #[ORM\Id]
     #[ORM\Column(name: 'BFILEID', type: 'bigint')]
@@ -207,6 +213,19 @@ class ProjectFile
     public function setBoardQueued(?int $at, ?string $waitsFor = null): self
     {
         return $this->mark(self::META_BOARD_QUEUED, null === $at ? null : [$at, $waitsFor]);
+    }
+
+    /** What came of reading it as a calendar file, one of the constants or why it was refused; null for any other file and before it was read. */
+    public function getCalendarOutcome(): ?string
+    {
+        $outcome = $this->meta[self::META_CALENDAR] ?? null;
+
+        return \is_string($outcome) ? $outcome : null;
+    }
+
+    public function setCalendarOutcome(string $outcome): self
+    {
+        return $this->mark(self::META_CALENDAR, $outcome);
     }
 
     private function mark(string $key, mixed $value): self

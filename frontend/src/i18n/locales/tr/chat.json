@@ -169,6 +169,19 @@
         "connected_tools": "Bağlı araçlarına bakıldı",
         "tool": "Çalıştırıldı:"
       },
+      "notDone": {
+        "web_search": "Web aranmadı:",
+        "web_fetch": "Sayfa okunmadı:",
+        "send_mail": "E-posta gönderilmedi",
+        "share_link": "Herkese açık bağlantı oluşturulmadı",
+        "save_to_folder": "Klasörüne kaydedilmedi",
+        "save_to_notion": "Notion’a kaydedilmedi",
+        "send_to_platform": "Bulutuna gönderilmedi",
+        "add_to_calendar": "Takvim kaydı oluşturulmadı",
+        "add_to_knowledge": "Bilgine eklenmedi",
+        "run_code": "Kod çalıştırılmadı",
+        "tool": "Çalıştırılmadı:"
+      },
       "count": {
         "search": "{count} arama | {count} arama",
         "page": "{count} sayfa | {count} sayfa",
@@ -176,7 +189,8 @@
         "table": "{count} hesaplama | {count} hesaplama",
         "app": "{count} araç | {count} araç",
         "made": "{count} yeni dosya",
-        "failed": "{count} başarısız"
+        "failed": "{count} başarısız",
+        "declined": "{count} onaylanmadı"
       },
       "table": {
         "contains": "{column} şunu içeriyor: {value}",
@@ -199,7 +213,8 @@
       "result": "Sonuç",
       "noResult": "Hiçbir şey dönmedi.",
       "truncated": "Kısaltıldı: yalnızca başı gösteriliyor.",
-      "failed": "başarısız"
+      "failed": "başarısız",
+      "declined": "onaylanmadı"
     },
     "listOrigin": {
       "web": "Chat",
@@ -1622,6 +1637,7 @@
       "intro": "Bu projedeki sohbetler dosyalarından yanıt verir ve talimatlarını izler.",
       "new": "Yeni sohbet",
       "empty": "Bu projede henüz sohbet yok.",
+      "creating": "Yeni sohbet oluşturuluyor …",
       "createFailed": "Sohbet oluşturulamadı.",
       "leave": "Projeden çıkar",
       "leaveTitle": "Sohbet projeden çıkarılsın mı?",
@@ -1645,6 +1661,7 @@
       "undoKept": "{count} öğe sonradan değiştirildi ve olduğu gibi kalıyor. | {count} öğe sonradan değiştirildi ve olduğu gibi kalıyor.",
       "addQuestion": "“{title}” projeye eklensin mi?",
       "doneQuestion": "“{title}” tamamlandı olarak işaretlensin mi?",
+      "cancelledQuestion": "{title} iptal edildi. Kaldırılsın mı?",
       "changeQuestion": "“{title}” şuna değiştirilsin mi: {to}?",
       "changeQuestionPlain": "“{title}” önerildiği gibi değiştirilsin mi?",
       "add": "Ekle",
@@ -1698,7 +1715,12 @@
         "monthly": "Her ay",
         "yearly": "Her yıl"
       },
+      "gone": {
+        "place": "yer yok",
+        "rhythm": "tekrar yok"
+      },
       "proposedDone": "Öneri: tamamlandı olarak işaretle.",
+      "proposedCancelled": "Öneri: kaldır, randevu iptal edildi.",
       "proposedChange": "Önerilen değişiklik: {to}.",
       "proposedPlain": "Bir değişiklik önerildi.",
       "fromFile": "Kaynak: “{name}”",
@@ -1845,6 +1867,17 @@
         "member": "Üye",
         "assistant": "Yapay zekâ"
       }
+    },
+    "calendarFile": {
+      "drop": "Randevularını eklemek için bir takvim dosyasını buraya bırak",
+      "choose": "Randevularını eklemek için bir takvim dosyası seç",
+      "read": "Okundu. Randevular onayınızı bekliyor.",
+      "done": "Okundu.",
+      "nothing": "Okundu. İçinde yeni bir şey yok.",
+      "unreadable": "Bu takvim dosyası okunamadı",
+      "tooMany": "Bu takvim dosyasında çok fazla randevu var",
+      "full": "Bu proje dolu. Artık gerekmeyen kayıtları kaldırın, dosya yeniden okunur.",
+      "later": "Henüz okunmadı. Bu her zamankinden uzun sürüyor. Randevular, dosya okunur okunmaz görünür."
     }
   },
   "promoTips": {

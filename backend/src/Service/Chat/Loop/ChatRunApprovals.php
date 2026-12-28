@@ -64,11 +64,19 @@ final readonly class ChatRunApprovals
         return ApprovalService::executionArgs($approval);
     }
 
+    /** What a call gives back whose approval lets nothing run: it is settled already, or it was not approved. */
+    public function notRun(int $approvalId, ChatRunState $state): ChatToolResult
+    {
+        return $this->alreadyRan($approvalId, $state)
+            ? ChatToolResult::text(RegistryChatRunToolbox::ALREADY_RAN)
+            : ChatToolResult::declined(ChatRunStep::DECLINED);
+    }
+
     /**
      * This run ran the approved call already. A unit that was lost after the
      * call comes back to it: the action happened, only its result is gone.
      */
-    public function alreadyRan(int $approvalId, ChatRunState $state): bool
+    private function alreadyRan(int $approvalId, ChatRunState $state): bool
     {
         $approval = $this->approvals->find($approvalId);
 

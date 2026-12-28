@@ -618,6 +618,7 @@
                     "PROJECTS.ENABLED",
                     "PROJECTS.BOARD_ENABLED",
                     "PROJECTS.CALENDAR_FEED_ENABLED",
+                    "PROJECTS.CALENDAR_FILE_MAX_EVENTS",
                     "PROJECTS.MAX_ITEMS",
                     "PROJECTS.BOARD_ITEMS_IN_PROMPT",
                     "PROJECTS.BOARD_PROMPT_MAX_TOKENS",

@@ -30,6 +30,7 @@ use App\Service\Project\Board\ProjectBoardFileReading;
 use App\Service\Project\Board\ProjectBoardFileSections;
 use App\Service\Project\Board\ProjectBoardFileWriter;
 use App\Service\Project\Board\ProjectBoardStage;
+use App\Service\Project\Calendar\ProjectCalendarIntake;
 use App\Service\Project\Item\ProjectItemChanger;
 use App\Service\Project\Item\ProjectItemInput;
 use App\Service\Project\Item\ProjectItemLimit;
@@ -324,6 +325,7 @@ final class ProjectBoardFileReaderTest extends KernelTestCase
             $rates,
             $sections,
             $part,
+            $container->get(ProjectCalendarIntake::class),
             $this->em,
         ))->read((int) $project->getId(), (int) $file->getId(), static fn () => null);
     }

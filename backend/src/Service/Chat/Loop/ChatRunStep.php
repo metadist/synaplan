@@ -247,7 +247,7 @@ final readonly class ChatRunStep
                 $this->events->append($state->runId, ChatRunEvents::TOOL_CALL, ['tool' => $call['name']]);
             }
             $result = match ($decision) {
-                ChatRunState::DECISION_REJECTED => ChatToolResult::text(ChatRunRejectNote::told($call['note'] ?? null)),
+                ChatRunState::DECISION_REJECTED => $this->tools->declined($scope, $call['name'], ChatRunRejectNote::told($call['note'] ?? null)),
                 ChatRunState::DECISION_APPROVED => $this->tools->run($scope, $state, $call, $call['approval'] ?? null),
                 default => $this->fresh($state, $scope, $call),
             };

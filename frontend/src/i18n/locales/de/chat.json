@@ -164,6 +164,19 @@
         "connected_tools": "Deine verbundenen Tools angesehen",
         "tool": "Ausgeführt"
       },
+      "notDone": {
+        "web_search": "Web nicht durchsucht",
+        "web_fetch": "Seite nicht gelesen",
+        "send_mail": "Mail nicht gesendet",
+        "share_link": "Öffentlichen Link nicht erstellt",
+        "save_to_folder": "Nicht in deinem Ordner gespeichert",
+        "save_to_notion": "Nicht in Notion gespeichert",
+        "send_to_platform": "Nicht in deine Cloud gesendet",
+        "add_to_calendar": "Kalendereintrag nicht erstellt",
+        "add_to_knowledge": "Nicht zu deinem Wissen hinzugefügt",
+        "run_code": "Code nicht ausgeführt",
+        "tool": "Nicht ausgeführt"
+      },
       "count": {
         "search": "{count} Suche | {count} Suchen",
         "page": "{count} Seite | {count} Seiten",
@@ -171,7 +184,8 @@
         "table": "{count} Berechnung | {count} Berechnungen",
         "app": "{count} Tool | {count} Tools",
         "made": "{count} neue Datei | {count} neue Dateien",
-        "failed": "{count} fehlgeschlagen"
+        "failed": "{count} fehlgeschlagen",
+        "declined": "{count} nicht freigegeben"
       },
       "table": {
         "contains": "{column} enthält {value}",
@@ -194,7 +208,8 @@
       "result": "Ergebnis",
       "noResult": "Es kam nichts zurück.",
       "truncated": "Gekürzt: Nur der Anfang wird gezeigt.",
-      "failed": "fehlgeschlagen"
+      "failed": "fehlgeschlagen",
+      "declined": "nicht freigegeben"
     },
     "listOrigin": {
       "web": "Chat",
@@ -1679,6 +1694,7 @@
       "intro": "Chats in diesem Projekt antworten aus seinen Dateien und folgen seinen Anweisungen.",
       "new": "Neuer Chat",
       "empty": "Noch keine Chats in diesem Projekt.",
+      "creating": "Neuer Chat wird angelegt …",
       "createFailed": "Der Chat konnte nicht angelegt werden.",
       "leave": "Aus Projekt entfernen",
       "leaveTitle": "Chat aus dem Projekt entfernen?",
@@ -1702,6 +1718,7 @@
       "undoKept": "{count} Eintrag wurde seitdem geändert und bleibt, wie er ist. | {count} Einträge wurden seitdem geändert und bleiben, wie sie sind.",
       "addQuestion": "„{title}“ zum Projekt hinzufügen?",
       "doneQuestion": "„{title}“ als erledigt markieren?",
+      "cancelledQuestion": "{title} wurde abgesagt. Entfernen?",
       "changeQuestion": "„{title}“ ändern auf {to}?",
       "changeQuestionPlain": "„{title}“ wie vorgeschlagen ändern?",
       "add": "Hinzufügen",
@@ -1755,7 +1772,12 @@
         "monthly": "Jeden Monat",
         "yearly": "Jedes Jahr"
       },
+      "gone": {
+        "place": "kein Ort",
+        "rhythm": "keine Wiederholung"
+      },
       "proposedDone": "Vorschlag: als erledigt markieren.",
+      "proposedCancelled": "Vorschlag: entfernen, der Termin wurde abgesagt.",
       "proposedChange": "Vorgeschlagene Änderung: {to}.",
       "proposedPlain": "Eine Änderung ist vorgeschlagen.",
       "fromFile": "Aus „{name}“",
@@ -1902,6 +1924,17 @@
         "member": "Mitglied",
         "assistant": "KI"
       }
+    },
+    "calendarFile": {
+      "drop": "Kalenderdatei hierher ziehen, um ihre Termine hinzuzufügen",
+      "choose": "Kalenderdatei auswählen, um ihre Termine hinzuzufügen",
+      "read": "Gelesen. Die Termine warten auf dein Ja.",
+      "done": "Gelesen.",
+      "nothing": "Gelesen. Es steht nichts Neues darin.",
+      "unreadable": "Diese Kalenderdatei konnte nicht gelesen werden",
+      "tooMany": "Diese Kalenderdatei hat zu viele Termine",
+      "full": "Dieses Projekt ist voll. Entferne Einträge, die du nicht mehr brauchst, dann wird die Datei noch einmal gelesen.",
+      "later": "Noch nicht gelesen. Das dauert länger als sonst. Die Termine erscheinen, sobald die Datei gelesen ist."
     }
   }
 }
