@@ -431,7 +431,7 @@ class AuthControllerTest extends WebTestCase
             ])
         );
 
-        $this->assertResponseStatusCodeSame(Response::HTTP_UNAUTHORIZED);
+        $this->assertCredentialsRefused();
 
         // Cleanup
         $this->em->remove($user);
@@ -452,7 +452,20 @@ class AuthControllerTest extends WebTestCase
             ])
         );
 
+        $this->assertCredentialsRefused();
+    }
+
+    /**
+     * The whole answer, not only the status: an unknown address and a wrong
+     * password must stay indistinguishable.
+     */
+    private function assertCredentialsRefused(): void
+    {
         $this->assertResponseStatusCodeSame(Response::HTTP_UNAUTHORIZED);
+        $this->assertSame(
+            ['error' => 'Invalid credentials', 'code' => 'INVALID_CREDENTIALS'],
+            json_decode((string) $this->client->getResponse()->getContent(), true)
+        );
     }
 
     public function testLoginWithUnverifiedEmail(): void

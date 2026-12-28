@@ -575,7 +575,9 @@
         "scheduled": "Scheduled — first run {when}",
         "running": "Running now",
         "lastRun": "Last run: {when}",
-        "autoPaused": "Paused automatically"
+        "autoPaused": "Paused automatically",
+        "agentPaused": "Not running: its agent is paused",
+        "agentArchived": "Not running: its agent is archived"
       },
       "schedule": {
         "off": "No schedule",

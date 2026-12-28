@@ -56,6 +56,16 @@ email:
   approval_request:
     subject: 'Esperando tu aprobación'
     unnamed_tool: 'Una herramienta'
+    # The built-in actions, in the words of the approval card (approvals.skillTitle, config.skills.name in the web app).
+    action:
+      'skill:email_me': 'Enviar un correo'
+      'skill:save_to_folder': 'Guardar en tu carpeta'
+      'skill:save_to_notion': 'Guardar en Notion'
+      'skill:calendar_event': 'Añadir a tu calendario'
+      'skill:share_link': 'Crear un enlace público'
+      'skill:send_to_platform': 'Enviar a una plataforma conectada'
+      'skill:mcp_action': 'Cambiar datos en una app conectada'
+      'code_run': 'Trabajar con archivos mediante código'
     body: "%tool% está esperando tu aprobación.\n\nTodavía no se ha enviado nada. Abre Aprobaciones para aprobar o rechazar:\n%url%"
 
   approval_digest:

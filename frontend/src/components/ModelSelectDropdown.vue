@@ -14,7 +14,12 @@
     >
       <span class="flex items-center gap-2 truncate">
         <span class="truncate">{{ selectedLabel }}</span>
-        <ModelCostBadge v-if="selectedModel" :model="selectedModel" :peers="allModels" />
+        <ModelCostBadge
+          v-if="selectedModel && selectedGroup"
+          :model="selectedModel"
+          :peers="selectedGroup.models"
+          :capability="selectedGroup.capability"
+        />
       </span>
     </button>
 
@@ -63,7 +68,11 @@
             <div class="flex-1 min-w-0 text-left">
               <div class="flex items-center gap-2">
                 <span class="font-medium truncate">{{ model.name }}</span>
-                <ModelCostBadge :model="model" :peers="allModels" />
+                <ModelCostBadge
+                  :model="model"
+                  :peers="group.models"
+                  :capability="group.capability"
+                />
               </div>
               <div class="text-xs txt-secondary truncate">
                 {{ withReleaseMonth(model.service, model.released, locale) }}
@@ -147,8 +156,6 @@ const updatePanelPosition = () => {
 
 const { locale } = useI18n()
 
-const allModels = computed(() => props.groups.flatMap((g) => g.models))
-
 /** Each group in provider order, so one provider's models sit together. */
 const sortedGroups = computed(() =>
   props.groups.map((group) => ({ ...group, models: sortByProvider(group.models) }))
@@ -158,14 +165,14 @@ const formatValue = (model: AIModel): string | number => {
   return props.valueFormat === 'id' ? model.id : `${model.name} (${model.service})`
 }
 
-const selectedModel = computed((): AIModel | null => {
-  if (props.modelValue == null) return null
-  for (const group of props.groups) {
-    const found = group.models.find((m) => formatValue(m) === props.modelValue)
-    if (found) return found
-  }
-  return null
-})
+const isSelected = (model: AIModel) => formatValue(model) === props.modelValue
+
+/** The cost label compares a model with its own group, as the AI settings do. */
+const selectedGroup = computed(() =>
+  props.modelValue == null ? undefined : sortedGroups.value.find((g) => g.models.some(isSelected))
+)
+
+const selectedModel = computed(() => selectedGroup.value?.models.find(isSelected) ?? null)
 
 const isDefaultSelected = computed(() => {
   if (!props.defaultOption) return false
@@ -181,8 +188,6 @@ const selectedLabel = computed(() => {
   }
   return props.defaultOption ?? '—'
 })
-
-const isSelected = (model: AIModel) => formatValue(model) === props.modelValue
 
 const toggle = () => {
   if (props.disabled) return

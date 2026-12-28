@@ -71,6 +71,8 @@
     "statusArchived": "Archived",
     "cardSummary": {
       "draft": "Not active yet.",
+      "paused": "Paused. It does not run until it is resumed.",
+      "archived": "Archived. It does not run.",
       "sentence": "Runs {when}. Reads {reads} and delivers {saves}.",
       "when": {
         "chat": "when you start a chat",

@@ -116,7 +116,7 @@ abstract class ChatLoopCase extends TestCase
         return $model;
     }
 
-    private function build(ChatRunModel $model): void
+    protected function build(ChatRunModel $model): void
     {
         $this->step = new ChatRunStep($this->world, $model, $this->budget, $this->tools, $this->events, new ChatRunLoopLimits(), $this->projectBoard);
         $records = $this->createStub(ChatRunRecords::class);

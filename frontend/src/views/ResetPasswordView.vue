@@ -6,8 +6,8 @@
     <div class="w-full max-w-md my-auto">
       <div class="text-center mb-8">
         <img :src="logoSrc" :alt="config.branding.name" class="h-12 mx-auto mb-6" />
-        <h1 class="text-3xl font-bold txt-primary mb-2">Reset Password</h1>
-        <p class="txt-secondary">Enter your new password</p>
+        <h1 class="text-3xl font-bold txt-primary mb-2">{{ $t('pageTitles.resetPassword') }}</h1>
+        <p class="txt-secondary">{{ $t('forcedPasswordChange.newPasswordPlaceholder') }}</p>
       </div>
 
       <div class="surface-card p-8" data-testid="section-reset-card">
@@ -15,7 +15,7 @@
           <form class="space-y-5" data-testid="form-reset-password" @submit.prevent="handleReset">
             <div data-testid="field-new-password">
               <label for="password" class="block text-sm font-medium txt-primary mb-2">
-                New Password
+                {{ $t('forcedPasswordChange.newPassword') }}
               </label>
               <input
                 id="password"
@@ -24,7 +24,7 @@
                 required
                 class="w-full px-4 py-3 rounded-xl surface-chip txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-colors border-0"
                 :class="{ 'ring-2 ring-red-500': passwordErrors.length > 0 }"
-                placeholder="Enter new password"
+                :placeholder="$t('forcedPasswordChange.newPasswordPlaceholder')"
                 data-testid="input-new-password"
               />
               <div v-if="passwordErrors.length > 0" class="mt-2 space-y-1">
@@ -33,14 +33,14 @@
                   :key="err"
                   class="text-xs text-red-600 dark:text-red-400"
                 >
-                  • {{ err }}
+                  • {{ $t(err) }}
                 </p>
               </div>
             </div>
 
             <div data-testid="field-confirm-password">
               <label for="confirmPassword" class="block text-sm font-medium txt-primary mb-2">
-                Confirm Password
+                {{ $t('forcedPasswordChange.confirmPassword') }}
               </label>
               <input
                 id="confirmPassword"
@@ -48,7 +48,7 @@
                 type="password"
                 required
                 class="w-full px-4 py-3 rounded-xl surface-chip txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-colors border-0"
-                placeholder="Confirm new password"
+                :placeholder="$t('forcedPasswordChange.confirmPasswordPlaceholder')"
                 data-testid="input-confirm-password"
               />
               <p
@@ -56,12 +56,12 @@
                 class="text-sm text-yellow-600 dark:text-yellow-400 mt-1"
                 data-testid="text-password-mismatch"
               >
-                Passwords do not match
+                {{ $t('auth.passwordMismatch') }}
               </p>
             </div>
 
-            <div v-if="error" class="alert-error" data-testid="alert-reset-error">
-              <p class="text-sm alert-error-text">{{ error }}</p>
+            <div v-if="errorKey" class="alert-error" data-testid="alert-reset-error">
+              <p class="text-sm alert-error-text">{{ $t(errorKey) }}</p>
             </div>
 
             <Button
@@ -70,8 +70,8 @@
               :disabled="loading || password !== confirmPassword"
               data-testid="btn-reset-password"
             >
-              <span v-if="loading">Resetting...</span>
-              <span v-else>Reset Password</span>
+              <span v-if="loading">{{ $t('forcedPasswordChange.saving') }}</span>
+              <span v-else>{{ $t('forcedPasswordChange.submit') }}</span>
             </Button>
           </form>
         </div>
@@ -94,14 +94,14 @@
               ></path>
             </svg>
           </div>
-          <h2 class="text-2xl font-bold txt-primary mb-2">Password Reset!</h2>
-          <p class="txt-secondary mb-6">Your password has been successfully reset.</p>
+          <h2 class="text-2xl font-bold txt-primary mb-2">{{ $t('auth.passwordResetDone') }}</h2>
+          <p class="txt-secondary mb-6">{{ $t('auth.passwordResetDoneDesc') }}</p>
           <router-link
             to="/login"
             class="btn-primary px-6 py-3 rounded-xl inline-block"
             data-testid="link-reset-login"
           >
-            Go to Login
+            {{ $t('auth.continueToApp') }}
           </router-link>
         </div>
       </div>
@@ -117,7 +117,8 @@ import { useBrandLogo } from '@/composables/useBrandLogo'
 import { useConfigStore } from '@/stores/config'
 import { usePasswordValidation } from '../composables/usePasswordValidation'
 import { authApi } from '@/services/api'
-import { getApiErrorMessage } from '@/utils/errorMessage'
+import { ApiError } from '@/services/api/httpClient'
+import { signupBlockedI18nKey } from '@/utils/signupBlockedMessage'
 import Button from '../components/Button.vue'
 
 const router = useRouter()
@@ -129,7 +130,7 @@ const { logoSrc } = useBrandLogo(themeStore.isDark)
 const password = ref('')
 const confirmPassword = ref('')
 const loading = ref(false)
-const error = ref('')
+const errorKey = ref('')
 const success = ref(false)
 const passwordErrors = ref<string[]>([])
 const token = ref('')
@@ -137,12 +138,19 @@ const token = ref('')
 onMounted(() => {
   token.value = (route.query.token as string) || ''
   if (!token.value) {
-    error.value = 'Invalid or missing reset token'
+    errorKey.value = 'auth.passwordResetLinkInvalid'
   }
 })
 
+/** The server answers in English, so the page picks its own sentence. */
+const failureKey = (err: unknown): string => {
+  if (err instanceof ApiError && err.status === 400) return 'auth.passwordResetLinkInvalid'
+  const code = err instanceof ApiError ? err.code : null
+  return signupBlockedI18nKey(code) ?? 'auth.passwordResetFailed'
+}
+
 const handleReset = async () => {
-  error.value = ''
+  errorKey.value = ''
   passwordErrors.value = []
 
   const validation = usePasswordValidation(password.value)
@@ -162,7 +170,7 @@ const handleReset = async () => {
     success.value = true
     setTimeout(() => router.push('/login'), 3000)
   } catch (err: unknown) {
-    error.value = getApiErrorMessage(err) || 'Password reset failed'
+    errorKey.value = failureKey(err)
   } finally {
     loading.value = false
   }

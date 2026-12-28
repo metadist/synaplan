@@ -8,8 +8,6 @@ use App\Entity\Approval;
 use App\Entity\User;
 use App\Repository\ApprovalRepository;
 use App\Repository\UserRepository;
-use App\Service\Email\InternalEmailService;
-use App\Service\Email\MailerConfig;
 use App\Service\Iam\AuditLogWriter;
 use App\Service\Tool\Custom\HeaderMap;
 use App\Service\Tool\Policy\SkillChoices;
@@ -37,9 +35,8 @@ final readonly class ApprovalService
         private ApprovalRealtimeNotifier $realtime,
         private AuditLogWriter $auditLogWriter,
         private ?ApprovalOrigin $origin = null,
-        private ?InternalEmailService $mail = null,
+        private ?ApprovalNoticeMail $notice = null,
         private ?ChatApprovalContinuationService $continuation = null,
-        private ?MailerConfig $mailerConfig = null,
         private ?UserRepository $users = null,
     ) {
     }
@@ -88,7 +85,7 @@ final readonly class ApprovalService
             (string) $approval->getId(),
             ['tool' => $tool->name, 'sideEffect' => $tool->sideEffect->value],
         );
-        $this->notifyInstant($owner, $approval);
+        $this->notice?->send($owner, $tool);
 
         return $approval;
     }
@@ -139,34 +136,6 @@ final readonly class ApprovalService
         $this->realtime->decided($approval);
 
         return $approval;
-    }
-
-    private function notifyInstant(User $owner, Approval $approval): void
-    {
-        if (null === $this->mail) {
-            return;
-        }
-        if (null !== $this->mailerConfig && !$this->mailerConfig->isConfigured()) {
-            return;
-        }
-        if (ToolsConfig::NOTIFY_INSTANT !== $this->toolsConfig->notifyMode((int) $owner->getId())) {
-            return;
-        }
-        $address = trim($owner->getMail());
-        if ('' === $address || str_ends_with(strtolower($address), '@synaplan.local')) {
-            return;
-        }
-        $frontendUrl = $_ENV['FRONTEND_URL'] ?? $_ENV['APP_URL'] ?? 'http://localhost:5173';
-        try {
-            $this->mail->sendApprovalRequestEmail(
-                $address,
-                $approval->getTool(),
-                rtrim($frontendUrl, '/').'/channels/approvals',
-                $owner->getLocale(),
-            );
-        } catch (\Throwable) {
-            // Mail is best-effort; the inbox row already exists.
-        }
     }
 
     /**

@@ -13,7 +13,6 @@ use App\Repository\FileRepository;
 use App\Repository\FolderFileQuery;
 use App\Repository\ProjectFileRepository;
 use App\Service\File\Mail\MailFilesConfig;
-use App\Service\Project\ProjectException;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -105,11 +104,7 @@ final readonly class ProjectFileQueue
      */
     public function readAll(Project $project, User $user): int
     {
-        if (!($this->rates->checkLimit($user, 'FILE_ANALYSIS')['allowed'] ?? false)
-            || !$this->rates->checkCostBudget($user)['allowed']
-        ) {
-            throw ProjectException::rateLimited('Your limit for reading files is used up for now');
-        }
+        FileReadingAdmission::admit($this->rates, $user);
         $queued = [];
         $before = null;
         do {

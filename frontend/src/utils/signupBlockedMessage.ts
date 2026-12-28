@@ -8,6 +8,7 @@
  */
 const KEYS: Record<string, string> = {
   SIGNUP_RATE_LIMITED: 'auth.signupBlocked.rateLimited',
+  INVALID_CREDENTIALS: 'auth.signupBlocked.invalidCredentials',
   LOGIN_RATE_LIMITED: 'auth.signupBlocked.loginRateLimited',
   SIGNUP_CLOSED: 'auth.signupBlocked.closed',
   SIGNUP_EDGE_REQUIRED: 'auth.signupBlocked.edgeRequired',
@@ -29,6 +30,7 @@ const TEXT_KEYS: Record<string, string> = {
   server_busy: 'auth.signupBlocked.busy',
   'Network error': 'auth.signupBlocked.network',
   'Registration failed': 'auth.signupBlocked.failed',
+  'Login failed': 'auth.signupBlocked.loginFailed',
 }
 
 export function signupBlockedI18nKey(code: string | null | undefined): string | null {

@@ -3,7 +3,7 @@
     <div class="relative h-20 w-20">
       <button
         type="button"
-        class="relative h-full w-full overflow-hidden rounded-lg surface-chip focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] disabled:cursor-default"
+        class="relative block h-full w-full overflow-hidden rounded-lg surface-chip focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] disabled:cursor-default"
         :aria-label="`${t('files.preview.open')}: ${name}`"
         :aria-busy="processing"
         :disabled="!displaySrc"

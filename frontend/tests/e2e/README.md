@@ -281,7 +281,7 @@ AUTH_USER=custom@example.com AUTH_PASS=secret npm run test:e2e
 
 ## Troubleshooting
 
-**"Invalid credentials"** after `docker compose down -v` → Fixtures marker file survives on host. Fix:
+**"The email address or the password is wrong."** after `docker compose down -v` → Fixtures marker file survives on host. Fix:
 
 ```bash
 rm backend/var/.fixtures_loaded

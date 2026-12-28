@@ -74,6 +74,20 @@ describe('AssistantGallery', () => {
     )
   })
 
+  it.each([
+    ['paused', 'mine', 'Paused. It does not run until it is resumed.'],
+    ['archived', 'archived', 'Archived. It does not run.'],
+  ])('says that a card with status %s does not run', async (status, list, sentence) => {
+    const { wrapper, store } = mountGallery()
+    store.gallery = [
+      { ...card, status, summary: { key: `assistants.cardSummary.${status}`, params: {} } },
+    ]
+    await wrapper.vm.$nextTick()
+    await wrapper.get(`[data-testid="chip-gallery-${list}"]`).trigger('click')
+
+    expect(wrapper.get('[data-testid="text-assistant-card-summary"]').text()).toBe(sentence)
+  })
+
   it('says when a published agent runs, what it reads and where the result goes', async () => {
     const { wrapper, store } = mountGallery()
     store.gallery = [

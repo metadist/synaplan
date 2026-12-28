@@ -28,6 +28,13 @@ final class PromptCacheKey
     /** The request option that carries the key. */
     public const OPTION = 'cache_key';
 
+    /**
+     * Option of a call whose last block holds for this call only: the next
+     * call of the chat does not send it again. Claude's marker then goes on
+     * the block before it, so the next call reads up to there.
+     */
+    public const LAST_BLOCK_ONCE = 'cache_last_block_once';
+
     /** The sorter's call on each message. */
     public const STEP_SORT = 'sort';
 

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Chat\Loop;
 
+use App\AI\Provider\PromptCacheKey;
+use App\AI\Service\AiFacade;
+use App\AI\Tool\TextToolProtocol;
 use App\AI\ToolCalling\ToolCallParser;
 use App\Entity\Chat;
 use App\Entity\File;
@@ -25,12 +28,14 @@ use App\Service\Chat\Loop\ChatLoopTurn;
 use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunEvents;
 use App\Service\Chat\Loop\ChatRunLoopLimits;
+use App\Service\Chat\Loop\ChatRunNumberedSources;
 use App\Service\Chat\Loop\ChatRunRecords;
 use App\Service\Chat\Loop\ChatRunStartBudget;
 use App\Service\Chat\Loop\ChatRunStarter;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStatus;
 use App\Service\Chat\Loop\ChatRunTail;
+use App\Service\Chat\Loop\FacadeChatRunModel;
 use App\Service\Chat\Loop\MessengerChatRunUnitBus;
 use App\Service\Exception\StreamCancelledException;
 use App\Service\Infrastructure\PerfTimer;
@@ -50,6 +55,7 @@ use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
+use Psr\Log\NullLogger;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
 
@@ -115,15 +121,97 @@ final class ChatLoopHandOverTest extends ChatLoopCase
 
         self::assertNotNull($call);
         self::assertStringStartsWith('You help.', (string) $call->messages[0]['content']);
-        self::assertStringEndsWith(ChatLoopPrompt::rules()."\n\n".ChatLoopPrompt::language('de'), (string) $call->messages[0]['content']);
-        $state = new ChatRunState('run-1', self::USER_ID, self::CHAT_ID, null, 'test', 'test-model', 'de', $call->basePrompt, [], 1);
-        self::assertSame(ChatLoopPrompt::system($state, $this->scope()), $call->messages[0]['content'], 'the first unit reads the same system prompt: both share the cached prefix');
+        self::assertStringEndsWith(ChatLoopPrompt::rules()."\n\n".ChatLoopPrompt::language('de')."\n\n".ChatRunNumberedSources::NOTE, (string) $call->messages[0]['content']);
         self::assertSame(['web_search', 'custom:order', 'update_plan', 'ask_user'], array_map(static fn (array $tool): string => $tool['function']['name'], $call->aiOptions['tools']));
         self::assertSame('auto', $call->aiOptions['tool_choice']);
         self::assertSame(900, $call->aiOptions['max_tokens']);
         self::assertArrayNotHasKey('previous_response_id', $call->aiOptions, 'the run sends the whole transcript');
         self::assertSame([['role' => 'user', 'content' => 'What changed?']], $call->transcript);
         self::assertSame('You help.', $call->basePrompt);
+    }
+
+    /**
+     * A provider's prompt cache ends at the first byte that differs, and the
+     * system prompt and the tools come before everything else (#4215).
+     *
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('firstCalls')]
+    public function testTheRunsNextCallStartsWithTheBytesOfTheFirstCall(string $provider, array $options, bool $asked, bool $sendsTools = true): void
+    {
+        $thread = [['role' => 'user', 'content' => 'An earlier question.'], ['role' => 'assistant', 'content' => 'An earlier answer.']];
+        $sent = [];
+        $ai = $this->createStub(AiFacade::class);
+        $ai->method('chatStream')->willReturnCallback(static function (array $messages, callable $onChunk, ?int $userId, array $options) use (&$sent): array {
+            $sent[] = ['messages' => $messages, 'tools' => $options['tools'], 'as_text' => $options[TextToolProtocol::OPTION] ?? null];
+
+            return ['content' => 'The release fixed the login.'];
+        });
+        $loopModels = $this->createStub(ChatLoopModels::class);
+        $loopModels->method('sendsTools')->willReturn($sendsTools);
+        $this->build(new FacadeChatRunModel($ai, $this->createStub(ModelConfigService::class), $loopModels, new ToolCallParser(), new NullLogger()));
+        $turn = $this->turn(sendsTools: $sendsTools);
+        $chatTurn = $this->chatTurn();
+        $choice = $this->choice(provider: $provider);
+        [$system, $question] = $this->messages();
+
+        $first = $turn->prepare($chatTurn, $choice, [$system, ...$thread, $question], [], $this->options($options));
+        self::assertNotNull($first);
+        $turn->handOver($first, $chatTurn, $choice, $this->firstAnswer('Let me look.', 'web_search'), $this->stream(...), $this->progress(...));
+
+        self::assertCount(1, $sent);
+        $next = $sent[0];
+        self::assertSame($first->messages[0], $next['messages'][0], 'the system prompt');
+        self::assertSame($first->aiOptions['tools'], $next['tools']);
+        self::assertSame($sendsTools ? null : true, $next['as_text']);
+        self::assertSame($first->aiOptions[TextToolProtocol::OPTION] ?? null, $next['as_text']);
+        self::assertSame($thread, \array_slice($first->messages, 1, 2));
+        self::assertSame($thread, \array_slice($next['messages'], 1, 2));
+        self::assertStringNotContainsString(ChatLoopPrompt::SEARCH_ASKED, (string) json_encode($next['messages']), 'the order holds for the first call only');
+        $message = $first->messages[3]['content'];
+        if ('anthropic' === $provider && $asked) {
+            // Claude caches whole blocks: the message is one, the order behind it another.
+            self::assertSame([['type' => 'text', 'text' => 'What changed?'], ['type' => 'text', 'text' => ChatLoopPrompt::SEARCH_ASKED]], $message);
+            self::assertTrue($first->aiOptions[PromptCacheKey::LAST_BLOCK_ONCE] ?? null);
+        } else {
+            self::assertSame('What changed?'.($asked ? "\n\n".ChatLoopPrompt::SEARCH_ASKED : ''), $message);
+            self::assertArrayNotHasKey(PromptCacheKey::LAST_BLOCK_ONCE, $first->aiOptions);
+        }
+        self::assertSame($question, $next['messages'][3]);
+    }
+
+    /** @return iterable<string, array{0: string, 1: array<string, mixed>, 2: bool, 3?: bool}> */
+    public static function firstCalls(): iterable
+    {
+        yield 'Claude' => ['anthropic', [], false];
+        yield 'Claude, told to search' => ['anthropic', ['web_search' => true], true];
+        yield 'another model' => ['openai', [], false];
+        yield 'another model, told to search' => ['openai', ['web_search' => true], true];
+        yield 'a model that gets its tools as text' => ['ollama', ['web_search' => true], true, false];
+    }
+
+    public function testAFirstCallWithoutTheWebToolsGetsNoCitationNote(): void
+    {
+        $this->model(new ScriptedChatRunModel());
+        $this->tools->searches = false;
+
+        $call = $this->turn()->prepare($this->chatTurn(), $this->choice(), $this->messages(), [], $this->options());
+
+        self::assertNotNull($call);
+        self::assertStringEndsWith(ChatLoopPrompt::language('de'), (string) $call->messages[0]['content']);
+    }
+
+    public function testTheOrderToSearchStandsBehindThePictureOfTheMessage(): void
+    {
+        $this->model(new ScriptedChatRunModel());
+        $parts = [['type' => 'text', 'text' => 'What changed?'], ['type' => 'image_url', 'image_url' => ['url' => 'data:image/png;base64,AAAA']]];
+        $messages = [['role' => 'system', 'content' => 'You help.'], ['role' => 'user', 'content' => $parts]];
+
+        $call = $this->turn()->prepare($this->chatTurn(), $this->choice(), $messages, [], $this->options(['web_search' => true]));
+
+        self::assertNotNull($call);
+        self::assertSame([...$parts, ['type' => 'text', 'text' => ChatLoopPrompt::SEARCH_ASKED]], $call->messages[1]['content']);
+        self::assertSame($parts, $call->transcript[0]['content'], 'the run does not keep the order');
     }
 
     public function testABudgetThatCannotPayForALongAnswerAnswersWithoutToolsAndSaysWhy(): void
@@ -391,7 +479,7 @@ final class ChatLoopHandOverTest extends ChatLoopCase
      * @param array<string, mixed> $options
      */
     #[DataProvider('askedSearches')]
-    public function testAMessageThatAsksForASearchEndsItsPromptWithThatOrder(string $text, array $options, bool $asked): void
+    public function testAMessageThatAsksForASearchIsFollowedByThatOrder(string $text, array $options, bool $asked): void
     {
         $this->model(new ScriptedChatRunModel());
         $chatTurn = $this->chatTurn();
@@ -400,8 +488,8 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         $call = $this->turn()->prepare($chatTurn, $this->choice(), $this->messages(), [], $this->options($options));
 
         self::assertNotNull($call);
-        self::assertSame($asked, str_ends_with((string) $call->messages[0]['content'], ChatLoopPrompt::SEARCH_ASKED));
-        self::assertStringNotContainsString(ChatLoopPrompt::SEARCH_ASKED, $call->basePrompt, 'only the first call carries it');
+        self::assertSame($asked, str_ends_with((string) $call->messages[1]['content'], ChatLoopPrompt::SEARCH_ASKED));
+        self::assertStringNotContainsString(ChatLoopPrompt::SEARCH_ASKED, (string) $call->messages[0]['content'], 'the system prompt stays the same from call to call');
     }
 
     /**
@@ -424,17 +512,17 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         $call = $this->turn()->prepare($this->chatTurn(), $this->choice(), $this->messages(), [], $this->options(['web_search' => true]));
 
         self::assertNotNull($call);
-        self::assertStringNotContainsString(ChatLoopPrompt::SEARCH_ASKED, (string) $call->messages[0]['content']);
+        self::assertStringNotContainsString(ChatLoopPrompt::SEARCH_ASKED, (string) json_encode($call->messages));
     }
 
-    private function turn(string $env = '1', ?ProjectTurnContext $project = null, bool $queueDown = false): ChatLoopTurn
+    private function turn(string $env = '1', ?ProjectTurnContext $project = null, bool $queueDown = false, bool $sendsTools = true): ChatLoopTurn
     {
         $config = new ChatLoopConfig($this->createStub(ConfigRepository::class), $env);
         $models = $this->createStub(ModelConfigService::class);
         $models->method('getDefaultModel')->willReturn(3);
         $loopModels = $this->createStub(ChatLoopModels::class);
         $loopModels->method('loops')->willReturn(true);
-        $loopModels->method('sendsTools')->willReturn(true);
+        $loopModels->method('sendsTools')->willReturn($sendsTools);
         $projects = $this->createStub(ProjectChatScope::class);
         $projects->method('forChat')->willReturn($project);
 
@@ -532,9 +620,9 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         return new ChatTurn($message, [], ['topic' => 'general', 'language' => 'de'], ['track_id' => self::TRACK_ID], null, null, new PerfTimer(), new ChatKnowledge(), new ChatPersonalContext($this->user));
     }
 
-    private function choice(?Model $model = null): ChatModelChoice
+    private function choice(?Model $model = null, string $provider = 'test'): ChatModelChoice
     {
-        return new ChatModelChoice(3, 'test', 'test-model', self::USER_ID, false, false, false, $model);
+        return new ChatModelChoice(3, $provider, 'test-model', self::USER_ID, false, false, false, $model);
     }
 
     private function rates(): RateLimitService
