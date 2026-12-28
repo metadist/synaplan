@@ -857,7 +857,7 @@ regenerated in the same PR.
 | `GET /projects` · `POST /projects` | PJ3 | list (pinned first) · `{name, description?}` |
 | `GET` · `PATCH` · `DELETE /projects/{uuid}` | PJ3, PJ4 | `{name, description, instructions, pinned}`; delete takes `?chats=keep \| delete` |
 | `GET /projects/{uuid}/sources` | PJ3 | rows with state `reading \| ready \| failed` |
-| `POST /projects/{uuid}/sources` | PJ3 | multipart file, or `{type: "link", url}`, or `{type: "text", title, text}` |
+| `POST /projects/{uuid}/sources` | PJ3 | multipart file, or `{type: "link", url}`, or `{type: "text", title, text}`. A refusal that has a known reason carries `code`: `project_full`, `storage_full` or `text_too_long` |
 | `POST /projects/{uuid}/sources/{fileId}/refresh` · `DELETE …/{fileId}` | PJ3 | |
 | `GET /projects/{uuid}/chats` · `POST /projects/{uuid}/chats` | PJ3 | list · new chat in the project `{title}` |
 | `PUT` · `DELETE /projects/{uuid}/chats/{chatId}` | PJ3 | move a chat into the project · out of it |

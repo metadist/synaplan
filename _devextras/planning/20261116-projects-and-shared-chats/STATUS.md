@@ -5749,12 +5749,33 @@ The flag migration that turns projects and mails as files on is #3778.
     (file 3,001: read, sorted, three suggestions), moving files, the rest
     failing and "Try again", an operator's limit, a new empty project,
     deleting both projects, five languages, dark, 390 px.
-  - **Not tested:** a real phone, Safari, Firefox by hand, the built
-    frontend.
-  - **Found on the way, older than this and not fixed here:** the question
-    before deleting a project with two or more chats does not say that its
-    files go too (`projects.deleteWithChats`, the plural form, five
-    languages); Undo after moving a file is drawn only once the pointer
-    leaves the list; "Undo" of a removed item pressed after changing to
-    another project asks the wrong project; the refusal of an upload to a
-    full project is the server's English sentence in every language.
+  - **Four older faults, found on the way and fixed here** (the owner,
+    2026-12-28: fix them now):
+    - The question before a project is deleted names all that goes with it
+      (files, tasks, dates, notes), says that it cannot be undone, and
+      only then asks about the chats (`projects.deleteWhat`,
+      `deleteWhatBoard`, `deleteForGood`, `deleteChats`).
+    - Undo after moving a file is drawn at once, also with the pointer on
+      the list.
+    - Undo goes to the project it was offered in, for items and for files,
+      also after leaving the page.
+    - A refused file or link says why in the language of the page: the
+      server sends a `code` with the refusal (`sourceRefusal.ts`), and a
+      link that could not be read stores its reason (`FileFailure`).
+  - **One answer to thousands of proposals.** "Add all" and its Undo wrote
+    to the database once per proposal: 1,000 took 17.0 s, 3,000 were not
+    done after 100 s. Now it is one write: 3,000 take 1.3 s, Undo 1.0 s
+    (a script that calls `ProjectItemAnswers::answer()` and rolls back;
+    `php bin/phpunit --filter testThousandsOfProposalsAreStoredInOneGo`
+    holds the one write).
+  - **Walked again** after these fixes, by script on the running stack and
+    on the built frontend (`vite build`, served with the API on one
+    address): the four faults in Chromium, Firefox and WebKit, on a
+    computer and in phone size, light and dark; the long lists, a part that fails
+    and "Try again" in all three; "Add all" for 406 proposals and its Undo
+    in Chromium and Firefox; six links that cannot be read in WebKit;
+    deleting with none, one and two chats, from the page, from the sidebar
+    and with the board off. By hand in Safari of the iPhone simulator
+    (iOS 27.3, built frontend): moving a file and Undo, removing a task
+    and Undo, the question before deleting, links that failed.
+  - **Not tested:** a real phone. In the simulator only taps, no typing.

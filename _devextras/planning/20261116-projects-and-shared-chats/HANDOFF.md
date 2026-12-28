@@ -155,8 +155,8 @@ each one starts)
   language asked for helps; weekdays and repeats are given or checked in
   code. The status reads plainer than on Claude Sonnet 5, and a title now
   and then stays in its own language. Walk a changed prompt several times.
-- **`ProjectWorkspace.vue` has 298 lines, the limit is 300**, and
-  `createFileList()` in `useProjectFiles.ts` 98 of 100. New code for the
+- **`ProjectWorkspace.vue` has 300 lines, the limit is 300**, and
+  `createFileList()` in `useProjectFiles.ts` 99 of 100. New code for the
   project page goes into a file of its own.
 - **Merging needs the owner's word for each pull request**, also when CI
   is green. A "merge without review" covered only the one it was said for.
@@ -1907,8 +1907,11 @@ Was gebaut ist (Details und Walk-Protokoll in `STATUS.md`, "2026-12-01 — PJ49"
   Temp-Dateien gelesen und in `finally` gelöscht.
 - **Fehlerzeile:** neue Spalte `BFILES.BFAILURE` (Migration
   `Version20261201120000`, Owner genehmigt) mit Codes `mail_no_reader`,
-  `mail_encrypted`, `mail_unreadable`, `no_text`, `no_speech`; die Dateiliste zeigt
-  den Grund als Tooltip (`files.failure.*`, fünf Sprachen). Upload-Knopf und Ablegen
+  `mail_encrypted`, `mail_unreadable`, `no_text`, `no_speech`, für Links seit
+  2026-12-28 auch `page_login`, `page_refused`, `page_unsupported`, `page_no_text`,
+  `page_unreachable`, `storage_full`, `not_saved` (`FileFailure::ofPage()`); die
+  Dateiliste zeigt den Grund als Tooltip, das Projekt in der Zeile
+  (`files.failure.*`, fünf Sprachen). Upload-Knopf und Ablegen
   auf einen Ordner zeigen den Satz einer unlesbaren Mail als Toast.
 - **Im Chat:** `MessagePreProcessor::readMail()` liest eine noch ungelesene Mail
   über die Intake. Für jede Mail (neu gelesen oder aus der Bibliothek) hängt
