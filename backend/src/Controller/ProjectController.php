@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Attribute\OpenApi\Project\FileReadingRefused;
 use App\Entity\Chat;
 use App\Entity\Project;
 use App\Entity\User;
@@ -287,13 +288,14 @@ final class ProjectController extends AbstractController
                         new OA\Property(property: 'filename', type: 'string'),
                         new OA\Property(property: 'error', type: 'string'),
                         new OA\Property(property: 'code', type: 'string', enum: ['type_refused', 'too_large', 'empty', 'rate_limited', 'storage_full', 'failed'], example: 'type_refused'),
+                        new OA\Property(property: 'resetAt', type: 'integer', description: 'Only with `rate_limited`: Unix time at which the next file may be read. Missing when the limit never frees again by itself', example: 1767225600),
                     ], type: 'object')),
                 ]
             )),
             new OA\Response(response: 401, description: 'Not authenticated'),
             new OA\Response(response: 404, description: 'No such project, or the feature is off'),
             new OA\Response(response: 409, description: 'A limit was reached: the project holds PROJECTS.MAX_SOURCES files (code `project_full`), or the storage of the account is full (code `storage_full`)'),
-            new OA\Response(response: 429, description: 'Too many sources read in a short time'),
+            new FileReadingRefused('The limit for reading files is used up (code `rate_limited`); nothing was added'),
             new OA\Response(response: 422, description: 'The request names no valid source, or the text is too long (code `text_too_long`)'),
         ]
     )]
@@ -344,7 +346,7 @@ final class ProjectController extends AbstractController
             new OA\Response(response: 404, description: 'No such project or source, or the feature is off'),
             new OA\Response(response: 409, description: 'The storage of the account is full (code `storage_full`); the earlier snapshot stays'),
             new OA\Response(response: 422, description: 'Pasted text, or a file that is already read or being read'),
-            new OA\Response(response: 429, description: 'Too many sources read in a short time, or the monthly budget is used up; the file stays unread'),
+            new FileReadingRefused('The limit for reading files (code `rate_limited`) or the monthly budget (code `budget_used_up`) is used up; the file stays as it was'),
             new OA\Response(response: 502, description: 'The page could not be read; the earlier snapshot stays'),
         ]
     )]
@@ -379,7 +381,7 @@ final class ProjectController extends AbstractController
             )),
             new OA\Response(response: 401, description: 'Not authenticated'),
             new OA\Response(response: 404, description: 'No such project, or the feature is off'),
-            new OA\Response(response: 429, description: 'The rate limit or the monthly budget is used up; nothing changed'),
+            new FileReadingRefused('The limit for reading files (code `rate_limited`) or the monthly budget (code `budget_used_up`) is used up; nothing changed'),
         ]
     )]
     public function sourcesRead(string $uuid, #[CurrentUser] ?User $user): JsonResponse
@@ -671,7 +673,9 @@ final class ProjectController extends AbstractController
         try {
             return $action();
         } catch (ProjectException $e) {
-            return $this->json(array_filter(['error' => $e->getMessage(), 'code' => $e->reason], \is_string(...)), $e->getCode());
+            $body = ['error' => $e->getMessage(), 'code' => $e->reason, 'resetAt' => $e->resetAt];
+
+            return $this->json(array_filter($body, static fn (mixed $value): bool => null !== $value), $e->getCode());
         }
     }
 

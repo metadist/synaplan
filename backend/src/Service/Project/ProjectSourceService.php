@@ -69,7 +69,7 @@ final readonly class ProjectSourceService
     /**
      * @param list<UploadedFile> $uploaded
      *
-     * @return array{added: list<ProjectSource>, errors: list<array{filename: string, error: string, code: string}>}
+     * @return array{added: list<ProjectSource>, errors: list<array{filename: string, error: string, code: string, resetAt?: int}>}
      */
     public function addFiles(Project $project, User $user, array $uploaded): array
     {
@@ -89,19 +89,7 @@ final readonly class ProjectSourceService
         $this->queue->addedAll($project, $changed);
         $added = [] === $changed ? [] : $this->presenter->presentAll($project, $changed);
 
-        $errors = [];
-        foreach ($result['errors'] as $error) {
-            if (\is_array($error)) {
-                $message = \is_string($error['error'] ?? null) ? $error['error'] : 'Upload failed';
-                $errors[] = [
-                    'filename' => \is_string($error['filename'] ?? null) ? $error['filename'] : '',
-                    'error' => $message,
-                    'code' => UploadRefusal::codeOf($message),
-                ];
-            }
-        }
-
-        return ['added' => $added, 'errors' => $errors];
+        return ['added' => $added, 'errors' => $this->refusals($result['errors'], $user)];
     }
 
     public function addLink(Project $project, User $user, string $url): ProjectSource
@@ -152,7 +140,7 @@ final readonly class ProjectSourceService
     /**
      * Reads a source again: a link is fetched again; a file that was never
      * read (a picture, film or recording) or could not be read is read now.
-     * Over the person's budget the file stays as it was (429).
+     * Over the person's limit or budget the file stays as it was (429).
      */
     public function refresh(Project $project, User $user, int $fileId): ProjectSource
     {
@@ -172,17 +160,25 @@ final readonly class ProjectSourceService
 
         $row = $this->rows->record($project, $file, (int) $user->getId());
         if (ProjectSource::STATE_UNREAD === $state && ProjectSourcePresenter::isFromChat($row)) {
-            // Indexing its own text costs nothing; the reader checks the
-            // budget itself before it has to read a picture or a recording.
+            // Indexing its own text costs nothing. A file without text is
+            // read first, and the background reader that is over the limit or
+            // the budget leaves it unread without a word: say it here.
+            if ('' === trim($file->getFileText())) {
+                if ($file->isMedia()) {
+                    $this->indexer->assertRate($user);
+                }
+                $this->indexer->assertBudget($user);
+            }
             $this->queue->arrived($project, $file, $row);
 
             return $this->present($project, $file);
         }
+        $this->indexer->assertRate($user);
         $this->indexer->assertBudget($user);
         $result = $this->uploads->describeVectorizeAndSort($file, $user);
         if (!$result['success']) {
             if ('rate_limited' === ($result['errorType'] ?? null)) {
-                throw ProjectException::rateLimited('Rate limit exceeded for file analysis');
+                throw ProjectException::rateLimited($this->indexer->freeAgainAt($user));
             }
             $this->indexer->fail($file, $result['error'] ?? 'The file could not be read');
         }
@@ -217,6 +213,37 @@ final readonly class ProjectSourceService
         }
 
         return $file;
+    }
+
+    /**
+     * The files an upload refused, each with the reason the page says.
+     *
+     * @param array<mixed> $errors
+     *
+     * @return list<array{filename: string, error: string, code: string, resetAt?: int}>
+     */
+    private function refusals(array $errors, User $user): array
+    {
+        $refusals = [];
+        foreach ($errors as $error) {
+            if (\is_array($error)) {
+                $message = \is_string($error['error'] ?? null) ? $error['error'] : 'Upload failed';
+                $refusals[] = [
+                    'filename' => \is_string($error['filename'] ?? null) ? $error['filename'] : '',
+                    'error' => $message,
+                    'code' => UploadRefusal::codeOf($message),
+                ];
+            }
+        }
+        $overLimit = array_keys(array_column($refusals, 'code'), UploadRefusal::RATE, true);
+        $resetAt = [] === $overLimit ? null : $this->indexer->freeAgainAt($user);
+        if (null !== $resetAt) {
+            foreach ($overLimit as $key) {
+                $refusals[$key]['resetAt'] = $resetAt;
+            }
+        }
+
+        return $refusals;
     }
 
     /**
