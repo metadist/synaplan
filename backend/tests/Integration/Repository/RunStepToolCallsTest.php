@@ -45,15 +45,17 @@ final class RunStepToolCallsTest extends KernelTestCase
         $this->step(self::RUN, 2, ChatRunEvents::TOOL_RESULT, ['tool' => 'web_fetch', 'failed' => true, 'args' => '{"url": "https://example.org"}', 'result' => 'page text']);
         $this->step(self::RUN, 1, ChatRunEvents::TOOL_RESULT, ['tool' => 'web_search', 'failed' => false, 'args' => "{\n    \"query\": \"Zweiter \\\"Weltkrieg\\\"\"\n}", 'result' => 'hits']);
         $this->step(self::RUN, 3, ChatRunEvents::TOOL_CALL, ['tool' => 'web_search']);
+        $this->step(self::RUN, 4, ChatRunEvents::TOOL_RESULT, ['tool' => 'send_mail', 'failed' => false, 'declined' => true, 'args' => '{}']);
         $this->step(self::OTHER_RUN, 1, ChatRunEvents::TOOL_RESULT, ['tool' => 'search_files', 'failed' => false, 'args' => '{}']);
         $this->em->flush();
 
         $calls = $this->steps->toolCallsOfReplies([(int) $reply->getId(), (int) $plain->getId()], ChatRunDelivery::META, ChatRunEvents::TOOL_RESULT);
 
         self::assertSame([
-            ['message' => $reply->getId(), 'tool' => 'web_search', 'failed' => false, 'args' => "{\n    \"query\": \"Zweiter \\\"Weltkrieg\\\"\"\n}"],
-            ['message' => $reply->getId(), 'tool' => 'web_fetch', 'failed' => true, 'args' => '{"url": "https://example.org"}'],
-        ], $calls);
+            ['message' => $reply->getId(), 'tool' => 'web_search', 'failed' => false, 'declined' => false, 'args' => "{\n    \"query\": \"Zweiter \\\"Weltkrieg\\\"\"\n}"],
+            ['message' => $reply->getId(), 'tool' => 'web_fetch', 'failed' => true, 'declined' => false, 'args' => '{"url": "https://example.org"}'],
+            ['message' => $reply->getId(), 'tool' => 'send_mail', 'failed' => false, 'declined' => true, 'args' => '{}'],
+        ], $calls, 'a step kept before there was a declined state counts as not declined');
         self::assertSame([], $this->steps->toolCallsOfReplies([], ChatRunDelivery::META, ChatRunEvents::TOOL_RESULT));
         self::assertCount(1, $this->steps->toolCallsOfReplies([(int) $other->getId()], ChatRunDelivery::META, ChatRunEvents::TOOL_RESULT));
     }

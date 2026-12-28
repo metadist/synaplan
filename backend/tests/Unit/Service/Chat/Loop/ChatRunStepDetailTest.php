@@ -25,11 +25,24 @@ final class ChatRunStepDetailTest extends TestCase
         self::assertSame('call_9', $data['id']);
         self::assertSame(840, $data['ms']);
         self::assertFalse($data['failed']);
+        self::assertFalse($data['declined']);
         self::assertSame(23, $data['chars']);
         self::assertSame('1. Release notes of May', $data['result']);
         self::assertFalse($data['truncated']);
         self::assertSame(['query' => 'release notes', 'limit' => 5], json_decode($data['args'], true));
         self::assertArrayNotHasKey('title', $data);
+    }
+
+    public function testADeclinedCallIsNeitherDoneNorFailed(): void
+    {
+        $call = ['id' => 'c', 'name' => 'send_mail', 'args' => ['subject' => 'Summary']];
+        $declined = ChatToolResult::declined('The person did not approve this action.');
+
+        $data = ChatRunStepDetail::tool($call, $declined, 0);
+
+        self::assertTrue($data['declined']);
+        self::assertFalse($data['failed']);
+        self::assertTrue($declined->within(20)->named('Send mail', 'builtin')->noting('More.')->declined, 'the state stays with the result');
     }
 
     public function testCredentialsNeverReachAKeptStep(): void

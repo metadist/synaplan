@@ -169,6 +169,19 @@
         "connected_tools": "A consulté vos outils connectés",
         "tool": "A exécuté"
       },
+      "notDone": {
+        "web_search": "N’a pas cherché sur le web",
+        "web_fetch": "N’a pas lu la page",
+        "send_mail": "N’a pas envoyé l’e-mail",
+        "share_link": "N’a pas créé le lien public",
+        "save_to_folder": "N’a pas enregistré dans votre dossier",
+        "save_to_notion": "N’a pas enregistré dans Notion",
+        "send_to_platform": "N’a pas envoyé vers votre cloud",
+        "add_to_calendar": "N’a pas créé l’événement",
+        "add_to_knowledge": "N’a pas ajouté à vos connaissances",
+        "run_code": "N’a pas exécuté le code",
+        "tool": "N’a pas exécuté"
+      },
       "count": {
         "search": "{count} recherche | {count} recherches",
         "page": "{count} page | {count} pages",
@@ -176,7 +189,8 @@
         "table": "{count} calcul | {count} calculs",
         "app": "{count} outil | {count} outils",
         "made": "{count} nouveau fichier | {count} nouveaux fichiers",
-        "failed": "{count} en échec"
+        "failed": "{count} en échec",
+        "declined": "{count} non approuvé | {count} non approuvés"
       },
       "table": {
         "contains": "{column} contient {value}",
@@ -199,7 +213,8 @@
       "result": "Résultat",
       "noResult": "Rien n'a été renvoyé.",
       "truncated": "Raccourci : seul le début est affiché.",
-      "failed": "échec"
+      "failed": "échec",
+      "declined": "non approuvé"
     },
     "listOrigin": {
       "web": "Chat",
