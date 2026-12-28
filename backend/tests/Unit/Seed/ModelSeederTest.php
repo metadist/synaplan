@@ -522,7 +522,7 @@ final class ModelSeederTest extends TestCase
         $existing[] = $renamed;
         $statements = [];
         $connection = $this->createMock(Connection::class);
-        $connection->method('fetchAllAssociative')->willReturn(array_map([$this, 'toDbRow'], $existing));
+        $connection->method('fetchAllAssociative')->willReturnCallback(self::rowsOrNoInterval(array_map([$this, 'toDbRow'], $existing)));
         $connection->expects($this->once())->method('executeStatement')
             ->willReturnCallback(static function (string $sql, array $params = []) use (&$statements): int {
                 $statements[] = [$sql, $params];
@@ -704,6 +704,19 @@ final class ModelSeederTest extends TestCase
     }
 
     /**
+     * The seeder reads the models and the open price intervals. No model here
+     * has one; CatalogPriceIntervalsTest covers those that do.
+     *
+     * @param list<array<string, mixed>> $models
+     *
+     * @return \Closure(string): list<array<string, mixed>>
+     */
+    private static function rowsOrNoInterval(array $models): \Closure
+    {
+        return static fn (string $sql): array => str_contains($sql, 'BMODEL_PRICE_HISTORY') ? [] : $models;
+    }
+
+    /**
      * Build a Connection mock that returns the given rows for the seeder's
      * SELECT and asserts the expected number of write calls.
      *
@@ -717,7 +730,7 @@ final class ModelSeederTest extends TestCase
         $rows = array_map([$this, 'toDbRow'], $existing);
 
         // @phpstan-ignore-next-line method.notFound
-        $mock->method('fetchAllAssociative')->willReturn($rows);
+        $mock->method('fetchAllAssociative')->willReturnCallback(self::rowsOrNoInterval($rows));
 
         // @phpstan-ignore-next-line method.notFound
         $expectation = $mock->expects($this->exactly($expectedWrites))->method('executeStatement');

@@ -39,6 +39,10 @@ use Symfony\Component\Lock\LockFactory;
  *        - otherwise → PRESERVE (assume the operator customised it manually,
  *          err on the side of not destroying data).
  *
+ * Every row but a preserved one is also billed at the price it shows: an open
+ * price interval that says another is closed, unless an administrator set it
+ * ({@see CatalogPriceIntervals}).
+ *
  * A catalog row is found by its key, never by its number: BMODELS.BCATALOGKEY
  * holds {@see ModelCatalog::key()} on every row the catalog wrote. A new
  * catalog model goes under the id the catalog names while that is free, else
@@ -143,11 +147,29 @@ final readonly class ModelSeeder implements SeederInterface
             self::ACTION_PRESERVE => 0,
             self::ACTION_SKIP => 0,
         ];
+        $priceIntervals = new CatalogPriceIntervals($this->connection);
+        $openIntervals = $priceIntervals->open();
+        $notes = [];
         $waiting = [];
         foreach ($entries as $entry) {
             $id = $ids[ModelCatalog::key($entry)] ?? null;
             if (null !== $id) {
-                ++$counters[$this->processRow(array_merge($entry, ['id' => $id, 'catalogId' => $entry['id']]), $rows[$id])];
+                $action = $this->processRow(array_merge($entry, ['id' => $id, 'catalogId' => $entry['id']]), $rows[$id]);
+                ++$counters[$action];
+                $interval = self::ACTION_PRESERVE === $action ? null : $openIntervals[$id] ?? null;
+                // LiteLLM's price stays in the row; otherwise the row now holds the catalog's.
+                $row = CatalogPriceOwnership::shouldKeepLiteLlmPrice($rows[$id], $entry) ? $rows[$id] : $entry;
+                if (null !== $interval && CatalogPriceIntervals::isStale($interval, $row)) {
+                    $priceIntervals->close($interval);
+                    $notes[] = sprintf(
+                        '%s (id %d) is billed at the price it shows again. An open price interval said otherwise (%s in, %s out, %s cached) and was closed.',
+                        $this->describe($entry),
+                        $id,
+                        (float) $interval['BPRICEIN'],
+                        (float) $interval['BPRICEOUT'],
+                        null === $interval['BCACHEPRICEIN'] ? 'default' : (float) $interval['BCACHEPRICEIN'],
+                    );
+                }
             } elseif (isset($rows[$entry['id']])) {
                 // Added last. An insert without an id takes the next free
                 // one, and that must not be an id an entry of this same run
@@ -159,7 +181,6 @@ final readonly class ModelSeeder implements SeederInterface
             }
         }
 
-        $notes = [];
         foreach ($waiting as $entry) {
             $id = ModelCatalog::insert($this->connection, array_merge($entry, ['id' => null, 'catalogId' => $entry['id']]));
             ++$counters[self::ACTION_INSERT];
