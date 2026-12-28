@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Service\Auth;
 
 use Psr\Log\LoggerInterface;
-use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Lock\Exception\ExceptionInterface as LockException;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\LockInterface;
@@ -26,21 +25,15 @@ final readonly class OidcFirstSignInLock
     /** A holder that died gives the subject back after this, in a store that expires. */
     private const TTL_SECONDS = 10.0;
 
-    /** Nobody waits longer for a turn, however many are ahead. */
-    private const WAIT_SECONDS = 10;
-
-    private const RETRY_SECONDS = 0.05;
-
     public function __construct(
         private LockFactory $locks,
         private LoggerInterface $logger,
-        private ClockInterface $clock,
     ) {
     }
 
     /**
-     * Without a turn in time, or without a lock store, the sign-in runs all
-     * the same, and the unique keys of the account and its identity decide.
+     * Without a lock store the sign-in runs all the same, and the unique
+     * keys of the account and its identity decide.
      *
      * @template T
      *
@@ -63,21 +56,13 @@ final readonly class OidcFirstSignInLock
 
     private function acquire(LockInterface $lock, string $source): bool
     {
-        $deadline = $this->clock->now()->modify('+'.self::WAIT_SECONDS.' seconds');
-        $failure = null;
         try {
-            do {
-                if ($lock->acquire()) {
-                    return true;
-                }
-                $this->clock->sleep(self::RETRY_SECONDS);
-            } while ($this->clock->now() < $deadline);
+            return $lock->acquire(true);
         } catch (LockException $e) {
-            $failure = $e;
-        }
-        $this->logger->warning('OIDC first sign-in runs without its lock', ['source' => $source, 'exception' => $failure]);
+            $this->logger->warning('OIDC first sign-in runs without its lock', ['source' => $source, 'exception' => $e]);
 
-        return false;
+            return false;
+        }
     }
 
     /** A lock that cannot be given back expires; the sign-in is done. */

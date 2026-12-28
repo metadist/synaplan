@@ -8,7 +8,6 @@ use App\Service\Auth\OidcFirstSignInLock;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
-use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Lock\Exception\LockConflictedException;
 use Symfony\Component\Lock\Key;
 use Symfony\Component\Lock\LockFactory;
@@ -22,7 +21,7 @@ final class OidcFirstSignInLockTest extends TestCase
     public function testTheSubjectIsHeldWhileItsSignInRunsAndFreeAfterwards(): void
     {
         $store = $this->recordingStore();
-        $lock = new OidcFirstSignInLock(new LockFactory($store), new NullLogger(), new MockClock());
+        $lock = new OidcFirstSignInLock(new LockFactory($store), new NullLogger());
 
         $answer = $lock->run(self::ISSUER, 'sub-a', static function () use ($store): string {
             self::assertCount(1, $store->held, 'Held while the account is made.');
@@ -37,7 +36,7 @@ final class OidcFirstSignInLockTest extends TestCase
     public function testASignInThatFailsGivesTheSubjectBack(): void
     {
         $store = $this->recordingStore();
-        $lock = new OidcFirstSignInLock(new LockFactory($store), new NullLogger(), new MockClock());
+        $lock = new OidcFirstSignInLock(new LockFactory($store), new NullLogger());
 
         try {
             $lock->run(self::ISSUER, 'sub-a', self::failingSignIn(...));
@@ -52,40 +51,23 @@ final class OidcFirstSignInLockTest extends TestCase
     public function testASubjectThatIsHeldElsewhereIsWaitedFor(): void
     {
         $store = $this->createMock(PersistingStoreInterface::class);
-        $refusals = 3;
-        $store->expects(self::exactly(4))->method('save')->willReturnCallback(static function () use (&$refusals): void {
+        $refusals = 1;
+        $store->expects(self::exactly(2))->method('save')->willReturnCallback(static function () use (&$refusals): void {
             if ($refusals-- > 0) {
                 throw new LockConflictedException();
             }
         });
         $logger = $this->createMock(LoggerInterface::class);
         $logger->expects(self::never())->method('warning');
-        $clock = new MockClock('2026-12-28 10:00:00');
 
-        $lock = new OidcFirstSignInLock(new LockFactory($store), $logger, $clock);
-
-        self::assertSame('signed in', $lock->run(self::ISSUER, 'sub-a', static fn (): string => 'signed in'));
-        self::assertGreaterThan(new \DateTimeImmutable('2026-12-28 10:00:00'), $clock->now());
-    }
-
-    public function testNobodyWaitsLongerThanTenSeconds(): void
-    {
-        $store = $this->createMock(PersistingStoreInterface::class);
-        $store->method('save')->willThrowException(new LockConflictedException());
-        $store->expects(self::never())->method('delete');
-        $logger = $this->createMock(LoggerInterface::class);
-        $logger->expects(self::once())->method('warning')->with('OIDC first sign-in runs without its lock');
-        $clock = new MockClock('2026-12-28 10:00:00');
-
-        $lock = new OidcFirstSignInLock(new LockFactory($store), $logger, $clock);
+        $lock = new OidcFirstSignInLock(new LockFactory($store), $logger);
 
         self::assertSame('signed in', $lock->run(self::ISSUER, 'sub-a', static fn (): string => 'signed in'));
-        self::assertEqualsWithDelta(10.0, (float) $clock->now()->format('U.u') - (float) (new \DateTimeImmutable('2026-12-28 10:00:00'))->format('U.u'), 0.2);
     }
 
     public function testAnotherSubjectOrIssuerDoesNotWait(): void
     {
-        $lock = new OidcFirstSignInLock(new LockFactory(new InMemoryStore()), new NullLogger(), new MockClock());
+        $lock = new OidcFirstSignInLock(new LockFactory(new InMemoryStore()), new NullLogger());
 
         $answer = $lock->run(self::ISSUER, 'sub-a', static fn () => $lock->run(
             self::ISSUER,
@@ -103,7 +85,7 @@ final class OidcFirstSignInLockTest extends TestCase
         $logger = $this->createMock(LoggerInterface::class);
         $logger->expects(self::once())->method('warning')->with('OIDC first sign-in runs without its lock');
 
-        $lock = new OidcFirstSignInLock(new LockFactory($store), $logger, new MockClock());
+        $lock = new OidcFirstSignInLock(new LockFactory($store), $logger);
 
         self::assertSame('signed in', $lock->run(self::ISSUER, 'sub-a', static fn (): string => 'signed in'));
     }
@@ -115,7 +97,7 @@ final class OidcFirstSignInLockTest extends TestCase
         $logger = $this->createMock(LoggerInterface::class);
         $logger->expects(self::once())->method('warning')->with('The lock of an OIDC first sign-in was not given back');
 
-        $lock = new OidcFirstSignInLock(new LockFactory($store), $logger, new MockClock());
+        $lock = new OidcFirstSignInLock(new LockFactory($store), $logger);
 
         self::assertSame('signed in', $lock->run(self::ISSUER, 'sub-a', static fn (): string => 'signed in'));
     }
