@@ -158,6 +158,7 @@ final class ProjectSettingsFromEnvTest extends TestCase
     {
         self::assertFalse(ConfigEnvOverride::isOverridable(ProjectsConfig::GROUP, ProjectsConfig::ENABLED));
         self::assertFalse(ConfigEnvOverride::isOverridable(ProjectsConfig::GROUP, ProjectsConfig::BOARD_ENABLED));
+        self::assertFalse(ConfigEnvOverride::isOverridable(ProjectsConfig::GROUP, ProjectsConfig::CALENDAR_FEED_ENABLED));
 
         $ignored = new ProjectsConfig($this->pinnedRepository([
             'CONFIG_PROJECTS_ENABLED' => '1',

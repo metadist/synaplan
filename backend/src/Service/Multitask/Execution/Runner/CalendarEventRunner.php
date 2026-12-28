@@ -123,7 +123,7 @@ final readonly class CalendarEventRunner implements TaskRunner
 
         $messageText = (string) $context->message->getText();
         $language = $this->utteranceLanguage($context, $messageText);
-        $ownerId = (int) ($context->userId ?? $context->message->getUserId());
+        $ownerId = (int) ($context->userId ?? Message::personOf($context->message));
 
         // A resumed step writes the entries its owner approved, not a second
         // reading. Every approval states its entries (none for an event the

@@ -142,6 +142,22 @@ final class StreamReplyPersisterTest extends TestCase
         }
     }
 
+    /** A question lies in the account of its chat, whoever wrote it. So does its answer. */
+    public function testTheAnswerToSomebodyElseLiesInTheAccountOfTheChat(): void
+    {
+        $chat = $this->chat()->setUserId(5);
+        $row = $this->reply($chat->getId(), 5);
+        $this->em->method('find')->willReturn($row);
+        $question = (new Message())->setUserId(5)->setAuthorId(7)->setDirection('IN')->setProviderIndex('WEB')->setText('Make me slides');
+
+        [$answer] = $this->persist('Answer', 'chat', chat: $chat, question: $question);
+        [$handedOver] = $this->persist('Let me look.', 'chat', [ChatLoopTurn::REPLY_ID => 31], $chat, question: $question);
+
+        self::assertSame(5, $answer->outgoing->getUserId());
+        self::assertNull($answer->outgoing->authorId());
+        self::assertSame($row, $handedOver->outgoing);
+    }
+
     public function testAContinuationAppendsToItsAnswerAndKeepsItsRequestHidden(): void
     {
         $answer = (new Message())->setUserId(7)->setDirection('OUT')->setText('First half, ')->setStatus('complete');
@@ -239,10 +255,11 @@ final class StreamReplyPersisterTest extends TestCase
      *
      * @return array{0: StreamReply, 1: list<array<string, mixed>>, 2: Message}
      */
-    private function persist(string $responseText, string $topic, array $metadata = [], ?Chat $chat = null, ?Message $continued = null): array
+    private function persist(string $responseText, string $topic, array $metadata = [], ?Chat $chat = null, ?Message $continued = null, ?Message $question = null): array
     {
         $turn = $this->turn();
         $state = $this->state($turn);
+        $state->incoming = $question ?? $state->incoming;
         $state->chat = $chat;
         $state->continued = $continued;
         if (null !== $continued) {

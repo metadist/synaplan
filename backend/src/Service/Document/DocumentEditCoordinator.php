@@ -61,7 +61,7 @@ final readonly class DocumentEditCoordinator
 
     public function shouldRun(string $topic, ?Model $model, Message $message): bool
     {
-        if ('officemaker' !== $topic || !$this->config->isEnabled($message->getUserId())) {
+        if ('officemaker' !== $topic || !$this->config->isEnabled(Message::personOf($message))) {
             return false;
         }
         if (null === $model || !$model->hasFeature('tool_use')) {
@@ -112,7 +112,7 @@ final readonly class DocumentEditCoordinator
         }
 
         try {
-            $loopResult = $this->loop->run($messages, $session, $options, $message->getUserId(), $onStep);
+            $loopResult = $this->loop->run($messages, $session, $options, Message::personOf($message), $onStep);
             // The model's last call may have run for a while: ask once more
             // before the document becomes a file.
             if (null !== $beat) {
@@ -185,7 +185,7 @@ final readonly class DocumentEditCoordinator
      */
     public function editCopy(File $file, Message $message, array $messages, array $options): ?DocumentEditResult
     {
-        if ($file->getUserId() !== $message->getUserId()) {
+        if ($file->getUserId() !== Message::personOf($message)) {
             return null;
         }
         $opened = $this->sessionOf($file);
@@ -200,7 +200,7 @@ final readonly class DocumentEditCoordinator
             .str_replace('</open_file>', '', mb_substr($this->asItStands($source->model), 0, self::OPEN_FILE_CHARS))."\n</open_file>"];
 
         try {
-            $loopResult = $this->loop->run($messages, $session, $options, $message->getUserId());
+            $loopResult = $this->loop->run($messages, $session, $options, Message::personOf($message));
         } catch (\Throwable $e) {
             $this->logger->warning('DocumentEditCoordinator: the edit of a named file failed', ['file_id' => $file->getId(), 'error' => $e->getMessage()]);
 
@@ -384,7 +384,7 @@ final readonly class DocumentEditCoordinator
         $filename = $session->filename ?? $this->defaultFilename($session->kind());
         if (null !== $session->fileId) {
             $file = $this->fileRepository->find($session->fileId);
-            if (null === $file || $file->getUserId() !== $message->getUserId()) {
+            if (null === $file || $file->getUserId() !== Message::personOf($message)) {
                 return null;
             }
             $this->revisions->writeBinary($file, $session->model);
@@ -392,7 +392,7 @@ final readonly class DocumentEditCoordinator
             return $file;
         }
 
-        $userId = $message->getUserId();
+        $userId = Message::personOf($message);
         $userBase = $this->userUploadPathBuilder->buildUserBaseRelativePath($userId);
         $relative = $userBase.'/'.date('Y').'/'.date('m').'/'.StoredDocumentName::build($filename, $session->kind());
         $absolute = $this->uploadDir.'/'.$relative;

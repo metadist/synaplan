@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Multitask\Execution\Runner;
 
 use App\Entity\File;
+use App\Entity\Message;
 use App\Repository\FileRepository;
 use App\Service\File\ConversationFile;
 use App\Service\File\ConversationFileCatalog;
@@ -189,7 +190,7 @@ final readonly class DocumentExportRunner implements TaskRunner
 
     private function loadFile(ConversationFile $entry, NodeContext $context): ?File
     {
-        $userId = (int) ($context->userId ?? $context->message->getUserId());
+        $userId = (int) ($context->userId ?? Message::personOf($context->message));
 
         if (null !== $entry->fileId) {
             $file = $this->files->find($entry->fileId);

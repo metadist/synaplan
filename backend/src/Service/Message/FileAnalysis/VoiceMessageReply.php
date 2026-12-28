@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Message\FileAnalysis;
 
 use App\AI\Service\AiFacade;
+use App\Entity\Message;
 use App\Service\Iam\Policy\GroupPolicyService;
 use App\Service\ModelConfigService;
 use Psr\Log\LoggerInterface;
@@ -53,7 +54,7 @@ final readonly class VoiceMessageReply
                     ['role' => 'system', 'content' => $prompts['system']],
                     ['role' => 'user', 'content' => $prompts['prompt']],
                 ],
-                $context->message->getUserId(),
+                Message::personOf($context->message),
                 $model->options(self::MAX_TOKENS),
             );
             $context->notify('complete', 'Reply complete.');

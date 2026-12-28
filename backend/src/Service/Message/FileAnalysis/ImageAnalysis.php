@@ -118,7 +118,7 @@ final readonly class ImageAnalysis
             }
 
             try {
-                $analysis = $this->aiFacade->analyzeImage($image['path'], $prompt, $context->message->getUserId(), $model->options(self::MAX_TOKENS));
+                $analysis = $this->aiFacade->analyzeImage($image['path'], $prompt, Message::personOf($context->message), $model->options(self::MAX_TOKENS));
                 $content = (string) ($analysis['content'] ?? '');
                 if ('' === trim($content)) {
                     throw $this->noAnswer($analysis);

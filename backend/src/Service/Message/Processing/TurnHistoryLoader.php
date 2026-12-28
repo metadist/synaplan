@@ -137,7 +137,7 @@ final readonly class TurnHistoryLoader
             }
 
             $historyMessage = new Message();
-            $historyMessage->setUserId($currentMessage->getUserId());
+            $historyMessage->forTurnOf($currentMessage);
             $historyMessage->setTrackingId($currentMessage->getTrackingId());
             $historyMessage->setProviderIndex('WEB');
             // Monotonic timestamps keep the thread order stable for consumers

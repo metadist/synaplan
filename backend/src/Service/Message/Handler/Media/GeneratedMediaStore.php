@@ -55,7 +55,7 @@ final readonly class GeneratedMediaStore
             // Data URL from AI provider - decode and save to disk
             // (message id is only used for the filename; 0 for transient
             // incognito messages)
-            $localPath = $this->uploadStore->saveDataUrlAsFile($mediaUrl, $message->getId() ?? 0, $message->getUserId(), $provider);
+            $localPath = $this->uploadStore->saveDataUrlAsFile($mediaUrl, $message->getId() ?? 0, Message::personOf($message), $provider);
             if (!$localPath) {
                 throw new \Exception("Failed to save generated {$mediaType} data URL to disk");
             }
@@ -65,7 +65,7 @@ final readonly class GeneratedMediaStore
             ]);
         } else {
             // External URL - download to disk
-            $localPath = $this->uploadStore->downloadMedia($mediaUrl, $message->getId() ?? 0, $message->getUserId(), $provider, $mediaType);
+            $localPath = $this->uploadStore->downloadMedia($mediaUrl, $message->getId() ?? 0, Message::personOf($message), $provider, $mediaType);
             if (!$localPath) {
                 throw new \Exception("Failed to download {$mediaType} from: {$mediaUrl}");
             }
@@ -78,7 +78,7 @@ final readonly class GeneratedMediaStore
         // The asynchronous path registers through MediaJobMessageSync; the
         // inline path registers here, best-effort and idempotent.
         $registeredFile = $this->generatedFileRegistrar->register(
-            $message->getUserId(),
+            Message::personOf($message),
             $localPath,
             $mediaType,
             $message->getId(),
@@ -116,7 +116,7 @@ final readonly class GeneratedMediaStore
     public function keepSpeech(MediaTurnRequest $request, string $relativePath, ?string $provider): void
     {
         $registered = $this->generatedFileRegistrar->register(
-            $request->message->getUserId(),
+            Message::personOf($request->message),
             $relativePath,
             $request->mediaType,
             $request->message->getId(),
@@ -160,7 +160,7 @@ final readonly class GeneratedMediaStore
             return null;
         }
         $off = $this->executionGate?->switchedOffRefusal(
-            $message->getUserId(),
+            Message::personOf($message),
             SkillToolSource::nameFor(Capability::SaveToFolder),
             $message->getLanguage() ?: 'en',
         );
@@ -174,9 +174,9 @@ final readonly class GeneratedMediaStore
         }
 
         $result = $this->folderDelivery->send(
-            $message->getUserId(),
+            Message::personOf($message),
             [['path' => $absolute, 'name' => basename($localPath)]],
-            $this->folderDelivery->folderNamedIn($message->getUserId(), $text),
+            $this->folderDelivery->folderNamedIn(Message::personOf($message), $text),
         );
 
         return $result['message'];

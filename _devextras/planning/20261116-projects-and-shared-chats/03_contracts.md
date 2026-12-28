@@ -590,10 +590,12 @@ member's own budget; nobody pays for someone else.
   when the active run ends (§0 #37).
 - A message that starts with `@` and the display name of a member gets no
   answer (§0 #36).
-- A chat with `BPROJECTID` set cannot get an `edit` share until PJ20
-  (§0 #71): its turns read the project's sources and instructions, which a
-  member could otherwise read through the answers. `POST /shares` answers
-  422 with a reason; the dialog says it in one sentence. `read` stays.
+- Only a chat with `BPROJECTID` set can get an `edit` share (§0 #124), for
+  a person or a group, while `PROJECTS.SHARING_ENABLED` is on (§0 #34,
+  #71, 2026-12-28). Everything else: `POST /shares` answers 422 with a
+  reason. Its turns read the project's sources and instructions, so whoever
+  writes learns them from the answers; the owner decided that knowingly.
+  `read` and `use` stay.
 - Members' clients learn about new messages through the existing
   `chat.activity` event and fetch them. A run's event stream is readable by
   every member of the chat.

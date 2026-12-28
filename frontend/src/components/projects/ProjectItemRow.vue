@@ -58,14 +58,15 @@
         <p v-if="item.detail" class="line-clamp-2 break-words text-xs txt-secondary">
           {{ item.detail }}
         </p>
-        <p v-if="facts.length > 0 || dueText" class="text-xs txt-secondary">
+        <p v-if="facts.length > 0 || dueText" class="break-words text-xs txt-secondary">
           <span
             v-if="dueText"
             :class="late && 'font-medium text-red-600 dark:text-red-400'"
             data-testid="text-project-item-due"
             >{{ dueText }}</span
           >
-          <template v-for="(fact, index) in facts" :key="fact">
+          <!-- By position: a place and a contact can say the same. -->
+          <template v-for="(fact, index) in facts" :key="index">
             <span v-if="index > 0 || dueText" aria-hidden="true"> · </span>{{ fact }}
           </template>
         </p>
@@ -120,6 +121,11 @@
       >
         {{ $t('projects.board.add') }}
       </button>
+      <ProjectDateMenu
+        v-if="downloadable && isDate && !proposed"
+        :title="item.title"
+        @download="emit('download')"
+      />
       <button
         type="button"
         class="icon-ghost inline-flex h-9 w-9 items-center justify-center rounded-lg disabled:opacity-50"
@@ -145,6 +151,7 @@ import {
   QuestionMarkCircleIcon,
   XMarkIcon,
 } from '@heroicons/vue/24/outline'
+import ProjectDateMenu from './ProjectDateMenu.vue'
 import { useBoardNow } from '@/composables/useBoardNow'
 import type { BoardItem } from '@/services/api/projectBoardApi'
 import { boardClockText, boardDayText } from '@/utils/projectBoardDay'
@@ -170,6 +177,8 @@ const props = defineProps<{
   underSource?: boolean
   /** The heading above the row already says that it waits for an answer. */
   toConfirm?: boolean
+  /** A date can be saved as a calendar file. */
+  downloadable?: boolean
 }>()
 const emit = defineEmits<{
   done: [done: boolean]
@@ -177,6 +186,7 @@ const emit = defineEmits<{
   remove: []
   /** Show the file this item was read from. */
   openFile: [fileId: number]
+  download: []
 }>()
 
 const LINK =
@@ -239,6 +249,7 @@ const facts = computed(() => {
     isDate.value ? span() : '',
     rhythm ? t(`projects.items.rhythm.${rhythm}`) : '',
     item.waitingSince ? t('projects.items.waiting') : '',
+    item.place ?? '',
     item.contact ?? '',
     isDate.value && proposed.value && !props.toConfirm ? t('projects.items.toConfirm') : '',
     isNote.value ? t('projects.items.note') : '',

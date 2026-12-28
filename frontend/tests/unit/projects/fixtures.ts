@@ -53,6 +53,7 @@ export function boardItem(overrides: Partial<BoardItem> = {}): BoardItem {
     dueAt: null,
     allDay: true,
     rrule: null,
+    place: null,
     contact: null,
     amount: null,
     estimated: false,

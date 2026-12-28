@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Multitask\Execution\Runner;
 
+use App\Entity\Message;
 use App\Service\Destination\RequestedFolderDelivery;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeResult;
@@ -78,7 +79,7 @@ final readonly class SaveToFolderRunner implements TaskRunner
         if (!empty($context->options['incognito'])) {
             return NodeResult::explainedFailure(self::inIncognito($context->classification['language'] ?? null));
         }
-        $userId = $context->userId ?? (int) $context->message->getUserId();
+        $userId = $context->userId ?? Message::personOf($context->message);
         $inputs = $context->resolveInputs($node);
         $files = $this->resolveFiles($inputs['attachments'] ?? []);
         $channel = is_string($node->params['channel'] ?? null)

@@ -242,7 +242,7 @@ final readonly class MediaGenerationRunner implements TaskRunner
     private function syntheticMessage(NodeContext $context, string $prompt, string $language): Message
     {
         $m = new Message();
-        $m->setUserId((int) $context->message->getUserId());
+        $m->forTurnOf($context->message);
         $m->setText($prompt);
         $m->setLanguage($language);
         $m->setDirection('IN');

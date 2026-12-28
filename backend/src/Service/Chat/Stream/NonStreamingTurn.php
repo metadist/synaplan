@@ -142,7 +142,7 @@ final readonly class NonStreamingTurn
     {
         $incoming = $state->incoming();
         $outgoing = new Message();
-        $outgoing->setUserId($turn->caller->user->getId());
+        $outgoing->setUserId($incoming->getUserId());
         $outgoing->setChat($state->chat);
         $outgoing->setTrackingId((int) $turn->trackId);
         $outgoing->setProviderIndex($incoming->getProviderIndex());

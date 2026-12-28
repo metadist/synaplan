@@ -103,6 +103,10 @@ each one starts)
 3. **After PJ55:** PJ56 (calendar files), PJ37 (calendar subscription),
    PJ57 (export as ZIP), PJ58 (turns them on), then R3 with shared
    projects. `06` §5 has the order; their Ask rows in `00` §0 come first.
+4. **R3 has started beside them, on 2026-12-28: PJ12**, writing together in
+   a project chat, in two pull requests. Part 1 (`refactor/message-author`)
+   stores who wrote a message. Part 2 is the writing itself, behind
+   `PROJECTS.SHARING_ENABLED`, off.
 
 **Owner decisions of 2026-12-24** (in force)
 
@@ -121,6 +125,10 @@ each one starts)
 - The fixed limits on items and files go, in a pull request of their own,
   before the board is on for everyone (§0 #219). An operator may set a
   limit of their own; none is set by default (§0 #220).
+- Writing together (PJ12): "Can write" on one chat of a project, for people
+  and groups, before a whole project can be shared (§0 #34, #71). Answers
+  come one after the other (§0 #37), on the model of whoever wrote
+  (§0 #67). The column `BMESSAGES.BAUTHORID` (§0 #63).
 
 **What to watch** (new; the lists in the updates below still hold)
 
@@ -153,6 +161,12 @@ each one starts)
 - **`ProjectWorkspace.vue` has 300 lines, the limit is 300**, and
   `createFileList()` in `useProjectFiles.ts` 99 of 100. New code for the
   project page goes into a file of its own.
+- **The account of a chat and the person are two things** (PJ12).
+  `Message::getUserId()` is the account the chat lies in: its messages, its
+  answers, its project. `Message::personOf($message)` is who wrote: files,
+  apps, memories, model, language and budget of a turn go by it. New code
+  that runs for a message asks `personOf()`; `MessageAccountReadersTest`
+  lists every place that means the account, with the reason.
 - **Merging needs the owner's word for each pull request**, also when CI
   is green. A "merge without review" covered only the one it was said for.
 - **Ask first, short and simple**, when the plan leaves something open or

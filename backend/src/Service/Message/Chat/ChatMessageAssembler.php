@@ -408,8 +408,8 @@ final readonly class ChatMessageAssembler
         }
 
         try {
-            $budget = $this->modelContextWindow->attachmentCharBudget($modelId, $text, $message->getUserId(), $reservedOutputTokens);
-            $fitted = $this->contextCondenser->fit($text, $message->getText(), $budget, $message->getUserId());
+            $budget = $this->modelContextWindow->attachmentCharBudget($modelId, $text, Message::personOf($message), $reservedOutputTokens);
+            $fitted = $this->contextCondenser->fit($text, $message->getText(), $budget, Message::personOf($message));
         } catch (\Throwable $e) {
             $this->logger->warning('ChatHandler: attachment fitting failed, using legacy cut', ['error' => $e->getMessage()]);
 

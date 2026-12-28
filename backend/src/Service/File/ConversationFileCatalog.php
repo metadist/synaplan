@@ -57,7 +57,7 @@ final readonly class ConversationFileCatalog
      */
     public function renderLibraryMentions(Message $message, array $catalog): string
     {
-        $userId = $message->getUserId();
+        $userId = Message::personOf($message);
         if (null === $this->libraryMentions || $userId <= 0) {
             return '';
         }
@@ -88,8 +88,6 @@ final readonly class ConversationFileCatalog
      */
     public function build(Message $message, array $thread = [], array $extraPaths = [], ?string $category = null, bool $requireOnDisk = true): array
     {
-        $userId = (int) $message->getUserId();
-
         $entries = [];
         $seenIds = [];
         $seenPaths = [];
@@ -108,11 +106,11 @@ final readonly class ConversationFileCatalog
             );
         }
 
-        foreach ($this->filesForPaths($userId, $extraPaths) as $file) {
+        foreach ($this->filesForPaths(Message::personOf($message), $extraPaths) as $file) {
             $this->collect($entries, $seenIds, $seenPaths, $file, ConversationFile::ORIGIN_GENERATED, $file->getMessageId(), 'OUT', null, $requireOnDisk);
         }
 
-        foreach ($this->threadFiles($userId, $thread, $message->getChatId()) as $candidate) {
+        foreach ($this->threadFiles($message->getUserId(), $thread, $message->getChatId()) as $candidate) {
             $this->collect(
                 $entries,
                 $seenIds,

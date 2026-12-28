@@ -30,7 +30,7 @@ final readonly class MediaTurnBudget
 
     public function user(Message $message): ?User
     {
-        return $this->em->getRepository(User::class)->find($message->getUserId());
+        return $this->em->getRepository(User::class)->find(Message::personOf($message));
     }
 
     public function refusal(MediaTurnRequest $request, ?User $user): ?MediaRefusal
@@ -44,7 +44,7 @@ final readonly class MediaTurnBudget
         if (!$rateLimitCheck['allowed']) {
             $errorMessage = "Rate limit exceeded for {$mediaAction}. Used: {$rateLimitCheck['used']}/{$rateLimitCheck['limit']}";
             $this->logger->warning('MediaGenerationHandler: Rate limit exceeded', [
-                'user_id' => $request->message->getUserId(),
+                'user_id' => Message::personOf($request->message),
                 'action' => $mediaAction,
                 'used' => $rateLimitCheck['used'],
                 'limit' => $rateLimitCheck['limit'],

@@ -46,7 +46,7 @@ final readonly class ComputeArtefactStore
      */
     public function ingest(string $runId, Message $message, int $maxBytes): array
     {
-        return $this->ingestForUser($runId, $message->getUserId(), $maxBytes, $message->getId());
+        return $this->ingestForUser($runId, Message::personOf($message), $maxBytes, $message->getId());
     }
 
     /**

@@ -7,6 +7,7 @@ namespace App\Repository;
 use App\Entity\ProjectItem;
 use App\Entity\ProjectItemLog;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\ORM\Query;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -50,6 +51,34 @@ final class ProjectItemLogRepository extends ServiceEntityRepository
                 'stage' => null === $row['BSTAGE'] ? null : (int) $row['BSTAGE'],
                 'message' => null === $row['BMESSAGEID'] ? null : (int) $row['BMESSAGEID'],
             ];
+        }
+    }
+
+    /**
+     * What items were before each of their changes, one item after the
+     * other and each oldest first.
+     *
+     * @param list<int> $itemIds
+     *
+     * @return iterable<array{0: int, 1: array<string, mixed>}> the item's id and its fields
+     */
+    public function beforeOfItems(array $itemIds): iterable
+    {
+        if ([] === $itemIds) {
+            return;
+        }
+        /** @var iterable<array{itemId: int|string, before: array<string, mixed>}> $rows */
+        $rows = $this->createQueryBuilder('l')
+            ->select('l.itemId, l.before')
+            ->where('l.itemId IN (:ids)')
+            ->andWhere('l.before IS NOT NULL')
+            ->setParameter('ids', $itemIds)
+            ->orderBy('l.itemId', 'ASC')
+            ->addOrderBy('l.id', 'ASC')
+            ->getQuery()
+            ->toIterable([], Query::HYDRATE_ARRAY);
+        foreach ($rows as $row) {
+            yield [(int) $row['itemId'], $row['before']];
         }
     }
 

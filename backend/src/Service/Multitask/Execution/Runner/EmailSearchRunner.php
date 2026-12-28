@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Multitask\Execution\Runner;
 
+use App\Entity\Message;
 use App\Service\Email\ConnectedMailboxSearch;
 use App\Service\Email\MailSearchSince;
 use App\Service\Multitask\Execution\NodeContext;
@@ -74,7 +75,7 @@ final readonly class EmailSearchRunner implements TaskRunner
 
     public function run(TaskNode $node, NodeContext $context): NodeResult
     {
-        $userId = $context->userId ?? $context->message->getUserId();
+        $userId = $context->userId ?? Message::personOf($context->message);
 
         if (!$this->routingConfig->isFeatureEnabled(MultitaskRoutingConfig::KEY_EMAIL_SEARCH_ENABLED, $userId, false)) {
             return NodeResult::failed('email_search is disabled');

@@ -381,7 +381,7 @@ final readonly class MessagePreProcessor
             return;
         }
 
-        $userId = $messageFile->getUserId() ?: $message->getUserId();
+        $userId = $messageFile->getUserId() ?: Message::personOf($message);
         if ($userId <= 0) {
             return;
         }
@@ -452,7 +452,7 @@ final readonly class MessagePreProcessor
 
         // Audio mit Whisper (or external STT if user configured one)
         if (FileTypes::is($fileType, FileCategory::Audio)) {
-            $userId = $message->getUserId();
+            $userId = Message::personOf($message);
             $useExternal = $this->aiFacade->hasConfiguredSttProvider($userId);
 
             if (!$useExternal && !$this->whisperService->isAvailable()) {
@@ -515,7 +515,7 @@ final readonly class MessagePreProcessor
                 [$text, $extractMeta] = $this->fileProcessor->extractText(
                     $filePath,
                     $fileType,
-                    $message->getUserId(),
+                    Message::personOf($message),
                 );
                 $this->persistTranscriptionUsage($message, $extractMeta);
 
@@ -550,7 +550,7 @@ final readonly class MessagePreProcessor
                 [$text] = $this->fileProcessor->extractText(
                     $filePath,
                     $fileType,
-                    $message->getUserId(),
+                    Message::personOf($message),
                 );
                 $message->setFileText($text);
                 $this->logger->info('PreProcessor: Image processed successfully', [

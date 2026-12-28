@@ -106,7 +106,7 @@ final readonly class DataUrlFixer
         $filename = PublicMediaName::generated((int) $message->getId(), $provider, $ext);
 
         // Build storage path with user subdirectories: {last2}/{prev3}/{paddedUserId}/{year}/{month}/{filename}
-        $userId = $message->getUserId();
+        $userId = Message::personOf($message);
         $year = date('Y');
         $month = date('m');
         $userBase = $this->userUploadPathBuilder->buildUserBaseRelativePath($userId);
