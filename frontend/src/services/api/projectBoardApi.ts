@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { httpClient } from './httpClient'
+import { saveOrDownloadBlob } from './nativeDownload'
+import { browserTimezone } from '@/utils/zonedDay'
 import {
   GetApiProjectsBoardBoardResponseSchema,
   GetApiProjectsBoardChangesResponseSchema,
@@ -178,6 +180,19 @@ export const projectBoardApi = {
       schema: PatchApiProjectsItemsUpdateResponseSchema,
     })
     return data.item
+  },
+
+  /**
+   * Save one date as a calendar file, named by the server after its title.
+   * A repeating date is written in the project's zone, else in the one of
+   * this screen.
+   */
+  async saveDate(projectId: string, itemId: string): Promise<void> {
+    const file = await httpClient<File>(
+      path(projectId, `/items/${encodeURIComponent(itemId)}.ics`),
+      { params: { timezone: browserTimezone() }, responseType: 'file' }
+    )
+    await saveOrDownloadBlob(file, file.name || 'date.ics')
   },
 
   async answer(

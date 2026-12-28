@@ -60,10 +60,15 @@ function path(projectId: string, rest = ''): string {
 }
 
 export const projectsApi = {
-  /** The account's projects, and whether the project board is on for it. */
-  async list(): Promise<{ projects: ProjectItem[]; board: boolean }> {
+  /** The account's projects, and whether the project board and its calendar files are on for it. */
+  async list(): Promise<{ projects: ProjectItem[]; board: boolean; calendarFiles: boolean }> {
     const data = await httpClient(BASE, { schema: GetApiProjectsListResponseSchema })
-    return { projects: data.projects, board: data.board }
+    // A server from before calendar files does not say; there they are off.
+    return {
+      projects: data.projects,
+      board: data.board,
+      calendarFiles: data.calendarFiles ?? false,
+    }
   },
 
   async create(name: string, description?: string): Promise<ProjectItem> {

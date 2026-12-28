@@ -6,14 +6,15 @@ import { boardItem, englishI18n } from './fixtures'
 
 function row(
   item: BoardItem,
-  props: { busy?: boolean; late?: boolean; currency?: string | null } = {}
+  props: { busy?: boolean; late?: boolean; currency?: string | null; downloadable?: boolean } = {}
 ) {
   return mount(ProjectItemRow, {
     props: { item, ...props },
-    global: { plugins: [englishI18n()] },
+    global: { plugins: [englishI18n()], stubs: { teleport: true } },
   })
 }
 
+const MENU = '[data-testid="btn-project-item-menu"]'
 const TICK = '[data-testid="input-project-item-done"]'
 const DUE = '[data-testid="text-project-item-due"]'
 
@@ -192,6 +193,57 @@ describe('a row of the project board', () => {
     expect(decision.find(TICK).exists()).toBe(false)
     expect(decision.find('[data-testid="text-project-item-amount"]').exists()).toBe(false)
     expect(decision.text()).toContain('Dec 1')
+  })
+
+  it('shows where a date takes place', () => {
+    const w = row(boardItem({ kind: 'date', startAt: '2026-12-24', place: 'Room 1' }))
+    expect(w.text()).toContain('All day · Room 1')
+  })
+
+  it('shows a place and a contact that say the same, also after the date changed', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const same = { kind: 'date', place: 'Gasthaus Krone', contact: 'Gasthaus Krone' } as const
+    const w = row(boardItem({ ...same, startAt: '2026-12-24', state: 'proposed' }))
+    expect(w.text()).toContain('All day · Gasthaus Krone · Gasthaus Krone · To confirm')
+
+    await w.setProps({
+      item: boardItem({ ...same, startAt: '2026-12-24', endAt: '2026-12-26' }),
+    })
+    expect(w.text()).toContain(' · Gasthaus Krone · Gasthaus Krone')
+    expect(warn.mock.calls.flat().join(' ')).not.toContain('Duplicate keys')
+    warn.mockRestore()
+  })
+
+  it('shows a date of a server that names no place', () => {
+    const old = boardItem({ kind: 'date', startAt: '2026-12-24' })
+    delete old.place
+    expect(row(old).text()).toContain('All day')
+  })
+
+  it('offers a date as a calendar file in its menu', async () => {
+    const w = row(boardItem({ kind: 'date', startAt: '2026-12-24' }), { downloadable: true })
+    expect(w.get(MENU).attributes('aria-label')).toContain('Buy a rake')
+    await w.get(MENU).trigger('click')
+    const entry = w.get('[data-testid="btn-project-item-download"]')
+    expect(entry.text()).toBe('Download as calendar file')
+    const hint = w.get('[data-testid="text-project-item-download-hint"]')
+    expect(hint.text()).toBe('With its title, time, place, details and contact.')
+    expect(entry.attributes('aria-describedby')).toBe(hint.attributes('id'))
+    await entry.trigger('click')
+
+    expect(w.emitted('download')).toHaveLength(1)
+    expect(w.find('[data-testid="btn-project-item-download"]').exists()).toBe(false)
+  })
+
+  it('offers no calendar file for a task, a proposal, or while they are off', () => {
+    const date = { kind: 'date', startAt: '2026-12-24' } as const
+    expect(row(boardItem(), { downloadable: true }).find(MENU).exists()).toBe(false)
+    expect(
+      row(boardItem({ ...date, state: 'proposed' }), { downloadable: true })
+        .find(MENU)
+        .exists()
+    ).toBe(false)
+    expect(row(boardItem(date)).find(MENU).exists()).toBe(false)
   })
 
   it('takes no click while the item waits for the server', () => {

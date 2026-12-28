@@ -1951,8 +1951,9 @@ A limit is a whole number of at least 1. A variable that holds anything else
 (a word, `0`, `2.5`) is passed over and the stored value applies, so a typo
 never replaces a limit that is stored.
 
-The projects switches keep their own names: `PROJECTS_ENABLED` and
-`PROJECTS_BOARD_ENABLED`, each `1`, `paid`, `admins` or `0`. `admins` turns
+The projects switches keep their own names: `PROJECTS_ENABLED`,
+`PROJECTS_BOARD_ENABLED` and `PROJECTS_CALENDAR_FEED_ENABLED` (dates of the
+board as calendar files, off by default), each `1`, `paid`, `admins` or `0`. `admins` turns
 the feature on for accounts with the admin level only. `paid` turns it on
 for accounts on a paid plan (EDU, CORE, PRO, Legacy Pro, Team, Business)
 and for administrators; an account that pays nothing gets what `0` gives.
@@ -1961,8 +1962,9 @@ any `STRIPE_PRICE_*` slot), every paid feature is open and `paid` is
 everyone; that also holds for an install that sells only through the app
 stores. The board never reaches further than projects: with
 `PROJECTS_ENABLED=admins` the board is for admins at most, with
-`PROJECTS_ENABLED=paid` for paid plans at most. `CONFIG_PROJECTS_ENABLED`,
-`CONFIG_PROJECTS_BOARD_ENABLED` and `CONFIG_FILES_MAIL_ENABLED` do nothing.
+`PROJECTS_ENABLED=paid` for paid plans at most. Calendar files never reach
+further than the board in the same way. `CONFIG_PROJECTS_ENABLED`,
+`CONFIG_PROJECTS_BOARD_ENABLED`, `CONFIG_PROJECTS_CALENDAR_FEED_ENABLED` and `CONFIG_FILES_MAIL_ENABLED` do nothing.
 
 ---
 

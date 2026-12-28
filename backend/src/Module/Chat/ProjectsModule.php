@@ -9,6 +9,8 @@ use App\Module\Contract\FeatureModuleInterface;
 use App\Module\Contract\MobileClass;
 use App\Module\Contract\ModuleStatus;
 use App\Module\Http\ModuleGateListener;
+use App\Service\Project\Calendar\ProjectCalendarFiles;
+use App\Service\Project\Calendar\ProjectCalendarWriter;
 use App\Service\Project\Item\ProjectItemChanger;
 use App\Service\Project\Item\ProjectItemInput;
 use App\Service\Project\Item\ProjectItemList;
@@ -64,10 +66,11 @@ final class ProjectsModule implements FeatureModuleInterface
     public function configuredBy(): ConfiguredBy
     {
         return new ConfiguredBy(
-            envKeys: ['PROJECTS_ENABLED', 'PROJECTS_BOARD_ENABLED'],
+            envKeys: ['PROJECTS_ENABLED', 'PROJECTS_BOARD_ENABLED', 'PROJECTS_CALENDAR_FEED_ENABLED'],
             bconfigKeys: [
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::ENABLED,
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::BOARD_ENABLED,
+                ProjectsConfig::GROUP.'.'.ProjectsConfig::CALENDAR_FEED_ENABLED,
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::MAX_ITEMS,
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::BOARD_ITEMS_IN_PROMPT,
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::BOARD_PROMPT_MAX_TOKENS,
@@ -115,6 +118,7 @@ final class ProjectsModule implements FeatureModuleInterface
             'api_projects_items_create',
             'api_projects_items_get',
             'api_projects_items_update',
+            'api_projects_calendar_date',
         ];
     }
 
@@ -137,6 +141,8 @@ final class ProjectsModule implements FeatureModuleInterface
             ProjectItemPresenter::class,
             ProjectItemSources::class,
             ProjectZone::class,
+            ProjectCalendarFiles::class,
+            ProjectCalendarWriter::class,
         ];
     }
 

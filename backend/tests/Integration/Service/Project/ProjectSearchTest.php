@@ -185,6 +185,19 @@ final class ProjectSearchTest extends KernelTestCase
         self::assertSame('Ask for the grey tiles.', implode('', array_column($items[$detail->getUuid()]['detail'], 'text')));
     }
 
+    public function testAnItemIsFoundByItsPlace(): void
+    {
+        $date = $this->item($this->owner, 'Handover');
+        $date->setPlace('Harbour Street 4');
+        $this->em->flush();
+        static::getContainer()->get(ConfigRepository::class)->setValue(0, ProjectsConfig::GROUP, ProjectsConfig::BOARD_ENABLED, '1');
+
+        $items = $this->search('harbour')['items'];
+
+        self::assertSame([$date->getUuid()], array_column($items, 'id'));
+        self::assertSame('Harbour Street 4', implode('', array_column($items[0]['detail'], 'text')));
+    }
+
     public function testWithTheBoardOffNoItemIsFound(): void
     {
         $this->item($this->owner, 'Order tiles');

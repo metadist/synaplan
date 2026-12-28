@@ -22,6 +22,7 @@ final class ProjectItemInput
     public const TITLE_MAX = 200;
     public const DETAIL_MAX = 1000;
     public const CONTACT_MAX = 200;
+    public const PLACE_MAX = 200;
     private const AMOUNT = '/^\d{1,10}(\.\d{1,2})?$/';
     private const DAY = '/^\d{4}-\d{2}-\d{2}$/';
     private const ZONED = '/(Z|[+-]\d{2}:?\d{2})$/i';
@@ -33,7 +34,7 @@ final class ProjectItemInput
     /** The fields each kind takes; `state` only on a change. */
     private const FIELDS = [
         ProjectItem::KIND_TASK => ['title', 'detail', 'state', 'parentId', 'sort', 'dueAt', 'allDay', 'contact', 'waiting'],
-        ProjectItem::KIND_DATE => ['title', 'detail', 'state', 'sort', 'startAt', 'endAt', 'allDay', 'rrule', 'contact'],
+        ProjectItem::KIND_DATE => ['title', 'detail', 'state', 'sort', 'startAt', 'endAt', 'allDay', 'rrule', 'place', 'contact'],
         ProjectItem::KIND_DECISION => ['title', 'detail', 'state'],
         ProjectItem::KIND_COST => ['title', 'detail', 'state', 'parentId', 'amount', 'estimated'],
         ProjectItem::KIND_NOTE => ['title', 'detail', 'state'],
@@ -86,6 +87,7 @@ final class ProjectItemInput
             'title' => ['title' => $this->title($value)],
             'detail' => ['detail' => $this->text($value, self::DETAIL_MAX, 'detail', true)],
             'contact' => ['contact' => $this->text($value, self::CONTACT_MAX, 'contact', false)],
+            'place' => ['place' => $this->text($value, self::PLACE_MAX, 'place', false)],
             'state' => ['state' => $this->state($value, $kind)],
             'parentId' => ['parentId' => $this->uuidOrNull($value)],
             'sort' => ['sort' => $this->sort($value)],

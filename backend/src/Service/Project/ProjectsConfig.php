@@ -17,7 +17,9 @@ use App\Service\Config\PositiveIntSetting;
  * else. `paid`: on for accounts on a paid plan and for administrators, off
  * for an account that pays nothing. The board's switch
  * (`PROJECTS.BOARD_ENABLED`, `PROJECTS_BOARD_ENABLED`) has the same four
- * values. Whether one person has projects, or the board, is
+ * values, and so has the one for calendar files and the subscription
+ * (`PROJECTS.CALENDAR_FEED_ENABLED`, `PROJECTS_CALENDAR_FEED_ENABLED`).
+ * Whether one person has projects, the board or the calendar is
  * {@see ProjectsAccess}.
  */
 final readonly class ProjectsConfig
@@ -27,6 +29,7 @@ final readonly class ProjectsConfig
     public const MAX_SOURCES = 'MAX_SOURCES';
     public const INSTRUCTIONS_MAX_CHARS = 'INSTRUCTIONS_MAX_CHARS';
     public const BOARD_ENABLED = 'BOARD_ENABLED';
+    public const CALENDAR_FEED_ENABLED = 'CALENDAR_FEED_ENABLED';
     public const MAX_ITEMS = 'MAX_ITEMS';
     public const BOARD_ITEMS_IN_PROMPT = 'BOARD_ITEMS_IN_PROMPT';
     public const BOARD_PROMPT_MAX_TOKENS = 'BOARD_PROMPT_MAX_TOKENS';
@@ -45,6 +48,7 @@ final readonly class ProjectsConfig
         private ConfigRepository $configRepository,
         private string $envValue = '',
         private string $boardEnvValue = '',
+        private string $calendarEnvValue = '',
     ) {
     }
 
@@ -103,6 +107,31 @@ final readonly class ProjectsConfig
     public function isBoardEnabled(): bool
     {
         return ProjectsAudience::Off !== $this->boardAudience();
+    }
+
+    /**
+     * Who can take a date of the board as a calendar file
+     * (`PROJECTS.CALENDAR_FEED_ENABLED`). Off by default. It needs the
+     * board and never reaches further than it does.
+     * PROJECTS_CALENDAR_FEED_ENABLED pins it when it names a position.
+     */
+    public function calendarAudience(): ProjectsAudience
+    {
+        $board = $this->boardAudience();
+        if (ProjectsAudience::Off === $board) {
+            return ProjectsAudience::Off;
+        }
+        $calendar = $this->read($this->calendarEnvValue)
+            ?? $this->read((string) $this->configRepository->getValue(0, self::GROUP, self::CALENDAR_FEED_ENABLED))
+            ?? ProjectsAudience::Off;
+
+        return $board->narrowerOf($calendar);
+    }
+
+    /** Whether calendar files exist on this install, for someone. */
+    public function isCalendarEnabled(): bool
+    {
+        return ProjectsAudience::Off !== $this->calendarAudience();
     }
 
     /**

@@ -51,6 +51,8 @@ function boardOf(
       )
       return true
     }),
+    savesDates: computed(() => false),
+    saveDate: vi.fn(async () => undefined),
   } satisfies ProjectItems
 }
 

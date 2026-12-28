@@ -16,7 +16,8 @@ use App\Service\Billing\PremiumFeatureGate;
  * same holds for an account that pays nothing; what counts as paid is
  * {@see PremiumFeatureGate}, the one place that decides it for every paid
  * feature. The board has its own switch with the same positions
- * ({@see ProjectsConfig::boardAudience()}).
+ * ({@see ProjectsConfig::boardAudience()}), and so have calendar files
+ * ({@see ProjectsConfig::calendarAudience()}).
  */
 final readonly class ProjectsAccess
 {
@@ -36,6 +37,11 @@ final readonly class ProjectsAccess
     public function boardExists(): bool
     {
         return $this->config->isBoardEnabled();
+    }
+
+    public function calendarExists(): bool
+    {
+        return $this->config->isCalendarEnabled();
     }
 
     public function allows(?User $user): bool
@@ -62,6 +68,11 @@ final readonly class ProjectsAccess
     public function allowsBoardOwner(?int $userId): bool
     {
         return $this->reachesOwner($this->config->boardAudience(), $userId);
+    }
+
+    public function allowsCalendar(?User $user): bool
+    {
+        return $this->reaches($this->config->calendarAudience(), $user);
     }
 
     private function reaches(ProjectsAudience $audience, ?User $user): bool
