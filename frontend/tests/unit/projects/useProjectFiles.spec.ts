@@ -282,6 +282,21 @@ describe('useProjectFiles', () => {
     ])
   })
 
+  it('sorts the files of all parts together, the newest first', async () => {
+    api.listSources
+      .mockResolvedValueOnce(
+        filesPart(
+          [projectFile({ id: 5, createdAt: 40 }), projectFile({ id: 4, createdAt: 10 })],
+          '4'
+        )
+      )
+      .mockResolvedValueOnce(
+        filesPart([projectFile({ id: 2, createdAt: 30 }), projectFile({ id: 1, createdAt: 10 })])
+      )
+    const files = await start()
+    expect(files.files.value.map((f) => f.id)).toEqual([5, 2, 4, 1])
+  })
+
   it('says so when a part of the first list fails, and keeps the list it has later', async () => {
     api.listSources
       .mockResolvedValueOnce(filesPart([projectFile({ id: 2 })], '2'))

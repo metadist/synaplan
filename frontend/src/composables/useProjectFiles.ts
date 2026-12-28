@@ -61,6 +61,11 @@ function createBusy() {
   return { busyIds, setBusy }
 }
 
+/** The newest file first, as the server sorts a part. */
+function newestFirst(a: ProjectSourceItem, b: ProjectSourceItem): number {
+  return b.createdAt - a.createdAt || b.id - a.id
+}
+
 /** Every file of a project, part by part. Null once the answer is no longer wanted. */
 async function readFiles(
   projectId: string,
@@ -76,7 +81,8 @@ async function readFiles(
     after = part.next
     parts++
   } while (after !== null)
-  return { files: [...found.values()], parts }
+  const files = [...found.values()]
+  return { files: parts > 1 ? files.sort(newestFirst) : files, parts }
 }
 
 /**
