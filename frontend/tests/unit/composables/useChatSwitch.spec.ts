@@ -10,7 +10,7 @@ const chats = reactive({
   setActiveChat: vi.fn((id: number) => {
     chats.activeChatId = id
   }),
-  deleteChat: vi.fn(async () => {}),
+  tidyAwayLeftChat: vi.fn(async () => {}),
 })
 const history = reactive({
   messages: [] as unknown[],
@@ -148,13 +148,13 @@ describe('useChatSwitch: picking a chat', () => {
     scope.stop()
   })
 
-  it('deletes an empty chat left for one with messages, never two empty ones', async () => {
+  it('tidies away an empty chat left for one with messages, never two empty ones', async () => {
     chats.chats = [{ id: 4, messageCount: 0 }, { id: 9, messageCount: 3 }, { id: 10 }]
     const { scope } = setup()
     chats.activeChatId = 9
     await settle()
-    expect(chats.deleteChat).toHaveBeenCalledWith(4, true)
-    chats.deleteChat.mockClear()
+    expect(chats.tidyAwayLeftChat).toHaveBeenCalledWith(4)
+    chats.tidyAwayLeftChat.mockClear()
     history.messages = []
     chats.chats = [
       { id: 9, messageCount: 0 },
@@ -162,7 +162,7 @@ describe('useChatSwitch: picking a chat', () => {
     ]
     chats.activeChatId = 10
     await settle()
-    expect(chats.deleteChat).not.toHaveBeenCalled()
+    expect(chats.tidyAwayLeftChat).not.toHaveBeenCalled()
     scope.stop()
   })
 
@@ -175,7 +175,7 @@ describe('useChatSwitch: picking a chat', () => {
     const { scope } = setup()
     chats.activeChatId = 9
     await settle()
-    expect(chats.deleteChat).not.toHaveBeenCalled()
+    expect(chats.tidyAwayLeftChat).not.toHaveBeenCalled()
     scope.stop()
   })
 
