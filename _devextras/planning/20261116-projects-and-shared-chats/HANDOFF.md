@@ -40,7 +40,7 @@ is in English because text that leaves the chat is English from now on
 
 ### Update 2026-12-28 — PJ56, calendar files
 
-Two pull requests, #4207 (a date as a calendar file) and PART2 (dates from
+Two pull requests, #4207 (a date as a calendar file) and #4227 (dates from
 a calendar file); the owner merges. The flag
 `PROJECTS_CALENDAR_FEED_ENABLED` is off. Detail and numbers: `STATUS.md`,
 2026-12-28. What to know before you write there:

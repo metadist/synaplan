@@ -53,7 +53,7 @@ to them.
 | PJ53 (R1) | merged 2026-12-16 | #3778 | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
 | PJ31–PJ34, PJ22, PJ42, PJ43 | merged | in the section | The board of R2, flag off. See "2026-12-17 — R2 starts with the board" below. |
 | PJ55 | under way | #4111, #4114, #4183, #4199, #4201 | The board is still off. G14, G20, G34 and G37 are met. The fixed limits on items and files are gone (§0 #219). |
-| PJ56 | two pull requests, open | #4207, PART2 | Calendar files, flag off (`PROJECTS.CALENDAR_FEED_ENABLED`). Part 1: a date as an `.ics` file, and its place. Part 2: dates from a calendar file or an invitation in a mail, as proposals. The file part of G35 is met; the feed is PJ37. See "2026-12-28 — PJ56" below. |
+| PJ56 | two pull requests, open | #4207, #4227 | Calendar files, flag off (`PROJECTS.CALENDAR_FEED_ENABLED`). Part 1: a date as an `.ics` file, and its place. Part 2: dates from a calendar file or an invitation in a mail, as proposals. The file part of G35 is met; the feed is PJ37. See "2026-12-28 — PJ56" below. |
 | PJ37, PJ57, PJ58 | not started | — | The rest of R2, `06` §5 |
 | R3 and the final set | not started | — | `06` §5; every ☐ and Ask row of §0 waits for its step |
 
