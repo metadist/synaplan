@@ -312,7 +312,7 @@
       "grantNone": "Aucune attribution enregistrée.",
       "grantLine": "{level} via {source}",
       "grantRemove": "Retirer l'attribution d'administrateur",
-      "grantRemoveConfirm": "L'attribution d'administrateur de {removed} est retirée. Le compte conserve ensuite l'attribution la plus élevée qui reste.",
+      "grantRemoveConfirm": "L'attribution d'administrateur de {removed} pour {email} est retirée. Le compte conserve ensuite l'attribution la plus élevée qui reste.",
       "levelKept": "Ce compte a aussi {level} via {source} ; le niveau affiché est le plus élevé.",
       "grantRemovedKeeps": "L'attribution d'administrateur de {removed} est retirée. Le compte conserve {level} via {source}.",
       "grantRemovedNow": "L'attribution d'administrateur de {removed} est retirée. Le compte est maintenant {level}.",
@@ -329,7 +329,7 @@
       },
       "grantSource": {
         "stripe": "Stripe",
-        "iap": "l'App Store",
+        "iap": "une boutique d'applications",
         "code": "un code d'inscription",
         "admin": "un administrateur",
         "directory": "l'annuaire",

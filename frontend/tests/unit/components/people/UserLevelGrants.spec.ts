@@ -4,13 +4,14 @@ import UserLevelGrants from '@/components/people/UserLevelGrants.vue'
 import { i18n } from '@/i18n'
 import type { AdminUser } from '@/services/api/adminApi'
 
-const { updateUserLevel, confirm } = vi.hoisted(() => ({
+const { updateUserLevel, removeAdminGrant, confirm } = vi.hoisted(() => ({
   updateUserLevel: vi.fn(),
+  removeAdminGrant: vi.fn(),
   confirm: vi.fn(),
 }))
 
 vi.mock('@/services/api/adminApi', () => ({
-  adminApi: { updateUserLevel, removeAdminGrant: vi.fn() },
+  adminApi: { updateUserLevel, removeAdminGrant },
 }))
 
 vi.mock('@/composables/useDialog', () => ({
@@ -92,6 +93,12 @@ describe('UserLevelGrants', () => {
     ['en', 'admin', 'Business through an administrator'],
     ['de', 'admin', 'Business über einen Administrator'],
     ['es', 'directory', 'Business mediante el directorio'],
+    // The grant does not record which store sold the level, so no text names one.
+    ['en', 'iap', 'Business through an app store'],
+    ['de', 'iap', 'Business über einen App-Store'],
+    ['es', 'iap', 'Business mediante una tienda de aplicaciones'],
+    ['fr', 'iap', "Business via une boutique d'applications"],
+    ['tr', 'iap', 'bir uygulama mağazası üzerinden Business'],
   ])('says in %s that a level comes from %s', (locale, source, line) => {
     const target = {
       ...user(false),
@@ -103,5 +110,27 @@ describe('UserLevelGrants', () => {
     const wrapper = mount(UserLevelGrants, { props: { user: target, currentUserId: 1 } })
 
     expect(wrapper.get(`[data-testid="text-level-grant-${source}-12"]`).text()).toBe(line)
+  })
+
+  it.each([
+    ['its email', 'person@example.com', 'person@example.com'],
+    ['its number without an email', null, '#12'],
+  ])('names the account by %s before an admin grant is removed', async (_, email, name) => {
+    confirm.mockResolvedValue(false)
+    const target = {
+      ...user(false),
+      email,
+      level: 'BUSINESS',
+      grants: [{ source: 'admin', level: 'BUSINESS', reference: null }],
+    } as unknown as AdminUser
+
+    const wrapper = mount(UserLevelGrants, { props: { user: target, currentUserId: 1 } })
+    await wrapper.get('[data-testid="btn-remove-admin-grant-12"]').trigger('click')
+    await flushPromises()
+
+    expect(confirm.mock.calls[0][0].message).toBe(
+      `The admin grant of Business for ${name} is removed. The account then keeps the highest grant that remains.`
+    )
+    expect(removeAdminGrant).not.toHaveBeenCalled()
   })
 })

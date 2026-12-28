@@ -312,7 +312,7 @@
       "grantNone": "No grant recorded.",
       "grantLine": "{level} through {source}",
       "grantRemove": "Remove admin grant",
-      "grantRemoveConfirm": "The admin grant of {removed} is removed. The account then keeps the highest grant that remains.",
+      "grantRemoveConfirm": "The admin grant of {removed} for {email} is removed. The account then keeps the highest grant that remains.",
       "levelKept": "This account also has {level} through {source}; the level shown is the highest.",
       "grantRemovedKeeps": "The admin grant of {removed} is removed. The account keeps {level} through {source}.",
       "grantRemovedNow": "The admin grant of {removed} is removed. The account is now {level}.",
@@ -329,7 +329,7 @@
       },
       "grantSource": {
         "stripe": "Stripe",
-        "iap": "the App Store",
+        "iap": "an app store",
         "code": "a sign-up code",
         "admin": "an administrator",
         "directory": "the directory",
