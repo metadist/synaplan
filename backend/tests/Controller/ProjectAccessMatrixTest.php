@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Controller;
 
+use App\Entity\Chat;
 use App\Entity\File;
 use App\Entity\Project;
 use App\Entity\ProjectItem;
@@ -17,7 +18,7 @@ use App\Service\Project\ProjectsConfig;
 use App\Service\Project\ProjectSourceService;
 use App\Tests\Support\RouteAccessProbe;
 use App\Tests\Trait\AuthenticatedTestTrait;
-use App\Tests\Trait\ProjectFixturesTrait;
+use App\Tests\Trait\SharedChatFixturesTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -38,7 +39,7 @@ use Symfony\Component\Uid\Uuid;
 final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessProbe
 {
     use AuthenticatedTestTrait;
-    use ProjectFixturesTrait;
+    use SharedChatFixturesTrait;
 
     private const PREFIX = '/api/v1/projects';
 
@@ -128,7 +129,7 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
     public static function cells(): iterable
     {
         foreach (array_keys(self::MATRIX) as $route) {
-            foreach (['owner', 'stranger', 'signed out', 'feature off', 'admins only: member', 'admins only: admin', 'paid plans: free account', 'paid plans: paid account'] as $who) {
+            foreach (['owner', 'stranger', 'signed out', 'feature off', 'admins only: member', 'admins only: admin', 'paid plans: free account', 'paid plans: paid account', 'writes in a chat', 'wrote in a chat'] as $who) {
                 yield $route.' / '.$who => [$route, $who];
             }
         }
@@ -155,16 +156,20 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
             $owner->setUserLevel($level);
             $this->em->flush();
         }
-        $url = self::PREFIX.strtr($path, $this->fixture($owner));
+        $fixture = $this->fixture($owner);
+        $url = self::PREFIX.strtr($path, $fixture);
 
         $expected = match ($who) {
             'owner', 'admins only: admin', 'paid plans: paid account' => $ownerStatus,
-            'stranger' => $strangerStatus,
+            // Writing in one chat of the project opens nothing else of it (G38).
+            'stranger', 'writes in a chat', 'wrote in a chat' => $strangerStatus,
             'signed out' => 401,
             default => 404,
         };
         if ('stranger' === $who) {
             $this->authenticateClient($this->client, $this->newUser('project-matrix-stranger'));
+        } elseif (str_ends_with($who, 'in a chat')) {
+            $this->authenticateClient($this->client, $this->writer((int) $fixture['{chatId}'], 'writes in a chat' === $who));
         } elseif ('signed out' !== $who) {
             $this->authenticateClient($this->client, $owner);
         }
@@ -214,6 +219,22 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
 
         $this->send($route, self::PREFIX.strtr($path, $theirs));
         self::assertSame($ownerStatus, $this->client->getResponse()->getStatusCode(), 'The stranger\'s own record failed, so the refusal proves nothing: '.$this->client->getResponse()->getContent());
+    }
+
+    /** Somebody who writes in the owner's chat, or did until the share was taken back. */
+    private function writer(int $chatId, bool $still): User
+    {
+        $chat = $this->em->find(Chat::class, $chatId);
+        self::assertInstanceOf(Chat::class, $chat);
+        $writer = $this->newUser('project-matrix-writer');
+        $this->switchSharing();
+        $this->shareChat($chat, $writer);
+        $this->said($chat, 'I measured the niche.', $writer);
+        if (!$still) {
+            $this->shareChat($chat, $writer, null);
+        }
+
+        return $writer;
     }
 
     private function send(string $route, string $url): void
