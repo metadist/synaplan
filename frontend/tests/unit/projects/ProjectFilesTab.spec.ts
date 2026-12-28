@@ -116,6 +116,27 @@ describe('ProjectFilesTab', () => {
     wrapper.unmount()
   })
 
+  it('starts a long group with its first rows, and folds the button for the rest with them', async () => {
+    const wrapper = mountTab(
+      fakeFiles(Array.from({ length: 120 }, (_, i) => projectFile({ id: i + 1 })))
+    )
+    const group = find(wrapper, 'section-project-file-group')
+    const rows = () => group.findAll('[data-testid^="item-project-file-"]')
+    expect(group.get('h2').text()).toBe('Other · 120')
+    expect(rows()).toHaveLength(100)
+
+    const list = group.get('ul')
+    const fold = group.get(`[aria-controls="${list.attributes('id')}"]`)
+    expect(list.find('[data-testid="btn-project-rows-all"]').exists()).toBe(true)
+    await fold.trigger('click')
+    expect(list.attributes('style')).toContain('display: none')
+    await fold.trigger('click')
+
+    await find(wrapper, 'btn-project-rows-all').trigger('click')
+    expect(rows()).toHaveLength(120)
+    wrapper.unmount()
+  })
+
   it('keeps the rows a search matches and says when none does', async () => {
     const wrapper = mountTab(
       fakeFiles([

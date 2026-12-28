@@ -2,8 +2,8 @@ import { createI18n } from 'vue-i18n'
 import chat from '@/i18n/locales/en/chat.json'
 import core from '@/i18n/locales/en/core.json'
 import files from '@/i18n/locales/en/files.json'
-import type { BoardItem } from '@/services/api/projectBoardApi'
-import type { ProjectSourceItem } from '@/services/api/projectsApi'
+import type { BoardItem, BoardItemsPart } from '@/services/api/projectBoardApi'
+import type { ProjectSourceItem, ProjectSourcesPart } from '@/services/api/projectsApi'
 
 export function projectFile(overrides: Partial<ProjectSourceItem> = {}): ProjectSourceItem {
   return {
@@ -59,6 +59,23 @@ export function boardItem(overrides: Partial<BoardItem> = {}): BoardItem {
     updatedAt: '2026-12-01T09:00:00+00:00',
     ...overrides,
   }
+}
+
+/** A part of a board's items as the server answers it: the whole list, unless one follows. */
+export function itemsPart(
+  items: BoardItem[],
+  next: string | null = null,
+  openLeft = false
+): BoardItemsPart {
+  return { items, next, openLeft }
+}
+
+/** The same for a project's files. */
+export function filesPart(
+  sources: ProjectSourceItem[],
+  next: string | null = null
+): ProjectSourcesPart {
+  return { sources, next }
 }
 
 /** The page's own English copy, so a test reads what a person reads. */

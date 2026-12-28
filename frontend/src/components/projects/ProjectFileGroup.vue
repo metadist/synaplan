@@ -16,7 +16,7 @@
         />
         <h2 class="min-w-0 truncate text-sm font-semibold txt-primary">
           <span data-testid="text-project-file-group-name">{{ label }}</span>
-          <span class="font-normal txt-secondary"> · {{ count }}</span>
+          <span class="font-normal txt-secondary"> · {{ files.length }}</span>
         </h2>
       </button>
       <button
@@ -31,9 +31,15 @@
         <PencilSquareIcon class="h-4 w-4" aria-hidden="true" />
       </button>
     </div>
-    <ul v-show="!folded" :id="listId" class="mt-1 space-y-2">
-      <slot />
-    </ul>
+    <ProjectRows
+      v-show="!folded"
+      :id="listId"
+      v-slot="{ row }"
+      :rows="files"
+      class="mt-1 space-y-2"
+    >
+      <slot :file="row" />
+    </ProjectRows>
   </section>
 </template>
 
@@ -41,17 +47,20 @@
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronDownIcon, PencilSquareIcon } from '@heroicons/vue/24/outline'
+import ProjectRows from './ProjectRows.vue'
 import { useDialog } from '@/composables/useDialog'
+import type { ProjectSourceItem } from '@/services/api/projectsApi'
 import { cleanGroupName } from '@/utils/projectFiles'
 
 /** One group of files: its name with the count, a fold, and "Rename group". */
 const props = defineProps<{
   /** `null` is the section "Other", which has no name to change. */
   name: string | null
-  count: number
+  files: ProjectSourceItem[]
 }>()
 
 const emit = defineEmits<{ rename: [from: string, to: string] }>()
+defineSlots<{ default(slot: { file: ProjectSourceItem }): unknown }>()
 
 const { t } = useI18n()
 const { prompt } = useDialog()

@@ -66,13 +66,12 @@
       <ProjectFileGroup
         v-for="group in groups"
         :key="group.name ?? ''"
+        v-slot="{ file }"
         :name="group.name"
-        :count="group.files.length"
+        :files="group.files"
         @rename="(from, to) => void renameGroup(from, to)"
       >
         <ProjectFileRow
-          v-for="file in group.files"
-          :key="file.id"
           :file="file"
           :mail-from="file.parentId ? mails.get(file.parentId)?.from : null"
           :mail-date="file.parentId ? mails.get(file.parentId)?.date : null"

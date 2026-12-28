@@ -78,7 +78,7 @@ function useRenewal(
  */
 export function useProjectStatus(
   projectId: Ref<string>,
-  list: Pick<ProjectItems, 'items' | 'loading' | 'load'>,
+  list: Pick<ProjectItems, 'items' | 'loading' | 'rest' | 'load'>,
   /** The language of the page. */
   language: Ref<string>
 ): ProjectStatus {
@@ -140,9 +140,9 @@ export function useProjectStatus(
   watch(
     list.items,
     () => {
-      // The list a project opens with is no change of it.
+      // The list a project opens with is no change of it, nor is its second half.
       // Nor is the list read again for a status that is already written.
-      if (list.loading.value || rereading) return
+      if (list.loading.value || list.rest.value === 'loading' || rereading) return
       askLater()
     },
     // At the moment the list is set: it still says whether it is the first read.

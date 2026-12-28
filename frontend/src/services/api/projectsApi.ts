@@ -44,6 +44,13 @@ export interface AddSourcesResult {
   errors: { filename: string; error: string; code?: string }[]
 }
 
+/** One part of a project's files: a long list is handed out in several. */
+export interface ProjectSourcesPart {
+  sources: ProjectSourceItem[]
+  /** What the part after this one is asked for with; null when this is the last. */
+  next: string | null
+}
+
 export type DeleteChatsMode = 'keep' | 'delete'
 
 const BASE = '/api/v1/projects'
@@ -89,11 +96,13 @@ export const projectsApi = {
     })
   },
 
-  async listSources(projectId: string): Promise<ProjectSourceItem[]> {
+  /** One part of the project's files, the newest first; `after` is the `next` of the part before. */
+  async listSources(projectId: string, after: string | null = null): Promise<ProjectSourcesPart> {
     const data = await httpClient(path(projectId, '/sources'), {
+      params: after === null ? undefined : { after },
       schema: GetApiProjectsSourcesListResponseSchema,
     })
-    return data.sources
+    return { sources: data.sources, next: data.next ?? null }
   },
 
   async addFiles(projectId: string, files: File[]): Promise<AddSourcesResult> {

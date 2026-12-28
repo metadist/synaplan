@@ -26,7 +26,7 @@
     </div>
 
     <EmptyState
-      v-else-if="view.empty"
+      v-else-if="view.empty && board.rest.value === null"
       :title="$t('projects.overview.empty')"
       :icon="Squares2X2Icon"
       :action-label="$t('projects.items.quick.label.task')"
@@ -112,6 +112,8 @@
           }}
         </button>
       </div>
+
+      <ProjectItemsRest v-if="board.rest.value === 'failed'" :board="board" />
     </template>
   </section>
 </template>
@@ -123,6 +125,7 @@ import { PlusIcon, Squares2X2Icon } from '@heroicons/vue/24/outline'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ProjectBoardFilesLine from './ProjectBoardFilesLine.vue'
 import ProjectItemRow from './ProjectItemRow.vue'
+import ProjectItemsRest from './ProjectItemsRest.vue'
 import ProjectStatusLine from './ProjectStatusLine.vue'
 import ProjectToConfirm from './ProjectToConfirm.vue'
 import { readBoardNow, useBoardNow } from '@/composables/useBoardNow'
@@ -181,14 +184,19 @@ watch(() => props.board.items.value, readBoardNow)
 const view = computed(() => overviewOf(props.board.items.value, now.value))
 const totalTasks = computed(() => view.value.openTasks + view.value.doneTasks)
 
+/** How many tasks are done, once the done ones of a long list are there too. */
+const doneText = computed(() => {
+  const rest = props.board.rest.value
+  if (rest !== null) return rest === 'loading' ? t('projects.items.restLoading') : ''
+  const total = totalTasks.value
+  if (total === 0) return ''
+  return t('projects.overview.progress', { done: view.value.doneTasks, total }, total)
+})
+
 /** When the status above was written, and how many tasks are done. */
 const progress = computed(() => {
   const at = props.status?.text.value ? props.status.at.value : null
-  const total = totalTasks.value
-  return [
-    at ? statusAsOfText(at, now.value, locale.value, t) : '',
-    total > 0 ? t('projects.overview.progress', { done: view.value.doneTasks, total }, total) : '',
-  ]
+  return [at ? statusAsOfText(at, now.value, locale.value, t) : '', doneText.value]
     .filter((part) => part !== '')
     .join(' ')
 })
@@ -220,7 +228,9 @@ const cards = computed<Card[]>(() => {
       counted: true,
     },
   ]
-  return all.filter((card) => card.items.length > 0)
+  // Costs and decisions come with the rest of a long list: a few of them would pass for all.
+  const there = props.board.rest.value === null ? all : all.filter((card) => !card.counted)
+  return there.filter((card) => card.items.length > 0)
 })
 
 /** The cards a person opened in full. */

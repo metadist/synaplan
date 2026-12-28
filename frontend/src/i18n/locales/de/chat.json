@@ -1700,6 +1700,8 @@
     "items": {
       "loading": "Wird geladen …",
       "loadFailed": "Die Liste konnte nicht geladen werden.",
+      "restLoading": "Weitere Einträge werden geladen …",
+      "restFailed": "Die übrigen Einträge konnten nicht geladen werden.",
       "retry": "Erneut versuchen",
       "empty": {
         "task": "Noch keine Aufgaben",

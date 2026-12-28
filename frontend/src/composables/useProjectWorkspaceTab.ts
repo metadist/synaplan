@@ -13,7 +13,7 @@ import { overviewOf } from '@/utils/projectOverview'
  */
 export function useProjectWorkspaceTab(
   projectId: Ref<string>,
-  board: Pick<ProjectItems, 'items' | 'loading' | 'failed'>,
+  board: Pick<ProjectItems, 'items' | 'loading' | 'failed' | 'rest'>,
   wide: Ref<boolean>
 ) {
   const route = useRoute()
@@ -22,10 +22,10 @@ export function useProjectWorkspaceTab(
    * Whether the board has something for the Overview. While its first read
    * is on the way the page counts on it, so a project with a plan does not
    * show its files first. A read that failed counts too: the files would
-   * hide that the plan is missing.
+   * hide that the plan is missing. So does a list of which a part is missing.
    */
   function boardFilled(): boolean {
-    if (board.loading.value || board.failed.value) return true
+    if (board.loading.value || board.failed.value || board.rest.value !== null) return true
     return !overviewOf(board.items.value, new Date()).empty
   }
 
@@ -35,8 +35,10 @@ export function useProjectWorkspaceTab(
 
   const tab = ref<WorkspaceTabId>(opening(true))
   const chosen = ref(asksForWorkspaceTab(route.query.tab))
-  /** Whether the first read of this project's board has come in. */
-  let settled = !board.loading.value
+  /** Whether the first read of this project's board is still on its way, in part or in full. */
+  const reading = (): boolean => board.loading.value || board.rest.value === 'loading'
+  /** Whether it has come in. */
+  let settled = !reading()
 
   function pick(id: string): void {
     tab.value = id as WorkspaceTabId
@@ -59,14 +61,11 @@ export function useProjectWorkspaceTab(
   // The first read of the board is in: a project without a plan opens on its
   // files. Only that read moves the page: a later one, as after "Try again",
   // leaves the person where they are.
-  watch(
-    () => board.loading.value,
-    (loading) => {
-      if (loading || settled) return
-      settled = true
-      if (!chosen.value && tab.value === 'overview') tab.value = opening(wide.value)
-    }
-  )
+  watch(reading, (busy) => {
+    if (busy || settled) return
+    settled = true
+    if (!chosen.value && tab.value === 'overview') tab.value = opening(wide.value)
+  })
 
   return { tab, pick, fitted }
 }

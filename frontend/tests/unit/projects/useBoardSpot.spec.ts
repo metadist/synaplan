@@ -16,24 +16,27 @@ vi.mock('@/composables/useNotification', () => ({
 function page(items: BoardItem[]) {
   const list = ref(items)
   const load = vi.fn(async () => undefined)
+  const arrived = vi.fn(async () => undefined)
   const board = {
     items: list,
     loading: ref(false),
     failed: ref(false),
+    rest: ref(null),
     busy: ref(new Set()),
     load,
+    arrived,
   } as unknown as ProjectItems
   const picked: string[] = []
-  let openItem: (id: string) => Promise<void> = async () => undefined
+  let opening: Pick<ReturnType<typeof useProjectOpening>, 'openItem' | 'openFrom'> | null = null
   const wrapper = mount(
     defineComponent({
       setup() {
         const root = ref<HTMLElement | null>(null)
         const tab = ref('overview')
-        openItem = useProjectOpening(root, board, (id) => {
+        opening = useProjectOpening(root, board, (id) => {
           picked.push(id)
           tab.value = id
-        }).openItem
+        })
         return () =>
           h('div', { ref: root }, [
             tab.value === 'tasks'
@@ -47,7 +50,15 @@ function page(items: BoardItem[]) {
       global: { plugins: [englishI18n()], stubs: { ProjectQuickAdd: true } },
     }
   )
-  return { wrapper, load, picked, open: (id: string) => openItem(id) }
+  return {
+    wrapper,
+    list,
+    load,
+    arrived,
+    picked,
+    open: async (id: string) => opening?.openItem(id),
+    openTask: async (id: string) => opening?.openFrom('tasks', 'item', id),
+  }
 }
 
 describe('opening an item the search found', () => {
@@ -78,6 +89,38 @@ describe('opening an item the search found', () => {
     ])
     for (const id of ['n', 'p', 'd', 'c']) await p.open(id)
     expect(p.picked).toEqual(['ai', 'overview', 'calendar', 'overview'])
+    p.wrapper.unmount()
+  })
+
+  it('goes to an item far down a long list, from the search and from the status', async () => {
+    const many = Array.from({ length: 130 }, (_, i) => boardItem({ id: `t${i}`, sort: i }))
+    const holds = (p: ReturnType<typeof page>, id: string) =>
+      p.wrapper
+        .get(`[data-testid="item-project-board-${id}"]`)
+        .element.contains(document.activeElement)
+
+    const p = page(many)
+    await p.open('t120')
+    expect(holds(p, 't120')).toBe(true)
+    p.wrapper.unmount()
+
+    const q = page(many)
+    await q.openTask('t125')
+    expect(holds(q, 't125')).toBe(true)
+    q.wrapper.unmount()
+  })
+
+  it('waits for the part of a long list that is on its way', async () => {
+    const p = page([])
+    p.arrived.mockImplementationOnce(async () => {
+      p.list.value = [boardItem({ id: 'x', state: 'done' })]
+      return undefined
+    })
+    await p.open('x')
+
+    expect(p.picked).toEqual(['tasks'])
+    expect(p.load).not.toHaveBeenCalled()
+    expect(info).not.toHaveBeenCalled()
     p.wrapper.unmount()
   })
 

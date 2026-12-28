@@ -3,10 +3,10 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent, h, ref, type Ref } from 'vue'
 import { useProjectItems, type ProjectItems } from '@/composables/useProjectItems'
-import type { BoardItem } from '@/services/api/projectBoardApi'
+import type { BoardItem, BoardItemsPart } from '@/services/api/projectBoardApi'
 import { useProjectBoardStore } from '@/stores/projectBoard'
 import { noteUserChannelEvent } from '@/stores/userChannelEvents'
-import { boardItem, englishI18n } from './fixtures'
+import { boardItem, englishI18n, itemsPart } from './fixtures'
 
 const api = vi.hoisted(() => ({
   items: vi.fn(),
@@ -49,7 +49,9 @@ describe('the items of a project board', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     for (const mock of [...Object.values(api), ...Object.values(toast)]) mock.mockReset()
-    api.items.mockResolvedValue([boardItem({ id: 'a' }), boardItem({ id: 'b', state: 'done' })])
+    api.items.mockResolvedValue(
+      itemsPart([boardItem({ id: 'a' }), boardItem({ id: 'b', state: 'done' })])
+    )
   })
 
   it('reads the items once and counts the open tasks', async () => {
@@ -57,7 +59,7 @@ describe('the items of a project board', () => {
     expect(items.loading.value).toBe(true)
     await flushPromises()
 
-    expect(api.items).toHaveBeenCalledExactlyOnceWith(KITCHEN)
+    expect(api.items).toHaveBeenCalledExactlyOnceWith(KITCHEN, null, expect.any(AbortSignal))
     expect(items.loading.value).toBe(false)
     expect(items.items.value.map((item) => item.id)).toEqual(['a', 'b'])
     expect(items.openTasks.value).toBe(1)
@@ -106,7 +108,7 @@ describe('the items of a project board', () => {
   it('reads again when an answer in the chat changed the board', async () => {
     const items = mountItems(ref(KITCHEN))
     await flushPromises()
-    api.items.mockResolvedValue([boardItem({ id: 'c' })])
+    api.items.mockResolvedValue(itemsPart([boardItem({ id: 'c' })]))
 
     useProjectBoardStore().revision++
     await flushPromises()
@@ -116,19 +118,19 @@ describe('the items of a project board', () => {
 
   it('reads the other project and drops the answer of the one before', async () => {
     const project = ref(KITCHEN)
-    let answerKitchen: (list: BoardItem[]) => void = () => undefined
+    let answerKitchen: (part: BoardItemsPart) => void = () => undefined
     api.items.mockImplementation(
       (id: string) =>
-        new Promise<BoardItem[]>((resolve) => {
+        new Promise<BoardItemsPart>((resolve) => {
           if (id === KITCHEN) answerKitchen = resolve
-          else resolve([boardItem({ id: 'garden' })])
+          else resolve(itemsPart([boardItem({ id: 'garden' })]))
         })
     )
     const items = mountItems(project)
 
     project.value = GARDEN
     await flushPromises()
-    answerKitchen([boardItem({ id: 'kitchen' })])
+    answerKitchen(itemsPart([boardItem({ id: 'kitchen' })]))
     await flushPromises()
 
     expect(items.items.value.map((item) => item.id)).toEqual(['garden'])
@@ -164,7 +166,7 @@ describe('the items of a project board', () => {
     api.decide.mockRejectedValue(new Error('gone'))
     const items = mountItems(ref(KITCHEN))
     await flushPromises()
-    api.items.mockResolvedValue([boardItem({ id: 'b', state: 'done' })])
+    api.items.mockResolvedValue(itemsPart([boardItem({ id: 'b', state: 'done' })]))
 
     await items.remove(items.items.value[0])
     await flushPromises()
@@ -192,10 +194,12 @@ describe('the items of a project board', () => {
 
   it('adds a proposed item on yes and takes it off the list on no', async () => {
     serverApplies()
-    api.items.mockResolvedValue([
-      boardItem({ id: 'yes', state: 'proposed' }),
-      boardItem({ id: 'no', state: 'proposed' }),
-    ])
+    api.items.mockResolvedValue(
+      itemsPart([
+        boardItem({ id: 'yes', state: 'proposed' }),
+        boardItem({ id: 'no', state: 'proposed' }),
+      ])
+    )
     const items = mountItems(ref(KITCHEN))
     await flushPromises()
 
@@ -216,7 +220,9 @@ describe('the items of a project board', () => {
 
   it('accepts or rejects a change proposed to an item', async () => {
     serverApplies()
-    api.items.mockResolvedValue([boardItem({ id: 'a', proposedChange: { dueAt: '2026-12-22' } })])
+    api.items.mockResolvedValue(
+      itemsPart([boardItem({ id: 'a', proposedChange: { dueAt: '2026-12-22' } })])
+    )
     const items = mountItems(ref(KITCHEN))
     await flushPromises()
 
@@ -231,7 +237,7 @@ describe('the items of a project board', () => {
       boardItem({ id: 'a', state: 'proposed' }),
       boardItem({ id: 'b', state: 'proposed' }),
     ]
-    api.items.mockResolvedValue(waiting)
+    api.items.mockResolvedValue(itemsPart(waiting))
     const items = mountItems(ref(KITCHEN))
     await flushPromises()
 
@@ -330,18 +336,19 @@ describe('the items of a project board', () => {
     expect(api.items).toHaveBeenCalledOnce()
   })
 
-  it('reads again when something was created while the list was on its way', async () => {
-    let answerFirst: (list: BoardItem[]) => void = () => undefined
+  it('keeps what was created while the list was on its way', async () => {
+    let answer: (part: BoardItemsPart) => void = () => undefined
     api.items.mockImplementationOnce(
-      () => new Promise<BoardItem[]>((resolve) => (answerFirst = resolve))
+      () => new Promise<BoardItemsPart>((resolve) => (answer = resolve))
     )
     const items = mountItems(ref(KITCHEN))
-    api.items.mockResolvedValue([boardItem({ id: 'a' }), boardItem({ id: 'new' })])
 
     items.add([boardItem({ id: 'new' })])
-    answerFirst([boardItem({ id: 'a' })])
+    expect(items.items.value.map((item) => item.id)).toEqual(['new'])
+    answer(itemsPart([boardItem({ id: 'a' })]))
     await flushPromises()
 
     expect(items.items.value.map((item) => item.id)).toEqual(['a', 'new'])
+    expect(api.items).toHaveBeenCalledOnce()
   })
 })

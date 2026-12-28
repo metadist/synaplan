@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { computed, ref } from 'vue'
+import { computed, defineComponent, h, nextTick, ref } from 'vue'
 import ProjectNotes from '@/components/projects/ProjectNotes.vue'
+import { provideBoardSpot } from '@/composables/useBoardSpot'
+import type { ItemsRest } from '@/composables/useProjectItemList'
 import type { ProjectItems } from '@/composables/useProjectItems'
 import { ApiError } from '@/services/api/httpClient'
 import type { BoardItem } from '@/services/api/projectBoardApi'
@@ -20,15 +22,20 @@ function note(overrides: Partial<BoardItem> = {}): BoardItem {
   return boardItem({ id: 'budget', kind: 'note', title: 'The budget is 420,000 €', ...overrides })
 }
 
-function boardOf(items: BoardItem[], state: { loading?: boolean; failed?: boolean } = {}) {
+function boardOf(
+  items: BoardItem[],
+  state: { loading?: boolean; failed?: boolean; rest?: ItemsRest } = {}
+) {
   const list = ref(items)
   return {
     items: list,
     loading: ref(state.loading ?? false),
     failed: ref(state.failed ?? false),
+    rest: ref<ItemsRest>(state.rest ?? null),
     busy: ref(new Set<string>()),
     openTasks: computed(() => 0),
     load: vi.fn(async () => undefined),
+    arrived: vi.fn(async () => undefined),
     add: vi.fn((created: BoardItem[]) => {
       list.value = [...list.value, ...created]
     }),
@@ -120,6 +127,49 @@ describe('the notes of a project', () => {
     expect(failed.find(id('input-project-note')).exists()).toBe(false)
     await failed.get(id('btn-project-notes-retry')).trigger('click')
     expect(board.load).toHaveBeenCalledOnce()
+  })
+
+  it('does not count the notes, or say there are none, before all of them are there', async () => {
+    const board = boardOf([note(), note({ id: 'asks', state: 'proposed' })], { rest: 'loading' })
+    const w = mountNotes(board)
+    const heads = () => w.findAll('h3').map((head) => head.text())
+    expect(heads()).toEqual(['To confirm · 1', 'Notes'])
+    expect(w.get(id('text-project-items-rest')).text()).toBe('Loading more entries …')
+
+    board.rest.value = null
+    await flushPromises()
+    expect(heads()).toEqual(['To confirm · 1', 'Notes · 1'])
+
+    const none = mountNotes(boardOf([], { rest: 'loading' }))
+    expect(none.find(id('text-project-notes-empty')).exists()).toBe(false)
+
+    const failed = boardOf([], { rest: 'failed' })
+    await mountNotes(failed).get(id('btn-project-items-rest-retry')).trigger('click')
+    expect(failed.load).toHaveBeenCalledOnce()
+  })
+
+  it('opens a long list for a note that was asked for', async () => {
+    const many = Array.from({ length: 120 }, (_, i) =>
+      note({
+        id: `n${i}`,
+        createdAt: `2026-12-01T${String(23 - Math.floor(i / 60))}:${String(59 - (i % 60)).padStart(2, '0')}:00+00:00`,
+      })
+    )
+    let spot: ReturnType<typeof provideBoardSpot> | undefined
+    const w = mount(
+      defineComponent({
+        setup() {
+          spot = provideBoardSpot()
+          return () => h(ProjectNotes, { projectId: KITCHEN, board: boardOf(many) })
+        },
+      }),
+      { global: { plugins: [englishI18n()] } }
+    )
+    expect(w.findAll('[data-testid^="item-project-board-"]')).toHaveLength(100)
+
+    if (spot) spot.value = many[110]
+    await nextTick()
+    expect(w.find(row('n110')).exists()).toBe(true)
   })
 
   it('adds a note as typed, empties the line and keeps the keyboard in it', async () => {

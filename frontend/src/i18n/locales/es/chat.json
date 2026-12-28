@@ -1643,6 +1643,8 @@
     "items": {
       "loading": "Cargando …",
       "loadFailed": "No se pudo cargar la lista.",
+      "restLoading": "Cargando más entradas …",
+      "restFailed": "No se pudieron cargar las demás entradas.",
       "retry": "Reintentar",
       "empty": {
         "task": "Aún no hay tareas",

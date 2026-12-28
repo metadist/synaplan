@@ -2,19 +2,25 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { computed, ref } from 'vue'
 import ProjectOverviewTab from '@/components/projects/ProjectOverviewTab.vue'
+import type { ItemsRest } from '@/composables/useProjectItemList'
 import type { ProjectItems } from '@/composables/useProjectItems'
 import type { BoardItem } from '@/services/api/projectBoardApi'
 import { boardItem, englishI18n } from './fixtures'
 
-function boardOf(items: BoardItem[], state: { loading?: boolean; failed?: boolean } = {}) {
+function boardOf(
+  items: BoardItem[],
+  state: { loading?: boolean; failed?: boolean; rest?: ItemsRest } = {}
+) {
   const list = ref(items)
   return {
     items: list,
     loading: ref(state.loading ?? false),
     failed: ref(state.failed ?? false),
+    rest: ref<ItemsRest>(state.rest ?? null),
     busy: ref(new Set<string>()),
     openTasks: computed(() => list.value.length),
     load: vi.fn(async () => undefined),
+    arrived: vi.fn(async () => undefined),
     add: vi.fn(),
     setDone: vi.fn<ProjectItems['setDone']>(async () => undefined),
     answer: vi.fn<ProjectItems['answer']>(async () => undefined),
@@ -144,6 +150,49 @@ describe('the Overview tab of a project', () => {
     )
     const dates = overview(boardOf([boardItem({ kind: 'date', startAt: '2026-12-24' })]))
     expect(dates.find('[data-testid="text-project-overview-progress"]').exists()).toBe(false)
+  })
+
+  describe('while a part of a long list is missing', () => {
+    const items = [
+      boardItem({ id: id(1), title: 'Order the tiles' }),
+      boardItem({ id: id(2), title: 'Measure', state: 'done' }),
+      boardItem({ id: id(3), kind: 'cost', title: 'Tiles', amount: '900.00' }),
+      boardItem({ id: id(4), kind: 'decision', title: 'No gas' }),
+    ]
+    const line = '[data-testid="text-project-overview-progress"]'
+
+    it('shows what is open, and no number or card that may still change', async () => {
+      const board = boardOf(items, { rest: 'loading' })
+      const w = overview(board, 'EUR', { text: 'All set.', at: new Date(2026, 11, 21, 9, 5) })
+
+      expect(w.find(card('tasks')).exists()).toBe(true)
+      expect(w.find(card('costs')).exists()).toBe(false)
+      expect(w.find(card('decisions')).exists()).toBe(false)
+      expect(w.get(line).text()).toBe('As of today, 09:05 AM. Loading more entries …')
+
+      board.rest.value = null
+      await flushPromises()
+      expect(w.find(card('costs')).exists()).toBe(true)
+      expect(w.find(card('decisions')).exists()).toBe(true)
+      expect(w.get(line).text()).toBe('As of today, 09:05 AM. 1 of 2 tasks are done.')
+    })
+
+    it('does not call a board empty of which nothing is open', () => {
+      const w = overview(boardOf([], { rest: 'loading' }))
+      expect(w.find('[data-testid="text-project-overview-empty"]').exists()).toBe(false)
+      expect(w.get(line).text()).toBe('Loading more entries …')
+    })
+
+    it('says so when the rest did not come, and offers to try again', async () => {
+      const board = boardOf(items, { rest: 'failed' })
+      const w = overview(board)
+      expect(w.find(card('costs')).exists()).toBe(false)
+      expect(w.find(line).exists()).toBe(false)
+      expect(w.get('[role="alert"]').text()).toBe('The other entries could not be loaded.')
+
+      await w.get('[data-testid="btn-project-items-rest-retry"]').trigger('click')
+      expect(board.load).toHaveBeenCalledOnce()
+    })
   })
 
   it('names three of the open tasks and leads to all of them', async () => {

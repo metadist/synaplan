@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { useProjectFiles, type ProjectFiles } from '@/composables/useProjectFiles'
-import { projectsApi } from '@/services/api/projectsApi'
+import { projectsApi, type ProjectSourcesPart } from '@/services/api/projectsApi'
 import { ApiError } from '@/services/api/httpClient'
-import { englishI18n, projectFile } from './fixtures'
+import { englishI18n, filesPart, projectFile } from './fixtures'
 
 const push = vi.fn()
 const error = vi.fn()
@@ -59,7 +59,7 @@ async function start(): Promise<ProjectFiles> {
 describe('useProjectFiles', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    api.listSources.mockResolvedValue([])
+    api.listSources.mockResolvedValue(filesPart([]))
     api.addFiles.mockImplementation(async (_id, part) => ({
       sources: part.map((_file, i) => projectFile({ id: Math.random() + i, state: 'ready' })),
       errors: [],
@@ -161,14 +161,14 @@ describe('useProjectFiles', () => {
 
   it('does not lose an uploaded file to a list that was asked for before it', async () => {
     const files = await start()
-    let answer!: (list: never[]) => void
+    let answer!: (part: ProjectSourcesPart) => void
     api.listSources.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
     const loading = files.load()
     await files.upload(photos(2))
     const added = files.files.value
-    api.listSources.mockResolvedValue(added)
+    api.listSources.mockResolvedValue(filesPart(added))
 
-    answer([])
+    answer(filesPart([]))
     await loading
     await flushPromises()
 
@@ -191,7 +191,7 @@ describe('useProjectFiles', () => {
     await files.upload(photos(3))
     expect(push).not.toHaveBeenCalled()
 
-    api.listSources.mockResolvedValue(sorted)
+    api.listSources.mockResolvedValue(filesPart(sorted))
     await files.load()
     await files.load()
 
@@ -210,11 +210,13 @@ describe('useProjectFiles', () => {
   })
 
   it('moves several files and Undo puts each back where it was', async () => {
-    api.listSources.mockResolvedValue([
-      projectFile({ id: 1, group: 'Tax' }),
-      projectFile({ id: 2, group: null }),
-      projectFile({ id: 3, group: 'Bank' }),
-    ])
+    api.listSources.mockResolvedValue(
+      filesPart([
+        projectFile({ id: 1, group: 'Tax' }),
+        projectFile({ id: 2, group: null }),
+        projectFile({ id: 3, group: 'Bank' }),
+      ])
+    )
     api.moveSource.mockImplementation(async (_p, id, group) => projectFile({ id, group }))
     const files = await start()
     await files.move([1, 2, 3], 'Bank')
@@ -236,7 +238,7 @@ describe('useProjectFiles', () => {
   })
 
   it('leaves a file where it was when the move fails, and says so', async () => {
-    api.listSources.mockResolvedValue([projectFile({ id: 1, group: 'Tax' })])
+    api.listSources.mockResolvedValue(filesPart([projectFile({ id: 1, group: 'Tax' })]))
     api.moveSource.mockRejectedValue(new ApiError(404, ''))
     const files = await start()
     await files.move([1], null)
@@ -247,17 +249,101 @@ describe('useProjectFiles', () => {
   })
 
   it('counts the files that are not read yet', async () => {
-    api.listSources.mockResolvedValue([
-      projectFile({ id: 1, state: 'unread' }),
-      projectFile({ id: 2, state: 'unread' }),
-      projectFile({ id: 3 }),
-    ])
+    api.listSources.mockResolvedValue(
+      filesPart([
+        projectFile({ id: 1, state: 'unread' }),
+        projectFile({ id: 2, state: 'unread' }),
+        projectFile({ id: 3 }),
+      ])
+    )
     const files = await start()
     expect(files.unreadCount.value).toBe(2)
   })
 
+  it('reads a long list part by part and shows it when it is whole', async () => {
+    const answers: ((part: ProjectSourcesPart) => void)[] = []
+    api.listSources.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+    const files = await start()
+
+    answers[0](filesPart([projectFile({ id: 3 }), projectFile({ id: 2, name: 'old' })], '2'))
+    await flushPromises()
+    expect(files.loaded.value).toBe(false)
+    expect(files.files.value).toEqual([])
+
+    // A file that was read meanwhile may come again: the later one counts.
+    answers[1](filesPart([projectFile({ id: 2, name: 'new' }), projectFile({ id: 1 })]))
+    await flushPromises()
+    expect(files.loaded.value).toBe(true)
+    expect(files.files.value.map((f) => f.id)).toEqual([3, 2, 1])
+    expect(files.files.value[1].name).toBe('new')
+    expect(api.listSources.mock.calls).toEqual([
+      ['p1', null],
+      ['p1', '2'],
+    ])
+  })
+
+  it('says so when a part of the first list fails, and keeps the list it has later', async () => {
+    api.listSources
+      .mockResolvedValueOnce(filesPart([projectFile({ id: 2 })], '2'))
+      .mockRejectedValueOnce(new ApiError(500, ''))
+    const files = await start()
+    expect(files.loadFailed.value).toBe(true)
+
+    api.listSources.mockResolvedValue(filesPart([projectFile({ id: 2 }), projectFile({ id: 1 })]))
+    await files.load()
+    expect(files.loadFailed.value).toBe(false)
+
+    api.listSources
+      .mockResolvedValueOnce(filesPart([], '2'))
+      .mockRejectedValueOnce(new ApiError(500, ''))
+    await files.load()
+    expect(files.loadFailed.value).toBe(false)
+    expect(files.files.value.map((f) => f.id)).toEqual([2, 1])
+  })
+
+  it('ends an older load with the newest one, which alone goes on', async () => {
+    const files = await start()
+    api.listSources.mockClear()
+    const answers: ((part: ProjectSourcesPart) => void)[] = []
+    api.listSources.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+    const ended = vi.fn()
+    void files.load().then(ended)
+    void files.load().then(ended)
+
+    answers[0](filesPart([projectFile({ id: 9 })], '9'))
+    await flushPromises()
+    expect(ended).not.toHaveBeenCalled()
+
+    answers[1](filesPart([projectFile({ id: 1 })]))
+    await flushPromises()
+    expect(ended).toHaveBeenCalledTimes(2)
+    expect(files.files.value.map((f) => f.id)).toEqual([1])
+    expect(api.listSources).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks for a list in three parts a third as often while a file is read', async () => {
+    vi.useFakeTimers()
+    try {
+      api.listSources.mockImplementation(async (_id, after) => {
+        if (after === null) return filesPart([projectFile({ id: 3, state: 'reading' })], '3')
+        return after === '3'
+          ? filesPart([projectFile({ id: 2 })], '2')
+          : filesPart([projectFile({ id: 1 })])
+      })
+      await start()
+      expect(api.listSources).toHaveBeenCalledTimes(3)
+
+      await vi.advanceTimersByTimeAsync(5_900)
+      expect(api.listSources).toHaveBeenCalledTimes(3)
+      await vi.advanceTimersByTimeAsync(200)
+      expect(api.listSources).toHaveBeenCalledTimes(6)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('keeps the rows that could not be deleted', async () => {
-    api.listSources.mockResolvedValue([projectFile({ id: 1 }), projectFile({ id: 2 })])
+    api.listSources.mockResolvedValue(filesPart([projectFile({ id: 1 }), projectFile({ id: 2 })]))
     api.removeSource.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new ApiError(500, ''))
     const files = await start()
 

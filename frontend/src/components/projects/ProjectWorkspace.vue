@@ -203,7 +203,9 @@ const chatTab = computed(() => !wide.value && tab.value === 'chat')
 const chatShown = computed(() => (wide.value ? layout.hidden.value !== 'chat' : chatTab.value))
 const tabsShown = computed(() => !wide.value || layout.hidden.value !== 'tabs')
 // Before the page is measured and the board is read, it may still move to the chat or to Files.
-const settled = computed(() => pageWidth.value > 0 && !board.loading.value)
+const settled = computed(
+  () => pageWidth.value > 0 && !board.loading.value && board.rest.value !== 'loading'
+)
 const boardTab = computed(() => ['overview', 'tasks', 'calendar'].includes(tab.value))
 useProjectBoardOpened(
   projectId,

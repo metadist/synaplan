@@ -21,6 +21,7 @@ const board = vi.hoisted(() => ({
   items: null as unknown as { value: unknown[] },
   loading: null as unknown as { value: boolean },
   failed: null as unknown as { value: boolean },
+  rest: null as unknown as { value: 'loading' | 'failed' | null },
   load: vi.fn(),
 }))
 vi.mock('@/composables/useProjectStatus', async () => {
@@ -36,14 +37,17 @@ vi.mock('@/composables/useProjectItems', async () => {
   board.items = make<unknown[]>([])
   board.loading = make(false)
   board.failed = make(false)
+  board.rest = make(null)
   return {
     useProjectItems: () => ({
       items: board.items,
       loading: board.loading,
       failed: board.failed,
+      rest: board.rest,
       busy: make(new Set()),
       openTasks: make(3),
       load: board.load,
+      arrived: vi.fn(async () => undefined),
       add: vi.fn(),
     }),
   }
@@ -181,6 +185,7 @@ describe('ProjectWorkspace', () => {
     board.items.value = []
     board.loading.value = false
     board.failed.value = false
+    board.rest.value = null
     boardOpened.mockReset().mockResolvedValue(undefined)
     loadFiles.mockClear()
     openChat.mockClear()
@@ -266,6 +271,34 @@ describe('ProjectWorkspace', () => {
     board.loading.value = false
     await flushPromises()
     expect(wrapper.find('[data-testid="stub-overview"]').exists()).toBe(true)
+  })
+
+  it('waits on the Overview for all of a long board before it shows the files', async () => {
+    board.loading.value = true
+    const wrapper = mountWorkspace()
+    await flushPromises()
+    // Nothing is open; what else the project has is still on its way.
+    board.rest.value = 'loading'
+    board.loading.value = false
+    await flushPromises()
+    expect(wrapper.find('[data-testid="stub-overview"]').exists()).toBe(true)
+    expect(boardOpened).not.toHaveBeenCalled()
+
+    board.items.value = [boardItem({ kind: 'note' })]
+    board.rest.value = null
+    await flushPromises()
+    expect(wrapper.find('[data-testid="stub-files"]').exists()).toBe(true)
+    expect(boardOpened).not.toHaveBeenCalled()
+  })
+
+  it('stays on the Overview when the rest of a long board did not come', async () => {
+    board.rest.value = 'loading'
+    const wrapper = mountWorkspace()
+    await flushPromises()
+    board.rest.value = 'failed'
+    await flushPromises()
+    expect(wrapper.find('[data-testid="stub-overview"]').exists()).toBe(true)
+    expect(boardOpened).toHaveBeenCalledOnce()
   })
 
   it('leaves the tab a person chose when the board comes in empty', async () => {

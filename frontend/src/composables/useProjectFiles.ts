@@ -4,6 +4,7 @@ import {
   projectsApi,
   type AddSourcesResult,
   type ProjectSourceItem,
+  type ProjectSourcesPart,
 } from '@/services/api/projectsApi'
 import { ApiError } from '@/services/api/httpClient'
 import { useNotification } from '@/composables/useNotification'
@@ -60,8 +61,30 @@ function createBusy() {
   return { busyIds, setBusy }
 }
 
-/** Asks again after a while, quickly at first, as long as something is still open. */
-function createPoller(open: () => boolean, run: () => void) {
+/** Every file of a project, part by part. Null once the answer is no longer wanted. */
+async function readFiles(
+  projectId: string,
+  wanted: () => boolean
+): Promise<{ files: ProjectSourceItem[]; parts: number } | null> {
+  const found = new Map<number, ProjectSourceItem>()
+  let parts = 0
+  let after: string | null = null
+  do {
+    const part: ProjectSourcesPart = await projectsApi.listSources(projectId, after)
+    if (!wanted()) return null
+    for (const file of part.sources) found.set(file.id, file)
+    after = part.next
+    parts++
+  } while (after !== null)
+  return { files: [...found.values()], parts }
+}
+
+/**
+ * Asks again after a while, quickly at first, as long as something is still
+ * open. `parts` is how many requests one round takes: a long list is asked
+ * for less often, so it costs the server no more than a short one.
+ */
+function createPoller(open: () => boolean, run: () => void, parts: () => number) {
   let timer: ReturnType<typeof setTimeout> | null = null
   let rounds = 0
 
@@ -78,7 +101,7 @@ function createPoller(open: () => boolean, run: () => void) {
     }
     const delay = rounds < POLL_FAST_ROUNDS ? POLL_FAST_MS : POLL_SLOW_MS
     rounds++
-    timer = setTimeout(run, delay)
+    timer = setTimeout(run, delay * parts())
   }
 
   function soon(): void {
@@ -100,13 +123,18 @@ function createFileList(projectId: Ref<string>) {
   let disposed = false
   /** Counts the loads, so only the newest answer is used. */
   let loads = 0
+  /** The newest load: an older one ends with it, so whoever waited finds the newest list. */
+  let newest: Promise<void> = Promise.resolve()
+  /** How many parts the list came in last. */
+  let parts = 1
   /** Counts what the page changed itself, so a list asked for before a change is not used. */
   let changes = 0
 
   /** A file that is still read or waits for its group is asked for again until it settles. */
   const poller = createPoller(
     () => !disposed && files.value.some((f) => f.state === 'reading' || f.sorting),
-    () => void load()
+    () => void load(),
+    () => parts
   )
 
   /** An answer for a project the page has left is dropped. */
@@ -124,21 +152,24 @@ function createFileList(projectId: Ref<string>) {
     poller.schedule()
   }
 
-  async function load(): Promise<void> {
+  function load(): Promise<void> {
+    newest = read()
+    return newest
+  }
+
+  async function read(): Promise<void> {
     const id = projectId.value
     const mine = ++loads
     const seen = changes
     const current = (): boolean => !stale(id) && mine === loads
     try {
-      const list = await projectsApi.listSources(id)
-      if (!current()) return
+      const list = await readFiles(id, current)
+      if (!list) return mine === loads ? undefined : newest
       // The list was asked for before the page changed it: it would take a
       // file away that was just added, so it is asked for again.
-      if (seen !== changes) {
-        void load()
-        return
-      }
-      files.value = list
+      if (seen !== changes) return load()
+      parts = list.parts
+      files.value = list.files
       loadFailed.value = false
       for (const run of afterLoad) run()
     } catch {

@@ -1643,6 +1643,8 @@
     "items": {
       "loading": "Yükleniyor …",
       "loadFailed": "Liste yüklenemedi.",
+      "restLoading": "Diğer kayıtlar yükleniyor …",
+      "restFailed": "Diğer kayıtlar yüklenemedi.",
       "retry": "Tekrar dene",
       "empty": {
         "task": "Henüz görev yok",

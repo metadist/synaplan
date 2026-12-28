@@ -1702,6 +1702,8 @@
     "items": {
       "loading": "Chargement …",
       "loadFailed": "La liste n’a pas pu être chargée.",
+      "restLoading": "Chargement des autres éléments …",
+      "restFailed": "Les autres éléments n’ont pas pu être chargés.",
       "retry": "Réessayer",
       "empty": {
         "task": "Pas encore de tâches",
