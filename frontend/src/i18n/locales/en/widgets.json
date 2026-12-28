@@ -791,7 +791,7 @@
     "testChat": "Open Chat",
     "overlay": {
       "testWidget": "Test widget",
-      "testWidgetHint": "Preview your chat widget exactly as visitors will see it. Messages are not saved.",
+      "testWidgetHint": "Preview your chat widget exactly as visitors will see it. Messages and uploaded files are deleted when you close the test, after a day at the latest.",
       "internalChat": "Internal chat",
       "internalChatHint": "Use the AI to look up answers for your own needs. Conversations are saved and can include additional information fields."
     },

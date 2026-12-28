@@ -107,6 +107,18 @@ final class WidgetDomainGuardTest extends TestCase
         self::assertSame([403, ['error' => 'Domain not allowed', 'reason' => 'missing_host']], $this->refusal($config, Request::create('/', 'POST', [], [], [], ['HTTP_X_WIDGET_INTERNAL_MODE' => 'true']), $owner, 8));
     }
 
+    /**
+     * The sign-in lasts minutes: the dashboard has to learn that it ran out,
+     * not that the domain is wrong.
+     */
+    public function testATestWithoutASignInIsAskedToSignIn(): void
+    {
+        $request = Request::create('/', 'POST', [], [], [], ['HTTP_X_WIDGET_TEST_MODE' => 'true']);
+
+        self::assertSame([401, ['error' => 'Not authenticated', 'reason' => 'test_mode_sign_in']], $this->refusal(['allowedDomains' => ['shop.example.com']], $request));
+        self::assertSame([401, ['error' => 'Not authenticated', 'reason' => 'test_mode_sign_in']], $this->refusal([], $request));
+    }
+
     private function guard(?User $user = null): WidgetDomainGuard
     {
         $security = $this->createStub(Security::class);

@@ -920,6 +920,7 @@
           "savedTasks": "Tâches enregistrées",
           "ephemeralFiles": "nettoyage des fichiers temporaires",
           "approvalsExpire": "approbations expirées",
+          "widgetTests": "nettoyage des tests de widget",
           "modelsDiscover": "vérification des nouveaux modèles",
           "updatesCheck": "vérification des mises à jour",
           "modelsAvailability": "vérification de la disponibilité des modèles",

@@ -47,6 +47,11 @@ final readonly class WidgetDomainGuard
             }
         }
 
+        // Before the domain check: the dashboard renews the sign-in and asks again.
+        if (WidgetTestAccess::isRequested($request) && null === $this->security->getUser()) {
+            throw WidgetTestAccess::signInRequired();
+        }
+
         $allowedDomains = $config['allowedDomains'] ?? [];
         if (empty($allowedDomains)) {
             return;

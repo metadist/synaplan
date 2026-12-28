@@ -37,6 +37,7 @@ final class ScheduledJobsTest extends TestCase
                 'app:models:discover',
                 'app:freeapi:maintain',
                 'app:signup:reap-pending',
+                'app:widget:reap-tests',
             ],
             'daily' => [
                 'app:updates:check',

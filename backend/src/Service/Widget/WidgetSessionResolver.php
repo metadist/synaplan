@@ -12,10 +12,10 @@ use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
- * The visitor's session for a public widget request. Only the signed-in
- * owner can open the two special modes: test mode (a `test_` session the
- * statistics leave out) and internal mode (the owner chatting from the
- * dashboard, without the visitor limits).
+ * The visitor's session for a public widget request, and the two special
+ * modes of the dashboard: test mode (a `test_` session the statistics leave
+ * out and that is deleted, {@see WidgetTestAccess}) and internal mode (the
+ * signed-in owner chatting without the visitor limits).
  */
 final readonly class WidgetSessionResolver
 {
@@ -23,15 +23,20 @@ final readonly class WidgetSessionResolver
         private WidgetSessionService $sessions,
         private Security $security,
         private EntityManagerInterface $em,
+        private WidgetTestAccess $testAccess,
     ) {
     }
 
+    /**
+     * @throws WidgetRequestRefused   when test mode is asked for without the right to
+     * @throws InvalidWidgetSessionId
+     */
     public function resolve(Request $request, Widget $widget, string $sessionId): WidgetSession
     {
         $user = $this->security->getUser();
         $ownerMatch = $user instanceof User && $user->getId() === $widget->getOwnerId();
 
-        $isTestMode = $ownerMatch && 'true' === $request->headers->get('X-Widget-Test-Mode');
+        $isTestMode = $this->testAccess->isGranted($request, $widget);
         $isInternalMode = !$isTestMode && $ownerMatch && 'true' === $request->headers->get('X-Widget-Internal-Mode');
 
         $session = $this->sessions->getOrCreateSession($widget->getWidgetId(), $sessionId, $isTestMode);

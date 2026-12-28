@@ -17,6 +17,7 @@ use App\Service\File\FileStorageService;
 use App\Service\Message\StoredAdminDiagnostics;
 use App\Service\RAG\VectorSearchService;
 use App\Service\RateLimitService;
+use App\Service\Widget\InvalidWidgetSessionId;
 use App\Service\Widget\Turn\WidgetConversation;
 use App\Service\Widget\Turn\WidgetReply;
 use App\Service\Widget\Turn\WidgetTurnGate;
@@ -478,11 +479,11 @@ class WidgetPublicController extends AbstractController
 
         // Resolve session with test/internal mode handling
         $widgetSession = $this->resolveSessionWithMode($request, $widget, $sessionId);
-
-        $owner = $widget->getOwner();
-        if (!$owner) {
-            $owner = $this->em->getRepository(\App\Entity\User::class)->find($widget->getOwnerId());
+        if ($widgetSession instanceof JsonResponse) {
+            return $widgetSession;
         }
+
+        $owner = $widget->getOwner() ?? $this->em->getRepository(\App\Entity\User::class)->find($widget->getOwnerId());
 
         $fileLimit = (int) ($config['fileUploadLimit'] ?? WidgetSessionService::DEFAULT_MAX_FILES);
         $fileLimitCheck = $this->sessionService->checkFileUploadLimit($widgetSession, $fileLimit);
@@ -547,7 +548,7 @@ class WidgetPublicController extends AbstractController
                     $this->rateLimitService->recordFileAnalysisOnce($owner, (int) $result['file']['id'], [
                         'widget_id' => $widgetId,
                         'session_id' => $sessionId,
-                        'filename' => $uploadedFile->getClientOriginalName(),
+                        'filename' => $widgetSession->isTest() ? '' : $uploadedFile->getClientOriginalName(),
                         'source' => 'WIDGET',
                     ]);
                 }
@@ -992,10 +993,18 @@ class WidgetPublicController extends AbstractController
 
     /**
      * @see WidgetSessionResolver
+     *
+     * @return WidgetSession|JsonResponse the session, or the answer that refuses it
      */
-    private function resolveSessionWithMode(Request $request, \App\Entity\Widget $widget, string $sessionId): WidgetSession
+    private function resolveSessionWithMode(Request $request, \App\Entity\Widget $widget, string $sessionId): WidgetSession|JsonResponse
     {
-        return $this->sessionResolver->resolve($request, $widget, $sessionId);
+        try {
+            return $this->sessionResolver->resolve($request, $widget, $sessionId);
+        } catch (WidgetRequestRefused $refused) {
+            return $this->json($refused->payload, $refused->httpStatus);
+        } catch (InvalidWidgetSessionId $invalid) {
+            return $this->json(['error' => $invalid->getMessage()], Response::HTTP_BAD_REQUEST);
+        }
     }
 
     /**

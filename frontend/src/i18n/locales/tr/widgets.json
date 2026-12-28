@@ -391,6 +391,12 @@
     "conversations": {
       "noWidgetsTitle": "Henüz sohbet yok",
       "noWidgetsHint": "Önce bir sohbet widget'ı oluşturun. Bir ziyaretçi bir kişiyle konuşmak istediğinde sohbet burada sizi bekler."
+    },
+    "overlay": {
+      "testWidget": "Widget'ı test et",
+      "testWidgetHint": "Sohbet widget'ınızı ziyaretçilerin göreceği şekilde önizleyin. Mesajlar ve yüklenen dosyalar testi kapattığınızda, en geç bir gün sonra silinir.",
+      "internalChat": "Dahili sohbet",
+      "internalChatHint": "Kendi ihtiyaçlarınız için yanıt aramak üzere yapay zekayı kullanın. Konuşmalar kaydedilir ve ek bilgi alanları içerebilir."
     }
   },
   "liveSupport": {

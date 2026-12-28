@@ -59,6 +59,44 @@ class WidgetSessionRepository extends ServiceEntityRepository
     }
 
     /**
+     * Whether a session that is not a test uses this chat.
+     */
+    public function isVisitorChat(int $chatId): bool
+    {
+        foreach ($this->findBy(['chatId' => $chatId]) as $session) {
+            if (!$session->isTest()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Row ids of test sessions without a message since then, in id order.
+     *
+     * @return list<int>
+     */
+    public function idleTestIdsAfter(int $afterId, int $idleSince, int $limit): array
+    {
+        $ids = $this->createQueryBuilder('ws')
+            ->select('ws.id')
+            ->where('ws.id > :after')
+            ->andWhere('SUBSTRING(ws.sessionId, 1, 5) = :prefix')
+            ->andWhere('ws.lastMessage < :idleSince')
+            ->andWhere('ws.created < :idleSince')
+            ->setParameter('after', $afterId)
+            ->setParameter('prefix', WidgetSession::TEST_PREFIX)
+            ->setParameter('idleSince', $idleSince)
+            ->orderBy('ws.id', 'ASC')
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getSingleColumnResult();
+
+        return array_map(intval(...), $ids);
+    }
+
+    /**
      * Delete expired sessions.
      */
     public function deleteExpiredSessions(): int

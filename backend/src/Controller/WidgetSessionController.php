@@ -13,6 +13,7 @@ use App\Repository\WidgetSessionRepository;
 use App\Service\Chat\ChatDeletionService;
 use App\Service\Message\AiResponseSanitizer;
 use App\Service\Widget\WidgetService;
+use App\Service\Widget\WidgetSessionId;
 use App\Service\Widget\WidgetSessionListing;
 use App\Service\Widget\WidgetSessionService;
 use OpenApi\Attributes as OA;
@@ -670,7 +671,7 @@ class WidgetSessionController extends AbstractController
             return $this->json(['error' => 'Access denied'], Response::HTTP_FORBIDDEN);
         }
 
-        if (!\App\Service\Widget\WidgetSessionId::isValid($sessionId)) {
+        if (!WidgetSessionId::isValid($sessionId) || WidgetSessionId::claimsTest($sessionId)) {
             return $this->json(['error' => 'sessionId required'], Response::HTTP_BAD_REQUEST);
         }
 

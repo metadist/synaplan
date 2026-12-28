@@ -7,8 +7,12 @@ namespace App\Tests\Unit\Service\Widget;
 use App\Entity\User;
 use App\Entity\Widget;
 use App\Entity\WidgetSession;
+use App\Service\Iam\AccessGate;
+use App\Service\Iam\Permission;
+use App\Service\Widget\WidgetRequestRefused;
 use App\Service\Widget\WidgetSessionResolver;
 use App\Service\Widget\WidgetSessionService;
+use App\Service\Widget\WidgetTestAccess;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -16,11 +20,30 @@ use Symfony\Component\HttpFoundation\Request;
 
 final class WidgetSessionResolverTest extends TestCase
 {
-    public function testOnlyTheSignedInOwnerOpensATestSession(): void
+    /** @var list<bool> the test mode each session lookup asked for */
+    private array $modes = [];
+
+    public function testTheOwnerAndPeopleTheWidgetIsSharedWithOpenATestSession(): void
     {
         self::assertSame([true], $this->testModes(7, ['HTTP_X_WIDGET_TEST_MODE' => 'true']));
-        self::assertSame([false], $this->testModes(8, ['HTTP_X_WIDGET_TEST_MODE' => 'true']));
-        self::assertSame([false], $this->testModes(null, ['HTTP_X_WIDGET_TEST_MODE' => 'true']));
+        self::assertSame([true], $this->testModes(9, ['HTTP_X_WIDGET_TEST_MODE' => 'true']));
+        self::assertSame([false], $this->testModes(7, []));
+    }
+
+    /**
+     * It would be kept, and the test tab says it is deleted.
+     */
+    public function testARefusedTestNeverBecomesAVisitorsSession(): void
+    {
+        foreach ([[null, 401], [8, 403]] as [$userId, $status]) {
+            try {
+                $this->testModes($userId, ['HTTP_X_WIDGET_TEST_MODE' => 'true']);
+                self::fail('The test was not refused.');
+            } catch (WidgetRequestRefused $refused) {
+                self::assertSame($status, $refused->httpStatus);
+            }
+            self::assertSame([], $this->modes, 'A session was looked up.');
+        }
     }
 
     public function testTheOwnersInternalModeTurnsAnAiSessionInternalAtOnce(): void
@@ -52,18 +75,19 @@ final class WidgetSessionResolverTest extends TestCase
      */
     private function testModes(?int $userId, array $headers): array
     {
-        $modes = [];
+        $this->modes = [];
         $sessions = $this->createStub(WidgetSessionService::class);
-        $sessions->method('getOrCreateSession')->willReturnCallback(static function (string $widgetId, string $sessionId, bool $isTestMode) use (&$modes): WidgetSession {
-            $modes[] = $isTestMode;
+        $sessions->method('getOrCreateSession')->willReturnCallback(function (string $widgetId, string $sessionId, bool $isTestMode): WidgetSession {
+            $this->modes[] = $isTestMode;
 
             return new WidgetSession();
         });
 
-        (new WidgetSessionResolver($sessions, $this->security($userId), $this->createStub(EntityManagerInterface::class)))
+        $security = $this->security($userId);
+        (new WidgetSessionResolver($sessions, $security, $this->createStub(EntityManagerInterface::class), $this->testAccess($security)))
             ->resolve($this->request($headers), $this->widget(), 'sess');
 
-        return $modes;
+        return $this->modes;
     }
 
     private function resolver(int $userId, WidgetSession $session, EntityManagerInterface $em): WidgetSessionResolver
@@ -71,7 +95,18 @@ final class WidgetSessionResolverTest extends TestCase
         $sessions = $this->createStub(WidgetSessionService::class);
         $sessions->method('getOrCreateSession')->willReturn($session);
 
-        return new WidgetSessionResolver($sessions, $this->security($userId), $em);
+        $security = $this->security($userId);
+
+        return new WidgetSessionResolver($sessions, $security, $em, $this->testAccess($security));
+    }
+
+    /** The widget is shared with user 9, for reading. */
+    private function testAccess(Security $security): WidgetTestAccess
+    {
+        $gate = $this->createStub(AccessGate::class);
+        $gate->method('decide')->willReturnCallback(static fn (User $user, string $kind, string $id, Permission $wanted): bool => 9 === $user->getId() && Permission::Read === $wanted);
+
+        return new WidgetTestAccess($security, $gate);
     }
 
     private function security(?int $userId): Security

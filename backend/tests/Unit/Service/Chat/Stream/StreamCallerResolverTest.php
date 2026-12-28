@@ -101,6 +101,17 @@ final class StreamCallerResolverTest extends TestCase
         self::assertNotNull($caller->guestSession);
     }
 
+    public function testATestWithoutTheOwnersSignInIsRefusedAndNotKeptAsAVisit(): void
+    {
+        $request = self::widgetRequest('sess-1');
+        $request->headers->set('X-Widget-Test-Mode', 'true');
+
+        $refused = $this->rejection(fn () => $this->resolver()->resolve($request, new InputBag(), null));
+
+        self::assertSame(401, $refused->httpStatus);
+        self::assertSame([], $this->sessionsLookedUp);
+    }
+
     public function testTheZoneOfTheScreenIsKeptOnlyWhenItIsAListedOne(): void
     {
         $resolver = $this->resolver();

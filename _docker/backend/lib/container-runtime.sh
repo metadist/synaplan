@@ -722,6 +722,10 @@ run_scheduler_hourly_lane() {
     # deleted through the regular erasure path. A no-op unless admission
     # mode created pending accounts.
     run_scheduler_job 900 bin/console --env="$env" app:signup:reap-pending --no-interaction
+
+    # Chat widget tests nobody closed (crashed browser) are deleted after
+    # 12 idle hours, so the test tab keeps its "after a day at the latest".
+    run_scheduler_job 900 bin/console --env="$env" app:widget:reap-tests --no-interaction
 }
 
 # shellcheck disable=SC2317

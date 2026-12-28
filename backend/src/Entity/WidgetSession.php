@@ -18,6 +18,9 @@ class WidgetSession
     public const MODE_WAITING = 'waiting';
     public const MODE_INTERNAL = 'internal';
 
+    /** Starts the id of a widget test. The server sets it, never a visitor. */
+    public const TEST_PREFIX = 'test_';
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column(name: 'BID', type: 'bigint')]
@@ -247,7 +250,7 @@ class WidgetSession
      */
     public function isTest(): bool
     {
-        return str_starts_with($this->sessionId, 'test_');
+        return str_starts_with($this->sessionId, self::TEST_PREFIX);
     }
 
     /**

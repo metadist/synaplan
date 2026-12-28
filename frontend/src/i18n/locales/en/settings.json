@@ -920,6 +920,7 @@
           "savedTasks": "Saved tasks",
           "ephemeralFiles": "temporary file clean-up",
           "approvalsExpire": "expired approvals",
+          "widgetTests": "widget test clean-up",
           "modelsDiscover": "new-model check",
           "updatesCheck": "update check",
           "modelsAvailability": "model availability check",

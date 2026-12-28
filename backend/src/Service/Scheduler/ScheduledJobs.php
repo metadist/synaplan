@@ -47,6 +47,7 @@ final class ScheduledJobs
             'app:models:discover',
             'app:freeapi:maintain',
             'app:signup:reap-pending',
+            'app:widget:reap-tests',
         ],
         self::LANE_DAILY => [
             'app:updates:check',

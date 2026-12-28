@@ -15,6 +15,7 @@ use App\Service\Widget\InvalidWidgetSessionId;
 use App\Service\Widget\WidgetConnectionLimit;
 use App\Service\Widget\WidgetService;
 use App\Service\Widget\WidgetSessionService;
+use App\Service\Widget\WidgetTestAccess;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -108,6 +109,10 @@ final readonly class StreamCallerResolver
         // Only the widget owner may mark a session as a test, so nobody can
         // keep their visits out of the statistics.
         $isValidatedTestMode = $this->isValidatedTestMode($request, $widget->getOwnerId());
+        if (WidgetTestAccess::isRequested($request) && !$isValidatedTestMode) {
+            $refused = WidgetTestAccess::signInRequired();
+            throw StreamRequestRejected::json($refused->payload, $refused->httpStatus);
+        }
         try {
             $widgetSession = $this->widgetSessionService->getOrCreateSession($widgetId, $sessionId, $isValidatedTestMode);
         } catch (InvalidWidgetSessionId $invalid) {
@@ -219,7 +224,7 @@ final readonly class StreamCallerResolver
      */
     private function isValidatedTestMode(Request $request, int $widgetOwnerId): bool
     {
-        if ('true' !== $request->headers->get('X-Widget-Test-Mode')) {
+        if (!WidgetTestAccess::isRequested($request)) {
             return false;
         }
 

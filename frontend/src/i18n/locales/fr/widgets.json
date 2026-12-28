@@ -791,7 +791,7 @@
     "testChat": "Ouvrir le chat",
     "overlay": {
       "testWidget": "Tester le widget",
-      "testWidgetHint": "Prévisualisez votre widget de chat exactement comme les visiteurs le verront. Les messages ne sont pas enregistrés.",
+      "testWidgetHint": "Prévisualisez votre widget de chat exactement comme les visiteurs le verront. Les messages et les fichiers envoyés sont supprimés à la fermeture du test, au plus tard après un jour.",
       "internalChat": "Chat interne",
       "internalChatHint": "Utilisez l’IA pour chercher des réponses pour vos propres besoins. Les conversations sont enregistrées et peuvent inclure des champs d’information supplémentaires."
     },
