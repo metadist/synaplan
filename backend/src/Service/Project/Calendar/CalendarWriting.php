@@ -11,7 +11,7 @@ use App\Service\Project\Item\ProjectItemRoom;
 final readonly class CalendarWriting
 {
     /**
-     * @param array<int, int>               $versions how often the time of each date changed, by its id
+     * @param array<int, int>                $versions how often the time of each date changed, by its id
      * @param \ArrayObject<int, ProjectItem> $added    the dates the file brought, to be stored together
      */
     public function __construct(
