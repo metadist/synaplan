@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick, ref } from 'vue'
 import { useChatsStore } from '@/stores/chats'
+import { useProjectChatsStore } from '@/stores/projectChats'
 import { chatApi } from '@/services/api/chatApi'
 import type { StreamUpdatePayload } from '@/types/chatStream'
 
@@ -946,6 +947,18 @@ describe('Chats Store', () => {
       httpClientMock.mockClear()
 
       await store.loadConversationAccess(9)
+
+      expect(httpClientMock).not.toHaveBeenCalled()
+      expect(store.conversationAccess).toBe('owner')
+    })
+
+    it('treats a chat just made in a project as owned without asking', async () => {
+      const store = useChatsStore()
+      httpClientMock.mockResolvedValueOnce(chatPayload(12))
+      await useProjectChatsStore().create('garden')
+      httpClientMock.mockClear()
+
+      await store.loadConversationAccess(12)
 
       expect(httpClientMock).not.toHaveBeenCalled()
       expect(store.conversationAccess).toBe('owner')

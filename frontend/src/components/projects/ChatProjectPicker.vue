@@ -11,7 +11,7 @@
       :title="$t('projects.picker.label', { name: label })"
       :aria-expanded="open"
       aria-haspopup="menu"
-      :disabled="busy"
+      :disabled="busy || locked"
       data-testid="btn-chat-project"
       @click="toggle"
     >
@@ -102,8 +102,12 @@ import { useMediaQuery } from '@/composables/useMediaQuery'
 const EDGE_GAP = 8
 const GAP = 6
 
-/** The composer is only offered where the chat is the signed-in person's own. */
-const props = defineProps<{ enabled: boolean }>()
+const props = defineProps<{
+  /** The composer is only offered where the chat is the signed-in person's own. */
+  enabled: boolean
+  /** New Chat is replacing the chat on screen: no pick moves it any more. */
+  locked?: boolean
+}>()
 
 const { t } = useI18n()
 const store = useProjectsStore()
@@ -178,7 +182,7 @@ function onKeydown(event: KeyboardEvent): void {
 
 /** A blank page has no chat yet; picking a project there creates it, as sending would. */
 async function choose(projectId: string | null): Promise<void> {
-  if (busy.value || projectId === (current.value?.id ?? null)) return close()
+  if (busy.value || props.locked || projectId === (current.value?.id ?? null)) return close()
   busy.value = true
   open.value = false
   try {

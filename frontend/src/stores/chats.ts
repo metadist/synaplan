@@ -1195,12 +1195,12 @@ export const useChatsStore = defineStore('chats', () => {
       resolveConversationAccessAsOwn()
       return
     }
-    // A chat in the viewer's own list can only come back as "owner":
-    // conversations other people shared arrive through the incoming store and
-    // are never part of this list (see ensureValidActiveChat). Asking anyway
-    // unmounted the composer for the length of a foregone request on every
-    // single chat switch.
-    if (chats.value.some((chat) => chat.id === chatId)) {
+    // A chat in the viewer's own list, or one just made in a project, can only
+    // come back as "owner": conversations other people shared arrive through
+    // the incoming store (see ensureValidActiveChat). Asking anyway unmounted
+    // the composer, and what was typed in it, for the length of a foregone
+    // request on every single chat switch.
+    if (chats.value.some((c) => c.id === chatId) || useProjectChatsStore().isCreatedHere(chatId)) {
       resolveConversationAccessAsOwn()
       return
     }
