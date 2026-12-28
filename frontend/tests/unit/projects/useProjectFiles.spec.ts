@@ -34,7 +34,8 @@ vi.mock('@/services/api/httpClient', () => {
     constructor(
       public status: number,
       message: string,
-      public code?: string
+      public code?: string,
+      public details?: Record<string, unknown>
     ) {
       super(message)
     }
@@ -108,8 +109,8 @@ describe('useProjectFiles', () => {
     ],
     [413, undefined, 'These files are too large to upload together.'],
     [422, undefined, 'Please check your input.'],
-    [429, undefined, 'Too many files in a short time. Try again in a minute.'],
     // A server that is older than this page gives no code.
+    [429, undefined, 'Your limit for reading files or your usage budget is used up.'],
     [409, undefined, 'The files could not be uploaded.'],
   ])('says a refused upload in its own words: %i %s', async (status, code, sentence) => {
     api.addFiles.mockRejectedValueOnce(new ApiError(status, 'A sentence of the server', code))
@@ -191,6 +192,30 @@ describe('useProjectFiles', () => {
       'IMG_1.jpg: this kind of file cannot be added.',
       'IMG_2.jpg: this kind of file cannot be added.',
       '22 more files could not be added.',
+    ])
+  })
+
+  it('says for each refused file whether the limit frees again', async () => {
+    const over = { error: 'Rate limit exceeded for FILE_ANALYSIS', code: 'rate_limited' }
+    api.addFiles.mockResolvedValue({
+      sources: [],
+      errors: [
+        { filename: 'free.pdf', ...over },
+        { filename: 'paid.pdf', ...over, resetAt: 1_800_000_000 },
+      ],
+    })
+    const files = await start()
+    await files.upload(photos(1))
+
+    expect(error.mock.calls).toEqual([
+      [
+        'free.pdf: your limit for reading files is used up. Move to a larger plan to have more files read.',
+      ],
+      [
+        expect.stringMatching(
+          /^paid\.pdf: your limit for reading files is used up for now\. Files can be read again from 01\/15\/2027, /
+        ),
+      ],
     ])
   })
 
@@ -480,7 +505,17 @@ describe('useProjectFiles', () => {
   })
 
   it.each([
-    [429, undefined, 'You had many files read in a short time. Try again later.'],
+    [
+      429,
+      'rate_limited',
+      'Your limit for reading files is used up. Move to a larger plan to have more files read.',
+    ],
+    [
+      429,
+      'budget_used_up',
+      'Your usage budget is used up. Files can be read again as soon as there is budget.',
+    ],
+    [429, undefined, 'Your limit for reading files or your usage budget is used up.'],
     [
       409,
       'storage_full',
@@ -493,6 +528,22 @@ describe('useProjectFiles', () => {
     const files = await start()
     await files.read(1)
     expect(error.mock.calls).toEqual([[sentence]])
+  })
+
+  it('says when files can be read again, for one file and for all of them', async () => {
+    const refusal = new ApiError(429, 'A sentence of the server', 'rate_limited', {
+      resetAt: 1_800_000_000,
+    })
+    api.refreshSource.mockRejectedValueOnce(refusal)
+    api.readSources.mockRejectedValueOnce(refusal)
+    const files = await start()
+    await files.read(1)
+    await files.readAll()
+
+    const sentence = expect.stringMatching(
+      /^Your limit for reading files is used up for now\. Files can be read again from 01\/15\/2027, /
+    )
+    expect(error.mock.calls).toEqual([[sentence], [sentence]])
   })
 
   it('ends an older load with the newest one, which alone goes on', async () => {

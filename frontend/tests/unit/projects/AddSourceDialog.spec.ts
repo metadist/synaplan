@@ -61,12 +61,26 @@ describe('AddSourceDialog', () => {
     ],
     [422, 'text_too_long', 'This text is too long. Save it as a file and upload that.'],
     [422, undefined, 'Please check your input.'],
-    [429, undefined, 'Too many files in a short time. Try again in a minute.'],
+    [
+      429,
+      'rate_limited',
+      'Your limit for reading files is used up. Move to a larger plan to have more files read.',
+    ],
     // A server that is older than this page gives no code.
+    [429, undefined, 'Your limit for reading files or your usage budget is used up.'],
     [409, undefined, 'This could not be added.'],
     [500, undefined, 'This could not be added.'],
   ])('says a refusal in its own words: %i %s', async (status, code, sentence) => {
     expect(await said(new ApiError(status, 'A sentence of the server', code))).toBe(sentence)
+  })
+
+  it('says when a limit that comes back is free again', async () => {
+    const refusal = new ApiError(429, 'A sentence of the server', 'rate_limited', {
+      resetAt: 1_800_000_000,
+    })
+    expect(await said(refusal)).toMatch(
+      /^Your limit for reading files is used up for now\. Files can be read again from 01\/15\/2027, /
+    )
   })
 
   it('says so when the server is not reached', async () => {

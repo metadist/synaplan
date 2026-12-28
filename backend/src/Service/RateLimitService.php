@@ -15,6 +15,7 @@ use App\Service\Iam\Policy\PolicyAllowList;
 use App\Service\Usage\CostCalculationService;
 use App\Service\Usage\RecordedUsage;
 use App\Service\Usage\UsageRecorded;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Psr\Log\LoggerInterface;
@@ -659,7 +660,11 @@ final class RateLimitService implements ResetInterface
         $remaining = max(0, $limit - $used);
         $allowed = $used < $limit;
         // Rolling window: the oldest event in the window is what must age out,
-        // not "now plus the whole period" (issue #1877).
+        // not "now plus the whole period" (issue #1877). Over the limit, for
+        // example after a move to a smaller plan, more than one has to.
+        if ($used > $limit) {
+            $oldest = $this->eventThatFreesASlot($user, $action, $since, $used - $limit);
+        }
         $resetsAt = null !== $oldest ? $oldest + $seconds : null;
 
         return [
@@ -670,6 +675,24 @@ final class RateLimitService implements ResetInterface
             'reset_at' => $resetsAt,
             'limit_type' => 3600 === $seconds ? 'hourly' : 'monthly',
         ];
+    }
+
+    /**
+     * Null when no event does: a limit of 0 never lets anything through.
+     */
+    private function eventThatFreesASlot(User $user, string $action, int $since, int $over): ?int
+    {
+        $time = $this->em->getConnection()->fetchOne(
+            'SELECT BUNIXTIMES
+             FROM BUSELOG
+             WHERE BUSERID = :user_id AND BACTION = :action AND BUNIXTIMES >= :since
+             ORDER BY BUNIXTIMES
+             LIMIT 1 OFFSET :over',
+            ['user_id' => $user->getId(), 'action' => $action, 'since' => $since, 'over' => $over],
+            ['over' => ParameterType::INTEGER]
+        );
+
+        return is_numeric($time) ? (int) $time : null;
     }
 
     /**

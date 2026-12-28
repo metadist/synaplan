@@ -12,6 +12,7 @@ use App\Service\RateLimitService;
 use App\Service\Usage\CostCalculationService;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
@@ -23,7 +24,7 @@ class RateLimitServiceUnifiedTest extends TestCase
     private RateLimitService $service;
     private ConfigRepository $configRepository;
     private EntityManagerInterface $em;
-    private Connection $connection;
+    private Connection&MockObject $connection;
     private LoggerInterface $logger;
     private array $configMap = [];
 
@@ -389,6 +390,40 @@ class RateLimitServiceUnifiedTest extends TestCase
         $this->assertSame($oldest + 3600, $result['reset_at']);
         $this->assertSame(4, $result['used']);
         $this->assertSame('hourly', $result['limit_type']);
+    }
+
+    /** After a move to a smaller plan more than one event has to age out before the next one fits. */
+    public function testOverTheLimitResetAtIsTheEventThatFreesTheNextSlot(): void
+    {
+        $user = $this->createMock(User::class);
+        $user->method('getId')->willReturn(1);
+        $user->method('getRateLimitLevel')->willReturn('PRO');
+        $this->setupLimits('PRO', 'MESSAGES', ['MONTHLY' => 200]);
+        $this->connection->method('fetchAssociative')->willReturn(['used' => '350', 'oldest' => (string) (time() - 2_000_000)]);
+        $freesASlot = time() - 90_000;
+        $this->connection->expects($this->once())->method('fetchOne')
+            ->with($this->stringContains('OFFSET'), $this->callback(static fn (array $bound): bool => 150 === $bound['over']))
+            ->willReturn((string) $freesASlot);
+
+        $result = $this->service->checkLimit($user, 'MESSAGES');
+
+        $this->assertFalse($result['allowed']);
+        $this->assertSame($freesASlot + 2_592_000, $result['reset_at']);
+    }
+
+    public function testALimitOfZeroNeverFrees(): void
+    {
+        $user = $this->createMock(User::class);
+        $user->method('getId')->willReturn(1);
+        $user->method('getRateLimitLevel')->willReturn('PRO');
+        $this->setupLimits('PRO', 'MESSAGES', ['MONTHLY' => 0]);
+        $this->connection->method('fetchAssociative')->willReturn(['used' => '3', 'oldest' => (string) (time() - 60)]);
+        $this->connection->method('fetchOne')->willReturn(false);
+
+        $result = $this->service->checkLimit($user, 'MESSAGES');
+
+        $this->assertFalse($result['allowed']);
+        $this->assertNull($result['reset_at']);
     }
 
     private function setupLimits(string $level, string $action, array $limits): void
