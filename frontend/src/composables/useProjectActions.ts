@@ -1,6 +1,7 @@
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useProjectsStore } from '@/stores/projects'
+import { useProjectBoardSwitch } from '@/stores/projectBoard'
 import { useProjectChatsStore } from '@/stores/projectChats'
 import { useChatsStore } from '@/stores/chats'
 import type { DeleteChatsMode, ProjectItem } from '@/services/api/projectsApi'
@@ -14,18 +15,30 @@ export function useProjectActions() {
   const { t } = useI18n()
   const router = useRouter()
   const store = useProjectsStore()
+  const board = useProjectBoardSwitch()
   const chatsStore = useProjectChatsStore()
   const allChats = useChatsStore()
   const { confirm, choose, prompt } = useDialog()
   const { error: showError } = useNotification()
 
+  /** Everything that goes with the project, that it is for good, and what is left to decide. */
+  function deleteMessage(chatCount: number): string {
+    const sentences = [
+      t(board.on ? 'projects.deleteWhatBoard' : 'projects.deleteWhat'),
+      t('projects.deleteForGood'),
+    ]
+    if (chatCount > 0) sentences.push(t('projects.deleteChats', chatCount))
+    return sentences.join(' ')
+  }
+
   async function chooseDeleteMode(project: ProjectItem): Promise<DeleteChatsMode | null> {
     const chatCount = chatsStore.chatsOf(project.id).length
+    const message = deleteMessage(chatCount)
     const title = t('projects.deleteTitle', { name: project.name })
     if (chatCount === 0) {
       const ok = await confirm({
         title,
-        message: t('projects.deleteEmpty'),
+        message,
         confirmText: t('projects.delete'),
         cancelText: t('common.cancel'),
         danger: true,
@@ -34,7 +47,7 @@ export function useProjectActions() {
     }
     const picked = await choose({
       title,
-      message: t('projects.deleteWithChats', chatCount),
+      message,
       confirmText: t('projects.deleteKeepChats'),
       extraText: t('projects.deleteAllChats'),
       cancelText: t('common.cancel'),
