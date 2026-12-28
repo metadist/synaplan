@@ -10,8 +10,8 @@ use App\Entity\ProjectItemLog;
 use App\Repository\ProjectItemRepository;
 use App\Service\Project\Item\ProjectItemChanger;
 use App\Service\Project\Item\ProjectItemInput;
+use App\Service\Project\Item\ProjectItemLimit;
 use App\Service\Project\ProjectException;
-use App\Service\Project\ProjectsConfig;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Uid\Uuid;
 
@@ -31,7 +31,7 @@ final readonly class ProjectBoardFileWriter
         private ProjectItemRepository $items,
         private ProjectItemInput $input,
         private ProjectItemChanger $changer,
-        private ProjectsConfig $config,
+        private ProjectItemLimit $limit,
         private EntityManagerInterface $em,
     ) {
     }
@@ -45,11 +45,12 @@ final readonly class ProjectBoardFileWriter
     public function propose(Project $project, int $userId, int $fileId, array $ops, int $turnedDownShown, \DateTimeZone $zone): array
     {
         $projectId = (int) $project->getId();
-        $room = $this->room($projectId);
+        $room = $this->limit->room($projectId);
         $changes = [];
         $this->em->wrapInTransaction(function () use ($ops, $projectId, $userId, $fileId, $turnedDownShown, $zone, $room, &$changes): void {
+            $known = [];
             foreach ($ops as $op) {
-                if (\count($changes) >= $room) {
+                if (!$room->takes()) {
                     return;
                 }
                 if (ProjectBoardOp::ADD !== $op->op || (null !== $op->again && $op->again <= $turnedDownShown)) {
@@ -60,14 +61,20 @@ final readonly class ProjectBoardFileWriter
                 } catch (ProjectException) {
                     continue;
                 }
-                if ($this->isKnown($item)) {
+                $kind = $item->getKind();
+                $title = ProjectBoardWriter::plain($item->getTitle());
+                $facts = ['amount' => $item->getAmount(), 'startAt' => $item->getStartAt(), 'endAt' => $item->getEndAt()];
+                $known[$kind] ??= $this->known($projectId, $kind);
+                if (self::isKnown($facts, $known[$kind][$title] ?? [])) {
                     continue;
                 }
                 $this->em->persist($item);
                 $this->em->flush();
                 $this->em->persist(new ProjectItemLog($projectId, (int) $item->getId(), ProjectItemLog::ACTION_CREATED, null, $userId, ProjectBoardStage::TO_CONFIRM));
                 $this->em->flush();
-                $changes[] = ['action' => ProjectBoardWriter::PROPOSED, 'stage' => ProjectBoardStage::TO_CONFIRM, 'item' => $item->getUuid(), 'kind' => $item->getKind()];
+                $room->fill();
+                $known[$kind][$title][] = $facts;
+                $changes[] = ['action' => ProjectBoardWriter::PROPOSED, 'stage' => ProjectBoardStage::TO_CONFIRM, 'item' => $item->getUuid(), 'kind' => $kind];
             }
         });
 
@@ -75,13 +82,13 @@ final readonly class ProjectBoardFileWriter
     }
 
     /**
-     * How many more items the project may hold.
+     * Whether the project takes another item.
      *
      * @phpstan-impure
      */
-    public function room(int $projectId): int
+    public function hasRoom(int $projectId): bool
     {
-        return $this->config->maxItems() - $this->items->countOnBoard($projectId);
+        return $this->limit->room($projectId)->takes();
     }
 
     private function item(ProjectBoardOp $op, int $projectId, int $userId, int $fileId, \DateTimeZone $zone): ProjectItem
@@ -103,15 +110,35 @@ final readonly class ProjectBoardFileWriter
         return $item;
     }
 
-    /** Whether an item of the project, in any state, says the same: its title, and no other day or amount. */
-    private function isKnown(ProjectItem $new): bool
+    /**
+     * What the project's items of one kind say, in any state, by plain title.
+     *
+     * @return array<string, list<array{amount: string|null, startAt: \DateTimeImmutable|null, endAt: \DateTimeImmutable|null}>>
+     */
+    private function known(int $projectId, string $kind): array
     {
-        $title = ProjectBoardWriter::plain($new->getTitle());
-        foreach ($this->items->findBy(['projectId' => $new->getProjectId(), 'kind' => $new->getKind()]) as $item) {
-            if (ProjectBoardWriter::plain($item->getTitle()) === $title
-                && self::agree($item->getAmount(), $new->getAmount())
-                && self::agree($item->getStartAt(), $new->getStartAt())
-                && self::agree($item->getEndAt(), $new->getEndAt())
+        $known = [];
+        foreach ($this->items->factsOfKind($projectId, $kind) as $facts) {
+            $title = ProjectBoardWriter::plain($facts['title']);
+            unset($facts['title']);
+            $known[$title][] = $facts;
+        }
+
+        return $known;
+    }
+
+    /**
+     * Whether an item with the same title says the same: no other day or amount.
+     *
+     * @param array{amount: string|null, startAt: \DateTimeImmutable|null, endAt: \DateTimeImmutable|null}       $new
+     * @param list<array{amount: string|null, startAt: \DateTimeImmutable|null, endAt: \DateTimeImmutable|null}> $sameTitle
+     */
+    private static function isKnown(array $new, array $sameTitle): bool
+    {
+        foreach ($sameTitle as $facts) {
+            if (self::agree($facts['amount'], $new['amount'])
+                && self::agree($facts['startAt'], $new['startAt'])
+                && self::agree($facts['endAt'], $new['endAt'])
             ) {
                 return true;
             }

@@ -989,7 +989,7 @@ final class ProjectBoardExtractionTest extends KernelTestCase
             $container->get(ProjectItemLogRepository::class),
             $zone,
             $call,
-            new ProjectBoardWriter($this->items, new \App\Service\Project\Item\ProjectItemInput(), new \App\Service\Project\Item\ProjectItemChanger($this->items), $zone, $config, $this->em),
+            new ProjectBoardWriter($this->items, new \App\Service\Project\Item\ProjectItemInput(), new \App\Service\Project\Item\ProjectItemChanger($this->items), $zone, new \App\Service\Project\Item\ProjectItemLimit($this->items, $config), $this->em),
             new MockClock($this->now),
             new ProjectItemNotifier(new NullPublisher(), new NullLogger()),
         );
@@ -1009,7 +1009,7 @@ final class ProjectBoardExtractionTest extends KernelTestCase
         $zone = static::getContainer()->get(ProjectZone::class);
 
         return new ProjectQuickAdd(
-            new ProjectItemService($this->items, new \App\Service\Project\Item\ProjectItemInput(), new \App\Service\Project\Item\ProjectItemChanger($this->items), $zone, new ProjectsConfig($rows), $this->em),
+            new ProjectItemService($this->items, new \App\Service\Project\Item\ProjectItemInput(), new \App\Service\Project\Item\ProjectItemChanger($this->items), $zone, new \App\Service\Project\Item\ProjectItemLimit($this->items, new ProjectsConfig($rows)), $this->em),
             $call,
             $zone,
             new MockClock($this->now),

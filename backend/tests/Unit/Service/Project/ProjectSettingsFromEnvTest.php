@@ -94,11 +94,30 @@ final class ProjectSettingsFromEnvTest extends TestCase
         self::assertSame(900, $config->notesPromptMaxTokens());
     }
 
-    public function testThePinCannotRaiseTheFilesOfAProjectAboveTheCap(): void
+    public function testThePinMayAllowMoreThanTheOldCapOfFiveHundredFiles(): void
     {
         $config = new ProjectsConfig($this->pinnedRepository(['CONFIG_PROJECTS_MAX_SOURCES' => '5000']));
 
-        self::assertSame(ProjectsConfig::DEFAULT_MAX_SOURCES, $config->maxSources());
+        self::assertSame(5000, $config->maxSources());
+    }
+
+    public function testThePinWinsOverTheStoredLimitOfAProject(): void
+    {
+        $stored = new Config();
+        $stored->setValue('7');
+        $manager = $this->createStub(EntityManagerInterface::class);
+        $manager->method('getClassMetadata')->willReturn(new ClassMetadata(Config::class));
+        $registry = $this->createStub(ManagerRegistry::class);
+        $registry->method('getManagerForClass')->willReturn($manager);
+        $repository = $this->getStubBuilder(ConfigRepository::class)
+            ->setConstructorArgs([$registry, new ConfigEnvOverride(['CONFIG_PROJECTS_MAX_ITEMS' => '30'])])
+            ->onlyMethods(['findOneBy'])
+            ->getStub();
+        $repository->method('findOneBy')->willReturn($stored);
+        $config = new ProjectsConfig($repository);
+
+        self::assertSame(30, $config->maxItems());
+        self::assertSame(7, $config->maxSources(), 'without a variable the stored limit holds');
     }
 
     /**
@@ -127,11 +146,12 @@ final class ProjectSettingsFromEnvTest extends TestCase
         self::assertSame(100, (new ProjectsConfig($repository))->maxSources());
     }
 
-    public function testAnUnreadablePinWithoutAStoredRowGivesTheDefault(): void
+    public function testAnUnreadablePinWithoutAStoredRowSetsNoLimit(): void
     {
-        $config = new ProjectsConfig($this->pinnedRepository(['CONFIG_PROJECTS_MAX_ITEMS' => 'many']));
+        $config = new ProjectsConfig($this->pinnedRepository(['CONFIG_PROJECTS_MAX_ITEMS' => 'many', 'CONFIG_PROJECTS_MAX_SOURCES' => 'many']));
 
-        self::assertSame(ProjectsConfig::DEFAULT_MAX_ITEMS, $config->maxItems());
+        self::assertNull($config->maxItems());
+        self::assertNull($config->maxSources());
     }
 
     public function testTheSwitchesKeepTheirOwnVariable(): void

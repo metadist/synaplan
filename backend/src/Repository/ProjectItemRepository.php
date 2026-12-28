@@ -63,6 +63,28 @@ final class ProjectItemRepository extends ServiceEntityRepository
     }
 
     /**
+     * The newest items in these states a person sees, the newest first, cut
+     * in the database: what a model is shown of the board.
+     *
+     * @param list<string> $states
+     *
+     * @return list<ProjectItem>
+     */
+    public function latestVisible(int $projectId, int $viewerId, array $states, int $limit): array
+    {
+        /** @var list<ProjectItem> $rows */
+        $rows = $this->visible($projectId, $viewerId)
+            ->andWhere('i.state IN (:states)')
+            ->setParameter('states', $states)
+            ->orderBy('i.id', 'DESC')
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
+
+        return $rows;
+    }
+
+    /**
      * What an answer in a project chat is told of the board: the open
      * items in board order, then the done ones, the latest first. Both are
      * cut in the database. Proposals, dropped items and notes are left out.
@@ -101,8 +123,9 @@ final class ProjectItemRepository extends ServiceEntityRepository
     }
 
     /**
-     * The confirmed notes an answer in a project chat is told of, the
-     * newest first. `PROJECTS.MAX_ITEMS` bounds how many a project has.
+     * The confirmed notes an answer in a project chat is told of, all of
+     * them, the newest first: how many go along is decided by the answering
+     * model's context window.
      *
      * @return list<ProjectItem>
      */
@@ -195,6 +218,28 @@ final class ProjectItemRepository extends ServiceEntityRepository
             ->getSingleColumnResult();
 
         return $titles;
+    }
+
+    /**
+     * What tells two items of one kind apart, for every item of the project
+     * in any state. Plain columns, never the texts: a project may hold
+     * thousands.
+     *
+     * @return list<array{title: string, amount: string|null, startAt: \DateTimeImmutable|null, endAt: \DateTimeImmutable|null}>
+     */
+    public function factsOfKind(int $projectId, string $kind): array
+    {
+        /** @var list<array{title: string, amount: string|null, startAt: \DateTimeImmutable|null, endAt: \DateTimeImmutable|null}> $rows */
+        $rows = $this->createQueryBuilder('i')
+            ->select('i.title, i.amount, i.startAt, i.endAt')
+            ->where('i.projectId = :project')
+            ->andWhere('i.kind = :kind')
+            ->setParameter('project', $projectId)
+            ->setParameter('kind', $kind)
+            ->getQuery()
+            ->getArrayResult();
+
+        return $rows;
     }
 
     /**

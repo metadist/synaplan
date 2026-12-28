@@ -32,6 +32,7 @@ use App\Service\Project\Board\ProjectBoardFileWriter;
 use App\Service\Project\Board\ProjectBoardStage;
 use App\Service\Project\Item\ProjectItemChanger;
 use App\Service\Project\Item\ProjectItemInput;
+use App\Service\Project\Item\ProjectItemLimit;
 use App\Service\Project\Item\ProjectZone;
 use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectsConfig;
@@ -308,7 +309,7 @@ final class ProjectBoardFileReaderTest extends KernelTestCase
             $container->get(ProjectZone::class),
             $call,
             $sections,
-            new ProjectBoardFileWriter($this->items, new ProjectItemInput(), new ProjectItemChanger($this->items), new ProjectsConfig($rows), $this->em),
+            new ProjectBoardFileWriter($this->items, new ProjectItemInput(), new ProjectItemChanger($this->items), new ProjectItemLimit($this->items, new ProjectsConfig($rows)), $this->em),
             new ProjectItemNotifier($publisher, new NullLogger()),
             new MockClock('2026-12-24 10:00:00'),
             new NullLogger(),

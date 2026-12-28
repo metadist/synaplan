@@ -10,8 +10,8 @@ use App\Entity\ProjectItemLog;
 use App\Repository\ProjectItemRepository;
 use App\Service\Project\Item\ProjectItemChanger;
 use App\Service\Project\Item\ProjectItemInput;
+use App\Service\Project\Item\ProjectItemLimit;
 use App\Service\Project\ProjectException;
-use App\Service\Project\ProjectsConfig;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Uid\Uuid;
 
@@ -24,9 +24,9 @@ use Symfony\Component\Uid\Uuid;
  * A step is read like an item added by hand ({@see ProjectItemInput}): a
  * step that does not fit its kind is left out and named to the run, the
  * others are written. What stands on the board already, or was turned
- * down, is not written a second time. The board's limit of items holds.
- * A suggestion the board made from the same message makes way for the
- * step that says it again ({@see ProjectPlanSuggestions}).
+ * down, is not written a second time. A limit of items the operator set
+ * holds. A suggestion the board made from the same message makes way for
+ * the step that says it again ({@see ProjectPlanSuggestions}).
  */
 final readonly class ProjectPlanWriter
 {
@@ -43,7 +43,7 @@ final readonly class ProjectPlanWriter
         private ProjectItemRepository $items,
         private ProjectItemInput $input,
         private ProjectItemChanger $changer,
-        private ProjectsConfig $config,
+        private ProjectItemLimit $limit,
         private EntityManagerInterface $em,
         private ProjectPlanSuggestions $suggestions,
     ) {
@@ -66,7 +66,7 @@ final readonly class ProjectPlanWriter
         $this->em->wrapInTransaction(function () use ($made, $steps, $projectId, $userId, $questionId, $answerId, $runId, $zone, &$titles, &$changes, &$skipped): void {
             $waiting = $this->suggestions->waiting($projectId, $made);
             $sort = $this->items->countInProject($projectId);
-            $room = $this->config->maxItems() - $this->items->countOnBoard($projectId);
+            $room = $this->limit->room($projectId);
             // The plan is its tasks and dates: they come first, in their order, on the board, in the line under the answer and when the board runs full.
             usort($steps, static fn (mixed $a, mixed $b): int => self::after($a) <=> self::after($b));
             foreach ($steps as $step) {
@@ -103,14 +103,14 @@ final readonly class ProjectPlanWriter
                     $skipped[] = $name.': '.($titles[$kind][$key] ? self::ON_BOARD : self::TURNED_DOWN);
                     continue;
                 }
-                if ($room + \count($covered) < 1) {
+                if (!$room->takes(1 - \count($covered))) {
                     $skipped[] = $name.': '.self::FULL;
                     continue;
                 }
                 foreach ($covered as $at => $suggestion) {
                     unset($waiting[$at], $titles[$kind][self::plain($suggestion->getTitle())]);
                     $this->suggestions->withdraw($suggestion);
-                    ++$room;
+                    $room->free();
                 }
                 $sort = $item->getSort() ?? $sort;
                 $this->em->persist($item);
@@ -119,7 +119,7 @@ final readonly class ProjectPlanWriter
                 $row->setMessageId($answerId);
                 $row->setRunId($runId);
                 $this->em->persist($row);
-                --$room;
+                $room->fill();
                 $titles[$kind][$key] = true;
                 $changes[] = ['action' => ProjectBoardWriter::ADDED, 'stage' => ProjectBoardStage::WRITTEN, 'item' => $item->getUuid(), 'kind' => $kind];
             }

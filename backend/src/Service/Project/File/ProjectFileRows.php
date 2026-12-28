@@ -30,7 +30,9 @@ final readonly class ProjectFileRows
     }
 
     /**
-     * A project holds at most `MAX_SOURCES` files, counted in the database.
+     * Refuses files beyond the limit an operator set (`PROJECTS.MAX_SOURCES`).
+     *
+     * @throws ProjectException 409
      */
     public function assertRoom(Project $project, int $adding): void
     {
@@ -39,11 +41,12 @@ final readonly class ProjectFileRows
         }
     }
 
+    /** Whether the project takes this many more files. Without a limit it always does, and nothing is counted (§0 #219). */
     public function hasRoom(Project $project, int $adding): bool
     {
-        $have = $this->rows->countFilesInFolder($project->getUserId(), $project->getGroupKey());
+        $max = $this->config->maxSources();
 
-        return $have + $adding <= $this->config->maxSources();
+        return null === $max || $this->rows->countFilesInFolder($project->getUserId(), $project->getGroupKey()) + $adding <= $max;
     }
 
     public function has(Project $project, File $file): bool

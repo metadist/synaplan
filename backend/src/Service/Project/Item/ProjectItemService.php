@@ -9,7 +9,6 @@ use App\Entity\ProjectItem;
 use App\Entity\ProjectItemLog;
 use App\Repository\ProjectItemRepository;
 use App\Service\Project\ProjectException;
-use App\Service\Project\ProjectsConfig;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Uid\Uuid;
 
@@ -40,7 +39,7 @@ final readonly class ProjectItemService
         private ProjectItemInput $input,
         private ProjectItemChanger $changer,
         private ProjectZone $zone,
-        private ProjectsConfig $config,
+        private ProjectItemLimit $limit,
         private EntityManagerInterface $em,
     ) {
     }
@@ -100,7 +99,7 @@ final readonly class ProjectItemService
 
             return [$kind, $this->input->read($body, \is_string($kind) ? $kind : '', $zone, true)];
         }, $bodies);
-        $this->assertRoom($project, \count($bodies));
+        $this->limit->assertRoom((int) $project->getId(), \count($bodies));
         $items = array_map(fn (array $entry): ProjectItem => $this->build($project, $userId, $entry[0], $entry[1]), $read);
 
         $projectId = (int) $project->getId();
@@ -118,15 +117,7 @@ final readonly class ProjectItemService
 
     public function hasRoom(Project $project, int $more): bool
     {
-        return $this->items->countOnBoard((int) $project->getId()) + $more <= $this->config->maxItems();
-    }
-
-    /** Refuses when the project cannot take this many more items. */
-    public function assertRoom(Project $project, int $more): void
-    {
-        if (!$this->hasRoom($project, $more)) {
-            throw ProjectException::projectFull($this->config->maxItems());
-        }
+        return $this->limit->room((int) $project->getId())->takes($more);
     }
 
     /**
