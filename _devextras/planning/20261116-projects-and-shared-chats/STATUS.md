@@ -5949,13 +5949,16 @@ The flag migration that turns projects and mails as files on is #3778.
   - **Also with the flag off:** a file is taken out of a chat only by
     somebody who may write in it; a Stop counts for the person who sent it;
     a copy of somebody else's chat keeps their words out of the copier's
-    memory; a lowered share is seen by every process at once.
+    memory; a lowered share is seen by every process at once; an empty chat
+    is not tidied away (#4248) while a run or a call of anybody is open in
+    it; the old `POST /messages/again` answers 404 for a message that is not
+    the person's own, no longer 500.
   - **Red first:** the first commit holds the tests alone: 23 classes,
     603 tests, 1,348 assertions, 99 errors, 82 failures.
-  - **Now:** `phpunit --filter` with the same 23 classes: 615 tests, 1,871
+  - **Now:** `phpunit --filter` with the same 23 classes: 617 tests, 1,876
     assertions, green.
-  - **The whole PHP suite:** `vendor/bin/paratest --processes=4`: 23,421 tests,
-    165,651 assertions, 36 skipped, 2 red, both `OidcDiscoveryRouteTest` in
+  - **The whole PHP suite:** `vendor/bin/paratest --processes=4`: 23,428 tests,
+    165,674 assertions, 36 skipped, 2 red, both `OidcDiscoveryRouteTest` in
     the dev container (see part 1). PHPStan, deptrac, php-cs-fixer, the
     container lint and the type check of the app: green.
   - **Gates.** G10: `SharedChatMemoryTest`, `SharedChatPromptTest`,
@@ -5974,10 +5977,10 @@ The flag migration that turns projects and mails as files on is #3778.
     the other's; a right taken back while an answer is written; a run and a
     planned answer that were begun alone; a group; "Can use" again; out of
     the project and back; a copy; a deleted account and both searches; research,
-    report and download; in the app a plain chat (Stop, "Again", an edited
-    question). Found by hand: a removed person still read the events of their
-    own earlier run. Now one check stands before all run routes
-    (`ChatWriters::stillReads()`).
+    report and download; tidying empty chats; in the app a plain chat (Stop,
+    "Again", an edited question). Found by hand: a removed person still read
+    the events of their own earlier run. Now one check stands before all run
+    routes (`ChatWriters::stillReads()`).
   - **Second pass:** with only the diff, the card and the rules: 71 tests,
     33 red at first, now all green and part of the suite. No way was found
     for a stranger to read or write such a chat, nor for anybody to open a
