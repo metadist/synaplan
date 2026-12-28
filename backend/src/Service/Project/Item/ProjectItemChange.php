@@ -13,9 +13,9 @@ use App\Entity\ProjectItem;
 final readonly class ProjectItemChange
 {
     /**
-     * @param string               $action   a `ProjectItemLog::ACTION_*`
-     * @param array<string, mixed> $before   {@see ProjectItemSnapshot::of()} from before the change
-     * @param int|null             $stage    of the proposal it answers, null for a change made by hand
+     * @param string               $action a `ProjectItemLog::ACTION_*`
+     * @param array<string, mixed> $before {@see ProjectItemSnapshot::of()} from before the change
+     * @param int|null             $stage  of the proposal it answers, null for a change made by hand
      */
     public function __construct(
         public ProjectItem $item,

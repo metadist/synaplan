@@ -67,5 +67,5 @@ export function useProjectWorkspaceTab(
     if (!chosen.value && tab.value === 'overview') tab.value = opening(wide.value)
   })
 
-  return { tab, pick, fitted }
+  return { tab, pick, reading, fitted }
 }
