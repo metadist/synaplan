@@ -473,6 +473,11 @@ screen (`/reconnect`) in place of the sign-in form. It asks again by itself
 (after 2, 4, 8, 15 and then every 30 seconds, when the browser reports a
 connection, and when the tab or the app comes back to the front) and goes on
 to the page that was asked for. "Sign in again" on that screen is the way out.
+The screen tells a device that holds a session that its sign-in is kept. A
+browser that only could not rule a session out (no `sh` note yet) reads that
+the page continues, and when the server then answers that nobody is signed
+in, the person gets what a visitor always gets (guest chat, the landing page
+or the sign-in form), without a "session expired" notice.
 
 **What the client keeps.**
 
@@ -491,11 +496,15 @@ to the page that was asked for. "Sign in again" on that screen is the way out.
   token on the server, and it answers only to a live access cookie. A tab
   that sat idle for more than five minutes renews the cookie once and signs
   out again, so the server ends the session there too. When the server cannot
-  be reached at that moment, the browser is signed out all the same (`sh=0`),
-  but the refresh token stays valid on the server until it runs out after its
-  30 days. A browser that loses its `localStorage` in that time asks once, as
-  described above, and is signed in again. `POST /api/v1/auth/revoke-all`
-  from another session of the account ends it at once.
+  be reached at that moment (no network, a `5xx`, an answer that is not
+  Synaplan's), the browser is signed out all the same (`sh=0`), but the
+  refresh token stays valid on the server until it runs out after its 30
+  days. The person is told so in a warning on the sign-in page: signed out on
+  this device only, the session is still open on the server, sign in and out
+  again once the connection is back. A browser that loses its `localStorage`
+  in that time asks once, as described above, and is signed in again.
+  `POST /api/v1/auth/revoke-all` from another session of the account ends it
+  at once.
 - *Mobile app.* No cookies. The access and the refresh token are in the
   iOS Keychain or the Android Keystore; the refresh token is the session. On
   iOS they are stored so that they can be read once the phone has been

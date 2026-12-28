@@ -211,7 +211,7 @@ describe('authService.getCurrentUser — what the session check says', () => {
       const { authService, check } = await signedIn()
       serve({ logout: [json(200, { success: true })] })
 
-      await authService.logout()
+      expect(await authService.logout()).toBe('ended')
 
       expect(calls).toEqual(['logout'])
       expect(check()).toBe('signed-out')
@@ -227,9 +227,21 @@ describe('authService.getCurrentUser — what the session check says', () => {
         refresh: [json(200, { success: true })],
       })
 
-      await authService.logout()
+      expect(await authService.logout()).toBe('ended')
 
       expect(calls).toEqual(['logout', 'refresh', 'logout'])
+    })
+
+    it('counts a session the server has ended already as signed out there', async () => {
+      const { authService } = await signedIn()
+      serve({
+        logout: [json(401, { error: 'Authentication failed' })],
+        refresh: [refused('INVALID_REFRESH_TOKEN')],
+      })
+
+      expect(await authService.logout()).toBe('ended')
+
+      expect(calls).toEqual(['logout', 'refresh'])
     })
 
     it('stays signed out here when the server could not be told', async () => {
@@ -241,7 +253,8 @@ describe('authService.getCurrentUser — what the session check says', () => {
         me: [json(200, { user: USER })],
       })
 
-      await authService.logout()
+      // The caller hears of it, so the person can be told.
+      expect(await authService.logout()).toBe('unconfirmed')
 
       expect(calls).toEqual(['logout', 'refresh'])
       expect(check()).toBe('signed-out')
@@ -254,17 +267,52 @@ describe('authService.getCurrentUser — what the session check says', () => {
       const { authService } = await signedIn()
       serve({ logout: [new TypeError('Failed to fetch')] })
 
-      await authService.logout()
+      expect(await authService.logout()).toBe('unconfirmed')
 
       expect(authService.getUser().value).toBeNull()
       expect(await nextPageLoad()).toEqual({ user: null, check: 'signed-out' })
       expect(calls).toEqual([])
     })
 
+    it.each([
+      ['a server error', () => [new Response('Bad Gateway', { status: 502 })]],
+      [
+        'the page of something in between',
+        () => [new Response('<html>Sign in</html>', { status: 403 })],
+      ],
+      ["a 401 that is not Synaplan's own", () => [json(401, { message: 'Unauthorized' })]],
+    ])('says that the server was not told when the renewal gets %s', async (_label, renewal) => {
+      const { authService } = await signedIn()
+      serve({ logout: [json(401, { error: 'Authentication failed' })], refresh: renewal() })
+
+      expect(await authService.logout()).toBe('unconfirmed')
+    })
+
+    it('says that the server was not told when the sign-out itself fails', async () => {
+      const { authService } = await signedIn()
+      serve({ logout: [new Response('Bad Gateway', { status: 502 })] })
+
+      expect(await authService.logout()).toBe('unconfirmed')
+
+      expect(calls).toEqual(['logout'])
+    })
+
+    it('says that the server was not told when it fails after the renewal', async () => {
+      const { authService } = await signedIn()
+      serve({
+        logout: [json(401, { error: 'Authentication failed' }), new TypeError('Failed to fetch')],
+        refresh: [json(200, { success: true })],
+      })
+
+      expect(await authService.logout()).toBe('unconfirmed')
+
+      expect(calls).toEqual(['logout', 'refresh', 'logout'])
+    })
+
     it('asks the server nothing on a silent sign-out', async () => {
       const { authService } = await signedIn()
 
-      await authService.logout(true)
+      expect(await authService.logout(true)).toBe('ended')
 
       expect(calls).toEqual([])
       expect((await nextPageLoad()).check).toBe('signed-out')
@@ -433,6 +481,17 @@ describe('authService.getCurrentUser — what the session check says', () => {
       expect(check()).toBe('unreachable')
       expect(tokens.loads).toBe(1)
       expect(calls).toEqual([])
+    })
+
+    it('has nothing to warn of after a sign-out the server did not hear: the tokens are deleted', async () => {
+      tokens.refreshToken = 'stored-refresh-token'
+      const { authService } = await loadNative()
+      serve({ logout: [new TypeError('Failed to fetch')] })
+
+      expect(await authService.logout()).toBe('ended')
+
+      expect(tokens.refreshToken).toBeNull()
+      expect(calls).toEqual(['logout'])
     })
 
     it('is signed out without a request when secure storage holds no token', async () => {

@@ -108,6 +108,19 @@ let refreshPromise: Promise<boolean> | null = null
 export type SessionCheck = 'pending' | 'signed-in' | 'signed-out' | 'unreachable'
 const sessionCheck = ref<SessionCheck>('pending')
 
+/**
+ * What a sign-out left behind. `unconfirmed`: the server could not be told, so
+ * the browser still holds a refresh cookie the server accepts (script cannot
+ * delete an HttpOnly cookie). The page is signed out either way.
+ */
+export type SignOut = 'ended' | 'unconfirmed'
+
+/** The server's part of a sign-out. `told` is false when it gave no answer. */
+interface ServerSignOut {
+  told: boolean
+  oidcLogoutUrl: string | null
+}
+
 /** How the last `POST /auth/refresh` ended. */
 let lastRefresh: 'renewed' | 'ended' | 'unreachable' = 'unreachable'
 
@@ -224,28 +237,26 @@ export const authService = {
 
   /**
    * Logout User - clears cookies on backend
+   *
+   * This page is signed out whatever the server says. `unconfirmed` tells the
+   * caller that the server did not hear of it (see `SignOut`), so the person
+   * can be told. The app deletes its tokens from secure storage itself, which
+   * leaves nothing on the device.
    */
-  async logout(silent = false): Promise<void> {
+  async logout(silent = false): Promise<SignOut> {
     // Prevent multiple logout calls and auth checks during logout
     if (isLoggingOut.value) {
-      return
+      return 'ended'
     }
 
     isLoggingOut.value = true
 
-    let oidcLogoutUrl: string | null = null
+    let server: ServerSignOut = { told: true, oidcLogoutUrl: null }
 
     try {
       if (!silent) {
-        const response = await this._askServerToSignOut()
-
-        if (response.ok) {
-          const data = await response.json()
-          oidcLogoutUrl = data.oidc_logout_url || null
-        }
+        server = await this._askServerToSignOut()
       }
-    } catch {
-      // Ignore errors during logout - session might already be expired
     } finally {
       user.value = null
       impersonator.value = null
@@ -258,9 +269,11 @@ export const authService = {
     // Redirect to OIDC provider logout to end the Keycloak session.
     // This must happen after clearing local state so the user is logged out
     // even if the redirect fails.
-    if (oidcLogoutUrl) {
-      window.location.href = oidcLogoutUrl
+    if (server.oidcLogoutUrl) {
+      window.location.href = server.oidcLogoutUrl
     }
+
+    return server.told || isNativeApp() ? 'ended' : 'unconfirmed'
   },
 
   /**
@@ -269,16 +282,34 @@ export const authService = {
    * refresh token would stay valid, so the browser renews once and asks
    * again. The app has no cookie for the server to revoke; it deletes its
    * tokens from secure storage instead.
+   *
+   * The server is told when it ended the session, or when it refuses the
+   * renewal itself: that session is over already. No network, a 5xx, or the
+   * page of something in between is no answer.
    */
-  async _askServerToSignOut(): Promise<Response> {
+  async _askServerToSignOut(): Promise<ServerSignOut> {
     const signOut = (): Promise<Response> => authFetch('/api/v1/auth/logout', { method: 'POST' })
+    const untold: ServerSignOut = { told: false, oidcLogoutUrl: null }
 
-    const response = await signOut()
-    if (401 !== response.status || isNativeApp()) {
-      return response
+    try {
+      let response = await signOut()
+      if (401 === response.status && !isNativeApp()) {
+        const renewed = await authFetch('/api/v1/auth/refresh', { method: 'POST' })
+        if (!renewed.ok) {
+          return null === (await refusalCode(renewed))
+            ? untold
+            : { told: true, oidcLogoutUrl: null }
+        }
+        response = await signOut()
+      }
+      if (!response.ok) {
+        return untold
+      }
+      const data = await response.json()
+      return { told: true, oidcLogoutUrl: data.oidc_logout_url || null }
+    } catch {
+      return untold
     }
-    const renewed = await authFetch('/api/v1/auth/refresh', { method: 'POST' })
-    return renewed.ok ? signOut() : response
   },
 
   /**

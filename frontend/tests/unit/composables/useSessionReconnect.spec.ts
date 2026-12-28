@@ -2,7 +2,8 @@
  * The reconnect screen asks again who is signed in until the server answers,
  * then goes on to the page the person wanted. It never opens the sign-in form
  * on its own for "cannot tell", with one exception: secure storage that stays
- * unreadable with the app in front.
+ * unreadable with the app in front. "Signed out" is an ended session only on a
+ * device that held one; everyone else is a visitor the router decides about.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
@@ -14,12 +15,15 @@ type Check = 'signed-in' | 'signed-out' | 'unreachable'
 const session = vi.hoisted(() => ({
   recheck: vi.fn<() => Promise<Check>>(),
   storageUnreadable: false,
+  /** This device holds a session: the hint in a browser, the tokens in the app. */
+  stored: true,
 }))
 
 vi.mock('@/services/sessionRecheck', () => ({ recheckSession: () => session.recheck() }))
 vi.mock('@/services/api/nativeAuth', () => ({
   nativeSessionUnknown: () => session.storageUnreadable,
 }))
+vi.mock('@/services/storedSession', () => ({ hasStoredSession: () => session.stored }))
 vi.mock('@/stores/auth', async () => {
   const { reactive } = await import('vue')
   const store = reactive({ isAuthenticated: false })
@@ -90,6 +94,7 @@ beforeEach(() => {
   session.recheck.mockReset()
   session.recheck.mockResolvedValue('unreachable')
   session.storageUnreadable = false
+  session.stored = true
   auth.isAuthenticated = false
   turnsBack = 0
 })
@@ -116,6 +121,53 @@ describe('useSessionReconnect', () => {
 
     expect(here().name).toBe('login')
     expect(here().query).toEqual({ redirect: '/files?folder=3', reason: 'session_expired' })
+  })
+
+  it('says "session expired" for the session the device held before the check forgot it', async () => {
+    session.recheck.mockImplementationOnce(async () => {
+      // The refused check clears the hint, as authService does.
+      session.stored = false
+      return 'signed-out'
+    })
+
+    await open()
+
+    expect(here().name).toBe('login')
+    expect(here().query).toEqual({ redirect: '/files?folder=3', reason: 'session_expired' })
+  })
+
+  it('opens the page asked for, not "session expired", for a visitor who never signed in here', async () => {
+    // A browser without the hint: a session could not be ruled out, and none was known.
+    session.stored = false
+    answer('signed-out')
+
+    await open()
+
+    // The router decides what a visitor gets there: guest chat, landing page or sign-in form.
+    expect(here().fullPath).toBe('/files?folder=3')
+  })
+
+  it('tells the screen whether this device holds a session, and looks again after a try', async () => {
+    session.stored = false
+    session.recheck.mockImplementationOnce(async () => {
+      // Secure storage could be read during the try and holds a session.
+      session.stored = true
+      return 'unreachable'
+    })
+
+    await open()
+
+    expect(screen.sessionKnown.value).toBe(true)
+    expect(here().name).toBe('reconnect')
+  })
+
+  it('says that no session is known while none is', async () => {
+    session.stored = false
+
+    await open()
+
+    expect(screen.sessionKnown.value).toBe(false)
+    expect(here().name).toBe('reconnect')
   })
 
   it('stays and says so while the server cannot be asked', async () => {
@@ -249,6 +301,7 @@ describe('useSessionReconnect', () => {
 
   it('says nothing of an expired session when storage that could not be read turns out empty', async () => {
     session.storageUnreadable = true
+    session.stored = false
     session.recheck.mockImplementationOnce(async () => {
       session.storageUnreadable = false
       return 'signed-out'
@@ -256,8 +309,8 @@ describe('useSessionReconnect', () => {
 
     await open()
 
-    expect(here().name).toBe('login')
-    expect(here().query).toEqual({ redirect: '/files?folder=3' })
+    expect(here().name).toBe('files')
+    expect(here().query).toEqual({ folder: '3' })
   })
 
   it('goes on trying when the router answers with this screen again', async () => {
@@ -316,5 +369,14 @@ describe('useSessionReconnect', () => {
 
     expect(here().name).toBe('login')
     expect(here().query).toEqual({})
+  })
+
+  it('opens the start page for a visitor without a session who came here on their own', async () => {
+    session.stored = false
+    answer('signed-out')
+
+    await open('/reconnect')
+
+    expect(here().fullPath).toBe('/')
   })
 })

@@ -4,6 +4,7 @@ import { useAuthStore } from '@/stores/auth'
 import type { SessionCheck } from '@/services/authService'
 import { recheckSession } from '@/services/sessionRecheck'
 import { nativeSessionUnknown } from '@/services/api/nativeAuth'
+import { hasStoredSession } from '@/services/storedSession'
 import { isSafeRedirectPath } from '@/utils/pendingAuthRedirect'
 
 /** Pause before the next try. The last one repeats. */
@@ -119,8 +120,15 @@ function reconnectExits(onBackHere: () => void) {
  * answers, then go on to the page the person wanted.
  *
  * Tries at once, after each pause, when the browser reports a connection, and
- * when the tab or the app comes back to the front. "Signed in" goes on,
- * "signed out" opens the sign-in form, "cannot tell" waits for the next try.
+ * when the tab or the app comes back to the front. "Signed in" goes on and
+ * "cannot tell" waits for the next try.
+ *
+ * "Signed out" depends on what this device knew. A session it held was ended
+ * by the server: the sign-in form says so. Where it only could not rule a
+ * session out (a browser without the hint, secure storage that could not be
+ * read), nobody was signed in to begin with: the page asked for opens, and the
+ * router gives a visitor what it always does (guest chat, the landing page,
+ * the app's welcome page, or the sign-in form).
  */
 export function useSessionReconnect() {
   const auth = useAuthStore()
@@ -129,6 +137,8 @@ export function useSessionReconnect() {
   const checking = ref(false)
   /** The first try has answered: the screen may say that the connection is missing. */
   const tried = ref(false)
+  /** This device holds a session. Without one the screen must not promise that a sign-in is kept. */
+  const sessionKnown = ref(hasStoredSession())
 
   let storageTries = 0
   const pauses = retryPauses(() => void tryNow())
@@ -148,8 +158,8 @@ export function useSessionReconnect() {
     if (checking.value || exits.hasLeft()) return
     checking.value = true
     pauses.stop()
-    // Storage that could not be read held no known session: "signed out" is news to nobody.
-    const sessionWasKnown = !nativeSessionUnknown()
+    // Asked before the check: a "signed out" answer forgets the session it ends.
+    const sessionWasKnown = hasStoredSession()
     const check = await checkWithin(TRY_MS)
     checking.value = false
     tried.value = true
@@ -160,10 +170,15 @@ export function useSessionReconnect() {
       return
     }
     if ('signed-out' === check) {
-      // Sent here by the router for a session this device held: the server ended it.
-      signIn(sessionWasKnown && exits.cameForAPage())
+      if (sessionWasKnown) {
+        // Sent here by the router for a session this device held: the server ended it.
+        signIn(exits.cameForAPage())
+      } else {
+        leave(exits.wanted())
+      }
       return
     }
+    sessionKnown.value = hasStoredSession()
     if (nativeSessionUnknown() && 'visible' === document.visibilityState) {
       storageTries++
       if (storageTries >= STORAGE_TRIES) {
@@ -204,5 +219,5 @@ export function useSessionReconnect() {
     document.removeEventListener('visibilitychange', onVisible)
   })
 
-  return { checking, tried, tryNow, signIn }
+  return { checking, tried, sessionKnown, tryNow, signIn }
 }
