@@ -97,21 +97,36 @@ describe('Dialog prompt on a touch screen', () => {
     }
   )
 
+  // Five lines, a message of three lines and the keyboard do not fit an iPhone. The
+  // field gives way, down to two lines, before the buttons leave the visible part.
+  it('lets the five-line field shrink before the buttons leave the screen', async () => {
+    const { field } = await openPrompt(true)
+
+    expect(byTestId('modal-dialog').className.split(' ')).toEqual(
+      expect.arrayContaining(['flex', 'flex-col'])
+    )
+    expect(field.getAttribute('rows')).toBe('5')
+    expect(field.className.split(' ')).toContain('min-h-15')
+  })
+
   it('takes back the scroll behind the keyboard only while a dialog is open', async () => {
     const scrollTo = vi.fn()
     vi.stubGlobal('scrollTo', scrollTo)
-    vi.stubGlobal('scrollY', 98)
     const pageHeight = vi.spyOn(document.documentElement, 'clientHeight', 'get')
-    const shrinkPageTo = (height: number): void => {
+    const resizePageTo = (height: number): void => {
       pageHeight.mockReturnValue(height)
       window.visualViewport?.dispatchEvent(new Event('resize'))
     }
+    const composer = document.body.appendChild(document.createElement('textarea'))
 
-    shrinkPageTo(384)
+    resizePageTo(714)
+    composer.focus()
+    vi.stubGlobal('scrollY', 98)
+    resizePageTo(384)
     expect(scrollTo).not.toHaveBeenCalled()
 
     await openPrompt()
-    shrinkPageTo(380)
+    window.dispatchEvent(new Event('scroll'))
     expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0)
   })
 })
