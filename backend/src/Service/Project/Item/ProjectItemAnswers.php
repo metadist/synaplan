@@ -34,7 +34,6 @@ final readonly class ProjectItemAnswers
         private ProjectItemRepository $items,
         private ProjectItemLogRepository $logs,
         private ProjectItemService $service,
-        private ProjectItemChanger $changer,
         private ProjectZone $zone,
         private EntityManagerInterface $em,
     ) {
@@ -54,16 +53,29 @@ final readonly class ProjectItemAnswers
         $uuids = self::uuids($body['items'] ?? null);
 
         $changed = [];
+        // Stored once, by the transaction: a flush looks at every item loaded, so one per item takes minutes for thousands.
         $this->em->wrapInTransaction(function () use ($project, $userId, $answer, $uuids, &$changed): void {
             // Under a lock: two clicks answer a proposal once.
             $items = $this->items->lockVisibleByUuids((int) $project->getId(), $userId, $uuids);
-            $this->items->lockChildren((int) $project->getId(), array_map(static fn (ProjectItem $item): int => (int) $item->getId(), $items));
+            $ids = array_map(static fn (ProjectItem $item): int => (int) $item->getId(), $items);
+            $children = [];
+            foreach ($this->items->lockChildren((int) $project->getId(), $ids) as $child) {
+                $children[(int) $child->getParentId()][] = $child;
+            }
+            $latest = self::UNDO === $answer ? $this->logs->latestOfItems($ids) : [];
+            $zone = $this->zone->of($project);
             foreach ($items as $item) {
-                $done = self::UNDO === $answer
-                    ? $this->takeBack($project, $item, $userId)
+                $id = (int) $item->getId();
+                $change = self::UNDO === $answer
+                    ? $this->takeBack($item, $userId, $latest[$id] ?? null)
                     : $this->decide($project, $item, $userId, self::ACCEPT === $answer);
-                if ($done) {
-                    $changed[] = $item;
+                if (null === $change) {
+                    continue;
+                }
+                $changed[] = $item;
+                foreach ($this->service->log($change, $userId, $zone, $children[$id] ?? []) as $moved) {
+                    // Moved with its date just now, so the answer is no longer the last thing that happened to it.
+                    unset($latest[$moved]);
                 }
             }
         });
@@ -71,49 +83,36 @@ final readonly class ProjectItemAnswers
         return ['items' => $changed, 'kept' => \count($uuids) - \count($changed)];
     }
 
-    private function decide(Project $project, ProjectItem $item, int $userId, bool $yes): bool
+    private function decide(Project $project, ProjectItem $item, int $userId, bool $yes): ?ProjectItemChange
     {
         if (ProjectItem::STATE_PROPOSED === $item->getState()) {
             $body = ['state' => $yes ? ProjectItem::STATE_OPEN : ProjectItem::STATE_DROPPED];
         } elseif (ProjectItem::STATE_DROPPED !== $item->getState() && null !== $item->getProposedChange()) {
             $body = ['proposedChange' => $yes ? 'accept' : 'reject'];
         } else {
-            return false;
+            return null;
         }
 
         try {
-            $this->service->update($project, $item->getUuid(), $userId, $body);
+            return $this->service->change($project, $item, $userId, $body);
         } catch (ProjectException) {
             // A change that breaks a rule stays a proposal, and the others are answered all the same.
-            $this->em->refresh($item);
-
-            return false;
+            return null;
         }
-
-        return true;
     }
 
     /** Puts an item back to how it waited, when this person's answer is the last thing that happened to it. */
-    private function takeBack(Project $project, ProjectItem $item, int $userId): bool
+    private function takeBack(ProjectItem $item, int $userId, ?ProjectItemLog $latest): ?ProjectItemChange
     {
-        $projectId = (int) $project->getId();
-        $latest = $this->logs->latestOfItem((int) $item->getId());
         if (null === $latest || $latest->getByUserId() !== $userId || !\in_array($latest->getAction(), self::ANSWERED, true)) {
-            return false;
+            return null;
         }
 
         $now = ProjectItemSnapshot::of($item);
         $start = $item->getStartAt();
         ProjectItemSnapshot::restore($item, $latest->getBefore() ?? []);
-        $this->em->persist(new ProjectItemLog($projectId, (int) $item->getId(), ProjectItemLog::ACTION_UNDONE, $now, $userId, $latest->getStage()));
-        if (ProjectItem::KIND_DATE === $item->getKind()) {
-            foreach ($this->changer->moveChildren($item, $start, $this->zone->of($project)) as $child => $before) {
-                $this->em->persist(new ProjectItemLog($projectId, $child, ProjectItemLog::ACTION_UPDATED, $before, $userId, $latest->getStage()));
-            }
-        }
-        $this->em->flush();
 
-        return true;
+        return new ProjectItemChange($item, ProjectItemLog::ACTION_UNDONE, $now, $start, $latest->getStage());
     }
 
     /**

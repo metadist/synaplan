@@ -9,7 +9,9 @@ use App\Entity\ProjectItem;
 use App\Entity\ProjectItemLog;
 use App\Entity\User;
 use App\Repository\ProjectItemLogRepository;
+use App\Service\Project\Item\ProjectItemAnswers;
 use App\Tests\Trait\AuthenticatedTestTrait;
+use App\Tests\Trait\ProjectFixturesTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -25,6 +27,7 @@ use Symfony\Component\Uid\Uuid;
 final class ProjectItemAnswersTest extends WebTestCase
 {
     use AuthenticatedTestTrait;
+    use ProjectFixturesTrait;
 
     private KernelBrowser $client;
     private EntityManagerInterface $em;
@@ -117,6 +120,62 @@ final class ProjectItemAnswersTest extends WebTestCase
         self::assertSame('2027-01-04', $this->fresh($task)->getEndAt()->format('Y-m-d'));
     }
 
+    public function testADateAndItsTasksAreAnsweredTogetherWhateverTheirOrder(): void
+    {
+        $project = $this->project($user = $this->signIn());
+        $early = $this->item($project, $user);
+        $date = $this->item($project, $user, ProjectItem::STATE_OPEN, ['startAt' => '2027-01-08'], ProjectItem::KIND_DATE);
+        $date->setStartAt(new \DateTimeImmutable('2027-01-05', new \DateTimeZone('UTC')));
+        $late = $this->item($project, $user);
+        $breaksRule = $this->item($project, $user, ProjectItem::STATE_OPEN, ['amount' => '12.00']);
+        foreach ([$early, $late, $breaksRule] as $task) {
+            $task->setParentId($date->getId());
+            $task->setEndAt(new \DateTimeImmutable('2027-01-04', new \DateTimeZone('UTC')));
+        }
+        $this->em->flush();
+
+        $answer = $this->answer($project, [$early, $date, $late, $breaksRule], 'accept');
+
+        self::assertSame(1, $answer['kept']);
+        foreach ([$early, $late, $breaksRule] as $task) {
+            self::assertSame('2027-01-07', $this->fresh($task)->getEndAt()->format('Y-m-d'), 'every task moved with its date');
+            self::assertSame(ProjectItem::STATE_OPEN, $this->fresh($task)->getState());
+        }
+        self::assertNotNull($this->fresh($breaksRule)->getProposedChange());
+        self::assertSame([ProjectItemLog::ACTION_ACCEPTED, ProjectItemLog::ACTION_UPDATED], $this->actions($early));
+        self::assertSame([ProjectItemLog::ACTION_UPDATED, ProjectItemLog::ACTION_ACCEPTED], $this->actions($late));
+    }
+
+    /** One flush per item compared every item with every other: thousands of proposals took minutes. */
+    public function testThousandsOfProposalsAreStoredInOneGo(): void
+    {
+        $project = $this->project($user = $this->signIn());
+        $ids = $this->newProjectItems($project, array_fill(0, 3000, ['BSTATE' => ProjectItem::STATE_PROPOSED]));
+        $uuids = $this->em->getConnection()->fetchFirstColumn('SELECT BUUID FROM BPROJECTITEMS WHERE BPROJECTID = ?', [$project->getId()]);
+        self::assertCount(3000, $ids);
+        $flushes = 0;
+        static::getContainer()->get('doctrine')->getManager()->getEventManager()->addEventListener('onFlush', new class($flushes) {
+            public function __construct(private int &$flushes)
+            {
+            }
+
+            public function onFlush(): void
+            {
+                ++$this->flushes;
+            }
+        });
+
+        $answers = static::getContainer()->get(ProjectItemAnswers::class);
+        foreach (['accept' => ProjectItem::STATE_OPEN, 'undo' => ProjectItem::STATE_PROPOSED] as $answer => $state) {
+            $flushes = 0;
+            $result = $answers->answer($project, (int) $user->getId(), ['items' => $uuids, 'answer' => $answer]);
+
+            self::assertSame([3000, 0], [\count($result['items']), $result['kept']]);
+            self::assertSame(1, $flushes);
+            self::assertSame(3000, (int) $this->em->getConnection()->fetchOne('SELECT COUNT(*) FROM BPROJECTITEMS WHERE BPROJECTID = ? AND BSTATE = ?', [$project->getId(), $state]));
+        }
+    }
+
     public function testAnotherProjectsAndAnotherMembersItemsAreNeverAnswered(): void
     {
         $user = $this->signIn();
@@ -202,6 +261,11 @@ final class ProjectItemAnswersTest extends WebTestCase
         self::assertInstanceOf(ProjectItem::class, $found);
 
         return $found;
+    }
+
+    protected function entityManager(): EntityManagerInterface
+    {
+        return $this->em;
     }
 
     /**

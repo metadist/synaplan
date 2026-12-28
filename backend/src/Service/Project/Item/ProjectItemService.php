@@ -130,20 +130,65 @@ final readonly class ProjectItemService
             throw ProjectException::invalid('the kind of an item cannot be changed');
         }
         $item = $this->get($project, $uuid, $userId);
+        $change = $this->change($project, $item, $userId, $body);
+        if (null !== $change) {
+            $this->em->wrapInTransaction(function () use ($project, $change, $userId): void {
+                $this->log($change, $userId, $this->zone->of($project));
+                $this->em->flush();
+            });
+        }
+
+        return $item;
+    }
+
+    /**
+     * The change of {@see update()} made on the item, with nothing stored
+     * yet: the caller logs it ({@see log()}) and flushes, so many items can
+     * be answered and stored in one go. A refused change leaves the item as
+     * it was.
+     *
+     * @param array<string, mixed> $body
+     *
+     * @return ProjectItemChange|null null when the body changes nothing
+     */
+    public function change(Project $project, ProjectItem $item, int $userId, array $body): ?ProjectItemChange
+    {
         if (\array_key_exists('proposedChange', $body)) {
-            return $this->decide($project, $item, $userId, $body);
+            return $this->decide($project, $item, $body);
         }
         $fields = $this->input->read($body, $item->getKind(), $this->zone->of($project), false);
         if ([] === $fields) {
-            return $item;
+            return null;
         }
         $action = $this->action($item, $fields['state'] ?? null);
         if (\array_key_exists('parentId', $fields)) {
             $fields['parentId'] = $this->parent($project, $item->getKind(), $fields['parentId'], $userId);
         }
-        $this->write($project, $item, $fields, $userId, $action, null);
 
-        return $item;
+        return $this->write($item, $fields, $action, null);
+    }
+
+    /**
+     * Logs a change, and moves the tasks of a date that moved. Within a
+     * transaction; the caller flushes.
+     *
+     * @param list<ProjectItem>|null $children of the item when the caller holds them locked, else they are read
+     *
+     * @return list<int> the tasks that moved with it
+     */
+    public function log(ProjectItemChange $change, int $userId, \DateTimeZone $zone, ?array $children = null): array
+    {
+        $item = $change->item;
+        $this->em->persist(new ProjectItemLog($item->getProjectId(), (int) $item->getId(), $change->action, $change->before, $userId, $change->stage));
+        if (ProjectItem::KIND_DATE !== $item->getKind()) {
+            return [];
+        }
+        $moved = $this->changer->moveChildren($item, $change->oldStart, $zone, $children);
+        foreach ($moved as $child => $before) {
+            $this->em->persist(new ProjectItemLog($item->getProjectId(), $child, ProjectItemLog::ACTION_UPDATED, $before, $userId, $change->stage));
+        }
+
+        return array_keys($moved);
     }
 
     /**
@@ -152,60 +197,50 @@ final readonly class ProjectItemService
      *
      * @param array<string, mixed> $body
      */
-    private function decide(Project $project, ProjectItem $item, int $userId, array $body): ProjectItem
+    private function decide(Project $project, ProjectItem $item, array $body): ProjectItemChange
     {
         $answer = $body['proposedChange'];
         if (1 !== \count($body) || !\in_array($answer, ['accept', 'reject'], true)) {
             throw ProjectException::invalid('proposedChange is accept or reject, sent without other fields');
         }
-        $change = $item->getProposedChange();
-        if (null === $change) {
+        $proposed = $item->getProposedChange();
+        if (null === $proposed) {
             throw ProjectException::invalid('nothing is proposed for this item');
         }
         if ('reject' === $answer) {
             $before = ProjectItemSnapshot::of($item);
             $item->setProposedChange(null);
-            $this->em->persist(new ProjectItemLog((int) $project->getId(), (int) $item->getId(), ProjectItemLog::ACTION_REJECTED, $before, $userId, $change['stage']));
-            $this->em->flush();
 
-            return $item;
+            return new ProjectItemChange($item, ProjectItemLog::ACTION_REJECTED, $before, $item->getStartAt(), $proposed['stage']);
         }
-        $fields = $this->input->read($change['fields'], $item->getKind(), $this->zone->of($project), false);
+        $fields = $this->input->read($proposed['fields'], $item->getKind(), $this->zone->of($project), false);
         $this->action($item, $fields['state'] ?? null);
         // What the AI proposes never moves an item under another one.
         unset($fields['parentId']);
-        $this->write($project, $item, $fields, $userId, ProjectItemLog::ACTION_ACCEPTED, $change['stage']);
 
-        return $item;
+        return $this->write($item, $fields, ProjectItemLog::ACTION_ACCEPTED, $proposed['stage']);
     }
 
     /**
      * @param array<string, mixed> $fields as returned by ProjectItemInput::read()
      */
-    private function write(Project $project, ProjectItem $item, array $fields, int $userId, string $action, ?int $stage): void
+    private function write(ProjectItem $item, array $fields, string $action, ?int $stage): ProjectItemChange
     {
-        $zone = $this->zone->of($project);
         $this->changer->assertAllDayKeepsTimes($item, $fields);
+        // Tried on a copy: a change that breaks a rule never touches the item.
+        $tried = clone $item;
+        $this->changer->apply($tried, $fields);
+        $this->changer->checkTimes($tried);
 
         $before = ProjectItemSnapshot::of($item);
         $oldStart = $item->getStartAt();
         $this->changer->apply($item, $fields);
-        $this->changer->checkTimes($item);
         // Decided, or the item was closed or reopened by hand: the proposal no longer fits it.
         if (ProjectItemLog::ACTION_ACCEPTED === $action || \array_key_exists('state', $fields)) {
             $item->setProposedChange(null);
         }
-        $projectId = (int) $project->getId();
 
-        $this->em->wrapInTransaction(function () use ($item, $projectId, $userId, $action, $stage, $before, $oldStart, $zone): void {
-            $this->em->persist(new ProjectItemLog($projectId, (int) $item->getId(), $action, $before, $userId, $stage));
-            if (ProjectItem::KIND_DATE === $item->getKind()) {
-                foreach ($this->changer->moveChildren($item, $oldStart, $zone) as $child => $childBefore) {
-                    $this->em->persist(new ProjectItemLog($projectId, $child, ProjectItemLog::ACTION_UPDATED, $childBefore, $userId, $stage));
-                }
-            }
-            $this->em->flush();
-        });
+        return new ProjectItemChange($item, $action, $before, $oldStart, $stage);
     }
 
     private function action(ProjectItem $item, ?string $state): string
