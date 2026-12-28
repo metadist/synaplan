@@ -10,7 +10,9 @@
         data-testid="btn-project-chat-switch"
         @click="onToggle(open, toggle)"
       >
-        <span class="truncate" data-testid="text-project-chat-title">{{ activeTitle }}</span>
+        <span class="truncate" :title="activeTitle" data-testid="text-project-chat-title">{{
+          activeTitle
+        }}</span>
         <ChevronDownIcon class="h-4 w-4 flex-shrink-0" aria-hidden="true" />
       </button>
     </template>
@@ -30,7 +32,7 @@
           :class="{ invisible: chat.id !== activeId }"
           aria-hidden="true"
         />
-        <span class="min-w-0 flex-1 truncate text-left">{{ titleOf(chat) }}</span>
+        <span class="min-w-0 flex-1 break-words text-left">{{ titleOf(chat) }}</span>
       </button>
       <div class="my-1 border-t border-light-border/30 dark:border-dark-border/20" role="none" />
       <button
