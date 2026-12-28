@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Research\Run\Stage;
 
+use App\AI\Provider\PromptCacheKey;
 use App\AI\Service\AiFacade;
 use App\AI\Stream\StreamChunk;
 use App\AI\Tool\ToolCallAccumulator;
@@ -30,7 +31,7 @@ final readonly class AiFacadeResearchLeadCaller implements ResearchLeadCaller
     ) {
     }
 
-    public function turn(int $userId, int $modelId, array $messages, array $tools, ?\Closure $onText = null): ResearchLeadTurn
+    public function turn(int $userId, int $modelId, array $messages, array $tools, ?\Closure $onText = null, ?string $cacheKey = null): ResearchLeadTurn
     {
         $provider = $this->models->getProviderForModel($modelId);
         $name = $this->models->getModelName($modelId);
@@ -43,6 +44,9 @@ final readonly class AiFacadeResearchLeadCaller implements ResearchLeadCaller
             'model' => $name,
             'temperature' => 0.1,
         ];
+        if (null !== $cacheKey) {
+            $options[PromptCacheKey::OPTION] = $cacheKey;
+        }
         // A provider that cannot call tools while streaming is asked without the stream, never without the tools.
         $streamed = $onText instanceof \Closure ? $this->tools->translate($provider, $name, true, $tools) : [];
         $stream = $onText instanceof \Closure && ([] === $tools || [] !== $streamed);

@@ -63,6 +63,12 @@ final class PromptCacheKey
         return null !== $chatId && $chatId > 0 ? [self::OPTION => self::forChatStep($chatId, $step)] : [];
     }
 
+    /** The turns of one research run's lead: each sends the prompt and the turns before it again. */
+    public static function forResearchLead(string $runId): string
+    {
+        return 'research-'.$runId.'-lead';
+    }
+
     /**
      * @param array<string, mixed> $options
      */

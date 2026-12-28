@@ -65,6 +65,8 @@ prefix.
 | Chat answer and each step of its run | `PromptCacheKey::forChat($chatId)` | The message has no stored chat (incognito) |
 | Sorter | `PromptCacheKey::forChatStep($chatId, PromptCacheKey::STEP_SORT)` | No stored chat, eval commands |
 | Planner and its retry | `PromptCacheKey::forChatStep($chatId, PromptCacheKey::STEP_PLAN)` | No stored chat |
+| Lead of a research run, each turn | `PromptCacheKey::forResearchLead($runId)` | never |
+| Other research steps (sorting, planning, reading, writing, checking) | none | always: each call has a prompt of its own |
 | Memory extraction, message digest, one-off summaries | none | always (see [Known limits](#known-limits)) |
 
 The sorter and the planner get keys of their own. Their prefixes differ from
@@ -157,12 +159,26 @@ From the second message on, `BCACHED_TOKENS` should be most of
   every call sends new content after them. On the Claude 5.5 family (512-token
   minimum) the digest prompt could be cached; that is a measured follow-up,
   not a default.
+- **The second call of a chat run with web tools.** From that call on,
+  `FacadeChatRunModel` adds the note on how to cite web pages to the system
+  prompt, and an order to search (`ChatLoopPrompt::SEARCH_ASKED`) is only in the
+  first call's. The two prompts differ, so the thread is read uncached once.
+- **The lead of a long research run.** Once its tool results pass 60 percent of
+  its input budget, older results are cleared turn by turn, and only the part
+  before them comes from the cache.
+- **Continuations and spoken answers** add a rule to the chat system prompt, so
+  a chat that switches between them and normal messages misses the cache once
+  per switch.
 - **Google's explicit cache** is not used.
 
 ## Rules for prompt code
 
 - Nothing that changes per message goes into a system prompt. Put it into the
   turn context with `TurnContextBlock::render()` and `prependTo()`.
+- A run that calls the model several times keeps its system prompt the same from
+  call to call. What holds for one call only (the budget left, the plan as it
+  stands, the cost so far) goes behind the last message and is not stored. See
+  `LeadStage::messages()`.
 - Replay stored text, escaped with `TurnContextBlock::escape()`, never the
   block that went out with an earlier message.
 - A new model call that runs on every message gets

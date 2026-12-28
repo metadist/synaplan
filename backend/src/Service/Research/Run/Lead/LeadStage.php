@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Research\Run\Lead;
 
+use App\AI\Provider\PromptCacheKey;
 use App\AI\ToolCalling\ToolCall;
 use App\Service\Research\Run\Ledger\PlainText;
 use App\Service\Research\Run\Ledger\Source;
@@ -68,6 +69,7 @@ final readonly class LeadStage
             $this->messages($ctx),
             $this->tools->definitions($ctx),
             $thinking->listener(),
+            PromptCacheKey::forResearchLead($ctx->state->ref->id),
         );
         $thinking->finish();
         if ($turn->called) {
@@ -269,37 +271,59 @@ final readonly class LeadStage
     }
 
     /**
+     * The prompt, the question and the turns so far read the same on every
+     * turn, so the provider serves them from its cache until older results
+     * are cleared. What changes goes last and is never stored. It joins a
+     * user message: some models take no second one in a row.
+     *
      * @return list<array<string, mixed>>
      */
     private function messages(StageContext $ctx): array
     {
         $summary = $ctx->state->ledger->summaryForLead(4000);
 
-        return [
+        $messages = [
             ['role' => 'system', 'content' => $this->prompt($ctx)],
             ['role' => 'user', 'content' => $ctx->state->ref->question],
             ...$ctx->state->conversation->messagesFor($this->budgets->tokens('lead', null), ResearchPrompts::data($summary)),
         ];
+        $last = array_key_last($messages);
+        if ('user' === $messages[$last]['role']) {
+            $messages[$last]['content'] .= "\n\n".$this->standing($ctx);
+        } else {
+            $messages[] = ['role' => 'user', 'content' => $this->standing($ctx)];
+        }
+
+        return $messages;
     }
 
     private function prompt(StageContext $ctx): string
     {
-        $budget = $ctx->state->budget;
         $brief = $ctx->state->ledger->brief();
+
+        return ResearchPrompts::fill('tools:research_lead', [
+            'TODAY' => $ctx->today->format('Y-m-d'),
+            'DEPTH' => $ctx->state->ref->depth->value,
+            'BRIEF' => ResearchPrompts::data(null !== $brief ? $brief->goal : $ctx->state->ref->question),
+        ]);
+    }
+
+    /** The budget that is left, the plan as it stands and what the person answered. */
+    private function standing(StageContext $ctx): string
+    {
+        $budget = $ctx->state->budget;
         $points = [];
         foreach ($ctx->state->ledger->points() as $point) {
             $points[] = $point->id.' '.$point->status.' '.$point->title;
         }
 
-        return ResearchPrompts::fill('tools:research_lead', [
-            'TODAY' => $ctx->today->format('Y-m-d'),
-            'DEPTH' => $ctx->state->ref->depth->value,
-            'SEARCHES' => (string) $budget->searchesLeft(),
-            'READS' => (string) $budget->sourcesLeft(),
-            'MINUTES' => (string) intdiv($budget->secondsLeft() + 59, 60),
-            'BRIEF' => ResearchPrompts::data(null !== $brief ? $brief->goal : $ctx->state->ref->question),
-            'PLAN' => ResearchPrompts::data($this->planText($ctx, $points)),
-        ]);
+        return sprintf(
+            "Note from the system. Budget left: %d searches, %d sources, about %d minutes.\n<plan>%s</plan>",
+            $budget->searchesLeft(),
+            $budget->sourcesLeft(),
+            intdiv($budget->secondsLeft() + 59, 60),
+            ResearchPrompts::data($this->planText($ctx, $points)),
+        );
     }
 
     /**

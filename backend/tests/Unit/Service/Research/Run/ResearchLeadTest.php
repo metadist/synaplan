@@ -36,6 +36,33 @@ final class ResearchLeadTest extends TestCase
         self::assertSame([], $failed);
     }
 
+    /**
+     * Providers cache a prefix: the first byte that differs from the turn
+     * before ends it. The budget and the plan differ on every turn.
+     */
+    public function testATurnResendsTheTurnBeforeUnchangedAndEndsWithWhatChanged(): void
+    {
+        $bench = LeadBench::open();
+        $search = static fn (string $id, string $query): ResearchLeadTurn => new ResearchLeadTurn(
+            true, true, 'I look.', [new ToolCall($id, 'search', ['point' => 'p1', 'query' => $query, 'language' => 'en', 'scope' => 'web'])], 'test:lead', null,
+        );
+        $bench->lead->script = [$search('c1', 'alpha'), $search('c2', 'beta'), $search('c3', 'gamma')];
+
+        for ($turn = 0; $turn < 3; ++$turn) {
+            $bench->stage->run($bench->ctx);
+        }
+
+        [$first, $second, $third] = $bench->lead->seen;
+        $question = $bench->ctx->state->ref->question;
+        self::assertSame($first[0], $third[0], 'the system prompt');
+        self::assertSame($question."\n\n".'Note from the system. Budget left: 10 searches, 15 sources, about 6 minutes.'."\n<plan>p1 open Unit price of the Maker X100</plan>", $first[1]['content']);
+        self::assertSame(['role' => 'user', 'content' => $question], $second[1], 'the note of a turn is not sent again');
+        self::assertSame(\array_slice($second, 0, -1), \array_slice($third, 0, \count($second) - 1));
+        self::assertStringContainsString('Budget left: 9 searches', $second[array_key_last($second)]['content']);
+        self::assertStringContainsString('Budget left: 8 searches', $third[array_key_last($third)]['content']);
+        self::assertSame(array_fill(0, 3, 'research-'.$bench->ctx->state->ref->id.'-lead'), $bench->lead->cacheKeys);
+    }
+
     public function testASpentClockSendsTheLeadToTheReportWhenEvidenceExists(): void
     {
         $bench = LeadBench::open();
