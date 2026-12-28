@@ -228,8 +228,9 @@ final class LeadEngineCases
             return 'the empty turn did not remind the lead';
         }
         $second = $bench->stage->run($bench->ctx);
-        $prompt = $bench->lead->seen[1][0]['content'] ?? '';
-        if ('write' !== $second->next || !is_string($prompt) || !str_contains($prompt, 'Unit price')) {
+        $seen = $bench->lead->seen[1];
+        $note = $seen[array_key_last($seen)]['content'] ?? '';
+        if ('write' !== $second->next || !is_string($note) || !str_contains($note, 'Unit price')) {
             return 'the second empty turn did not go to the report with the plan';
         }
 
