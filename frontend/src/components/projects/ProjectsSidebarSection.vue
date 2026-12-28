@@ -1,6 +1,6 @@
 <template>
   <div
-    v-if="signedIn && store.loaded && store.available"
+    v-if="signedIn && store.available && (store.loaded || held.expected !== null)"
     class="projects-section mt-5"
     data-testid="section-sidebar-projects"
   >
@@ -36,39 +36,21 @@
       </button>
     </div>
     <div v-show="expanded" :id="listId" class="projects-section-body px-2">
+      <ProjectsSectionPending
+        v-if="!store.loaded"
+        :rows="pendingRows"
+        :failed="store.loadFailed || retrying"
+        :busy="retrying"
+        @retry="retry"
+      />
       <p
-        v-if="store.loaded && store.projects.length === 0"
+        v-else-if="store.projects.length === 0"
         class="sidebar-empty-hint px-3 py-2 text-sm"
         data-testid="text-sidebar-projects-empty"
       >
         {{ $t('projects.sidebarEmpty') }}
       </p>
-      <ul v-else class="space-y-0.5" data-testid="list-sidebar-projects">
-        <li
-          v-for="project in store.projects"
-          :key="project.id"
-          class="group/project relative overflow-hidden rounded-lg"
-        >
-          <router-link
-            :to="`/projects/${project.id}`"
-            class="project-row-link flex items-center rounded-lg text-[15px] leading-5 truncate hover:bg-black/[0.04] dark:hover:bg-white/[0.04]"
-            active-class="project-row-link-active"
-            :data-testid="`link-sidebar-project-${project.id}`"
-            @click="emit('open')"
-          >
-            <Icon
-              v-if="project.pinned"
-              icon="mdi:pin"
-              data-testid="icon-sidebar-project-pinned"
-              class="mr-1.5 h-3.5 w-3.5 flex-shrink-0 txt-secondary"
-              :aria-label="$t('projects.pinned')"
-              role="img"
-            />
-            <span class="truncate">{{ project.name }}</span>
-          </router-link>
-          <ProjectRowMenu :project="project" />
-        </li>
-      </ul>
+      <ProjectsSidebarRows v-else v-model:show-all="showAll" :limit="limit" @open="emit('open')" />
     </div>
   </div>
 </template>
@@ -78,9 +60,10 @@ import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { ChevronDownIcon, FolderIcon, PlusIcon } from '@heroicons/vue/24/outline'
-import { Icon } from '@iconify/vue'
-import ProjectRowMenu from '@/components/projects/ProjectRowMenu.vue'
+import ProjectsSectionPending from '@/components/projects/ProjectsSectionPending.vue'
+import ProjectsSidebarRows from '@/components/projects/ProjectsSidebarRows.vue'
 import { useProjectsStore } from '@/stores/projects'
+import { useProjectsLastCountStore } from '@/stores/projectsLastCount'
 import { useAuthStore } from '@/stores/auth'
 import { useDialog } from '@/composables/useDialog'
 import { useNotification } from '@/composables/useNotification'
@@ -88,8 +71,16 @@ import { useNotification } from '@/composables/useNotification'
 const EXPANDED_KEY = 'sidebar-projects-expanded'
 const NAME_MAX = 120
 
+const props = defineProps<{
+  /** Rows before "Show all". The phone menu sets it: its chats stand underneath. */
+  limit?: number
+}>()
+
 /** A project was chosen, also the one on screen, which is no navigation. */
 const emit = defineEmits<{ open: [] }>()
+
+/** The whole list is shown, not only the first rows. Only with `limit`. */
+const showAll = defineModel<boolean>('showAll', { default: false })
 
 /** The computer's sidebar and the phone menu can both be in the page. */
 const listId = useId()
@@ -97,6 +88,8 @@ const listId = useId()
 const { t } = useI18n()
 const router = useRouter()
 const store = useProjectsStore()
+/** What this device last saw of the list: its place while it is on its way. */
+const held = useProjectsLastCountStore()
 const auth = useAuthStore()
 /** Guests have no projects; asking would only earn a 401. */
 const signedIn = computed(() => auth.isAuthenticated)
@@ -128,6 +121,24 @@ const chevronClass = computed(() =>
     ? 'project-section-chevron h-3.5 w-3.5 flex-shrink-0 opacity-0 group-hover/section:opacity-100 transition-opacity'
     : 'h-3.5 w-3.5 flex-shrink-0 -rotate-90 opacity-100'
 )
+
+/** The place the list took at the last look: its rows, or the first ones and
+ *  "Show all". At least one row, for the empty hint. */
+const pendingRows = computed(() => {
+  const count = held.expected ?? 0
+  const folded = (props.limit ?? Infinity) + 1
+  return Math.max(1, Math.min(count, folded))
+})
+
+const retrying = ref(false)
+async function retry(): Promise<void> {
+  retrying.value = true
+  try {
+    await store.loadOnce()
+  } finally {
+    retrying.value = false
+  }
+}
 
 async function createProject(): Promise<void> {
   const name = await prompt({
@@ -169,35 +180,11 @@ watch(
   color: #293141;
 }
 
-.project-row-link {
-  /* Room for the pin and menu buttons; on a mouse they only take it while shown. */
-  padding: 0.3125rem 4rem 0.3125rem 0.375rem;
-  font-weight: 400;
-  color: #3b4353;
-}
-
-.project-row-link-active {
-  font-weight: 500;
-  color: var(--brand);
-  background-color: color-mix(in srgb, var(--brand) 12%, transparent);
-}
-
 /* Without hover (touch) the plus would never appear, and no project could be created. */
 @media (hover: none) {
   .project-new-btn {
     pointer-events: auto;
     opacity: 1;
-  }
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .project-row-link {
-    padding-right: 0.375rem;
-  }
-
-  .group\/project:hover .project-row-link,
-  .group\/project:focus-within .project-row-link {
-    padding-right: 4rem;
   }
 }
 
@@ -229,16 +216,6 @@ watch(
     pointer-events: auto;
     opacity: 1;
   }
-
-  .project-row-link {
-    min-height: 2.75rem;
-  }
-
-  .project-row-link,
-  .group\/project:hover .project-row-link,
-  .group\/project:focus-within .project-row-link {
-    padding: 0.5rem 5.75rem 0.5rem 0.75rem;
-  }
 }
 
 .dark .sidebar-section-label {
@@ -247,13 +224,5 @@ watch(
 
 .dark .sidebar-empty-hint {
   color: #a7afbe;
-}
-
-.dark .project-row-link {
-  color: #cdd1da;
-}
-
-.dark .project-row-link-active {
-  color: var(--brand);
 }
 </style>

@@ -626,6 +626,10 @@ export const selectors = {
     sidebarRowDelete: '[data-testid="btn-sidebar-project-delete"]',
     sidebarRowPin: '[data-testid="btn-sidebar-project-pin"]',
     sidebarRowPinned: '[data-testid="icon-sidebar-project-pinned"]',
+    /** The name in a row: two lines on a phone, one on a computer */
+    sidebarRowName: '.project-row-name',
+    /** Phone menu: the rest of a long list, and back to its first rows */
+    sidebarShowAll: '[data-testid="btn-sidebar-projects-show-all"]',
     name: '[data-testid="text-project-name"]',
     page: '[data-testid="page-project"]',
     /** The first tab where the page is one column */

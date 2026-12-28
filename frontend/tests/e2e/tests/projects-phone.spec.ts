@@ -32,17 +32,21 @@ const menuClosed = (page: Page) =>
   expect(page.locator(NAV.mobileDrawer)).toHaveAttribute('inert', '', { timeout: TIMEOUTS.SHORT })
 
 test.describe('@ci @layout Projects on a phone', () => {
+  /** With the board off a project opens on its files, not on its chat. */
+  let board = false
+
   test.beforeEach(async ({ page, request, credentials }) => {
     test.skip(!isMobileViewport(page), 'the menu exists only on phone chrome')
     const headers = await getAuthHeaders(request, credentials)
     const list = await request.get(`${getApiUrl()}/api/v1/projects`, { headers })
-    const on = list.ok() && ((await list.json()) as { board: boolean }).board
-    test.skip(!on, 'projects or their board are off on this stack')
+    test.skip(!list.ok(), 'projects are off on this stack')
+    board = ((await list.json()) as { board: boolean }).board
   })
 
   test('J-PJ-18: a project is made in the menu, opens on its chat and is found there again', async ({
     page,
   }) => {
+    test.skip(!board, 'the board is off on this stack')
     const name = `Garden ${Date.now()}`
     const row = page.locator(NAV.mobileDrawer).locator(PROJECTS.sidebarList).locator('li')
 
@@ -90,6 +94,81 @@ test.describe('@ci @layout Projects on a phone', () => {
     })
   })
 
+  test('many projects leave the chats in reach: the first three, then "Show all"', async ({
+    page,
+    request,
+    credentials,
+  }) => {
+    const headers = await getAuthHeaders(request, credentials)
+    const projects = `${getApiUrl()}/api/v1/projects`
+    const made: string[] = []
+    try {
+      // The newest five of the account: which three come first is the server's order.
+      for (const label of ['One', 'Two', 'Three', 'Four', 'Five']) {
+        const created = await request.post(projects, {
+          headers,
+          data: { name: `${label} ${Date.now()}` },
+        })
+        expect(created.ok()).toBeTruthy()
+        made.push(((await created.json()) as { project: { id: string } }).project.id)
+      }
+      await openApp(page)
+      let menu = await openMenu(page)
+      const showAll = () => menu.locator(PROJECTS.sidebarShowAll)
+      const listed = async () => {
+        const ids: string[] = []
+        for (const id of made) {
+          if (await menu.getByTestId(`link-sidebar-project-${id}`).count()) ids.push(id)
+        }
+        return ids
+      }
+
+      await test.step('Assert: three of them are listed, and the chats start on the screen', async () => {
+        await expect(showAll()).toBeVisible({ timeout: TIMEOUTS.STANDARD })
+        await expect(showAll()).toHaveAttribute('aria-expanded', 'false')
+        await expect(showAll()).toContainText(/\d+/)
+        expect(await listed()).toHaveLength(3)
+        const box = await showAll().boundingBox()
+        expect(box!.height).toBeGreaterThanOrEqual(MIN_TARGET_PX)
+        const chats = await menu.locator(NAV.mobileHistorySection).boundingBox()
+        expect(chats!.y).toBeLessThan(page.viewportSize()!.height)
+      })
+
+      await test.step('Act and assert: "Show all" lists every one of them', async () => {
+        await showAll().click()
+        await expect(showAll()).toHaveAttribute('aria-expanded', 'true')
+        expect(await listed()).toHaveLength(5)
+      })
+
+      const waiting =
+        await test.step('Assert: the menu opens on the first three again', async () => {
+          await page.locator(NAV.mobileDrawerToggle).click()
+          await menuClosed(page)
+          menu = await openMenu(page)
+          await expect(showAll()).toHaveAttribute('aria-expanded', 'false')
+          const first = await listed()
+          expect(first).toHaveLength(3)
+          return made.filter((id) => !first.includes(id))
+        })
+
+      await test.step('Assert: a pinned project is never behind "Show all"', async () => {
+        const pinned = await request.patch(`${projects}/${waiting[0]}`, {
+          headers,
+          data: { pinned: true },
+        })
+        expect(pinned.ok()).toBeTruthy()
+        await page.reload()
+        menu = await openMenu(page)
+        await expect(menu.getByTestId(`link-sidebar-project-${waiting[0]}`)).toBeVisible({
+          timeout: TIMEOUTS.STANDARD,
+        })
+        await expect(showAll()).toHaveAttribute('aria-expanded', 'false')
+      })
+    } finally {
+      for (const id of made) await request.delete(`${projects}/${id}?chats=delete`, { headers })
+    }
+  })
+
   test('at 320 px a long name ends before finger-sized buttons, and the menu of a row fits', async ({
     page,
     request,
@@ -106,8 +185,16 @@ test.describe('@ci @layout Projects on a phone', () => {
       const link = row.getByRole('link')
       await expect(link).toBeVisible({ timeout: TIMEOUTS.STANDARD })
 
-      const text = link.locator('span')
-      expect(await text.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+      // Two lines of the name, so "… 2027" and "… 2028" can be told apart; then it is cut.
+      const text = link.locator(PROJECTS.sidebarRowName)
+      const lines = await text.evaluate((el) => {
+        const lineHeight = parseFloat(getComputedStyle(el).lineHeight)
+        return {
+          shown: Math.round(el.clientHeight / lineHeight),
+          cut: el.scrollHeight > el.clientHeight,
+        }
+      })
+      expect(lines).toEqual({ shown: 2, cut: true })
       const textBox = await text.boundingBox()
       const pinBox = await row.locator(PROJECTS.sidebarRowPin).boundingBox()
       expect(textBox!.x + textBox!.width).toBeLessThanOrEqual(pinBox!.x + 1)

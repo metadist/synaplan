@@ -4,7 +4,6 @@
       type="button"
       class="project-row-menu-btn icon-ghost inline-flex h-full items-center justify-center px-1.5"
       :aria-label="project.pinned ? $t('projects.unpin') : $t('projects.pin')"
-      :aria-pressed="project.pinned"
       data-testid="btn-sidebar-project-pin"
       @click="actions.togglePin(project)"
     >
@@ -32,7 +31,7 @@
       <div
         ref="panel"
         role="menu"
-        class="fixed w-max min-w-44 max-w-[calc(100vw-16px)] whitespace-nowrap dropdown-panel origin-top-left"
+        class="fixed w-max min-w-44 max-w-[calc(100vw-16px)] max-h-[calc(100dvh-16px)] overflow-y-auto whitespace-nowrap dropdown-panel origin-top-left"
         :style="style"
         @click.stop
         @keydown="onPanelKeydown"
@@ -74,6 +73,7 @@
 
 <script setup lang="ts">
 import { nextTick, onUnmounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import {
   ChatBubbleLeftIcon,
@@ -89,6 +89,7 @@ const SIDE_GAP = 6
 const EDGE_GAP = 8
 
 const props = defineProps<{ project: ProjectItem }>()
+const route = useRoute()
 
 const actions = useProjectActions()
 const open = ref(false)
@@ -152,6 +153,8 @@ function place(anchor: DOMRect, row: DOMRect): void {
 
 function run(action: (project: ProjectItem) => Promise<void>): void {
   open.value = false
+  // A dialog the action opens hands the focus back here, not to an entry that is gone.
+  trigger?.focus()
   void action(props.project)
 }
 
@@ -185,6 +188,8 @@ function listen(on: boolean): void {
 }
 
 watch(open, listen)
+// The back button leaves the page, and the phone menu closes with it.
+watch(() => route.fullPath, close)
 onUnmounted(() => listen(false))
 </script>
 

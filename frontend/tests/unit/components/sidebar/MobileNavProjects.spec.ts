@@ -10,7 +10,10 @@ vi.mock('@/composables/usePhoneChrome', () => ({
   usePhoneChrome: () => ({ isPhoneChrome: phone }),
 }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
-vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
+vi.mock('vue-router', () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  useRoute: () => ({ params: {} }),
+}))
 
 import MobileNavProjects from '@/components/sidebar/MobileNavProjects.vue'
 import { useProjectsStore } from '@/stores/projects'
@@ -18,6 +21,7 @@ import { useSidebarStore } from '@/stores/sidebar'
 import { englishI18n, projectItem } from '../../projects/fixtures'
 
 const SECTION = '[data-testid="section-sidebar-projects"]'
+const SHOW_ALL = '[data-testid="btn-sidebar-projects-show-all"]'
 
 /** The phone menu's projects as one account sees them once the list has answered. */
 function mountProjects({ available = true, loaded = true } = {}) {
@@ -87,6 +91,32 @@ describe('MobileNavProjects', () => {
     await wrapper.get('[data-testid="link-sidebar-project-p1"]').trigger('click')
 
     expect(sidebar.mobileDrawerOpen).toBe(false)
+  })
+
+  it('shows the first three of many projects, so the chats underneath stay in reach', async () => {
+    const { wrapper } = mountProjects()
+    useProjectsStore().projects = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => projectItem({ id }))
+    await nextTick()
+
+    expect(wrapper.findAll('[data-testid^="link-sidebar-project-"]')).toHaveLength(3)
+    expect(wrapper.get(SHOW_ALL).text()).toBe('Show all 6 projects')
+  })
+
+  it('opens the same way every time: a list shown in full is the first three again', async () => {
+    const { wrapper } = mountProjects()
+    const sidebar = useSidebarStore()
+    useProjectsStore().projects = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => projectItem({ id }))
+    sidebar.openMobileDrawer()
+    await nextTick()
+    await wrapper.get(SHOW_ALL).trigger('click')
+    expect(wrapper.findAll('[data-testid^="link-sidebar-project-"]')).toHaveLength(6)
+
+    sidebar.closeMobileDrawer()
+    await nextTick()
+    sidebar.openMobileDrawer()
+    await nextTick()
+
+    expect(wrapper.findAll('[data-testid^="link-sidebar-project-"]')).toHaveLength(3)
   })
 
   it('asks again for a list that failed when the menu opens', async () => {
