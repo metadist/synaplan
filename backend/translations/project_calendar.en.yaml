@@ -1,0 +1,7 @@
+project_calendar:
+  untitled: 'Date without a title'
+  series: 'This date repeats. Only this one was taken over.'
+  zone: 'The file names a time zone that is not known here. Please check the time.'
+  replaces: 'Takes the place of the date on %day%.'
+  # How PHP writes a day in this language.
+  day: 'Y-m-d'

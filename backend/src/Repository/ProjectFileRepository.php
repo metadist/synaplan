@@ -156,30 +156,39 @@ final class ProjectFileRepository extends ServiceEntityRepository
     }
 
     /**
+     * What the entries read from these files are named after. The calendar
+     * file of a mail is called "invite.ics" by nearly every program, so it
+     * goes by its mail as long as that is in the project.
+     *
      * @param list<int> $fileIds
      *
-     * @return array<int, string> file ID => name, only for files of this project
+     * @return array<int, array{id: int, name: string}> file id => the file to name
      */
-    public function namesInProject(int $projectId, array $fileIds): array
+    public function sourcesInProject(int $projectId, array $fileIds): array
     {
         if ([] === $fileIds) {
             return [];
         }
         $rows = $this->createQueryBuilder('pf')
-            ->select('f.id AS id, f.fileName AS name')
+            ->select('f.id AS id, f.fileName AS name, f.fileType AS type, m.id AS mailId, m.fileName AS mailName')
             ->innerJoin(File::class, 'f', 'WITH', 'f.id = pf.fileId')
+            ->leftJoin(ProjectFile::class, 'pm', 'WITH', 'pm.projectId = pf.projectId AND pm.fileId = pf.parentFileId')
+            ->leftJoin(File::class, 'm', 'WITH', 'm.id = pm.fileId')
             ->where('pf.projectId = :project')
             ->andWhere('pf.fileId IN (:files)')
             ->setParameter('project', $projectId)
             ->setParameter('files', $fileIds)
             ->getQuery()
             ->getArrayResult();
-        $names = [];
+        $sources = [];
         foreach ($rows as $row) {
-            $names[(int) $row['id']] = (string) $row['name'];
+            $byMail = null !== $row['mailId'] && 'ics' === strtolower((string) $row['type']);
+            $sources[(int) $row['id']] = $byMail
+                ? ['id' => (int) $row['mailId'], 'name' => (string) $row['mailName']]
+                : ['id' => (int) $row['id'], 'name' => (string) $row['name']];
         }
 
-        return $names;
+        return $sources;
     }
 
     /**

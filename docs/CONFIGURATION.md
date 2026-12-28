@@ -789,6 +789,7 @@ See `docs/PROJECTS.md`.
 | `PROJECTS / ENABLED` | `1` | Master switch: `1`, `paid`, `admins` or `0`. Off means every project route answers `404 feature_not_configured`, and a chat in a project works as a plain chat. Env: `PROJECTS_ENABLED`. |
 | `PROJECTS / MAX_SOURCES` | not set | A limit of your own for the files one project holds. Not set: as many as the person needs; only the storage and file quotas of the account hold. |
 | `PROJECTS / MAX_ITEMS` | not set | A limit of your own for the board items (tasks, dates, decisions, costs, notes) one project holds; removed ones do not count. Not set: as many as the person needs. |
+| `PROJECTS / CALENDAR_FILE_MAX_EVENTS` | `500` | Most dates a calendar file may hold. A file with more is refused as a whole; so is one of more than 1 MB. |
 | `PROJECTS / INSTRUCTIONS_MAX_CHARS` | `4000` | Longest project instructions. |
 | `PROJECTS / MAIL_MAX_ATTACHMENTS` | `25` | Most attachments taken from one mail. |
 | `PROJECTS / MAIL_MAX_DEPTH` | `2` | How deep mails inside mails are opened. |
@@ -1943,6 +1944,7 @@ follow the stored value.
 | `CONFIG_PROJECTS_MAIL_MAX_ATTACHMENTS` | `25` | Most attachments taken from one mail. A higher value stays at `25` |
 | `CONFIG_PROJECTS_MAIL_MAX_DEPTH` | `2` | How deep mails inside mails are opened. A higher value stays at `2` |
 | `CONFIG_PROJECTS_MAX_ITEMS` | not set | A limit of your own for the board items one project holds; removed ones do not count. Not set, a project takes as many as the person needs |
+| `CONFIG_PROJECTS_CALENDAR_FILE_MAX_EVENTS` | `500` | Most dates a calendar file may hold. A file with more, or of more than 1 MB, is refused as a whole |
 | `CONFIG_PROJECTS_BOARD_ITEMS_IN_PROMPT` | `40` | Most board items an answer in a project chat is told of |
 | `CONFIG_PROJECTS_BOARD_PROMPT_MAX_TOKENS` | `2000` | Most tokens those items take in the prompt of an answer, with their introduction; below about 400 nothing is told |
 | `CONFIG_PROJECTS_NOTES_PROMPT_MAX_TOKENS` | not set | A limit of your own, in tokens, for the project notes in the prompt of an answer; not set, only the model's context window limits them |

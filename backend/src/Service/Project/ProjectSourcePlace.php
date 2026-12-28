@@ -24,6 +24,7 @@ final readonly class ProjectSourcePlace
         public ?string $takenAt = null,
         public ?string $thumbUrl = null,
         public bool $sorting = false,
+        public ?string $calendar = null,
     ) {
     }
 
@@ -42,6 +43,7 @@ final readonly class ProjectSourcePlace
             'takenAt' => $this->takenAt,
             'thumbUrl' => $this->thumbUrl,
             'sorting' => $this->sorting,
+            'calendar' => $this->calendar,
         ];
     }
 }

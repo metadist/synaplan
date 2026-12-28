@@ -1,0 +1,21 @@
+{
+  "about": "Outlook writes a day as midnight to midnight and marks it.",
+  "zone": "Europe/Berlin",
+  "steps": [
+    {
+      "read": "outlook-all-day.ics",
+      "dates": [
+        {
+          "title": "Betriebsausflug",
+          "start": "2027-06-11",
+          "end": null,
+          "allDay": true,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null
+        }
+      ]
+    }
+  ]
+}

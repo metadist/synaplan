@@ -1,0 +1,31 @@
+{
+  "about": "An all-day event ends the day before its written end; one without an end is one day.",
+  "zone": "America/New_York",
+  "steps": [
+    {
+      "read": "all-day-several-days.ics",
+      "dates": [
+        {
+          "title": "Trade fair",
+          "start": "2027-03-26",
+          "end": "2027-03-29",
+          "allDay": true,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null
+        },
+        {
+          "title": "Holiday",
+          "start": "2027-05-01",
+          "end": null,
+          "allDay": true,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null
+        }
+      ]
+    }
+  ]
+}

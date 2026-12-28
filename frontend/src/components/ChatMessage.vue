@@ -627,22 +627,24 @@
           </div>
         </div>
 
-        <!-- Footer with separator line and responsive layout -->
+        <!-- Footer with separator line. It wraps by the width of the bubble:
+             beside a project page the chat is narrow in a wide window. -->
         <div
           :class="[
-            'px-3 md:px-4 py-2 border-t md:min-h-[46px] flex items-center justify-between gap-2',
+            'px-3 md:px-4 py-2 border-t md:min-h-[46px] flex flex-wrap items-center gap-x-2 gap-y-1',
             role === 'user'
               ? 'border-white/20'
               : 'border-light-border/30 dark:border-dark-border/20',
           ]"
         >
           <!-- Left: Timestamp + Info icon -->
-          <div class="flex items-center gap-1.5 min-w-0">
+          <div class="flex items-center gap-1.5">
             <span
               :class="[
                 'text-xs flex-shrink-0 whitespace-nowrap',
                 role === 'user' ? 'text-white/80' : 'txt-secondary',
               ]"
+              data-testid="message-time"
             >
               {{ formattedTime }}
             </span>
@@ -844,66 +846,28 @@
                 @close="closeWhatWasSent"
               />
             </div>
-
-            <!-- Usage taximeter: per-reply token/cost badge. Hover-revealed on
-                 fine pointers (matches the message hover pattern); hidden on
-                 touch/coarse pointers where it would collide with the footer
-                 actions — there the same numbers are available via the info
-                 popover above. Only when the display is active and usage exists. -->
-            <span
-              v-if="usageBadge"
-              class="text-xs txt-secondary whitespace-nowrap tabular-nums transition-opacity duration-200 pointer-coarse:hidden pointer-fine:opacity-0 pointer-fine:group-hover/bubble:opacity-100 print:hidden"
-              data-testid="message-usage-badge"
-            >
-              {{ usageBadge.tokens }} · {{ usageBadge.cost }}
-            </span>
           </div>
 
-          <div
+          <MessageUsageBadge v-if="usageBadge" v-bind="usageBadge" />
+          <MessageVersionPager
             v-if="
               canRewrite !== false &&
               (role === 'assistant' ? versionList.length : editList.length) > 1
             "
-            class="flex items-center gap-1 print:hidden"
-            data-testid="message-versions"
-          >
+            v-bind="versionPosition"
+            @step="stepVersion"
+          />
+          <div v-if="artifacts.length > 0" class="flex grow justify-center print:hidden">
             <button
               type="button"
-              class="icon-ghost inline-flex h-7 w-7 items-center justify-center rounded-lg"
-              :aria-label="t('chatMessage.versionPrevious')"
-              data-testid="btn-version-previous"
-              @click="stepVersion(-1)"
+              class="btn-secondary inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium"
+              data-testid="btn-artifact-preview"
+              @click="openArtifact = artifacts[0]"
             >
-              <ChevronLeftIcon class="h-4 w-4" />
-            </button>
-            <span class="text-xs txt-secondary tabular-nums">
-              {{
-                t('chatMessage.versionPosition', {
-                  current: versionPosition.current,
-                  total: versionPosition.total,
-                })
-              }}
-            </span>
-            <button
-              type="button"
-              class="icon-ghost inline-flex h-7 w-7 items-center justify-center rounded-lg"
-              :aria-label="t('chatMessage.versionNext')"
-              data-testid="btn-version-next"
-              @click="stepVersion(1)"
-            >
-              <ChevronRightIcon class="h-4 w-4" />
+              <EyeIcon class="h-4 w-4" />
+              {{ t('chatMessage.previewArtifact') }}
             </button>
           </div>
-          <button
-            v-if="artifacts.length > 0"
-            type="button"
-            class="btn-secondary inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium print:hidden"
-            data-testid="btn-artifact-preview"
-            @click="openArtifact = artifacts[0]"
-          >
-            <EyeIcon class="h-4 w-4" />
-            {{ t('chatMessage.previewArtifact') }}
-          </button>
           <button
             v-if="
               role === 'user' &&
@@ -913,7 +877,7 @@
               !isGuestMode
             "
             type="button"
-            class="btn-secondary inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium print:hidden"
+            class="btn-secondary ml-auto inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium print:hidden"
             data-testid="btn-message-edit"
             @click="startEdit"
           >
@@ -924,7 +888,7 @@
           <!-- Right: Actions (assistant only, hidden during streaming) -->
           <div
             v-if="role === 'assistant' && !isStreaming"
-            class="flex items-center gap-2 flex-shrink-0 print:hidden"
+            class="ml-auto flex flex-wrap items-center justify-end gap-2 print:hidden"
           >
             <ResearchReplyActions
               v-if="!isGuestMode"
@@ -1113,8 +1077,6 @@ import {
   ClipboardDocumentIcon,
   CheckIcon,
   PencilIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
   EyeIcon,
 } from '@heroicons/vue/24/outline'
 import { Icon } from '@iconify/vue'
@@ -1127,6 +1089,8 @@ import type { AIModel } from '@/types/ai-models'
 import type { RagSourceRef } from '@/stores/history'
 import { useNotification } from '@/composables/useNotification'
 import MessageDocumentChip from '@/components/chat/MessageDocumentChip.vue'
+import MessageUsageBadge from '@/components/chat/MessageUsageBadge.vue'
+import MessageVersionPager from '@/components/chat/MessageVersionPager.vue'
 import StreamReconnectNote from '@/components/chat/StreamReconnectNote.vue'
 import MessageFileGroup from '@/components/chat/MessageFileGroup.vue'
 import MessageMediaStrip from '@/components/chat/MessageMediaStrip.vue'

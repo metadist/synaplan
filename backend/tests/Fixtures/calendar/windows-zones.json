@@ -1,0 +1,71 @@
+{
+  "about": "Windows zone names without their rules in the file.",
+  "zone": "Europe/Berlin",
+  "steps": [
+    {
+      "read": "windows-zones.ics",
+      "dates": [
+        {
+          "title": "Tokyo",
+          "start": "2027-07-06T01:00Z",
+          "end": null,
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null
+        },
+        {
+          "title": "Mumbai",
+          "start": "2027-07-06T04:30Z",
+          "end": null,
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null
+        },
+        {
+          "title": "Istanbul",
+          "start": "2027-07-06T07:00Z",
+          "end": null,
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null
+        },
+        {
+          "title": "Berlin",
+          "start": "2027-07-06T08:00Z",
+          "end": null,
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null
+        },
+        {
+          "title": "London",
+          "start": "2027-07-06T09:00Z",
+          "end": null,
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null
+        },
+        {
+          "title": "New York",
+          "start": "2027-07-06T14:00Z",
+          "end": null,
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null
+        }
+      ]
+    }
+  ]
+}

@@ -267,10 +267,20 @@ describe('projects store', () => {
       board: false,
     })
     api.listChats.mockResolvedValue([])
+    api.createChat.mockResolvedValue({
+      id: 5,
+      title: 'New chat',
+      updatedAt: '2026-11-01T10:00:00+00:00',
+    })
     const store = useProjectsStore()
+    const chats = useProjectChatsStore()
     await store.load()
+    await chats.create('a')
+    expect(chats.isCreatedHere(5)).toBe(true)
     store.reset()
     expect(store.projects).toEqual([])
+    expect(store.projectOfChat(5)).toBeUndefined()
+    expect(chats.isCreatedHere(5)).toBe(false)
     expect(store.loaded).toBe(false)
   })
 

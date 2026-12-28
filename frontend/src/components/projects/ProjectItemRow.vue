@@ -206,6 +206,8 @@ const now = useBoardNow()
 const day = (date: Date): string => boardDayText(date, locale.value, now.value)
 const clock = (date: Date): string => boardClockText(date, locale.value)
 
+const repeats = (rhythm: string): string => t(`projects.items.rhythm.${rhythm}`)
+
 function sameDay(a: Date, b: Date): boolean {
   return a.toDateString() === b.toDateString()
 }
@@ -263,9 +265,11 @@ const proposal = computed(() => {
   const fields = props.item.proposedChange
   if (!fields || proposed.value) return ''
   if (fields.state === 'done') return t('projects.items.proposedDone')
+  if (fields.state === 'dropped') return t('projects.items.proposedCancelled')
   const { title, ...rest } = fields
   const shown = title === props.item.title ? rest : fields
-  const to = proposedChangeText(shown, day, clock)
+  const gone = (what: string): string => t(`projects.items.gone.${what}`)
+  const to = proposedChangeText(shown, day, clock, repeats, gone)
   return to ? t('projects.items.proposedChange', { to }) : t('projects.items.proposedPlain')
 })
 

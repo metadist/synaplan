@@ -1692,6 +1692,7 @@
       "intro": "Les conversations de ce projet répondent à partir de ses fichiers et suivent ses instructions.",
       "new": "Nouvelle conversation",
       "empty": "Aucune conversation dans ce projet pour l’instant.",
+      "creating": "Création de la nouvelle conversation …",
       "createFailed": "La conversation n’a pas pu être créée.",
       "leave": "Retirer du projet",
       "leaveTitle": "Retirer la conversation du projet ?",
@@ -1715,6 +1716,7 @@
       "undoKept": "{count} élément a été modifié depuis et reste tel quel. | {count} éléments ont été modifiés depuis et restent tels quels.",
       "addQuestion": "Ajouter « {title} » au projet ?",
       "doneQuestion": "Marquer « {title} » comme terminé ?",
+      "cancelledQuestion": "{title} a été annulé. Le retirer ?",
       "changeQuestion": "Changer « {title} » pour {to} ?",
       "changeQuestionPlain": "Modifier « {title} » comme proposé ?",
       "add": "Ajouter",
@@ -1768,7 +1770,12 @@
         "monthly": "Chaque mois",
         "yearly": "Chaque année"
       },
+      "gone": {
+        "place": "aucun lieu",
+        "rhythm": "aucune répétition"
+      },
       "proposedDone": "Proposition : marquer comme terminée.",
+      "proposedCancelled": "Proposition : retirer, le rendez-vous a été annulé.",
       "proposedChange": "Modification proposée : {to}.",
       "proposedPlain": "Une modification est proposée.",
       "fromFile": "Tiré de « {name} »",
@@ -1914,6 +1921,17 @@
         "member": "Membre",
         "assistant": "IA"
       }
+    },
+    "calendarFile": {
+      "drop": "Déposez ici un fichier d’agenda pour ajouter ses rendez-vous",
+      "choose": "Choisissez un fichier d’agenda pour ajouter ses rendez-vous",
+      "read": "Lu. Ses rendez-vous attendent votre accord.",
+      "done": "Lu.",
+      "nothing": "Lu. Il ne contient rien de nouveau.",
+      "unreadable": "Ce fichier d’agenda n’a pas pu être lu",
+      "tooMany": "Ce fichier d’agenda contient trop de rendez-vous",
+      "full": "Ce projet est plein. Retirez les entrées dont vous n’avez plus besoin et le fichier sera relu.",
+      "later": "Pas encore lu. Cela prend plus de temps que d’habitude. Ses rendez-vous apparaissent dès qu’il est lu."
     }
   }
 }

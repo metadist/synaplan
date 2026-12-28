@@ -143,6 +143,26 @@ describe('ProjectFileRow', () => {
     expect(find(wrapper, 'btn-project-file-retry').exists()).toBe(true)
   })
 
+  it.each([
+    ['unreadable', 'This calendar file could not be read'],
+    ['tooMany', 'This calendar file has too many dates'],
+    [
+      'full',
+      'This project is full. Remove entries you no longer need, then the file is read again.',
+    ],
+  ] as const)('says why a calendar file brought no dates: %s', (calendar, sentence) => {
+    const wrapper = mountRow(projectFile({ name: 'dates.ics', calendar }))
+    expect(find(wrapper, 'text-project-file-left-out').text()).toBe(sentence)
+  })
+
+  it.each(['read', 'nothing'] as const)(
+    'says nothing of a calendar file that was %s',
+    (calendar) => {
+      const wrapper = mountRow(projectFile({ name: 'dates.ics', calendar }))
+      expect(find(wrapper, 'text-project-file-left-out').exists()).toBe(false)
+    }
+  )
+
   it('says nothing about left-out parts when a mail brought everything', () => {
     const wrapper = mountRow(
       projectFile({ mail: { from: 'a@example.org', date: null, subject: 'Hi', leftOut: [] } })

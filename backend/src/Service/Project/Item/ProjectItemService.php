@@ -218,7 +218,13 @@ final readonly class ProjectItemService
         // What the AI proposes never moves an item under another one.
         unset($fields['parentId']);
 
-        return $this->write($item, $fields, ProjectItemLog::ACTION_ACCEPTED, $proposed['stage']);
+        $change = $this->write($item, $fields, ProjectItemLog::ACTION_ACCEPTED, $proposed['stage']);
+        if (isset($proposed['fileId']) && ProjectItem::SOURCE_FILE === $item->getSourceKind()) {
+            // It says what that file says from now on.
+            $item->setSourceId($proposed['fileId']);
+        }
+
+        return $change;
     }
 
     /**

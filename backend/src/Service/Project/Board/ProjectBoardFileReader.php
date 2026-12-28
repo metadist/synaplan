@@ -12,6 +12,7 @@ use App\Repository\FileRepository;
 use App\Repository\ProjectFileRepository;
 use App\Repository\ProjectRepository;
 use App\Repository\UserRepository;
+use App\Service\Project\Calendar\ProjectCalendarIntake;
 use App\Service\Project\ProjectsAccess;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -25,6 +26,9 @@ use Doctrine\ORM\EntityManagerInterface;
  * reading came, so a failed call is tried again from there and no part is
  * paid for twice. The same text added again, under any name, is not read
  * again as long as the first file is in the project.
+ *
+ * A calendar file is not given to a model: {@see ProjectCalendarIntake}
+ * reads its dates.
  *
  * The file is looked up by owner and folder of the project, so a stale or
  * forged message reaches nothing else.
@@ -40,6 +44,7 @@ final readonly class ProjectBoardFileReader
         private RateLimitService $rates,
         private ProjectBoardFileSections $sections,
         private ProjectBoardFilePart $part,
+        private ProjectCalendarIntake $calendar,
         private EntityManagerInterface $em,
     ) {
     }
@@ -55,13 +60,16 @@ final readonly class ProjectBoardFileReader
         if (!$project instanceof Project || !$file instanceof File || !$row instanceof ProjectFile
             || $file->getUserId() !== $project->getUserId()
             || $file->getGroupKey() !== $project->getGroupKey()
-            || File::VECTOR_STATE_VECTORIZED !== $file->getVectorState()
             || !$this->access->allowsBoardOwner($row->getAddedBy())
         ) {
             return ProjectBoardFileReading::Done;
         }
+        $isCalendar = $this->calendar->takes($file, $row);
+        // Its dates are read from the file itself, so they do not wait for the index.
+        if (!$isCalendar && File::VECTOR_STATE_VECTORIZED !== $file->getVectorState()) {
+            return ProjectBoardFileReading::Done;
+        }
         $user = $this->users->find($row->getAddedBy());
-        $text = trim($file->getFileText());
         if (!$user instanceof User) {
             return ProjectBoardFileReading::Done;
         }
@@ -70,6 +78,10 @@ final readonly class ProjectBoardFileReader
         if (!ProjectBoardFileDispatcher::isDue($row)) {
             return ProjectBoardFileReading::Done;
         }
+        if ($isCalendar) {
+            return $this->calendar->read($project, $user, $file, $row);
+        }
+        $text = trim($file->getFileText());
         $hash = hash('sha256', $text);
         if ('' !== $text && !$this->rows->wasReadForBoard($projectId, $hash)) {
             $reading = $this->readParts($project, $user, $file, $row, $text, $alive);

@@ -1,0 +1,116 @@
+{
+  "about": "A UID that is written like the hash of another one, or like a stored key, matches only itself.",
+  "zone": "Europe/Berlin",
+  "steps": [
+    {
+      "read": "uid-like-a-hash.first.ics",
+      "dates": [
+        {
+          "title": "Briefing",
+          "start": "2027-01-12T13:00Z",
+          "end": "2027-01-12T14:00Z",
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null
+        }
+      ]
+    },
+    {
+      "read": "uid-like-a-hash.other.ics",
+      "dates": [
+        {
+          "title": "Briefing",
+          "start": "2027-01-12T13:00Z",
+          "end": "2027-01-12T14:00Z",
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null
+        },
+        {
+          "title": "Other",
+          "start": "2027-01-12T15:00Z",
+          "end": "2027-01-12T16:00Z",
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null
+        }
+      ]
+    },
+    {
+      "read": "uid-like-a-hash.prefixed.ics",
+      "dates": [
+        {
+          "title": "Briefing",
+          "start": "2027-01-12T13:00Z",
+          "end": "2027-01-12T14:00Z",
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null
+        },
+        {
+          "title": "Other",
+          "start": "2027-01-12T15:00Z",
+          "end": "2027-01-12T16:00Z",
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null
+        },
+        {
+          "title": "Prefixed",
+          "start": "2027-01-12T17:00Z",
+          "end": "2027-01-12T18:00Z",
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null
+        }
+      ]
+    },
+    {
+      "read": "uid-like-a-hash.moved.ics",
+      "dates": [
+        {
+          "title": "Other",
+          "start": "2027-01-12T15:00Z",
+          "end": "2027-01-12T16:00Z",
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null
+        },
+        {
+          "title": "Prefixed",
+          "start": "2027-01-12T17:00Z",
+          "end": "2027-01-12T18:00Z",
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null
+        },
+        {
+          "title": "Briefing",
+          "start": "2027-01-13T13:00Z",
+          "end": "2027-01-13T14:00Z",
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null
+        }
+      ]
+    }
+  ]
+}

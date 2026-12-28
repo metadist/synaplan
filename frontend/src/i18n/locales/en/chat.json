@@ -1692,6 +1692,7 @@
       "intro": "Chats in this project answer from its files and follow its instructions.",
       "new": "New chat",
       "empty": "No chats in this project yet.",
+      "creating": "Creating the new chat …",
       "createFailed": "The chat could not be created.",
       "leave": "Remove from project",
       "leaveTitle": "Remove chat from project?",
@@ -1715,6 +1716,7 @@
       "undoKept": "{count} item was changed since and stays as it is. | {count} items were changed since and stay as they are.",
       "addQuestion": "Add “{title}” to the project?",
       "doneQuestion": "Mark “{title}” as done?",
+      "cancelledQuestion": "{title} was cancelled. Remove it?",
       "changeQuestion": "Change “{title}” to {to}?",
       "changeQuestionPlain": "Change “{title}” as proposed?",
       "add": "Add",
@@ -1768,7 +1770,12 @@
         "monthly": "Every month",
         "yearly": "Every year"
       },
+      "gone": {
+        "place": "no place",
+        "rhythm": "no repetition"
+      },
       "proposedDone": "Proposed: mark as done.",
+      "proposedCancelled": "Proposed: remove, the date was cancelled.",
       "proposedChange": "Proposed change: {to}.",
       "proposedPlain": "A change is proposed.",
       "fromFile": "From “{name}”",
@@ -1914,6 +1921,17 @@
         "member": "Member",
         "assistant": "AI"
       }
+    },
+    "calendarFile": {
+      "drop": "Drop a calendar file here to add its dates",
+      "choose": "Choose a calendar file to add its dates",
+      "read": "Read. Its dates wait for your yes.",
+      "done": "Read.",
+      "nothing": "Read. There is nothing new in it.",
+      "unreadable": "This calendar file could not be read",
+      "tooMany": "This calendar file has too many dates",
+      "full": "This project is full. Remove entries you no longer need, then the file is read again.",
+      "later": "Not read yet. This takes longer than usual. Its dates appear as soon as it is read."
     }
   }
 }
