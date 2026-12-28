@@ -1625,6 +1625,8 @@
       "removeMailAll": "Delete attachments too",
       "removeFailed": "The file could not be deleted.",
       "errorReadLimit": "Your limit for reading files is used up. Move to a larger plan to have more files read.",
+      "errorReadLimitAsk": "Your limit for reading files is used up. Ask the person who runs this Synaplan for more.",
+      "errorReadLimitOnly": "Your limit for reading files is used up.",
       "errorReadLimitUntil": "Your limit for reading files is used up for now. Files can be read again from {date}.",
       "errorBudget": "Your usage budget is used up. Files can be read again as soon as there is budget.",
       "errorLimitOrBudget": "Your limit for reading files or your usage budget is used up.",
@@ -1640,6 +1642,8 @@
         "too_large": "{name}: the file is too large.",
         "empty": "{name}: the file is empty. If it sits in a cloud folder, download it first.",
         "rate_limited": "{name}: your limit for reading files is used up. Move to a larger plan to have more files read.",
+        "rate_limited_ask": "{name}: your limit for reading files is used up. Ask the person who runs this Synaplan for more.",
+        "rate_limited_only": "{name}: your limit for reading files is used up.",
         "rate_limited_until": "{name}: your limit for reading files is used up for now. Files can be read again from {date}.",
         "storage_full": "{name}: your storage is full. Delete files or move to a larger plan for more space.",
         "failed": "{name}: the file could not be added."

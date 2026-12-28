@@ -3,9 +3,18 @@ import { flushPromises, mount } from '@vue/test-utils'
 import AddSourceDialog from '@/components/projects/AddSourceDialog.vue'
 import { ApiError } from '@/services/api/httpClient'
 import { projectsApi } from '@/services/api/projectsApi'
-import { englishI18n } from './fixtures'
+import { englishI18n, RESET_AT } from './fixtures'
 
 vi.mock('@/services/api/projectsApi', () => ({ projectsApi: { addSource: vi.fn() } }))
+
+/** What the account can do about a used-up limit: buy a larger plan, here. */
+const plan = vi.hoisted(() => ({ billing: true, canBuy: true, level: 'NEW' }))
+
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ userLevel: plan.level }) }))
+vi.mock('@/stores/config', () => ({
+  useConfigStore: () => ({ billing: { enabled: plan.billing } }),
+}))
+vi.mock('@/composables/usePartnerPlan', () => ({ canBuyPlan: () => plan.canBuy }))
 
 const api = vi.mocked(projectsApi)
 
@@ -76,10 +85,10 @@ describe('AddSourceDialog', () => {
 
   it('says when a limit that comes back is free again', async () => {
     const refusal = new ApiError(429, 'A sentence of the server', 'rate_limited', {
-      resetAt: 1_800_000_000,
+      resetAt: RESET_AT,
     })
     expect(await said(refusal)).toMatch(
-      /^Your limit for reading files is used up for now\. Files can be read again from 01\/15\/2027, /
+      /^Your limit for reading files is used up for now\. Files can be read again from Jan 15, 2027, /
     )
   })
 

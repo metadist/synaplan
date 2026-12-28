@@ -1372,8 +1372,12 @@ file, with the project and with the account (`ProjectEraser`, G29).
   for one row and `POST …/sources/read` for all of them; over either
   both answer 429 and nothing changes. `code` says which one it is:
   `rate_limited`, with `resetAt` when the limit frees again by itself, or
-  `budget_used_up`. A file that is read and gives no text is `failed`
-  with the reason and "Try again".
+  `budget_used_up`. `resetAt` is the last second that is still refused,
+  so the page names the minute after it. Without `resetAt` the page names
+  the step that is left: a larger plan where one can be bought, the
+  person who runs the server where it sells none, and no step otherwise.
+  A file that is read and gives no text is `failed` with the reason and
+  "Try again".
 - **Until PJ50b** there is no queue: an uploaded picture, film or
   recording waits `unread` until someone presses "Read now" (PJ50a).
 - A picture's capture time goes into `BTAKENAT` when the server can read

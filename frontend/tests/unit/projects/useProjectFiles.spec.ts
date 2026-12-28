@@ -8,10 +8,12 @@ import {
   type ProjectSourcesPart,
 } from '@/services/api/projectsApi'
 import { ApiError } from '@/services/api/httpClient'
-import { englishI18n, filesPart, projectFile } from './fixtures'
+import { englishI18n, filesPart, projectFile, RESET_AT } from './fixtures'
 
 const push = vi.fn()
 const error = vi.fn()
+/** How long a sentence about the limit stays. */
+const LIMIT_TOAST_MS = 10000
 
 vi.mock('@/composables/useNotification', () => ({
   useNotification: () => ({ push, error }),
@@ -43,7 +45,19 @@ vi.mock('@/services/api/httpClient', () => {
   return { ApiError }
 })
 
+/** What the account can do about a used-up limit: buy a larger plan, here. */
+const plan = vi.hoisted(() => ({ billing: true, canBuy: true, level: 'NEW' }))
+
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ userLevel: plan.level }) }))
+vi.mock('@/stores/config', () => ({
+  useConfigStore: () => ({ billing: { enabled: plan.billing } }),
+}))
+vi.mock('@/composables/usePartnerPlan', () => ({ canBuyPlan: () => plan.canBuy }))
+
 const api = vi.mocked(projectsApi)
+
+/** What the server says of a file it did not read because the limit is used up. */
+const OVER_LIMIT = { error: 'Rate limit exceeded for FILE_ANALYSIS', code: 'rate_limited' }
 
 function photos(count: number): File[] {
   return Array.from({ length: count }, (_, i) => new File(['x'], `IMG_${i}.jpg`))
@@ -116,7 +130,8 @@ describe('useProjectFiles', () => {
     api.addFiles.mockRejectedValueOnce(new ApiError(status, 'A sentence of the server', code))
     const files = await start()
     await files.upload(photos(1))
-    expect(error.mock.calls).toEqual([[sentence]])
+    // A sentence about the limit stays longer than a short one.
+    expect(error.mock.calls).toEqual([status === 429 ? [sentence, LIMIT_TOAST_MS] : [sentence]])
   })
 
   it('says that an upload failed from another page too, and sends what waits for that one', async () => {
@@ -195,14 +210,10 @@ describe('useProjectFiles', () => {
     ])
   })
 
-  it('says for each refused file whether the limit frees again', async () => {
-    const over = { error: 'Rate limit exceeded for FILE_ANALYSIS', code: 'rate_limited' }
+  it('says with a refused file what is left to do about a limit that stays', async () => {
     api.addFiles.mockResolvedValue({
       sources: [],
-      errors: [
-        { filename: 'free.pdf', ...over },
-        { filename: 'paid.pdf', ...over, resetAt: 1_800_000_000 },
-      ],
+      errors: [{ filename: 'free.pdf', ...OVER_LIMIT }],
     })
     const files = await start()
     await files.upload(photos(1))
@@ -210,12 +221,46 @@ describe('useProjectFiles', () => {
     expect(error.mock.calls).toEqual([
       [
         'free.pdf: your limit for reading files is used up. Move to a larger plan to have more files read.',
+        LIMIT_TOAST_MS,
       ],
+    ])
+  })
+
+  it('says a used-up limit with the first file it refused and counts the others', async () => {
+    api.addFiles.mockImplementation(async (_id, part) => ({
+      sources: [],
+      errors: part.map((file) => ({ filename: file.name, ...OVER_LIMIT, resetAt: RESET_AT })),
+    }))
+    const files = await start()
+    await files.upload(photos(25))
+
+    expect(error.mock.calls).toEqual([
       [
         expect.stringMatching(
-          /^paid\.pdf: your limit for reading files is used up for now\. Files can be read again from 01\/15\/2027, /
+          /^IMG_0\.jpg: your limit for reading files is used up for now\. Files can be read again from Jan 15, 2027, /
         ),
+        LIMIT_TOAST_MS,
       ],
+      ['24 more files could not be added.'],
+    ])
+  })
+
+  it('still names a file that was refused for a reason of its own', async () => {
+    api.addFiles.mockResolvedValue({
+      sources: [],
+      errors: [
+        { filename: 'a.pdf', ...OVER_LIMIT },
+        { filename: 'b.zip', error: 'File type not allowed', code: 'type_refused' },
+        { filename: 'c.pdf', ...OVER_LIMIT },
+      ],
+    })
+    const files = await start()
+    await files.upload(photos(3))
+
+    expect(error.mock.calls.map((call) => call[0])).toEqual([
+      'a.pdf: your limit for reading files is used up. Move to a larger plan to have more files read.',
+      'b.zip: this kind of file cannot be added.',
+      'One more file could not be added.',
     ])
   })
 
@@ -527,12 +572,12 @@ describe('useProjectFiles', () => {
     api.refreshSource.mockRejectedValueOnce(new ApiError(status, 'A sentence of the server', code))
     const files = await start()
     await files.read(1)
-    expect(error.mock.calls).toEqual([[sentence]])
+    expect(error.mock.calls).toEqual([status === 429 ? [sentence, LIMIT_TOAST_MS] : [sentence]])
   })
 
   it('says when files can be read again, for one file and for all of them', async () => {
     const refusal = new ApiError(429, 'A sentence of the server', 'rate_limited', {
-      resetAt: 1_800_000_000,
+      resetAt: RESET_AT,
     })
     api.refreshSource.mockRejectedValueOnce(refusal)
     api.readSources.mockRejectedValueOnce(refusal)
@@ -541,9 +586,12 @@ describe('useProjectFiles', () => {
     await files.readAll()
 
     const sentence = expect.stringMatching(
-      /^Your limit for reading files is used up for now\. Files can be read again from 01\/15\/2027, /
+      /^Your limit for reading files is used up for now\. Files can be read again from Jan 15, 2027, /
     )
-    expect(error.mock.calls).toEqual([[sentence], [sentence]])
+    expect(error.mock.calls).toEqual([
+      [sentence, LIMIT_TOAST_MS],
+      [sentence, LIMIT_TOAST_MS],
+    ])
   })
 
   it('ends an older load with the newest one, which alone goes on', async () => {

@@ -1625,6 +1625,8 @@
       "removeMailAll": "Supprimer aussi les pièces jointes",
       "removeFailed": "Le fichier n'a pas pu être supprimé.",
       "errorReadLimit": "Votre limite de lecture de fichiers est atteinte. Passez à une offre plus grande pour faire lire d’autres fichiers.",
+      "errorReadLimitAsk": "Votre limite de lecture de fichiers est atteinte. Demandez à la personne qui gère ce Synaplan de l’augmenter.",
+      "errorReadLimitOnly": "Votre limite de lecture de fichiers est atteinte.",
       "errorReadLimitUntil": "Votre limite de lecture de fichiers est atteinte pour le moment. Des fichiers pourront de nouveau être lus à partir du {date}.",
       "errorBudget": "Votre budget d’utilisation est épuisé. Des fichiers pourront de nouveau être lus dès qu’il y aura du budget.",
       "errorLimitOrBudget": "Votre limite de lecture de fichiers est atteinte ou votre budget d’utilisation est épuisé.",
@@ -1640,6 +1642,8 @@
         "too_large": "{name} : le fichier est trop volumineux.",
         "empty": "{name} : le fichier est vide. S’il se trouve dans un dossier cloud, téléchargez-le d’abord.",
         "rate_limited": "{name} : votre limite de lecture de fichiers est atteinte. Passez à une offre plus grande pour faire lire d’autres fichiers.",
+        "rate_limited_ask": "{name} : votre limite de lecture de fichiers est atteinte. Demandez à la personne qui gère ce Synaplan de l’augmenter.",
+        "rate_limited_only": "{name} : votre limite de lecture de fichiers est atteinte.",
         "rate_limited_until": "{name} : votre limite de lecture de fichiers est atteinte pour le moment. Des fichiers pourront de nouveau être lus à partir du {date}.",
         "storage_full": "{name} : votre espace de stockage est plein. Supprimez des fichiers ou passez à une offre plus grande.",
         "failed": "{name} : le fichier n’a pas pu être ajouté."
