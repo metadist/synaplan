@@ -1,6 +1,7 @@
 // synaplan-ui/src/composables/usePasswordValidation.ts
 export interface PasswordValidation {
   isValid: boolean
+  /** The rules the password breaks, as i18n keys. */
   errors: string[]
   strength: 'weak' | 'medium' | 'strong'
 }
@@ -10,22 +11,22 @@ export function usePasswordValidation(password: string): PasswordValidation {
 
   // Min length
   if (password.length < 8) {
-    errors.push('At least 8 characters required')
+    errors.push('auth.passwordRules.minLength')
   }
 
   // Uppercase
   if (!/[A-Z]/.test(password)) {
-    errors.push('At least one uppercase letter required')
+    errors.push('auth.passwordRules.uppercase')
   }
 
   // Lowercase
   if (!/[a-z]/.test(password)) {
-    errors.push('At least one lowercase letter required')
+    errors.push('auth.passwordRules.lowercase')
   }
 
   // Number
   if (!/\d/.test(password)) {
-    errors.push('At least one number required')
+    errors.push('auth.passwordRules.number')
   }
 
   // Calculate strength
