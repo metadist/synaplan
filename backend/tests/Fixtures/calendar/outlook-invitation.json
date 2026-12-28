@@ -1,0 +1,23 @@
+{
+  "about": "An invitation written by Outlook: Windows zone, HTML twin of the text, attendees that are not taken over.",
+  "zone": "Europe/Berlin",
+  "steps": [
+    {
+      "read": "outlook-invitation.ics",
+      "dates": [
+        {
+          "title": "Menübesprechung",
+          "start": "2027-01-14T17:00Z",
+          "end": "2027-01-14T18:30Z",
+          "allDay": false,
+          "rrule": null,
+          "place": "Gasthaus Krone, Hauptstr. 5",
+          "state": "proposed",
+          "change": null,
+          "says": "Bitte bringt die Liste mit.",
+          "saysNot": "example.com"
+        }
+      ]
+    }
+  ]
+}

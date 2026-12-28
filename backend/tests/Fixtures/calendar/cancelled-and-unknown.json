@@ -1,0 +1,21 @@
+{
+  "about": "A cancelled event nobody added brings nothing; what is over brings nothing either.",
+  "zone": "Europe/Berlin",
+  "steps": [
+    {
+      "read": "cancelled-and-unknown.ics",
+      "dates": [
+        {
+          "title": "Running",
+          "start": "2026-12-27T17:00Z",
+          "end": "2026-12-29T18:00Z",
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null
+        }
+      ]
+    }
+  ]
+}

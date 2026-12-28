@@ -1,0 +1,7 @@
+project_calendar:
+  untitled: 'Termin ohne Titel'
+  series: 'Dieser Termin wiederholt sich. Nur dieser eine wurde übernommen.'
+  zone: 'Die Datei nennt eine Zeitzone, die hier nicht bekannt ist. Bitte prüfe die Uhrzeit.'
+  replaces: 'Ersetzt den Termin am %day%.'
+  # How PHP writes a day in this language.
+  day: 'd.m.Y'

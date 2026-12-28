@@ -1,0 +1,33 @@
+{
+  "about": "The last working day of the month, and a series of a zone with another clock change: the next date of each.",
+  "zone": "Europe/Berlin",
+  "steps": [
+    {
+      "read": "series-the-board-cannot-hold.ics",
+      "dates": [
+        {
+          "title": "Payroll",
+          "start": "2026-12-31T09:00Z",
+          "end": null,
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null,
+          "says": "This date repeats"
+        },
+        {
+          "title": "Call with New York",
+          "start": "2027-01-05T14:00Z",
+          "end": null,
+          "allDay": false,
+          "rrule": null,
+          "place": null,
+          "state": "proposed",
+          "change": null,
+          "says": "This date repeats"
+        }
+      ]
+    }
+  ]
+}

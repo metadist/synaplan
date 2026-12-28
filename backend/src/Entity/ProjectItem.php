@@ -128,7 +128,7 @@ class ProjectItem
     #[ORM\Column(name: 'BCREATEDBY', type: 'bigint')]
     private int $createdBy;
 
-    /** @var array{fields: array<string, mixed>, stage: int, messageId: int}|null */
+    /** @var array{fields: array<string, mixed>, stage: int, messageId: int, fileId?: int}|null */
     #[ORM\Column(name: 'BPROPOSAL', type: 'json', nullable: true)]
     private ?array $proposedChange = null;
 
@@ -385,9 +385,10 @@ class ProjectItem
 
     /**
      * A change to this item that waits for the person's yes or no: the
-     * fields as the API takes them, the stage, and the answer it came from.
+     * fields as the API takes them, the stage, and the answer it came from,
+     * or 0 and the calendar file.
      *
-     * @return array{fields: array<string, mixed>, stage: int, messageId: int}|null
+     * @return array{fields: array<string, mixed>, stage: int, messageId: int, fileId?: int}|null
      */
     public function getProposedChange(): ?array
     {
@@ -395,7 +396,7 @@ class ProjectItem
     }
 
     /**
-     * @param array{fields: array<string, mixed>, stage: int, messageId: int}|null $change
+     * @param array{fields: array<string, mixed>, stage: int, messageId: int, fileId?: int}|null $change
      */
     public function setProposedChange(?array $change): void
     {

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Attribute\OpenApi\File\FileReadingRefused;
+use App\Attribute\OpenApi\File\UploadedFilesResponse;
 use App\DTO\FileGroupList;
 use App\DTO\FileListPage;
 use App\Entity\File;
@@ -229,8 +231,8 @@ class FileController extends AbstractController
             )
         ),
         responses: [
-            new OA\Response(response: 200, description: 'All files uploaded successfully'),
-            new OA\Response(response: 206, description: 'Partial success — some files failed'),
+            new UploadedFilesResponse(200, 'All files uploaded successfully'),
+            new UploadedFilesResponse(206, 'Some files, or all of them, were refused; `errors` says why'),
             new OA\Response(response: 400, description: 'No files provided, an unknown / wrong-capability model hint, or a project\'s folder as group_key'),
             new OA\Response(response: 401, description: 'Not authenticated'),
         ]
@@ -350,9 +352,12 @@ class FileController extends AbstractController
                 response: 200,
                 description: 'Pre-flight result. allowed=false includes a reason and message; allowed=true means the upload may proceed.',
                 content: new OA\JsonContent(
+                    required: ['allowed', 'max_file_size', 'allowed_extensions', 'remaining'],
                     properties: [
                         new OA\Property(property: 'allowed', type: 'boolean', example: false),
-                        new OA\Property(property: 'reason', type: 'string', enum: ['rate_limit_exceeded', 'file_too_large', 'extension_not_allowed', 'storage_exceeded'], nullable: true),
+                        new OA\Property(property: 'reason', type: 'string', enum: ['rate_limit_exceeded', 'file_too_large', 'file_empty', 'extension_not_allowed', 'storage_exceeded'], nullable: true),
+                        new OA\Property(property: 'code', type: 'string', enum: ['rate_limited', 'too_large', 'empty', 'type_refused', 'storage_full'], description: 'The reason as the upload itself names it; only with allowed=false'),
+                        new OA\Property(property: 'resetAt', type: 'integer', description: 'Only with `rate_limited`: Unix time at which the next file may be read. Missing when the limit never frees again by itself', example: 1767225600),
                         new OA\Property(property: 'message', type: 'string', nullable: true),
                         new OA\Property(property: 'max_file_size', type: 'integer', description: 'Per-file size limit in bytes'),
                         new OA\Property(
@@ -419,7 +424,16 @@ class FileController extends AbstractController
             ])
         ),
         responses: [
-            new OA\Response(response: 200, description: 'Processing result'),
+            new OA\Response(response: 200, description: 'Processing result', content: new OA\JsonContent(
+                required: ['success', 'status'],
+                properties: [
+                    new OA\Property(property: 'success', type: 'boolean', example: false),
+                    new OA\Property(property: 'status', type: 'string', example: 'uploaded'),
+                    new OA\Property(property: 'error', type: 'string', example: 'Rate limit exceeded for FILE_ANALYSIS. Used: 10/10'),
+                    new OA\Property(property: 'code', type: 'string', description: '`rate_limited` when the limit for reading files is used up', example: 'rate_limited'),
+                    new OA\Property(property: 'resetAt', type: 'integer', description: 'Only with `rate_limited`: Unix time at which the next file may be read. Missing when the limit never frees again by itself', example: 1767225600),
+                ],
+            )),
             new OA\Response(response: 400, description: 'Unknown or wrong-capability model hint'),
             new OA\Response(response: 401, description: 'Not authenticated'),
             new OA\Response(response: 404, description: 'File not found'),
@@ -462,6 +476,7 @@ class FileController extends AbstractController
             new OA\Response(response: 401, description: 'Not authenticated'),
             new OA\Response(response: 404, description: 'File not found or missing on disk'),
             new OA\Response(response: 422, description: 'No searchable content could be derived'),
+            new FileReadingRefused('The limit for reading files is used up (code `rate_limited`); the file stays as it was'),
             new OA\Response(response: 500, description: 'Description or vectorization failed'),
         ]
     )]
@@ -510,6 +525,7 @@ class FileController extends AbstractController
             new OA\Response(response: 401, description: 'Not authenticated'),
             new OA\Response(response: 404, description: 'File not found'),
             new OA\Response(response: 422, description: 'No searchable content available'),
+            new FileReadingRefused('The limit for reading files is used up (code `rate_limited`); nothing was indexed'),
             new OA\Response(response: 500, description: 'Vectorization failed'),
         ]
     )]

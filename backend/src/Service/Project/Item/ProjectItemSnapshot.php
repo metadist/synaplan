@@ -33,6 +33,7 @@ final class ProjectItemSnapshot
             'amount' => $item->getAmount(),
             'estimated' => $item->isEstimated(),
             'proposedChange' => $item->getProposedChange(),
+            ...(ProjectItem::SOURCE_FILE === $item->getSourceKind() ? ['sourceFileId' => $item->getSourceId()] : []),
         ];
     }
 
@@ -61,13 +62,14 @@ final class ProjectItemSnapshot
                 'amount' => $item->setAmount(\is_string($value) ? $value : null),
                 'estimated' => $item->setEstimated(true === $value),
                 'proposedChange' => $item->setProposedChange(self::change($value)),
+                'sourceFileId' => ProjectItem::SOURCE_FILE === $item->getSourceKind() ? $item->setSourceId(\is_int($value) ? $value : null) : null,
                 default => null,
             };
         }
     }
 
     /**
-     * @return array{fields: array<string, mixed>, stage: int, messageId: int}|null
+     * @return array{fields: array<string, mixed>, stage: int, messageId: int, fileId?: int}|null
      */
     public static function change(mixed $value): ?array
     {
@@ -79,7 +81,9 @@ final class ProjectItemSnapshot
             $fields[(string) $name] = $field;
         }
 
-        return ['fields' => $fields, 'stage' => $value['stage'], 'messageId' => $value['messageId']];
+        $change = ['fields' => $fields, 'stage' => $value['stage'], 'messageId' => $value['messageId']];
+
+        return \is_int($value['fileId'] ?? null) ? [...$change, 'fileId' => $value['fileId']] : $change;
     }
 
     private static function read(mixed $at): ?\DateTimeImmutable

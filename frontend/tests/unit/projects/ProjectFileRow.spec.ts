@@ -13,6 +13,10 @@ vi.mock('@/services/api/httpClient', () => ({
   getApiBaseUrl: () => 'https://api.example.test',
 }))
 
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ userLevel: 'NEW' }) }))
+vi.mock('@/stores/config', () => ({ useConfigStore: () => ({ billing: { enabled: true } }) }))
+vi.mock('@/composables/usePartnerPlan', () => ({ canBuyPlan: () => true }))
+
 vi.mock('@/services/api/mediaAuth', () => ({
   useMediaSrc: () => ({ mediaSrc: (url: string) => url }),
 }))
@@ -125,7 +129,6 @@ describe('ProjectFileRow', () => {
     'page_unsupported',
     'page_no_text',
     'page_unreachable',
-    'storage_full',
     'not_saved',
   ])('says why a link could not be read in every language: %s', (failure) => {
     for (const { files } of [en, de, es, fr, tr]) {
@@ -142,6 +145,35 @@ describe('ProjectFileRow', () => {
     expect(text).not.toContain('HTTP 403')
     expect(find(wrapper, 'btn-project-file-retry').exists()).toBe(true)
   })
+
+  it('says a full storage in the words the upload uses', () => {
+    const wrapper = mountRow(
+      projectFile({ kind: 'link', state: 'failed', failure: 'storage_full', reason: 'raw words' })
+    )
+    const text = find(wrapper, 'text-project-file-failed').text()
+    expect(text).toContain(en.files.refusal.storage.plan)
+    expect(text).not.toContain('raw words')
+  })
+
+  it.each([
+    ['unreadable', 'This calendar file could not be read'],
+    ['tooMany', 'This calendar file has too many dates'],
+    [
+      'full',
+      'This project is full. Remove entries you no longer need, then the file is read again.',
+    ],
+  ] as const)('says why a calendar file brought no dates: %s', (calendar, sentence) => {
+    const wrapper = mountRow(projectFile({ name: 'dates.ics', calendar }))
+    expect(find(wrapper, 'text-project-file-left-out').text()).toBe(sentence)
+  })
+
+  it.each(['read', 'nothing'] as const)(
+    'says nothing of a calendar file that was %s',
+    (calendar) => {
+      const wrapper = mountRow(projectFile({ name: 'dates.ics', calendar }))
+      expect(find(wrapper, 'text-project-file-left-out').exists()).toBe(false)
+    }
+  )
 
   it('says nothing about left-out parts when a mail brought everything', () => {
     const wrapper = mountRow(

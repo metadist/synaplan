@@ -125,7 +125,7 @@ export const useProjectsStore = defineStore('projects', () => {
   function reset(): void {
     loadSeq++
     projects.value = []
-    chats.replaceAll({})
+    chats.reset()
     available.value = true
     loaded.value = false
     loading.value = false

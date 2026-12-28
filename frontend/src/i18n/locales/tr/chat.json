@@ -1546,7 +1546,6 @@
       "retry": "Tekrar dene",
       "failed": "Okunamadı",
       "leftOutLine": "Alınmadı: {list}",
-      "leftOutMore": "{names} ve bir dosya daha | {names} ve {n} dosya daha",
       "leftOutReason": {
         "type_refused": "{name} (dosya türüne izin verilmiyor)",
         "too_large": "{name} (çok büyük)",
@@ -1580,30 +1579,11 @@
       "removeMailOnly": "Yalnızca e-postayı sil",
       "removeMailAll": "Ekleri de sil",
       "removeFailed": "Dosya silinemedi.",
-      "errorReadLimit": "Dosya okuma limitin doldu. Daha fazla dosya okutmak için daha büyük bir plana geç.",
-      "errorReadLimitAsk": "Dosya okuma limitin doldu. Daha fazlası için bu Synaplan’ı yöneten kişiye başvur.",
-      "errorReadLimitOnly": "Dosya okuma limitin doldu.",
-      "errorReadLimitUntil": "Dosya okuma limitin şimdilik doldu. {date} tarihinden itibaren yeniden dosya okutabilirsin.",
-      "errorBudget": "Kullanım bütçen tükendi. Yeniden bütçe olduğunda dosyalar tekrar okunabilir.",
-      "errorLimitOrBudget": "Dosya okuma limitin doldu veya kullanım bütçen tükendi.",
       "errorLimit": "Proje dosya sınırına ulaştı.",
-      "errorStorage": "Depolama alanın dolu. Dosya sil veya daha büyük bir plana geç.",
       "errorTextTooLong": "Bu metin çok uzun. Dosya olarak kaydedip onu yükle.",
       "errorTooLarge": "Bu dosyalar birlikte yüklenemeyecek kadar büyük.",
       "errorInvalid": "Lütfen girdiğini kontrol et.",
       "errorUpload": "Dosyalar yüklenemedi.",
-      "moreRefused": "Bir dosya daha eklenemedi. | {n} dosya daha eklenemedi.",
-      "refused": {
-        "type_refused": "{name}: bu tür bir dosya eklenemez.",
-        "too_large": "{name}: dosya çok büyük.",
-        "empty": "{name}: dosya boş. Bir bulut klasöründeyse önce indirin.",
-        "rate_limited": "{name}: dosya okuma limitiniz doldu. Daha fazla dosya okutmak için daha büyük bir plana geçin.",
-        "rate_limited_ask": "{name}: dosya okuma limitiniz doldu. Daha fazlası için bu Synaplan’ı yöneten kişiye başvurun.",
-        "rate_limited_only": "{name}: dosya okuma limitiniz doldu.",
-        "rate_limited_until": "{name}: dosya okuma limitiniz şimdilik doldu. {date} tarihinden itibaren yeniden dosya okutabilirsiniz.",
-        "storage_full": "{name}: depolama alanınız dolu. Dosya silin veya daha büyük bir plana geçin.",
-        "failed": "{name}: dosya eklenemedi."
-      },
       "add": {
         "linkLabel": "Web adresi",
         "linkHint": "Giriş gerektiren sayfalar okunamaz.",
@@ -1633,6 +1613,7 @@
       "intro": "Bu projedeki sohbetler dosyalarından yanıt verir ve talimatlarını izler.",
       "new": "Yeni sohbet",
       "empty": "Bu projede henüz sohbet yok.",
+      "creating": "Yeni sohbet oluşturuluyor …",
       "createFailed": "Sohbet oluşturulamadı.",
       "leave": "Projeden çıkar",
       "leaveTitle": "Sohbet projeden çıkarılsın mı?",
@@ -1656,6 +1637,7 @@
       "undoKept": "{count} öğe sonradan değiştirildi ve olduğu gibi kalıyor. | {count} öğe sonradan değiştirildi ve olduğu gibi kalıyor.",
       "addQuestion": "“{title}” projeye eklensin mi?",
       "doneQuestion": "“{title}” tamamlandı olarak işaretlensin mi?",
+      "cancelledQuestion": "{title} iptal edildi. Kaldırılsın mı?",
       "changeQuestion": "“{title}” şuna değiştirilsin mi: {to}?",
       "changeQuestionPlain": "“{title}” önerildiği gibi değiştirilsin mi?",
       "add": "Ekle",
@@ -1709,7 +1691,12 @@
         "monthly": "Her ay",
         "yearly": "Her yıl"
       },
+      "gone": {
+        "place": "yer yok",
+        "rhythm": "tekrar yok"
+      },
       "proposedDone": "Öneri: tamamlandı olarak işaretle.",
+      "proposedCancelled": "Öneri: kaldır, randevu iptal edildi.",
       "proposedChange": "Önerilen değişiklik: {to}.",
       "proposedPlain": "Bir değişiklik önerildi.",
       "fromFile": "Kaynak: “{name}”",
@@ -1855,6 +1842,17 @@
         "member": "Üye",
         "assistant": "Yapay zekâ"
       }
+    },
+    "calendarFile": {
+      "drop": "Randevularını eklemek için bir takvim dosyasını buraya bırak",
+      "choose": "Randevularını eklemek için bir takvim dosyası seç",
+      "read": "Okundu. Randevular onayınızı bekliyor.",
+      "done": "Okundu.",
+      "nothing": "Okundu. İçinde yeni bir şey yok.",
+      "unreadable": "Bu takvim dosyası okunamadı",
+      "tooMany": "Bu takvim dosyasında çok fazla randevu var",
+      "full": "Bu proje dolu. Artık gerekmeyen kayıtları kaldırın, dosya yeniden okunur.",
+      "later": "Henüz okunmadı. Bu her zamankinden uzun sürüyor. Randevular, dosya okunur okunmaz görünür."
     }
   },
   "promoTips": {

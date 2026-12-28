@@ -8,6 +8,6 @@ import type { LiveVoiceStageState } from '@/services/liveVoice/orb'
  * the dock's exposed type does not carry the composer's private prop types.
  */
 export interface ComposerHandle extends ChatFilesComposer, HandoffComposer, ShortcutComposer {
-  uploadFiles: (files: File[]) => Promise<void>
+  uploadFiles: (files: File[]) => Promise<unknown>
   liveStage: LiveVoiceStageState | null
 }

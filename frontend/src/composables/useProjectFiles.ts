@@ -8,17 +8,13 @@ import {
 } from '@/services/api/projectsApi'
 import { ApiError } from '@/services/api/httpClient'
 import { useNotification } from '@/composables/useNotification'
-import { isAboutLimit, useSourceRefusal, type SourceRefusal } from '@/composables/useSourceRefusal'
+import { useSourceRefusal, type SourceRefusal } from '@/composables/useSourceRefusal'
 import { UPLOAD_BATCH, chunk, commonGroup } from '@/utils/projectFiles'
 
 const POLL_FAST_MS = 2000
 const POLL_SLOW_MS = 6000
 const POLL_FAST_ROUNDS = 15
 const UNDO_TOAST_MS = 8000
-/** A sentence about the limit names a date or a step, so it stays longer than a short one. */
-const LIMIT_TOAST_MS = 10000
-/** An upload names this many refused files; the rest are counted in one sentence. */
-const FAILURES_NAMED = 3
 
 export interface UploadProgress {
   done: number
@@ -32,13 +28,6 @@ interface Move {
 
 type Translate = ReturnType<typeof useI18n>['t']
 type Notify = ReturnType<typeof useNotification>
-type Failure = AddSourcesResult['errors'][number]
-
-/** Says why something was refused. `reason` is the refusal the sentence was made from. */
-function sayWhy(notify: Notify, sentence: string, reason: unknown): void {
-  if (isAboutLimit(reason)) notify.error(sentence, LIMIT_TOAST_MS)
-  else notify.error(sentence)
-}
 
 /** The files an action is working on right now. */
 function createBusy() {
@@ -296,7 +285,6 @@ function createMoves(projectId: Ref<string>, list: FileList, t: Translate, notif
 /** Adding files: the upload in requests of 20 and the one sentence on where they went. */
 function createIntake(
   list: FileList,
-  notify: Notify,
   refusal: SourceRefusal,
   announce: (group: string, undo: Move[]) => void
 ) {
@@ -328,14 +316,8 @@ function createIntake(
     return result.errors
   }
 
-  function sayRefused(failures: Failure[]): void {
-    for (const failure of failures) {
-      sayWhy(notify, refusal.ofFile(failure), failure)
-    }
-  }
-
   function add(result: AddSourcesResult): void {
-    sayRefused(take(result))
+    refusal.sayFiles(take(result))
   }
 
   function dismissDropNotice(): void {
@@ -347,34 +329,13 @@ function createIntake(
     dropWithoutFile.value = false
   }
 
-  return { dropWithoutFile, add, take, sayRefused, dismissDropNotice, reset }
+  return { dropWithoutFile, add, take, dismissDropNotice, reset }
 }
 
 type Intake = ReturnType<typeof createIntake>
 
-/**
- * The files one upload was refused: the first are named, the rest counted.
- * A used-up limit is the same sentence for every file, so it is said with
- * the first of them only.
- */
-function createRefused(intake: Intake) {
-  let refused = 0
-  let named = 0
-  let limitSaid = false
-
-  function add(failures: Failure[]): void {
-    refused += failures.length
-    for (const failure of failures) {
-      const aboutLimit = isAboutLimit(failure)
-      if (named >= FAILURES_NAMED || (aboutLimit && limitSaid)) continue
-      intake.sayRefused([failure])
-      named++
-      limitSaid ||= aboutLimit
-    }
-  }
-
-  return { add, unnamed: () => refused - named }
-}
+/** Hears the files one request of an upload added to the project that is open. */
+type Added = (files: ProjectSourceItem[]) => void
 
 /** The upload: requests of 20, one after another. */
 function createUpload(
@@ -387,38 +348,43 @@ function createUpload(
 ) {
   const uploading = ref<UploadProgress | null>(null)
   /** Requests that wait their turn; a drop during an upload joins the line. */
-  let waiting: { projectId: string; files: File[] }[] = []
+  let waiting: { projectId: string; files: File[]; added?: Added }[] = []
 
   /** On another project's page the reason would be taken for that project's. */
   function sayRefusedRequest(error: unknown, to: string): void {
     const generic = 'projects.files.errorUpload'
     if (list.stale(to)) notify.error(t(generic))
-    else sayWhy(notify, refusal.ofRequest(error, generic), error)
+    else refusal.sayRequest(error, generic)
   }
 
   /**
    * Sends the selection in requests of 20. A full project ends its upload;
    * another error skips its request. A selection that comes while an upload
-   * runs is sent after it. The first refused files are named, the rest counted.
+   * runs is sent after it. The refused files are named once, at the end.
+   * `added` hears which files of this selection the project took, request by
+   * request: a selection that joins the line is sent after this call returns.
    */
-  async function upload(selection: File[]): Promise<void> {
+  async function upload(selection: File[], added?: Added): Promise<void> {
     if (selection.length === 0) return
     intake.dismissDropNotice()
     const id = projectId.value
-    waiting.push(...chunk(selection, UPLOAD_BATCH).map((files) => ({ projectId: id, files })))
+    waiting.push(
+      ...chunk(selection, UPLOAD_BATCH).map((files) => ({ projectId: id, files, added }))
+    )
     if (uploading.value) {
       uploading.value = { ...uploading.value, total: uploading.value.total + selection.length }
       return
     }
     let done = 0
-    const refused = createRefused(intake)
+    const refused: AddSourcesResult['errors'] = []
     uploading.value = { done, total: selection.length }
     try {
       for (let part = waiting.shift(); part; part = waiting.shift()) {
         const { projectId: to, files } = part
         try {
           const result = await projectsApi.addFiles(to, files)
-          refused.add(list.stale(to) ? result.errors : intake.take(result))
+          refused.push(...(list.stale(to) ? result.errors : intake.take(result)))
+          if (!list.stale(to)) part.added?.(result.sources)
         } catch (error) {
           sayRefusedRequest(error, to)
           if (error instanceof ApiError && (error.status === 409 || error.status === 429)) {
@@ -431,8 +397,7 @@ function createUpload(
     } finally {
       waiting = []
       uploading.value = null
-      const unnamed = refused.unnamed()
-      if (unnamed > 0) notify.error(t('projects.files.moreRefused', unnamed))
+      refusal.sayFiles(refused)
     }
   }
 
@@ -450,7 +415,7 @@ function createUpkeep(
   function readError(err: unknown): void {
     const generic = 'projects.files.readFailed'
     const named = err instanceof ApiError && (err.status === 409 || err.status === 429)
-    if (named) sayWhy(notify, refusal.ofRequest(err, generic), err)
+    if (named) refusal.sayRequest(err, generic)
     else notify.error(t(generic))
   }
 
@@ -509,7 +474,7 @@ export function useProjectFiles(projectId: Ref<string>) {
   const refusal = useSourceRefusal()
   const list = createFileList(projectId)
   const moves = createMoves(projectId, list, t, notify)
-  const intake = createIntake(list, notify, refusal, moves.announce)
+  const intake = createIntake(list, refusal, moves.announce)
   const sending = createUpload(projectId, list, intake, refusal, t, notify)
   const upkeep = createUpkeep(projectId, list, refusal, t, notify)
 

@@ -37,6 +37,28 @@ async function swipe(el: Element, dx: number, dy = 0): Promise<void> {
   await flushPromises()
 }
 
+describe('NotificationItem for a screen reader', () => {
+  it.each([
+    ['error', 'alert'],
+    ['warning', 'alert'],
+    ['success', 'status'],
+    ['info', 'status'],
+  ] as const)('announces a toast of the kind %s as %s', (type, role) => {
+    const { el } = mountToast({ type })
+
+    expect(el.getAttribute('role')).toBe(role)
+  })
+})
+
+describe('NotificationItem on a narrow screen', () => {
+  it('is never wider than the screen leaves it', () => {
+    const { el } = mountToast()
+
+    expect(el.className).toContain('min-w-[min(320px,calc(100vw-2rem))]')
+    expect(el.className).toContain('max-w-[min(420px,calc(100vw-2rem))]')
+  })
+})
+
 describe('NotificationItem swipe to dismiss', () => {
   it('slides off and closes after a rightward swipe', async () => {
     const { wrapper, el } = mountToast()

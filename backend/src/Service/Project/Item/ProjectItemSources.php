@@ -38,16 +38,18 @@ final readonly class ProjectItemSources
     /**
      * @param list<ProjectItem> $items
      *
-     * @return array<int, array{id: int, name: string}> file id => the file
+     * @return array<int, array{id: int, name: string}> file id => the file, or the mail an invitation came in
      */
     public function filesOf(int $projectId, array $items): array
     {
-        $files = [];
-        foreach ($this->files->namesInProject($projectId, self::ids($items, ProjectItem::SOURCE_FILE)) as $id => $name) {
-            $files[$id] = ['id' => $id, 'name' => $name];
+        $ids = array_fill_keys(self::ids($items, ProjectItem::SOURCE_FILE), true);
+        foreach ($items as $item) {
+            if (null !== $changedBy = $item->getProposedChange()['fileId'] ?? null) {
+                $ids[$changedBy] = true;
+            }
         }
 
-        return $files;
+        return $this->files->sourcesInProject($projectId, array_keys($ids));
     }
 
     /**

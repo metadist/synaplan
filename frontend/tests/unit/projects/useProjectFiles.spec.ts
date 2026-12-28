@@ -130,8 +130,9 @@ describe('useProjectFiles', () => {
     api.addFiles.mockRejectedValueOnce(new ApiError(status, 'A sentence of the server', code))
     const files = await start()
     await files.upload(photos(1))
-    // A sentence about the limit stays longer than a short one.
-    expect(error.mock.calls).toEqual([status === 429 ? [sentence, LIMIT_TOAST_MS] : [sentence]])
+    // A sentence about the limit or the storage stays longer than a short one.
+    const aboutLimit = status === 429 || code === 'storage_full'
+    expect(error.mock.calls).toEqual([aboutLimit ? [sentence, LIMIT_TOAST_MS] : [sentence]])
   })
 
   it('says that an upload failed from another page too, and sends what waits for that one', async () => {
@@ -190,6 +191,37 @@ describe('useProjectFiles', () => {
     expect(files.uploading.value).toBeNull()
   })
 
+  it('tells who sent a selection which files it added, also when it joins the line', async () => {
+    const files = await start()
+    const firstAdded = vi.fn()
+    const secondAdded = vi.fn()
+    const first = files.upload(photos(25), firstAdded)
+    const second = files.upload(photos(5), secondAdded)
+    await Promise.all([first, second])
+
+    expect(firstAdded.mock.calls.map(([added]) => added.length)).toEqual([20, 5])
+    expect(secondAdded.mock.calls.map(([added]) => added.length)).toEqual([5])
+    const told = secondAdded.mock.calls[0][0].map((file: { id: number }) => file.id)
+    expect(files.files.value.filter((file) => told.includes(file.id))).toHaveLength(5)
+  })
+
+  it('does not tell of files that went to a project the page has left', async () => {
+    let add: (result: unknown) => void = () => undefined
+    api.addFiles.mockImplementationOnce(
+      () => new Promise((done) => (add = done as (result: unknown) => void))
+    )
+    const project = ref('p1')
+    const files = await start(project)
+    const added = vi.fn()
+    const sent = files.upload(photos(1), added)
+    project.value = 'p2'
+    await flushPromises()
+    add({ sources: [projectFile({ id: 99 })], errors: [] })
+    await sent
+
+    expect(added).not.toHaveBeenCalled()
+  })
+
   it('names the first refused files and counts the rest', async () => {
     api.addFiles.mockImplementation(async (_id, part) => ({
       sources: [],
@@ -203,10 +235,7 @@ describe('useProjectFiles', () => {
     await files.upload(photos(25))
 
     expect(error.mock.calls.map((call) => call[0])).toEqual([
-      'IMG_0.jpg: this kind of file cannot be added.',
-      'IMG_1.jpg: this kind of file cannot be added.',
-      'IMG_2.jpg: this kind of file cannot be added.',
-      '22 more files could not be added.',
+      'IMG_0.jpg, IMG_1.jpg, IMG_2.jpg and 22 more: this kind of file cannot be added.',
     ])
   })
 
@@ -226,7 +255,7 @@ describe('useProjectFiles', () => {
     ])
   })
 
-  it('says a used-up limit with the first file it refused and counts the others', async () => {
+  it('says a used-up limit once for all the files it refused', async () => {
     api.addFiles.mockImplementation(async (_id, part) => ({
       sources: [],
       errors: part.map((file) => ({ filename: file.name, ...OVER_LIMIT, resetAt: RESET_AT })),
@@ -237,11 +266,10 @@ describe('useProjectFiles', () => {
     expect(error.mock.calls).toEqual([
       [
         expect.stringMatching(
-          /^IMG_0\.jpg: your limit for reading files is used up for now\. Files can be read again from Jan 15, 2027, /
+          /^IMG_0\.jpg, IMG_1\.jpg, IMG_2\.jpg and 22 more: your limit for reading files is used up for now\. Files can be read again from Jan 15, 2027, /
         ),
         LIMIT_TOAST_MS,
       ],
-      ['24 more files could not be added.'],
     ])
   })
 
@@ -258,9 +286,8 @@ describe('useProjectFiles', () => {
     await files.upload(photos(3))
 
     expect(error.mock.calls.map((call) => call[0])).toEqual([
-      'a.pdf: your limit for reading files is used up. Move to a larger plan to have more files read.',
+      'a.pdf, c.pdf: your limit for reading files is used up. Move to a larger plan to have more files read.',
       'b.zip: this kind of file cannot be added.',
-      'One more file could not be added.',
     ])
   })
 
@@ -572,7 +599,8 @@ describe('useProjectFiles', () => {
     api.refreshSource.mockRejectedValueOnce(new ApiError(status, 'A sentence of the server', code))
     const files = await start()
     await files.read(1)
-    expect(error.mock.calls).toEqual([status === 429 ? [sentence, LIMIT_TOAST_MS] : [sentence]])
+    const aboutLimit = status === 429 || code === 'storage_full'
+    expect(error.mock.calls).toEqual([aboutLimit ? [sentence, LIMIT_TOAST_MS] : [sentence]])
   })
 
   it('says when files can be read again, for one file and for all of them', async () => {
