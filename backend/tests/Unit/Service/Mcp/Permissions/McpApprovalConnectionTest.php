@@ -17,8 +17,9 @@ final class McpApprovalConnectionTest extends TestCase
         $servers = $this->createMock(McpServerConfigRepository::class);
         $servers->expects(self::once())->method('findByIdAndUser')->with(12, 7)->willReturn($server);
 
-        $row = (new McpApprovalConnection($servers))->decorate(['tool' => 'mcp:12:search'], 7);
+        $row = (new McpApprovalConnection($servers))->decorate(['tool' => 'mcp:12:search', 'canAlwaysAllow' => true], 7);
 
+        self::assertTrue($row['canAlwaysAllow']);
         self::assertSame(['id' => 12, 'name' => 'Notion', 'permissions_path' => '/apps/notion?tab=permissions'], $row['connection']);
     }
 
@@ -27,9 +28,10 @@ final class McpApprovalConnectionTest extends TestCase
         $servers = $this->createStub(McpServerConfigRepository::class);
         $servers->method('findByIdAndUser')->willReturn(null);
 
-        $row = (new McpApprovalConnection($servers))->decorate(['tool' => 'mcp:12:search'], 8);
+        $row = (new McpApprovalConnection($servers))->decorate(['tool' => 'mcp:12:search', 'canAlwaysAllow' => true], 8);
 
         self::assertArrayNotHasKey('connection', $row);
+        self::assertFalse($row['canAlwaysAllow'], 'the tool is set to Auto on the viewer\'s own connection only');
     }
 
     public function testANonMcpToolIsLeftAlone(): void

@@ -35,7 +35,8 @@ function approvalFromStream(data: StreamUpdatePayload, chatId: number | null): A
       messageId: data.messageId ?? null,
     },
     sideEffect,
-    canAlwaysAllow: sideEffect === 'write',
+    // The server says whether always allow keeps anything: the load right after answers it.
+    canAlwaysAllow: false,
     canDecide: true,
   }
 }

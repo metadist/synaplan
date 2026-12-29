@@ -1318,7 +1318,7 @@
     "sentBackToast": "Sent back. The agent stays with the person who created it. Nothing was shared.",
     "waitingForAnotherAdmin": "Another admin has to approve this. You cannot approve your own agent.",
     "sharingOff": "Sharing with everyone is turned off, so nothing was shared.",
-    "alwaysAllow": "Always allow for this agent",
+    "alwaysAllowChats": "Always allow in all chats",
     "alwaysAllowConnection": "Always allow on this connection",
     "alwaysAllowSkill": "Always allow in chats and tasks",
     "alwaysAllowSkillHint": "You can change this choice on the Skills page.",

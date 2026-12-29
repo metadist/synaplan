@@ -9,7 +9,9 @@ use App\Repository\McpServerConfigRepository;
 /**
  * Names the connection behind an MCP approval and says where its
  * permissions are changed. Only the viewer's own connection is ever
- * resolved, so a row never reveals another person's connection.
+ * resolved, so a row never reveals another person's connection. On such a row
+ * "Always allow" would keep nothing ({@see McpApprovalAllowance}), so it is
+ * not offered.
  */
 final readonly class McpApprovalConnection
 {
@@ -31,6 +33,8 @@ final readonly class McpApprovalConnection
         $serverId = (int) $match[1];
         $server = $serverId > 0 ? $this->servers->findByIdAndUser($serverId, $viewerId) : null;
         if (null === $server) {
+            $row['canAlwaysAllow'] = false;
+
             return $row;
         }
         $row['connection'] = [

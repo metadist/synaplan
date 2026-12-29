@@ -61,6 +61,38 @@ final class ApprovalServiceAlwaysAllowTest extends TestCase
         self::assertSame(Approval::STATUS_APPROVED, $approval->getStatus());
     }
 
+    /**
+     * @return iterable<string, array{string, string, string, bool}>
+     */
+    public static function offers(): iterable
+    {
+        $run = 'chat_run:01JD6Q3Z8Y9X7W6V5T4S3R2Q1P';
+
+        yield 'an own tool in a chat run: kept for all chats' => [$run, 'custom:crm', 'write', true];
+        yield 'code in a chat run' => [$run, 'code_run', 'write', true];
+        yield 'an own tool in a saved task: nothing would be kept' => ['task_run:3:n2', 'custom:crm', 'write', false];
+        yield 'an own tool a hub client calls: nothing would be kept' => ['hub:4', 'custom:crm', 'write', false];
+        yield 'an own tool in a step of a chat answer: nothing would be kept' => ['chat:12', 'custom:crm', 'write', false];
+        yield 'a connected tool in a chat run' => [$run, 'mcp:3:create_issue', 'write', true];
+        yield 'a connected tool a hub client calls' => ['hub:4', 'mcp:3:create_issue', 'write', true];
+        yield 'a connected tool in a saved task: the task asks again' => ['task_run:3:n2', 'mcp:3:create_issue', 'write', false];
+        yield 'a skill in a saved task: kept as the choice for the skill' => ['task_run:3:n2', 'skill:calendar_event', 'write', true];
+        yield 'a tool that deletes' => [$run, 'custom:wipe', 'destructive', false];
+        yield 'a public link, which asks every time' => [$run, 'skill:share_link', 'write', false];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('offers')]
+    public function testTheCardOffersItOnlyWhereItIsKept(string $requestedBy, string $tool, string $sideEffect, bool $offered): void
+    {
+        $approval = new Approval(self::OWNER, $requestedBy, $tool, $sideEffect, time() + 3600);
+        $service = new ApprovalService($this->createStub(ApprovalRepository::class), new ApprovalArgsRedactor(), ApprovalArgsFactory::create(), $this->createStub(ToolsConfig::class), $this->createStub(ApprovalRealtimeNotifier::class), $this->createStub(AuditLogWriter::class));
+
+        self::assertSame($offered, $service->toArray($approval)['canAlwaysAllow']);
+
+        $approval->markApproved(self::OWNER);
+        self::assertFalse($service->toArray($approval)['canAlwaysAllow'], 'decided already');
+    }
+
     public function testWithoutTheChoiceNothingIsKept(): void
     {
         $approval = new Approval(self::OWNER, 'chat_run:01JD6Q3Z8Y9X7W6V5T4S3R2Q1P', 'skill:save_to_folder', 'write', time() + 3600);

@@ -60,11 +60,13 @@ const showAlwaysAllow = computed(
 // page, for chats and tasks alike, so the button and the line under it say so.
 const keepsSkillChoice = computed(() => props.approval.alwaysAllowScope === 'skill')
 
-// For an MCP tool, always allow sets the tool to Auto on its connection, for
-// every chat and agent, not just this one.
+// The button says what the click covers. For an MCP tool, always allow sets the
+// tool to Auto on its connection, for every chat and agent, not just this one.
+// Any other tool then runs without asking in all chats: the server offers the
+// button only where that is so.
 const alwaysAllowLabel = computed(() => {
   if (keepsSkillChoice.value) return 'approvals.alwaysAllowSkill'
-  return isMcpTool.value ? 'approvals.alwaysAllowConnection' : 'approvals.alwaysAllow'
+  return isMcpTool.value ? 'approvals.alwaysAllowConnection' : 'approvals.alwaysAllowChats'
 })
 
 // A connection's destructive tool set to Approve asks here; the person decides
