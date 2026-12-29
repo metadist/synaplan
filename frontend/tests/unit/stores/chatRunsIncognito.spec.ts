@@ -383,4 +383,38 @@ describe('incognito runs in the run store', () => {
     expect(history.messages[0].parts[0].content).toBe('Sunny.')
     expect(history.messages[0].errorReason).toBeNull()
   })
+
+  it('a run that only made a picture clears that failure too, and shows the picture alone', async () => {
+    vi.useFakeTimers()
+    history.messages = [
+      {
+        id: 'local-1',
+        role: 'assistant',
+        errorReason: 'unknown',
+        parts: [{ type: 'text', content: 'Something went wrong.' }],
+      },
+    ]
+    incognitoApi.fetchIncognitoRunEvents.mockResolvedValue({
+      status: 'completed',
+      events: [{ seq: 1, event: 'run.ended', data: { status: 'completed' } }],
+    })
+    incognitoApi.fetchIncognitoRun.mockResolvedValue(
+      view({
+        status: 'completed',
+        finishedAt: 1_800_000_030,
+        answer: '',
+        files: [
+          { id: 9, filename: 'a.png', path: 'p/a.png', size: 3, type: 'png', mime: 'image/png' },
+        ],
+      })
+    )
+    const runs = started()
+
+    runs.follow(RUN)
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(history.messages[0].parts[0].content).toBe('')
+    expect(history.messages[0].errorReason).toBeNull()
+    expect(history.messages[0].files?.map((file) => file.id)).toEqual([9])
+  })
 })

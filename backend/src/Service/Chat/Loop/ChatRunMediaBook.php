@@ -61,6 +61,12 @@ final class ChatRunMediaBook
         return array_any($state->media, static fn (array $entry): bool => isset($entry['file']));
     }
 
+    /** Whether the run made media and every entry ended with its file. */
+    public static function allMade(ChatRunState $state): bool
+    {
+        return [] !== $state->media && array_all($state->media, static fn (array $entry): bool => isset($entry['file']));
+    }
+
     public static function label(string $text): string
     {
         $line = trim((string) preg_replace('/\s+/u', ' ', $text));
