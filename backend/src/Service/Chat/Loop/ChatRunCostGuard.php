@@ -34,7 +34,8 @@ use App\Entity\User;
 final readonly class ChatRunCostGuard
 {
     /** Said once, when spent, the next working call and the reserve pass {@see SOFT_PERCENT} of the limit. */
-    public const NEARLY_USED = 'The monthly budget of this person is nearly used up. Finish up now: work with what you already have and write the answer.';
+    public const NEARLY_USED = 'The monthly budget of this person is nearly used up. Finish up now: work with what you already have and write the answer. '
+        .'When that leaves something undone that the person asked for, name it and say in one short sentence, in the language of your answer, that you stopped there because the monthly budget is nearly used up. Give no other reason for it.';
 
     private const SOFT_PERCENT = 80;
 
