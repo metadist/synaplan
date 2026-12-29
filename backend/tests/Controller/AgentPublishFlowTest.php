@@ -237,6 +237,7 @@ final class AgentPublishFlowTest extends WebTestCase
         self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
         self::assertFalse($this->tasksOfTheOwner()[0]['enabled']);
         self::assertSame('off', $this->scheduleRow($id)['status'], 'The list says "on" for a schedule whose task is turned off.');
+        self::assertSame(['schedule'], array_column($this->json()['startsOnRestore'], 'kind'), 'The page cannot say what a restore starts.');
 
         // The way the app restores an agent.
         $this->patchJson('/api/v1/agents/'.$id, ['status' => 'published']);

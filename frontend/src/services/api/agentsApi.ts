@@ -84,6 +84,8 @@ export type AgentTriggers = {
   savedTasksEnabled: boolean
   availableKinds: string[]
   rows: NonNullable<z.infer<typeof GetApiAgentsTriggersResponseSchema>['rows']>
+  /** What a restore of an archived agent starts. Absent where the server does not say. */
+  startsOnRestore?: z.infer<typeof GetApiAgentsTriggersResponseSchema>['startsOnRestore']
 }
 
 export const agentsApi = {
@@ -196,6 +198,7 @@ export const agentsApi = {
       savedTasksEnabled: data.savedTasksEnabled ?? false,
       availableKinds: data.availableKinds ?? [],
       rows: data.rows ?? [],
+      startsOnRestore: data.startsOnRestore,
     }
   },
 }

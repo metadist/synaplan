@@ -48,7 +48,7 @@
       <button
         type="button"
         class="btn-primary px-4 py-2.5 rounded-xl text-sm font-medium"
-        :disabled="publishing || store.current?.status === 'archived'"
+        :disabled="publishing || askingStarts || store.current?.status === 'archived'"
         data-testid="btn-publish-assistant"
         @click="onPublish"
       >
@@ -95,6 +95,7 @@
         v-else-if="store.current?.status === 'archived'"
         type="button"
         class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
+        :disabled="askingStarts"
         data-testid="btn-unarchive-assistant"
         @click="onUnarchive"
       >
@@ -179,12 +180,14 @@ import { useNotification } from '@/composables/useNotification'
 import {
   agentFieldPath,
   agentsApi,
+  type AgentTriggers,
   type AgentUsage,
   type AgentVersionCard,
 } from '@/services/api/agentsApi'
 import { ApiError } from '@/services/api/httpClient'
 import { promptsApi } from '@/services/api/promptsApi'
 import { deriveAgentDescription } from '@/utils/agentDescribe'
+import { startsOnPublish, wantedTasks, type StartingTask } from '@/utils/agentTaskStarts'
 import { useAgentsStore } from '@/stores/agents'
 import ShareDialog from '@/components/iam/ShareDialog.vue'
 import AssistantUsagePanel from './AssistantUsagePanel.vue'
@@ -336,17 +339,55 @@ async function onShare(): Promise<void> {
   }
 }
 
+const askingStarts = ref(false)
+
+/**
+ * Publishing and restoring turn on every task the agent has on, also one the
+ * owner turned off on the tasks page. Null when the server did not say which.
+ */
+async function readStarts(
+  id: number,
+  pick: (state: AgentTriggers) => StartingTask[] | undefined
+): Promise<StartingTask[] | null> {
+  askingStarts.value = true
+  try {
+    return pick(await agentsApi.triggers(id)) ?? null
+  } catch {
+    return null
+  } finally {
+    askingStarts.value = false
+  }
+}
+
+/** What the person reads about it before they confirm; empty when nothing starts. */
+function startsText(starting: StartingTask[] | null): string {
+  if (starting === null) return t('assistants.tasksMayStart')
+  if (starting.length === 0) return ''
+  const names = starting.map((task) =>
+    task.kind === 'mail'
+      ? t('assistants.triggers.kindMail')
+      : task.name || t('assistants.triggers.schedule')
+  )
+  return t('assistants.tasksStart', { names: names.join('\n · ') })
+}
+
 async function onPublish(): Promise<void> {
   const id = store.current?.id
   if (id == null) return
   if (!(await ensureDescription('publish'))) return
+  const starting =
+    wantedTasks(store.current?.draft).length > 0
+      ? await readStarts(id, (state) => startsOnPublish(store.current?.draft, state))
+      : []
+  if (store.current?.id !== id) return
   const names = triggerNames()
+  const uses =
+    names.length > 0
+      ? t('assistants.publishConfirmWithTriggers', { names: names.join('\n · ') })
+      : t('assistants.publishConfirm')
   const ok = await confirm({
     title: t('assistants.publish'),
-    message:
-      names.length > 0
-        ? t('assistants.publishConfirmWithTriggers', { names: names.join('\n · ') })
-        : t('assistants.publishConfirm'),
+    message: [uses, startsText(starting)].filter(Boolean).join('\n\n'),
   })
   if (!ok) return
   publishing.value = true
@@ -436,6 +477,9 @@ async function onArchive(): Promise<void> {
 async function onUnarchive(): Promise<void> {
   const id = store.current?.id
   if (id == null) return
+  const starts = startsText(await readStarts(id, (state) => state.startsOnRestore))
+  if (store.current?.id !== id) return
+  if (starts && !(await confirm({ title: t('assistants.unarchive'), message: starts }))) return
   try {
     await agentsApi.update(id, { status: 'published' })
     await store.load(id)

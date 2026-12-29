@@ -661,6 +661,19 @@ final class AgentController extends AbstractController
                         new OA\Property(property: 'savedTasksEnabled', type: 'boolean'),
                         new OA\Property(property: 'availableKinds', type: 'array', items: new OA\Items(type: 'string')),
                         new OA\Property(
+                            property: 'startsOnRestore',
+                            type: 'array',
+                            description: 'The saved tasks that start again when this archived agent is restored. Empty for an agent that is not archived.',
+                            items: new OA\Items(
+                                type: 'object',
+                                required: ['kind', 'name'],
+                                properties: [
+                                    new OA\Property(property: 'kind', type: 'string', description: 'schedule or mail', example: 'schedule'),
+                                    new OA\Property(property: 'name', type: 'string', description: 'The name of the schedule, or the mailbox of the mail rule.', example: 'Weekly report'),
+                                ]
+                            )
+                        ),
+                        new OA\Property(
                             property: 'rows',
                             type: 'array',
                             items: new OA\Items(

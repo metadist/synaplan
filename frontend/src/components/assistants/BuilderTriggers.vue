@@ -82,6 +82,13 @@
             >
               {{ taskLine(event.id) }}
             </span>
+            <p
+              v-if="stillRuns(event)"
+              class="w-full txt-primary text-sm"
+              :data-testid="`hint-off-after-publish-${event.id}`"
+            >
+              {{ $t('assistants.triggers.offAfterPublish') }}
+            </p>
             <button
               type="button"
               class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
@@ -132,6 +139,13 @@
               >
                 {{ taskLine(item.id) }}
               </span>
+              <p
+                v-if="stillRuns(item)"
+                class="w-full txt-primary text-sm"
+                :data-testid="`hint-off-after-publish-${item.id}`"
+              >
+                {{ $t('assistants.triggers.offAfterPublish') }}
+              </p>
               <button
                 type="button"
                 class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
@@ -247,6 +261,11 @@ function taskLine(id: string | undefined): string {
   const status = taskStatus(id)
 
   return status ? t(TASK_STATUS_KEYS[status]) : ''
+}
+
+/** Switched off here, while its task is on: the agent's page changes the task only with a publish. */
+function stillRuns(trigger: { id?: string; enabled?: boolean }): boolean {
+  return trigger.enabled === false && taskStatus(trigger.id) === 'on'
 }
 
 const events = computed((): TriggerEvent[] => store.current?.draft?.triggers.events ?? [])

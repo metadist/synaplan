@@ -26,6 +26,7 @@ vi.mock('@/services/api/agentsApi', async (importOriginal) => {
       update: vi.fn(),
       get: vi.fn(),
       remove: vi.fn(),
+      triggers: vi.fn(),
     },
   }
 })
@@ -97,9 +98,90 @@ describe('AssistantPublishSection', () => {
     vi.mocked(agentsApi.publish).mockReset()
     vi.mocked(agentsApi.update).mockReset()
     vi.mocked(agentsApi.get).mockReset()
+    vi.mocked(agentsApi.triggers).mockReset()
     vi.mocked(agentsApi.versions).mockResolvedValue([])
     vi.mocked(agentsApi.usage).mockResolvedValue({ byVersion: [], byDay: [] })
     useAgentsStore().current = agent()
+  })
+
+  const scheduled = () => {
+    const draft = emptyAgentDraft()
+    draft.triggers.schedules = [{ id: 's1', name: 'Weekly report' }] as never
+    return draft
+  }
+  const triggerState = (status: string, startsOnRestore?: { kind: string; name: string }[]) => ({
+    savedTasksEnabled: true,
+    availableKinds: [],
+    rows: [
+      { id: 's1', kind: 'schedule', status, savedTaskId: 5, target: { name: 'Weekly report' } },
+    ],
+    startsOnRestore,
+  })
+  const asked = () => String(confirmMock.mock.calls[0]?.[0].message)
+
+  it.each([
+    ['off', 'These tasks are off now and will start again:\n · Weekly report'],
+    ['paused_auto', 'These tasks are off now and will start again:\n · Weekly report'],
+    ['on', null],
+  ])('says before publishing that a task that is %s starts', async (status, sentence) => {
+    useAgentsStore().current = agent({ description: 'Checks', draft: scheduled() })
+    vi.mocked(agentsApi.triggers).mockResolvedValue(triggerState(status))
+    await mountSection().get('[data-testid="btn-publish-assistant"]').trigger('click')
+    await flushPromises()
+
+    if (sentence) expect(asked()).toContain(sentence)
+    else expect(asked()).not.toContain('start again')
+    expect(agentsApi.publish).not.toHaveBeenCalled()
+  })
+
+  it('says that tasks may start when the server did not answer which', async () => {
+    useAgentsStore().current = agent({ description: 'Checks', draft: scheduled() })
+    vi.mocked(agentsApi.triggers).mockRejectedValue(new Error('offline'))
+    await mountSection().get('[data-testid="btn-publish-assistant"]').trigger('click')
+    await flushPromises()
+
+    expect(asked()).toContain('Tasks of this agent that are off now will start again.')
+  })
+
+  it('asks nothing about tasks for an agent without any', async () => {
+    useAgentsStore().current = agent({ description: 'Checks' })
+    await mountSection().get('[data-testid="btn-publish-assistant"]').trigger('click')
+    await flushPromises()
+
+    expect(agentsApi.triggers).not.toHaveBeenCalled()
+    expect(asked()).not.toContain('start again')
+  })
+
+  it('names what a restore starts and restores only after a yes', async () => {
+    useAgentsStore().current = agent({ status: 'archived' })
+    vi.mocked(agentsApi.triggers).mockResolvedValue(
+      triggerState('off', [
+        { kind: 'schedule', name: 'Weekly report' },
+        { kind: 'mail', name: '4:7' },
+      ])
+    )
+    const wrapper = mountSection()
+    await wrapper.get('[data-testid="btn-unarchive-assistant"]').trigger('click')
+    await flushPromises()
+    expect(asked()).toBe(
+      'These tasks are off now and will start again:\n · Weekly report\n · Mail arrives'
+    )
+    expect(agentsApi.update).not.toHaveBeenCalled()
+
+    confirmMock.mockResolvedValue(true)
+    await wrapper.get('[data-testid="btn-unarchive-assistant"]').trigger('click')
+    await flushPromises()
+    expect(agentsApi.update).toHaveBeenCalledWith(3, { status: 'published' })
+  })
+
+  it('restores an agent without tasks straight away', async () => {
+    useAgentsStore().current = agent({ status: 'archived' })
+    vi.mocked(agentsApi.triggers).mockResolvedValue(triggerState('off', []))
+    await mountSection().get('[data-testid="btn-unarchive-assistant"]').trigger('click')
+    await flushPromises()
+
+    expect(confirmMock).not.toHaveBeenCalled()
+    expect(agentsApi.update).toHaveBeenCalledWith(3, { status: 'published' })
   })
 
   it('renders Publish and Share', () => {

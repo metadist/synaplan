@@ -40,11 +40,12 @@ final readonly class AgentTriggerResolver
         private SavedTaskConfig $savedTaskConfig,
         private WidgetRepository $widgets,
         private SavedTaskRunRepository $runs,
+        private AgentTriggerMaterializer $materializer,
     ) {
     }
 
     /**
-     * @return array{rows: list<array<string, mixed>>, availableKinds: list<string>, savedTasksEnabled: bool}
+     * @return array{rows: list<array<string, mixed>>, availableKinds: list<string>, savedTasksEnabled: bool, startsOnRestore: list<array{kind: string, name: string}>}
      */
     public function resolve(Agent $agent, User $actor): array
     {
@@ -98,6 +99,7 @@ final readonly class AgentTriggerResolver
             'rows' => $rows,
             'availableKinds' => $kinds,
             'savedTasksEnabled' => $savedOn,
+            'startsOnRestore' => $this->materializer->startsOnRestore($agent),
         ];
     }
 

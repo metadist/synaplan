@@ -189,6 +189,8 @@
     "routableHint": "Only published agents, and only for users who can use it.",
     "skillNotAllowed": "This agent is not allowed to {skill}.",
     "publishConfirmWithTriggers": "This version will be used by:\n · {names}",
+    "tasksStart": "These tasks are off now and will start again:\n · {names}",
+    "tasksMayStart": "Tasks of this agent that are off now will start again.",
     "triggers": {
       "title": "Triggers",
       "question": "When should {name} act?",
@@ -240,6 +242,7 @@
       "taskOn": "Its saved task is on.",
       "taskOff": "Its saved task is off.",
       "taskPausedAuto": "Its saved task was paused automatically.",
+      "offAfterPublish": "This takes effect when you publish the agent. Until then the task keeps running.",
       "remove": "Remove",
       "runsAsLine": "Runs as you.",
       "runsAsDepartmentMail": "Sends mail from the shared mailbox.",

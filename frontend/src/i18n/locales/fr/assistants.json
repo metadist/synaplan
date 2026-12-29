@@ -189,6 +189,8 @@
     "routableHint": "Uniquement les agents publiés, et uniquement pour les utilisateurs qui peuvent l’utiliser.",
     "skillNotAllowed": "Cet agent n’est pas autorisé à {skill}.",
     "publishConfirmWithTriggers": "Cette version sera utilisée par :\n · {names}",
+    "tasksStart": "Ces tâches sont désactivées pour le moment et redémarreront :\n · {names}",
+    "tasksMayStart": "Les tâches de cet agent actuellement désactivées redémarreront.",
     "triggers": {
       "title": "Déclencheurs",
       "question": "Quand {name} doit-il agir ?",
@@ -240,6 +242,7 @@
       "taskOn": "Sa tâche enregistrée est activée.",
       "taskOff": "Sa tâche enregistrée est désactivée.",
       "taskPausedAuto": "Sa tâche enregistrée a été mise en pause automatiquement.",
+      "offAfterPublish": "Cela prend effet quand vous publiez l’agent. D’ici là, la tâche continue de s’exécuter.",
       "remove": "Retirer",
       "runsAsLine": "Fonctionne en votre nom.",
       "runsAsDepartmentMail": "Envoie les e-mails depuis la boîte partagée.",
