@@ -152,6 +152,22 @@ class ChatRepository extends ServiceEntityRepository
     }
 
     /**
+     * Holds the chat's row until the open transaction ends. A row written
+     * into the chat takes this lock before it touches the chat's messages,
+     * as the deletion of a widget test does: taken in one order by both,
+     * neither can wait for a lock the other holds.
+     *
+     * @return bool false when the chat is gone
+     */
+    public function lockForWrite(int $chatId): bool
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare('SELECT BID FROM BCHATS WHERE BID = :id FOR UPDATE');
+        $statement->bindValue('id', $chatId);
+
+        return false !== $statement->executeQuery()->fetchOne();
+    }
+
+    /**
      * Owner of each of these chats; ids of deleted chats are absent.
      *
      * @param list<int> $ids

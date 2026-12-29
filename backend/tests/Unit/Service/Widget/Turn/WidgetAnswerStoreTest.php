@@ -41,6 +41,8 @@ final class WidgetAnswerStoreTest extends TestCase
     private array $steps = [];
     /** The database refuses the answer. */
     private bool $answerIsRefused = false;
+    /** The chat was deleted before the answer could take its lock. */
+    private bool $chatIsGone = false;
 
     protected function setUp(): void
     {
@@ -82,8 +84,30 @@ final class WidgetAnswerStoreTest extends TestCase
     {
         $this->store()->store($this->turn(), $this->stored(), 'Answer', []);
 
-        self::assertSame(['begin', 'complete', 'flush', 'commit'], \array_slice($this->steps, 0, 4));
+        self::assertSame(['begin', 'lock chat', 'complete', 'flush', 'commit'], \array_slice($this->steps, 0, 5));
         self::assertNotContains('rollback', $this->steps);
+    }
+
+    /**
+     * Closing a widget test holds the chat and then deletes its messages. An
+     * answer that took the visitor's message first and the chat second could
+     * wait for that deletion while the deletion waits for it. So the answer
+     * holds the chat first as well, and one that waited for a deletion finds
+     * the chat gone: it is not stored, its usage is still counted.
+     */
+    public function testAnAnswerWhoseChatWasDeletedWhileItWaitedIsNotStored(): void
+    {
+        $this->chatIsGone = true;
+        $stored = $this->stored();
+
+        $this->store(new File())->store($this->turn(), $stored, 'Answer', ['classification' => ['topic' => 'SALES'], 'response' => ['metadata' => ['file' => ['path' => 'generated/cat.png', 'type' => 'png'], 'local_path' => 'generated/cat.png']]]);
+
+        self::assertSame(['begin', 'lock chat', 'commit', 'register'], $this->steps);
+        self::assertNull($this->answer);
+        self::assertNotSame('SALES', $stored->message->getTopic(), 'the message that is gone is not written on');
+        self::assertSame([], $this->events);
+        self::assertSame([null], $this->registeredFor, 'The picture stays in the file manager, without a message.');
+        self::assertSame(['MESSAGES'], array_column($this->usage, 0));
     }
 
     public function testAnAnswerThatCannotBeStoredTakesTheCompletionBackWithIt(): void
@@ -97,7 +121,7 @@ final class WidgetAnswerStoreTest extends TestCase
             self::assertSame('The answer was refused.', $e->getMessage());
         }
 
-        self::assertSame(['begin', 'complete', 'flush', 'rollback'], $this->steps);
+        self::assertSame(['begin', 'lock chat', 'complete', 'flush', 'rollback'], $this->steps);
         self::assertSame([], $this->events, 'nothing is announced');
     }
 
@@ -127,7 +151,7 @@ final class WidgetAnswerStoreTest extends TestCase
     {
         $this->store(new File())->store($this->turn(), $this->stored(), 'Here', ['response' => ['metadata' => ['file' => ['path' => 'generated/cat.png', 'type' => 'png'], 'local_path' => 'generated/cat.png']]]);
 
-        self::assertSame(['begin', 'complete', 'flush', 'commit', 'register', 'flush'], \array_slice($this->steps, 0, 6));
+        self::assertSame(['begin', 'lock chat', 'complete', 'flush', 'commit', 'register', 'flush'], \array_slice($this->steps, 0, 7));
     }
 
     public function testAnAnswerThatCannotBeStoredRegistersNoFile(): void
@@ -140,7 +164,7 @@ final class WidgetAnswerStoreTest extends TestCase
         } catch (\RuntimeException) {
         }
 
-        self::assertSame(['begin', 'complete', 'flush', 'rollback'], $this->steps);
+        self::assertSame(['begin', 'lock chat', 'complete', 'flush', 'rollback'], $this->steps);
         self::assertSame([], $this->registeredFor);
     }
 
@@ -221,6 +245,11 @@ final class WidgetAnswerStoreTest extends TestCase
         });
         $chats = $this->createStub(ChatRepository::class);
         $chats->method('findOwnerIdsByChatId')->willReturn($chatExists ? [5 => 7] : []);
+        $chats->method('lockForWrite')->willReturnCallback(function (int $chatId): bool {
+            $this->steps[] = 'lock chat';
+
+            return !$this->chatIsGone;
+        });
         $rateLimits = $this->createStub(RateLimitService::class);
         $rateLimits->method('recordUsage')->willReturnCallback(function (User $user, string $action, array $metadata): RecordedUsage {
             $this->usage[] = [$action, $metadata];
@@ -261,6 +290,9 @@ final class WidgetAnswerStoreTest extends TestCase
      */
     private function stored(array $fileIds = []): StoredVisitorMessage
     {
-        return new StoredVisitorMessage(new Chat(), (new Message())->setText('Hi')->setTrackingId(1), $fileIds);
+        $chat = new Chat();
+        (new \ReflectionProperty(Chat::class, 'id'))->setValue($chat, 5);
+
+        return new StoredVisitorMessage($chat, (new Message())->setText('Hi')->setTrackingId(1), $fileIds);
     }
 }

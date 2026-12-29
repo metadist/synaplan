@@ -74,9 +74,14 @@ final readonly class WidgetAnswerStore
         $language = (string) ($classification['language'] ?? 'en');
         $language = 'auto' === $language ? 'en' : $language;
 
-        $stored->message->setTopic($topic);
-        $stored->message->setLanguage($language);
         $outgoing = $this->completed($turn, $stored, $answer, $metadata, $topic, $language);
+        if (null === $outgoing) {
+            // The chat was deleted while the answer was written. Nothing is left that could hold it.
+            $this->keepGeneratedFile($turn, $metadata, null);
+            $this->recordUsage($turn, $stored, $answer, $metadata);
+
+            return;
+        }
 
         $session = $this->sessions->getOrCreateSession($turn->widget->getWidgetId(), $turn->session->getSessionId());
         $session->setLastMessage(time());
@@ -112,20 +117,38 @@ final readonly class WidgetAnswerStore
      * and queues its preview, and both need the file row committed before
      * they let go.
      *
+     * The chat's row is held first, then the messages are written. Closing a
+     * widget test deletes the chat in that order too
+     * ({@see \App\Service\Widget\WidgetTestSessionCleanup}): taken the other
+     * way round here, an answer and the deletion of its chat could each wait
+     * for a lock the other holds. An answer that waited for a deletion finds
+     * the chat gone and is not stored.
+     *
      * @param array<string, mixed> $metadata
+     *
+     * @return Message|null the stored answer; null when its chat is gone
      */
-    private function completed(WidgetTurn $turn, StoredVisitorMessage $stored, string $answer, array $metadata, string $topic, string $language): Message
+    private function completed(WidgetTurn $turn, StoredVisitorMessage $stored, string $answer, array $metadata, string $topic, string $language): ?Message
     {
         $connection = $this->em->getConnection();
+        $chatId = $stored->chat->getId();
+        $outgoing = null;
         $connection->beginTransaction();
         try {
-            $this->sessions->completeVisitorMessage($stored->message);
-            $outgoing = $this->answerMessage($turn, $stored, $answer, $metadata, $topic, $language);
+            if (null === $chatId || $this->chats->lockForWrite($chatId)) {
+                $stored->message->setTopic($topic);
+                $stored->message->setLanguage($language);
+                $this->sessions->completeVisitorMessage($stored->message);
+                $outgoing = $this->answerMessage($turn, $stored, $answer, $metadata, $topic, $language);
+            }
             $connection->commit();
         } catch (\Throwable $e) {
             $connection->rollBack();
 
             throw $e;
+        }
+        if (null === $outgoing) {
+            return null;
         }
 
         $file = $this->keepGeneratedFile($turn, $metadata, $outgoing->getId());

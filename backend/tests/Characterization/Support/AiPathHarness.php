@@ -535,6 +535,9 @@ final class AiPathHarness
         $chat->method('getId')->willReturn(5);
         $stored = new StoredVisitorMessage($chat, $turn->message, []);
 
+        // The chat is there: the answer holds its row before it writes.
+        $chats = $this->createStub(ChatRepository::class);
+        $chats->method('lockForWrite')->willReturn(true);
         $answerStore = new WidgetAnswerStore(
             $sessions,
             $this->createStub(WidgetRealtimeBroadcaster::class),
@@ -543,7 +546,7 @@ final class AiPathHarness
             $this->createStub(ConversationSummaryRefreshDispatcher::class),
             $limits,
             $em,
-            $this->createStub(ChatRepository::class),
+            $chats,
         );
         $answerStore->store($widgetTurn, $stored, (string) $reply->content, [
             'classification' => ['topic' => 'tools:widget-default', 'language' => 'en'],
