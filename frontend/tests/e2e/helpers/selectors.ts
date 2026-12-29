@@ -253,6 +253,8 @@ export const selectors = {
     sourcesToggle: '[data-testid="btn-message-sources-toggle"]',
     /** The steps of an answer that was made in steps, above its bubble */
     runSteps: '[data-testid="run-steps"]',
+    /** A tool the run has called, with its result; there once the result is in */
+    runTool: '[data-testid="btn-run-tool"]',
     /** A web page an answer links in its text */
     messageWebLink: '[data-testid="message-text"] a[href^="http"]',
     /** Download button on a file an answer or a question carries */

@@ -64,7 +64,7 @@ export default defineConfig({
           ],
         },
       },
-      grepInvert: /@oidc-redirect|@noci|@visual|@ollama|@minimal|@busy|@opencloud/,
+      grepInvert: /@oidc-redirect|@noci|@visual|@ollama|@minimal|@busy|@worker|@opencloud/,
     },
     {
       name: 'firefox',
@@ -97,6 +97,18 @@ export default defineConfig({
         },
       },
       grep: /@busy/,
+    },
+    {
+      // A chat run whose steps a second container takes from Redis, on
+      // docker-compose.worker.yml. Every other stack has no worker.
+      name: 'chromium-worker',
+      use: {
+        ...devices['Desktop Chrome'],
+        launchOptions: {
+          args: ['--disable-features=LocalNetworkAccessChecks'],
+        },
+      },
+      grep: /@worker/,
     },
     {
       // Intermezzo S4: the core stack with every optional feature module
