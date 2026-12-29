@@ -52,7 +52,7 @@ describe('ComputeRunCard', () => {
     )
 
     const text = wrapper.get('[data-testid="compute-run-error"]').text()
-    expect(text).toContain('Sie haben Ihr Dateiarbeits-Kontingent aufgebraucht')
+    expect(text).toContain('Du hast dein Dateiarbeits-Kontingent aufgebraucht')
     expect(text).not.toContain('später')
     expect(wrapper.text()).not.toContain('sandbox')
     expect(wrapper.text()).not.toContain('stdout')
@@ -68,7 +68,7 @@ describe('ComputeRunCard', () => {
     )
 
     const text = wrapper.get('[data-testid="compute-run-error"]').text()
-    expect(text).toContain('Sie haben Ihr Dateiarbeits-Kontingent aufgebraucht')
+    expect(text).toContain('Du hast dein Dateiarbeits-Kontingent aufgebraucht')
     expect(text).not.toContain('Woche')
   })
 
@@ -82,7 +82,7 @@ describe('ComputeRunCard', () => {
     )
 
     const text = wrapper.get('[data-testid="compute-run-error"]').text()
-    expect(text).toContain('Sie haben die Dateiarbeits-Zeit für heute aufgebraucht')
+    expect(text).toContain('Du hast die Dateiarbeits-Zeit für heute aufgebraucht')
     expect(text).toContain('morgen')
     expect(text).not.toContain('Woche')
   })
