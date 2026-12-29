@@ -122,8 +122,8 @@ final class RunServiceTest extends RunKernelCase
         self::assertTrue($this->service()->start(7, 'click-1', 'step', $this->opener())->opened);
     }
 
-    /** The key goes last: without it a retry would open a second run beside the one that is left. */
-    public function testARunThatCouldNotBeRemovedKeepsItsKey(): void
+    /** A retry at once does not open a second run beside the one that is left; a later one is not held up by it. */
+    public function testARunThatCouldNotBeRemovedKeepsItsKeyForAMinute(): void
     {
         $runId = '';
         try {
@@ -142,6 +142,10 @@ final class RunServiceTest extends RunKernelCase
         $retry = $this->service()->start(7, 'click-1', 'step', $this->opener());
 
         self::assertSame([$runId, false], [$retry->runId, $retry->opened]);
+
+        $this->clock->sleep(60);
+
+        self::assertTrue($this->service()->start(7, 'click-1', 'step', $this->opener())->opened);
     }
 
     public function testARunOpenedUnderAnotherIdIsRefused(): void

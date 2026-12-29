@@ -50,7 +50,7 @@ final readonly class ChatRunRecords
         $this->runs->save($run);
     }
 
-    /** The run never got its checkpoint: close the row, so it does not look like work in progress. */
+    /** The run did not start: close the row, so it does not look like work in progress. */
     public function abandon(string $runId): void
     {
         $run = $this->runs->findOneByUuid($runId);

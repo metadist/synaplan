@@ -35,7 +35,7 @@ final readonly class ChatRunTail
     public function __construct(
         private ChatRunStore $store,
         private ChatRunEvents $events,
-        private ChatRunStarter $starter,
+        private ChatRunStop $stopper,
         private MediaCancellationStore $cancellations,
         private ClockInterface $clock,
     ) {
@@ -82,7 +82,7 @@ final readonly class ChatRunTail
                 return $state;
             }
             if ('' !== $trackId && $this->cancellations->isCancelled($personId, $trackId)) {
-                $this->starter->stop($runId);
+                $this->stopper->stop($runId);
 
                 throw new StreamCancelledException('Stream cancelled by user');
             }

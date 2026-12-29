@@ -21,6 +21,9 @@ final readonly class RunService
     public const MAX_IDEMPOTENCY_KEY_LENGTH = 64;
     private const QUEUE_TRIES = 2;
 
+    /** How long a start key names a run that is not in the store yet; after a failed start it is free again by then. */
+    private const UNCONFIRMED_KEY_SECONDS = 60;
+
     public function __construct(
         private RunKeys $keys,
         private RunCheckpointStore $store,
@@ -43,10 +46,11 @@ final readonly class RunService
         if (!$keyspace->isValid($runId)) {
             throw new \LogicException('Only runs addressed by a ULID start here.');
         }
+        $redisKey = null;
         if (null !== $idempotencyKey) {
             self::assertIdempotencyKey($idempotencyKey);
             $redisKey = $keyspace->idempotency($userId, $idempotencyKey);
-            if (!$this->keys->setIfAbsent($redisKey, $runId, max(1, min($keySeconds, self::IDEMPOTENCY_SECONDS)))) {
+            if (!$this->keys->setIfAbsent($redisKey, $runId, self::UNCONFIRMED_KEY_SECONDS)) {
                 $existing = $this->keys->get($redisKey);
                 if (null === $existing || !$keyspace->isValid($existing)) {
                     throw new RunStoreUnavailable();
@@ -62,6 +66,9 @@ final readonly class RunService
                 throw new \LogicException('A new run starts at its first unit with the id it was given.');
             }
             $this->store->open($state);
+            if (null !== $redisKey) {
+                $this->keys->expire($redisKey, max(1, min($keySeconds, self::IDEMPOTENCY_SECONDS)));
+            }
             $this->queue($runId, $firstUnit);
         } catch (\Throwable $e) {
             $this->discard($runId, $userId, $idempotencyKey);
@@ -93,8 +100,9 @@ final readonly class RunService
 
     /**
      * A failed start leaves no run: the store may have kept one it did not
-     * confirm in time. The run goes first, and the key only after it: a retry
-     * with the same key would open a second run beside one that is left.
+     * confirm in time. The run goes first, and the key only after it. When
+     * the store does not answer here either, the key runs out by itself
+     * ({@see self::UNCONFIRMED_KEY_SECONDS}).
      */
     private function discard(string $runId, int $userId, ?string $idempotencyKey): void
     {

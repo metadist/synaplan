@@ -216,6 +216,7 @@ final class MemoryRunKeys implements RunKeys
         $items = $this->lists[$listKey]['items'] ?? [];
         $items[] = $seq."\n".$body;
         $this->lists[$listKey] = ['items' => $items, 'expiresAt' => $expiresAt];
+        $this->written('appendEvent');
 
         return $seq;
     }

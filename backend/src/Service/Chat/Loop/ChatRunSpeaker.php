@@ -34,14 +34,19 @@ final class ChatRunSpeaker
 
     private string $buffer = '';
 
+    /** A piece the store gave no answer for; it may be in the log all the same. */
+    private string $unanswered = '';
+
     private readonly ThinkingFilter $thinking;
 
     private bool $spoke = false;
 
+    /** @param int $seq the run's last event before this call */
     public function __construct(
         private readonly ChatRunEvents $events,
         private readonly ChatRunState $state,
         private readonly RunClaim $claim,
+        private int $seq,
     ) {
         $this->thinking = new ThinkingFilter();
     }
@@ -96,26 +101,67 @@ final class ChatRunSpeaker
      */
     private function flush(bool $last = false): void
     {
-        if ('' === $this->buffer) {
+        if ('' === $this->unanswered.$this->buffer) {
             return;
         }
-        $room = self::MAX_SAID - mb_strlen($this->state->said);
-        $piece = $room > 0 ? mb_substr($this->buffer, 0, $room) : '';
-        $this->buffer = '';
-        if ('' === $piece || $this->claim->isLost()) {
+        if ($this->claim->isLost()) {
+            $this->unanswered = $this->buffer = '';
+
             return;
         }
         try {
-            $this->events->append($this->state->runId, ChatRunEvents::TEXT, ['text' => $piece]);
+            if ('' !== $this->unanswered && $this->arrived()) {
+                $this->spoken();
+            }
+            $this->unanswered .= $this->withinRoom();
+            $this->buffer = '';
+            if ('' !== $this->unanswered) {
+                $this->seq = $this->events->append($this->state->runId, ChatRunEvents::TEXT, ['text' => $this->unanswered]);
+                $this->spoken();
+            }
         } catch (RunStoreUnavailable) {
-            if (!$last) {
-                $this->buffer = $piece;
-
-                return;
+            if ($last) {
+                $this->unanswered .= $this->withinRoom();
+                $this->buffer = '';
+                $this->spoken();
             }
         } catch (RunNotFound $gone) {
             throw $last ? $gone : new StreamCancelledException('The run was deleted during its model call.', 0, $gone);
         }
-        $this->state->said .= $piece;
+    }
+
+    /**
+     * Whether the store took the piece it did not answer for: it may have
+     * done the write and lost only the answer. The piece is then in the log
+     * after the last known event.
+     *
+     * @throws RunStoreUnavailable
+     */
+    private function arrived(): bool
+    {
+        foreach ($this->events->replay($this->state->runId, $this->seq) as $event) {
+            if (ChatRunEvents::TEXT === $event['event'] && $this->unanswered === ($event['data']['text'] ?? null)) {
+                $this->seq = $event['seq'];
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** The piece reached the log, or the stored answer keeps it alone. */
+    private function spoken(): void
+    {
+        $this->state->said .= $this->unanswered;
+        $this->unanswered = '';
+    }
+
+    /** The gathered text, up to what the run may still say. */
+    private function withinRoom(): string
+    {
+        $room = self::MAX_SAID - mb_strlen($this->state->said.$this->unanswered);
+
+        return $room > 0 ? mb_substr($this->buffer, 0, $room) : '';
     }
 }
