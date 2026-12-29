@@ -82,7 +82,7 @@
     "src/services/liveVoice/audio.ts::openLiveVoiceAudio": 116,
     "src/services/liveVoice/webrtc.ts::openDirectVoice": 140,
     "src/services/realtime/RealtimeClient.ts::subscribe": 112,
-    "src/stores/agents.ts::useAgentsStore": 195,
+    "src/stores/agents.ts::useAgentsStore": 190,
     "src/stores/auth.ts::useAuthStore": 638,
     "src/stores/chats.ts::useChatsStore": 1401,
     "src/stores/guest.ts::useGuestStore": 252,
