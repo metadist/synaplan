@@ -54,6 +54,30 @@ class MessageDigestRepository extends ServiceEntityRepository
     }
 
     /**
+     * Those of these messages that state what no longer holds: the memory
+     * taken from them was changed or deleted since, or they lost the citation
+     * of a deleted memory ({@see MessageMeta::KEY_MEMORY_SUPERSEDED}).
+     *
+     * @param list<int> $messageIds
+     *
+     * @return list<int>
+     */
+    public function findSupersededMessageIds(array $messageIds): array
+    {
+        if ([] === $messageIds) {
+            return [];
+        }
+
+        $rows = $this->getEntityManager()->getConnection()->executeQuery(
+            'SELECT DISTINCT BMESSAGEID FROM BMESSAGEMETA WHERE BMETAKEY = :retired AND BMESSAGEID IN (:messageIds)',
+            ['retired' => MessageMeta::KEY_MEMORY_SUPERSEDED, 'messageIds' => $messageIds],
+            ['messageIds' => ArrayParameterType::INTEGER],
+        )->fetchFirstColumn();
+
+        return array_map(intval(...), $rows);
+    }
+
+    /**
      * Existing digest titles for a set of chats — dedup context handed to the
      * digest model so it does not create near-duplicate titles for follow-up
      * messages in the same thread.

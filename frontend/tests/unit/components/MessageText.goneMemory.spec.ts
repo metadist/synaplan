@@ -183,4 +183,75 @@ describe('MessageText [Memory:ID] of a memory that is gone', () => {
     expect(el.textContent).toContain('Du wohnst in Münster.')
     expect(getMemoryById).not.toHaveBeenCalled()
   })
+
+  it('drops a citation written in small letters once the memory is gone', async () => {
+    getMemoryById.mockResolvedValue(null)
+
+    const wrapper = mount(MessageText, {
+      props: { content: `Deine Lieblingsfarbe ist Teal. [memory:${GONE_ID}]` },
+    })
+    await settle()
+
+    const el = messageTextEl(wrapper)
+    expect(getMemoryById).toHaveBeenCalledExactlyOnceWith(GONE_ID)
+    expect(el.querySelector('.animate-spin')).toBeNull()
+    expect(el.textContent).not.toContain('[memory')
+  })
+
+  it('drops a citation with a blank before its closing bracket once the memory is gone', async () => {
+    getMemoryById.mockResolvedValue(null)
+
+    const wrapper = mount(MessageText, {
+      props: { content: `Deine Lieblingsfarbe ist Teal. [Memory:${GONE_ID} ]` },
+    })
+    await settle()
+
+    const el = messageTextEl(wrapper)
+    expect(getMemoryById).toHaveBeenCalledExactlyOnceWith(GONE_ID)
+    expect(el.querySelector('.animate-spin')).toBeNull()
+    expect(el.querySelector('.memory-ref--missing')).toBeNull()
+    expect(el.textContent).not.toContain('[Memory')
+  })
+
+  it('shows the badge of a cut id whose own lookup found nothing once the list brings the memory', async () => {
+    // The cut id is no memory of its own, so the server answers 404 for it.
+    getMemoryById.mockResolvedValue(null)
+    const store = useMemoriesStore()
+
+    const wrapper = mount(MessageText, {
+      props: { content: 'Du magst Grün. [Memory:17966495623...]' },
+    })
+    await settle()
+    expect(store.goneIds.has(17966495623)).toBe(true)
+
+    store.memories = [kept, { ...kept, id: GONE_ID, key: 'color', value: 'Grün' }]
+    await settle()
+
+    expect(messageTextEl(wrapper).querySelector('[data-memory-id]')).not.toBeNull()
+  })
+
+  it('shows no badge for a cut id when the memory it means was deleted and a late list brings it back', async () => {
+    getMemoryById.mockResolvedValue(null)
+    const long: UserMemory = { ...kept, id: GONE_ID, key: 'color', value: 'Grün' }
+    getMemories.mockResolvedValue([long])
+    const store = useMemoriesStore()
+    store.memories = [long]
+    deleteMemory.mockResolvedValue(undefined)
+
+    const wrapper = mount(MessageText, {
+      props: { content: 'Du magst Grün. [Memory:1796649562357...]' },
+    })
+    await settle()
+    expect(messageTextEl(wrapper).querySelector('[data-memory-id]')).not.toBeNull()
+
+    getMemories.mockResolvedValue([])
+    await store.removeMemory(GONE_ID, { silent: true })
+    await settle()
+
+    // The list read that started before the delete lands after it.
+    store.memories = [long]
+    await settle()
+
+    expect(messageTextEl(wrapper).querySelector('[data-memory-id]')).toBeNull()
+  })
 })

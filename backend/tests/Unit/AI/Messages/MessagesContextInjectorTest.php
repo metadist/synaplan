@@ -102,7 +102,7 @@ Cite a source as [1], [2], matching the Source numbers above. Only cite numbers 
 ## User Memories (relevant to this conversation):
 [ID: 1] pref: dark
 
-These memories are the user's current, confirmed state. Where an earlier message of this conversation or a quoted older conversation says something else, it is outdated: answer from the memory. The one exception is the message you are answering now: what the user states or corrects in it is newer than any memory.
+These memories are the user's current, confirmed state. A quoted older conversation that says something else is outdated: answer from the memory. Inside this conversation the newer of the two counts. A memory marked "newer than everything said here so far" was changed after everything above: it replaces all that this conversation said before the message you are answering now, also what the user said themself. A memory marked "newer than everything said here before the user's last message" (or last 2, 3, ... messages) replaces what was said before those last messages, also by the user; only those last messages are newer than it. For a memory without a mark, what the user tells you in this conversation is newer. The message you are answering now is newer than any memory.
 Only use memories that are directly relevant to the user's current question. Ignore memories that are not clearly related.
 REFERENCES: Use [Memory:ID] (clickable). Rules:
 - ONE ID per bracket. Good: [Memory:42] and [Memory:15]. Bad: [Memory:42, 15].

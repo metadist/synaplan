@@ -53,19 +53,41 @@ final class ReplyMemoryCitationsTest extends TestCase
     }
 
     /**
+     * A citation the model wrote only in its scratchpad was never shown.
+     * It is taken out like any other, and the answer the person read holds:
+     * the reply is not marked.
+     */
+    public function testACitationOnlyInTheScratchpadLeavesTheReplyUnmarked(): void
+    {
+        $reply = new Message();
+
+        $text = $this->citations($this->storing([]))->settle(
+            $reply,
+            '<think>Früher stand da Teal [Memory:'.self::DELETED.'].</think>Du wohnst in Münster. [Memory:42]',
+            $this->turn(),
+            $this->question(),
+            ['memories' => [['id' => 42]]],
+        );
+
+        self::assertSame('<think>Früher stand da Teal.</think>Du wohnst in Münster. [Memory:42]', $text);
+        self::assertNull($reply->getMeta(MessageMeta::KEY_MEMORY_SUPERSEDED));
+    }
+
+    /**
      * A reply can state a memory without citing it. It notes which memories
-     * its turn had in the prompt, so that it can be kept out of other chats
-     * once one of them is deleted.
+     * its turn had in the prompt, each with the time of its last change as
+     * the turn read it, so that it can be kept out of other chats once one
+     * of them is deleted, or once one it cites was changed after that time.
      */
     public function testAReplyNotesTheMemoriesItsTurnHadInThePrompt(): void
     {
         $reply = new Message();
-        $loaded = ['memories' => [['id' => 1796649562357527, 'value' => 'Grün'], ['id' => '42'], ['key' => 'no id'], 'not a memory']];
+        $loaded = ['memories' => [['id' => 1796649562357527, 'value' => 'Grün', 'updated' => 1_800_000_000], ['id' => '42'], ['key' => 'no id'], 'not a memory']];
 
         $text = $this->citations($this->storing([]))->settle($reply, 'Deine Lieblingsfarbe ist Grün.', $this->turn(), $this->question(), $loaded);
 
         self::assertSame('Deine Lieblingsfarbe ist Grün.', $text);
-        self::assertSame('1796649562357527,42', $reply->getMeta(MessageMeta::KEY_MEMORIES_LOADED));
+        self::assertSame('1796649562357527:1800000000,42', $reply->getMeta(MessageMeta::KEY_MEMORIES_LOADED));
         self::assertNull($reply->getMeta(MessageMeta::KEY_MEMORY_SUPERSEDED));
 
         $none = new Message();

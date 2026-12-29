@@ -9,6 +9,7 @@ use App\Entity\MessageMeta;
 use App\Repository\OtherChatTailRepository;
 use App\Repository\UserMemoryRepository;
 use App\Service\Knowledge\CitationTags;
+use App\Service\Memory\LoadedMemoriesNote;
 use App\Service\Message\AiResponseSanitizer;
 use Psr\Log\LoggerInterface;
 
@@ -27,11 +28,19 @@ use Psr\Log\LoggerInterface;
  * memory it meant, so it proves no memory: such an answer is not quoted
  * either.
  *
- * A web chat reply also notes the memories its turn had in the prompt
+ * A web chat reply also notes the memories its turn had in the prompt, each
+ * with the time of its last change as the turn read it
  * ({@see MessageMeta::KEY_MEMORIES_LOADED}). It may state one without
  * citing it, so it is not quoted once one of them is deleted. A change does
- * not take such a reply away: whether it states that memory at all is not
- * known, and the memory's line in the prompt is there to set it right.
+ * not take such a reply away unless it cites the memory: whether it states
+ * that memory at all is not known, and the memory's line in the prompt is
+ * there to set it right.
+ *
+ * For a memory the reply cites, the noted time decides: any later change
+ * means the reply states the value from before, also a change that was
+ * made while the reply was being written. Without a note the time the
+ * reply was stored decides, and a change in that same second counts as
+ * later.
  */
 final readonly class GoneMemoryQuotes
 {
@@ -66,7 +75,6 @@ final readonly class GoneMemoryQuotes
     public function among(int $userId, array $messages): array
     {
         $cited = [];
-        $loaded = [];
         $written = [];
         foreach ($messages as $message) {
             $messageId = $message->getId();
@@ -78,14 +86,17 @@ final readonly class GoneMemoryQuotes
                 $message->getDirection(),
                 $message->getProviderIndex(),
             ));
-            $loaded[$messageId] = array_filter(explode(',', (string) $message->getMeta(MessageMeta::KEY_MEMORIES_LOADED)));
             $written[$messageId] = $message->getUnixTimestamp();
         }
-        if ([] === array_filter($cited) && [] === array_filter($loaded)) {
+        if ([] === $written) {
             return [];
         }
 
         try {
+            $notes = $this->messages->findMemoriesLoadedNotes(array_keys($written));
+            if ([] === array_filter($cited) && [] === $notes) {
+                return [];
+            }
             $changed = $this->memories->findActiveChangeTimes($userId);
         } catch (\Throwable $e) {
             return $this->unchecked($userId, $e);
@@ -93,23 +104,36 @@ final readonly class GoneMemoryQuotes
 
         $gone = [];
         foreach ($written as $messageId => $writtenAt) {
-            foreach ($cited[$messageId] as $id) {
-                // Array keys of whole numbers are integers, so the digits are looked up as one.
-                $changedAt = $changed[ltrim($id, '0')] ?? null;
-                if (null === $changedAt || $changedAt > $writtenAt) {
-                    $gone[$messageId] = true;
-                    break;
-                }
-            }
-            foreach ($loaded[$messageId] as $id) {
-                if (!isset($changed[$id])) {
-                    $gone[$messageId] = true;
-                    break;
-                }
+            $read = LoadedMemoriesNote::read($notes[$messageId] ?? '');
+            if ($this->statesWhatChanged($cited[$messageId], $read, $changed, $writtenAt) || [] !== array_diff_key($read, $changed)) {
+                $gone[$messageId] = true;
             }
         }
 
         return $gone;
+    }
+
+    /**
+     * @param list<string>         $cited   the ids as the message wrote them
+     * @param array<int, int|null> $read    the memories of its turn and when each had last changed then
+     * @param array<int, int>      $changed the memories the account has and when each last changed
+     */
+    private function statesWhatChanged(array $cited, array $read, array $changed, int $writtenAt): bool
+    {
+        foreach ($cited as $id) {
+            // Array keys of whole numbers are integers, so the digits are looked up as one.
+            $id = ltrim($id, '0');
+            $changedAt = $changed[$id] ?? null;
+            if (null === $changedAt) {
+                return true;
+            }
+            $readAt = $read[$id] ?? null;
+            if (null !== $readAt ? $changedAt > $readAt : $changedAt >= $writtenAt) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

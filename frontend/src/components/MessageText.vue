@@ -189,7 +189,7 @@ function normalizeMemoryLine(value: string): string {
 function extractReferencedMemoryIds(content: string): number[] {
   const ids: number[] = []
   // Match [Memory:123] or [Memory:123...] (AI sometimes adds trailing dots)
-  const regex = /\[Memory\s*:\s*(\d+)\.{0,3}\]/gi
+  const regex = /\[Memory\s*:\s*(\d+)\.{0,3}\s*\]/gi
   let match
   while ((match = regex.exec(content)) !== null) {
     const id = parseInt(match[1] || '', 10)
@@ -572,7 +572,7 @@ function processMemoryBadges(html: string): string {
 
   // Received chats: the ids belong to the owner — never fetch, never spin.
   if (props.foreignMemory) {
-    if (content.includes('[Memory')) {
+    if (/\[memory/i.test(content)) {
       content = content.replace(/\[Memory\s*:\s*([^\]]+)\]/gi, () => {
         return buildForeignMemoryBadgeHtml()
       })
@@ -582,7 +582,7 @@ function processMemoryBadges(html: string): string {
 
   // In readonly mode, render simplified badges that link to login
   if (props.readonly) {
-    if (content.includes('[Memory')) {
+    if (/\[memory/i.test(content)) {
       content = content.replace(/\[Memory\s*:\s*([^\]]+)\]/gi, () => {
         return buildReadonlyMemoryBadgeHtml()
       })
@@ -595,7 +595,7 @@ function processMemoryBadges(html: string): string {
     props.memories && props.memories.length > 0 ? props.memories : availableMemories
   const missingIds = missingReferencedMemoryIds.value
 
-  if (content.includes('[Memory')) {
+  if (/\[memory/i.test(content)) {
     content = content.replace(/\[Memory\s*:\s*([^\]]+)\]/gi, (_match, memoryToken) => {
       const token = String(memoryToken).trim()
       const numericMatch = token.match(/^(\d+)/)
@@ -624,8 +624,6 @@ function processMemoryBadges(html: string): string {
       const memoryIdNum = parseInt(numericMatch[1] || '0', 10)
       const memoryId = numericMatch[1] || token
 
-      // Gone wins: a list read under way at the delete can still carry the memory
-      if (memoriesStore.goneIds.has(memoryIdNum)) return ''
       let memory = availableMemories.find((m) => m.id === memoryIdNum)
 
       // If no exact match, try prefix matching (AI sometimes truncates long IDs)
@@ -637,6 +635,8 @@ function processMemoryBadges(html: string): string {
           return memIdStr.startsWith(memoryId)
         })
       }
+      // Gone wins over a list read at the delete; a cut id only where no memory was found
+      if (memoriesStore.goneIds.has(memory ? memory.id : memoryIdNum)) return ''
 
       if (memory) {
         return buildMemoryBadgeHtml(memory, memoryId)

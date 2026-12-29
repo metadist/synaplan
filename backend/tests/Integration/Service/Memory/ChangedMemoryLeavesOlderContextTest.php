@@ -157,6 +157,50 @@ final class ChangedMemoryLeavesOlderContextTest extends KernelTestCase
     }
 
     /**
+     * A memory can change while a reply is being written. The reply is then
+     * stored after the change and still states the value from before. It
+     * notes the memory as its turn read it, and that time shows the change:
+     * the reply is quoted no longer. A reply that read the memory as it is
+     * now stays.
+     */
+    public function testAReplyWrittenWhileItsMemoryChangedIsQuotedNoLonger(): void
+    {
+        $readAt = time() - 86400;
+        $this->aMemoryWithoutASource($readAt);
+        $other = $this->chat(time() - 600);
+        $this->message($other, 'Welche Farbe mag ich?');
+        $this->service->updateMemory(self::MEMORY_ID, $this->owner(), 'Lieblingsfarbe ist grün');
+        $changedAt = $this->memories->findActiveChangeTimes(self::OWNER_ID)[self::MEMORY_ID];
+        $stale = $this->message($other, 'Deine Lieblingsfarbe ist Teal [Memory:'.self::MEMORY_ID.'].', 'OUT', $changedAt + 5);
+        $stale->setMeta(MessageMeta::KEY_MEMORIES_LOADED, self::MEMORY_ID.':'.$readAt);
+        $fresh = $this->message($other, 'Deine Lieblingsfarbe ist Grün [Memory:'.self::MEMORY_ID.'].', 'OUT', $changedAt);
+        $fresh->setMeta(MessageMeta::KEY_MEMORIES_LOADED, self::MEMORY_ID.':'.$changedAt);
+        $this->em->flush();
+        $this->em->clear();
+
+        $gone = static::getContainer()->get(GoneMemoryQuotes::class)->amongMessages(self::OWNER_ID, [(int) $stale->getId(), (int) $fresh->getId()]);
+
+        self::assertSame([(int) $stale->getId() => true], $gone);
+    }
+
+    /**
+     * Without a note the time a reply was stored decides. One stored in the
+     * very second of the change may be from before it, so it is not quoted.
+     */
+    public function testAnAnswerStoredInTheSecondOfTheChangeIsQuotedNoLonger(): void
+    {
+        $changedAt = time() - 120;
+        $this->aMemoryWithoutASource($changedAt);
+        $other = $this->chat(time() - 600);
+        $same = $this->message($other, 'Deine Lieblingsfarbe ist Teal [Memory:'.self::MEMORY_ID.'].', 'OUT', $changedAt);
+        $later = $this->message($other, 'Deine Lieblingsfarbe ist Teal [Memory:'.self::MEMORY_ID.'].', 'OUT', $changedAt + 1);
+
+        $gone = static::getContainer()->get(GoneMemoryQuotes::class)->amongMessages(self::OWNER_ID, [(int) $same->getId(), (int) $later->getId()]);
+
+        self::assertSame([(int) $same->getId() => true], $gone);
+    }
+
+    /**
      * The digest job can be at work on the message while the person changes
      * the memory. Its digest of the old value must not land after that.
      */
@@ -229,7 +273,10 @@ final class ChangedMemoryLeavesOlderContextTest extends KernelTestCase
         return [(int) $source->getId(), (int) $current->getId()];
     }
 
-    private function aMemoryWithoutASource(): void
+    /**
+     * @param int|null $changedAt when the memory was last changed; a day ago unless a case needs the very second
+     */
+    private function aMemoryWithoutASource(?int $changedAt = null): void
     {
         $this->memories->save(new UserMemory(
             id: self::MEMORY_ID,
@@ -238,6 +285,7 @@ final class ChangedMemoryLeavesOlderContextTest extends KernelTestCase
             key: 'favorite_color',
             value: 'Lieblingsfarbe ist Teal',
             source: UserMemory::SOURCE_AUTO_DETECTED,
+            updated: $changedAt ?? time() - 86400,
         ));
     }
 
@@ -250,6 +298,7 @@ final class ChangedMemoryLeavesOlderContextTest extends KernelTestCase
             'the row stays, so the digest job does not write it again',
         );
         self::assertSame('1', $this->messages->find($source)?->getMeta(MessageMeta::KEY_MEMORY_SUPERSEDED));
+        self::assertSame([$source], $this->digests->findSupersededMessageIds([$source, $current]), 'the digest job finds it in one query for its batch');
         self::assertSame(['Und ich wohne in Münster.'], $this->tailOf($current), 'another chat quotes the rest of that chat only');
     }
 

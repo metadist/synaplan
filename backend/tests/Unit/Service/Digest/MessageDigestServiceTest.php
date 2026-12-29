@@ -11,7 +11,6 @@ use App\AI\StructuredOutput\StructuredOutputConfig;
 use App\AI\StructuredOutput\StructuredOutputSchema;
 use App\Entity\Message;
 use App\Entity\MessageDigest;
-use App\Entity\MessageMeta;
 use App\Entity\User;
 use App\Repository\MessageDigestRepository;
 use App\Repository\PromptRepository;
@@ -176,9 +175,10 @@ final class MessageDigestServiceTest extends TestCase
     public function testAMessageWhoseMemoryChangedNeverReachesTheModel(): void
     {
         $superseded = $this->makeMessage(101, 'Merk dir: meine Lieblingsfarbe ist Teal.');
-        $superseded->setMeta(MessageMeta::KEY_MEMORY_SUPERSEDED, '1');
 
         $this->digestRepository->method('findDigestedMessageIds')->willReturn([]);
+        // One query names the retired messages of the batch; none is read by itself.
+        $this->digestRepository->expects(self::once())->method('findSupersededMessageIds')->with([101])->willReturn([101]);
         $this->aiFacade->expects(self::never())->method('chat');
 
         $result = $this->service->digestBatch($this->user, [$superseded]);

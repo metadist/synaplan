@@ -26,6 +26,7 @@ final class CitationTagsTest extends TestCase
         yield 'a message citation' => ['Wie im Brief [Message:1234] steht', 'Wie im Brief steht'];
         yield 'both kinds, any case, blanks and cut-off dots' => ['a [memory : 7...] b [MESSAGE:8] c', 'a b c'];
         yield 'several in a row' => ['x [Memory:1] [Memory:2] y', 'x y'];
+        yield 'a blank before the bracket closes' => ['Du magst Teal [Memory:42 ] und Tee [Message: 8... ].', 'Du magst Teal und Tee.'];
         yield 'other brackets stay' => ['see [1] and [Doc:widget] and [Memory:abc]', 'see [1] and [Doc:widget] and [Memory:abc]'];
         yield 'a line break before a citation stays' => ["first\n[Memory:5] second", "first\n second"];
         yield 'no citation' => ['nothing to see', 'nothing to see'];
@@ -38,6 +39,8 @@ final class CitationTagsTest extends TestCase
             CitationTags::memoryIds('a [Memory:42] b [memory: 1796649562357527...] c [Memory:42] d [Message:9] e [Memory:007]'),
         );
         self::assertSame([], CitationTags::memoryIds('a [Message:9] b [Memory:abc]'));
+        // The chat shows a badge for these too, so they are citations here as well.
+        self::assertSame(['42', '43'], CitationTags::memoryIds('a [Memory:42 ] b [memory : 43...  ]'));
     }
 
     public function testOnlyTheNamedMemoryCitationsAreTakenOut(): void
@@ -47,6 +50,7 @@ final class CitationTagsTest extends TestCase
         self::assertSame('Teal. Berlin [Memory:43] and [Message:42].', CitationTags::withoutMemories($text, ['42']));
         self::assertSame($text, CitationTags::withoutMemories($text, []));
         self::assertSame($text, CitationTags::withoutMemories($text, ['4']));
+        self::assertSame('Teal. Berlin [Memory:43 ].', CitationTags::withoutMemories('Teal [Memory:42 ]. Berlin [Memory:43 ].', ['42']));
     }
 
     /**

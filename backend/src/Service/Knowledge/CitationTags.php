@@ -13,15 +13,15 @@ namespace App\Service\Knowledge;
  */
 final class CitationTags
 {
-    /** `[Memory:42]`, also with the dots a model adds when it cuts a long id. */
-    public const MEMORY = '/\[Memory\s*:\s*(\d+)\.{0,3}\]/i';
+    /** `[Memory:42]`, also with the dots a model adds when it cuts a long id, and with a blank before the bracket closes. */
+    public const MEMORY = '/\[Memory\s*:\s*(\d+)\.{0,3}\s*\]/i';
 
     /** From this length on cited digits may be the start of an id: models cut long ids short. */
     public const PREFIX_MIN_DIGITS = 10;
 
-    private const MEMORY_WITH_GAP = '/[ \t]*\[Memory\s*:\s*(\d+)\.{0,3}\]/i';
+    private const MEMORY_WITH_GAP = '/[ \t]*\[Memory\s*:\s*(\d+)\.{0,3}\s*\]/i';
 
-    private const ANY_WITH_GAP = '/[ \t]*\[(?:Memory|Message)\s*:\s*\d+\.{0,3}\]/i';
+    private const ANY_WITH_GAP = '/[ \t]*\[(?:Memory|Message)\s*:\s*\d+\.{0,3}\s*\]/i';
 
     /**
      * Older text as it is quoted into a prompt: without its citations, and

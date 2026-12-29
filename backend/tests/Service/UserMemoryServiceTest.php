@@ -690,6 +690,30 @@ final class UserMemoryServiceTest extends TestCase
         $this->serviceWith($this->retiringNothing())->updateMemory(1768900000, $this->user(123), 'old value', key: 'first_name');
     }
 
+    /**
+     * The same value comes from another message, and the memory names that
+     * one from now on. The one it named would be followed no longer: a later
+     * change or delete would retire only the new one, and the earlier
+     * statement would stay quotable. So the earlier one is retired now.
+     */
+    public function testTheSameValueFromAnotherMessageRetiresTheOneTheMemoryNamed(): void
+    {
+        $this->memoryRepository->method('findForUser')->willReturn($this->makeMemory(1768900000, 123, messageId: 4711));
+
+        $updated = $this->serviceWith($this->retiring(123, 4711))
+            ->updateMemory(1768900000, $this->user(123), 'old value', UserMemory::SOURCE_AI_EDITED, 4800);
+
+        self::assertSame(4800, $updated->messageId);
+    }
+
+    public function testTheSameValueFromTheSameMessageRetiresNothing(): void
+    {
+        $this->memoryRepository->method('findForUser')->willReturn($this->makeMemory(1768900000, 123, messageId: 4711));
+
+        $this->serviceWith($this->retiringNothing())
+            ->updateMemory(1768900000, $this->user(123), 'old value', UserMemory::SOURCE_AI_EDITED, 4711);
+    }
+
     public function testAValueTakenFromTheSameMessageKeepsThatMessage(): void
     {
         $this->memoryRepository->method('findForUser')->willReturn($this->makeMemory(1768900000, 123, messageId: 4711));

@@ -157,6 +157,53 @@ final class KnowledgeContextFormatterTest extends TestCase
         );
     }
 
+    /**
+     * Inside a conversation the newer of a memory and a statement counts,
+     * and the model cannot see when a message was written. So a memory that
+     * changed since the conversation began says where the change falls:
+     * after everything said so far, or before the user's last messages. A
+     * memory older than the whole conversation carries no mark, and what the
+     * user says here is newer than it.
+     */
+    public function testAMemoryChangedDuringTheConversationSaysWhereItsChangeFalls(): void
+    {
+        $earlier = [
+            ['at' => 1_000, 'user' => true],
+            ['at' => 1_010, 'user' => false],
+            ['at' => 2_000, 'user' => true],
+            ['at' => 2_010, 'user' => false],
+            ['at' => 3_000, 'user' => true],
+            ['at' => 3_010, 'user' => false],
+        ];
+
+        $block = (new KnowledgeContextFormatter())->formatMemoriesContext([
+            ['id' => 1, 'key' => 'older', 'value' => 'than the conversation', 'updated' => 900],
+            ['id' => 2, 'key' => 'after', 'value' => 'everything', 'updated' => 3_500],
+            ['id' => 3, 'key' => 'before', 'value' => 'the last message', 'updated' => 2_500],
+            ['id' => 4, 'key' => 'before', 'value' => 'the last two', 'updated' => 1_500],
+            ['id' => 5, 'key' => 'between', 'value' => 'the last question and its answer', 'updated' => 3_005],
+            ['id' => 6, 'key' => 'same', 'value' => 'second as the last question', 'updated' => 3_000],
+            ['id' => 7, 'key' => 'no', 'value' => 'date'],
+        ], $earlier);
+
+        $this->assertStringContainsString("[ID: 1 | updated 1970-01-01] older: than the conversation\n", $block);
+        $this->assertStringContainsString('[ID: 2 | updated 1970-01-01 | newer than everything said here so far] after: everything', $block);
+        $this->assertStringContainsString("[ID: 3 | updated 1970-01-01 | newer than everything said here before the user's last message] before: the last message", $block);
+        $this->assertStringContainsString("[ID: 4 | updated 1970-01-01 | newer than everything said here before the user's last 2 messages] before: the last two", $block);
+        $this->assertStringContainsString('[ID: 5 | updated 1970-01-01 | newer than everything said here so far] between:', $block);
+        $this->assertStringContainsString('[ID: 6 | updated 1970-01-01 | newer than everything said here so far] same:', $block);
+        $this->assertStringContainsString("[ID: 7] no: date\n", $block);
+    }
+
+    public function testWithoutEarlierMessagesNoMemoryIsMarked(): void
+    {
+        $block = (new KnowledgeContextFormatter())->formatMemoriesContext([
+            ['id' => 2, 'key' => 'city', 'value' => 'Berlin', 'updated' => 3_500],
+        ]);
+
+        $this->assertStringContainsString("[ID: 2 | updated 1970-01-01] city: Berlin\n", $block);
+    }
+
     public function testOlderMessagesSayThatTheMemoriesAreCurrent(): void
     {
         $fmt = new KnowledgeContextFormatter();

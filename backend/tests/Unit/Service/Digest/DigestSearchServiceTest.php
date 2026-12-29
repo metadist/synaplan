@@ -444,6 +444,7 @@ final class DigestSearchServiceTest extends TestCase
         $idProperty->setValue($message, $id);
         $message->setUserId($userId);
         $message->setText($text);
+        $message->setUnixTimestamp(self::NOW);
 
         return $message;
     }

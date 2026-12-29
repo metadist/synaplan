@@ -31,14 +31,21 @@ final readonly class MemorySourceRetirement
      *
      * `$newSource` is the message the new value comes from. When that is the
      * message the memory already names, it states the new value and stays.
+     * When it is another message, the memory names that one from now on and
+     * the one it named is followed no longer: a later change would retire
+     * only the new one. So the earlier one goes now, also when the value is
+     * the same.
      */
     public function staleSource(UserMemory $memory, ?string $newValue = null, ?int $newSource = null): ?int
     {
         if (in_array($memory->getCategory(), UserMemoryService::HIDDEN_CATEGORIES, true)) {
             return null;
         }
-        if (null !== $newValue && ($newValue === $memory->getValue() || $newSource === $memory->getMessageId())) {
-            return null;
+        if (null !== $newValue) {
+            $namesAnother = null !== $newSource && $newSource !== $memory->getMessageId();
+            if (!$namesAnother && ($newValue === $memory->getValue() || null !== $newSource)) {
+                return null;
+            }
         }
 
         return $memory->getMessageId();

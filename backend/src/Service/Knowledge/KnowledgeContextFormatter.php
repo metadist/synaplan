@@ -28,10 +28,24 @@ final class KnowledgeContextFormatter
      * The memory list is what the person holds now. An earlier answer in the
      * thread, another chat or a digest may still carry the value from before
      * an edit, and without this rule the model cannot tell which is current
-     * (#3527). The message being answered is newer than any memory: a
-     * memory is updated only after the turn, and never in an incognito chat.
+     * (#3527).
+     *
+     * Inside the conversation the newer of the two counts, and the model
+     * cannot see when a message was written. So a memory that was changed
+     * since the conversation began says where that change falls
+     * ({@see placeInConversation()}). A memory is updated only after a turn,
+     * and never in an incognito chat: what the user corrected a turn ago may
+     * not be in it yet, and the message being answered never is.
+     *
+     * The messages API gets its history from the client, without times: a
+     * memory carries no mark there, and the rule claims nothing about when
+     * it changed.
      */
-    public const MEMORIES_ARE_CURRENT_RULE = 'These memories are the user\'s current, confirmed state. Where an earlier message of this conversation or a quoted older conversation says something else, it is outdated: answer from the memory. The one exception is the message you are answering now: what the user states or corrects in it is newer than any memory.';
+    public const MEMORIES_ARE_CURRENT_RULE = 'These memories are the user\'s current, confirmed state. A quoted older conversation that says something else is outdated: answer from the memory. Inside this conversation the newer of the two counts. A memory marked "'.self::NEWER_THAN_CONVERSATION.'" was changed after everything above: it replaces all that this conversation said before the message you are answering now, also what the user said themself. A memory marked "newer than everything said here before the user\'s last message" (or last 2, 3, ... messages) replaces what was said before those last messages, also by the user; only those last messages are newer than it. For a memory without a mark, what the user tells you in this conversation is newer. The message you are answering now is newer than any memory.';
+
+    private const NEWER_THAN_CONVERSATION = 'newer than everything said here so far';
+    private const NEWER_UP_TO_LAST_MESSAGE = 'newer than everything said here before the user\'s last message';
+    private const NEWER_UP_TO_LAST_MESSAGES = 'newer than everything said here before the user\'s last %d messages';
 
     /** The same rule, seen from a block of older messages. */
     public const OLDER_MESSAGES_RULE = 'They show what was said on that date, not what holds now. Where they differ from the user\'s memories, the memories are current.';
@@ -149,9 +163,47 @@ final class KnowledgeContextFormatter
     }
 
     /**
-     * @param list<array<string, mixed>> $memories
+     * Where a memory's last change falls among the earlier messages of the
+     * conversation: after all of them, or before the user's last few. A
+     * memory that is older than all of them gets no mark, and so does one
+     * in a turn that has no earlier messages.
+     *
+     * A message of the same second counts as older than the change: a memory
+     * is written after the message it was taken from.
+     *
+     * @param list<array{at: int, user: bool}> $earlier
      */
-    public function formatMemoriesContext(array $memories): string
+    private static function placeInConversation(int $changedAt, array $earlier): string
+    {
+        if ($changedAt <= 0) {
+            return '';
+        }
+
+        $saidBefore = false;
+        $userSaidAfter = 0;
+        foreach ($earlier as $said) {
+            if ($said['at'] <= $changedAt) {
+                $saidBefore = true;
+            } elseif ($said['user']) {
+                ++$userSaidAfter;
+            }
+        }
+        if (!$saidBefore) {
+            return '';
+        }
+
+        return ' | '.match ($userSaidAfter) {
+            0 => self::NEWER_THAN_CONVERSATION,
+            1 => self::NEWER_UP_TO_LAST_MESSAGE,
+            default => sprintf(self::NEWER_UP_TO_LAST_MESSAGES, $userSaidAfter),
+        };
+    }
+
+    /**
+     * @param list<array<string, mixed>>       $memories
+     * @param list<array{at: int, user: bool}> $earlier  the earlier messages of this conversation the turn has: when each was written, and whether the user wrote it
+     */
+    public function formatMemoriesContext(array $memories, array $earlier = []): string
     {
         if ([] === $memories) {
             return '';
@@ -163,9 +215,10 @@ final class KnowledgeContextFormatter
         foreach ($memories as $memory) {
             $updated = (int) ($memory['updated'] ?? 0);
             $memoriesContext .= sprintf(
-                "[ID: %d%s] %s: %s\n",
+                "[ID: %d%s%s] %s: %s\n",
                 (int) $memory['id'],
                 $updated > 0 ? ' | updated '.gmdate('Y-m-d', $updated) : '',
+                self::placeInConversation($updated, $earlier),
                 (string) $memory['key'],
                 (string) $memory['value'],
             );

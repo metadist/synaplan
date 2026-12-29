@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Digest;
 
 use App\Entity\Message;
-use App\Entity\MessageMeta;
 use App\Repository\OtherChatTailRepository;
 use App\Repository\UserMemoryRepository;
 use App\Service\Digest\GoneMemoryQuotes;
@@ -51,12 +50,34 @@ final class GoneMemoryQuotesTest extends TestCase
     /**
      * The memory is still there, but the person changed it after the answer
      * was written. The turn that would quote the answer may not have the
-     * memory in its prompt, so nothing would set the old value right.
+     * memory in its prompt, so nothing would set the old value right. An
+     * answer stored in the second of the change may be from before it.
      */
     public function testAnAnswerWrittenBeforeItsMemoryWasChangedIsFound(): void
     {
         $gone = $this->quotes()->among(self::USER_ID, [
             $this->answer(31, 'Du trinkst gern Kaffee [Memory:'.self::STORED.'].', self::BEFORE),
+            $this->answer(32, 'Du trinkst gern Tee [Memory:'.self::STORED.'].', self::AFTER),
+            $this->answer(33, 'Du trinkst gern Kaffee [Memory:'.self::STORED.'].', self::CHANGED),
+        ]);
+
+        self::assertSame([31 => true, 33 => true], $gone);
+    }
+
+    /**
+     * A reply notes each memory of its turn as the turn read it. A memory
+     * that was changed while the reply was written is noted with its
+     * earlier time: the reply states the value from before, though it was
+     * stored after the change.
+     */
+    public function testAReplyThatReadItsMemoryBeforeTheChangeIsFoundWhateverItsOwnTime(): void
+    {
+        $gone = $this->quotes([
+            31 => self::STORED.':'.self::BEFORE,
+            32 => self::STORED.':'.self::CHANGED,
+            33 => self::STORED.':'.self::CHANGED,
+        ])->among(self::USER_ID, [
+            $this->answer(31, 'Du trinkst gern Kaffee [Memory:'.self::STORED.'].', self::AFTER),
             $this->answer(32, 'Du trinkst gern Tee [Memory:'.self::STORED.'].', self::AFTER),
             $this->answer(33, 'Du trinkst gern Tee [Memory:'.self::STORED.'].', self::CHANGED),
         ]);
@@ -97,16 +118,31 @@ final class GoneMemoryQuotesTest extends TestCase
      * A reply notes the memories its turn had in the prompt. It may state
      * one without citing it, so once one of them is deleted it is not
      * quoted. A change does not take it away: whether the reply states that
-     * memory at all is not known.
+     * memory at all is not known. A note without times reads the same way.
      */
     public function testAReplyWhoseTurnHadADeletedMemoryInThePromptIsFound(): void
     {
-        $deleted = $this->answer(31, 'Deine Lieblingsfarbe ist Teal.');
-        $deleted->setMeta(MessageMeta::KEY_MEMORIES_LOADED, self::STORED.','.self::DELETED);
-        $changed = $this->answer(32, 'Du trinkst gern Kaffee.', self::BEFORE);
-        $changed->setMeta(MessageMeta::KEY_MEMORIES_LOADED, (string) self::STORED);
+        $gone = $this->quotes([
+            31 => self::STORED.':'.self::CHANGED.','.self::DELETED.':'.self::BEFORE,
+            32 => self::STORED.':'.self::BEFORE,
+            33 => self::STORED.','.self::DELETED,
+        ])->among(self::USER_ID, [
+            $this->answer(31, 'Deine Lieblingsfarbe ist Teal.'),
+            $this->answer(32, 'Du trinkst gern Kaffee.', self::BEFORE),
+            $this->answer(33, 'Deine Lieblingsfarbe ist Teal.'),
+        ]);
 
-        self::assertSame([31 => true], $this->quotes()->among(self::USER_ID, [$deleted, $changed]));
+        self::assertSame([31 => true, 33 => true], $gone);
+    }
+
+    /** The notes of all messages come in one query, not one per message. */
+    public function testTheNotesOfAllMessagesAreReadAtOnce(): void
+    {
+        $messages = $this->createMock(OtherChatTailRepository::class);
+        $messages->expects(self::once())->method('findMemoriesLoadedNotes')->with([31, 32, 33])->willReturn([]);
+        $quotes = new GoneMemoryQuotes($this->memories(), $messages, new NullLogger());
+
+        $quotes->among(self::USER_ID, [$this->answer(31, 'a'), $this->answer(32, 'b'), $this->answer(33, 'c [Memory:'.self::STORED.']')]);
     }
 
     public function testTextsWithoutACitationNeedNoLookup(): void
@@ -149,11 +185,23 @@ final class GoneMemoryQuotesTest extends TestCase
 
         self::assertSame([], $quotes->among(self::USER_ID, [$this->answer(31, 'Teal [Memory:'.self::DELETED.'].')]));
         self::assertSame([], $quotes->amongMessages(self::USER_ID, [31]));
+
+        $notes = $this->createStub(OtherChatTailRepository::class);
+        $notes->method('findMemoriesLoadedNotes')->willThrowException(new \RuntimeException('db down'));
+        $quotes = new GoneMemoryQuotes($this->memories(), $notes, new NullLogger());
+
+        self::assertSame([], $quotes->among(self::USER_ID, [$this->answer(31, 'Teal [Memory:'.self::DELETED.'].')]));
     }
 
-    private function quotes(): GoneMemoryQuotes
+    /**
+     * @param array<int, string> $notes message id → what the reply notes about the memories of its turn
+     */
+    private function quotes(array $notes = []): GoneMemoryQuotes
     {
-        return new GoneMemoryQuotes($this->memories(), $this->createStub(OtherChatTailRepository::class), new NullLogger());
+        $messages = $this->createStub(OtherChatTailRepository::class);
+        $messages->method('findMemoriesLoadedNotes')->willReturn($notes);
+
+        return new GoneMemoryQuotes($this->memories(), $messages, new NullLogger());
     }
 
     private function memories(): UserMemoryRepository

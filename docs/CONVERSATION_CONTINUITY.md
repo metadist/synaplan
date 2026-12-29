@@ -97,12 +97,22 @@ showed: the start of its own text. Only the person's own messages resolve.
   answered) is not kept, and recall ignores a digest whose message is gone.
 - **Memories come first:** the memory list in a prompt is the person's
   current state. Each line carries the date of its last change
-  (`[ID: 42 | updated 2026-12-29]`), and the block says that an earlier
-  message of the thread or a quoted older conversation that says something
-  else is outdated. The one exception is the message being answered: what
-  the person states or corrects there is newer than any memory, because a
-  memory is updated only after the turn (and never in an incognito chat).
-  The digest block and the other-chat tail say the same from their side.
+  (`[ID: 42 | updated 2026-12-29]`), and the block says that a quoted older
+  conversation that says something else is outdated. Inside the
+  conversation the newer of the two counts, and the model cannot see when a
+  message was written. So a memory that was changed since the conversation
+  began says where that change falls: `newer than everything said here so
+  far`, or `newer than everything said here before the user's last message`
+  (or last 2, 3 messages). Such a memory replaces what was said before that
+  point, also by the person. For a memory without a mark, what the person
+  says in the conversation is newer: in a web chat such a memory has not
+  changed since the conversation began, and a memory is updated only after
+  a turn (and never in an incognito chat). The message being answered is
+  always newer. The marks need the time of each earlier message, so only a
+  web chat turn has them. A request through the messages API carries its
+  history without times: there the block gives the dates and no mark. The
+  digest block and the other-chat tail say from their side that the
+  memories are current.
   A memory found in the index is put into the prompt as its SQL row says,
   so an index entry that missed an edit cannot bring the old value back.
 - **A changed memory retires its source:** when the value of a memory is
@@ -114,8 +124,10 @@ showed: the start of its own text. Only the person's own messages resolve.
   the memory extraction does not read it again. The mark is written before
   the memory changes; when it cannot be written, the change fails and the
   person repeats it. A change of the key or the category alone keeps the
-  message, and so does a new value taken from that same message. Feedback
-  entries are not affected.
+  message, and so does a new value taken from that same message. When a
+  value comes from another message, the memory names that one from now on,
+  and the one it named is retired, also when the value is the same: a later
+  change could no longer find it. Feedback entries are not affected.
 - **A changed or deleted memory takes its answers along:** an answer cites
   the memories it was written from, and it states their values as they were
   then. Such an answer is not quoted into another chat once a memory it
@@ -128,14 +140,26 @@ showed: the start of its own text. Only the person's own messages resolve.
   for memories that changed before this rule existed. The last change of a
   memory is its `BUPDATED` time, which a new key or category moves too. The
   answer stays in its own chat.
+- **A web chat reply notes what its turn read:** the mark `memories_loaded`
+  holds the memories the turn had in its prompt, each with the time of its
+  last change as the turn read it (`id:time`, comma separated). A reply can
+  state a memory without citing it, so it is not quoted into another chat
+  once one of those memories is deleted. For a memory the reply cites, the
+  noted time decides whether it changed since: that also finds a memory
+  that was changed while the reply was being written. A reply without the
+  mark (stored before it existed, or on another channel) goes by the time it
+  was stored, and a change in that same second counts as later.
 - **Citations:** an older message is quoted without its `[Memory:ID]` and
   `[Message:ID]` citations, so the model has no id of an older answer to
   copy. Before a web chat reply is stored, a `[Memory:ID]` the turn did not
   load is checked against the stored memories, and the citation of a memory
   that no longer exists is taken out. A cut id that can still mean a stored
-  memory stays, as the badge resolves it. A reply that lost a citation gets
-  the mark `memory_superseded` too: it repeats what the deleted memory
-  said, and without the citation nothing else would show that. A widget
+  memory stays, as the badge resolves it. A reply that lost a citation the
+  person was shown gets the mark `memory_superseded` too: it repeats what
+  the deleted memory said, and without the citation nothing else would show
+  that. A citation that stood only in the model's scratchpad is taken out
+  without the mark. A citation counts in any case and with a blank before
+  its closing bracket, as the chat shows a badge for those. A widget
   visitor, a guest and a turn with memories switched off read no memories,
   so for them none is looked up and the reply stays as it is; the same
   holds behind the project wall. Replies on other channels (API, mail,

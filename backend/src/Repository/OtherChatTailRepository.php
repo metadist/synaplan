@@ -7,6 +7,7 @@ namespace App\Repository;
 use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\MessageMeta;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
 
@@ -132,5 +133,33 @@ final readonly class OtherChatTailRepository
             ->getResult();
 
         return $messages;
+    }
+
+    /**
+     * What each of these messages notes about the memories its turn had in
+     * the prompt ({@see MessageMeta::KEY_MEMORIES_LOADED}), in one query.
+     *
+     * @param list<int> $messageIds
+     *
+     * @return array<int, string> message id → the note
+     */
+    public function findMemoriesLoadedNotes(array $messageIds): array
+    {
+        if ([] === $messageIds) {
+            return [];
+        }
+
+        $rows = $this->em->getConnection()->executeQuery(
+            'SELECT BMESSAGEID, BMETAVALUE FROM BMESSAGEMETA WHERE BMETAKEY = :loaded AND BMESSAGEID IN (:messageIds)',
+            ['loaded' => MessageMeta::KEY_MEMORIES_LOADED, 'messageIds' => $messageIds],
+            ['messageIds' => ArrayParameterType::INTEGER],
+        )->fetchAllKeyValue();
+
+        $notes = [];
+        foreach ($rows as $messageId => $note) {
+            $notes[(int) $messageId] = (string) $note;
+        }
+
+        return $notes;
     }
 }
