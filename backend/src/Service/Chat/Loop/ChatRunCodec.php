@@ -48,6 +48,7 @@ final readonly class ChatRunCodec implements RunStateCodec
             'head' => $state->head,
             'window' => $state->window,
             'maxOutput' => $state->maxOutput,
+            'thinking' => $state->thinking,
             'notes' => $state->notes?->encode(),
             'compactions' => $state->compactions,
             'status' => $state->status->value,
@@ -171,6 +172,7 @@ final readonly class ChatRunCodec implements RunStateCodec
         $state->head = \is_int($head) ? min(max(0, $head), \count($state->messages)) : 0;
         $state->window = self::positiveInt($data['window'] ?? null) ? (int) $data['window'] : null;
         $state->maxOutput = self::positiveInt($data['maxOutput'] ?? null) ? (int) $data['maxOutput'] : null;
+        $state->thinking = ChatRunThinkingLevel::of($data['thinking'] ?? null);
         $state->notes = null === ($data['notes'] ?? null) ? null : ChatRunNotes::read($data['notes']);
         $state->compactions = max(0, (int) ($data['compactions'] ?? 0));
         $expiresAt = $data['expiresAt'] ?? null;

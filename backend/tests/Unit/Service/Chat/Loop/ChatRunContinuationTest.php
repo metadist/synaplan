@@ -86,6 +86,7 @@ final class ChatRunContinuationTest extends ChatLoopCase
         self::assertSame('Find what changed.', $new->notes?->goal);
         self::assertSame('I will read the release notes.', $new->said);
         self::assertSame($old->head, $new->head);
+        self::assertSame(['reasoning' => true, 'reasoning_effort' => 'high'], $new->thinking, 'It thinks as much as the old one.');
         self::assertSame(ChatRunContinuation::INSTRUCTION, $new->messages[\count($new->messages) - 1]['content']);
         self::assertSame($newId, $this->meta[ChatRunDelivery::META], 'The message names the run that works on it now.');
         self::assertSame('processing', $this->replyStatus);
@@ -326,6 +327,7 @@ final class ChatRunContinuationTest extends ChatLoopCase
         $state->replyMessageId = self::REPLY_ID;
         $state->said = $said;
         $state->notes = new ChatRunNotes('Find what changed.');
+        $state->thinking = ['reasoning' => true, 'reasoning_effort' => 'high'];
         $state->shared = $shared;
         $this->store->runs()->open($state);
         $this->bus->dispatch($state->runId, ChatRunStep::UNIT, 1, 0);

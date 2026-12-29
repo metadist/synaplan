@@ -30,6 +30,7 @@ use App\Service\Chat\Loop\MessengerChatRunUnitBus;
 use App\Service\ModelConfigService;
 use App\Tests\Support\ChatOfOnePerson;
 use App\Tests\Unit\Service\Run\MemoryRunKeys;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Clock\MockClock;
@@ -208,6 +209,47 @@ final class ChatRunEdgesTest extends TestCase
         self::assertSame('Hello.', $reply->content);
         self::assertSame('Hello.', implode('', $heard), 'reasoning is never shown as the answer');
         self::assertSame(1_000, $reply->costMicro);
+    }
+
+    /** At a high level a call can think longer than an unstreamed one may be silent. */
+    public function testAFinishCallThinksAtTheRunsLevelAndStreams(): void
+    {
+        $ai = $this->createMock(AiFacade::class);
+        $ai->expects(self::never())->method('chat');
+        $ai->expects(self::once())->method('chatStream')
+            ->with(self::anything(), self::isCallable(), 7, self::callback(static fn (array $o): bool => true === $o['reasoning'] && 'max' === $o['reasoning_effort'] && 'required' === $o['tool_choice']))
+            ->willReturn(['content' => '', 'tool_calls' => [['id' => 'c1', 'type' => 'function', 'function' => ['name' => ChatLoopTools::FINISH, 'arguments' => '{"result":"Done.","outcome":"done"}']]]]);
+        $state = $this->state('anthropic');
+        $state->thinking = ['reasoning' => true, 'reasoning_effort' => 'max'];
+        $state->mode = ChatRunState::MODE_FINISH;
+
+        $reply = $this->model($ai, true)->call($state, [], [ChatLoopTools::finish()], 'required');
+
+        self::assertSame('Done.', $reply->toolCalls[0]['args']['result']);
+    }
+
+    /** The notes have a limit of their own, the wrap-up a fixed reserve: a high level could use up either before a word is written. */
+    #[TestWith([ChatRunState::MODE_FREE, 4_000], 'the notes')]
+    #[TestWith([ChatRunState::MODE_WRAP_UP, null], 'the wrap-up')]
+    public function testTheNotesAndTheWrapUpLeaveTheLevelToTheProvider(string $mode, ?int $ownLimit): void
+    {
+        $sent = [];
+        $ai = $this->createMock(AiFacade::class);
+        $ai->expects(self::never())->method('chatStream');
+        $ai->expects(self::once())->method('chat')->willReturnCallback(static function (array $messages, ?int $userId, array $options) use (&$sent): array {
+            $sent = $options;
+
+            return ['content' => 'ok'];
+        });
+        $state = $this->state('openaicompatible');
+        $state->thinking = ['reasoning' => true, 'reasoning_effort' => 'max', 'disable_thinking' => true, 'modelFeatures' => ['reasoning']];
+        $state->mode = $mode;
+
+        $this->model($ai, true)->call($state, [], [], null, null, $ownLimit);
+
+        self::assertArrayNotHasKey('reasoning', $sent);
+        self::assertArrayNotHasKey('reasoning_effort', $sent);
+        self::assertTrue($sent['disable_thinking'], 'a model that hides its answer behind thinking never thinks');
     }
 
     public function testAProviderFailureBecomesAModelFailure(): void
