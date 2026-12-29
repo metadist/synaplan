@@ -110,7 +110,7 @@ export function stepFrom(
     }
     case 'plan.updated': {
       const items = planFrom(data.items)
-      return items === null || items.length === 0 ? null : { kind: 'plan', seq, items }
+      return items === null ? null : { kind: 'plan', seq, items }
     }
     case 'notes.compacted':
       return { kind: 'summarized', seq }
@@ -135,16 +135,20 @@ export function stepFrom(
 /**
  * Adds a step in the order it happened. The same step read twice (from the
  * stream and from the log) stays once. A run has one plan: a later one takes
- * the place of the earlier.
+ * the place of the earlier, and an empty one takes it away.
  */
 export function addStep(steps: RunStep[], step: RunStep): void {
   if (steps.some((known) => known.seq === step.seq)) return
   if (step.kind === 'plan') {
     const at = steps.findIndex((known) => known.kind === 'plan')
     if (at >= 0) {
-      if (steps[at].seq < step.seq) steps[at] = { ...step, seq: steps[at].seq }
+      if (steps[at].seq < step.seq) {
+        if (step.items.length === 0) steps.splice(at, 1)
+        else steps[at] = { ...step, seq: steps[at].seq }
+      }
       return
     }
+    if (step.items.length === 0) return
   }
   const after = steps.findIndex((known) => known.seq > step.seq)
   if (after < 0) steps.push(step)
