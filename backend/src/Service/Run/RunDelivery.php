@@ -16,7 +16,7 @@ namespace App\Service\Run;
  */
 final readonly class RunDelivery
 {
-    /** Longer than any delivery takes: a few rows and the jobs that follow. */
+    /** Longer than a delivery takes: a few rows and the jobs it queues, no model call. */
     public const DELIVERING_SECONDS = 120;
 
     private const DELIVERING = 'delivering';

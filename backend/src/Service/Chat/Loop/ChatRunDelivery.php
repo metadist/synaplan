@@ -63,7 +63,8 @@ final readonly class ChatRunDelivery
             return false;
         }
 
-        return $this->once->once($state->runId, function () use ($state): void {
+        $answered = null;
+        $delivered = $this->once->once($state->runId, function () use ($state, &$answered): void {
             $chat = $this->chats->find($state->chatId);
             $question = $this->question($state);
             if (!$chat instanceof Chat || ($chat->getUserId() !== $state->userId && (null === $question || !$this->em->getRepository(User::class)->exists($state->userId)))) {
@@ -78,8 +79,14 @@ final readonly class ChatRunDelivery
                 $this->projectBoard->afterAnswer($chat, ChatRunQuestions::answeredIn($state->messages));
             }
             $this->memory->afterAnswer($state, self::text($state));
-            $this->title->afterAnswer($state, $chat);
+            $answered = $chat;
         });
+        if ($answered instanceof Chat) {
+            // A model writes the title and may take its time: the answer counts as delivered before.
+            $this->title->afterAnswer($state, $answered);
+        }
+
+        return $delivered;
     }
 
     /** Whether nothing is left to post: the answer is in its chat, or this run has none to post into. */
@@ -207,12 +214,14 @@ final readonly class ChatRunDelivery
         return $this->ownRow($state, $state->replyMessageId, 'OUT');
     }
 
-    /** Whether the message holds the answer of the run that went on from this one: a late delivery leaves it alone. */
+    /**
+     * Whether the message belongs to a run that went on from this one: a late
+     * delivery leaves its answer alone. An earlier run named there is the one
+     * this run went on from. Ids sort by the time a run started.
+     */
     private function continued(ChatRunState $state): bool
     {
-        $run = $this->replyRow($state)?->getMeta(self::META) ?? '';
-
-        return '' !== $run && $state->runId !== $run;
+        return strcmp($this->replyRow($state)?->getMeta(self::META) ?? '', $state->runId) > 0;
     }
 
     private function ownRow(ChatRunState $state, ?int $id, string $direction): ?Message
