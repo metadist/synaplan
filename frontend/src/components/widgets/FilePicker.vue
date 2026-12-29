@@ -64,7 +64,9 @@
               v-for="file in filteredFiles"
               :key="file.messageId"
               class="flex items-center gap-3 p-3 rounded-lg surface-chip cursor-pointer hover:opacity-80 transition-opacity"
-              :class="{ 'ring-2 ring-[var(--brand)]': selectedFiles.has(file.messageId) }"
+              :class="{
+                'ring-2 ring-inset ring-[var(--brand)]': selectedFiles.has(file.messageId),
+              }"
             >
               <input
                 type="checkbox"

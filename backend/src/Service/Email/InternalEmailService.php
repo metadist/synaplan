@@ -409,21 +409,17 @@ final readonly class InternalEmailService
     }
 
     /**
-     * Which tool is waiting, and where to decide, in the account language.
+     * Which action is waiting, and where to decide, in the account language.
      * The request body is never included.
      */
-    public function sendApprovalRequestEmail(string $to, string $toolName, string $inboxUrl, string $locale): void
+    public function sendApprovalRequestEmail(string $to, string $actionName, string $inboxUrl, string $locale): void
     {
-        $toolName = trim($toolName);
-        if ('' === $toolName) {
-            $toolName = $this->translator->trans('email.approval_request.unnamed_tool', [], 'emails', $locale);
-        }
         $this->sendTaskResultEmail(
             $to,
             $this->translator->trans('email.approval_request.subject', [], 'emails', $locale),
             $this->translator->trans(
                 'email.approval_request.body',
-                ['%tool%' => $toolName, '%url%' => $inboxUrl],
+                ['%tool%' => $actionName, '%url%' => $inboxUrl],
                 'emails',
                 $locale
             ),
@@ -450,12 +446,12 @@ final readonly class InternalEmailService
     }
 
     /**
-     * @param list<string> $previews
+     * @param list<string> $actions what each waiting approval does, in the account language
      */
-    public function sendApprovalDigestEmail(string $to, array $previews, int $count, string $locale): void
+    public function sendApprovalDigestEmail(string $to, array $actions, int $count, string $locale): void
     {
         $frontendUrl = $_ENV['FRONTEND_URL'] ?? $_ENV['APP_URL'] ?? 'http://localhost:5173';
-        $lines = array_map(static fn (string $preview): string => '- '.$preview, array_slice($previews, 0, 20));
+        $lines = array_map(static fn (string $action): string => '- '.$action, array_slice($actions, 0, 20));
         $this->sendTaskResultEmail(
             $to,
             $this->translator->trans('email.approval_digest.subject', ['%count%' => $count], 'emails', $locale),

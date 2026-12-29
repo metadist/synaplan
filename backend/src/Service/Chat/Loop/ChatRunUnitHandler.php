@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Loop;
 
+use App\Service\Http\ConnectionHeartbeat;
 use App\Service\Run\RunClaim;
+use App\Service\Run\RunClaimLost;
 use App\Service\Run\RunState;
 use App\Service\Run\RunUnitHandler;
 use App\Service\Run\RunUnitResult;
@@ -21,8 +23,21 @@ use Psr\Log\LoggerInterface;
  */
 final readonly class ChatRunUnitHandler implements RunUnitHandler
 {
-    /** Four minutes; a live unit renews it between its calls. */
+    /**
+     * Four minutes: how long a run stands still when its worker died. A live
+     * unit renews it between its calls, and while an HTTP request of one is open.
+     */
     public const LEASE_MS = 240_000;
+
+    /** Several tries within one lease, so a short outage of the store loses no unit. */
+    private const RENEW_SECONDS = 30;
+
+    /**
+     * The longest one request may take. A provider class ends a call that
+     * falls silent, but not one that never finishes. In this time a model
+     * writes 128,000 tokens, thinking included, at 71 tokens a second.
+     */
+    private const MAX_CALL_SECONDS = 1_800;
 
     /**
      * A lost lock (the person's next message writes the same chat) ends a
@@ -40,6 +55,7 @@ final readonly class ChatRunUnitHandler implements RunUnitHandler
         private LoggerInterface $logger,
         private ChatRunMediaWait $media,
         private ManagerRegistry $doctrine,
+        private ConnectionHeartbeat $connections,
     ) {
     }
 
@@ -56,12 +72,20 @@ final readonly class ChatRunUnitHandler implements RunUnitHandler
     public function run(RunState $state, string $unit, RunClaim $claim): RunUnitResult
     {
         $chat = self::chat($state);
-        $next = $this->step->run($chat, $claim);
-        if (null === $next) {
-            $this->checkBeforeDelivery($chat);
-        }
+        try {
+            return $this->connections->during($claim->renew(...), self::RENEW_SECONDS, self::MAX_CALL_SECONDS, function () use ($chat, $claim): RunUnitResult {
+                $next = $this->step->run($chat, $claim);
+                if (null === $next) {
+                    $this->checkBeforeDelivery($chat);
+                }
 
-        return new RunUnitResult($next);
+                return new RunUnitResult($next);
+            });
+        } catch (RunClaimLost $lost) {
+            $this->logger->warning('Another worker took over a step of a chat run; the work of this one is dropped', ['run_id' => $claim->runId, 'seq' => $claim->seq]);
+
+            throw $lost;
+        }
     }
 
     public function cancel(RunState $state): RunUnitResult

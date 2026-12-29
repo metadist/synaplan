@@ -135,11 +135,13 @@
     0 0 1px var(--v2-glow);
 }
 
+/* No box-shadow here: it would delete the rings (focus, error, selected) that
+   an element on this surface asks for. They are box-shadows from the utilities
+   layer, and this file has no layer, so it wins. */
 .design-v2 .surface-chip {
   background: var(--bg-chip);
   border: 1px solid rgba(0, 0, 0, 0.06);
   border-radius: 0.625rem;
-  box-shadow: none;
 }
 .design-v2.dark .surface-chip {
   border: 1px solid rgba(255, 255, 255, 0.06);
@@ -1599,6 +1601,24 @@
   background: rgba(255, 255, 255, 0.28);
   border-color: #fff;
   box-shadow: none;
+}
+/* The fill of the primary button is the fill of the bubble: turned around,
+   its shape shows in every theme. */
+.design-v2 .bubble-user .btn-primary,
+.design-v2 .bubble-user .btn-primary:hover {
+  color: var(--brand-fill);
+  background: #fff;
+  border-color: #fff;
+}
+.design-v2 .bubble-user .btn-primary:hover {
+  background: rgba(255, 255, 255, 0.88);
+}
+.design-v2 .bubble-user .message-badge {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.16);
+}
+.design-v2 .bubble-user .message-badge > * {
+  opacity: 1;
 }
 .design-v2 .bubble-user .icon-ghost,
 .design-v2.dark .bubble-user .icon-ghost,

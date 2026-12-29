@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import { useApprovalAction } from '@/composables/useApprovalAction'
 import { useDialog } from '@/composables/useDialog'
 import type { Approval } from '@/services/api/approvalsApi'
 
@@ -18,29 +19,17 @@ const emit = defineEmits<{
   openContext: [id: number]
 }>()
 
-const { t, te } = useI18n()
+const { t } = useI18n()
+const { actionTitle, actionDetails } = useApprovalAction()
 const dialog = useDialog()
 const router = useRouter()
 
 const isMcpTool = computed(() => props.approval.tool.startsWith('mcp:'))
 
-// A built-in action ("skill:save_to_folder") gets a heading in the person's
-// language; the line under it drops the raw name the server puts in front.
-const skill = computed(() =>
-  props.approval.tool.startsWith('skill:') ? props.approval.tool.slice('skill:'.length) : null
-)
-const skillTitle = computed(() => {
-  const key = `approvals.skillTitle.${skill.value}`
-  return skill.value && te(key) ? t(key) : null
-})
-const details = computed(() => {
-  const preview = props.approval.preview || ''
-  const prefix = `${skill.value} — `
-  if (skillTitle.value && preview.startsWith(prefix)) return preview.slice(prefix.length)
-  // The title already names the tool: its bare name below it says nothing more.
-  if (skillTitle.value && (preview === '' || preview === skill.value)) return ''
-  return preview || props.approval.tool
-})
+// A built-in action gets a heading in the person's language; the line under it
+// drops the raw name the server puts in front.
+const title = computed(() => actionTitle(props.approval))
+const details = computed(() => actionDetails(props.approval))
 const connection = computed(() => props.approval.connection ?? null)
 
 const openPermissions = () => {
@@ -126,13 +115,13 @@ const onReject = async () => {
         >{{ approval.resolvedRequest.body }}</pre>
     </div>
     <template v-else-if="!isPublishReview">
-      <p v-if="skillTitle" class="txt-primary font-semibold" data-testid="approval-title">
-        {{ skillTitle }}
+      <p v-if="title" class="txt-primary font-semibold" data-testid="approval-title">
+        {{ title }}
       </p>
       <p
         v-if="details"
         class="txt-primary whitespace-pre-wrap break-words max-h-64 overflow-y-auto"
-        :class="skillTitle ? 'text-sm' : 'font-medium'"
+        :class="title ? 'text-sm' : 'font-medium'"
         data-testid="approval-preview"
       >
         {{ details }}

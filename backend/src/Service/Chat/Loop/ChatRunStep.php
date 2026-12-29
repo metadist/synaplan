@@ -6,6 +6,7 @@ namespace App\Service\Chat\Loop;
 
 use App\Service\Project\Board\ProjectBoardDispatcher;
 use App\Service\Run\RunClaim;
+use App\Service\Run\RunClaimLost;
 use App\Service\Tool\Execution\ToolLimits;
 
 /**
@@ -60,6 +61,8 @@ final readonly class ChatRunStep
 
     /**
      * @return string|null the next unit, or null when the run ended or waits
+     *
+     * @throws RunClaimLost when another worker took the unit over
      */
     public function run(ChatRunState $state, RunClaim $claim): ?string
     {
@@ -85,14 +88,14 @@ final readonly class ChatRunStep
             }
             $limit = $check->limitMicro;
             if (ChatRunState::MODE_FREE === $state->mode && $this->compactor->due($state, self::fixed($state, $scope))) {
-                $claim->renew();
+                $claim->keep();
 
                 return $this->compact($state, $scope);
             }
         }
-        $claim->renew();
+        $claim->keep();
 
-        return $this->call($state, $scope, $limit);
+        return $this->call($state, $scope, $limit, $claim);
     }
 
     /** The run was asked to stop before this unit began. */
@@ -170,7 +173,7 @@ final readonly class ChatRunStep
         return ChatLoopPrompt::system($state, $scope).(ChatLoopPrompt::projectNow($state, $scope) ?? '');
     }
 
-    private function call(ChatRunState $state, ChatRunScope $scope, ?int $limit): ?string
+    private function call(ChatRunState $state, ChatRunScope $scope, ?int $limit, RunClaim $claim): ?string
     {
         $messages = [['role' => 'system', 'content' => ChatLoopPrompt::system($state, $scope)], ...$state->messages];
         $project = ChatLoopPrompt::projectNow($state, $scope);
@@ -195,13 +198,22 @@ final readonly class ChatRunStep
         }
         $this->events->append($state->runId, ChatRunEvents::STEP, ['step' => $state->steps + 1]);
         // The finish call writes its answer into a tool call or a JSON object: neither is shown as it comes.
-        $speaker = ChatRunState::MODE_FREE === $state->mode ? new ChatRunSpeaker($this->events, $state) : null;
+        $speaker = ChatRunState::MODE_FREE === $state->mode ? new ChatRunSpeaker($this->events, $state, $claim) : null;
+        $reply = null;
         try {
             $reply = $this->model->call($state, $messages, $tools, $choice, $speaker);
         } catch (ChatRunModelFailed) {
-            return $this->answers->failed($state);
+            // Told below, unless the unit is no longer ours to end.
         } finally {
+            // Asked first: the speaker of a lost unit keeps its last words to itself.
+            $held = $claim->held();
             $speaker?->close();
+        }
+        if (!$held) {
+            throw new RunClaimLost($state->runId);
+        }
+        if (null === $reply) {
+            return $this->answers->failed($state);
         }
         $this->narrate($state, $reply);
 
@@ -278,7 +290,7 @@ final readonly class ChatRunStep
             $this->record($state, $call, $result, intdiv(hrtime(true) - $began, 1_000_000));
             $this->stall->record($state, $call, $result);
             array_shift($state->pending);
-            $claim->renew();
+            $claim->keep();
         }
         $this->stall->endStep($state);
 

@@ -1355,7 +1355,8 @@
       "share_link": "Öffentlichen Link erstellen",
       "send_to_platform": "An eine verbundene Plattform senden",
       "outbound_webhook": "An einen Webhook senden",
-      "mcp_action": "Daten in einer verbundenen App ändern"
+      "mcp_action": "Daten in einer verbundenen App ändern",
+      "code_run": "Dateien mit Code bearbeiten"
     }
   },
   "knowledgeSources": {

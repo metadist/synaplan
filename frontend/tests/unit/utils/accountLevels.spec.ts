@@ -56,6 +56,17 @@ function* sourceFiles(directory: string): Generator<string> {
 type TemplateRoot = NonNullable<SFCTemplateBlock['ast']>
 type TemplateChild = TemplateRoot['children'][number]
 
+const LEVEL_CODE = new RegExp(`\\b(?:${LEVEL_ORDER.join('|')})\\b`, 'g')
+
+/**
+ * Whether the text of a source file names a level twice, in code or not. A
+ * file that does not cannot hold a list, and parsing every file is slow
+ * enough to run into the timeout on a busy runner.
+ */
+function namesTwoLevels(source: string): boolean {
+  return (source.match(LEVEL_CODE)?.length ?? 0) >= 2
+}
+
 /**
  * The arrays in the code of a source file that hold two or more level codes
  * as strings, read with the TypeScript parser. One code alone is a
@@ -65,6 +76,9 @@ type TemplateChild = TemplateRoot['children'][number]
  * template are not, so a list written there as an example is no offender.
  */
 function levelLists(source: string, fileName = 'source.ts'): string[] {
+  if (!namesTwoLevels(source)) {
+    return []
+  }
   const found: string[] = []
   for (const code of codeOf(source, fileName)) {
     const file = ts.createSourceFile(fileName, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
@@ -353,10 +367,11 @@ describe('level lists in the frontend sources', () => {
     ])
     expect(levelLists('z.enum(["NEW",\n  "PRO"])')).toEqual(['["NEW", "PRO"]'])
     expect(levelLists("['BUSINESS', 'ADMIN'].includes(level)")).toHaveLength(1)
-    expect(levelLists("const free = ['NEW', 'ANONYMOUS']")).toEqual([])
+    // The comments name two levels, so the parser reads these two and not only the text filter.
+    expect(levelLists("const free = ['NEW', 'ANONYMOUS'] // not PRO")).toEqual([])
+    expect(levelLists("const words = ['new', 'pro', 'team'] // not NEW, PRO")).toEqual([])
     expect(levelLists("if (level === 'PRO' || level === 'TEAM') {}")).toEqual([])
     expect(levelLists("const icons = { NEW: 'a', PRO: 'b', TEAM: 'c' }")).toEqual([])
-    expect(levelLists("const words = ['new', 'pro', 'team']")).toEqual([])
     expect(levelLists("badges[paid ? 'PRO' : 'NEW']")).toEqual([])
     expect(levelLists("type Paid = ['PRO', 'TEAM']")).toEqual(["['PRO', 'TEAM']"])
   })
