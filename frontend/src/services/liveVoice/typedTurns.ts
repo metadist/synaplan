@@ -55,14 +55,14 @@ export function typedTurnFiles(files: readonly UploadedFile[]): MessageFile[] {
 
 type TypedTool = { command: string; label: string; icon: string }
 
-/** The tool badges a typed message can carry, as the chat draws them. */
+/** The tools a typed message can start with, as the chat stores them. */
 const TOOLS: Record<string, Omit<TypedTool, 'command'>> = {
   search: { label: 'Web Search', icon: 'mdi:web' },
   pic: { label: 'Image Generation', icon: 'mdi:image' },
   vid: { label: 'Video Generation', icon: 'mdi:video' },
 }
 
-/** How the person's own bubble looks: the text without the tool's command, and the badge. */
+/** How the person's own bubble looks: the text without the tool's command. */
 export interface TypedBubble {
   text: string
   tool: TypedTool | null

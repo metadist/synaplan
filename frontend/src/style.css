@@ -1869,10 +1869,6 @@
   .tool-badge:hover .tool-badge__x {
     opacity: 1;
   }
-  /* Read-only variant shown inside a sent message bubble. */
-  .tool-badge--static {
-    cursor: default;
-  }
 
   .tool-badge--search {
     background: rgba(59, 130, 246, 0.14);
@@ -1907,7 +1903,7 @@
     border-color: rgba(251, 191, 36, 0.38);
   }
 
-  /* Badge of a message whose tool has no colour of its own. */
+  /* The web search label on a message. */
   .message-badge {
     background: var(--brand-alpha-light);
     color: var(--brand);
