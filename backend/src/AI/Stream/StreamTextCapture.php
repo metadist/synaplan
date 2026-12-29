@@ -7,12 +7,14 @@ namespace App\AI\Stream;
 /**
  * Collects the user-visible answer while a stream is forwarded.
  *
- * The facade's chunks are plain text or {@see StreamChunk} arrays. The
- * Messages API emits either those same text deltas as event arrays, or raw
- * SSE bytes that can split mid-line. Both shapes land in {@see text()} so a
- * usage row can estimate tokens when the provider sent none. Streamed
- * reasoning is kept apart in {@see reasoning()}: it is never part of the
- * answer, but the provider bills it as output.
+ * Whoever opens the stream says what a plain string in it is, because the
+ * string does not tell: an answer may hold a line that begins with "data:".
+ * The facade's chunks are text or {@see StreamChunk} arrays ({@see wrap()}).
+ * The Messages API emits its text deltas as event arrays, or as raw SSE bytes
+ * that can split mid-line ({@see wrapEvents()}). All of them land in
+ * {@see text()}, so a usage row can estimate tokens when the provider sent
+ * none. Streamed reasoning is kept apart in {@see reasoning()}: it is never
+ * part of the answer, but the provider bills it as output.
  */
 final class StreamTextCapture
 {
@@ -20,15 +22,23 @@ final class StreamTextCapture
 
     private string $reasoning = '';
 
+    /** The start of an SSE line whose end has not come yet. */
     private string $pending = '';
 
-    public function __construct(private readonly \Closure $inner)
+    private function __construct(private readonly \Closure $inner, private readonly bool $stringsAreEvents)
     {
     }
 
+    /** For a stream whose plain strings are the answer's text. */
     public static function wrap(callable $inner): self
     {
-        return new self($inner instanceof \Closure ? $inner : \Closure::fromCallable($inner));
+        return new self($inner(...), false);
+    }
+
+    /** For a stream whose plain strings are raw SSE bytes. */
+    public static function wrapEvents(callable $inner): self
+    {
+        return new self($inner(...), true);
     }
 
     public function __invoke(mixed $chunk): void
@@ -39,14 +49,7 @@ final class StreamTextCapture
 
     public function text(): string
     {
-        if ('' === $this->pending) {
-            return $this->text;
-        }
-        if (self::looksLikeSse($this->pending)) {
-            $this->text .= self::textFromSseLine(rtrim($this->pending, "\r\n"));
-        } else {
-            $this->text .= $this->pending;
-        }
+        $this->text .= self::textFromSseLine(rtrim($this->pending, "\r"));
         $this->pending = '';
 
         return $this->text;
@@ -60,7 +63,7 @@ final class StreamTextCapture
     private function absorb(mixed $chunk): void
     {
         if (is_string($chunk)) {
-            $this->absorbString($chunk);
+            $this->stringsAreEvents ? $this->absorbEvents($chunk) : $this->text .= $chunk;
 
             return;
         }
@@ -84,30 +87,14 @@ final class StreamTextCapture
         }
     }
 
-    private function absorbString(string $chunk): void
+    private function absorbEvents(string $bytes): void
     {
-        $this->pending .= $chunk;
-        if (!self::looksLikeSse($this->pending)) {
-            $this->text .= $this->pending;
-            $this->pending = '';
-
-            return;
-        }
+        $this->pending .= $bytes;
         while (false !== ($pos = strpos($this->pending, "\n"))) {
             $line = rtrim(substr($this->pending, 0, $pos), "\r");
             $this->pending = substr($this->pending, $pos + 1);
             $this->text .= self::textFromSseLine($line);
         }
-    }
-
-    private static function looksLikeSse(string $buffer): bool
-    {
-        $trimmed = ltrim($buffer, "\r\n");
-
-        return str_starts_with($trimmed, 'event:')
-            || str_starts_with($trimmed, 'data:')
-            || str_contains($buffer, "\ndata:")
-            || str_contains($buffer, "\nevent:");
     }
 
     private static function textFromSseLine(string $line): string
