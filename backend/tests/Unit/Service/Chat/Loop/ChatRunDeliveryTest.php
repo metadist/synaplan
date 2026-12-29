@@ -14,6 +14,7 @@ use App\Repository\UserRepository;
 use App\Service\Chat\Loop\ChatRunContinuation;
 use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunEnd;
+use App\Service\Chat\Loop\ChatRunEvents;
 use App\Service\Chat\Loop\ChatRunFollowUp;
 use App\Service\Chat\Loop\ChatRunForwarding;
 use App\Service\Chat\Loop\ChatRunMemory;
@@ -23,6 +24,7 @@ use App\Service\Chat\Loop\ChatRunTitle;
 use App\Service\Message\MessageForwardingService;
 use App\Service\Project\Board\ProjectBoardDispatcher;
 use App\Service\Project\Brief\ProjectBriefDispatcher;
+use App\Service\Run\RunKeyspace;
 use App\Tests\Unit\Service\Run\MemoryRunKeys;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -59,6 +61,15 @@ final class ChatRunDeliveryTest extends TestCase
     private array $forwarded = [];
 
     private bool $queueFails = false;
+
+    private MockClock $clock;
+
+    private MemoryRunKeys $keys;
+
+    protected function setUp(): void
+    {
+        $this->clock = new MockClock();
+    }
 
     public function testTheAnswerGoesIntoTheMessageTheTurnWrote(): void
     {
@@ -210,6 +221,65 @@ final class ChatRunDeliveryTest extends TestCase
         self::assertSame(['The answer.'], $this->memorySteps, 'and the memory step once, with what was posted');
     }
 
+    /** Two writers of the same message and chat lock each other out, and the page shows an error under a stored answer. */
+    public function testTheStreamWaitsUntilTheWorkerHasPostedAndNoLonger(): void
+    {
+        $delivery = $this->delivery($this->row(self::CHAT_ID, self::OWNER));
+        $worker = $this->workerAtIt($delivery);
+        $this->keys->whileAwaiting = static fn (): mixed => $worker->resume();
+        $started = $this->clock->now();
+
+        $delivery->deliverOrAwait($this->finished());
+
+        self::assertTrue($worker->isTerminated(), 'the stream goes on once the worker has posted');
+        self::assertTrue($delivery->isDone($this->finished()));
+        self::assertCount(1, $this->persisted, 'the stream does not post what the worker posted');
+        self::assertLessThan(0.1, (float) $this->clock->now()->format('U.u') - (float) $started->format('U.u'), 'the post wakes the stream');
+    }
+
+    public function testThePostShowsNoReaderAnEvent(): void
+    {
+        $delivery = $this->delivery($this->row(self::CHAT_ID, self::OWNER));
+        $events = new ChatRunEvents($this->keys);
+        $ended = $events->last(self::RUN_ID);
+
+        $delivery->deliver($this->finished());
+
+        self::assertSame($ended + 1, $events->last(self::RUN_ID));
+        self::assertSame([], $events->replay(self::RUN_ID, $ended));
+    }
+
+    public function testTheStreamPostsTheAnswerWhenTheWorkerFailsAtIt(): void
+    {
+        $delivery = $this->delivery($this->row(self::CHAT_ID, self::OWNER));
+        $worker = $this->workerAtIt($delivery);
+        $this->keys->whileAwaiting = static function () use ($worker): void {
+            try {
+                $worker->throw(new \RuntimeException('The database ended the transaction.'));
+            } catch (\RuntimeException) {
+            }
+        };
+        $posted = \count($this->persisted);
+
+        $delivery->deliverOrAwait($this->finished());
+
+        self::assertCount($posted + 1, $this->persisted);
+        self::assertTrue($delivery->isDone($this->finished()));
+    }
+
+    public function testTheStreamDoesNotWaitLongForAWorkerThatDiedAtIt(): void
+    {
+        $delivery = $this->delivery($this->row(self::CHAT_ID, self::OWNER));
+        $worker = $this->workerAtIt($delivery);
+        $started = $this->clock->now()->getTimestamp();
+
+        $delivery->deliverOrAwait($this->finished());
+
+        self::assertFalse($worker->isTerminated());
+        self::assertSame(3, $this->clock->now()->getTimestamp() - $started);
+        self::assertFalse($delivery->isDone($this->finished()));
+    }
+
     public function testTheBoardReadsTheAnswerWithWhatThePersonAnsweredOnTheCard(): void
     {
         $questions = ChatRunQuestions::parse(['questions' => [['id' => 'time', 'text' => 'What time on Friday?', 'options' => ['9:00', '10:00']]]]);
@@ -359,6 +429,20 @@ final class ChatRunDeliveryTest extends TestCase
         return $first.str_repeat('0', 25);
     }
 
+    /**
+     * A worker in the middle of posting the run's answer: its write to the database is on the way.
+     *
+     * @return \Fiber<null, mixed, bool, mixed>
+     */
+    private function workerAtIt(ChatRunDelivery $delivery): \Fiber
+    {
+        $worker = new \Fiber(fn (): bool => $delivery->deliver($this->finished()));
+        $worker->start();
+        self::assertTrue($worker->isSuspended());
+
+        return $worker;
+    }
+
     private function finished(int $person = self::OWNER, ?int $incoming = null): ChatRunState
     {
         $state = new ChatRunState(self::RUN_ID, $person, self::CHAT_ID, $incoming, 'anthropic', 'm', 'en', '', [], 1);
@@ -402,6 +486,9 @@ final class ChatRunDeliveryTest extends TestCase
 
     private function delivery(Message $row, ?ProjectBoardDispatcher $board = null, ?Message $question = null): ChatRunDelivery
     {
+        $this->keys = new MemoryRunKeys($this->clock);
+        $this->keys->set(RunKeyspace::runs()->state(self::RUN_ID), '{}', null);
+        (new ChatRunEvents($this->keys))->append(self::RUN_ID, ChatRunEvents::ENDED);
         $chat = (new Chat())->setUserId(self::OWNER);
         (new \ReflectionProperty(Chat::class, 'id'))->setValue($chat, self::CHAT_ID);
         $chats = $this->createStub(ChatRepository::class);
@@ -416,10 +503,13 @@ final class ChatRunDeliveryTest extends TestCase
         $em->method('persist')->willReturnCallback(function (object $entity): void {
             $this->persisted[] = $entity;
         });
+        $em->method('flush')->willReturnCallback(static function (): void {
+            // Only a worker of workerAtIt() runs in a fiber.
+            null === \Fiber::getCurrent() || \Fiber::suspend();
+        });
         $users = $this->createStub(UserRepository::class);
         $users->method('exists')->willReturn(true);
         $em->method('getRepository')->willReturn($users);
-        $clock = new MockClock();
         $brief = $this->createStub(ProjectBriefDispatcher::class);
         $brief->method('afterAnswer')->willReturnCallback(function (): void {
             ++$this->briefQueued;
@@ -448,6 +538,6 @@ final class ChatRunDeliveryTest extends TestCase
         });
         $followUp = new ChatRunFollowUp(new ChatRunForwarding($channel, $bus, new NullLogger()), $brief, $board ?? $this->createStub(ProjectBoardDispatcher::class), $memory, $title);
 
-        return new ChatRunDelivery(new MemoryRunKeys($clock), $chats, $messages, $this->createStub(MessageMetaRepository::class), $em, $clock, $followUp);
+        return new ChatRunDelivery($this->keys, $chats, $messages, $this->createStub(MessageMetaRepository::class), $em, $this->clock, $followUp, new ChatRunEvents($this->keys));
     }
 }

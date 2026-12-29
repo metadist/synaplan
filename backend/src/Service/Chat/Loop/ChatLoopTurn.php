@@ -213,9 +213,9 @@ final readonly class ChatLoopTurn
             ? $this->tail->follow($start->runId, (int) $scope->user->getId(), (string) ($turn->options['track_id'] ?? ''), $streamCallback, $progressCallback)
             : null;
         if (null !== $state && $state->isTerminal()) {
-            // Whoever comes first posts it; the stream must not wait for the worker.
+            // Whoever comes first posts it; the stream writes the same rows only after that.
             try {
-                $this->delivery->deliver($state);
+                $this->delivery->deliverOrAwait($state);
             } catch (RunStoreUnavailable) {
                 // Its worker posts it.
             }

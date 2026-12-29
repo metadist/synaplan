@@ -70,6 +70,18 @@ final readonly class RunEventLog
     }
 
     /**
+     * The number of the log's last event, whatever its name; 0 while there is none.
+     *
+     * @throws RunStoreUnavailable when the store did not answer
+     */
+    public function last(string $runId): int
+    {
+        $last = $this->keys->range($this->keyspace->events($runId), -1, -1);
+
+        return [] === $last ? 0 : RunEventRecord::parse($last[0])['seq'] ?? 0;
+    }
+
+    /**
      * @return list<array{seq: int, event: string, data: array<string, mixed>}>
      */
     public function replay(string $runId, int $after): array

@@ -7,6 +7,8 @@ namespace App\Service\Chat\Loop;
 use App\Service\Run\RunEventLog;
 use App\Service\Run\RunKeys;
 use App\Service\Run\RunKeyspace;
+use App\Service\Run\RunNotFound;
+use App\Service\Run\RunStoreUnavailable;
 
 /**
  * The event log of chat runs at `run:{id}:events`. Only the person who started a
@@ -41,20 +43,26 @@ final readonly class ChatRunEvents
 
     public const NAMES = [self::STARTED, self::STEP, self::TEXT, self::TOOL_CALL, self::TOOL_RESULT, self::PLAN, self::WAITING, self::RESUMED, self::ENDED, self::CHECKED, self::CIRCLING, self::WRAP_UP, self::NOTES, self::THOUGHT, self::SAID];
 
+    /** Nothing is left to post. Written to wake who waits for that; no reader of the log gets it. */
+    private const POSTED = 'run.posted';
+
     private RunEventLog $log;
+
+    private RunEventLog $marks;
 
     public function __construct(
         RunKeys $keys,
         private ?ChatRunStepLog $kept = null,
     ) {
         $this->log = new RunEventLog($keys, RunKeyspace::runs(), self::NAMES);
+        $this->marks = new RunEventLog($keys, RunKeyspace::runs(), [self::POSTED]);
     }
 
     /**
      * @param array<string, mixed> $data
      *
-     * @throws \App\Service\Run\RunNotFound         when the run is gone
-     * @throws \App\Service\Run\RunStoreUnavailable when the store did not answer
+     * @throws RunNotFound         when the run is gone
+     * @throws RunStoreUnavailable when the store did not answer
      */
     public function append(string $runId, string $event, array $data = []): int
     {
@@ -62,6 +70,26 @@ final readonly class ChatRunEvents
         $this->kept?->keep($runId, $seq, $event, $data);
 
         return $seq;
+    }
+
+    /** Wakes who waits until the run's answer is posted. A run that is gone has nobody waiting. */
+    public function posted(string $runId): void
+    {
+        try {
+            $this->marks->append($runId, self::POSTED, []);
+        } catch (RunNotFound|RunStoreUnavailable) {
+            // Who waits looks again by itself.
+        }
+    }
+
+    /**
+     * The number of the run's last event: what comes after it ends an {@see await()}.
+     *
+     * @throws RunStoreUnavailable when the store did not answer
+     */
+    public function last(string $runId): int
+    {
+        return $this->log->last($runId);
     }
 
     /** Returns once an event after `$after` exists, or after `$blockMs`. */

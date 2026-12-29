@@ -13,6 +13,7 @@ use App\Repository\MessageRepository;
 use App\Service\Run\RunDelivery;
 use App\Service\Run\RunKeys;
 use App\Service\Run\RunKeyspace;
+use App\Service\Run\RunStoreUnavailable;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
 
@@ -34,6 +35,12 @@ final readonly class ChatRunDelivery
 {
     public const META = 'chat_run_id';
 
+    /** Posting takes milliseconds. A worker that has not posted by then died at it or is held up. */
+    private const AWAIT_SECONDS = 3;
+
+    /** A worker that fails at it wakes nobody, so the waiting stream looks again by itself. */
+    private const LOOK_AGAIN_MS = 500;
+
     private RunDelivery $once;
 
     public function __construct(
@@ -44,6 +51,7 @@ final readonly class ChatRunDelivery
         private EntityManagerInterface $em,
         private ClockInterface $clock,
         private ChatRunFollowUp $followUp,
+        private ChatRunEvents $events,
     ) {
         $this->once = new RunDelivery($keys, RunKeyspace::runs());
     }
@@ -69,11 +77,36 @@ final readonly class ChatRunDelivery
             $this->followUp->afterAnswer($state, $chat, $this->post($state, $chat, $question));
             $answered = $chat;
         });
+        if ($delivered) {
+            $this->events->posted($state->runId);
+        }
         if ($answered instanceof Chat) {
             $this->followUp->afterDelivery($state, $answered);
         }
 
         return $delivered;
+    }
+
+    /**
+     * For the stream that followed the run: posts the answer, or waits while
+     * the worker posts it. The stream goes on to write the same message and
+     * chat. Written beside the worker, the two locked each other out, the
+     * database ended one of them, and the page showed an error under an
+     * answer that was stored.
+     *
+     * @throws RunStoreUnavailable when the store did not answer
+     */
+    public function deliverOrAwait(ChatRunState $state): void
+    {
+        $until = $this->clock->now()->getTimestamp() + self::AWAIT_SECONDS;
+        while (true) {
+            // Read before the look, so a post in between still ends the wait.
+            $seen = $this->events->last($state->runId);
+            if ($this->deliver($state) || $this->isDone($state) || $this->clock->now()->getTimestamp() >= $until) {
+                return;
+            }
+            $this->events->await($state->runId, $seen, self::LOOK_AGAIN_MS);
+        }
     }
 
     /** Whether nothing is left to post: the answer is in its chat, or this run has none to post into. */
