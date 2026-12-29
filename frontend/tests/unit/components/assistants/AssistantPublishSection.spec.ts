@@ -216,6 +216,51 @@ describe('AssistantPublishSection', () => {
     expect(wrapper.find('[data-testid="section-share-description"]').exists()).toBe(false)
   })
 
+  it('drops the offered sentence once written instructions filled the description', async () => {
+    getPromptMock.mockResolvedValue({ prompt: 'You are a helpful AI assistant.' })
+    const wrapper = mountSection()
+    await wrapper.get('[data-testid="btn-publish-assistant"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="section-share-description"]').exists()).toBe(true)
+
+    useAgentsStore().current!.description = 'Checks contracts.'
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="section-share-description"]').exists()).toBe(false)
+  })
+
+  it('keeps a sentence the user typed when the description is filled meanwhile', async () => {
+    getPromptMock.mockResolvedValue({ prompt: 'You are a helpful AI assistant.' })
+    vi.mocked(agentsApi.update).mockResolvedValue(agent())
+    const wrapper = mountSection()
+    await wrapper.get('[data-testid="btn-share-assistant"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="input-share-description"]').setValue('My own words.')
+
+    useAgentsStore().current!.description = 'Checks contracts.'
+    await flushPromises()
+    await wrapper.get('[data-testid="btn-share-assistant"]').trigger('click')
+    await wrapper.get('[data-testid="btn-share-description-save"]').trigger('click')
+    await flushPromises()
+
+    expect(agentsApi.update).toHaveBeenCalledWith(3, { description: 'My own words.' })
+    expect(wrapper.getComponent({ name: 'ShareDialog' }).props('isOpen')).toBe(true)
+  })
+
+  it('does not ask when the description was filled while the sentence was being read', async () => {
+    let finishRead: (value: object) => void = () => {}
+    getPromptMock.mockReturnValue(new Promise((resolve) => (finishRead = resolve)))
+    const wrapper = mountSection()
+    await wrapper.get('[data-testid="btn-share-assistant"]').trigger('click')
+
+    useAgentsStore().current!.description = 'Checks contracts.'
+    finishRead({ prompt: 'You are a helpful AI assistant.' })
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="section-share-description"]').exists()).toBe(false)
+    expect(wrapper.getComponent({ name: 'ShareDialog' }).props('isOpen')).toBe(true)
+  })
+
   it('asks nothing when another agent was opened while the sentence was being read', async () => {
     let finishRead: (value: object) => void = () => {}
     getPromptMock.mockReturnValue(new Promise((resolve) => (finishRead = resolve)))
