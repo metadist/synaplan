@@ -9,7 +9,7 @@
           :href="url"
           target="_blank"
           rel="noopener noreferrer"
-          class="block p-3 surface-card hover:ring-1 hover:ring-primary/30 transition-all break-all text-sm font-mono txt-secondary"
+          class="block p-3 surface-card hover:ring-1 hover:ring-brand/30 transition-all break-all text-sm font-mono txt-secondary"
           data-testid="link-message-login"
         >
           {{ url }}

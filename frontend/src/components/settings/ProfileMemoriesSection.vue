@@ -3,7 +3,7 @@
     <section
       id="memories"
       class="surface-card rounded-lg p-6 scroll-mt-24 transition-all duration-500"
-      :class="{ 'ring-4 ring-brand-500/50 shadow-2xl': shouldHighlight }"
+      :class="{ 'ring-4 ring-brand/50 shadow-2xl': shouldHighlight }"
       data-testid="section-memories-settings"
     >
       <h2 class="type-section txt-primary mb-2 flex items-center gap-2">

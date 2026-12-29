@@ -116,6 +116,10 @@
    2. Surface Cards — Frosted Glass
    ---------------------------------------------------------- */
 
+/* The first two shadows are the ring utilities of Tailwind (focus, error,
+   selected). A box-shadow in this file wins over them, because it has no
+   layer, so every shadow of a card carries them along. Without a ring they
+   draw nothing. */
 .design-v2 .surface-card {
   background: var(--bg-card);
   backdrop-filter: blur(var(--v2-blur-md));
@@ -123,6 +127,8 @@
   border-radius: var(--v2-radius);
   border: 1px solid var(--v2-border);
   box-shadow:
+    var(--tw-ring-offset-shadow, 0 0 #0000),
+    var(--tw-ring-shadow, 0 0 #0000),
     0 2px 16px rgba(0, 0, 0, 0.06),
     0 0 1px var(--v2-glow);
   transition:
@@ -131,6 +137,8 @@
 }
 .design-v2.dark .surface-card {
   box-shadow:
+    var(--tw-ring-offset-shadow, 0 0 #0000),
+    var(--tw-ring-shadow, 0 0 #0000),
     0 2px 16px rgba(0, 0, 0, 0.3),
     0 0 1px var(--v2-glow);
 }
@@ -469,7 +477,10 @@
   backdrop-filter: blur(var(--v2-blur-sm));
   -webkit-backdrop-filter: blur(var(--v2-blur-sm));
   border: 1px solid var(--v2-border);
-  box-shadow: 0 0 8px var(--v2-glow);
+  box-shadow:
+    var(--tw-ring-offset-shadow, 0 0 #0000),
+    var(--tw-ring-shadow, 0 0 #0000),
+    0 0 8px var(--v2-glow);
 }
 
 /* Date separator chips — glass */
@@ -837,12 +848,16 @@
   -webkit-backdrop-filter: blur(var(--v2-blur-lg));
   border: 1px solid var(--v2-border);
   box-shadow:
+    var(--tw-ring-offset-shadow, 0 0 #0000),
+    var(--tw-ring-shadow, 0 0 #0000),
     0 16px 64px rgba(0, 0, 0, 0.1),
     0 0 1px var(--v2-glow);
 }
 .design-v2.dark .surface-card.shadow-2xl {
   background: rgba(12, 18, 34, 0.98);
   box-shadow:
+    var(--tw-ring-offset-shadow, 0 0 #0000),
+    var(--tw-ring-shadow, 0 0 #0000),
     0 16px 64px rgba(0, 0, 0, 0.6),
     0 0 1px var(--v2-glow);
 }
@@ -872,6 +887,8 @@
     border-color 0.2s ease,
     box-shadow 0.2s ease;
 }
+/* A focused field shows a line of 2 px in the brand colour: its border and an
+   inner line, which no scrolling box around the field can cut off. */
 .design-v2 input[type='text']:focus,
 .design-v2 input[type='email']:focus,
 .design-v2 input[type='password']:focus,
@@ -881,8 +898,8 @@
 .design-v2 input[type='tel']:focus,
 .design-v2 textarea:focus {
   background: rgba(255, 255, 255, 0.6) !important;
-  border-color: var(--v2-border-hover) !important;
-  box-shadow: 0 0 0 3px rgba(0, 63, 199, 0.08);
+  border-color: var(--brand) !important;
+  box-shadow: inset 0 0 0 1px var(--brand);
 }
 
 .design-v2.dark input[type='text'],
@@ -905,8 +922,8 @@
 .design-v2.dark input[type='tel']:focus,
 .design-v2.dark textarea:focus {
   background: rgba(255, 255, 255, 0.06) !important;
-  border-color: var(--v2-border-hover) !important;
-  box-shadow: 0 0 0 3px rgba(107, 143, 214, 0.06);
+  border-color: var(--brand) !important;
+  box-shadow: inset 0 0 0 1px var(--brand);
 }
 
 /* Checkbox — blend into V2 surface instead of popping white */
@@ -1017,12 +1034,16 @@
 }
 .design-v2 [data-testid='page-statistics'] .surface-card:hover {
   box-shadow:
+    var(--tw-ring-offset-shadow, 0 0 #0000),
+    var(--tw-ring-shadow, 0 0 #0000),
     0 4px 24px rgba(0, 0, 0, 0.08),
     0 0 12px var(--v2-glow);
   transform: translateY(-1px);
 }
 .design-v2.dark [data-testid='page-statistics'] .surface-card:hover {
   box-shadow:
+    var(--tw-ring-offset-shadow, 0 0 #0000),
+    var(--tw-ring-shadow, 0 0 #0000),
     0 4px 24px rgba(0, 0, 0, 0.35),
     0 0 12px var(--v2-glow);
 }
@@ -1139,11 +1160,16 @@
   box-shadow: none !important;
 }
 
-/* Smart Search: the palette panel is the visible field; its input stays bare. */
+/* Smart Search and the new folder of the files page: the box around the input
+   is the visible field and shows the focus; the input itself stays bare. */
 .design-v2 input[data-testid='input-smart-search'],
 .design-v2.dark input[data-testid='input-smart-search'],
 .design-v2 input[data-testid='input-smart-search']:focus,
-.design-v2.dark input[data-testid='input-smart-search']:focus {
+.design-v2.dark input[data-testid='input-smart-search']:focus,
+.design-v2 input[data-testid='input-new-folder-toolbar'],
+.design-v2.dark input[data-testid='input-new-folder-toolbar'],
+.design-v2 input[data-testid='input-new-folder-toolbar']:focus,
+.design-v2.dark input[data-testid='input-new-folder-toolbar']:focus {
   background: transparent !important;
   border-color: transparent !important;
   box-shadow: none !important;
@@ -1417,8 +1443,6 @@
 }
 .design-v2 select:focus {
   background: rgba(255, 255, 255, 0.6);
-  border-color: var(--v2-border-hover);
-  box-shadow: 0 0 0 3px rgba(0, 63, 199, 0.08);
 }
 .design-v2.dark select {
   background: rgba(255, 255, 255, 0.05);
@@ -1426,18 +1450,29 @@
 }
 .design-v2.dark select:focus {
   background: rgba(255, 255, 255, 0.06);
-  border-color: var(--v2-border-hover);
-  box-shadow: 0 0 0 3px rgba(107, 143, 214, 0.06);
+}
+/* The same line for the fields that keep the fill of their own classes. Dark
+   is named again to win over the shadow and border of a dark card. */
+.design-v2 select:focus,
+.design-v2.dark select:focus,
+.design-v2 input:not([type]):focus,
+.design-v2 input[type='date']:focus,
+.design-v2 input[type='datetime-local']:focus,
+.design-v2 input[type='time']:focus,
+.design-v2 input[type='month']:focus,
+.design-v2 input[type='week']:focus {
+  border-color: var(--brand);
+  box-shadow: inset 0 0 0 1px var(--brand);
 }
 
 /* Beats the form-field background and .surface-card, which otherwise hide
    the hover on native dropdowns, date fields, and custom dropdown triggers. */
-.design-v2 select:not(:disabled):hover,
-.design-v2 input[type='date']:not(:disabled):hover,
-.design-v2 input[type='datetime-local']:not(:disabled):hover,
-.design-v2 input[type='time']:not(:disabled):hover,
-.design-v2 input[type='month']:not(:disabled):hover,
-.design-v2 input[type='week']:not(:disabled):hover,
+.design-v2 select:not(:disabled, :focus):hover,
+.design-v2 input[type='date']:not(:disabled, :focus):hover,
+.design-v2 input[type='datetime-local']:not(:disabled, :focus):hover,
+.design-v2 input[type='time']:not(:disabled, :focus):hover,
+.design-v2 input[type='month']:not(:disabled, :focus):hover,
+.design-v2 input[type='week']:not(:disabled, :focus):hover,
 .design-v2 .dropdown-trigger:not(:disabled):hover {
   cursor: pointer;
   border-color: color-mix(in srgb, var(--brand) 50%, transparent);
@@ -1445,12 +1480,12 @@
   background: color-mix(in srgb, var(--brand) 8%, transparent);
 }
 
-.design-v2.dark select:not(:disabled):hover,
-.design-v2.dark input[type='date']:not(:disabled):hover,
-.design-v2.dark input[type='datetime-local']:not(:disabled):hover,
-.design-v2.dark input[type='time']:not(:disabled):hover,
-.design-v2.dark input[type='month']:not(:disabled):hover,
-.design-v2.dark input[type='week']:not(:disabled):hover,
+.design-v2.dark select:not(:disabled, :focus):hover,
+.design-v2.dark input[type='date']:not(:disabled, :focus):hover,
+.design-v2.dark input[type='datetime-local']:not(:disabled, :focus):hover,
+.design-v2.dark input[type='time']:not(:disabled, :focus):hover,
+.design-v2.dark input[type='month']:not(:disabled, :focus):hover,
+.design-v2.dark input[type='week']:not(:disabled, :focus):hover,
 .design-v2.dark .dropdown-trigger:not(:disabled):hover {
   border-color: color-mix(in srgb, var(--brand) 55%, transparent);
   color: var(--brand);
@@ -1514,16 +1549,6 @@
   background: rgba(255, 255, 255, 0.1);
   border-color: rgba(255, 255, 255, 0.28);
   box-shadow: none;
-}
-.design-v2.dark.theme-oled input[type='text']:focus,
-.design-v2.dark.theme-oled input[type='email']:focus,
-.design-v2.dark.theme-oled input[type='password']:focus,
-.design-v2.dark.theme-oled input[type='search']:focus,
-.design-v2.dark.theme-oled input[type='number']:focus,
-.design-v2.dark.theme-oled input[type='url']:focus,
-.design-v2.dark.theme-oled input[type='tel']:focus,
-.design-v2.dark.theme-oled textarea:focus {
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.12);
 }
 .design-v2.dark.theme-oled .checkbox-brand:hover {
   background: rgba(255, 255, 255, 0.06);
@@ -1654,6 +1679,11 @@
 .design-v2.dark.theme-oled .bubble-user textarea:focus {
   background: var(--bg-card) !important;
   color: var(--txt-primary) !important;
+}
+/* The brand line of a focused field would have the blue of the bubble. */
+.design-v2 .bubble-user textarea:focus {
+  border-color: #fff !important;
+  box-shadow: 0 0 0 2px #fff;
 }
 
 /* The plus menu uses the pill fill for the whole box. Its rows do not. */
