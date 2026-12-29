@@ -74,8 +74,10 @@ final readonly class ChatRunUnitHandler implements RunUnitHandler
         $chat = self::chat($state);
         try {
             return $this->connections->during($claim->renew(...), self::RENEW_SECONDS, self::MAX_CALL_SECONDS, function () use ($chat, $claim): RunUnitResult {
+                $approved = $chat->approvedCall();
                 $next = $this->step->run($chat, $claim);
                 if (null === $next) {
+                    $this->noteNotRun($chat, $approved);
                     $this->checkBeforeDelivery($chat);
                 }
 
@@ -103,8 +105,8 @@ final readonly class ChatRunUnitHandler implements RunUnitHandler
     /**
      * Deliver a finished run, then bring the row up to date. A page with no
      * stream open reads the chat again once the row says the run ended, so
-     * the answer is posted first. A run that ended while it waited leaves no
-     * approval card open. Never throws: the checkpoint is already written.
+     * the answer is posted first. A run that ended leaves no approval open.
+     * Never throws: the checkpoint is already written.
      *
      * @return bool true when nothing is left to do: the answer is in its chat
      *              (or the run has none to post) and the row is up to date
@@ -140,7 +142,7 @@ final readonly class ChatRunUnitHandler implements RunUnitHandler
         try {
             $this->records->sync($state);
             if ($state->isTerminal()) {
-                $this->approvals->expireOpen($state->runId);
+                $this->approvals->closeOpen($state->runId);
             }
             if (ChatRunEnd::StoppedByUser === $state->end) {
                 // Stop means stop: a film still being made is not made, and not charged.
@@ -155,6 +157,20 @@ final readonly class ChatRunUnitHandler implements RunUnitHandler
         }
 
         return $delivered;
+    }
+
+    /**
+     * The run ended before the action its person had approved, for example
+     * because long runs were switched off meanwhile. The sentence for why it
+     * ended does not tell what became of that action. A person who stopped
+     * the run is told nothing more.
+     */
+    private function noteNotRun(ChatRunState $state, ?int $approvalId): void
+    {
+        if (null !== $approvalId && $state->isTerminal() && null === $state->answer
+            && ChatRunEnd::StoppedByUser !== $state->end && $this->approvals->isUnused($approvalId)) {
+            $state->note = ChatRunNotRun::sentence($state->locale);
+        }
     }
 
     /** The check never keeps an answer from its chat: when it breaks, the answer goes as the model wrote it. */
