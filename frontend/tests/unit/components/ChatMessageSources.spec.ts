@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import ChatMessage from '@/components/ChatMessage.vue'
+import { i18n } from '@/i18n'
 
 /**
  * Web-search result cards sit under the answer. They start folded so the
@@ -102,5 +103,21 @@ describe('ChatMessage web search sources', () => {
 
     const knowledgeOnly = mountMessage({ ragSources, parts, searchResults: [] })
     expect(knowledgeOnly.get('[data-testid="knowledge-answer"]').text()).toBe('From the web [1].')
+  })
+
+  it('names the web search of a message in the interface language', () => {
+    i18n.global.locale.value = 'de'
+    try {
+      const wrapper = mountMessage({
+        role: 'user',
+        searchResults: undefined,
+        webSearch: { enabled: true, resultsCount: 5 },
+      })
+
+      expect(wrapper.text()).toContain('Web-Suche')
+      expect(wrapper.text()).not.toContain('Web Search')
+    } finally {
+      i18n.global.locale.value = 'en'
+    }
   })
 })

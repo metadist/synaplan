@@ -1,8 +1,9 @@
 <template>
   <!-- A strip without height above the composer, so the button can ask for the
        width of the chat instead of the window. In a narrow chat the middle is
-       where an approval card has its buttons; the right edge is free there. -->
-  <div class="@container absolute inset-x-0 bottom-full z-30">
+       where an approval card has its buttons; the right edge is free there.
+       No z-index: the composer comes after it, so its menus open over it. -->
+  <div class="@container absolute inset-x-0 bottom-full">
     <Transition
       enter-active-class="transition-opacity duration-150 ease-out"
       enter-from-class="opacity-0"

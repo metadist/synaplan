@@ -1911,6 +1911,15 @@
     border-color: rgba(251, 191, 36, 0.38);
   }
 
+  /* Badge of a message whose tool has no colour of its own. */
+  .message-badge {
+    background: var(--brand-alpha-light);
+    color: var(--brand);
+  }
+  .dark .message-badge {
+    color: var(--brand-light);
+  }
+
   /* Large pasted-text cards in the composer and sent user bubble. */
   .pasted-card {
     position: relative;
