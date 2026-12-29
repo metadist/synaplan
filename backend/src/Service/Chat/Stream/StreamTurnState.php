@@ -65,6 +65,14 @@ final class StreamTurnState
         return $this->incoming ?? throw new \LogicException('The incoming message of this turn does not exist yet.');
     }
 
+    /** A continuation that adds nothing: the answer it continued is whole again, with its last word. */
+    public function dropContinuation(): void
+    {
+        if (null !== $this->continued && null !== $this->seam) {
+            $this->continued->setText($this->seam->kept.$this->seam->dropped);
+        }
+    }
+
     /**
      * The turn has its reply: the request takes the classified topic and
      * language and is complete. The request behind "Continue response" keeps

@@ -45,6 +45,9 @@ final readonly class NonStreamingTurn
             $sse->send('status', ['message' => 'Processing with non-streaming model...']);
 
             $result = $this->messageProcessor->process($state->incoming(), $processingOptions, $this->relays->statuses($sse));
+            if ($this->failures->endedWithItsAccount($sse, $turn, $state)) {
+                return;
+            }
             if (!$result['success']) {
                 $this->failures->reportFailedBufferedResult($sse, $turn, $state, $result, $intendedModelId);
 

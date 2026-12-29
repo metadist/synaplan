@@ -131,6 +131,10 @@ final readonly class ChatStreamOrchestrator
         }
         $relay->finish();
 
+        if ($this->failures->endedWithItsAccount($sse, $turn, $state)) {
+            return;
+        }
+
         // A cancel reported as a result: the client already stored the
         // cancelled turn, and an error row on top showed two cards.
         if ($this->failures->isCancellation($result)) {

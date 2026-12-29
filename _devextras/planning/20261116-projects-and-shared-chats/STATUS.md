@@ -5987,11 +5987,19 @@ The flag migration that turns projects and mails as files on is #3778.
     private file or note of somebody else. Somebody who was removed could
     still follow and go on with their own answers. The table is in the pull
     request.
-  - **Not tested:** two requests at the very same moment; an approval given
-    late, a job on the desktop app and a live call by hand (by test only);
-    the app with several people beyond writing and "Again"; who may subscribe
-    to the realtime channels; an account that is deleted while an answer is
-    written.
+  - **Not tested:** two requests at the very same moment by test (by hand,
+    see the review); an approval given late, a job on the desktop app and a
+    live call by hand (by test only); the app with several people beyond
+    writing, "Again" and an edited question.
+  - **Review, before the merge:** tried by hand what was left: two people
+    send in the same moment (both are answered, each answer names its
+    person), the realtime channel of another person (refused), an account
+    that is deleted while its answer is written. Two rules came of it.
+    Whether a chat is shared is read from the table at every step, so work
+    that runs for a while sees a right given in another request
+    (`ShareRepository::grantsAnyone`). And a turn ends with its account:
+    nothing more is stored under its name, neither the answer nor an error
+    message (`StreamFailureReporter::endedWithItsAccount`).
   - **For PJ13:** the app reads an access it does not know as "owner"
     (`stores/chats.ts`, `useChatWindowEvents.ts`, `sharedConversationLock.ts`,
     `chatAccessError.ts`, `SharedConversationBanner.vue`), so somebody with

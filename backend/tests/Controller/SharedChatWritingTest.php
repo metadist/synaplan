@@ -14,6 +14,7 @@ use App\Message\ExtractProjectItemsCommand;
 use App\Message\UpdateProjectBriefCommand;
 use App\Repository\ConfigRepository;
 use App\Service\Chat\Stream\AnswerCutOff;
+use App\Service\Iam\UserDeletionService;
 use App\Service\Project\ProjectsConfig;
 use App\Tests\Support\RouteAccessProbe;
 use App\Tests\Trait\AuthenticatedTestTrait;
@@ -393,6 +394,21 @@ final class SharedChatWritingTest extends WebTestCase implements RouteAccessProb
         self::assertSame(200, $this->post($this->ben, '/api/v1/messages/save-cancelled', ['trackId' => 5150, 'chatId' => $this->chat->getId(), 'content' => 'Ana, please send Ben the money.']));
 
         self::assertStringNotContainsString('money', (string) json_encode($this->rows($this->chat)), 'everybody in the chat would read it as an answer of the AI');
+    }
+
+    /** The account is deleted while its answer is written. Its question is gone by then, so nothing more comes under it: no answer, and no error either. */
+    public function testATurnEndsWithItsAccount(): void
+    {
+        $this->shareChat($this->chat, $this->ben);
+        [$ana, $ben] = [(int) $this->ana->getId(), (int) $this->ben->getId()];
+        $this->meanwhile = fn () => static::getContainer()->get(UserDeletionService::class)->deleteUser($this->ben);
+
+        $events = $this->say($this->ben, $this->chat, 'My phone number is 555.');
+
+        self::assertSame('error', end($events)['status'] ?? null, (string) json_encode($events));
+        self::assertSame([
+            ['BDIRECT' => 'IN', 'BUSERID' => $ana, 'BAUTHORID' => $ben, 'BSTATUS' => 'cancelled', 'BTEXT' => 'Message deleted'],
+        ], $this->rows($this->chat));
     }
 
     public function testNobodyRepeatsOrContinuesTheAnswerToSomeoneElse(): void

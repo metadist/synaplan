@@ -32,6 +32,9 @@ trait SharedChatFixturesTrait
     /** @var list<array{message: int, person: int, options: array<string, mixed>}> what the model was asked, in order */
     private array $asked = [];
 
+    /** @var (\Closure(Message): void)|null runs while an answer is being written, for a test that says so after its set-up */
+    private ?\Closure $meanwhile = null;
+
     /** Sharing in the whole installation, and writing together in project chats. */
     private function switchSharing(bool $sharing = true, bool $writingTogether = true): void
     {
@@ -135,9 +138,7 @@ trait SharedChatFixturesTrait
         $processor->method('processStream')->willReturnCallback(function (Message $message, callable $stream, ?callable $status = null, array $options = []) use ($meanwhile): array {
             $this->asked[] = ['message' => (int) $message->getId(), 'person' => Message::personOf($message), 'options' => $options];
             $stream('Two metres.');
-            if (null !== $meanwhile) {
-                $meanwhile($message);
-            }
+            ($meanwhile ?? $this->meanwhile)?->__invoke($message);
 
             return [
                 'success' => true,

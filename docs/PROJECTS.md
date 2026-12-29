@@ -97,7 +97,7 @@ A chat started in a project (**Chats → New chat**) answers from the project's 
 
 While several people write in a chat, nothing personal goes into it, for the owner neither: no memories, no connected apps, no mail, no research runs, no notes, no board and no other chats of the project. One message of somebody else is enough, and it counts for good, also after the person was removed. What somebody began while they were alone in the chat does not go on in front of the others: a long answer, a research or a call that waits for a go ends with a sentence that says so instead of its result, and a job on their computer says only that it is done. The brief and the board of the project learn from the owner's own messages only. `GET /api/v1/chats/{id}/members` lists the people of a chat.
 
-Somebody who is removed, or set to **Can use**, no longer writes from that moment on; an answer that is still being worked on ends with its current step. When the chat leaves its project, **Can write** becomes **Can use** for good. When an account is deleted, its messages in the chats of others read "Message deleted"; the answers stay.
+Somebody who is removed, or set to **Can use**, no longer writes from that moment on; an answer that is still being worked on ends with its current step. When the chat leaves its project, **Can write** becomes **Can use** for good. When an account is deleted, its messages in the chats of others read "Message deleted"; the answers stay. An answer that is being written for that account in that moment is not stored, and no error message takes its place.
 
 ---
 
