@@ -22,6 +22,7 @@ use App\Service\Tool\Custom\OpenApiImporter;
 use App\Service\Tool\Custom\TemplateRenderer;
 use App\Service\Tool\ToolsConfig;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -178,6 +179,18 @@ final class CustomToolServiceTest extends TestCase
         self::assertSame('{"filter":{}}', $exported[0]['spec']['body'], 'text survives the decode of a bundle; an object in an array would not');
         self::assertArrayNotHasKey('body', $exported[1]['spec']);
         self::assertSame('find_tickets', $exported[0]['name']);
+    }
+
+    #[TestWith(['{}'])]
+    #[TestWith(['[]'])]
+    #[TestWith(['["title"]'])]
+    public function testAToolWhoseInputSchemaIsNoObjectIsReadAsOneWithout(string $schema): void
+    {
+        $tool = $this->service()->create($this->owner(), CustomToolBody::decodeRequest(
+            '{"name":"list_tickets","sideEffect":"read","spec":{"method":"GET","url":"'.self::URL.'"},"inputSchema":'.$schema.'}',
+        ));
+
+        self::assertNull($this->service()->toArray($tool)['inputSchema'], 'a list instead of an object makes the app drop every tool');
     }
 
     public function testATemplateInAStoredBodyTextIsCheckedLikeAnyOther(): void

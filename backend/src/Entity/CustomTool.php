@@ -45,7 +45,7 @@ class CustomTool
     #[ORM\Column(name: 'BSPEC', type: 'json')]
     private array $spec = [];
 
-    /** @var array<string, mixed>|null */
+    /** @var array<mixed>|null as it was sent, see {@see getInputSchema()} */
     #[ORM\Column(name: 'BINPUTSCHEMA', type: 'json', nullable: true)]
     private ?array $inputSchema = null;
 
@@ -157,11 +157,15 @@ class CustomTool
     }
 
     /**
-     * @return array<string, mixed>|null
+     * Null when the tool names no inputs. A stored list names none either: an
+     * empty schema (`{}`) is one in PHP, and it would go out as a JSON list
+     * where a schema is an object.
+     *
+     * @return non-empty-array<string, mixed>|null
      */
     public function getInputSchema(): ?array
     {
-        return $this->inputSchema;
+        return array_is_list($this->inputSchema ?? []) ? null : $this->inputSchema;
     }
 
     /**
