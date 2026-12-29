@@ -25,7 +25,7 @@ is ordered from what never changes to what changes on every message:
 | System prompt | Base prompt, project instructions, conversation summary, language and rules | When the topic, the settings or the summary change |
 | Thread | Earlier messages, replayed from what is stored | Grows by one exchange per message |
 | Current message | A `<turn_context>` block, then the person's words, then in the first call of a turn an order to search if the person asked for one | Every message |
-| Behind the last message | In the later calls of a chat run: the cost so far while a limit applies, and in a project chat what the project holds now. Not stored | Every call |
+| Behind the last message | In the later calls of a chat run in a project chat: what the project holds now. Not stored | Every call |
 
 The `<turn_context>` block (`App\Service\Prompt\TurnContextBlock`) carries
 everything that is looked up for one message: the current date and time,
@@ -250,8 +250,8 @@ From the second message on, `BCACHED_TOKENS` should be most of
   turn context with `TurnContextBlock::render()` and `prependTo()`.
 - A run that calls the model several times keeps its system prompt the same from
   call to call. What holds for one call only (the budget left, the plan as it
-  stands, the cost so far, an order to search, what the chat's project holds
-  now) goes behind the last message and is not stored. See
+  stands, an order to search, what the chat's project holds now) goes behind
+  the last message and is not stored. See
   `LeadStage::messages()`, `ChatLoopPrompt::withSearchOrder()` and
   `ChatLoopPrompt::projectNow()`. Claude caches whole blocks: there it is a
   block of its own, and `PromptCacheKey::LAST_BLOCK_ONCE` puts the marker before

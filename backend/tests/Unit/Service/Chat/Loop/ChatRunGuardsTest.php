@@ -232,58 +232,47 @@ final class ChatRunGuardsTest extends ChatLoopCase
         self::assertCount(3, $model->calls);
     }
 
-    public function testEachWorkingCallIsToldTheBudgetAndTheTranscriptKeepsNoAmounts(): void
+    /**
+     * A note about the cost behind the tool results became the answer: the
+     * model wrote about the budget instead of what the person asked.
+     */
+    public function testFarFromTheLimitAWorkingCallEndsOnTheToolResultAndNamesNoBudget(): void
     {
         $model = $this->model(new ScriptedChatRunModel($this->search('a'), $this->search('b'), ScriptedChatRunModel::says('Done.')));
         $state = $this->open();
-        $this->leftThisMonth(200_000, $state);
+        $this->leftThisMonth(10_000_000, $state);
 
         $this->drain();
 
-        // The first call has spent nothing yet; from the second on the line is there.
-        foreach ($model->calls[0]['messages'] as $message) {
-            self::assertStringNotContainsString('left of the monthly budget', (string) $message['content']);
+        self::assertCount(3, $model->calls);
+        foreach (\array_slice($model->calls, 1) as $call) {
+            self::assertSame('tool', $call['messages'][\count($call['messages']) - 1]['role']);
+            self::assertStringNotContainsStringIgnoringCase('budget', (string) json_encode(\array_slice($call['messages'], 1)));
         }
-        $line = $model->calls[1]['messages'][\count($model->calls[1]['messages']) - 1];
-        self::assertSame(['role' => 'user', 'content' => 'This answer has cost $0.02 so far. $0.18 is left of the monthly budget. Plan your remaining steps to finish within it.'], $line);
-        foreach ($this->stored($state->runId)->messages as $message) {
-            self::assertStringNotContainsString('left of the monthly budget', (string) $message['content']);
-        }
+        self::assertSame('Done.', $this->stored($state->runId)->answer);
     }
 
     /**
      * The chat prompt answers in the language of the latest user message. From
-     * the second call on that is the English budget line, and runs with a tool
-     * answered a German question in English and replied to the line ("No
-     * further steps are needed.").
+     * the second call on that can be one of the run's English notes, and runs
+     * with a tool answered a German question in English and replied to the note
+     * ("No further steps are needed.").
      */
-    public function testACallAfterAToolKeepsThePersonsLanguageAboveTheEnglishBudgetLine(): void
+    public function testACallAfterAToolKeepsThePersonsLanguageAboveTheEnglishNotes(): void
     {
         $model = $this->model(new ScriptedChatRunModel($this->search('a'), ScriptedChatRunModel::says('Fertig.')));
         $state = $this->open('Was hat sich im Release geändert?');
-        $this->leftThisMonth(200_000, $state);
+        $this->leftThisMonth(70_000, $state);
 
         $this->drain();
 
         $messages = $model->calls[1]['messages'];
-        self::assertStringContainsString('left of the monthly budget', (string) $messages[\count($messages) - 1]['content'], 'the budget line is still the last message');
+        self::assertSame(['role' => 'user', 'content' => ChatRunCostGuard::NEARLY_USED], $messages[\count($messages) - 1]);
         $system = (string) $messages[0]['content'];
         self::assertSame('system', $messages[0]['role']);
         self::assertStringContainsString(ChatLoopPrompt::language('de'), $system);
         self::assertStringContainsString('The person writes in German. Write your final answer and every question for the person in German', $system);
         self::assertStringContainsString(ChatLoopPrompt::NOTES_ARE_NOT_THE_PERSON, $system);
-    }
-
-    public function testAPlanWithoutAMonthlyBudgetGetsNoBudgetLine(): void
-    {
-        $model = $this->model(new ScriptedChatRunModel($this->search('a'), ScriptedChatRunModel::says('Done.')));
-        $this->open();
-
-        $this->drain();
-
-        foreach ($model->calls[1]['messages'] as $message) {
-            self::assertStringNotContainsString('left of the monthly budget', (string) $message['content']);
-        }
     }
 
     public function testASearchThatAlwaysSaysTheSameIsNudgedGetsOneFreshStartAndIsThenWrappedUp(): void

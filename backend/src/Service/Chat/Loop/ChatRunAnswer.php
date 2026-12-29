@@ -25,6 +25,9 @@ final readonly class ChatRunAnswer
     /** Replies in a row whose tool call could not be read, before the run answers with what it has. */
     public const MAX_REJECTED = 2;
 
+    /** Behind the transcript of the finish call. Without it the call ends on the model's own words, which several Claude models refuse. */
+    public const FINISH_REQUEST = 'Every item of the plan is done. Call finish now with the complete final answer for the person.';
+
     public const JSON_REQUEST = 'Reply with only a JSON object {"result": "<the complete final answer>", "outcome": "done" or "partial"} and nothing else.';
 
     public function __construct(

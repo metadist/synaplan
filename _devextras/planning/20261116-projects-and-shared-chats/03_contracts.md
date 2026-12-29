@@ -86,9 +86,10 @@ before every model call of the run:
     spent + next + reserve ≥ 80 % of limit     ──► once: "nearly used, finish up";
                                                    text without tools after it is
                                                    the answer
-each working call while a limit applies:
-    a last message, never stored: "This answer has cost $S so far. $R is left of the monthly budget."
 ```
+
+Below 80 % the model hears nothing about cost: it answered about the amounts
+instead of the question.
 
 A run may spend all that is left of the month (§0 #170): with $10 a month
 and $0.20 left, it works with the $0.20 and wraps up near its end. Each

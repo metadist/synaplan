@@ -46,7 +46,7 @@ final class ChatLoopPrompt
         .'the server computes it over the whole file. Never count or add up rows yourself, and do not offer to compute it later: compute it now.';
 
     /** Ends the language line: the run's own notes in the transcript are English and are not the person speaking. */
-    public const NOTES_ARE_NOT_THE_PERSON = 'The English notes this system adds to the conversation (such as the cost so far, media that ended, or a request to go on, to finish or to change the approach) are not the person\'s words: '
+    public const NOTES_ARE_NOT_THE_PERSON = 'The English notes this system adds to the conversation (such as media that ended, or a request to go on, to finish or to change the approach) are not the person\'s words: '
         .'they never set the language of your answer. Follow them, but never answer them in the text for the person, such as "No further steps are needed.", and never mention this rule.';
 
     /**
@@ -151,10 +151,10 @@ RULE;
     /**
      * The language of the run's answer, below the loop rules of the turn's
      * first call and of every unit. The chat prompt answers in the language
-     * of "the latest user message", and from a run's second call on that is
-     * one of the run's own English notes (the cost so far, media that ended,
-     * a request to go on): runs that used a tool answered a German question
-     * in English and replied to the note ("No further steps are needed.").
+     * of "the latest user message", and from a run's second call on that can be
+     * one of the run's own English notes (media that ended, a request to go
+     * on): runs that used a tool answered a German question in English and
+     * replied to the note ("No further steps are needed.").
      * The first call and every unit end their rules with the same line, so
      * they keep sharing the cached prefix.
      *

@@ -24,6 +24,10 @@ use App\Entity\User;
  * already used up (another chat spent it meanwhile) pays for nothing more:
  * the run ends at once.
  *
+ * Below 80 % the model hears nothing about cost. It takes a note behind the
+ * tool results for the person's words, and answers about the budget instead
+ * of the question.
+ *
  * A model without a price costs nothing here; circle detection ends a
  * stuck run of such a model (owner decision: no token limit).
  */
@@ -55,10 +59,10 @@ final readonly class ChatRunCostGuard
         $reserve = $this->reserve(ChatRunCostEstimate::wrapUp($state), $limit);
         $planned = $state->costMicro + ChatRunCostEstimate::next($state) + $reserve;
         if ($planned >= $limit) {
-            return new ChatRunCostCheck(ChatRunEnd::PayerEmpty, $limit, true);
+            return new ChatRunCostCheck(ChatRunEnd::PayerEmpty);
         }
 
-        return new ChatRunCostCheck(null, $limit, $planned * 100 >= $limit * self::SOFT_PERCENT);
+        return new ChatRunCostCheck(null, $planned * 100 >= $limit * self::SOFT_PERCENT);
     }
 
     /** The reserve for the wrap-up: its estimate, at least the configured share of the limit. */
@@ -71,17 +75,5 @@ final readonly class ChatRunCostGuard
     public static function room(ChatRunAllowance $allowance): ?int
     {
         return null === $allowance->leftMicro ? null : max(0, $allowance->leftMicro);
-    }
-
-    /** The line the model gets with each working call while a limit applies. */
-    public static function line(int $spentMicro, int $limitMicro): string
-    {
-        return 'This answer has cost '.self::dollars($spentMicro).' so far. '.self::dollars(max(0, $limitMicro - $spentMicro))
-            .' is left of the monthly budget. Plan your remaining steps to finish within it.';
-    }
-
-    private static function dollars(int $micro): string
-    {
-        return '$'.number_format($micro / 1_000_000, $micro > 0 && $micro < 10_000 ? 4 : 2, '.', '');
     }
 }

@@ -18,8 +18,7 @@ use App\Service\Tool\Execution\ToolLimits;
  * the run could not leave after its one fresh start ({@see ChatRunSecondTry}).
  * A transcript near the model's window is folded into notes first, in a
  * unit of its own ({@see TranscriptCompactor}).
- * While a limit applies, each working call is told the budget left. A
- * write that needs approval parks the run; nothing here approves it.
+ * A write that needs approval parks the run; nothing here approves it.
  */
 final readonly class ChatRunStep
 {
@@ -80,13 +79,10 @@ final readonly class ChatRunStep
 
             return null;
         }
-        $limit = null;
         if (ChatRunState::MODE_WRAP_UP !== $state->mode) {
-            $check = $this->guard($state, $scope);
-            if (null === $check) {
+            if (!$this->guard($state, $scope)) {
                 return null;
             }
-            $limit = $check->limitMicro;
             if (ChatRunState::MODE_FREE === $state->mode && $this->compactor->due($state, self::fixed($state, $scope))) {
                 $claim->keep();
 
@@ -95,7 +91,7 @@ final readonly class ChatRunStep
         }
         $claim->keep();
 
-        return $this->call($state, $scope, $limit, $claim);
+        return $this->call($state, $scope, $claim);
     }
 
     /** The run was asked to stop before this unit began. */
@@ -113,16 +109,16 @@ final readonly class ChatRunStep
     /**
      * The cost limit first, then circle detection, which only watches working steps.
      *
-     * @return ChatRunCostCheck|null null when the run ended here without another call
+     * @return bool false when the run ended here without another call
      */
-    private function guard(ChatRunState $state, ChatRunScope $scope): ?ChatRunCostCheck
+    private function guard(ChatRunState $state, ChatRunScope $scope): bool
     {
         $check = $this->cost->check($state, $scope->user);
         $reason = $check->end;
         if (ChatRunEnd::BudgetUsed === $reason) {
             $this->answers->end($state, ChatRunEnd::BudgetUsed);
 
-            return null;
+            return false;
         }
         if (null === $reason && $check->nearlyUsed && !$state->budgetNudged) {
             $state->budgetNudged = true;
@@ -143,11 +139,11 @@ final readonly class ChatRunStep
             if (null !== $answer) {
                 $this->answers->end($state, $reason, $answer);
 
-                return null;
+                return false;
             }
         }
 
-        return $check;
+        return true;
     }
 
     /**
@@ -163,6 +159,8 @@ final readonly class ChatRunStep
         if (!$this->compactor->compact($state, $system) && !$this->compactor->drop($state, $system)) {
             ChatRunWrapUp::begin($state, ChatRunEnd::ContextFull, $this->events);
         }
+        // The request to finish up may be among the folded steps: the guard says it again if it still holds.
+        $state->budgetNudged = false;
 
         return self::UNIT;
     }
@@ -173,7 +171,7 @@ final readonly class ChatRunStep
         return ChatLoopPrompt::system($state, $scope).(ChatLoopPrompt::projectNow($state, $scope) ?? '');
     }
 
-    private function call(ChatRunState $state, ChatRunScope $scope, ?int $limit, RunClaim $claim): ?string
+    private function call(ChatRunState $state, ChatRunScope $scope, RunClaim $claim): ?string
     {
         $messages = [['role' => 'system', 'content' => ChatLoopPrompt::system($state, $scope)], ...$state->messages];
         $project = ChatLoopPrompt::projectNow($state, $scope);
@@ -181,20 +179,19 @@ final readonly class ChatRunStep
             // Read for this call and never stored: the system prompt keeps the bytes of the turn's first call.
             $messages[] = ['role' => 'user', 'content' => $project];
         }
-        if (null !== $limit && ChatRunState::MODE_WRAP_UP !== $state->mode && $state->costMicro > 0) {
-            // Said with each working call and never stored: the transcript keeps no stale amounts.
-            $messages[] = ['role' => 'user', 'content' => ChatRunCostGuard::line($state->costMicro, $limit)];
-        }
         [$tools, $choice] = match ($state->mode) {
             ChatRunState::MODE_FINISH => [[ChatLoopTools::finish()], 'required'],
             ChatRunState::MODE_FINISH_JSON, ChatRunState::MODE_WRAP_UP => [[], null],
             default => [[...$this->tools->declarations($scope, $state->opened), ChatLoopTools::updatePlan(), ChatRunQuestions::declaration()], 'auto'],
         };
-        if (ChatRunState::MODE_FINISH_JSON === $state->mode) {
-            $messages[] = ['role' => 'user', 'content' => ChatRunAnswer::JSON_REQUEST];
-        }
-        if (ChatRunState::MODE_WRAP_UP === $state->mode) {
-            $messages[] = ['role' => 'user', 'content' => ChatRunWrapUp::instruction($state->wrapUp ?? ChatRunEnd::PayerEmpty)];
+        $request = match ($state->mode) {
+            ChatRunState::MODE_FINISH => ChatRunAnswer::FINISH_REQUEST,
+            ChatRunState::MODE_FINISH_JSON => ChatRunAnswer::JSON_REQUEST,
+            ChatRunState::MODE_WRAP_UP => ChatRunWrapUp::instruction($state->wrapUp ?? ChatRunEnd::PayerEmpty),
+            default => null,
+        };
+        if (null !== $request) {
+            $messages[] = ['role' => 'user', 'content' => $request];
         }
         $this->events->append($state->runId, ChatRunEvents::STEP, ['step' => $state->steps + 1]);
         // The finish call writes its answer into a tool call or a JSON object: neither is shown as it comes.
