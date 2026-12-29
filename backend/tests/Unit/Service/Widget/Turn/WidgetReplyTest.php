@@ -93,14 +93,14 @@ final class WidgetReplyTest extends TestCase
         self::assertSame('unknown', $frames[1]['metadata']['response']['chat_error_reason']);
     }
 
-    public function testAFailedAnswerMarksTheMessageAndEndsInOneErrorFrame(): void
+    public function testAFailedAnswerFailsTheMessageTakesItsCountBackAndEndsInOneErrorFrame(): void
     {
         $message = new Message();
         $frames = $this->frames($this->reply(result: ['success' => false, 'classification' => ['language' => 'de']]), message: $message);
 
         self::assertSame([['status' => 'error', 'error' => 'Bitte erneut versuchen.', 'errorReason' => 'schema_mismatch', 'canRetryModel' => true]], $frames);
-        self::assertSame('failed', $message->getStatus());
-        self::assertSame([['present', 'de'], ['flush']], $this->steps);
+        self::assertSame(Message::STATUS_FAILED, $message->getStatus());
+        self::assertSame([['present', 'de'], ['fail', true]], $this->steps);
     }
 
     public function testABrokenStreamFailsTheMessageAndTakesItsCountBack(): void
@@ -109,8 +109,8 @@ final class WidgetReplyTest extends TestCase
         $frames = $this->frames($this->reply(chunks: ['partial'], throw: true), message: $message);
 
         self::assertSame([['status' => 'data', 'chunk' => 'partial'], ['status' => 'error', 'error' => 'Failed to process message']], $frames);
-        self::assertSame('failed', $message->getStatus());
-        self::assertSame([['decrement', false], ['flush']], $this->steps);
+        self::assertSame(Message::STATUS_FAILED, $message->getStatus());
+        self::assertSame([['fail', false], ['flush']], $this->steps);
     }
 
     public function testAFailureBeforeTheStreamIsReportedToDiscord(): void
@@ -156,8 +156,9 @@ final class WidgetReplyTest extends TestCase
             $this->steps[] = ['store', $answer];
         });
         $sessions = $this->createStub(WidgetSessionService::class);
-        $sessions->method('decrementMessageCount')->willReturnCallback(function (WidgetSession $session, bool $flush): void {
-            $this->steps[] = ['decrement', $flush];
+        $sessions->method('failVisitorMessage')->willReturnCallback(function (WidgetSession $session, Message $message, bool $flush = true): void {
+            $this->steps[] = ['fail', $flush];
+            $message->setStatus(Message::STATUS_FAILED);
         });
         $discord = $this->createStub(DiscordNotificationService::class);
         $discord->method('notifyWidgetError')->willReturnCallback(function (string $widgetId, string $error, array $metadata): void {

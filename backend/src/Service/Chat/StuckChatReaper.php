@@ -10,6 +10,7 @@ use App\Repository\FileRepository;
 use App\Repository\MessageRepository;
 use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunStore;
+use App\Service\Widget\WidgetSessionService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -39,6 +40,7 @@ final readonly class StuckChatReaper
         private EntityManagerInterface $em,
         private TranslatorInterface $translator,
         private ChatRunStore $runs,
+        private WidgetSessionService $widgetSessions,
     ) {
     }
 
@@ -84,7 +86,7 @@ final readonly class StuckChatReaper
 
     /**
      * Re-read before mutation. A worker can complete the row after the scan
-     * and before flush; overwriting that with `error` would lose successful work.
+     * and before flush; overwriting that with a failure would lose successful work.
      */
     private function stillStaleMessage(Message $message, int $cutoff): bool
     {
@@ -119,9 +121,18 @@ final readonly class StuckChatReaper
             && $file->getUpdatedAt() < $cutoff;
     }
 
+    /**
+     * A visitor message of the widget also steps its session's counter down,
+     * as every failed visitor message does.
+     */
     private function failMessage(Message $message): void
     {
-        $message->setStatus('error');
+        $session = $this->widgetSessions->sessionOfVisitorMessage($message);
+        if (null !== $session) {
+            $this->widgetSessions->failVisitorMessage($session, $message, false);
+        } else {
+            $message->setStatus(Message::STATUS_FAILED);
+        }
         // Inbound rows render as the user's bubble; do not put timeout copy there.
         if ('IN' === $message->getDirection() || '' !== trim($message->getText())) {
             return;

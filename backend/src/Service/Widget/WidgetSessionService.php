@@ -3,6 +3,7 @@
 namespace App\Service\Widget;
 
 use App\Entity\Chat;
+use App\Entity\Message;
 use App\Entity\WidgetSession;
 use App\Repository\MessageRepository;
 use App\Repository\WidgetSessionRepository;
@@ -33,6 +34,9 @@ final class WidgetSessionService
     public const DEFAULT_MAX_PER_MINUTE = 10;       // Messages per minute
     public const DEFAULT_MAX_FILES = 3;             // File uploads per session
     public const SESSION_EXPIRY_HOURS = 24;         // Session expires after 24h of inactivity
+
+    /** The message type of what the widget stores; with direction IN it is a visitor's message. */
+    private const VISITOR_MESSAGE_TYPE = 'WDGT';
 
     private int $maxMessages = self::DEFAULT_MAX_MESSAGES;
     private int $maxPerMinute = self::DEFAULT_MAX_PER_MINUTE;
@@ -165,11 +169,10 @@ final class WidgetSessionService
 
     /**
      * Count visitor IN messages within the current quota window (last
-     * {@see SESSION_EXPIRY_HOURS}). Failed messages are excluded so a stream error
-     * does not consume quota; the cached counter is kept consistent with this view
-     * by the streaming error handler in {@see \App\Controller\WidgetPublicController::message()},
-     * which calls {@see decrementMessageCount()} when the visitor message is marked
-     * status='failed'.
+     * {@see SESSION_EXPIRY_HOURS}). Failed messages are excluded so a turn that
+     * got no answer does not consume quota; the cached counter is kept consistent
+     * with this view by {@see failVisitorMessage()}, which every place that
+     * fails a counted visitor message goes through.
      */
     private function countVisitorMessagesInQuotaWindow(WidgetSession $session): int
     {
@@ -292,25 +295,41 @@ final class WidgetSessionService
     }
 
     /**
-     * Roll back the cached total when a previously-counted persisted message is
-     * marked as 'failed' downstream (currently the stream-error path in
-     * {@see \App\Controller\WidgetPublicController::message()}).
+     * A visitor message this session counted has failed. It gets the failed
+     * status and the cached total goes back down, once per message.
      *
-     * Required for cache consistency: the live quota window
-     * ({@see countVisitorMessagesInQuotaWindow()}) and the export's bulk count
-     * ({@see MessageRepository::countByChatIds()}) both exclude
-     * status='failed', so the cached BMESSAGECOUNT must do the same — otherwise
-     * dashboard and export drift apart again.
+     * The live quota window ({@see countVisitorMessagesInQuotaWindow()}) and
+     * the export's bulk count ({@see MessageRepository::countByChatIds()})
+     * both skip failed messages, so the cached BMESSAGECOUNT has to as well:
+     * otherwise dashboard and export drift apart.
      *
-     * @param bool $flush when false, the caller is responsible for flushing the
-     *                    EntityManager (used to consolidate writes on the hot path)
+     * @param bool $flush when false, the caller flushes the EntityManager
+     *                    (used to consolidate writes on the hot path)
      */
-    public function decrementMessageCount(WidgetSession $session, bool $flush = true): void
+    public function failVisitorMessage(WidgetSession $session, Message $message, bool $flush = true): void
     {
-        $session->setMessageCount(max(0, $session->getMessageCount() - 1));
+        if (Message::STATUS_FAILED !== $message->getStatus()) {
+            $message->setStatus(Message::STATUS_FAILED);
+            $session->setMessageCount(max(0, $session->getMessageCount() - 1));
+        }
         if ($flush) {
             $this->em->flush();
         }
+    }
+
+    /**
+     * The session that counted this message when the widget stored it: the
+     * latest session of the chat of a visitor message. Null for every other
+     * message (an answer, an operator's message, a chat outside the widget).
+     */
+    public function sessionOfVisitorMessage(Message $message): ?WidgetSession
+    {
+        $chatId = $message->getChatId();
+        if (null === $chatId || self::VISITOR_MESSAGE_TYPE !== $message->getMessageType() || 'IN' !== $message->getDirection()) {
+            return null;
+        }
+
+        return $this->sessionRepository->findOneBy(['chatId' => $chatId], ['id' => 'DESC']);
     }
 
     public function checkFileUploadLimit(WidgetSession $session, ?int $maxFiles = null): array

@@ -6,14 +6,19 @@ namespace App\Tests\Unit\Service\Chat;
 
 use App\Entity\File;
 use App\Entity\Message;
+use App\Entity\WidgetSession;
 use App\Repository\FileRepository;
 use App\Repository\MessageRepository;
+use App\Repository\WidgetSessionRepository;
+use App\Service\Chat\ChatTitleService;
 use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStore;
 use App\Service\Chat\StuckChatReaper;
+use App\Service\Widget\WidgetSessionService;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class StuckChatReaperTest extends TestCase
@@ -59,14 +64,14 @@ final class StuckChatReaperTest extends TestCase
         $translator = $this->createStub(TranslatorInterface::class);
         $translator->method('trans')->willReturn('The selected model took too long to answer. Please try again or switch to a different model.');
 
-        $reaper = new StuckChatReaper($messages, $files, $em, $translator, $this->runs());
+        $reaper = new StuckChatReaper($messages, $files, $em, $translator, $this->runs(), $this->widgetSessions());
         $result = $reaper->reap(1_700_000_000);
 
         self::assertSame(2, $result['messages']);
         self::assertSame(2, $result['files']);
-        self::assertSame('error', $staleMessage->getStatus());
+        self::assertSame(Message::STATUS_FAILED, $staleMessage->getStatus());
         self::assertNotSame('', trim($staleMessage->getText()));
-        self::assertSame('error', $partial->getStatus());
+        self::assertSame(Message::STATUS_FAILED, $partial->getStatus());
         self::assertSame('partial answer so far', $partial->getText());
         self::assertSame('error', $extracting->getStatus());
         self::assertSame('error', $vectorizing->getStatus());
@@ -105,6 +110,7 @@ final class StuckChatReaperTest extends TestCase
             $em,
             $this->createStub(TranslatorInterface::class),
             $this->runs(),
+            $this->widgetSessions(),
         );
 
         self::assertSame(['messages' => 0, 'files' => 0], $reaper->reap(1_700_000_000));
@@ -132,11 +138,11 @@ final class StuckChatReaperTest extends TestCase
         $translator = $this->createMock(TranslatorInterface::class);
         $translator->expects(self::never())->method('trans');
 
-        $reaper = new StuckChatReaper($messages, $files, $em, $translator, $this->runs());
+        $reaper = new StuckChatReaper($messages, $files, $em, $translator, $this->runs(), $this->widgetSessions());
         $result = $reaper->reap(1_700_000_000);
 
         self::assertSame(1, $result['messages']);
-        self::assertSame('error', $inbound->getStatus());
+        self::assertSame(Message::STATUS_FAILED, $inbound->getStatus());
         self::assertSame('', $inbound->getText());
     }
 
@@ -155,6 +161,7 @@ final class StuckChatReaperTest extends TestCase
             $em,
             $this->createStub(TranslatorInterface::class),
             $this->runs(),
+            $this->widgetSessions(),
         );
 
         self::assertSame(['messages' => 0, 'files' => 0], $reaper->reap());
@@ -182,13 +189,95 @@ final class StuckChatReaperTest extends TestCase
         $runs = $this->createStub(ChatRunStore::class);
         $runs->method('load')->willReturnMap([['run-waiting', $live], ['run-gone', null], ['run-ended', $over]]);
 
-        $result = (new StuckChatReaper($messages, $files, $em, $translator, $runs))->reap(1_700_000_000);
+        $result = (new StuckChatReaper($messages, $files, $em, $translator, $runs, $this->widgetSessions()))->reap(1_700_000_000);
 
         self::assertSame(2, $result['messages']);
         self::assertSame('processing', $waiting->getStatus(), 'A run that waits for its person has no deadline.');
         self::assertSame('', $waiting->getText());
-        self::assertSame('error', $gone->getStatus(), 'A row whose run is gone is stuck like any other.');
-        self::assertSame('error', $ended->getStatus());
+        self::assertSame(Message::STATUS_FAILED, $gone->getStatus(), 'A row whose run is gone is stuck like any other.');
+        self::assertSame(Message::STATUS_FAILED, $ended->getStatus());
+    }
+
+    /**
+     * The widget counted the visitor's message when it stored it. The quota
+     * and the export skip a failed message, so the session's counter goes
+     * down with it.
+     */
+    public function testAStuckVisitorMessageOfTheWidgetNoLongerCountsForItsSession(): void
+    {
+        $visitor = $this->visitorMessage(41);
+        $session = (new WidgetSession())->setMessageCount(3);
+        $asked = [];
+        $sessions = $this->createStub(WidgetSessionRepository::class);
+        $sessions->method('findOneBy')->willReturnCallback(static function (array $criteria) use (&$asked, $session): WidgetSession {
+            $asked[] = $criteria;
+
+            return $session;
+        });
+
+        $result = $this->reaperFor([$visitor], $sessions)->reap(1_700_000_000);
+
+        self::assertSame(1, $result['messages']);
+        self::assertSame(Message::STATUS_FAILED, $visitor->getStatus());
+        self::assertSame(2, $session->getMessageCount());
+        self::assertSame([['chatId' => 41]], $asked);
+    }
+
+    /**
+     * Only a visitor message was counted when it was stored: an answer row
+     * of the widget and a message of another channel move no counter.
+     */
+    public function testAStuckRowThatNoSessionCountedMovesNoCounter(): void
+    {
+        $answer = $this->visitorMessage(41)->setDirection('OUT');
+        $appMessage = $this->visitorMessage(41)->setMessageType('WEB');
+        $withoutChat = $this->visitorMessage(null);
+        $sessions = $this->createMock(WidgetSessionRepository::class);
+        $sessions->expects(self::never())->method('findOneBy');
+
+        $result = $this->reaperFor([$answer, $appMessage, $withoutChat], $sessions)->reap(1_700_000_000);
+
+        self::assertSame(3, $result['messages']);
+        self::assertSame(Message::STATUS_FAILED, $answer->getStatus());
+        self::assertSame(Message::STATUS_FAILED, $appMessage->getStatus());
+        self::assertSame(Message::STATUS_FAILED, $withoutChat->getStatus());
+    }
+
+    public function testAVisitorMessageWhoseSessionIsGoneIsStillFailed(): void
+    {
+        $visitor = $this->visitorMessage(41);
+        $sessions = $this->createStub(WidgetSessionRepository::class);
+        $sessions->method('findOneBy')->willReturn(null);
+
+        $this->reaperFor([$visitor], $sessions)->reap(1_700_000_000);
+
+        self::assertSame(Message::STATUS_FAILED, $visitor->getStatus());
+    }
+
+    private function visitorMessage(?int $chatId): Message
+    {
+        return (new Message())
+            ->setStatus('processing')
+            ->setDirection('IN')
+            ->setMessageType('WDGT')
+            ->setText('Do you ship to Austria?')
+            ->setUnixTimestamp(1_699_000_000)
+            ->setChatId($chatId);
+    }
+
+    /**
+     * @param list<Message> $stale
+     */
+    private function reaperFor(array $stale, WidgetSessionRepository $sessions): StuckChatReaper
+    {
+        $messages = $this->createStub(MessageRepository::class);
+        $messages->method('findStaleNonTerminal')->willReturn($stale);
+        $files = $this->createStub(FileRepository::class);
+        $files->method('findStaleProcessing')->willReturn([]);
+        $em = $this->createStub(EntityManagerInterface::class);
+        $em->method('contains')->willReturn(false);
+
+        return new StuckChatReaper($messages, $files, $em, $this->createStub(TranslatorInterface::class), $this->runs(), $this->widgetSessions($sessions));
     }
 
     private function runRow(string $runId): Message
@@ -207,5 +296,16 @@ final class StuckChatReaperTest extends TestCase
     private function runs(): ChatRunStore
     {
         return $this->createStub(ChatRunStore::class);
+    }
+
+    private function widgetSessions(?WidgetSessionRepository $sessions = null): WidgetSessionService
+    {
+        return new WidgetSessionService(
+            $this->createStub(EntityManagerInterface::class),
+            $sessions ?? $this->createStub(WidgetSessionRepository::class),
+            $this->createStub(MessageRepository::class),
+            $this->createStub(ChatTitleService::class),
+            new NullLogger(),
+        );
     }
 }

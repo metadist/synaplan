@@ -309,6 +309,15 @@ array.
 | `WidgetConversation` | stores the message (`StoredVisitorMessage`): the session's chat or a new one with the welcome, the live dashboard event, the trigger-phrase page (`WidgetHandoff`), the session's own files, one flush for counter, preview and chat link; `awaitOperator()` when a person runs the session |
 | `WidgetReply` | streams the AI answer through `SseWriter`, detached from the connection and recorded as a resumable run; `WidgetAnswerChunks` turns chunks into frames, `WidgetAnswerStore` keeps the finished answer |
 
+A turn that got no answer has one status on every channel: `Message::STATUS_FAILED`
+(`failed`). The chat stream, the queue worker, a saved task run, the widget and
+the stuck-chat reaper all write it, and `FailedTurnStatusTest` fails when a
+writer spells a failure itself. The widget's visitor limit and its export skip
+failed messages, so a visitor message that fails also leaves the session's
+counter: `WidgetSessionService::failVisitorMessage()` is the one place that
+does both, once per message. Rows an earlier release stored as `error` are not
+rewritten and stay counted.
+
 `WidgetTurnCharacterizationTest` pins every way the turn's output leaves —
 frames, stored rows, realtime events, Slack, Discord, usage, generated
 media, the run and the flush count — over nineteen cases.

@@ -24,6 +24,13 @@ class Message
     /** Kept out of the transcript: the request behind "Continue response". */
     public const STATUS_HIDDEN = 'hidden';
 
+    /**
+     * A turn that got no answer: the model call failed, the stream broke, or
+     * the worker that held it is gone. Every writer uses this one value. A
+     * row an earlier release stored may still say `error`; it is not rewritten.
+     */
+    public const STATUS_FAILED = 'failed';
+
     /** The language code of a message whose language is not known. */
     public const UNKNOWN_LANGUAGE = 'NN';
 

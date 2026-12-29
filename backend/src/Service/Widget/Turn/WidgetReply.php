@@ -149,7 +149,7 @@ final readonly class WidgetReply
             );
 
             if (!($result['success'] ?? false)) {
-                $this->answerFailed($stored, $result, $sse);
+                $this->answerFailed($turn, $stored, $result, $sse);
 
                 return;
             }
@@ -170,18 +170,18 @@ final readonly class WidgetReply
 
     /**
      * The processor answered with a failure: the user-facing reason, in the
-     * turn's language, and whether another model could answer.
+     * turn's language, and whether another model could answer. The message
+     * is failed and no longer counts for the session.
      *
      * @param array<string, mixed> $result
      */
-    private function answerFailed(StoredVisitorMessage $stored, array $result, SseWriter $sse): void
+    private function answerFailed(WidgetTurn $turn, StoredVisitorMessage $stored, array $result, SseWriter $sse): void
     {
         $language = is_array($result['classification'] ?? null) && isset($result['classification']['language'])
             ? (string) $result['classification']['language']
             : 'en';
         $view = $this->errors->presentFromResult($result, $language, false);
-        $stored->message->setStatus('failed');
-        $this->em->flush();
+        $this->sessions->failVisitorMessage($turn->session, $stored->message);
 
         $sse->send('error', [
             'error' => $view->userText,
@@ -206,8 +206,7 @@ final readonly class WidgetReply
         ]);
 
         try {
-            $stored->message->setStatus('failed');
-            $this->sessions->decrementMessageCount($turn->session, false);
+            $this->sessions->failVisitorMessage($turn->session, $stored->message, false);
             $this->em->flush();
         } catch (\Throwable $flushException) {
             // The entity manager may be closed after a database error.
