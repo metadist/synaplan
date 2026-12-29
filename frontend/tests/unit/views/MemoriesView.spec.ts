@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { UserMemory } from '@/services/api/userMemoriesApi'
@@ -80,6 +80,7 @@ async function mountView(path = '/memories') {
   await router.push(path)
   await router.isReady()
   const wrapper = mount(MemoriesView, {
+    attachTo: document.body,
     global: {
       plugins: [router],
       stubs: {
@@ -94,6 +95,10 @@ async function mountView(path = '/memories') {
 }
 
 describe('MemoriesView', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
   beforeEach(() => {
     init.mockClear()
     Object.defineProperty(window, 'matchMedia', {
@@ -112,6 +117,24 @@ describe('MemoriesView', () => {
 
     const highlighted = wrapper.findAll('[data-memory-id="42"][data-memory-highlighted="true"]')
     expect(highlighted.length).toBeGreaterThan(0)
+  })
+
+  it('scrolls to the copy of the memory that is on screen', async () => {
+    // On a phone the table row is hidden and has no box; the card has one.
+    vi.spyOn(Element.prototype, 'getClientRects').mockImplementation(function (this: Element) {
+      return (this.tagName === 'TR' ? [] : [{}]) as unknown as DOMRectList
+    })
+    const scrolled: string[] = []
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      scrolled.push(this.tagName)
+    })
+
+    const { wrapper, router } = await mountView('/memories')
+    await router.push('/memories?highlight=42')
+    await flushPromises()
+
+    expect(scrolled).toEqual(['DIV'])
+    wrapper.unmount()
   })
 
   it('shows Back to chat and calls router.back', async () => {
