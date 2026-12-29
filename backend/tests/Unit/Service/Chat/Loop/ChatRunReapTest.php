@@ -222,15 +222,39 @@ final class ChatRunReapTest extends ChatLoopCase
         $state = $this->waitingRun();
         $policy = $this->policy();
 
-        self::assertFalse($policy->stopWaiting($state), 'no stop was asked for');
+        self::assertFalse($policy->stopIdle($state), 'no stop was asked for');
         $this->store->runs()->requestCancel($state->runId);
-        self::assertTrue($policy->stopWaiting($state));
+        self::assertTrue($policy->stopIdle($state));
 
         $stored = $this->stored($state->runId);
         self::assertSame(ChatRunStatus::Stopped, $stored->status);
         self::assertSame(ChatRunEnd::StoppedByUser, $stored->end);
         self::assertSame([FakeChatRunToolbox::APPROVAL_ID], $this->expired);
-        self::assertFalse($policy->stopWaiting($stored), 'an ended run is not stopped twice');
+        self::assertFalse($policy->stopIdle($stored), 'an ended run is not stopped twice');
+    }
+
+    /** Its unit may never have been queued: until the reaper came, the chat took no message. */
+    public function testARunWhoseFirstUnitHasNotBegunStopsAtOnce(): void
+    {
+        $this->model(new ScriptedChatRunModel());
+        $state = $this->open();
+        $this->store->runs()->requestCancel($state->runId);
+
+        self::assertTrue($this->policy()->stopIdle($state));
+        $this->drain();
+
+        self::assertSame(ChatRunEnd::StoppedByUser, $this->stored($state->runId)->end, 'a unit that comes late finds it ended');
+    }
+
+    public function testARunThatIsAtWorkIsLeftToItsUnit(): void
+    {
+        $this->model(new ScriptedChatRunModel());
+        $state = $this->open();
+        $this->store->runs()->requestCancel($state->runId);
+        self::assertNotNull($this->store->runs()->claim($state->runId, 1, 60_000));
+
+        self::assertFalse($this->policy()->stopIdle($state));
+        self::assertFalse($this->stored($state->runId)->isTerminal());
     }
 
     public function testAnActionApprovedBeforeTheStopDoesNotStayApproved(): void
@@ -343,7 +367,7 @@ final class ChatRunReapTest extends ChatLoopCase
         $run = $checkpointLeft ? $state->runId : RunIds::newId($this->clock);
         if ($checkpointLeft) {
             $this->store->runs()->requestCancel($state->runId);
-            self::assertTrue($this->policy()->stopWaiting($state));
+            self::assertTrue($this->policy()->stopIdle($state));
         }
         $this->approval = new Approval(self::USER_ID, ChatRunApprovals::requestedBy($run), 'custom:order', 'write', time() + 3600);
         $this->approval->markApproved(self::USER_ID);

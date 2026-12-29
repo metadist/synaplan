@@ -26,16 +26,20 @@ use App\Service\Chat\Loop\ChatLoopPrompt;
 use App\Service\Chat\Loop\ChatLoopScopes;
 use App\Service\Chat\Loop\ChatLoopTools;
 use App\Service\Chat\Loop\ChatLoopTurn;
+use App\Service\Chat\Loop\ChatRunCodeStop;
 use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunEvents;
 use App\Service\Chat\Loop\ChatRunFinish;
 use App\Service\Chat\Loop\ChatRunLoopLimits;
+use App\Service\Chat\Loop\ChatRunMediaWait;
 use App\Service\Chat\Loop\ChatRunNumberedSources;
+use App\Service\Chat\Loop\ChatRunReapPolicy;
 use App\Service\Chat\Loop\ChatRunRecords;
 use App\Service\Chat\Loop\ChatRunStartBudget;
 use App\Service\Chat\Loop\ChatRunStarter;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStatus;
+use App\Service\Chat\Loop\ChatRunStop;
 use App\Service\Chat\Loop\ChatRunTail;
 use App\Service\Chat\Loop\FacadeChatRunModel;
 use App\Service\Chat\Loop\MessengerChatRunUnitBus;
@@ -94,6 +98,9 @@ final class ChatLoopHandOverTest extends ChatLoopCase
     private array $delivered = [];
 
     private bool $cancelled = false;
+
+    /** @var list<string> runs a Stop ended because nobody worked on them */
+    private array $endedIdle = [];
     private bool $markAway = false;
     private bool $accountGone = false;
 
@@ -750,24 +757,42 @@ final class ChatLoopHandOverTest extends ChatLoopCase
 
         self::assertNotNull($this->row);
         self::assertTrue($this->store->runs()->cancelRequested($this->row->getUuid()));
+        self::assertSame([$this->row->getUuid()], $this->endedIdle, 'a run whose first unit was not queued ends too');
         self::assertSame([], $this->streamed);
     }
 
     public function testAStartThatFailsLeavesNoMessageBehind(): void
     {
         $this->model(new ScriptedChatRunModel());
-        $turn = $this->turn(queueDown: true);
+        $turn = $this->turn(startFails: true);
         $chatTurn = $this->chatTurn();
         $call = $turn->prepare($chatTurn, $this->choice(), $this->messages(), [], $this->options());
         self::assertNotNull($call);
 
         try {
             $turn->handOver($call, $chatTurn, $this->choice(), $this->firstAnswer('', 'web_search'), $this->stream(...), null);
-            self::fail('The start must fail with the queue.');
+            self::fail('The failed start must surface.');
         } catch (\RuntimeException) {
         }
 
         self::assertSame($this->persisted, $this->removed);
+    }
+
+    /** The reaper queues the run later. An error now would stand beside that answer. */
+    public function testAQueueThatDoesNotAnswerIsNoErrorInTheChat(): void
+    {
+        $this->model(new ScriptedChatRunModel());
+        $this->bus->silent = 2;
+        $turn = $this->turn();
+        $chatTurn = $this->chatTurn();
+        $call = $turn->prepare($chatTurn, $this->choice(), $this->messages(), [], $this->options());
+        self::assertNotNull($call);
+
+        $meta = $turn->handOver($call, $chatTurn, $this->choice(), $this->firstAnswer('', 'web_search'), $this->stream(...), $this->progress(...));
+
+        self::assertSame($this->row?->getUuid(), $meta[ChatRunDelivery::META]);
+        self::assertSame(Run::STATUS_RUNNING, $this->row->getStatus());
+        self::assertSame([], $this->removed);
     }
 
     /** The run would keep the words of somebody who took them back. */
@@ -830,7 +855,7 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         self::assertStringNotContainsString(ChatLoopPrompt::SEARCH_ASKED, (string) json_encode($call->messages));
     }
 
-    private function turn(string $env = '1', ?ProjectTurnContext $project = null, bool $queueDown = false, bool $sendsTools = true, ?\Closure $queued = null): ChatLoopTurn
+    private function turn(string $env = '1', ?ProjectTurnContext $project = null, bool $startFails = false, bool $sendsTools = true, ?\Closure $queued = null): ChatLoopTurn
     {
         $config = new ChatLoopConfig($this->createStub(ConfigRepository::class), $env);
         $models = $this->createStub(ModelConfigService::class);
@@ -847,8 +872,8 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         });
         $runs->method('findOneByUuid')->willReturnCallback(fn (): ?Run => $this->row);
         $bus = $this->createStub(MessageBusInterface::class);
-        if ($queueDown) {
-            $bus->method('dispatch')->willThrowException(new \RuntimeException('queue down'));
+        if ($startFails) {
+            $bus->method('dispatch')->willThrowException(new \RuntimeException('no handler'));
         } else {
             $bus->method('dispatch')->willReturnCallback(function (object $message) use ($queued): Envelope {
                 $this->bus->dispatch($message->runId(), $message->unit(), $message->seq(), 0);
@@ -860,7 +885,7 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         $this->keys->whileAwaiting = function (): void {
             $this->drain();
         };
-        $starter = new ChatRunStarter($this->store, new MessengerChatRunUnitBus($bus), new ChatRunRecords($runs, $this->clock, new IncognitoSessions($this->keys), ChatOfOnePerson::writers()), $this->events, $config, $this->clock, $this->keys);
+        $starter = new ChatRunStarter($this->store, new MessengerChatRunUnitBus($bus), new ChatRunRecords($runs, $this->clock, new IncognitoSessions($this->keys), ChatOfOnePerson::writers()), $this->events, $config, $this->clock, $this->keys, new NullLogger());
         $cancellations = $this->createStub(MediaCancellationStore::class);
         $cancellations->method('isCancelled')->willReturnCallback(fn (int $personId, string $trackId): bool => $this->cancelled && $personId === $this->user->getId() && self::TRACK_ID === $trackId);
         $delivery = $this->createStub(ChatRunDelivery::class);
@@ -880,10 +905,22 @@ final class ChatLoopHandOverTest extends ChatLoopCase
             new ChatLoopScopes($this->createStub(UserRepository::class), $projects, new IncognitoSessions($this->keys), ChatOfOnePerson::writers(), ChatOfOnePerson::shared()),
             $this->tools,
             $starter,
-            new ChatRunTail($this->store, $this->events, $starter, $cancellations, $this->clock),
+            new ChatRunTail($this->store, $this->events, $this->stop($starter), $cancellations, $this->clock),
             $delivery,
             $this->em(),
         );
+    }
+
+    private function stop(ChatRunStarter $starter): ChatRunStop
+    {
+        $policy = $this->createStub(ChatRunReapPolicy::class);
+        $policy->method('stopIdle')->willReturnCallback(function (ChatRunState $state): bool {
+            $this->endedIdle[] = $state->runId;
+
+            return true;
+        });
+
+        return new ChatRunStop($starter, $this->store, $policy, $this->createStub(ChatRunCodeStop::class), $this->createStub(ChatRunMediaWait::class));
     }
 
     private function em(): EntityManagerInterface

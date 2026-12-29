@@ -221,11 +221,11 @@ final readonly class ChatRunStep
         if (null !== $request) {
             $messages[] = ['role' => 'user', 'content' => $request];
         }
-        $this->events->append($state->runId, ChatRunEvents::STEP, ['step' => $state->steps + 1]);
+        $began = $this->events->append($state->runId, ChatRunEvents::STEP, ['step' => $state->steps + 1]);
         // A reply that may only say that nothing is missing is not shown as it comes, and neither is the wrap-up.
         $shown = ChatRunState::MODE_FREE === $state->mode
             || (ChatRunState::MODE_FINISH === $state->mode && null === ChatRunFinish::written($state));
-        $speaker = $shown ? new ChatRunSpeaker($this->events, $state, $claim) : null;
+        $speaker = $shown ? new ChatRunSpeaker($this->events, $state, $claim, $began) : null;
         $reply = null;
         try {
             $reply = $this->model->call($state, $messages, $tools, $choice, $speaker);

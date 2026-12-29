@@ -6,6 +6,8 @@ namespace App\Tests\Unit\Service\Run;
 
 use App\Service\Run\RunService;
 use App\Service\Run\RunStoreUnavailable;
+use PHPUnit\Framework\Attributes\TestWith;
+use Psr\Log\NullLogger;
 
 final class RunServiceTest extends RunKernelCase
 {
@@ -75,6 +77,77 @@ final class RunServiceTest extends RunKernelCase
         self::assertTrue($retry->opened);
     }
 
+    public function testAQueueThatAnswersTheSecondTimeStartsTheRun(): void
+    {
+        $this->bus->silent = 1;
+
+        $start = $this->service()->start(7, null, 'step', $this->opener());
+
+        self::assertSame([$start->runId], array_column($this->bus->queued, 'runId'));
+    }
+
+    /** The reaper queues it later: an error now would stand beside the answer then. */
+    public function testAQueueThatDoesNotAnswerIsNoFailedStart(): void
+    {
+        $this->bus->silent = 2;
+
+        $start = $this->service()->start(7, 'click-1', 'step', $this->opener());
+
+        self::assertTrue($start->opened);
+        self::assertSame([], $this->bus->queued);
+        self::assertSame('running', $this->stored($start->runId)->status);
+        self::assertSame($start->runId, $this->service()->start(7, 'click-1', 'step', $this->opener())->runId);
+    }
+
+    /** Redis kept the run and listed it, but its answer came too late: the reaper would run it beside the error. */
+    #[TestWith(['set'])]
+    #[TestWith(['addMember'])]
+    public function testAStartTheStoreDidNotConfirmLeavesNoRun(string $unconfirmed): void
+    {
+        $runId = '';
+        try {
+            $this->service()->start(7, 'click-1', 'step', function (string $id) use (&$runId, $unconfirmed): TestRunState {
+                $runId = $id;
+                $this->keys->losesAnswerOf = $unconfirmed;
+
+                return new TestRunState($id);
+            });
+            self::fail('The outage must surface.');
+        } catch (RunStoreUnavailable) {
+        }
+
+        self::assertNull($this->store->load($runId));
+        self::assertSame([], $this->store->activeRuns());
+        self::assertSame([], $this->bus->queued);
+        self::assertTrue($this->service()->start(7, 'click-1', 'step', $this->opener())->opened);
+    }
+
+    /** A retry at once does not open a second run beside the one that is left; a later one is not held up by it. */
+    public function testARunThatCouldNotBeRemovedKeepsItsKeyForAMinute(): void
+    {
+        $runId = '';
+        try {
+            $this->service()->start(7, 'click-1', 'step', function (string $id) use (&$runId): TestRunState {
+                $runId = $id;
+                $this->store->open(new TestRunState($id));
+                $this->keys->losesAnswerOf = 'set';
+
+                throw new \RuntimeException('boom');
+            });
+            self::fail('The failed open must surface.');
+        } catch (\RuntimeException $e) {
+            self::assertSame('boom', $e->getMessage());
+        }
+
+        $retry = $this->service()->start(7, 'click-1', 'step', $this->opener());
+
+        self::assertSame([$runId, false], [$retry->runId, $retry->opened]);
+
+        $this->clock->sleep(60);
+
+        self::assertTrue($this->service()->start(7, 'click-1', 'step', $this->opener())->opened);
+    }
+
     public function testARunOpenedUnderAnotherIdIsRefused(): void
     {
         $this->expectException(\LogicException::class);
@@ -125,7 +198,7 @@ final class RunServiceTest extends RunKernelCase
 
     private function service(): RunService
     {
-        return new RunService($this->keys, $this->store, $this->bus, $this->clock);
+        return new RunService($this->keys, $this->store, $this->bus, $this->clock, new NullLogger());
     }
 
     /** @return \Closure(string): TestRunState */

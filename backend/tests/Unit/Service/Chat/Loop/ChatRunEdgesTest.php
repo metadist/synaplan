@@ -296,11 +296,11 @@ final class ChatRunEdgesTest extends TestCase
             return $row;
         });
         $bus = $this->createStub(MessageBusInterface::class);
-        $bus->method('dispatch')->willThrowException(new \RuntimeException('queue down'));
+        $bus->method('dispatch')->willThrowException(new \RuntimeException('no handler'));
 
         try {
             $this->starter($runs, '1', $bus)->start($this->request());
-            self::fail('The start must fail with the queue.');
+            self::fail('The failed start must surface.');
         } catch (\RuntimeException) {
         }
 
@@ -322,6 +322,7 @@ final class ChatRunEdgesTest extends TestCase
             new ChatLoopConfig($this->createStub(ConfigRepository::class), $env),
             $clock,
             $keys,
+            new NullLogger(),
         );
     }
 

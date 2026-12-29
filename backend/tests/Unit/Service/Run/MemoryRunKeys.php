@@ -42,6 +42,9 @@ final class MemoryRunKeys implements RunKeys
     /** The store does not answer what a run reads or logs, as in an outage of Redis. */
     public bool $away = false;
 
+    /** Redis does the next write, but its answer comes too late for the caller. */
+    public ?string $losesAnswerOf = null;
+
     public function __construct(private readonly ClockInterface $clock)
     {
     }
@@ -64,8 +67,18 @@ final class MemoryRunKeys implements RunKeys
     public function set(string $key, string $value, ?int $ttlSeconds): bool
     {
         $this->strings[$key] = ['value' => $value, 'expiresAt' => $this->expiry($ttlSeconds)];
+        $this->written('set');
 
         return true;
+    }
+
+    private function written(string $call): void
+    {
+        if ($call === $this->losesAnswerOf) {
+            $this->losesAnswerOf = null;
+
+            throw new RunStoreUnavailable();
+        }
     }
 
     public function setIfAbsent(string $key, string $value, int $ttlSeconds): bool
@@ -160,6 +173,7 @@ final class MemoryRunKeys implements RunKeys
     public function addMember(string $key, string $member): void
     {
         $this->sets[$key][$member] = true;
+        $this->written('addMember');
     }
 
     public function removeMember(string $key, string $member): void
@@ -202,6 +216,7 @@ final class MemoryRunKeys implements RunKeys
         $items = $this->lists[$listKey]['items'] ?? [];
         $items[] = $seq."\n".$body;
         $this->lists[$listKey] = ['items' => $items, 'expiresAt' => $expiresAt];
+        $this->written('appendEvent');
 
         return $seq;
     }

@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Service\Run;
 
 use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\Messenger\Exception\InvalidArgumentException;
+use Symfony\Component\Messenger\Exception\TransportException;
 
 /**
  * Starts and stops runs of one kind. A start with the same idempotency key
@@ -16,12 +19,17 @@ final readonly class RunService
 {
     public const IDEMPOTENCY_SECONDS = 86_400;
     public const MAX_IDEMPOTENCY_KEY_LENGTH = 64;
+    private const QUEUE_TRIES = 2;
+
+    /** How long a start key names a run that is not in the store yet; after a failed start it is free again by then. */
+    private const UNCONFIRMED_KEY_SECONDS = 60;
 
     public function __construct(
         private RunKeys $keys,
         private RunCheckpointStore $store,
         private RunUnitBus $bus,
         private ClockInterface $clock,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -38,10 +46,11 @@ final readonly class RunService
         if (!$keyspace->isValid($runId)) {
             throw new \LogicException('Only runs addressed by a ULID start here.');
         }
+        $redisKey = null;
         if (null !== $idempotencyKey) {
             self::assertIdempotencyKey($idempotencyKey);
             $redisKey = $keyspace->idempotency($userId, $idempotencyKey);
-            if (!$this->keys->setIfAbsent($redisKey, $runId, max(1, min($keySeconds, self::IDEMPOTENCY_SECONDS)))) {
+            if (!$this->keys->setIfAbsent($redisKey, $runId, self::UNCONFIRMED_KEY_SECONDS)) {
                 $existing = $this->keys->get($redisKey);
                 if (null === $existing || !$keyspace->isValid($existing)) {
                     throw new RunStoreUnavailable();
@@ -57,17 +66,54 @@ final readonly class RunService
                 throw new \LogicException('A new run starts at its first unit with the id it was given.');
             }
             $this->store->open($state);
-        } catch (\Throwable $e) {
-            // A retry with the same key must open the run, not find one that never existed.
-            if (null !== $idempotencyKey) {
-                $this->keys->deleteIfEquals($keyspace->idempotency($userId, $idempotencyKey), $runId);
+            if (null !== $redisKey) {
+                $this->keys->expire($redisKey, max(1, min($keySeconds, self::IDEMPOTENCY_SECONDS)));
             }
+            $this->queue($runId, $firstUnit);
+        } catch (\Throwable $e) {
+            $this->discard($runId, $userId, $idempotencyKey);
 
             throw $e;
         }
-        $this->bus->dispatch($runId, $firstUnit, 1, 0);
 
         return new RunStart($runId, true);
+    }
+
+    /**
+     * A queue that does not answer is no failed start: the run exists, and the
+     * reaper queues what nobody works on, so the answer would come beside the
+     * error. The reaper waits ten minutes, so it is tried twice here. A unit
+     * that was queued both times runs once.
+     */
+    private function queue(string $runId, string $unit): void
+    {
+        for ($try = 1; $try <= self::QUEUE_TRIES; ++$try) {
+            try {
+                $this->bus->dispatch($runId, $unit, 1, 0);
+
+                return;
+            } catch (TransportException|InvalidArgumentException|\RedisException $e) {
+                $this->logger->warning('The first unit of a run was not queued', ['run_id' => $runId, 'try' => $try, 'exception' => $e]);
+            }
+        }
+    }
+
+    /**
+     * A failed start leaves no run: the store may have kept one it did not
+     * confirm in time. The run goes first, and the key only after it. When
+     * the store does not answer here either, the key runs out by itself
+     * ({@see self::UNCONFIRMED_KEY_SECONDS}).
+     */
+    private function discard(string $runId, int $userId, ?string $idempotencyKey): void
+    {
+        try {
+            $this->store->forget($runId);
+            if (null !== $idempotencyKey) {
+                $this->store->forgetStart($userId, $idempotencyKey, $runId);
+            }
+        } catch (RunStoreUnavailable $e) {
+            $this->logger->warning('A run that failed to start may be left in the store', ['run_id' => $runId, 'exception' => $e]);
+        }
     }
 
     public function stop(string $runId): void

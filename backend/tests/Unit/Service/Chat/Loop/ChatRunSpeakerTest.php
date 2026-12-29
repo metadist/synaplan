@@ -33,19 +33,13 @@ final class ChatRunSpeakerTest extends TestCase
         $state = new ChatRunState(self::RUN_ID, 1, 2, 3, 'groq', 'gpt-oss-120b', 'en', '', [], 1);
         (new ChatRunStore($keys, $clock))->runs()->open($state);
         $state->said = $said;
-        $speaker = new ChatRunSpeaker($events, $state, $this->claim($keys, $clock));
+        $speaker = new ChatRunSpeaker($events, $state, $this->claim($keys, $clock), 0);
         foreach ($deltas as $delta) {
             $speaker($delta);
         }
         $speaker->close();
-        $streamed = '';
-        foreach ($events->replay(self::RUN_ID, 0) as $event) {
-            if (ChatRunEvents::TEXT === $event['event']) {
-                $streamed .= $event['data']['text'];
-            }
-        }
 
-        return ['said' => $state->said, 'streamed' => $streamed];
+        return ['said' => $state->said, 'streamed' => $this->streamed($events)];
     }
 
     /** The call is being paid for: its text waits until the store answers again. */
@@ -65,13 +59,61 @@ final class ChatRunSpeakerTest extends TestCase
         $state = new ChatRunState(self::RUN_ID, 1, 2, 3, 'groq', 'gpt-oss-120b', 'en', '', [], 1);
         $runs = (new ChatRunStore($keys, $clock))->runs();
         $runs->open($state);
-        $speaker = new ChatRunSpeaker(new ChatRunEvents($keys), $state, $this->claim($keys, $clock));
+        $speaker = new ChatRunSpeaker(new ChatRunEvents($keys), $state, $this->claim($keys, $clock), 0);
         $speaker("First line.\n");
         $runs->forget(self::RUN_ID);
 
         $this->expectException(StreamCancelledException::class);
 
         $speaker("Second line.\n");
+    }
+
+    /** Redis wrote the piece and only its answer was lost: sent again, it stood twice in the chat until a reload. */
+    public function testAPieceTheStoreTookWithoutSayingSoIsNotSentAgain(): void
+    {
+        $clock = new MockClock('2026-12-16 09:00:00');
+        $keys = new MemoryRunKeys($clock);
+        $events = new ChatRunEvents($keys);
+        $state = new ChatRunState(self::RUN_ID, 1, 2, 3, 'groq', 'gpt-oss-120b', 'en', '', [], 1);
+        (new ChatRunStore($keys, $clock))->runs()->open($state);
+        $events->append(self::RUN_ID, ChatRunEvents::TEXT, ['text' => 'An earlier step. ']);
+        $began = $events->append(self::RUN_ID, ChatRunEvents::STEP, ['step' => 2]);
+        $speaker = new ChatRunSpeaker($events, $state, $this->claim($keys, $clock), $began);
+
+        $keys->losesAnswerOf = 'appendEvent';
+        $speaker("First line.\n");
+        $keys->away = true;
+        $speaker("Second line.\n");
+        $keys->away = false;
+        $speaker("Third line.\n");
+        $keys->losesAnswerOf = 'appendEvent';
+        $speaker("Fourth line.\n");
+        $speaker->close();
+
+        $streamed = $this->streamed($events);
+        self::assertSame("First line.\nSecond line.\nThird line.\nFourth line.\n", $state->said);
+        self::assertSame('An earlier step. '.$state->said, $streamed);
+    }
+
+    /** The same words in an earlier step are not the piece that was lost. */
+    public function testAPieceTheStoreDidNotTakeIsNotFoundInAnEarlierStep(): void
+    {
+        $clock = new MockClock('2026-12-16 09:00:00');
+        $keys = new MemoryRunKeys($clock);
+        $events = new ChatRunEvents($keys);
+        $state = new ChatRunState(self::RUN_ID, 1, 2, 3, 'groq', 'gpt-oss-120b', 'en', '', [], 1);
+        (new ChatRunStore($keys, $clock))->runs()->open($state);
+        $events->append(self::RUN_ID, ChatRunEvents::TEXT, ['text' => "One moment.\n"]);
+        $began = $events->append(self::RUN_ID, ChatRunEvents::STEP, ['step' => 2]);
+        $speaker = new ChatRunSpeaker($events, $state, $this->claim($keys, $clock), $began);
+
+        $keys->away = true;
+        $speaker("One moment.\n");
+        $keys->away = false;
+        $speaker("Found it.\n");
+        $speaker->close();
+
+        self::assertSame("One moment.\nOne moment.\nFound it.\n", $this->streamed($events));
     }
 
     public function testTheStoredAnswerKeepsALastPieceTheStoreDidNotTake(): void
@@ -102,13 +144,26 @@ final class ChatRunSpeakerTest extends TestCase
             return $write;
         });
         $state = new ChatRunState(self::RUN_ID, 1, 2, 3, 'groq', 'gpt-oss-120b', 'en', '', [], 1);
-        $speaker = new ChatRunSpeaker(new ChatRunEvents($keys), $state, $this->claim($keys, new MockClock()));
+        $speaker = new ChatRunSpeaker(new ChatRunEvents($keys), $state, $this->claim($keys, new MockClock()), 0);
         foreach ($deltas as $delta) {
             $speaker($delta);
         }
         $speaker->close();
 
         return ['said' => $state->said, 'streamed' => $streamed];
+    }
+
+    /** The text a stream following the run shows. */
+    private function streamed(ChatRunEvents $events): string
+    {
+        $streamed = '';
+        foreach ($events->replay(self::RUN_ID, 0) as $event) {
+            if (ChatRunEvents::TEXT === $event['event']) {
+                $streamed .= $event['data']['text'];
+            }
+        }
+
+        return $streamed;
     }
 
     private function claim(RunKeys $keys, MockClock $clock): RunClaim
