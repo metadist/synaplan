@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { nextTick } from 'vue'
 import { createI18n } from 'vue-i18n'
 import AssistantTestPanel from '@/components/assistants/AssistantTestPanel.vue'
 import { emptyAgentDraft } from '@/services/api/agentsApi'
@@ -114,5 +115,96 @@ describe('AssistantTestPanel', () => {
     expect(wrapper.get('[data-testid="list-test-messages"]').text()).toContain('Hello, world.')
 
     vi.unstubAllGlobals()
+  })
+
+  describe('scrolling the messages', () => {
+    type Update = { status: string; chunk?: string }
+    let onUpdate: ((data: Update) => void) | undefined
+    let height = 0
+    let answerTop = 0
+
+    /** A list 300 px high; the newest line starts `answerTop` px below the list's content top. */
+    async function askWithLayout(heightWithQuestion = 500) {
+      vi.stubGlobal('matchMedia', () => ({ matches: true }))
+      vi.mocked(chatApi.streamMessage).mockImplementationOnce((options) => {
+        onUpdate = options.onUpdate as (data: Update) => void
+        return () => undefined
+      })
+      const wrapper = mountPanel()
+      const list = wrapper.get('[data-testid="list-test-messages"]').element
+      Object.defineProperty(list, 'clientHeight', { value: 300 })
+      Object.defineProperty(list, 'scrollHeight', { get: () => height })
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: Element
+      ) {
+        return { top: this === list ? 0 : answerTop - list.scrollTop } as DOMRect
+      })
+      height = heightWithQuestion
+      answerTop = 470
+      await wrapper.get('[data-testid="input-test-message"]').setValue('hello draft')
+      await wrapper.get('form').trigger('submit')
+      answerTop = 500
+      return { wrapper, list }
+    }
+
+    async function receive(chunk: string, newHeight: number) {
+      height = newHeight
+      onUpdate?.({ status: 'data', chunk })
+      await nextTick()
+    }
+
+    afterEach(() => {
+      vi.restoreAllMocks()
+      vi.unstubAllGlobals()
+    })
+
+    it('follows a new answer until its first line is at the top, then stays', async () => {
+      const { list } = await askWithLayout()
+      expect(list.scrollTop).toBe(200)
+
+      await receive('A few lines', 650)
+      expect(list.scrollTop).toBe(350)
+      await receive(' and many more', 1200)
+      expect(list.scrollTop).toBe(500)
+
+      // The reader reads on while the answer still grows.
+      list.scrollTop = 700
+      await receive(' to the end', 2000)
+      expect(list.scrollTop).toBe(700)
+    })
+
+    it('goes on to the answer after a question longer than the list', async () => {
+      const { list } = await askWithLayout(900)
+      expect(list.scrollTop).toBe(470)
+
+      answerTop = 900
+      await receive('A few lines', 1000)
+      expect(list.scrollTop).toBe(700)
+    })
+
+    it.each([
+      ['wheel up', 'wheel', { deltaY: -8 }],
+      ['a finger', 'touchmove', {}],
+      ['the pointer', 'pointerdown', {}],
+      ['the Home key', 'keydown', { key: 'Home' }],
+    ])('leaves the list to the reader after %s', async (_name, event, options) => {
+      const { wrapper, list } = await askWithLayout()
+      await wrapper.get('[data-testid="list-test-messages"]').trigger(event, options)
+      list.scrollTop = 40
+
+      await receive('A few lines', 650)
+      expect(list.scrollTop).toBe(40)
+    })
+
+    it.each([
+      ['wheel down', 'wheel', { deltaY: 8 }],
+      ['the Tab key', 'keydown', { key: 'Tab' }],
+    ])('goes on following after %s', async (_name, event, options) => {
+      const { wrapper, list } = await askWithLayout()
+      await wrapper.get('[data-testid="list-test-messages"]').trigger(event, options)
+
+      await receive('A few lines', 650)
+      expect(list.scrollTop).toBe(350)
+    })
   })
 })
