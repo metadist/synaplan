@@ -15,7 +15,6 @@ final readonly class WebSearchCapabilities
         public bool $language,
         public bool $siteFilter,
         public bool $fullContent,
-        public bool $answer,
     ) {
     }
 
@@ -27,7 +26,6 @@ final readonly class WebSearchCapabilities
             language: true,
             siteFilter: false,
             fullContent: false,
-            answer: false,
         );
     }
 
@@ -39,7 +37,6 @@ final readonly class WebSearchCapabilities
             language: true,
             siteFilter: true,
             fullContent: false,
-            answer: false,
         );
     }
 
@@ -51,7 +48,6 @@ final readonly class WebSearchCapabilities
             language: false,
             siteFilter: false,
             fullContent: true,
-            answer: true,
         );
     }
 
@@ -63,7 +59,6 @@ final readonly class WebSearchCapabilities
             language: false,
             siteFilter: true,
             fullContent: true,
-            answer: false,
         );
     }
 
@@ -75,7 +70,6 @@ final readonly class WebSearchCapabilities
             language: false,
             siteFilter: false,
             fullContent: true,
-            answer: false,
         );
     }
 
@@ -87,7 +81,6 @@ final readonly class WebSearchCapabilities
             language: false,
             siteFilter: false,
             fullContent: false,
-            answer: true,
         );
     }
 
@@ -99,7 +92,6 @@ final readonly class WebSearchCapabilities
             language: true,
             siteFilter: true,
             fullContent: true,
-            answer: true,
         );
     }
 
@@ -111,12 +103,11 @@ final readonly class WebSearchCapabilities
             language: false,
             siteFilter: false,
             fullContent: false,
-            answer: false,
         );
     }
 
     /**
-     * @return array{freshness: bool, country: bool, language: bool, siteFilter: bool, fullContent: bool, answer: bool}
+     * @return array{freshness: bool, country: bool, language: bool, siteFilter: bool, fullContent: bool}
      */
     public function toArray(): array
     {
@@ -126,7 +117,6 @@ final readonly class WebSearchCapabilities
             'language' => $this->language,
             'siteFilter' => $this->siteFilter,
             'fullContent' => $this->fullContent,
-            'answer' => $this->answer,
         ];
     }
 }

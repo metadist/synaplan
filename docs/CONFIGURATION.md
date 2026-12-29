@@ -1305,11 +1305,11 @@ Web search**, next to the Brave key and result count):
 | --- | ----------- | ------------ | --------- |
 | `brave` | US cloud | freshness, country, language | `BRAVE_SEARCH_API_KEY` (existing) |
 | `searxng` | self-hosted | freshness, language, site filter | `SEARXNG_BASE_URL` (empty = off) |
-| `tavily` | US cloud | freshness, full content, answer | `TAVILY_API_KEY` or **plug_keys** |
+| `tavily` | US cloud | freshness, full content | `TAVILY_API_KEY` or **plug_keys** |
 | `exa` | US cloud | freshness, site filter, full content | `EXA_API_KEY` or **plug_keys** |
 | `firecrawl` | US cloud | full content | `FIRECRAWL_API_KEY` or **plug_keys** |
-| `specstream` | EU | freshness, country, language, site filter, full content, answer | `SPECSTREAM_API_KEY` or **plug_keys** |
-| `perplexity` | US cloud | freshness, answer (only from a live Perplexity chat row bound to `DEFAULTMODEL.WEBANSWER`; the shipped Sonar rows are retired) | `PERPLEXITY_API_KEY` |
+| `specstream` | EU | freshness, country, language, site filter, full content | `SPECSTREAM_API_KEY` or **plug_keys** |
+| `perplexity` | US cloud | freshness | `PERPLEXITY_API_KEY` |
 | `you` | US cloud | (none listed) | optional `YDC_API_KEY` or **plug_keys**; keyless search works without a key |
 
 `SEARXNG_BASE_URL` empty = off. Compose injects `http://searxng:8080`

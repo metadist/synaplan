@@ -65,7 +65,6 @@ final readonly class SerperSearchAdapter implements WebSearchProviderInterface, 
             language: true,
             siteFilter: true,
             fullContent: false,
-            answer: false,
         );
     }
 

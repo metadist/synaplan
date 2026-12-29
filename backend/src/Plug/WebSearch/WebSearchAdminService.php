@@ -99,7 +99,7 @@ final readonly class WebSearchAdminService
     }
 
     /**
-     * @return array{results: list<array{title: string, url: string}>, answer: ?string, latencyMs: int, error: ?string, provider: string, fellBackFrom: ?string}
+     * @return array{results: list<array{title: string, url: string}>, latencyMs: int, error: ?string, provider: string, fellBackFrom: ?string}
      */
     public function test(string $provider, string $query): array
     {
@@ -126,7 +126,6 @@ final readonly class WebSearchAdminService
 
             return [
                 'results' => $results,
-                'answer' => $set->answer?->text,
                 'latencyMs' => $latencyMs,
                 'error' => null,
                 'provider' => $this->metaString($set->meta['provider'] ?? null) ?: $key,
@@ -137,7 +136,6 @@ final readonly class WebSearchAdminService
 
             return [
                 'results' => [],
-                'answer' => null,
                 'latencyMs' => (int) ((hrtime(true) - $started) / 1_000_000),
                 'error' => $e->getMessage(),
                 'provider' => $key,

@@ -18,7 +18,7 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 
 final class SpecStreamAdapterTest extends TestCase
 {
-    public function testSearchMapsSourcesPassagesAndAnswerAndSendsExpectedHeadersAndParams(): void
+    public function testSearchMapsSourcesAndPassagesAndSendsExpectedHeadersAndParams(): void
     {
         $capturedMethod = null;
         $capturedUrl = null;
@@ -49,7 +49,6 @@ final class SpecStreamAdapterTest extends TestCase
                 'country' => 'DE',
                 'site' => 'synaplan.com',
             ],
-            wantAnswer: true,
         ));
 
         self::assertSame('GET', $capturedMethod);
@@ -69,7 +68,7 @@ final class SpecStreamAdapterTest extends TestCase
         self::assertSame('true', $params['passages'] ?? null);
         self::assertSame('de', $params['language'] ?? null);
         self::assertSame('DE', $params['country'] ?? null);
-        self::assertArrayNotHasKey('speed', $params);
+        self::assertSame('fast', $params['speed'] ?? null);
 
         self::assertCount(1, $set->results);
         self::assertSame('Synaplan', $set->results[0]['title']);
@@ -77,10 +76,9 @@ final class SpecStreamAdapterTest extends TestCase
         self::assertSame('Open-source AI knowledge platform.', $set->results[0]['description']);
         self::assertSame('2026-09-01', $set->results[0]['age']);
         self::assertSame('Synaplan is an open-source AI knowledge platform for teams and agents.', $set->results[0]['content']);
-        self::assertSame('Synaplan is an open-source AI knowledge platform.', $set->answer?->text);
     }
 
-    public function testSearchWithoutWantAnswerUsesFastTierAndOmitsAnswer(): void
+    public function testSearchUsesTheFastTierAndMapsTheLocale(): void
     {
         $capturedUrl = null;
         $http = new MockHttpClient(function (string $method, string $url) use (&$capturedUrl): MockResponse {
@@ -97,14 +95,13 @@ final class SpecStreamAdapterTest extends TestCase
             $this->plugConfig(),
         );
 
-        $set = $adapter->search(new WebSearchQuery('synaplan', ['country' => 'en', 'search_lang' => 'en'], wantAnswer: false));
+        $adapter->search(new WebSearchQuery('synaplan', ['country' => 'en', 'search_lang' => 'en']));
 
         $queryString = (string) parse_url((string) $capturedUrl, PHP_URL_QUERY);
         parse_str($queryString, $params);
         self::assertSame('fast', $params['speed'] ?? null);
         self::assertSame('en', $params['language'] ?? null);
         self::assertSame('US', $params['country'] ?? null);
-        self::assertNull($set->answer);
     }
 
     public function testPassageFallbackPopulatesContentWhenExcerptIsAbsent(): void
@@ -251,12 +248,11 @@ final class SpecStreamAdapterTest extends TestCase
         self::assertSame('synaplan', $params['q'] ?? null);
     }
 
-    public function testLongSnippetExcerptAndAnswerAreCapped(): void
+    public function testLongSnippetAndExcerptAreCapped(): void
     {
         $long = str_repeat('a', 5000);
         $payload = json_encode([
             'data' => [
-                'answer' => ['value' => $long],
                 'sources' => [
                     [
                         'title' => 'Long',
@@ -275,11 +271,10 @@ final class SpecStreamAdapterTest extends TestCase
             $this->plugConfig(),
         );
 
-        $set = $adapter->search(new WebSearchQuery('synaplan', [], true));
+        $set = $adapter->search(new WebSearchQuery('synaplan'));
 
         self::assertSame(4000, strlen((string) $set->results[0]['description']));
         self::assertSame(4000, strlen((string) $set->results[0]['content']));
-        self::assertSame(4000, strlen((string) $set->answer?->text));
     }
 
     private function plugKeys(string $provider, ?string $value): PlugKeyStore

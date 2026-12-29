@@ -262,7 +262,7 @@ import {
 } from '@/services/api/adminPlugsApi'
 
 type ProviderCard = WebSearchStatus['providers'][number]
-type CapabilityKey = 'freshness' | 'country' | 'language' | 'siteFilter' | 'fullContent' | 'answer'
+type CapabilityKey = 'freshness' | 'country' | 'language' | 'siteFilter' | 'fullContent'
 
 const KEY_PROVIDERS = new Set(['tavily', 'exa', 'firecrawl', 'specstream', 'perplexity', 'you'])
 
@@ -442,7 +442,6 @@ function capabilityIcon(cap: CapabilityKey): string {
     language: 'mdi:translate',
     siteFilter: 'mdi:web',
     fullContent: 'mdi:file-document-outline',
-    answer: 'mdi:comment-quote-outline',
   }
   return icons[cap]
 }

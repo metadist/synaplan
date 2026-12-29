@@ -22,7 +22,6 @@ final readonly class SearchResultSet
         public array $results,
         public array $meta,
         public array $legacy,
-        public ?ProviderAnswer $answer = null,
     ) {
     }
 
@@ -52,7 +51,7 @@ final readonly class SearchResultSet
      * @param list<SearchResult>   $results
      * @param array<string, mixed> $meta
      */
-    public static function fromResults(string $query, array $results, array $meta = [], ?ProviderAnswer $answer = null): self
+    public static function fromResults(string $query, array $results, array $meta = []): self
     {
         $legacyRows = [];
         foreach ($results as $result) {
@@ -65,7 +64,7 @@ final readonly class SearchResultSet
             'query_metadata' => $meta,
         ];
 
-        return new self($query, $legacyRows, $meta, $legacy, $answer);
+        return new self($query, $legacyRows, $meta, $legacy);
     }
 
     /**
@@ -88,7 +87,7 @@ final readonly class SearchResultSet
             : [];
         $legacy['query_metadata'] = array_merge($existing, $meta);
 
-        return new self($this->query, $this->results, $meta, $legacy, $this->answer);
+        return new self($this->query, $this->results, $meta, $legacy);
     }
 
     /**
@@ -103,22 +102,15 @@ final readonly class SearchResultSet
      * Byte-identical to BraveSearchService::formatResultsForAI() for a complete
      * Brave payload. Missing provider-neutral keys fall back instead of
      * triggering undefined-index warnings.
-     *
-     * The answer block is printed only when `$wantAnswer` is true (C1).
      */
-    public function formatForAi(bool $wantAnswer = false): string
+    public function formatForAi(): string
     {
         $legacy = $this->legacy;
         $results = isset($legacy['results']) && \is_array($legacy['results'])
             ? $legacy['results']
             : $this->results;
         if ([] === $results) {
-            $empty = 'No search results found for query: '.($legacy['query'] ?? 'unknown');
-            if ($wantAnswer && null !== $this->answer && '' !== trim($this->answer->text)) {
-                return $this->answerBlock().$empty;
-            }
-
-            return $empty;
+            return 'No search results found for query: '.($legacy['query'] ?? 'unknown');
         }
 
         $query = \is_string($legacy['query'] ?? null) ? $legacy['query'] : $this->query;
@@ -171,10 +163,6 @@ final readonly class SearchResultSet
             );
         }
 
-        if ($wantAnswer && null !== $this->answer && '' !== trim($this->answer->text)) {
-            return $this->answerBlock().$formatted;
-        }
-
         return $formatted;
     }
 
@@ -187,12 +175,6 @@ final readonly class SearchResultSet
     private static function oneLine(string $text): string
     {
         return trim(str_replace("\n", ' ', self::lines($text)));
-    }
-
-    /** The provider's answer, each line indented so none of them reads like a hit. */
-    private function answerBlock(): string
-    {
-        return "Answer:\n  ".str_replace("\n", "\n  ", self::lines((string) $this->answer?->text))."\n\n";
     }
 
     private static function lines(string $text): string

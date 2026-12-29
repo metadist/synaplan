@@ -33,7 +33,7 @@ final readonly class FixtureSearchAdapter implements WebSearchProviderInterface
 
     public function capabilities(): WebSearchCapabilities
     {
-        return new WebSearchCapabilities(false, false, false, false, false, false);
+        return new WebSearchCapabilities(false, false, false, false, false);
     }
 
     public function search(WebSearchQuery $query): SearchResultSet

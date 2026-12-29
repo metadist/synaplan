@@ -410,7 +410,7 @@ The Voxtral 3 rows use the pinned ids `voxtral-mini-transcribe-3-0` and `voxtral
 **Perplexity.** Synchronous and streaming Sonar requests are still answered, reformulated as Agent API requests, but the [pricing page](https://docs.perplexity.ai/docs/getting-started/pricing) names no price for them any more, so the rows (1.00 / 1.00 and 3.00 / 15.00 per 1M) cannot be checked against a published rate. They retire without a successor: the catalog has no other Perplexity chat row, and an Agent API row needs its own issue. The consequences in code:
 
 - `PerplexityProvider` recommends no model (`defaults: null`) and its key no longer counts as a chat key (`servesChat: false`): saving it does not leave the demo and offers no "apply defaults". The key card stays, because the same key serves the Perplexity web search.
-- `PerplexityAdapter` writes no answer from a retired `DEFAULTMODEL.WEBANSWER` row. The search returns its results as before.
+- `PerplexityAdapter` returns search results only. It reads no model binding and calls no chat model.
 - A stored binding to a Sonar row falls to the capability default.
 
 **Not retired, price unverified.** TheHive image rows (130–134), the Higgsfield rows and Cohere `rerank-v3.5` (346) stay as they are: no deprecation notice was found, and the price is not on a public page. A price the provider shows only after sign-in (an invoice, Higgsfield's estimate endpoint) counts as evidence; record it here with the read date and the source "account".

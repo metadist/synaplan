@@ -38,7 +38,6 @@ const noneCapabilities = {
   language: false,
   siteFilter: false,
   fullContent: false,
-  answer: false,
 }
 
 const keyStatus = {
@@ -79,7 +78,7 @@ describe('WebSearchPlugTab', () => {
           label: 'Tavily',
           docsUrl: 'https://tavily.com/',
           sovereignty: 'US cloud',
-          capabilities: { ...noneCapabilities, freshness: true, fullContent: true, answer: true },
+          capabilities: { ...noneCapabilities, freshness: true, fullContent: true },
           health: { available: false, reason: 'no key' },
           keyStatus,
         },
@@ -96,7 +95,6 @@ describe('WebSearchPlugTab', () => {
         { title: 'Synaplan', url: 'https://synaplan.com' },
         { title: 'Docs', url: 'https://docs.synaplan.com' },
       ],
-      answer: null,
       latencyMs: 12,
       error: null,
       provider: 'brave',
@@ -136,7 +134,6 @@ describe('WebSearchPlugTab', () => {
   it('does not show Answered by when the test query fails', async () => {
     testWebSearch.mockResolvedValue({
       results: [],
-      answer: null,
       latencyMs: 9,
       error: 'Brave search returned HTTP 401',
       provider: 'brave',
@@ -342,7 +339,6 @@ describe('WebSearchPlugTab', () => {
             language: true,
             siteFilter: true,
             fullContent: true,
-            answer: true,
           },
           health: { available: false, reason: 'SpecStream API key is not configured' },
           keyStatus,
