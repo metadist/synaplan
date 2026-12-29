@@ -66,6 +66,26 @@ final class ChatReplyGeneratorConnectionReleaseTest extends TestCase
         self::assertSame('Hello', $reply->content);
     }
 
+    public function testAStreamedAnswerKeepsWhatItThoughtBeforeIt(): void
+    {
+        $aiFacade = $this->createStub(AiFacade::class);
+        $aiFacade->method('chatStream')->willReturnCallback(static function (array $messages, callable $callback): array {
+            $callback(['type' => 'reasoning', 'content' => 'They greet me.']);
+            $callback(['type' => 'content', 'content' => 'Hello']);
+
+            return ['provider' => 'test', 'model' => 'test-model', 'usage' => []];
+        });
+        $heard = [];
+
+        $reply = $this->generator($aiFacade, $this->connection(closes: 1))
+            ->stream($this->turn(), $this->model(), [['role' => 'user', 'content' => 'Hi']], [], static function (string|array $chunk) use (&$heard): void {
+                $heard[] = $chunk;
+            }, false, null);
+
+        self::assertSame(['Hello', 'They greet me.'], [$reply->content, $reply->thought]);
+        self::assertSame(['reasoning', 'content'], array_column($heard, 'type'));
+    }
+
     public function testABufferedAnswerKeepsItsConnection(): void
     {
         $aiFacade = $this->createMock(AiFacade::class);

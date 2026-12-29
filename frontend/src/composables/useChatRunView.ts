@@ -13,14 +13,14 @@ import type { Message, Part } from '@/stores/history'
 
 interface Shown {
   content: string | undefined
-  said: string
+  key: string
   parts: Part[]
 }
 
 /**
- * What the chat view needs from the runs of its chat: the answer without the
- * sentences its run wrote between steps (the step list above the answer shows
- * those), and Stop for a run that works. Stopping the run itself, with or
+ * What the chat view needs from the runs of its chat: the answer without its
+ * first thought and the sentences its run wrote between steps (the step list
+ * above the answer shows those), and Stop for a run that works. Stopping the run itself, with or
  * without a stream, keeps its answer the one answer of the turn. A stopped run
  * adds no sentence of its own: one that had not answered yet shows no bubble,
  * and neither does a run that has not written a word of its answer yet.
@@ -61,28 +61,32 @@ export function useChatRunView(): {
 
   function answerParts(message: Message): Part[] {
     if (message.role !== 'assistant') return message.parts
-    // The thoughts of the model stand before its first words.
-    const at = message.parts.findIndex((part) => part.type !== 'thinking')
-    const first = message.parts[at]
     const card = runs.forMessage(message.id, message.backendMessageId)
-    if (card === null || first === undefined || first.type !== 'text') return message.parts
-    const said = card.trail.filter((step) => step.kind === 'said')
-    if (said.length === 0) return message.parts
+    if (card === null) return message.parts
+    // The first thought arrived with the stream; once the step list has it, it stands there.
+    const listed =
+      card.trail.some((step) => step.kind === 'thought') &&
+      message.parts.some((part) => part.type === 'thinking')
+    // The thoughts of the model stand before its first words.
+    const first = message.parts.find((part) => part.type !== 'thinking')
+    const said = first?.type === 'text' ? card.trail.filter((step) => step.kind === 'said') : []
+    if (!listed && said.length === 0) return message.parts
 
-    const key = said.map((step) => step.text).join('\n')
+    const key = JSON.stringify([listed, message.parts.length, said.map((step) => step.text)])
     const known = shown.get(message.parts)
-    if (known !== undefined && known.content === first.content && known.said === key) {
+    if (known !== undefined && known.content === first?.content && known.key === key) {
       return known.parts
     }
-    const rest = answerWithoutSaid(first.content ?? '', said)
-    const parts =
-      rest === first.content
-        ? message.parts
-        : rest === ''
-          ? message.parts.filter((_, index) => index !== at)
-          : message.parts.map((part, index) => (index === at ? { ...first, content: rest } : part))
-    shown.set(message.parts, { content: first.content, said: key, parts })
-    return parts
+    const rest = answerWithoutSaid(first?.content ?? '', said)
+    const parts = message.parts.flatMap((part) => {
+      if (part.type === 'thinking') return listed ? [] : [part]
+      if (part !== first || said.length === 0 || rest === first.content) return [part]
+      return rest === '' ? [] : [{ ...first, content: rest }]
+    })
+    const changed = parts.some((part, index) => part !== message.parts[index])
+    const result = changed || parts.length !== message.parts.length ? parts : message.parts
+    shown.set(message.parts, { content: first?.content, key, parts: result })
+    return result
   }
 
   /**

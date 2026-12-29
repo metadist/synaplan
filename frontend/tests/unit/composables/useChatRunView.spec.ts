@@ -100,6 +100,41 @@ describe('an answer whose thoughts stand before its words', () => {
   })
 })
 
+describe('the first thought of a run', () => {
+  const thought: Part = { type: 'thinking', content: 'They did not name a budget.' }
+  const message = (): Message =>
+    ({ ...answer(''), parts: [thought, { type: 'text', content: 'Two offers fit.' }] }) as Message
+
+  it('stands in the step list only, once the run lists it', () => {
+    run('running').trail = [{ kind: 'thought', seq: 2, ms: 4000, text: thought.content ?? '' }]
+    const { answerParts } = useChatRunView()
+    const shown = message()
+
+    const parts = answerParts(shown)
+
+    expect(parts).toEqual([{ type: 'text', content: 'Two offers fit.' }])
+    expect(answerParts(shown)).toBe(parts)
+  })
+
+  it('stays above the answer while the list does not have it', () => {
+    run('running').trail = [{ kind: 'plan', seq: 2, items: [] }]
+    const shown = message()
+
+    expect(useChatRunView().answerParts(shown)).toBe(shown.parts)
+  })
+
+  it('shows a part that joins the answer later', () => {
+    run('running').trail = [{ kind: 'thought', seq: 2, ms: 4000, text: thought.content ?? '' }]
+    const { answerParts } = useChatRunView()
+    const shown = message()
+    answerParts(shown)
+
+    shown.parts.push({ type: 'code', content: 'echo 1' })
+
+    expect(answerParts(shown)).toHaveLength(2)
+  })
+})
+
 describe('a run its person stopped', () => {
   it('shows no bubble when it had not answered yet', () => {
     run('stopped')

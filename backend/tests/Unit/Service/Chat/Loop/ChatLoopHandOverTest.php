@@ -516,6 +516,22 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         self::assertNotContains(ChatRunEvents::SAID, $this->eventNames($runId));
     }
 
+    /** The first call is made in the request, before the run has a step list. */
+    public function testTheFirstThoughtIsTheFirstStepOfTheRun(): void
+    {
+        $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::says('The login works again.')));
+        $turn = $this->turn();
+        $chatTurn = $this->chatTurn();
+        $call = $turn->prepare($chatTurn, $this->choice(), $this->messages(), [], $this->options());
+        self::assertNotNull($call);
+
+        $meta = $turn->handOver($call, $chatTurn, $this->choice(), $this->firstAnswer('Let me look.', 'web_search', thought: 'They ask about the release.', thoughtMs: 4_000), $this->stream(...), $this->progress(...));
+
+        $events = $this->events->replay((string) $meta[ChatRunDelivery::META], 0);
+        self::assertSame([ChatRunEvents::STARTED, ChatRunEvents::THOUGHT, ChatRunEvents::SAID], array_column(\array_slice($events, 0, 3), 'event'));
+        self::assertSame(['step' => 1, 'ms' => 4_000, 'text' => 'They ask about the release.', 'truncated' => false], $events[1]['data']);
+    }
+
     /** A worker answers a message that waited. If it watched the run, the run and all other work would wait for the worker. */
     public function testATurnInAWorkerLeavesItsRunAlone(): void
     {
@@ -963,11 +979,11 @@ final class ChatLoopHandOverTest extends ChatLoopCase
     /**
      * @param array<string, mixed> $args
      */
-    private function firstAnswer(string $text, string $tool, array $args = ['query' => 'release']): ChatReply
+    private function firstAnswer(string $text, string $tool, array $args = ['query' => 'release'], string $thought = '', int $thoughtMs = 0): ChatReply
     {
         return new ChatReply($text, ['provider' => 'test', 'model' => 'test-model'], [
             ['id' => 'call_9', 'type' => 'function', 'function' => ['name' => $tool, 'arguments' => json_encode($args)]],
-        ]);
+        ], thought: $thought, thoughtMs: $thoughtMs);
     }
 
     private function stream(string $chunk): void

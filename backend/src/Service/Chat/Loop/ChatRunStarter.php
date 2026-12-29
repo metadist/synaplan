@@ -58,7 +58,7 @@ final readonly class ChatRunStarter
         if ($start->opened) {
             try {
                 $this->events->append($start->runId, ChatRunEvents::STARTED, ['chat_id' => $request->chatId]);
-                $this->announce($start->runId, $seeded, null !== $request->continues);
+                $this->announce($start->runId, $seeded, $request->first, null !== $request->continues);
             } catch (RunStoreUnavailable) {
                 // The run is queued and will answer: only the first lines of its step list are missing.
             }
@@ -120,11 +120,14 @@ final readonly class ChatRunStarter
         }, $keySeconds);
     }
 
-    /** The calls and plan of a first answer, or the plan a continued run took over, now that the run has its log. */
-    private function announce(string $runId, ?ChatRunState $seeded, bool $continued): void
+    /** The thought, calls and plan of a first answer, or the plan a continued run took over, now that the run has its log. */
+    private function announce(string $runId, ?ChatRunState $seeded, ?ChatRunReply $first, bool $continued): void
     {
         if (null === $seeded) {
             return;
+        }
+        if (null !== $first && ($first->thoughtMs > 0 || '' !== trim($first->thought))) {
+            $this->events->append($runId, ChatRunEvents::THOUGHT, ChatRunStepDetail::thought(1, $first->thoughtMs, $first->thought));
         }
         // What a continued run took over is the answer so far, not a step of its own. So is a first text the run only has to finish.
         if ('' !== trim($seeded->said) && !$continued && ChatRunState::MODE_FINISH !== $seeded->mode) {

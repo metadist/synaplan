@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Chat\Stream;
 
 use App\Service\Chat\Loop\ChatLoopTurn;
+use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\ProviderTranscriptCapture;
 use App\Service\Chat\Run\ChatRun;
 use App\Service\Chat\Run\ChatRunRecorder;
@@ -74,7 +75,8 @@ final readonly class StreamCompletion
 
         // A continuation appends to the original message. Its own reasoning
         // must not replace the duration already stored for the first block.
-        $thinkingSeconds = self::measuredDuration($relay->reasoningSeconds(), null !== $state->continued);
+        // A run lists its thoughts itself, and this clock ran on through it.
+        $thinkingSeconds = isset($metadata[ChatRunDelivery::META]) ? null : self::measuredDuration($relay->reasoningSeconds(), null !== $state->continued);
         if (null !== $thinkingSeconds) {
             $reply->outgoing->setMeta(self::THINKING_SECONDS, (string) $thinkingSeconds);
             $this->entityManager->flush();
