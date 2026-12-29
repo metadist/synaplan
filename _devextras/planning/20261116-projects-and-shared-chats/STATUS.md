@@ -58,6 +58,7 @@ to them.
 | PJ58 | not started | — | The rest of R2, `06` §5 |
 | PJ57 | under way | #4228 | Take a project with you as one ZIP, off by default, also in the phone app (§0 #152). G36 is met; `dates.ics` came in a second pull request. See "PJ57: a project as one ZIP" at the end. |
 | PJ12 | parts 1 and 2 merged, part 3 open | #4208, #4250, `feat/shared-chat-order` | Part 1: every message knows who wrote it, and a turn runs for that person. Part 2: "Can write" on a chat of a project, behind `PROJECTS.SHARING_ENABLED`, off. Part 3: the answers in such a chat come one after the other. See "PJ12, part 1" to "part 3" at the end. |
+| PJ13 | under way, two parts | #4279, `feat/shared-chat-app` | Costs of the reader's own turns only (#4279). Names, "Can write" in the share dialog, the waiting mark and reading along in the app, flag still off. See "PJ13, the app" at the end. |
 | The rest of R3 and the final set | not started | — | `06` §5; every ☐ and Ask row of §0 waits for its step |
 
 ---
@@ -6267,3 +6268,26 @@ The flag migration that turns projects and mails as files on is #3778.
     message only). With one worker, the news of a message that comes in
     while that worker writes an answer arrives after that answer. The costs
     of others: §0 #227.
+- **PJ13, the app** (branch `feat/shared-chat-app`, the same flag, off).
+  - **Who wrote what.** `UserAvatar.vue` (eight colours, tokens, AA in both
+    themes), the name on messages of others, "Reply to {name}" on answers,
+    one line with the people above the message field. No mail address.
+  - **The share dialog.** "Can write" for a chat of a project, for people and
+    groups; `GET /shares` says whether it is offered (`writing`).
+  - **Waiting.** The mark for everybody, "Take back" for its person, a line
+    under a message that gets no answer or was stopped. "Again" and an edit
+    that waited become a version once their answer is there.
+  - **The buttons.** Edit, Again, Continue, versions and Stop on the own
+    turns only; files can be attached again by the person who sent them.
+  - **Live.** `GET /chats/{id}/live` (`03` §6.1) and `useSharedChatLive`:
+    messages, answers word by word, rights that change, after sleep and a
+    lost connection too. An ordinary chat and a hidden tab ask nothing.
+  - **Load.** Measured on a development stack with a real model, every
+    reader looking every 0.8 s: with 100 readers of one answer the median
+    look took 0.9 s, none was refused, and an answer in another chat took
+    3.2 s instead of 2.3 s. With 25 readers: 0.3 s and 2.5 s.
+  - **A server that dies** in the middle: the words stay on the screen, and
+    after about five minutes the question reads "did not get an answer" and
+    the next one is answered, on every open page.
+  - **For PJ20:** a project itself cannot be shared yet, so "the chat leaves
+    its project" has a test and no walk with a member of the project.

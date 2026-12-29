@@ -178,6 +178,36 @@ function partsLength(parts: Part[]): number {
   return total
 }
 
+/** Follows new messages and a growing answer, the reader's own or one read along. */
+function followAnswers(state: ScrollState): void {
+  const historyStore = useHistoryStore()
+  const shared = useSharedChatStore()
+  const isStreaming = () => historyStore.messages.some((m) => m.isStreaming)
+  pinOnResize(state, () => shared.answer !== null || isStreaming())
+
+  // Two targeted watchers instead of one deep one, which fired on every
+  // streaming chunk and memory update and made the container thrash: a new
+  // message scrolls once; a growing answer is followed, at most once per frame
+  // because `renderStreamingContent` is throttled via requestAnimationFrame.
+  watch(
+    () => historyStore.messages.length + (shared.answer ? 1 : 0),
+    () => scrollToEnd(state, false)
+  )
+  watch(
+    () =>
+      streamingLength(historyStore.messages) +
+      (shared.answer ? partsLength(shared.answer.parts) : 0),
+    () => followStreaming(state)
+  )
+  // Several people write here, and an answer is done: the finished message takes
+  // the place of the words read along, or the reader's own answer that had to
+  // wait gets its footer. The count stays the same, but the list grows.
+  watch(
+    () => shared.answer === null && !(shared.active && isStreaming()),
+    (finished) => finished && followStreaming(state)
+  )
+}
+
 /**
  * How the message list of a chat scrolls: it follows new messages and a
  * growing answer, leaves a reader who scrolled up where they are, loads older
@@ -187,7 +217,6 @@ function partsLength(parts: Part[]): number {
 export function useChatScroll(container: Ref<HTMLElement | null>) {
   const historyStore = useHistoryStore()
   const chatsStore = useChatsStore()
-  const shared = useSharedChatStore()
   const state: ScrollState = {
     container,
     isEmpty: () => historyStore.messages.length === 0,
@@ -226,30 +255,7 @@ export function useChatScroll(container: Ref<HTMLElement | null>) {
     await loadOlderAtTop(state, loadOlder)
   }
 
-  const isStreaming = () => historyStore.messages.some((m) => m.isStreaming)
-  pinOnResize(state, () => shared.answer !== null || isStreaming())
-
-  // Two targeted watchers instead of one deep one, which fired on every
-  // streaming chunk and memory update and made the container thrash: a new
-  // message scrolls once; a growing answer is followed, at most once per frame
-  // because `renderStreamingContent` is throttled via requestAnimationFrame.
-  watch(
-    () => historyStore.messages.length + (shared.answer ? 1 : 0),
-    () => scrollToEnd(state, false)
-  )
-  watch(
-    () =>
-      streamingLength(historyStore.messages) +
-      (shared.answer ? partsLength(shared.answer.parts) : 0),
-    () => followStreaming(state)
-  )
-  // Several people write here, and an answer is done: the finished message takes
-  // the place of the words read along, or the reader's own answer that had to
-  // wait gets its footer. The count stays the same, but the list grows.
-  watch(
-    () => shared.answer === null && !(shared.active && isStreaming()),
-    (finished) => finished && followStreaming(state)
-  )
+  followAnswers(state)
 
   return {
     showJumpToBottom,

@@ -321,14 +321,14 @@ final class SharedChatLiveTest extends WebTestCase implements RouteAccessProbe
         $events->append($id, ChatRunEvents::TEXT, ['text' => ' is cheaper.']);
         self::assertSame(' is cheaper.', $this->answerFor($this->cem, $seen)['text'] ?? null);
 
-        self::assertFalse($seen['paused']);
+        $paused = [$seen['paused']];
         $run->waitForMedia();
         static::getContainer()->get(ChatRunRecords::class)->sync($run);
-        self::assertFalse($this->answerFor($this->cem, $seen)['paused'] ?? null, 'it works on, its film is being made');
+        $paused[] = $this->look($this->cem) ? $this->json()['answer']['paused'] : null;
         $run->waitForQuestion();
         static::getContainer()->get(ChatRunRecords::class)->sync($run);
-        $asked = $this->answerFor($this->cem, $seen);
-        self::assertTrue($asked['paused'] ?? null, 'it asked him something');
+        $paused[] = $this->look($this->cem) ? $this->json()['answer']['paused'] : null;
+        self::assertSame([false, false, true], $paused, 'it waits for him only once it asked him something, not while its film is made');
 
         $this->shareChat($this->chat, $this->ben, null);
         self::assertNull($this->answerFor($this->cem, $seen), 'the run ends at its next step');

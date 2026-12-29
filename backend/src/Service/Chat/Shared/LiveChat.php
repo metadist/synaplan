@@ -41,11 +41,12 @@ final readonly class LiveChat
     }
 
     /**
+     * Null when there is no such chat for this reader, or one person writes in it.
+     *
      * @param string|null $turn  the answer the page is following, as this method named it
      * @param int         $after what the page already has of it
      *
      * @return array{access: string, mark: string, answer: array{turn: string, questionId: int|null, messageId: int|null, replyTo: int, mine: bool, paused: bool, from: int, seq: int, text: string}|null}|null
-     *                                                                                                                                                                null when there is no such chat for this reader, or one person writes in it
      */
     public function of(User $reader, int $chatId, ?string $turn = null, int $after = 0): ?array
     {
