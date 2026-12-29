@@ -524,6 +524,7 @@
       "overviewLoading": "Loading saved tasks…",
       "overviewEmpty": "No tasks yet. Create one and let it run every morning, for example.",
       "loadFailed": "Could not load saved tasks.",
+      "sharedLoadFailed": "Could not load the tasks shared with you.",
       "delete": "Delete",
       "deleteConfirm": "Delete the saved task \"{name}\"? Shares of this task are removed too. If its topic was made only for this task and you never saved changes to it, the topic is deleted too.",
       "deleteSuccess": "Saved task deleted",

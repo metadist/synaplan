@@ -132,6 +132,20 @@ describe('agents store autosave', () => {
     expect(errorMock).toHaveBeenCalledWith('assistants.saveFailed')
   })
 
+  it('sends one save and one message when saving right after an edit fails', async () => {
+    const store = useAgentsStore()
+    store.current = agent()
+    updateMock.mockRejectedValue(new Error('offline'))
+    store.markDirty()
+
+    await expect(store.saveDraft()).rejects.toThrow('offline')
+    await vi.advanceTimersByTimeAsync(1200)
+
+    expect(updateMock).toHaveBeenCalledTimes(1)
+    expect(errorMock).toHaveBeenCalledTimes(1)
+    expect(store.dirty).toBe(true)
+  })
+
   it('omits an empty name so other fields still save', async () => {
     const store = useAgentsStore()
     const draft = emptyAgentDraft()

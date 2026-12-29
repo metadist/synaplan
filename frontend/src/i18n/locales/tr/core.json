@@ -597,5 +597,24 @@
   },
   "appearance": {
     "cycle": "Görünümü değiştir"
+  },
+  "impersonation": {
+    "viewing": "{email} olarak görüntüleniyor",
+    "adminLabel": "Yönetici oturumu: {email}",
+    "exitButton": "Çık",
+    "exitButtonTitle": "Yönetici oturumunu geri yükle",
+    "stopped": "Yönetici oturumu geri yüklendi.",
+    "stopFailed": "Kimliğe bürünme sonlandırılamadı"
+  },
+  "aiLiteracyCard": {
+    "ask": "Kuruluşunuz «Yapay zekayı iyi kullanmak» metnini okumanızı istiyor (8 dakika).",
+    "read": "Şimdi oku",
+    "remind": "Yarın hatırlat"
+  },
+  "biometricLock": {
+    "title": "Kilitli",
+    "subtitle": "Devam etmek için Synaplan'ın kilidini aç.",
+    "unlock": "Kilidi aç",
+    "reason": "{brand} kilidini aç"
   }
 }

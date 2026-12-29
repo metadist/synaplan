@@ -15,7 +15,9 @@ backend/
 ├── translations/
 │   ├── emails.en.yaml                  # English translations
 │   ├── emails.de.yaml                  # German translations
-│   └── emails.fr.yaml                  # French translations (optional)
+│   ├── emails.es.yaml                  # Spanish translations
+│   ├── emails.fr.yaml                  # French translations
+│   └── emails.tr.yaml                  # Turkish translations
 └── src/Service/
     └── EmailService.php                # Email service with locale support
 ```
@@ -81,13 +83,13 @@ $this->emailService->sendTemplatedEmail(
 
 ### 1. Translation-Datei erstellen
 
-Erstelle `backend/translations/emails.fr.yaml`:
+Erstelle zum Beispiel `backend/translations/emails.it.yaml` und trage die Sprache in `AccountLanguage::SUPPORTED` ein:
 
 ```yaml
 email:
   password_reset:
-    title: 'Réinitialiser votre mot de passe'
-    intro: 'Vous avez demandé la réinitialisation...'
+    title: 'Reimposta la tua password'
+    intro: 'Hai richiesto di reimpostare la password...'
     # ... weitere Übersetzungen
 ```
 
@@ -97,7 +99,7 @@ email:
 $this->emailService->sendVerificationEmail(
     to: 'user@example.com',
     verificationUrl: 'https://...',
-    locale: 'fr'
+    locale: 'it'
 );
 ```
 
@@ -275,8 +277,9 @@ $this->assertEquals('E-Mail-Adresse bestätigen', $germanTitle);
 
 - ✅ **en** - English (default)
 - ✅ **de** - Deutsch
-- ⏳ **fr** - Français (kann hinzugefügt werden)
-- ⏳ **es** - Español (kann hinzugefügt werden)
+- ✅ **es** - Español
+- ✅ **fr** - Français
+- ✅ **tr** - Türkçe
 
 ## Troubleshooting
 
@@ -299,7 +302,7 @@ php bin/console debug:translation de emails
 ### Neue Translation-Keys hinzufügen
 
 1. In `translations/emails.en.yaml` hinzufügen
-2. In `translations/emails.de.yaml` hinzufügen
+2. In den vier anderen Sprachen (`de`, `es`, `fr`, `tr`) hinzufügen, mit denselben Platzhaltern; `EmailTranslationsTest` prüft das
 3. Im Template nutzen: `{{ 'email.new.key'|trans }}`
 4. Cache leeren: `php bin/console cache:clear`
 

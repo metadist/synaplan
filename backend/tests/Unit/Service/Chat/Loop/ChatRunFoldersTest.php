@@ -93,7 +93,7 @@ final class ChatRunFoldersTest extends TestCase
         $delivery = $this->createMock(RequestedFolderDelivery::class);
         $delivery->expects(self::once())->method('send')
             ->with(self::USER, [['path' => '/up/7/concept.docx', 'name' => 'Concept.docx']], 3, ChatRunFolders::SAVE_SECONDS)
-            ->willReturn(['ok' => true, 'message' => 'Saved the file to dropbox (/Synaplan/Concept.docx).', 'sent' => 1, 'connection' => 'My box', 'channel' => 'dropbox']);
+            ->willReturn(['ok' => true, 'message' => 'Saved the file to dropbox (/Synaplan/Concept.docx).', 'sent' => 1, 'places' => ['/Synaplan/Concept.docx'], 'missed' => [], 'connection' => 'My box', 'channel' => 'dropbox']);
         $invoker = $this->createMock(ToolInvoker::class);
         $invoker->method('invoke')->willReturn(new ToolOutcome(ToolOutcomeKind::Done, ''));
         $invoker->expects(self::once())->method('recordRan')->with(self::anything(), self::USER, 'chat_run:'.self::RUN_ID, ToolOutcomeKind::Done, self::anything(), null);
@@ -102,6 +102,7 @@ final class ChatRunFoldersTest extends TestCase
 
         self::assertFalse($result->failed);
         self::assertSame('Saved the file to dropbox (/Synaplan/Concept.docx).', $result->text);
+        self::assertSame("Destination: My box\nArrived: /Synaplan/Concept.docx", $result->shown);
         self::assertSame('Save to My box', $result->title);
     }
 
@@ -115,7 +116,7 @@ final class ChatRunFoldersTest extends TestCase
         $delivery = $this->createMock(RequestedFolderDelivery::class);
         $delivery->expects(self::once())->method('send')
             ->with(self::USER, [['path' => '/up/7/concept.docx', 'name' => 'Concept.docx']], 3)
-            ->willReturn(['ok' => true, 'message' => 'Saved the file to dropbox.', 'sent' => 1, 'connection' => 'My box', 'channel' => 'dropbox']);
+            ->willReturn(['ok' => true, 'message' => 'Saved the file to dropbox.', 'sent' => 1, 'places' => ['Concept.docx'], 'missed' => [], 'connection' => 'My box', 'channel' => 'dropbox']);
         $invoker = $this->createMock(ToolInvoker::class);
         $invoker->expects(self::once())->method('invoke')
             ->with(self::anything(), self::callback(static fn (ToolInvocation $i): bool => true === $i->decision?->alreadyApproved))
@@ -236,12 +237,13 @@ final class ChatRunFoldersTest extends TestCase
 
         self::assertTrue($result->failed);
         self::assertSame('Your administrator has switched this off.', $result->text);
+        self::assertSame($result->text, $result->shown, 'a refusal is written for the person');
     }
 
     public function testAFailedDeliveryIsReportedAsFailed(): void
     {
         $delivery = $this->createStub(RequestedFolderDelivery::class);
-        $delivery->method('send')->willReturn(['ok' => false, 'message' => 'could not save the file to My box (auth_expired)', 'sent' => 0, 'connection' => 'My box', 'channel' => 'dropbox']);
+        $delivery->method('send')->willReturn(['ok' => false, 'message' => 'could not save the file to My box (auth_expired)', 'sent' => 0, 'places' => [], 'missed' => ['Concept.docx'], 'connection' => 'My box', 'channel' => 'dropbox']);
         $invoker = $this->createMock(ToolInvoker::class);
         $invoker->method('invoke')->willReturn(new ToolOutcome(ToolOutcomeKind::Done, ''));
         $invoker->expects(self::once())->method('recordRan')->with(self::anything(), self::USER, self::anything(), ToolOutcomeKind::Failed, self::anything(), null);
@@ -250,18 +252,20 @@ final class ChatRunFoldersTest extends TestCase
 
         self::assertTrue($result->failed);
         self::assertStringStartsWith('Not saved: could not save the file to My box (auth_expired).', $result->text);
+        self::assertSame("That did not work.\nDestination: My box\nDid not work: Concept.docx\nReason: “could not save the file to My box (auth_expired)”", $result->shown);
     }
 
     public function testAPartDeliveryNamesHowManyArrived(): void
     {
         $delivery = $this->createStub(RequestedFolderDelivery::class);
-        $delivery->method('send')->willReturn(['ok' => true, 'message' => 'Saved the file to dropbox.', 'sent' => 1, 'connection' => 'My box', 'channel' => 'dropbox']);
+        $delivery->method('send')->willReturn(['ok' => true, 'message' => 'Saved the file to dropbox.', 'sent' => 1, 'places' => ['/Synaplan/Concept.docx'], 'missed' => ['Other.pdf'], 'connection' => 'My box', 'channel' => 'dropbox']);
         $invoker = $this->createStub(ToolInvoker::class);
         $invoker->method('invoke')->willReturn(new ToolOutcome(ToolOutcomeKind::Done, ''));
 
         $result = $this->tool(delivery: $delivery, invoker: $invoker)->run($this->scope(), $this->state(), ['file_ids' => [55, 56]]);
 
         self::assertStringStartsWith('Only 1 of 2 files were saved to My box', $result->text);
+        self::assertSame("Destination: My box\nArrived: /Synaplan/Concept.docx\nDid not work: Other.pdf", $result->shown);
     }
 
     public function testWithoutTheSkillInTheRegistryNothingIsSent(): void

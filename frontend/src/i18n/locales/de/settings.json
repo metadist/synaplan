@@ -126,7 +126,7 @@
       "confirmPassword": "Passwort bestätigen",
       "confirmPasswordPlaceholder": "Neues Passwort bestätigen",
       "confirmPasswordHint": "Muss mit neuem Passwort übereinstimmen",
-      "externalAuth": "Sie melden sich mit {provider} an. Die Passwortverwaltung erfolgt dort.",
+      "externalAuth": "Du meldest dich mit {provider} an. Die Passwortverwaltung erfolgt dort.",
       "optionalHint": "Ein Passwort ist freiwillig. Du kannst dich weiter mit dem Link anmelden, den wir dir mailen.",
       "optionalAction": "Passwort festlegen",
       "optionalDone": "Dein Passwort ist gesetzt. Du kannst dich damit oder mit einem Link anmelden.",
@@ -135,8 +135,8 @@
       "optionalAlreadySet": "Dieses Konto hat bereits eine Anmeldemöglichkeit.",
       "mismatch": "Die Passwörter stimmen nicht überein",
       "tooShort": "Das Passwort muss mindestens 8 Zeichen haben",
-      "profileSavedPasswordRejected": "Ihr Profil wurde gespeichert. Das Passwort wurde nicht geändert, weil das aktuelle Passwort falsch ist.",
-      "profileSavedPasswordFailed": "Ihr Profil wurde gespeichert. Das Passwort wurde nicht geändert."
+      "profileSavedPasswordRejected": "Dein Profil wurde gespeichert. Das Passwort wurde nicht geändert, weil das aktuelle Passwort falsch ist.",
+      "profileSavedPasswordFailed": "Dein Profil wurde gespeichert. Das Passwort wurde nicht geändert."
     },
     "appSecurity": {
       "title": "App-Sicherheit",
@@ -202,15 +202,15 @@
   "limitReached": {
     "lifetime": {
       "title": "Kostenloses Limit Erreicht",
-      "description": "Sie haben alle {limit} {action} in Ihrem kostenlosen Plan verbraucht. Upgraden Sie, um fortzufahren!"
+      "description": "Du hast alle {limit} {action} in deinem kostenlosen Plan verbraucht. Upgrade, um fortzufahren!"
     },
     "hourly": {
       "title": "Stündliches Limit Erreicht",
-      "description": "Sie haben Ihr stündliches Limit von {limit} {action} erreicht. Ihr Limit wird bald zurückgesetzt."
+      "description": "Du hast dein stündliches Limit von {limit} {action} erreicht. Dein Limit wird bald zurückgesetzt."
     },
     "monthly": {
       "title": "Monatliches Limit Erreicht",
-      "description": "Sie haben alle {limit} {action} diesen Monat verbraucht. Upgraden Sie für mehr!"
+      "description": "Du hast alle {limit} {action} diesen Monat verbraucht. Upgrade für mehr!"
     },
     "budget": {
       "title": "Nutzungsguthaben aufgebraucht",
@@ -254,7 +254,7 @@
       "addAddress": "Rechnungsadresse eintragen"
     },
     "verifyPhone": "Telefonnummer Verifizieren",
-    "footerNote": "Fragen? Kontaktieren Sie unser Support-Team.",
+    "footerNote": "Fragen? Kontaktiere unser Support-Team.",
     "messageBlocked": "Nachricht konnte nicht gesendet werden",
     "messageBlockedDesc": "Du hast dein {action}-Limit erreicht. Upgrade deinen Plan oder warte bis das Limit zurückgesetzt wird.",
     "retryLater": "Erneut versuchen",
@@ -781,7 +781,7 @@
       }
     },
     "title": "Einstellungen",
-    "subtitle": "Verwalten Sie Ihre Präferenzen und Konfiguration",
+    "subtitle": "Verwalte deine Präferenzen und Konfiguration",
     "sections": {
       "indexLabel": "Auf dieser Seite",
       "profile": "Profil",
@@ -800,7 +800,7 @@
     },
     "appMode": {
       "title": "App-Modus",
-      "description": "Wählen Sie zwischen vereinfachter oder vollständiger Funktionsumgebung",
+      "description": "Wähle zwischen vereinfachter oder vollständiger Funktionsumgebung",
       "easy": "Easy Mode",
       "easyDesc": "Vereinfachte Oberfläche mit wesentlichen Funktionen",
       "advanced": "Advanced Mode",
@@ -811,7 +811,7 @@
     },
     "theme": {
       "title": "Design",
-      "description": "Wählen Sie Ihr Farbschema",
+      "description": "Wähle dein Farbschema",
       "light": "Hell",
       "dark": "Dunkel",
       "system": "System",
@@ -823,10 +823,10 @@
     },
     "webSearch": {
       "title": "Websuche",
-      "description": "Wählen Sie, welche Suchmaschine Ihre Fragen beantwortet. Die Wahl der Administration gilt, bis Sie eine treffen.",
+      "description": "Wähle, welche Suchmaschine deine Fragen beantwortet. Die Wahl der Administration gilt, bis du eine triffst.",
       "useMyOwn": "Suchmaschine",
-      "saved": "Ihr Suchanbieter wurde gespeichert.",
-      "saveFailed": "Ihr Suchanbieter konnte nicht gespeichert werden"
+      "saved": "Dein Suchanbieter wurde gespeichert.",
+      "saveFailed": "Dein Suchanbieter konnte nicht gespeichert werden"
     },
     "account": {
       "title": "Konto",
@@ -889,11 +889,11 @@
       "scheduler": {
         "title": "Hintergrundjobs",
         "loading": "Hintergrundjobs werden geprüft…",
-        "error": "Der Status der Hintergrundjobs konnte nicht geladen werden. Laden Sie die Seite neu.",
+        "error": "Der Status der Hintergrundjobs konnte nicht geladen werden. Lade die Seite neu.",
         "never": "Auf diesem Server sind noch nie Hintergrundjobs gelaufen.",
         "running": "Hintergrundjobs laufen. Letzter Lauf: {time}.",
-        "stale": "Hintergrundjobs sind stehen geblieben. Letzter Lauf: {time}. Geplante Aufgaben, Erinnerungen und Aufräumarbeiten laufen nicht. Starten Sie den Scheduler-Dienst neu.",
-        "howToStart": "So starten Sie den Scheduler",
+        "stale": "Hintergrundjobs sind stehen geblieben. Letzter Lauf: {time}. Geplante Aufgaben, Erinnerungen und Aufräumarbeiten laufen nicht. Starte den Scheduler-Dienst neu.",
+        "howToStart": "So startest du den Scheduler",
         "refresh": "Aktualisieren",
         "notRunYet": "Noch nicht gelaufen",
         "statusRunning": "Läuft",
@@ -901,7 +901,7 @@
         "statusNever": "Nie gestartet",
         "failures": "1 Job ist fehlgeschlagen: {names}. Details stehen im Scheduler-Protokoll. | {count} Jobs sind fehlgeschlagen: {names}. Details stehen im Scheduler-Protokoll.",
         "unfinished": "Gestartet, aber noch nicht beendet: {names} (läuft noch oder wurde vom Zeitlimit gestoppt).",
-        "owner": "Diese Jobs laufen im Scheduler-Dienst dieses Servers und werden über seine Docker-Compose-Datei gestartet. Starten Sie ihn neu mit {command}.",
+        "owner": "Diese Jobs laufen im Scheduler-Dienst dieses Servers und werden über seine Docker-Compose-Datei gestartet. Starte ihn neu mit {command}.",
         "lanes": {
           "tick": "Jede Minute",
           "tasks": "Gespeicherte Aufgaben",

@@ -48,6 +48,7 @@ final class ChatRunMailTest extends TestCase
 
         self::assertFalse($result->failed);
         self::assertSame('Sent the mail "Plan" to me@example.com from Synaplan.', $result->text);
+        self::assertSame("Mail sent to me@example.com.\nSent from: Synaplan", $result->shown);
     }
 
     public function testAnotherPersonGetsNoMailWithoutTheOwnMailbox(): void
@@ -78,6 +79,7 @@ final class ChatRunMailTest extends TestCase
         $result = $this->tool(mailbox: $mailbox)->run($this->scope($this->person()), $this->state(), ['to' => ['Anna@Example.org ', 'me@example.com'], 'subject' => 'Plan', 'body' => 'The plan.', 'file_ids' => [55]]);
 
         self::assertSame('Sent the mail "Plan" to anna@example.org, me@example.com from the connected Microsoft 365 mailbox with 1 file(s).', $result->text);
+        self::assertStringStartsWith("Mail sent to anna@example.org, me@example.com.\nSent from: Microsoft 365\nFiles: ", (string) $result->shown);
     }
 
     public function testAMailboxThatFailsForAnotherPersonIsNotReplacedBySynaplan(): void
@@ -92,6 +94,7 @@ final class ChatRunMailTest extends TestCase
         $result = $this->tool(mailbox: $mailbox, internal: $internal)->run($this->scope($this->person()), $this->state(), ['to' => ['anna@example.org'], 'subject' => 'Plan', 'body' => 'x']);
 
         self::assertTrue($result->failed);
+        self::assertSame('That did not work.', $result->shown);
     }
 
     public function testTheFirstMailWaitsForTheApproval(): void

@@ -17,7 +17,7 @@ use PHPUnit\Framework\Attributes\TestWith;
 
 final class RunUnitTest extends RunKernelCase
 {
-    public function testAUnitRunsOnceAndQueuesTheNextAfterTheGap(): void
+    public function testAUnitRunsOnceAndQueuesTheNextAfterTheGapOfItsKind(): void
     {
         $handler = new TestRunUnitHandler();
         $run = $this->openRun();
@@ -27,7 +27,7 @@ final class RunUnitTest extends RunKernelCase
         self::assertSame(1, $handler->paidCalls);
         self::assertSame(['step'], $this->stored($run->id)->done);
         self::assertSame(2, $this->stored($run->id)->expectedSeq());
-        self::assertSame([['runId' => $run->id, 'unit' => 'finish', 'seq' => 2, 'delayMs' => RunUnit::GAP_MS]], $this->bus->queued);
+        self::assertSame([['runId' => $run->id, 'unit' => 'finish', 'seq' => 2, 'delayMs' => TestRunUnitHandler::GAP_MS]], $this->bus->queued);
     }
 
     public function testOfTwoWorkersOnTheSameUnitOnlyOneExecutes(): void

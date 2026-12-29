@@ -9,6 +9,7 @@ import { isRecoverableStreamError } from '@/utils/streamError'
 import { GetApiChatsListResponseSchema } from '@/generated/api-schemas'
 import { useIncognitoStore } from '@/stores/incognito'
 import { useHistoryStore } from '@/stores/history'
+import { useChatModelPickStore } from '@/stores/chatModelPick'
 import { useIncomingStore } from '@/stores/incoming'
 import { useProjectChatsStore } from '@/stores/projectChats'
 import { isIamSharingEnabled } from '@/composables/useIamFeature'
@@ -1063,6 +1064,7 @@ export const useChatsStore = defineStore('chats', () => {
     stopDetachedRunWatch(chatId)
     dismissReadyChat(chatId)
     forgetDepartedChat(chatId)
+    useChatModelPickStore().remember(chatId, null)
     chats.value = chats.value.filter((c) => c.id !== chatId)
     removedChatIds.add(chatId)
     forgetRailChat(chatId)

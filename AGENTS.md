@@ -163,7 +163,7 @@ Before the push:
 - Grep the unit tests and E2E specs for every text, test id, i18n key,
   and route you changed. A stale one shows up only in CI otherwise.
 - OpenAPI annotations changed: `make -C frontend generate-schemas`, then
-  vue-tsc; the generated file is committed.
+  vue-tsc. Git ignores the generated file; every checkout builds its own.
 - Read the diff the way Copilot and CodeQL will: the edge cases of a new
   rule, input a regex does not cover, a test that still expects the old
   value. Each finding costs another round of CI and review.

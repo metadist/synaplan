@@ -209,30 +209,6 @@ class ApprovalRepository extends ServiceEntityRepository
         return $affected > 0;
     }
 
-    /**
-     * The open approvals of these askers. Read without a lock: a statement
-     * that changes them by asker would lock every open approval there is.
-     *
-     * @param list<string> $requestedBy
-     *
-     * @return list<int>
-     */
-    public function pendingIdsOf(array $requestedBy): array
-    {
-        if ([] === $requestedBy) {
-            return [];
-        }
-
-        return array_map(intval(...), $this->createQueryBuilder('a')
-            ->select('a.id')
-            ->where('a.requestedBy IN (:requestedBy)')
-            ->andWhere('a.status = :pending')
-            ->setParameter('requestedBy', $requestedBy)
-            ->setParameter('pending', Approval::STATUS_PENDING)
-            ->getQuery()
-            ->getSingleColumnResult());
-    }
-
     public function flush(): void
     {
         $this->getEntityManager()->flush();
@@ -322,8 +298,8 @@ class ApprovalRepository extends ServiceEntityRepository
     }
 
     /**
-     * Drops the encrypted arguments of approved calls that did not run, for
-     * example because their chat run was stopped. The rows stay approved.
+     * Drops the encrypted arguments of approved calls that never ran. The
+     * rows stay approved.
      */
     public function forgetArgsOfUnusedApprovals(int $expiredBefore): void
     {
@@ -333,6 +309,18 @@ class ApprovalRepository extends ServiceEntityRepository
         $statement->bindValue('approved', Approval::STATUS_APPROVED);
         $statement->bindValue('before', $expiredBefore);
         $statement->executeStatement();
+    }
+
+    /**
+     * The approvals of these requesters that are pending, or approved and not
+     * run yet. Read first and closed one by one: a statement that changes them
+     * by requester would lock every open approval there is.
+     *
+     * @return list<Approval>
+     */
+    public function findOpenForRequestedBy(string ...$requestedBy): array
+    {
+        return $this->findBy(['requestedBy' => array_values($requestedBy), 'status' => [Approval::STATUS_PENDING, Approval::STATUS_APPROVED]], ['id' => 'ASC']);
     }
 
     public function findLatestForRequestedBy(string $requestedBy): ?Approval

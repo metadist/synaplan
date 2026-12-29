@@ -46,7 +46,7 @@ final readonly class ChatRunRemoval
         $this->steps->deleteForRuns($runIds);
         // Its stop flag before its approvals: a unit at work asks for no new one then.
         $this->eraseCheckpoints($runIds);
-        $this->approvals->expireOpen(...$runIds);
+        $this->approvals->closeOpen(...$runIds);
     }
 
     /**

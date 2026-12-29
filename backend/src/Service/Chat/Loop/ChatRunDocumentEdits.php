@@ -9,7 +9,6 @@ use App\Repository\ChatFileRepository;
 use App\Service\Document\DocumentEditCoordinator;
 use App\Service\Document\DocumentKind;
 use App\Service\Document\DocumentToolsConfig;
-use App\Service\File\FileGroupDeletionService;
 use App\Service\Project\File\ProjectFileIntake;
 
 /**
@@ -46,7 +45,7 @@ final readonly class ChatRunDocumentEdits
         private DocumentToolsConfig $config,
         private ChatRunEditorModel $editors,
         private ChatRunReplyFiles $reply,
-        private FileGroupDeletionService $drafts,
+        private ChatRunDrafts $drafts,
         private ?ProjectFileIntake $projectFiles = null,
     ) {
     }
@@ -128,17 +127,11 @@ final readonly class ChatRunDocumentEdits
         $this->projectFiles?->made($result->file, $incoming->getId());
         $state->made[] = (int) $result->file->getId();
         $state->changed[$id] = ['to' => (int) $result->file->getId(), 'step' => $state->steps];
-        // Only a draft of this same run gives way; a file of the person stays whatever the model says.
-        if (true === ($args['replaces_draft'] ?? false) && \in_array($id, $state->made, true)) {
-            $this->reply->detach($state, $file);
-            $this->drafts->deleteFile($state->userId, $file);
-            $state->made = array_values(array_diff($state->made, [$id]));
-            $replaced = "\nThe draft with file_id ".$id.' is removed; use the new file_id from now on.';
-        }
+        $replaced = true === ($args['replaces_draft'] ?? false) ? $this->drafts->giveWay($state, $file) : null;
 
         $lossy = $result->fidelityLossy ? "\n".self::LOSSY : '';
 
-        return ChatToolResult::text("Changed copy in this chat:\n".ChatRunReplyFiles::line($result->file)."\n".trim($result->content).($replaced ?? '').$lossy)
+        return ChatToolResult::text("Changed copy in this chat:\n".ChatRunReplyFiles::line($result->file)."\n".trim($result->content).(null === $replaced ? '' : "\n".$replaced).$lossy)
             ->named($result->file->getFileName(), 'document');
     }
 }

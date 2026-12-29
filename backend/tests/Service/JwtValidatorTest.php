@@ -254,19 +254,7 @@ class JwtValidatorTest extends TestCase
     #[DataProvider('expiries')]
     public function testOnlyACallerThatRequiresAnExpiryRefusesATokenWithoutOne(array $expiry, bool $requireExpiry, bool $accepted): void
     {
-        $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-        self::assertNotFalse($key);
-        self::assertTrue(openssl_pkey_export($key, $privateKey));
-        $rsa = openssl_pkey_get_details($key)['rsa'] ?? [];
-        $encode = static fn (string $raw): string => rtrim(strtr(base64_encode($raw), '+/', '-_'), '=');
-        $jwks = (string) json_encode(['keys' => [[
-            'kty' => 'RSA',
-            'use' => 'sig',
-            'alg' => 'RS256',
-            'kid' => 'partner-key',
-            'n' => $encode($rsa['n']),
-            'e' => $encode($rsa['e']),
-        ]]]);
+        [$privateKey, , $jwks] = self::signingKey();
         $token = JWT::encode($expiry + [
             'iss' => 'https://issuer.example.test',
             'aud' => 'synaplan',
@@ -279,11 +267,104 @@ class JwtValidatorTest extends TestCase
         self::assertSame($accepted, null !== $claims);
     }
 
+    /**
+     * @return iterable<string, array{\Closure(array<string, mixed>, string, string): string}> builds the token
+     *                                                                                         from the claims, the
+     *                                                                                         provider's private key
+     *                                                                                         and its public key
+     */
+    public static function forgeries(): iterable
+    {
+        yield 'signed with another key under the provider\'s key id' => [
+            static fn (array $claims): string => JWT::encode($claims, self::signingKey()[0], 'RS256', 'partner-key'),
+        ];
+        yield 'claims changed after signing' => [
+            static function (array $claims, string $privateKey): string {
+                [$header, , $signature] = explode('.', JWT::encode($claims, $privateKey, 'RS256', 'partner-key'));
+
+                return $header.'.'.self::base64Url((string) json_encode(['sub' => 'someone-else'] + $claims)).'.'.$signature;
+            },
+        ];
+        yield 'no signature (alg none)' => [
+            static fn (array $claims): string => self::base64Url('{"alg":"none","kid":"partner-key"}').'.'.self::base64Url((string) json_encode($claims)).'.',
+        ];
+        yield 'the public key used as an HMAC secret' => [
+            static fn (array $claims, string $privateKey, string $publicKey): string => JWT::encode($claims, $publicKey, 'HS256', 'partner-key'),
+        ];
+    }
+
+    /**
+     * Everything but the signature is right, so only the signature check can refuse the token.
+     *
+     * @param \Closure(array<string, mixed>, string, string): string $forge
+     */
+    #[DataProvider('forgeries')]
+    public function testATokenTheProviderDidNotSignIsRefused(\Closure $forge): void
+    {
+        [$privateKey, $publicKey, $jwks] = self::signingKey();
+        $claims = ['iss' => 'https://issuer.example.test', 'aud' => 'synaplan', 'sub' => 'partner-subject', 'exp' => time() + 300];
+        $validator = new JwtValidator(new MockHttpClient(new MockResponse($jwks)), new ArrayAdapter(), new NullLogger());
+        $validate = static fn (string $token): ?array => $validator->validateToken($token, 'https://keys.example.test/certs', 'https://issuer.example.test', 'synaplan', requireExpiry: true);
+
+        self::assertSame($claims, $validate(JWT::encode($claims, $privateKey, 'RS256', 'partner-key')));
+        self::assertNull($validate($forge($claims, $privateKey, $publicKey)));
+    }
+
+    /**
+     * @return iterable<string, array{string, mixed}> the token's header, and a key the provider lists before its own
+     */
+    public static function wrongJsonTypes(): iterable
+    {
+        yield 'alg is a list' => ['{"alg":["RS256"],"kid":"partner-key"}', null];
+        yield 'alg is a number' => ['{"alg":256,"kid":"partner-key"}', null];
+        yield 'a key that is no object' => ['{"alg":"RS256","kid":"partner-key"}', 'not-a-key'];
+    }
+
+    /** Anybody can send such a token, and a provider can publish such a key: both end as a refusal, not as a server error. */
+    #[DataProvider('wrongJsonTypes')]
+    public function testAWrongJsonTypeIsAnInvalidToken(string $header, mixed $extraKey): void
+    {
+        [, , $jwks] = self::signingKey();
+        if (null !== $extraKey) {
+            $jwks = (string) json_encode(['keys' => [$extraKey, ...json_decode($jwks, true)['keys']]]);
+        }
+        $token = self::base64Url($header).'.'.self::base64Url('{"sub":"partner-subject"}').'.'.self::base64Url('not-a-signature');
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())->method('error')->with('JWT validation error', new IsType(NativeType::Array));
+        $validator = new JwtValidator(new MockHttpClient(new MockResponse($jwks)), new ArrayAdapter(), $logger);
+
+        self::assertNull($validator->validateToken($token, 'https://keys.example.test/certs', 'https://issuer.example.test'));
+    }
+
+    /**
+     * @return array{string, string, string} a new private key, its public key, and the key set that publishes it
+     */
+    private static function signingKey(): array
+    {
+        $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+        self::assertNotFalse($key);
+        self::assertTrue(openssl_pkey_export($key, $privateKey));
+        $details = openssl_pkey_get_details($key);
+        self::assertIsArray($details);
+
+        return [$privateKey, $details['key'], (string) json_encode(['keys' => [[
+            'kty' => 'RSA',
+            'use' => 'sig',
+            'alg' => 'RS256',
+            'kid' => 'partner-key',
+            'n' => self::base64Url($details['rsa']['n']),
+            'e' => self::base64Url($details['rsa']['e']),
+        ]]])];
+    }
+
     /** A token in JWS form; its signature never verifies. */
     private static function unsignedJwt(): string
     {
-        $part = static fn (string $json): string => rtrim(strtr(base64_encode($json), '+/', '-_'), '=');
+        return self::base64Url('{"alg":"RS256","typ":"JWT","kid":"test-key"}').'.'.self::base64Url('{"sub":"s"}').'.'.self::base64Url('not-a-signature');
+    }
 
-        return $part('{"alg":"RS256","typ":"JWT","kid":"test-key"}').'.'.$part('{"sub":"s"}').'.'.$part('not-a-signature');
+    private static function base64Url(string $raw): string
+    {
+        return rtrim(strtr(base64_encode($raw), '+/', '-_'), '=');
     }
 }

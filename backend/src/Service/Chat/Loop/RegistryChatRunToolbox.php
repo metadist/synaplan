@@ -106,10 +106,10 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
             return $this->lookups->run($scope, $state, $call);
         }
         if ($this->actions->handles($call['name'])) {
-            return $this->actions->run($scope, $state, $call, $approvalId);
+            return self::afterApproval($this->actions->run($scope, $state, $call, $approvalId), $state, $approvalId);
         }
         if ($this->account->handles($call['name'])) {
-            return $this->account->run($scope, $state, $call, $approvalId);
+            return self::afterApproval($this->account->run($scope, $state, $call, $approvalId), $state, $approvalId);
         }
         if (ConnectedToolCatalog::NAME === $call['name']) {
             $connected = array_filter($this->offered($scope), static fn (ToolDescriptor $d): bool => ToolSource::Builtin !== $d->source);
@@ -124,7 +124,7 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
                 $this->approvals->executed($approvalId, false);
             }
 
-            return ChatToolResult::failed(self::NOT_AVAILABLE);
+            return self::afterApproval(ChatToolResult::failed(self::NOT_AVAILABLE), $state, $approvalId);
         }
         $args = $call['args'];
         if (null !== $approvalId) {
@@ -161,6 +161,17 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
         }
 
         return $result->named($descriptor->title, $descriptor->source->value);
+    }
+
+    /**
+     * An approved action that was refused before it ran, for example because
+     * the file is gone: that text tells the model what to do instead.
+     */
+    private static function afterApproval(ChatToolResult $result, ChatRunState $state, ?int $approvalId): ChatToolResult
+    {
+        return null !== $approvalId && $result->failed && null === $result->shown
+            ? $result->shownAs(ChatRunStepText::Failed->in($state->locale))
+            : $result;
     }
 
     public function declined(ChatRunScope $scope, string $name, string $text): ChatToolResult

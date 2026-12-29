@@ -163,8 +163,8 @@ Put a new top-level key in the namespace that already owns its siblings. The map
 
 | File | Top-level keys |
 | ---- | -------------- |
-| `core.json` | announcements, branding, common, cookies, error, forceUpdate, header, iap, loading, models, native, nav, network, notFound, pageTitles, realtime, search, shared, sidebar, system, unsavedChanges, updates, welcome, welcomeUser |
-| `auth.json` | accountDeletion, adminSetup, auth, biometricLock, forcedPasswordChange, guest, localAiDownload, nativeServer, onboarding, setup, setupBanner |
+| `core.json` | aiLiteracyCard, announcements, biometricLock, branding, common, cookies, error, forceUpdate, header, iap, impersonation, loading, models, native, nav, network, notFound, pageTitles, realtime, search, shared, sidebar, system, unsavedChanges, updates, welcome, welcomeUser |
+| `auth.json` | accountDeletion, adminSetup, auth, forcedPasswordChange, guest, localAiDownload, nativeServer, onboarding, setup, setupBanner |
 | `chat.json` | approvals, chat, chatError, chatInput, chatMessage, chatShare, chats, commands, companionLinks, incognito, message, messageRefs, modelMix, moderation, processing, promoTips, selfAware, summary, taskPlan |
 | `files.json` | fileMention, fileSelection, files, rag, storage, vectorStorage |
 | `knowledge.json` | feedback, memories |
@@ -175,7 +175,7 @@ Put a new top-level key in the namespace that already owns its siblings. The map
 | `settings.json` | export, externalLink, limitReached, marketingNews, paywall, profile, settings, subscription, usageTaximeter |
 | `tools.json` | aiAccounts, aiProvider, channels, compute, customTools, jobs, linkedPlatforms, mail, mcpServers, messagesGateway, plugins, tools, tours, workflows |
 
-Do not rename existing dotted keys when adding a file — `$t('config.savedTasks.saveAsTask')` must keep working. The embeddable widget only ships `core` + `chat` + `widgets`; never put widget-visible copy in `admin` / `config` / `tools`. Authenticated chrome (sidebar / mobile nav) always loads `CHROME_I18N_NAMESPACES`, so the links under Library, Incoming and Logout never render as raw keys; a public page inside `MainLayout` puts that list into its own `meta.i18n`. Every route declares its namespaces in `meta.i18n`; `tests/unit/i18n/routeCoverage.spec.ts` follows the component imports of every route and fails when one of them names a text the route does not load, does the same for the chrome and the composables it uses, locks a hand-triaged minimum for what it cannot see (panels from a catalog, texts in composables), and fails on keys absent from the EN catalog.
+Do not rename existing dotted keys when adding a file — `$t('config.savedTasks.saveAsTask')` must keep working. The embeddable widget only ships `core` + `chat` + `widgets`; never put widget-visible copy in `admin` / `config` / `tools`. Authenticated chrome (sidebar / mobile nav) always loads `CHROME_I18N_NAMESPACES`, so the links under Library, Incoming and Logout never render as raw keys; a public page inside `MainLayout` puts that list into its own `meta.i18n`. Every route declares its namespaces in `meta.i18n`; `tests/unit/i18n/routeCoverage.spec.ts` follows the component imports of every route and fails when one of them names a text the route does not load, does the same for the chrome and the composables it uses, keeps what `App.vue` lays over every page on `core` texts, locks a hand-triaged minimum for what it cannot see (panels from a catalog, texts in composables), and fails on keys absent from the EN catalog.
 
 `tests/unit/i18n/localeParity.spec.ts` still gates full-tree key parity against `localeParityBaseline.json`, a frozen ledger of pre-existing drift. Add an English-only key and the suite fails, naming the key. When you translate a key that is listed in the ledger, remove it from the ledger in the same change — the comparison is exact, so the debt can only shrink.
 

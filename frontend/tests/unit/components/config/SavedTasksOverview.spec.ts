@@ -3,8 +3,19 @@ import { flushPromises, mount } from '@vue/test-utils'
 import SavedTasksOverview from '@/components/config/SavedTasksOverview.vue'
 import type { SavedTask } from '@/services/api/savedTasksApi'
 
-const { mockList, mockAgentsEnabled, savedTasksOn, mockRoute } = vi.hoisted(() => ({
+const {
+  mockList,
+  mockListShared,
+  mockError,
+  sharingOn,
+  mockAgentsEnabled,
+  savedTasksOn,
+  mockRoute,
+} = vi.hoisted(() => ({
   mockList: vi.fn(),
+  mockListShared: vi.fn(),
+  mockError: vi.fn(),
+  sharingOn: { value: false },
   mockAgentsEnabled: vi.fn(() => false),
   savedTasksOn: { value: true },
   mockRoute: { query: {} as Record<string, string> },
@@ -20,11 +31,11 @@ vi.mock('@/services/api/savedTasksApi', () => ({
 }))
 
 vi.mock('@/composables/useNotification', () => ({
-  useNotification: () => ({ success: vi.fn(), error: vi.fn() }),
+  useNotification: () => ({ success: vi.fn(), error: mockError }),
 }))
 
 vi.mock('@/composables/useIamFeature', () => ({
-  isIamSharingEnabled: () => false,
+  isIamSharingEnabled: () => sharingOn.value,
 }))
 
 vi.mock('@/composables/useAgentsFeature', () => ({
@@ -36,7 +47,7 @@ vi.mock('@/composables/useSavedTasksFeature', () => ({
 }))
 
 vi.mock('@/services/api/iamApi', () => ({
-  iamApi: { listSharedWithMe: vi.fn().mockResolvedValue([]) },
+  iamApi: { listSharedWithMe: mockListShared },
 }))
 
 const task: SavedTask = {
@@ -113,6 +124,8 @@ describe('SavedTasksOverview', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     savedTasksOn.value = true
+    sharingOn.value = false
+    mockListShared.mockResolvedValue([])
     mockAgentsEnabled.mockReturnValue(false)
     mockRoute.query = {}
   })
@@ -156,6 +169,34 @@ describe('SavedTasksOverview', () => {
     const wrapper = await mountPage()
     expect(wrapper.find('[data-testid="saved-tasks-empty"]').exists()).toBe(false)
     expect(wrapper.findAll('[data-testid="saved-task-card"]')).toHaveLength(1)
+  })
+
+  it('keeps the own tasks when only the shared ones cannot be loaded', async () => {
+    sharingOn.value = true
+    mockList.mockResolvedValue([task])
+    mockListShared.mockRejectedValue(new Error('offline'))
+    const wrapper = await mountPage()
+
+    expect(wrapper.findAll('[data-testid="saved-task-card"]')).toHaveLength(1)
+    expect(wrapper.find('[data-testid="saved-tasks-empty"]').exists()).toBe(false)
+    expect(mockError).toHaveBeenCalledTimes(1)
+    expect(mockError).toHaveBeenCalledWith('Could not load the tasks shared with you.')
+  })
+
+  it('does not say there are no tasks when they could not be loaded', async () => {
+    mockList.mockRejectedValue(new Error('offline'))
+    const wrapper = await mountPage()
+
+    expect(wrapper.find('[data-testid="saved-tasks-empty"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="saved-tasks-load-failed"]').text()).toBe(
+      'Could not load saved tasks.'
+    )
+
+    // One new task does not make the list complete.
+    wrapper.findComponent({ name: 'NewTaskDialog' }).vm.$emit('created', task)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="saved-tasks-load-failed"]').exists()).toBe(true)
+    expect(wrapper.findAll('[data-task-id]')).toHaveLength(1)
   })
 
   it('hides Shared with me when sharing is off', async () => {

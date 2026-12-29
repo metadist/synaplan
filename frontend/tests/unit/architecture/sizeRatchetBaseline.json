@@ -11,9 +11,9 @@
     "functionLines": 68
   },
   "fileLines": {
-    "src/components/ChatBrowser.vue": 999,
+    "src/components/ChatBrowser.vue": 991,
     "src/components/ChatInput.vue": 2112,
-    "src/components/ChatMessage.vue": 2297,
+    "src/components/ChatMessage.vue": 2271,
     "src/components/MemoryGraphView.vue": 934,
     "src/components/MessageText.vue": 1333,
     "src/components/MobileNav.vue": 1148,
@@ -82,7 +82,7 @@
     "src/services/liveVoice/audio.ts::openLiveVoiceAudio": 116,
     "src/services/liveVoice/webrtc.ts::openDirectVoice": 140,
     "src/services/realtime/RealtimeClient.ts::subscribe": 112,
-    "src/stores/agents.ts::useAgentsStore": 195,
+    "src/stores/agents.ts::useAgentsStore": 190,
     "src/stores/auth.ts::useAuthStore": 638,
     "src/stores/chats.ts::useChatsStore": 1401,
     "src/stores/guest.ts::useGuestStore": 252,

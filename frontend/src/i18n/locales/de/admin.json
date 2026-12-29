@@ -349,15 +349,7 @@
       "startFailed": "Impersonation konnte nicht gestartet werden",
       "disabled": "Die Ansicht als anderer Benutzer ist auf dieser Instanz ausgeschaltet.",
       "disabledTitle": "Ansicht als anderer Benutzer ist ausgeschaltet",
-      "cannotImpersonateSelf": "Du kannst dich nicht selbst impersonieren.",
-      "banner": {
-        "viewing": "Angemeldet als {email}",
-        "adminLabel": "Eigentlich angemeldet als {email}",
-        "exitButton": "Beenden",
-        "exitButtonTitle": "Admin-Sitzung wiederherstellen"
-      },
-      "stopped": "Admin-Sitzung wiederhergestellt.",
-      "stopFailed": "Impersonation konnte nicht beendet werden"
+      "cannotImpersonateSelf": "Du kannst dich nicht selbst impersonieren."
     },
     "prompts": {
       "shortDesc": "Kurzbeschreibung",
@@ -1297,10 +1289,7 @@
     "title": "Benutzer",
     "subtitle": "Konten, Gruppen, Richtlinien und gemeldete Inhalte auf diesem Server.",
     "literacy": {
-      "ask": "Deine Organisation bittet dich, „KI gut nutzen“ zu lesen (8 Minuten).",
-      "read": "Jetzt lesen",
       "done": "Ich habe das gelesen",
-      "remind": "Morgen erinnern",
       "switch": "Alle bitten, „KI gut nutzen“ zu lesen",
       "consequence": "Wenn du das einschaltest, wird jede Person in deiner Organisation einmal gebeten, „KI gut nutzen“ zu lesen. Niemand wird blockiert.",
       "count": "{confirmed} von {total} bestätigt",

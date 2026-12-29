@@ -25,6 +25,9 @@ final readonly class ChatRunApprovals
     /** What the model is told when the row no longer holds what the person approved. */
     public const ARGS_LOST = 'The person approved this action, but the details they approved can no longer be read in full, so nothing ran and its approval card is closed. Do not try it again in this run. Tell the person that the action did not run, and that they can ask for it again: a new card opens then.';
 
+    /** Kept on the row of an approval that was still open when its run ended. */
+    private const RUN_ENDED = 'chat_run_ended';
+
     public function __construct(
         private ApprovalRepository $approvals,
         private ClockInterface $clock,
@@ -75,7 +78,7 @@ final readonly class ChatRunApprovals
         if (null !== $this->approved($approvalId, $state, $tool)) {
             $this->executed($approvalId, false);
 
-            return ChatToolResult::failed(self::ARGS_LOST);
+            return ChatToolResult::failed(self::ARGS_LOST)->shownAs(ChatRunStepText::DetailsLost->in($state->locale));
         }
 
         return ChatToolResult::declined(ChatRunStep::DECLINED);
@@ -105,8 +108,8 @@ final readonly class ChatRunApprovals
         }
 
         return match ($approval->getStatus()) {
-            Approval::STATUS_EXECUTED => ChatToolResult::text(RegistryChatRunToolbox::ALREADY_RAN),
-            Approval::STATUS_FAILED => ChatToolResult::failed(RegistryChatRunToolbox::ALREADY_FAILED),
+            Approval::STATUS_EXECUTED => ChatToolResult::text(RegistryChatRunToolbox::ALREADY_RAN)->shownAs(ChatRunStepText::ResultLost->in($state->locale)),
+            Approval::STATUS_FAILED => ChatToolResult::failed(RegistryChatRunToolbox::ALREADY_FAILED)->shownAs(ChatRunStepText::ReasonLost->in($state->locale)),
             default => null,
         };
     }
@@ -120,12 +123,23 @@ final readonly class ChatRunApprovals
         $this->approvals->expireIfPending($approvalId, $this->clock->now()->getTimestamp());
     }
 
-    /** The runs ended: expire the approvals they still had open, if any. */
-    public function expireOpen(string ...$runIds): void
+    /**
+     * The runs ended: close every approval they left. One nobody answered
+     * expires; one that was approved failed, because its action will not run
+     * any more. An earlier one is left when its call was refused after all,
+     * for example because the file to send is gone.
+     */
+    public function closeOpen(string ...$runIds): void
     {
-        foreach ($this->approvals->pendingIdsOf(array_map(self::requestedBy(...), array_values($runIds))) as $approvalId) {
-            $this->expire($approvalId);
+        foreach ($this->approvals->findOpenForRequestedBy(...array_map(self::requestedBy(...), array_values($runIds))) as $approval) {
+            $this->approvals->closeIfOpen($approval, self::RUN_ENDED);
         }
+    }
+
+    /** Whether this approval was given and its action has not run. */
+    public function isUnused(int $approvalId): bool
+    {
+        return Approval::STATUS_APPROVED === $this->approvals->find($approvalId)?->getStatus();
     }
 
     public function executed(int $approvalId, bool $ok): void

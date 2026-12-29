@@ -598,5 +598,24 @@
   },
   "appearance": {
     "cycle": "Changer l’apparence"
+  },
+  "impersonation": {
+    "viewing": "Consultation en tant que {email}",
+    "adminLabel": "Connecté en tant que {email}",
+    "exitButton": "Quitter",
+    "exitButtonTitle": "Restaurer votre session administrateur",
+    "stopped": "Session administrateur restaurée.",
+    "stopFailed": "Impossible de quitter l’usurpation d’identité"
+  },
+  "aiLiteracyCard": {
+    "ask": "Votre organisation vous demande de lire « Bien utiliser l'IA » (8 minutes).",
+    "read": "Lire maintenant",
+    "remind": "Me le rappeler demain"
+  },
+  "biometricLock": {
+    "title": "Verrouillé",
+    "subtitle": "Déverrouillez Synaplan pour continuer.",
+    "unlock": "Déverrouiller",
+    "reason": "Déverrouiller {brand}"
   }
 }
