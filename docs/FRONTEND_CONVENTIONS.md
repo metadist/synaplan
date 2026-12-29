@@ -36,6 +36,8 @@ Always use CSS variables from `frontend/src/style.css`. **NEVER** use Tailwind c
 | Ink on a brand fill | `var(--on-brand)` (white in light, near-black on the light blue of dark) |
 | Status | `var(--status-{success,warning,error,neutral,info})`, each with `-muted` and `-text` (see [Status colours](#status-colours)) |
 
+A color class such as `bg-brand/10` takes its name from the `@theme` blocks at the top of `style.css`. Tailwind silently drops a name it does not know, and the element stays without the color; `tests/unit/style/unknownColorClasses.spec.ts` finds these. Write a token that has no such name as `bg-[var(--bg-card)]`.
+
 ### Utility Classes
 
 | Class | Purpose |

@@ -51,7 +51,7 @@
       data-testid="state-long-term-loading"
       aria-busy="true"
     >
-      <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-brand-500"></div>
+      <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-brand"></div>
       <p class="txt-secondary text-sm">{{ t('memories.longTerm.loading') }}</p>
     </div>
 

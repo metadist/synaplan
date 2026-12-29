@@ -1,6 +1,6 @@
 <template>
   <div
-    class="min-h-screen bg-light-bg dark:bg-dark-bg flex items-center justify-center px-4 py-12 relative overflow-hidden"
+    class="min-h-screen flex items-center justify-center px-4 py-12 relative overflow-hidden"
     data-testid="page-cloud-consent"
   >
     <div class="absolute inset-0 overflow-hidden pointer-events-none">

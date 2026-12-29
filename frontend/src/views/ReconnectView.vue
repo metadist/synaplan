@@ -1,8 +1,5 @@
 <template>
-  <div
-    class="app-screen bg-light-bg dark:bg-dark-bg flex items-start justify-center px-4 py-12"
-    data-testid="page-reconnect"
-  >
+  <div class="app-screen flex items-start justify-center px-4 py-12" data-testid="page-reconnect">
     <div class="w-full max-w-md my-auto" data-testid="section-card">
       <div class="text-center mb-8">
         <img :src="logoSrc" :alt="config.branding.name" class="h-12 mx-auto" />
@@ -10,7 +7,7 @@
 
       <div class="surface-card p-8 text-center" data-testid="section-content">
         <div
-          class="w-16 h-16 mx-auto mb-6 rounded-full bg-primary/10 flex items-center justify-center"
+          class="w-16 h-16 mx-auto mb-6 rounded-full bg-brand/10 flex items-center justify-center"
         >
           <ArrowPathIcon
             v-if="checking || !tried"

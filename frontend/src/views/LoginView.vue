@@ -1,6 +1,6 @@
 <template>
   <div
-    class="app-screen bg-light-bg dark:bg-dark-bg flex items-start justify-center px-4 py-6 sm:py-12 relative"
+    class="app-screen flex items-start justify-center px-4 py-6 sm:py-12 relative"
     :style="
       isNativeApp() ? { paddingTop: 'calc(env(safe-area-inset-top, 0px) + 4.5rem)' } : undefined
     "

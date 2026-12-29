@@ -139,9 +139,7 @@
       </button>
       <button
         class="p-2 md:p-2.5 rounded-xl transition-colors backdrop-blur-sm"
-        :class="
-          physicsEnabled ? 'bg-brand-500 text-white' : 'bg-white/10 text-white hover:bg-white/20'
-        "
+        :class="physicsEnabled ? 'btn-primary' : 'bg-white/10 text-white hover:bg-white/20'"
         :title="$t('memories.graph.togglePhysics')"
         @click="togglePhysics"
       >

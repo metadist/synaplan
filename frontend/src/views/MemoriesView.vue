@@ -86,7 +86,7 @@
             v-if="viewMode !== 'longterm' && memoriesStore.loading"
             class="flex flex-col items-center justify-center h-full"
           >
-            <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-brand-500 mb-4"></div>
+            <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-brand mb-4"></div>
             <p class="txt-secondary">{{ $t('memories.loading') }}</p>
           </div>
 

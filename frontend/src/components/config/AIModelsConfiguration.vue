@@ -430,7 +430,7 @@
                 type="search"
                 :placeholder="$t('config.aiModels.searchPlaceholder')"
                 :aria-label="$t('config.aiModels.searchPlaceholder')"
-                class="w-full sm:w-64 pl-9 pr-3 py-2 rounded-xl border border-light-border/30 dark:border-dark-border/20 bg-light-surface dark:bg-dark-surface txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
+                class="w-full sm:w-64 pl-9 pr-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
                 data-testid="input-model-search"
               />
             </div>
@@ -451,7 +451,7 @@
             <div class="relative">
               <select
                 v-model="sortBy"
-                class="px-3 py-2 pr-8 rounded-xl border border-light-border/30 dark:border-dark-border/20 bg-light-surface dark:bg-dark-surface txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)] cursor-pointer appearance-none"
+                class="px-3 py-2 pr-8 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)] cursor-pointer appearance-none"
                 @change="
                   sortDirection = sortBy === 'quality' || sortBy === 'rating' ? 'desc' : 'asc'
                 "
