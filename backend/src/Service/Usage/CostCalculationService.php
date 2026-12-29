@@ -63,7 +63,6 @@ final readonly class CostCalculationService
         $priceSnapshot = $this->getPriceSnapshot($model, $timestamp);
         $priceIn = (float) $priceSnapshot['price_in'];
         $priceOut = (float) $priceSnapshot['price_out'];
-        $cachePriceIn = $priceSnapshot['cache_price_in'];
         $priceSnapshot['price_known'] = $model->isPriceKnown() || $priceIn > 0.0 || $priceOut > 0.0;
 
         if ($priceIn <= 0 && $priceOut <= 0) {
@@ -87,11 +86,8 @@ final readonly class CostCalculationService
             $model->getProviderId(),
             LongContextTier::requestPrompt($promptTokens, $largestPromptTokens),
         )];
-        $priceIn = (float) $priceSnapshot['price_in'];
-        $priceOut = (float) $priceSnapshot['price_out'];
-        $cachePriceIn = $priceSnapshot['cache_price_in'];
 
-        $rates = TokenRates::of($priceIn, $priceSnapshot['in_unit'], $priceOut, $priceSnapshot['out_unit'], $promptTokens > 0 || $cachedTokens > 0 || $cacheCreationTokens > 0, $completionTokens > 0);
+        $rates = TokenRates::of($priceSnapshot, $promptTokens, $completionTokens, $cachedTokens, $cacheCreationTokens);
         $priceSnapshot = [...$priceSnapshot, ...$this->refusedUnits($model, $rates, $priceSnapshot['in_unit'], $priceSnapshot['out_unit'])];
 
         // Determine cache discount based on provider. Normalized via
@@ -104,10 +100,8 @@ final readonly class CostCalculationService
         $cacheWriteMultiplier = $this->cachePriceResolver->cacheWriteMultiplier($provider, $model, $timestamp ? (new \DateTimeImmutable())->setTimestamp($timestamp) : null);
         $cacheWriteMultiplier1h = $this->cachePriceResolver->cacheWriteMultiplier1h($provider);
 
-        // Override with explicit cache price if available
-        $cacheReadPricePerToken = null !== $cachePriceIn
-            ? TokenRates::perToken((float) $cachePriceIn, $priceSnapshot['in_unit']) ?? 0.0
-            : $rates->input * $cacheReadDiscount;
+        // The row's own cache-read price wins over the provider's discount.
+        $cacheReadPricePerToken = $rates->cacheRead ?? $rates->input * $cacheReadDiscount;
 
         // Regular (non-cached) input tokens
         $regularInputTokens = $promptTokens - $cachedTokens - $cacheCreationTokens;

@@ -46,6 +46,8 @@ Units (`inUnit`/`outUnit` in the catalog): the tokens `CostCalculationService::n
 
 Tokens are billed only at a unit that counts tokens: `per1m`/`per1mtokens` (÷1e6), `per1k`/`per1000` (÷1e3) and `per1` (`TokenRates`, used by `CostCalculationService::calculateCost()`). When a usage row with tokens reaches the token path on a side priced in any other unit (per character, image, second, request, `-`, `free`, or a unit nobody knows), those tokens are not billed. The row's price snapshot gets `price_known: false` and `unit_refused` (`in`, `out` or both), so the chat shows the cost as unknown instead of free, and a warning `CostCalculation: tokens not billed, the price unit counts no tokens` names the model and its units. The other side is billed as usual. A side without a price or without tokens is not refused. A warning of this kind means the row needs a `pricing_mode` and media usage, or a token unit.
 
+The cache-read price is always per million tokens, whatever the input unit of the row is: `cache_read_price_per_1M` on the model, `BCACHEPRICEIN` in the price history and `cache_price_in_above` of a long-context tier are all written that way. A row priced `per1k` with a cache-read price of `0.30` bills cached tokens at $0.30 per million. Cached tokens with such a price are billed at it on every row; cached tokens without one pay a share of the input price and are refused together with it.
+
 ## Verification playbook (do this for EVERY model)
 
 For each provider block in `ModelCatalog.php`, work through all seven steps. Steps 4–6 are the ones people skip — and they are where silent overcharging/undercharging hides.

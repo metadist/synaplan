@@ -771,7 +771,7 @@ final readonly class UsageStatsService
 
             $fullCost = $cachedTokens * ($priceIn / $divisor);
             $actualCost = null !== $cachePriceIn
-                ? $cachedTokens * ($cachePriceIn / $divisor)
+                ? $cachedTokens * TokenRates::cacheReadPerToken($cachePriceIn)
                 : $fullCost * 0.5;
 
             $totalCacheSavings += max(0, $fullCost - $actualCost);

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Usage;
 
 use App\Entity\Model;
+use App\Entity\ModelPriceHistory;
 use App\Model\ProviderReportedCost;
 use App\Repository\ModelPriceHistoryRepository;
 use App\Repository\ModelRepository;
@@ -107,12 +108,96 @@ final class TokenPriceUnitTest extends TestCase
         self::assertSame([TokenRates::OUTPUT], $cost->priceSnapshot['unit_refused']);
     }
 
-    public function testCachedTokensOnARefusedSideCostNothingEither(): void
+    public function testCachedTokensWithoutAPriceOfTheirOwnFollowTheRefusedInputPrice(): void
     {
-        $cost = $this->costs($this->model(15.0, 0.0, 'perChar', 'perChar', cachePriceIn: 1.5))->calculateCost(0, 0, 4000, 0, 7);
+        $cost = $this->costs($this->model(15.0, 0.0, 'perChar', 'perChar'))->calculateCost(4000, 0, 4000, 0, 7);
 
         self::assertSame('0.000000', $cost->totalCost);
+        self::assertFalse($cost->priceSnapshot['price_known']);
         self::assertSame([TokenRates::INPUT], $cost->priceSnapshot['unit_refused']);
+        self::assertCount(1, $this->warnings());
+    }
+
+    /**
+     * `cache_read_price_per_1M` is per million tokens by its name. A row
+     * priced per thousand or per single token must not shift it: $0.30 per
+     * million would become $300 per million.
+     */
+    #[TestWith(['per1M', 3.0])]
+    #[TestWith(['per1K', 0.003])]
+    #[TestWith(['per1000', 0.003])]
+    #[TestWith(['per1', 0.000003])]
+    public function testTheCacheReadPriceIsPerMillionWhateverTheInputUnitIs(string $inUnit, float $priceIn): void
+    {
+        $model = $this->model($priceIn, 15.0, $inUnit, 'per1M', cacheReadPerMillion: 0.30);
+
+        $cost = $this->costs($model)->calculateCost(1_000_000, 0, 1_000_000, 0, 7);
+
+        self::assertSame('0.300000', $cost->inputCost);
+        self::assertSame('2.700000', $cost->cacheSavings, 'against $3.00 per million at the full input price');
+        self::assertTrue($cost->priceSnapshot['price_known']);
+        self::assertSame([], $this->warnings());
+    }
+
+    public function testACacheReadPriceFromThePriceHistoryIsReadTheSameWay(): void
+    {
+        $history = (new ModelPriceHistory())
+            ->setPriceIn('0.00300000')
+            ->setInUnit('per1K')
+            ->setPriceOut('15.00000000')
+            ->setOutUnit('per1M')
+            ->setCachePriceIn('0.30000000');
+
+        $cost = $this->costs($this->model(0.003, 15.0, 'per1K', 'per1M'), $history)->calculateCost(1_000_000, 0, 1_000_000, 0, 7);
+
+        self::assertSame('history', $cost->priceSnapshot['source']);
+        self::assertSame('0.300000', $cost->inputCost);
+    }
+
+    /**
+     * Cached tokens with a price of their own are billed at it even when the
+     * row's input price is no token price: nothing about them is unknown.
+     */
+    public function testCachedTokensWithAPriceOfTheirOwnAreBilledOnAnyRow(): void
+    {
+        $model = $this->model(0.0, 10.0, 'perChar', 'per1M', cacheReadPerMillion: 1.5);
+
+        $cost = $this->costs($model)->calculateCost(4000, 100, 4000, 0, 7);
+
+        self::assertSame('0.006000', $cost->inputCost);
+        self::assertSame('0.001000', $cost->outputCost);
+        self::assertTrue($cost->priceSnapshot['price_known']);
+        self::assertArrayNotHasKey('unit_refused', $cost->priceSnapshot);
+        self::assertSame([], $this->warnings());
+    }
+
+    public function testCachedTokensAloneDoNotRefuseAnInputPriceTheyDoNotUse(): void
+    {
+        $model = $this->model(15.0, 0.0, 'perChar', 'perChar', cacheReadPerMillion: 1.5);
+
+        $cost = $this->costs($model)->calculateCost(4000, 0, 4000, 0, 7);
+
+        self::assertSame('0.006000', $cost->totalCost);
+        self::assertTrue($cost->priceSnapshot['price_known']);
+        self::assertSame([], $this->warnings());
+    }
+
+    /**
+     * @param int $prompt        all input tokens, 4000 of them read from the cache
+     * @param int $cacheCreation tokens written to the cache, which pay a multiple of the input price
+     */
+    #[TestWith([5000, 0])]
+    #[TestWith([4000, 600])]
+    public function testTokensThatNeedARefusedInputPriceStayUnbilledNextToPricedCachedOnes(int $prompt, int $cacheCreation): void
+    {
+        $model = $this->model(15.0, 0.0, 'perChar', 'perChar', cacheReadPerMillion: 1.5);
+
+        $cost = $this->costs($model)->calculateCost($prompt, 0, 4000, $cacheCreation, 7);
+
+        self::assertSame('0.006000', $cost->totalCost, 'only the cached tokens have a price');
+        self::assertFalse($cost->priceSnapshot['price_known']);
+        self::assertSame([TokenRates::INPUT], $cost->priceSnapshot['unit_refused']);
+        self::assertCount(1, $this->warnings());
     }
 
     /**
@@ -163,17 +248,17 @@ final class TokenPriceUnitTest extends TestCase
         return $contexts;
     }
 
-    private function costs(Model $model): CostCalculationService
+    private function costs(Model $model, ?ModelPriceHistory $priceAtTheTime = null): CostCalculationService
     {
         $models = $this->createStub(ModelRepository::class);
         $models->method('find')->willReturn($model);
         $history = $this->createStub(ModelPriceHistoryRepository::class);
-        $history->method('findPriceAtTimestamp')->willReturn(null);
+        $history->method('findPriceAtTimestamp')->willReturn($priceAtTheTime);
 
         return new CostCalculationService($models, $history, $this->logger);
     }
 
-    private function model(float $priceIn, float $priceOut, string $inUnit, string $outUnit, ?float $cachePriceIn = null): Model
+    private function model(float $priceIn, float $priceOut, string $inUnit, string $outUnit, ?float $cacheReadPerMillion = null): Model
     {
         $model = $this->createStub(Model::class);
         $model->method('getId')->willReturn(7);
@@ -183,7 +268,7 @@ final class TokenPriceUnitTest extends TestCase
         $model->method('getPriceOut')->willReturn($priceOut);
         $model->method('getInUnit')->willReturn($inUnit);
         $model->method('getOutUnit')->willReturn($outUnit);
-        $model->method('getJson')->willReturn(null === $cachePriceIn ? [] : ['cache_price_in' => $cachePriceIn]);
+        $model->method('getJson')->willReturn(null === $cacheReadPerMillion ? [] : ['cache_read_price_per_1M' => $cacheReadPerMillion]);
         $model->method('isPriceKnown')->willReturn(true);
 
         return $model;
