@@ -59,6 +59,7 @@ final readonly class ChatRunFileTools
     public const NO_TABLE = 'The server finds no table in this file, so it cannot compute over it. Read it with read_document and say that you counted yourself.';
     public const ONLY_PART = 'The server holds only part of this file, so it cannot compute over all of it. Nothing was computed. Tell the person that the file is too long or was read only in part.';
     public const NOT_FOUND = '"%s" does not stand in the text like this. That does not mean the file says nothing about it: try one word of it or another word for it, or read the parts with offset.';
+    public const FIND_IS_TEXT = 'Pass "find" as one text. Call read_document once for each thing you look for.';
     public const FOUND_IN_PART = 'The server holds only part of this file, so the rest was not searched.';
     public const WHICH_SHEET = 'This file holds several tables. Pass "sheet" with one of these names: %s. Nothing was computed.';
     public const NO_SUCH_SHEET = 'This file has no table in a sheet named "%s". Pass "sheet" with one of these names: %s. Nothing was computed.';
@@ -182,7 +183,11 @@ final readonly class ChatRunFileTools
             return ChatToolResult::text(self::NO_TEXT);
         }
         $offset = min(max(0, self::int($args['offset'] ?? null) ?? 0), $length);
-        $find = \is_string($args['find'] ?? null) ? mb_substr(trim($args['find']), 0, self::FIND_CHARS) : '';
+        $find = $args['find'] ?? '';
+        if (!\is_scalar($find)) {
+            return ChatToolResult::failed(self::FIND_IS_TEXT);
+        }
+        $find = mb_substr(trim((string) $find), 0, self::FIND_CHARS);
         if ('' !== $find) {
             return $this->find($file, $text, $find, $offset, $whole);
         }
@@ -205,21 +210,26 @@ final readonly class ChatRunFileTools
         $places = TextPlaces::of($text, $words, $offset);
         $shown = TableQuery::shown($words);
         $head = 'File: '.$this->name($file)."\nfile_id: ".$file->getId()."\n".($offset > 0 ? "Searched from character {$offset} to {$length}." : "Searched all {$length} characters.");
-        if (!$whole || TableFileCounts::partly($text)) {
+        $partly = !$whole || TableFileCounts::partly($text);
+        if ($partly) {
             $head .= ' '.self::FOUND_IN_PART;
         }
         if ([] === $places->spans) {
             return ChatToolResult::text($head."\n".sprintf(self::NOT_FOUND, $shown));
         }
         $parts = array_map(
-            static fn (array $span): string => "Characters {$span[0]}–{$span[1]}:\n".self::fileText(mb_substr($text, $span[0], $span[1] - $span[0])),
+            static fn (array $span): string => "Characters {$span[0]}–{$span[1]}:\n".($span[0] > 0 ? '… ' : '').self::fileText(mb_substr($text, $span[0], $span[1] - $span[0])).($span[1] < $length ? ' …' : ''),
             $places->spans,
         );
         if (null !== $places->next) {
             $parts[] = "There are more places. Pass the same find with offset {$places->next} to see them.";
         }
 
-        return ChatToolResult::text($head." Places with \"{$shown}\":\n\n".implode("\n\n", $parts)."\n\n".self::PARTS_RULE);
+        if ($partly || [[0, $length]] !== $places->spans) {
+            $parts[] = self::PARTS_RULE;
+        }
+
+        return ChatToolResult::text($head." Places with \"{$shown}\":\n\n".implode("\n\n", $parts));
     }
 
     /** @param array<string, mixed> $args */

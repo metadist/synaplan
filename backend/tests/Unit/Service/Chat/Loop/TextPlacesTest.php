@@ -20,8 +20,8 @@ final class TextPlacesTest extends TestCase
 
         $places = TextPlaces::of($text, 'notfallcode');
 
-        self::assertSame([[4_651, 5_362]], $places->spans);
-        self::assertStringContainsString('Notfallcode: 4711', mb_substr($text, 4_651, 5_362 - 4_651));
+        self::assertSame([[5_001, 5_018]], $places->spans);
+        self::assertSame('Notfallcode: 4711', mb_substr($text, 5_001, 17));
         self::assertNull($places->next);
     }
 
@@ -38,6 +38,8 @@ final class TextPlacesTest extends TestCase
         yield 'upper case and umlauts' => ['KÜNDIGUNG zum Ende', 'kündigung', true];
         yield 'signs of a pattern are plain text' => ['costs (net) 5.00 €', '(net) 5.00', true];
         yield 'a dot is no wildcard' => ['5x00', '5.00', false];
+        yield 'an umlaut written as a letter and its dots' => ["Ku\u{308}ndigung zum Ende", 'Kündigung', true];
+        yield 'a question that writes it so' => ['Kündigung zum Ende', "ku\u{308}ndigung", true];
         yield 'words that stand apart' => ['contract and its number', 'contract number', false];
         yield 'nothing to look for' => ['some text', "  \n ", false];
     }
@@ -47,6 +49,18 @@ final class TextPlacesTest extends TestCase
         $text = str_repeat('-', 1_000).'rent'.str_repeat('-', 100).'rent'.str_repeat('-', 1_000);
 
         self::assertSame([[650, 1_458]], TextPlaces::of($text, 'rent')->spans);
+    }
+
+    /** "2,500.00" cut to "500.00" would be read as another amount. */
+    public function testNoNumberIsCutAtTheEndsOfAPlace(): void
+    {
+        $text = str_repeat('12,500.00 ', 100).'rent '.str_repeat('98,765.43 ', 100);
+
+        [[$from, $to]] = TextPlaces::of($text, 'rent')->spans;
+        $words = explode(' ', trim(mb_substr($text, $from, $to - $from)));
+
+        self::assertGreaterThan(60, \count($words));
+        self::assertSame(['12,500.00', 'rent', '98,765.43'], array_values(array_unique($words)));
     }
 
     /** @param int $gap characters between two places: far apart, or so close that all are one */
@@ -60,16 +74,21 @@ final class TextPlacesTest extends TestCase
         self::assertLessThanOrEqual(TextPlaces::MAX_CHARS, self::chars($first));
         self::assertSame('rent', mb_substr($text, $first->next, 4));
 
-        $seen = 0;
+        $shown = [];
         $offset = 0;
         for ($calls = 0; null !== $offset; ++$calls) {
-            $places = TextPlaces::of($text, 'rent', $offset);
-            $from = $offset;
-            $offset = $places->next;
-            $seen += mb_substr_count(mb_substr($text, $from, null === $offset ? null : $offset - $from), 'rent');
             self::assertLessThan(400, $calls, 'every call gets further');
+            $places = TextPlaces::of($text, 'rent', $offset);
+            foreach ($places->spans as [$from, $to]) {
+                foreach (range(0, 399) as $n) {
+                    if ($n * (4 + $gap) >= $from && $n * (4 + $gap) + 4 <= $to) {
+                        $shown[$n] = true;
+                    }
+                }
+            }
+            $offset = $places->next;
         }
-        self::assertSame(400, $seen);
+        self::assertCount(400, $shown, 'no place is left out between two calls');
     }
 
     /** @return iterable<string, array{int}> */

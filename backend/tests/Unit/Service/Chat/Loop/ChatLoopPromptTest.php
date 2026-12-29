@@ -57,7 +57,7 @@ final class ChatLoopPromptTest extends TestCase
 
     public function testCodeIsRunBeforeItIsSaidThatItCannotRun(): void
     {
-        self::assertStringContainsString('compute something exactly, call run_code. Only when no run_code tool is listed, say', ChatLoopPrompt::rules());
+        self::assertStringContainsString('compute something exactly that no other tool computes, call run_code. Only when no run_code tool is listed, say', ChatLoopPrompt::rules());
     }
 
     public function testAPromptWithoutTheClassicRuleIsLeftAsItIs(): void

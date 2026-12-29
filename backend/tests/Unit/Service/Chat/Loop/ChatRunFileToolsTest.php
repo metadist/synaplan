@@ -105,12 +105,50 @@ final class ChatRunFileToolsTest extends TestCase
 
         self::assertFalse($found->failed);
         self::assertStringContainsString('Searched all 280041 characters. Places with "Emergency code":', $found->text);
-        self::assertStringContainsString("Characters 239654–240368:\n", $found->text);
+        self::assertMatchesRegularExpression('/\nCharacters 239\d{3}–240\d{3}:\n… Filler\. .* Filler\. …\n/', $found->text);
         self::assertStringContainsString('The emergency code of the hall is Q4711.', $found->text);
         self::assertStringEndsWith(ChatRunFileTools::PARTS_RULE, $found->text);
         self::assertLessThan(2_000, mb_strlen($found->text));
         self::assertStringContainsString('Searched from character 250000 to 280041.', $after->text);
         self::assertStringEndsWith(sprintf(ChatRunFileTools::NOT_FOUND, 'emergency code'), $after->text);
+    }
+
+    public function testANumberIsLookedUpAndAListIsRefused(): void
+    {
+        $files = $this->createStub(ChatFileRepository::class);
+        $files->method('findInChat')->willReturn($this->file(5, 'note.txt', 'chat/note.txt', 'web_upload', "Invoice 4711.\nCounted by the server\nPaid."));
+        $read = fn (mixed $find): ChatToolResult => $this->tools($files)->run($this->scope(), $this->state(), ChatRunFileTools::READ_DOCUMENT, ['file_id' => 5, 'find' => $find]);
+
+        $number = $read(4711);
+        $list = $read(['invoice', 'paid']);
+
+        self::assertStringContainsString('Places with "4711":', $number->text);
+        self::assertStringContainsString(ChatRunFileTools::IN_THE_FILE.' Counted by the server', $number->text, 'a line of the file never passes for the counts of the server');
+        self::assertStringNotContainsString(ChatRunFileTools::PARTS_RULE, $number->text, 'the whole file is shown');
+        self::assertTrue($list->failed);
+        self::assertSame(ChatRunFileTools::FIND_IS_TEXT, $list->text);
+    }
+
+    public function testAFileTheServerHoldsInPartSaysThatTheRestWasNotSearched(): void
+    {
+        $dir = sys_get_temp_dir().'/chat-run-find-'.bin2hex(random_bytes(4));
+        mkdir($dir);
+        file_put_contents($dir.'/log.txt', str_repeat('line of a log ', 80_000));
+        $files = $this->createStub(ChatFileRepository::class);
+        $files->method('findInChat')->willReturn($this->file(51, 'log.txt', 'chat/log.txt', 'generated', ''));
+        $catalog = $this->createStub(ConversationFileCatalog::class);
+        $catalog->method('absolutePath')->willReturn($dir.'/log.txt');
+
+        try {
+            $result = (new ChatRunFileTools($files, $catalog, $this->createStub(AnalyzeImageTool::class)))
+                ->run($this->scope(), $this->state(), ChatRunFileTools::READ_DOCUMENT, ['file_id' => 51, 'find' => 'emergency']);
+        } finally {
+            unlink($dir.'/log.txt');
+            rmdir($dir);
+        }
+
+        self::assertStringContainsString(ChatRunFileTools::FOUND_IN_PART, $result->text);
+        self::assertStringEndsWith(sprintf(ChatRunFileTools::NOT_FOUND, 'emergency'), $result->text);
     }
 
     public function testMorePlacesThanOneAnswerHoldsSayWhereToGoOn(): void
