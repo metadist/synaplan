@@ -44,6 +44,15 @@
 #      …until "no messages" — then inspect legacy_failed and either consume
 #      or discard it.
 #   4. Verify:              SELECT COUNT(*) FROM messenger_messages; → 0
+parameters:
+    # The name a worker reads the queues under: SYNAPLAN_SERVER_ID, else the
+    # container's hostname. Every worker needs its own. A worker that starts
+    # first reads what its name left unfinished, so under a shared name it
+    # takes the jobs the others are still working on and runs them again.
+    app.messenger_nameless: 'consumer'
+    app.messenger_hostname: '%env(default:app.messenger_nameless:HOSTNAME)%'
+    app.messenger_consumer: '%env(default:app.messenger_hostname:SYNAPLAN_SERVER_ID)%'
+
 framework:
     messenger:
         failure_transport: failed
@@ -52,6 +61,7 @@ framework:
             # High Priority: AI Processing (chat completions, vision, embeddings).
             async_ai_high:
                 dsn: '%env(resolve:REDIS_DSN)%/async_ai_high'
+                options: { consumer: '%app.messenger_consumer%' }
                 retry_strategy:
                     max_retries: 3
                     delay: 1000
@@ -61,6 +71,7 @@ framework:
             # Medium Priority: File Extraction (Tika, OCR, transcription dispatch).
             async_extract:
                 dsn: '%env(resolve:REDIS_DSN)%/async_extract'
+                options: { consumer: '%app.messenger_consumer%' }
                 retry_strategy:
                     max_retries: 2
                     delay: 2000
@@ -68,6 +79,7 @@ framework:
             # Low Priority: Indexing / vectorisation / crawl jobs.
             async_index:
                 dsn: '%env(resolve:REDIS_DSN)%/async_index'
+                options: { consumer: '%app.messenger_consumer%' }
                 retry_strategy:
                     max_retries: 5
                     delay: 5000
@@ -80,11 +92,13 @@ framework:
             # the bulk one, so a small drop in another project is read first.
             async_project_files:
                 dsn: '%env(resolve:REDIS_DSN)%/async_project_files'
+                options: { consumer: '%app.messenger_consumer%' }
                 retry_strategy:
                     max_retries: 5
                     delay: 5000
             async_project_files_bulk:
                 dsn: '%env(resolve:REDIS_DSN)%/async_project_files_bulk'
+                options: { consumer: '%app.messenger_consumer%' }
                 retry_strategy:
                     max_retries: 5
                     delay: 5000

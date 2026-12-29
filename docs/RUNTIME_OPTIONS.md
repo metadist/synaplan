@@ -15,7 +15,7 @@
 | `FRANKENPHP_STREAM_WORKER_NUM` | `FRANKENPHP_WORKER_NUM` | Environment. Number of PHP workers in the `streams` pool (long SSE/streaming AI routes). |
 | `FRANKENPHP_MAX_WAIT_TIME` | `15s` | Environment. Maximum queue wait before returning HTTP `503` (`server_busy`, `Retry-After: 5`). |
 | `SYNAPLAN_WATCHDOG` | `1` | Environment. Set `0` to disable the watchdog and hide **Admin → Capacity**. |
-| `SYNAPLAN_SERVER_ID`, `SYNAPLAN_HOST_NAME`, `SYNAPLAN_NODE_ADDRESS` | *unset* | Environment. Per-node identity in a multi-node cluster. Never share one ID or address across machines. |
+| `SYNAPLAN_SERVER_ID`, `SYNAPLAN_HOST_NAME`, `SYNAPLAN_NODE_ADDRESS` | *unset* | Environment. Per-node identity in a multi-node cluster. Never share one ID or address across machines, or one ID between two queue workers: see [Capacity and Sizing](CAPACITY.md#the-knobs). |
 | `AI.USAGE_HOOK` | `legacy` | `BCONFIG` group `AI`, setting `USAGE_HOOK`, owner `0`. Values: `legacy`, `shadow`, or `on`. No admin UI field. |
 | `EGRESS.MODE` | `off` | **Admin → System configuration → Outbound traffic** (`BCONFIG`). Values: `off`, `report`, or `enforce`. |
 | `EGRESS.ALLOW` | *empty* | Same tab. Additional allowed outbound hostnames (for example custom OpenAI-compatible gateways). |
