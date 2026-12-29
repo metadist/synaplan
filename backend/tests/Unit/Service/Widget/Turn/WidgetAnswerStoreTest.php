@@ -21,6 +21,7 @@ use App\Service\Widget\Turn\WidgetAnswerStore;
 use App\Service\Widget\Turn\WidgetTurn;
 use App\Service\Widget\WidgetRealtimeBroadcaster;
 use App\Service\Widget\WidgetSessionService;
+use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 
@@ -36,6 +37,10 @@ final class WidgetAnswerStoreTest extends TestCase
     private WidgetSession $session;
     /** The reaper failed the visitor's message while the answer was written. */
     private bool $failedMeanwhile = false;
+    /** @var list<string> what was written, and the transaction around it */
+    private array $steps = [];
+    /** The database refuses the answer. */
+    private bool $answerIsRefused = false;
 
     protected function setUp(): void
     {
@@ -66,6 +71,34 @@ final class WidgetAnswerStoreTest extends TestCase
         self::assertSame(Message::STATUS_FAILED, $stored->message->getStatus());
         self::assertSame(['Answer', 'complete'], [$this->answer()->getText(), $this->answer()->getStatus()]);
         self::assertSame([['direction' => 'OUT', 'text' => 'Answer', 'sender' => 'ai']], $this->events);
+    }
+
+    /**
+     * A worker that stops between the two writes must not leave a message
+     * that is complete and has no answer: the reaper only looks at messages
+     * that still wait.
+     */
+    public function testTheMessageIsCompletedAndItsAnswerStoredInOneTransaction(): void
+    {
+        $this->store()->store($this->turn(), $this->stored(), 'Answer', []);
+
+        self::assertSame(['begin', 'complete', 'flush', 'commit'], \array_slice($this->steps, 0, 4));
+        self::assertNotContains('rollback', $this->steps);
+    }
+
+    public function testAnAnswerThatCannotBeStoredTakesTheCompletionBackWithIt(): void
+    {
+        $this->answerIsRefused = true;
+
+        try {
+            $this->store()->store($this->turn(), $this->stored(), 'Answer', []);
+            self::fail('The failure has to reach the turn, which fails the message.');
+        } catch (\RuntimeException $e) {
+            self::assertSame('The answer was refused.', $e->getMessage());
+        }
+
+        self::assertSame(['begin', 'complete', 'flush', 'rollback'], $this->steps);
+        self::assertSame([], $this->events, 'nothing is announced');
     }
 
     public function testTheAnswerKeepsItsSourcesAndThePreviewLeavesTheScratchpadOut(): void
@@ -144,6 +177,7 @@ final class WidgetAnswerStoreTest extends TestCase
         $sessions = $this->createStub(WidgetSessionService::class);
         $sessions->method('getOrCreateSession')->willReturn($this->session);
         $sessions->method('completeVisitorMessage')->willReturnCallback(function (Message $message): bool {
+            $this->steps[] = 'complete';
             $message->setStatus($this->failedMeanwhile ? Message::STATUS_FAILED : 'complete');
 
             return !$this->failedMeanwhile;
@@ -166,9 +200,22 @@ final class WidgetAnswerStoreTest extends TestCase
 
             return new RecordedUsage('0', '0', 0, 0, 0);
         });
+        $connection = $this->createStub(Connection::class);
+        foreach (['beginTransaction' => 'begin', 'commit' => 'commit', 'rollBack' => 'rollback'] as $method => $step) {
+            $connection->method($method)->willReturnCallback(function () use ($step): void {
+                $this->steps[] = $step;
+            });
+        }
         $em = $this->createStub(EntityManagerInterface::class);
+        $em->method('getConnection')->willReturn($connection);
         $em->method('persist')->willReturnCallback(function (object $entity): void {
             $this->answer = $entity instanceof Message ? $entity : $this->answer;
+        });
+        $em->method('flush')->willReturnCallback(function (): void {
+            $this->steps[] = 'flush';
+            if ($this->answerIsRefused) {
+                throw new \RuntimeException('The answer was refused.');
+            }
         });
 
         return new WidgetAnswerStore($sessions, $broadcaster, new GeneratedFileMetadataNormalizer(), $files, $this->createStub(ConversationSummaryRefreshDispatcher::class), $rateLimits, $em, $chats);

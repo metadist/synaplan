@@ -67,6 +67,10 @@ class WidgetSessionRepository extends ServiceEntityRepository
      * count goes down by one from what the row holds at that moment, never
      * from a number a worker read earlier, and never below zero.
      *
+     * A session that was deleted since the caller read it has no count to
+     * take from. The message is failed all the same (the join is a left
+     * join), so the reaper does not leave it stuck for its next run.
+     *
      * @param string|null $onlyFromStatus the status the caller found the message in; a message
      *                                    another worker moved on since then is left alone
      *
@@ -75,7 +79,7 @@ class WidgetSessionRepository extends ServiceEntityRepository
     public function refundFailedVisitorMessage(int $sessionId, int $messageId, ?string $onlyFromStatus = null): bool
     {
         $statement = $this->getEntityManager()->getConnection()->prepare(
-            'UPDATE BMESSAGES m JOIN BWIDGET_SESSIONS s ON s.BID = :session'
+            'UPDATE BMESSAGES m LEFT JOIN BWIDGET_SESSIONS s ON s.BID = :session'
             .' SET m.BSTATUS = :failed, s.BMESSAGECOUNT = GREATEST(s.BMESSAGECOUNT, 1) - 1'
             .' WHERE m.BID = :message AND m.BSTATUS <> :failed'
             .(null !== $onlyFromStatus ? ' AND m.BSTATUS = :from' : '')

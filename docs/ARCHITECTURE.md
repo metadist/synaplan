@@ -327,7 +327,11 @@ what the row holds then. A failed message stays failed. An answer that arrives
 after the reaper gave the turn up is kept, and
 `WidgetSessionService::completeVisitorMessage()` completes the visitor's
 message only while its row is not failed: completed again it would be answered
-and uncounted, and a failure after that would take it off the count twice. The
+and uncounted, and a failure after that would take it off the count twice.
+`WidgetAnswerStore` completes the message and stores the answer in one
+transaction, so a worker that stops in between leaves the message waiting and
+the reaper still finds it. A session that was deleted after the reaper read
+its batch has no count to take from; its message is failed all the same. The
 reaper reads a message again after its refund and holds no status to write, so
 its one flush for the batch puts nothing over what the message's own request
 stored in between. The visitor's row, its count and the session's chat

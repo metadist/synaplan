@@ -308,7 +308,8 @@ final class WidgetSessionService
      * statement ({@see WidgetSessionRepository::refundFailedVisitorMessage()}),
      * so the message is refunded once and from the count the row holds then.
      * The session is read again afterwards and is not left changed in memory:
-     * a later flush writes no count of its own.
+     * a later flush writes no count of its own. A session that was deleted
+     * in the meantime has no count; its message is failed all the same.
      *
      * @param string|null $onlyFromStatus fail the message only while its row still has this status;
      *                                    for a caller that does not own the message. Its copy of the

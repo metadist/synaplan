@@ -76,10 +76,7 @@ final readonly class WidgetAnswerStore
 
         $stored->message->setTopic($topic);
         $stored->message->setLanguage($language);
-        // A message the reaper failed in the meantime stays failed; the answer is kept all the same.
-        $this->sessions->completeVisitorMessage($stored->message);
-
-        $outgoing = $this->answerMessage($turn, $stored, $answer, $metadata, $topic, $language);
+        $outgoing = $this->completed($turn, $stored, $answer, $metadata, $topic, $language);
 
         $session = $this->sessions->getOrCreateSession($turn->widget->getWidgetId(), $turn->session->getSessionId());
         $session->setLastMessage(time());
@@ -101,6 +98,32 @@ final readonly class WidgetAnswerStore
         $this->sessions->generateTitleIfNeeded($session, $turn->owner->getId());
 
         $this->recordUsage($turn, $stored, $answer, $metadata);
+    }
+
+    /**
+     * The visitor's message is complete and its answer is stored, both or
+     * neither. A worker that stops in between leaves the message as it was,
+     * still waiting, so the reaper finds it later and takes it off the
+     * count. A message the reaper failed in the meantime stays failed; the
+     * answer is kept all the same.
+     *
+     * @param array<string, mixed> $metadata
+     */
+    private function completed(WidgetTurn $turn, StoredVisitorMessage $stored, string $answer, array $metadata, string $topic, string $language): Message
+    {
+        $connection = $this->em->getConnection();
+        $connection->beginTransaction();
+        try {
+            $this->sessions->completeVisitorMessage($stored->message);
+            $outgoing = $this->answerMessage($turn, $stored, $answer, $metadata, $topic, $language);
+            $connection->commit();
+        } catch (\Throwable $e) {
+            $connection->rollBack();
+
+            throw $e;
+        }
+
+        return $outgoing;
     }
 
     /**

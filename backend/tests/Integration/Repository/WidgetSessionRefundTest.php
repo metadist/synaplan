@@ -189,6 +189,43 @@ final class WidgetSessionRefundTest extends KernelTestCase
     }
 
     /**
+     * The session was deleted after the reaper read its batch. There is no
+     * count to take from, and the message is failed all the same: it must
+     * not stay stuck, and the rest of the batch goes on.
+     */
+    public function testAMessageWhoseSessionWasDeletedMeanwhileIsStillFailed(): void
+    {
+        [$session, $message] = $this->sessionWithMessages(3, ['processing']);
+        $this->em->getConnection()->delete('BWIDGET_SESSIONS', ['BID' => $session->getId()]);
+
+        self::assertTrue($this->service->failVisitorMessage($session, $message, 'processing'));
+        $this->em->flush();
+
+        self::assertSame(Message::STATUS_FAILED, $this->storedStatus($message));
+        self::assertSame(Message::STATUS_FAILED, $message->getStatus());
+        self::assertFalse($this->em->getConnection()->fetchOne('SELECT BID FROM BWIDGET_SESSIONS WHERE BID = ?', [$session->getId()]), 'the flush did not bring the session back');
+    }
+
+    /**
+     * The answer store completes the message and stores the answer in one
+     * transaction. Rolled back, the message waits as before, so the reaper
+     * still finds it and takes it off the count.
+     */
+    public function testACompletionThatIsRolledBackLeavesTheMessageForTheReaper(): void
+    {
+        [$session, $message] = $this->sessionWithMessages(3, ['processing']);
+        $connection = $this->em->getConnection();
+
+        $connection->beginTransaction();
+        self::assertTrue($this->service->completeVisitorMessage($message));
+        $connection->rollBack();
+
+        self::assertSame('processing', $this->storedStatus($message));
+        self::assertTrue($this->sessions->refundFailedVisitorMessage((int) $session->getId(), (int) $message->getId(), 'processing'));
+        self::assertSame(2, $this->storedCount($session));
+    }
+
+    /**
      * A count another request added after this worker read the session
      * stays: the refund takes one off what the row holds now.
      */
