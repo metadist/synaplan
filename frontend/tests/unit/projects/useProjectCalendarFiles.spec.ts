@@ -134,7 +134,7 @@ describe('calendar files on the Calendar tab', () => {
     expect(w.get('[data-testid="text-project-calendar-file-done"]').text()).toBe('dates.ics: Read.')
   })
 
-  it.each(['nothing', 'unreadable', 'tooMany', 'full'] as const)(
+  it.each(['nothing', 'older', 'unreadable', 'tooMany', 'full'] as const)(
     'says what came of a file: %s',
     async (outcome) => {
       const { w, calendar, readAs } = page()

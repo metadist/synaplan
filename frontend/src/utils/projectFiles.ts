@@ -161,7 +161,7 @@ type Translate = (key: string, named?: Record<string, unknown>, plural?: number)
 
 /** What a file did not bring into the project, and why; empty when it brought everything. */
 export function missingLineOf(file: ProjectSourceItem, t: Translate): string {
-  const missing = ['unreadable', 'tooMany', 'full'].includes(file.calendar ?? '')
+  const missing = ['older', 'unreadable', 'tooMany', 'full'].includes(file.calendar ?? '')
   return missing ? t(`projects.calendarFile.${file.calendar}`) : leftOutLineOf(file, t)
 }
 

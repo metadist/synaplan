@@ -21,7 +21,7 @@ export interface CalendarFileLine {
    * `read` while one of its dates waits for a yes, `done` after that;
    * `later` when it is still not read after a while.
    */
-  outcome: 'read' | 'done' | 'nothing' | 'unreadable' | 'tooMany' | 'full' | 'later'
+  outcome: 'read' | 'done' | 'nothing' | 'older' | 'unreadable' | 'tooMany' | 'full' | 'later'
 }
 
 export interface ProjectCalendarFiles {

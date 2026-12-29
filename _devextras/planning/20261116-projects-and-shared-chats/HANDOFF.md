@@ -38,6 +38,22 @@ This section is newer than everything below and wins where they differ. It
 is in English because text that leaves the chat is English from now on
 (owner's rule); the older sections stay as they are.
 
+### Update 2026-12-29 — PJ89, forged calendar files
+
+Built, behind the same flag, off. Detail: `STATUS.md`, 2026-12-29; the
+rules: `03` §21. What to know before you write there:
+
+- **Only a yes raises the bar.** `BSOURCEVERSION` is the version the date
+  holds, not the last one seen. Never write it for a change that is only
+  asked or was refused; the question carries its event in `BPROPOSAL`.
+- **`CalendarVersions` decides what is news**, nothing else does. Change
+  the version only through `holdSourceEvent()` and `refuseSourceVersion()`
+  of the item, so an undo finds it (`ProjectItemSnapshot`, `sourceEvent`).
+- **Never keep or show the organizer's address.** Only its hash is stored,
+  and the hash of an address can be guessed, so it stays out of every
+  answer and log too.
+- **The outcome `older`** is a new value of a list the app checks.
+
 ### Update 2026-12-29 — PJ37, the calendar subscription
 
 Built, behind the same `PROJECTS_CALENDAR_FEED_ENABLED`, off. Detail and
@@ -67,9 +83,9 @@ Two pull requests, #4207 (a date as a calendar file, merged) and #4227
 
 - **The file is a stranger's.** `CalendarFileText::check()` counts bytes,
   lines, nesting and events on the raw text. Nothing may parse before it.
-- **Which version was seen** is one string that sorts (`seenAs()`): the
+- **Which version an event has** is one string that sorts (`seenAs()`): the
   sequence, the stamp, and `-C` for a cancellation. An event counts only
-  when it is newer than that.
+  when it is newer than the one the date holds (PJ89, see above).
 - **Every way of writing locks first** (`lockDatesOfEvents()`), the same
   order as the board writer.
 - **The corpus is the gate.** `backend/tests/Fixtures/calendar`: a file and

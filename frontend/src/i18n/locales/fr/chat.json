@@ -1936,6 +1936,7 @@
       "read": "Lu. Ses rendez-vous attendent votre accord.",
       "done": "Lu.",
       "nothing": "Lu. Il ne contient rien de nouveau.",
+      "older": "Lu. Ce fichier est plus ancien que le rendez-vous du projet et n’a pas été pris en compte.",
       "unreadable": "Ce fichier d’agenda n’a pas pu être lu",
       "tooMany": "Ce fichier d’agenda contient trop de rendez-vous",
       "full": "Ce projet est plein. Retirez les entrées dont vous n’avez plus besoin et le fichier sera relu.",

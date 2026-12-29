@@ -7,6 +7,7 @@ namespace App\Service\Project\Item;
 use App\Entity\Project;
 use App\Entity\ProjectItem;
 use App\Entity\ProjectItemLog;
+use App\Model\ProjectItemEvent;
 use App\Repository\ProjectItemRepository;
 use App\Service\Project\ProjectException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -165,7 +166,12 @@ final readonly class ProjectItemService
             $fields['parentId'] = $this->parent($project, $item->getKind(), $fields['parentId'], $userId);
         }
 
-        return $this->write($item, $fields, $action, null);
+        $change = $this->write($item, $fields, $action, null);
+        if (ProjectItemLog::ACTION_REJECTED === $action && null !== $version = $item->getSourceVersion()) {
+            $item->refuseSourceVersion($version);
+        }
+
+        return $change;
     }
 
     /**
@@ -209,7 +215,7 @@ final readonly class ProjectItemService
         }
         if ('reject' === $answer) {
             $before = ProjectItemSnapshot::of($item);
-            $item->setProposedChange(null);
+            self::refuse($item);
 
             return new ProjectItemChange($item, ProjectItemLog::ACTION_REJECTED, $before, $item->getStartAt(), $proposed['stage']);
         }
@@ -222,6 +228,9 @@ final readonly class ProjectItemService
         if (isset($proposed['fileId']) && ProjectItem::SOURCE_FILE === $item->getSourceKind()) {
             // It says what that file says from now on.
             $item->setSourceId($proposed['fileId']);
+        }
+        if (null !== $event = ProjectItemEvent::fromArray($proposed['event'] ?? null)) {
+            $item->holdSourceEvent($event);
         }
 
         return $change;
@@ -242,11 +251,28 @@ final readonly class ProjectItemService
         $oldStart = $item->getStartAt();
         $this->changer->apply($item, $fields);
         // Decided, or the item was closed or reopened by hand: the proposal no longer fits it.
-        if (ProjectItemLog::ACTION_ACCEPTED === $action || \array_key_exists('state', $fields)) {
+        if (ProjectItemLog::ACTION_ACCEPTED === $action) {
             $item->setProposedChange(null);
+        } elseif (\array_key_exists('state', $fields)) {
+            self::refuse($item);
         }
 
         return new ProjectItemChange($item, $action, $before, $oldStart, $stage);
+    }
+
+    /**
+     * Takes the proposed change away. What a calendar file asked is
+     * remembered as refused; a question from before its version was kept
+     * with it left that version on the item.
+     */
+    private static function refuse(ProjectItem $item): void
+    {
+        $proposed = $item->getProposedChange();
+        $version = $proposed['event']['version'] ?? $item->getSourceVersion();
+        if (isset($proposed['fileId']) && null !== $version) {
+            $item->refuseSourceVersion($version);
+        }
+        $item->setProposedChange(null);
     }
 
     private function action(ProjectItem $item, ?string $state): string

@@ -30,8 +30,10 @@ use Symfony\Component\Uid\Uuid;
  * event that is a task of the project, written out with its due day, stays
  * that task and becomes no date.
  *
- * An event counts only when it is newer than what was last seen of it, so
- * an old invitation that arrives late changes nothing.
+ * An event counts only when it is newer than what the date holds, so an old
+ * invitation that arrives late changes nothing. The date holds a version by
+ * a yes, or while it is a proposal itself; one that is only asked or was
+ * refused is kept apart ({@see CalendarVersions}).
  */
 final readonly class CalendarProposalWriter
 {
@@ -63,14 +65,19 @@ final readonly class CalendarProposalWriter
         $plan = new CalendarProposalPlan($this->clock->now(), $zone);
         $changes = [];
         $complete = true;
-        $this->em->wrapInTransaction(function () use ($projectId, $userId, $fileId, $groups, $mailId, $zone, $locale, $room, $plan, &$changes, &$complete): void {
+        $older = false;
+        $this->em->wrapInTransaction(function () use ($projectId, $userId, $fileId, $groups, $mailId, $zone, $locale, $room, $plan, &$changes, &$complete, &$older): void {
             // Everything it may touch is locked before anything else is read.
             $held = $this->items->lockDatesOfEvents($projectId, $userId, self::uids($groups, true), self::uids($groups, false), self::starts($groups));
             $this->items->lockChildren($projectId, array_map(static fn (ProjectItem $item): int => (int) $item->getId(), $held));
             $matches = new CalendarItemMatches($held, $mailId);
-            $write = new CalendarWriting($projectId, $userId, $fileId, $zone, $locale, $room, $matches, $plan, $this->versions->of($held));
+            $write = new CalendarWriting($projectId, $userId, $fileId, $zone, $locale, $room, $matches, $plan, new CalendarVersions($this->versions->of($held)));
             foreach ($groups as $group) {
-                foreach ($plan->of($group, $matches->of($group->uid)) as $proposal) {
+                foreach ($plan->of($group, $matches->of($group)) as $proposal) {
+                    if (null !== $proposal->item && !$write->versions->isNews($proposal->event, $proposal->item)) {
+                        $older = $older || $this->isLeftOutAsOlder($proposal->event, $proposal->item, $write);
+                        continue;
+                    }
                     try {
                         $action = $this->one($proposal, $write);
                     } catch (ProjectException) {
@@ -96,7 +103,7 @@ final readonly class CalendarProposalWriter
             $this->em->flush();
         });
 
-        return new CalendarProposalResult($changes, $complete);
+        return new CalendarProposalResult($changes, $complete, $older);
     }
 
     /**
@@ -119,27 +126,29 @@ final readonly class CalendarProposalWriter
                 return null;
             }
             if (ProjectItem::STATE_DROPPED === $item->getState()) {
-                $item->setSourceEvent($event->uidHash(), $event->occurrence, $event->seenAs());
+                // It stays turned down until the event changes.
+                $item->bindSourceEvent($event->asSource());
+                $item->refuseSourceVersion($event->seenAs());
 
                 return null;
             }
-        } elseif (!$this->isNews($event, $item, $write)) {
-            return null;
         }
 
         return $event->cancelled ? $this->cancel($event, $item, $write) : $this->change($proposal, $item, $write);
     }
 
-    /** Whether the event is newer than what is known of it. */
-    private function isNews(CalendarEvent $event, ProjectItem $item, CalendarWriting $write): bool
+    /** Whether the date holds a later version than an event that says something else. */
+    private function isLeftOutAsOlder(CalendarEvent $event, ProjectItem $item, CalendarWriting $write): bool
     {
-        $known = (string) $item->getSourceVersion();
-        if (strtolower($event->uid) === $item->getUuid()) {
-            $own = \sprintf('%09d-%s', $write->versions[(int) $item->getId()] ?? 0, $item->getUpdated()->setTimezone(new \DateTimeZone('UTC'))->format('Ymd\THis'));
-            $known = $item->getSourceUid() === $event->uidHash() ? max($known, $own) : $own;
-        }
+        return ProjectItem::STATE_DROPPED !== $item->getState()
+            && $write->versions->isOlder($event, $item)
+            && ($event->cancelled || [] !== self::saysDifferently($event, $item, $write));
+    }
 
-        return strcmp($event->seenAs(), $known) > 0;
+    /** @return array<string, mixed> the fields the event would change */
+    private static function saysDifferently(CalendarEvent $event, ProjectItem $item, CalendarWriting $write): array
+    {
+        return CalendarEventDiff::of($event, '' === $event->words->title ? $item->getTitle() : $event->words->title, $item, $write->zone);
     }
 
     /** @return array{action: string, stage: int, item: string, kind: string}|false */
@@ -159,7 +168,7 @@ final readonly class CalendarProposalWriter
         ], ProjectItem::KIND_DATE, $write->zone, true);
         $item = new ProjectItem(Uuid::v4()->toRfc4122(), $write->projectId, ProjectItem::KIND_DATE, ProjectItem::STATE_PROPOSED, $title, ProjectItem::SOURCE_FILE, $write->userId);
         $item->setSourceId($write->fileId);
-        $item->setSourceEvent($event->uidHash(), $event->occurrence, $event->seenAs());
+        $item->holdSourceEvent($event->asSource());
         $this->changer->apply($item, $fields);
         $this->changer->checkTimes($item);
         $this->em->persist($item);
@@ -173,15 +182,14 @@ final readonly class CalendarProposalWriter
     /** @return array{action: string, stage: int, item: string, kind: string}|null */
     private function cancel(CalendarEvent $event, ProjectItem $item, CalendarWriting $write): ?array
     {
-        $before = ProjectItemSnapshot::of($item);
-        $asks = !\in_array($item->getState(), [ProjectItem::STATE_DROPPED, ProjectItem::STATE_PROPOSED], true);
-        $this->remember($event, $item, $write, !$asks);
         if (ProjectItem::STATE_DROPPED === $item->getState() || $write->plan->isOver($item)) {
             return null;
         }
-        if ($asks) {
-            return $this->suggest(['state' => ProjectItem::STATE_DROPPED], $item, $write);
+        if (ProjectItem::STATE_PROPOSED !== $item->getState()) {
+            return $this->suggest($event, ['state' => ProjectItem::STATE_DROPPED], $item, $write);
         }
+        // Nobody is asked, so the proposal does not hold that version: the event comes back when it changes again.
+        $before = ProjectItemSnapshot::of($item);
         $item->setState(ProjectItem::STATE_DROPPED);
         $this->service->log(new ProjectItemChange($item, ProjectItemLog::ACTION_DROPPED, $before, $item->getStartAt(), ProjectBoardStage::TO_CONFIRM), $write->userId, $write->zone);
         $write->room->free();
@@ -193,12 +201,12 @@ final readonly class CalendarProposalWriter
     private function change(CalendarProposal $proposal, ProjectItem $item, CalendarWriting $write): array|false|null
     {
         $event = $proposal->event;
-        $title = '' === $event->words->title ? $item->getTitle() : $event->words->title;
-        $fields = CalendarEventDiff::of($event, $title, $item, $write->zone);
+        $fields = self::saysDifferently($event, $item, $write);
         $dropped = ProjectItem::STATE_DROPPED === $item->getState();
         if ([] === $fields) {
-            $this->remember($event, $item, $write);
-            if (0 === ($item->getProposedChange()['messageId'] ?? null)) {
+            // A number alone is no news: the date keeps its version, its organizer and the file it came from.
+            $item->bindSourceEvent($event->asSource());
+            if (CalendarVersions::settles($event, $item)) {
                 // The event is back to what the date says: the question about it is answered.
                 $item->setProposedChange(null);
             }
@@ -209,16 +217,18 @@ final readonly class CalendarProposalWriter
             return null;
         }
         if (\in_array($item->getState(), [ProjectItem::STATE_OPEN, ProjectItem::STATE_DONE], true)) {
-            $this->remember($event, $item, $write, false);
-
-            return $this->suggest($fields, $item, $write);
+            return $this->suggest($event, $fields, $item, $write);
         }
         if ($dropped && !$write->room->takes()) {
             return false;
         }
         $read = $this->tried([...$fields, 'detail' => $this->text->detail($event, $proposal->replaces, $write->zone, $write->locale)], $item, $write->zone);
         $before = ProjectItemSnapshot::of($item);
-        $this->remember($event, $item, $write);
+        $item->holdSourceEvent($event->asSource());
+        if ($item->getSourceUid() === $event->uidHash() && ProjectItem::SOURCE_FILE === $item->getSourceKind()) {
+            // One that went out under its own id and has another event behind it goes on by that one.
+            $item->setSourceId($write->fileId);
+        }
         $start = $item->getStartAt();
         $this->changer->apply($item, $read);
         if ($dropped) {
@@ -233,20 +243,28 @@ final readonly class CalendarProposalWriter
 
     /**
      * Keeps a change on a confirmed date until the person decides; the
-     * newest one replaces the one that waits.
+     * last one read replaces the one that waits, and brings its version
+     * along: the date takes it with a yes and remembers it with a no.
      *
      * @param array<string, mixed> $fields
      *
      * @return array{action: string, stage: int, item: string, kind: string}|null
      */
-    private function suggest(array $fields, ProjectItem $item, CalendarWriting $write): ?array
+    private function suggest(CalendarEvent $event, array $fields, ProjectItem $item, CalendarWriting $write): ?array
     {
         $this->tried($fields, $item, $write->zone);
-        if ($fields === ($item->getProposedChange()['fields'] ?? null)) {
+        $item->bindSourceEvent($event->asSource());
+        $waits = $item->getProposedChange();
+        if (null !== $waits && $fields === $waits['fields']) {
+            if (strcmp($event->seenAs(), $waits['event']['version'] ?? '') < 0) {
+                // The same question with a lower version: a yes to it must not hold the higher one, which nobody has to have sent.
+                $item->setProposedChange([...$waits, 'fileId' => $write->fileId, 'event' => $event->asSource()->toArray()]);
+            }
+
             return null;
         }
         $before = ProjectItemSnapshot::of($item);
-        $item->setProposedChange(['fields' => $fields, 'stage' => ProjectBoardStage::TO_CONFIRM, 'messageId' => 0, 'fileId' => $write->fileId]);
+        $item->setProposedChange(['fields' => $fields, 'stage' => ProjectBoardStage::TO_CONFIRM, 'messageId' => 0, 'fileId' => $write->fileId, 'event' => $event->asSource()->toArray()]);
         $this->em->persist(new ProjectItemLog($write->projectId, (int) $item->getId(), ProjectItemLog::ACTION_SUGGESTED, $before, $write->userId, ProjectBoardStage::TO_CONFIRM));
 
         return self::done(ProjectBoardWriter::SUGGESTED, $item);
@@ -269,25 +287,6 @@ final readonly class CalendarProposalWriter
         $this->changer->checkTimes($copy);
 
         return $read;
-    }
-
-    /**
-     * Which event the date stands for and the version seen last. A date
-     * that went out under its own id and has another event behind it keeps
-     * that one, or the next invitation would not find it.
-     *
-     * @param bool $says whether the date now says what the file says; a file that only asks for a change is not where it came from
-     */
-    private function remember(CalendarEvent $event, ProjectItem $item, CalendarWriting $write, bool $says = true): void
-    {
-        $known = $item->getSourceUid();
-        if (null !== $known && $known !== $event->uidHash()) {
-            return;
-        }
-        $item->setSourceEvent($event->uidHash(), $event->occurrence, $event->seenAs());
-        if ($says && ProjectItem::SOURCE_FILE === $item->getSourceKind()) {
-            $item->setSourceId($write->fileId);
-        }
     }
 
     /** @return array{action: string, stage: int, item: string, kind: string} */

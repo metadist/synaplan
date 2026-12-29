@@ -33,7 +33,7 @@ final readonly class CalendarProposalPlan
             if (null === $occurrence) {
                 $whole ??= $item;
             } else {
-                $parts[$occurrence->getTimestamp()] = $item;
+                $parts[$occurrence->getTimestamp()] ??= $item;
             }
         }
         if (null !== $whole) {

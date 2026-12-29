@@ -1465,8 +1465,8 @@ behind `PROJECTS.CALENDAR_FEED_ENABLED`, like the subscription.
   and no `UID` can pass for another. A later file or mail with that
   `UID` is the
   same event, whichever upload brought it. `BSOURCEVERSION`, varchar(32)
-  null, keeps the version that was seen last, also of a change that was
-  refused, and `BPLACE` the place (§0 #221). The match is made inside the
+  null, keeps the version the date holds, and `BPLACE` the place (§0
+  #221). The match is made inside the
   project and inside what the person may see. Only a newer version counts
   (`SEQUENCE`, then `DTSTAMP`); an older or equal one changes nothing.
   - The item is still `proposed`: the proposal is updated in place.
@@ -1476,8 +1476,36 @@ behind `PROJECTS.CALENDAR_FEED_ENABLED`, like the subscription.
   - The item was dropped: it stays dropped unless the event changed; then
     it is proposed once more.
 
-  The file that brought the latest version is the item's source. Earlier
-  files stay in its history.
+  The file that brought the version the date holds is the item's source.
+  Earlier files stay in its history.
+- **Which version a date holds** (§0 #225). A file cannot prove who sent
+  it, so a high number alone sets no bar. A date holds the version it was
+  proposed with, one that updated it while it was still a proposal, and
+  one that got a yes. It does not hold:
+  - a change or a cancellation that is only asked. The question carries
+    its event (the hashed `UID`, the occurrence, the version, the hashed
+    organizer) in `BPROPOSAL`; a yes writes it to the date;
+  - one that got a no. Its version goes to `BSOURCEREFUSED`, varchar(32)
+    null, and is not asked again. One is remembered, the last. A proposal
+    that is turned down holds no version from then on, so any other
+    version of the event, an earlier one too, proposes it once more;
+  - a cancellation that took a proposal away, because nobody was asked;
+  - an event that says what the date says already.
+
+  An event is news when its version is above the one the date holds and is
+  neither the one that waits for an answer nor the refused one. So the last
+  file read decides which question waits, also when its version is below
+  the one that waited: a forged question holds nothing back. Two files that
+  ask the same leave one question, with the lower of their versions. An undo puts
+  the version, the organizer and the refused version back.
+- **Who organizes it.** `BSOURCEORGANIZER`, char(64) null, is the SHA-256
+  of the `ORGANIZER` in lower case and without `mailto:` (the `EMAIL`
+  parameter where the value is no address). It is written with the version
+  and never replaced. An event with the `UID` of a date and another
+  organizer is another event: it is proposed on its own and cannot change,
+  cancel or hold back that date. Where either side names nobody they are
+  one event. An event under the date's own `UID` always meets its date,
+  whoever a calendar program named in it.
 - **One identity, in and out.** A date goes out, in the feed and as a
   file, with its own `UID`, the item's `BUUID` (§16), also when it came
   from a calendar file. An incoming event is the same as an item of the
@@ -1495,6 +1523,10 @@ behind `PROJECTS.CALENDAR_FEED_ENABLED`, like the subscription.
   place, and whether it is cancelled) changes nothing, whatever its
   numbers say. A cancellation is a change of its own: a newer event that
   differs only in being cancelled proposes to drop its date.
+- **A file that is older says so.** Nothing came of it, and at least one of
+  its events says something else than a date on the board that holds a later
+  version: the outcome of the file is `older`, on the Calendar tab and under
+  Files.
 - **Series.** An item holds one rule and no exceptions (PJ30: `FREQ`,
   `INTERVAL`, `BYDAY`, `COUNT`, `UNTIL`). A series inside that set and
   without exceptions is taken over as one item. Any other series (a rule
@@ -1525,7 +1557,8 @@ behind `PROJECTS.CALENDAR_FEED_ENABLED`, like the subscription.
   goes by that file only after a yes, and no longer once the yes is taken
   back.
 - **What does not come in.** Attendees, organizers and their addresses,
-  alarms and attachments.
+  alarms and attachments. Of the organizer only the hash is kept, and no
+  answer of the API has it.
 - **What cannot be shown.** A cancelled single occurrence of a series the
   project holds as one item: the item has no exceptions.
 - **Zones.** `TZID` is honoured, Windows zone names are mapped, a time

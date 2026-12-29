@@ -156,6 +156,7 @@ describe('ProjectFileRow', () => {
   })
 
   it.each([
+    ['older', 'Read. This file is older than the date in the project and was left out.'],
     ['unreadable', 'This calendar file could not be read'],
     ['tooMany', 'This calendar file has too many dates'],
     [

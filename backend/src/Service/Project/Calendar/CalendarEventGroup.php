@@ -26,4 +26,31 @@ final readonly class CalendarEventGroup
         public bool $exceptions = false,
     ) {
     }
+
+    /** Who organizes it: the event itself says so, else the first of its parts that does. */
+    public function organizer(): ?string
+    {
+        foreach ([$this->whole, $this->next, ...$this->moved] as $event) {
+            if (null !== $event?->organizer) {
+                return $event->organizer;
+            }
+        }
+
+        return null;
+    }
+
+    /** With that organizer on every part, also on one that does not repeat it. */
+    public function ofOneOrganizer(): self
+    {
+        $by = ['organizer' => $this->organizer()];
+
+        return new self(
+            $this->uid,
+            $this->whole?->with($by),
+            $this->next?->with($by),
+            array_map(static fn (CalendarEvent $part): CalendarEvent => $part->with($by), $this->moved),
+            $this->excluded,
+            $this->exceptions,
+        );
+    }
 }
