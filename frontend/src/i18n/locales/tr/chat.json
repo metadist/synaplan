@@ -1298,7 +1298,8 @@
       "share_link": "Herkese açık bağlantı oluştur",
       "send_to_platform": "Bağlı bir platforma gönder",
       "outbound_webhook": "Bir webhook’a gönder",
-      "mcp_action": "Bağlı bir uygulamadaki verileri değiştir"
+      "mcp_action": "Bağlı bir uygulamadaki verileri değiştir",
+      "code_run": "Dosyaları kodla işle"
     }
   },
   "knowledgeSources": {

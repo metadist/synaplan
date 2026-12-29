@@ -1357,7 +1357,8 @@
       "share_link": "Create a public link",
       "send_to_platform": "Send to a connected platform",
       "outbound_webhook": "Send to a webhook",
-      "mcp_action": "Change data in a connected app"
+      "mcp_action": "Change data in a connected app",
+      "code_run": "Work on files with code"
     }
   },
   "knowledgeSources": {

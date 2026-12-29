@@ -1298,7 +1298,8 @@
       "share_link": "Crear un enlace público",
       "send_to_platform": "Enviar a una plataforma conectada",
       "outbound_webhook": "Enviar a un webhook",
-      "mcp_action": "Cambiar datos en una app conectada"
+      "mcp_action": "Cambiar datos en una app conectada",
+      "code_run": "Trabajar con archivos mediante código"
     }
   },
   "knowledgeSources": {

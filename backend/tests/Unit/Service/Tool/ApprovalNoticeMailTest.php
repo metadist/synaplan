@@ -10,6 +10,7 @@ use App\Service\Email\InternalEmailService;
 use App\Service\Email\MailerConfig;
 use App\Service\Iam\AuditLogWriter;
 use App\Service\Multitask\Plan\Capability;
+use App\Service\Tool\ApprovalActionName;
 use App\Service\Tool\ApprovalArgsRedactor;
 use App\Service\Tool\ApprovalNoticeMail;
 use App\Service\Tool\ApprovalRealtimeNotifier;
@@ -181,7 +182,7 @@ final class ApprovalNoticeMailTest extends TestCase
             $config,
             new InternalEmailService($mailer, $this->createStub(Environment::class), $translator, $this->createStub(LoggerInterface::class)),
             $mailerConfig,
-            $translator,
+            new ApprovalActionName($translator),
         );
     }
 
