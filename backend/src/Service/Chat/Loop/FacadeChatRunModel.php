@@ -9,9 +9,11 @@ use App\AI\Service\AiFacade;
 use App\AI\Stream\StreamChunk;
 use App\AI\Tool\TextToolProtocol;
 use App\AI\ToolCalling\ToolCallParser;
+use App\Model\SpeechTokenUsage;
 use App\Service\Exception\StreamCancelledException;
 use App\Service\Http\ConnectionHeartbeat;
 use App\Service\ModelConfigService;
+use App\Service\Usage\AiChatUsageMeter;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -42,7 +44,7 @@ final readonly class FacadeChatRunModel implements ChatRunModel
     public function call(ChatRunState $state, array $messages, array $tools, ?string $toolChoice, ?callable $onText = null, ?int $maxTokens = null): ChatRunReply
     {
         $provider = $state->provider ?? $this->models->getDefaultProvider($state->userId, 'chat');
-        $options = [...ChatRunThinkingLevel::onCall($state, $maxTokens), 'provider' => $provider, 'usage_turn_id' => 'chat-run-'.$state->runId];
+        $options = [...ChatRunThinkingLevel::onCall($state, $maxTokens), 'provider' => $provider, 'usage_turn_id' => 'chat-run-'.$state->runId, AiChatUsageMeter::PROMPT_SO_FAR => ChatRunCostEstimate::promptSoFar($state, $tools)];
         // The chat's key: each step resends the transcript and appends to it.
         if ($state->chatId > 0) {
             $options[PromptCacheKey::OPTION] = PromptCacheKey::forChat($state->chatId);
@@ -125,6 +127,8 @@ final readonly class FacadeChatRunModel implements ChatRunModel
             $thinking->text(),
             $thinking->ms(),
             self::tokens($response['usage'] ?? null),
+            // A call with tools as text may be two attempts, whose tokens come as one sum.
+            $asText ? 0 : self::promptTokens($response['usage'] ?? null),
         );
     }
 
@@ -164,6 +168,12 @@ final readonly class FacadeChatRunModel implements ChatRunModel
         }
 
         return null === $state->maxOutput ? $named : min($named, $state->maxOutput);
+    }
+
+    /** The prompt tokens a call's usage names, 0 when the provider named none. */
+    public static function promptTokens(mixed $usage): int
+    {
+        return \is_array($usage) && true !== ($usage[SpeechTokenUsage::ESTIMATED_KEY] ?? false) ? max(0, (int) ($usage['prompt_tokens'] ?? 0)) : 0;
     }
 
     /** The tokens a call's usage names: its total, else prompt and completion together. */

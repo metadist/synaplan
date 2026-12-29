@@ -245,6 +245,26 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         self::assertStringNotContainsString(ChatPromptBlocks::PROJECT_NOW, (string) json_encode($this->stored((string) $meta[ChatRunDelivery::META])->messages), 'and is not stored');
     }
 
+    /** For the bill of a call that is stopped. In a project the note behind the transcript makes each prompt a new one. */
+    #[TestWith([false, 9_072])]
+    #[TestWith([true, 0])]
+    public function testTheRunKnowsThePromptOfTheFirstCallOutsideAProject(bool $inProject, int $repeats): void
+    {
+        $model = new ScriptedChatRunModel(ScriptedChatRunModel::says('Done.'));
+        $this->model($model);
+        $project = $inProject ? new ProjectTurnContext('grp_p1', 'Kitchen', '', ProjectOverviewBlock::render('Kitchen', null, 4, [], [], [])) : null;
+        $this->world->now = $this->scope($project);
+        $turn = $this->turn('1', $project);
+        $chatTurn = $this->chatTurn();
+        $system = 'You help.'.($inProject ? ChatPromptBlocks::projectContextNote() : '');
+        $call = $turn->prepare($chatTurn, $this->choice(), [['role' => 'system', 'content' => $system], ['role' => 'user', 'content' => 'How wide is the hob?']], [], $this->options());
+        self::assertNotNull($call);
+
+        $turn->handOver($call, $chatTurn, $this->choice(), $this->firstAnswer('', 'web_search', promptTokens: 9_072), $this->stream(...), $this->progress(...));
+
+        self::assertSame($repeats, $model->calls[0]['repeats']);
+    }
+
     public function testAUnitPutsTheProjectsInstructionsBackWhereTheFirstCallHadThem(): void
     {
         $state = new ChatRunState('run-1', self::USER_ID, self::CHAT_ID, null, 'anthropic', 'm', 'en', 'You help.'.ChatLoopPrompt::INSTRUCTIONS_SLOT."\n\nMore rules.", [], 1);
@@ -963,9 +983,9 @@ final class ChatLoopHandOverTest extends ChatLoopCase
     /**
      * @param array<string, mixed> $args
      */
-    private function firstAnswer(string $text, string $tool, array $args = ['query' => 'release']): ChatReply
+    private function firstAnswer(string $text, string $tool, array $args = ['query' => 'release'], int $promptTokens = 0): ChatReply
     {
-        return new ChatReply($text, ['provider' => 'test', 'model' => 'test-model'], [
+        return new ChatReply($text, ['provider' => 'test', 'model' => 'test-model', 'usage' => ['prompt_tokens' => $promptTokens]], [
             ['id' => 'call_9', 'type' => 'function', 'function' => ['name' => $tool, 'arguments' => json_encode($args)]],
         ]);
     }

@@ -44,6 +44,9 @@ final readonly class AiChatUsageMeter
 
     public const USAGE_AGENT_VERSION_ID = 'usage_agent_version_id';
 
+    /** A {@see PromptSoFar}: what a caller that repeats its prompt knows of it. Read when the call is stopped. */
+    public const PROMPT_SO_FAR = 'usage_prompt_so_far';
+
     /** Response key: milliseconds the pipeline measured for the provider call. */
     public const LATENCY_MS = 'latency_ms';
 
@@ -72,9 +75,10 @@ final readonly class AiChatUsageMeter
      * had named by then, which the Stop carries ({@see \App\AI\Stream\UsageAtStop}).
      * Most providers name them with the last chunk only, which a stopped
      * stream never gets. Their row is estimated from the prompt that was sent,
-     * its tool definitions included, and the text that streamed, reasoning
+     * its tool definitions included, or from what a chat run knows of it
+     * ({@see PromptSoFar}), and from the text that streamed, reasoning
      * and tool calls included; where the provider charged the prompt as a cache write, it
-     * holds those tokens. Both rules are in {@see StoppedStreamUsage}. The
+     * holds those tokens. The rules are in {@see StoppedStreamUsage}. The
      * price is the catalog price of the model that streamed.
      * Any other failure ends here unbilled, as before.
      *
@@ -101,7 +105,7 @@ final readonly class AiChatUsageMeter
                 'model' => (string) $call->model,
                 'content' => $content,
                 'usage' => StoppedStreamUsage::named($reason->carriedUsage(), $content)
-                    ?: StoppedStreamUsage::of($call, self::textOf($prompt), self::textOf(self::beforeTheCurrentTurn($call->payload->messages)), $content),
+                    ?: StoppedStreamUsage::of($call, self::textOf($prompt), self::textOf(self::beforeTheCurrentTurn($call->payload->messages)), $content, $context['prompt_so_far'] ?? null),
             ], $prompt, ['model_id' => $call->options->modelId], $context, ['status' => 'cancelled']);
             if (null !== $recorded) {
                 $reason->carryBill($recorded);
@@ -223,6 +227,11 @@ final readonly class AiChatUsageMeter
             }
             unset($options[$from]);
         }
+
+        if (($options[self::PROMPT_SO_FAR] ?? null) instanceof PromptSoFar) {
+            $context['prompt_so_far'] = $options[self::PROMPT_SO_FAR];
+        }
+        unset($options[self::PROMPT_SO_FAR]);
 
         if (true === ($options[self::CALLER_METERS] ?? false)) {
             $context[self::CALLER_METERS] = true;

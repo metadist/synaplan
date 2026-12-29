@@ -23,6 +23,19 @@ final class ConnectedToolCatalogTest extends TestCase
         self::assertSame('Open now: tool_1. Call them directly.', $text);
     }
 
+    /** Its definition stands before the transcript, so nothing of the last prompt is read from the cache. */
+    public function testAnOpenedToolMakesTheNextPromptANewOne(): void
+    {
+        $state = $this->state();
+        $state->lastPromptTokens = 9_072;
+        ConnectedToolCatalog::run($this->connected(2), $state, ['use' => ['tool_1']]);
+        self::assertSame(0, $state->lastPromptTokens);
+
+        $state->lastPromptTokens = 9_500;
+        ConnectedToolCatalog::run($this->connected(2), $state, ['use' => ['tool_1']]);
+        self::assertSame(9_500, $state->lastPromptTokens, 'it was open already');
+    }
+
     public function testATenthToolIsNamedAsNotOpened(): void
     {
         $state = $this->state();

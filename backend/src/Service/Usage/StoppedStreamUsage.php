@@ -33,17 +33,28 @@ use App\Service\RateLimitService;
  *   thread before the current message. A call without a cache key carries no
  *   breakpoint.
  *
- * The estimate counts nothing as read from the cache, because what the
+ * That estimate counts nothing as read from the cache, because what the
  * provider found there is not known. So it is the most the stream can have
  * cost, never less. The prompt and completion tokens are the byte estimate's
  * own; a call no rule applies to gets no usage from here and is estimated
  * there as before.
+ *
+ * A step of a chat run knows more ({@see PromptSoFar}): its prompt is the one
+ * the provider counted a moment ago plus what joined it since. OpenAI and
+ * Claude read that repeated part from their cache, so the row holds it as
+ * read. Without this a stopped step cost the person more than the finished
+ * one. What OpenAI writes to its cache is not in the row.
  */
 final class StoppedStreamUsage
 {
     private const GOOGLE = 'google';
 
     private const ANTHROPIC = 'anthropic';
+
+    private const OPENAI = 'openai';
+
+    /** OpenAI caches no shorter prompt. Claude's minimum depends on the model and is not applied. */
+    private const OPENAI_MINIMUM = 1_024;
 
     private function __construct()
     {
@@ -85,10 +96,14 @@ final class StoppedStreamUsage
      * @param string $beforeNow text of the prompt without its last message
      * @param string $streamed  text the model wrote, reasoning and tool calls included
      *
-     * @return array<string, int|bool> empty when no written tokens follow from a rule
+     * @return array<string, int|bool> empty when nothing is known and no written tokens follow from a rule
      */
-    public static function of(AiCall $call, string $sent, string $beforeNow, string $streamed): array
+    public static function of(AiCall $call, string $sent, string $beforeNow, string $streamed, ?PromptSoFar $soFar = null): array
     {
+        if (null !== $soFar) {
+            return self::known($call, $soFar, $streamed);
+        }
+
         $inputBytes = \strlen($sent);
         $outputBytes = \strlen($streamed);
         $totalTokens = RateLimitService::estimateTokens($inputBytes + $outputBytes);
@@ -115,6 +130,35 @@ final class StoppedStreamUsage
             'cache_creation_tokens' => $written,
             SpeechTokenUsage::ESTIMATED_KEY => true,
         ];
+    }
+
+    /**
+     * @return array<string, int|bool>
+     */
+    private static function known(AiCall $call, PromptSoFar $soFar, string $streamed): array
+    {
+        $promptTokens = $soFar->tokens();
+        $completionTokens = RateLimitService::estimateTokens(\strlen($streamed));
+        $cachedTokens = self::readsRepeated($call, $soFar) ? $soFar->repeated : 0;
+
+        return [
+            'prompt_tokens' => $promptTokens,
+            'completion_tokens' => $completionTokens,
+            'total_tokens' => $promptTokens + $completionTokens,
+            'cached_tokens' => $cachedTokens,
+            'cache_creation_tokens' => min($promptTokens - $cachedTokens, self::written($call, $promptTokens, 1.0)),
+            SpeechTokenUsage::ESTIMATED_KEY => true,
+        ];
+    }
+
+    private static function readsRepeated(AiCall $call, PromptSoFar $soFar): bool
+    {
+        return match (ModelCatalog::normalizeProvider($call->provider)) {
+            // It caches on its own; the key only routes the request.
+            self::OPENAI => $soFar->repeated >= self::OPENAI_MINIMUM,
+            self::ANTHROPIC => null !== PromptCacheKey::from($call->options->providerOptions),
+            default => false,
+        };
     }
 
     /**

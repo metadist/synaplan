@@ -15,6 +15,8 @@ use App\Service\Chat\Loop\FacadeChatRunModel;
 use App\Service\Exception\StreamCancelledException;
 use App\Service\Http\HeartbeatHttpClient;
 use App\Service\ModelConfigService;
+use App\Service\Usage\AiChatUsageMeter;
+use App\Service\Usage\PromptSoFar;
 use App\Service\Usage\RecordedUsage;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -110,6 +112,30 @@ final class ChatRunStoppedCallTest extends ChatLoopCase
         self::assertSame(9_000, $ended->costMicro);
     }
 
+    /** A stopped call names no tokens at most providers, so the run hands on what the call before it counted. */
+    public function testACallKnowsThePromptOfTheCallBeforeIt(): void
+    {
+        $known = [];
+        $ai = $this->createStub(AiFacade::class);
+        $ai->method('chatStream')->willReturnCallback(static function (array $messages, callable $onChunk, int $userId, array $options) use (&$known): array {
+            $known[] = $options[AiChatUsageMeter::PROMPT_SO_FAR];
+
+            return [
+                'content' => 1 === \count($known) ? '' : 'Done.',
+                'tool_calls' => 1 === \count($known) ? [['id' => 'c1', 'type' => 'function', 'function' => ['name' => 'web_search', 'arguments' => '{"query":"release"}']]] : [],
+                'usage' => ['prompt_tokens' => 9_072, 'completion_tokens' => 21, 'total_tokens' => 9_093],
+            ];
+        });
+        $this->build($this->modelBehind($ai));
+
+        $this->runToItsEnd();
+
+        self::assertNull($known[0]);
+        self::assertInstanceOf(PromptSoFar::class, $known[1]);
+        self::assertSame(9_072, $known[1]->repeated);
+        self::assertGreaterThan(0, $known[1]->added, 'the tool call and its result joined the prompt');
+    }
+
     /** An outage of the store must not end a call that is being paid for. */
     public function testACallGoesOnWhileNobodyCanSayWhetherItWasStopped(): void
     {
@@ -158,8 +184,14 @@ final class ChatRunStoppedCallTest extends ChatLoopCase
 
             return ['content' => 'The whole answer.', 'facade_charged_cost' => '0.009000'];
         });
+        $this->build($this->modelBehind($ai));
+    }
+
+    private function modelBehind(AiFacade $ai): FacadeChatRunModel
+    {
         $loopModels = $this->createStub(ChatLoopModels::class);
         $loopModels->method('sendsTools')->willReturn(true);
-        $this->build(new FacadeChatRunModel($ai, $this->createStub(ModelConfigService::class), $loopModels, new ToolCallParser(), new NullLogger(), $this->connections, $this->store));
+
+        return new FacadeChatRunModel($ai, $this->createStub(ModelConfigService::class), $loopModels, new ToolCallParser(), new NullLogger(), $this->connections, $this->store);
     }
 }

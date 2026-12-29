@@ -13,6 +13,7 @@ use App\AI\Pipeline\AiCapability;
 use App\AI\Provider\PromptCacheKey;
 use App\AI\StructuredOutput\StructuredOutputSchema;
 use App\Model\SpeechTokenUsage;
+use App\Service\Usage\PromptSoFar;
 use App\Service\Usage\StoppedStreamUsage;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -53,6 +54,59 @@ final class StoppedStreamUsageTest extends TestCase
     {
         self::assertSame([], StoppedStreamUsage::named([], 'Here is'));
         self::assertSame([], StoppedStreamUsage::named(['prompt_tokens' => 0, 'completion_tokens' => 0, 'total_tokens' => 0, 'cached_tokens' => 0], 'Here is'));
+    }
+
+    /** Measured: the step before sent 9,072 tokens, and the finished step after it read 9,029 of its 9,108 from the cache. */
+    public function testAStepOfARunRepeatsWhatTheProviderCountedForTheStepBefore(): void
+    {
+        // An incognito run sends no key; OpenAI caches without one.
+        $step = $this->call('OpenAI', 'gpt-6-luna');
+
+        self::assertSame([
+            'prompt_tokens' => 9_152,
+            'completion_tokens' => 660,
+            'total_tokens' => 9_812,
+            'cached_tokens' => 9_072,
+            'cache_creation_tokens' => 0,
+            SpeechTokenUsage::ESTIMATED_KEY => true,
+        ], StoppedStreamUsage::of($step, str_repeat('p', 43_552), '', str_repeat('a', 2_640), PromptSoFar::since(9_072, 320)));
+    }
+
+    /** Stopped before Claude named its input: the step before was read, what joined it was written. */
+    public function testAClaudeStepReadsWhatTheStepBeforeSentAndWritesTheRest(): void
+    {
+        $step = $this->call('anthropic', 'claude-haiku-5-5', [PromptCacheKey::OPTION => 'chat-15'], [['role' => 'tool', 'content' => 'The page.']]);
+
+        $usage = StoppedStreamUsage::of($step, str_repeat('p', 60_000), '', '', PromptSoFar::since(14_824, 320));
+
+        self::assertSame([14_904, 14_824, 80], [$usage['prompt_tokens'], $usage['cached_tokens'], $usage['cache_creation_tokens']]);
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('stepsWithoutAKnownCacheRead')]
+    public function testNothingCountsAsReadWhereThatIsNotKnown(string $provider, string $model, array $options, int $repeated): void
+    {
+        $usage = StoppedStreamUsage::of($this->call($provider, $model, $options), '', '', 'Two.', PromptSoFar::since($repeated, 40));
+
+        self::assertSame([$repeated + 10, 1, 0], [$usage['prompt_tokens'], $usage['completion_tokens'], $usage['cached_tokens']]);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, array<string, mixed>, int}>
+     */
+    public static function stepsWithoutAKnownCacheRead(): iterable
+    {
+        yield 'a prompt too short for the cache' => ['openai', 'gpt-6-luna', [PromptCacheKey::OPTION => 'chat-15'], 1_023];
+        yield 'a Claude call without a key, which sets no breakpoint' => ['anthropic', 'claude-haiku-5-5', [], 9_072];
+        yield 'a provider without a rule' => ['mistral', 'mistral-large-latest', [PromptCacheKey::OPTION => 'chat-15'], 9_072];
+    }
+
+    public function testNothingIsKnownWithoutACallBeforeOrAfterThePromptShrank(): void
+    {
+        self::assertNull(PromptSoFar::since(0, 320));
+        self::assertNull(PromptSoFar::since(9_072, -1));
     }
 
     public function testAGemini4PromptAtTheMinimumIsWrittenWhole(): void

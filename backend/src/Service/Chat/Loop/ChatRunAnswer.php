@@ -209,6 +209,7 @@ final readonly class ChatRunAnswer
         // Before the reply joins the transcript: the size of what the call sent.
         $state->lastCallMicro = $cost;
         $state->lastCallChars = ChatRunCostEstimate::size($state);
+        $state->lastPromptTokens = max(0, $reply->promptTokens);
     }
 
     private function noTool(ChatRunState $state, ChatRunReply $reply): ?string

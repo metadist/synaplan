@@ -80,6 +80,7 @@ final class ConnectedToolCatalog
             } elseif (\in_array($name, $state->opened, true) || \count($state->opened) < self::MAX_OPEN) {
                 if (!\in_array($name, $state->opened, true)) {
                     $state->opened[] = $name;
+                    $state->promptChanged();
                 }
                 $opened[] = $name;
             } else {

@@ -77,6 +77,9 @@ final class ChatRunState implements ShortLivedRunState
     public int $lastCallMicro = 0;
     public int $lastCallChars = 0;
 
+    /** The tokens the provider counted for its prompt; 0 when that is not known to stand at the start of the next one ({@see self::promptChanged()}). */
+    public int $lastPromptTokens = 0;
+
     /** The model's price, fixed at the start; null for a model without one. */
     public ?ChatRunRates $rates = null;
 
@@ -300,6 +303,18 @@ final class ChatRunState implements ShortLivedRunState
     {
         $this->status = ChatRunStatus::Running;
         $this->waitReason = null;
+        // The wait may have been hours: what the provider still has cached is no longer known.
+        $this->promptChanged();
+    }
+
+    /**
+     * The next call no longer starts with the prompt of the last one, or
+     * nobody knows whether the provider still has that cached. Asked only
+     * for the bill of a stopped call ({@see ChatRunCostEstimate::promptSoFar()}).
+     */
+    public function promptChanged(): void
+    {
+        $this->lastPromptTokens = 0;
     }
 
     /** The approval the run waits for, or null. */

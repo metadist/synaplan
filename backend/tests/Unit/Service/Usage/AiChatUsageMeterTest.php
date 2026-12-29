@@ -19,6 +19,7 @@ use App\Repository\UserRepository;
 use App\Service\Exception\StreamCancelledException;
 use App\Service\RateLimitService;
 use App\Service\Usage\AiChatUsageMeter;
+use App\Service\Usage\PromptSoFar;
 use App\Service\Usage\RecordedUsage;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -216,6 +217,18 @@ final class AiChatUsageMeterTest extends TestCase
         $this->assertTrue($usage['estimated']);
     }
 
+    /** A step of a run that repeats its prompt says so with the call; the provider never sees it. */
+    public function testAStoppedStepOfARunIsBilledFromWhatTheStepBeforeSent(): void
+    {
+        $options = [PromptCacheKey::OPTION => 'chat-15', AiChatUsageMeter::PROMPT_SO_FAR => PromptSoFar::since(9_072, 320)];
+        $context = AiChatUsageMeter::claim($options);
+        self::assertSame([PromptCacheKey::OPTION => 'chat-15'], $options);
+
+        $usage = $this->usageOfAStoppedStream('openai', 'gpt-6-luna', $options, [['role' => 'user', 'content' => str_repeat('p', 43_552)]], 'Two.', context: $context);
+
+        self::assertSame([9_152, 1, 9_072], [$usage['prompt_tokens'], $usage['completion_tokens'], $usage['cached_tokens']]);
+    }
+
     public function testAStoppedClaudeStreamHoldsTheThreadBeforeTheCurrentMessageAsWritten(): void
     {
         $usage = $this->usageOfAStoppedStream('anthropic', 'claude-sonnet-5', [PromptCacheKey::OPTION => 'chat:15'], [
@@ -328,7 +341,7 @@ final class AiChatUsageMeterTest extends TestCase
      *
      * @return array<string, mixed>
      */
-    private function usageOfAStoppedStream(string $provider, string $model, array $options, array $messages, string $answer, array $carried = []): array
+    private function usageOfAStoppedStream(string $provider, string $model, array $options, array $messages, string $answer, array $carried = [], array $context = []): array
     {
         $stop = new StreamCancelledException('Stream cancelled by user');
         $stop->carryUsage($carried);
@@ -358,7 +371,7 @@ final class AiChatUsageMeterTest extends TestCase
                 options: AiCallOptions::fromArray(['model_id' => 465] + $options, stream: true),
             ),
             $streamed,
-            [],
+            $context,
         );
 
         $this->assertIsArray($handed);

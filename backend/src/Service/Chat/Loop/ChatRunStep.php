@@ -206,6 +206,8 @@ final readonly class ChatRunStep
         if (null !== $project) {
             // Read for this call and never stored: the system prompt keeps the bytes of the turn's first call.
             $messages[] = ['role' => 'user', 'content' => $project];
+            // The next call has its new messages where this note stands.
+            $state->promptChanged();
         }
         // The same tools on every call but the wrap-up: others would lose the cached transcript.
         [$tools, $choice] = ChatRunState::MODE_WRAP_UP === $state->mode
