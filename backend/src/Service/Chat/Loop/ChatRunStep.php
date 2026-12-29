@@ -180,7 +180,9 @@ final readonly class ChatRunStep
 
     private function call(ChatRunState $state, ChatRunScope $scope, RunClaim $claim): ?string
     {
-        $messages = [['role' => 'system', 'content' => ChatLoopPrompt::system($state, $scope)], ...$state->messages];
+        // The wrap-up opens with its own reason, so the note that asks for one stays out of that call.
+        $transcript = ChatRunState::MODE_WRAP_UP === $state->mode ? ChatRunCostGuard::withoutNote($state->messages) : $state->messages;
+        $messages = [['role' => 'system', 'content' => ChatLoopPrompt::system($state, $scope)], ...$transcript];
         $project = ChatLoopPrompt::projectNow($state, $scope);
         if (null !== $project) {
             // Read for this call and never stored: the system prompt keeps the bytes of the turn's first call.
