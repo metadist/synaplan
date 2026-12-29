@@ -315,7 +315,14 @@ the stuck-chat reaper all write it, and `FailedTurnStatusTest` fails when a
 writer spells a failure itself. The widget's visitor limit and its export skip
 failed messages, so a visitor message that fails also leaves the session's
 counter: `WidgetSessionService::failVisitorMessage()` is the one place that
-does both, once per message. Rows an earlier release stored as `error` are not
+does both, once per message. The request that owns a message and the reaper
+are two processes, so the database decides it in one statement
+(`WidgetSessionRepository::refundFailedVisitorMessage()`): the status changes
+only while the message is not failed yet, and the count goes down by one from
+what the row holds then. The visitor's row, its count and the session's chat
+are written in one flush, so a refund never takes back a count a message did
+not add. Counting a new message is still a write of the number the request
+holds, as it was before. Rows an earlier release stored as `error` are not
 rewritten and stay counted.
 
 `WidgetTurnCharacterizationTest` pins every way the turn's output leaves —

@@ -2,9 +2,11 @@
 
 namespace App\Repository;
 
+use App\Entity\Message;
 use App\Entity\WidgetSession;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -51,6 +53,39 @@ class WidgetSessionRepository extends ServiceEntityRepository
             $this->getEntityManager()->remove($session);
         }
         $this->getEntityManager()->flush();
+    }
+
+    /**
+     * Fails a visitor message and takes it off its session's cached count,
+     * in one statement the database decides.
+     *
+     * The message changes only while it is not failed yet (and, with
+     * $onlyFromStatus, only while it still has that status), so of several
+     * workers that fail the same message exactly one is told it did. The
+     * count goes down by one from what the row holds at that moment, never
+     * from a number a worker read earlier, and never below zero.
+     *
+     * @param string|null $onlyFromStatus the status the caller found the message in; a message
+     *                                    another worker moved on since then is left alone
+     *
+     * @return bool whether this call failed the message
+     */
+    public function refundFailedVisitorMessage(int $sessionId, int $messageId, ?string $onlyFromStatus = null): bool
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            'UPDATE BMESSAGES m JOIN BWIDGET_SESSIONS s ON s.BID = :session'
+            .' SET m.BSTATUS = :failed, s.BMESSAGECOUNT = GREATEST(s.BMESSAGECOUNT, 1) - 1'
+            .' WHERE m.BID = :message AND m.BSTATUS <> :failed'
+            .(null !== $onlyFromStatus ? ' AND m.BSTATUS = :from' : '')
+        );
+        $statement->bindValue('session', $sessionId, ParameterType::INTEGER);
+        $statement->bindValue('message', $messageId, ParameterType::INTEGER);
+        $statement->bindValue('failed', Message::STATUS_FAILED);
+        if (null !== $onlyFromStatus) {
+            $statement->bindValue('from', $onlyFromStatus);
+        }
+
+        return $statement->executeStatement() > 0;
     }
 
     /**

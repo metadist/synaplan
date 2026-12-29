@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\WhatsApp\Turn;
 
+use App\Entity\Message;
 use App\Service\Disclosure\AiDisclosure;
 use App\Service\Disclosure\ChannelReplyNotice;
 use App\Service\Guard\GuardCatImage;
@@ -60,7 +61,7 @@ final readonly class WhatsAppInjectionReply
         if ('' !== $externalId) {
             $meta['external_id'] = $externalId;
         }
-        $this->recorder->record($turn->user, 'WHATSAPP', $stored->chat, $stored->message, $reply, $sent ? 'sent' : 'failed', $meta);
+        $this->recorder->record($turn->user, 'WHATSAPP', $stored->chat, $stored->message, $reply, $sent ? 'sent' : Message::STATUS_FAILED, $meta);
 
         return [
             'success' => true,

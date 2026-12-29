@@ -303,18 +303,42 @@ final class WidgetSessionService
      * both skip failed messages, so the cached BMESSAGECOUNT has to as well:
      * otherwise dashboard and export drift apart.
      *
-     * @param bool $flush when false, the caller flushes the EntityManager
-     *                    (used to consolidate writes on the hot path)
+     * The request that owns the message and the reaper can both get here for
+     * the same message, in two processes. The database decides it in one
+     * statement ({@see WidgetSessionRepository::refundFailedVisitorMessage()}),
+     * so the message is refunded once and from the count the row holds then.
+     * The session is read again afterwards and is not left changed in memory:
+     * a later flush writes no count of its own.
+     *
+     * @param string|null $onlyFromStatus fail the message only while its row still has this status;
+     *                                    for a caller that does not own the message
+     *
+     * @return bool whether this call failed the message; false when it was failed already or another
+     *              worker moved it on first (the message is then read again)
      */
-    public function failVisitorMessage(WidgetSession $session, Message $message, bool $flush = true): void
+    public function failVisitorMessage(WidgetSession $session, Message $message, ?string $onlyFromStatus = null): bool
     {
-        if (Message::STATUS_FAILED !== $message->getStatus()) {
+        if (Message::STATUS_FAILED === $message->getStatus()) {
+            return false;
+        }
+        $sessionId = $session->getId();
+        $messageId = $message->getId();
+        if (null === $sessionId || null === $messageId) {
+            // Nothing is stored yet, so nothing was counted.
             $message->setStatus(Message::STATUS_FAILED);
-            $session->setMessageCount(max(0, $session->getMessageCount() - 1));
+
+            return true;
         }
-        if ($flush) {
-            $this->em->flush();
+
+        $failed = $this->sessionRepository->refundFailedVisitorMessage($sessionId, $messageId, $onlyFromStatus);
+        if ($failed) {
+            $message->setStatus(Message::STATUS_FAILED);
+        } else {
+            $this->em->refresh($message);
         }
+        $this->em->refresh($session);
+
+        return $failed;
     }
 
     /**

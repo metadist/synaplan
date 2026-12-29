@@ -61,8 +61,9 @@ final readonly class StuckChatReaper
             if (!$this->stillStaleMessage($message, $cutoff)) {
                 continue;
             }
-            $this->failMessage($message);
-            ++$messages;
+            if ($this->failMessage($message)) {
+                ++$messages;
+            }
         }
 
         $fileCutoff = $now - self::FILE_TTL_SECONDS;
@@ -123,19 +124,25 @@ final readonly class StuckChatReaper
 
     /**
      * A visitor message of the widget also steps its session's counter down,
-     * as every failed visitor message does.
+     * as every failed visitor message does. That happens only while the row
+     * is still stuck: the request that owns it may fail or finish it at the
+     * same moment, and then the message is theirs.
+     *
+     * @return bool false when another worker moved the message on first
      */
-    private function failMessage(Message $message): void
+    private function failMessage(Message $message): bool
     {
         $session = $this->widgetSessions->sessionOfVisitorMessage($message);
         if (null !== $session) {
-            $this->widgetSessions->failVisitorMessage($session, $message, false);
+            if (!$this->widgetSessions->failVisitorMessage($session, $message, $message->getStatus())) {
+                return false;
+            }
         } else {
             $message->setStatus(Message::STATUS_FAILED);
         }
         // Inbound rows render as the user's bubble; do not put timeout copy there.
         if ('IN' === $message->getDirection() || '' !== trim($message->getText())) {
-            return;
+            return true;
         }
 
         $lang = $message->getLanguage();
@@ -145,6 +152,8 @@ final readonly class StuckChatReaper
             'ai_errors',
             '' !== $lang ? $lang : 'en',
         ));
+
+        return true;
     }
 
     private function failFile(File $file): void

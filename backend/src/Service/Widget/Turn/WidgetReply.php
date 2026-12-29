@@ -182,6 +182,8 @@ final readonly class WidgetReply
             : 'en';
         $view = $this->errors->presentFromResult($result, $language, false);
         $this->sessions->failVisitorMessage($turn->session, $stored->message);
+        // Whatever the turn changed on its rows before it failed is still written.
+        $this->em->flush();
 
         $sse->send('error', [
             'error' => $view->userText,
@@ -206,7 +208,7 @@ final readonly class WidgetReply
         ]);
 
         try {
-            $this->sessions->failVisitorMessage($turn->session, $stored->message, false);
+            $this->sessions->failVisitorMessage($turn->session, $stored->message);
             $this->em->flush();
         } catch (\Throwable $flushException) {
             // The entity manager may be closed after a database error.

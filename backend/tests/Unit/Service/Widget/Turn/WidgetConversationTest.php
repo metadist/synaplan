@@ -77,8 +77,8 @@ final class WidgetConversationTest extends TestCase
 
         self::assertSame('Widget: Shop • abcdef', $stored->chat->getTitle());
         self::assertSame(
-            [['persist', 'chat'], ['flush'], ['persist', 'OUT', 'Welcome!'], ['flush'], ['flush'], ['persist', 'IN', 'Hi'], ['flush']],
-            array_slice($this->steps, 0, 7),
+            [['persist', 'chat'], ['flush'], ['persist', 'OUT', 'Welcome!'], ['flush'], ['flush'], ['persist', 'IN', 'Hi']],
+            array_slice($this->steps, 0, 6),
         );
         self::assertSame(1, $this->session->getMessageCount());
     }
@@ -108,11 +108,18 @@ final class WidgetConversationTest extends TestCase
         self::assertSame([1, 'attached', 'uploaded'], [$stored->message->getFile(), $this->files[11]->getStatus(), $this->files[12]->getStatus()]);
     }
 
-    public function testTheCounterPreviewAndChatLinkShareTheLastFlush(): void
+    /**
+     * One flush is one transaction. A worker that dies around it leaves the
+     * row, its count and the session's chat, or none of them: a later refund
+     * never takes back a count this message did not add.
+     */
+    public function testTheVisitorsRowItsCountAndTheChatLinkShareOneFlush(): void
     {
         $this->conversation()->store($this->turn());
 
-        self::assertSame([['increment', false], ['attach_chat', false], ['flush']], array_slice($this->steps, -3));
+        $row = array_search(['persist', 'IN', 'Hi'], $this->steps, true);
+        self::assertIsInt($row);
+        self::assertSame([['increment', false], ['attach_chat', false], ['flush']], array_slice($this->steps, $row + 1, 3));
         self::assertSame('Hi', $this->session->getLastMessagePreview());
     }
 

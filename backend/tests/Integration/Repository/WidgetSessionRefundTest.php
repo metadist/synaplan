@@ -1,0 +1,178 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Integration\Repository;
+
+use App\Entity\Chat;
+use App\Entity\Message;
+use App\Entity\WidgetSession;
+use App\Repository\WidgetSessionRepository;
+use App\Service\Widget\WidgetSessionService;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+
+/**
+ * A failed visitor message is taken off its session's cached count once,
+ * whoever fails it and whatever they read before.
+ *
+ * Two processes get to the same session: the request that owns a message
+ * and the reaper. Each holds the session as it read it. These tests play
+ * the other process with the repository's statement while this one still
+ * holds its earlier copy, and then read the row.
+ */
+final class WidgetSessionRefundTest extends KernelTestCase
+{
+    private const USER_ID = 987_654_341;
+
+    private EntityManagerInterface $em;
+    private WidgetSessionRepository $sessions;
+    private WidgetSessionService $service;
+
+    protected function setUp(): void
+    {
+        self::bootKernel();
+        $this->em = static::getContainer()->get(EntityManagerInterface::class);
+        $this->sessions = static::getContainer()->get(WidgetSessionRepository::class);
+        $this->service = static::getContainer()->get(WidgetSessionService::class);
+    }
+
+    public function testTheMessageIsFailedAndTheCountGoesDownByOne(): void
+    {
+        [$session, $message] = $this->sessionWithMessages(3, ['processing']);
+
+        self::assertTrue($this->service->failVisitorMessage($session, $message));
+
+        self::assertSame(Message::STATUS_FAILED, $this->storedStatus($message));
+        self::assertSame(2, $this->storedCount($session));
+        self::assertSame(2, $session->getMessageCount(), 'the session in memory is read again');
+    }
+
+    /**
+     * Both workers read the session at 3. Each fails another message. The
+     * count has to reach 1: neither writes "3 minus 1".
+     */
+    public function testTwoWorkersThatReadTheSameCountBothTakeTheirMessageOff(): void
+    {
+        [$session, $mine, $theirs] = $this->sessionWithMessages(3, ['processing', 'processing']);
+        self::assertSame(3, $session->getMessageCount());
+
+        // The other worker, in its own process.
+        self::assertTrue($this->sessions->refundFailedVisitorMessage((int) $session->getId(), (int) $theirs->getId()));
+        // This one still holds the session at 3.
+        self::assertSame(3, $session->getMessageCount());
+        self::assertTrue($this->service->failVisitorMessage($session, $mine));
+        $this->em->flush();
+
+        self::assertSame(1, $this->storedCount($session));
+    }
+
+    /**
+     * The request that owns the message and the reaper fail it at the same
+     * moment. It was counted once and is taken off once.
+     */
+    public function testTwoWorkersThatFailTheSameMessageTakeItOffOnce(): void
+    {
+        [$session, $message] = $this->sessionWithMessages(3, ['processing']);
+
+        self::assertTrue($this->sessions->refundFailedVisitorMessage((int) $session->getId(), (int) $message->getId()));
+        // This worker still sees the message as processing.
+        self::assertSame('processing', $message->getStatus());
+        self::assertFalse($this->service->failVisitorMessage($session, $message));
+        $this->em->flush();
+
+        self::assertSame(2, $this->storedCount($session));
+        self::assertSame(Message::STATUS_FAILED, $message->getStatus(), 'the message in memory is read again');
+    }
+
+    /**
+     * The reaper found the message stuck, and its own request finished it
+     * before the reaper wrote. A finished message is not failed and keeps
+     * its count.
+     */
+    public function testAMessageFinishedSinceItWasReadIsNotFailed(): void
+    {
+        [$session, $message] = $this->sessionWithMessages(3, ['processing']);
+        $this->em->getConnection()->update('BMESSAGES', ['BSTATUS' => 'complete'], ['BID' => $message->getId()]);
+
+        self::assertFalse($this->service->failVisitorMessage($session, $message, 'processing'));
+        $this->em->flush();
+
+        self::assertSame('complete', $this->storedStatus($message));
+        self::assertSame('complete', $message->getStatus());
+        self::assertSame(3, $this->storedCount($session));
+    }
+
+    /**
+     * A count another request added after this worker read the session
+     * stays: the refund takes one off what the row holds now.
+     */
+    public function testACountAddedSinceTheSessionWasReadSurvivesTheRefund(): void
+    {
+        [$session, $message] = $this->sessionWithMessages(3, ['processing']);
+        $this->em->getConnection()->update('BWIDGET_SESSIONS', ['BMESSAGECOUNT' => 4], ['BID' => $session->getId()]);
+
+        self::assertTrue($this->service->failVisitorMessage($session, $message));
+        $this->em->flush();
+
+        self::assertSame(3, $this->storedCount($session));
+    }
+
+    public function testTheCountNeverDropsBelowZero(): void
+    {
+        [$session, $message] = $this->sessionWithMessages(0, ['processing']);
+
+        self::assertTrue($this->service->failVisitorMessage($session, $message));
+
+        self::assertSame(Message::STATUS_FAILED, $this->storedStatus($message));
+        self::assertSame(0, $this->storedCount($session));
+    }
+
+    /**
+     * @param list<string> $statuses one visitor message per status
+     *
+     * @return array{0: WidgetSession, 1: Message, 2?: Message}
+     */
+    private function sessionWithMessages(int $count, array $statuses): array
+    {
+        $chat = (new Chat())->setUserId(self::USER_ID)->setTitle('Widget refund')->setSource('widget');
+        $this->em->persist($chat);
+        $this->em->flush();
+
+        $session = (new WidgetSession())->setWidgetId('wdg_refund')->setSessionId('sess_'.bin2hex(random_bytes(6)));
+        $session->setChatId($chat->getId());
+        $session->setMessageCount($count);
+        $this->em->persist($session);
+
+        $messages = [];
+        foreach ($statuses as $status) {
+            $message = (new Message())
+                ->setUserId(self::USER_ID)
+                ->setChat($chat)
+                ->setChatId($chat->getId())
+                ->setText('Do you ship to Austria?')
+                ->setDirection('IN')
+                ->setStatus($status)
+                ->setMessageType('WDGT')
+                ->setTrackingId(time())
+                ->setProviderIndex('widget')
+                ->setDateTime(date('YmdHis'))
+                ->setUnixTimestamp(time());
+            $this->em->persist($message);
+            $messages[] = $message;
+        }
+        $this->em->flush();
+
+        return [$session, ...$messages];
+    }
+
+    private function storedStatus(Message $message): string
+    {
+        return (string) $this->em->getConnection()->fetchOne('SELECT BSTATUS FROM BMESSAGES WHERE BID = ?', [$message->getId()]);
+    }
+
+    private function storedCount(WidgetSession $session): int
+    {
+        return (int) $this->em->getConnection()->fetchOne('SELECT BMESSAGECOUNT FROM BWIDGET_SESSIONS WHERE BID = ?', [$session->getId()]);
+    }
+}

@@ -203,57 +203,85 @@ class WidgetSessionServiceTest extends TestCase
 
     /**
      * Drift guard: the live quota window and the export's bulk count skip a
-     * failed message, so the cached counter drops with it. Dashboard (cached)
-     * and export (from the database) then show the same.
+     * failed message, so the cached counter drops with it. The database
+     * decides both in one statement; the session is read again and no count
+     * from memory is flushed.
      */
-    public function testAFailedVisitorMessageNoLongerCountsForItsSession(): void
+    public function testAFailedVisitorMessageIsRefundedByOneStatement(): void
     {
-        $session = $this->session(7);
-        $message = (new Message())->setStatus('processing');
+        $session = $this->stored($this->session(7), 11);
+        $message = $this->stored((new Message())->setStatus('processing'), 501);
+        $repository = $this->createMock(WidgetSessionRepository::class);
+        $repository->expects($this->once())->method('refundFailedVisitorMessage')->with(11, 501, null)->willReturn(true);
         $em = $this->createMock(EntityManagerInterface::class);
-        $em->expects($this->once())->method('flush');
+        $em->expects($this->once())->method('refresh')->with($session);
+        $em->expects($this->never())->method('flush');
 
-        $this->createService(['em' => $em])->failVisitorMessage($session, $message);
+        $failed = $this->createService(['em' => $em, 'sessionRepository' => $repository])->failVisitorMessage($session, $message);
 
+        $this->assertTrue($failed);
         $this->assertSame(Message::STATUS_FAILED, $message->getStatus());
-        $this->assertSame(6, $session->getMessageCount());
+        $this->assertSame(7, $session->getMessageCount(), 'the count comes from the row, not from a subtraction in memory');
     }
 
     /**
-     * Two places can fail the same message (the answer failed, then the
-     * stream broke while saying so). It was counted once.
+     * The request that owns a message and the reaper can fail it at the same
+     * moment. The one whose statement changed nothing reads the message
+     * again and takes nothing off the count.
      */
-    public function testAMessageThatAlreadyFailedIsNotTakenOffTheCountAgain(): void
+    public function testAMessageAnotherWorkerMovedOnIsReadAgainAndLeftAlone(): void
     {
-        $session = $this->session(7);
-        $message = (new Message())->setStatus('processing');
-        $service = $this->createService();
+        $session = $this->stored($this->session(7), 11);
+        $message = $this->stored((new Message())->setStatus('processing'), 501);
+        $repository = $this->createStub(WidgetSessionRepository::class);
+        $repository->method('refundFailedVisitorMessage')->willReturn(false);
+        $read = [];
+        $em = $this->createStub(EntityManagerInterface::class);
+        $em->method('refresh')->willReturnCallback(static function (object $entity) use (&$read): void {
+            $read[] = $entity;
+        });
 
-        $service->failVisitorMessage($session, $message);
-        $service->failVisitorMessage($session, $message);
+        $failed = $this->createService(['em' => $em, 'sessionRepository' => $repository])->failVisitorMessage($session, $message);
 
-        $this->assertSame(6, $session->getMessageCount());
+        $this->assertFalse($failed);
+        $this->assertSame([$message, $session], $read);
+        $this->assertSame('processing', $message->getStatus(), 'the status is whatever the row says, not ours');
     }
 
-    public function testTheCountNeverDropsBelowZero(): void
+    /**
+     * Two places can fail the same message in one request (the answer
+     * failed, then the stream broke while saying so). It was counted once.
+     */
+    public function testAMessageThatAlreadyFailedAsksTheDatabaseNothing(): void
     {
-        $session = $this->session(0);
+        $session = $this->stored($this->session(7), 11);
+        $message = $this->stored((new Message())->setStatus(Message::STATUS_FAILED), 501);
+        $repository = $this->createMock(WidgetSessionRepository::class);
+        $repository->expects($this->never())->method('refundFailedVisitorMessage');
 
-        $this->createService()->failVisitorMessage($session, (new Message())->setStatus('processing'));
-
-        $this->assertSame(0, $session->getMessageCount(), 'Counter floor is zero');
+        $this->assertFalse($this->createService(['sessionRepository' => $repository])->failVisitorMessage($session, $message));
     }
 
-    public function testFailingAVisitorMessageLeavesTheFlushToACallerThatAsksForIt(): void
+    public function testACallerThatDoesNotOwnTheMessageNamesTheStatusItFound(): void
+    {
+        $session = $this->stored($this->session(3), 11);
+        $message = $this->stored((new Message())->setStatus('queued'), 501);
+        $repository = $this->createMock(WidgetSessionRepository::class);
+        $repository->expects($this->once())->method('refundFailedVisitorMessage')->with(11, 501, 'queued')->willReturn(true);
+
+        $this->assertTrue($this->createService(['sessionRepository' => $repository])->failVisitorMessage($session, $message, 'queued'));
+    }
+
+    public function testAMessageThatWasNeverStoredWasNeverCounted(): void
     {
         $session = $this->session(3);
-        // The streaming error handler writes the status and the count in its own flush.
-        $em = $this->createMock(EntityManagerInterface::class);
-        $em->expects($this->never())->method('flush');
+        $message = (new Message())->setStatus('processing');
+        $repository = $this->createMock(WidgetSessionRepository::class);
+        $repository->expects($this->never())->method('refundFailedVisitorMessage');
 
-        $this->createService(['em' => $em])->failVisitorMessage($session, (new Message())->setStatus('processing'), false);
-
-        $this->assertSame(2, $session->getMessageCount());
+        $this->assertTrue($this->createService(['sessionRepository' => $repository])->failVisitorMessage($session, $message));
+        $this->assertSame(Message::STATUS_FAILED, $message->getStatus());
+        $this->assertSame(3, $session->getMessageCount());
     }
 
     public function testTheSessionOfAVisitorMessageIsTheLatestOneOfItsChat(): void
@@ -281,6 +309,20 @@ class WidgetSessionServiceTest extends TestCase
         $this->assertNull($service->sessionOfVisitorMessage((new Message())->setMessageType('WDGT')->setDirection('OUT')->setChatId(41)), 'an answer or an operator message');
         $this->assertNull($service->sessionOfVisitorMessage((new Message())->setMessageType('WEB')->setDirection('IN')->setChatId(41)), 'a message of another channel');
         $this->assertNull($service->sessionOfVisitorMessage((new Message())->setMessageType('WDGT')->setDirection('IN')), 'a message without a chat');
+    }
+
+    /**
+     * @template T of WidgetSession|Message
+     *
+     * @param T $entity
+     *
+     * @return T
+     */
+    private function stored(WidgetSession|Message $entity, int $id): WidgetSession|Message
+    {
+        (new \ReflectionProperty($entity::class, 'id'))->setValue($entity, $id);
+
+        return $entity;
     }
 
     private function session(int $messageCount): WidgetSession

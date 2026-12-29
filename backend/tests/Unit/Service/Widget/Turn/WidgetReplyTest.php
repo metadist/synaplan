@@ -100,7 +100,7 @@ final class WidgetReplyTest extends TestCase
 
         self::assertSame([['status' => 'error', 'error' => 'Bitte erneut versuchen.', 'errorReason' => 'schema_mismatch', 'canRetryModel' => true]], $frames);
         self::assertSame(Message::STATUS_FAILED, $message->getStatus());
-        self::assertSame([['present', 'de'], ['fail', true]], $this->steps);
+        self::assertSame([['present', 'de'], ['fail', null], ['flush']], $this->steps);
     }
 
     public function testABrokenStreamFailsTheMessageAndTakesItsCountBack(): void
@@ -110,7 +110,7 @@ final class WidgetReplyTest extends TestCase
 
         self::assertSame([['status' => 'data', 'chunk' => 'partial'], ['status' => 'error', 'error' => 'Failed to process message']], $frames);
         self::assertSame(Message::STATUS_FAILED, $message->getStatus());
-        self::assertSame([['fail', false], ['flush']], $this->steps);
+        self::assertSame([['fail', null], ['flush']], $this->steps);
     }
 
     public function testAFailureBeforeTheStreamIsReportedToDiscord(): void
@@ -156,9 +156,11 @@ final class WidgetReplyTest extends TestCase
             $this->steps[] = ['store', $answer];
         });
         $sessions = $this->createStub(WidgetSessionService::class);
-        $sessions->method('failVisitorMessage')->willReturnCallback(function (WidgetSession $session, Message $message, bool $flush = true): void {
-            $this->steps[] = ['fail', $flush];
+        $sessions->method('failVisitorMessage')->willReturnCallback(function (WidgetSession $session, Message $message, ?string $onlyFromStatus = null): bool {
+            $this->steps[] = ['fail', $onlyFromStatus];
             $message->setStatus(Message::STATUS_FAILED);
+
+            return true;
         });
         $discord = $this->createStub(DiscordNotificationService::class);
         $discord->method('notifyWidgetError')->willReturnCallback(function (string $widgetId, string $error, array $metadata): void {

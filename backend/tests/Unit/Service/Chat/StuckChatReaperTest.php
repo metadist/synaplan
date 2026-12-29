@@ -205,22 +205,46 @@ final class StuckChatReaperTest extends TestCase
      */
     public function testAStuckVisitorMessageOfTheWidgetNoLongerCountsForItsSession(): void
     {
-        $visitor = $this->visitorMessage(41);
-        $session = (new WidgetSession())->setMessageCount(3);
+        $visitor = $this->stored($this->visitorMessage(41), 501);
+        $session = $this->stored((new WidgetSession())->setMessageCount(3), 11);
         $asked = [];
+        $refunds = [];
         $sessions = $this->createStub(WidgetSessionRepository::class);
         $sessions->method('findOneBy')->willReturnCallback(static function (array $criteria) use (&$asked, $session): WidgetSession {
             $asked[] = $criteria;
 
             return $session;
         });
+        $sessions->method('refundFailedVisitorMessage')->willReturnCallback(static function (int $sessionId, int $messageId, ?string $onlyFromStatus) use (&$refunds): bool {
+            $refunds[] = [$sessionId, $messageId, $onlyFromStatus];
+
+            return true;
+        });
 
         $result = $this->reaperFor([$visitor], $sessions)->reap(1_700_000_000);
 
         self::assertSame(1, $result['messages']);
         self::assertSame(Message::STATUS_FAILED, $visitor->getStatus());
-        self::assertSame(2, $session->getMessageCount());
         self::assertSame([['chatId' => 41]], $asked);
+        self::assertSame([[11, 501, 'processing']], $refunds, 'only while the row is still stuck the way the reaper found it');
+    }
+
+    /**
+     * The request that owns the message finished or failed it between the
+     * reaper's read and its write. The message is theirs: it is not failed
+     * here, not counted as reaped, and its count is not taken back twice.
+     */
+    public function testAVisitorMessageItsOwnRequestMovedOnIsLeftAlone(): void
+    {
+        $visitor = $this->stored($this->visitorMessage(41), 501);
+        $sessions = $this->createStub(WidgetSessionRepository::class);
+        $sessions->method('findOneBy')->willReturn($this->stored((new WidgetSession())->setMessageCount(3), 11));
+        $sessions->method('refundFailedVisitorMessage')->willReturn(false);
+
+        $result = $this->reaperFor([$visitor], $sessions)->reap(1_700_000_000);
+
+        self::assertSame(0, $result['messages']);
+        self::assertSame('processing', $visitor->getStatus());
     }
 
     /**
@@ -252,6 +276,20 @@ final class StuckChatReaperTest extends TestCase
         $this->reaperFor([$visitor], $sessions)->reap(1_700_000_000);
 
         self::assertSame(Message::STATUS_FAILED, $visitor->getStatus());
+    }
+
+    /**
+     * @template T of WidgetSession|Message
+     *
+     * @param T $entity
+     *
+     * @return T
+     */
+    private function stored(WidgetSession|Message $entity, int $id): WidgetSession|Message
+    {
+        (new \ReflectionProperty($entity::class, 'id'))->setValue($entity, $id);
+
+        return $entity;
     }
 
     private function visitorMessage(?int $chatId): Message

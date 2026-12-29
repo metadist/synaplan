@@ -52,6 +52,13 @@ final readonly class WidgetConversation
         $message->setDateTime(date('YmdHis'));
         $message->setProviderIndex('widget');
         $this->em->persist($message);
+        // The row, its count and the session's chat are written in one
+        // flush, which is one transaction: a worker that dies here leaves
+        // all of them or none. A later refund finds the session through
+        // that chat and takes back exactly the count this message added.
+        $this->sessions->incrementMessageCount($turn->session, false);
+        $turn->session->setLastMessagePreview($turn->text);
+        $this->sessions->attachChat($turn->session, $chat, false);
         $this->em->flush();
 
         $this->broadcaster->publishSessionEvent($turn->widget->getWidgetId(), $turn->session->getSessionId(), 'message', [
@@ -64,10 +71,6 @@ final readonly class WidgetConversation
 
         $this->pageOnTriggerPhrase($turn);
         $fileIds = $this->attachFiles($turn, $message);
-
-        $this->sessions->incrementMessageCount($turn->session, false);
-        $turn->session->setLastMessagePreview($turn->text);
-        $this->sessions->attachChat($turn->session, $chat, false);
         $this->em->flush();
 
         return new StoredVisitorMessage($chat, $message, $fileIds);
