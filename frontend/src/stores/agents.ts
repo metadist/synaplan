@@ -124,8 +124,9 @@ export const useAgentsStore = defineStore('agents', () => {
     return agent
   }
 
-  async function remove(id: number): Promise<void> {
-    // No save may reach the server after the delete, or still count as unsaved work.
+  /** Answers whether the deleted agent was still the open one. */
+  async function remove(id: number): Promise<boolean> {
+    // A save that is pending or running must not reach the server after the delete.
     if (current.value?.id === id) await settleSave()
     try {
       await agentsApi.remove(id)
@@ -133,8 +134,10 @@ export const useAgentsStore = defineStore('agents', () => {
       if (current.value?.id === id && dirty.value) saveTimer.restart()
       throw error
     }
-    if (current.value?.id === id) clear()
+    const wasOpen = current.value?.id === id
+    if (wasOpen) clear()
     gallery.value = gallery.value.filter((card) => card.id !== id)
+    return wasOpen
   }
 
   function markDirty(): void {

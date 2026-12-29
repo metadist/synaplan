@@ -189,13 +189,12 @@ async function deleteFromGallery(id: number): Promise<void> {
 async function deleteOpenAssistant(): Promise<void> {
   const agent = store.current
   if (agent?.id == null) return
-  const deleted = await deleteAssistant(agent.id, agent.status)
   // The delete can take a while; whoever has moved on by then stays there.
-  if (deleted && builderMode.value && Number(route.params.id) === agent.id) {
-    await router.replace({ name: 'ai-assistants' })
-  }
+  const wasOpen = await deleteAssistant(agent.id, agent.status)
+  if (wasOpen) await router.replace({ name: 'ai-assistants' })
 }
 
+/** Answers whether the deleted agent was still open in the editor. */
 async function deleteAssistant(id: number, status: Agent['status']): Promise<boolean> {
   const published = status === 'published'
   const ok = await confirm({
@@ -208,17 +207,18 @@ async function deleteAssistant(id: number, status: Agent['status']): Promise<boo
     danger: true,
   })
   if (!ok) return false
+  if (untouchedDraft.value?.id === id) untouchedDraft.value = null
   try {
     if (published) {
       await agentsApi.update(id, { status: 'archived' })
     }
-    await store.remove(id)
+    const wasOpen = await store.remove(id)
+    success(t('assistants.deleteSuccess'))
+    return wasOpen
   } catch {
     error(t('assistants.deleteFailed'))
     return false
   }
-  success(t('assistants.deleteSuccess'))
-  return true
 }
 
 async function cloneAssistant(id: number): Promise<void> {

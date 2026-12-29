@@ -65,7 +65,6 @@ async function openPage(
     routes: [
       { path: '/ai/agents', name: 'ai-assistants', component: AssistantsView },
       { path: '/ai/agents/:id', name: 'ai-assistant-builder', component: AssistantsView },
-      { path: '/elsewhere', component: { template: '<p />' } },
     ],
   })
   await router.push(path)
@@ -144,15 +143,23 @@ describe('AssistantsView, deleting an agent', () => {
   })
 
   it('leaves the person where they went while the delete was running', async () => {
-    let finish: () => void = () => {}
-    vi.mocked(agentsApi.remove).mockReturnValue(new Promise<void>((resolve) => (finish = resolve)))
+    let finishDelete: () => void = () => {}
+    vi.mocked(agentsApi.remove).mockReturnValue(
+      new Promise<void>((resolve) => (finishDelete = resolve))
+    )
     const { router, wrapper } = await openPage()
+    let loadPage: (page: object) => void = () => {}
+    const page = new Promise<object>((resolve) => (loadPage = resolve))
+    router.addRoute({ path: '/elsewhere', component: () => page as never })
 
     await wrapper.get('[data-testid="btn-delete-assistant"]').trigger('click')
     await flushPromises()
-    await router.push('/elsewhere')
-    finish()
+    const leaving = router.push('/elsewhere')
     await flushPromises()
+    finishDelete()
+    await flushPromises()
+    loadPage({ template: '<p />' })
+    await leaving
 
     expect(router.currentRoute.value.path).toBe('/elsewhere')
   })
