@@ -17,7 +17,7 @@
       :class="
         modelValue === plan.id
           ? 'bg-[var(--brand-alpha-light)] ring-2 ring-[var(--brand)]'
-          : 'surface-card ring-1 ring-[var(--divider)] hover:bg-[var(--brand-alpha-light)]'
+          : 'surface-card hover:bg-[var(--brand-alpha-light)]'
       "
       :data-testid="`plan-${plan.id}`"
       @click="emit('update:modelValue', plan.id)"

@@ -164,7 +164,7 @@
             >
               <div class="flex flex-col sm:flex-row sm:items-center gap-2">
                 <div
-                  class="flex items-center gap-2 flex-1 px-3 py-2 rounded-xl bg-black/[0.03] dark:bg-white/[0.03] border border-light-border/30 dark:border-dark-border/8 focus-within:border-[var(--brand)]/60 focus-within:ring-2 focus-within:ring-[var(--brand)]/20 transition-all"
+                  class="flex items-center gap-2 flex-1 px-3 py-2 rounded-xl bg-black/[0.03] dark:bg-white/[0.03] border border-light-border/30 dark:border-dark-border/8 focus-within:border-[var(--brand)] focus-within:ring-1 focus-within:ring-inset focus-within:ring-[var(--brand)] transition-all"
                 >
                   <Icon icon="heroicons:folder-plus" class="w-4 h-4 text-[var(--brand)] shrink-0" />
                   <input

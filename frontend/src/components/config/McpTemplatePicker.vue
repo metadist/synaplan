@@ -18,7 +18,7 @@
         :class="
           modelValue === template.key
             ? 'bg-[var(--brand-alpha-light)] ring-2 ring-[var(--brand)]'
-            : 'surface-card ring-1 ring-black/[0.06] dark:ring-white/[0.1] hover:bg-black/[0.03] dark:hover:bg-white/[0.05]'
+            : 'surface-card hover:bg-black/[0.03] dark:hover:bg-white/[0.05]'
         "
         :data-testid="`btn-mcp-template-${template.key}`"
         @click="onSelect(template.key)"

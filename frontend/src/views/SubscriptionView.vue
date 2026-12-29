@@ -493,8 +493,8 @@ function getStatusText(status: string): string {
 
 /**
  * One outline per card: the current plan, then the tier picked on the paywall
- * (`?plan=`), then the recommended one. An outline, not a ring or border, because
- * the design-v2 `.surface-card` rule sets its own box-shadow and border.
+ * (`?plan=`), then the recommended one. An outline leaves the border and the
+ * focus ring of the card alone.
  */
 function cardOutline(planId: string): string {
   if (isCurrentPlan(planId)) return 'outline outline-2 outline-[var(--status-success-text)]'

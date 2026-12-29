@@ -19,7 +19,7 @@
     <div class="relative z-30 flex items-center justify-between px-6 pt-2">
       <div ref="languageMenuRef" class="relative">
         <button
-          class="h-9 pl-2.5 pr-2 rounded-xl surface-card ring-1 ring-black/[0.06] dark:ring-white/[0.1] shadow-sm txt-primary text-sm font-medium inline-flex items-center gap-1.5 transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.05]"
+          class="h-9 pl-2.5 pr-2 rounded-xl surface-card shadow-sm txt-primary text-sm font-medium inline-flex items-center gap-1.5 transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.05]"
           data-testid="btn-language-toggle"
           :aria-expanded="languageMenuOpen"
           aria-haspopup="listbox"

@@ -91,7 +91,7 @@
         <!-- OIDC Auto-Redirect -->
         <div
           v-if="oidcAutoRedirect && !sessionExpired"
-          class="text-center py-8 surface-card rounded-2xl ring-1 ring-black/[0.03] dark:ring-white/[0.04] auth-form-enter"
+          class="text-center py-8 surface-card rounded-2xl auth-form-enter"
           data-testid="section-oidc-redirect"
         >
           <div class="relative mx-auto w-10 h-10 mb-4">
