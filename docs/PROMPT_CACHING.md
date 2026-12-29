@@ -102,11 +102,12 @@ implicit cache and does not use the explicit one.
   read from the cache as `usageMetadata.cachedContentTokenCount`.
   `GoogleUsage` reads that count into `BCACHED_TOKENS`, and the catalog cache
   price discounts them. A request has to reach the model's minimum size
-  before anything is cached: 4,096 input tokens on the Gemini 4 models,
-  Gemini 3.8 Flash and Gemini 3.6 Flash (Google's caching page, read on
-  29 December 2026). The first token that differs between two requests ends
-  the cached part, so the layout above (tools, system prompt, thread, the
-  turn context in the last user message) is what Google needs as well.
+  before anything is cached, and the minimum depends on the generation:
+  4,096 input tokens on Gemini 4 and Gemini 3 models, 2,048 on Gemini 2.5
+  models (the limits on Google's caching page, read on 29 December 2026).
+  The first token that differs between two requests ends the cached part,
+  so the layout above (tools, system prompt, thread, the turn context in
+  the last user message) is what Google needs as well.
 - **The explicit cache** (`cachedContents`) is a stored object that the caller
   creates through its own endpoint, names in each request, and keeps alive
   or deletes. Synaplan would have to create one per chat prefix, track its
