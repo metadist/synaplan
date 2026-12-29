@@ -30,6 +30,7 @@ use App\Service\Tool\Execution\ToolOutcomeKind;
 use App\Service\Tool\ToolDescriptor;
 use App\Service\Tool\ToolRegistry;
 use App\Service\Tool\ToolSource;
+use App\Tests\Support\ApprovalArgsFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
@@ -400,7 +401,7 @@ final class ChatRunCodeTest extends TestCase
             new ChatRunSendGate(
                 $this->createStub(ToolRegistry::class),
                 $invoker,
-                new ChatRunApprovals($approvals ?? $this->createStub(ApprovalRepository::class), new MockClock('2026-12-14 09:00:00')),
+                new ChatRunApprovals($approvals ?? $this->createStub(ApprovalRepository::class), new MockClock('2026-12-14 09:00:00'), ApprovalArgsFactory::create()),
             ),
             $reply ?? $this->createStub(ChatRunReplyFiles::class),
             $drafts ?? $this->createStub(FileGroupDeletionService::class),

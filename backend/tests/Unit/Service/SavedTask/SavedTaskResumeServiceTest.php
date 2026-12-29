@@ -40,10 +40,12 @@ use App\Service\SavedTask\SavedTaskReplyFiles;
 use App\Service\SavedTask\SavedTaskResultMail;
 use App\Service\SavedTask\SavedTaskResumeReply;
 use App\Service\SavedTask\SavedTaskResumeService;
+use App\Service\Tool\ApprovalArgsRedactor;
 use App\Service\Tool\Policy\ApprovalPolicy;
 use App\Service\Tool\Policy\PolicyOutcome;
 use App\Service\Tool\ToolDescriptor;
 use App\Service\Tool\ToolRegistry;
+use App\Tests\Support\ApprovalArgsFactory;
 use App\Tests\Support\ApprovalsTranslator;
 use App\Tests\Support\PausedRunDoubles;
 use App\Tests\Support\ToolGateDoubles;
@@ -105,7 +107,7 @@ final class SavedTaskResumeServiceTest extends TestCase
             new SavedTaskContinuation($this->createStub(NodeContextRehydrator::class), $executor, $store = $this->createStub(TaskPlanStore::class), $this->agentPinOn()),
             $this->createStub(RateLimitService::class),
             new NullLogger(),
-            new ApprovedStepCheck($registry, $this->createStub(ApprovalPolicy::class), new StepInputResolver(), $reply = $this->createStub(SavedTaskResumeReply::class)),
+            new ApprovedStepCheck($registry, $this->createStub(ApprovalPolicy::class), new StepInputResolver(), $reply = $this->createStub(SavedTaskResumeReply::class), ApprovalArgsFactory::create()),
             $reply,
             $this->pausedRunOn($runs, $approvals, $store),
             $this->runOutcomeOn($runs, $tasks, $users, $approvals, $store),
@@ -501,6 +503,40 @@ final class SavedTaskResumeServiceTest extends TestCase
         }
     }
 
+    /** Asked for before the update, when the row kept only the masked copy. */
+    public function testAStepWhoseApprovedArgumentsAreLostDoesNotRun(): void
+    {
+        $plan = TaskPlan::fromArray(['version' => 1, 'language' => 'en', 'reply_node' => 'n2', 'tasks' => [
+            ['id' => 'n2', 'capability' => 'email_me', 'depends_on' => [], 'inputs' => [], 'params' => []],
+        ]]);
+        [$run, $task] = self::waitingRun();
+        $approval = self::approval(ownerId: 9, requestedBy: 'task_run:8:n2', approved: true, tool: 'skill:email_me');
+        $approval->setArgs(['subject' => ApprovalArgsRedactor::MASK]);
+
+        $this->refusingService($run, $task, $approval, $plan, PolicyOutcome::Auto, 'de', runsTheStep: false)->resume(8, 'n2', 1);
+
+        $sentence = 'Was du freigegeben hast, lässt sich nicht mehr vollständig lesen, deshalb wurde der Schritt nicht ausgeführt. Starte die Aufgabe neu, um ihn erneut freizugeben.';
+        self::assertSame([SavedTaskRun::STATUS_FAILED, $sentence], [$run->getStatus(), $run->getError()]);
+        self::assertSame([Approval::STATUS_FAILED, $sentence], [$approval->getStatus(), $approval->getResultRef()]);
+    }
+
+    /** The card shows the subject masked; the step mails the one that was asked for. */
+    public function testTheApprovedStepRunsWithTheRealArguments(): void
+    {
+        $asked = ['subject' => str_repeat('a1B2', 10), 'body' => 'Hello'];
+        [$run, $task, $approval] = self::waitingRun();
+        $approval->setArgs((new ApprovalArgsRedactor())->redact($asked));
+        ApprovalArgsFactory::create()->seal($approval, $asked);
+        $captured = null;
+        $posted = [];
+
+        $this->resumeService($run, $task, $approval, $this->chatReply(null, $posted), capturedArgs: $captured)->resume(8, 'n2', 1);
+
+        self::assertSame($asked, $captured);
+        self::assertSame(Approval::STATUS_EXECUTED, $approval->getStatus());
+        self::assertNull($approval->getSealedArgs());
+    }
+
     public function testAUsageLimitKeepsTheHistoryOfTheRun(): void
     {
         [$run, $task, $approval] = self::waitingRun(messageId: 70);
@@ -612,7 +648,7 @@ final class SavedTaskResumeServiceTest extends TestCase
             new SavedTaskContinuation($rehydrator, $executor, $store, $this->agentPinOn($agent)),
             $rateLimits,
             new NullLogger(),
-            new ApprovedStepCheck($registry, $approvalPolicy, new StepInputResolver(), $reply),
+            new ApprovedStepCheck($registry, $approvalPolicy, new StepInputResolver(), $reply, ApprovalArgsFactory::create()),
             $reply,
             $this->pausedRunOn($runs, $approvals, $store),
             $this->runOutcomeOn($runs, $tasks, $users, $approvals, $store),
@@ -641,8 +677,9 @@ final class SavedTaskResumeServiceTest extends TestCase
      * @param array<string, string>      $otherSteps      how the other steps stand
      * @param string|null                $report          what a research step before the pause delivered
      * @param list<array<string, mixed>> $files           what the steps after the pause made
+     * @param array<string, mixed>|null  $capturedArgs    receives what the approved step runs with
      */
-    private function resumeService(SavedTaskRun $run, SavedTask $task, Approval $approval, SavedTaskResumeReply $reply, ?User $owner = null, ?array &$capturedOptions = null, string $step = 'done', string $result = self::RESULT, ?\Closure $onSave = null, array $otherSteps = [], ?string $stepError = null, ?string $report = null, array $files = []): SavedTaskResumeService
+    private function resumeService(SavedTaskRun $run, SavedTask $task, Approval $approval, SavedTaskResumeReply $reply, ?User $owner = null, ?array &$capturedOptions = null, string $step = 'done', string $result = self::RESULT, ?\Closure $onSave = null, array $otherSteps = [], ?string $stepError = null, ?string $report = null, array $files = [], ?array &$capturedArgs = null): SavedTaskResumeService
     {
         $plan = TaskPlan::fromArray(['version' => 1, 'language' => 'en', 'reply_node' => 'n2', 'tasks' => [
             ['id' => 'n1', 'capability' => null === $report ? 'chat' : 'research'],
@@ -693,7 +730,8 @@ final class SavedTaskResumeServiceTest extends TestCase
         $executor = $this->createMock(DagExecutor::class);
         $executor->expects(self::once())
             ->method('resume')
-            ->willReturnCallback(static function (TaskPlan $plan, NodeContext $context) use ($step, $stepError, $otherSteps, $result, $files): array {
+            ->willReturnCallback(static function (TaskPlan $plan, NodeContext $context, string $nodeId, array $args) use ($step, $stepError, $otherSteps, $result, $files, &$capturedArgs): array {
+                $capturedArgs = $args;
                 if (null !== $stepError) {
                     $context->setResult('n2', NodeResult::failed($stepError));
                 }
@@ -715,7 +753,7 @@ final class SavedTaskResumeServiceTest extends TestCase
             new SavedTaskContinuation($rehydrator, $executor, $store, $this->agentPinOn()),
             $rateLimits,
             new NullLogger(),
-            new ApprovedStepCheck($registry, $this->createStub(ApprovalPolicy::class), new StepInputResolver(), $reply),
+            new ApprovedStepCheck($registry, $this->createStub(ApprovalPolicy::class), new StepInputResolver(), $reply, ApprovalArgsFactory::create()),
             $reply,
             $this->pausedRunOn($runs, $approvals, $store),
             $this->runOutcomeOn($runs, $tasks, $users, $approvals, $store),

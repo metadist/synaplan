@@ -42,6 +42,7 @@ final readonly class ChatApprovalContinuationService
 {
     public const EVENT_CHAT_CONTINUED = 'approval.chat_continued';
 
+    public const OUTCOME_ARGS_LOST = 'args_lost';
     public const OUTCOME_EXECUTED = 'executed';
     public const OUTCOME_FAILED = 'failed';
     public const OUTCOME_NOT_ACCEPTED = 'not_accepted';
@@ -164,6 +165,7 @@ final readonly class ChatApprovalContinuationService
             self::OUTCOME_FAILED => '' !== $detail
                 ? $this->translator->trans('approval.chat_followup.failed', ['%preview%' => $preview, '%reason%' => $detail], 'approvals', $locale)
                 : $this->translator->trans('approval.chat_followup.failed_generic', ['%preview%' => $preview], 'approvals', $locale),
+            self::OUTCOME_ARGS_LOST => $this->translator->trans('approval.chat_followup.args_lost', ['%preview%' => $preview], 'approvals', $locale),
             self::OUTCOME_NOT_ACCEPTED => $this->translator->trans('approval.chat_followup.not_accepted', ['%preview%' => $preview], 'approvals', $locale),
             self::OUTCOME_REJECTED => $this->translator->trans('approval.chat_followup.rejected', [], 'approvals', $locale),
             default => $this->translator->trans('approval.chat_followup.unsupported', ['%preview%' => $preview], 'approvals', $locale),

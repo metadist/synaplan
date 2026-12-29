@@ -82,7 +82,6 @@
         "src/Entity/UserMemory.php::UserMemory": 11,
         "src/Mcp/McpServerFactory.php::McpServerFactory": 21,
         "src/MessageHandler/AdvanceMediaJobCommandHandler.php::AdvanceMediaJobCommandHandler": 12,
-        "src/MessageHandler/ResumeApprovalCommandHandler.php::ResumeApprovalCommandHandler": 11,
         "src/Service/Agent/AgentCascadeCleanup.php::AgentCascadeCleanup": 11,
         "src/Service/Agent/AgentService.php::AgentService": 11,
         "src/Service/Chat/ChatDeletionService.php::ChatDeletionService": 12,

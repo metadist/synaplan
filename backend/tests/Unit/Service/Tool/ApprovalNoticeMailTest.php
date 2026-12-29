@@ -21,6 +21,7 @@ use App\Service\Tool\Source\SkillToolSource;
 use App\Service\Tool\ToolDescriptor;
 use App\Service\Tool\ToolsConfig;
 use App\Service\Tool\ToolSource;
+use App\Tests\Support\ApprovalArgsFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -135,6 +136,7 @@ final class ApprovalNoticeMailTest extends TestCase
         $service = new ApprovalService(
             $this->createStub(ApprovalRepository::class),
             new ApprovalArgsRedactor(),
+            ApprovalArgsFactory::create(),
             $this->createStub(ToolsConfig::class),
             $this->createStub(ApprovalRealtimeNotifier::class),
             $this->createStub(AuditLogWriter::class),

@@ -16,6 +16,8 @@ use App\Service\Tool\ToolsConfig;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\HttpClient\Exception\TransportException;
+use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 final class HttpToolExecutorSsrfTest extends TestCase
@@ -107,14 +109,27 @@ final class HttpToolExecutorSsrfTest extends TestCase
         $this->assertSame([], $this->executor()->resolve($tool, [], includeSecret: false)['headers']);
     }
 
-    private function executor(?CredentialVaultInterface $vault = null): HttpToolExecutor
+    /** The person, the chat and the log read this error; the arguments are part of the address. */
+    public function testAServiceThatDoesNotAnswerIsNamedByItsHostOnly(): void
+    {
+        $address = 'https://93.184.216.34/orders?api_token=not-a-real-token';
+        $client = new MockHttpClient(static fn (): never => throw new TransportException(sprintf('Idle timeout reached for "%s".', $address)));
+        $tool = new CustomTool(1, 'order', 'Order');
+        $tool->setSpec(['method' => 'GET', 'url' => 'https://93.184.216.34/orders?api_token={{input.api_token}}']);
+
+        $this->expectExceptionObject(new InvalidToolTemplateException('The service did not answer: Idle timeout reached for "93.184.216.34".'));
+
+        $this->executor(client: $client)->execute($tool, ['api_token' => 'not-a-real-token'], 1);
+    }
+
+    private function executor(?CredentialVaultInterface $vault = null, ?HttpClientInterface $client = null): HttpToolExecutor
     {
         $config = $this->createMock(ToolsConfig::class);
         $config->method('allowPlainHttp')->willReturn(false);
         $config->method('maxResponseBytes')->willReturn(1024);
 
         return new HttpToolExecutor(
-            $this->createMock(HttpClientInterface::class),
+            $client ?? $this->createMock(HttpClientInterface::class),
             new SsrfGuard(),
             new TemplateRenderer(),
             $config,

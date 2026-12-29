@@ -33,6 +33,7 @@ use App\Service\Chat\Loop\MessengerChatRunUnitBus;
 use App\Service\Project\Board\ProjectBoardDispatcher;
 use App\Service\Run\RunNotFound;
 use App\Service\Run\RunReaper;
+use App\Tests\Support\ApprovalArgsFactory;
 use Psr\Log\NullLogger;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -519,8 +520,8 @@ final class ChatRunAskTest extends ChatLoopCase
     private function reaper(): RunReaper
     {
         $rows = $this->createStub(ApprovalRepository::class);
-        $resume = new ChatRunResume($rows, new ChatRunApprovals($rows, $this->clock), $this->store, $this->handler, new MessengerChatRunUnitBus($this->messenger()), $this->events);
-        $policy = new ChatRunReapPolicy($this->store, $rows, new ChatRunApprovals($rows, $this->clock), $resume, $this->step, $this->handler, $this->createStub(ChatRunMediaWake::class));
+        $resume = new ChatRunResume($rows, new ChatRunApprovals($rows, $this->clock, ApprovalArgsFactory::create()), $this->store, $this->handler, new MessengerChatRunUnitBus($this->messenger()), $this->events);
+        $policy = new ChatRunReapPolicy($this->store, $rows, new ChatRunApprovals($rows, $this->clock, ApprovalArgsFactory::create()), $resume, $this->step, $this->handler, $this->createStub(ChatRunMediaWake::class));
 
         return new RunReaper($this->store->runs(), $policy, $this->bus, $this->clock, new NullLogger(), ChatRunUnitHandler::LEASE_MS);
     }

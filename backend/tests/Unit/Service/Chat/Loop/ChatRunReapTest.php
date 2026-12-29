@@ -20,6 +20,7 @@ use App\Service\Chat\Loop\ChatRunStep;
 use App\Service\Chat\Loop\ChatRunUnitHandler;
 use App\Service\Chat\Loop\MessengerChatRunUnitBus;
 use App\Service\Run\RunReaper;
+use App\Tests\Support\ApprovalArgsFactory;
 use Psr\Log\NullLogger;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -287,7 +288,7 @@ final class ChatRunReapTest extends ChatLoopCase
     {
         $repo = $this->rows();
 
-        return new ChatRunReapPolicy($this->store, $repo, new ChatRunApprovals($repo, $this->clock), $this->resume($repo), $this->step, $this->handler, $this->createStub(ChatRunMediaWake::class));
+        return new ChatRunReapPolicy($this->store, $repo, new ChatRunApprovals($repo, $this->clock, ApprovalArgsFactory::create()), $this->resume($repo), $this->step, $this->handler, $this->createStub(ChatRunMediaWake::class));
     }
 
     private function rows(): ApprovalRepository
@@ -319,6 +320,6 @@ final class ChatRunReapTest extends ChatLoopCase
             return new Envelope($message);
         });
 
-        return new ChatRunResume($repo, new ChatRunApprovals($repo, $this->clock), $this->store, $this->handler, new MessengerChatRunUnitBus($messenger), $this->events);
+        return new ChatRunResume($repo, new ChatRunApprovals($repo, $this->clock, ApprovalArgsFactory::create()), $this->store, $this->handler, new MessengerChatRunUnitBus($messenger), $this->events);
     }
 }

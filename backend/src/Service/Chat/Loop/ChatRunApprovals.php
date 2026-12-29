@@ -7,13 +7,13 @@ namespace App\Service\Chat\Loop;
 use App\Entity\Approval;
 use App\Repository\ApprovalRepository;
 use App\Service\Run\RunIds;
+use App\Service\Tool\ApprovalArgs;
 use App\Service\Tool\ApprovalService;
 use Psr\Clock\ClockInterface;
 
 /**
  * The approvals a chat run asked for. A run only runs a write that its owner
- * approved for exactly this run and this tool, with the arguments the owner
- * saw on the card.
+ * approved for exactly this run and this tool, with the arguments it asked for.
  */
 final readonly class ChatRunApprovals
 {
@@ -22,9 +22,13 @@ final readonly class ChatRunApprovals
     /** The key under which a person's "Always allow" choices for chat runs are kept. */
     public const ASSISTANT_KEY = ApprovalService::CHAT_RUN_KEY;
 
+    /** What the model is told when the row no longer holds what the person approved. */
+    public const ARGS_LOST = 'The person approved this action, but the details they approved can no longer be read in full, so nothing ran and its approval card is closed. Do not try it again in this run. Tell the person that the action did not run, and that they can ask for it again: a new card opens then.';
+
     public function __construct(
         private ApprovalRepository $approvals,
         private ClockInterface $clock,
+        private ApprovalArgs $args,
     ) {
     }
 
@@ -46,30 +50,45 @@ final readonly class ChatRunApprovals
 
     /**
      * The arguments to run with, or null when this approval does not allow
-     * the call: another owner, another run, another tool, or not approved.
+     * the call: another owner, another run, another tool, not approved, or its
+     * arguments cannot be read any more.
      *
      * @return array<string, mixed>|null
      */
     public function approvedArgs(int $approvalId, ChatRunState $state, string $tool): ?array
     {
-        $approval = $this->approvals->find($approvalId);
-        if (!$approval instanceof Approval
-            || $approval->getOwnerId() !== $state->userId
-            || Approval::STATUS_APPROVED !== $approval->getStatus()
-            || $approval->getRequestedBy() !== self::requestedBy($state->runId)
-            || $approval->getTool() !== $tool) {
-            return null;
-        }
+        $approval = $this->approved($approvalId, $state, $tool);
 
-        return ApprovalService::executionArgs($approval);
+        return null === $approval ? null : $this->args->open($approval);
     }
 
-    /** What a call gives back whose approval lets nothing run: it is settled already, or it was not approved. */
-    public function notRun(int $approvalId, ChatRunState $state): ChatToolResult
+    /**
+     * What a call gives back whose approval lets nothing run: it is settled
+     * already, its arguments cannot be read any more, or it was not approved.
+     */
+    public function notRun(int $approvalId, ChatRunState $state, string $tool): ChatToolResult
     {
-        return $this->alreadyRan($approvalId, $state)
-            ? ChatToolResult::text(RegistryChatRunToolbox::ALREADY_RAN)
-            : ChatToolResult::declined(ChatRunStep::DECLINED);
+        if ($this->alreadyRan($approvalId, $state)) {
+            return ChatToolResult::text(RegistryChatRunToolbox::ALREADY_RAN);
+        }
+        if (null !== $this->approved($approvalId, $state, $tool)) {
+            $this->executed($approvalId, false);
+
+            return ChatToolResult::failed(self::ARGS_LOST);
+        }
+
+        return ChatToolResult::declined(ChatRunStep::DECLINED);
+    }
+
+    private function approved(int $approvalId, ChatRunState $state, string $tool): ?Approval
+    {
+        $approval = $this->approvals->find($approvalId);
+
+        return $approval instanceof Approval
+            && $approval->getOwnerId() === $state->userId
+            && Approval::STATUS_APPROVED === $approval->getStatus()
+            && $approval->getRequestedBy() === self::requestedBy($state->runId)
+            && $approval->getTool() === $tool ? $approval : null;
     }
 
     /**

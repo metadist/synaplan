@@ -105,7 +105,7 @@ final readonly class SavedTaskResumeService
             }
             $context->grantApproval($nodeId, $approvalId);
             $before = $context->allResults();
-            $assembled = $this->steps->run($run, $plan, $context, $nodeId, $approval->getArgs() ?? []);
+            $assembled = $this->steps->run($run, $plan, $context, $nodeId, $this->check->approvedArgs($approval));
         } catch (SavedTaskRunBusyException $e) {
             throw $e;
         } catch (SavedTaskAgentUnavailableException $e) {

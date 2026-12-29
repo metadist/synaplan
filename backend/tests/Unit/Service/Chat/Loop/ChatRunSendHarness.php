@@ -22,6 +22,7 @@ use App\Service\Tool\ToolDescriptor;
 use App\Service\Tool\ToolExecutionGate;
 use App\Service\Tool\ToolRegistry;
 use App\Service\Tool\ToolSource;
+use App\Tests\Support\ApprovalArgsFactory;
 use Symfony\Component\Clock\MockClock;
 
 /**
@@ -41,7 +42,7 @@ trait ChatRunSendHarness
         return new ChatRunSendGate(
             $registry,
             $invoker ?? $this->allowing(),
-            new ChatRunApprovals($approvals ?? $this->createStub(ApprovalRepository::class), new MockClock('2026-12-11 09:00:00')),
+            new ChatRunApprovals($approvals ?? $this->createStub(ApprovalRepository::class), new MockClock('2026-12-11 09:00:00'), ApprovalArgsFactory::create()),
             null,
             $executionGate,
         );

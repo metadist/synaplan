@@ -13,6 +13,7 @@ use App\Service\Tool\ApprovalNotFoundException;
 use App\Service\Tool\ApprovalRealtimeNotifier;
 use App\Service\Tool\ApprovalService;
 use App\Service\Tool\ToolsConfig;
+use App\Tests\Support\ApprovalArgsFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -151,6 +152,7 @@ final class ApprovalServiceFindForViewerTest extends TestCase
         return new ApprovalService(
             $approvals,
             new ApprovalArgsRedactor(),
+            ApprovalArgsFactory::create(),
             $this->createStub(ToolsConfig::class),
             $this->createStub(ApprovalRealtimeNotifier::class),
             $this->createStub(AuditLogWriter::class),

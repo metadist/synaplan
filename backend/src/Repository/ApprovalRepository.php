@@ -14,6 +14,9 @@ use Doctrine\Persistence\ManagerRegistry;
  */
 class ApprovalRepository extends ServiceEntityRepository
 {
+    /** A settled call does not run any more, so its encrypted arguments go ({@see Approval::ARGS_SEALED}). */
+    private const DROP_SEALED_ARGS = "BARGS = JSON_REMOVE(BARGS, '$.".Approval::ARGS_SEALED."')";
+
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, Approval::class);
@@ -138,7 +141,7 @@ class ApprovalRepository extends ServiceEntityRepository
     {
         $status = $approval->getStatus();
         $statement = $this->getEntityManager()->getConnection()->prepare(
-            'UPDATE BAPPROVALS SET BSTATUS = :closed, BRESULTREF = :reason, BDECIDEDAT = COALESCE(BDECIDEDAT, :now) WHERE BID = :id AND BSTATUS = :open',
+            'UPDATE BAPPROVALS SET BSTATUS = :closed, BRESULTREF = :reason, BDECIDEDAT = COALESCE(BDECIDEDAT, :now), '.self::DROP_SEALED_ARGS.' WHERE BID = :id AND BSTATUS = :open',
         );
         $statement->bindValue('closed', Approval::STATUS_PENDING === $status ? Approval::STATUS_EXPIRED : Approval::STATUS_FAILED);
         $statement->bindValue('reason', mb_strimwidth($reason, 0, Approval::RESULT_REF_LENGTH, '…'));
@@ -194,7 +197,7 @@ class ApprovalRepository extends ServiceEntityRepository
     public function expireIfPending(int $id, int $decidedAt): bool
     {
         $affected = $this->getEntityManager()->getConnection()->executeStatement(
-            'UPDATE BAPPROVALS SET BSTATUS = :expired, BDECIDEDAT = :decidedAt WHERE BID = :id AND BSTATUS = :pending',
+            'UPDATE BAPPROVALS SET BSTATUS = :expired, BDECIDEDAT = :decidedAt, '.self::DROP_SEALED_ARGS.' WHERE BID = :id AND BSTATUS = :pending',
             [
                 'expired' => Approval::STATUS_EXPIRED,
                 'decidedAt' => $decidedAt,
@@ -292,6 +295,20 @@ class ApprovalRepository extends ServiceEntityRepository
         $statement->bindValue('prefix', addcslashes($requesterPrefix, '%_\\').'%');
 
         return $statement->executeStatement();
+    }
+
+    /**
+     * Drops the encrypted arguments of approved calls that did not run, for
+     * example because their chat run was stopped. The rows stay approved.
+     */
+    public function forgetArgsOfUnusedApprovals(int $expiredBefore): void
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            'UPDATE BAPPROVALS SET '.self::DROP_SEALED_ARGS." WHERE BSTATUS = :approved AND BEXPIRESAT < :before AND JSON_CONTAINS_PATH(BARGS, 'one', '$.".Approval::ARGS_SEALED."')",
+        );
+        $statement->bindValue('approved', Approval::STATUS_APPROVED);
+        $statement->bindValue('before', $expiredBefore);
+        $statement->executeStatement();
     }
 
     public function findLatestForRequestedBy(string $requestedBy): ?Approval
