@@ -7,6 +7,7 @@ namespace App\Service\Chat\Loop;
 use App\Entity\File;
 use App\Repository\ChatFileRepository;
 use App\Service\File\DocumentImageCatalog;
+use App\Service\File\GeneratedDocumentBundle;
 use App\Service\File\GeneratedDocumentStore;
 
 /**
@@ -86,7 +87,7 @@ final readonly class ChatRunDocuments
                         'replaces_file_ids' => [
                             'type' => 'array',
                             'items' => ['type' => 'integer'],
-                            'description' => 'Files you made earlier in this answer that this one takes the place of, with their PDF copy. Leave it out when the person wants both. A file of the person is never removed.',
+                            'description' => 'Files you made earlier in this answer that this one takes the place of; name a PDF copy of them too. Leave out a file the person wants to keep and one you already sent, saved or shared. A file of the person is never removed.',
                         ],
                     ],
                     'required' => ['filename', 'format', 'content'],
@@ -143,7 +144,7 @@ final readonly class ChatRunDocuments
         if ($wantsPdf && null === $bundle->export) {
             $text .= "\n".self::NO_PDF;
         }
-        foreach ($this->replaced($scope, $state, $args['replaces_file_ids'] ?? null, $bundle->source) as $line) {
+        foreach ($this->replaced($scope, $state, $args['replaces_file_ids'] ?? null, $bundle) as $line) {
             $text .= "\n".$line;
         }
 
@@ -151,24 +152,31 @@ final readonly class ChatRunDocuments
     }
 
     /**
-     * Drafts of this run that the new file takes the place of.
+     * Drafts of this run that the new file takes the place of. A call of the
+     * same reply that still names a draft works on the new file of its kind:
+     * the PDF for a PDF.
      *
      * @return list<string> a line for each one that is gone
      */
-    private function replaced(ChatRunScope $scope, ChatRunState $state, mixed $ids, File $by): array
+    private function replaced(ChatRunScope $scope, ChatRunState $state, mixed $ids, GeneratedDocumentBundle $new): array
     {
+        $drafts = array_diff($state->made, array_map(static fn (File $file): int => (int) $file->getId(), $new->files()));
         $lines = [];
         foreach (\is_array($ids) ? $ids : [$ids] as $raw) {
             $id = is_numeric($raw) ? (int) $raw : 0;
-            // The new file and a file already gone are not among the drafts any more.
-            $draft = \in_array($id, $state->made, true) && $id !== $by->getId() ? $scope->file($this->files, $id) : null;
-            if (null === $draft || !\in_array(strtolower(pathinfo($draft->getFileName(), \PATHINFO_EXTENSION)), self::DRAFT_FORMATS, true)) {
+            $draft = \in_array($id, $drafts, true) ? $scope->file($this->files, $id) : null;
+            $format = strtolower(pathinfo((string) $draft?->getFileName(), \PATHINFO_EXTENSION));
+            if (null === $draft || !\in_array($format, self::DRAFT_FORMATS, true)) {
                 continue;
             }
             $line = $this->drafts->giveWay($state, $draft);
-            if (null !== $line) {
+            if (null === $line) {
+                continue;
+            }
+            $lines[] = $line;
+            $by = 'pdf' === $format ? $new->export : $new->source;
+            if (null !== $by) {
                 $state->changed[$id] = ['to' => (int) $by->getId(), 'step' => $state->steps];
-                $lines[] = $line;
             }
         }
 

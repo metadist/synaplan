@@ -75,23 +75,23 @@ final class ChatRunDocumentsTest extends TestCase
     public function testAFileWrittenAnewTakesThePlaceOfTheDraftsOfThisRun(): void
     {
         $store = $this->createStub(GeneratedDocumentStore::class);
-        $store->method('store')->willReturn(new GeneratedDocumentBundle($this->file(55, 'Offer.docx')));
+        $store->method('store')->willReturn(new GeneratedDocumentBundle($this->file(55, 'Offer.docx'), $this->file(56, 'Offer.pdf')));
         $gone = [];
         $deletion = $this->createStub(FileGroupDeletionService::class);
         $deletion->method('deleteFile')->willReturnCallback(static function (int $user, File $file) use (&$gone): void {
             $gone[] = [$user, $file->getId()];
         });
-        $tool = $this->tool($store, [$this->message(self::IN, 'IN')], pictures: [31], documents: [40 => 'Offer.docx', 41 => 'Offer.pdf', 42 => 'Theirs.docx'], deletion: $deletion);
+        $tool = $this->tool($store, [$this->message(self::IN, 'IN')], pictures: [31], documents: [40 => 'Offer.docx', 41 => 'Offer.pdf', 42 => 'Theirs.docx', 55 => 'Offer.docx'], deletion: $deletion);
         $state = $this->state();
         $state->made = [31, 40, 41];
 
-        // Named as well: a file of the person, a picture that stands in the document, one that is not there.
-        $result = $tool->run($this->scope(), $state, ['filename' => 'Offer', 'format' => 'docx', 'content' => 'x', 'replaces_file_ids' => [40, '41', 42, 31, 99]]);
+        // Named as well: a file of the person, a picture that stands in the document, the new file itself, one that is not there.
+        $result = $tool->run($this->scope(), $state, ['filename' => 'Offer', 'format' => 'docx', 'content' => 'x', 'also_pdf' => true, 'replaces_file_ids' => [40, '41', 42, 31, 55, 99, 40]]);
 
         self::assertSame([[self::USER, 40], [self::USER, 41]], $gone);
-        self::assertSame([31, 55], $state->made);
-        self::assertSame([40, 41], array_keys($state->changed));
-        self::assertSame(55, $state->changed[40]['to']);
+        self::assertSame([31, 55, 56], $state->made);
+        // A call that still names the draft gets the new file of its kind.
+        self::assertSame([40 => 55, 41 => 56], array_map(static fn (array $change): int => $change['to'], $state->changed));
         self::assertStringContainsString('The draft with file_id 40 is removed', $result->text);
         self::assertStringNotContainsString('file_id 42', $result->text);
     }
