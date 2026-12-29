@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Service\Chat\Loop;
 
 use App\Entity\Message;
+use App\Entity\MessageMeta;
 use App\Entity\Run;
 use App\Repository\MessageRepository;
 use App\Repository\RunRepository;
 use App\Service\Chat\Shared\ChatWriters;
+use App\Service\Chat\Shared\SharedChatTurns;
 use App\Service\Run\RunCheckpointStore;
 use App\Service\Run\RunNotFound;
 use App\Service\Run\RunStart;
@@ -22,8 +24,9 @@ use App\Service\Run\RunStart;
  * Only the person who started the old run may ask, and only while they may
  * write in the chat; only for a run that was stopped, was interrupted, or gave
  * up without finishing, and that did not begin before others came into the
- * chat; only while that answer is still the end of the chat, and only once per
- * run. Nothing is charged before the button is pressed.
+ * chat; only while that answer is still the end of the chat and nobody else is
+ * being answered in it, and only once per run. Nothing is charged before the
+ * button is pressed.
  */
 final readonly class ChatRunContinuation
 {
@@ -54,6 +57,7 @@ final readonly class ChatRunContinuation
         private RunRepository $runs,
         private MessageRepository $messages,
         private ChatWriters $writers,
+        private SharedChatTurns $turns,
     ) {
     }
 
@@ -99,7 +103,7 @@ final readonly class ChatRunContinuation
         if (!$this->writers->mayGoOn($reply->getChat(), $old->userId, $old->shared)) {
             throw new ChatRunNotContinuable($runId);
         }
-        if ($this->busy($callerId, $old->chatId) || $this->messages->hasInboundAfter($old->chatId, (int) $reply->getId())) {
+        if ($this->busy($callerId, $old->chatId) || $this->messages->hasInboundAfter($old->chatId, (int) $reply->getId()) || !$this->turns->mayGoOn($reply->getChat())) {
             throw new ChatRunNotContinuable($runId);
         }
 
@@ -118,6 +122,9 @@ final readonly class ChatRunContinuation
         if ($start->opened) {
             // The message names the run that works on it now; the old run's card is gone with that.
             $reply->setStatus('processing')->setMeta(ChatRunDelivery::META, $start->runId);
+            if ($old->shared) {
+                $reply->setMeta(MessageMeta::KEY_STOOD_BEFORE, '1');
+            }
             $this->messages->flush();
         }
 

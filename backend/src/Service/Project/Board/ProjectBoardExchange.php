@@ -17,9 +17,9 @@ use Psr\Clock\ClockInterface;
 
 /**
  * The last exchange of a chat as the board's extraction reads it: the
- * newest answer and the person's message before it, read from the chat as
- * it is stored and only for the chat's owner. What somebody else asked in
- * the chat, and the answer to it, is passed over.
+ * newest answer and the question it answers, read from the chat as it is
+ * stored and only for the chat's owner. What somebody else asked in the
+ * chat, and the answer to it, is passed over.
  *
  * A person who writes on before the job runs does not lose that exchange:
  * their newer messages are passed over while the answer is fresh. An old
@@ -60,6 +60,7 @@ final readonly class ProjectBoardExchange
         }
 
         $answer = null;
+        $asked = null;
         $waiting = false;
         $rows = $this->recent($chatId, $userId);
         foreach ($rows as $at => $message) {
@@ -80,12 +81,21 @@ final readonly class ProjectBoardExchange
                 $answer = $message;
                 continue;
             }
-            if ($fromPerson) {
-                return ['chat' => $chat, 'user' => $user, 'question' => $message, 'answer' => $answer, 'before' => $this->answeredBy(\array_slice($rows, $at + 1), $chatId, $userId)];
+            if (!$fromPerson) {
+                continue;
+            }
+            // The message before the answer, unless that one still waits for its own.
+            $asked ??= $at;
+            if ($message->getTrackingId() === $answer->getTrackingId()) {
+                $asked = $at;
+                break;
             }
         }
+        if (null === $answer || null === $asked) {
+            return null;
+        }
 
-        return null;
+        return ['chat' => $chat, 'user' => $user, 'question' => $rows[$asked], 'answer' => $answer, 'before' => $this->answeredBy(\array_slice($rows, $asked + 1), $chatId, $userId)];
     }
 
     /**

@@ -29,11 +29,14 @@ trait SharedChatFixturesTrait
 {
     use ProjectFixturesTrait;
 
-    /** @var list<array{message: int, person: int, options: array<string, mixed>}> what the model was asked, in order */
+    /** @var list<array{message: int, person: int, text: string, options: array<string, mixed>}> what the model was asked, in order */
     private array $asked = [];
 
     /** @var (\Closure(Message): void)|null runs while an answer is being written, for a test that says so after its set-up */
     private ?\Closure $meanwhile = null;
+
+    /** Runs in the moment in which an answer is noted as being written; nothing of its turn is stored yet. */
+    private ?\Closure $whenNoted = null;
 
     /** Sharing in the whole installation, and writing together in project chats. */
     private function switchSharing(bool $sharing = true, bool $writingTogether = true): void
@@ -136,7 +139,7 @@ trait SharedChatFixturesTrait
     {
         $processor = $this->createStub(MessageProcessor::class);
         $processor->method('processStream')->willReturnCallback(function (Message $message, callable $stream, ?callable $status = null, array $options = []) use ($meanwhile): array {
-            $this->asked[] = ['message' => (int) $message->getId(), 'person' => Message::personOf($message), 'options' => $options];
+            $this->asked[] = ['message' => (int) $message->getId(), 'person' => Message::personOf($message), 'text' => $message->getText(), 'options' => $options];
             $stream('Two metres.');
             ($meanwhile ?? $this->meanwhile)?->__invoke($message);
 
@@ -146,6 +149,8 @@ trait SharedChatFixturesTrait
                 'response' => ['content' => 'Two metres.', 'metadata' => ['provider' => 'test', 'model' => 'test-model']],
             ];
         });
+        // A model that cannot stream.
+        $processor->method('process')->willThrowException(new \RuntimeException('The provider is away'));
         static::getContainer()->set(MessageProcessor::class, $processor);
     }
 
@@ -174,8 +179,12 @@ trait SharedChatFixturesTrait
         $redis->method('get')->willReturnCallback(static function (string $key) use (&$values): ?string {
             return $values[$key] ?? null;
         });
-        $redis->method('set')->willReturnCallback(static function (string $key, string $value) use (&$values): bool {
+        $redis->method('set')->willReturnCallback(function (string $key, string $value) use (&$values): bool {
+            $isNew = !isset($values[$key]);
             $values[$key] = $value;
+            if ($isNew && str_starts_with($key, 'chatrun:chat:')) {
+                $this->whenNoted?->__invoke();
+            }
 
             return true;
         });

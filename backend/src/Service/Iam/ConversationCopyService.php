@@ -101,7 +101,8 @@ final readonly class ConversationCopyService
         $message->setLanguage($original->getLanguage());
         $message->setText($this->stripOwnerMemoryReferences($original->getText()));
         $message->setDirection($original->getDirection());
-        $message->setStatus($original->getStatus());
+        // Nobody works in the copy on what waits for its answer or is being answered in the original.
+        $message->setStatus(\in_array($original->getStatus(), [Message::STATUS_WAITING, 'processing'], true) ? 'complete' : $original->getStatus());
         $message->setFileText($original->getFileText());
 
         $this->em->persist($message);

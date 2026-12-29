@@ -152,6 +152,52 @@ final class ProjectPlanTest extends KernelTestCase
         self::assertCount(4, $written['skipped']);
     }
 
+    /**
+     * "Undo" under a plan takes the answer back. Nobody said no to its
+     * entries, so the same plan asked for again is written in full (#4211).
+     */
+    public function testAPlanTakenBackWithUndoIsWrittenAgainInFull(): void
+    {
+        [$owner, $project] = $this->kitchen();
+        $plan = [
+            ['kind' => 'task', 'title' => 'Measure the room'],
+            ['kind' => 'task', 'title' => 'Order the tiles', 'day' => '2027-01-15'],
+            ['kind' => 'date', 'title' => 'Fitter comes', 'day' => '2027-02-01'],
+        ];
+        $this->write($owner, $project, $plan);
+        static::getContainer()->get(ProjectBoardUndo::class)->ofAnswer($project, (int) $owner->getId(), self::ANSWER);
+
+        $again = $this->write($owner, $project, $plan, answerId: self::ANSWER + 2);
+
+        self::assertSame([], $again['skipped']);
+        self::assertCount(3, $again['changes']);
+        $open = array_values(array_filter($this->stored($project), static fn (ProjectItem $item): bool => ProjectItem::STATE_OPEN === $item->getState()));
+        self::assertSame(['Measure the room', 'Order the tiles', 'Fitter comes'], array_map(static fn (ProjectItem $item): string => $item->getTitle(), $open));
+
+        static::getContainer()->get(ProjectBoardUndo::class)->ofAnswer($project, (int) $owner->getId(), self::ANSWER + 2);
+        self::assertSame([], $this->write($owner, $project, $plan, answerId: self::ANSWER + 4)['skipped'], 'and a second time');
+    }
+
+    public function testAnEntryThePersonTurnedDownStaysOutOfAPlanThatWasUndone(): void
+    {
+        [$owner, $project] = $this->kitchen();
+        $userId = (int) $owner->getId();
+        $plan = [['kind' => 'task', 'title' => 'Measure the room'], ['kind' => 'task', 'title' => 'Order the tiles']];
+        $this->write($owner, $project, $plan);
+        // The person removes one entry themselves, then takes the rest of the answer back.
+        $tiles = $this->stored($project)[1];
+        $tiles->setState(ProjectItem::STATE_DROPPED);
+        $this->em->persist(new ProjectItemLog((int) $project->getId(), (int) $tiles->getId(), ProjectItemLog::ACTION_DROPPED, null, $userId, ProjectBoardStage::WRITTEN));
+        $this->em->flush();
+        static::getContainer()->get(ProjectBoardUndo::class)->ofAnswer($project, $userId, self::ANSWER);
+
+        $again = $this->write($owner, $project, $plan, answerId: self::ANSWER + 2);
+
+        self::assertCount(1, $again['changes']);
+        self::assertCount(1, $again['skipped']);
+        self::assertStringContainsString('"Order the tiles": '.ProjectPlanWriter::TURNED_DOWN, $again['skipped'][0]);
+    }
+
     public function testAFullBoardTakesNoMore(): void
     {
         [$owner, $project] = $this->kitchen();
@@ -263,13 +309,13 @@ final class ProjectPlanTest extends KernelTestCase
      *
      * @return array{changes: list<array{action: string, stage: int, item: string, kind: string}>, skipped: list<string>}
      */
-    private function write(User $owner, Project $project, array $steps, int $maxItems = 1000): array
+    private function write(User $owner, Project $project, array $steps, int $maxItems = 1000, int $answerId = self::ANSWER): array
     {
         $rows = $this->createStub(ConfigRepository::class);
         $rows->method('getValue')->willReturnCallback(static fn (int $ownerId, string $group, string $setting): ?string => 'MAX_ITEMS' === $setting ? (string) $maxItems : null);
         $writer = new ProjectPlanWriter($this->items, new ProjectItemInput(), new ProjectItemChanger($this->items), new ProjectItemLimit($this->items, new ProjectsConfig($rows)), $this->em, new ProjectPlanSuggestions(static::getContainer()->get(ProjectItemLogRepository::class), $this->items, $this->em));
 
-        return $writer->write($project, (int) $owner->getId(), self::QUESTION, self::ANSWER, self::RUN, $steps, new \DateTimeZone('Europe/Berlin'));
+        return $writer->write($project, (int) $owner->getId(), self::QUESTION, $answerId, self::RUN, $steps, new \DateTimeZone('Europe/Berlin'));
     }
 
     /**

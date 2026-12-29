@@ -148,7 +148,7 @@ final readonly class TaskPlanExecutor
         $assembled = $this->runDag($message, $thread, $classification, $options, $plan, $progressCallback);
 
         if ($assembled['all_failed']) {
-            if ($plan->authored || PlanFallbackRule::keepsOwnFailure($plan->plan, $assembled)) {
+            if ($plan->authored || PlanFallbackRule::keepsOwnFailure($plan->plan, $assembled, $options)) {
                 $this->logger->info('TaskPlanExecutor: DAG produced no successful node, not falling back to chat', [
                     'message_id' => $message->getId(),
                     'authored' => $plan->authored,
@@ -227,7 +227,7 @@ final readonly class TaskPlanExecutor
         $assembled = $this->runDag($message, $thread, $classification, $options, $plan, $progressCallback);
 
         if ($assembled['all_failed']) {
-            if ($plan->authored || PlanFallbackRule::keepsOwnFailure($plan->plan, $assembled)) {
+            if ($plan->authored || PlanFallbackRule::keepsOwnFailure($plan->plan, $assembled, $options)) {
                 $this->logger->info('TaskPlanExecutor: DAG produced no successful node, not falling back to chat', [
                     'message_id' => $message->getId(),
                     'authored' => $plan->authored,

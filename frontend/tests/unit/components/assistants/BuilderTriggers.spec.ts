@@ -4,7 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createI18n } from 'vue-i18n'
 import BuilderTriggers from '@/components/assistants/BuilderTriggers.vue'
 import { resetAccountTimezone } from '@/composables/useAccountTimezone'
-import { emptyAgentDraft } from '@/services/api/agentsApi'
+import { agentsApi, emptyAgentDraft, type AgentTriggers } from '@/services/api/agentsApi'
 import { useAgentsStore } from '@/stores/agents'
 import { asI18nSchema, loadAllMessages } from '@/i18n/loadAllMessages'
 
@@ -50,6 +50,14 @@ vi.mock('@/services/api/widgetsApi', () => ({
 vi.mock('@/services/api/inboundEmailHandlersApi', () => ({
   inboundEmailHandlersApi: { list: vi.fn().mockResolvedValue([]) },
 }))
+
+function answerRows(rows: AgentTriggers['rows']): void {
+  vi.mocked(agentsApi.triggers).mockResolvedValueOnce({
+    savedTasksEnabled: true,
+    availableKinds: ['mail', 'widget', 'whatsapp'],
+    rows,
+  })
+}
 
 function mountTriggers(
   triggers: ReturnType<typeof emptyAgentDraft>['triggers'] = { events: [], schedules: [] }
@@ -141,5 +149,98 @@ describe('BuilderTriggers', () => {
       tz: 'Europe/Berlin',
     })
     expect(wrapper.text().toLowerCase()).not.toContain('cron')
+  })
+
+  it('says that the task of a schedule is off while the draft has it on', async () => {
+    answerRows([{ id: 'sch-1', kind: 'schedule', status: 'off', savedTaskId: 12 }])
+    const { wrapper } = mountTriggers({
+      events: [],
+      schedules: [{ id: 'sch-1', name: 'Morning news', enabled: true }],
+    })
+    await flushPromises()
+
+    const row = wrapper.get('[data-testid="row-schedule-sch-1"]')
+    expect(row.get('[data-testid="text-task-status-sch-1"]').text()).toBe('Its saved task is off.')
+    expect((row.get('input[type="checkbox"]').element as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('says that the task of a mail rule was paused automatically', async () => {
+    answerRows([{ id: 'mail-1', kind: 'mail', status: 'paused_auto', savedTaskId: 13 }])
+    const { wrapper } = mountTriggers({
+      events: [
+        {
+          id: 'mail-1',
+          kind: 'mail',
+          mailbox: '4:inbox',
+          rule: { from: ['billing@example.org'] },
+          enabled: true,
+        },
+      ],
+      schedules: [],
+    })
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="text-task-status-mail-1"]').text()).toBe(
+      'Its saved task was paused automatically.'
+    )
+  })
+
+  it('says that the task is on when it is', async () => {
+    answerRows([{ id: 'sch-1', kind: 'schedule', status: 'on', savedTaskId: 12 }])
+    const { wrapper } = mountTriggers({
+      events: [],
+      schedules: [{ id: 'sch-1', name: 'Morning news', enabled: false }],
+    })
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="text-task-status-sch-1"]').text()).toBe(
+      'Its saved task is on.'
+    )
+  })
+
+  it('shows only the checkbox for a trigger the server answers no row for', async () => {
+    answerRows([{ id: 'sch-other', kind: 'schedule', status: 'off', savedTaskId: 12 }])
+    const { wrapper } = mountTriggers({
+      events: [],
+      schedules: [{ id: 'sch-1', name: 'Morning news', enabled: true }],
+    })
+    await flushPromises()
+
+    const row = wrapper.get('[data-testid="row-schedule-sch-1"]')
+    expect(row.find('[data-testid="text-task-status-sch-1"]').exists()).toBe(false)
+    expect(row.find('input[type="checkbox"]').exists()).toBe(true)
+  })
+
+  it('shows only the checkbox for a trigger that no saved task carries out', async () => {
+    answerRows([
+      { id: 'wdg-1', kind: 'widget', status: 'off', savedTaskId: null },
+      { id: 'sch-1', kind: 'schedule', status: 'off', savedTaskId: null },
+    ])
+    const { wrapper } = mountTriggers({
+      events: [{ id: 'wdg-1', kind: 'widget', widget: '4:main', enabled: true }],
+      schedules: [{ id: 'sch-1', name: 'Morning news', enabled: true }],
+    })
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="text-task-status-wdg-1"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="text-task-status-sch-1"]').exists()).toBe(false)
+  })
+
+  it('asks again once the agent was published', async () => {
+    answerRows([])
+    const { wrapper, store } = mountTriggers({
+      events: [],
+      schedules: [{ id: 'sch-1', name: 'Morning news', enabled: true }],
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="text-task-status-sch-1"]').exists()).toBe(false)
+
+    answerRows([{ id: 'sch-1', kind: 'schedule', status: 'on', savedTaskId: 12 }])
+    store.current = { ...store.current!, status: 'published', publishedVersionId: 5 }
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="text-task-status-sch-1"]').text()).toBe(
+      'Its saved task is on.'
+    )
   })
 })

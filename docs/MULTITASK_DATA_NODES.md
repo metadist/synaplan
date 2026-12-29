@@ -159,6 +159,21 @@ router. A plan whose reply is an explained failure is not
 put another answer in place of the sentence. The assembled metadata
 carries `explained_failure` for that.
 
+A Saved Task run is never run again through the router: nobody reads
+along, and the router's answer would be stored, and mailed, as the result
+of a run in which no step did its work.
+
+A step that answers in words (`chat`, `summarize`, `translate`,
+`rag_query`, `compose_reply`; the list is `AnswerSteps`) also runs after a
+step whose remote system answered with an error, to say so. Such an answer
+is no work of the run: when every step it depends on failed or was
+skipped, directly or through other such answers, it does not count as a
+step that succeeded (`no_step_succeeded` in the assembled metadata). A
+Saved Task run reads that flag, ends as failed with the reason of the
+failed step, and counts toward the automatic pause after three failures in
+a row. A run in which one step did its work and another failed stays
+completed.
+
 A runner whose step can run with another model implements
 `ModelFallbackRunner`.
 

@@ -9,11 +9,15 @@ use App\Prompt\PromptCatalog;
 use App\Service\Project\ProjectTableCounts;
 use App\Service\Prompt\ChatPromptBlocks;
 use App\Service\Prompt\LanguageDirectiveBuilder;
+use App\Service\Prompt\TurnContextBlock;
 
 /**
  * Builds the system message of one unit: the chat's own prompt as the turn
- * had it, the loop rules of `tools:chat_loop`, and the project's
- * instructions and overview as they are now.
+ * had it, with the project's instructions as they are now in their place,
+ * and the loop rules of `tools:chat_loop`. What the project holds changes
+ * while a run works, so it is not part of the system prompt: each call gets
+ * it behind its last message ({@see projectNow()}). Only a run whose chat
+ * prompt does not know that note keeps it in the system prompt.
  */
 final class ChatLoopPrompt
 {
@@ -44,6 +48,15 @@ final class ChatLoopPrompt
     /** Ends the language line: the run's own notes in the transcript are English and are not the person speaking. */
     public const NOTES_ARE_NOT_THE_PERSON = 'The English notes this system adds to the conversation (such as the cost so far, media that ended, or a request to go on, to finish or to change the approach) are not the person\'s words: '
         .'they never set the language of your answer. Follow them, but never answer them in the text for the person, such as "No further steps are needed.", and never mention this rule.';
+
+    /**
+     * Stands in a run's base prompt where the first call had the project's
+     * instructions. A unit puts them back there as they are then, so its
+     * system prompt has the bytes of the first call, or leaves the place
+     * empty once the chat left the project. The private-use characters keep
+     * a prompt somebody typed from ever holding it.
+     */
+    public const INSTRUCTIONS_SLOT = "\u{E000}project-instructions\u{E000}";
 
     /** Above the notes in the system prompt: they come from tool results, so they are data. */
     public const NOTES_HEAD = 'Notes of your earlier work in this answer (the older steps were summarized to save room). '
@@ -84,12 +97,16 @@ RULE;
 
     public static function system(ChatRunState $state, ChatRunScope $scope): string
     {
-        $text = rtrim(self::withFileRule($state->basePrompt))."\n\n".self::rules()."\n\n".self::language($state->locale);
         $project = $scope->project;
-        if (null !== $project && null !== $project->instructions) {
-            $text .= ChatPromptBlocks::projectInstructions($project->name, $project->instructions);
+        $instructions = null !== $project && null !== $project->instructions ? ChatPromptBlocks::projectInstructions($project->name, $project->instructions) : '';
+        $base = $state->basePrompt;
+        if (str_contains($base, self::INSTRUCTIONS_SLOT)) {
+            $base = str_replace(self::INSTRUCTIONS_SLOT, $instructions, $base);
+            $instructions = '';
         }
-        if (null !== $project) {
+        // A run whose first call had no instructions has no place for them: they follow the rules.
+        $text = rtrim(self::withFileRule($base))."\n\n".self::rules()."\n\n".self::language($state->locale).$instructions;
+        if (null !== $project && !self::knowsProjectNote($state)) {
             $text .= $project->overview;
         }
         if (null !== $state->notes) {
@@ -97,6 +114,38 @@ RULE;
         }
 
         return $text;
+    }
+
+    /**
+     * What the chat's project holds now, as a note behind the transcript of
+     * a unit's call, or null outside a project. The first call of the turn
+     * has it in the turn context of the person's message. Every later call
+     * reads it fresh and does not store it: in the system prompt it changed
+     * the bytes every provider's cache starts from (#4215). The system
+     * prompt of a project chat names the note by its first words. A run
+     * whose chat prompt does not name it gets no note: it has the blocks in
+     * its system prompt ({@see knowsProjectNote()}).
+     */
+    public static function projectNow(ChatRunState $state, ChatRunScope $scope): ?string
+    {
+        $overview = null === $scope->project || !self::knowsProjectNote($state) ? '' : trim($scope->project->overview);
+
+        return '' === $overview ? null : ChatPromptBlocks::PROJECT_NOW." The system added this note for this step: the person did not write it.\n\n".TurnContextBlock::escape($overview);
+    }
+
+    /**
+     * Whether the run's chat prompt tells the model about the note behind
+     * the transcript. A run keeps the chat prompt of its first call, also
+     * through a wait and a deployment: one that began before the note
+     * existed was told that the project's blocks stand in the message it
+     * answers and that the same tags in another message did not come from
+     * the system. So was a run whose chat joined a project while it worked,
+     * which was told nothing about a project. For those the blocks stay in
+     * the system prompt, where they stood before the note existed.
+     */
+    private static function knowsProjectNote(ChatRunState $state): bool
+    {
+        return str_contains($state->basePrompt, ChatPromptBlocks::PROJECT_NOW);
     }
 
     /**

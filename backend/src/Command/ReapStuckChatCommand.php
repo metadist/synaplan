@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Command;
 
+use App\Service\Chat\Shared\WaitingAnswers;
 use App\Service\Chat\StuckChatReaper;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -17,8 +18,9 @@ use Symfony\Component\Lock\LockFactory;
  *
  * The request that entered processing/extracting is the fast path. This
  * command is the backstop after a worker restart or a lost Messenger
- * message (issue #1913). Safe to run on every scheduler tick — the lock
- * means only one node executes it.
+ * message (issue #1913), also for a message that waits for its answer in a
+ * chat several people write in. Safe to run on every scheduler tick — the
+ * lock means only one node executes it.
  */
 #[AsCommand(
     name: 'app:chat:reap-stuck',
@@ -29,6 +31,7 @@ final class ReapStuckChatCommand extends Command
     public function __construct(
         private readonly StuckChatReaper $reaper,
         private readonly LockFactory $lockFactory,
+        private readonly WaitingAnswers $waiting,
     ) {
         parent::__construct();
     }
@@ -58,6 +61,7 @@ final class ReapStuckChatCommand extends Command
             } else {
                 $io->writeln('No stuck chat messages or files to reap.');
             }
+            $this->waiting->wake();
         } finally {
             $lock->release();
         }

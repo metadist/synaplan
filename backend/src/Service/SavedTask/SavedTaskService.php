@@ -110,7 +110,7 @@ final readonly class SavedTaskService
         $copy->setEnabled(false);
         $copy->setAllowUnattended(false);
 
-        $triggerType = $source->getTriggerType();
+        $triggerType = SavedTaskGraphPortability::portableTriggerType($source->getTriggerType());
         if (null !== $this->portability) {
             $importedTrigger = $this->portability->importTriggerConfig($source->getTriggerConfig(), $triggerType, $userId);
             $config = $importedTrigger['config'];
@@ -125,6 +125,7 @@ final readonly class SavedTaskService
                     $config['accountId'],
                     $config['agentId'],
                     $config['agentTrigger'],
+                    $config['watch_id'],
                 );
             }
             if (SavedTask::TRIGGER_INBOUND_EMAIL === $triggerType) {

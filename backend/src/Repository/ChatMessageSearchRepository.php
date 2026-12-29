@@ -46,8 +46,10 @@ final class ChatMessageSearchRepository extends ServiceEntityRepository
             ->join('m.chat', 'c')
             ->where('m.chatId = :chatId')
             ->andWhere('c.userId = :userId')
+            ->andWhere('m.status NOT IN (:leftOut)')
             ->setParameter('chatId', $chatId)
             ->setParameter('userId', $userId)
+            ->setParameter('leftOut', Message::NOT_FOR_THE_MODEL)
             ->orderBy('m.id', 'DESC')
             ->setMaxResults($limit);
         if ([] !== $except) {
@@ -82,6 +84,8 @@ final class ChatMessageSearchRepository extends ServiceEntityRepository
             ->where('m.id = :id')
             ->andWhere('m.chatId = :chatId')
             ->andWhere('c.userId = :userId')
+            ->andWhere('m.status NOT IN (:leftOut)')
+            ->setParameter('leftOut', Message::NOT_FOR_THE_MODEL)
             ->setParameter('id', $messageId)
             ->setParameter('chatId', $chatId)
             ->setParameter('userId', $userId)
@@ -108,6 +112,8 @@ final class ChatMessageSearchRepository extends ServiceEntityRepository
         $messages = $this->createQueryBuilder('m')
             ->where('m.chatId = :chatId')
             ->andWhere('m.id '.$operator.' :id')
+            ->andWhere('m.status NOT IN (:leftOut)')
+            ->setParameter('leftOut', Message::NOT_FOR_THE_MODEL)
             ->setParameter('chatId', $chatId)
             ->setParameter('id', $messageId)
             ->orderBy('m.id', $order)

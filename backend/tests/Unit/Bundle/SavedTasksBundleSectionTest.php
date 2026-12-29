@@ -251,6 +251,42 @@ final class SavedTasksBundleSectionTest extends TestCase
         self::assertSame(['folder' => 'INBOX'], $saved->getTriggerConfig());
     }
 
+    /** The watch of the exported task is not part of the file, so nothing would start an imported `file_event` task (#4190). */
+    public function testApplyImportsAWatchedTaskAsOneThatStartsByHand(): void
+    {
+        $user = $this->createMock(User::class);
+        $user->method('getId')->willReturn(4);
+        $users = $this->createMock(UserRepository::class);
+        $users->method('find')->willReturn($user);
+        $prompt = new Prompt();
+        $prompt->setTopic('support');
+        (new \ReflectionProperty(Prompt::class, 'id'))->setValue($prompt, 12);
+        $prompts = $this->createMock(PromptRepository::class);
+        $prompts->method('findByTopicAndUser')->willReturn($prompt);
+        $saved = null;
+        $tasks = $this->createMock(SavedTaskRepository::class);
+        $tasks->method('save')->willReturnCallback(static function (SavedTask $task) use (&$saved): void {
+            $saved = $task;
+        });
+
+        $this->section($tasks, $prompts, $users)->apply([
+            [
+                'key' => 'scans',
+                'name' => 'Scans',
+                'prompt' => 'support',
+                'triggerType' => SavedTask::TRIGGER_FILE_EVENT,
+                'triggerConfig' => ['watch_id' => 999],
+                'graph' => ['version' => 1, 'trigger' => ['type' => SavedTask::TRIGGER_FILE_EVENT], 'nodes' => [], 'edges' => []],
+                'settings' => ['allowUnattended' => false],
+            ],
+        ], 4, new ImportOptions());
+
+        self::assertInstanceOf(SavedTask::class, $saved);
+        self::assertSame(SavedTask::TRIGGER_MANUAL, $saved->getTriggerType());
+        self::assertArrayNotHasKey('watch_id', $saved->getTriggerConfig() ?? []);
+        self::assertSame(['type' => SavedTask::TRIGGER_MANUAL], $saved->getGraph()['trigger'] ?? null);
+    }
+
     private function section(
         SavedTaskRepository $tasks,
         PromptRepository $prompts,

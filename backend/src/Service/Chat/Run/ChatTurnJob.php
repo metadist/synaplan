@@ -89,6 +89,7 @@ final class ChatTurnJob
                 fileIds: self::ints($payload['fileIds'] ?? []),
                 continueMessageId: is_string($payload['continueMessageId'] ?? null) ? $payload['continueMessageId'] : null,
                 quote: $quote,
+                waitingMessageId: is_int($payload['waitingMessageId'] ?? null) ? $payload['waitingMessageId'] : null,
             ),
             options: new StreamTurnOptions(
                 reasoning: true === ($options['reasoning'] ?? false),

@@ -9,6 +9,7 @@ use App\Entity\Message;
 use App\Repository\ChatRepository;
 use App\Repository\MessageMetaRepository;
 use App\Repository\MessageRepository;
+use App\Repository\UserRepository;
 use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunEnd;
 use App\Service\Chat\Loop\ChatRunMemory;
@@ -296,6 +297,9 @@ final class ChatRunDeliveryTest extends TestCase
         $em->method('persist')->willReturnCallback(function (object $entity): void {
             $this->persisted[] = $entity;
         });
+        $users = $this->createStub(UserRepository::class);
+        $users->method('exists')->willReturn(true);
+        $em->method('getRepository')->willReturn($users);
         $clock = new MockClock();
         $brief = $this->createStub(ProjectBriefDispatcher::class);
         $brief->method('afterAnswer')->willReturnCallback(function (): void {

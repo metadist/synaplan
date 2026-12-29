@@ -139,11 +139,7 @@ final readonly class ConversationSummaryService
             return false;
         }
 
-        // Continuation requests are not in the hot path's window either.
-        $fullHistory = array_values(array_filter(
-            $this->messageRepository->findAllByChatId($userId, $chatId),
-            static fn (Message $m): bool => !$m->isContinuationRequest(),
-        ));
+        $fullHistory = self::settled($this->messageRepository->findAllByChatId($userId, $chatId));
         if ([] === $fullHistory) {
             return false;
         }
@@ -200,6 +196,31 @@ final readonly class ConversationSummaryService
     }
 
     /**
+     * The messages a summary may retell. Continuation requests and messages
+     * that get no answer are not in the hot path's window either. One that
+     * still waits is retold once it is answered, so it ends the span: what
+     * a summary passed over never comes back into it.
+     *
+     * @param Message[] $messages oldest first
+     *
+     * @return list<Message>
+     */
+    private static function settled(array $messages): array
+    {
+        $settled = [];
+        foreach ($messages as $message) {
+            if (Message::STATUS_WAITING === $message->getStatus()) {
+                break;
+            }
+            if (!$message->isContinuationRequest() && Message::STATUS_UNANSWERED !== $message->getStatus()) {
+                $settled[] = $message;
+            }
+        }
+
+        return $settled;
+    }
+
+    /**
      * Drops the Redis copies of these chats' summaries; the durable rows are
      * the caller's to delete. A copy written under an earlier config
      * fingerprint expires with its TTL.
@@ -217,7 +238,13 @@ final readonly class ConversationSummaryService
     private function resolveOlderLastId(array $recentWindow, int $tailCount, ?int $userId, int $chatId): ?int
     {
         if ($tailCount < count($recentWindow)) {
-            return (int) $recentWindow[count($recentWindow) - $tailCount - 1]->getId();
+            // Where several people write, an answer stands behind its own question, so the last one is not always the newest.
+            $newest = 0;
+            foreach (array_slice($recentWindow, 0, count($recentWindow) - $tailCount) as $older) {
+                $newest = max($newest, (int) $older->getId());
+            }
+
+            return $newest;
         }
 
         return $this->messageRepository->findIdBefore(

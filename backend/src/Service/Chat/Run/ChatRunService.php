@@ -134,6 +134,33 @@ final readonly class ChatRunService
         return null !== $run && !$this->isStale($run);
     }
 
+    /** Whether the answer to this question is being written by a turn of its chat right now. */
+    public function isAnswering(Message $question): bool
+    {
+        $run = $this->buffer->findActiveForChat((int) $question->getChatId());
+
+        return null !== $run && !$this->isStale($run) && self::isTurnOf($run, $question);
+    }
+
+    /**
+     * The question whose answer broke off in this chat: the process that
+     * wrote it is gone, and nothing of an answer was stored.
+     */
+    public function brokenOffIn(int $chatId): ?Message
+    {
+        $run = $this->buffer->findActiveForChat($chatId);
+        if (null === $run || !$this->isStale($run) || null !== $this->storedReply($chatId, $run)) {
+            return null;
+        }
+        foreach ($this->messages->findBy(['chatId' => $chatId, 'trackingId' => (int) $run->getTrackId(), 'direction' => 'IN', 'status' => 'processing']) as $question) {
+            if (self::isTurnOf($run, $question)) {
+                return $question;
+            }
+        }
+
+        return null;
+    }
+
     /**
      * Chats of one owner with a turn generating right now, so the chat list can
      * show where an answer is still being written after the user moved on.
@@ -196,13 +223,18 @@ final readonly class ChatRunService
         if (!ctype_digit($run->getTrackId())) {
             return null;
         }
-        $byUser = str_starts_with($run->getOwnerKey(), self::USER_KEY);
         foreach ($this->messages->findBy(['chatId' => $chatId, 'trackingId' => (int) $run->getTrackId(), 'direction' => 'OUT']) as $reply) {
-            if (!$byUser || self::ownerKeyForUser(Message::personOf($reply)) === $run->getOwnerKey()) {
+            if (self::isTurnOf($run, $reply)) {
                 return $reply->getId();
             }
         }
 
         return null;
+    }
+
+    private static function isTurnOf(ChatRun $run, Message $message): bool
+    {
+        return $run->getTrackId() === (string) $message->getTrackingId()
+            && (!str_starts_with($run->getOwnerKey(), self::USER_KEY) || self::ownerKeyForUser(Message::personOf($message)) === $run->getOwnerKey());
     }
 }

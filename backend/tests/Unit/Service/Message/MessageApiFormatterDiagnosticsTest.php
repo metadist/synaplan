@@ -6,7 +6,6 @@ namespace App\Tests\Unit\Service\Message;
 
 use App\AI\Exception\ChatFailureReason;
 use App\Entity\Message;
-use App\Repository\MessageRepository;
 use App\Repository\SearchResultRepository;
 use App\Service\Auth\ProviderDiagnosticsAccess;
 use App\Service\File\DataUrlFixer;
@@ -94,7 +93,6 @@ final class MessageApiFormatterDiagnosticsTest extends TestCase
         $gate->method('viewerMaySee')->willReturn($maySee);
 
         return new MessageApiFormatter(
-            $this->createStub(MessageRepository::class),
             $this->createStub(SearchResultRepository::class),
             $this->createStub(DataUrlFixer::class),
             $gate,

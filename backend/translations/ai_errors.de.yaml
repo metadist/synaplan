@@ -40,4 +40,5 @@ freeapi:
     user: 'Um jetzt weiterzuchatten, bitte deinen Administrator, einen KI-Anbieter einzurichten.'
 
 plan:
+  limit_reached: 'Ein Nutzungslimit ist erreicht, deshalb wurde keine Antwort erzeugt.'
   no_model: 'Auf dieser Installation ist gerade kein Modell deines Plans verfügbar, deshalb wurde keine Antwort erzeugt.'

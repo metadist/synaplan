@@ -56,7 +56,7 @@ to them.
 | PJ56 | merged 2026-12-28, both parts | #4207, #4227 | Calendar files, flag off (`PROJECTS.CALENDAR_FEED_ENABLED`). Part 1: a date as an `.ics` file, and its place. Part 2: dates from a calendar file or an invitation in a mail, as proposals. The file part of G35 is met; the feed is PJ37. See "2026-12-28 — PJ56" below. |
 | PJ37, PJ58 | not started | — | The rest of R2, `06` §5 |
 | PJ57 | under way | #4228 | Take a project with you as one ZIP, off by default, also in the phone app (§0 #152). G36 is met; `dates.ics` came in a second pull request. See "PJ57: a project as one ZIP" at the end. |
-| PJ12 | parts 1 and 2 merged | #4208, #4250 | Part 1: every message knows who wrote it, and a turn runs for that person. Part 2: "Can write" on a chat of a project, behind `PROJECTS.SHARING_ENABLED`, off. Part 3 (the answers come one after the other) follows. See "PJ12, part 1" and "part 2" at the end. |
+| PJ12 | parts 1 and 2 merged, part 3 open | #4208, #4250, `feat/shared-chat-order` | Part 1: every message knows who wrote it, and a turn runs for that person. Part 2: "Can write" on a chat of a project, behind `PROJECTS.SHARING_ENABLED`, off. Part 3: the answers in such a chat come one after the other. See "PJ12, part 1" to "part 3" at the end. |
 | The rest of R3 and the final set | not started | — | `06` §5; every ☐ and Ask row of §0 waits for its step |
 
 ---
@@ -6116,3 +6116,98 @@ The flag migration that turns projects and mails as files on is #3778.
     3) `FolderFileQuery` still counts a file
     that was deleted in its cloud. 4) `unzip` on the command line of macOS
     cannot read names with umlauts; the Finder can.
+- **PJ12, part 3: one answer after the other** (branch
+  `feat/shared-chat-order`, the same flag, off). API only.
+  - **The order.** In a chat several people write in, a message that arrives
+    while another answer is being written, or while others wait, gets the
+    status `waiting`: stored, seen at once (`waiting: true`), its stream ends
+    with `message_waiting`. `AnswerWaitingMessagesCommand` (worker,
+    `async_ai_high`) looks after 2 seconds, then every tenth of the time it
+    has waited, at most every 30 seconds, and answers the oldest one with the
+    choices it was sent with. The right to write, the account and its limits
+    are asked again then, and the right once more when the chat is locked for
+    the turn.
+  - **Whom nobody waits for.** A run that waits for its person (a question,
+    an approval), and a run of somebody who may no longer write. A run that
+    waits for a picture or a film still counts.
+  - **Who is gone gets no answer.** Whose right or account is gone when their
+    turn comes: the message stays, with the status `unanswered`, and the
+    others go on. The model reads neither `waiting` nor `unanswered`
+    messages, in the history, the summary and the memory step, so it cannot
+    answer them along with the next one. When an account is deleted while
+    its answer is being written, nothing of that answer stays (§0
+    #226): not in a stream, not in a run in the background. An answer that
+    stood there before, and that "Keep going" was writing on, stays (#72).
+  - **Not in the line.** "Continue response", "Keep going" and the old
+    `POST /messages/again` (409) are refused while another answer is being
+    written. `POST /messages/send` and the enqueue route do not wait, nor do
+    the MCP chat tool, a live call, a saved task and the answer to a
+    question card.
+  - **Lost jobs.** `app:chat:reap-stuck` (scheduler, every 5 minutes) wakes
+    a chat whose message has waited for 2 minutes while nobody is answered.
+    A stream that was killed blocks its chat for 5 minutes at most. The
+    next answer closes the question of the dead one (`unanswered`), so the
+    model does not answer both. A question that waited for longer than 30
+    minutes is not taken for a stuck one while it is answered. Without
+    Redis nobody waits.
+  - **Everybody learns of it.** `chat.activity` with `direction: IN` and
+    `author_id`, without the text. `PublishChatActivity` goes on
+    `async_ai_high` now, for every chat, and one job looks after a chat, so
+    a single worker tells of an answer before it writes the next one.
+    Measured with one worker and twelve questions in four chats: the news of
+    an ordinary chat takes up to 14 seconds there, and up to 32 on
+    `async_index`, which gets its turn only when no answer waits any more.
+  - **An answer finds its own question** by person and tracking number, also
+    in a chat of one person with two messages at once. That, and no new run
+    for an account that is gone, is all that differs there.
+  - **Red first:** the first commit holds the tests alone: 14 classes,
+    232 tests, 868 assertions, 28 errors, 46 failures.
+  - **Now:** the same classes: 232 tests, 1,190 assertions, green.
+  - **The whole PHP suite:** 23,729 tests, 167,493
+    assertions, 36 skipped, 2 red, both `OidcDiscoveryRouteTest` in the
+    dev container (see part 1).
+  - **By hand** on the running stack with a real model and four accounts:
+    three messages in a line; three people in the same moment, five times;
+    removed, lowered and deleted while the question waits, deleted while
+    the answer is written and while a run works in the background, each
+    time with somebody waiting behind; a worker killed in the middle; a
+    lost job; another model, a file and a quote; a question card; what is
+    refused; Stop; the live channel; a chat of one person; a waiting message
+    in today's app. A question whose worker dies gets no answer
+    (`unanswered` as soon as the next one starts); the next one is answered
+    after about five and a half minutes.
+  - **By hand again on the reviewed state:** all of the above, and: twenty
+    times three people in the same moment; two workers with five chats of
+    three people; an allowance that runs out, a suspension and the switch off
+    and on while a message waits; a question that waited for 40 minutes, with
+    the reaper running while it is answered; Redis stopped; Stop and "Keep
+    going" of a run while somebody waits, and an account deleted while its
+    "Keep going" runs; the answer to a question card while another answer is
+    written; a copy in the middle of an answer. A chat of one person: Stop,
+    Edit, "Again with", a file, a chat long enough for a summary, an incognito
+    turn, the widget, `POST /messages/send`, enqueue and the search.
+  - **The review of the pull request** found and fixed: a question that had
+    waited for long was marked `error` while it was being answered; the
+    question of a dead worker was answered along with the next one; an answer
+    that stood went with its account while "Keep going" wrote on it; a chat
+    that left its project while a turn waited for the lock was still treated
+    as shared; a refusal was lost for a model that does not stream; the old
+    "Again" said 500; a copy kept the question that was being answered as
+    `processing`; the search of a run found waiting messages.
+    `SharedTurnRaceTest` runs two requests inside each other.
+  - **Second pass:** the pass of part 2 had this part as well. The old
+    `POST /messages/again` did not wait; it is refused now. The pass did not
+    see what came after it: one job for each chat, the queue of
+    `PublishChatActivity`, and the rules for who is gone.
+  - **Not tested:** what the app does not have yet (PJ13): it does not say
+    that a message waits or that it gets no answer.
+  - **For PJ13:** today's app shows a waiting message and later its answer,
+    but it does not know `message_waiting` and `waiting`: it logs a stream
+    that ended without an end ("Connection interrupted") and does not say
+    that the message waits, nor that one gets no answer. An "Again" that
+    waited can be linked as a version only once its answer is there. While
+    somebody waits, the step cards of a planned answer that is being made
+    are missing after a reload (`InProgressTurnResolver` looks at the newest
+    message only). With one worker, the news of a message that comes in
+    while that worker writes an answer arrives after that answer. The costs
+    of others: §0 #227.

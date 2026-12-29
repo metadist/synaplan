@@ -40,4 +40,5 @@ freeapi:
     user: 'Para seguir chateando ahora, pide a tu administrador que añada un proveedor de IA.'
 
 plan:
+  limit_reached: 'Se ha alcanzado un límite de uso, así que no se generó ninguna respuesta.'
   no_model: 'Ahora mismo no hay ningún modelo de tu plan disponible en esta instalación, así que no se generó ninguna respuesta.'

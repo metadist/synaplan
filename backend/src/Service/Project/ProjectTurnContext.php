@@ -31,6 +31,8 @@ final readonly class ProjectTurnContext
         private string $board = '',
         /** The project's id; 0 where only its texts matter. */
         public int $projectId = 0,
+        /** The project has a board: a step after each answer writes to it, its calendar among it. */
+        public bool $boardOn = false,
     ) {
         $this->overview = $project.($notes?->block() ?? '').$board;
     }
@@ -38,7 +40,7 @@ final readonly class ProjectTurnContext
     /** The same context with as many notes as go along with a model of this context window in tokens. */
     public function within(?int $window): self
     {
-        return null === $this->notes ? $this : new self($this->groupKey, $this->name, $this->instructions, $this->project, $this->notes->within($window), $this->board, $this->projectId);
+        return null === $this->notes ? $this : new self($this->groupKey, $this->name, $this->instructions, $this->project, $this->notes->within($window), $this->board, $this->projectId, $this->boardOn);
     }
 
     /**

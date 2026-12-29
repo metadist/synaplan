@@ -9,6 +9,7 @@ use App\AI\Tool\TextToolProtocol;
 use App\AI\ToolCalling\ToolCallParser;
 use App\Entity\Chat;
 use App\Entity\Message;
+use App\Entity\User;
 use App\Service\Message\Chat\ChatModelChoice;
 use App\Service\Message\Chat\ChatReply;
 use App\Service\Message\Chat\ChatTurn;
@@ -33,6 +34,9 @@ final readonly class ChatLoopTurn
 {
     /** Metadata of a handed-over turn: the message the run posts its answer into. */
     public const REPLY_ID = 'chat_run_reply_id';
+
+    /** Turn option: a worker runs this turn, so nobody follows a run that goes on in the background. The run posts its answer itself. */
+    public const UNFOLLOWED = 'chat_run_unfollowed';
 
     private const SEARCH_TOOL = 'web_search';
 
@@ -170,6 +174,10 @@ final readonly class ChatLoopTurn
         $message = $turn->message;
         $preamble = \is_string($reply->content) ? $reply->content : '';
         $scope = $call->scope;
+        if (!$this->em->getRepository(User::class)->exists((int) $scope->user->getId())) {
+            // Deleted while the first call answered. A run would keep what it asked.
+            throw new \RuntimeException('The account of this turn is gone');
+        }
         // An incognito run writes no row: the tab keeps the answer, the run lives in Redis only.
         $row = null === $scope->chat || $scope->isIncognito() ? null : $this->replyRow($turn, $scope->chat, $preamble);
         try {
@@ -200,7 +208,9 @@ final readonly class ChatLoopTurn
         }
 
         // The tail replays the run's log from the start, its `started` event included.
-        $state = $this->tail->follow($start->runId, (int) $scope->user->getId(), (string) ($turn->options['track_id'] ?? ''), $streamCallback, $progressCallback);
+        $state = empty($turn->options[self::UNFOLLOWED])
+            ? $this->tail->follow($start->runId, (int) $scope->user->getId(), (string) ($turn->options['track_id'] ?? ''), $streamCallback, $progressCallback)
+            : null;
         if (null !== $state && $state->isTerminal()) {
             // Whoever comes first posts it; the stream must not wait for the worker.
             $this->delivery->deliver($state);
@@ -240,10 +250,11 @@ final readonly class ChatLoopTurn
     }
 
     /**
-     * The chat's system prompt as every unit starts from it: the project's
-     * instructions are left out, because a unit adds them only while the
-     * chat is still in the project, as they are then. The overview is not
-     * in the system prompt: it leaves the turn context in {@see transcript()}.
+     * The chat's system prompt as every unit starts from it: where the
+     * project's instructions stand it keeps only their place, because a unit
+     * puts them there as they are then, and only while the chat is still in
+     * the project. The overview is not in the system prompt: it leaves the
+     * turn context in {@see transcript()}.
      *
      * @param array<string, mixed> $options
      */
@@ -254,7 +265,7 @@ final readonly class ChatLoopTurn
         }
         $instructions = $options['project_instructions'] ?? null;
         if (\is_string($instructions) && '' !== trim($instructions)) {
-            $system = str_replace(ChatPromptBlocks::projectInstructions(\is_string($options['project_name'] ?? null) ? $options['project_name'] : '', $instructions), '', $system);
+            $system = str_replace(ChatPromptBlocks::projectInstructions(\is_string($options['project_name'] ?? null) ? $options['project_name'] : '', $instructions), ChatLoopPrompt::INSTRUCTIONS_SLOT, $system);
         }
 
         return $system;

@@ -34,10 +34,21 @@ final class PlanFallbackRule
      * wrong, after trying what it could. Running the request again through
      * the router would hide that sentence and start the same work over.
      *
+     * A Saved Task run keeps the failure of its steps whatever they were.
+     * For a person in a chat the router's answer is a second try they read.
+     * Nobody reads along with a task: the router's answer would be stored,
+     * and mailed, as the result of a run in which no step did its work, and
+     * the task would never be paused.
+     *
      * @param array<string, mixed> $assembled the assembled result of the run
+     * @param array<string, mixed> $options   the options of the turn
      */
-    public static function keepsOwnFailure(TaskPlan $plan, array $assembled): bool
+    public static function keepsOwnFailure(TaskPlan $plan, array $assembled, array $options = []): bool
     {
+        if (true === ($options['saved_task'] ?? false)) {
+            return true;
+        }
+
         $metadata = $assembled['metadata'] ?? null;
         if (\is_array($metadata) && true === ($metadata[NodeResult::META_EXPLAINED] ?? false)) {
             return true;

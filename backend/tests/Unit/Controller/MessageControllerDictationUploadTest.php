@@ -66,7 +66,6 @@ final class MessageControllerDictationUploadTest extends TestCase
             $this->createMock(VectorizationService::class),
             $this->createMock(MessageRepository::class),
             new MessageApiFormatter(
-                $this->createMock(MessageRepository::class),
                 $this->createMock(SearchResultRepository::class),
                 new DataUrlFixer(
                     $this->em,

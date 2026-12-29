@@ -9,6 +9,7 @@ use App\Entity\Message;
 use App\Entity\User;
 use App\Service\Chat\Shared\ChatWriters;
 use App\Service\Chat\Shared\SharedChats;
+use App\Service\Chat\Shared\SharedChatTurns;
 use App\Service\Media\MediaCancellationStore;
 use App\Service\Message\AiResponseSanitizer;
 use App\Service\RateLimitService;
@@ -29,7 +30,8 @@ use Symfony\Component\HttpFoundation\Response;
  * What a stopped answer said comes from the client, which knows what it
  * showed. Where several people write in the chat, the others would read any
  * text it sends as an answer of the AI: there the server stores what it
- * streamed itself.
+ * streamed itself. A message that still waits for its answer there is taken
+ * back.
  */
 final readonly class CancelledTurns
 {
@@ -40,6 +42,7 @@ final readonly class CancelledTurns
         private LoggerInterface $logger,
         private ChatWriters $writers,
         private SharedChats $shared,
+        private SharedChatTurns $turns,
     ) {
     }
 
@@ -212,8 +215,10 @@ final readonly class CancelledTurns
      */
     private function closed(Message $incoming, array $data): array
     {
-        $incoming->setStatus('cancelled');
-        $this->em->flush();
+        if (Message::STATUS_WAITING !== $incoming->getStatus() || !$this->turns->endWaiting($incoming, 'cancelled')) {
+            $incoming->setStatus('cancelled');
+            $this->em->flush();
+        }
 
         return [
             'success' => true,
@@ -239,6 +244,17 @@ final readonly class CancelledTurns
         if ('' !== $trackId) {
             $this->assertOwnsTrack($user, $trackId, self::optionalChatId($data));
             $this->cancellationStore->requestCancel((int) $user->getId(), $trackId);
+            $this->takeBack($user, $trackId);
+        }
+    }
+
+    /** No stream runs for a message that waits, so nobody would ever read the flag. */
+    private function takeBack(User $user, string $trackId): void
+    {
+        foreach ($this->em->getRepository(Message::class)->findBy(['trackingId' => (int) $trackId, 'status' => Message::STATUS_WAITING]) as $message) {
+            if (Message::personOf($message) === $user->getId()) {
+                $this->turns->endWaiting($message, 'cancelled');
+            }
         }
     }
 

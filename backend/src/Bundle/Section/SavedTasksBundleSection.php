@@ -94,7 +94,7 @@ final readonly class SavedTasksBundleSection implements BundleSectionInterface
             if ('' !== $topic && !$inFile && !$this->portability->usablePromptByTopic($topic, $userId) instanceof Prompt) {
                 $rows[] = new ChecklistItem('needsAssistant', $key, $topic);
             }
-            $trigger = is_string($item['triggerType'] ?? null) ? $item['triggerType'] : SavedTask::TRIGGER_MANUAL;
+            $trigger = SavedTaskGraphPortability::portableTriggerType(is_string($item['triggerType'] ?? null) ? $item['triggerType'] : SavedTask::TRIGGER_MANUAL);
             $importedTrigger = $this->portability->importTriggerConfig(
                 is_array($item['triggerConfig'] ?? null) ? $item['triggerConfig'] : null,
                 $trigger,
@@ -183,6 +183,7 @@ final readonly class SavedTasksBundleSection implements BundleSectionInterface
         if (!in_array($triggerType, SavedTask::TRIGGER_TYPES, true)) {
             throw new \InvalidArgumentException('Unknown trigger');
         }
+        $triggerType = SavedTaskGraphPortability::portableTriggerType($triggerType);
         $importedTrigger = $this->portability->importTriggerConfig(
             is_array($item['triggerConfig'] ?? null) ? $item['triggerConfig'] : null,
             $triggerType,

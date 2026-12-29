@@ -90,8 +90,9 @@ class SearchResultRepository extends ServiceEntityRepository
 
     /**
      * The question a reply answers, which holds the reply's sources: the
-     * latest incoming message of the chat before the reply. Null when the
-     * reply has no chat or the chat has no such message.
+     * incoming message of the same turn, or else the latest one of the chat
+     * before the reply. Null when the reply has no chat or the chat has no
+     * such message.
      */
     public function findQuestionFor(Message $reply): ?Message
     {
@@ -99,7 +100,7 @@ class SearchResultRepository extends ServiceEntityRepository
             return null;
         }
         $question = $this->getEntityManager()->createQueryBuilder()
-            ->select('m')
+            ->select('m', 'CASE WHEN m.trackingId = :track AND COALESCE(m.authorId, m.userId) = :person THEN 0 ELSE 1 END AS HIDDEN otherTurn')
             ->from(Message::class, 'm')
             ->where('m.chatId = :chatId')
             ->andWhere('m.direction = :direction')
@@ -107,7 +108,10 @@ class SearchResultRepository extends ServiceEntityRepository
             ->setParameter('chatId', $reply->getChatId())
             ->setParameter('direction', 'IN')
             ->setParameter('timestamp', $reply->getUnixTimestamp())
-            ->orderBy('m.unixTimestamp', 'DESC')
+            ->setParameter('track', $reply->getTrackingId())
+            ->setParameter('person', Message::personOf($reply))
+            ->orderBy('otherTurn')
+            ->addOrderBy('m.unixTimestamp', 'DESC')
             ->addOrderBy('m.id', 'DESC')
             ->setMaxResults(1)
             ->getQuery()

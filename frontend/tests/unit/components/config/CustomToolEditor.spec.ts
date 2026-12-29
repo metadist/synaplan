@@ -36,6 +36,20 @@ const stored = (body?: unknown): CustomTool => ({
   updated: 1780000000,
 })
 
+/** A tool from the API or from a bundle: its request carries parts the editor has no fields for. */
+const fromApi = (body?: unknown): CustomTool => {
+  const tool = stored(body)
+  return {
+    ...tool,
+    spec: {
+      ...tool.spec,
+      headers: { 'X-Mandant': 'acme', Accept: 'application/json' },
+      query: { lang: 'de', page: '{{input.page}}' },
+      response: { path: 'data.items', max_chars: 4000 },
+    },
+  }
+}
+
 const mountEditor = (tool: CustomTool | null) =>
   mount(CustomToolEditor, {
     props: { tool },
@@ -120,6 +134,69 @@ describe('CustomToolEditor body', () => {
     await save(wrapper)
 
     expect('body' in mockUpdate.mock.calls[0][1].spec).toBe(false)
+  })
+
+  it('keeps the headers, the query and the response mapping of a tool it saves unchanged', async () => {
+    const tool = fromApi({ filter: {}, ids: [] })
+    const wrapper = mountEditor(tool)
+
+    await save(wrapper)
+
+    expect(mockUpdate).toHaveBeenCalledTimes(1)
+    const payload = mockUpdate.mock.calls[0][1]
+    expect(payload.spec).toEqual(tool.spec)
+    expect(JSON.stringify(payload.spec.body)).toBe('{"filter":{},"ids":[]}')
+  })
+
+  it('replaces only the method, the address and the body it shows', async () => {
+    const tool = fromApi({ text: 'first' })
+    const wrapper = mountEditor(tool)
+
+    await wrapper.get('[data-testid="custom-tool-method"]').setValue('PUT')
+    await wrapper
+      .get('[data-testid="custom-tool-url"]')
+      .setValue('https://api.example.com/v2/notes')
+    await bodyField(wrapper).setValue('{"text": "second"}')
+    await save(wrapper)
+
+    expect(mockUpdate.mock.calls[0][1].spec).toEqual({
+      ...tool.spec,
+      method: 'PUT',
+      url: 'https://api.example.com/v2/notes',
+      body: { text: 'second' },
+    })
+  })
+
+  it('removes only the body once the field is cleared', async () => {
+    const tool = fromApi({ text: 'first' })
+    const wrapper = mountEditor(tool)
+
+    await bodyField(wrapper).setValue('')
+    await save(wrapper)
+
+    const spec = mockUpdate.mock.calls[0][1].spec
+    expect('body' in spec).toBe(false)
+    expect(spec).toEqual({
+      method: 'POST',
+      url: 'https://api.example.com/notes',
+      headers: tool.spec.headers,
+      query: tool.spec.query,
+      response: tool.spec.response,
+    })
+  })
+
+  it('sends only the method, the address and a filled body for a new tool', async () => {
+    const wrapper = mountEditor(null)
+
+    await wrapper.get('[data-testid="custom-tool-url"]').setValue('https://api.example.com/notes')
+    await bodyField(wrapper).setValue('{"text": "{{input.text}}"}')
+    await save(wrapper)
+
+    expect(mockCreate.mock.calls[0][0].spec).toEqual({
+      method: 'GET',
+      url: 'https://api.example.com/notes',
+      body: { text: '{{input.text}}' },
+    })
   })
 
   it('does not save a body that is no JSON', async () => {

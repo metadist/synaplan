@@ -26,6 +26,7 @@ use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStep;
 use App\Service\Chat\Loop\MessengerChatRunUnitBus;
 use App\Service\Chat\Shared\ChatWriters;
+use App\Service\Chat\Shared\SharedChatTurns;
 use App\Service\Run\RunCheckpointStore;
 use App\Service\Run\RunIds;
 use App\Service\Run\RunNotFound;
@@ -53,6 +54,8 @@ final class ChatRunContinuationTest extends ChatLoopCase
     private bool $newerMessage = false;
     /** Whom the reply message answers, when that is not the account of the chat. */
     private ?int $answers = null;
+    /** Several people write in the chat, and somebody is being answered or waits for it. */
+    private bool $taken = false;
     /** The person may still write there, and nobody came into the chat since the run began. */
     private bool $writes = true;
     /** @var list<array{int, bool}> whose run it was asked for, and whether that run began in a shared chat */
@@ -215,6 +218,17 @@ final class ChatRunContinuationTest extends ChatLoopCase
         self::assertSame($old->runId, $this->meta[ChatRunDelivery::META]);
     }
 
+    /** A message that came in before this answer was stored is older than it, so {@see testNotAfterThePersonSentANewMessage()} does not cover it. */
+    public function testNotWhileSomebodyElseIsAnsweredInTheChat(): void
+    {
+        $this->model(new ScriptedChatRunModel(new ChatRunModelFailed('down'), new ChatRunModelFailed('down')));
+        $old = $this->ended();
+        $this->taken = true;
+
+        $this->refused($old->runId);
+        self::assertSame($old->runId, $this->meta[ChatRunDelivery::META]);
+    }
+
     public function testNotAfterTheCheckpointIsGone(): void
     {
         $this->model(new ScriptedChatRunModel(new ChatRunModelFailed('down'), new ChatRunModelFailed('down')));
@@ -345,6 +359,7 @@ final class ChatRunContinuationTest extends ChatLoopCase
         $reply = $this->createStub(Message::class);
         $reply->method('getId')->willReturn(self::REPLY_ID);
         $reply->method('getChatId')->willReturn(self::CHAT_ID);
+        $reply->method('getChat')->willReturn($this->createStub(Chat::class));
         $reply->method('getUserId')->willReturn(self::USER_ID);
         $reply->method('getDirection')->willReturn('OUT');
         (new \ReflectionProperty(Message::class, 'authorId'))->setValue($reply, $this->answers);
@@ -371,6 +386,9 @@ final class ChatRunContinuationTest extends ChatLoopCase
         $records = new ChatRunRecords($runs, $this->clock, $this->createStub(IncognitoSessions::class), ChatOfOnePerson::writers());
         $starter = new ChatRunStarter($this->store, new MessengerChatRunUnitBus($bus), $records, $this->events, new ChatLoopConfig($this->createStub(ConfigRepository::class), '1'), $this->clock, $this->keys);
 
+        $turns = $this->createStub(SharedChatTurns::class);
+        $turns->method('mayGoOn')->willReturnCallback(fn (): bool => !$this->taken);
+
         $writers = $this->createStub(ChatWriters::class);
         $writers->method('mayGoOn')->willReturnCallback(function (?Chat $chat, int $personId, bool $begunShared): bool {
             $this->asked[] = [$personId, $begunShared];
@@ -378,6 +396,6 @@ final class ChatRunContinuationTest extends ChatLoopCase
             return $this->writes;
         });
 
-        return new ChatRunContinuation($this->store, $records, $starter, $runs, $messages, $writers);
+        return new ChatRunContinuation($this->store, $records, $starter, $runs, $messages, $writers, $turns);
     }
 }
