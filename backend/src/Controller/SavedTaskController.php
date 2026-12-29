@@ -6,10 +6,9 @@ namespace App\Controller;
 
 use App\Entity\User;
 use App\Repository\SavedTaskRunRepository;
-use App\Repository\ShareRepository;
 use App\Service\Iam\Exception\AssistantNotSharedException;
-use App\Service\Iam\ResourceKind\SavedTaskKind;
 use App\Service\SavedTask\SavedTaskConfig;
+use App\Service\SavedTask\SavedTaskDeletion;
 use App\Service\SavedTask\SavedTaskDisabledException;
 use App\Service\SavedTask\SavedTaskNotFoundException;
 use App\Service\SavedTask\SavedTaskNotWaitingException;
@@ -38,7 +37,7 @@ final class SavedTaskController extends AbstractController
         private SavedTaskRunner $runner,
         private SavedTaskRunRepository $runs,
         private SavedTaskSerializer $serializer,
-        private ShareRepository $shareRepository,
+        private SavedTaskDeletion $deletion,
         private SavedTaskResumeService $resumeService,
         private SavedTaskWording $wording,
     ) {
@@ -291,8 +290,7 @@ final class SavedTaskController extends AbstractController
         if (null === $task) {
             return $this->json(['error' => 'Not found'], Response::HTTP_NOT_FOUND);
         }
-        $this->shareRepository->deleteByResource(SavedTaskKind::KEY, (string) $id);
-        $this->service->delete($task);
+        $this->deletion->delete($task);
 
         return $this->json(['success' => true]);
     }

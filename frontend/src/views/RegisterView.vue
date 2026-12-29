@@ -255,7 +255,7 @@
                   v-model="fullName"
                   type="text"
                   required
-                  class="auth-input pl-10 surface-chip txt-primary placeholder:txt-secondary hover:ring-1 hover:ring-black/[0.06] dark:hover:ring-white/[0.06]"
+                  class="auth-input pl-10 surface-chip txt-primary hover:ring-1 hover:ring-black/[0.06] dark:hover:ring-white/[0.06]"
                   :placeholder="$t('auth.fullName')"
                   data-testid="input-full-name"
                   @focus="focusedField = 'fullName'"
@@ -274,7 +274,7 @@
                   v-model="email"
                   type="email"
                   required
-                  class="auth-input pl-10 surface-chip txt-primary placeholder:txt-secondary hover:ring-1 hover:ring-black/[0.06] dark:hover:ring-white/[0.06]"
+                  class="auth-input pl-10 surface-chip txt-primary hover:ring-1 hover:ring-black/[0.06] dark:hover:ring-white/[0.06]"
                   :placeholder="$t('auth.email')"
                   :aria-invalid="emailInvalid"
                   data-testid="input-email"
@@ -299,7 +299,7 @@
                   v-model="password"
                   :type="showPassword ? 'text' : 'password'"
                   required
-                  class="auth-input pl-10 pr-10 surface-chip txt-primary placeholder:txt-secondary hover:ring-1 hover:ring-black/[0.06] dark:hover:ring-white/[0.06]"
+                  class="auth-input pl-10 pr-10 surface-chip txt-primary hover:ring-1 hover:ring-black/[0.06] dark:hover:ring-white/[0.06]"
                   :placeholder="$t('auth.password')"
                   :aria-invalid="passwordErrors.length > 0"
                   data-testid="input-password"
@@ -340,7 +340,7 @@
                   v-model="confirmPassword"
                   :type="showConfirmPassword ? 'text' : 'password'"
                   required
-                  class="auth-input pl-10 pr-10 surface-chip txt-primary placeholder:txt-secondary hover:ring-1 hover:ring-black/[0.06] dark:hover:ring-white/[0.06]"
+                  class="auth-input pl-10 pr-10 surface-chip txt-primary hover:ring-1 hover:ring-black/[0.06] dark:hover:ring-white/[0.06]"
                   :placeholder="$t('auth.confirmPassword')"
                   data-testid="input-confirm-password"
                   @focus="focusedField = 'confirmPassword'"

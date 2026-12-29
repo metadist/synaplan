@@ -80,7 +80,112 @@ describe('ApprovalCard', () => {
       '[data-testid="approval-preview"]'
     )
     expect(shown.text()).toContain('for n in range(3):\n    print(n)')
-    expect(shown.classes()).toContain('whitespace-pre-wrap')
+    expect(shown.get('span').classes()).toContain('whitespace-pre-wrap')
+  })
+
+  it('lists everything the call was given, by the names the server sends', () => {
+    const wrapper = mountCard(
+      approval({
+        tool: 'skill:email_me',
+        preview: 'email_me — to: ada@example.com, body: [x](https://example.org), files: ',
+        title: 'E-Mail senden',
+        fields: [
+          { name: 'to', label: 'An', values: ['ada@example.com', 'ben@example.org'] },
+          { name: 'body', label: 'Text', values: ['**Hi**\n[x](https://example.org) <b>y</b>'] },
+        ],
+      })
+    )
+    expect(wrapper.get('[data-testid="approval-title"]').text()).toBe('E-Mail senden')
+    expect(wrapper.findAll('dt').map((name) => name.text())).toEqual(['An', 'Text'])
+    expect(wrapper.findAll('dd').map((value) => value.text())).toEqual([
+      'ada@example.com',
+      'ben@example.org',
+      '**Hi**\n[x](https://example.org) <b>y</b>',
+    ])
+    expect(wrapper.find('dl a, dl b, dl strong').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="approval-preview"]').exists()).toBe(false)
+  })
+
+  it('says that a field of another tool is empty instead of dropping it', () => {
+    const wrapper = mountCard(
+      approval({ title: 'update_ticket', fields: [{ name: 'body', label: 'body', values: [] }] })
+    )
+    expect(wrapper.get('[data-testid="approval-field-body"]').text()).toBe('bodyEmpty')
+  })
+
+  it('keeps the place of an empty item', () => {
+    const wrapper = mountCard(
+      approval({
+        title: 'append',
+        fields: [{ name: 'rows.0', label: 'rows 1', values: ['Ada', '', '42'] }],
+      })
+    )
+    expect(
+      wrapper.findAll('[data-testid="approval-field-rows.0"] dd').map((v) => v.text())
+    ).toEqual(['Ada', 'Empty', '42'])
+  })
+
+  it.each([
+    ['many lines', Array.from({ length: 9 }, (_, line) => `Line ${line}`).join('\n'), 'Line 7'],
+    ['many characters', `${'x'.repeat(499)}😀end`, '😀'],
+  ])('says that a text with %s goes on, and shows all of it', async (_case, text, last) => {
+    const wrapper = mountCard(
+      approval({ title: 'Mail', fields: [{ name: 'body', label: 'Text', values: [text] }] })
+    )
+    const value = () => wrapper.get('dd > span').element.textContent
+    expect(value()?.endsWith(last)).toBe(true)
+    expect(wrapper.find('[data-testid="approval-value-cut"]').exists()).toBe(true)
+
+    const button = wrapper.get('[data-testid="btn-approval-value-whole"]')
+    expect(button.text()).toBe('Show the whole text')
+    await button.trigger('click')
+    expect(value()).toBe(text)
+    expect(wrapper.find('[data-testid="approval-value-cut"]').exists()).toBe(false)
+    expect(button.attributes('aria-expanded')).toBe('true')
+  })
+
+  it('shows the headers of a request, which an argument may fill', () => {
+    const wrapper = mountCard(
+      approval({
+        tool: 'custom:crm',
+        resolvedRequest: {
+          method: 'GET',
+          url: 'https://example.test/tickets',
+          headers: { 'X-Customer': 'Acme', Authorization: '[redacted]' },
+          body: null,
+        },
+      })
+    )
+    expect(
+      wrapper.findAll('[data-testid="approval-request-header"]').map((line) => line.text())
+    ).toEqual(['X-Customer: Acme', 'Authorization: [redacted]'])
+  })
+
+  it('lists the values of a request that is too long to show whole', () => {
+    const resolvedRequest = {
+      method: 'POST',
+      url: 'https://example.test/tickets',
+      headers: {},
+      body: '{"title":"Pri',
+      bodyCut: false,
+    }
+    const fields = [{ name: 'title', label: 'title', values: ['Printer'] }]
+    const whole = mountCard(approval({ tool: 'custom:crm', title: 'CRM', fields, resolvedRequest }))
+    expect(whole.find('[data-testid="approval-request-cut"]').exists()).toBe(false)
+    expect(whole.find('[data-testid="approval-fields"]').exists()).toBe(false)
+
+    const cut = mountCard(
+      approval({
+        tool: 'custom:crm',
+        title: 'CRM',
+        fields,
+        resolvedRequest: { ...resolvedRequest, bodyCut: true },
+      })
+    )
+    expect(cut.get('[data-testid="approval-request-cut"]').text()).toBe(
+      'The request is longer than shown here. Every value it is filled with is listed below.'
+    )
+    expect(cut.get('[data-testid="approval-field-title"]').text()).toContain('Printer')
   })
 
   it('names file work in the words of the Skills page', () => {

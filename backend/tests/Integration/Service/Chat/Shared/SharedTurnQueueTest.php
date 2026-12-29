@@ -47,6 +47,7 @@ use App\Service\Iam\ConversationCopyService;
 use App\Service\Iam\UserDeletionService;
 use App\Service\Infrastructure\RedisService;
 use App\Service\Message\AgainHandler;
+use App\Service\Message\MessageApiFormatter;
 use App\Service\Message\Processing\TurnHistoryLoader;
 use App\Service\Moderation\ReportSnapshot;
 use App\Service\Project\Board\ProjectBoardExchange;
@@ -403,6 +404,68 @@ final class SharedTurnQueueTest extends KernelTestCase
         self::assertEquals($direct, $waited);
         self::assertSame([['offer.txt'], ['offer.txt']], $files);
         self::assertSame('DE', $waited['client_country'] ?? null);
+    }
+
+    /** The page that asked may be closed long before the answer is there, so the worker records the version. */
+    public function testAnAnswerAskedForAgainReplacesTheOneBeforeWithoutThePage(): void
+    {
+        $question = $this->said($this->chat, 'How wide is the niche?', $this->ben, track: 41);
+        $before = $this->said($this->chat, 'One metre.', $this->ben, 'OUT', track: 41);
+        $others = $this->said($this->chat, 'I ask the joiner.', $this->ana, track: 42);
+        $this->during[] = fn () => $this->say($this->ben, 'How wide is the niche?', options: new StreamTurnOptions(again: new StreamAgain((int) $before->getId(), false)));
+        $this->say($this->ana, 'And the door?');
+
+        $this->work();
+
+        $shown = $this->shown();
+        self::assertSame([(int) $question->getId()], array_keys($shown, 'How wide is the niche?', true), 'the question stands there once');
+        self::assertNotContains('One metre.', $shown);
+        self::assertArrayHasKey((int) $others->getId(), $shown);
+        self::assertCount(2, array_keys($shown, 'Two metres.', true), 'the answer to her and the new one to him');
+    }
+
+    public function testAnEditThatWaitedReplacesTheEarlierWording(): void
+    {
+        $before = $this->said($this->chat, 'How wide is the niche?', $this->ben, track: 41);
+        $this->said($this->chat, 'One metre.', $this->ben, 'OUT', track: 41);
+        $this->said($this->chat, 'I ask the joiner.', $this->ana, track: 42);
+        $this->during[] = fn () => $this->say(
+            $this->ben,
+            'How wide is the niche with the door?',
+            options: new StreamTurnOptions(reasoning: true, reasoningEffort: 'high', modelId: '17', ragGroupKey: 'Contracts'),
+            editOf: (int) $before->getId(),
+        );
+        $this->say($this->ana, 'And the door?');
+
+        $this->work();
+
+        $asked = $this->asked[1]['options'];
+        self::assertSame([17, true, 'high'], [$asked['override_model_id'] ?? null, $asked['reasoning'] ?? null, $asked['reasoning_effort'] ?? null]);
+        self::assertNotSame('Contracts', $asked['rag_group_key'] ?? null, 'a chat in a project searches the folder of the project');
+
+        self::assertSame(['I ask the joiner.', 'And the door?', 'How wide is the niche with the door?', 'Two metres.', 'Two metres.'], array_values($this->shown()));
+    }
+
+    public function testNobodyReplacesWhatSomebodyElseAskedByWaiting(): void
+    {
+        $question = $this->said($this->chat, 'How wide is the niche?', $this->ana, track: 41);
+        $answer = $this->said($this->chat, 'One metre.', $this->ana, 'OUT', track: 41);
+        $elsewhere = $this->said($this->newChat($this->ben, null), 'One metre.', $this->ben, 'OUT', track: 41);
+        $this->during[] = function () use ($question, $answer, $elsewhere): void {
+            $this->say($this->ben, 'Again hers', options: new StreamTurnOptions(again: new StreamAgain((int) $answer->getId(), false)));
+            $this->say($this->ben, 'Again of another chat', options: new StreamTurnOptions(again: new StreamAgain((int) $elsewhere->getId(), false)));
+            $this->say($this->ben, 'Her question', editOf: (int) $question->getId());
+            $this->say($this->ben, 'Her answer', editOf: (int) $answer->getId());
+        };
+        $this->say($this->ana, 'And the door?');
+
+        $this->work();
+
+        self::assertCount(5, $this->asked, 'everybody is answered');
+        self::assertSame(
+            ['How wide is the niche?', 'One metre.', 'And the door?', 'Again hers', 'Again of another chat', 'Her question', 'Her answer'],
+            \array_slice(array_values($this->shown()), 0, 7),
+        );
     }
 
     public function testAnAnswerKnowsTheOneBeforeItAndNoneThatStillWaits(): void
@@ -800,13 +863,13 @@ final class SharedTurnQueueTest extends KernelTestCase
      *
      * @return list<array<string, mixed>> the events of the stream
      */
-    private function say(User $person, string $text, ?Chat $chat = null, array $fileIds = [], ?StreamTurnOptions $options = null, ?string $continue = null, ?StreamQuote $quote = null): array
+    private function say(User $person, string $text, ?Chat $chat = null, array $fileIds = [], ?StreamTurnOptions $options = null, ?string $continue = null, ?StreamQuote $quote = null, ?int $editOf = null): array
     {
         $turn = new StreamTurnRequest(
             caller: new StreamCaller($person, 'de', clientCountry: 'DE', clientTimezone: 'Europe/Berlin'),
             chatId: (string) ($chat ?? $this->chat)->getId(),
             trackId: (string) ++$this->track,
-            input: new StreamUserInput($text, $fileIds, $continue, $quote),
+            input: new StreamUserInput($text, $fileIds, $continue, $quote, editOf: $editOf),
             options: $options ?? new StreamTurnOptions(),
         );
         ob_start();
@@ -830,6 +893,18 @@ final class SharedTurnQueueTest extends KernelTestCase
         self::assertInstanceOf(Message::class, $message);
 
         return $message;
+    }
+
+    /** @return array<int, string> the texts everybody sees in the chat, by message */
+    private function shown(): array
+    {
+        $this->entityManager()->clear();
+        $shown = [];
+        foreach (MessageApiFormatter::visible($this->entityManager()->getRepository(Message::class)->findBy(['chatId' => $this->chat->getId()], ['id' => 'ASC'])) as $message) {
+            $shown[(int) $message->getId()] = $message->getText();
+        }
+
+        return $shown;
     }
 
     /** @return list<string> what the model reads of the chat before this message */

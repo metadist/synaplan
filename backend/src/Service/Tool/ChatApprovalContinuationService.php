@@ -152,7 +152,7 @@ final readonly class ChatApprovalContinuationService
      */
     private function text(string $outcome, Approval $approval, ?string $detail, string $locale): string
     {
-        $preview = trim((string) $approval->getPreview());
+        $preview = ApprovalArgsRedactor::withoutMore(trim((string) $approval->getPreview()));
         if ('' === $preview) {
             $preview = $approval->getTool();
         }

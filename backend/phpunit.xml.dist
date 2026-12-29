@@ -115,6 +115,9 @@
         <env name="TELEGRAM_API_BASE_URL" value="http://telegram-stub:3998" force="true" />
         <env name="TELEGRAM_WEBHOOK_BASE_URL" value="https://e2e.synaplan.test" force="true" />
         <env name="TELEGRAM_ALLOW_LOCAL_WEBHOOK" value="false" force="true" />
+        <!-- .env.test turns this on for the browser tests; each test here stores the switch it needs. -->
+        <server name="PROJECTS_SHARING_ENABLED" value="" force="true" />
+        <env name="PROJECTS_SHARING_ENABLED" value="" force="true" />
     </php>
 
     <testsuites>

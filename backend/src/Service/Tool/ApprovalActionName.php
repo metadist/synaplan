@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Service\Tool;
 
 use App\Entity\Approval;
+use App\Service\Chat\Loop\ChatRunNotion;
+use App\Service\Multitask\Plan\Capability;
+use App\Service\Tool\Source\SkillToolSource;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
@@ -22,7 +25,7 @@ final readonly class ApprovalActionName
     private const UNNAMED_KEY = 'email.approval_request.unnamed_tool';
     /** The title of a skill is its capability code, not a name. */
     private const SKILL_PREFIX = 'skill:';
-    /** The notice is rendered from Markdown, and a title is free text of another person: `of()` never returns a link. The digest shows `summary()` as it stands. */
+    /** The notice is rendered from Markdown, and a title is free text of another person: `of()` never returns a link. Everything else shows `ofStored()` as plain text. */
     private const LINK_MARKUP = '~[\[\]<>]|\(?[a-z][a-z0-9+.-]*://[^\s)]*\)?~iu';
     private const MAX_CHARS = 120;
 
@@ -44,17 +47,48 @@ final readonly class ApprovalActionName
     }
 
     /**
-     * The stored approval in one line: the name of its action and what it does.
-     * The row keeps the title the tool had when it asked, so the name of a
-     * built-in action is looked up here, for rows of any age.
+     * The name of a stored approval's action. The row keeps the title the tool
+     * had when it asked, so the name of a built-in action is looked up here,
+     * for rows of any age.
      */
-    public function summary(Approval $approval, string $locale): string
+    public function ofStored(Approval $approval, string $locale): string
     {
-        [$title, $details] = ApprovalArgsRedactor::parts((string) $approval->getPreview());
-        $name = $this->ofBuiltIn($approval->getTool(), $locale)
-            ?? ('' === trim($title) || $title === $approval->getTool() ? $this->unnamed($locale) : $title);
+        $title = self::storedTitle($approval);
 
-        return trim((string) preg_replace('/\s+/u', ' ', '' === $details ? $name : $name.ApprovalArgsRedactor::TITLE_END.$details));
+        return $this->ofBuiltIn(self::action($approval), $locale)
+            ?? ('' === trim($title) || $title === $approval->getTool() ? $this->unnamed($locale) : $title);
+    }
+
+    /** The action a person approves: the tool, or the one of Synaplan that uses it. */
+    public static function action(Approval $approval): string
+    {
+        return ChatRunNotion::asksFor($approval->getTool(), $approval->getArgs() ?? [])
+            ? SkillToolSource::nameFor(Capability::SaveToNotion)
+            : $approval->getTool();
+    }
+
+    /** Whether Synaplan itself names the action and what it is given. */
+    public function isBuiltIn(string $tool): bool
+    {
+        return null !== $this->ofBuiltIn($tool, 'en');
+    }
+
+    /** A title may hold the sign that ends it, so the first detail says where it ends. */
+    private static function storedTitle(Approval $approval): string
+    {
+        $preview = (string) $approval->getPreview();
+        $ends = [];
+        foreach (array_keys($approval->getArgs() ?? []) as $name) {
+            $at = mb_strpos($preview, ApprovalArgsRedactor::TITLE_END.$name.': ');
+            if (false !== $at) {
+                $ends[] = $at;
+            }
+        }
+        if ([] !== $ends) {
+            return mb_substr($preview, 0, min($ends));
+        }
+
+        return ApprovalArgsRedactor::parts($preview)[0];
     }
 
     /** Null for a tool that brings its own title. */

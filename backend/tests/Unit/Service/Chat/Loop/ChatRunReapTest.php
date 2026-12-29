@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Service\Chat\Loop;
 use App\Entity\Approval;
 use App\Message\RunChatUnit;
 use App\Repository\ApprovalRepository;
+use App\Repository\ChatRepository;
 use App\Service\Chat\Loop\ChatRunApprovals;
 use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunEnd;
@@ -449,7 +450,7 @@ final class ChatRunReapTest extends ChatLoopCase
     {
         $repo = $this->rows();
 
-        return new ChatRunReapPolicy($this->store, $repo, new ChatRunApprovals($repo, $this->clock, ApprovalArgsFactory::create()), $this->resume($repo), $this->step, $this->handler, $this->createStub(ChatRunMediaWake::class));
+        return new ChatRunReapPolicy($this->store, $repo, new ChatRunApprovals($repo, $this->clock, ApprovalArgsFactory::create()), $this->resume($repo), $this->step, $this->handler, $this->createStub(ChatRunMediaWake::class), $this->createStub(ChatRepository::class));
     }
 
     private function rows(): ApprovalRepository

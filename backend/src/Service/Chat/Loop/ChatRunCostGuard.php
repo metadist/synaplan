@@ -37,6 +37,10 @@ final readonly class ChatRunCostGuard
     public const NEARLY_USED = 'The monthly budget of this person is nearly used up. Finish up now: work with what you already have and write the answer. '
         .'When that leaves something undone that the person asked for, name it and say in one short sentence, in the language of your answer, that you stopped there because the monthly budget is nearly used up. Give no other reason for it.';
 
+    /** The same in a chat several people write in: all of them read the answer, and the budget is a matter of the person who asked. */
+    public const NEARLY_USED_SHARED = 'A usage limit is nearly reached. Finish up now: work with what you already have and write the answer. '
+        .'When that leaves something undone that the person asked for, name it and say in one short sentence, in the language of your answer, that you stopped there because of a usage limit. Give no other reason for it.';
+
     private const SOFT_PERCENT = 80;
 
     public function __construct(
@@ -66,8 +70,13 @@ final readonly class ChatRunCostGuard
         return new ChatRunCostCheck(null, $planned * 100 >= $limit * self::SOFT_PERCENT);
     }
 
+    public static function note(bool $shared): string
+    {
+        return $shared ? self::NEARLY_USED_SHARED : self::NEARLY_USED;
+    }
+
     /**
-     * The transcript without {@see self::NEARLY_USED}, for a call the note is not meant for.
+     * The transcript without {@see self::note()}, for a call the note is not meant for.
      *
      * @param list<array<string, mixed>> $messages
      *
@@ -75,7 +84,7 @@ final readonly class ChatRunCostGuard
      */
     public static function withoutNote(array $messages): array
     {
-        return array_values(array_filter($messages, static fn (array $message): bool => self::NEARLY_USED !== ($message['content'] ?? null)));
+        return array_values(array_filter($messages, static fn (array $message): bool => !\in_array($message['content'] ?? null, [self::NEARLY_USED, self::NEARLY_USED_SHARED], true)));
     }
 
     /** The reserve for the wrap-up: its estimate, at least the configured share of the limit. */

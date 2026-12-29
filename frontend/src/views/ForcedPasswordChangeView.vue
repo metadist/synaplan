@@ -33,7 +33,7 @@
               type="password"
               required
               autocomplete="current-password"
-              class="w-full px-4 py-3 rounded-xl surface-chip txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-colors border-0"
+              class="w-full px-4 py-3 rounded-xl surface-chip txt-primary focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-colors border-0"
               :placeholder="$t('forcedPasswordChange.currentPasswordPlaceholder')"
               data-testid="input-current-password"
             />
@@ -49,7 +49,7 @@
               type="password"
               required
               autocomplete="new-password"
-              class="w-full px-4 py-3 rounded-xl surface-chip txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-colors border-0"
+              class="w-full px-4 py-3 rounded-xl surface-chip txt-primary focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-colors border-0"
               :aria-invalid="passwordErrors.length > 0"
               :placeholder="$t('forcedPasswordChange.newPasswordPlaceholder')"
               data-testid="input-new-password"
@@ -75,7 +75,7 @@
               type="password"
               required
               autocomplete="new-password"
-              class="w-full px-4 py-3 rounded-xl surface-chip txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-colors border-0"
+              class="w-full px-4 py-3 rounded-xl surface-chip txt-primary focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-colors border-0"
               :placeholder="$t('forcedPasswordChange.confirmPasswordPlaceholder')"
               data-testid="input-confirm-password"
             />

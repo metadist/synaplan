@@ -49,7 +49,7 @@
             autocapitalize="off"
             autocorrect="off"
             spellcheck="false"
-            class="onboarding-input surface-chip txt-primary placeholder:txt-secondary mt-3"
+            class="onboarding-input surface-chip txt-primary mt-3"
             :placeholder="$t('onboarding.server.customPlaceholder')"
             data-testid="input-server-url"
             @keydown.enter.prevent="connect"

@@ -28,6 +28,11 @@ final class ChatLoopPrompt
         .'Answer from what you already know. Say in one short sentence, in the language of your answer, '
         .'that a deeper answer was not possible because the monthly budget is nearly used up.';
 
+    /** The same in a chat several people write in, where the others read the answer too. */
+    public const LOW_BUDGET_SHARED = 'A usage limit is nearly reached, so this answer cannot use tools or search. '
+        .'Answer from what you already know. Say in one short sentence, in the language of your answer, '
+        .'that a deeper answer was not possible because of a usage limit.';
+
     /**
      * Said in the first call when the person asked for a search for this
      * message (in its words, with the chat's web switch or `/search`). The

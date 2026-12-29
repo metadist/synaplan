@@ -15,7 +15,6 @@ use App\Repository\ConfigRepository;
 use App\Repository\InboundEmailHandlerRepository;
 use App\Repository\PromptRepository;
 use App\Repository\SavedTaskRepository;
-use App\Repository\SavedTaskRunRepository;
 use App\Repository\WidgetRepository;
 use App\Service\Agent\AgentTriggerMaterializer;
 use App\Service\Agent\Definition\AgentDefinition;
@@ -559,7 +558,6 @@ final class SavedTaskAgentLinkTest extends TestCase
 
         return new SavedTaskService(
             $this->repository(),
-            $this->createStub(SavedTaskRunRepository::class),
             $prompts,
             $this->createStub(SavedTaskGraphValidator::class),
             new ScheduleParser(),

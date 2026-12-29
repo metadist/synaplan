@@ -254,7 +254,7 @@
                   <button
                     type="button"
                     :disabled="uploadingIcon"
-                    class="flex-1 px-4 py-2 border-2 border-dashed border-light-border/30 dark:border-dark-border/20 rounded-xl hover:border-[var(--brand)]/50 transition-colors txt-secondary hover:txt-primary flex items-center justify-center gap-2 disabled:opacity-50"
+                    class="flex-1 px-4 py-2 border-2 border-dashed border-light-border/30 dark:border-dark-border/20 rounded-xl hover:border-[var(--brand)]/50 transition-colors txt-secondary enabled:hover:txt-primary flex items-center justify-center gap-2 disabled:opacity-50"
                     data-testid="btn-upload-icon"
                     @click="triggerIconUpload"
                   >

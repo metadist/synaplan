@@ -14,13 +14,12 @@ vi.mock('@/services/api/promptsApi', () => ({
 vi.mock('@/services/api/configApi', () => ({
   configApi: { getModels: vi.fn().mockResolvedValue({ success: true, models: {} }) },
 }))
-vi.mock('@/services/api/savedTasksApi', () => ({
-  savedTasksApi: { list: vi.fn().mockResolvedValue([]) },
-}))
+const listTasks = vi.hoisted(() => vi.fn())
+vi.mock('@/services/api/savedTasksApi', () => ({ savedTasksApi: { list: listTasks } }))
 vi.mock('@/services/api/iamApi', () => ({
   iamApi: { listSharedWithMe: vi.fn().mockResolvedValue([]) },
 }))
-vi.mock('@/composables/useSavedTasksFeature', () => ({ isSavedTasksEnabled: () => false }))
+vi.mock('@/composables/useSavedTasksFeature', () => ({ isSavedTasksEnabled: () => true }))
 vi.mock('@/composables/useIamFeature', () => ({ isIamSharingEnabled: () => false }))
 vi.mock('@/stores/auth', () => ({
   useAuthStore: () => ({ isAdmin: false, user: { id: 1 } }),
@@ -63,6 +62,7 @@ const stubs = {
 describe('TaskPromptsConfiguration', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    listTasks.mockResolvedValue([])
   })
 
   it('shows a loading state instead of an empty search while topics are in flight', async () => {
@@ -116,5 +116,47 @@ describe('TaskPromptsConfiguration', () => {
     )
     expect(wrapper.find('[data-testid="text-no-prompts"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="text-no-prompts-match"]').exists()).toBe(false)
+  })
+
+  describe('when the task of the open topic is deleted', () => {
+    const topic = (id: number, name: string) => ({
+      id,
+      topic: name,
+      name,
+      prompt: `Text of ${name}`,
+      language: 'en',
+      metadata: {},
+    })
+
+    /** Opens the first topic and deletes its task there; the server then lists `left`. */
+    async function deleteItsTask(left: unknown[]) {
+      const [scheduled, own] = [topic(5, 'saved-1766990000001'), topic(6, 'recipes')]
+      getPrompts.mockResolvedValueOnce([scheduled, own]).mockResolvedValue(left)
+      listTasks.mockResolvedValue([{ id: 9, promptId: 5, name: 'Weekly weather' }])
+      const wrapper = mount(TaskPromptsConfiguration, { global: { stubs } })
+      await flushPromises()
+      await wrapper.get('[data-testid="card-prompt-saved-1766990000001"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('[data-testid="section-prompt-header"]').exists()).toBe(true)
+
+      wrapper.getComponent({ name: 'SavedTaskCard' }).vm.$emit('deleted', 9)
+      await flushPromises()
+      return wrapper
+    }
+
+    it('closes the topic that was only made for it', async () => {
+      const wrapper = await deleteItsTask([topic(6, 'recipes')])
+
+      expect(wrapper.find('[data-testid="section-prompt-header"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="card-prompt-saved-1766990000001"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="card-prompt-recipes"]').exists()).toBe(true)
+    })
+
+    it('leaves a topic open that is still there', async () => {
+      const wrapper = await deleteItsTask([topic(5, 'saved-1766990000001'), topic(6, 'recipes')])
+
+      expect(wrapper.find('[data-testid="section-prompt-header"]').exists()).toBe(true)
+      expect(wrapper.findComponent({ name: 'SavedTaskCard' }).exists()).toBe(false)
+    })
   })
 })

@@ -19,6 +19,7 @@ import { collapseApiToolTurn } from '@/utils/apiToolTurn'
 import { adoptGeneratedFileMarker, generatedFileParts } from '@/utils/generatedFileMarker'
 import { extractPastedBlocks } from '@/utils/pastedContent'
 import { adoptEffort, effortFields, type MessageEffort } from '@/utils/messageEffort'
+import { peopleFields, type ApiMessagePeople } from '@/utils/messagePeople'
 import { adoptNotes, noteFields, type ApiMessageNotes } from '@/utils/messageNotes'
 import {
   buildUploadUrl,
@@ -36,6 +37,11 @@ import {
 } from '@/utils/mediaFailureNotice'
 
 export { parseMediaJobPayload }
+export {
+  IN_PROGRESS_TURN_ID,
+  mapInProgressTurn,
+  type ApiInProgressTurn,
+} from '@/utils/inProgressTurn'
 
 /**
  * Issue #1070: single authoritative mapping from the persisted API row
@@ -291,7 +297,7 @@ export interface ApiLoadedAttachmentFile {
 }
 
 /** Message row from GET /chats/{id}/messages and GET /messages/{id} */
-export interface ApiLoadedMessageRow extends MessageEffort, ApiMessageNotes {
+export interface ApiLoadedMessageRow extends MessageEffort, ApiMessageNotes, ApiMessagePeople {
   id: number
   direction?: string
   text?: string
@@ -605,6 +611,7 @@ export function mapApiMessageRow(m: ApiLoadedMessageRow): Message {
     errorDebug: role === 'assistant' ? (m.errorDebug ?? null) : null,
     errorMessage: mediaFailureSentence(role, text, m.errorReason, parseMediaJobPayload(m.mediaJob)),
     ...noteFields(role, m),
+    ...peopleFields(m),
     backendMessageId: m.id,
     quotedText: m.quotedText ?? null,
     quotedMessageId: m.quotedMessageId ?? null,
@@ -625,25 +632,6 @@ export function mapApiMessageRow(m: ApiLoadedMessageRow): Message {
   }
 }
 
-/** In-progress turn payload from GET /chats/{id}/messages (#1142 / #1343). */
-export interface ApiInProgressTurn {
-  reply_node: string
-  cards: Array<
-    {
-      nodeId: string
-      capability: string
-      kind: string
-      state: string
-      text?: string | null
-      url?: string | null
-      error?: string | null
-      query?: string | null
-      resultsCount?: number | null
-      type?: string | null
-    } & CardTraceWire
-  >
-}
-
 /**
  * A turn that is still generating, as reported by the chat history endpoints.
  *
@@ -658,56 +646,6 @@ export interface ApiActiveRun {
   lastSeq: number
   partialText: string
   replyMessageId?: number | null // the answer stored while the spoken reply is still made
-}
-
-/** Stable client id for the synthesized in-progress assistant bubble (#1142). */
-export const IN_PROGRESS_TURN_ID = 'in-progress-turn'
-
-/**
- * Issue #1142 / #1343: build a provisional assistant message from the
- * in-progress turn payload so that reloading (or returning to) a chat while a
- * multi-task turn is still running shows the running/completed task cards —
- * including settled text/url/error — instead of only the bare user prompt. The
- * real assistant message replaces this on the next reload once the turn
- * completes and its OUT row exists.
- *
- * The bubble carries a fixed synthetic id (never `backend-*`), so it can't
- * collide with a persisted row and is ignored by the reconcile path (which
- * keys on `backendMessageId`).
- */
-export function mapInProgressTurn(turn: ApiInProgressTurn): Message {
-  const cards = turn.cards.map((c) => ({
-    nodeId: c.nodeId,
-    capability: c.capability,
-    kind: isTaskCardKind(c.kind) ? c.kind : ('text' as TaskCardKind),
-    state: isTaskCardState(c.state) ? c.state : ('running' as TaskCardState),
-    text: typeof c.text === 'string' ? c.text : '',
-    ...(typeof c.url === 'string' && c.url ? { url: c.url } : {}),
-    ...(typeof c.error === 'string' && c.error
-      ? { error: stripStoredAdminDiagnostics(c.error) }
-      : {}),
-    ...(typeof c.query === 'string' && c.query ? { query: c.query } : {}),
-    ...(typeof c.resultsCount === 'number' && c.resultsCount > 0
-      ? { resultsCount: c.resultsCount }
-      : {}),
-    ...(typeof c.type === 'string' && c.type ? { mediaType: c.type } : {}),
-    ...cardTraceFrom(c),
-  }))
-
-  return {
-    id: IN_PROGRESS_TURN_ID,
-    role: 'assistant',
-    parts: [{ type: 'text', content: '' }],
-    timestamp: new Date(),
-    isStreaming: true,
-    modelLabel: 'AI',
-    wasMultitask: true,
-    taskPlan: {
-      active: true,
-      replyNode: turn.reply_node,
-      cards,
-    },
-  }
 }
 
 /**
@@ -799,6 +737,7 @@ export function reconcileLocalMessage(local: Message, persisted: Message): void 
   }
   adoptPersistedFailure(local, persisted)
   adoptNotes(local, persisted)
+  if (persisted.people) local.people = persisted.people
   adoptEffort(local, persisted)
   if (persisted.wasMultitask) {
     local.wasMultitask = true

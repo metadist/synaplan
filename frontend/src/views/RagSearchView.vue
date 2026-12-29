@@ -39,7 +39,7 @@
                   v-model="query"
                   type="text"
                   :placeholder="$t('rag.searchPlaceholder')"
-                  class="w-full px-4 py-3 rounded-xl bg-chat border border-light-border/30 dark:border-dark-border/20 txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-all"
+                  class="w-full px-4 py-3 rounded-xl bg-chat border border-light-border/30 dark:border-dark-border/20 txt-primary focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-all"
                   :disabled="isSearching"
                   data-testid="input-query"
                   @keydown.enter.prevent="performSearch"
@@ -117,7 +117,7 @@
                     v-model="groupKey"
                     type="text"
                     :placeholder="$t('rag.optional')"
-                    class="w-full px-4 py-2.5 rounded-xl bg-chat border border-light-border/30 dark:border-dark-border/20 txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-all"
+                    class="w-full px-4 py-2.5 rounded-xl bg-chat border border-light-border/30 dark:border-dark-border/20 txt-primary focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-all"
                     data-testid="input-group-key"
                   />
                 </div>

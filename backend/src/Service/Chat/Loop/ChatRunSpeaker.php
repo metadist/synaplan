@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Loop;
 
+use App\AI\Stream\ThinkingFilter;
+use App\Service\Exception\StreamCancelledException;
 use App\Service\Run\RunClaim;
+use App\Service\Run\RunNotFound;
 use App\Service\Run\RunStoreUnavailable;
 
 /**
@@ -29,18 +32,9 @@ final class ChatRunSpeaker
     /** The most a run says; beyond it nothing more is streamed or kept. */
     public const MAX_SAID = 100_000;
 
-    private const OPEN = '<think>';
-    private const CLOSE = '</think>';
-
     private string $buffer = '';
 
-    /** Text not yet sorted into answer or thinking: it may end in part of a tag. */
-    private string $raw = '';
-
-    private bool $thinking = false;
-
-    /** After a thinking block the white space that follows it is not the answer either. */
-    private bool $afterThinking = false;
+    private readonly ThinkingFilter $thinking;
 
     private bool $spoke = false;
 
@@ -49,11 +43,12 @@ final class ChatRunSpeaker
         private readonly ChatRunState $state,
         private readonly RunClaim $claim,
     ) {
+        $this->thinking = new ThinkingFilter();
     }
 
     public function __invoke(string $delta): void
     {
-        $this->say($this->visible($delta));
+        $this->say($this->thinking->feed($delta));
     }
 
     private function say(string $delta): void
@@ -79,62 +74,8 @@ final class ChatRunSpeaker
     /** Sends what is left; call it once the model call returned or failed. */
     public function close(): void
     {
-        // A tag that never became whole was text; a block that never closed was thinking.
-        $rest = $this->thinking ? '' : $this->raw;
-        $this->raw = '';
-        $this->say($this->afterThinking ? ltrim($rest) : $rest);
+        $this->say($this->thinking->rest());
         $this->flush(last: true);
-    }
-
-    /** The part of the text gathered so far that is answer and can no longer turn into a tag. */
-    private function visible(string $delta): string
-    {
-        $this->raw .= $delta;
-        $out = '';
-        while ('' !== $this->raw) {
-            $tag = $this->thinking ? self::CLOSE : self::OPEN;
-            $at = stripos($this->raw, $tag);
-            if (false !== $at) {
-                if (!$this->thinking) {
-                    $out .= $this->answer(substr($this->raw, 0, $at));
-                }
-                $this->raw = substr($this->raw, $at + \strlen($tag));
-                $this->thinking = !$this->thinking;
-                $this->afterThinking = !$this->thinking;
-                continue;
-            }
-            $keep = self::partialTag($this->raw, $tag);
-            $ready = substr($this->raw, 0, \strlen($this->raw) - $keep);
-            $this->raw = substr($this->raw, \strlen($ready));
-            if (!$this->thinking) {
-                $out .= $this->answer($ready);
-            }
-            break;
-        }
-
-        return $out;
-    }
-
-    private function answer(string $text): string
-    {
-        if ($this->afterThinking) {
-            $text = ltrim($text);
-            $this->afterThinking = '' === $text;
-        }
-
-        return $text;
-    }
-
-    /** How many bytes at the end of the text could be the start of the tag. */
-    private static function partialTag(string $text, string $tag): int
-    {
-        for ($n = min(\strlen($tag) - 1, \strlen($text)); $n > 0; --$n) {
-            if (0 === strncasecmp(substr($text, -$n), $tag, $n)) {
-                return $n;
-            }
-        }
-
-        return 0;
     }
 
     /** Caps a text the run says without a model call, such as the first answer made in the request. */
@@ -146,7 +87,12 @@ final class ChatRunSpeaker
     /**
      * A short outage of the store must not end a call that is being paid for:
      * the piece goes out with the next one. The last one is only kept for the
-     * stored answer then.
+     * stored answer then. A run that was deleted meanwhile, with its chat,
+     * has no listener any more: that ends the call like a stop, so what it
+     * cost until then is billed and the provider is not blamed.
+     *
+     * @throws StreamCancelledException during the call, when the run is gone
+     * @throws RunNotFound              after the call, when the run is gone
      */
     private function flush(bool $last = false): void
     {
@@ -167,6 +113,8 @@ final class ChatRunSpeaker
 
                 return;
             }
+        } catch (RunNotFound $gone) {
+            throw $last ? $gone : new StreamCancelledException('The run was deleted during its model call.', 0, $gone);
         }
         $this->state->said .= $piece;
     }

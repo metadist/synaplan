@@ -87,7 +87,7 @@ final class ApprovalController extends AbstractController
         $status = (string) $request->query->get('status', 'pending');
         $approvals = $this->approvals->listFor($user, $status);
         foreach ($this->reviews->forReviewer($user, $status) as $approval) {
-            $row = $this->approvals->toArray($approval);
+            $row = $this->approvals->toArray($approval, $user);
             $row['canDecide'] = true;
             $approvals[] = $row;
         }
@@ -157,7 +157,7 @@ final class ApprovalController extends AbstractController
             $this->bus->dispatch(new ResumeApprovalCommand((int) $approval->getId()));
         }
 
-        return $this->approvalJson($this->forViewer($this->approvals->toArray($approval), $user));
+        return $this->approvalJson($this->forViewer($this->approvals->toArray($approval, $user), $user));
     }
 
     #[Route('/{id}/reject', name: 'reject', methods: ['POST'], requirements: ['id' => '\d+'])]
@@ -208,7 +208,7 @@ final class ApprovalController extends AbstractController
             $this->bus->dispatch(new ResumeChatRunCommand((int) $approval->getId()));
         }
 
-        return $this->approvalJson($this->forViewer($this->approvals->toArray($approval), $user));
+        return $this->approvalJson($this->forViewer($this->approvals->toArray($approval, $user), $user));
     }
 
     #[Route('/{id}', name: 'show', methods: ['GET'], requirements: ['id' => '\d+'])]
@@ -454,7 +454,7 @@ final class ApprovalController extends AbstractController
 
             return $this->json(['success' => false, 'error' => $e->getMessage(), 'code' => $e->reason], $status);
         }
-        $row = $this->approvals->toArray($approval);
+        $row = $this->approvals->toArray($approval, $user);
         $row['canDecide'] = false;
 
         return $this->approvalJson($row);

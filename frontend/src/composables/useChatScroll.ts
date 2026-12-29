@@ -1,7 +1,8 @@
 import { nextTick, onUnmounted, ref, watch, type Ref } from 'vue'
 import { useJumpToBottom } from '@/composables/useJumpToBottom'
 import { useChatsStore } from '@/stores/chats'
-import { useHistoryStore, type Message } from '@/stores/history'
+import { useHistoryStore, type Message, type Part } from '@/stores/history'
+import { useSharedChatStore } from '@/stores/sharedChat'
 
 // Optical breathing room kept below the container's top edge once a long
 // streaming message gets pinned there.
@@ -234,13 +235,47 @@ function watchHeights(state: ScrollState, isStreaming: () => boolean, onChange: 
 function streamingLength(messages: Message[]): number {
   const streaming = messages.find((m) => m.isStreaming)
   if (!streaming) return 0
+  return partsLength(streaming.parts)
+}
+
+function partsLength(parts: Part[]): number {
   let total = 0
-  for (const p of streaming.parts) {
+  for (const p of parts) {
     if ((p.type === 'text' || p.type === 'thinking') && p.content) {
       total += p.content.length
     }
   }
   return total
+}
+
+/** Follows new messages and a growing answer, the reader's own or one read along. */
+function followAnswers(state: ScrollState, onHeight: () => void): void {
+  const historyStore = useHistoryStore()
+  const shared = useSharedChatStore()
+  const isStreaming = () => historyStore.messages.some((m) => m.isStreaming)
+  watchHeights(state, () => shared.answer !== null || isStreaming(), onHeight)
+
+  // Two targeted watchers instead of one deep one, which fired on every
+  // streaming chunk and memory update and made the container thrash: a new
+  // message scrolls once; a growing answer is followed, at most once per frame
+  // because `renderStreamingContent` is throttled via requestAnimationFrame.
+  watch(
+    () => historyStore.messages.length + (shared.answer ? 1 : 0),
+    () => scrollToEnd(state, false)
+  )
+  watch(
+    () =>
+      streamingLength(historyStore.messages) +
+      (shared.answer ? partsLength(shared.answer.parts) : 0),
+    () => followStreaming(state)
+  )
+  // Several people write here, and an answer is done: the finished message takes
+  // the place of the words read along, or the reader's own answer that had to
+  // wait gets its footer. The count stays the same, but the list grows.
+  watch(
+    () => shared.answer === null && !(shared.active && isStreaming()),
+    (finished) => finished && followStreaming(state)
+  )
 }
 
 /**
@@ -287,24 +322,7 @@ export function useChatScroll(container: Ref<HTMLElement | null>) {
     await loadOlderAtTop(state, loadOlder)
   }
 
-  watchHeights(
-    state,
-    () => historyStore.messages.some((m) => m.isStreaming),
-    () => noteResize(state.autoScroll.value)
-  )
-
-  // Two targeted watchers instead of one deep one, which fired on every
-  // streaming chunk and memory update and made the container thrash: a new
-  // message scrolls once; a growing answer is followed, at most once per frame
-  // because `renderStreamingContent` is throttled via requestAnimationFrame.
-  watch(
-    () => historyStore.messages.length,
-    () => scrollToEnd(state, false)
-  )
-  watch(
-    () => streamingLength(historyStore.messages),
-    () => followStreaming(state)
-  )
+  followAnswers(state, () => noteResize(state.autoScroll.value))
 
   return {
     showJumpToBottom,

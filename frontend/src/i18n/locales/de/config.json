@@ -525,7 +525,7 @@
       "loadFailed": "Gespeicherte Aufgaben konnten nicht geladen werden.",
       "sharedLoadFailed": "Die mit dir geteilten Aufgaben konnten nicht geladen werden.",
       "delete": "Löschen",
-      "deleteConfirm": "Die gespeicherte Aufgabe \"{name}\" löschen? Freigaben dieser Aufgabe werden ebenfalls entfernt.",
+      "deleteConfirm": "Die gespeicherte Aufgabe \"{name}\" löschen? Freigaben dieser Aufgabe werden ebenfalls entfernt. Hast du sie im Chat mit „Später erneut ausführen“ gespeichert und ihr Thema nie geändert, wird das Thema mitgelöscht.",
       "deleteSuccess": "Gespeicherte Aufgabe gelöscht",
       "deleteFailed": "Die gespeicherte Aufgabe konnte nicht gelöscht werden.",
       "watches": {

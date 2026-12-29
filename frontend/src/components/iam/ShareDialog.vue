@@ -51,7 +51,7 @@
             <PermissionSelect
               v-model="permission"
               class="sm:w-44 shrink-0"
-              :allowed="allowedPermissions"
+              :allowed="allowedFor(subject?.type)"
               :kind="kind"
             />
             <button
@@ -76,6 +76,14 @@
             data-testid="iam-share-consequence"
           >
             {{ $t(shareConsequenceKey(kind, permission)) }}
+          </p>
+          <p
+            v-if="permission === 'edit' && writing?.hasMessages"
+            v-show="!suggestionsOpen"
+            class="mt-1 text-sm txt-primary"
+            data-testid="iam-share-sees-all"
+          >
+            {{ $t('iam.dialog.writerSeesAll') }}
           </p>
           <p v-show="!suggestionsOpen" class="text-sm txt-secondary" data-testid="iam-share-find">
             {{ $t(shareFindKey(kind)) }}
@@ -131,7 +139,7 @@
                 <PermissionSelect
                   class="sm:w-40 shrink-0"
                   :model-value="row.permission"
-                  :allowed="allowedPermissions"
+                  :allowed="allowedFor(row.subjectType)"
                   :kind="kind"
                   :disabled="row.effective === false"
                   @update:model-value="changePermission(row, $event)"
@@ -170,21 +178,25 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, toRef, useId, watch } from 'vue'
+import { nextTick, onUnmounted, ref, toRef, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDialog } from '@/composables/useDialog'
 import { useModalFocus } from '@/composables/useModalFocus'
 import { useNotification } from '@/composables/useNotification'
 import { iamApi, type IamShare, type IamSubject } from '@/services/api/iamApi'
+import { useChatsStore } from '@/stores/chats'
+import { useHistoryStore } from '@/stores/history'
+import { useSharedChatStore } from '@/stores/sharedChat'
 import { ApiError } from '@/services/api/httpClient'
 import { CONTENT_BLOCKED } from '@/services/api/moderationApi'
 import {
   defaultSharePermission,
-  SHARE_PERMISSIONS,
   shareConsequenceKey,
   shareFindKey,
+  sharePermissions,
   shareRemoveConfirmKey,
   type ShareKind,
+  type WritingOffer,
 } from '@/utils/shareCopy'
 import ContentBlockedNotice from '@/components/feedback/ContentBlockedNotice.vue'
 import PermissionSelect from './PermissionSelect.vue'
@@ -224,7 +236,17 @@ const confirmingRemove = ref(false)
 const titleId = useId()
 let highlightTimer: ReturnType<typeof setTimeout> | null = null
 
-const allowedPermissions = computed(() => [...SHARE_PERMISSIONS[props.kind]])
+const writing = ref<WritingOffer>(null)
+const allowedFor = (subjectType?: string) =>
+  sharePermissions(props.kind, writing.value, subjectType)
+
+// Everyone at once can not write in a chat: the level picked before goes back.
+watch(
+  () => allowedFor(subject.value?.type),
+  (allowed) => {
+    if (!allowed.includes(permission.value)) permission.value = defaultSharePermission(props.kind)
+  }
+)
 
 const shareKey = (row: Pick<IamShare, 'subjectType' | 'subjectId'>) =>
   `${row.subjectType}:${row.subjectId}`
@@ -244,9 +266,11 @@ const load = async () => {
     const result = await iamApi.listShares(props.kind, props.resourceId)
     shares.value = result.shares
     blocked.value = result.shareBlocked
+    writing.value = result.writing
     loadError.value = false
   } catch {
     shares.value = []
+    writing.value = null
     loadError.value = true
     showError(t('iam.dialog.loadFailed'))
   }
@@ -293,6 +317,21 @@ const rowLabel = (row: IamShare) => {
   return row.name || row.email || String(row.subjectId)
 }
 
+/** The server refuses "Can write" for a chat outside a project; a plain sentence says so. */
+const refusalKey = (err: unknown, otherwise: string) =>
+  props.kind === 'conversation' && err instanceof ApiError && err.status === 422
+    ? 'iam.dialog.writeNotPossible'
+    : otherwise
+
+/** The open chat becomes one several people write in, or stops being one, without a reload. */
+const noteChatShared = () => {
+  if (props.kind !== 'conversation') return
+  const id = Number(props.resourceId)
+  if (useChatsStore().activeChatId !== id) return
+  void useHistoryStore().loadMessages(id, 0, 50, true)
+  void useSharedChatStore().loadMembers()
+}
+
 const grant = async () => {
   if (!subject.value) return
   const who = subjectLabel(subject.value)
@@ -309,13 +348,14 @@ const grant = async () => {
     subject.value = null
     picker.value?.resetQuery()
     await load()
+    noteChatShared()
     markHighlighted(key)
     showSuccess(t('iam.dialog.sharedFind', { name: who, find: t(shareFindKey(props.kind)) }))
   } catch (err) {
     if (err instanceof ApiError && err.code === CONTENT_BLOCKED) {
       blocked.value = true
     } else {
-      showError(t('iam.dialog.saveFailed'))
+      showError(t(refusalKey(err, 'iam.dialog.saveFailed')))
     }
   } finally {
     saving.value = false
@@ -334,9 +374,12 @@ const changePermission = async (row: IamShare, next: string) => {
       subjectId: row.subjectId,
       permission: next,
     })
-  } catch {
+    noteChatShared()
+  } catch (err) {
     row.permission = previous
-    showError(t('iam.dialog.permissionFailed'))
+    showError(t(refusalKey(err, 'iam.dialog.permissionFailed')))
+    // The chat may have left its project meanwhile.
+    if (next === 'edit') void load()
   }
 }
 
@@ -344,7 +387,7 @@ const remove = async (row: IamShare) => {
   confirmingRemove.value = true
   const ok = await confirm({
     title: t('iam.dialog.removeTitle'),
-    message: t(shareRemoveConfirmKey(props.kind), { name: rowLabel(row) }),
+    message: t(shareRemoveConfirmKey(props.kind, row.permission), { name: rowLabel(row) }),
     danger: true,
   }).finally(() => {
     confirmingRemove.value = false
@@ -353,6 +396,7 @@ const remove = async (row: IamShare) => {
   try {
     await iamApi.revokeShare(props.kind, props.resourceId, row.subjectType, row.subjectId)
     await load()
+    noteChatShared()
     showSuccess(t('iam.dialog.removed', { name: rowLabel(row) }))
   } catch {
     showError(t('iam.dialog.removeFailed'))

@@ -162,7 +162,7 @@
 
                 <button
                   v-if="isNative"
-                  class="text-sm txt-secondary hover:txt-primary transition-colors py-1"
+                  class="text-sm txt-secondary enabled:hover:txt-primary transition-colors py-1"
                   data-testid="paywall-restore"
                   :disabled="isProcessing"
                   @click="restorePurchases"

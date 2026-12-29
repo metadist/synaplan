@@ -356,7 +356,20 @@
     "continueFailed": "Impossible de continuer la réponse. Réessayez.",
     "guestChatKept": "Votre chat invité est maintenant dans vos chats.",
     "guestChatPending": "Votre chat invité est encore en train de répondre. Il apparaîtra dans vos chats dès qu'il aura terminé.",
-    "guestChatOpen": "Ouvrir le chat"
+    "guestChatOpen": "Ouvrir le chat",
+    "together": {
+      "replyTo": "Réponse à {name}",
+      "formerMember": "Ancien membre",
+      "waiting": "En attente de la réponse en cours",
+      "takeBack": "Annuler",
+      "takeBackFailed": "Impossible d’annuler. Veuillez réessayer.",
+      "unanswered": "Ce message n’a pas reçu de réponse.",
+      "stopped": "Arrêté avant qu’il y ait une réponse.",
+      "onlyCanAnswer": "Seul le compte de {name} peut répondre.",
+      "andMore": "{names} et {count} de plus",
+      "writers": "{names} écrivent ici.",
+      "notUsed": "Les souvenirs et les applications connectées ne sont pas utilisés ici."
+    }
   },
   "moderation": {
     "report": {
@@ -1338,8 +1351,13 @@
     "notifySaved": "Préférence de notification enregistrée.",
     "blocked": "Je ne peux pas faire cela. Un administrateur l’a désactivé.",
     "waitingForApproval": "En attente d’approbation",
-    "decidedLine": "{status} par {name} à {time}",
+    "decidedLine": "{status} par {name} le {time}",
     "requestHeading": "Voici la requête qui sera envoyée.",
+    "requestCut": "La requête est plus longue que ce qui est affiché ici.",
+    "requestCutFields": "Toutes les valeurs qui la remplissent figurent ci-dessous.",
+    "showWhole": "Afficher tout le texte",
+    "showLess": "Afficher moins",
+    "emptyField": "Vide",
     "mailNotConfigured": "L’e-mail n’est pas configuré. Les nouvelles demandes apparaissent ici dans Approbations.",
     "status": {
       "pending": "En attente",

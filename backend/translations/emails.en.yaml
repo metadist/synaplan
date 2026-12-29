@@ -67,6 +67,8 @@ email:
       'skill:send_to_platform': 'Send to a connected platform'
       'skill:mcp_action': 'Change data in a connected app'
       'code_run': 'Work on files with code'
+      'web_search': 'Search the web'
+      'web_fetch': 'Read a web page'
     body: "%tool% is waiting for your approval.\n\nNothing has been sent yet. Open Approvals to Approve or Reject:\n%url%"
 
   approval_digest:

@@ -51,6 +51,12 @@ function toolLabel(
   const named = entry.resourceName?.trim()
   if (named) return named
   const raw = stringField(subject, 'tool') || entry.resourceId.trim()
+  if (raw.startsWith('skill:')) {
+    // The name the approval card gives the action; a skill without one keeps its own.
+    const key = `approvals.skillTitle.${raw.slice('skill:'.length)}`
+    const title = translate(key)
+    if (title !== key) return title
+  }
   const mcp = /^(?:mcp__\d+__|mcp:\d+:)(.+)$/.exec(raw)
   const label = (mcp?.[1] ?? raw).trim()
   return label === '' ? translate('people.audit.tool.unnamed') : label

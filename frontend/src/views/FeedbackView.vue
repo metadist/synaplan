@@ -43,7 +43,7 @@
             <input
               v-model="searchQuery"
               type="text"
-              class="w-full pl-10 pr-9 py-2.5 rounded-xl surface-chip txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-brand/40 text-sm"
+              class="w-full pl-10 pr-9 py-2.5 rounded-xl surface-chip txt-primary focus:outline-none focus:ring-2 focus:ring-brand/40 text-sm"
               :placeholder="$t('feedback.list.searchPlaceholder')"
             />
             <button
@@ -203,7 +203,7 @@
                     </span>
                     <span
                       v-if="feedback.updated !== feedback.created"
-                      class="text-[10px] txt-secondary/60"
+                      class="text-[10px] txt-secondary"
                     >
                       · {{ $t('feedback.list.edited') }}
                     </span>
@@ -215,7 +215,7 @@
                       ref="editTextarea"
                       v-model="editValue"
                       rows="3"
-                      class="w-full px-4 py-3 rounded-xl surface-chip txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-brand/50 resize-none text-sm"
+                      class="w-full px-4 py-3 rounded-xl surface-chip txt-primary focus:outline-none focus:ring-2 focus:ring-brand/50 resize-none text-sm"
                     />
                     <div class="flex justify-end gap-2 mt-2">
                       <button
@@ -359,7 +359,7 @@
             <div class="flex justify-end gap-2">
               <button
                 type="button"
-                class="px-4 py-2 rounded-xl text-sm font-medium surface-chip txt-secondary hover:txt-primary"
+                class="px-4 py-2 rounded-xl text-sm font-medium surface-chip txt-secondary enabled:hover:txt-primary"
                 :disabled="deleteLoading"
                 @click="closeDeleteConfirm"
               >

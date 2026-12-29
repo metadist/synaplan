@@ -70,6 +70,18 @@ final readonly class AgentPublisher
         return $version;
     }
 
+    /** Whether a publish makes a new version. One without a change is refused and leaves the tasks as they are. */
+    public function wouldChange(Agent $agent): bool
+    {
+        $latest = $this->versions->findLatest((int) $agent->getId());
+
+        return null === $latest || !$this->identical(
+            $latest,
+            $this->validator->validate($agent->getDraft())->toArray(),
+            $this->instructionText($agent->getPromptId()),
+        );
+    }
+
     /**
      * @param array<string, mixed> $payload
      */

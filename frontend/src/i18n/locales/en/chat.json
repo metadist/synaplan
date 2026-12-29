@@ -356,7 +356,20 @@
     "continueFailed": "The response could not be continued. Try again.",
     "guestChatKept": "Your guest chat is now in your chats.",
     "guestChatPending": "Your guest chat is still answering. It moves into your chats once it is done.",
-    "guestChatOpen": "Open chat"
+    "guestChatOpen": "Open chat",
+    "together": {
+      "replyTo": "Reply to {name}",
+      "formerMember": "Former member",
+      "waiting": "Waiting for the current answer",
+      "takeBack": "Cancel",
+      "takeBackFailed": "Couldn't cancel. Please try again.",
+      "unanswered": "This message did not get an answer.",
+      "stopped": "Stopped before there was an answer.",
+      "onlyCanAnswer": "Only {name} can answer this.",
+      "andMore": "{names} and {count} more",
+      "writers": "{names} write here.",
+      "notUsed": "Memories and connected apps are not used here."
+    }
   },
   "moderation": {
     "report": {
@@ -1338,8 +1351,13 @@
     "notifySaved": "Notification preference saved.",
     "blocked": "I cannot do that. An administrator has turned this off.",
     "waitingForApproval": "Waiting for approval",
-    "decidedLine": "{status} by {name} at {time}",
+    "decidedLine": "{status} by {name} on {time}",
     "requestHeading": "This is the request that will be sent.",
+    "requestCut": "The request is longer than shown here.",
+    "requestCutFields": "Every value it is filled with is listed below.",
+    "showWhole": "Show the whole text",
+    "showLess": "Show less",
+    "emptyField": "Empty",
     "mailNotConfigured": "Email is not set up. New requests show up here in Approvals.",
     "status": {
       "pending": "Waiting",

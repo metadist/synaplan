@@ -7,10 +7,8 @@ namespace App\Service\Tool;
 use App\Entity\Approval;
 use App\Entity\User;
 use App\Repository\ApprovalRepository;
-use App\Repository\UserRepository;
 use App\Service\Hub\HubApprovals;
 use App\Service\Iam\AuditLogWriter;
-use App\Service\Tool\Custom\HeaderMap;
 use App\Service\Tool\Policy\SkillChoices;
 use App\Service\Tool\Source\ChatRunSendToolSource;
 
@@ -19,15 +17,6 @@ final readonly class ApprovalService
     /** The "Always allow" key of the web chat's runs; their approvals are requested as `chat_run:<run>`. */
     public const CHAT_RUN_KEY = 'chat_run';
     private const CHAT_RUN_PREFIX = 'chat_run:';
-    /**
-     * A header whose name says its value signs the caller in. The card shows
-     * the name and a mask: a shared tool is called by someone other than the
-     * person who wrote the value into it. Wide on purpose, a mask on a harmless
-     * `Idempotency-Key` costs nothing: `auth` covers Authorization,
-     * Proxy-Authorization and X-Auth-Key, `cookie` covers Cookie and
-     * Set-Cookie, `key` covers X-Api-Key and Ocp-Apim-Subscription-Key.
-     */
-    private const SECRET_HEADER = '/auth|cookie|token|secret|passw(?:or)?d|key|credential|session|signature/i';
 
     public function __construct(
         private ApprovalRepository $approvals,
@@ -36,10 +25,9 @@ final readonly class ApprovalService
         private ToolsConfig $toolsConfig,
         private ApprovalRealtimeNotifier $realtime,
         private AuditLogWriter $auditLogWriter,
-        private ?ApprovalOrigin $origin = null,
+        private ApprovalRow $row,
         private ?ApprovalNoticeMail $notice = null,
         private ?ChatApprovalContinuationService $continuation = null,
-        private ?UserRepository $users = null,
     ) {
     }
 
@@ -62,7 +50,7 @@ final readonly class ApprovalService
             $expiresAt,
         );
         $redacted = $this->redactor->redact($args);
-        $maskedRequest = $this->maskResolvedRequest($resolvedRequest);
+        $maskedRequest = ApprovalArgsRedactor::request($resolvedRequest);
         if (null !== $maskedRequest) {
             $redacted[Approval::ARGS_RESOLVED_REQUEST] = $maskedRequest;
         }
@@ -142,7 +130,7 @@ final readonly class ApprovalService
         $group = 'pending' === $status ? 'pending' : 'decided';
         $rows = [];
         foreach ($this->approvals->findForOwnerByStatus((int) $user->getId(), $group) as $approval) {
-            $rows[] = $this->toArray($approval);
+            $rows[] = $this->toArray($approval, $user);
         }
 
         return $rows;
@@ -157,8 +145,7 @@ final readonly class ApprovalService
      * One approval the viewer may open from the audit log.
      *
      * The owner sees the same card as the inbox. An administrator who is not
-     * the owner sees the tool and its outcome, without the preview or the
-     * request body, so another person's arguments stay out of the audit link.
+     * the owner sees the tool and its outcome, without what was asked for, so another person's arguments stay out of the audit link.
      *
      * @return array<string, mixed>
      */
@@ -172,10 +159,11 @@ final readonly class ApprovalService
         if (!$owner && !$viewer->isAdmin()) {
             throw new ApprovalNotFoundException($id);
         }
-        $row = $this->toArray($approval);
+        $row = $this->toArray($approval, $viewer);
         if (!$owner) {
-            $row['resolvedRequest'] = null;
-            $row['preview'] = null;
+            foreach (ApprovalRow::WHAT_WAS_ASKED as $field) {
+                $row[$field] = null;
+            }
             $row['canAlwaysAllow'] = false;
             $row['canDecide'] = false;
         }
@@ -186,86 +174,12 @@ final readonly class ApprovalService
     /**
      * @return array<string, mixed>
      */
-    public function toArray(Approval $approval): array
+    public function toArray(Approval $approval, User $viewer): array
     {
-        $reference = $this->origin?->of($approval->getRequestedBy()) ?? ApprovalReference::parse($approval->getRequestedBy());
-
         return [
-            'id' => $approval->getId(),
-            'tool' => $approval->getTool(),
-            'sideEffect' => $approval->getSideEffect(),
-            'preview' => $approval->getPreview(),
-            'status' => $approval->getStatus(),
-            'expiresAt' => $approval->getExpiresAt(),
-            'created' => $approval->getCreated(),
-            'decidedAt' => $approval->getDecidedAt(),
-            'decidedBy' => $approval->getDecidedBy(),
-            'decidedByName' => $this->deciderName($approval),
-            'resolvedRequest' => $this->resolvedRequest($approval),
-            'requestedBy' => $reference->toArray(),
+            ...$this->row->of($approval, $viewer->getLocale()),
             'canAlwaysAllow' => $approval->isPending() && $this->offersAlwaysAllow($approval),
-            'canDecide' => 'agent.publish' !== $approval->getTool(),
         ];
-    }
-
-    /**
-     * @param array<string, mixed>|null $request
-     *
-     * @return array{method: string, url: string, headers: \stdClass, body: string|null}|null
-     */
-    private function maskResolvedRequest(?array $request): ?array
-    {
-        if (null === $request) {
-            return null;
-        }
-        $method = strtoupper(trim((string) ($request['method'] ?? '')));
-        $url = trim((string) ($request['url'] ?? ''));
-        if ('' === $method || '' === $url) {
-            return null;
-        }
-        $headers = [];
-        // Read as names and values also where the request was stored with
-        // lines (`["Authorization: Bearer …"]`), so a secret is masked by its
-        // header name and the card never gets a JSON list.
-        foreach (HeaderMap::of($request['headers'] ?? null) as $header => $text) {
-            if (1 === preg_match(self::SECRET_HEADER, (string) $header)) {
-                $text = '[redacted]';
-            }
-            $headers[$header] = $text;
-        }
-        $body = isset($request['body']) && is_string($request['body']) ? $request['body'] : null;
-        if (null !== $body && mb_strlen($body) > 8192) {
-            $body = mb_substr($body, 0, 8192);
-        }
-
-        return [
-            'method' => $method,
-            'url' => $url,
-            // An object, also when empty: an empty PHP array would become a JSON list.
-            'headers' => (object) $headers,
-            'body' => $body,
-        ];
-    }
-
-    /**
-     * @return array{method: string, url: string, headers: \stdClass, body: string|null}|null
-     */
-    private function resolvedRequest(Approval $approval): ?array
-    {
-        $stored = $approval->getArgs()[Approval::ARGS_RESOLVED_REQUEST] ?? null;
-
-        return is_array($stored) ? $this->maskResolvedRequest($stored) : null;
-    }
-
-    private function deciderName(Approval $approval): ?string
-    {
-        $id = $approval->getDecidedBy();
-        if (null === $id || null === $this->users) {
-            return null;
-        }
-        $user = $this->users->find($id);
-
-        return $user instanceof User ? $user->getDisplayName() : null;
     }
 
     /**

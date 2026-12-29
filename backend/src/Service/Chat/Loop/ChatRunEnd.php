@@ -105,6 +105,15 @@ enum ChatRunEnd: string
         ],
     ];
 
+    /** Instead of the budget in a chat several people write in, where the others read the sentence too. */
+    private const SHARED_LIMIT = [
+        'en' => 'I stopped because a usage limit is reached.',
+        'de' => 'Ich habe aufgehört, weil ein Nutzungslimit erreicht ist.',
+        'es' => 'Me detuve porque se ha alcanzado un límite de uso.',
+        'fr' => 'Je me suis arrêté, car une limite d\'utilisation est atteinte.',
+        'tr' => 'Bir kullanım sınırına ulaşıldığı için durdum.',
+    ];
+
     case Answered = 'answered';
     case Finished = 'finished';
     case NoProgress = 'no_progress';
@@ -139,11 +148,17 @@ enum ChatRunEnd: string
         };
     }
 
+    /** The reason names the budget of the person who asked. */
+    public function isAboutTheBudget(): bool
+    {
+        return ChatRunStatus::BudgetUsed === $this->status();
+    }
+
     /** The sentence posted when the run ends without an answer, in the person's language. */
-    public function sentence(string $locale): string
+    public function sentence(string $locale, bool $shared = false): string
     {
         $lang = strtolower(substr($locale, 0, 2));
-        $texts = self::SENTENCES[$this->value] ?? null;
+        $texts = $shared && $this->isAboutTheBudget() ? self::SHARED_LIMIT : (self::SENTENCES[$this->value] ?? null);
         if (null === $texts) {
             return '';
         }

@@ -27,6 +27,8 @@ export function useSharedConversation(isGuest: () => boolean) {
       ? chats.conversationAccess
       : null
   )
+  /** Somebody else's chat, also one the reader writes in. */
+  const foreign = computed(() => access.value !== null || chats.conversationAccess === 'edit')
   const ownerName = computed(() => chats.conversationSource?.owner?.name?.trim() || null)
   /**
    * The composer and the owner-only writes (Again, Retry, Stop, plan
@@ -70,6 +72,8 @@ export function useSharedConversation(isGuest: () => boolean) {
     } catch (error) {
       if (chatGoneStatus(error)) {
         await chats.loadConversationAccess(id)
+        // Who may write here by now is in the chat already; the text is wrong for them.
+        if (chats.conversationAccess === 'edit') return
         const outcome = continueOutcomeAfterRecheck(
           chats.activeChatId === id,
           chats.conversationAccess
@@ -98,6 +102,7 @@ export function useSharedConversation(isGuest: () => boolean) {
   return {
     locked,
     access,
+    foreign,
     ownerName,
     canCompose,
     retrying,

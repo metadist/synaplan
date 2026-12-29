@@ -156,7 +156,7 @@ final readonly class ChatRunDelivery
         if (ChatRunEnd::Answered === $end && ChatRunMediaBook::hasFile($state)) {
             return '';
         }
-        $sentence = $end->sentence($state->locale);
+        $sentence = $end->sentence($state->locale, $state->shared);
 
         return '' !== $sentence ? $sentence : ChatRunEnd::NoProgress->sentence($state->locale);
     }

@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { h, type Component, type SetupContext } from 'vue'
 import { mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import ChatMessageList from '@/components/chat/ChatMessageList.vue'
+import { useAuthStore } from '@/stores/auth'
 import type { Message } from '@/stores/history'
+import { ownPeople } from '@/utils/messagePeople'
 import { createTimelineState } from '@/utils/processingTimeline'
 
 const mediaJobs = vi.hoisted(() => ({ cancel: vi.fn() }))
@@ -75,6 +78,7 @@ function mountList(props: Record<string, unknown> = {}) {
 }
 
 beforeEach(() => {
+  setActivePinia(createPinia())
   mediaJobs.cancel.mockReset()
   runView.stepsOnlyIds = new Set()
   history.messages = []
@@ -174,5 +178,45 @@ describe('ChatMessageList', () => {
     const card = wrapper.findComponent({ name: 'ApprovalCard' })
     card.vm.$emit('rejected', 9, 'not now')
     expect(wrapper.emitted('approval-rejected')).toEqual([[9, 'not now']])
+  })
+
+  describe('in a chat several people write in', () => {
+    const ANA = 1
+    const BEN = 2
+    const theirs = [
+      message('b-1', 'user', { people: ownPeople('user', BEN, 8) }),
+      message('b-2', 'assistant', { people: ownPeople('assistant', BEN, 8), truncated: true }),
+    ]
+    const own = [
+      message('a-1', 'user', { people: ownPeople('user', ANA, 7) }),
+      message('a-2', 'assistant', { people: ownPeople('assistant', ANA, 7), truncated: true }),
+    ]
+    const rowsOf = (messages: Message[]) => {
+      useAuthStore().user = { id: ANA } as never
+      history.messages = messages
+      return mountList({
+        groups: [{ label: 'Today', messages }],
+        processingStatus: 'thinking',
+      }).findAllComponents({ name: 'ChatMessage' })
+    }
+
+    it('offers the actions of a turn to its own person only', () => {
+      const rows = rowsOf([...own, ...theirs]).map((row) => row.vm.$attrs)
+      expect(rows.map((attrs) => attrs['can-rewrite'])).toEqual([true, true, false, false])
+      expect(rows.map((attrs) => attrs['foreign-memory'])).toEqual([false, false, true, true])
+      expect(rows.map((attrs) => attrs['from-other'])).toEqual([false, false, true, false])
+    })
+
+    it('offers Continue under the own answer only', () => {
+      expect(rowsOf([...own, ...theirs])[3].vm.$attrs['truncated']).toBe(false)
+      expect(rowsOf([...theirs, ...own])[3].vm.$attrs['truncated']).toBe(true)
+    })
+
+    it('shows the status line of this page on the own answer only', () => {
+      const live = [...own, ...theirs].map((one) => ({ ...one, isStreaming: true }))
+      const rows = rowsOf(live).map((row) => row.vm.$attrs)
+      expect(rows[1]['processing-status']).toBe('thinking')
+      expect(rows[3]['processing-status']).toBeUndefined()
+    })
   })
 })
