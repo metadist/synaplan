@@ -35,8 +35,8 @@ use Twig\Environment;
 /** The notice as it goes out, with the real mail catalogs. */
 final class ApprovalNoticeMailTest extends TestCase
 {
-    /** The languages the approval mail is written in; French falls back to English as a whole. */
-    private const CATALOGS = ['en', 'de', 'es', 'tr'];
+    /** The languages the approval mail is written in. */
+    private const CATALOGS = ['en', 'de', 'es', 'fr', 'tr'];
 
     /** @var list<Email> */
     private array $sent = [];
@@ -60,7 +60,7 @@ final class ApprovalNoticeMailTest extends TestCase
     {
         yield 'skill, German' => [self::tool('skill:email_me', 'email_me', ToolSource::Skill), 'de', 'E-Mail senden wartet auf deine Freigabe.'];
         yield 'skill, English' => [self::tool('skill:email_me', 'email_me', ToolSource::Skill), 'en', 'Send a mail is waiting for your approval.'];
-        yield 'skill, French has no approval mail yet' => [self::tool('skill:email_me', 'email_me', ToolSource::Skill), 'fr', 'Send a mail is waiting for your approval.'];
+        yield 'skill, French' => [self::tool('skill:email_me', 'email_me', ToolSource::Skill), 'fr', '« Envoyer un e-mail » attend votre approbation.'];
         yield 'file work' => [self::tool('code_run', 'File work', ToolSource::Compute), 'de', 'Dateien mit Code bearbeiten wartet auf deine Freigabe.'];
         yield 'connection' => [self::tool('mcp:17:search-flight', 'search-flight', ToolSource::Mcp), 'de', 'search-flight wartet auf deine Freigabe.'];
         yield 'custom tool' => [self::tool('custom:create_ticket', "Ticket  im\nHelpdesk anlegen", ToolSource::Custom), 'de', 'Ticket im Helpdesk anlegen wartet auf deine Freigabe.'];
@@ -193,7 +193,7 @@ final class ApprovalNoticeMailTest extends TestCase
         $translator = new Translator('en');
         $translator->setFallbackLocales(['en']);
         $translator->addLoader('yaml', new YamlFileLoader());
-        foreach ([...self::CATALOGS, 'fr'] as $locale) {
+        foreach (self::CATALOGS as $locale) {
             $translator->addResource('yaml', dirname(__DIR__, 4).'/translations/emails.'.$locale.'.yaml', $locale, 'emails');
         }
 

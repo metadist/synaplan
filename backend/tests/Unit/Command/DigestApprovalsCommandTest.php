@@ -43,7 +43,7 @@ final class DigestApprovalsCommandTest extends TestCase
     {
         yield 'skill, German' => ['skill:email_me', 'email_me — to: ada@example.com, subject: Offer — draft', 'de', '- E-Mail senden — to: ada@example.com, subject: Offer — draft'];
         yield 'skill, English' => ['skill:email_me', 'email_me — to: ada@example.com', 'en', '- Send a mail — to: ada@example.com'];
-        yield 'skill, French has no approval mail yet' => ['skill:email_me', 'email_me — to: ada@example.com', 'fr', '- Send a mail — to: ada@example.com'];
+        yield 'skill, French' => ['skill:email_me', 'email_me — to: ada@example.com', 'fr', '- Envoyer un e-mail — to: ada@example.com'];
         yield 'skill without details' => ['skill:save_to_folder', 'save_to_folder', 'de', '- In deinem Ordner speichern'];
         yield 'file work' => ['code_run', 'File work — language: python', 'de', '- Dateien mit Code bearbeiten — language: python'];
         yield 'a skill the catalog does not name' => ['skill:brand_new', 'brand_new — a: 1', 'de', '- Ein Tool — a: 1'];
