@@ -124,14 +124,14 @@ final readonly class ChatRunApprovals
     }
 
     /**
-     * The run ended: close every approval it left. One nobody answered
+     * The runs ended: close every approval they left. One nobody answered
      * expires; one that was approved failed, because its action will not run
      * any more. An earlier one is left when its call was refused after all,
      * for example because the file to send is gone.
      */
-    public function closeOpen(string $runId): void
+    public function closeOpen(string ...$runIds): void
     {
-        foreach ($this->approvals->findOpenForRequestedBy(self::requestedBy($runId)) as $approval) {
+        foreach ($this->approvals->findOpenForRequestedBy(...array_map(self::requestedBy(...), array_values($runIds))) as $approval) {
             $this->approvals->closeIfOpen($approval, self::RUN_ENDED);
         }
     }

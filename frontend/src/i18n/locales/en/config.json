@@ -527,7 +527,7 @@
       "loadFailed": "Could not load saved tasks.",
       "sharedLoadFailed": "Could not load the tasks shared with you.",
       "delete": "Delete",
-      "deleteConfirm": "Delete the saved task \"{name}\"? Shares of this task are removed too.",
+      "deleteConfirm": "Delete the saved task \"{name}\"? Shares of this task are removed too. If you saved it in a chat with “Run this again later” and never changed its topic, the topic is deleted too.",
       "deleteSuccess": "Saved task deleted",
       "deleteFailed": "Could not delete the saved task.",
       "watches": {

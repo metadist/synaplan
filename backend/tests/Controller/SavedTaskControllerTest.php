@@ -5,14 +5,21 @@ declare(strict_types=1);
 namespace App\Tests\Controller;
 
 use App\Entity\Agent;
+use App\Entity\File;
 use App\Entity\Prompt;
+use App\Entity\PromptMeta;
 use App\Entity\SavedTask;
+use App\Entity\Share;
 use App\Entity\User;
+use App\Entity\Widget;
 use App\Repository\ConfigRepository;
 use App\Service\Iam\IamConfig;
+use App\Service\Iam\Permission;
+use App\Service\Iam\ResourceKind\AssistantKind;
 use App\Service\Tool\ToolsConfig;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Response;
@@ -47,6 +54,76 @@ final class SavedTaskControllerTest extends WebTestCase
         self::assertTrue($this->json()['success'] ?? false);
         $this->em->clear();
         self::assertNull($this->em->find(SavedTask::class, $taskId));
+    }
+
+    /** "Schedule this" makes a topic for the task; nobody chose to have it, so it goes with the task. */
+    public function testTheTopicMadeForATaskGoesWithIt(): void
+    {
+        [$owner, $prompt] = $this->scheduledFromChat('task-topic-gone', 'saved-1766990000001');
+        $meta = (new PromptMeta())->setPrompt($prompt)->setPromptId((int) $prompt->getId())->setMetaKey('tool_files')->setMetaValue('1');
+        $this->em->persist($meta);
+        $promptId = (int) $prompt->getId();
+        $task = $this->createTask((int) $owner->getId(), $promptId, 'Weekly weather');
+
+        self::assertFalse($this->topicStaysAfterDeleting($owner, $task, $prompt));
+        self::assertSame([], $this->em->getRepository(PromptMeta::class)->findBy(['promptId' => $promptId]));
+    }
+
+    public function testTheLastCopyInAnotherAccountLeavesTheTopicToItsOwner(): void
+    {
+        [, $prompt] = $this->scheduledFromChat('task-topic-lender', 'saved-1766990000009');
+        $member = $this->createUser('task-topic-borrower@synaplan.internal');
+        $copy = $this->createTask((int) $member->getId(), (int) $prompt->getId(), 'My copy');
+
+        self::assertTrue($this->topicStaysAfterDeleting($member, $copy, $prompt));
+    }
+
+    /** @param \Closure(self, User, Prompt): void $use */
+    #[DataProvider('topicsInUse')]
+    public function testATopicThatIsUsedOtherwiseStays(string $name, string $topic, \Closure $use): void
+    {
+        [$owner, $prompt] = $this->scheduledFromChat($name, $topic);
+        $task = $this->createTask((int) $owner->getId(), (int) $prompt->getId(), 'Weekly weather');
+        $use($this, $owner, $prompt);
+        $this->em->flush();
+
+        self::assertTrue($this->topicStaysAfterDeleting($owner, $task, $prompt));
+    }
+
+    /** @return iterable<string, array{string, string, \Closure(self, User, Prompt): void}> */
+    public static function topicsInUse(): iterable
+    {
+        yield 'one the person made' => ['task-topic-own', 'saved-recipes', static function (): void {}];
+        yield 'one the person edited' => ['task-topic-edited', 'saved-1766990000005', static function (self $test, User $owner, Prompt $prompt): void {
+            $test->em->persist((new PromptMeta())->setPrompt($prompt)->setPromptId((int) $prompt->getId())->setMetaKey('aiModel')->setMetaValue('0'));
+        }];
+        yield 'one a step of another task names' => ['task-topic-step', 'saved-1766990000006', static function (self $test, User $owner, Prompt $prompt): void {
+            $other = $test->createPrompt((int) $owner->getId(), 'task-topic-step-other', 'Other');
+            $test->createTask((int) $owner->getId(), (int) $other->getId(), 'Other')->setGraph(['nodes' => [['id' => 'n1', 'capability' => 'chat', 'params' => ['topic_id' => $prompt->getTopic()]]]]);
+        }];
+        yield 'one an agent answers with' => ['task-topic-agent', 'saved-1766990000007', static function (self $test, User $owner, Prompt $prompt): void {
+            $test->em->persist(new Agent((int) $owner->getId(), (int) $prompt->getId(), 'weather-'.uniqid(), 'Weather', []));
+        }];
+        yield 'one a widget answers with' => ['task-topic-widget', 'saved-1766990000008', static function (self $test, User $owner, Prompt $prompt): void {
+            $widget = new Widget();
+            $widget->setOwnerId((int) $owner->getId());
+            $widget->setOwner($owner);
+            $widget->setName('Weather');
+            $widget->setTaskPromptTopic($prompt->getTopic());
+            $test->em->persist($widget);
+        }];
+        yield 'one a task of another account runs on' => ['task-topic-copied', 'saved-1766990000002', static function (self $test, User $owner, Prompt $prompt): void {
+            $member = $test->createUser('task-topic-copied-member@synaplan.internal');
+            $test->createTask((int) $member->getId(), (int) $prompt->getId(), 'My copy');
+        }];
+        yield 'one that is shared' => ['task-topic-shared', 'saved-1766990000003', static function (self $test, User $owner, Prompt $prompt): void {
+            $member = $test->createUser('task-topic-shared-member@synaplan.internal');
+            $test->em->persist((new Share())->setResourceKind(AssistantKind::KEY)->setResourceId((string) $prompt->getId())->setSubjectType(Share::SUBJECT_USER)->setSubjectId((int) $member->getId())->setPermission(Permission::Use->value)->setGrantedBy((int) $owner->getId()));
+        }];
+        yield 'one with files' => ['task-topic-files', 'saved-1766990000004', static function (self $test, User $owner, Prompt $prompt): void {
+            $file = (new File())->setUserId((int) $owner->getId())->setFilePath('')->setFileType('txt')->setFileName('prices.txt')->setFileSize(1)->setFileMime('text/plain')->setGroupKey(AssistantKind::knowledgeFolder($prompt->getTopic()));
+            $test->em->persist($file);
+        }];
     }
 
     public function testForeignTaskDeleteIs404(): void
@@ -316,6 +393,28 @@ final class SavedTaskControllerTest extends WebTestCase
         $this->em->flush();
 
         return $user;
+    }
+
+    /** @return array{User, Prompt} */
+    private function scheduledFromChat(string $name, string $topic): array
+    {
+        $this->enableSharing();
+        $owner = $this->createUser($name.'@synaplan.internal');
+
+        return [$owner, $this->createPrompt((int) $owner->getId(), $topic, 'Weekly weather')];
+    }
+
+    private function topicStaysAfterDeleting(User $owner, SavedTask $task, Prompt $prompt): bool
+    {
+        [$taskId, $promptId] = [$task->getId(), $prompt->getId()];
+        $this->authenticateClient($this->client, $owner);
+        $this->client->request('DELETE', '/api/v1/saved-tasks/'.$taskId);
+
+        self::assertResponseStatusCodeSame(Response::HTTP_OK);
+        $this->em->clear();
+        self::assertNull($this->em->find(SavedTask::class, $taskId));
+
+        return $this->em->find(Prompt::class, $promptId) instanceof Prompt;
     }
 
     private function createPrompt(int $ownerId, string $topic, string $name): Prompt

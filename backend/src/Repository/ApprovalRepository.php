@@ -312,13 +312,15 @@ class ApprovalRepository extends ServiceEntityRepository
     }
 
     /**
-     * The approvals of one requester that are pending, or approved and not run yet.
+     * The approvals of these requesters that are pending, or approved and not
+     * run yet. Read first and closed one by one: a statement that changes them
+     * by requester would lock every open approval there is.
      *
      * @return list<Approval>
      */
-    public function findOpenForRequestedBy(string $requestedBy): array
+    public function findOpenForRequestedBy(string ...$requestedBy): array
     {
-        return $this->findBy(['requestedBy' => $requestedBy, 'status' => [Approval::STATUS_PENDING, Approval::STATUS_APPROVED]], ['id' => 'ASC']);
+        return $this->findBy(['requestedBy' => array_values($requestedBy), 'status' => [Approval::STATUS_PENDING, Approval::STATUS_APPROVED]], ['id' => 'ASC']);
     }
 
     public function findLatestForRequestedBy(string $requestedBy): ?Approval

@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Tests\Controller;
 
+use App\Entity\Approval;
 use App\Entity\Chat;
 use App\Entity\Run;
 use App\Entity\User;
 use App\Repository\RunRepository;
 use App\Repository\RunStepRepository;
 use App\Service\Chat\ChatDeletionService;
+use App\Service\Chat\Loop\ChatRunApprovals;
 use App\Service\Chat\Loop\ChatRunAsking;
 use App\Service\Chat\Loop\ChatRunEvents;
 use App\Service\Chat\Loop\ChatRunQuestions;
@@ -22,6 +24,7 @@ use App\Service\Run\RunIds;
 use App\Service\Run\RunKeyRemoval;
 use App\Service\Run\RunKeys;
 use App\Service\Run\RunKeyspace;
+use App\Service\Run\RunState;
 use App\Tests\Support\RouteAccessProbe;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use App\Tests\Trait\CreatesTestEntities;
@@ -199,7 +202,7 @@ final class ChatRunAccessTest extends WebTestCase implements RouteAccessProbe
         self::assertLessThan($body['steps'][2]['seq'], $body['steps'][1]['seq']);
     }
 
-    public function testTheStepsGoWithTheirChat(): void
+    public function testTheRunsAndTheirStepsGoWithTheirChat(): void
     {
         $owner = $this->createUser('chat-run-steps-gone');
         $chat = $this->chat($owner);
@@ -213,6 +216,40 @@ final class ChatRunAccessTest extends WebTestCase implements RouteAccessProbe
 
         self::assertSame([], $steps->ofRun($runId, 10), 'The steps quote the chat; they must not outlive it.');
         self::assertCount(1, $steps->ofRun($other, 10), 'Another chat keeps its steps.');
+        $runs = static::getContainer()->get(RunRepository::class);
+        self::assertNull($runs->findOneByUuid($runId), 'The run holds the question; it must not outlive the chat.');
+        self::assertInstanceOf(Run::class, $runs->findOneByUuid($other), 'Another chat keeps its run.');
+        self::assertNull($this->store()->load($runId), 'The checkpoint holds the whole transcript.');
+        self::assertNotNull($this->store()->load($other), 'Another chat keeps its checkpoint.');
+    }
+
+    /** Nothing else ends such a run: its checkpoint is kept alive for as long as the question waits. */
+    public function testARunThatWaitsForAnAnswerGoesWithItsChat(): void
+    {
+        $owner = $this->createUser('chat-run-asking-gone');
+        $chat = $this->chat($owner);
+        $runId = $this->askingRun($owner, $chat);
+
+        static::getContainer()->get(ChatDeletionService::class)->deleteOwnedChat((int) $owner->getId(), $chat);
+
+        self::assertNull($this->store()->load($runId));
+        self::assertNotContains($runId, array_map(static fn (RunState $run): string => $run->runId(), $this->store()->runs()->activeRuns()), 'The reaper has nothing left to keep alive.');
+    }
+
+    public function testNoApprovalStaysOpenForADeletedChat(): void
+    {
+        $owner = $this->createUser('chat-run-approval-gone');
+        $chat = $this->chat($owner);
+        $runId = $this->openRun($owner, $chat, Run::STATUS_WAITING);
+        $approval = $this->persistEntity(new Approval((int) $owner->getId(), ChatRunApprovals::requestedBy($runId), 'mail_send', 'write', time() + 3600));
+        $other = $this->persistEntity(new Approval((int) $owner->getId(), ChatRunApprovals::requestedBy($this->openRun($owner, $this->chat($owner), Run::STATUS_WAITING)), 'mail_send', 'write', time() + 3600));
+
+        static::getContainer()->get(ChatDeletionService::class)->deleteOwnedChat((int) $owner->getId(), $chat);
+        $this->em->refresh($approval);
+        $this->em->refresh($other);
+
+        self::assertSame(Approval::STATUS_EXPIRED, $approval->getStatus());
+        self::assertSame(Approval::STATUS_PENDING, $other->getStatus(), 'Another chat still waits for its answer.');
     }
 
     public function testStopAsksARunningRunToStopAndLeavesAFinishedOneAlone(): void
