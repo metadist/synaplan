@@ -1,6 +1,7 @@
 <template>
+  <!-- 12rem: the page header above it, so the input is in the window before anything is scrolled. -->
   <aside
-    class="surface-card rounded-xl p-5 flex flex-col min-h-[20rem]"
+    class="surface-card rounded-xl p-5 flex flex-col h-[calc(100dvh-12rem-var(--keyboard-inset-height,0px))] min-h-[20rem] max-h-[40rem] lg:sticky lg:top-4 lg:self-start"
     data-testid="section-test-panel"
   >
     <h2 class="txt-primary font-medium">{{ $t('assistants.tryDraft') }}</h2>
@@ -8,7 +9,18 @@
     <p v-if="usingDefaultChat" class="text-xs txt-secondary mb-2" data-testid="text-model-fallback">
       {{ $t('assistants.usingDefaultChat') }}
     </p>
-    <div class="flex-1 space-y-2 overflow-y-auto mb-3" data-testid="list-test-messages">
+    <div
+      ref="listRef"
+      class="flex-1 min-h-0 space-y-2 overflow-y-auto scroll-thin mb-3 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
+      role="group"
+      tabindex="0"
+      :aria-label="$t('assistants.tryDraft')"
+      data-testid="list-test-messages"
+      @wheel.passive="leaveToReader"
+      @touchmove.passive="leaveToReader"
+      @pointerdown="leaveToReader"
+      @keydown="leaveToReader"
+    >
       <p
         v-for="(line, index) in lines"
         :key="index"
@@ -46,7 +58,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { chatApi } from '@/services/api/chatApi'
 import { useAgentsStore } from '@/stores/agents'
@@ -60,11 +72,34 @@ const draftInputRef = ref<HTMLInputElement | null>(null)
 const sending = ref(false)
 const lines = ref<string[]>([])
 const liveReply = ref('')
+const listRef = ref<HTMLElement | null>(null)
+let followsAnswer = false
 let replySmoother: SmoothStream | null = null
 
 onUnmounted(() => {
   replySmoother?.cancel()
 })
+
+function leaveToReader(): void {
+  followsAnswer = false
+}
+
+// Like the chat: a new answer is followed until its first line reaches the top.
+// From there it is read at the reader's own pace, so nothing scrolls any more.
+watch(
+  [() => lines.value.length, liveReply],
+  () => {
+    const list = listRef.value
+    const newest = list?.lastElementChild
+    if (!list || !newest || !followsAnswer) return
+    const end = list.scrollHeight - list.clientHeight
+    const start =
+      list.scrollTop + newest.getBoundingClientRect().top - list.getBoundingClientRect().top
+    list.scrollTop = Math.min(end, start)
+    if (liveReply.value && start < end) followsAnswer = false
+  },
+  { flush: 'post' }
+)
 
 const usingDefaultChat = computed(() => {
   const chat = store.current?.draft?.models.chat
@@ -79,6 +114,7 @@ function send(): void {
     return
   }
   draft.value = ''
+  followsAnswer = true
   // Submitting focuses the send button, which is then disabled while the reply
   // streams — keep the caret in the field so the next message can just be typed.
   draftInputRef.value?.focus()

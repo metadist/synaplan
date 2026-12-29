@@ -1,8 +1,8 @@
 <template>
-  <div data-testid="delivery-choice">
+  <div class="@container" data-testid="delivery-choice">
     <p class="text-sm font-medium txt-primary mb-1">{{ $t('config.savedTasks.delivery.label') }}</p>
     <div
-      class="grid grid-cols-1 sm:grid-cols-2 gap-2"
+      class="grid grid-cols-1 @md:grid-cols-2 gap-2"
       role="radiogroup"
       :aria-label="$t('config.savedTasks.delivery.label')"
     >
