@@ -69,7 +69,7 @@ describe('run steps from events', () => {
       title: null,
     })
     expect(stepFrom(1, 'said', { text: '   ' })).toBeNull()
-    expect(stepFrom(1, 'plan.updated', { items: [] })).toBeNull()
+    expect(stepFrom(1, 'plan.updated', {})).toBeNull()
     expect(stepFrom(1, 'text.delta', { text: 'hello' })).toBeNull()
     expect(stepFrom(1, 'run.ended', { status: 'completed' })).toBeNull()
   })
@@ -94,6 +94,20 @@ describe('run steps from events', () => {
     addStep(steps, { kind: 'summarized', seq: 5 })
 
     expect(steps.map((step) => step.seq)).toEqual([3, 5, 7])
+  })
+
+  it('takes the plan away when the run dropped it, however often the log is read', () => {
+    const steps: RunStep[] = []
+    const events: [number, Record<string, unknown>][] = [
+      [2, { items: [{ text: 'Search', state: 'in_progress' }] }],
+      [6, { items: [] }],
+    ]
+    for (const [seq, data] of [...events, ...events]) {
+      const step = stepFrom(seq, 'plan.updated', data)
+      if (step !== null) addStep(steps, step)
+    }
+
+    expect(steps).toEqual([])
   })
 
   it('shows one plan, as the run last wrote it, where it first appeared', () => {
