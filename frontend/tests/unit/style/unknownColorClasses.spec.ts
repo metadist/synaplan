@@ -39,20 +39,16 @@ const houseClasses = new Set(
 )
 
 /**
- * Without styles, comments, test ids and icon names, which hold look-alikes. A
- * comment starts after a space: the one in `accept="image/*"` is none.
+ * Styles, comments, test ids and icon names hold look-alikes. A comment starts
+ * after a space: the one in `accept="image/*"` is none.
  */
-const markupOf = (text: string) =>
-  text
-    .replace(/<style[^>]*>[\s\S]*?<\/style>|<!--[\s\S]*?-->/g, '')
-    .replace(/(?<=^|\s)(?:\/\*[\s\S]*?\*\/|\/\/.*$)/gm, '')
-    .replace(/[\w-]*test-?id="[^"]*"/gi, '')
-    .replace(/\bmdi:[\w-]+/g, '')
+const NOT_A_CLASS =
+  /<style[^>]*>[\s\S]*?<\/style>|<!--[\s\S]*?-->|(?<=^|\s)\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/.*$|[\w-]*test-?id="[^"]*"|\bmdi:[\w-]+/gim
 
 type Use = { utility: string; variants?: string }
 
 const colorClassesOf = (text: string): Use[] =>
-  [...markupOf(text).matchAll(COLOR_CLASS)]
+  [...text.split(NOT_A_CLASS).join(' ').matchAll(COLOR_CLASS)]
     .map(([, variants, utility]) => ({ utility, variants }))
     .filter(({ utility }) => !OTHER_WORDS.has(utility) && !OTHER_NAMES.test(utility))
 
