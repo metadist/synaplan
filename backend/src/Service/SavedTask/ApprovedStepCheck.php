@@ -10,8 +10,7 @@ use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
 use App\Service\SavedTask\Graph\StepInputResolver;
-use App\Service\Tool\ApprovalArgsRedactor;
-use App\Service\Tool\ApprovalService;
+use App\Service\Tool\ApprovalArgs;
 use App\Service\Tool\Policy\ApprovalPolicy;
 use App\Service\Tool\Policy\PolicyContext;
 use App\Service\Tool\Policy\PolicyOutcome;
@@ -25,20 +24,28 @@ use App\Service\Tool\ToolRegistry;
  */
 final readonly class ApprovedStepCheck
 {
-    private ApprovalArgsRedactor $redactor;
-
     public function __construct(
         private ToolRegistry $registry,
         private ApprovalPolicy $policy,
         private StepInputResolver $inputs,
         private SavedTaskResumeReply $reply,
+        private ApprovalArgs $args,
     ) {
-        $this->redactor = new ApprovalArgsRedactor();
     }
 
     public function knowsTool(Approval $approval): bool
     {
         return null !== $this->registry->get($approval->getOwnerId(), $approval->getTool());
+    }
+
+    /**
+     * What the owner approved, for a step {@see refusal} lets run.
+     *
+     * @return array<string, mixed>
+     */
+    public function approvedArgs(Approval $approval): array
+    {
+        return $this->args->open($approval) ?? throw new \LogicException('The arguments of this approval cannot be read');
     }
 
     /**
@@ -49,8 +56,12 @@ final readonly class ApprovedStepCheck
         if (null === $node) {
             return $this->reply->refusal($owner, 'approval_mismatch');
         }
+        $approved = $this->args->open($approval);
+        if (null === $approved) {
+            return $this->reply->refusal($owner, 'approval_args_lost');
+        }
         if (Capability::ToolCall === $node->capability) {
-            return $this->toolRefusal($node, $context, $approval, $owner);
+            return $this->toolRefusal($node, $context, $approval, $approved, $owner);
         }
         if (str_starts_with($approval->getTool(), 'skill:') && SkillToolSource::nameFor($node->capability) !== $approval->getTool()) {
             return $this->reply->refusal($owner, 'approval_mismatch');
@@ -59,7 +70,10 @@ final readonly class ApprovedStepCheck
         return null;
     }
 
-    private function toolRefusal(TaskNode $node, NodeContext $context, Approval $approval, User $owner): ?string
+    /**
+     * @param array<string, mixed> $approved
+     */
+    private function toolRefusal(TaskNode $node, NodeContext $context, Approval $approval, array $approved, User $owner): ?string
     {
         $toolName = is_string($node->params['tool'] ?? null) ? trim($node->params['tool']) : '';
         if ($toolName !== $approval->getTool()) {
@@ -67,8 +81,7 @@ final readonly class ApprovedStepCheck
         }
         $rawInputs = is_array($node->params['inputs'] ?? null) ? $node->params['inputs'] : $node->inputs;
         $args = $this->inputs->resolveAll($rawInputs, $context);
-        // Stored approval arguments are redacted; compare like with like.
-        if ($this->argsDiffer($this->redactor->redact($args), ApprovalService::executionArgs($approval))) {
+        if ($this->argsDiffer($args, $approved)) {
             return $this->reply->refusal($owner, 'approval_mismatch');
         }
         $descriptor = $this->registry->get($approval->getOwnerId(), $toolName);

@@ -26,6 +26,7 @@ use App\Service\Project\Board\ProjectBoardDispatcher;
 use App\Service\Project\ProjectTurnContext;
 use App\Service\Run\RunIds;
 use App\Service\Run\RunUnit;
+use App\Tests\Support\ApprovalArgsFactory;
 use App\Tests\Unit\Service\Run\MemoryRunKeys;
 use App\Tests\Unit\Service\Run\RecordingRunUnitBus;
 use Doctrine\Persistence\ManagerRegistry;
@@ -130,7 +131,7 @@ abstract class ChatLoopCase extends TestCase
         });
         $this->delivery = $this->createStub(ChatRunDelivery::class);
         $check = new ChatRunCheck($this->events);
-        $this->handler = new ChatRunUnitHandler($this->step, $check, $records, $this->delivery, new ChatRunApprovals($this->approvalRows(), $this->clock), new NullLogger(), $this->createStub(ChatRunMediaWait::class), $this->createStub(ManagerRegistry::class), $this->connections);
+        $this->handler = new ChatRunUnitHandler($this->step, $check, $records, $this->delivery, new ChatRunApprovals($this->approvalRows(), $this->clock, ApprovalArgsFactory::create()), new NullLogger(), $this->createStub(ChatRunMediaWait::class), $this->createStub(ManagerRegistry::class), $this->connections);
     }
 
     /** The approval rows the run's handler sees; a test that needs some overrides this. */

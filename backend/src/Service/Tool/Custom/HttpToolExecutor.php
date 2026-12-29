@@ -7,6 +7,7 @@ namespace App\Service\Tool\Custom;
 use App\Entity\CustomTool;
 use App\Service\Credential\CredentialVaultInterface;
 use App\Service\Egress\EgressCall;
+use App\Service\Multitask\Execution\HostOnlyAddresses;
 use App\Service\Security\SsrfGuard;
 use App\Service\Tool\ToolsConfig;
 use Psr\Log\LoggerInterface;
@@ -82,14 +83,16 @@ final readonly class HttpToolExecutor
             }
             [$content, $truncated] = $this->readCapped($response, $this->toolsConfig->maxResponseBytes($tool->getOwnerId()));
         } catch (HttpClientExceptionInterface $e) {
+            // The client names the whole address, and the arguments of the call are part of it.
+            $error = HostOnlyAddresses::in($e->getMessage());
             $this->logger->info('HttpToolExecutor: call failed', [
                 'tool' => $tool->getName(),
                 'owner_id' => $tool->getOwnerId(),
                 'actor_id' => $actorId,
                 'host' => $host,
-                'error' => $e->getMessage(),
+                'error' => $error,
             ]);
-            throw new InvalidToolTemplateException('The service did not answer: '.$e->getMessage(), 0, $e);
+            throw new InvalidToolTemplateException('The service did not answer: '.$error, 0, $e);
         }
 
         $decoded = json_decode($content, true);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use App\Model\SecretPlace;
 use App\Repository\ApprovalRepository;
 use Doctrine\ORM\Mapping as ORM;
 
@@ -21,6 +22,11 @@ class Approval
     public const STATUS_FAILED = 'failed';
 
     public const RESULT_REF_LENGTH = 191;
+
+    /** Member of BARGS: the masked HTTP request the card shows. */
+    public const ARGS_RESOLVED_REQUEST = 'resolvedRequest';
+    /** Member of BARGS: the encrypted arguments the call runs with, until it is settled. */
+    public const ARGS_SEALED = 'sealedArgs';
 
     #[ORM\Id]
     #[ORM\GeneratedValue]
@@ -120,6 +126,26 @@ class Approval
         $this->args = $args;
     }
 
+    /**
+     * The place the encrypted arguments of one owner's approval are bound to.
+     */
+    public static function argsPlace(int $ownerId): string
+    {
+        return SecretPlace::column('BAPPROVALS', 'BARGS', $ownerId);
+    }
+
+    public function sealArgs(string $ciphertext): void
+    {
+        $this->args = [...($this->args ?? []), self::ARGS_SEALED => $ciphertext];
+    }
+
+    public function getSealedArgs(): ?string
+    {
+        $sealed = $this->args[self::ARGS_SEALED] ?? null;
+
+        return is_string($sealed) ? $sealed : null;
+    }
+
     public function getPreview(): ?string
     {
         return $this->preview;
@@ -169,20 +195,20 @@ class Approval
 
     public function markRejected(int $decidedBy): void
     {
-        $this->status = self::STATUS_REJECTED;
+        $this->settle(self::STATUS_REJECTED);
         $this->decidedBy = $decidedBy;
         $this->decidedAt = time();
     }
 
     public function markExpired(): void
     {
-        $this->status = self::STATUS_EXPIRED;
+        $this->settle(self::STATUS_EXPIRED);
         $this->decidedAt = time();
     }
 
     public function markExecuted(?string $resultRef): void
     {
-        $this->status = self::STATUS_EXECUTED;
+        $this->settle(self::STATUS_EXECUTED);
         $this->resultRef = $resultRef;
     }
 
@@ -191,7 +217,7 @@ class Approval
      */
     public function markFailed(?string $resultRef): void
     {
-        $this->status = self::STATUS_FAILED;
+        $this->settle(self::STATUS_FAILED);
         $this->resultRef = null === $resultRef ? null : mb_strimwidth($resultRef, 0, self::RESULT_REF_LENGTH, '…');
     }
 
@@ -204,5 +230,14 @@ class Approval
     public function isOpen(): bool
     {
         return in_array($this->status, [self::STATUS_PENDING, self::STATUS_APPROVED], true);
+    }
+
+    /** The call will not run any more, so nothing needs its arguments: only what the card shows stays. */
+    private function settle(string $status): void
+    {
+        $this->status = $status;
+        if (null !== $this->args) {
+            unset($this->args[self::ARGS_SEALED]);
+        }
     }
 }

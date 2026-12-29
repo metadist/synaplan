@@ -569,6 +569,12 @@ an audit row. A document edit on the person's own file is a write with
 policy auto, so the gate runs and nobody is asked. An approval that was
 already given is not asked again.
 
+An approved call runs with exactly the arguments it was asked for
+(`ApprovalArgs`). The approval keeps them encrypted until the call is settled.
+What a person sees of them (the card, mails, events) is a copy in which
+`ApprovalArgsRedactor` masked what looks like a secret. When the encrypted
+arguments cannot be read any more, the call does not run and says so.
+
 The OpenAI-compatible loop and a custom HTTP tool write a `TOOLS` usage
 row. The Messages loop already wrote that row and still does, so a call is
 not counted twice.

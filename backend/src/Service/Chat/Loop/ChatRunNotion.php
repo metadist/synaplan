@@ -148,8 +148,7 @@ final readonly class ChatRunNotion
 
             return ChatToolResult::failed(self::NOT_AVAILABLE);
         }
-        // The page goes in as its link: an approval stores its arguments with
-        // anything that looks like a key masked, and a bare page id does.
+        // The page goes in as its link, so the person can open it from the card.
         $waits = $this->gate->decide($scope, $state, $descriptor, [
             'page' => NotionGateway::pageUrl($parentId),
             'title' => $title,

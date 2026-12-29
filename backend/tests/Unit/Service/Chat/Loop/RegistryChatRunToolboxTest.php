@@ -51,6 +51,7 @@ use App\Service\Project\Table\TableCounter;
 use App\Service\Project\Table\TableFileCounts;
 use App\Service\Project\Table\TableQuery;
 use App\Service\Project\Table\TableTextReader;
+use App\Service\Tool\ApprovalArgsRedactor;
 use App\Service\Tool\Execution\ToolInvocation;
 use App\Service\Tool\Execution\ToolInvoker;
 use App\Service\Tool\Execution\ToolLimits;
@@ -61,6 +62,7 @@ use App\Service\Tool\ToolDescriptor;
 use App\Service\Tool\ToolRegistry;
 use App\Service\Tool\ToolsConfig;
 use App\Service\Tool\ToolSource;
+use App\Tests\Support\ApprovalArgsFactory;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
@@ -419,6 +421,24 @@ final class RegistryChatRunToolboxTest extends TestCase
         self::assertFalse($result->declined, 'the action happened');
     }
 
+    /** Asked for before the update, when the row kept only the masked copy. */
+    public function testAnApprovedCallWhoseArgumentsAreLostDoesNotRunAndSaysSo(): void
+    {
+        $approval = new Approval(7, 'chat_run:'.self::RUN_ID, 'custom:order', 'write', time() + 3600);
+        $approval->setArgs(['item' => ApprovalArgsRedactor::MASK]);
+        $approval->markApproved(7);
+        $repo = $this->createStub(ApprovalRepository::class);
+        $repo->method('find')->willReturn($approval);
+        $invoker = $this->createMock(ToolInvoker::class);
+        $invoker->expects(self::never())->method('invoke');
+
+        $result = $this->toolbox(registry: true, invoker: $invoker, approvals: $repo)->run($this->scope(), $this->state(), ['id' => 'c1', 'name' => 'custom_order', 'args' => []], 77);
+
+        self::assertSame(ChatRunApprovals::ARGS_LOST, $result->text);
+        self::assertTrue($result->failed);
+        self::assertSame(Approval::STATUS_FAILED, $approval->getStatus());
+    }
+
     public function testAToolNamedLikeALoopToolIsNotOffered(): void
     {
         $toolbox = $this->toolbox(registry: true, extra: [self::descriptor('finish', ToolSource::Custom), self::descriptor('update_plan', ToolSource::Mcp)]);
@@ -524,7 +544,7 @@ final class RegistryChatRunToolboxTest extends TestCase
             $invoker ?? $this->createStub(ToolInvoker::class),
             $knowledge,
             new ChatRunWebPages($gateway, $budget ?? new SwitchedChatRunBudget(), new ChatRunLoopLimits()),
-            new ChatRunApprovals($approvals ?? $this->createStub(ApprovalRepository::class), new MockClock('2026-11-20 09:00:00')),
+            new ChatRunApprovals($approvals ?? $this->createStub(ApprovalRepository::class), new MockClock('2026-11-20 09:00:00'), ApprovalArgsFactory::create()),
             new ChatRunLookups(
                 new ChatRunConversationSearch(
                     $this->createStub(ChatMessageSearchRepository::class),

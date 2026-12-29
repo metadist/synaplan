@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Tool;
 
 use App\Service\Tool\ApprovalArgsRedactor;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class ApprovalArgsRedactorTest extends TestCase
 {
-    public function testDropsTokenLikeKeysAndCredentialValues(): void
+    public function testMasksWhatAFieldNamedLikeASecretHolds(): void
     {
         $redactor = new ApprovalArgsRedactor();
         $redacted = $redactor->redact([
@@ -19,7 +20,8 @@ final class ApprovalArgsRedactorTest extends TestCase
             'authorization' => 'Bearer xyz',
             'nested' => ['password' => 'x', 'ok' => 1],
         ]);
-        $this->assertSame(['title' => 'Reset password', 'nested' => ['ok' => 1]], $redacted);
+        $mask = ApprovalArgsRedactor::MASK;
+        $this->assertSame(['title' => 'Reset password', 'token' => $mask, 'api_secret' => $mask, 'authorization' => $mask, 'nested' => ['password' => $mask, 'ok' => 1]], $redacted);
         $preview = $redactor->preview('Create ticket', ['token' => 'abc', 'title' => 'Hello']);
         $this->assertStringContainsString('Create ticket', $preview);
         $this->assertStringNotContainsString('abc', $preview);
@@ -30,7 +32,7 @@ final class ApprovalArgsRedactorTest extends TestCase
         $redactor = new ApprovalArgsRedactor();
         $redacted = $redactor->redact([
             'header' => 'Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig',
-            'key' => 'sk_live_'.str_repeat('a', 40),
+            'key' => 'sk_live_'.str_repeat('a1B2', 10),
             'body' => 'Please reset the password for user 42 and send the token by mail.',
             'count' => 3,
         ]);
@@ -38,6 +40,63 @@ final class ApprovalArgsRedactorTest extends TestCase
         $this->assertSame(ApprovalArgsRedactor::MASK, $redacted['key']);
         $this->assertSame('Please reset the password for user 42 and send the token by mail.', $redacted['body']);
         $this->assertSame(3, $redacted['count']);
+    }
+
+    #[DataProvider('readable')]
+    public function testShowsWhatThePersonApproves(string $field, string $value): void
+    {
+        self::assertSame([$field => $value], (new ApprovalArgsRedactor())->redact([$field => $value]));
+        self::assertSame([$field => [$value]], (new ApprovalArgsRedactor())->redact([$field => [$value]]));
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function readable(): iterable
+    {
+        yield 'a long word' => ['subject', 'Rechtsschutzversicherungsgesellschaften'];
+        yield 'words joined by hyphens' => ['subject', 'Haftpflicht-Versicherungs-Vergleich-2026'];
+        yield 'a path to a file' => ['path', '/Dokumente/2026/Rechnungen/Dezember/Kunde_v2.pdf'];
+        yield 'a path to a folder' => ['folder', '/Dokumente/2026/Rechnungen/Dezember/'];
+        yield 'a UUID' => ['record', '0f8fad5b-d9cb-469f-a165-70867728950e'];
+        yield 'an identifier' => ['file_id', '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms'];
+        yield 'an identifier in camel case' => ['folderId', '0123456789abcdef0123456789abcdef'];
+        yield 'a subject that starts with "Token"' => ['subject', 'Token erneuern'];
+        yield 'a subject with a comma after its second word' => ['subject', 'Token verlängern, bitte'];
+        yield 'a subject that starts with "Basic"' => ['subject', 'Basic Paket buchen'];
+    }
+
+    #[DataProvider('credentials')]
+    public function testMasksACredential(string $field, string $value): void
+    {
+        self::assertSame([$field => ApprovalArgsRedactor::MASK], (new ApprovalArgsRedactor())->redact([$field => $value]));
+        self::assertSame([$field => [ApprovalArgsRedactor::MASK]], (new ApprovalArgsRedactor())->redact([$field => [$value]]));
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function credentials(): iterable
+    {
+        yield 'an opaque token' => ['value', str_repeat('a1B2', 10)];
+        yield 'a hex key' => ['value', '0123456789abcdef0123456789abcdef'];
+        yield 'a base32 secret' => ['value', 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'];
+        yield 'base64 with slashes' => ['value', 'q83vEjRWeJ/A3+Wn7hkLmN0pQrStUv/xYz12=='];
+        yield 'a signed token' => ['value', 'eyJhbGciOiJub25lIn0.eyJzdWIiOiJ0ZXN0In0.c2lnbmF0dXJl'];
+        yield 'an auth scheme' => ['value', 'Basic dXNlcjpwYXNz'];
+        yield 'an auth scheme in an identifier' => ['user_id', 'Bearer a1B2c3D4'];
+        yield 'a scheme with a readable password' => ['value', 'Bearer changeme'];
+        yield 'a scheme with a name and a password' => ['value', 'Basic admin:admin'];
+        yield 'a session id' => ['session_id', str_repeat('a1B2', 10)];
+        yield 'a session id that is a UUID' => ['sessionId', '0f8fad5b-d9cb-469f-a165-70867728950e'];
+        yield 'a key that is a UUID' => ['key', '0f8fad5b-d9cb-469f-a165-70867728950e'];
+        yield 'a service key in an identifier' => ['customer_id', 'sk_live_'.str_repeat('a1B2', 10)];
+        yield 'a signed token in an identifier' => ['user_id', 'eyJhbGciOiJub25lIn0.eyJzdWIiOiJ0ZXN0In0.c2lnbmF0dXJl'];
+        yield 'a recovery key of digits' => ['value', '123456-234567-345678-456789-567890'];
+    }
+
+    /** An MCP argument may be an object, so that an empty one stays `{}`. */
+    public function testLooksIntoAnObjectAndKeepsAnEmptyOne(): void
+    {
+        $redacted = (new ApprovalArgsRedactor())->redact(['filter' => (object) ['password' => 'x', 'none' => new \stdClass()]]);
+
+        self::assertSame('{"filter":{"password":"'.ApprovalArgsRedactor::MASK.'","none":{}}}', json_encode($redacted));
     }
 
     public function testThePreviewShowsAListSuchAsTheRecipients(): void

@@ -100,6 +100,7 @@ use App\Service\Tool\ToolsConfig;
 use App\Service\Tool\ToolSource;
 use App\Service\Usage\RecordedUsage;
 use App\Service\Usage\StorageQuotaService;
+use App\Tests\Support\ApprovalArgsFactory;
 use App\Tests\Support\ApprovalsTranslator;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -1156,6 +1157,7 @@ final class ToolLoopHarness
         $approvalService = new ApprovalService(
             $approvals,
             new ApprovalArgsRedactor(),
+            ApprovalArgsFactory::create(),
             $toolsConfig,
             $this->double(ApprovalRealtimeNotifier::class),
             $auditWriter,
@@ -1389,22 +1391,6 @@ final class ToolLoopHarness
             new ComputeEgressResolver($config, new SsrfGuard()),
         );
 
-        $continuation = $this->double(ChatApprovalContinuationService::class);
-        $continuation->method('continueChat')->willReturn(null);
-        $this->resume = new ResumeApprovalCommandHandler(
-            $approvals,
-            $registry,
-            $users,
-            $customTools,
-            $http,
-            $servers,
-            $mcp,
-            $this->double(ApprovalRealtimeNotifier::class),
-            $continuation,
-            $this->double(MessageBusInterface::class),
-            $logger,
-        );
-
         $memory = $this->double(UserMemoryService::class);
         $memory->method('isAvailable')->willReturn(true);
         $memory->method('createMemory')->willReturn(new UserMemoryDTO(
@@ -1487,8 +1473,20 @@ final class ToolLoopHarness
         $this->mcpFetch->setToolInvoker($invoker);
         $this->mcpAction->setToolInvoker($invoker);
         $this->codeRun->setToolInvoker($invoker);
-        $this->resume->setToolInvoker($invoker);
         $this->mcpServer->setToolInvoker($invoker);
+        $continuation = $this->double(ChatApprovalContinuationService::class);
+        $continuation->method('continueChat')->willReturn(null);
+        $this->resume = new ResumeApprovalCommandHandler(
+            $approvals,
+            $registry,
+            $users,
+            $invoker,
+            ApprovalArgsFactory::create(),
+            $this->double(ApprovalRealtimeNotifier::class),
+            $continuation,
+            $this->double(MessageBusInterface::class),
+            $logger,
+        );
         $this->chat = new ChatToolLoop(
             $facade,
             $documentTools,

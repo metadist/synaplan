@@ -118,6 +118,7 @@ final class ApprovalExpiryServiceTest extends TestCase
         $approvals = $this->createMock(ApprovalRepository::class);
         $approvals->method('findExpiredPending')->willReturn([]);
         $approvals->expects($this->once())->method('expireApproved')->with('hub:', $now->getTimestamp())->willReturn(2);
+        $approvals->expects($this->once())->method('forgetArgsOfUnusedApprovals')->with($now->getTimestamp() - 86400);
         $approvals->expects($this->once())->method('flush');
 
         $service = $this->service(

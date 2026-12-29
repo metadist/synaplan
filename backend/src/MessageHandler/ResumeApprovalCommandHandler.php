@@ -9,24 +9,18 @@ use App\Message\ResumeApprovalCommand;
 use App\Message\ResumeChatRunCommand;
 use App\Message\ResumeSavedTaskRunCommand;
 use App\Repository\ApprovalRepository;
-use App\Repository\CustomToolRepository;
-use App\Repository\McpServerConfigRepository;
 use App\Repository\UserRepository;
 use App\Service\Chat\Loop\ChatRunApprovals;
-use App\Service\Mcp\McpClient;
+use App\Service\Tool\ApprovalArgs;
 use App\Service\Tool\ApprovalRealtimeNotifier;
 use App\Service\Tool\ApprovalReference;
-use App\Service\Tool\ApprovalService;
 use App\Service\Tool\ChatApprovalContinuationService;
-use App\Service\Tool\Custom\HttpToolExecutor;
 use App\Service\Tool\Execution\CustomHttpToolExecutor;
 use App\Service\Tool\Execution\GateRequest;
-use App\Service\Tool\Execution\McpToolExecutor;
 use App\Service\Tool\Execution\ToolCaller;
 use App\Service\Tool\Execution\ToolChannel;
 use App\Service\Tool\Execution\ToolInvocation;
 use App\Service\Tool\Execution\ToolInvoker;
-use App\Service\Tool\Execution\ToolInvokerSlot;
 use App\Service\Tool\Execution\ToolOutcome;
 use App\Service\Tool\Execution\ToolOutcomeKind;
 use App\Service\Tool\Policy\PolicyContext;
@@ -36,7 +30,6 @@ use App\Service\Tool\ToolSource;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Messenger\MessageBusInterface;
-use Symfony\Contracts\Service\Attribute\Required;
 
 /**
  * Runs an approved tool call under the owner's identity.
@@ -59,28 +52,17 @@ final readonly class ResumeApprovalCommandHandler
     private const RESULT_PREVIEW_CHARS = 2000;
     private const RESULT_ANSWER_CHARS = 12000;
 
-    private ToolInvokerSlot $toolInvoker;
-
     public function __construct(
         private ApprovalRepository $approvals,
         private ToolRegistry $registry,
         private UserRepository $users,
-        private CustomToolRepository $customTools,
-        private HttpToolExecutor $httpExecutor,
-        private McpServerConfigRepository $mcpServers,
-        private McpClient $mcpClient,
+        private ToolInvoker $tools,
+        private ApprovalArgs $args,
         private ApprovalRealtimeNotifier $realtime,
         private ChatApprovalContinuationService $continuation,
         private MessageBusInterface $bus,
         private LoggerInterface $logger,
     ) {
-        $this->toolInvoker = new ToolInvokerSlot();
-    }
-
-    #[Required]
-    public function setToolInvoker(ToolInvoker $toolInvoker): void
-    {
-        $this->toolInvoker->set($toolInvoker);
     }
 
     public function __invoke(ResumeApprovalCommand $command): void
@@ -98,7 +80,7 @@ final readonly class ResumeApprovalCommandHandler
 
         $reference = ApprovalReference::parse($approval->getRequestedBy());
         // The client that asked through the hub holds the real arguments (the
-        // row keeps them redacted) and runs the call when it asks again.
+        // row keeps only the masked ones) and runs the call when it asks again.
         if (ApprovalReference::KIND_HUB === $reference->kind) {
             return;
         }
@@ -134,8 +116,15 @@ final readonly class ResumeApprovalCommandHandler
             return;
         }
 
+        $args = $this->args->open($approval);
+        if (null === $args) {
+            $this->argsLost($approval);
+
+            return;
+        }
+
         try {
-            $outcome = $this->invoke($approval, $descriptor);
+            $outcome = $this->invoke($approval, $descriptor, $args);
             $accepted = true !== ($outcome->details[CustomHttpToolExecutor::DETAIL_NOT_ACCEPTED] ?? false);
             [$resultRef, $summary, $full] = $accepted ? $this->finish($outcome) : ['', null, null];
         } catch (\Throwable $e) {
@@ -204,13 +193,31 @@ final readonly class ResumeApprovalCommandHandler
         }
     }
 
-    private function invoke(Approval $approval, ToolDescriptor $descriptor): ToolOutcome
+    /**
+     * The row no longer holds what the person approved, so there is nothing
+     * that may run in its place.
+     */
+    private function argsLost(Approval $approval): void
     {
-        return $this->tools()->invoke(
+        $announce = $this->continuation->continueChat($approval, ChatApprovalContinuationService::OUTCOME_ARGS_LOST, null);
+        $approval->markFailed(ChatApprovalContinuationService::OUTCOME_ARGS_LOST);
+        $this->approvals->save($approval);
+        $this->realtime->executed($approval, null);
+        if (null !== $announce) {
+            $announce();
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     */
+    private function invoke(Approval $approval, ToolDescriptor $descriptor, array $args): ToolOutcome
+    {
+        return $this->tools->invoke(
             $descriptor,
             new ToolInvocation(
                 $approval->getTool(),
-                ApprovalService::executionArgs($approval),
+                $args,
                 new ToolCaller($approval->getOwnerId(), ToolChannel::RESUME, approvalId: (int) $approval->getId()),
                 decision: new GateRequest(null, PolicyContext::Interactive, $approval->getRequestedBy(), alreadyApproved: true),
             ),
@@ -234,14 +241,6 @@ final readonly class ResumeApprovalCommandHandler
             $this->clip(is_string($summary) ? $summary : ''),
             $this->clip(is_string($summary) ? $summary : '', self::RESULT_ANSWER_CHARS),
         ];
-    }
-
-    private function tools(): ToolInvoker
-    {
-        return $this->toolInvoker->get() ?? new ToolInvoker([
-            new McpToolExecutor($this->mcpClient, $this->mcpServers),
-            new CustomHttpToolExecutor($this->logger, $this->customTools, $this->httpExecutor),
-        ]);
     }
 
     private function fail(Approval $approval, string $reason, ?string $detail): void

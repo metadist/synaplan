@@ -17,6 +17,7 @@ use App\Service\Tool\SideEffect;
 use App\Service\Tool\ToolDescriptor;
 use App\Service\Tool\ToolRegistry;
 use App\Service\Tool\ToolSource;
+use App\Tests\Support\ApprovalArgsFactory;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
 
@@ -54,7 +55,7 @@ final class ChatRunSendGateIncognitoTest extends TestCase
 
     public function testWithoutAPolicyNothingRuns(): void
     {
-        $gate = new ChatRunSendGate($this->createStub(ToolRegistry::class), $this->invoker(), new ChatRunApprovals($this->approvals(), new MockClock()));
+        $gate = new ChatRunSendGate($this->createStub(ToolRegistry::class), $this->invoker(), new ChatRunApprovals($this->approvals(), new MockClock(), ApprovalArgsFactory::create()));
 
         self::assertSame(ChatRunSendGate::ASKS_IN_INCOGNITO, $gate->decide($this->scope(), $this->state(), $this->descriptor(), [], false, 'x')?->text);
     }
@@ -74,7 +75,7 @@ final class ChatRunSendGateIncognitoTest extends TestCase
         $policy = $this->createStub(ApprovalPolicy::class);
         $policy->method('decide')->willReturn($outcome);
 
-        return new ChatRunSendGate($this->createStub(ToolRegistry::class), $this->invoker(), new ChatRunApprovals($this->approvals(), new MockClock()), $policy);
+        return new ChatRunSendGate($this->createStub(ToolRegistry::class), $this->invoker(), new ChatRunApprovals($this->approvals(), new MockClock(), ApprovalArgsFactory::create()), $policy);
     }
 
     private function invoker(): ToolInvoker

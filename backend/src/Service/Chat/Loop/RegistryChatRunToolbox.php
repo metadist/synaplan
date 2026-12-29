@@ -129,7 +129,7 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
         if (null !== $approvalId) {
             $approved = $this->approvals->approvedArgs($approvalId, $state, $descriptor->name);
             if (null === $approved) {
-                return $this->approvals->notRun($approvalId, $state)->named($descriptor->title, $descriptor->source->value);
+                return $this->approvals->notRun($approvalId, $state, $descriptor->name)->named($descriptor->title, $descriptor->source->value);
             }
             $args = $approved;
         }

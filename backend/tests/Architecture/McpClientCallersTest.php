@@ -53,7 +53,6 @@ final class McpClientCallersTest extends TestCase
     private const USERS_OF_THE_WRAPPERS = [
         'AI/Messages/Tools/GatewayOwnedCall.php' => 'Messages API: a tool the registry offers (McpClientToolSource asks Read or Act), or with the registry off one GatewayToolCatalog offers (McpToolCatalogAdapter::allowedKinds asks Read or Act).',
         'AI/OpenAI/OpenAiGatewayToolLoop.php' => 'OpenAI-compatible API: the tools OpenAiGatewayToolCatalog offers (McpToolCatalogAdapter asks Read or Act).',
-        'MessageHandler/ResumeApprovalCommandHandler.php' => 'Runs an approved call; the tool is looked up in the registry again (McpClientToolSource asks Read or Act).',
         'Service/Chat/Loop/ChatRunNotion.php' => 'save_to_notion in a chat run; asks Act.',
         'Service/Mcp/Notion/NotionFileUpload.php' => 'Puts a file on a Notion page: for ChatRunNotion and SaveToNotionRunner, and for the person\'s own "add a file" in the Notion app (NotionFilePush).',
         'Service/Mcp/Notion/NotionWatchService.php' => 'Notion pages the person watches; follows MCP / CLIENT_ENABLED, not Read.',
