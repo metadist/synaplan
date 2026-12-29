@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { PostApiMessagesSaveCancelledResponseSchema } from '@/generated/api-schemas'
 import { chatApi } from '@/services/api'
 import { httpClient } from '@/services/api/httpClient'
 import { hasAnswerContent } from '@/services/chat/stoppedAnswer'
@@ -9,15 +9,6 @@ import {
 } from '@/composables/useStreamSession'
 import type { useChatsStore } from '@/stores/chats'
 import type { Message, useHistoryStore } from '@/stores/history'
-
-const SaveCancelledMessageResponseSchema = z
-  .object({
-    messageId: z.number().optional(),
-    topic: z.string().optional(),
-    provider: z.string().optional(),
-    model: z.string().optional(),
-  })
-  .passthrough()
 
 /** What stopping a turn reads and changes outside the stream session. */
 export interface StopContext {
@@ -198,7 +189,7 @@ async function saveCancelledAnswer(
         model: message.modelLabel,
         topic: message.topic,
       }),
-      schema: SaveCancelledMessageResponseSchema,
+      schema: PostApiMessagesSaveCancelledResponseSchema,
     })
 
     const saved = history.messages.find((m) => m.id === message.id)

@@ -345,10 +345,14 @@ class StreamController extends AbstractController
     #[OA\RequestBody(
         required: true,
         content: new OA\JsonContent(
+            required: ['trackId', 'chatId'],
             properties: [
                 new OA\Property(property: 'trackId', type: 'integer', example: 1234567890),
                 new OA\Property(property: 'chatId', type: 'integer', example: 123),
                 new OA\Property(property: 'content', type: 'string', example: 'Partial response'),
+                new OA\Property(property: 'topic', type: 'string', nullable: true, example: 'general'),
+                new OA\Property(property: 'provider', type: 'string', nullable: true, example: 'anthropic', description: 'The provider that wrote the reply, when the client knows it'),
+                new OA\Property(property: 'model', type: 'string', nullable: true, example: 'claude-opus-5-6'),
             ]
         )
     )]
@@ -356,12 +360,21 @@ class StreamController extends AbstractController
         response: 200,
         description: 'Message saved successfully',
         content: new OA\JsonContent(
+            required: ['success', 'messageId', 'topic', 'provider', 'model'],
             properties: [
                 new OA\Property(property: 'success', type: 'boolean', example: true),
-                new OA\Property(property: 'messageId', type: 'integer', nullable: true, example: 456, description: 'Null when the turn wrote nothing and no reply was stored'),
+                new OA\Property(property: 'messageId', type: 'integer', nullable: true, example: 456, description: 'Null when this call stored no reply: the turn wrote nothing, or it ran in a chat of several people, where the stream stores what it wrote itself'),
+                new OA\Property(property: 'topic', type: 'string', example: 'general'),
+                new OA\Property(property: 'provider', type: 'string', nullable: true, example: 'anthropic', description: 'Null when the turn was stopped before a model was picked'),
+                new OA\Property(property: 'model', type: 'string', nullable: true, example: 'claude-opus-5-6'),
             ]
         )
     )]
+    #[OA\Response(response: 400, description: 'trackId or chatId is missing')]
+    #[OA\Response(response: 401, description: 'Not authenticated')]
+    #[OA\Response(response: 403, description: 'Chat not found, or its owner does not let this person write in it')]
+    #[OA\Response(response: 404, description: 'The stopped question is not in this chat')]
+    #[OA\Response(response: 500, description: 'The reply could not be stored')]
     public function saveCancelled(Request $request, #[CurrentUser] ?User $user): Response
     {
         if (!$user) {
