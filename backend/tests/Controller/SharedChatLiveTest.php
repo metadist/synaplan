@@ -180,6 +180,25 @@ final class SharedChatLiveTest extends WebTestCase implements RouteAccessProbe
         self::assertNull($this->answerFor($this->cem));
     }
 
+    /** What a step looks for, and what went wrong in it, is for the person who asked. */
+    public function testTheStepsOfARunningAnswerAreForThePersonWhoAsked(): void
+    {
+        [$question] = $this->answering($this->ana);
+        $this->em->getConnection()->insert('BMESSAGE_TASKS', [
+            'BMESSAGEID' => $question->getId(),
+            'BNODEID' => 'n1',
+            'BCAPABILITY' => 'web_search',
+            'BSTATUS' => 'running',
+            'BRESULTREF' => json_encode(['query' => 'clinic for Ana Keller'], \JSON_THROW_ON_ERROR),
+        ]);
+
+        self::assertSame($question->getId(), $this->list($this->ana, $this->chat)['inProgressTurn']['questionId'] ?? null);
+        foreach ([$this->ben, $this->cem] as $reader) {
+            self::assertArrayNotHasKey('inProgressTurn', $this->list($reader, $this->chat));
+            self::assertStringNotContainsString('clinic', (string) $this->client->getResponse()->getContent());
+        }
+    }
+
     public function testAChatOfOnePersonHasNothingLive(): void
     {
         $alone = $this->newChat($this->ana, null);
@@ -237,6 +256,49 @@ final class SharedChatLiveTest extends WebTestCase implements RouteAccessProbe
         self::assertSame(['turn', 'questionId', 'messageId', 'replyTo', 'mine', 'paused', 'from', 'seq', 'text'], array_keys($answer));
     }
 
+    /**
+     * How the thinking of a model comes into the text of its answer.
+     *
+     * @return iterable<string, array{0: list<string>}>
+     */
+    public static function thinkingInTheText(): iterable
+    {
+        yield 'one block' => [['<think>zqsecret of Ben</think>', "\n\nTwo ", 'metres.']];
+        yield 'word by word' => [['<think>', 'zqsecret', ' of Ben', '</think>', "\n\n", 'Two ', 'metres.']];
+        yield 'a tag cut in two' => [['<thi', 'nk>zqsecret</th', 'ink>Two ', 'metres.']];
+        yield 'in the middle' => [['Two ', '<think>zqsecret</think>metres.']];
+        yield 'all at once' => [["<think>zqsecret</think>\n\nTwo metres."]];
+    }
+
+    /**
+     * A page that asks after every piece has the same as one that asks once,
+     * and wherever a call begins, the thinking is not in it.
+     *
+     * @param list<string> $pieces
+     */
+    #[DataProvider('thinkingInTheText')]
+    public function testTheThinkingOfTheModelIsForThePersonWhoAsked(array $pieces): void
+    {
+        [, $turn] = $this->answering($this->ben);
+        $read = '';
+        $seen = null;
+        foreach ($pieces as $piece) {
+            $turn->record(['status' => 'data', 'chunk' => $piece, 'seam' => null]);
+            $seen = $this->answerFor($this->cem, $seen);
+            self::assertStringNotContainsString('zqsecret', (string) $this->client->getResponse()->getContent());
+            $read .= $seen['text'] ?? '';
+        }
+        self::assertSame('Two metres.', $read);
+        self::assertSame('Two metres.', $this->answerFor($this->ana)['text'] ?? null);
+        foreach (array_keys($pieces) as $after) {
+            $this->look($this->cem, $this->path(['turn' => $turn->getRunId(), 'seq' => $after]));
+            self::assertStringNotContainsString('zqsecret', (string) $this->client->getResponse()->getContent());
+        }
+
+        $own = $this->running->describeActiveForChat((int) $this->chat->getId(), ChatRunService::ownerKeyForUser((int) $this->ben->getId()));
+        self::assertSame(implode('', $pieces), $own['partialText'] ?? null, 'he gets his answer back as it was sent');
+    }
+
     public function testAPageThatComesLaterOrComesBackHasTheWholeAnswerOnce(): void
     {
         [, $turn] = $this->answering($this->ben);
@@ -279,7 +341,7 @@ final class SharedChatLiveTest extends WebTestCase implements RouteAccessProbe
     public function testTheRestOfACutOffAnswerIsShownWithItsBeginning(): void
     {
         $this->said($this->chat, 'Tell me about the niche.', $this->ben, track: 6000);
-        $cut = $this->said($this->chat, 'The niche is two met', $this->ben, 'OUT', track: 6000);
+        $cut = $this->said($this->chat, '<think>zqsecret</think>The niche is two met', $this->ben, 'OUT', track: 6000);
         [, $turn] = $this->answering($this->ben, continues: (int) $cut->getId());
 
         $before = $this->answerFor($this->cem);

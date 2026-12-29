@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Run;
 
+use App\AI\Stream\ThinkingFilter;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -22,6 +23,12 @@ use Psr\Log\LoggerInterface;
  * {@see self::FLUSH_BYTES}, whichever comes first). Every other event kind
  * (`memories_loaded`, `file`, `task_*`, `complete`, …) is low-volume and is
  * appended verbatim, after flushing the pending text so ordering is preserved.
+ *
+ * Thinking
+ * --------
+ * The words of an answer can carry the model's thinking (`<think>…</think>`).
+ * It is for the person who asked. A text entry that holds some of it says in
+ * `said` what is left without it: that is what others who read along get.
  */
 final class ChatRunRecorder
 {
@@ -38,6 +45,8 @@ final class ChatRunRecorder
     private const MAX_BUFFERED_BYTES = 1048576; // 1 MiB
 
     private string $pendingText = '';
+    private string $pendingSaid = '';
+    private readonly ThinkingFilter $thinking;
     private float $lastFlushAt;
     private int $bufferedBytes = 0;
     private int $seq = 0;
@@ -56,6 +65,7 @@ final class ChatRunRecorder
         private readonly LoggerInterface $logger,
     ) {
         $this->lastFlushAt = microtime(true);
+        $this->thinking = new ThinkingFilter();
     }
 
     public function getRunId(): string
@@ -86,6 +96,7 @@ final class ChatRunRecorder
         // never drop a field by merging.
         if ('data' === $status && is_string($chunk) && ['status', 'chunk'] === array_keys($event)) {
             $this->pendingText .= $chunk;
+            $this->pendingSaid .= $this->thinking->feed($chunk);
 
             if (strlen($this->pendingText) >= self::FLUSH_BYTES
                 || (microtime(true) - $this->lastFlushAt) >= self::FLUSH_INTERVAL_SECONDS) {
@@ -96,7 +107,7 @@ final class ChatRunRecorder
         }
 
         $this->flushPendingText();
-        $this->appendEvent($event);
+        $this->appendEvent('data' === $status && is_string($chunk) ? self::withSaid($event, $chunk, $this->thinking->feed($chunk)) : $event);
         $this->persistRun();
     }
 
@@ -142,11 +153,22 @@ final class ChatRunRecorder
         }
 
         $text = $this->pendingText;
-        $this->pendingText = '';
+        $said = $this->pendingSaid;
+        $this->pendingText = $this->pendingSaid = '';
         $this->lastFlushAt = microtime(true);
 
-        $this->appendEvent(['status' => 'data', 'chunk' => $text]);
+        $this->appendEvent(self::withSaid(['status' => 'data', 'chunk' => $text], $text, $said));
         $this->persistRun();
+    }
+
+    /**
+     * @param array<string, mixed> $event
+     *
+     * @return array<string, mixed>
+     */
+    private static function withSaid(array $event, string $chunk, string $said): array
+    {
+        return $said === $chunk ? $event : $event + ['said' => $said];
     }
 
     /**

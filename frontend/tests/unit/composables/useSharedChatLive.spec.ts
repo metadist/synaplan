@@ -60,7 +60,6 @@ let wrapper: VueWrapper | null = null
 const options = {
   isStreaming: vi.fn(() => false),
   resume: vi.fn(async () => undefined),
-  recordVersion: vi.fn(async () => undefined),
 }
 /** The mark the next read of the messages brings, and what it does to them. */
 let nextMark: string | null = 'm1'
@@ -220,25 +219,6 @@ describe('useSharedChatLive', () => {
     nextMark = 'm3'
     await nextLook()
     expect(api.members).toHaveBeenCalledTimes(2)
-  })
-
-  it('records an answer that was asked for again when it is done', async () => {
-    const { shared, history } = await open()
-    shared.versions.set(8, { kind: 'again', previousId: 3, waits: true })
-    api.live.mockResolvedValue(state({ mark: 'm2' }))
-    nextMark = 'm2'
-    onReload = () => {
-      history.messages = [
-        row(21, ANA, { role: 'assistant', people: ownPeople('assistant', ANA, 8) }),
-      ]
-    }
-    await nextLook()
-    expect(options.recordVersion).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'again', previousId: 3 }),
-      21,
-      CHAT
-    )
-    expect(shared.versions.size).toBe(0)
   })
 
   it('leaves nothing behind for the next chat', async () => {

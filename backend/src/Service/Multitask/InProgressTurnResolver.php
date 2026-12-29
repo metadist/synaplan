@@ -39,16 +39,20 @@ final readonly class InProgressTurnResolver
      * their answer later or none may stand behind it.
      *
      * @param list<Message> $messages oldest first
+     * @param int|null      $askerId  only a turn this person asked for; null for anybody's
      *
      * @return array{reply_node: string, questionId: int, cards: list<array{nodeId: string, capability: string, kind: string, state: string, text?: string, url?: string, error?: string, query?: string, resultsCount?: int, type?: string}>}|null
      */
-    public function resolve(array $messages): ?array
+    public function resolve(array $messages, ?int $askerId = null): ?array
     {
         $question = array_pop($messages);
         while (null !== $question && self::standsBehind($question)) {
             $question = array_pop($messages);
         }
         if (null === $question || 'IN' !== $question->getDirection() || 'processing' !== $question->getStatus()) {
+            return null;
+        }
+        if (null !== $askerId && Message::personOf($question) !== $askerId) {
             return null;
         }
 

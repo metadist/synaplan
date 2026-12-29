@@ -2,10 +2,9 @@ import { onBeforeUnmount, watch } from 'vue'
 import { useFollowedAnswer } from '@/composables/useFollowedAnswer'
 import { useRepeatedLook } from '@/composables/useRepeatedLook'
 import { fetchLiveChat, type LiveChatState } from '@/services/api/sharedChatApi'
-import { recordThenShow, settledVersions } from '@/services/chat/laterVersions'
 import { useChatsStore } from '@/stores/chats'
 import { useHistoryStore, type Message } from '@/stores/history'
-import { useSharedChatStore, type LaterVersion } from '@/stores/sharedChat'
+import { useSharedChatStore } from '@/stores/sharedChat'
 import { chatGoneStatus } from '@/utils/chatAccessError'
 import { conversationAccessOf } from '@/utils/sharedConversationLock'
 import { personOf } from '@/utils/messagePeople'
@@ -29,8 +28,6 @@ export interface SharedChatLiveOptions {
   isStreaming: () => boolean
   /** Picks up the reader's own answer that a worker started. */
   resume: () => Promise<void>
-  /** Records an answer that was asked for again as a version of the one before. */
-  recordVersion: (version: LaterVersion, answerId: number, chatId: number) => Promise<void>
 }
 
 /**
@@ -100,16 +97,6 @@ export function useSharedChatLive(options: SharedChatLiveOptions): void {
     shared.loadUnknown(
       history.messages.map((message) => (message.people ? personOf(message.people) : null))
     )
-    for (const settled of settledVersions(shared.versions, history.messages, shared.readerId)) {
-      const { trackId, answerId } = settled
-      if (answerId === null) {
-        shared.versions.delete(trackId)
-      } else {
-        void recordThenShow({ shared, history }, { trackId, chatId }, () =>
-          options.recordVersion(settled, answerId, chatId)
-        )
-      }
-    }
   }
 
   /** A worker answers what the reader wrote while others were first. */

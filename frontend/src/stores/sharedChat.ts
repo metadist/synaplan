@@ -17,14 +17,6 @@ export interface FollowedAnswer extends Pick<
   startedAt: Date
 }
 
-/** A question asked again, or edited, whose new answer still has to be recorded as a version. */
-export interface LaterVersion {
-  kind: 'again' | 'edit'
-  previousId: number
-  /** The answer comes from a worker: nothing on this page records it when it is done. */
-  waits: boolean
-}
-
 /**
  * The open chat when several people write in it: who they are, and the answer
  * one of the others is getting right now. For every other chat, and while the
@@ -40,8 +32,8 @@ export const useSharedChatStore = defineStore('sharedChat', () => {
   const reads = ref(0)
   /** Counts what the realtime channel reported about the open chat. */
   const pokes = ref(0)
-  /** By the turn that writes the new answer. */
-  const versions = ref(new Map<number, LaterVersion>())
+  /** The turns that ask a question again, until their answer is recorded as a version. */
+  const askedAgain = ref(new Set<number>())
 
   const chats = useChatsStore()
   const auth = useAuthStore()
@@ -58,7 +50,7 @@ export const useSharedChatStore = defineStore('sharedChat', () => {
     people.forgetMembers()
     answer.value = null
     mark.value = null
-    versions.value.clear()
+    askedAgain.value.clear()
   }
 
   /** Whether the messages on the page are those of this chat, read as one several people write in. */
@@ -110,7 +102,7 @@ export const useSharedChatStore = defineStore('sharedChat', () => {
     mark,
     reads,
     pokes,
-    versions,
+    askedAgain,
     active,
     readerId,
     isOpen,

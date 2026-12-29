@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Shared;
 
+use App\AI\Stream\ThinkingFilter;
 use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\Run;
@@ -22,9 +23,10 @@ use App\Service\Run\RunStoreUnavailable;
  * The answer one person is getting in a chat, for the others who read along.
  *
  * Of everything a turn reports while it works, only the words of the answer
- * leave here: the same words that stand in the finished message. Steps, tools,
- * files, sources, models, amounts, errors and questions to the person are not
- * passed on, and an event nobody thought of is not either. What a turn began
+ * leave here: the same words the others find in the finished message. The
+ * thinking of the model, steps, tools, files, sources, models, amounts, errors
+ * and questions to the person are not passed on, and an event nobody thought
+ * of is not either. What a turn began
  * alone and will be dropped is not shown ({@see ChatWriters::mayGoOn()}).
  *
  * @phpstan-type Following array{turn: string, questionId: int|null, messageId: int|null, replyTo: int, mine: bool, paused: bool, from: int, seq: int, text: string}
@@ -83,15 +85,17 @@ final readonly class AnswerInTheMaking
         $text = '';
         foreach ($mine ? [] : $this->turns->readEvents($run->getRunId(), $from) as $event) {
             $seq = $event['seq'];
-            $said = json_decode($event['payload'], true);
-            if (\is_array($said) && 'data' === ($said['status'] ?? null) && \is_string($said['chunk'] ?? null)) {
-                $text .= $said['chunk'];
+            $told = json_decode($event['payload'], true);
+            if (!\is_array($told) || 'data' !== ($told['status'] ?? null)) {
+                continue;
             }
+            $words = $told['said'] ?? $told['chunk'] ?? null;
+            $text .= \is_string($words) ? $words : '';
         }
         if (!$mine && 0 === $from && $continued instanceof Message) {
             // Until the rest begins, the answer stands as it was cut off.
-            $text = '' === $text ? $continued->getText() : (new ContinuationSeam($continued->getText()))->kept.$text;
-            $seq = $text === $continued->getText() ? 0 : $seq;
+            $seq = '' === $text ? 0 : $seq;
+            $text = ThinkingFilter::strip('' === $text ? $continued->getText() : (new ContinuationSeam($continued->getText()))->kept).$text;
         }
 
         return [
@@ -127,7 +131,7 @@ final readonly class AnswerInTheMaking
             $from = $turn === $run['uuid'] ? $after : 0;
             $seq = $from;
             // What the run said before it started working stands in the message.
-            $text = !$mine && 0 === $from ? $reply->getText() : '';
+            $text = !$mine && 0 === $from ? ThinkingFilter::strip($reply->getText()) : '';
             foreach ($mine ? [] : $this->events->replay($run['uuid'], $from) as $event) {
                 $seq = $event['seq'];
                 if (ChatRunEvents::TEXT === $event['event'] && \is_string($event['data']['text'] ?? null)) {

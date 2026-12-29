@@ -678,8 +678,9 @@ export const chatApi = {
     fileIds?: number[]
     voiceReply?: boolean
     isAgain?: boolean
-    /** Again: the saved answer this one replaces, left out of the turn's history. */
+    /** The saved message this turn replaces: the answer (Again) or the question (Edit). */
     againOf?: number
+    editOf?: number
     continueMessageId?: number
     ragGroupKey?: string
     quotedText?: string
@@ -718,15 +719,14 @@ export const chatApi = {
     if (opts.language) paramsObj.language = opts.language
     // A project chat reads "Friday at 10" for its board on this screen's clock.
     if (!opts.incognito) paramsObj.timezone = browserTimezone()
-    if (opts.modelId) paramsObj.modelId = opts.modelId.toString()
+    for (const id of ['modelId', 'againOf', 'editOf', 'continueMessageId', 'agentId'] as const) {
+      if (opts[id]) paramsObj[id] = opts[id].toString()
+    }
     if (opts.voiceReply) paramsObj.voiceReply = '1'
     if (opts.isAgain) paramsObj.isAgain = '1'
-    if (opts.againOf) paramsObj.againOf = opts.againOf.toString()
-    if (opts.continueMessageId) paramsObj.continueMessageId = opts.continueMessageId.toString()
     if (opts.ragGroupKey) paramsObj.ragGroupKey = opts.ragGroupKey
     if (opts.quotedText) paramsObj.quotedText = opts.quotedText
     if (opts.quotedMessageId) paramsObj.quotedMessageId = opts.quotedMessageId.toString()
-    if (opts.agentId) paramsObj.agentId = opts.agentId.toString()
     if (opts.draft) paramsObj.draft = '1'
 
     if (opts.fileIds && opts.fileIds.length > 0) {

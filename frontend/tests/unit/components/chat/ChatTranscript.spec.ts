@@ -18,7 +18,6 @@ function mountTranscript() {
     timeline: ref({ steps: [], model: null, nextId: 0 }),
     isStreaming: ref(false),
     run: { resumeIfAny: vi.fn() },
-    recordVersion: vi.fn(),
     session: { processingStatus: ref(''), processingMetadata: ref({}) },
   }
   const answers = {

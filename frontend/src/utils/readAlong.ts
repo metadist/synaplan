@@ -1,11 +1,5 @@
 import type { Message } from '@/stores/history'
-import type { FollowedAnswer, LaterVersion } from '@/stores/sharedChat'
-import { IN_PROGRESS_TURN_ID } from '@/utils/inProgressTurn'
-import { personOf } from '@/utils/messagePeople'
-
-function hasWords(answer: FollowedAnswer): boolean {
-  return answer.parts.some((part) => Boolean(part.content?.trim()))
-}
+import type { FollowedAnswer } from '@/stores/sharedChat'
 
 /**
  * The messages with the answer somebody else is getting. Its words go into
@@ -31,12 +25,8 @@ export function withAnswerInTheMaking(
     )
   }
   const question = messages.find((message) => message.backendMessageId === answer.questionId)
-  const cards = messages.find((message) => message.id === IN_PROGRESS_TURN_ID)
-  const cardsOfThis = cards?.people !== undefined && personOf(cards.people) === answer.replyTo
-  // Until there is a word, the cards of its steps say more than an empty bubble.
-  if (cardsOfThis && !hasWords(answer)) return messages
   return [
-    ...messages.filter((message) => !(cardsOfThis && message.id === IN_PROGRESS_TURN_ID)),
+    ...messages,
     {
       id: `read-along-${answer.turn}`,
       role: 'assistant',
@@ -62,17 +52,17 @@ export function withAnswerInTheMaking(
  */
 export function withoutRepeatedQuestions(
   messages: Message[],
-  versions: ReadonlyMap<number, LaterVersion>,
+  askedAgain: ReadonlySet<number>,
   readerId: number | null
 ): Message[] {
-  if (versions.size === 0) return messages
+  if (askedAgain.size === 0) return messages
   return messages.filter((message) => {
     const people = message.people
     return !(
       message.role === 'user' &&
       people?.authorId === readerId &&
       people?.trackId != null &&
-      versions.has(people.trackId) &&
+      askedAgain.has(people.trackId) &&
       !people.waiting &&
       !people.unanswered &&
       !people.stopped

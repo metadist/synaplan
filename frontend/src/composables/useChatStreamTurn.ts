@@ -112,7 +112,7 @@ function startMemberTurn(
 
   notePeople(ctx, canvas, trackId)
   if (options?.linkVersion && ctx.shared.active) {
-    ctx.shared.versions.set(trackId, { ...options.linkVersion, waits: false })
+    ctx.shared.askedAgain.add(trackId)
   }
 
   if (session.audio) {

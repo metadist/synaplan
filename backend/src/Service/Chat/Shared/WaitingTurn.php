@@ -20,7 +20,7 @@ final class WaitingTurn
 {
     public const META = 'waiting_turn';
 
-    private const KEPT = ['uiLanguage' => true, 'clientCountry' => true, 'clientTimezone' => true, 'options' => true];
+    private const KEPT = ['uiLanguage' => true, 'clientCountry' => true, 'clientTimezone' => true, 'editOf' => true, 'options' => true];
 
     public static function keep(Message $message, StreamTurnRequest $turn): void
     {

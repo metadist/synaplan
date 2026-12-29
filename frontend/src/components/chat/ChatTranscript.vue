@@ -128,7 +128,7 @@ const { agentId: pinnedAgentId, starterPrompts: pinnedStarterPrompts } = props.p
 const shownMessages = computed(() =>
   shared.active
     ? withAnswerInTheMaking(
-        withoutRepeatedQuestions(historyStore.messages, shared.versions, shared.readerId),
+        withoutRepeatedQuestions(historyStore.messages, shared.askedAgain, shared.readerId),
         shared.answer
       )
     : historyStore.messages
@@ -138,7 +138,6 @@ const groupedMessages = computed(() => groupMessagesByDay(shownMessages.value, g
 useSharedChatLive({
   isStreaming: () => props.turns.isStreaming.value,
   resume: props.turns.run.resumeIfAny,
-  recordVersion: props.turns.recordVersion,
 })
 
 /** Look deeper under a direct answer: start the research the chat skipped. */

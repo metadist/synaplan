@@ -23,7 +23,7 @@ import type { useMemoriesStore } from '@/stores/userMemories'
 import type { StreamUpdatePayload } from '@/types/chatStream'
 import type { UserMemory } from '@/services/api/userMemoriesApi'
 import { incognitoHistory } from '@/utils/incognitoHistory'
-import { recordThenShow } from '@/services/chat/laterVersions'
+import { recordThenShow } from '@/services/chat/recordThenShow'
 import { userTextBefore } from '@/utils/chatTurns'
 import { isOwnTurn } from '@/utils/messagePeople'
 import { createSmoothStream, type SmoothStream } from '@/utils/smoothStream'
@@ -215,14 +215,17 @@ export function memberTurnFor(
         )
       },
       restoreUnpersistedEdit: () => {
-        ctx.shared.versions.delete(turn.trackId)
+        ctx.shared.askedAgain.delete(turn.trackId)
         if (linkVersion?.kind === 'edit') void hooks.reloadEditedTranscript(chatId)
       },
       answerLater: () => {
-        if (linkVersion) ctx.shared.versions.set(turn.trackId, { ...linkVersion, waits: true })
-        // The wording that was edited stands again, and the new one waits below.
-        if (linkVersion?.kind === 'edit') void hooks.reloadEditedTranscript(chatId)
-        else ctx.shared.lookNow()
+        if (linkVersion?.kind !== 'edit') {
+          ctx.shared.lookNow()
+          return
+        }
+        // The wording that was edited stands again, and the new one below it.
+        ctx.shared.askedAgain.delete(turn.trackId)
+        void hooks.reloadEditedTranscript(chatId)
       },
       busyRefused: (text) => refuseBusyTurn(text, ctx.t, hooks.chatInput(), busyCurrent),
       scheduleMemoryPoll: (messageId) => {
@@ -289,6 +292,7 @@ export function memberStreamRequest(
     voiceReply: options?.voiceReply,
     isAgain: options?.isAgain,
     againOf: options?.linkVersion?.kind === 'again' ? options.linkVersion.previousId : undefined,
+    editOf: options?.linkVersion?.kind === 'edit' ? options.linkVersion.previousId : undefined,
     ragGroupKey: options?.ragGroupKey,
     quotedText: options?.quotedText,
     quotedMessageId: options?.quotedMessageId,

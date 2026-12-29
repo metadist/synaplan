@@ -180,7 +180,6 @@ export function useChatTurnEngine(o: ChatTurnEngineOptions) {
     isStreaming,
     run,
     rewrites,
-    recordVersion: versionLinks.recordVersionLink,
     timeline,
     send,
     controls,

@@ -796,7 +796,8 @@ class ChatController extends AbstractController
         // running/completed cards instead of only the bare prompt. Only for the
         // first page.
         if (0 === $offset && [] !== $messages) {
-            $inProgress = $this->inProgressTurnResolver->resolve($messages);
+            // In a chat several people write in, the steps are for the person who asked; the others read along.
+            $inProgress = $this->inProgressTurnResolver->resolve($messages, null === $liveMark ? null : (int) $user->getId());
             if (null !== $inProgress) {
                 $payload['inProgressTurn'] = $inProgress;
             }

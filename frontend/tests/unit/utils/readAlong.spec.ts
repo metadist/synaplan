@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Message } from '@/stores/history'
 import type { FollowedAnswer } from '@/stores/sharedChat'
-import { IN_PROGRESS_TURN_ID } from '@/utils/inProgressTurn'
 import { ownPeople } from '@/utils/messagePeople'
 import { withAnswerInTheMaking, withoutRepeatedQuestions } from '@/utils/readAlong'
 
@@ -25,11 +24,6 @@ const following = (over: Partial<FollowedAnswer> = {}): FollowedAnswer => ({
   parts: [{ type: 'text', content: 'Two metres' }],
   startedAt: new Date(0),
   ...over,
-})
-const cardsOf = (who: number): Message => ({
-  ...message(0, 'assistant', who, 5),
-  id: IN_PROGRESS_TURN_ID,
-  backendMessageId: undefined,
 })
 
 describe('withAnswerInTheMaking', () => {
@@ -63,32 +57,20 @@ describe('withAnswerInTheMaking', () => {
     const [, bubble] = withAnswerInTheMaking([question], following({ paused: true }))
     expect(bubble).toMatchObject({ isStreaming: false, people: { asksPerson: true } })
   })
-
-  it('shows the cards of its steps until there is a word, then the words', () => {
-    const rows = [question, cardsOf(BEN)]
-    expect(withAnswerInTheMaking(rows, following({ parts: [] }))).toBe(rows)
-    const shown = withAnswerInTheMaking(rows, following())
-    expect(shown.map((row) => row.id)).toEqual(['backend-11', 'read-along-t1'])
-  })
-
-  it('keeps the cards of another person', () => {
-    const shown = withAnswerInTheMaking([question, cardsOf(ANA)], following())
-    expect(shown.map((row) => row.id)).toContain(IN_PROGRESS_TURN_ID)
-  })
 })
 
 describe('withoutRepeatedQuestions', () => {
-  const versions = new Map([[8, { kind: 'again' as const, previousId: 3, waits: true }]])
+  const askedAgain = new Set([8])
   const copy = message(20, 'user', ANA, 8)
 
   it('hides the second copy of the own question only', () => {
     const others = message(21, 'user', BEN, 8)
-    expect(withoutRepeatedQuestions([copy, others], versions, ANA)).toEqual([others])
-    expect(withoutRepeatedQuestions([copy], new Map(), ANA)).toEqual([copy])
+    expect(withoutRepeatedQuestions([copy, others], askedAgain, ANA)).toEqual([others])
+    expect(withoutRepeatedQuestions([copy], new Set(), ANA)).toEqual([copy])
   })
 
   it.each(['waiting', 'unanswered', 'stopped'] as const)('shows it while it is %s', (state) => {
     const row = { ...copy, people: { ...copy.people!, [state]: true } }
-    expect(withoutRepeatedQuestions([row], versions, ANA)).toEqual([row])
+    expect(withoutRepeatedQuestions([row], askedAgain, ANA)).toEqual([row])
   })
 })
