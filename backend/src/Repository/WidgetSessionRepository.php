@@ -322,6 +322,34 @@ class WidgetSessionRepository extends ServiceEntityRepository
     }
 
     /**
+     * The one session of each of these chats, by chat id, in one query. A
+     * chat that several sessions name is left out: earlier releases took the
+     * chat id from the browser, so which of them counted a message there is
+     * not known.
+     *
+     * @param list<int> $chatIds
+     *
+     * @return array<int, WidgetSession>
+     */
+    public function findOnlySessionsOfChats(array $chatIds): array
+    {
+        if ([] === $chatIds) {
+            return [];
+        }
+        $only = [];
+        $shared = [];
+        foreach ($this->findBy(['chatId' => $chatIds]) as $session) {
+            $chatId = (int) $session->getChatId();
+            if (isset($only[$chatId])) {
+                $shared[$chatId] = true;
+            }
+            $only[$chatId] = $session;
+        }
+
+        return array_diff_key($only, $shared);
+    }
+
+    /**
      * Fetch widget sessions mapped to the provided chat IDs.
      *
      * @return array<int, array<string, mixed>>

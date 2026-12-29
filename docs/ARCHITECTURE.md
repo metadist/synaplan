@@ -322,8 +322,11 @@ only while the message is not failed yet, and the count goes down by one from
 what the row holds then. The visitor's row, its count and the session's chat
 are written in one flush, so a refund never takes back a count a message did
 not add. Counting a new message is still a write of the number the request
-holds, as it was before. Rows an earlier release stored as `error` are not
-rewritten and stay counted.
+holds, as it was before. The reaper reads the sessions of a whole batch of
+stuck visitor messages in one query; a chat that several sessions name (an
+earlier release took the chat id from the browser) has no session it could
+refund, so such a message is failed and no counter moves. Rows an earlier
+release stored as `error` are not rewritten and stay counted.
 
 `WidgetTurnCharacterizationTest` pins every way the turn's output leaves —
 frames, stored rows, realtime events, Slack, Discord, usage, generated

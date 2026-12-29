@@ -129,6 +129,28 @@ final class WidgetSessionRefundTest extends KernelTestCase
     }
 
     /**
+     * Earlier releases took the chat id from the browser, so an old session
+     * can name the chat of another one. Whose message it was is not known
+     * then: the lookup gives no session, and no counter is touched.
+     */
+    public function testAChatThatTwoSessionsNameHasNoSessionToRefund(): void
+    {
+        [$session, $message] = $this->sessionWithMessages(3, ['processing']);
+        [$alone, $other] = $this->sessionWithMessages(2, ['processing']);
+        $older = (new WidgetSession())->setWidgetId('wdg_refund')->setSessionId('sess_'.bin2hex(random_bytes(6)));
+        $older->setChatId($session->getChatId());
+        $older->setMessageCount(7);
+        $this->em->persist($older);
+        $this->em->flush();
+
+        $found = $this->service->sessionsOfVisitorMessages([$message, $other]);
+
+        self::assertSame([(int) $alone->getChatId()], array_keys($found), 'only the chat of one session');
+        self::assertSame($alone->getId(), $found[(int) $alone->getChatId()]->getId());
+        self::assertSame([3, 7], [$this->storedCount($session), $this->storedCount($older)]);
+    }
+
+    /**
      * @param list<string> $statuses one visitor message per status
      *
      * @return array{0: WidgetSession, 1: Message, 2?: Message}

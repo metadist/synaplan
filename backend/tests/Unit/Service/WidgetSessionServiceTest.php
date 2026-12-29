@@ -284,31 +284,46 @@ class WidgetSessionServiceTest extends TestCase
         $this->assertSame(3, $session->getMessageCount());
     }
 
-    public function testTheSessionOfAVisitorMessageIsTheLatestOneOfItsChat(): void
+    public function testTheSessionsOfVisitorMessagesAreReadOnceForAllTheirChats(): void
     {
         $session = $this->session(1);
         $asked = [];
         $repository = $this->createStub(WidgetSessionRepository::class);
-        $repository->method('findOneBy')->willReturnCallback(static function (array $criteria, ?array $orderBy = null) use (&$asked, $session): WidgetSession {
-            $asked[] = [$criteria, $orderBy];
+        $repository->method('findOnlySessionsOfChats')->willReturnCallback(static function (array $chatIds) use (&$asked, $session): array {
+            $asked[] = $chatIds;
 
-            return $session;
+            return [41 => $session];
         });
-        $visitor = (new Message())->setMessageType('WDGT')->setDirection('IN')->setChatId(41);
+        $visitor = static fn (?int $chatId): Message => (new Message())->setMessageType('WDGT')->setDirection('IN')->setChatId($chatId);
 
-        $this->assertSame($session, $this->createService(['sessionRepository' => $repository])->sessionOfVisitorMessage($visitor));
-        $this->assertSame([[['chatId' => 41], ['id' => 'DESC']]], $asked);
+        $sessions = $this->createService(['sessionRepository' => $repository])->sessionsOfVisitorMessages([
+            $visitor(41),
+            $visitor(41),
+            $visitor(52),
+            $visitor(null),
+            $visitor(63)->setDirection('OUT'),
+            $visitor(74)->setMessageType('WEB'),
+        ]);
+
+        $this->assertSame([41 => $session], $sessions);
+        $this->assertSame([[41, 52]], $asked, 'one read, each chat once, only chats of visitor messages');
     }
 
-    public function testAMessageTheWidgetDidNotCountHasNoSession(): void
+    public function testMessagesTheWidgetDidNotCountAskForNoSession(): void
     {
         $repository = $this->createMock(WidgetSessionRepository::class);
-        $repository->expects($this->never())->method('findOneBy');
+        $repository->expects($this->never())->method('findOnlySessionsOfChats');
         $service = $this->createService(['sessionRepository' => $repository]);
 
-        $this->assertNull($service->sessionOfVisitorMessage((new Message())->setMessageType('WDGT')->setDirection('OUT')->setChatId(41)), 'an answer or an operator message');
-        $this->assertNull($service->sessionOfVisitorMessage((new Message())->setMessageType('WEB')->setDirection('IN')->setChatId(41)), 'a message of another channel');
-        $this->assertNull($service->sessionOfVisitorMessage((new Message())->setMessageType('WDGT')->setDirection('IN')), 'a message without a chat');
+        $this->assertSame([], $service->sessionsOfVisitorMessages([
+            (new Message())->setMessageType('WDGT')->setDirection('OUT')->setChatId(41),
+            (new Message())->setMessageType('WEB')->setDirection('IN')->setChatId(41),
+            (new Message())->setMessageType('WDGT')->setDirection('IN'),
+        ]));
+        $this->assertFalse(WidgetSessionService::isVisitorMessage((new Message())->setMessageType('WDGT')->setDirection('OUT')->setChatId(41)), 'an answer or an operator message');
+        $this->assertFalse(WidgetSessionService::isVisitorMessage((new Message())->setMessageType('WEB')->setDirection('IN')->setChatId(41)), 'a message of another channel');
+        $this->assertFalse(WidgetSessionService::isVisitorMessage((new Message())->setMessageType('WDGT')->setDirection('IN')), 'a message without a chat');
+        $this->assertTrue(WidgetSessionService::isVisitorMessage((new Message())->setMessageType('WDGT')->setDirection('IN')->setChatId(41)));
     }
 
     /**

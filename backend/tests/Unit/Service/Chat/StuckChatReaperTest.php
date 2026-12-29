@@ -217,10 +217,10 @@ final class StuckChatReaperTest extends TestCase
         $asked = [];
         $refunds = [];
         $sessions = $this->createStub(WidgetSessionRepository::class);
-        $sessions->method('findOneBy')->willReturnCallback(static function (array $criteria) use (&$asked, $session): WidgetSession {
-            $asked[] = $criteria;
+        $sessions->method('findOnlySessionsOfChats')->willReturnCallback(static function (array $chatIds) use (&$asked, $session): array {
+            $asked[] = $chatIds;
 
-            return $session;
+            return [41 => $session];
         });
         $sessions->method('refundFailedVisitorMessage')->willReturnCallback(static function (int $sessionId, int $messageId, ?string $onlyFromStatus) use (&$refunds): bool {
             $refunds[] = [$sessionId, $messageId, $onlyFromStatus];
@@ -228,12 +228,35 @@ final class StuckChatReaperTest extends TestCase
             return true;
         });
 
+        // The answer of the same chat hangs too, and a second visitor message of it.
+        $answer = $this->stored($this->visitorMessage(41)->setDirection('OUT'), 502);
+        $second = $this->stored($this->visitorMessage(41), 503);
+
+        $result = $this->reaperFor([$visitor, $answer, $second], $sessions)->reap(1_700_000_000);
+
+        self::assertSame(3, $result['messages']);
+        self::assertSame(Message::STATUS_FAILED, $visitor->getStatus());
+        self::assertSame(Message::STATUS_FAILED, $answer->getStatus());
+        self::assertSame([[41]], $asked, 'the sessions of the whole batch are read once');
+        self::assertSame([[11, 501, 'processing'], [11, 503, 'processing']], $refunds, 'only while the row is still stuck the way the reaper found it, and never for an answer');
+    }
+
+    /**
+     * Earlier releases took the chat id from the browser, so two sessions
+     * can name one chat. Which of them counted the message is not known:
+     * it is failed, and neither counter is touched.
+     */
+    public function testAVisitorMessageInAChatSeveralSessionsNameIsFailedAndMovesNoCounter(): void
+    {
+        $visitor = $this->stored($this->visitorMessage(41), 501);
+        $sessions = $this->createMock(WidgetSessionRepository::class);
+        $sessions->method('findOnlySessionsOfChats')->willReturn([]);
+        $sessions->expects(self::never())->method('refundFailedVisitorMessage');
+
         $result = $this->reaperFor([$visitor], $sessions)->reap(1_700_000_000);
 
         self::assertSame(1, $result['messages']);
         self::assertSame(Message::STATUS_FAILED, $visitor->getStatus());
-        self::assertSame([['chatId' => 41]], $asked);
-        self::assertSame([[11, 501, 'processing']], $refunds, 'only while the row is still stuck the way the reaper found it');
     }
 
     /**
@@ -245,7 +268,7 @@ final class StuckChatReaperTest extends TestCase
     {
         $visitor = $this->stored($this->visitorMessage(41), 501);
         $sessions = $this->createStub(WidgetSessionRepository::class);
-        $sessions->method('findOneBy')->willReturn($this->stored((new WidgetSession())->setMessageCount(3), 11));
+        $sessions->method('findOnlySessionsOfChats')->willReturn([41 => $this->stored((new WidgetSession())->setMessageCount(3), 11)]);
         $sessions->method('refundFailedVisitorMessage')->willReturn(false);
 
         $result = $this->reaperFor([$visitor], $sessions)->reap(1_700_000_000);
@@ -264,7 +287,8 @@ final class StuckChatReaperTest extends TestCase
         $appMessage = $this->visitorMessage(41)->setMessageType('WEB');
         $withoutChat = $this->visitorMessage(null);
         $sessions = $this->createMock(WidgetSessionRepository::class);
-        $sessions->expects(self::never())->method('findOneBy');
+        $sessions->expects(self::never())->method('findOnlySessionsOfChats');
+        $sessions->expects(self::never())->method('refundFailedVisitorMessage');
 
         $result = $this->reaperFor([$answer, $appMessage, $withoutChat], $sessions)->reap(1_700_000_000);
 
@@ -276,13 +300,13 @@ final class StuckChatReaperTest extends TestCase
 
     /**
      * Where several people write, a stuck question gets no answer and says
-     * so. No widget session counted it, so none is asked.
+     * so. No widget session counted it, so no counter moves.
      */
     public function testAStuckQuestionInASharedChatIsUnansweredAndMovesNoCounter(): void
     {
         $question = $this->stored($this->visitorMessage(41), 501);
         $sessions = $this->createMock(WidgetSessionRepository::class);
-        $sessions->expects(self::never())->method('findOneBy');
+        $sessions->method('findOnlySessionsOfChats')->willReturn([41 => $this->stored((new WidgetSession())->setMessageCount(3), 11)]);
         $sessions->expects(self::never())->method('refundFailedVisitorMessage');
 
         $result = $this->reaperFor([$question], $sessions, ChatOfOnePerson::joinedByOthers())->reap(1_700_000_000);
@@ -295,7 +319,7 @@ final class StuckChatReaperTest extends TestCase
     {
         $visitor = $this->visitorMessage(41);
         $sessions = $this->createStub(WidgetSessionRepository::class);
-        $sessions->method('findOneBy')->willReturn(null);
+        $sessions->method('findOnlySessionsOfChats')->willReturn([]);
 
         $this->reaperFor([$visitor], $sessions)->reap(1_700_000_000);
 

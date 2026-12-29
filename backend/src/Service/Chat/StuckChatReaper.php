@@ -6,6 +6,7 @@ namespace App\Service\Chat;
 
 use App\Entity\File;
 use App\Entity\Message;
+use App\Entity\WidgetSession;
 use App\Repository\FileRepository;
 use App\Repository\MessageRepository;
 use App\Service\Chat\Loop\ChatRunDelivery;
@@ -60,14 +61,14 @@ final readonly class StuckChatReaper
         $files = 0;
 
         $cutoff = $now - self::MESSAGE_TTL_SECONDS;
-        foreach ($this->messages->findStaleNonTerminal(
-            $cutoff,
-            self::MESSAGE_STATUSES,
-        ) as $message) {
+        $stale = $this->messages->findStaleNonTerminal($cutoff, self::MESSAGE_STATUSES);
+        // One read for the whole batch: the sessions have no index on their chat.
+        $sessions = $this->widgetSessions->sessionsOfVisitorMessages($stale);
+        foreach ($stale as $message) {
             if (!$this->stillStaleMessage($message, $cutoff)) {
                 continue;
             }
-            if ($this->failMessage($message)) {
+            if ($this->failMessage($message, $this->counted($message, $sessions))) {
                 ++$messages;
             }
         }
@@ -135,9 +136,11 @@ final readonly class StuckChatReaper
      * is still stuck: the request that owns it may fail or finish it at the
      * same moment, and then the message is theirs.
      *
+     * @param WidgetSession|null $session the widget session that counted the message
+     *
      * @return bool false when another worker moved the message on first
      */
-    private function failMessage(Message $message): bool
+    private function failMessage(Message $message, ?WidgetSession $session): bool
     {
         // Where several people write, the model must not answer it along with the question of the next one.
         if ('IN' === $message->getDirection() && $this->shared->countsId($message->getChatId())) {
@@ -146,7 +149,6 @@ final readonly class StuckChatReaper
             return true;
         }
 
-        $session = $this->widgetSessions->sessionOfVisitorMessage($message);
         if (null !== $session) {
             if (!$this->widgetSessions->failVisitorMessage($session, $message, $message->getStatus())) {
                 return false;
@@ -168,6 +170,14 @@ final readonly class StuckChatReaper
         ));
 
         return true;
+    }
+
+    /**
+     * @param array<int, WidgetSession> $sessions the sessions of the batch's visitor messages, by chat id
+     */
+    private function counted(Message $message, array $sessions): ?WidgetSession
+    {
+        return WidgetSessionService::isVisitorMessage($message) ? ($sessions[(int) $message->getChatId()] ?? null) : null;
     }
 
     private function failFile(File $file): void

@@ -342,18 +342,32 @@ final class WidgetSessionService
     }
 
     /**
-     * The session that counted this message when the widget stored it: the
-     * latest session of the chat of a visitor message. Null for every other
-     * message (an answer, an operator's message, a chat outside the widget).
+     * The sessions that counted these messages when the widget stored them,
+     * by chat id, read in one query: the session of the chat of each
+     * visitor message. Nothing for any other message (an answer, an
+     * operator's message, a chat outside the widget), and nothing for a
+     * chat that several sessions name, where the counting one is not known.
+     *
+     * @param iterable<Message> $messages
+     *
+     * @return array<int, WidgetSession>
      */
-    public function sessionOfVisitorMessage(Message $message): ?WidgetSession
+    public function sessionsOfVisitorMessages(iterable $messages): array
     {
-        $chatId = $message->getChatId();
-        if (null === $chatId || self::VISITOR_MESSAGE_TYPE !== $message->getMessageType() || 'IN' !== $message->getDirection()) {
-            return null;
+        $chatIds = [];
+        foreach ($messages as $message) {
+            if (self::isVisitorMessage($message)) {
+                $chatIds[(int) $message->getChatId()] = (int) $message->getChatId();
+            }
         }
 
-        return $this->sessionRepository->findOneBy(['chatId' => $chatId], ['id' => 'DESC']);
+        return [] === $chatIds ? [] : $this->sessionRepository->findOnlySessionsOfChats(array_values($chatIds));
+    }
+
+    /** Whether the widget counted this message on a session when it stored it. */
+    public static function isVisitorMessage(Message $message): bool
+    {
+        return null !== $message->getChatId() && self::VISITOR_MESSAGE_TYPE === $message->getMessageType() && 'IN' === $message->getDirection();
     }
 
     public function checkFileUploadLimit(WidgetSession $session, ?int $maxFiles = null): array
