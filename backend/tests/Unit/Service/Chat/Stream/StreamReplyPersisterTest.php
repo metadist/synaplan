@@ -14,6 +14,7 @@ use App\Repository\FileRepository;
 use App\Repository\UserMemoryRepository;
 use App\Service\Chat\Loop\ChatLoopTurn;
 use App\Service\Chat\Stream\ContinuationSeam;
+use App\Service\Chat\Stream\ReplyMemoryCitations;
 use App\Service\Chat\Stream\StreamCaller;
 use App\Service\Chat\Stream\StreamChunkRelay;
 use App\Service\Chat\Stream\StreamGeneratedFiles;
@@ -264,7 +265,7 @@ final class StreamReplyPersisterTest extends TestCase
     public function testTheStoredAnswerDoesNotCiteAMemoryThatIsGone(): void
     {
         $memories = $this->createMock(UserMemoryRepository::class);
-        $memories->expects(self::once())->method('filterActiveIds')->with(7, [1796649562357527])->willReturn([]);
+        $memories->expects(self::once())->method('findActiveChangeTimes')->with(7)->willReturn([]);
 
         [$reply] = $this->persist(
             'Deine Lieblingsfarbe ist Teal. [Memory:1796649562357527] Du wohnst in Münster. [Memory:42]',
@@ -276,12 +277,25 @@ final class StreamReplyPersisterTest extends TestCase
 
         self::assertSame('Deine Lieblingsfarbe ist Teal. Du wohnst in Münster. [Memory:42]', $reply->text);
         self::assertSame($reply->text, $reply->outgoing->getText());
+        // Without the citation nothing shows that the reply states a deleted memory, so it says so itself.
+        self::assertSame('1', $reply->outgoing->getMeta(MessageMeta::KEY_MEMORY_SUPERSEDED));
+    }
+
+    public function testAReplyThatKeepsItsCitationsIsNotMarked(): void
+    {
+        $memories = $this->createMock(UserMemoryRepository::class);
+        $memories->expects(self::never())->method('findActiveChangeTimes');
+
+        [$reply] = $this->persist('Du wohnst in Münster. [Memory:42]', 'chat', ['memories' => [['id' => 42]]], $this->chat(), memories: $memories);
+
+        self::assertSame('Du wohnst in Münster. [Memory:42]', $reply->text);
+        self::assertNull($reply->outgoing->getMeta(MessageMeta::KEY_MEMORY_SUPERSEDED));
     }
 
     public function testInAChatSeveralPeopleWriteInNoMemoryIsLookedUp(): void
     {
         $memories = $this->createMock(UserMemoryRepository::class);
-        $memories->expects(self::never())->method('filterActiveIds');
+        $memories->expects(self::never())->method('findActiveChangeTimes');
 
         $question = (new Message())->setUserId(7)->setChatId(3)->setProviderIndex('WEB')->setText('Welche Farbe mag ich?');
 
@@ -348,6 +362,7 @@ final class StreamReplyPersisterTest extends TestCase
     {
         $user = $this->createStub(User::class);
         $user->method('getId')->willReturn(7);
+        $user->method('isMemoriesEnabled')->willReturn(true);
 
         return new StreamTurnRequest(
             caller: new StreamCaller($user, 'en'),
@@ -375,11 +390,12 @@ final class StreamReplyPersisterTest extends TestCase
         return new StreamReplyPersister(
             $this->em,
             $this->createStub(StreamGeneratedFiles::class),
-            new StreamMessageMeta($this->logger),
+            new StreamMessageMeta($this->logger, new ReplyMemoryCitations(
+                null !== $memories ? new MemoryCitationFilter($memories, $wall, new NullLogger()) : null,
+            )),
             $this->createStub(MediaJobRebinder::class),
             $this->logger,
             $wall,
-            memoryCitations: null !== $memories ? new MemoryCitationFilter($memories, $wall, new NullLogger()) : null,
         );
     }
 }

@@ -106,51 +106,58 @@ final class UserMemoryRepository extends ServiceEntityRepository
     }
 
     /**
-     * Of the given memory ids, return the subset that are active rows of the
-     * user. Used to reconcile Qdrant retrieval hits against the SQL catalog so
-     * a memory the UI cannot show is never used in a reply (#1570).
+     * The user's active memories and when each was last changed.
+     *
+     * @return array<int, int> memory id => unix time of its last change
+     */
+    public function findActiveChangeTimes(int $userId): array
+    {
+        /** @var list<array{id: int|string, updated: int|string}> $rows */
+        $rows = $this->createQueryBuilder('m')
+            ->select('m.id AS id', 'm.updated AS updated')
+            ->where('m.userId = :userId')
+            ->andWhere('m.active = true')
+            ->setParameter('userId', $userId)
+            ->getQuery()
+            ->getArrayResult();
+
+        $changed = [];
+        foreach ($rows as $row) {
+            $changed[(int) $row['id']] = (int) $row['updated'];
+        }
+
+        return $changed;
+    }
+
+    /**
+     * The user's active memories among these ids, as they are stored now.
      *
      * @param list<int> $ids
      *
-     * @return list<int>
+     * @return array<int, UserMemory> by id
      */
-    public function filterActiveIds(int $userId, array $ids): array
+    public function findActiveByIds(int $userId, array $ids): array
     {
         if ([] === $ids) {
             return [];
         }
 
-        /** @var list<array{id: int|string}> $rows */
+        /** @var list<UserMemory> $rows */
         $rows = $this->createQueryBuilder('m')
-            ->select('m.id AS id')
             ->where('m.userId = :userId')
             ->andWhere('m.active = true')
             ->andWhere('m.id IN (:ids)')
             ->setParameter('userId', $userId)
             ->setParameter('ids', $ids)
             ->getQuery()
-            ->getArrayResult();
+            ->getResult();
 
-        return array_map(static fn (array $row): int => (int) $row['id'], $rows);
-    }
+        $byId = [];
+        foreach ($rows as $row) {
+            $byId[$row->getId()] = $row;
+        }
 
-    /**
-     * The ids of the user's active memories.
-     *
-     * @return list<int>
-     */
-    public function findActiveIds(int $userId): array
-    {
-        /** @var list<array{id: int|string}> $rows */
-        $rows = $this->createQueryBuilder('m')
-            ->select('m.id AS id')
-            ->where('m.userId = :userId')
-            ->andWhere('m.active = true')
-            ->setParameter('userId', $userId)
-            ->getQuery()
-            ->getArrayResult();
-
-        return array_map(static fn (array $row): int => (int) $row['id'], $rows);
+        return $byId;
     }
 
     public function countActiveForUser(int $userId): int

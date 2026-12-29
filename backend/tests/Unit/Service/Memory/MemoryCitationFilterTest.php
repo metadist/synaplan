@@ -34,7 +34,7 @@ final class MemoryCitationFilterTest extends TestCase
     {
         self::assertSame(
             'Deine Lieblingsfarbe ist Teal. Du wohnst in Berlin. [Memory:42]',
-            $this->filter($this->storing(self::USER_ID, [1796649562357527], []))->dropGone(
+            $this->filter($this->storing(self::USER_ID, []))->dropGone(
                 'Deine Lieblingsfarbe ist Teal. [Memory:1796649562357527] Du wohnst in Berlin. [Memory:42]',
                 $this->question(),
                 [['id' => 42]],
@@ -46,7 +46,7 @@ final class MemoryCitationFilterTest extends TestCase
     {
         self::assertSame(
             'Teal. Berlin [Memory:43].',
-            $this->filter($this->storing(self::USER_ID, [42, 43], [43]))
+            $this->filter($this->storing(self::USER_ID, [43]))
                 ->dropGone('Teal [Memory:42]. Berlin [Memory:43].', $this->question(), []),
         );
     }
@@ -62,15 +62,26 @@ final class MemoryCitationFilterTest extends TestCase
     {
         self::assertSame(
             'Grün.',
-            $this->filter($this->storing(self::USER_ID, [17], []))->dropGone('Grün. [Memory:17]', $this->question(), [['id' => 1796649562357527]]),
+            $this->filter($this->storing(self::USER_ID, [1796649562357527]))->dropGone('Grün. [Memory:17]', $this->question(), [['id' => 1796649562357527]]),
         );
     }
 
-    public function testANumberNoIdCanHoldIsTakenOutWithoutALookup(): void
+    /**
+     * The badge resolves a cut id against every memory of the person, not
+     * only the ones this turn loaded. So the stored answer keeps it too.
+     */
+    public function testAnIdTheModelCutShortStaysWhenItStartsAMemoryThatWasNotLoaded(): void
+    {
+        $text = 'Grün. [Memory:1796649562...]';
+
+        self::assertSame($text, $this->filter($this->storing(self::USER_ID, [1796649562357527]))->dropGone($text, $this->question(), []));
+    }
+
+    public function testANumberNoIdCanHoldIsTakenOut(): void
     {
         self::assertSame(
             'Grün.',
-            $this->filter($this->neverAsked())->dropGone('Grün. [Memory:99999999999999999999999]', $this->question(), []),
+            $this->filter($this->storing(self::USER_ID, [1796649562357527]))->dropGone('Grün. [Memory:99999999999999999999999]', $this->question(), []),
         );
     }
 
@@ -85,7 +96,7 @@ final class MemoryCitationFilterTest extends TestCase
     public function testAFailedLookupKeepsTheAnswerAsItIs(): void
     {
         $memories = $this->createStub(UserMemoryRepository::class);
-        $memories->method('filterActiveIds')->willThrowException(new \RuntimeException('database gone'));
+        $memories->method('findActiveChangeTimes')->willThrowException(new \RuntimeException('database gone'));
 
         self::assertSame('Teal. [Memory:42]', $this->filter($memories)->dropGone('Teal. [Memory:42]', $this->question(), []));
     }
@@ -95,7 +106,7 @@ final class MemoryCitationFilterTest extends TestCase
         $question = $this->question();
         $question->setAuthorId(11);
 
-        self::assertSame('Teal. [Memory:42]', $this->filter($this->storing(11, [42], [42]))->dropGone('Teal. [Memory:42]', $question, []));
+        self::assertSame('Teal. [Memory:42]', $this->filter($this->storing(11, [42]))->dropGone('Teal. [Memory:42]', $question, []));
     }
 
     private function filter(UserMemoryRepository $memories, ?ProjectMemoryWall $wall = null): MemoryCitationFilter
@@ -106,19 +117,18 @@ final class MemoryCitationFilterTest extends TestCase
     private function neverAsked(): UserMemoryRepository
     {
         $memories = $this->createMock(UserMemoryRepository::class);
-        $memories->expects(self::never())->method('filterActiveIds');
+        $memories->expects(self::never())->method('findActiveChangeTimes');
 
         return $memories;
     }
 
     /**
-     * @param list<int> $asked
-     * @param list<int> $stored
+     * @param list<int> $stored the memories that account has
      */
-    private function storing(int $userId, array $asked, array $stored): UserMemoryRepository
+    private function storing(int $userId, array $stored): UserMemoryRepository
     {
         $memories = $this->createMock(UserMemoryRepository::class);
-        $memories->expects(self::once())->method('filterActiveIds')->with($userId, $asked)->willReturn($stored);
+        $memories->expects(self::once())->method('findActiveChangeTimes')->with($userId)->willReturn(array_fill_keys($stored, 1));
 
         return $memories;
     }

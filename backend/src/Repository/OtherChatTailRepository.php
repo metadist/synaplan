@@ -103,38 +103,34 @@ final readonly class OtherChatTailRepository
     }
 
     /**
-     * The stored text of those messages of the person that cite a memory
-     * (`[Memory:ID]`). Most messages cite none, so only the few that do are
-     * read.
+     * Those messages of the person that cite a memory (`[Memory:ID]`) or
+     * note the memories their turn had in the prompt. Most messages do
+     * neither, so only the few that do are read.
      *
      * @param list<int> $messageIds
      *
-     * @return array<int, string> message id => text
+     * @return list<Message>
      */
-    public function findTextsCitingAMemory(int $userId, array $messageIds): array
+    public function findWrittenFromMemories(int $userId, array $messageIds): array
     {
         if ([] === $messageIds) {
             return [];
         }
 
-        /** @var list<array{id: int|string, text: string}> $rows */
-        $rows = $this->em->createQueryBuilder()
-            ->select('m.id AS id', 'm.text AS text')
+        /** @var list<Message> $messages */
+        $messages = $this->em->createQueryBuilder()
+            ->select('m')
             ->from(Message::class, 'm')
             ->where('m.id IN (:messageIds)')
             ->andWhere('m.userId = :userId')
-            ->andWhere('m.text LIKE :citation')
+            ->andWhere('m.text LIKE :citation OR EXISTS (SELECT lm.id FROM '.MessageMeta::class.' lm WHERE lm.message = m AND lm.metaKey = :loaded)')
             ->setParameter('messageIds', $messageIds)
             ->setParameter('userId', $userId)
             ->setParameter('citation', '%[Memory%')
+            ->setParameter('loaded', MessageMeta::KEY_MEMORIES_LOADED)
             ->getQuery()
-            ->getArrayResult();
+            ->getResult();
 
-        $texts = [];
-        foreach ($rows as $row) {
-            $texts[(int) $row['id']] = $row['text'];
-        }
-
-        return $texts;
+        return $messages;
     }
 }

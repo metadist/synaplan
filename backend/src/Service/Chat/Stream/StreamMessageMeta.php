@@ -28,7 +28,19 @@ final readonly class StreamMessageMeta
 
     public function __construct(
         private LoggerInterface $logger,
+        private ReplyMemoryCitations $memoryCitations = new ReplyMemoryCitations(),
     ) {
+    }
+
+    /**
+     * The reply text as it is stored: without the citations of memories the
+     * account no longer has, and the reply marked when it lost one.
+     *
+     * @param array<string, mixed> $metadata the reply metadata; `memories` is what the turn loaded
+     */
+    public function settleMemoryCitations(Message $reply, string $text, StreamTurnRequest $turn, Message $question, array $metadata): string
+    {
+        return $this->memoryCitations->settle($reply, $text, $turn, $question, $metadata);
     }
 
     /**

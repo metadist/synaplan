@@ -313,7 +313,9 @@ export const useMemoriesStore = defineStore('memories', () => {
       }
       goneIds.value.add(id)
     } catch {
-      // The service could not be asked: the memory may still exist.
+      // The service could not be asked: the memory may still exist, and the
+      // next try has to reach the server again.
+      fetchedIndividualIds.delete(id)
     }
 
     return null
@@ -349,6 +351,7 @@ export const useMemoriesStore = defineStore('memories', () => {
     $reset() {
       memories.value = []
       goneIds.value = new Set()
+      fetchedIndividualIds.clear()
       categoriesData.value = []
       loading.value = false
       error.value = null

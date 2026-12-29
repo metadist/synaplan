@@ -99,6 +99,71 @@ describe('MessageText [Memory:ID] of a memory that is gone', () => {
     expect(messageTextEl(wrapper).querySelector('.animate-spin')).not.toBeNull()
   })
 
+  it('asks again after a failed lookup, and the answer then counts', async () => {
+    getMemoryById.mockRejectedValueOnce(new ApiError(503, 'Service unavailable'))
+    getMemoryById.mockResolvedValue(null)
+
+    const wrapper = mount(MessageText, {
+      props: { content: `Deine Lieblingsfarbe ist Teal. [Memory:${GONE_ID}]` },
+    })
+    await settle()
+    expect(getMemoryById).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(1_000)
+    await flushPromises()
+
+    expect(getMemoryById).toHaveBeenCalledTimes(2)
+    expect(useMemoriesStore().goneIds.has(GONE_ID)).toBe(true)
+    expect(messageTextEl(wrapper).querySelector('.animate-spin')).toBeNull()
+    expect(messageTextEl(wrapper).textContent).not.toContain('[Memory:')
+  })
+
+  it('drops the spinner of a citation that was written with a blank', async () => {
+    getMemoryById.mockResolvedValue(null)
+
+    const wrapper = mount(MessageText, {
+      props: { content: `Deine Lieblingsfarbe ist Teal. [Memory :${GONE_ID}]` },
+    })
+    await settle()
+
+    const el = messageTextEl(wrapper)
+    expect(el.querySelector('.animate-spin')).toBeNull()
+    expect(el.textContent).not.toContain('[Memory')
+  })
+
+  it('shows no badge for a deleted memory that a late list read brings back', async () => {
+    const store = useMemoriesStore()
+    store.memories = [kept]
+    deleteMemory.mockResolvedValue(undefined)
+
+    const wrapper = mount(MessageText, { props: { content: 'Du wohnst in Münster. [Memory:42]' } })
+    await settle()
+    getMemories.mockResolvedValue([])
+    await store.removeMemory(42, { silent: true })
+    await settle()
+
+    // The list read that started before the delete lands after it.
+    store.memories = [kept]
+    await settle()
+
+    expect(messageTextEl(wrapper).querySelector('[data-memory-id="42"]')).toBeNull()
+  })
+
+  it('asks the server again after a sign-out, a 404 of the last account is forgotten', async () => {
+    getMemoryById.mockResolvedValue(null)
+    const store = useMemoriesStore()
+
+    expect(await store.fetchMemoryById(GONE_ID)).toBeNull()
+    expect(store.goneIds.has(GONE_ID)).toBe(true)
+
+    store.$reset()
+    expect(store.goneIds.has(GONE_ID)).toBe(false)
+    expect(await store.fetchMemoryById(GONE_ID)).toBeNull()
+
+    expect(getMemoryById).toHaveBeenCalledTimes(2)
+    expect(store.goneIds.has(GONE_ID)).toBe(true)
+  })
+
   it('drops the badge of a memory the person deletes while the answer is on screen', async () => {
     const store = useMemoriesStore()
     store.memories = [kept]

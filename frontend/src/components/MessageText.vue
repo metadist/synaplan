@@ -624,7 +624,8 @@ function processMemoryBadges(html: string): string {
       const memoryIdNum = parseInt(numericMatch[1] || '0', 10)
       const memoryId = numericMatch[1] || token
 
-      // Exact match first
+      // Gone wins: a list read under way at the delete can still carry the memory
+      if (memoriesStore.goneIds.has(memoryIdNum)) return ''
       let memory = availableMemories.find((m) => m.id === memoryIdNum)
 
       // If no exact match, try prefix matching (AI sometimes truncates long IDs)
@@ -640,7 +641,6 @@ function processMemoryBadges(html: string): string {
       if (memory) {
         return buildMemoryBadgeHtml(memory, memoryId)
       }
-      if (memoriesStore.goneIds.has(memoryIdNum)) return ''
 
       if (
         memoriesStore.loading ||
@@ -1238,7 +1238,7 @@ watch(
 watch(
   () => [memoriesStore.memories, memoriesStore.goneIds],
   async () => {
-    if (props.content.includes('[Memory:') || props.content.includes('[memory:')) {
+    if (/\[memory\s*:/i.test(props.content)) {
       invalidateStreamingCache()
       const currentVersion = ++renderVersion
       const result = await processContent(props.content, currentVersion)

@@ -395,7 +395,7 @@ PROMPT;
 
         $storedId = $this->digestRepository->upsert($digest, self::nextDigestId(...));
         if (null === $storedId) {
-            $this->logger->info('Digest not stored: its message is gone', [
+            $this->logger->info('Digest not stored: its message is gone or states a memory that changed', [
                 'user_id' => $user->getId(),
                 'message_id' => $message->getId(),
             ]);

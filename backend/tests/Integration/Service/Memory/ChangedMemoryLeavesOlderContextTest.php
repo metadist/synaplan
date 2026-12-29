@@ -15,6 +15,7 @@ use App\Repository\MessageRepository;
 use App\Repository\OtherChatTailRepository;
 use App\Repository\UserMemoryRepository;
 use App\Service\Digest\DigestSearchService;
+use App\Service\Digest\GoneMemoryQuotes;
 use App\Service\Memory\UserMemoryService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -80,19 +81,12 @@ final class ChangedMemoryLeavesOlderContextTest extends KernelTestCase
      */
     public function testADeletedMemoryTakesTheAnswersWrittenFromItOutOfTheOlderContext(): void
     {
+        $this->aMemoryWithoutASource();
         $other = $this->chat(time() - 600);
         $this->message($other, 'Welche Farbe mag ich?');
         $this->message($other, 'Deine Lieblingsfarbe ist Teal [Memory:'.self::MEMORY_ID.'].', 'OUT');
         $this->message($other, 'Und ich wohne in Münster.');
         $current = (int) $this->chat(time())->getId();
-        $this->memories->save(new UserMemory(
-            id: self::MEMORY_ID,
-            userId: self::OWNER_ID,
-            category: 'preferences',
-            key: 'favorite_color',
-            value: 'Lieblingsfarbe ist Teal',
-            source: UserMemory::SOURCE_AUTO_DETECTED,
-        ));
         $search = static::getContainer()->get(DigestSearchService::class);
 
         self::assertSame(
@@ -108,6 +102,81 @@ final class ChangedMemoryLeavesOlderContextTest extends KernelTestCase
             ['Welche Farbe mag ich?', 'Und ich wohne in Münster.'],
             array_column($search->recentOtherChatTail(self::OWNER_ID, $current), 'excerpt'),
         );
+    }
+
+    /**
+     * An answer can state a memory without citing it. A web chat reply notes
+     * the memories its turn had in the prompt, and once one of them is
+     * deleted it is quoted no longer, as a digest hit or in the tail.
+     */
+    public function testADeletedMemoryTakesTheRepliesThatHadItInThePromptOutOfTheOlderContext(): void
+    {
+        $this->aMemoryWithoutASource();
+        $other = $this->chat(time() - 600);
+        $this->message($other, 'Welche Farbe mag ich?');
+        $reply = $this->message($other, 'Deine Lieblingsfarbe ist Teal.', 'OUT');
+        $reply->setMeta(MessageMeta::KEY_MEMORIES_LOADED, (string) self::MEMORY_ID);
+        $this->em->flush();
+        $current = (int) $this->chat(time())->getId();
+        $search = static::getContainer()->get(DigestSearchService::class);
+        $quotes = static::getContainer()->get(GoneMemoryQuotes::class);
+
+        self::assertCount(2, $search->recentOtherChatTail(self::OWNER_ID, $current));
+        self::assertSame([], $quotes->amongMessages(self::OWNER_ID, [(int) $reply->getId()]));
+
+        $this->service->deleteMemory(self::MEMORY_ID, $this->owner());
+        $this->em->clear();
+
+        self::assertSame(['Welche Farbe mag ich?'], array_column($search->recentOtherChatTail(self::OWNER_ID, $current), 'excerpt'));
+        self::assertSame([(int) $reply->getId() => true], $quotes->amongMessages(self::OWNER_ID, [(int) $reply->getId()]));
+    }
+
+    /**
+     * An answer written before the person changed the memory states the old
+     * value. The turn that would quote it may not have the memory in its
+     * prompt, so it is quoted no longer. One written after the change is.
+     */
+    public function testAChangedMemoryTakesTheAnswersWrittenBeforeTheChangeOutOfTheOlderContext(): void
+    {
+        $this->aMemoryWithoutASource();
+        $other = $this->chat(time() - 600);
+        $this->message($other, 'Welche Farbe mag ich?');
+        $this->message($other, 'Deine Lieblingsfarbe ist Teal [Memory:'.self::MEMORY_ID.'].', 'OUT', time() - 600);
+        $current = (int) $this->chat(time())->getId();
+        $search = static::getContainer()->get(DigestSearchService::class);
+
+        $this->service->updateMemory(self::MEMORY_ID, $this->owner(), 'Lieblingsfarbe ist grün');
+        $this->message($other, 'Und jetzt?');
+        $this->message($other, 'Deine Lieblingsfarbe ist Grün [Memory:'.self::MEMORY_ID.'].', 'OUT', time() + 60);
+        $this->em->clear();
+
+        self::assertSame(
+            ['Welche Farbe mag ich?', 'Und jetzt?', 'Deine Lieblingsfarbe ist Grün.'],
+            array_column($search->recentOtherChatTail(self::OWNER_ID, $current), 'excerpt'),
+        );
+    }
+
+    /**
+     * The digest job can be at work on the message while the person changes
+     * the memory. Its digest of the old value must not land after that.
+     */
+    public function testTheMessageOfAChangedMemoryGetsNoNewDigest(): void
+    {
+        [$source] = $this->aMemoryWithItsSourceMessage();
+        $this->service->updateMemory(self::MEMORY_ID, $this->owner(), 'Lieblingsfarbe ist grün');
+
+        $late = (new MessageDigest())
+            ->setUserId(self::OWNER_ID)
+            ->setChatId((int) $this->messages->find($source)?->getChatId())
+            ->setMessageId($source)
+            ->setTitle('Lieblingsfarbe ist Teal')
+            ->setChannel('web')
+            ->setSourceDate(time())
+            ->setActive(true)
+            ->setCreated(time());
+
+        self::assertNull($this->digests->upsert($late, static fn (): int => self::DIGEST_ID + 1));
+        self::assertSame([], $this->digests->findActiveByUserAndMessageIds(self::OWNER_ID, [$source]));
     }
 
     public function testARenamedMemoryKeepsItsMessage(): void
@@ -160,6 +229,18 @@ final class ChangedMemoryLeavesOlderContextTest extends KernelTestCase
         return [(int) $source->getId(), (int) $current->getId()];
     }
 
+    private function aMemoryWithoutASource(): void
+    {
+        $this->memories->save(new UserMemory(
+            id: self::MEMORY_ID,
+            userId: self::OWNER_ID,
+            category: 'preferences',
+            key: 'favorite_color',
+            value: 'Lieblingsfarbe ist Teal',
+            source: UserMemory::SOURCE_AUTO_DETECTED,
+        ));
+    }
+
     private function assertLeftTheOlderContext(int $source, int $current): void
     {
         self::assertSame([], $this->digests->findActiveByUserAndMessageIds(self::OWNER_ID, [$source]), 'its digest is inactive');
@@ -201,7 +282,7 @@ final class ChangedMemoryLeavesOlderContextTest extends KernelTestCase
         return $chat;
     }
 
-    private function message(Chat $chat, string $text, string $direction = 'IN'): Message
+    private function message(Chat $chat, string $text, string $direction = 'IN', ?int $written = null): Message
     {
         $message = (new Message())
             ->setUserId($chat->getUserId())
@@ -212,7 +293,7 @@ final class ChangedMemoryLeavesOlderContextTest extends KernelTestCase
             ->setProviderIndex('WEB')
             ->setTopic('CHAT')
             ->setDateTime(date('YmdHis'))
-            ->setUnixTimestamp(time());
+            ->setUnixTimestamp($written ?? time());
         $this->em->persist($message);
         $this->em->flush();
 

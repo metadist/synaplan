@@ -314,9 +314,9 @@ final class DigestSearchServiceTest extends TestCase
      */
     public function testTheDigestOfAnAnswerWrittenFromADeletedMemoryIsNoHit(): void
     {
-        $this->otherChatTail->method('findTextsCitingAMemory')->willReturn([
-            31 => 'Deine Lieblingsfarbe ist Teal [Memory:1796649562357527].',
-            32 => 'Du trinkst gern Tee [Memory:4242].',
+        $this->otherChatTail->method('findWrittenFromMemories')->willReturn([
+            $this->message(31, self::USER_ID, 'Deine Lieblingsfarbe ist Teal [Memory:1796649562357527].'),
+            $this->message(32, self::USER_ID, 'Du trinkst gern Tee [Memory:4242].'),
         ]);
         $this->qdrantClient->method('searchDigests')->willReturn([
             $this->qdrantHit(31, 12, 'Lieblingsfarbe ist Teal', 0.9, self::NOW - 60),
@@ -407,7 +407,7 @@ final class DigestSearchServiceTest extends TestCase
     private function serviceThatKnowsTheMemories(array $memoryIds): DigestSearchService
     {
         $memories = $this->createStub(UserMemoryRepository::class);
-        $memories->method('findActiveIds')->willReturn($memoryIds);
+        $memories->method('findActiveChangeTimes')->willReturn(array_fill_keys($memoryIds, 0));
 
         return new DigestSearchService(
             $this->qdrantClient,

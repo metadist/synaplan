@@ -48,4 +48,24 @@ final class CitationTagsTest extends TestCase
         self::assertSame($text, CitationTags::withoutMemories($text, []));
         self::assertSame($text, CitationTags::withoutMemories($text, ['4']));
     }
+
+    /**
+     * A model cuts a long id short. From ten digits on the start of an id
+     * can mean that memory, as it does for the badge in the chat.
+     */
+    public function testCitedDigitsCanMeanAnIdOrTheStartOfALongOne(): void
+    {
+        $ids = ['1796649562357527', '42'];
+
+        self::assertTrue(CitationTags::canMean('1796649562357527', $ids));
+        self::assertTrue(CitationTags::canMean('42', $ids));
+        self::assertTrue(CitationTags::canMean('0042', $ids));
+        self::assertTrue(CitationTags::canMean('1796649562', $ids));
+        self::assertFalse(CitationTags::canMean('179664956', $ids), 'nine digits are too few to be the start of an id');
+        self::assertFalse(CitationTags::canMean('4', $ids));
+        self::assertFalse(CitationTags::canMean('17966495623575270', $ids), 'longer than the id it starts like');
+        self::assertFalse(CitationTags::canMean('1796649500', $ids));
+        self::assertFalse(CitationTags::canMean('0', $ids));
+        self::assertFalse(CitationTags::canMean('42', []));
+    }
 }

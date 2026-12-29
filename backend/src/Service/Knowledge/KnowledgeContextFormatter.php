@@ -28,9 +28,10 @@ final class KnowledgeContextFormatter
      * The memory list is what the person holds now. An earlier answer in the
      * thread, another chat or a digest may still carry the value from before
      * an edit, and without this rule the model cannot tell which is current
-     * (#3527).
+     * (#3527). The message being answered is newer than any memory: a
+     * memory is updated only after the turn, and never in an incognito chat.
      */
-    public const MEMORIES_ARE_CURRENT_RULE = 'These memories are the user\'s current, confirmed state. Where an earlier message of this conversation or a quoted older conversation says something else, it is outdated: answer from the memory.';
+    public const MEMORIES_ARE_CURRENT_RULE = 'These memories are the user\'s current, confirmed state. Where an earlier message of this conversation or a quoted older conversation says something else, it is outdated: answer from the memory. The one exception is the message you are answering now: what the user states or corrects in it is newer than any memory.';
 
     /** The same rule, seen from a block of older messages. */
     public const OLDER_MESSAGES_RULE = 'They show what was said on that date, not what holds now. Where they differ from the user\'s memories, the memories are current.';

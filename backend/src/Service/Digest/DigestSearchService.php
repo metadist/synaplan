@@ -204,11 +204,7 @@ final readonly class DigestSearchService
         }
 
         $messages = $this->otherChatTail->findRecentOtherChatTail($userId, $excludeChatId);
-        $texts = [];
-        foreach ($messages as $msg) {
-            $texts[(int) $msg->getId()] = $msg->getText();
-        }
-        $gone = $this->goneMemoryQuotes?->among($userId, $texts) ?? [];
+        $gone = $this->goneMemoryQuotes?->among($userId, $messages) ?? [];
 
         $out = [];
         foreach ($messages as $msg) {

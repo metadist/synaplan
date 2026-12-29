@@ -6,7 +6,6 @@ namespace App\Service\Memory;
 
 use App\Entity\UserMemory;
 use App\Service\Digest\MessageDigestMaintenance;
-use Psr\Log\LoggerInterface;
 
 /**
  * The message a memory was taken from says what the memory said then. Once
@@ -23,7 +22,6 @@ final readonly class MemorySourceRetirement
 {
     public function __construct(
         private MessageDigestMaintenance $digests,
-        private LoggerInterface $logger,
     ) {
     }
 
@@ -47,8 +45,11 @@ final readonly class MemorySourceRetirement
     }
 
     /**
-     * Best effort: the memory change is stored by now and must not fail on
-     * this.
+     * Runs before the memory change is stored. When the mark cannot be
+     * written the change fails with it and the person repeats it: a memory
+     * that changed while its old statement stays quotable is the case this
+     * class is there to prevent, and nothing would repair it later. A mark
+     * without the change only takes one message out of older context.
      */
     public function retire(int $userId, ?int $messageId): void
     {
@@ -56,14 +57,6 @@ final readonly class MemorySourceRetirement
             return;
         }
 
-        try {
-            $this->digests->retireSupersededMessage($userId, $messageId);
-        } catch (\Throwable $e) {
-            $this->logger->warning('Could not retire the message of a changed memory from older context', [
-                'user_id' => $userId,
-                'message_id' => $messageId,
-                'error' => $e->getMessage(),
-            ]);
-        }
+        $this->digests->retireSupersededMessage($userId, $messageId);
     }
 }

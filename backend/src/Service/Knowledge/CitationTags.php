@@ -16,6 +16,9 @@ final class CitationTags
     /** `[Memory:42]`, also with the dots a model adds when it cuts a long id. */
     public const MEMORY = '/\[Memory\s*:\s*(\d+)\.{0,3}\]/i';
 
+    /** From this length on cited digits may be the start of an id: models cut long ids short. */
+    public const PREFIX_MIN_DIGITS = 10;
+
     private const MEMORY_WITH_GAP = '/[ \t]*\[Memory\s*:\s*(\d+)\.{0,3}\]/i';
 
     private const ANY_WITH_GAP = '/[ \t]*\[(?:Memory|Message)\s*:\s*\d+\.{0,3}\]/i';
@@ -47,6 +50,33 @@ final class CitationTags
         }
 
         return array_values(array_unique($matches[1]));
+    }
+
+    /**
+     * Whether the digits a text cited can mean one of these memories: an id
+     * as it is, or the start of one the model cut short. Two ids that start
+     * alike both match, so a cut citation says that such a memory may exist,
+     * never which one was meant.
+     *
+     * @param list<string> $ids
+     */
+    public static function canMean(string $cited, array $ids): bool
+    {
+        $cited = ltrim($cited, '0');
+        if (in_array($cited, $ids, true)) {
+            return true;
+        }
+        if (strlen($cited) < self::PREFIX_MIN_DIGITS) {
+            return false;
+        }
+
+        foreach ($ids as $id) {
+            if (str_starts_with($id, $cited)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
