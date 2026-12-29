@@ -43,6 +43,8 @@ final class WidgetAnswerStoreTest extends TestCase
     private bool $answerIsRefused = false;
     /** The chat was deleted before the answer could take its lock. */
     private bool $chatIsGone = false;
+    /** The chat is being deleted: its messages are gone, its row is still there. */
+    private bool $questionIsGone = false;
 
     protected function setUp(): void
     {
@@ -107,6 +109,27 @@ final class WidgetAnswerStoreTest extends TestCase
         self::assertNotSame('SALES', $stored->message->getTopic(), 'the message that is gone is not written on');
         self::assertSame([], $this->events);
         self::assertSame([null], $this->registeredFor, 'The picture stays in the file manager, without a message.');
+        self::assertSame(['MESSAGES'], array_column($this->usage, 0));
+    }
+
+    /**
+     * Deleting a chat removes its messages first and the chat after them.
+     * An answer that arrives in between still finds the chat, but not the
+     * question. Stored now, it would be left behind when the chat goes.
+     */
+    public function testAnAnswerWhoseQuestionWasDeletedInTheMeantimeIsNotStored(): void
+    {
+        $this->questionIsGone = true;
+        $stored = $this->stored();
+        $stored->message->setStatus('processing');
+
+        $this->store()->store($this->turn(), $stored, 'Answer', ['classification' => ['topic' => 'SALES']]);
+
+        self::assertSame(['begin', 'lock chat', 'complete', 'commit'], $this->steps);
+        self::assertNull($this->answer);
+        self::assertSame('processing', $stored->message->getStatus());
+        self::assertNotSame('SALES', $stored->message->getTopic(), 'the message that is gone is not written on');
+        self::assertSame([], $this->events);
         self::assertSame(['MESSAGES'], array_column($this->usage, 0));
     }
 
@@ -226,8 +249,11 @@ final class WidgetAnswerStoreTest extends TestCase
     {
         $sessions = $this->createStub(WidgetSessionService::class);
         $sessions->method('getOrCreateSession')->willReturn($this->session);
-        $sessions->method('completeVisitorMessage')->willReturnCallback(function (Message $message): bool {
+        $sessions->method('completeVisitorMessage')->willReturnCallback(function (Message $message): ?bool {
             $this->steps[] = 'complete';
+            if ($this->questionIsGone) {
+                return null;
+            }
             $message->setStatus($this->failedMeanwhile ? Message::STATUS_FAILED : 'complete');
 
             return !$this->failedMeanwhile;

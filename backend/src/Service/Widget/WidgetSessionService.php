@@ -405,13 +405,19 @@ final class WidgetSessionService
      * is completed in the request that stored it, long before the reaper
      * looks at it.
      *
-     * @return bool whether the message is complete; false when it had failed and stays failed
+     * A message that was deleted with its chat in the meantime has no row
+     * to take a status from: it is left as it is, and the caller stores no
+     * answer to it.
+     *
+     * @return bool|null whether the message is complete; false when it had failed and stays failed; null when it is gone
      */
-    public function completeVisitorMessage(Message $message): bool
+    public function completeVisitorMessage(Message $message): ?bool
     {
         $messageId = $message->getId();
-        $complete = null === $messageId || $this->sessionRepository->completeVisitorMessage($messageId);
-        $message->setStatus($complete ? 'complete' : Message::STATUS_FAILED);
+        $complete = null === $messageId ? true : $this->sessionRepository->completeVisitorMessage($messageId);
+        if (null !== $complete) {
+            $message->setStatus($complete ? 'complete' : Message::STATUS_FAILED);
+        }
 
         return $complete;
     }

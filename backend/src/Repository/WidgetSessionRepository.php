@@ -108,9 +108,13 @@ class WidgetSessionRepository extends ServiceEntityRepository
      * it would be answered and uncounted, and a failure after that would
      * take it off the count a second time.
      *
-     * @return bool whether the message is answered; false when it had failed and stays failed
+     * A message whose row is gone was deleted with its chat while the answer
+     * was written. That is neither of the two: there is nothing left to
+     * answer.
+     *
+     * @return bool|null whether the message is answered; false when it had failed and stays failed; null when its row is gone
      */
-    public function completeVisitorMessage(int $messageId): bool
+    public function completeVisitorMessage(int $messageId): ?bool
     {
         $connection = $this->getEntityManager()->getConnection();
         $write = $connection->prepare('UPDATE BMESSAGES SET BSTATUS = :complete WHERE BID = :message AND BSTATUS <> :failed');
@@ -124,7 +128,9 @@ class WidgetSessionRepository extends ServiceEntityRepository
         $read = $connection->prepare('SELECT BSTATUS FROM BMESSAGES WHERE BID = :message');
         $read->bindValue('message', $messageId, ParameterType::INTEGER);
 
-        return Message::STATUS_FAILED !== $read->executeQuery()->fetchOne();
+        $status = $read->executeQuery()->fetchOne();
+
+        return false === $status ? null : Message::STATUS_FAILED !== $status;
     }
 
     /**

@@ -76,7 +76,7 @@ final readonly class WidgetAnswerStore
 
         $outgoing = $this->completed($turn, $stored, $answer, $metadata, $topic, $language);
         if (null === $outgoing) {
-            // The chat was deleted while the answer was written. Nothing is left that could hold it.
+            // The chat, or the question in it, was deleted while the answer was written. Nothing is left that could hold it.
             $this->keepGeneratedFile($turn, $metadata, null);
             $this->recordUsage($turn, $stored, $answer, $metadata);
 
@@ -122,11 +122,14 @@ final readonly class WidgetAnswerStore
      * ({@see \App\Service\Widget\WidgetTestSessionCleanup}): taken the other
      * way round here, an answer and the deletion of its chat could each wait
      * for a lock the other holds. An answer that waited for a deletion finds
-     * the chat gone and is not stored.
+     * the chat gone and is not stored. Deleting a chat in the chat list
+     * removes its messages before the chat: an answer that falls in between
+     * finds its question gone, and is not stored either. It would be left
+     * without a chat a moment later.
      *
      * @param array<string, mixed> $metadata
      *
-     * @return Message|null the stored answer; null when its chat is gone
+     * @return Message|null the stored answer; null when its chat or its question is gone
      */
     private function completed(WidgetTurn $turn, StoredVisitorMessage $stored, string $answer, array $metadata, string $topic, string $language): ?Message
     {
@@ -135,10 +138,9 @@ final readonly class WidgetAnswerStore
         $outgoing = null;
         $connection->beginTransaction();
         try {
-            if (null === $chatId || $this->chats->lockForWrite($chatId)) {
+            if ((null === $chatId || $this->chats->lockForWrite($chatId)) && null !== $this->sessions->completeVisitorMessage($stored->message)) {
                 $stored->message->setTopic($topic);
                 $stored->message->setLanguage($language);
-                $this->sessions->completeVisitorMessage($stored->message);
                 $outgoing = $this->answerMessage($turn, $stored, $answer, $metadata, $topic, $language);
             }
             $connection->commit();

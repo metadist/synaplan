@@ -294,6 +294,19 @@ final class WidgetSessionRefundTest extends KernelTestCase
     }
 
     /**
+     * A message whose row is gone was deleted with its chat. It is not
+     * reported as answered: the caller would store an answer to nothing.
+     */
+    public function testAMessageThatWasDeletedIsNotReportedAsAnswered(): void
+    {
+        [, $message] = $this->sessionWithMessages(3, ['processing']);
+        $id = (int) $message->getId();
+        $this->em->getConnection()->executeStatement('DELETE FROM BMESSAGES WHERE BID = '.$id);
+
+        self::assertNull($this->sessions->completeVisitorMessage($id));
+    }
+
+    /**
      * No session is known, and the request that owns the message answered
      * it after the reaper read it. The answered message stays answered, and
      * the reaper's later flush has no status of its own to write.

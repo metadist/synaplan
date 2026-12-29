@@ -501,6 +501,7 @@ final class AiPathHarness
         $sessionResolver->method('resolve')->willReturn($session);
         $sessions = $this->createStub(WidgetSessionService::class);
         $sessions->method('getOrCreateSession')->willReturn($session);
+        $sessions->method('completeVisitorMessage')->willReturn(true);
         $sessions->method('checkSessionLimit')->willReturn(['allowed' => true, 'remaining' => 10, 'retry_after' => 0, 'reason' => null]);
 
         $turnGate = new WidgetTurnGate($widgetService, $this->createStub(WidgetDomainGuard::class), $sessionResolver, $sessions, $em, new WidgetVisitorIdentity('characterization', $em, new NullLogger()), new WidgetConnectionLimit(new LimitWindow($this->createStub(RateLimiterFactoryInterface::class), 0), new NullLogger()));

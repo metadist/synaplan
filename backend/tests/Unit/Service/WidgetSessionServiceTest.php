@@ -313,6 +313,20 @@ class WidgetSessionServiceTest extends TestCase
         $this->assertFalse($service->failVisitorMessage($session, $message));
     }
 
+    /**
+     * The chat was deleted while the answer was written, and its messages
+     * went first. Such a message is neither answered nor failed.
+     */
+    public function testAMessageThatIsGoneIsNeitherCompleteNorFailed(): void
+    {
+        $message = $this->stored((new Message())->setStatus('processing'), 501);
+        $repository = $this->createStub(WidgetSessionRepository::class);
+        $repository->method('completeVisitorMessage')->willReturn(null);
+
+        $this->assertNull($this->createService(['sessionRepository' => $repository])->completeVisitorMessage($message));
+        $this->assertSame('processing', $message->getStatus());
+    }
+
     public function testAMessageThatWasNeverStoredIsCompleteWithoutAQuestionToTheDatabase(): void
     {
         $message = (new Message())->setStatus('processing');
