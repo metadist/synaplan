@@ -6291,5 +6291,13 @@ The flag migration that turns projects and mails as files on is #3778.
     a continued copy, the public page, the three downloads, all chats as one
     file, the ZIP; the flag on and off; the details of an answer in the
     browser at desktop and phone width; a new question and its amounts live.
-  - **Not tested by hand:** a spoken conversation (tests only) and a guest
-    chat (tests only); a real phone.
+  - **Review, 2026-12-29.** The guest chat names the account of the guests as
+    its reader, instead of taking the person from each message. New tests: a
+    guest chat, the details of a spoken reply, a deleted account. Walked as
+    well: a guest chat, live, after a reload and taken over by an account; a
+    conversation over the voice gateway with typed text; a picture that is
+    finished later; "Again with" and "Continue response" in a chat of two; an
+    administrator in the account of a reader; five languages.
+  - **For part 2:** a spoken answer in a chat several people write in has no
+    `replyTo`, because the voice turn stores no author.
+  - **Not tested by hand:** a real phone, and speech with a microphone.
