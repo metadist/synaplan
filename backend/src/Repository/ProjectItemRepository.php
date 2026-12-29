@@ -6,6 +6,7 @@ namespace App\Repository;
 
 use App\Entity\ProjectFile;
 use App\Entity\ProjectItem;
+use App\Entity\ProjectItemLog;
 use App\Model\ProjectItemPlace;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\LockMode;
@@ -246,6 +247,33 @@ final class ProjectItemRepository extends ServiceEntityRepository
             ->setParameter('project', $projectId)
             ->setParameter('kind', $kind)
             ->setParameter('states', $states)
+            ->getQuery()
+            ->getSingleColumnResult();
+
+        return $titles;
+    }
+
+    /**
+     * The titles of one kind the person turned down. An item that left the
+     * board because the answer that wrote it was undone is not one of them:
+     * its newest log row is that undo, and nobody said no to it.
+     *
+     * @return list<string>
+     */
+    public function turnedDownTitlesOfKind(int $projectId, string $kind): array
+    {
+        /** @var list<string> $titles */
+        $titles = $this->createQueryBuilder('i')
+            ->select('i.title')
+            ->where('i.projectId = :project')
+            ->andWhere('i.kind = :kind')
+            ->andWhere('i.state = :dropped')
+            ->andWhere('NOT EXISTS (SELECT l.id FROM '.ProjectItemLog::class.' l WHERE l.itemId = i.id AND l.action = :undone'
+                .' AND l.id = (SELECT MAX(m.id) FROM '.ProjectItemLog::class.' m WHERE m.itemId = i.id))')
+            ->setParameter('project', $projectId)
+            ->setParameter('kind', $kind)
+            ->setParameter('dropped', ProjectItem::STATE_DROPPED)
+            ->setParameter('undone', ProjectItemLog::ACTION_UNDONE)
             ->getQuery()
             ->getSingleColumnResult();
 

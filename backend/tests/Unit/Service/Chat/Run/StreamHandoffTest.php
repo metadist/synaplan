@@ -99,6 +99,12 @@ final class StreamHandoffTest extends TestCase
         self::assertSame('0-2', $frames[1]->id());
     }
 
+    /** The answer to this message comes later and from somewhere else, so its reader has nothing more to wait for. */
+    public function testAMessageThatWaitsEndsTheStream(): void
+    {
+        self::assertSame('terminal', RunStreamFrameSink::kind("data: {\"status\":\"message_waiting\",\"messageId\":5}\n\n"));
+    }
+
     public function testTheRunLogStopsAtTheByteCapAndKeepsOneGap(): void
     {
         self::assertSame(StreamByteBudget::KEEP, StreamByteBudget::decide(0, 4, 10, false));

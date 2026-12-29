@@ -62,6 +62,7 @@ final readonly class ProjectChatScope
             $this->notes->notes($project, $project->getUserId()),
             $this->board->block($project, $project->getUserId(), $screen),
             (int) $project->getId(),
+            $this->access->allowsBoardOwner($project->getUserId()),
         );
     }
 

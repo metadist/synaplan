@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Chat\Stream;
 
 use App\Entity\Message;
-use App\Repository\MessageRepository;
 use App\Repository\SearchResultRepository;
 use App\Service\Auth\ProviderDiagnosticsAccess;
 use App\Service\Chat\Stream\AnswerCutOff;
@@ -91,7 +90,6 @@ final class AnswerCutOffTest extends TestCase
     private function formatter(): MessageApiFormatter
     {
         return new MessageApiFormatter(
-            $this->createStub(MessageRepository::class),
             $this->createStub(SearchResultRepository::class),
             $this->createStub(DataUrlFixer::class),
             $this->createStub(ProviderDiagnosticsAccess::class),

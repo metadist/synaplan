@@ -154,7 +154,8 @@ class MessageRepository extends ServiceEntityRepository
      * The hidden request of a "Continue response" is no turn of the
      * conversation. Counted here, it would be the newest row and push the
      * answer being continued out of the caps, and the model would go on from
-     * a summary of that answer instead of its end.
+     * a summary of that answer instead of its end. Nor is a message that
+     * waits for its answer, or that gets none.
      *
      * @param int          $userId           Owner of the chat (verified via Chat.userId)
      * @param int          $chatId           Chat ID to get messages from
@@ -178,9 +179,11 @@ class MessageRepository extends ServiceEntityRepository
             ->where('m.chatId = :chatId')
             ->andWhere('c.userId = :userId')
             ->andWhere("m.direction != 'IN' OR m.topic != :continueTopic")
+            ->andWhere('m.status NOT IN (:leftOut)')
             ->setParameter('chatId', $chatId)
             ->setParameter('userId', $userId)
             ->setParameter('continueTopic', Message::CONTINUE_TOPIC)
+            ->setParameter('leftOut', Message::NOT_FOR_THE_MODEL)
             ->orderBy('m.unixTimestamp', 'DESC')
             ->addOrderBy('m.id', 'DESC')
             ->setMaxResults($maxMessages);
@@ -313,8 +316,8 @@ class MessageRepository extends ServiceEntityRepository
             ->andWhere('c.userId = :userId')
             ->andWhere('m.id > :afterId')
             ->andWhere('m.id <= :upToId')
-            ->andWhere('m.status <> :hidden')
-            ->setParameter('hidden', Message::STATUS_HIDDEN)
+            ->andWhere('m.status NOT IN (:leftOut)')
+            ->setParameter('leftOut', [Message::STATUS_HIDDEN, ...Message::NOT_FOR_THE_MODEL])
             ->setParameter('chatId', $chatId)
             ->setParameter('userId', $userId)
             ->setParameter('afterId', $afterId)
@@ -464,17 +467,21 @@ class MessageRepository extends ServiceEntityRepository
         return $counts;
     }
 
-    /** The person's message right before this one in its chat (the question an answer replies to). */
+    /** The question an answer replies to: the person's message of the same turn, or else the one right before it in its chat. */
     public function findQuestionBefore(Message $message): ?Message
     {
         $before = $this->createQueryBuilder('m')
+            ->addSelect('CASE WHEN m.trackingId = :track AND COALESCE(m.authorId, m.userId) = :person THEN 0 ELSE 1 END AS HIDDEN otherTurn')
             ->andWhere('m.chatId = :chat')
             ->andWhere('m.direction = :in')
             ->andWhere('m.id < :id')
             ->setParameter('chat', $message->getChatId())
             ->setParameter('in', 'IN')
             ->setParameter('id', $message->getId())
-            ->orderBy('m.id', 'DESC')
+            ->setParameter('track', $message->getTrackingId())
+            ->setParameter('person', Message::personOf($message))
+            ->orderBy('otherTurn')
+            ->addOrderBy('m.id', 'DESC')
             ->setMaxResults(1)
             ->getQuery()
             ->getOneOrNullResult();

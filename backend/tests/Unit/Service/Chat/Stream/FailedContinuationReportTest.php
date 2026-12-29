@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Service\Chat\Stream;
 use App\AI\Exception\ChatFailureReason;
 use App\Entity\Message;
 use App\Entity\User;
+use App\Repository\SharedChatRepository;
 use App\Repository\UserRepository;
 use App\Service\Chat\Stream\StreamCaller;
 use App\Service\Chat\Stream\StreamFailureReporter;
@@ -56,6 +57,7 @@ final class FailedContinuationReportTest extends TestCase
             new StreamMessageMeta(new NullLogger()),
             new NullLogger(),
             $users,
+            $this->createStub(SharedChatRepository::class),
         );
     }
 

@@ -24,9 +24,11 @@ use Symfony\Component\Uid\Uuid;
  * A step is read like an item added by hand ({@see ProjectItemInput}): a
  * step that does not fit its kind is left out and named to the run, the
  * others are written. What stands on the board already, or was turned
- * down, is not written a second time. A limit of items the operator set
- * holds. A suggestion the board made from the same message makes way for
- * the step that says it again ({@see ProjectPlanSuggestions}).
+ * down, is not written a second time. A plan that was taken back with
+ * "Undo" was not turned down: asked for again, all of it is written again
+ * (#4211). A limit of items the operator set holds. A suggestion the board
+ * made from the same message makes way for the step that says it again
+ * ({@see ProjectPlanSuggestions}).
  */
 final readonly class ProjectPlanWriter
 {
@@ -173,7 +175,7 @@ final readonly class ProjectPlanWriter
      */
     private function taken(int $projectId, string $kind): array
     {
-        $dropped = array_fill_keys(array_map(self::plain(...), $this->items->titlesOfKind($projectId, $kind, [ProjectItem::STATE_DROPPED])), false);
+        $dropped = array_fill_keys(array_map(self::plain(...), $this->items->turnedDownTitlesOfKind($projectId, $kind)), false);
         $onBoard = array_fill_keys(array_map(self::plain(...), $this->items->titlesOfKind($projectId, $kind, [ProjectItem::STATE_OPEN, ProjectItem::STATE_PROPOSED])), true);
 
         return [...$dropped, ...$onBoard];

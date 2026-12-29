@@ -244,7 +244,7 @@ final class ProjectCalendarFeedTest extends WebTestCase
         self::assertStringNotContainsString('Moved', $file);
     }
 
-    /** What the owner of the instance decided (§0 #229): all of it, contacts and addresses in the text too. */
+    /** What the owner of the instance decided (§0 #231): all of it, contacts and addresses in the text too. */
     public function testADateSaysEverythingAndNamesTheProject(): void
     {
         $user = $this->signIn();
@@ -286,7 +286,7 @@ final class ProjectCalendarFeedTest extends WebTestCase
         self::assertStringContainsString("\r\nSEQUENCE:1\r\n", $file);
     }
 
-    /** §0 #228: the project's zone, else the one of the screen the address was made at, else the profile's. */
+    /** §0 #230: the project's zone, else the one of the screen the address was made at, else the profile's. */
     public function testASeriesKeepsItsHourInTheZoneOfTheScreen(): void
     {
         $user = $this->signIn();

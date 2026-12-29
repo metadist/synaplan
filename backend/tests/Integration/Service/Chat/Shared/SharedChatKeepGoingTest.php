@@ -17,6 +17,7 @@ use App\Service\Chat\Loop\ChatRunRecords;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStore;
 use App\Service\Chat\Shared\SharedChats;
+use App\Service\Iam\UserDeletionService;
 use App\Service\Run\RedisRunKeys;
 use App\Service\Run\RunNotFound;
 use App\Service\Tool\ToolsConfig;
@@ -73,6 +74,22 @@ final class SharedChatKeepGoingTest extends KernelTestCase
 
         self::assertNotNull($this->keepGoing($old, $this->ben), 'while he may write he keeps going, so a refusal below says something');
         self::assertSame('processing', $this->rows($this->chat)[1]['BSTATUS']);
+    }
+
+    /** His answer stood in the chat before he kept going. It is not the half-written one that goes with him. */
+    public function testAnAnswerThatStoodStaysWhenItsPersonIsDeletedWhileARunGoesOnWithIt(): void
+    {
+        $this->shareChat($this->chat, $this->ben);
+        self::assertNotNull($this->keepGoing($this->stoppedRun($this->ben), $this->ben));
+        $this->said($this->chat, 'Half an ans', $this->ben, 'OUT')->setStatus('processing');
+        $this->entityManager()->flush();
+
+        static::getContainer()->get(UserDeletionService::class)->deleteUser($this->ben);
+
+        $rows = $this->rows($this->chat);
+        self::assertSame(['Message deleted', 'complete'], [$rows[0]['BTEXT'] ?? null, $rows[1]['BSTATUS'] ?? null]);
+        self::assertStringStartsWith('The first offer is the cheapest.', $rows[1]['BTEXT']);
+        self::assertCount(2, $rows, 'the half-written one goes');
     }
 
     /**

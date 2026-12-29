@@ -389,8 +389,8 @@ sentence; inside a run the answer wraps up with what it has.
 1. Calendar tab → "Add to my calendar". A dialog says what the calendar
    will show, and that whoever has the address can read all dates with
    their details and contacts, and that the calendar service stores them
-   (§0 #229). "Create address" makes it (§0 #227). Then the dialog shows
-   the private address, also the next time it is opened (§0 #226),
+   (§0 #231). "Create address" makes it (§0 #229). Then the dialog shows
+   the private address, also the next time it is opened (§0 #228),
    with "Copy" and "Open in calendar app" (`webcal://`), and one line: "Your
    calendar app picks up new and moved dates by itself. That can take up
    to a day." (Google refreshes a subscribed feed every 12 to 24 hours and

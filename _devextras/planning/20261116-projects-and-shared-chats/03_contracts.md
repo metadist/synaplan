@@ -340,8 +340,8 @@ adds `push_reminders`.
 `BPROJECTMEMBERFEEDS` (§0 #103): `BID`, `BPROJECTID`, `BUSERID`, `BTOKEN`
 (char(43), unique: the SHA-256 of the random token, base64url),
 `BTOKENSEALED` (text null: the token sealed with the key of the
-installation, only to show the address again, §0 #226), `BTIMEZONE`
-(varchar(64) null: the zone of the screen that made it, §0 #228),
+installation, only to show the address again, §0 #228), `BTIMEZONE`
+(varchar(64) null: the zone of the screen that made it, §0 #230),
 `BCREATED`, `BLASTREADAT`. One row per member and project; "renew"
 replaces the token, "switch off" deletes the row.
 
@@ -593,6 +593,15 @@ member's own budget; nobody pays for someone else.
   (`POST /api/v1/runs/{uuid}/hint`). A message from someone else is stored
   and shown at once; its run is `queued` behind the active one and starts
   when the active run ends (§0 #37).
+  - Built in PJ12: the message has the status `waiting`, its stream ends
+    with `message_waiting`, and a worker answers it
+    (`Service/Chat/Shared/WaitingAnswers`). A run that waits for its person
+    holds nobody up. The hint route does not exist yet, so a further message
+    of the same person waits as well.
+  - Whose right or account is gone when their turn comes gets no answer: the
+    message stays with the status `unanswered`. The model reads neither
+    `waiting` nor `unanswered` messages (`Message::NOT_FOR_THE_MODEL`), so
+    it cannot answer them along with the next one.
 - "Again", "Continue response", versions, edit and Stop work only on what
   the person asked themselves, for the owner too (PJ12).
 - A message that starts with `@` and the display name of a member gets no
@@ -860,8 +869,8 @@ Added to the run events of the agent-handling contract.
 | `project.status` | `{projectId}` | the status text reloads |
 | `project.watch` | `{projectId, watchUuid}` | the watch card reloads |
 
-`chat.activity` (exists) gains `author_id`. It still carries no text for
-the audience.
+`chat.activity` (exists) gains `author_id`, null for an answer. It still
+carries no text for the audience.
 
 ## 10. Endpoints
 
@@ -917,10 +926,11 @@ regenerated in the same PR.
 | `GET` · `PUT` · `DELETE /projects/{uuid}/model` | PJ60 | the pinned model (§24.2); the owner only |
 
 In a chat several people write in, the message list and
-`GET /messages/{id}` gain `authorId` (`int | null`, `null` on answers) on
-every message and `replyTo` on answers (PJ12); `appsUsed` and `paidBy`
-follow. The stream does not repeat them: only the person who asked reads
-it.
+`GET /messages/{id}` gain `authorId` (`int | null`, `null` on answers) and
+`waiting` on every message and `replyTo` on answers (PJ12); `appsUsed` and
+`paidBy` follow. The stream does not repeat them: only the person who asked
+reads it. `usage`, `usageExtra` and every other amount are there on the
+reader's own turns only (PJ13, §0 #227).
 
 ## 11. Configuration (`BCONFIG`)
 
@@ -1146,11 +1156,11 @@ owner.
   ones only for their author), from 90 days back on, as `VEVENT` with
   `UID` = the item's `BUUID` and `RRULE` from `BRRULE`. A single time is
   written in UTC, a repeating one in a zone: the project's, then the one
-  kept with the address, then the profile's, then UTC (§0 #228). An event
-  says everything the date says (§0 #229). A moved date changes in the person's calendar when the calendar
+  kept with the address, then the profile's, then UTC (§0 #230). An event
+  says everything the date says (§0 #231). A moved date changes in the person's calendar when the calendar
   app polls next (Google: hours; Apple and Outlook: as set). The token is
   stored as a hash, which finds it, and sealed, which shows it again
-  (§0 #226); it is in no log. "Renew" replaces it and "Switch off" deletes
+  (§0 #228); it is in no log. "Renew" replaces it and "Switch off" deletes
   it, and the old address answers 404 at once. The person's account, the
   switch and the right to the project are asked at every read, through the
   one check the project page uses.

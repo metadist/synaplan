@@ -147,11 +147,11 @@ each one starts)
    Ask rows in `00` §0 come first.
 4. **R3 has started beside them, on 2026-12-28: PJ12**, writing together in
    a project chat, behind `PROJECTS.SHARING_ENABLED`, off. Part 1 (#4208)
-   stores who wrote a message. Part 2 (`feat/projects-write-together`) says
-   who may write and what such a chat does not see. Part 3 is built and
-   comes next: the answers come one after the other (§0 #37). Then PJ13
-   puts names on the screen; what it needs is in `STATUS.md`, "PJ12, part
-   2".
+   stores who wrote a message. Part 2 (#4250) says who may write and what
+   such a chat does not see. Part 3 (`feat/shared-chat-order`) answers one
+   message after the other (§0 #37). Next is PJ13: names on the screen, and
+   each person sees only their own tokens and costs (§0 #227). What it needs
+   is in its card and in `STATUS.md`, "PJ12, part 2" and "part 3".
 
 **Owner decisions of 2026-12-24** (in force)
 

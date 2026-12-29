@@ -74,6 +74,16 @@ final class ProjectChatScopeTest extends TestCase
         self::assertStringEndsWith("</project_brief>\n".$notes->block().'[board]', $overview, 'the board changes most often, so it stands last');
     }
 
+    /** The calendar tool of a run asks this: the board gets an appointment also while it holds nothing yet (#4197). */
+    public function testTheContextSaysWhetherTheProjectHasABoard(): void
+    {
+        $project = new Project(7, 'Kitchen', 'uuid-1', 'PROJECT:uuid-1');
+        $chat = $this->chat(7, 5);
+
+        self::assertTrue($this->scope(true, $project, boardOn: true)->forChat($chat)?->boardOn, 'an empty board is a board');
+        self::assertFalse($this->scope(true, $project)->forChat($chat)?->boardOn);
+    }
+
     public function testAProjectWithoutABriefGetsTheOverviewOnly(): void
     {
         $project = new Project(7, 'Kitchen', 'uuid-1', 'PROJECT:uuid-1');
@@ -120,12 +130,13 @@ final class ProjectChatScopeTest extends TestCase
     /**
      * @param array{version: int, text: string}|null $brief
      */
-    private function scope(bool $enabled, ?Project $project, bool $allowed = true, ?Chat $overviewFor = null, ?array $brief = null, ?ProjectNotes $notes = null, string $board = ''): ProjectChatScope
+    private function scope(bool $enabled, ?Project $project, bool $allowed = true, ?Chat $overviewFor = null, ?array $brief = null, ?ProjectNotes $notes = null, string $board = '', bool $boardOn = false): ProjectChatScope
     {
         $config = $this->createStub(ProjectsConfig::class);
         $config->method('isEnabled')->willReturn($enabled);
         $access = $this->createMock(ProjectsAccess::class);
         $access->method('allowsOwner')->with(7)->willReturn($enabled && $allowed);
+        $access->method('allowsBoardOwner')->willReturn($boardOn);
         $config->method('instructionsMaxChars')->willReturn(4000);
         $repo = $this->createStub(ProjectRepository::class);
         $repo->method('findById')->willReturn($project);

@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Service\SavedTask;
 
 use App\Entity\McpServerConfig;
 use App\Entity\Prompt;
+use App\Entity\SavedTask;
 use App\Repository\McpServerConfigRepository;
 use App\Repository\PromptRepository;
 use App\Service\SavedTask\Graph\SavedTaskGraphPortability;
@@ -111,6 +112,16 @@ final class SavedTaskGraphPortabilityTest extends TestCase
                 'agentTrigger' => 'new-assistant:sch-1',
             ]),
         );
+    }
+
+    public function testAWatchedTaskIsCarriedAsOneThatStartsByHand(): void
+    {
+        $port = new SavedTaskGraphPortability($this->createStub(PromptRepository::class), $this->createStub(McpServerConfigRepository::class));
+
+        self::assertSame(SavedTask::TRIGGER_MANUAL, SavedTaskGraphPortability::portableTriggerType(SavedTask::TRIGGER_FILE_EVENT));
+        self::assertSame(SavedTask::TRIGGER_SCHEDULE, SavedTaskGraphPortability::portableTriggerType(SavedTask::TRIGGER_SCHEDULE));
+        self::assertSame(['delivery' => 'chat'], $port->exportTriggerConfig(['watch_id' => 999, 'delivery' => 'chat']));
+        self::assertSame(['config' => ['delivery' => 'chat'], 'checklist' => []], $port->importTriggerConfig(['watch_id' => 999, 'delivery' => 'chat'], SavedTask::TRIGGER_MANUAL, 4));
     }
 
     public function testExportDeletedMcpDoesNotKeepNumericId(): void

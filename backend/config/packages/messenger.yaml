@@ -193,10 +193,15 @@ framework:
             # returns. The next unit waits on a delay, like research.
             'App\Message\RunChatUnit': async_ai_high
             'App\Message\ResumeChatRunCommand': async_ai_high
+            # The next answer in a chat several people write in. While another
+            # one is being written, the job comes back later.
+            'App\Message\AnswerWaitingMessagesCommand': async_ai_high
             # Finished chat turn → realtime fan-out. Off the HTTP stream so a
             # slow gateway cannot hold the reply, and one worker broadcast
-            # reaches the owner plus current share subjects.
-            'App\Message\PublishChatActivity': async_index
+            # reaches the owner plus current share subjects. On the queue of
+            # the answers: a single worker takes it before the next answer,
+            # and not only when no message waits any more.
+            'App\Message\PublishChatActivity': async_ai_high
             # Telegram webhook → chat turn. Off the HTTP request so a slow
             # reply does not make Telegram retry the same update.
             'App\Message\ProcessTelegramUpdateCommand': async_ai_high

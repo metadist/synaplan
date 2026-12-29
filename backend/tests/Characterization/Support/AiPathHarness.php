@@ -85,6 +85,7 @@ use App\Service\Chat\Stream\StreamCallerResolver;
 use App\Service\Chat\Stream\StreamRequestResolver;
 use App\Service\Chat\Stream\StreamTurnState;
 use App\Service\Chat\Stream\StreamUsageRecorder;
+use App\Service\Chat\Stream\TurnLimits;
 use App\Service\Document\ChatDocumentOutput;
 use App\Service\Email\EmailChatService;
 use App\Service\Email\EmailWebhookIdempotencyService;
@@ -321,8 +322,7 @@ final class AiPathHarness
             $agentResolver,
             $em,
             $this->createStub(PromptService::class),
-            $limits,
-            $budgetGate,
+            new TurnLimits($limits, $budgetGate),
             new NullLogger(),
         );
         $streamTurn = $requestResolver->resolve(

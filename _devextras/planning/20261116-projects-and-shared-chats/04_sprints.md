@@ -504,7 +504,7 @@ Later.
   once by hand in Outlook, Thunderbird, Apple Calendar and Google
   Calendar.
 - **2026-12-29:** built. An address is made with a click, shown again,
-  renewed and switched off (§0 #226–#229). The check by hand in the four
+  renewed and switched off (§0 #228–#231). The check by hand in the four
   programs is still to be done, before PJ58.
 
 ### PJ38 — mail preview to decline, move and follow up
@@ -567,6 +567,7 @@ writing into calendars (§0 #103).
 - **2026-12-28 (built):** part 2 holds who may write and what a shared
   chat does not see. The order of the answers (§0 #37) is built as well and
   proposed as part 3, because both together are about 3,000 new lines.
+- **2026-12-29 (owner):** part 3 is a pull request of its own.
 
 ### PJ13 — names on messages and "Can write" in the share dialog
 
@@ -582,6 +583,19 @@ writing into calendars (§0 #103).
   chat with messages; live refresh on `chat.activity`; the queued mark.
 - **User-flow:** J-PJ-6 with two browsers.
 - **Exit:** the five bullets.
+- **2026-12-29 (owner, §0 #227):** each person sees only their own tokens and
+  costs, the owner of the chat too. The server leaves the amounts of others
+  out; hiding them in the app is not enough. Tests first, for the owner,
+  another writer and somebody who only reads: the message list and
+  `GET /messages/{id}` (`usage`, `usageExtra`, the steps of an answer), the
+  events of a run, and the download of one chat as Markdown, JSON and PDF
+  (`ChatTranscriptExporter`). The ZIP of a project (PJ57, #4228) leaves them
+  out already: `markdownParts()` with `$readerId`. This step is not done
+  without it, and the switch stays off until then.
+- **2026-12-29 (from PJ12):** a message can wait (`waiting` in the list,
+  `message_waiting` as the last event of its stream): show the mark. One
+  that gets no answer because its person was removed has the status
+  `unanswered`, which the API does not name yet; say so under the message.
 
 ### PJ14 — who pays in a shared chat (API)
 
