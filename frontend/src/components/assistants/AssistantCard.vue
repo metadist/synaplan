@@ -91,6 +91,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon } from '@iconify/vue'
+import { TASK_STATUSES, TASK_STATUS_KEYS } from '@/composables/useAgentTriggerState'
 import type { GalleryCard } from '@/services/api/agentsApi'
 
 const props = defineProps<{
@@ -174,10 +175,12 @@ const summaryText = computed(() => {
     return t(summary.key)
   }
   const params = summary.params
-  return t('assistants.cardSummary.sentence', {
+  const sentence = t('assistants.cardSummary.sentence', {
     when: summaryPart('when', summaryParam(params, 'when'), 'chat', params),
     reads: summaryPart('reads', summaryParam(params, 'reads'), 'knowledge', params),
     saves: summaryPart('saves', summaryParam(params, 'saves'), 'reply', params),
   })
+  const task = TASK_STATUSES.find((status) => status === summaryParam(params, 'task'))
+  return task ? `${sentence} ${t(TASK_STATUS_KEYS[task])}` : sentence
 })
 </script>

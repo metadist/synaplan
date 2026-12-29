@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Service\Agent;
 
 use App\Entity\Agent;
 use App\Service\Agent\AgentSerializer;
+use App\Service\Agent\AgentTriggerTasks;
 use App\Service\Agent\Definition\AgentDefinitionValidator;
 use PHPUnit\Framework\TestCase;
 
@@ -33,7 +34,7 @@ final class AgentSerializerPublicViewTest extends TestCase
         $agent->method('getCreated')->willReturn(1);
         $agent->method('getUpdated')->willReturn(2);
 
-        $view = (new AgentSerializer(new AgentDefinitionValidator()))->publicView($agent, [
+        $view = (new AgentSerializer(new AgentDefinitionValidator(), $this->createStub(AgentTriggerTasks::class)))->publicView($agent, [
             'models' => [
                 'chat' => 'ollama:llama3.2:chat',
                 'vision' => null,
@@ -76,7 +77,7 @@ final class AgentSerializerPublicViewTest extends TestCase
         $agent->method('getCreated')->willReturn(1);
         $agent->method('getUpdated')->willReturn(2);
 
-        $payload = (new AgentSerializer(new AgentDefinitionValidator()))->full($agent);
+        $payload = (new AgentSerializer(new AgentDefinitionValidator(), $this->createStub(AgentTriggerTasks::class)))->full($agent);
 
         self::assertFalse($payload['draft']['knowledge']['includeUserFiles']);
         self::assertSame([], $payload['draft']['knowledge']['fileIds']);

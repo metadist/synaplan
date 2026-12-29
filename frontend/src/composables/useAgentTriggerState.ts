@@ -2,9 +2,16 @@ import { onMounted, ref, watch, type Ref } from 'vue'
 import { agentsApi, type AgentTriggers } from '@/services/api/agentsApi'
 import { useAgentsStore } from '@/stores/agents'
 
-const TASK_STATUSES = ['on', 'off', 'paused_auto'] as const
+export const TASK_STATUSES = ['on', 'off', 'paused_auto'] as const
 
 export type TriggerTaskStatus = (typeof TASK_STATUSES)[number]
+
+/** How a saved task is right now, in words: beside its trigger and on the agent's card. */
+export const TASK_STATUS_KEYS = {
+  on: 'assistants.triggers.taskOn',
+  off: 'assistants.triggers.taskOff',
+  paused_auto: 'assistants.triggers.taskPausedAuto',
+} as const
 
 const ALL_KINDS = ['mail', 'widget', 'whatsapp', 'api', 'mcp', 'desktop']
 

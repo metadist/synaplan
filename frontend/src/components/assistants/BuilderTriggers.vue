@@ -223,7 +223,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useAgentTriggerState } from '@/composables/useAgentTriggerState'
+import { TASK_STATUS_KEYS, useAgentTriggerState } from '@/composables/useAgentTriggerState'
 import { emptyAgentDraft, type AgentDraft } from '@/services/api/agentsApi'
 import { listWidgets } from '@/services/api/widgetsApi'
 import { useAgentsStore } from '@/stores/agents'
@@ -241,12 +241,6 @@ const { t } = useI18n()
 const picker = ref('')
 const eventKind = ref('')
 const { savedTasksEnabled, availableKinds, taskStatus } = useAgentTriggerState()
-
-const TASK_STATUS_KEYS = {
-  on: 'assistants.triggers.taskOn',
-  off: 'assistants.triggers.taskOff',
-  paused_auto: 'assistants.triggers.taskPausedAuto',
-} as const
 
 /** How the saved task behind a schedule or mail rule is right now, in words. */
 function taskLine(id: string | undefined): string {

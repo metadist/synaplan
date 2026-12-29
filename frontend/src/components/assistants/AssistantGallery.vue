@@ -71,7 +71,7 @@
       {{ $t('assistants.pluginsEmpty') }}
     </div>
 
-    <div v-else class="grid gap-4 sm:grid-cols-2" data-testid="list-assistant-cards">
+    <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2" data-testid="list-assistant-cards">
       <AssistantCard
         v-for="card in visibleCards"
         :key="card.id ?? card.slug"
