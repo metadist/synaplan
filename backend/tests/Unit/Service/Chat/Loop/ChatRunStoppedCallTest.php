@@ -64,7 +64,7 @@ final class ChatRunStoppedCallTest extends ChatLoopCase
             $onChunk('The second');
         });
 
-        $transcript = ChatRunContinuation::transcript($this->runToItsEnd());
+        $transcript = ChatRunContinuation::transcript($this->runToItsEnd(), false);
 
         self::assertSame(['user', 'assistant', 'user'], array_column($transcript, 'role'));
         self::assertSame("The first part.\nThe second", $transcript[1]['content']);

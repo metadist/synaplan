@@ -45,6 +45,13 @@ final readonly class ChatRunContinuation
 
     public const DIFFERENTLY = ' Earlier you went in circles or made no progress, so take a different approach this time.';
 
+    /** The result of a call the old run had not come to when it ended. */
+    public const NOT_CARRIED_OUT = 'Not carried out: the run ended before this call. Make it again only if the work still needs it.';
+
+    /** The result of a call a lost worker may have made without a trace. */
+    public const MAY_HAVE_RUN = 'No result: the run broke off, and nobody knows whether this call was carried out. '
+        .'If it sends, creates or changes something, do not simply make it again: find out whether it happened, or ask the person.';
+
     public const KEY = 'chat-continue-';
 
     /** The checkpoint is read a little before it expires, never in its last minutes. */
@@ -112,7 +119,7 @@ final readonly class ChatRunContinuation
             $callerId,
             $old->chatId,
             $old->incomingMessageId,
-            new ChatRunPrompt($old->provider, $old->model, $old->locale, $old->basePrompt, self::transcript($old), $old->rates, new ChatRunTokenLimits($old->window, $old->maxOutput, $old->thinking), shared: $old->shared),
+            new ChatRunPrompt($old->provider, $old->model, $old->locale, $old->basePrompt, self::transcript($old, $this->store->brokeOff($old)), $old->rates, new ChatRunTokenLimits($old->window, $old->maxOutput, $old->thinking), shared: $old->shared),
             $run->getJob(),
             self::KEY.$runId,
             null,
@@ -133,7 +140,8 @@ final readonly class ChatRunContinuation
 
     /**
      * What the new run takes over besides the transcript: the notes, the plan,
-     * the opened tools, and what the person already reads. The memory step
+     * the opened tools, the media the transcript names (m1, m2, …), and what
+     * the person already reads. The memory step
      * goes over only when the old run did not complete, so the person's
      * message is learned from once.
      */
@@ -144,6 +152,7 @@ final readonly class ChatRunContinuation
         $state->notes = $old->notes;
         $state->plan = $old->plan;
         $state->opened = $old->opened;
+        $state->media = $old->media;
         $state->analyzed = $old->analyzed;
         $state->compactions = $old->compactions;
         $state->said = ChatRunSpeaker::cap(ChatRunDelivery::kept($old));
@@ -152,35 +161,19 @@ final readonly class ChatRunContinuation
     }
 
     /**
-     * The old transcript as the new run starts from it: a last step whose
-     * tool calls were not all answered is left out (a provider refuses a call
-     * without its result), and so is the note that the budget runs out: the
-     * new run reads the budget as it is now. The answer the old run delivered
-     * is added, and the request to keep going closes it.
+     * The old transcript as the new run starts from it. The note that the
+     * budget runs out is left out: the new run reads the budget as it is now.
+     * The answer the old run delivered is added, and the request to keep
+     * going closes it.
+     *
+     * @param bool $brokeOff the unit that ended the run was lost before ({@see ChatRunStore::brokeOff()})
      *
      * @return list<array<string, mixed>>
      */
-    public static function transcript(ChatRunState $old): array
+    public static function transcript(ChatRunState $old, bool $brokeOff): array
     {
-        $messages = $old->messages;
-        for ($i = \count($messages) - 1; $i >= $old->head; --$i) {
-            if ('assistant' !== ($messages[$i]['role'] ?? null)) {
-                continue;
-            }
-            $calls = \is_array($messages[$i]['tool_calls'] ?? null) ? $messages[$i]['tool_calls'] : [];
-            $asked = array_filter(array_map(static fn (mixed $call): mixed => \is_array($call) ? ($call['id'] ?? null) : null, $calls), \is_string(...));
-            $answered = [];
-            foreach (\array_slice($messages, $i + 1) as $later) {
-                if ('tool' === ($later['role'] ?? null) && \is_string($later['tool_call_id'] ?? null)) {
-                    $answered[] = $later['tool_call_id'];
-                }
-            }
-            if ([] !== array_diff($asked, $answered)) {
-                $messages = \array_slice($messages, 0, $i);
-            }
-            break;
-        }
-        $messages = ChatRunCostGuard::withoutNote($messages);
+        $unanswered = $brokeOff || ChatRunEnd::WorkerLost === $old->end ? self::MAY_HAVE_RUN : self::NOT_CARRIED_OUT;
+        $messages = self::answered(ChatRunCostGuard::withoutNote($old->messages), $old->head, $unanswered);
         if (null !== $old->answer && '' !== trim($old->answer)) {
             $messages[] = ['role' => 'assistant', 'content' => $old->answer];
         }
@@ -188,6 +181,42 @@ final readonly class ChatRunContinuation
         $messages[] = ['role' => 'user', 'content' => self::INSTRUCTION.($stuck ? self::DIFFERENTLY : '')];
 
         return $messages;
+    }
+
+    /**
+     * The transcript with a result for every call of its last step. A call
+     * the run did not come to gets $unanswered: a provider refuses a call
+     * without its result, and without the step the new run would not know
+     * what its other calls did, and send the same mail again.
+     *
+     * @param list<array<string, mixed>> $messages
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function answered(array $messages, int $head, string $unanswered): array
+    {
+        for ($step = \count($messages) - 1; $step >= $head; --$step) {
+            if ('assistant' === ($messages[$step]['role'] ?? null)) {
+                break;
+            }
+        }
+        if ($step < $head) {
+            return $messages;
+        }
+        $end = $step + 1;
+        $results = [];
+        while ('tool' === ($messages[$end]['role'] ?? null)) {
+            $results[] = $messages[$end]['tool_call_id'] ?? null;
+            ++$end;
+        }
+        $open = [];
+        foreach (\is_array($messages[$step]['tool_calls'] ?? null) ? $messages[$step]['tool_calls'] : [] as $call) {
+            if (!\in_array($call['id'], $results, true)) {
+                $open[] = ['role' => 'tool', 'tool_call_id' => $call['id'], 'name' => $call['function']['name'], 'content' => $unanswered];
+            }
+        }
+
+        return [...\array_slice($messages, 0, $end), ...$open, ...\array_slice($messages, $end)];
     }
 
     /** The message the old run wrote into, while it is still that run's answer. */
