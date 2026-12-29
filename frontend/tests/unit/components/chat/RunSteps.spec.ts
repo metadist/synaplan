@@ -32,6 +32,7 @@ const search: RunStep = {
   truncated: true,
   failed: false,
   declined: false,
+  note: '',
   ms: 1200,
   chars: 9000,
 }
@@ -168,6 +169,26 @@ describe('RunSteps', () => {
       'Sent a mail',
     ])
     expect(rows[0].html()).not.toContain('text-red-600')
+  })
+
+  it('opens a declined call on a sentence and the note, not on a result', async () => {
+    const mail: RunStep = { ...search, tool: 'send_mail', result: '', truncated: false }
+    const opened = async (note: string) => {
+      const { wrapper } = mountSteps(done({ trail: [{ ...mail, declined: true, note }] }))
+      await wrapper.get('[data-testid="btn-run-steps"]').trigger('click')
+      await wrapper.get('[data-testid="btn-run-tool"]').trigger('click')
+      return wrapper
+    }
+
+    const noted = await opened('<b>Tomorrow</b>, please.')
+    expect(noted.get('[data-testid="run-tool-declined"]').text()).toBe(chat.chat.run.notApproved)
+    expect(words(noted.get('[data-testid="run-tool-note"]').text())).toBe(
+      'Your note: <b>Tomorrow</b>, please.'
+    )
+    expect(noted.find('[data-testid="run-tool-result"]').exists()).toBe(false)
+    expect(noted.text()).not.toContain(chat.chat.run.noResult)
+
+    expect((await opened('')).find('[data-testid="run-tool-note"]').exists()).toBe(false)
   })
 
   it('counts declined calls of a group apart from what it did', async () => {

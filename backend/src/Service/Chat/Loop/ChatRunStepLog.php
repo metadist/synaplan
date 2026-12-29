@@ -64,7 +64,8 @@ final readonly class ChatRunStepLog
     {
         $out = [];
         foreach ($this->steps->ofRun($runId, self::MAX_STEPS) as $step) {
-            $out[] = ['seq' => $step->getSeq(), 'event' => $step->getEvent(), 'data' => $step->getData(), 'at' => $step->getAt()];
+            $data = ChatRunEvents::TOOL_RESULT === $step->getEvent() ? ChatRunRejectNote::shown($step->getData()) : $step->getData();
+            $out[] = ['seq' => $step->getSeq(), 'event' => $step->getEvent(), 'data' => $data, 'at' => $step->getAt()];
         }
 
         return $out;

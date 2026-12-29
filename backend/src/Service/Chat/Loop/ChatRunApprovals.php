@@ -68,8 +68,9 @@ final readonly class ChatRunApprovals
      */
     public function notRun(int $approvalId, ChatRunState $state, string $tool): ChatToolResult
     {
-        if ($this->alreadyRan($approvalId, $state)) {
-            return ChatToolResult::text(RegistryChatRunToolbox::ALREADY_RAN);
+        $ran = $this->alreadyRan($approvalId, $state);
+        if (null !== $ran) {
+            return $ran;
         }
         if (null !== $this->approved($approvalId, $state, $tool)) {
             $this->executed($approvalId, false);
@@ -92,17 +93,22 @@ final readonly class ChatRunApprovals
     }
 
     /**
-     * This run ran the approved call already. A unit that was lost after the
-     * call comes back to it: the action happened, only its result is gone.
+     * What a call gives back that this run ran already, or null. A unit that
+     * was lost after the call comes back to it: the action happened or
+     * did not succeed, only its result is gone.
      */
-    private function alreadyRan(int $approvalId, ChatRunState $state): bool
+    private function alreadyRan(int $approvalId, ChatRunState $state): ?ChatToolResult
     {
         $approval = $this->approvals->find($approvalId);
+        if (!$approval instanceof Approval || $approval->getOwnerId() !== $state->userId || $approval->getRequestedBy() !== self::requestedBy($state->runId)) {
+            return null;
+        }
 
-        return $approval instanceof Approval
-            && $approval->getOwnerId() === $state->userId
-            && $approval->getRequestedBy() === self::requestedBy($state->runId)
-            && \in_array($approval->getStatus(), [Approval::STATUS_EXECUTED, Approval::STATUS_FAILED], true);
+        return match ($approval->getStatus()) {
+            Approval::STATUS_EXECUTED => ChatToolResult::text(RegistryChatRunToolbox::ALREADY_RAN),
+            Approval::STATUS_FAILED => ChatToolResult::failed(RegistryChatRunToolbox::ALREADY_FAILED),
+            default => null,
+        };
     }
 
     /**

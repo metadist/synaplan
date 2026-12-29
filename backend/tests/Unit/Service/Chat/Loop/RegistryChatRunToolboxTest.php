@@ -421,6 +421,23 @@ final class RegistryChatRunToolboxTest extends TestCase
         self::assertFalse($result->declined, 'the action happened');
     }
 
+    public function testAnApprovedCallThatAlreadyFailedIsNotCalledDone(): void
+    {
+        $approval = new Approval(7, 'chat_run:'.self::RUN_ID, 'custom:order', 'write', time() + 3600);
+        $approval->markApproved(7);
+        $approval->markFailed('chat_run');
+        $repo = $this->createStub(ApprovalRepository::class);
+        $repo->method('find')->willReturn($approval);
+        $invoker = $this->createMock(ToolInvoker::class);
+        $invoker->expects(self::never())->method('invoke');
+
+        $result = $this->toolbox(registry: true, invoker: $invoker, approvals: $repo)->run($this->scope(), $this->state(), ['id' => 'c1', 'name' => 'custom_order', 'args' => []], 77);
+
+        self::assertSame(RegistryChatRunToolbox::ALREADY_FAILED, $result->text);
+        self::assertTrue($result->failed);
+        self::assertFalse($result->declined);
+    }
+
     /** Asked for before the update, when the row kept only the masked copy. */
     public function testAnApprovedCallWhoseArgumentsAreLostDoesNotRunAndSaysSo(): void
     {

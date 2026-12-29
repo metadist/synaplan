@@ -214,7 +214,9 @@
       "noResult": "Nothing came back.",
       "truncated": "Shortened: only the start is shown.",
       "failed": "failed",
-      "declined": "not approved"
+      "declined": "not approved",
+      "notApproved": "This was not approved, so it did not run.",
+      "yourNote": "Your note:"
     },
     "listOrigin": {
       "web": "Chat",

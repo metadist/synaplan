@@ -35,8 +35,18 @@
       </section>
       <section class="flex flex-col gap-1 min-w-0">
         <h4 class="text-xs font-medium">{{ t('chat.run.result') }}</h4>
+        <template v-if="step.declined">
+          <p class="text-xs" data-testid="run-tool-declined">{{ t('chat.run.notApproved') }}</p>
+          <p
+            v-if="step.note"
+            class="text-xs whitespace-pre-wrap break-words"
+            data-testid="run-tool-note"
+          >
+            {{ t('chat.run.yourNote') }} <span class="txt-primary">{{ step.note }}</span>
+          </p>
+        </template>
         <pre
-          v-if="result.text"
+          v-else-if="result.text"
           class="code-block rounded-xl px-3 py-2 text-xs txt-primary whitespace-pre-wrap break-words max-h-60 overflow-y-auto"
           data-testid="run-tool-result"
           tabindex="0"
@@ -72,7 +82,8 @@ import { CHEVRON, TOGGLE } from './runStepText'
 /**
  * One tool call of a chat run: what it did in words, and on opening what
  * went in and what came back. Both are shown as plain text, never rendered;
- * only the link our own refusals end with is one to click.
+ * only the link our own refusals end with is one to click. A declined call
+ * has no result: it says so, with what the person wrote about it.
  */
 const props = defineProps<{
   step: RunToolStep
