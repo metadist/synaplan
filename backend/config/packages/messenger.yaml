@@ -133,9 +133,13 @@ framework:
             # an answer in one of its chats, rebuilt when one of them is deleted.
             'App\Message\UpdateProjectBriefCommand': async_ai_high
             'App\Message\RebuildProjectBriefCommand': async_ai_high
+            # ... and adjusted when a note of the project is deleted or corrected.
+            'App\Message\ForgetProjectNotesCommand': async_ai_high
             # The project board: after an answer in a project chat, one small
             # model call reads the exchange for tasks, dates, costs and notes.
             'App\Message\ExtractProjectItemsCommand': async_ai_high
+            # The same reading while the answer waits for the person's reply.
+            'App\Message\ExtractProjectItemsWhileAskingCommand': async_ai_high
             # The written status of a project's board: one small model call,
             # sent with a delay after an item changed. It shares the workers of
             # the other project side calls (owner, 2026-12-22).
@@ -160,6 +164,10 @@ framework:
             # "Forgot password" mail: same reason — the lookup and the mail
             # run off the request so its timing cannot reveal accounts.
             'App\Message\SendPasswordResetMessage': async_index
+            # Automatic budget reload: the check and the charge run off the
+            # request that spent the money. One short message per usage row
+            # of an account that switched the automatic reload on.
+            'App\Message\CheckAutoReloadMessage': async_index
             # Async media jobs (Release 4.0): each message advances one render by
             # a single non-blocking step then re-dispatches itself (DelayStamp)
             # for the next poll. Short hops, never a worker pinned for minutes.
@@ -206,6 +214,9 @@ framework:
             # unread, then sort it into a group. One file per unit. This is the
             # default; ProjectFileLane names the queue on every hand-over.
             'App\Message\ProcessProjectFile': async_project_files
+            # ... and then read once for the project's board. Always the bulk
+            # queue: files are read and sorted first, and no chat waits.
+            'App\Message\ReadProjectFileForBoard': async_project_files_bulk
 
 when@test:
     framework:
@@ -250,6 +261,9 @@ when@test:
                 'App\Message\SendLoginLinkMessage': sync
                 'App\Message\SendCodeSignupMessage': sync
                 'App\Message\SendPasswordResetMessage': sync
+                # The test stack has no messenger worker; a budget that runs
+                # low is reloaded inside the request that spent the money.
+                'App\Message\CheckAutoReloadMessage': sync
                 # The test stack has no messenger worker; a cloud learns that
                 # a person ended their link inside the request that ended it.
                 'App\Message\NotifyIdentityRevoked': sync

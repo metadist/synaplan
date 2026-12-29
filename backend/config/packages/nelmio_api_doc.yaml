@@ -56,6 +56,7 @@ nelmio_api_doc:
                         updatedAt: {type: string, format: date-time}
                 ProjectSource:
                     type: object
+                    # `calendar` is not required: an app can be newer than the server it talks to.
                     required: [id, name, kind, state, reason, failure, sourceUrl, fetchedAt, size, createdAt, group, summary, origin, parentId, attachments, mail, takenAt, thumbUrl, sorting]
                     properties:
                         id: {type: integer, example: 42}
@@ -95,10 +96,12 @@ nelmio_api_doc:
                         takenAt: {type: string, format: date-time, nullable: true, description: "When a picture or film was taken"}
                         thumbUrl: {type: string, nullable: true, example: "/api/v1/files/42/thumb"}
                         sorting: {type: boolean, example: false, description: "True while the sorter still decides the group of a read file; the list keeps asking."}
+                        calendar: {type: string, nullable: true, enum: [read, nothing, unreadable, tooMany, full], description: "What came of reading the dates of a calendar file: read brought proposals, nothing had none that are new, full waits for room on the board; null for any other file and before it was read"}
                 ProjectBoardItem:
                     type: object
                     description: "One item of a project's board. An all-day time is a calendar day (2026-11-30), any other time ISO 8601 in UTC."
-                    required: [id, kind, state, parentId, sort, visibility, waitingSince, title, detail, startAt, endAt, dueAt, allDay, rrule, contact, amount, estimated, sourceKind, proposedChange, createdAt, updatedAt]
+                    # `place` and what proposed a change are not required: an app can be newer than the server it talks to.
+                    required: [id, kind, state, parentId, sort, visibility, waitingSince, title, detail, startAt, endAt, dueAt, allDay, rrule, contact, amount, estimated, sourceKind, sourceChat, sourceFile, sourceFileGone, proposedChange, createdAt, updatedAt]
                     properties:
                         id: {type: string, format: uuid}
                         kind: {type: string, enum: [task, date, decision, cost, note]}
@@ -114,11 +117,38 @@ nelmio_api_doc:
                         dueAt: {type: string, nullable: true, description: "A task's due time"}
                         allDay: {type: boolean}
                         rrule: {type: string, nullable: true, example: "FREQ=WEEKLY;BYDAY=MO", description: "Repetition of a date, a subset of RFC 5545"}
+                        place: {type: string, nullable: true, example: "Schloss Berg, Seestrasse 17", description: "Where a date takes place"}
                         contact: {type: string, nullable: true, example: "Mr Vogt, kitchen studio"}
                         amount: {type: string, nullable: true, example: "8400.00", description: "A cost's amount in the project's currency"}
                         estimated: {type: boolean, description: "The amount is an estimate"}
                         sourceKind: {type: string, enum: [message, file, manual]}
+                        sourceChat:
+                            type: object
+                            nullable: true
+                            description: "The chat of this project the item was said in. Null for an item added by hand, and when that chat is gone, left the project or belongs to someone else"
+                            required: [id, title]
+                            properties:
+                                id: {type: integer, example: 812}
+                                title: {type: string, nullable: true, example: "Offers for the kitchen"}
+                        sourceFile:
+                            type: object
+                            nullable: true
+                            description: "The file of this project the item was read from; for a calendar file that came in a mail, the mail. Null for an item from a chat or added by hand, and when that file is no longer in the project"
+                            required: [id, name]
+                            properties:
+                                id: {type: integer, example: 4711}
+                                name: {type: string, example: "Offer Steinwerk.pdf"}
+                        sourceFileGone: {type: boolean, example: false, description: "True when the item was read from a file that is no longer in this project. False with sourceKind file and no sourceFile: it was read from a text or a file inside a chat"}
                         proposedChange: {type: object, nullable: true, additionalProperties: true, example: {dueAt: "2026-12-22"}, description: "A change the AI proposes to this item; the fields as ProjectBoardItemChange takes them. It waits until the person accepts or rejects it"}
+                        proposedChangeFile:
+                            type: object
+                            nullable: true
+                            description: "The calendar file, or the mail it came in, that proposes the change. Null for a change from a chat, and when that file is no longer in the project"
+                            required: [id, name]
+                            properties:
+                                id: {type: integer, example: 4712}
+                                name: {type: string, example: "invitation.ics"}
+                        proposedChangeFileGone: {type: boolean, example: false, description: "True when the change came from a file that is no longer in this project"}
                         createdAt: {type: string, format: date-time}
                         updatedAt: {type: string, format: date-time}
                 ProjectBoardAnswerChanges:
@@ -140,7 +170,7 @@ nelmio_api_doc:
                                     item: {$ref: '#/components/schemas/ProjectBoardItem'}
                 ProjectBoardItemChange:
                     type: object
-                    description: "The fields of an item. A kind takes only its own: task (title, detail, parentId, sort, dueAt, allDay, contact, waiting), date (title, detail, sort, startAt, endAt, allDay, rrule, contact), decision and note (title, detail), cost (title, detail, parentId, amount, estimated). A time without a zone is read in the project's zone; a calendar day makes the item all-day."
+                    description: "The fields of an item. A kind takes only its own: task (title, detail, parentId, sort, dueAt, allDay, contact, waiting), date (title, detail, sort, startAt, endAt, allDay, rrule, place, contact), decision and note (title, detail), cost (title, detail, parentId, amount, estimated). A time without a zone is read in the project's zone; a calendar day makes the item all-day."
                     properties:
                         proposedChange: {type: string, enum: [accept, reject], description: "Decides the change proposed to the item. Sent alone, without other fields."}
                         state: {type: string, enum: [open, done, dropped]}
@@ -153,6 +183,7 @@ nelmio_api_doc:
                         dueAt: {type: string, nullable: true, example: "2026-12-02"}
                         allDay: {type: boolean}
                         rrule: {type: string, nullable: true, example: "FREQ=WEEKLY;BYDAY=MO"}
+                        place: {type: string, maxLength: 200, nullable: true}
                         contact: {type: string, maxLength: 200, nullable: true}
                         waiting: {type: boolean, description: "The task waits on someone else"}
                         amount: {oneOf: [{type: string}, {type: number}], example: "8400.00"}
@@ -172,10 +203,53 @@ nelmio_api_doc:
                         dueAt: {type: string, nullable: true, example: "2026-12-02"}
                         allDay: {type: boolean}
                         rrule: {type: string, nullable: true}
+                        place: {type: string, maxLength: 200, nullable: true}
                         contact: {type: string, maxLength: 200, nullable: true}
                         waiting: {type: boolean}
                         amount: {oneOf: [{type: string}, {type: number}], example: "8400.00"}
                         estimated: {type: boolean}
+                ProjectSearchPart:
+                    type: object
+                    description: "A piece of a found text; match marks a word that was searched for"
+                    required: [text, match]
+                    properties:
+                        text: {type: string, example: tiles}
+                        match: {type: boolean}
+                ProjectSearchChat:
+                    type: object
+                    description: "A chat of a project whose title matches a search"
+                    required: [id, title]
+                    properties:
+                        id: {type: integer, example: 12}
+                        title: {type: array, items: {$ref: '#/components/schemas/ProjectSearchPart'}}
+                ProjectSearchMessage:
+                    type: object
+                    description: "A message that matches a search, with the passage around the words"
+                    required: [id, chatId, chatTitle, from, at, passage]
+                    properties:
+                        id: {type: integer, example: 812}
+                        chatId: {type: integer, example: 12}
+                        chatTitle: {type: string, nullable: true, example: "Tiles and grout"}
+                        from: {type: string, enum: [me, member, assistant], description: "me is the person who searches, member another person of the project"}
+                        at: {type: string, format: date-time, nullable: true}
+                        passage: {type: array, items: {$ref: '#/components/schemas/ProjectSearchPart'}}
+                ProjectSearchItem:
+                    type: object
+                    description: "An item of the board that matches a search"
+                    required: [id, kind, state, title, detail]
+                    properties:
+                        id: {type: string, format: uuid}
+                        kind: {type: string, enum: [task, date, decision, cost, note]}
+                        state: {type: string, enum: [proposed, open, done, dropped]}
+                        title: {type: array, items: {$ref: '#/components/schemas/ProjectSearchPart'}}
+                        detail: {type: array, nullable: true, items: {$ref: '#/components/schemas/ProjectSearchPart'}, description: "The passage of the detail, the place or the contact, when a word is in it"}
+                ProjectSearchFile:
+                    type: object
+                    description: "A file of a project whose name matches a search"
+                    required: [id, name]
+                    properties:
+                        id: {type: integer, example: 42}
+                        name: {type: array, items: {$ref: '#/components/schemas/ProjectSearchPart'}}
                 ProjectChat:
                     type: object
                     required: [id, title, updatedAt]

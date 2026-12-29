@@ -84,7 +84,7 @@ final readonly class ReportTargetResolver
             null === $message ? ContentReport::CONTENT_TYPE_CHAT : ContentReport::CONTENT_TYPE_MESSAGE,
             null === $message ? (int) $chat->getId() : (int) $message->getId(),
             (int) $chat->getId(),
-            $chat->getUserId(),
+            $message?->authorId() ?? $chat->getUserId(),
             $this->snapshots->ofChat($chat, $message),
         );
     }
@@ -98,7 +98,15 @@ final readonly class ReportTargetResolver
             throw new ContentNotReportableException();
         }
 
-        if ($chat->getUserId() === $reporter->getId()) {
+        $reads = $chat->getUserId() === $reporter->getId() || $chat->isPublic()
+            || $this->accessGate->decide($reporter, ConversationKind::KEY, (string) $chat->getId(), Permission::Read);
+        if (!$reads) {
+            throw new ContentNotReportableException();
+        }
+
+        // Several people can write in one chat: a message is its writer's, an answer also of who asked.
+        $writer = $message->authorId() ?? $chat->getUserId();
+        if (\in_array($reporter->getId(), [$writer, $message->replyTo()], true)) {
             return new ReportTarget(
                 ContentReport::KIND_AI_OUTPUT,
                 ContentReport::CONTENT_TYPE_MESSAGE,
@@ -109,17 +117,12 @@ final readonly class ReportTargetResolver
             );
         }
 
-        $sharedWithReporter = $this->accessGate->decide($reporter, ConversationKind::KEY, (string) $chat->getId(), Permission::Read);
-        if (!$sharedWithReporter && !$chat->isPublic()) {
-            throw new ContentNotReportableException();
-        }
-
         return new ReportTarget(
             ContentReport::KIND_SHARED_CONTENT,
             ContentReport::CONTENT_TYPE_MESSAGE,
             $messageId,
             (int) $chat->getId(),
-            $chat->getUserId(),
+            $writer,
             $this->snapshots->ofChat($chat, $message),
         );
     }

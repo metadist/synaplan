@@ -10,6 +10,7 @@ use App\AI\Service\AiFacade;
 use App\AI\Stream\StreamChunk;
 use App\AI\Stream\VisibleAnswer;
 use App\AI\StructuredOutput\StructuredOutputCapability;
+use App\Entity\Message;
 use App\Service\Chat\ProviderTranscriptCapture;
 use App\Service\Document\ChatDocumentOutput;
 use App\Service\Infrastructure\DatabaseConnectionRelease;
@@ -58,7 +59,7 @@ final readonly class ChatReplyGenerator
      */
     public function complete(ChatTurn $turn, ChatModelChoice $model, array $messages, array $aiOptions, array $options, ?callable $progressCallback): ChatReply
     {
-        $userId = $turn->message->getUserId();
+        $userId = Message::personOf($turn->message);
         $this->transcripts->reset();
         $capture = !empty($options['capture_transcript'])
             && empty($turn->classification['is_widget_mode'])
@@ -146,7 +147,7 @@ final readonly class ChatReplyGenerator
         $this->logger->info('ChatHandler: Calling AiFacade chatStream', [
             'provider' => $model->provider,
             'model' => $model->modelName,
-            'user_id' => $message->getUserId(),
+            'user_id' => Message::personOf($message),
             'reasoning' => $aiOptions['reasoning'] ?? false,
         ]);
 
@@ -189,7 +190,7 @@ final readonly class ChatReplyGenerator
             // reply is stored afterwards on a fresh connection.
             $this->connections->release('chat stream');
             try {
-                $metadata = $this->aiFacade->chatStream($messages, $this->blankRunStop($aiOptions, $model, $this->connections->releaseOnFirstCall($answer, 'chat stream')), $message->getUserId(), $aiOptions);
+                $metadata = $this->aiFacade->chatStream($messages, $this->blankRunStop($aiOptions, $model, $this->connections->releaseOnFirstCall($answer, 'chat stream')), Message::personOf($message), $aiOptions);
             } catch (ProviderException $e) {
                 $stoppedAs = $this->stoppedOnBlankRun($e, $answer->text, $model);
                 $metadata = ['provider' => $model->provider, 'model' => $model->modelName];
@@ -225,7 +226,7 @@ final readonly class ChatReplyGenerator
                 'provider' => $provider,
                 'model' => $modelName,
                 'finish_reason' => $reply->finishReason,
-                'user_id' => $turn->message->getUserId(),
+                'user_id' => Message::personOf($turn->message),
             ]);
 
             throw new ProviderException('The AI model returned an empty response. Please try again or select a different model.', $provider, ['model' => $modelName]);

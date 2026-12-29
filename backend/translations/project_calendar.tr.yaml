@@ -1,0 +1,7 @@
+project_calendar:
+  untitled: 'Başlıksız randevu'
+  series: 'Bu randevu tekrarlanıyor. Yalnızca bu tarih alındı.'
+  zone: 'Dosyada burada bilinmeyen bir saat dilimi var. Lütfen saati kontrol edin.'
+  replaces: '%day% tarihindeki randevunun yerine geçer.'
+  # How PHP writes a day in this language.
+  day: 'd.m.Y'

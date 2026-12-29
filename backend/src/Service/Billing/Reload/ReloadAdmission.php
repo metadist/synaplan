@@ -43,11 +43,23 @@ final readonly class ReloadAdmission
      */
     public function assertMayReload(User $user): void
     {
-        if (!$this->billing->isEnabled()) {
-            throw ReloadRefused::billingOff();
-        }
+        $this->assertBillingOn();
         if ($this->billedElsewhere($user)) {
             throw ReloadRefused::payerNotStripe();
+        }
+    }
+
+    /**
+     * Passes when this install bills through Stripe at all. Ending a reload
+     * asks only this: an account whose payer changed since may still end
+     * the reload it has open.
+     *
+     * @throws ReloadRefused when billing is off
+     */
+    public function assertBillingOn(): void
+    {
+        if (!$this->billing->isEnabled()) {
+            throw ReloadRefused::billingOff();
         }
     }
 
@@ -84,11 +96,22 @@ final readonly class ReloadAdmission
      */
     public function replacesTopup(User $user): bool
     {
+        return $this->hasASeatBudget($user)
+            && !$this->billedElsewhere($user)
+            && null !== $this->settings->of($user)->amountEur;
+    }
+
+    /**
+     * Whether $user is on a seat whose plan has a usage budget, on an
+     * install that bills. Such an account is shown its budget in euros,
+     * whoever bills it: an account an app store or a partner pays for has
+     * the same budget and no reload.
+     */
+    public function hasASeatBudget(User $user): bool
+    {
         return AccountLevel::isSeat($user->getRateLimitLevel())
             && $this->billing->isEnabled()
-            && !$this->billedElsewhere($user)
-            && $this->planHasABudget($user)
-            && null !== $this->settings->of($user)->amountEur;
+            && $this->planHasABudget($user);
     }
 
     /**

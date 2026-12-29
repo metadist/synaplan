@@ -5,6 +5,8 @@
     class="focus:outline-none"
     data-testid="section-project-overview"
   >
+    <ProjectBoardFilesLine :files="files ?? null" />
+
     <p v-if="board.loading.value" class="text-sm txt-secondary" role="status">
       {{ $t('projects.items.loading') }}
     </p>
@@ -24,7 +26,7 @@
     </div>
 
     <EmptyState
-      v-else-if="view.empty"
+      v-else-if="view.empty && board.rest.value === null"
       :title="$t('projects.overview.empty')"
       :icon="Squares2X2Icon"
       :action-label="$t('projects.items.quick.label.task')"
@@ -48,6 +50,18 @@
       >
         {{ progress }}
       </p>
+
+      <ProjectToConfirm
+        v-if="view.toConfirm.length > 0"
+        :items="view.toConfirm"
+        :busy="board.busy.value"
+        :currency="currency"
+        @done="(item, done) => keepingFocus(item, () => board.setDone(item, done))"
+        @answer="(item, yes) => keepingFocus(item, () => board.answer(item, yes))"
+        @answer-all="answerAll"
+        @remove="(item) => keepingFocus(item, () => board.remove(item))"
+        @open-file="(fileId) => emit('openFile', fileId)"
+      />
 
       <div
         v-for="card in cards"
@@ -75,11 +89,14 @@
             :key="item.id"
             :item="item"
             :busy="board.busy.value.has(item.id)"
+            :downloadable="board.savesDates.value"
             :late="view.overdue.has(item.id)"
             :currency="currency"
             @done="(done) => keepingFocus(item, () => board.setDone(item, done))"
             @answer="(yes) => keepingFocus(item, () => board.answer(item, yes))"
             @remove="keepingFocus(item, () => board.remove(item))"
+            @open-file="(fileId) => emit('openFile', fileId)"
+            @download="board.saveDate(item)"
           />
         </ul>
         <button
@@ -97,22 +114,28 @@
           }}
         </button>
       </div>
+
+      <ProjectItemsRest v-if="board.rest.value === 'failed'" :board="board" />
     </template>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PlusIcon, Squares2X2Icon } from '@heroicons/vue/24/outline'
 import EmptyState from '@/components/common/EmptyState.vue'
+import ProjectBoardFilesLine from './ProjectBoardFilesLine.vue'
 import ProjectItemRow from './ProjectItemRow.vue'
+import ProjectItemsRest from './ProjectItemsRest.vue'
 import ProjectStatusLine from './ProjectStatusLine.vue'
+import ProjectToConfirm from './ProjectToConfirm.vue'
 import { readBoardNow, useBoardNow } from '@/composables/useBoardNow'
 import { useBoardRowFocus } from '@/composables/useBoardRowFocus'
+import { useBoardSpot } from '@/composables/useBoardSpot'
 import type { ProjectItems } from '@/composables/useProjectItems'
 import type { ProjectStatus } from '@/composables/useProjectStatus'
-import type { BoardItem } from '@/services/api/projectBoardApi'
+import type { BoardFiles, BoardItem } from '@/services/api/projectBoardApi'
 import { overviewOf } from '@/utils/projectOverview'
 import { statusAsOfText } from '@/utils/projectStatusText'
 
@@ -128,13 +151,16 @@ const props = defineProps<{
   currency?: string | null
   /** The written status of the board, once there is one. */
   status?: ProjectStatus
+  /** The files the board has not read yet, once the server said so. */
+  files?: BoardFiles | null
 }>()
 const emit = defineEmits<{
   /** Go to a tab: to the tab itself, to its line to add something, or to one item in it. */
   open: [tab: 'tasks' | 'calendar', focus: 'tab' | 'line' | 'item', itemId?: string]
+  openFile: [fileId: number]
 }>()
 
-type CardKey = 'confirm' | 'tasks' | 'dates' | 'costs' | 'decisions'
+type CardKey = 'tasks' | 'dates' | 'costs' | 'decisions'
 
 interface Card {
   key: CardKey
@@ -160,26 +186,25 @@ watch(() => props.board.items.value, readBoardNow)
 const view = computed(() => overviewOf(props.board.items.value, now.value))
 const totalTasks = computed(() => view.value.openTasks + view.value.doneTasks)
 
+/** How many tasks are done, once the done ones of a long list are there too. */
+const doneText = computed(() => {
+  const rest = props.board.rest.value
+  if (rest !== null) return rest === 'loading' ? t('projects.items.restLoading') : ''
+  const total = totalTasks.value
+  if (total === 0) return ''
+  return t('projects.overview.progress', { done: view.value.doneTasks, total }, total)
+})
+
 /** When the status above was written, and how many tasks are done. */
 const progress = computed(() => {
   const at = props.status?.text.value ? props.status.at.value : null
-  const total = totalTasks.value
-  return [
-    at ? statusAsOfText(at, now.value, locale.value, t) : '',
-    total > 0 ? t('projects.overview.progress', { done: view.value.doneTasks, total }, total) : '',
-  ]
+  return [at ? statusAsOfText(at, now.value, locale.value, t) : '', doneText.value]
     .filter((part) => part !== '')
     .join(' ')
 })
 
 const cards = computed<Card[]>(() => {
   const all: Card[] = [
-    {
-      key: 'confirm',
-      title: t('projects.items.toConfirm'),
-      items: view.value.toConfirm,
-      counted: true,
-    },
     {
       key: 'tasks',
       title: t('projects.overview.nextTasks'),
@@ -205,7 +230,9 @@ const cards = computed<Card[]>(() => {
       counted: true,
     },
   ]
-  return all.filter((card) => card.items.length > 0)
+  // Costs and decisions come with the rest of a long list: a few of them would pass for all.
+  const there = props.board.rest.value === null ? all : all.filter((card) => !card.counted)
+  return there.filter((card) => card.items.length > 0)
 })
 
 /** The cards a person opened in full. */
@@ -217,19 +244,35 @@ function toggle(key: CardKey): void {
   whole.value = next
 }
 
+useBoardSpot((item) => {
+  const card = cards.value.find((one) => one.items.some((other) => other.id === item.id))
+  if (card) whole.value = new Set(whole.value).add(card.key)
+})
+
 function listed(card: Card): BoardItem[] {
   return whole.value.has(card.key) ? card.items : card.items.slice(0, LIST_SHORT)
 }
 
 const section = ref<HTMLElement | null>(null)
 /**
- * An item that left hands the keyboard to its neighbour in the same card.
+ * An item that left hands the keyboard to its neighbour in the same card, or
+ * of the same source.
  * The last one of a card hands it to the tab itself, where no key acts on
  * another item.
  */
 const keepingFocus = useBoardRowFocus(
   section,
   (root) => root,
-  (row) => row.closest<HTMLElement>('[data-testid^="card-project-overview-"]')
+  (row) =>
+    row.closest<HTMLElement>(
+      '[data-testid^="group-project-confirm-"], [data-testid^="card-project-overview-"]'
+    )
 )
+
+/** The button leaves with its group, or was disabled meanwhile: the keyboard stays on the tab. */
+async function answerAll(items: BoardItem[], yes: boolean): Promise<void> {
+  await props.board.answerAll(items, yes)
+  await nextTick()
+  if (!document.activeElement || document.activeElement === document.body) section.value?.focus()
+}
 </script>

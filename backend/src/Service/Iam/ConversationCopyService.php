@@ -54,6 +54,9 @@ final readonly class ConversationCopyService
         foreach ($messages as $original) {
             $copied = $this->copyMessage($original, $copy, (int) $user->getId());
             ProjectMemoryWall::carry($original, $copied, $source->getProjectId());
+            if (Message::personOf($original) !== $user->getId()) {
+                ProjectMemoryWall::keepOut($copied);
+            }
             $fileIds = $this->sourceFileIds($original);
             if ([] !== $fileIds) {
                 $pendingRefs[] = [$copied, $fileIds];

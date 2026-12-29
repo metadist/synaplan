@@ -281,6 +281,29 @@ final readonly class SavedTaskService
         return $out;
     }
 
+    /**
+     * The tasks an archive of the agent turns off: its schedules and mail
+     * rules ({@see listAgentTriggers()}), and every other task of its owner
+     * on its prompt that names the agent. A task that a watched folder took
+     * over is one of those: it keeps `agentId` and loses `agentTrigger`.
+     *
+     * @return list<SavedTask>
+     */
+    public function listOfAgent(int $ownerId, int $promptId, int $agentId): array
+    {
+        $out = [];
+        foreach ($this->tasks->findAllByPromptAndOwner($promptId, $ownerId) as $task) {
+            $config = $task->getTriggerConfig() ?? [];
+            $key = $config['agentTrigger'] ?? null;
+            $names = $config['agentId'] ?? null;
+            if ((is_string($key) && '' !== $key) || ($agentId > 0 && is_numeric($names) && (int) $names === $agentId)) {
+                $out[] = $task;
+            }
+        }
+
+        return $out;
+    }
+
     public function create(int $ownerId, int $promptId, string $name, ?int $sourceMessageId = null): SavedTask
     {
         $this->assertUsablePrompt($promptId, $ownerId);
@@ -317,6 +340,12 @@ final readonly class SavedTaskService
         }
         if (isset($data['triggerType']) && is_string($data['triggerType'])) {
             $config = is_array($data['triggerConfig'] ?? null) ? $data['triggerConfig'] : $task->getTriggerConfig();
+            // "No schedule" on the tasks page sends the new trigger with a
+            // null config. That asks for an empty one, not for the stored
+            // schedule: a task its owner starts must not keep `at` and `tz`.
+            if (array_key_exists('triggerConfig', $data) && null === $data['triggerConfig']) {
+                $config = [];
+            }
             $this->applyTrigger($task, $data['triggerType'], $config, $data);
         } elseif (isset($data['triggerConfig']) && is_array($data['triggerConfig'])) {
             $this->applyTrigger($task, $task->getTriggerType(), $data['triggerConfig'], $data);
@@ -331,9 +360,9 @@ final readonly class SavedTaskService
             $this->delivery->apply($task, $data['delivery']);
         }
 
-        // The graph carries the trigger it was authored for and the factory
-        // rejects a mismatch — silently, falling back to the planner. Switching
-        // "Run now" → "Every day" must keep the pinned steps, so follow along.
+        // The graph carries the trigger it runs for and the factory rejects a
+        // mismatch — silently, falling back to the planner. SavedTask::setTrigger()
+        // keeps the two together; this repairs a task stored before it did.
         $graph = $task->getGraph();
         if (!array_key_exists('graph', $data) && null !== $graph
             && ($graph['trigger']['type'] ?? null) !== $task->getTriggerType()) {
@@ -357,12 +386,34 @@ final readonly class SavedTaskService
             $task->setGraph($graph);
         }
 
-        $this->assertUnattendedAllowed($task);
-        $this->refreshSchedule($task, persistNull: false);
+        // Both checks guard a task that runs on its own. One that ends up
+        // turned off does not, so stopping it is never refused for a rule it
+        // broke after it was made: approvals turned off for its owner, or a
+        // stored schedule that can no longer be read. Turning it on asks both.
+        $stopped = !$task->isEnabled();
+        if (!$stopped) {
+            $this->assertUnattendedAllowed($task);
+        }
+        $triggerGiven = array_key_exists('triggerType', $data) || array_key_exists('triggerConfig', $data);
+        $this->refreshSchedule($task, persistNull: $stopped && !$triggerGiven);
 
         $this->tasks->save($task);
 
         return $task;
+    }
+
+    /**
+     * Turns a task off and checks nothing else. {@see update()} also asks
+     * whether the task may run on its own and whether its schedule can be
+     * read, and refuses a change that leaves the task on when not. Both
+     * questions are about a task that runs. A task whose agent was archived,
+     * or whose schedule the agent no longer has, must go off whatever state
+     * it is in.
+     */
+    public function turnOff(SavedTask $task): void
+    {
+        $task->setEnabled(false);
+        $this->tasks->save($task);
     }
 
     /**
@@ -442,7 +493,9 @@ final readonly class SavedTaskService
                 $config['hmacSecret'] = $existing['hmacSecret'];
             }
         }
-        $task->setTrigger($type, $this->delivery->keepChoice($task, $config));
+        // A new trigger replaces the config: where the result goes and which
+        // agent the task belongs to are not part of when it runs.
+        $task->setTrigger($type, SavedTaskAgentPin::keepLink($task, $this->delivery->keepChoice($task, $config)));
     }
 
     private function randomToken(): string
@@ -627,6 +680,10 @@ final readonly class SavedTaskService
     private function refreshSchedule(SavedTask $task, bool $persistNull = true): void
     {
         if (SavedTask::TRIGGER_SCHEDULE !== $task->getTriggerType()) {
+            // No schedule, no next run: the card would announce a first run
+            // that nothing starts.
+            $task->setNextRunAt(null);
+
             return;
         }
         try {

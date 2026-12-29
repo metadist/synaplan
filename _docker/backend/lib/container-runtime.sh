@@ -676,6 +676,8 @@ run_scheduler_tick_lane() {
     fi
     run_scheduler_job 300 bin/console --env="$env" app:cloud-watches:sweep --no-interaction
     run_scheduler_job 60 bin/console --env="$env" app:runs:reap --no-interaction
+    # Automatic budget reloads: ends at once while BILLING.AUTO_RELOAD is off.
+    run_scheduler_job 300 bin/console --env="$env" app:reloads:sweep --no-interaction
 }
 
 # shellcheck disable=SC2317
@@ -720,6 +722,10 @@ run_scheduler_hourly_lane() {
     # deleted through the regular erasure path. A no-op unless admission
     # mode created pending accounts.
     run_scheduler_job 900 bin/console --env="$env" app:signup:reap-pending --no-interaction
+
+    # Chat widget tests nobody closed (crashed browser) are deleted after
+    # 12 idle hours, so the test tab keeps its "after a day at the latest".
+    run_scheduler_job 900 bin/console --env="$env" app:widget:reap-tests --no-interaction
 }
 
 # shellcheck disable=SC2317

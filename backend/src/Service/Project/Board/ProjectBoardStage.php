@@ -16,7 +16,8 @@ use App\Entity\ProjectItem;
  * this turn, in their own words: the quote the model names must stand in
  * that message, the title must be made of its words, an amount must stand
  * in it, and news about an item must name that item
- * ({@see ProjectBoardEvidence}). Everything else is a proposal: what the
+ * ({@see ProjectBoardEvidence}). A reply to a question the assistant asked
+ * back is the person's word as well, however short. Everything else is a proposal: what the
  * assistant derived or suggested, what the person hedged, every decision,
  * every estimated cost and every "this is done". What comes from a file,
  * or from text the person pasted into the message, is "to confirm".
@@ -35,8 +36,9 @@ final class ProjectBoardStage
     /**
      * @param ProjectItem|null $target       the item of the board the statement is about, for news and a yes
      * @param bool             $onlyProposal the board shows the person exactly one proposal, so a bare "yes" can only mean that one
+     * @param list<string>     $replies      what the person replied when the assistant asked them back; each is part of the message
      */
-    public static function of(ProjectBoardOp $op, string $message, ?ProjectItem $target = null, bool $onlyProposal = false): int
+    public static function of(ProjectBoardOp $op, string $message, ?ProjectItem $target = null, bool $onlyProposal = false, array $replies = []): int
     {
         if (ProjectBoardOp::FROM_FILE === $op->from) {
             return self::TO_CONFIRM;
@@ -49,7 +51,7 @@ final class ProjectBoardStage
         $own = ProjectBoardEvidence::own($message);
         $accepting = ProjectItem::STATE_PROPOSED === $target?->getState();
         $bareYes = $accepting && $onlyProposal && ProjectBoardEvidence::isShort($own);
-        if (!ProjectBoardEvidence::quoted($op->quote, $own, $bareYes ? 1 : 2)) {
+        if (!ProjectBoardEvidence::quoted($op->quote, $own, $bareYes ? 1 : 2) && !ProjectBoardEvidence::isReply($op->quote, $replies)) {
             // The words are there, but inside a passage the person pasted.
             return ProjectBoardEvidence::quoted($op->quote, $message) ? self::TO_CONFIRM : self::PROPOSED;
         }

@@ -31,6 +31,7 @@
       "europe": "Mix Europa"
     },
     "defaultDescription": "Los modelos recomendados por esta instalación",
+    "planDescription": "Los modelos predeterminados de tu plan {plan}",
     "unavailable": "No hay ningún proveedor compatible configurado en este servidor",
     "applied": "{name} ya está activo para las nuevas respuestas",
     "applyError": "No se pudo cambiar el mix de modelos. Inténtalo de nuevo.",
@@ -141,7 +142,8 @@
         "read_document": "Leyó el archivo",
         "list_files": "Revisó tus archivos",
         "query_table": "Calculó una tabla",
-        "conversation_search": "Buscó en este chat",
+        "conversation_search": "Buscó en mensajes anteriores",
+        "project_notes": "Buscó en las notas del proyecto",
         "tool_search": "Buscó herramientas",
         "search_mail": "Buscó en tu correo",
         "create_image": "Creó una imagen",
@@ -156,6 +158,7 @@
         "code_execution": "Ejecutó código",
         "analyze_image": "Miró la imagen",
         "add_to_knowledge": "Añadió a tu conocimiento",
+        "project_plan": "Escribió un plan para el proyecto",
         "add_to_calendar": "Creó una entrada de calendario",
         "share_link": "Creó un enlace público",
         "send_mail": "Envió un correo",
@@ -166,6 +169,19 @@
         "connected_tools": "Revisó tus herramientas conectadas",
         "tool": "Ejecutó"
       },
+      "notDone": {
+        "web_search": "No buscó en la web",
+        "web_fetch": "No leyó la página",
+        "send_mail": "No envió el correo",
+        "share_link": "No creó el enlace público",
+        "save_to_folder": "No guardó en tu carpeta",
+        "save_to_notion": "No guardó en Notion",
+        "send_to_platform": "No envió a tu nube",
+        "add_to_calendar": "No creó la entrada de calendario",
+        "add_to_knowledge": "No añadió a tu conocimiento",
+        "run_code": "No ejecutó el código",
+        "tool": "No ejecutó"
+      },
       "count": {
         "search": "{count} búsqueda | {count} búsquedas",
         "page": "{count} página | {count} páginas",
@@ -173,7 +189,8 @@
         "table": "{count} cálculo | {count} cálculos",
         "app": "{count} herramienta | {count} herramientas",
         "made": "{count} archivo nuevo | {count} archivos nuevos",
-        "failed": "{count} fallido | {count} fallidos"
+        "failed": "{count} fallido | {count} fallidos",
+        "declined": "{count} no aprobado | {count} no aprobados"
       },
       "table": {
         "contains": "{column} contiene {value}",
@@ -196,7 +213,8 @@
       "result": "Resultado",
       "noResult": "No se devolvió nada.",
       "truncated": "Acortado: solo se muestra el principio.",
-      "failed": "falló"
+      "failed": "falló",
+      "declined": "no aprobado"
     },
     "listOrigin": {
       "web": "Chat",
@@ -920,6 +938,7 @@
       "url_fetch": "Leyendo página web",
       "mcp_fetch": "Obteniendo datos conectados",
       "mcp_action": "Cambiando datos conectados",
+      "tool_call": "Herramienta",
       "email_search": "Buscando en tus correos",
       "file_analysis": "Análisis de archivo",
       "image_generation": "Imagen",
@@ -1224,6 +1243,10 @@
     "decided": "Decididas",
     "emptyPending": "Nada necesita tu aprobación. Aquí aparecen tarjetas cuando una tarea guardada o un chat quiere cambiar algo, o cuando un agente espera a ser compartido con todos.",
     "emptyDecided": "Aún no hay decisiones anteriores.",
+    "loadFailedPending": "No se pudieron cargar las aprobaciones en espera. Puede que algo siga necesitando tu aprobación.",
+    "loadFailedDecided": "No se pudieron cargar las decisiones anteriores.",
+    "loadFailedLinked": "No se pudo cargar la aprobación de este enlace.",
+    "loadRetry": "Reintentar",
     "approve": "Aprobar",
     "reject": "Rechazar",
     "sendBack": "Devolver",
@@ -1434,6 +1457,12 @@
     "create": "Crear",
     "createFailed": "No se pudo crear el proyecto.",
     "sidebarEmpty": "Aún no hay proyectos.",
+    "showAll": "Mostrar los {count} proyectos",
+    "showFewer": "Mostrar menos",
+    "listLoading": "Cargando proyectos",
+    "listFailed": "No se pudieron cargar tus proyectos.",
+    "beta": "Beta",
+    "betaHint": "Los proyectos son nuevos. Algunas cosas aún pueden cambiar.",
     "unavailable": "Los proyectos no están disponibles aquí.",
     "notFound": "Este proyecto no existe.",
     "loadFailed": "No se pudo cargar el proyecto.",
@@ -1447,8 +1476,10 @@
     "renameFailed": "No se pudo cambiar el nombre del proyecto.",
     "delete": "Eliminar proyecto",
     "deleteTitle": "¿Eliminar «{name}»?",
-    "deleteEmpty": "Se eliminarán el proyecto y sus archivos. No se puede deshacer.",
-    "deleteWithChats": "Se eliminarán el proyecto y sus archivos. ¿Qué pasa con su chat? | ¿Qué pasa con sus {n} chats?",
+    "deleteWhat": "Se eliminarán el proyecto y sus archivos.",
+    "deleteWhatBoard": "Se eliminará el proyecto con sus archivos, tareas, fechas y notas.",
+    "deleteForGood": "No se puede deshacer.",
+    "deleteChats": "¿Qué pasa con su chat? | ¿Qué pasa con sus {n} chats?",
     "deleteKeepChats": "Conservar los chats",
     "deleteAllChats": "Eliminar también los chats",
     "deleteFailed": "No se pudo eliminar el proyecto.",
@@ -1519,7 +1550,6 @@
       "retry": "Reintentar",
       "failed": "No se pudo leer",
       "leftOutLine": "No incluido: {list}",
-      "leftOutMore": "{names} y uno más | {names} y {n} más",
       "leftOutReason": {
         "type_refused": "{name} (tipo de archivo no permitido)",
         "too_large": "{name} (demasiado grande)",
@@ -1528,7 +1558,6 @@
         "not_handed_out": "{name} (no se pudo sacar del correo)",
         "not_stored": "{name} (no se pudo guardar)"
       },
-      "readLimited": "Has hecho leer muchos archivos en poco tiempo. Inténtalo más tarde.",
       "readFailed": "No se pudo volver a leer el archivo.",
       "unreadMany": "Un archivo aún no se ha leído. | {n} archivos aún no se han leído.",
       "readAll": "Leer todos ahora",
@@ -1554,20 +1583,11 @@
       "removeMailOnly": "Eliminar solo el correo",
       "removeMailAll": "Eliminar también los adjuntos",
       "removeFailed": "No se pudo eliminar el archivo.",
-      "errorRate": "Demasiados archivos en poco tiempo. Inténtalo de nuevo en un minuto.",
       "errorLimit": "El proyecto ha alcanzado su límite de archivos.",
+      "errorTextTooLong": "Este texto es demasiado largo. Guárdalo como archivo y súbelo.",
       "errorTooLarge": "Estos archivos son demasiado grandes para subirlos juntos.",
       "errorInvalid": "Revisa lo que has escrito.",
       "errorUpload": "No se pudieron subir los archivos.",
-      "moreRefused": "No se pudo añadir otro archivo. | No se pudieron añadir otros {n} archivos.",
-      "refused": {
-        "type_refused": "{name}: no se puede añadir este tipo de archivo.",
-        "too_large": "{name}: el archivo es demasiado grande.",
-        "empty": "{name}: el archivo está vacío. Si está en una carpeta en la nube, descárgalo primero.",
-        "rate_limited": "{name}: demasiados archivos en poco tiempo. Inténtalo de nuevo en un minuto.",
-        "storage_full": "{name}: tu almacenamiento está lleno. Borra archivos o cambia a un plan más grande para tener más espacio.",
-        "failed": "{name}: no se pudo añadir el archivo."
-      },
       "add": {
         "linkLabel": "Dirección web",
         "linkHint": "Las páginas que requieren inicio de sesión no se pueden leer.",
@@ -1575,9 +1595,6 @@
         "textLabel": "Texto",
         "submit": "Añadir",
         "adding": "Añadiendo…",
-        "errorRate": "Demasiados archivos en poco tiempo. Inténtalo de nuevo en un minuto.",
-        "errorLimit": "El proyecto ha alcanzado su límite de archivos.",
-        "errorInvalid": "Revisa lo que has escrito.",
         "errorGeneric": "No se pudo añadir."
       },
       "mail": {
@@ -1589,12 +1606,18 @@
       }
     },
     "ai": {
-      "memoryRule": "Este proyecto solo usa lo que hay en él. Tus recuerdos personales se quedan fuera."
+      "memoryRule": "Este proyecto solo usa lo que hay en él. Tus recuerdos personales se quedan fuera.",
+      "partsLabel": "Qué mostrar en esta pestaña",
+      "parts": {
+        "memory": "Memoria",
+        "instructions": "Instrucciones"
+      }
     },
     "chats": {
       "intro": "Los chats de este proyecto responden a partir de sus archivos y siguen sus instrucciones.",
       "new": "Nuevo chat",
       "empty": "Aún no hay chats en este proyecto.",
+      "creating": "Creando el nuevo chat …",
       "createFailed": "No se pudo crear el chat.",
       "leave": "Quitar del proyecto",
       "leaveTitle": "¿Quitar el chat del proyecto?",
@@ -1612,11 +1635,13 @@
     "board": {
       "added": "Añadido al proyecto: {items}",
       "updated": "Cambiado en el proyecto: {items}",
+      "andMore": "{items} y {count} más",
       "undo": "Deshacer",
       "undone": "Deshecho. El proyecto está como antes.",
       "undoKept": "{count} elemento se cambió después y se queda como está. | {count} elementos se cambiaron después y se quedan como están.",
       "addQuestion": "¿Añadir «{title}» al proyecto?",
       "doneQuestion": "¿Marcar «{title}» como hecho?",
+      "cancelledQuestion": "{title} se canceló. ¿Quitar?",
       "changeQuestion": "¿Cambiar «{title}» a {to}?",
       "changeQuestionPlain": "¿Cambiar «{title}» como se propone?",
       "add": "Añadir",
@@ -1627,6 +1652,9 @@
     "items": {
       "loading": "Cargando …",
       "loadFailed": "No se pudo cargar la lista.",
+      "restLoading": "Cargando más entradas …",
+      "restFailed": "No se pudieron cargar las demás entradas.",
+      "showAll": "Mostrar todas",
       "retry": "Reintentar",
       "empty": {
         "task": "Aún no hay tareas",
@@ -1667,9 +1695,32 @@
         "monthly": "Cada mes",
         "yearly": "Cada año"
       },
+      "gone": {
+        "place": "sin lugar",
+        "rhythm": "sin repetición"
+      },
       "proposedDone": "Propuesta: marcar como hecha.",
+      "proposedCancelled": "Propuesta: quitar, la cita se canceló.",
       "proposedChange": "Cambio propuesto: {to}.",
       "proposedPlain": "Hay un cambio propuesto.",
+      "fromFile": "De «{name}»",
+      "fileGone": "Este archivo ya no está en el proyecto.",
+      "note": "Nota para la IA",
+      "fromChat": "Del chat",
+      "fromGoneFile": "De un archivo que ya no está en el proyecto",
+      "fromPasted": "De un texto o un archivo del chat",
+      "addAll": "Añadir los {count}",
+      "removeAll": "Quitar los {count}",
+      "acceptAll": "Aceptar los {count}",
+      "rejectAll": "Rechazar los {count}",
+      "addedAll": "{count} sugerencia añadida. | {count} sugerencias añadidas.",
+      "removedAll": "{count} entrada quitada. | {count} entradas quitadas.",
+      "acceptedAll": "{count} sugerencia aceptada. | {count} sugerencias aceptadas.",
+      "rejectedAll": "{count} sugerencia rechazada. | {count} sugerencias rechazadas.",
+      "rejected": "«{title}» rechazado.",
+      "changeAccepted": "«{title}» cambiado.",
+      "changeRejected": "«{title}» se queda como está.",
+      "answerKept": "{count} entrada ha cambiado entretanto y se queda como está. | {count} entradas han cambiado entretanto y se quedan como están.",
       "quick": {
         "placeholder": {
           "task": "Añadir una tarea …",
@@ -1690,7 +1741,10 @@
         }
       },
       "paid": "Pagado",
-      "about": "aprox. {amount}"
+      "about": "aprox. {amount}",
+      "dateMenu": "Opciones: {name}",
+      "downloadDate": "Descargar como archivo de calendario",
+      "downloadDateHint": "Con su título, hora, lugar, detalles y contacto."
     },
     "status": {
       "sinceToday": "desde hoy",
@@ -1712,7 +1766,13 @@
       "decisions": "Decisiones",
       "allTasks": "Todas ({count})",
       "showAll": "Mostrar las {count}",
-      "showLess": "Mostrar menos"
+      "showLess": "Mostrar menos",
+      "filesReading": "La IA está leyendo un archivo. Lo que encuentre aparecerá aquí para que lo confirmes. | La IA está leyendo {n} archivos. Lo que encuentre aparecerá aquí para que lo confirmes.",
+      "filesWait": {
+        "budget": "Un archivo aún no se ha leído porque tu presupuesto de uso está agotado. La IA sigue sola en cuanto haya presupuesto de nuevo. | {n} archivos aún no se han leído porque tu presupuesto de uso está agotado. La IA sigue sola en cuanto haya presupuesto de nuevo.",
+        "full": "Un archivo no se ha leído hasta el final porque este proyecto está lleno. Quita entradas que ya no necesites y la IA seguirá sola. | {n} archivos no se han leído hasta el final porque este proyecto está lleno. Quita entradas que ya no necesites y la IA seguirá sola.",
+        "model": "Un archivo aún no se ha leído porque la IA no responde en este momento. Lo vuelve a intentar sola. | {n} archivos aún no se han leído porque la IA no responde en este momento. Lo vuelve a intentar sola."
+      }
     },
     "composer": {
       "inProject": "En el proyecto: {name}",
@@ -1724,6 +1784,7 @@
       "none": "Sin proyecto",
       "open": "Abrir proyecto",
       "empty": "Aún no tienes proyectos. Crea uno en el panel de chats.",
+      "emptyPhone": "Aún no tienes proyectos. Abre el menú de arriba a la izquierda y pulsa + junto a Proyectos.",
       "row": "Proyecto"
     },
     "move": {
@@ -1738,6 +1799,88 @@
     },
     "menu": {
       "label": "Menú del proyecto: {name}"
+    },
+    "export": {
+      "action": "Exportar",
+      "label": "Exportar proyecto",
+      "started": "Se está preparando la exportación. La descarga empieza sola.",
+      "inApp": "Se está descargando la exportación. Mantén la aplicación abierta.",
+      "percent": "{percent} %",
+      "inDocuments": "Guardado en Documentos: {name}",
+      "withoutChats": "Los chats no están incluidos: tu administrador ha desactivado la exportación de chats.",
+      "running": "Todavía hay una exportación en curso. Espera a que termine.",
+      "busy": "Ahora mismo se están exportando proyectos de otras personas. Inténtalo de nuevo en unos minutos.",
+      "serverBusy": "El servidor está ocupado ahora mismo. Inténtalo de nuevo en unos minutos.",
+      "failed": "No se pudo exportar el proyecto. Inténtalo de nuevo.",
+      "title": "Exportar «{name}»",
+      "tooLarge": "El proyecto es demasiado grande para una sola exportación. Exporta sus archivos grupo por grupo.",
+      "groupTooLarge": "demasiado grande para exportar",
+      "groupOf": "Exportar el grupo {group}"
+    },
+    "notes": {
+      "intro": "Lo que está aquí acompaña cada respuesta de este proyecto. Si algún día son demasiadas para el modelo de IA, van las más recientes y la IA puede consultar las demás. La IA añade lo que dices en el chat; puedes añadir, corregir o quitar lo que quieras.",
+      "placeholder": "Añadir una nota …",
+      "label": "Añadir una nota",
+      "empty": "Aún no hay notas",
+      "emptyHint": "Dilo en el chat o añade una nota aquí.",
+      "byYou": "Tú · {day}",
+      "fromText": "De un texto pegado o un archivo · {day}",
+      "fromFile": "De un archivo · {day}",
+      "openFile": "Abrir el archivo «{name}»",
+      "chat": "«{title}»",
+      "openChat": "Abrir el chat «{title}»",
+      "edit": "Corregir «{title}»",
+      "text": "Nota",
+      "detail": "Detalles",
+      "characters": "Como máximo {max} caracteres; aquí hay {count}.",
+      "group": {
+        "proposed": "Por confirmar",
+        "kept": "Notas"
+      },
+      "problem": {
+        "tooLong": "Una nota tiene como máximo {max} caracteres. Acórtala; en los detalles cabe más cuando la corriges.",
+        "projectFull": "Este proyecto está lleno. Quita algo primero.",
+        "failed": "No se pudo añadir. Inténtalo de nuevo."
+      }
+    },
+    "search": {
+      "label": "Buscar en el proyecto",
+      "loading": "Buscando …",
+      "nothing": "No se ha encontrado nada. Prueba con otra palabra.",
+      "failed": "La búsqueda no ha funcionado. Inténtalo de nuevo.",
+      "limited": "Demasiadas búsquedas. Inténtalo de nuevo en un minuto.",
+      "gone": "Esta entrada ya no está en el proyecto.",
+      "count": "Un resultado | {n} resultados",
+      "more": "Mostrar más mensajes",
+      "group": {
+        "chats": "Chats",
+        "items": "Tareas, fechas y notas",
+        "files": "Archivos",
+        "messages": "En los chats"
+      },
+      "kind": {
+        "task": "Tarea",
+        "date": "Fecha",
+        "decision": "Decisión",
+        "cost": "Coste",
+        "note": "Nota"
+      },
+      "from": {
+        "me": "Tú",
+        "member": "Miembro",
+        "assistant": "IA"
+      }
+    },
+    "calendarFile": {
+      "drop": "Suelta aquí un archivo de calendario para añadir sus citas",
+      "choose": "Elige un archivo de calendario para añadir sus citas",
+      "read": "Leído. Sus citas esperan tu sí.",
+      "done": "Leído.",
+      "nothing": "Leído. No contiene nada nuevo.",
+      "unreadable": "No se pudo leer este archivo de calendario",
+      "tooMany": "Este archivo de calendario tiene demasiadas citas",
+      "full": "Este proyecto está lleno. Quita entradas que ya no necesites y el archivo se volverá a leer.",
+      "later": "Aún no se ha leído. Tarda más de lo habitual. Sus citas aparecen en cuanto se lea."
     }
   },
   "promoTips": {

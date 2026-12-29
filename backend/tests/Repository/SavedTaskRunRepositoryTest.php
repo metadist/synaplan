@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace App\Tests\Repository;
 
 use App\Entity\Approval;
+use App\Entity\SavedTask;
 use App\Entity\SavedTaskRun;
 use App\Repository\ApprovalRepository;
 use App\Repository\SavedTaskRunRepository;
 use Doctrine\DBAL\Connection;
+use Doctrine\ORM\Exception\EntityManagerClosed;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 final class SavedTaskRunRepositoryTest extends KernelTestCase
@@ -46,6 +49,53 @@ final class SavedTaskRunRepositoryTest extends KernelTestCase
         self::assertFalse($repo->hasActiveRunForTask($taskId));
     }
 
+    public function testAbandonedRunsCanBeEndedOwnerByOwner(): void
+    {
+        self::bootKernel();
+        $container = static::getContainer();
+        $repo = $container->get(SavedTaskRunRepository::class);
+        $connection = $container->get(Connection::class);
+        $em = $container->get('doctrine')->getManager();
+        [$ada, $ben] = [random_int(900_000_000, 949_999_999), random_int(950_000_000, 999_999_999)];
+        $runs = [];
+        foreach (['ada' => $ada, 'ben' => $ben] as $name => $ownerId) {
+            $task = new SavedTask($ownerId, 1, 'Abandoned run of '.$name);
+            $em->persist($task);
+            $em->flush();
+            $runs[$name] = $this->runningRun($repo, (int) $task->getId());
+        }
+        // A run whose task was deleted has no owner.
+        $runs['nobody'] = $this->runningRun($repo, random_int(900_000_000, 999_999_999));
+        $connection->executeStatement(
+            'UPDATE BSAVEDTASK_RUNS SET BSTARTED = :started WHERE BID IN (:ada, :ben, :nobody)',
+            ['started' => gmdate('Y-m-d H:i:s', time() - 3600)] + $runs,
+        );
+        $cutoff = new \DateTimeImmutable('-30 minutes', new \DateTimeZone('UTC'));
+
+        try {
+            $owners = $repo->ownersOfAbandoned($cutoff);
+            self::assertContains($ada, $owners);
+            self::assertContains($ben, $owners);
+
+            self::assertSame(0, $repo->failAbandoned($cutoff, 'nobody asked', []));
+            self::assertSame(1, $repo->failAbandoned($cutoff, 'unterbrochen', [$ada]));
+            self::assertSame(1, $repo->failAbandoned($cutoff, 'interrupted', [$ben]));
+            self::assertSame(1, $repo->failAbandoned($cutoff, 'left over'));
+
+            self::assertSame(
+                ['ada' => 'unterbrochen', 'ben' => 'interrupted', 'nobody' => 'left over'],
+                array_map(static fn (int $id): string => (string) $connection->fetchOne(
+                    'SELECT BERROR FROM BSAVEDTASK_RUNS WHERE BID = :id AND BSTATUS = :failed',
+                    ['id' => $id, 'failed' => SavedTaskRun::STATUS_FAILED],
+                ), $runs),
+            );
+            self::assertNotContains($ada, $repo->ownersOfAbandoned($cutoff));
+        } finally {
+            $connection->executeStatement('DELETE FROM BSAVEDTASK_RUNS WHERE BID IN (:ada, :ben, :nobody)', $runs);
+            $connection->executeStatement('DELETE FROM BSAVEDTASKS WHERE BOWNERID IN (:ada, :ben)', ['ada' => $ada, 'ben' => $ben]);
+        }
+    }
+
     public function testExpireIfPendingWinsOnlyOnce(): void
     {
         self::bootKernel();
@@ -64,45 +114,103 @@ final class SavedTaskRunRepositoryTest extends KernelTestCase
         $connection->executeStatement('DELETE FROM BAPPROVALS WHERE BID = :id', ['id' => $id]);
     }
 
-    public function testFailIfWaitingWinsOnlyOnce(): void
-    {
-        self::bootKernel();
-        $repo = static::getContainer()->get(SavedTaskRunRepository::class);
-        $taskId = random_int(900_000_000, 999_999_999);
-        $running = $this->runningRun($repo, $taskId);
-        $waiting = $this->waitingRun($repo, $taskId);
-
-        self::assertFalse($repo->failIfWaiting($running), 'a run that works is not ended');
-        self::assertTrue($repo->failIfWaiting($waiting));
-        self::assertFalse($repo->failIfWaiting($waiting), 'the second request must not count it again');
-    }
-
-    public function testOnlyRecentRejectionsOfRunsThatStillWaitAreFound(): void
+    public function testOnlyRunsThatStillWaitAndHaveARecentAnswerAreFound(): void
     {
         self::bootKernel();
         $repo = static::getContainer()->get(SavedTaskRunRepository::class);
         $approvals = static::getContainer()->get(ApprovalRepository::class);
         $taskId = random_int(900_000_000, 999_999_999);
-        $waiting = $this->waitingRun($repo, $taskId);
+        [$rejected, $approved, $unanswered, $ofAChat] = array_map(fn (): int => $this->waitingRun($repo, $taskId), range(1, 4));
         $running = $this->runningRun($repo, $taskId);
 
-        $found = $this->approval($approvals, "task_run:$waiting:n1", rejected: true);
-        $this->approval($approvals, "task_run:$waiting:n2", rejected: false);
-        $this->approval($approvals, "task_run:{$waiting}0:n1", rejected: true);
-        $this->approval($approvals, "task_run:$running:n1", rejected: true);
-        $this->approval($approvals, "chat:$waiting", rejected: true);
+        $this->approval($approvals, "task_run:$rejected:n1", Approval::STATUS_REJECTED);
+        $this->approval($approvals, "task_run:$approved:n1", Approval::STATUS_APPROVED);
+        $this->approval($approvals, "task_run:$unanswered:n2", Approval::STATUS_PENDING);
+        $this->approval($approvals, "task_run:{$unanswered}0:n1", Approval::STATUS_REJECTED);
+        $this->approval($approvals, "task_run:$running:n1", Approval::STATUS_REJECTED);
+        $this->approval($approvals, "chat:$ofAChat", Approval::STATUS_REJECTED);
 
-        $ids = static fn (int $since): array => array_map(static fn (Approval $a): int => (int) $a->getId(), $approvals->findRejectedWithWaitingRun($since));
-        self::assertSame([$found], $ids(time() - 60));
-        self::assertSame([], $ids(time() + 60), 'an older rejection stays history');
+        self::assertSame([$rejected, $approved], $repo->findWaitingWithAnswer(time() - 60));
+        self::assertSame([], $repo->findWaitingWithAnswer(time() + 60), 'an older answer stays history');
     }
 
-    private function approval(ApprovalRepository $approvals, string $requestedBy, bool $rejected): int
+    /**
+     * @return iterable<string, array{string, bool, string}>
+     */
+    public static function requestsOfAnEndedRun(): iterable
+    {
+        yield 'nobody answered' => [Approval::STATUS_PENDING, true, Approval::STATUS_EXPIRED];
+        yield 'approved, not run yet' => [Approval::STATUS_APPROVED, true, Approval::STATUS_FAILED];
+        yield 'rejected' => [Approval::STATUS_REJECTED, false, Approval::STATUS_REJECTED];
+    }
+
+    #[DataProvider('requestsOfAnEndedRun')]
+    public function testARequestIsClosedOnceAndKeepsAnAnswerItHas(string $status, bool $closes, string $after): void
+    {
+        self::bootKernel();
+        $approvals = static::getContainer()->get(ApprovalRepository::class);
+        $approval = $approvals->find($this->approval($approvals, 'task_run:'.random_int(900_000_000, 999_999_999).':n1', $status));
+        self::assertInstanceOf(Approval::class, $approval);
+
+        self::assertSame($closes, $approvals->closeIfOpen($approval, 'The run ended.'));
+        self::assertFalse($approvals->closeIfOpen($approval, 'Again.'));
+        self::assertSame([$after, $closes ? 'The run ended.' : null], [$approval->getStatus(), $approval->getResultRef()]);
+    }
+
+    public function testTheRequestsOfOneRunAreFoundByTheirState(): void
+    {
+        self::bootKernel();
+        $repo = static::getContainer()->get(SavedTaskRunRepository::class);
+        $approvals = static::getContainer()->get(ApprovalRepository::class);
+        $run = $this->waitingRun($repo, random_int(900_000_000, 999_999_999));
+        $pending = $this->approval($approvals, "task_run:$run:n1", Approval::STATUS_PENDING);
+        $approved = $this->approval($approvals, "task_run:$run:n2", Approval::STATUS_APPROVED);
+        $rejected = $this->approval($approvals, "task_run:$run:n3", Approval::STATUS_REJECTED);
+        $this->approval($approvals, "task_run:{$run}0:n1", Approval::STATUS_PENDING);
+        $ids = static fn (array $rows): array => array_map(static fn (Approval $a): int => (int) $a->getId(), $rows);
+
+        self::assertSame([$pending, $approved], $ids($approvals->findOpenOfRun($run)));
+        self::assertSame([$approved, $rejected], $ids($approvals->findAnsweredOfRun($run)));
+        self::assertNotContains($pending, $ids($approvals->findPendingOfEndedRuns(1000)));
+        $ended = $repo->find($run);
+        self::assertInstanceOf(SavedTaskRun::class, $ended);
+        $repo->save($ended->markFailed('Ended'));
+        self::assertContains($pending, $ids($approvals->findPendingOfEndedRuns(1000)));
+    }
+
+    /** A second try on the same entities would believe that the end of the run is stored. */
+    public function testAnEndThatIsNotStoredLeavesTheRunWaitingAndCannotBeWrittenOver(): void
+    {
+        self::bootKernel();
+        $repo = static::getContainer()->get(SavedTaskRunRepository::class);
+        $id = $this->waitingRun($repo, random_int(900_000_000, 999_999_999));
+        $run = $repo->find($id);
+        self::assertInstanceOf(SavedTaskRun::class, $run);
+
+        try {
+            $repo->atOnce(static function () use ($repo, $run): never {
+                $repo->save($run->markFailed('Ended'));
+
+                throw new \RuntimeException('The database is gone');
+            });
+        } catch (\RuntimeException $e) {
+            self::assertSame('The database is gone', $e->getMessage());
+        }
+
+        $stored = static::getContainer()->get(Connection::class)->fetchOne('SELECT BSTATUS FROM BSAVEDTASK_RUNS WHERE BID = :id', ['id' => $id]);
+        self::assertSame(SavedTaskRun::STATUS_WAITING_APPROVAL, $stored);
+        $this->expectException(EntityManagerClosed::class);
+        $repo->save($run);
+    }
+
+    private function approval(ApprovalRepository $approvals, string $requestedBy, string $status): int
     {
         $approval = new Approval(random_int(900_000_000, 999_999_999), $requestedBy, 'mcp:1:create', 'write', time() + 3600);
-        if ($rejected) {
-            $approval->markRejected(1);
-        }
+        match ($status) {
+            Approval::STATUS_REJECTED => $approval->markRejected(1),
+            Approval::STATUS_APPROVED => $approval->markApproved(1),
+            default => null,
+        };
         $approvals->save($approval);
 
         return (int) $approval->getId();

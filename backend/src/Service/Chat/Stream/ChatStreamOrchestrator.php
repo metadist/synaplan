@@ -12,16 +12,16 @@ use App\Service\Exception\StreamCancelledException;
 use App\Service\Infrastructure\PerfTimer;
 use App\Service\Message\MessageProcessor;
 use App\Service\Realtime\SseWriter;
-use Psr\Log\LoggerInterface;
 
 /**
  * Runs one streamed chat turn and narrates it as server-sent events.
  *
  *  1. A person over a limit gets the report, and nothing is stored.
- *  2. The resumable run opens (not for incognito, which keeps nothing), so
- *     a client that reloads can re-attach.
- *  3. {@see StreamTurnPreparer} loads the chat and stores the incoming
- *     message with its files.
+ *  2. {@see StreamTurnPreparer} loads the chat; who may not write there gets
+ *     the error, and nothing else happens. Then the resumable run opens (not
+ *     for incognito, which keeps nothing), so a client that reloads can
+ *     re-attach.
+ *  3. The preparer stores the incoming message with its files.
  *  4. {@see StreamModelRouting}: a model that cannot stream takes
  *     {@see NonStreamingTurn}.
  *  5. The message pipeline runs, relayed chunk by chunk
@@ -49,7 +49,7 @@ final readonly class ChatStreamOrchestrator
         private StreamReplyPersister $replies,
         private StreamCompletion $completion,
         private StreamFailureReporter $failures,
-        private LoggerInterface $logger,
+        private CancelledTurns $cancelled,
     ) {
     }
 
@@ -67,14 +67,17 @@ final readonly class ChatStreamOrchestrator
         }
 
         $state = new StreamTurnState($turn, $perfTimer, $this->routing->intendedChat($turn->options->modelIdAsInt(), $turn->caller->user));
-        $run = $this->openRun($sse, $turn);
+        $run = null;
 
         try {
-            $this->stream($sse, $turn, $state, $run);
+            if ($this->preparer->admit($sse, $turn, $state)) {
+                $run = $this->openRun($sse, $turn);
+                $this->stream($sse, $turn, $state, $run);
+            }
         } catch (StreamCancelledException) {
             // An explicit Stop: the client stores the partial answer through
             // /save-cancelled, so the turn ends silently.
-            $this->logCancelled($turn);
+            $this->cancelled->end($turn, $state);
             $run?->finish(ChatRun::STATUS_CANCELLED);
         } catch (\Exception $e) {
             // Not inlined into finish(): a nullsafe call skips its arguments,
@@ -111,7 +114,7 @@ final readonly class ChatStreamOrchestrator
         }
 
         $processingOptions[ChatLoopGate::OPTION] = true;
-        $relay = $this->relays->chunks($sse, $turn, $state->seam);
+        $relay = $state->relay = $this->relays->chunks($sse, $turn, $state->seam);
         $this->replies->beginContinuation($state);
         try {
             $result = $this->messageProcessor->processStream(
@@ -128,11 +131,15 @@ final readonly class ChatStreamOrchestrator
         }
         $relay->finish();
 
+        if ($this->failures->endedWithItsAccount($sse, $turn, $state)) {
+            return;
+        }
+
         // A cancel reported as a result: the client already stored the
         // cancelled turn, and an error row on top showed two cards.
         if ($this->failures->isCancellation($result)) {
             $this->replies->keepUnfinishedContinuation($state, $relay);
-            $this->logCancelled($turn);
+            $this->cancelled->end($turn, $state);
 
             return;
         }
@@ -172,13 +179,5 @@ final readonly class ChatStreamOrchestrator
         }
 
         return $run;
-    }
-
-    private function logCancelled(StreamTurnRequest $turn): void
-    {
-        $this->logger->info('Stream stopped - cancelled by user', [
-            'user_id' => $turn->caller->user->getId(),
-            'track_id' => (string) $turn->trackId,
-        ]);
     }
 }

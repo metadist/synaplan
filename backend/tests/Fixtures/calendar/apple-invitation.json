@@ -1,0 +1,21 @@
+{
+  "about": "An invitation by Apple: a structured place and an alarm beside the plain fields, a summer time.",
+  "zone": "Europe/Berlin",
+  "steps": [
+    {
+      "read": "apple-invitation.ics",
+      "dates": [
+        {
+          "title": "Pick the worktop",
+          "start": "2027-07-05T08:00Z",
+          "end": "2027-07-05T10:00Z",
+          "allDay": false,
+          "rrule": null,
+          "place": "Workshop Mill Lane 3",
+          "state": "proposed",
+          "change": null
+        }
+      ]
+    }
+  ]
+}

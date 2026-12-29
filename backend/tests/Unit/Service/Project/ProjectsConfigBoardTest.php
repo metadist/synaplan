@@ -47,11 +47,53 @@ final class ProjectsConfigBoardTest extends TestCase
         self::assertSame(ProjectsAudience::Off, $this->config(['ENABLED' => 'admins'])->boardAudience());
     }
 
-    public function testMaxItemsFallsBackToTheDefault(): void
+    public function testTheBoardCanBeOnForPaidPlans(): void
     {
-        self::assertSame(ProjectsConfig::DEFAULT_MAX_ITEMS, $this->config([])->maxItems());
+        self::assertSame(ProjectsAudience::Paid, $this->config(['ENABLED' => '1', 'BOARD_ENABLED' => 'paid'])->boardAudience());
+        self::assertSame(ProjectsAudience::Paid, $this->config(['ENABLED' => '1', 'BOARD_ENABLED' => 'admins'], '', 'paid')->boardAudience(), 'the variable wins over the stored row');
+        self::assertTrue($this->config(['ENABLED' => '1', 'BOARD_ENABLED' => 'paid'])->isBoardEnabled());
+    }
+
+    public function testTheBoardIsForPaidPlansAtMostWhileProjectsAre(): void
+    {
+        self::assertSame(ProjectsAudience::Paid, $this->config(['ENABLED' => 'paid', 'BOARD_ENABLED' => '1'])->boardAudience());
+        self::assertSame(ProjectsAudience::Paid, $this->config(['ENABLED' => 'paid', 'BOARD_ENABLED' => 'paid'])->boardAudience());
+        self::assertSame(ProjectsAudience::Admins, $this->config(['ENABLED' => 'paid', 'BOARD_ENABLED' => 'admins'])->boardAudience());
+        self::assertSame(ProjectsAudience::Admins, $this->config(['ENABLED' => 'admins', 'BOARD_ENABLED' => 'paid'])->boardAudience());
+        self::assertSame(ProjectsAudience::Off, $this->config(['ENABLED' => 'paid'])->boardAudience());
+        self::assertSame(ProjectsAudience::Off, $this->config(['ENABLED' => '0', 'BOARD_ENABLED' => 'paid'])->boardAudience());
+    }
+
+    public function testCalendarFilesShipOffAndNeedTheBoard(): void
+    {
+        self::assertFalse($this->config(['ENABLED' => '1', 'BOARD_ENABLED' => '1'])->isCalendarEnabled());
+        self::assertFalse($this->config(['ENABLED' => '1', 'CALENDAR_FEED_ENABLED' => '1'])->isCalendarEnabled());
+        self::assertFalse($this->config(['ENABLED' => '0', 'BOARD_ENABLED' => '1', 'CALENDAR_FEED_ENABLED' => '1'])->isCalendarEnabled());
+        self::assertTrue($this->config(['ENABLED' => '1', 'BOARD_ENABLED' => '1', 'CALENDAR_FEED_ENABLED' => '1'])->isCalendarEnabled());
+    }
+
+    public function testCalendarFilesNeverReachFurtherThanTheBoardAndTheVariableWins(): void
+    {
+        $on = ['ENABLED' => '1', 'BOARD_ENABLED' => '1'];
+
+        self::assertSame(ProjectsAudience::Admins, $this->config(['ENABLED' => '1', 'BOARD_ENABLED' => 'admins', 'CALENDAR_FEED_ENABLED' => '1'])->calendarAudience());
+        self::assertSame(ProjectsAudience::Paid, $this->config($on + ['CALENDAR_FEED_ENABLED' => 'paid'])->calendarAudience());
+        self::assertSame(ProjectsAudience::Admins, $this->config($on, calendarEnv: 'admins')->calendarAudience());
+        self::assertSame(ProjectsAudience::Off, $this->config($on + ['CALENDAR_FEED_ENABLED' => '1'], calendarEnv: '0')->calendarAudience());
+        self::assertSame(ProjectsAudience::Everyone, $this->config($on + ['CALENDAR_FEED_ENABLED' => '1'], calendarEnv: 'maybe')->calendarAudience(), 'an unreadable variable pins nothing');
+    }
+
+    public function testAProjectHoldsAnyNumberOfItemsAndFilesUnlessTheOperatorSetsALimit(): void
+    {
+        self::assertNull($this->config([])->maxItems());
+        self::assertNull($this->config(['MAX_ITEMS' => '-3'])->maxItems());
         self::assertSame(5, $this->config(['MAX_ITEMS' => '5'])->maxItems());
-        self::assertSame(ProjectsConfig::DEFAULT_MAX_ITEMS, $this->config(['MAX_ITEMS' => '-3'])->maxItems());
+        self::assertSame(25000, $this->config(['MAX_ITEMS' => '25000'])->maxItems());
+
+        self::assertNull($this->config([])->maxSources());
+        self::assertNull($this->config(['MAX_SOURCES' => '0'])->maxSources());
+        self::assertSame(200, $this->config(['MAX_SOURCES' => '200'])->maxSources());
+        self::assertSame(25000, $this->config(['MAX_SOURCES' => '25000'])->maxSources());
     }
 
     public function testWhatAnAnswerIsToldOfTheBoardHasTwoLimits(): void
@@ -64,14 +106,21 @@ final class ProjectsConfigBoardTest extends TestCase
         self::assertSame(2000, $this->config(['BOARD_PROMPT_MAX_TOKENS' => 'many'])->boardPromptMaxTokens());
     }
 
+    public function testTheNotesOfAnAnswerHaveNoLimitUnlessTheOperatorSetsOne(): void
+    {
+        self::assertNull($this->config([])->notesPromptMaxTokens());
+        self::assertNull($this->config(['NOTES_PROMPT_MAX_TOKENS' => '0'])->notesPromptMaxTokens());
+        self::assertSame(800, $this->config(['NOTES_PROMPT_MAX_TOKENS' => '800'])->notesPromptMaxTokens());
+    }
+
     /**
      * @param array<string, string> $stored
      */
-    private function config(array $stored, string $env = '', string $boardEnv = ''): ProjectsConfig
+    private function config(array $stored, string $env = '', string $boardEnv = '', string $calendarEnv = ''): ProjectsConfig
     {
         $repository = $this->createStub(ConfigRepository::class);
         $repository->method('getValue')->willReturnCallback(static fn (int $owner, string $group, string $setting): ?string => $stored[$setting] ?? null);
 
-        return new ProjectsConfig($repository, $env, $boardEnv);
+        return new ProjectsConfig($repository, $env, $boardEnv, $calendarEnv);
     }
 }

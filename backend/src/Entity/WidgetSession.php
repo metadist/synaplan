@@ -18,6 +18,9 @@ class WidgetSession
     public const MODE_WAITING = 'waiting';
     public const MODE_INTERNAL = 'internal';
 
+    /** Starts the id of a widget test. The server sets it, never a visitor. */
+    public const TEST_PREFIX = 'test_';
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column(name: 'BID', type: 'bigint')]
@@ -247,7 +250,37 @@ class WidgetSession
      */
     public function isTest(): bool
     {
-        return str_starts_with($this->sessionId, 'test_');
+        return self::isTestId($this->sessionId);
+    }
+
+    /**
+     * The one rule for what a test is. The database compares without case,
+     * this does not: `Test_…` is not a test.
+     */
+    public static function isTestId(string $sessionId): bool
+    {
+        return str_starts_with($sessionId, self::TEST_PREFIX);
+    }
+
+    /**
+     * Empties a closed test: what it named, counted and noted is forgotten.
+     * The row stays for an answer or an upload that is still on its way.
+     */
+    public function forgetTest(): self
+    {
+        $this->chatId = null;
+        $this->messageCount = 0;
+        $this->fileCount = 0;
+        $this->lastMessagePreview = null;
+        $this->title = null;
+        $this->customFieldValues = null;
+        $this->isFavorite = false;
+        $this->country = null;
+        $this->mode = self::MODE_AI;
+        $this->humanOperatorId = null;
+        $this->lastHumanActivity = null;
+
+        return $this;
     }
 
     /**

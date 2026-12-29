@@ -160,7 +160,7 @@ final class DocumentGenerationFailsafeTest extends TestCase
         $handler->method('handle')->willReturnCallback(
             static function (Message $message, array $thread, array $classification, ?callable $progress, array $options) use ($stops): array {
                 $options['heartbeat']();
-                $stops->requestCancel('track-7');
+                $stops->requestCancel(1, 'track-7');
                 $options['heartbeat']();
 
                 return ['metadata' => ['generated_file' => ['path' => '1/plan.docx', 'filename' => 'plan.docx']]];
@@ -175,7 +175,7 @@ final class DocumentGenerationFailsafeTest extends TestCase
     public function testStopThatAProviderWrappedIsStillStop(): void
     {
         $stops = new MediaCancellationStore(new ArrayAdapter());
-        $stops->requestCancel('track-7');
+        $stops->requestCancel(1, 'track-7');
         $handler = $this->createStub(ChatHandler::class);
         $handler->method('handle')->willThrowException(
             new ProviderException('Google streaming error: Stream cancelled by user', 'google', null, 0, new StreamCancelledException('Stream cancelled by user')),
@@ -189,7 +189,7 @@ final class DocumentGenerationFailsafeTest extends TestCase
     public function testAnotherTurnsStopDoesNotEndThisStep(): void
     {
         $stops = new MediaCancellationStore(new ArrayAdapter());
-        $stops->requestCancel('track-8');
+        $stops->requestCancel(1, 'track-8');
         $handler = $this->createStub(ChatHandler::class);
         $handler->method('handle')->willReturnCallback(
             static function (Message $message, array $thread, array $classification, ?callable $progress, array $options): array {

@@ -6,8 +6,10 @@ namespace App\Service\Agent;
 
 use App\Entity\Agent;
 use App\Entity\SavedTask;
+use App\Entity\SavedTaskRun;
 use App\Entity\User;
 use App\Entity\Widget;
+use App\Repository\SavedTaskRunRepository;
 use App\Repository\WidgetRepository;
 use App\Service\Agent\Definition\AgentDefinitionValidator;
 use App\Service\SavedTask\SavedTaskConfig;
@@ -38,6 +40,7 @@ final readonly class AgentTriggerResolver
         private SavedTaskService $savedTasks,
         private SavedTaskConfig $savedTaskConfig,
         private WidgetRepository $widgets,
+        private SavedTaskRunRepository $runs,
     ) {
     }
 
@@ -129,11 +132,14 @@ final readonly class AgentTriggerResolver
     {
         $kind = (string) ($event['kind'] ?? '');
         $id = (string) ($event['id'] ?? '');
-        $task = $this->savedTasks->findAgentTrigger($agent->getOwnerId(), $agent->getPromptId(), $agent->getSlug().':'.$id);
-        $status = false === ($event['enabled'] ?? true) ? 'off' : 'on';
-        if ($task instanceof SavedTask && $task->isAutoPaused()) {
-            $status = 'paused_auto';
-        }
+        // Only a mail rule is carried out by a Saved Task. An event that was
+        // a mail rule once and is a widget or a department now keeps its id,
+        // and the task of the old rule is turned off but still stored: it
+        // says nothing about the channel.
+        $task = 'mail' === $kind && isset($event['rule'])
+            ? $this->savedTasks->findAgentTrigger($agent->getOwnerId(), $agent->getPromptId(), $agent->getSlug().':'.$id)
+            : null;
+        $status = $this->status($event, $task);
 
         return [
             'id' => $id,
@@ -161,10 +167,7 @@ final readonly class AgentTriggerResolver
     {
         $id = (string) ($schedule['id'] ?? '');
         $task = $this->savedTasks->findAgentTrigger($agent->getOwnerId(), $agent->getPromptId(), $agent->getSlug().':'.$id);
-        $status = false === ($schedule['enabled'] ?? true) ? 'off' : 'on';
-        if ($task instanceof SavedTask && $task->isAutoPaused()) {
-            $status = 'paused_auto';
-        }
+        $status = $this->status($schedule, $task);
 
         return [
             'id' => $id,
@@ -183,6 +186,26 @@ final readonly class AgentTriggerResolver
                 'id' => $id,
             ],
         ];
+    }
+
+    /**
+     * What will happen, not what the draft asks for. The task does the work:
+     * a schedule or mail rule reads as its task is, also while the draft
+     * holds a change that is not published yet. The draft speaks only for a
+     * trigger that has no task.
+     *
+     * @param array<string, mixed> $trigger the schedule or event of the draft
+     */
+    private function status(array $trigger, ?SavedTask $task): string
+    {
+        if (!$task instanceof SavedTask) {
+            return false === ($trigger['enabled'] ?? true) ? 'off' : 'on';
+        }
+        if ($task->isAutoPaused()) {
+            return 'paused_auto';
+        }
+
+        return $task->isEnabled() ? 'on' : 'off';
     }
 
     /**
@@ -254,10 +277,18 @@ final readonly class AgentTriggerResolver
         if (null === $last) {
             return null;
         }
+        $ended = $this->runs->findLastEndedForTask((int) $task->getId());
+        if (!$ended instanceof SavedTaskRun) {
+            // The runs were removed: the failure count is all that is left.
+            return ['at' => $last->getTimestamp(), 'status' => $task->getConsecutiveFailures() > 0 ? 'failed' : 'ok'];
+        }
 
+        // The run that ended last says how the last run went, and when. The
+        // failure count does not: a run of a task that is turned off is not
+        // counted, and turning a task on starts the count anew.
         return [
-            'at' => $last->getTimestamp(),
-            'status' => $task->getConsecutiveFailures() > 0 ? 'failed' : 'ok',
+            'at' => ($ended->getFinished() ?? $last)->getTimestamp(),
+            'status' => SavedTaskRun::STATUS_FAILED === $ended->getStatus() ? 'failed' : 'ok',
         ];
     }
 }

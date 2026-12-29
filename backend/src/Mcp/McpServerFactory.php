@@ -24,6 +24,7 @@ use App\Service\Desktop\DesktopJobStore;
 use App\Service\Desktop\Exception\ResultTooLargeException;
 use App\Service\File\FileStorageService;
 use App\Service\File\VectorizationService;
+use App\Service\Media\TurnMediaRow;
 use App\Service\Memory\UserMemoryService;
 use App\Service\Message\GeneratedMediaTextRenderer;
 use App\Service\Message\MessageProcessor;
@@ -907,13 +908,7 @@ final class McpServerFactory
     {
         \App\Service\Usage\LegacyUsageWriter::record($this->rateLimit, $user, 'MESSAGES', FacadeMeteredChat::messages($meta, 'MCP', $input, $answer));
 
-        $mediaAction = match ($meta['media_type'] ?? null) {
-            'image' => 'IMAGES',
-            'video' => 'VIDEOS',
-            'audio' => 'AUDIOS',
-            default => null,
-        };
-
+        $mediaAction = TurnMediaRow::action($meta);
         if (null !== $mediaAction) {
             \App\Service\Usage\LegacyUsageWriter::record($this->rateLimit, $user, $mediaAction, [
                 'provider' => $meta['provider'] ?? 'unknown',

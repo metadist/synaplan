@@ -38,6 +38,7 @@ final readonly class ProjectItemChanger
                 'endAt' => $item->setEndAt($value instanceof \DateTimeImmutable ? $value : null),
                 'allDay' => $item->setAllDay(true === $value),
                 'rrule' => $item->setRrule(self::text($value)),
+                'place' => $item->setPlace(self::text($value)),
                 'amount' => $item->setAmount(self::text($value)),
                 'estimated' => $item->setEstimated(true === $value),
                 'waiting' => $item->setWaitingSince(true === $value ? ($item->getWaitingSince() ?? new \DateTimeImmutable()) : null),
@@ -82,9 +83,11 @@ final readonly class ProjectItemChanger
      * Moves the due times of the tasks under a date by as much as the date
      * moved: a timed task by the exact time, an all-day task by whole days.
      *
+     * @param list<ProjectItem>|null $children what is under the date when the caller holds it locked, else it is read
+     *
      * @return array<int, array<string, mixed>> child id => its fields before the move
      */
-    public function moveChildren(ProjectItem $date, ?\DateTimeImmutable $oldStart, \DateTimeZone $zone): array
+    public function moveChildren(ProjectItem $date, ?\DateTimeImmutable $oldStart, \DateTimeZone $zone, ?array $children = null): array
     {
         $newStart = $date->getStartAt();
         if (null === $oldStart || null === $newStart || $oldStart == $newStart) {
@@ -94,7 +97,7 @@ final readonly class ProjectItemChanger
         $days = $this->dayShift($oldStart, $newStart, $date->isAllDay() ? new \DateTimeZone(self::UTC) : $zone);
 
         $moved = [];
-        foreach ($this->items->findChildren($date->getProjectId(), (int) $date->getId()) as $child) {
+        foreach ($children ?? $this->items->lockChildren($date->getProjectId(), [(int) $date->getId()]) as $child) {
             $due = $child->getEndAt();
             if (null === $due || ProjectItem::KIND_TASK !== $child->getKind()) {
                 continue;

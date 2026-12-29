@@ -27,6 +27,8 @@ Synaplan reads configuration from three places, and it matters which one you rea
 
 Provider keys are the common case and belong in the UI — see [AI Providers](#ai-providers) below. Environment variables remain supported for scripted and orchestrated deploys.
 
+Which variables arrive depends on the install. The Compose stack in `deploy/` passes on a fixed list and ignores every other name in `deploy/.env`: the list, and the way to add to it, are in [Settings of a Self-Hosted Install](CONFIGURATION_SELFHOST.md). On Kubernetes the chart's values file decides ([its list](https://github.com/metadist/synaplan-charts/blob/main/docs/environment-variables.md)). The development stack loads all of `backend/.env`.
+
 ![Admin → AI Providers: every provider listed with a connection badge, a free-tier hint and a single field to paste the key into](images/tour/provider-setup.webp)
 
 ## Quick Reference
@@ -242,7 +244,7 @@ worker mode.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `FRANKENPHP_WORKER_NUM` | `16` | Workers in the `api` pool |
-| `FRANKENPHP_STREAM_WORKER_NUM` | the api pool's count | Workers in the `streams` pool |
+| `FRANKENPHP_STREAM_WORKER_NUM` | the api pool's count | Workers in the `streams` pool. Project exports take at most a quarter of them, and at least one |
 | `FRANKENPHP_MAX_WAIT_TIME` | `15s` | How long a request waits for a free worker before a 503 |
 | `FRANKENPHP_NUM_THREADS` | unset | Total FrankenPHP threads. Leave unset unless you need to cap them |
 | `FRANKENPHP_MAX_THREADS` | unset | Upper bound for threads. Leave unset unless you set it |
@@ -408,7 +410,7 @@ Also unlocks the Google media models (Nano Banana image generation, Gemini Omni 
 MISTRAL_API_KEY=your_key_here
 ```
 
-Chat and vision (Mistral Medium 3.5, Large 3) plus the Voxtral audio pair (transcription + TTS).
+Chat and vision (Mistral Large 4, Mistral 5 Flash and Nano) plus the Voxtral audio pair (transcription + TTS).
 
 ### xAI (Grok)
 
@@ -431,7 +433,7 @@ does not speak. The realtime Speech-to-Speech API is not supported. Get a key at
 TRUSTEDTOKENS_API_KEY=your_key_here
 ```
 
-Open-weight models (GLM 5.3, Chimera, Qwen3.6 35B, GPT OSS 120B) served from GPUs in Munich by TNG
+Open-weight models (GLM 5.3, GLM 5.3 Flash, Chimera, GPT OSS 120B) served from GPUs in Munich by TNG
 Technology Consulting, under German jurisdiction with zero data retention. Synaplan talks to
 its OpenAI-compatible API at `https://api.trustedtokens.eu/v1`. Get a key at
 [trustedtokens.eu](https://trustedtokens.eu/) under **Account → API Access**.
@@ -777,19 +779,25 @@ saved tasks keep the classic path either way.
 ## Projects (BCONFIG)
 
 One place per undertaking, with its files and chats. On for everyone.
-`PROJECTS_ENABLED=1` pins projects on for everyone, `PROJECTS_ENABLED=admins`
-for administrators only, and `PROJECTS_ENABLED=0` pins them off. Empty
-follows the stored row. See `docs/PROJECTS.md`.
+`PROJECTS_ENABLED=1` pins projects on for everyone, `PROJECTS_ENABLED=paid`
+for accounts on a paid plan, `PROJECTS_ENABLED=admins` for administrators
+only, and `PROJECTS_ENABLED=0` pins them off. Empty follows the stored row.
+See `docs/PROJECTS.md`.
 
 | Group / Key | Default | Description |
 |-------------|---------|-------------|
-| `PROJECTS / ENABLED` | `1` | Master switch: `1`, `admins` or `0`. Off means every project route answers `404 feature_not_configured`, and a chat in a project works as a plain chat. Env: `PROJECTS_ENABLED`. |
-| `PROJECTS / MAX_SOURCES` | `500` | Most files one project holds. A lower value lowers the limit; a higher one is capped at `500`. |
+| `PROJECTS / ENABLED` | `1` | Master switch: `1`, `paid`, `admins` or `0`. Off means every project route answers `404 feature_not_configured`, and a chat in a project works as a plain chat. Env: `PROJECTS_ENABLED`. |
+| `PROJECTS / MAX_SOURCES` | not set | A limit of your own for the files one project holds. Not set: as many as the person needs; only the storage and file quotas of the account hold. |
+| `PROJECTS / MAX_ITEMS` | not set | A limit of your own for the board items (tasks, dates, decisions, costs, notes) one project holds; removed ones do not count. Not set: as many as the person needs. |
+| `PROJECTS / CALENDAR_FILE_MAX_EVENTS` | `500` | Most dates a calendar file may hold. A file with more is refused as a whole; so is one of more than 1 MB. |
 | `PROJECTS / INSTRUCTIONS_MAX_CHARS` | `4000` | Longest project instructions. |
 | `PROJECTS / MAIL_MAX_ATTACHMENTS` | `25` | Most attachments taken from one mail. |
 | `PROJECTS / MAIL_MAX_DEPTH` | `2` | How deep mails inside mails are opened. |
 | `PROJECTS / BOARD_ITEMS_IN_PROMPT` | `40` | Most board items an answer in a project chat is told of: the open ones first, then the done ones. |
 | `PROJECTS / BOARD_PROMPT_MAX_TOKENS` | `2000` | Most tokens those items take in the prompt of an answer, with their introduction (about 350 tokens). An item that no longer fits is counted, not shown. Below about 400 no item fits and the answer is told nothing of the board. |
+| `PROJECTS / NOTES_PROMPT_MAX_TOKENS` | not set | A limit of your own, in tokens, for the project notes in the prompt of an answer, for example for the cost. Not set: every note goes along as long as they fit into what the model holds (at most half of its context window). Above a limit the newest go along, and the AI looks the others up with a tool. |
+| `PROJECTS / EXPORT_ENABLED` | `0` | Taking a project along as one ZIP: `1`, `paid`, `admins` or `0`. Never reaches further than `PROJECTS / ENABLED`. Env: `PROJECTS_EXPORT_ENABLED`. |
+| `PROJECTS / EXPORT_MAX_MB` | not set | A limit of your own, in megabytes of files, for one export. Above it the app offers the files group by group. Not set: no limit. |
 | `FILES / MAIL_ENABLED` | `1` | `1` accepts `.eml` and `.msg` files and reads them. Off, a mail is refused like any unknown file type. |
 
 ---
@@ -1224,7 +1232,8 @@ env:
 
 The self-hosted stack (`deploy/compose.yaml`) forwards all 18 variables to
 the backend, the worker and the scheduler with an empty default, so a line
-in `deploy/.env` is enough:
+in `deploy/.env` is enough
+([the steps](CONFIGURATION_SELFHOST.md#switch-coding-clients-on)):
 
 ```dotenv
 FEATURE_MESSAGES_GATEWAY_ENABLED=true
@@ -1300,7 +1309,7 @@ Web search**, next to the Brave key and result count):
 | `exa` | US cloud | freshness, site filter, full content | `EXA_API_KEY` or **plug_keys** |
 | `firecrawl` | US cloud | full content | `FIRECRAWL_API_KEY` or **plug_keys** |
 | `specstream` | EU | freshness, country, language, site filter, full content, answer | `SPECSTREAM_API_KEY` or **plug_keys** |
-| `perplexity` | US cloud | freshness, answer | `PERPLEXITY_API_KEY` (shared with chat) |
+| `perplexity` | US cloud | freshness, answer (only from a live Perplexity chat row bound to `DEFAULTMODEL.WEBANSWER`; the shipped Sonar rows are retired) | `PERPLEXITY_API_KEY` |
 | `you` | US cloud | (none listed) | optional `YDC_API_KEY` or **plug_keys**; keyless search works without a key |
 
 `SEARXNG_BASE_URL` empty = off. Compose injects `http://searxng:8080`
@@ -1338,7 +1347,7 @@ in [BILLING_SELFHOST.md](BILLING_SELFHOST.md); the app stores are in
 | `STRIPE_PRICE_LPRO` | *empty* | The Stripe price id the Pro plan was sold at before the seats. A payment on it gives Legacy Pro, which no Stripe checkout offers again. Empty on an install that never sold Pro. While it is empty and an account still pays for that plan through Stripe, PRO is not sold |
 | `STRIPE_PRICE_TEAM` | *empty* | The Stripe price id of Team. Empty: Team is not sold |
 | `STRIPE_PRICE_BUSINESS` | *empty* | The Stripe price id of Business. Empty: Business is not sold |
-| `STRIPE_PAYMENT_METHODS` | see `backend/.env.example` | Payment methods offered in Checkout, comma-separated |
+| `STRIPE_PAYMENT_METHODS` | *empty* | Payment methods offered in Checkout, comma-separated. Empty: no list is sent, and Checkout offers every method the Stripe account has switched on. `backend/.env.example` sets `card,link,klarna` |
 | `STRIPE_AUTOMATIC_TAX` | `false` | Stripe Tax calculates VAT in Checkout |
 | `CONFIG_SYSTEM_FLAGS_COST_BUDGET_GATE_ENABLED` | *unset* | With billing on: a new chat turn is refused once the plan's usage budget is used up. Stored as `SYSTEM_FLAGS.COST_BUDGET_GATE_ENABLED` (Admin → Configuration → Authentication); `app:seed` stores it as on where no value is stored yet. This variable wins over the stored value, so set it to `false` to keep the gate off from an env file |
 | `COST_BUDGET_GATE_ENABLED` | `false` | The older name of the same switch. It decides only while no value is stored: a stored value replaces it, and the variable above wins over both |
@@ -1348,17 +1357,18 @@ in [BILLING_SELFHOST.md](BILLING_SELFHOST.md); the app stores are in
 | `CONFIG_BILLING_MARKUP_PERCENT` | `2.5` | Percent added to the provider cost when a usage budget is read. Stored as `BILLING.MARKUP_PERCENT`. Between 0 and 1000; text that is not a number gives the default. One value for every service: a fee that only one service costs belongs in `PROVIDER_FEE_PERCENT` |
 | `CONFIG_BILLING_PROVIDER_FEE_PERCENT` | `{}` | What the installation pays on top of a service's price, in percent: a JSON object, catalog service name → percent, upper and lower case the same, such as `{"openrouter":5.5}`. OpenRouter charges a fee when prepaid credit is bought by card, and neither its prices nor the amount it reports for a call hold it. The fee goes into the cost of every call of that service, the reported amount included, so the budgets, the month's bill and the usage statistics count it, and `MARKUP_PERCENT` comes on top. A service the object does not name has no fee; `{}` gives none. A change holds from the next request on, and after at most five seconds in a process that runs on without a request. A name the model catalog does not know still counts, with a warning in the log, so check the spelling there. JSON that does not parse, and a value that is no object or list (`5.5`), is skipped. A value that parses and holds a name with characters other than letters, digits, spaces, dots, dashes and underscores, one service twice, a percent that is no number or is below 0 or above 100, or is a list (`[]` included), gives no service a fee, with a warning in the log |
 | `CONFIG_BILLING_PAY_FIRST` | `false` | The same switch as `BILLING_PAY_FIRST`, under the name every billing setting has. `BILLING_PAY_FIRST` wins when both are set |
-| `CONFIG_BILLING_AUTO_RELOAD` | `false` | Whether the installation may reload a budget by itself. Off stops every new automatic reload from the next request on, whatever a person chose. Stored as `BILLING.AUTO_RELOAD`. An install that wants "off" to stay one stored change leaves the variable unset. This switch fails closed: a variable that is set and is not readable as true or false switches automatic reloads off, whatever is stored |
-| `CONFIG_BILLING_RELOAD_TRIGGER_EUR` | `1.00` | The remaining budget in euros at or under which an automatic reload starts. Below zero gives the default |
-| `CONFIG_BILLING_RELOAD_MAX_PER_PERIOD` | `3` | How many automatic reloads one account may start in one billing month. `0` means none. A reload by hand does not count. A value that cannot be read, or is below zero, gives the default of 3 |
+| `CONFIG_BILLING_AUTO_RELOAD` | `false` | Whether the installation may reload a budget by itself. Off stops every new automated reload from the next request on, whatever a person chose. Stored as `BILLING.AUTO_RELOAD`. An install that wants "off" to stay one stored change leaves the variable unset. This switch fails closed: a variable that is set and is not readable as true or false switches automated reloads off, whatever is stored |
+| `CONFIG_BILLING_RELOAD_TRIGGER_EUR` | `1.00` | The remaining budget in euros at or under which an automated reload starts, for a person who has no number of their own. A person chooses whole euros, at least 1 and less than their reload amount, and switching the automated reload on stores the value shown then as theirs. A value at or above an account's reload amount counts as that amount minus 1. Below zero gives the default |
+| `CONFIG_BILLING_RELOAD_MAX_PER_PERIOD` | `5` | The most automated reloads one account may start in one billing month. A person chooses a number from 1 up to this one, and this one applies until they choose. `0` means none, for everybody, and the switch is not offered. A reload by hand does not count. A value that cannot be read, or is below zero, gives the default of 5 |
 | `CONFIG_BILLING_RELOAD_MIN_EUR` | `10` | The smallest reload a person can choose, in whole euros. Under 1, or above `RELOAD_MAX_EUR`, counts as not set |
-| `CONFIG_BILLING_RELOAD_MAX_EUR` | `500` | The largest reload a person can choose, in whole euros. Under 1, or below `RELOAD_MIN_EUR`, counts as not set. When the two contradict each other, both defaults apply. So a maximum that cannot be read, is under 1, or is below the minimum means 500, not a stricter limit |
+| `CONFIG_BILLING_RELOAD_MAX_EUR` | `200` | The largest reload a person can choose, in whole euros. Under 1, or below `RELOAD_MIN_EUR`, counts as not set. When the two contradict each other, both defaults apply. So a maximum that cannot be read, is under 1, or is below the minimum means 200, not a stricter limit. The default was 500 up to 6.4 |
 | `CONFIG_BILLING_RELOAD_DEFAULT_EUR` | `{"EDU":10,"CORE":30,"PRO":50}` | The reload amount of a person who chose none: a JSON object, level code → whole euros. A level the object leaves out has no default: its accounts reload only after they stored an amount of their own. The value replaces the whole object: `{"EDU":20}` gives EDU 20 and no other level a default; `{}` gives no level a default. A default outside the two limits is moved to the nearer limit. JSON that does not parse is skipped. A value that parses and is a list (`[]` included), or holds an amount that is no whole number of at least 1, gives the default as a whole |
 | `CONFIG_BILLING_RELOAD_TAX_BEHAVIOR` | `exclusive` | `exclusive`: tax comes on top of the reload amount. `inclusive`: tax is part of it. Any other text gives the default |
 | `CONFIG_BILLING_SEAT_MODEL_RULES` | `false` | Whether a seat reaches only the models of its plan. Acts only with Stripe billing on; without it nothing is limited, whatever this says. Off lifts every model rule from the next request on. Stored as `BILLING.SEAT_MODEL_RULES`. This switch fails to off: a variable that is set and is not readable as true or false switches the rule off, whatever is stored, with a warning in the log. Off is the state in which nobody is refused a model |
 | `CONFIG_BILLING_FRONTIER_SERVICES` | `openai,anthropic,google,meta,xai` | The frontier services: a comma-separated list of catalog service names, upper and lower case the same. A seat reaches a chat or vision model of a frontier service only when `PLAN_MODELS` gives it its plan or a cheaper one; the models of every other service are open to every plan. Spaces around a name do not count. A value that names no service, or a name with characters other than letters, digits, spaces, dots, dashes and underscores, gives the default as a whole, so no value opens every model to a seat by accident. A name that no model of the catalog has is kept, with a warning in the log: a misspelled name leaves the models of the service it meant open |
 | `CONFIG_BILLING_PLAN_MODELS` | the plans of December 2026, see below | The lowest plan of each model of a frontier service: a JSON object, catalog key → `EDU`, `CORE`, `PRO` or `NONE`. A higher plan reaches the models of the plans below it; `NONE` is no plan. A model of a frontier service that the object does not name is for PRO only, so a new model never lands in a cheaper plan by itself. A key is written the way the catalog writes it: the service, a colon, the provider id (`openai:gpt-6-luna`); upper and lower case are the same, a tag at the end (`:chat`, `:pic2text`) is dropped because a model's chat and vision rows have one plan, and a colon inside the provider id may stay or be written as a dash (`ollama:gpt-oss:120b` and `ollama:gpt-oss-120b` are the same key). The value replaces the whole object; `{}` makes every model of a frontier service PRO only. JSON that does not parse is skipped. A value that parses and holds a plan other than these four, a key that is no catalog key, or is a list (`[]` included), gives the default as a whole |
-| `CONFIG_BILLING_SEAT_DEFAULT_CHAT` | `{"EDU":"groq:openai/gpt-oss-120b:chat"}` | The chat model a level starts on: a JSON object, level code → catalog key, written as in `PLAN_MODELS` (a colon inside the provider id may stay or be a dash), with the tag `:chat` or without it. A level the object leaves out starts on the default of the installation; `{}` gives no level a model of its own. JSON that does not parse is skipped. A value that parses and holds a level that does not exist, `ADMIN`, a key that is no catalog key, or is a list (`[]` included), gives the default as a whole. A key that names no model here, or a model without a usable provider key, is passed over when a model is needed. So is a key that names a model that is no chat model (an embedding row, an image row, a row that only reads pictures), for every level, with a warning in the log |
+| `CONFIG_BILLING_SEAT_DEFAULT_MODELS` | one set each for EDU, CORE and PRO, see below | The models a level starts on: a JSON object, level code → a JSON object of capability → catalog key, such as `{"EDU":{"CHAT":"groq:openai/gpt-oss-120b:chat","TEXT2PIC":"openai:gpt-image-2.5-flare:text2pic"}}`. Acts wherever Stripe billing is on, whether `SEAT_MODEL_RULES` is on or not. The capabilities are `CHAT`, `ANALYZE`, `PIC2TEXT`, `TEXT2PIC`, `PIC2PIC`, `TEXT2VID`, `IMG2VID`, `SOUND2TEXT` and `TEXT2SOUND`; sorting, memory, the embedding model and the live voice model are the same for every level and cannot be named. A key is written as in `PLAN_MODELS`, with its tag (`:chat`, `:text2pic`) or without it. The value replaces the whole object: a level it leaves out, and a capability a level leaves out, start on the default of the installation, and `{}` gives no level models of its own. JSON that does not parse is skipped. A value that parses and holds a level that does not exist, `ADMIN`, a capability that is not in the list, a level whose value is no object, a key that is no catalog key, or is a list (`[]` included), gives the default as a whole. A key that names no model here, or a model without a usable provider key, is passed over when a model is needed. So is a key that names a model that does not serve its capability (a chat row for images, a video model that needs a picture for text-to-video), with a warning in the log |
+| `CONFIG_BILLING_SEAT_DEFAULT_CHAT` | `{}` | Older than `SEAT_DEFAULT_MODELS` and kept for the installs that set it. The chat model a level starts on: a JSON object, level code → catalog key, written as in `PLAN_MODELS` (a colon inside the provider id may stay or be a dash), with the tag `:chat` or without it. A level named here starts its chat on this model, whatever `SEAT_DEFAULT_MODELS` names for its chat; a level the object leaves out keeps the chat model of `SEAT_DEFAULT_MODELS`. JSON that does not parse is skipped. A value that parses and holds a level that does not exist, `ADMIN`, a key that is no catalog key, or is a list (`[]` included), gives the default as a whole. A key that names no model here, or a model without a usable provider key, is passed over when a model is needed. So is a key that names a model that is no chat model (an embedding row, an image row, a row that only reads pictures), for every level, with a warning in the log |
 
 **How a billing setting is read.** Every setting stored in the `BILLING`
 group has a variable named `CONFIG_BILLING_<SETTING>`. The order is: the
@@ -1469,21 +1479,67 @@ in that step, and the turn goes on where it can. One warning per request
 names the seat. The fix is a provider key for a model of an open service,
 or a model of a frontier service assigned to the plan in `PLAN_MODELS`.
 
-The chat model an account starts on is resolved when a model is needed, in
-this order: the model the person chose, if their seat reaches it; the model
-`SEAT_DEFAULT_CHAT` names for the level, if its provider key is set; the
-default of the installation, if the seat reaches it; the cheapest chat
-model the seat reaches. Nothing is stored for the account at sign-up, so an
-account that changes its plan gets the default of the new level at once. A
-default an admin locked comes first, in the place of the person's choice,
-and only the seat can refuse it. The default of the installation is the
-stored `DEFAULTMODEL.CHAT` setting. No variable sets it, so
-`SEAT_DEFAULT_CHAT` is how a level gets its chat model from the
-environment.
+**Default models of a plan.** Wherever Stripe billing is on, each level
+can start on models of its own (`SEAT_DEFAULT_MODELS`). This does not
+depend on `SEAT_MODEL_RULES`: with the rule off every account may use every
+model, and the plans differ only in the models they start on. The default
+gives EDU the cheapest model that does each job, CORE a mid-priced one and
+PRO the best one:
 
-With `SEAT_MODEL_RULES` off, or without Stripe billing, none of this
-applies and every level reaches every model. These four settings have no
-admin page: set them by variable or as a stored `BILLING` setting. A
+| Capability | EDU | CORE | PRO |
+|------------|-----|------|-----|
+| `CHAT` | `groq:openai/gpt-oss-120b` | `openai:gpt-6.1-terra` | `anthropic:claude-opus-5-6` |
+| `ANALYZE` (files, summaries) | `groq:openai/gpt-oss-120b` | `openai:gpt-6.1-terra` | `anthropic:claude-sonnet-5-6` |
+| `PIC2TEXT` (reading a picture) | `openai:gpt-6-luna` | `google:gemini-3.8-flash` | `anthropic:claude-sonnet-5-6` |
+| `TEXT2PIC`, `PIC2PIC` (images) | `openai:gpt-image-2.5-flare` | `openai:gpt-image-2.6-flare` | `google:gemini-nano-banana-3` |
+| `TEXT2VID` (video from text) | `google:gemini-omni-1.2-flash` | `google:gemini-omni-1.2-flash` | `google:gemini-omni-1.2-flash` |
+| `IMG2VID` (video from a picture) | `higgsfield:higgsfield-ai/dop/lite` | `higgsfield:higgsfield-ai/dop/standard` | `higgsfield:kling-video/v2.1/master/image-to-video` |
+| `TEXT2SOUND` (speech) | `google:gemini-3.8-flash-lite-tts` | `google:gemini-3.8-flash-tts` | `google:gemini-3.8-flash-tts` |
+| `SOUND2TEXT` (transcription) | `groq:whisper-large-v3-turbo` | `groq:whisper-large-v3` | `openai:gpt-transcribe` |
+
+The list in code is `BillingSetting::PACKAGE_DEFAULT_MODELS`; a test fails
+when the catalog retires or renames one of these models. Every other level
+(NEW, Legacy Pro, Team, Business) starts on the defaults of the
+installation unless the setting names it. Admin cannot be named and always
+starts on them. An installation that sells plans and wants one set of
+defaults for everyone sets `CONFIG_BILLING_SEAT_DEFAULT_MODELS={}`. In a
+YAML values file that is `'{}'` in quotes: unquoted, `{}` is an empty map
+and not this text.
+
+The model an account starts on is resolved when a model is needed, in this
+order: the model the person chose, or else the default of their group, if
+their seat reaches it; the model the settings name for the level and the
+capability, if its provider key is set and the seat reaches it; the default
+of the installation, if the seat reaches it; and, for a chat on a seat that
+`SEAT_MODEL_RULES` limits, the cheapest chat model the seat reaches.
+Nothing is stored for the account at sign-up, so an account that changes
+its plan gets the defaults of the new level at once. A default an admin
+locked comes first, in the place of the person's choice, and only the seat
+can refuse it. The default of the installation is the stored
+`DEFAULTMODEL.<CAPABILITY>` setting. No variable sets it, so
+`SEAT_DEFAULT_MODELS` is how a level gets its models from the environment.
+
+The model of a plan answers wherever the account runs without a named
+model: in the chat, in a widget of the account that has no model of its
+own, for a call with one of its API keys, a transcription, research and a
+summary. They run on the budget of the account, so the widget of a PRO
+account answers its visitors on the PRO chat model unless the widget is
+given another one.
+
+On the AI Models page such an account reads the name of its plan next to
+each default that comes from it, and "Reset to <plan> defaults" removes the
+person's own choices, so the account follows its plan again
+(`POST /api/v1/config/models/defaults/reset`). The "Default model mix" of
+the chat does the same. For an account whose level has no models of its
+own, and on an installation where none of the models of its level can
+answer (no provider key for any of them), the button stays "Select
+suggested models".
+
+With `SEAT_MODEL_RULES` off, or without Stripe billing, every level
+reaches every model. With the rule off and billing on, a level still
+starts on its default models. Without billing nothing of this applies.
+These five settings have no admin page: set them by variable or as a
+stored `BILLING` setting. A
 setting changed in the database holds from the next request on, and after
 at most five seconds in a process that runs on without a request, such as
 a mail watcher.
@@ -1542,18 +1598,46 @@ settings above are the operator's limits. A plan with an included budget of
 settings have no admin page: set them by variable or as a stored `BILLING`
 setting.
 
-What a person chooses (the amount, and whether the budget may reload without
-a click) is their own data. It is stored with the account through
+What a person chooses is their own data: the amount (`amount_eur`), whether
+the budget may reload without a click (`auto`), at how much budget left such
+a reload starts (`trigger_eur`), and how many of them one billing month may
+have (`max_per_period`). It is stored with the account through
 `PUT /api/v1/subscription/reload` and has no variable. Only the signed-in
 person can call that route; an API key is refused, and an administrator
-acting as the person can only switch the automatic reload off. Switching
-the automatic reload on is the person's consent. It counts for the Stripe
+acting as the person can only switch the automated reload off and can name
+none of the three numbers. The same
+holds inside the mobile app, where a store sells. Switching
+the automated reload on is the person's consent. It counts for the Stripe
 subscription it was given under, while that subscription runs and its
 payment is settled and did not fail, and for the amount they chose: an amount above
 `RELOAD_MAX_EUR` is charged as the maximum, and an amount below a raised
-`RELOAD_MIN_EUR` is not charged without a click until the person chooses
-again. An account that a partner or an app store bills has no reload
-settings. A field sent with the value `null` is refused, not read as left
+`RELOAD_MIN_EUR` is not charged without a click until the person switches
+the automated reload on again. A new amount, budget left or number of
+reloads that is stored while the
+automated reload does not apply (the payment is open or failed, the
+subscription is another one, the old amount is below the minimum) switches
+it off: the person saw it as off when they named that number, so it comes
+back only when they switch it on.
+
+The budget left at which a reload starts is a whole number of euros, at
+least 1 and less than the reload amount, so one reload always lifts the
+budget above it. Until a person has one, `RELOAD_TRIGGER_EUR` applies. A
+line that is not under the amount, because the amount went down or the
+operator's value is higher, counts as the amount minus 1. The number of
+reloads is a whole number from 1 to `RELOAD_MAX_PER_PERIOD`.
+
+The consent is to a rule, so the rule is stored with it. Switching the
+automated reload on stores the line and the number the person is shown as
+theirs, next to the amount. A value the operator changes later is then not
+charged to someone who never saw it; an account that agreed while
+`RELOAD_MAX_PER_PERIOD` was `0` holds the number 1. A limit the operator
+lowers applies to everybody at once: a stored number above it counts as the
+limit. The page sends the whole rule with every consent, so what is stored
+is what the question named, and it sends `auto: false` with numbers it
+stores while it shows the automated reload as off.
+`GET /api/v1/subscription/reload` answers what applies to the account
+(`trigger_eur`, `cap`) and what can be chosen (`limits`). An account that a partner or an
+app store bills has no reload settings. A field sent with the value `null` is refused, not read as left
 out.
 
 **Reload by hand.** Where the limit dialog offers a top-up, an account on
@@ -1575,6 +1659,104 @@ reload. An account an app store or a partner bills is refused with `409`
 and the code `PAYER_NOT_STRIPE`, and a plan without a limit with
 `RELOAD_PLAN_UNLIMITED`. A reload by hand has no setting of its own and
 does not count against `RELOAD_MAX_PER_PERIOD`.
+
+**Automated reload.** A person on EDU, CORE or PRO switches it on at the
+top of the usage page, or under **Settings → Billing**, and chooses three
+numbers there: at how much budget left it reloads, how much is added
+(between `RELOAD_MIN_EUR` and `RELOAD_MAX_EUR`), and how often at most in
+one billing month. It works only while all of this
+holds: `AUTO_RELOAD` is on, the budget gate is on
+(`CONFIG_SYSTEM_FLAGS_COST_BUDGET_GATE_ENABLED`), the account pays its plan
+through Stripe with a subscription that runs and is settled, and the person
+agreed under that subscription. `AUTO_RELOAD` is off by default, so an
+install charges nobody without a click until its operator switches it on.
+
+After each recorded usage of such an account the app reads its budget, on
+the `async_index` queue and not in the request. It does the same once when
+the person switches the automated reload on or changes one of its numbers,
+because a budget that is used up already writes no usage. When the budget
+left is at or under the person's number (`RELOAD_TRIGGER_EUR` while they
+chose none), it starts one reload over the chosen amount: one Stripe
+invoice, charged once to the saved card or Link, without the person
+(`off_session`). The credit is added when Stripe reports the invoice as
+paid, as for a reload by hand. One check runs per account at a time.
+
+The scheduler asks the same question once a minute for every account that
+has the automated reload switched on (`app:reloads:sweep`, in its
+every-minute lane). So a reload starts within a minute also when a queue
+message was lost, when the worker that consumes `async_index` was down, or
+when an attempt was put off. The command ends at once while `AUTO_RELOAD`
+or the budget gate is off, or `RELOAD_MAX_PER_PERIOD` is `0`, and reads no
+account then. A run starts no new check after two minutes, and none after
+the scheduler asked it to stop: the check that runs is finished first. With the worker
+running, a reload starts right after the usage that made the budget low;
+with the scheduler alone it starts at the next minute. One of the two has
+to run.
+
+What stops an automated reload:
+
+- The person's number of reloads, at most `RELOAD_MAX_PER_PERIOD`, were
+  already started in this billing month. The receipt of the last one says
+  that it was the last. A `RELOAD_MAX_PER_PERIOD` of `0` allows none.
+- A reload of the account is open. A declined card, a payment the bank wants
+  confirmed, and an account without a saved card or Link leave the reload
+  open: nothing is charged again by itself. The person is told by mail and
+  on the billing page, and retries, pays the invoice on its page, or ends
+  the reload there. A charge Stripe gave no answer to leaves the reload
+  open as well, because the app cannot know whether the card was charged.
+  The mail asks the person to check it on the billing page, where one click
+  credits a payment that went through or charges once more.
+- The last automated attempt was given up less than 15 minutes ago, because
+  Stripe did not answer or could not work out the tax before any charge.
+  Such an attempt is asked for again by itself after those 15 minutes.
+- Three attempts of this billing month ended without a charge: given up, or
+  ended by the person. The third tells the person by mail to reload by
+  hand. The next billing month starts again.
+- The account is not active. A suspended or banned account, and one that
+  has not paid its plan yet, is never charged without a click: its person
+  cannot sign in to switch the reload off.
+- An automated reload of this billing month ended paid and not credited. A
+  person has to look at that payment first.
+
+**The mails of a reload.** Every reload that became credit sends the person
+a receipt in their language (English, German, Spanish, French, Turkish),
+with the credit, a link to the Stripe invoice and, for an automated reload,
+which one of the month it was. The operator gets one line per credited
+reload at `APP_ADMIN_EMAIL`, or at `APP_SENDER_EMAIL` when that is empty. An
+automated reload that was not charged sends the person one mail. A mail
+that cannot be sent is logged and changes nothing about the reload. The
+invoice itself, with the tax, is Stripe's document; whether Stripe mails it
+as well is a setting of the Stripe account.
+
+**The billing page.** `GET /api/v1/subscription/reload/history` lists the
+last 24 reloads of the account, `POST /api/v1/subscription/reload/invoice`
+answers the page of one of their invoices (asked from Stripe at that
+moment), and `GET /api/v1/subscription/reload/card` shows the saved method a
+reload charges: network, last four digits and expiry of a card, or Link.
+`POST /api/v1/subscription/reload/cancel` ends an open reload that was not
+paid: its invoice is taken back, and one that was paid in the meantime is
+credited instead. Ending a reload also switches the automated reload of the
+account off, with its consent: the person took a charge back, so nothing is
+charged again until they switch it on. All four take the signed-in person
+only; an API key is refused.
+
+**Where a person finds it.** The usage page (`/statistics`) shows an
+account on a seat, at its top and without another click, what is left of
+its budget in euros, what the plan includes every billing month, the reload
+credit that stays, a reload by hand, the automated reload with its three
+numbers and its consent, and the reloads so far with their invoices.
+Settings → Billing (`/settings/billing`) shows the same panel: the mails
+of a reload and the dialog of a used-up budget link there. The plan page
+(`/subscription`) shows what is left and links there as well. The server
+says who sees what in `GET /api/v1/subscription/reload`: `seat_budget` is
+true for EDU, CORE and PRO with a usage limit on an install that bills, and
+those accounts see the budget. Where `replaces_topup` is true as well, the
+account also sees the reload button, the reload amount and its reloads; the
+switch of the automated reload is shown where `AUTO_RELOAD` is on and
+`RELOAD_MAX_PER_PERIOD` is at least 1, or the account still has it on. A seat that an app store or a partner bills sees
+its budget and one sentence that it is not reloaded here. Inside the mobile
+app the budget is shown and nothing is sold. An account that is not on a
+seat keeps the pages it had.
 
 Only a level that `RELOAD_DEFAULT_EUR` names has a reload amount from the start.
 An account on any other level (Legacy Pro, Team, Business) reloads after it
@@ -1759,24 +1941,42 @@ follow the stored value.
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `FEATURE_FILES_MAIL_ENABLED` | *unset* | `true` accepts `.eml` and `.msg` files and reads them; `false` refuses them. Stored as `FILES.MAIL_ENABLED`, which is on. A feature flag like the ones above: a value that is neither true nor false is passed over |
-| `CONFIG_PROJECTS_MAX_SOURCES` | `500` | Most files one project holds. A lower value lowers the limit; a higher one stays at `500` |
+| `CONFIG_PROJECTS_MAX_SOURCES` | not set | A limit of your own for the files one project holds; not set, only the quotas of the account limit them |
 | `CONFIG_PROJECTS_INSTRUCTIONS_MAX_CHARS` | `4000` | Longest project instructions |
 | `CONFIG_PROJECTS_MAIL_MAX_ATTACHMENTS` | `25` | Most attachments taken from one mail. A higher value stays at `25` |
 | `CONFIG_PROJECTS_MAIL_MAX_DEPTH` | `2` | How deep mails inside mails are opened. A higher value stays at `2` |
-| `CONFIG_PROJECTS_MAX_ITEMS` | `1000` | Most board items one project holds |
+| `CONFIG_PROJECTS_MAX_ITEMS` | not set | A limit of your own for the board items one project holds; removed ones do not count. Not set, a project takes as many as the person needs |
+| `CONFIG_PROJECTS_CALENDAR_FILE_MAX_EVENTS` | `500` | Most dates a calendar file may hold. A file with more, or of more than 1 MB, is refused as a whole |
 | `CONFIG_PROJECTS_BOARD_ITEMS_IN_PROMPT` | `40` | Most board items an answer in a project chat is told of |
 | `CONFIG_PROJECTS_BOARD_PROMPT_MAX_TOKENS` | `2000` | Most tokens those items take in the prompt of an answer, with their introduction; below about 400 nothing is told |
+| `CONFIG_PROJECTS_NOTES_PROMPT_MAX_TOKENS` | not set | A limit of your own, in tokens, for the project notes in the prompt of an answer; not set, only the model's context window limits them |
+| `CONFIG_PROJECTS_EXPORT_MAX_MB` | not set | A limit of your own, in megabytes of files, for one export of a project; above it the app offers the files group by group |
 
 A limit is a whole number of at least 1. A variable that holds anything else
 (a word, `0`, `2.5`) is passed over and the stored value applies, so a typo
 never replaces a limit that is stored.
 
-The projects switches keep their own names: `PROJECTS_ENABLED` and
-`PROJECTS_BOARD_ENABLED`, each `1`, `admins` or `0`. `admins` turns the
-feature on for accounts with the admin level only. The board never reaches
-further than projects: with `PROJECTS_ENABLED=admins` the board is for
-admins at most. `CONFIG_PROJECTS_ENABLED`,
-`CONFIG_PROJECTS_BOARD_ENABLED` and `CONFIG_FILES_MAIL_ENABLED` do nothing.
+The projects switches keep their own names: `PROJECTS_ENABLED`,
+`PROJECTS_BOARD_ENABLED`, `PROJECTS_CALENDAR_FEED_ENABLED` (dates of the
+board as calendar files, off by default), `PROJECTS_EXPORT_ENABLED` (a
+project as a ZIP, off by default) and `PROJECTS_SHARING_ENABLED` (several
+people write in one chat of a project, off by default), each `1`, `paid`,
+`admins` or `0`. `admins` turns
+the feature on for accounts with the admin level only. `paid` turns it on
+for accounts on a paid plan (EDU, CORE, PRO, Legacy Pro, Team, Business)
+and for administrators; an account that pays nothing gets what `0` gives.
+While Stripe billing is not set up (no `STRIPE_SECRET_KEY`, or no price in
+any `STRIPE_PRICE_*` slot), every paid feature is open and `paid` is
+everyone; that also holds for an install that sells only through the app
+stores. The board and the export never reach further than projects: with
+`PROJECTS_ENABLED=admins` they are for admins at most, with
+`PROJECTS_ENABLED=paid` for paid plans at most. Calendar files never reach
+further than the board in the same way, and writing together never further
+than projects. `PROJECTS_SHARING_ENABLED` is asked for the owner of the
+chat; the people they let in need no plan of their own for it.
+`CONFIG_PROJECTS_ENABLED`, `CONFIG_PROJECTS_BOARD_ENABLED`,
+`CONFIG_PROJECTS_CALENDAR_FEED_ENABLED`, `CONFIG_PROJECTS_EXPORT_ENABLED`,
+`CONFIG_PROJECTS_SHARING_ENABLED` and `CONFIG_FILES_MAIL_ENABLED` do nothing.
 
 ---
 

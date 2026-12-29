@@ -26,7 +26,14 @@ vi.mock('@/services/api/httpClient', () => ({
   getConfigSync: () => ({ realtime: { enabled: false } }),
 }))
 
-import { useApprovalsStore, parseChatContinuation } from '@/stores/approvals'
+const auth = vi.hoisted(() => ({ store: { user: null as { id: number } | null } }))
+vi.mock('@/stores/auth', async () => {
+  const { reactive } = await import('vue')
+  auth.store = reactive(auth.store)
+  return { useAuthStore: () => auth.store }
+})
+
+import { approvalListEpoch, useApprovalsStore, parseChatContinuation } from '@/stores/approvals'
 
 const row = {
   id: 8,
@@ -45,6 +52,7 @@ describe('approvals store', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     enabled.value = true
+    auth.store.user = { id: 1 }
     mockList.mockResolvedValue({ pendingCount: 1, approvals: [row] })
     mockApprove.mockResolvedValue(row)
     mockReject.mockResolvedValue(row)
@@ -104,6 +112,355 @@ describe('approvals store', () => {
     mockList.mockRejectedValueOnce(new Error('down'))
     await store.load('decided')
     expect(store.decided).toEqual([])
+  })
+
+  it('keeps an error after a rejected load and clears it after a successful one', async () => {
+    const store = useApprovalsStore()
+    mockList.mockRejectedValueOnce(new Error('down'))
+    await store.load('pending')
+    expect(store.loadFailed).toEqual({ pending: true, decided: false })
+    expect(store.pending).toEqual([])
+    expect(store.loading).toBe(false)
+
+    await store.load('pending')
+    expect(store.loadFailed).toEqual({ pending: false, decided: false })
+    expect(store.pending).toHaveLength(1)
+  })
+
+  it('keeps the error of one list when the other one loads', async () => {
+    const store = useApprovalsStore()
+    mockList.mockRejectedValueOnce(new Error('down'))
+    await store.load('decided')
+    await store.load('pending')
+    expect(store.loadFailed).toEqual({ pending: false, decided: true })
+  })
+
+  it('keeps the last known count when a reload fails', async () => {
+    const store = useApprovalsStore()
+    await store.load('pending')
+    expect(store.pendingCount).toBe(1)
+    mockList.mockRejectedValueOnce(new Error('down'))
+    await store.load('pending')
+    expect(store.pending).toEqual([])
+    expect(store.pendingCount).toBe(1)
+    expect(store.hasPending).toBe(true)
+  })
+
+  it('ignores the failure of an older load that a newer one overtook', async () => {
+    let failOlder: (reason: Error) => void = () => undefined
+    mockList.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          failOlder = reject
+        })
+    )
+    const store = useApprovalsStore()
+    const older = store.load('pending')
+    await store.load('pending')
+    failOlder(new Error('down'))
+    await older
+    expect(store.loadFailed.pending).toBe(false)
+    expect(store.pending).toHaveLength(1)
+  })
+
+  it('forgets the errors when the flag is off', async () => {
+    const store = useApprovalsStore()
+    mockList.mockRejectedValueOnce(new Error('down'))
+    await store.load('pending')
+    enabled.value = false
+    await store.load('pending')
+    expect(store.loadFailed).toEqual({ pending: false, decided: false })
+    expect(store.pendingCount).toBe(0)
+  })
+
+  it('counts a stream card once when it comes again after a failed reload', async () => {
+    const store = useApprovalsStore()
+    await store.load('pending')
+    mockList.mockRejectedValueOnce(new Error('down'))
+    await store.load('pending')
+    expect(store.pending).toEqual([])
+
+    store.addFromStream(row)
+    expect(store.pending).toHaveLength(1)
+    expect(store.pendingCount).toBe(1)
+
+    await store.approve(row.id)
+    expect(store.pendingCount).toBe(0)
+    expect(store.hasPending).toBe(false)
+  })
+
+  it('counts an approval the failed reload did not know', async () => {
+    const store = useApprovalsStore()
+    await store.load('pending')
+    mockList.mockRejectedValueOnce(new Error('down'))
+    await store.load('pending')
+
+    store.addFromStream({ ...row, id: 9 })
+    expect(store.pendingCount).toBe(2)
+  })
+
+  it('counts a stream card again once a successful load no longer lists it', async () => {
+    const store = useApprovalsStore()
+    await store.load('pending')
+    mockList.mockResolvedValueOnce({ pendingCount: 0, approvals: [] })
+    await store.load('pending')
+
+    store.addFromStream(row)
+    expect(store.pendingCount).toBe(1)
+  })
+
+  it('forgets the lists, the count and the errors on reset', async () => {
+    const store = useApprovalsStore()
+    await store.load('pending')
+    await store.load('decided')
+    mockList.mockRejectedValueOnce(new Error('down'))
+    await store.load('pending')
+    expect(store.pendingCount).toBe(1)
+
+    store.reset()
+
+    expect(store.pending).toEqual([])
+    expect(store.decided).toEqual([])
+    expect(store.pendingCount).toBe(0)
+    expect(store.loadFailed).toEqual({ pending: false, decided: false })
+    // The count of the previous account is not what a stream card adds to.
+    store.addFromStream(row)
+    expect(store.pendingCount).toBe(1)
+  })
+
+  it("does not show the previous account's count to the next one", async () => {
+    const store = useApprovalsStore()
+    await store.load('pending')
+    expect(store.pendingCount).toBe(1)
+
+    auth.store.user = { id: 2 }
+    expect(store.pending).toEqual([])
+    expect(store.pendingCount).toBe(0)
+
+    // The first load of the new account fails: nothing of the old one is kept.
+    mockList.mockRejectedValueOnce(new Error('down'))
+    await store.load('pending')
+    expect(store.pendingCount).toBe(0)
+    expect(store.loadFailed.pending).toBe(true)
+  })
+
+  it('forgets the lists when the account signs out', async () => {
+    const store = useApprovalsStore()
+    await store.load('pending')
+
+    auth.store.user = null
+    expect(store.pending).toEqual([])
+    expect(store.pendingCount).toBe(0)
+  })
+
+  it('keeps the lists while the same account stays signed in', async () => {
+    const store = useApprovalsStore()
+    await store.load('pending')
+
+    auth.store.user = { id: 1 }
+    expect(store.pendingCount).toBe(1)
+  })
+
+  it('ignores a load that was on its way when the store was reset', async () => {
+    let answer: (data: { pendingCount: number; approvals: (typeof row)[] }) => void = () =>
+      undefined
+    mockList.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve
+        })
+    )
+    const store = useApprovalsStore()
+    const previousAccount = store.load('pending')
+    expect(store.loading).toBe(true)
+
+    store.reset()
+    expect(store.loading).toBe(false)
+    answer({ pendingCount: 4, approvals: [row] })
+    await previousAccount
+
+    expect(store.pending).toEqual([])
+    expect(store.pendingCount).toBe(0)
+  })
+
+  it('leaves an uncertain count to the reload when the waiting list is longer than its page', async () => {
+    // 101 wait, the page holds one of them: the streamed approval may be one of the other hundred.
+    mockList.mockResolvedValue({ pendingCount: 101, approvals: [row] })
+    const store = useApprovalsStore()
+    await store.load('pending')
+
+    store.addFromStream({ ...row, id: 500 })
+
+    // Neither added nor asked for: the reload of whoever added it says.
+    expect(store.pendingCount).toBe(101)
+    expect(mockList).toHaveBeenCalledTimes(1)
+
+    mockList.mockResolvedValueOnce({ pendingCount: 102, approvals: [{ ...row, id: 500 }, row] })
+    await store.load('pending')
+    expect(store.pendingCount).toBe(102)
+  })
+
+  it('does not count a streamed approval again after a load of the other list brought its count', async () => {
+    const store = useApprovalsStore()
+    await store.load('pending')
+    // Approval 9 was asked for elsewhere: the decided list brings its count, not its row.
+    mockList.mockResolvedValueOnce({ pendingCount: 2, approvals: [] })
+    await store.load('decided')
+    expect(store.pendingCount).toBe(2)
+
+    store.addFromStream({ ...row, id: 9 })
+    expect(store.pendingCount).toBe(2)
+
+    mockList.mockResolvedValueOnce({ pendingCount: 2, approvals: [{ ...row, id: 9 }, row] })
+    await store.load('pending')
+
+    expect(store.pendingCount).toBe(2)
+    expect(store.pending.map((item) => item.id)).toEqual([9, 8])
+  })
+
+  it('adds a streamed approval to an uncertain count when the reload fails, once', async () => {
+    mockList.mockResolvedValueOnce({ pendingCount: 101, approvals: [row] })
+    const store = useApprovalsStore()
+    await store.load('pending')
+
+    store.addFromStream({ ...row, id: 500 })
+    mockList.mockRejectedValueOnce(new Error('down'))
+    await store.load('pending')
+
+    // Nobody could say. One too many is the smaller mistake.
+    expect(store.pendingCount).toBe(102)
+    expect(store.loadFailed.pending).toBe(true)
+    expect(store.loading).toBe(false)
+
+    // A second failure and the stream naming it again add nothing.
+    mockList.mockRejectedValueOnce(new Error('down'))
+    await store.load('pending')
+    store.addFromStream({ ...row, id: 500 })
+    expect(store.pendingCount).toBe(102)
+
+    mockList.mockResolvedValueOnce({ pendingCount: 101, approvals: [row] })
+    await store.load('pending')
+    expect(store.pendingCount).toBe(101)
+  })
+
+  it('adds it when the reload that overtook an older one fails', async () => {
+    mockList.mockResolvedValueOnce({ pendingCount: 101, approvals: [row] })
+    const store = useApprovalsStore()
+    await store.load('pending')
+
+    let failOlder: (reason: Error) => void = () => {}
+    mockList.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          failOlder = reject
+        })
+    )
+    const older = store.load('pending')
+    store.addFromStream({ ...row, id: 500 })
+    mockList.mockRejectedValueOnce(new Error('down'))
+    await store.load('pending')
+    failOlder(new Error('down'))
+    await older
+
+    expect(store.pendingCount).toBe(102)
+    expect(store.loading).toBe(false)
+  })
+
+  it('leaves an uncertain count alone when the unconfirmed approval is answered', async () => {
+    mockList.mockResolvedValueOnce({ pendingCount: 101, approvals: [row] })
+    const store = useApprovalsStore()
+    await store.load('pending')
+    store.addFromStream({ ...row, id: 500 })
+
+    await store.approve(500)
+
+    // The count may never have included it. The failed reload has nothing left to add.
+    expect(store.pendingCount).toBe(101)
+    mockList.mockRejectedValueOnce(new Error('down'))
+    await store.load('pending')
+    expect(store.pendingCount).toBe(101)
+  })
+
+  it('does not add a streamed approval again once a load of the other list counted it', async () => {
+    mockList.mockResolvedValueOnce({ pendingCount: 101, approvals: [row] })
+    const store = useApprovalsStore()
+    await store.load('pending')
+    store.addFromStream({ ...row, id: 500 })
+
+    // Asked for after the stream named it: this count includes approval 500.
+    mockList.mockResolvedValueOnce({ pendingCount: 102, approvals: [] })
+    await store.load('decided')
+    expect(store.pendingCount).toBe(102)
+
+    mockList.mockRejectedValueOnce(new Error('down'))
+    await store.load('pending')
+    expect(store.pendingCount).toBe(102)
+
+    // Counted now, so its answer takes it off the count.
+    await store.approve(500)
+    expect(store.pendingCount).toBe(101)
+  })
+
+  it('still adds an approval that was streamed while the other list was loading', async () => {
+    mockList.mockResolvedValueOnce({ pendingCount: 101, approvals: [row] })
+    const store = useApprovalsStore()
+    await store.load('pending')
+
+    let answer: (data: { pendingCount: number; approvals: never[] }) => void = () => undefined
+    mockList.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve
+        })
+    )
+    const decided = store.load('decided')
+    // The request left before the stream named it: its count may not include it.
+    store.addFromStream({ ...row, id: 500 })
+    answer({ pendingCount: 101, approvals: [] })
+    await decided
+
+    mockList.mockRejectedValueOnce(new Error('down'))
+    await store.load('pending')
+    expect(store.pendingCount).toBe(102)
+  })
+
+  it.each(['approve', 'reject'] as const)(
+    'leaves the next account its count when the %s of the account before comes back',
+    async (answer) => {
+      const store = useApprovalsStore()
+      await store.load('pending')
+      let finish: () => void = () => undefined
+      const send = answer === 'approve' ? mockApprove : mockReject
+      send.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = () => resolve(row)
+          })
+      )
+      const sent = store[answer](8)
+
+      auth.store.user = { id: 2 }
+      const theirs = [
+        { ...row, id: 20 },
+        { ...row, id: 21 },
+      ]
+      mockList.mockResolvedValueOnce({ pendingCount: 2, approvals: theirs })
+      await store.load('pending')
+      finish()
+      await sent
+
+      expect(store.pendingCount).toBe(2)
+      expect(store.pending.map((item) => item.id)).toEqual([20, 21])
+    }
+  )
+
+  it('tells a mounted inbox when the lists are cleared', () => {
+    const store = useApprovalsStore()
+    const before = approvalListEpoch.value
+
+    store.reset()
+
+    expect(approvalListEpoch.value).toBe(before + 1)
   })
 
   it('ignores a duplicate stream card', () => {

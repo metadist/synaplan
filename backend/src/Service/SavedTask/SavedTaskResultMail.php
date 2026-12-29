@@ -21,13 +21,14 @@ final readonly class SavedTaskResultMail
     public function __construct(
         private InternalEmailService $mail,
         private LoggerInterface $logger,
+        private SavedTaskWording $wording,
     ) {
         $this->delivery = new SavedTaskDelivery();
     }
 
     /**
      * Mails the result when the task chose email. Returns the reason, in the
-     * person's words, when it should have gone out and did not.
+     * person's account language, when it should have gone out and did not.
      */
     public function deliver(SavedTask $task, User $user, string $content): ?string
     {
@@ -37,10 +38,10 @@ final readonly class SavedTaskResultMail
         }
         $address = $this->addressOf($user);
         if (null === $address) {
-            return 'This task should mail its result, but this account has no email address.';
+            return $this->wording->say('mail.no_address', $user->getLocale());
         }
         if (!$user->isEmailVerified()) {
-            return 'This task should mail its result, but the account email address is not verified yet.';
+            return $this->wording->say('mail.not_verified', $user->getLocale());
         }
 
         try {
@@ -55,7 +56,7 @@ final readonly class SavedTaskResultMail
                 'error' => $e->getMessage(),
             ]);
 
-            return 'The result could not be emailed. It is saved in the task chat.';
+            return $this->wording->say('mail.not_sent', $user->getLocale());
         }
 
         return null;
@@ -71,8 +72,8 @@ final readonly class SavedTaskResultMail
         try {
             $this->mail->sendTaskResultEmail(
                 $address,
-                'Saved Task paused: '.$task->getName(),
-                "The Saved Task “{$task->getName()}” was paused automatically after repeated failures.\n\nReason: {$reason}\n\nGo to AI Instructions to resume it.",
+                $this->wording->say('paused_mail.subject', $user->getLocale(), ['name' => $task->getName()]),
+                $this->wording->say('paused_mail.body', $user->getLocale(), ['name' => $task->getName(), 'reason' => $reason]),
             );
         } catch (\Throwable $e) {
             $this->logger->warning('Saved task pause notice failed', [

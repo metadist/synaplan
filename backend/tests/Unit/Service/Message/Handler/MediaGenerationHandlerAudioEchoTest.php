@@ -173,6 +173,27 @@ final class MediaGenerationHandlerAudioEchoTest extends TestCase
         self::assertArrayNotHasKey(MessageHandlerInterface::EFFECTIVE_CLASSIFICATION_KEY, $result['metadata']);
     }
 
+    /** Gemini TTS is billed by token (#4034): what Google reported is part of the usage of the turn. */
+    public function testTheTokensTheProviderReportedAreInTheUsageOfTheTurn(): void
+    {
+        $handler = $this->handler($this->chatHandler);
+        $message = $this->messageStub('Lies mir bitte folgenden Text als Sprachnachricht vor: Guten Morgen zusammen.');
+        $this->promptExtractor->method('extract')->willReturn(['prompt' => 'Guten Morgen zusammen.', 'media_type' => 'audio']);
+        $reported = ['speech_tokens' => ['text_in' => 6, 'audio_out' => 45], 'audio_seconds' => 1.8];
+        $this->aiFacade->method('synthesize')->willReturn([
+            'relativePath' => '7/tts.wav',
+            'provider' => 'google',
+            'model' => 'gemini-3.8-flash-tts',
+            'text_length' => 22,
+            'speech_usage' => $reported,
+        ]);
+        $this->messageBus->method('dispatch')->willReturn(new Envelope(new \stdClass()));
+
+        $result = $handler->handle($message, [], ['topic' => 'mediamaker', 'language' => 'de', 'media_type' => 'audio']);
+
+        self::assertSame(['characters' => 22] + $reported, $result['metadata']['media_usage'] ?? null);
+    }
+
     /**
      * Live voice can hand over a message that was never stored (the transcript
      * row failed) without being incognito. The memory job cannot reference it;

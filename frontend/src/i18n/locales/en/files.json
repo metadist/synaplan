@@ -138,6 +138,7 @@
     "dropFilesHint": "Release to add files to the upload queue",
     "filesAddedToQueue": "{count} file added - ready to upload | {count} files added - ready to upload",
     "droppedToFolder": "{count} file uploaded to {folder} | {count} files uploaded to {folder}",
+    "uploadedCount": "{count} file uploaded | {count} files uploaded",
     "target": "Target",
     "rootFolder": "All files",
     "changeTarget": "Change",
@@ -290,7 +291,47 @@
       "mail_encrypted": "This mail is encrypted, so it cannot be read. Trying again will not change that.",
       "mail_unreadable": "This file could not be read as a mail. It may be damaged.",
       "no_text": "No text could be read from this file. You can try again.",
-      "no_speech": "No speech was found in this recording. It may be silent or in a format that cannot be read."
+      "no_speech": "No speech was found in this recording. It may be silent or in a format that cannot be read.",
+      "page_login": "This page needs a login, so it cannot be read. Copy its text and add that instead.",
+      "page_refused": "This website does not let programs read it. Copy its text and add that instead.",
+      "page_unsupported": "This link does not lead to a page with text. If it leads to a file, download it and upload it here.",
+      "page_no_text": "No text was found on this page. Copy what you need and add that instead.",
+      "page_unreachable": "This page could not be reached. Check the address or try again later.",
+      "not_saved": "The text could not be saved. Try again later."
+    },
+    "refusal": {
+      "limit": {
+        "plan": "Your limit for reading files is used up. Move to a larger plan to have more files read.",
+        "ask": "Your limit for reading files is used up. Ask the person who runs this Synaplan for more.",
+        "only": "Your limit for reading files is used up.",
+        "until": "Your limit for reading files is used up for now. Files can be read again from {date}."
+      },
+      "storage": {
+        "plan": "Your storage is full. Delete files or move to a larger plan for more space.",
+        "ask": "Your storage is full. Delete files or ask the person who runs this Synaplan for more.",
+        "only": "Your storage is full. Delete files to make room."
+      },
+      "budget": "Your usage budget is used up. Files can be read again as soon as there is budget.",
+      "limitOrBudget": "Your limit for reading files or your usage budget is used up.",
+      "names": "{names} and one more | {names} and {n} more",
+      "file": {
+        "limit": {
+          "plan": "{name}: your limit for reading files is used up. Move to a larger plan to have more files read.",
+          "ask": "{name}: your limit for reading files is used up. Ask the person who runs this Synaplan for more.",
+          "only": "{name}: your limit for reading files is used up.",
+          "until": "{name}: your limit for reading files is used up for now. Files can be read again from {date}."
+        },
+        "storage": {
+          "plan": "{name}: your storage is full. Delete files or move to a larger plan for more space.",
+          "ask": "{name}: your storage is full. Delete files or ask the person who runs this Synaplan for more.",
+          "only": "{name}: your storage is full. Delete files to make room."
+        },
+        "type_refused": "{name}: this kind of file cannot be added.",
+        "too_large": "{name}: the file is too large. | {name}: these files are too large.",
+        "too_large_max": "{name}: the file is too large. One file can have up to {max}. | {name}: these files are too large. One file can have up to {max}.",
+        "empty": "{name}: the file is empty. If it sits in a cloud folder, download it first. | {name}: these files are empty. If they sit in a cloud folder, download them first.",
+        "failed": "{name}: the file could not be added. | {name}: these files could not be added."
+      }
     },
     "help": {
       "vectorized": "When a file is searchable by AI, its contents are added to your knowledge base so the AI can use them to answer you.",
@@ -486,6 +527,7 @@
     "reVectorizeSuccess": "File reprocessed successfully ({chunks} parts indexed)",
     "reVectorizeFailed": "Reprocessing failed",
     "uploadSuccess": "{count} file(s) uploaded successfully",
+    "readFailed": "{name}: the file was added, but it could not be read.",
     "uploadCancelled": "Upload cancelled",
     "uploadInterrupted": "Transfer interrupted. The file list was refreshed — anything that had already reached the server may still appear.",
     "uploadSlow": "taking longer than usual…",
@@ -499,14 +541,6 @@
       "network": "{filename}: The connection was lost during the upload. Check your network and try again.",
       "invalid_response": "{filename}: The server returned an unexpected response. Please try again.",
       "http_error": "{filename}: Upload failed (error {status}). Please try again."
-    },
-    "uploadBlocked": {
-      "storage_exceeded": "{filename}: Not enough storage. {message}",
-      "file_too_large": "{filename}: File is too large. {message}",
-      "file_empty": "{filename}: File is empty. {message}",
-      "extension_not_allowed": "{filename}: File type is not supported. {message}",
-      "rate_limit_exceeded": "{filename}: Upload rate limit reached. {message}",
-      "generic": "{filename}: Upload is not allowed. {message}"
     },
     "helper": "Attached files are sent to the AI for this message. Files marked ✅ are also searchable across all your chats.",
     "searchYourFiles": "Search your files",
@@ -576,7 +610,6 @@
     },
     "remaining": "Remaining",
     "used": "Used",
-    "limitReached": "Storage limit reached! Please delete some files or upgrade your plan.",
     "almostFull": "Storage almost full! Only {remaining} remaining.",
     "upgradePlan": "Upgrade plan",
     "unlimited": "Unlimited"

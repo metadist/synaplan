@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Multitask\Execution\Runner;
 
 use App\Entity\CustomTool;
+use App\Entity\Message;
 use App\Entity\User;
 use App\Model\AccountLanguage;
 use App\Repository\CustomToolRepository;
@@ -91,7 +92,7 @@ final readonly class ToolCallRunner implements TaskRunner
 
     public function run(TaskNode $node, NodeContext $context): NodeResult
     {
-        $userId = $context->userId ?? $context->message->getUserId();
+        $userId = $context->userId ?? Message::personOf($context->message);
         $toolName = is_string($node->params['tool'] ?? null) ? trim($node->params['tool']) : '';
         if ($userId <= 0 || '' === $toolName) {
             return NodeResult::failed('This step needs a tool');
@@ -150,7 +151,25 @@ final readonly class ToolCallRunner implements TaskRunner
             return NodeResult::failed($e->getMessage());
         }
 
+        if (true === ($outcome->details[CustomHttpToolExecutor::DETAIL_NOT_ACCEPTED] ?? false)) {
+            return $this->notAccepted($descriptor, $actor, $outcome);
+        }
+
         return $this->toResult($descriptor, $toolName, $arguments, $outcome);
+    }
+
+    /**
+     * The other system answered with an error status. The step says so itself,
+     * so the reply carries the sentence and not only the card.
+     */
+    private function notAccepted(ToolDescriptor $descriptor, ?User $actor, ToolOutcome $outcome): NodeResult
+    {
+        $title = '' !== trim($descriptor->title) ? $descriptor->title : $descriptor->name;
+        $sentence = null !== $this->executionGate && $actor instanceof User
+            ? $this->executionGate->refusal('request_not_accepted', $actor->getLocale(), ['%tool%' => $title])
+            : $outcome->resultText.'.';
+
+        return NodeResult::explainedFailure($sentence, ['tool' => $descriptor->name, 'query' => $descriptor->name]);
     }
 
     /**

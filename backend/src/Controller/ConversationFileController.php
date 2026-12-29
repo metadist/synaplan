@@ -7,11 +7,9 @@ namespace App\Controller;
 use App\Entity\Chat;
 use App\Entity\User;
 use App\Repository\ChatRepository;
+use App\Service\Chat\Shared\ChatWriters;
 use App\Service\File\ConversationFileDetacher;
-use App\Service\Iam\AccessGate;
-use App\Service\Iam\IamConfig;
 use App\Service\Iam\Permission;
-use App\Service\Iam\ResourceKind\ConversationKind;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -28,8 +26,7 @@ class ConversationFileController extends AbstractController
     public function __construct(
         private ChatRepository $chatRepository,
         private ConversationFileDetacher $detacher,
-        private AccessGate $accessGate,
-        private IamConfig $iamConfig,
+        private ChatWriters $writers,
     ) {
     }
 
@@ -37,7 +34,7 @@ class ConversationFileController extends AbstractController
     #[OA\Post(
         path: '/api/v1/chats/{id}/files/{fileId}/detach',
         summary: 'Remove a file from this chat without deleting it',
-        description: 'Drops the file from this conversation so later questions no longer use it. The file stays in the user\'s files.',
+        description: 'Drops the file from this conversation so later questions no longer use it. The file stays in the user\'s files. Who writes in the chat of someone else takes out their own files only.',
         tags: ['Chats', 'Files'],
         parameters: [
             new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
@@ -69,7 +66,7 @@ class ConversationFileController extends AbstractController
         }
         \assert($chat instanceof Chat);
 
-        $detached = $this->detacher->detach($chat->getUserId(), (int) $chat->getId(), $fileId);
+        $detached = $this->detacher->detach($chat, (int) $user->getId(), $fileId);
         if (!$detached) {
             return $this->json(['error' => 'File is not in this chat'], Response::HTTP_NOT_FOUND);
         }
@@ -82,19 +79,12 @@ class ConversationFileController extends AbstractController
         if (!$user instanceof User) {
             return $this->json(['error' => 'Not authenticated'], Response::HTTP_UNAUTHORIZED);
         }
-        if (!$chat instanceof Chat) {
+        $level = $chat instanceof Chat ? $this->writers->levelOf($user, $chat) : null;
+        if (null === $level) {
             return $this->json(['error' => 'Chat not found'], Response::HTTP_NOT_FOUND);
-        }
-        if ($chat->getUserId() === (int) $user->getId()) {
-            return null;
-        }
-        if (!$this->iamConfig->isSharingEnabled((int) $user->getId())) {
-            return $this->json(['error' => 'Chat not found'], Response::HTTP_NOT_FOUND);
-        }
-        if (!$this->accessGate->decide($user, ConversationKind::KEY, (string) $chat->getId(), Permission::Use)) {
-            return $this->json(['error' => 'Access denied'], Response::HTTP_FORBIDDEN);
         }
 
-        return null;
+        // Taking a file out changes the chat for everybody in it, so it takes the right to write.
+        return $level->implies(Permission::Edit) ? null : $this->json(['error' => 'Access denied'], Response::HTTP_FORBIDDEN);
     }
 }

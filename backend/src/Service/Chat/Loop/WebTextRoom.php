@@ -23,7 +23,9 @@ use App\Service\Tool\Execution\ToolLimits;
  *   sized against the transcript as it is after the results before it;
  * - a share of what is left of the monthly budget ({@see BUDGET_PERCENT}),
  *   counted at the model's input price, so a nearly used budget gets the
- *   standard room again.
+ *   standard room again. A result that takes the call past the model's
+ *   long-context limit is counted at the rate above it
+ *   ({@see ChatRunRates::charsFor()}).
  *
  * Unknown window: the standard room. The shares are named constants and not
  * settings: the operator's levers are the model (its window) and the
@@ -60,7 +62,7 @@ final class WebTextRoom
             intdiv($windowChars * self::WINDOW_PERCENT, 100),
             intdiv($windowChars * max(0, $foldAtPercent), 100) - max(0, $promptChars),
         );
-        $budget = self::budgetChars($rates, $allowance);
+        $budget = self::budgetChars($rates, $allowance, $promptChars);
         if (null !== $budget) {
             $room = min($room, $budget);
         }
@@ -69,13 +71,13 @@ final class WebTextRoom
     }
 
     /** Characters the budget share pays for at the model's input price; null without a price or a monthly budget. */
-    private static function budgetChars(?ChatRunRates $rates, ?ChatRunAllowance $allowance): ?int
+    private static function budgetChars(?ChatRunRates $rates, ?ChatRunAllowance $allowance, int $promptChars): ?int
     {
         $left = null === $allowance ? null : $allowance->leftMicro;
-        if (null === $rates || null === $left || $rates->inMicroPerChar <= 0.0) {
+        if (null === $rates || null === $left) {
             return null;
         }
 
-        return (int) min(\PHP_INT_MAX, floor(max(0, $left) * self::BUDGET_PERCENT / 100 / $rates->inMicroPerChar));
+        return $rates->charsFor(max(0, $left) * self::BUDGET_PERCENT / 100, $promptChars);
     }
 }

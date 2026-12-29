@@ -30,6 +30,7 @@ use App\Service\Chat\Loop\ChatRunStatus;
 use App\Service\Chat\Loop\ChatRunStep;
 use App\Service\Chat\Loop\ChatRunUnitHandler;
 use App\Service\Chat\Loop\MessengerChatRunUnitBus;
+use App\Service\Project\Board\ProjectBoardDispatcher;
 use App\Service\Run\RunNotFound;
 use App\Service\Run\RunReaper;
 use Psr\Log\NullLogger;
@@ -86,6 +87,91 @@ final class ChatRunAskTest extends ChatLoopCase
         $this->drain();
         self::assertCount(1, $model->calls);
         self::assertSame(1, \count(array_keys($this->eventNames($state->runId), ChatRunEvents::WAITING, true)));
+    }
+
+    public function testTheBoardIsToldOnceWhenTheRunAsksAndNotAgainWhenItGoesOn(): void
+    {
+        $this->projectBoard = $this->createMock(ProjectBoardDispatcher::class);
+        $told = [];
+        $this->projectBoard->expects(self::once())->method('whileAsking')->willReturnCallback(static function (int $chatId, int $userId, string $runId, string $asked) use (&$told): void {
+            $told = [$chatId, $userId, $runId, $asked];
+        });
+        $this->model(new ScriptedChatRunModel(
+            ScriptedChatRunModel::calls(ChatRunQuestions::NAME, self::TWO),
+            ScriptedChatRunModel::says('Here are three hobs.'),
+        ));
+        $state = $this->open('Find me a hob.');
+        $this->drain();
+
+        self::assertSame([self::CHAT_ID, self::USER_ID, $state->runId, "What is your budget?\nHow wide is the cut-out?"], $told, 'the answer may wait for days: what the person said is read now');
+
+        $this->asking()->answer($state->runId, self::USER_ID, [['id' => 'budget', 'option' => 1], ['id' => 'width', 'text' => '78 cm']]);
+        $this->forward();
+        $this->drain();
+
+        self::assertSame(ChatRunEnd::Answered, $this->stored($state->runId)->end);
+    }
+
+    public function testARunThatAsksASecondTimeTellsTheBoardWhatWasAnswered(): void
+    {
+        $this->projectBoard = $this->createMock(ProjectBoardDispatcher::class);
+        $told = [];
+        $this->projectBoard->expects(self::exactly(2))->method('whileAsking')->willReturnCallback(static function (int $chatId, int $userId, string $runId, string $asked, string $answered = '') use (&$told): void {
+            $told[] = [$asked, $answered];
+        });
+        $this->model(new ScriptedChatRunModel(
+            ScriptedChatRunModel::calls(ChatRunQuestions::NAME, self::TWO),
+            ScriptedChatRunModel::calls(ChatRunQuestions::NAME, self::TWO),
+            ScriptedChatRunModel::says('Here are three hobs.'),
+        ));
+        $state = $this->open('Find me a hob.');
+        $this->drain();
+        $this->asking()->answer($state->runId, self::USER_ID, [['id' => 'budget', 'option' => 1], ['id' => 'width', 'text' => '78 cm']]);
+        $this->forward();
+        $this->drain();
+
+        self::assertCount(2, $told);
+        self::assertSame('', $told[0][1]);
+        self::assertStringContainsString('(How wide is the cut-out?): 78 cm', $told[1][1], 'the second card may wait for days: what was answered is read now');
+    }
+
+    public function testAnIncognitoRunThatAsksTellsTheBoardNothing(): void
+    {
+        $this->projectBoard = $this->createMock(ProjectBoardDispatcher::class);
+        $this->projectBoard->expects(self::never())->method('whileAsking');
+        $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::calls(ChatRunQuestions::NAME, self::TWO)));
+        $state = $this->open('Find me a hob.', str_repeat('a', 64));
+        $this->drain();
+
+        self::assertSame(ChatRunState::WAIT_QUESTION, $this->stored($state->runId)->waitReason);
+    }
+
+    public function testWhatThePersonAnsweredIsReadBackWithoutWhatTheyLeftToTheRun(): void
+    {
+        $questions = ChatRunQuestions::parse(self::TWO);
+        self::assertNotNull($questions);
+        $answers = ChatRunQuestions::accept($questions, [['id' => 'budget', 'option' => 1], ['id' => 'width', 'skipped' => true]]);
+        self::assertNotNull($answers);
+        $messages = [
+            ['role' => 'user', 'content' => 'The person answered: nothing of the kind'],
+            ['role' => 'tool', 'name' => 'web_search', 'content' => "The person answered:\n- not a card"],
+            ['role' => 'tool', 'name' => ChatRunQuestions::NAME, 'content' => ChatRunQuestions::result($questions, $answers)],
+            ['role' => 'tool', 'name' => ChatRunQuestions::NAME, 'content' => ChatRunQuestions::INVALID],
+        ];
+
+        self::assertSame('- budget (What is your budget?): 500 to 1,000', ChatRunQuestions::answeredIn($messages));
+        self::assertSame('', ChatRunQuestions::answeredIn([]));
+    }
+
+    public function testTheRepliesAloneAreReadWithoutTheQuestions(): void
+    {
+        $answered = "- time (What time on Friday?): 9\n- place (Where (office or home): which one?): At home (the office is closed): yes\n- empty (Anything else?): ";
+
+        self::assertSame(['9', 'yes'], ChatRunQuestions::repliesIn($answered), 'what stands after the last mark of a line; never a word of the question');
+        self::assertSame([], ChatRunQuestions::repliesIn(''));
+        self::assertSame([], ChatRunQuestions::repliesIn('At 3 pm.'));
+        self::assertSame(['time: 9', 'place: yes'], ChatRunQuestions::namedRepliesIn($answered), 'the way a reader of the lines may name a reply');
+        self::assertSame([], ChatRunQuestions::namedRepliesIn('At 3 pm.'));
     }
 
     public function testTheAnswersResumeTheRunAndTheModelReadsThem(): void

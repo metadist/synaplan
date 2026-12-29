@@ -71,6 +71,9 @@ final class SavedTaskSummary
         if (SavedTask::TRIGGER_WEBHOOK === $task->getTriggerType()) {
             return ['when' => 'webhook'];
         }
+        if (SavedTask::TRIGGER_FILE_EVENT === $task->getTriggerType()) {
+            return ['when' => 'fileEvent'];
+        }
         if (SavedTask::TRIGGER_SCHEDULE !== $task->getTriggerType()) {
             return ['when' => 'manual'];
         }

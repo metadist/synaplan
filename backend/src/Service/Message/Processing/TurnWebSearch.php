@@ -8,6 +8,7 @@ use App\Entity\Message;
 use App\Plug\WebSearch\WebSearchGateway;
 use App\Repository\SearchResultRepository;
 use App\Service\Chat\Loop\ChatLoopGate;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\Infrastructure\PerfTimer;
 use App\Service\Message\AttachmentSearchContextResolver;
 use App\Service\Message\Chat\FreshInfoRequest;
@@ -97,7 +98,7 @@ final readonly class TurnWebSearch
         $needsAttachmentContext = $shouldSearch && $message->hasFiles() && WebSearchTopicPolicy::refersToAttachment($messageText);
 
         $perfTimer?->start('url_read');
-        $classification = $this->linkedContent->read($message, $promptMetadata, $classification, $status, $widgetTurn);
+        $classification = $this->linkedContent->read($message, $promptMetadata, $classification, $status, $widgetTurn, empty($options[SharedChats::TURN_OPTION]));
         $perfTimer?->stop('url_read');
         [$shouldSearch, $triggerReason] = $this->suppressSearchAfterConnectionRead($shouldSearch, $userRequestedSearch, $classification, $triggerReason);
         if ($shouldSearch && $this->linkOnlyMessageWasRead($classification, $messageText, $userRequestedSearch)) {
@@ -111,7 +112,7 @@ final readonly class TurnWebSearch
 
         // One decision line, so "search didn't trigger" reports need no
         // correlation across services.
-        $braveEnabled = $this->webSearch->isEnabled($message->getUserId());
+        $braveEnabled = $this->webSearch->isEnabled(Message::personOf($message));
         $this->logger->info('MessageProcessor: Web search decision', [
             'message_id' => $message->getId(),
             'should_search' => $shouldSearch,
@@ -137,7 +138,7 @@ final readonly class TurnWebSearch
         $attachmentContext = null;
         if ($needsAttachmentContext && $braveEnabled) {
             $perfTimer?->start('search_attachment_context');
-            $attachmentContext = $this->attachmentContextResolver->resolve($message, $message->getUserId());
+            $attachmentContext = $this->attachmentContextResolver->resolve($message, Message::personOf($message));
             $perfTimer?->stop('search_attachment_context');
 
             if (null === $attachmentContext && !$userRequestedSearch) {
@@ -208,7 +209,7 @@ final readonly class TurnWebSearch
             $perfTimer?->start('search_query');
             $searchQuery = $modelQuery ?? $this->searchQueryGenerator->generate(
                 $message->getText(),
-                $message->getUserId(),
+                Message::personOf($message),
                 $attachmentContext ?? $this->linkedPageContext($classification),
                 $this->threadContextForSearch($history, $message),
             );
@@ -224,7 +225,7 @@ final readonly class TurnWebSearch
             ]);
 
             $perfTimer?->start('search_brave');
-            $searchResults = $this->webSearch->search($searchQuery, ['country' => $language, 'search_lang' => $language], $message->getUserId());
+            $searchResults = $this->webSearch->search($searchQuery, ['country' => $language, 'search_lang' => $language], Message::personOf($message));
             $perfTimer?->stop('search_brave');
 
             if (!$searchResults || empty($searchResults['results'])) {
@@ -347,7 +348,7 @@ final readonly class TurnWebSearch
         }
 
         try {
-            $deepened = $this->webResearch->deepen($searchResults, (string) $message->getText(), $message->getUserId(), $status->asCallable(), $maxPages);
+            $deepened = $this->webResearch->deepen($searchResults, (string) $message->getText(), Message::personOf($message), $status->asCallable(), $maxPages);
         } catch (\Throwable $e) {
             $this->logger->warning('MessageProcessor: reading search result pages failed', [
                 'message_id' => $message->getId(),

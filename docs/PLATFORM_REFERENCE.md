@@ -81,7 +81,7 @@ curl -fsSL https://raw.githubusercontent.com/metadist/synaplan/main/install.sh |
   bash -s -- --mode server --domain https://ai.example.com
 ```
 
-The same steps by hand are in [Installation](INSTALLATION.md) and [deploy/README.md](../deploy/README.md). Flags: `bash install.sh --help`.
+The same steps by hand are in [Installation](INSTALLATION.md) and [deploy/README.md](../deploy/README.md). Flags: `bash install.sh --help`. Every line `deploy/.env` can hold, and what it does, is in [Settings of a Self-Hosted Install](CONFIGURATION_SELFHOST.md).
 
 One-liner for the development stack, if you would rather not clone by hand:
 
@@ -179,7 +179,7 @@ Open **<http://localhost:5173>**. The API is at <http://localhost:8000>, the API
 - **MCP Server** *(early access)* — Connect AI clients (Claude, Cursor, …) over the Model Context Protocol; your RAG and memories become tools at `POST /mcp` ([MCP guide](https://docs.synaplan.com/mcp))
 - **MCP Client** *(early access)* — Connect *your* MCP servers (Jira, Confluence, CRM, wiki, n8n, …) under **Manage → Connections → MCP Servers**. The planner pulls live data via `mcp_fetch` and can create tickets or pages via `mcp_action`. Each tool of a connection is set to Auto, Approve or Block under its **Permissions**; destructive tools ask by default (see [docs/CONNECTIONS.md](CONNECTIONS.md#tool-permissions-every-mcp-connection)). SSRF-guarded, per-topic opt-in. Seeded `BCONFIG` flags (`MCP.CLIENT_ENABLED`, `MULTITASK.MCP_FETCH_ENABLED`, `MULTITASK.MCP_ACTION_ENABLED`) turn this on; an explicit `0` row is the operator kill switch. See [docs/MULTITASK_DATA_NODES.md](MULTITASK_DATA_NODES.md)
 - **Hub** — Reach the services you connected (MCP connections, custom tools) from your own scripts and AI clients through Synaplan: `GET /api/v1/hub/tools`, `POST /api/v1/hub/call`, or the same tools on the MCP server. Each person shares a service under **Apps → Hub** (Off, Read only, Read and write); a key needs `hub:read` or `hub:write`; tool permissions, approvals and the audit log apply ([docs/HUB.md](HUB.md))
-- **Claude Code & Anthropic-compatible API** — Point Claude Code or any Anthropic-protocol client at your instance (`POST /v1/messages`); configure under **Manage → Developer & devices → Coding clients** ([guide](ANTHROPIC_COMPATIBLE_API.md))
+- **Claude Code & Anthropic-compatible API** — Point Claude Code or any Anthropic-protocol client at your instance (`POST /v1/messages`); configure under **Manage → Developer & devices → Coding clients**, or from the environment ([guide](ANTHROPIC_COMPATIBLE_API.md), [self-hosted steps](CONFIGURATION_SELFHOST.md#switch-coding-clients-on))
 
 ---
 
@@ -194,12 +194,12 @@ A new OpenAI-compatible provider is one class. Names, icons, the key check and t
 | OpenAI | `OPENAI_API_KEY` | GPT-5.6 Sol / Terra / Luna, GPT-5.5 (+ Pro), GPT-5.4 (+ mini), GPT Image, Whisper, text-embedding-3 |
 | Anthropic | `ANTHROPIC_API_KEY` | Claude Opus 5.6 / 5.5 / 5, Sonnet 5.6 / 5.5 / 5, Fable 5.2 / 5.1 / 5, Opus 4.8, Haiku 5.5 (chat + vision) |
 | Google Gemini | `GOOGLE_GEMINI_API_KEY` | Gemini 3.x / 2.5 chat + vision, Nano Banana (incl. Pro / Lite), Veo 3.1, Gemini TTS |
-| Groq | `GROQ_API_KEY` | Qwen 3.6 27B (chat + vision), GPT-OSS 20B/120B, Whisper Large v3 |
-| Mistral 🇫🇷 | `MISTRAL_API_KEY` | Mistral Medium 3.5 (+ vision), Mistral Large 3, Mistral Large 4 (+ vision), Mistral 5 Flash and Nano (+ vision, preview), Voxtral transcription + TTS |
+| Groq | `GROQ_API_KEY` | Qwen 3.8 27B (chat + vision), GPT-OSS 20B/120B, Whisper Large v3 |
+| Mistral 🇫🇷 | `MISTRAL_API_KEY` | Mistral Large 4 (+ vision), Mistral 5 Flash and Nano (+ vision, preview), Voxtral Mini Transcribe 3 + Voxtral Mini TTS 3 |
 | xAI | `XAI_API_KEY` | Grok 4.7 / 4.6 / 4.5 (+ vision, 500K context), Grok Imagine image + video (incl. Pro / 1.5 tiers) |
 | [Meta](https://dev.meta.ai/) | `META_API_KEY` | Muse Spark 1.3, Muse Wonder (+ vision), Muse Image, Muse Voice Transcribe — Meta Model API |
 | [Cerebras](https://cloud.cerebras.ai/) | `CEREBRAS_API_KEY` | Qwen 3.8 27B (+ vision), GPT OSS 120B — very fast inference (~2,000–3,000 tokens/s) |
-| [TrustedTokens](https://trustedtokens.eu/) 🇩🇪 | `TRUSTEDTOKENS_API_KEY` | GLM 5.3 (+ Flash vision), Chimera, Qwen3.6 35B (+ vision), GPT OSS 120B — sovereign inference on German GPUs (TNG), zero data retention |
+| [TrustedTokens](https://trustedtokens.eu/) 🇩🇪 | `TRUSTEDTOKENS_API_KEY` | GLM 5.3, GLM 5.3 Flash (+ vision), Chimera, GPT OSS 120B — sovereign inference on German GPUs (TNG), zero data retention |
 | [A2Agent](https://a2agent.me/) 🇨🇳 | `A2AGENT_API_KEY` | Qwen3.8 MAX / Flash (+ vision), DeepSeek V4 Pro / Flash, MiniMax M3 — Chinese frontier models via the A2Agent gateway |
 | HuggingFace | `HUGGINGFACE_API_KEY` | Kimi K3.1 Pro / K3 / K2.6 (chat + vision) |
 | TheHive | `THEHIVE_API_KEY` | Flux Schnell, SDXL |

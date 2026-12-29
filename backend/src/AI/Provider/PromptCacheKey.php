@@ -28,6 +28,13 @@ final class PromptCacheKey
     /** The request option that carries the key. */
     public const OPTION = 'cache_key';
 
+    /**
+     * Option of a call whose last block holds for this call only: the next
+     * call of the chat does not send it again. Claude's marker then goes on
+     * the block before it, so the next call reads up to there.
+     */
+    public const LAST_BLOCK_ONCE = 'cache_last_block_once';
+
     /** The sorter's call on each message. */
     public const STEP_SORT = 'sort';
 
@@ -61,6 +68,12 @@ final class PromptCacheKey
     public static function optionForChatStep(?int $chatId, string $step): array
     {
         return null !== $chatId && $chatId > 0 ? [self::OPTION => self::forChatStep($chatId, $step)] : [];
+    }
+
+    /** The turns of one research run's lead: each sends the prompt and the turns before it again. */
+    public static function forResearchLead(string $runId): string
+    {
+        return 'research-'.$runId.'-lead';
     }
 
     /**

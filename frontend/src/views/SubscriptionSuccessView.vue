@@ -53,7 +53,7 @@
             data-testid="text-new-level"
             class="text-lg font-semibold text-green-500 mb-8"
           >
-            {{ $t('subscription.success.newPlan') }}: {{ newLevel }}
+            {{ $t('subscription.success.newPlan') }}: {{ levelName(newLevel) }}
           </p>
           <button
             type="button"
@@ -130,10 +130,12 @@ import { useRoute, useRouter } from 'vue-router'
 import MainLayout from '@/components/MainLayout.vue'
 import { subscriptionApi } from '@/services/api/subscriptionApi'
 import { useAuthStore } from '@/stores/auth'
+import { useLevelName } from '@/composables/useLevelName'
 
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
+const { levelName } = useLevelName()
 const authStore = useAuthStore()
 const isTopup = computed(() => route.query.kind === 'topup')
 
@@ -157,16 +159,16 @@ async function syncSubscription() {
       await authStore.refreshUser()
     } else if (result.success && result.level === 'NEW') {
       // Subscription not found yet, might need retry
-      errorMessage.value = result.message || 'Subscription not yet active. Please retry.'
+      errorMessage.value = t('subscription.success.errorNotActive')
       syncSuccess.value = false
     } else {
       syncSuccess.value = false
-      errorMessage.value = 'Could not activate subscription.'
+      errorMessage.value = t('subscription.success.errorActivate')
     }
   } catch (error: unknown) {
     console.error('Sync failed:', error)
     syncSuccess.value = false
-    errorMessage.value = getErrorMessage(error) || 'Failed to sync subscription'
+    errorMessage.value = getErrorMessage(error) || t('subscription.success.errorSync')
   } finally {
     syncing.value = false
   }

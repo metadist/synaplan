@@ -46,6 +46,12 @@ final class ProjectBoardReply
         return $ops;
     }
 
+    /** Whether the answer is the list that was asked for; one that was cut off is not. */
+    public static function isWhole(string $answer): bool
+    {
+        return null !== self::entries($answer);
+    }
+
     /**
      * What the model read out of a line typed on the Tasks or Calendar tab:
      * the fields of each item. Null when the answer is not shaped as asked,
@@ -82,8 +88,23 @@ final class ProjectBoardReply
             return null;
         }
         $data = json_decode(substr($answer, $start, $end - $start + 1), true, 16);
+        $items = \is_array($data) ? ($data['items'] ?? null) : null;
+        // Now and then a model writes the list as a text that holds the whole answer again.
+        if (\is_string($items) && $items !== $answer && str_contains($items, '[')) {
+            return self::entries($items) ?? self::listed($items);
+        }
 
-        return \is_array($data) && \is_array($data['items'] ?? null) ? $data['items'] : null;
+        return \is_array($items) ? $items : null;
+    }
+
+    /**
+     * @return list<mixed>|null
+     */
+    private static function listed(string $items): ?array
+    {
+        $data = json_decode($items, true, 16);
+
+        return \is_array($data) && array_is_list($data) ? $data : null;
     }
 
     /**
@@ -151,6 +172,6 @@ final class ProjectBoardReply
             $fields['contact'] = mb_substr(trim($fields['contact']), 0, ProjectItemInput::CONTACT_MAX);
         }
 
-        return $fields;
+        return ProjectItem::KIND_DATE === $kind ? ProjectBoardRepeat::settle($fields) : $fields;
     }
 }

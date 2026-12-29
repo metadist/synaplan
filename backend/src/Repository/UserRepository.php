@@ -302,6 +302,21 @@ class UserRepository extends ServiceEntityRepository
     }
 
     /**
+     * Whether the account is still there. Asks the table, not the entity this
+     * process may hold: an account can be deleted in another request while a
+     * long one works for it.
+     */
+    public function exists(int $userId): bool
+    {
+        return null !== $this->createQueryBuilder('u')
+            ->select('u.id')
+            ->where('u.id = :id')
+            ->setParameter('id', $userId)
+            ->getQuery()
+            ->getOneOrNullResult();
+    }
+
+    /**
      * Number of administrators, locking every admin row for update.
      *
      * MUST be called inside a transaction — the PESSIMISTIC_WRITE lock is what
@@ -490,6 +505,17 @@ class UserRepository extends ServiceEntityRepository
         return str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $value);
     }
 
+    /**
+     * The accounts one door made, by the origin and the reference it wrote:
+     * `system` with `localtest` for the local test accounts.
+     *
+     * @return list<User>
+     */
+    public function findByOrigin(AccountOrigin $origin, string $originRef): array
+    {
+        return $this->findBy(['origin' => $origin->value, 'originRef' => $originRef], ['id' => 'ASC']);
+    }
+
     public function save(User $user): void
     {
         $this->getEntityManager()->persist($user);
@@ -575,6 +601,31 @@ class UserRepository extends ServiceEntityRepository
         $stored = $statement->executeQuery()->fetchOne();
 
         return is_string($stored) ? json_decode($stored, true) : null;
+    }
+
+    /**
+     * The ids of the accounts whose stored reload choice has the automatic
+     * reload switched on, in id order, after $afterId. Whether a reload is
+     * due is not read here ({@see \App\Service\Billing\Reload\AutoReload}).
+     * A column that holds no JSON object counts as off.
+     *
+     * @return list<int>
+     */
+    public function idsWithAutoReloadOnAfter(int $afterId, int $limit): array
+    {
+        // A JSON true and the string "true" both compare equal to 'true', so the type is asked as well.
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            "SELECT BID FROM BUSER
+              WHERE BID > :after
+                AND JSON_TYPE(JSON_EXTRACT(BPAYMENTDETAILS, '$.reload.auto')) = 'BOOLEAN'
+                AND JSON_EXTRACT(BPAYMENTDETAILS, '$.reload.auto') = 'true'
+              ORDER BY BID ASC
+              LIMIT :limit"
+        );
+        $statement->bindValue('after', $afterId, ParameterType::INTEGER);
+        $statement->bindValue('limit', $limit, ParameterType::INTEGER);
+
+        return array_map(intval(...), $statement->executeQuery()->fetchFirstColumn());
     }
 
     /** The JSON path of a top-level key of BPAYMENTDETAILS. Anything but a plain key is refused. */

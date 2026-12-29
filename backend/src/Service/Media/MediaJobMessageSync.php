@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Media;
 
 use App\AI\Exception\ChatFailureReason;
+use App\Entity\Message;
 use App\Repository\MessageRepository;
 use App\Service\Chat\Incognito\IncognitoSessions;
 use App\Service\File\ThumbnailService;
@@ -78,6 +79,10 @@ final readonly class MediaJobMessageSync
 
         $message = $this->messageRepository->find($messageId);
         if (null === $message) {
+            // The chat was deleted while the job ran. The file was made, and
+            // the job's row is the only one that counts it (#4139).
+            $this->usageRecorder->record($job);
+
             return;
         }
 
@@ -171,7 +176,7 @@ final readonly class MediaJobMessageSync
      * any note about where it could not be saved, or, when it was cancelled
      * and nothing was made, no note about saving it.
      */
-    private function writeEndText(MediaJob $job, \App\Entity\Message $message): void
+    private function writeEndText(MediaJob $job, Message $message): void
     {
         $note = $job->getOptions()[MediaJob::OPT_FOLDER_NOTE] ?? null;
         $note = is_string($note) && '' !== $note ? $note : null;
@@ -202,7 +207,7 @@ final readonly class MediaJobMessageSync
         return StoredAdminDiagnostics::userText($error);
     }
 
-    private function persistFailureNotice(\App\Entity\Message $message, MediaJob $job): void
+    private function persistFailureNotice(Message $message, MediaJob $job): void
     {
         if (MediaJob::STATUS_FAILED !== $job->getStatus() && MediaJob::STATUS_TIMED_OUT !== $job->getStatus()) {
             return;
@@ -238,7 +243,7 @@ final readonly class MediaJobMessageSync
         }
     }
 
-    private function rememberNodeDebug(\App\Entity\Message $message, string $nodeId, string $debug): void
+    private function rememberNodeDebug(Message $message, string $nodeId, string $debug): void
     {
         $raw = $message->getMeta('node_error_debug');
         $map = is_string($raw) && '' !== $raw ? json_decode($raw, true) : [];
@@ -257,7 +262,7 @@ final readonly class MediaJobMessageSync
      * taximeter's per-turn auxiliary usage list). Idempotent per job key so a
      * retried sync never duplicates the entry.
      */
-    private function appendUsageExtraMeta(\App\Entity\Message $message, MediaJob $job, string $chargedCost): void
+    private function appendUsageExtraMeta(Message $message, MediaJob $job, string $chargedCost): void
     {
         $raw = $message->getMeta('ai_usage_extra');
         $entries = null !== $raw && '' !== $raw ? json_decode($raw, true) : [];
@@ -281,7 +286,7 @@ final readonly class MediaJobMessageSync
      * placeholder (generating token / degraded fallback / empty) — never a
      * composed answer that already mentions the image.
      */
-    private function syncMultitaskNodeJob(MediaJob $job, \App\Entity\Message $message, string $state): void
+    private function syncMultitaskNodeJob(MediaJob $job, Message $message, string $state): void
     {
         $this->syncTaskPlanCard($job, $message, $state);
         if (MediaJob::STATUS_COMPLETED === $job->getStatus()) {
@@ -303,7 +308,7 @@ final readonly class MediaJobMessageSync
         }
     }
 
-    private function replacePlaceholderReply(\App\Entity\Message $message, string $replacement, MediaJob $job): void
+    private function replacePlaceholderReply(Message $message, string $replacement, MediaJob $job): void
     {
         if (!PlaceholderReply::isPlaceholder($message->getText())) {
             return;
@@ -327,7 +332,7 @@ final readonly class MediaJobMessageSync
      * even though the render finished. The card is matched by nodeId — the
      * plan validator guarantees node ids are unique within a plan.
      */
-    private function syncTaskPlanCard(MediaJob $job, \App\Entity\Message $message, string $state): void
+    private function syncTaskPlanCard(MediaJob $job, Message $message, string $state): void
     {
         $jobResult = $job->getResult();
         $file = is_array($jobResult['file'] ?? null) ? $jobResult['file'] : null;
@@ -397,9 +402,8 @@ final readonly class MediaJobMessageSync
     private function chargedCost(MediaJob $job): ?string
     {
         $recorded = $this->usageRecorder->record($job);
-        $stashed = $job->getOptions()['_usage_charged_cost'] ?? null;
 
-        return $recorded->chargedCost ?? (is_string($stashed) ? $stashed : null);
+        return $recorded->chargedCost ?? $this->usageRecorder->chargedCost($job);
     }
 
     /**
@@ -430,7 +434,7 @@ final readonly class MediaJobMessageSync
      * A job a chat run started: its file joins the run's message, the job is
      * billed, and the run hears of it through the terminal event. The
      * message's text belongs to the run and is left alone; a message of
-     * another account or chat takes nothing.
+     * another person or chat takes nothing.
      */
     private function settleForRun(MediaJob $job): void
     {
@@ -446,7 +450,7 @@ final readonly class MediaJobMessageSync
             return;
         }
         $message = null === $run ? null : $this->messageRepository->find($run['message']);
-        $ours = null !== $message && $message->getUserId() === $job->getUserId() && $message->getChatId() === $job->getChatId();
+        $ours = null !== $message && Message::personOf($message) === $job->getUserId() && $message->getChatId() === $job->getChatId();
         if ($ours && MediaJob::STATUS_COMPLETED === $job->getStatus()) {
             $this->attachFile($job, $message);
         }
@@ -487,7 +491,7 @@ final readonly class MediaJobMessageSync
         }
     }
 
-    private function attachGeneratedFile(MediaJob $job, \App\Entity\Message $message): void
+    private function attachGeneratedFile(MediaJob $job, Message $message): void
     {
         $relativePath = $this->attachFile($job, $message);
         if (null === $relativePath) {
@@ -512,7 +516,7 @@ final readonly class MediaJobMessageSync
      * Returns the file's path inside the upload directory, or null when there
      * was nothing to add.
      */
-    private function attachFile(MediaJob $job, \App\Entity\Message $message): ?string
+    private function attachFile(MediaJob $job, Message $message): ?string
     {
         $relativePath = self::relativePath($job);
         if (null === $relativePath) {

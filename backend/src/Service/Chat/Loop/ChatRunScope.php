@@ -22,12 +22,18 @@ use App\Service\Project\ProjectTurnContext;
  *
  * A guest's run belongs to the account every guest shares: only its chat
  * is the guest's own, so it gets no tool that reads or writes the account.
+ *
+ * In a chat several people write in ({@see $shared}) a run works with what
+ * belongs to the chat: its messages, its files and the files of its project,
+ * all in the account of the chat's owner. Of the person who asks it reads
+ * nothing they saved, and it writes nothing for them outside the chat.
  */
 final readonly class ChatRunScope
 {
     /**
      * @param list<int> $incognitoFiles
      * @param bool      $savedContext   an incognito run's "Use saved memories and knowledge", as its turn sent it
+     * @param bool      $shared         several people write in the chat ({@see \App\Service\Chat\Shared\SharedChats})
      */
     public function __construct(
         public User $user,
@@ -36,6 +42,7 @@ final readonly class ChatRunScope
         public ?string $incognito = null,
         public array $incognitoFiles = [],
         public bool $savedContext = false,
+        public bool $shared = false,
     ) {
     }
 
@@ -58,25 +65,32 @@ final readonly class ChatRunScope
         return GuestSessionService::isSystemProcessor($this->user);
     }
 
-    /** The run may use only the tools that need no account of a person: incognito and guests. */
+    /** The run may use only the tools that need no account of a person: incognito, guests, and a chat several people write in. */
     public function isAccountFree(): bool
     {
-        return $this->isIncognito() || $this->isGuest();
+        return $this->isIncognito() || $this->isGuest() || $this->shared;
     }
 
     /**
      * Whether the run may read what the person saved beyond the chat: their
      * knowledge and their mailbox. A person's own chat may. An incognito run
      * may while "Use saved memories and knowledge" is on, and stores nothing.
-     * A guest's run never: every guest shares the account.
+     * A guest's run never: every guest shares the account. Nor does a run in
+     * a chat several people write in: the others would read it.
      */
     public function readsSaved(): bool
     {
-        if ($this->isGuest()) {
+        if ($this->isGuest() || $this->shared) {
             return false;
         }
 
         return !$this->isIncognito() || $this->savedContext;
+    }
+
+    /** The account the messages, the files and the project of the chat lie in. */
+    public function accountId(): int
+    {
+        return (int) ($this->shared && null !== $this->chat ? $this->chat->getUserId() : $this->user->getId());
     }
 
     /** The chat's ID; 0 for an incognito run. */
@@ -92,6 +106,6 @@ final readonly class ChatRunScope
             return $files->findIncognito((int) $this->user->getId(), $this->incognitoFiles, $fileId);
         }
 
-        return $files->findInChat((int) $this->user->getId(), $this->chatId(), $this->project?->groupKey, $fileId);
+        return $files->findInChat($this->accountId(), $this->chatId(), $this->project?->groupKey, $fileId);
     }
 }

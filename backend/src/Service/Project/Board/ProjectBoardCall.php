@@ -27,7 +27,6 @@ final readonly class ProjectBoardCall
     private const USAGE_ACTION = 'MESSAGE_DIGEST';
 
     private const TEMPERATURE = 0.1;
-    private const MAX_TOKENS = 2000;
 
     public function __construct(
         private AiFacade $ai,
@@ -44,7 +43,7 @@ final readonly class ProjectBoardCall
      */
     public function ask(User $user, string $instruction, string $prompt, bool $again = false): ?string
     {
-        return $this->priced($user, $instruction, $prompt, null, $again)['content'] ?? null;
+        return $this->run($user, $instruction, $prompt, null, ProjectBoardSchema::build($again))['content'] ?? null;
     }
 
     /** The same call for another question about the board, with the shape its answer takes. */
@@ -86,7 +85,7 @@ final readonly class ProjectBoardCall
             'provider' => $config['provider'],
             'model' => $config['model'],
             'temperature' => self::TEMPERATURE,
-            'max_tokens' => self::MAX_TOKENS,
+            'max_tokens' => $this->models->answerTokens($userId),
             'caller_meters' => true,
             'usage_action' => self::USAGE_ACTION,
         ];

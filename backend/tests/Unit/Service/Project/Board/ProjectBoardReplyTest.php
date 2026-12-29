@@ -131,6 +131,15 @@ final class ProjectBoardReplyTest extends TestCase
         return [...['op' => 'add', 'kind' => 'task', 'ref' => null, 'said' => 'stated', 'from' => 'message', 'quote' => 'the words', 'title' => 'A task'], ...$with];
     }
 
+    public function testAListWrittenAsATextThatHoldsTheAnswerAgainIsRead(): void
+    {
+        $inner = self::reply([['op' => 'add', 'kind' => 'task', 'said' => 'stated', 'from' => 'message', 'quote' => 'call the notary', 'title' => 'Call the notary']]);
+
+        self::assertCount(1, ProjectBoardReply::parse((string) json_encode(['items' => $inner])));
+        self::assertCount(1, ProjectBoardReply::parse((string) json_encode(['items' => json_encode(json_decode($inner, true)['items'])])));
+        self::assertSame([], ProjectBoardReply::parse('{"items": "[1, 2"}'));
+    }
+
     /**
      * @param list<mixed> $items
      */

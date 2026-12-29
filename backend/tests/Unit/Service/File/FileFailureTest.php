@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Service\File;
 
 use App\Service\File\FileFailure;
 use App\Service\File\Mail\ParsedMail;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -26,5 +27,28 @@ final class FileFailureTest extends TestCase
         self::assertSame(FileFailure::NO_TEXT, FileFailure::of(null, false));
         self::assertSame(FileFailure::NO_TEXT, FileFailure::of('Something else.', false));
         self::assertSame(FileFailure::NO_SPEECH, FileFailure::of(null, true));
+    }
+
+    /**
+     * @param string|null $blocked what the reader of web pages says, null for a page that did not answer
+     */
+    #[DataProvider('unreadPages')]
+    public function testAPageSaysWhatThePersonCanDo(?string $blocked, string $code): void
+    {
+        self::assertSame($code, FileFailure::ofPage($blocked));
+    }
+
+    /**
+     * @return iterable<string, array{?string, string}>
+     */
+    public static function unreadPages(): iterable
+    {
+        yield 'a login' => ['login_wall', FileFailure::PAGE_LOGIN];
+        yield 'no programs wanted' => ['bot_blocked', FileFailure::PAGE_REFUSED];
+        yield 'a file, not a page' => ['unsupported_content', FileFailure::PAGE_UNSUPPORTED];
+        yield 'an empty page' => ['no_text', FileFailure::PAGE_NO_TEXT];
+        yield 'an address inside the network' => ['blocked_address', FileFailure::PAGE_UNREACHABLE];
+        yield 'going in circles' => ['redirect_loop', FileFailure::PAGE_UNREACHABLE];
+        yield 'no answer, or an error' => [null, FileFailure::PAGE_UNREACHABLE];
     }
 }

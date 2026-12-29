@@ -10,6 +10,7 @@ use App\AI\Interface\ChatProviderInterface;
 use App\AI\Provider\ChatSamplingFields;
 use App\AI\Provider\ChatStopReason;
 use App\AI\Stream\GeminiStreamDecoder;
+use App\AI\Stream\UsageAtStop;
 use App\AI\StructuredOutput\StructuredOutputSchema;
 use App\AI\StructuredOutput\StructuredOutputTranslator;
 use App\AI\Tool\ToolCallAccumulator;
@@ -83,7 +84,7 @@ final class GoogleChat
 
             $this->api->checkFinishReason($data);
 
-            $usage = GoogleUsage::fromMetadata(\is_array($data['usageMetadata'] ?? null) ? $data['usageMetadata'] : []);
+            $usage = GoogleUsage::fromMetadata(\is_array($data['usageMetadata'] ?? null) ? $data['usageMetadata'] : [], (string) $model);
 
             $textContent = '';
             $toolCalls = [];
@@ -163,7 +164,7 @@ final class GoogleChat
             // method's return value, so the deltas are folded here as well
             // as forwarded.
             $toolCalls = new ToolCallAccumulator();
-            $result = ['usage' => $this->readStream($response, $toolCalls->foldAndForward($callback))];
+            $result = ['usage' => $this->readStream($response, $toolCalls->foldAndForward($callback), (string) $model)];
 
             return $toolCalls->isEmpty() ? $result : $result + ['tool_calls' => $toolCalls->complete()];
         } catch (ProviderException $e) {
@@ -199,15 +200,12 @@ final class GoogleChat
      *
      * @return array<string, int>
      */
-    private function readStream(ResponseInterface $response, callable $callback): array
+    private function readStream(ResponseInterface $response, callable $callback, string $model): array
     {
-        $usage = [
-            'prompt_tokens' => 0,
-            'completion_tokens' => 0,
-            'total_tokens' => 0,
-            'cached_tokens' => 0,
-            'cache_creation_tokens' => 0,
-        ];
+        $usage = GoogleUsage::fromMetadata([]);
+        $callback = UsageAtStop::carriedBy($callback, static function () use (&$usage): array {
+            return $usage;
+        });
         $finishReason = null;
         $sawFunctionCall = false;
         $toolIndex = 0;
@@ -228,7 +226,7 @@ final class GoogleChat
                 $this->api->checkFinishReason($data);
 
                 if (isset($data['usageMetadata']) && \is_array($data['usageMetadata'])) {
-                    $usage = GoogleUsage::fromMetadata($data['usageMetadata']);
+                    $usage = GoogleUsage::fromMetadata($data['usageMetadata'], $model);
                 }
 
                 $candidate = \is_array($data['candidates'][0] ?? null) ? $data['candidates'][0] : [];

@@ -5,6 +5,7 @@
  * in one worker.
  */
 import AxeBuilder from '@axe-core/playwright'
+import type { Locator } from '@playwright/test'
 import { test, expect, type Page } from '../test-setup'
 import { selectors } from './selectors'
 import { TIMEOUTS } from '../config/config'
@@ -93,6 +94,42 @@ export async function expectInsideViewport(page: Page, selector: string, label: 
   expect(box.y, `${label}: clipped top`).toBeGreaterThanOrEqual(0)
   expect(box.x + box.width, `${label}: clipped right`).toBeLessThanOrEqual(viewport.width + 1)
   expect(box.y + box.height, `${label}: clipped bottom`).toBeLessThanOrEqual(viewport.height + 1)
+}
+
+/** Every control is there and stands inside the frame, and none lies on another. */
+export async function expectApartInside(frame: Locator, controls: string[], label: string) {
+  await expect
+    .poll(
+      () =>
+        frame.evaluate((element, selectors) => {
+          const outer = element.getBoundingClientRect()
+          const faults: string[] = []
+          const boxes = selectors.flatMap((selector) => {
+            const box = element.querySelector(selector)?.getBoundingClientRect()
+            if (!box || box.width === 0) {
+              faults.push(`${selector} is missing`)
+              return []
+            }
+            if (box.left < outer.left - 0.5 || box.right > outer.right + 0.5) {
+              faults.push(`${selector} leaves the frame`)
+            }
+            return [{ selector, box }]
+          })
+          boxes.forEach(({ selector, box }, index) => {
+            for (const other of boxes.slice(index + 1)) {
+              const apart =
+                box.right <= other.box.left + 0.5 ||
+                other.box.right <= box.left + 0.5 ||
+                box.bottom <= other.box.top + 0.5 ||
+                other.box.bottom <= box.top + 0.5
+              if (!apart) faults.push(`${selector} lies on ${other.selector}`)
+            }
+          })
+          return faults
+        }, controls),
+      { message: label, timeout: TIMEOUTS.SHORT }
+    )
+    .toEqual([])
 }
 
 /**

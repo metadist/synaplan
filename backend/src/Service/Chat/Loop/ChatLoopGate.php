@@ -16,8 +16,8 @@ use App\Service\Vision\VisionModelResolver;
 /**
  * Whether one streamed web chat turn runs on the loop.
  *
- * Only a plain turn of a signed-in person in their own chat, whose chat
- * model calls tools ({@see ChatLoopModels}), does; an incognito turn too,
+ * Only a plain turn of a signed-in person in a chat they may write in, whose
+ * chat model calls tools ({@see ChatLoopModels}), does; an incognito turn too,
  * when its tab sent the session that will own the run ({@see INCOGNITO_SESSION}),
  * and a guest's turn in the guest's chat (PJ84). "Again with" another
  * model runs on the loop when that model calls tools; it answers the same
@@ -122,7 +122,7 @@ final readonly class ChatLoopGate
      */
     public function picturesByTool(Message $message, array $options, array $classification): bool
     {
-        return $this->forTurn($message, $options, $classification) && true === $this->vision?->isAvailable($message->getUserId());
+        return $this->forTurn($message, $options, $classification) && true === $this->vision?->isAvailable(Message::personOf($message));
     }
 
     /**
@@ -141,7 +141,7 @@ final readonly class ChatLoopGate
                 return false;
             }
         }
-        if (!$this->config->allows($message->getUserId())) {
+        if (!$this->config->allows(Message::personOf($message))) {
             return false;
         }
 

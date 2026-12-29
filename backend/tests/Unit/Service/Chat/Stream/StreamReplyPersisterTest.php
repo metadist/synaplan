@@ -7,7 +7,9 @@ namespace App\Tests\Unit\Service\Chat\Stream;
 use App\Entity\Chat;
 use App\Entity\File;
 use App\Entity\Message;
+use App\Entity\MessageMeta;
 use App\Entity\User;
+use App\Repository\ChatRepository;
 use App\Repository\FileRepository;
 use App\Service\Chat\Loop\ChatLoopTurn;
 use App\Service\Chat\Stream\ContinuationSeam;
@@ -24,8 +26,10 @@ use App\Service\Chat\Stream\StreamUserInput;
 use App\Service\Infrastructure\PerfTimer;
 use App\Service\Media\MediaCancellationStore;
 use App\Service\Media\MediaJobRebinder;
+use App\Service\Project\ProjectMemoryWall;
 use App\Service\Realtime\SseWriter;
 use App\Service\Usage\TurnUsageRows;
+use App\Tests\Support\ChatOfOnePerson;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -142,6 +146,22 @@ final class StreamReplyPersisterTest extends TestCase
         }
     }
 
+    /** A question lies in the account of its chat, whoever wrote it. So does its answer. */
+    public function testTheAnswerToSomebodyElseLiesInTheAccountOfTheChat(): void
+    {
+        $chat = $this->chat()->setUserId(5);
+        $row = $this->reply($chat->getId(), 5);
+        $this->em->method('find')->willReturn($row);
+        $question = (new Message())->setUserId(5)->setAuthorId(7)->setDirection('IN')->setProviderIndex('WEB')->setText('Make me slides');
+
+        [$answer] = $this->persist('Answer', 'chat', chat: $chat, question: $question);
+        [$handedOver] = $this->persist('Let me look.', 'chat', [ChatLoopTurn::REPLY_ID => 31], $chat, question: $question);
+
+        self::assertSame(5, $answer->outgoing->getUserId());
+        self::assertNull($answer->outgoing->authorId());
+        self::assertSame($row, $handedOver->outgoing);
+    }
+
     public function testAContinuationAppendsToItsAnswerAndKeepsItsRequestHidden(): void
     {
         $answer = (new Message())->setUserId(7)->setDirection('OUT')->setText('First half, ')->setStatus('complete');
@@ -152,6 +172,19 @@ final class StreamReplyPersisterTest extends TestCase
         self::assertSame('First half, second half.', $answer->getText());
         self::assertSame('hidden', $incoming->getStatus());
         self::assertTrue($incoming->isContinuationRequest());
+    }
+
+    /** The rest is written with what others wrote in the chat by now. */
+    public function testAnAnswerFromBeforeTheChatWasSharedStaysOutOfMemoryOnceItGoesOn(): void
+    {
+        $before = (new Message())->setUserId(7)->setChatId(3)->setDirection('OUT')->setText('First half, ')->setStatus('complete');
+        $alone = (new Message())->setUserId(7)->setDirection('OUT')->setText('First half, ')->setStatus('complete');
+
+        $this->persist('second half.', 'general', continued: $before, shared: true);
+        $this->persist('second half.', 'general', continued: $alone);
+
+        self::assertSame(['First half, second half.', '0'], [$before->getText(), $before->getMeta(MessageMeta::KEY_PROJECT)]);
+        self::assertNull($alone->getMeta(MessageMeta::KEY_PROJECT));
     }
 
     public function testAContinuationKeepsTheUsageOfThePartItContinues(): void
@@ -173,7 +206,7 @@ final class StreamReplyPersisterTest extends TestCase
         $answer = (new Message())->setUserId(7)->setDirection('OUT')->setText('First half, ')->setStatus('complete');
         $state = $this->state();
         $state->continued = $answer;
-        $relay = new StreamChunkRelay(new SseWriter(captureMode: true), $this->createStub(MediaCancellationStore::class), '4242');
+        $relay = new StreamChunkRelay(new SseWriter(captureMode: true), $this->createStub(MediaCancellationStore::class), 7, '4242');
         $relay->responseText = 'second';
         $this->em->expects(self::once())->method('flush');
 
@@ -188,7 +221,7 @@ final class StreamReplyPersisterTest extends TestCase
         $state = $this->state();
         $state->continued = $answer;
         $state->seam = new ContinuationSeam('blades and arrow');
-        $relay = new StreamChunkRelay(new SseWriter(captureMode: true), $this->createStub(MediaCancellationStore::class), '4242');
+        $relay = new StreamChunkRelay(new SseWriter(captureMode: true), $this->createStub(MediaCancellationStore::class), 7, '4242');
 
         $this->persister()->beginContinuation($state);
         self::assertSame('blades and ', $answer->getText());
@@ -204,7 +237,7 @@ final class StreamReplyPersisterTest extends TestCase
         $state = $this->state();
         $state->continued = $answer;
         $state->seam = new ContinuationSeam('blades and arrow');
-        $relay = new StreamChunkRelay(new SseWriter(captureMode: true), $this->createStub(MediaCancellationStore::class), '4242');
+        $relay = new StreamChunkRelay(new SseWriter(captureMode: true), $this->createStub(MediaCancellationStore::class), 7, '4242');
 
         $this->persister()->beginContinuation($state);
         $this->persister()->keepUnfinishedContinuation($state, $relay);
@@ -214,7 +247,7 @@ final class StreamReplyPersisterTest extends TestCase
 
     public function testAStoppedTurnThatContinuesNothingStoresNothing(): void
     {
-        $relay = new StreamChunkRelay(new SseWriter(captureMode: true), $this->createStub(MediaCancellationStore::class), '4242');
+        $relay = new StreamChunkRelay(new SseWriter(captureMode: true), $this->createStub(MediaCancellationStore::class), 7, '4242');
         $relay->responseText = 'second';
         $this->em->expects(self::never())->method('flush');
 
@@ -239,10 +272,11 @@ final class StreamReplyPersisterTest extends TestCase
      *
      * @return array{0: StreamReply, 1: list<array<string, mixed>>, 2: Message}
      */
-    private function persist(string $responseText, string $topic, array $metadata = [], ?Chat $chat = null, ?Message $continued = null): array
+    private function persist(string $responseText, string $topic, array $metadata = [], ?Chat $chat = null, ?Message $continued = null, ?Message $question = null, bool $shared = false): array
     {
         $turn = $this->turn();
         $state = $this->state($turn);
+        $state->incoming = $question ?? $state->incoming;
         $state->chat = $chat;
         $state->continued = $continued;
         if (null !== $continued) {
@@ -250,12 +284,12 @@ final class StreamReplyPersisterTest extends TestCase
         }
 
         $sse = new SseWriter(captureMode: true);
-        $relay = new StreamChunkRelay($sse, $this->createStub(MediaCancellationStore::class), '4242');
+        $relay = new StreamChunkRelay($sse, $this->createStub(MediaCancellationStore::class), 7, '4242');
         $relay->responseText = $responseText;
 
         ob_start();
         try {
-            $reply = $this->persister()->persist($sse, $turn, $state, [
+            $reply = $this->persister($shared)->persist($sse, $turn, $state, [
                 'success' => true,
                 'classification' => ['topic' => $topic, 'language' => 'en'],
                 'response' => ['content' => $responseText, 'metadata' => $metadata],
@@ -296,14 +330,18 @@ final class StreamReplyPersisterTest extends TestCase
         return $state;
     }
 
-    private function persister(): StreamReplyPersister
+    private function persister(bool $shared = false): StreamReplyPersister
     {
+        $chats = $this->createStub(ChatRepository::class);
+        $chats->method('find')->willReturn($this->chat());
+
         return new StreamReplyPersister(
             $this->em,
             $this->createStub(StreamGeneratedFiles::class),
             new StreamMessageMeta($this->logger),
             $this->createStub(MediaJobRebinder::class),
             $this->logger,
+            new ProjectMemoryWall($chats, $shared ? ChatOfOnePerson::joinedByOthers() : ChatOfOnePerson::shared()),
         );
     }
 }

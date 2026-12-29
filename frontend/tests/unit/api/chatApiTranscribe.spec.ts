@@ -10,7 +10,7 @@ vi.mock('@/services/api/httpClient', () => ({
   httpClient: (...args: unknown[]) => httpClient(...args),
   getApiBaseUrl: () => 'http://localhost',
   awaitAuthMutation: async () => undefined,
-  isDefinitiveAuthRejection: () => false,
+  refreshAccessToken: async () => ({ success: true }),
 }))
 
 import { chatApi } from '@/services/api/chatApi'

@@ -31,6 +31,7 @@
       "europe": "Europe mix"
     },
     "defaultDescription": "The models recommended by this installation",
+    "planDescription": "The default models of your {plan} plan",
     "unavailable": "No matching provider is set up on this server",
     "applied": "{name} is now active for new answers",
     "applyError": "The model mix could not be switched. Please try again.",
@@ -141,7 +142,8 @@
         "read_document": "Read file",
         "list_files": "Looked through your files",
         "query_table": "Computed a table",
-        "conversation_search": "Searched this chat",
+        "conversation_search": "Searched earlier messages",
+        "project_notes": "Searched the project's notes",
         "tool_search": "Looked for tools",
         "search_mail": "Searched your mail",
         "create_image": "Made an image",
@@ -156,6 +158,7 @@
         "code_execution": "Ran code",
         "analyze_image": "Looked at the image",
         "add_to_knowledge": "Added to your knowledge",
+        "project_plan": "Wrote a plan for the project",
         "add_to_calendar": "Made a calendar entry",
         "share_link": "Made a public link",
         "send_mail": "Sent a mail",
@@ -166,6 +169,19 @@
         "connected_tools": "Looked at your connected tools",
         "tool": "Ran"
       },
+      "notDone": {
+        "web_search": "Did not search the web",
+        "web_fetch": "Page not read",
+        "send_mail": "Mail not sent",
+        "share_link": "Public link not made",
+        "save_to_folder": "Not saved to your folder",
+        "save_to_notion": "Not saved to Notion",
+        "send_to_platform": "Not sent to your cloud",
+        "add_to_calendar": "Calendar entry not made",
+        "add_to_knowledge": "Not added to your knowledge",
+        "run_code": "Code not run",
+        "tool": "Did not run"
+      },
       "count": {
         "search": "{count} search | {count} searches",
         "page": "{count} page | {count} pages",
@@ -173,7 +189,8 @@
         "table": "{count} calculation | {count} calculations",
         "app": "{count} tool | {count} tools",
         "made": "{count} new file | {count} new files",
-        "failed": "{count} failed"
+        "failed": "{count} failed",
+        "declined": "{count} not approved"
       },
       "table": {
         "contains": "{column} contains {value}",
@@ -196,7 +213,8 @@
       "result": "Result",
       "noResult": "Nothing came back.",
       "truncated": "Shortened: only the start is shown.",
-      "failed": "failed"
+      "failed": "failed",
+      "declined": "not approved"
     },
     "listOrigin": {
       "web": "Chat",
@@ -906,6 +924,7 @@
       "url_fetch": "Reading web page",
       "mcp_fetch": "Fetching connected data",
       "mcp_action": "Changing connected data",
+      "tool_call": "Tool",
       "email_search": "Searching your emails",
       "file_analysis": "File analysis",
       "image_generation": "Image",
@@ -1283,6 +1302,10 @@
     "decided": "Decided",
     "emptyPending": "Nothing needs your approval. Cards appear here when a saved task or a chat wants to change something, or when an agent is waiting to be shared with everyone.",
     "emptyDecided": "No earlier decisions yet.",
+    "loadFailedPending": "The waiting approvals could not be loaded. Something may still need your OK.",
+    "loadFailedDecided": "The earlier decisions could not be loaded.",
+    "loadFailedLinked": "The approval this link names could not be loaded.",
+    "loadRetry": "Try again",
     "approve": "Approve",
     "reject": "Reject",
     "sendBack": "Send back",
@@ -1493,6 +1516,12 @@
     "create": "Create",
     "createFailed": "The project could not be created.",
     "sidebarEmpty": "No projects yet.",
+    "showAll": "Show all {count} projects",
+    "showFewer": "Show fewer",
+    "listLoading": "Loading projects",
+    "listFailed": "Your projects could not be loaded.",
+    "beta": "Beta",
+    "betaHint": "Projects are new. Some things may still change.",
     "unavailable": "Projects are not available here.",
     "notFound": "This project does not exist.",
     "loadFailed": "The project could not be loaded.",
@@ -1506,8 +1535,10 @@
     "renameFailed": "The project could not be renamed.",
     "delete": "Delete project",
     "deleteTitle": "Delete \"{name}\"?",
-    "deleteEmpty": "The project and its files will be deleted. This cannot be undone.",
-    "deleteWithChats": "The project and its files will be deleted. What happens to its chat? | What happens to its {n} chats?",
+    "deleteWhat": "The project and its files will be deleted.",
+    "deleteWhatBoard": "The project will be deleted with its files, tasks, dates and notes.",
+    "deleteForGood": "This cannot be undone.",
+    "deleteChats": "What happens to its chat? | What happens to its {n} chats?",
     "deleteKeepChats": "Keep chats",
     "deleteAllChats": "Delete chats too",
     "deleteFailed": "The project could not be deleted.",
@@ -1578,7 +1609,6 @@
       "retry": "Try again",
       "failed": "Could not be read",
       "leftOutLine": "Not taken: {list}",
-      "leftOutMore": "{names} and one more | {names} and {n} more",
       "leftOutReason": {
         "type_refused": "{name} (file type not allowed)",
         "too_large": "{name} (too large)",
@@ -1587,7 +1617,6 @@
         "not_handed_out": "{name} (could not be taken out of the mail)",
         "not_stored": "{name} (could not be stored)"
       },
-      "readLimited": "You had many files read in a short time. Try again later.",
       "readFailed": "The file could not be read again.",
       "unreadMany": "One file is not read yet. | {n} files are not read yet.",
       "readAll": "Read all now",
@@ -1613,20 +1642,11 @@
       "removeMailOnly": "Delete the mail only",
       "removeMailAll": "Delete attachments too",
       "removeFailed": "The file could not be deleted.",
-      "errorRate": "Too many files in a short time. Try again in a minute.",
       "errorLimit": "The project has reached its limit of files.",
+      "errorTextTooLong": "This text is too long. Save it as a file and upload that.",
       "errorTooLarge": "These files are too large to upload together.",
       "errorInvalid": "Please check your input.",
       "errorUpload": "The files could not be uploaded.",
-      "moreRefused": "One more file could not be added. | {n} more files could not be added.",
-      "refused": {
-        "type_refused": "{name}: this kind of file cannot be added.",
-        "too_large": "{name}: the file is too large.",
-        "empty": "{name}: the file is empty. If it sits in a cloud folder, download it first.",
-        "rate_limited": "{name}: too many files in a short time. Try again in a minute.",
-        "storage_full": "{name}: your storage is full. Delete files or move to a larger plan for more space.",
-        "failed": "{name}: the file could not be added."
-      },
       "add": {
         "linkLabel": "Web address",
         "linkHint": "Pages that need a login cannot be read.",
@@ -1634,9 +1654,6 @@
         "textLabel": "Text",
         "submit": "Add",
         "adding": "Adding…",
-        "errorRate": "Too many files in a short time. Try again in a minute.",
-        "errorLimit": "The project has reached its limit of files.",
-        "errorInvalid": "Please check your input.",
         "errorGeneric": "This could not be added."
       },
       "mail": {
@@ -1648,12 +1665,18 @@
       }
     },
     "ai": {
-      "memoryRule": "This project uses only what is in it. Your personal memories stay out."
+      "memoryRule": "This project uses only what is in it. Your personal memories stay out.",
+      "partsLabel": "What to show on this tab",
+      "parts": {
+        "memory": "Memory",
+        "instructions": "Instructions"
+      }
     },
     "chats": {
       "intro": "Chats in this project answer from its files and follow its instructions.",
       "new": "New chat",
       "empty": "No chats in this project yet.",
+      "creating": "Creating the new chat …",
       "createFailed": "The chat could not be created.",
       "leave": "Remove from project",
       "leaveTitle": "Remove chat from project?",
@@ -1671,11 +1694,13 @@
     "board": {
       "added": "Added to the project: {items}",
       "updated": "Updated in the project: {items}",
+      "andMore": "{items} and {count} more",
       "undo": "Undo",
       "undone": "Taken back. The project is as it was before.",
       "undoKept": "{count} item was changed since and stays as it is. | {count} items were changed since and stay as they are.",
       "addQuestion": "Add “{title}” to the project?",
       "doneQuestion": "Mark “{title}” as done?",
+      "cancelledQuestion": "{title} was cancelled. Remove it?",
       "changeQuestion": "Change “{title}” to {to}?",
       "changeQuestionPlain": "Change “{title}” as proposed?",
       "add": "Add",
@@ -1686,6 +1711,9 @@
     "items": {
       "loading": "Loading …",
       "loadFailed": "The list could not be loaded.",
+      "restLoading": "Loading more entries …",
+      "restFailed": "The other entries could not be loaded.",
+      "showAll": "Show all",
       "retry": "Try again",
       "empty": {
         "task": "No tasks yet",
@@ -1726,9 +1754,32 @@
         "monthly": "Every month",
         "yearly": "Every year"
       },
+      "gone": {
+        "place": "no place",
+        "rhythm": "no repetition"
+      },
       "proposedDone": "Proposed: mark as done.",
+      "proposedCancelled": "Proposed: remove, the date was cancelled.",
       "proposedChange": "Proposed change: {to}.",
       "proposedPlain": "A change is proposed.",
+      "fromFile": "From “{name}”",
+      "fileGone": "This file is no longer in the project.",
+      "note": "Note for the AI",
+      "fromChat": "From the chat",
+      "fromGoneFile": "From a file that is no longer in the project",
+      "fromPasted": "From a text or a file in the chat",
+      "addAll": "Add all {count}",
+      "removeAll": "Remove all {count}",
+      "acceptAll": "Accept all {count}",
+      "rejectAll": "Reject all {count}",
+      "addedAll": "{count} suggestion added. | {count} suggestions added.",
+      "removedAll": "{count} entry removed. | {count} entries removed.",
+      "acceptedAll": "{count} suggestion accepted. | {count} suggestions accepted.",
+      "rejectedAll": "{count} suggestion rejected. | {count} suggestions rejected.",
+      "rejected": "“{title}” rejected.",
+      "changeAccepted": "“{title}” changed.",
+      "changeRejected": "“{title}” stays as it is.",
+      "answerKept": "{count} entry had changed meanwhile and stays as it is. | {count} entries had changed meanwhile and stay as they are.",
       "quick": {
         "placeholder": {
           "task": "Add a task …",
@@ -1749,7 +1800,10 @@
         }
       },
       "paid": "Paid",
-      "about": "about {amount}"
+      "about": "about {amount}",
+      "dateMenu": "Options: {name}",
+      "downloadDate": "Download as calendar file",
+      "downloadDateHint": "With its title, time, place, details and contact."
     },
     "status": {
       "sinceToday": "since today",
@@ -1771,7 +1825,13 @@
       "decisions": "Decisions",
       "allTasks": "All {count}",
       "showAll": "Show all {count}",
-      "showLess": "Show fewer"
+      "showLess": "Show fewer",
+      "filesReading": "The AI is reading a file. What it finds appears here for you to confirm. | The AI is reading {n} files. What it finds appears here for you to confirm.",
+      "filesWait": {
+        "budget": "One file is not read yet because your usage budget is used up. The AI goes on by itself as soon as there is budget again. | {n} files are not read yet because your usage budget is used up. The AI goes on by itself as soon as there is budget again.",
+        "full": "One file is not read to its end because this project is full. Remove entries you no longer need, then the AI goes on by itself. | {n} files are not read to their end because this project is full. Remove entries you no longer need, then the AI goes on by itself.",
+        "model": "One file is not read yet because the AI is not answering right now. It tries again by itself. | {n} files are not read yet because the AI is not answering right now. It tries again by itself."
+      }
     },
     "composer": {
       "inProject": "In project: {name}",
@@ -1783,6 +1843,7 @@
       "none": "No project",
       "open": "Open project",
       "empty": "You have no projects yet. Create one in the Chats panel.",
+      "emptyPhone": "You have no projects yet. Open the menu at the top left and press + next to Projects.",
       "row": "Project"
     },
     "move": {
@@ -1797,6 +1858,88 @@
     },
     "menu": {
       "label": "Project menu: {name}"
+    },
+    "export": {
+      "action": "Export",
+      "label": "Export project",
+      "started": "The export is being prepared. The download starts by itself.",
+      "inApp": "The export is being downloaded. Keep the app open.",
+      "percent": "{percent}%",
+      "inDocuments": "Saved in the documents folder: {name}",
+      "withoutChats": "The chats are not in it: your administrator has turned off exporting chats.",
+      "running": "An export is still running. Wait until it is done.",
+      "busy": "Other people's exports are running right now. Try again in a few minutes.",
+      "serverBusy": "The server is busy right now. Try again in a few minutes.",
+      "failed": "The project could not be exported. Please try again.",
+      "title": "Export \"{name}\"",
+      "tooLarge": "The project is too large for one export. Export its files group by group.",
+      "groupTooLarge": "too large to export",
+      "groupOf": "Export group {group}"
+    },
+    "notes": {
+      "intro": "What stands here goes along with every answer in this project. If there are ever too many for the AI model, the newest go along and the AI can look up the rest. The AI adds what you say in the chat; you can add, correct or remove anything.",
+      "placeholder": "Add a note …",
+      "label": "Add a note",
+      "empty": "Nothing noted yet",
+      "emptyHint": "Say it in the chat, or add a note here.",
+      "byYou": "You · {day}",
+      "fromText": "From a pasted text or a file · {day}",
+      "fromFile": "From a file · {day}",
+      "openFile": "Open the file “{name}”",
+      "chat": "“{title}”",
+      "openChat": "Open the chat “{title}”",
+      "edit": "Correct “{title}”",
+      "text": "Note",
+      "detail": "Details",
+      "characters": "At most {max} characters, this is {count}.",
+      "group": {
+        "proposed": "To confirm",
+        "kept": "Notes"
+      },
+      "problem": {
+        "tooLong": "A note has at most {max} characters. Shorten it; more fits into its details when you correct it.",
+        "projectFull": "This project is full. Remove something first.",
+        "failed": "Could not add. Please try again."
+      }
+    },
+    "search": {
+      "label": "Search this project",
+      "loading": "Searching …",
+      "nothing": "Nothing found. Try another word.",
+      "failed": "The search did not work. Please try again.",
+      "limited": "Too many searches. Try again in a minute.",
+      "gone": "This entry is no longer in the project.",
+      "count": "One result | {n} results",
+      "more": "Show more messages",
+      "group": {
+        "chats": "Chats",
+        "items": "Tasks, dates and notes",
+        "files": "Files",
+        "messages": "In the chats"
+      },
+      "kind": {
+        "task": "Task",
+        "date": "Date",
+        "decision": "Decision",
+        "cost": "Cost",
+        "note": "Note"
+      },
+      "from": {
+        "me": "You",
+        "member": "Member",
+        "assistant": "AI"
+      }
+    },
+    "calendarFile": {
+      "drop": "Drop a calendar file here to add its dates",
+      "choose": "Choose a calendar file to add its dates",
+      "read": "Read. Its dates wait for your yes.",
+      "done": "Read.",
+      "nothing": "Read. There is nothing new in it.",
+      "unreadable": "This calendar file could not be read",
+      "tooMany": "This calendar file has too many dates",
+      "full": "This project is full. Remove entries you no longer need, then the file is read again.",
+      "later": "Not read yet. This takes longer than usual. Its dates appear as soon as it is read."
     }
   }
 }

@@ -235,7 +235,8 @@
             "whatsapp": "WhatsApp"
           },
           "system": {
-            "fixture": "Datos de demostración"
+            "fixture": "Datos de demostración",
+            "localtest": "Cuenta de prueba local"
           }
         },
         "estimated": "estimado",
@@ -308,10 +309,11 @@
       "levelConfirmAdmin": "{email} se convierte en administrador con acceso total a todas las funciones de administración. Se aplica de inmediato.",
       "levelConfirmAction": "Cambiar nivel",
       "grantNone": "No hay ninguna concesión registrada.",
+      "grantLine": "{level} mediante {source}",
       "grantRemove": "Quitar la concesión de administrador",
-      "grantRemoveConfirm": "Se quita la concesión de administrador de {removed}. La cuenta se queda con la concesión más alta que quede.",
-      "levelKept": "Esta cuenta también tiene {level} a través de {source}; el nivel que se muestra es el más alto.",
-      "grantRemovedKeeps": "Se ha quitado la concesión de administrador de {removed}. La cuenta conserva {level} a través de {source}.",
+      "grantRemoveConfirm": "Se le quita a {email} la concesión de administrador de {removed}. La cuenta se queda con la concesión más alta que quede.",
+      "levelKept": "Esta cuenta también tiene {level} mediante {source}; el nivel que se muestra es el más alto.",
+      "grantRemovedKeeps": "Se ha quitado la concesión de administrador de {removed}. La cuenta conserva {level} mediante {source}.",
       "grantRemovedNow": "Se ha quitado la concesión de administrador de {removed}. La cuenta ahora es {level}.",
       "levelName": {
         "NEW": "Nuevo",
@@ -326,7 +328,7 @@
       },
       "grantSource": {
         "stripe": "Stripe",
-        "iap": "la App Store",
+        "iap": "una tienda de aplicaciones",
         "code": "un código de registro",
         "admin": "un administrador",
         "directory": "el directorio",
@@ -396,7 +398,33 @@
       "tokens": "tokens",
       "cost": "Costo",
       "activeSubscriptions": "Suscripciones Activas",
-      "subscriptionOverview": "Resumen de Suscripciones"
+      "subscriptionOverview": "Resumen de Suscripciones",
+      "projectBoard": {
+        "title": "Tablero de proyectos",
+        "intro": "Si es correcto lo que la IA escribe en el tablero y si la gente vuelve a él. Solo cifras: sin nombres ni contenido.",
+        "off": "El tablero de proyectos está desactivado para todos.",
+        "loadFailed": "No se pudieron cargar las cifras del tablero de proyectos.",
+        "undone": "Entradas de la IA deshechas",
+        "undoneCount": "{part} de {total} cambios",
+        "undoneGoal": "Objetivo: menos del {percent}",
+        "removed": "{count} más eliminadas después a mano",
+        "accepted": "Propuestas aceptadas",
+        "acceptedCount": "{part} de {total} respondidas",
+        "acceptedGoal": "Objetivo: más del {percent}",
+        "waiting": "{count} aún esperan respuesta",
+        "opens": "Tablero abierto",
+        "opensProjects": "En ningún proyecto | en un proyecto | en {count} proyectos",
+        "met": "Objetivo cumplido",
+        "missed": "Objetivo no cumplido",
+        "few": "Muy pocos para valorar",
+        "none": "Nada todavía",
+        "thirdWeek": "Aún en uso en la semana 3",
+        "thirdWeekHint": "Proyectos de al menos tres semanas en los que alguien escribió durante la tercera semana. No depende del período de arriba.",
+        "withBoard": "Tablero abierto en las dos primeras semanas",
+        "withoutBoard": "Tablero no abierto",
+        "projects": "{part} de {total} proyectos",
+        "thirdWeekFew": "Muy pocos proyectos para comparar: hacen falta al menos {count} en cada grupo."
+      }
     },
     "subscriptions": {
       "title": "Planes de suscripción",
@@ -1255,7 +1283,7 @@
     },
     "perplexity": {
       "title": "Clave API de Perplexity",
-      "message": "Crea una clave API en tu cuenta de Perplexity y pégala aquí para usar los modelos Sonar. La misma clave sirve para la búsqueda web si eliges Perplexity en Configuración del sistema › Búsqueda web."
+      "message": "Crea una clave API en tu cuenta de Perplexity y pégala aquí. Sirve para la búsqueda web si eliges Perplexity en Configuración del sistema › Búsqueda web. Los modelos de chat Sonar ya no se ofrecen."
     },
     "ollama": {
       "title": "IA local con Ollama",

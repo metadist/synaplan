@@ -56,6 +56,21 @@ final class ModelListingServiceTest extends TestCase
         self::assertArrayNotHasKey('endpoint', $rows[1]);
     }
 
+    public function testSpeechRecognitionPricesAreListedPerHour(): void
+    {
+        $perMinute = $this->model(7, 'openai', 'sound2text')->setPriceIn(0.0045)->setInUnit('permin')->setPriceOut(0.0)->setOutUnit('-');
+        $perHour = $this->model(8, 'groq', 'sound2text')->setPriceIn(0.111)->setInUnit('perhour')->setPriceOut(0.0)->setOutUnit('-');
+        $service = $this->listing([$perMinute, $perHour]);
+
+        $rows = $service->forUser($this->user(), includeUnavailable: false, applyGroupPolicy: false)['models']['SOUND2TEXT'];
+
+        self::assertSame([
+            ['amount' => 0.27, 'unit' => 'hour'],
+            ['amount' => 0.111, 'unit' => 'hour'],
+        ], array_column($rows, 'comparablePrice'));
+        self::assertSame(0.0045, $rows[0]['priceIn'], 'the catalog price stays as it is');
+    }
+
     public function testTheDescriptionFallsBackToTheCatalogText(): void
     {
         $seeded = $this->model(8, 'openai', 'chat')->setJson(['description' => 'Seeded by the catalog.']);

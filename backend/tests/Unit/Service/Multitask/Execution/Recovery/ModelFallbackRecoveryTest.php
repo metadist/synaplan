@@ -190,7 +190,7 @@ final class ModelFallbackRecoveryTest extends TestCase
     public function testNoOtherModelIsStartedForATurnThePersonStopped(): void
     {
         $stops = new MediaCancellationStore(new ArrayAdapter());
-        $stops->requestCancel('track-7');
+        $stops->requestCancel(1, 'track-7');
         $models = $this->createStub(FallbackModels::class);
         $models->method('after')->willReturn([5, 6]);
         $runner = $this->runner(static fn (): NodeResult => NodeResult::ok('unused'));

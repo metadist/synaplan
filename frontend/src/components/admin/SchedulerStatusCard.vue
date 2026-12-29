@@ -134,6 +134,7 @@ const JOB_LABEL_KEYS: Record<string, string> = {
   'app:saved-tasks:tick': 'settings.features.scheduler.jobs.savedTasks',
   'app:files:reap-ephemeral': 'settings.features.scheduler.jobs.ephemeralFiles',
   'app:approvals:expire': 'settings.features.scheduler.jobs.approvalsExpire',
+  'app:widget:reap-tests': 'settings.features.scheduler.jobs.widgetTests',
   'app:models:discover': 'settings.features.scheduler.jobs.modelsDiscover',
   'app:updates:check': 'settings.features.scheduler.jobs.updatesCheck',
   'app:models:check-availability': 'settings.features.scheduler.jobs.modelsAvailability',

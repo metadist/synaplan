@@ -30,20 +30,23 @@ final readonly class ProjectFileRows
     }
 
     /**
-     * A project holds at most `MAX_SOURCES` files, counted in the database.
+     * Refuses files beyond the limit an operator set (`PROJECTS.MAX_SOURCES`).
+     *
+     * @throws ProjectException 409
      */
     public function assertRoom(Project $project, int $adding): void
     {
         if (!$this->hasRoom($project, $adding)) {
-            throw ProjectException::limit('A project holds at most '.$this->config->maxSources().' sources');
+            throw ProjectException::limit('A project holds at most '.$this->config->maxSources().' sources', ProjectException::PROJECT_FULL);
         }
     }
 
+    /** Whether the project takes this many more files. Without a limit it always does, and nothing is counted (§0 #219). */
     public function hasRoom(Project $project, int $adding): bool
     {
-        $have = $this->rows->countFilesInFolder($project->getUserId(), $project->getGroupKey());
+        $max = $this->config->maxSources();
 
-        return $have + $adding <= $this->config->maxSources();
+        return null === $max || $this->rows->countFilesInFolder($project->getUserId(), $project->getGroupKey()) + $adding <= $max;
     }
 
     public function has(Project $project, File $file): bool
@@ -63,15 +66,16 @@ final readonly class ProjectFileRows
         if ($existing instanceof ProjectFile) {
             return $existing;
         }
-        $row = new ProjectFile((int) $file->getId(), (int) $project->getId(), $origin ?? self::originOf($file), $addedBy, self::parentOf($file));
+        $row = new ProjectFile((int) $file->getId(), (int) $project->getId(), $origin ?? self::originOf($file->getSource()), $addedBy, self::parentOf($file->getSource(), $file->getSourceId()));
         $this->em->persist($row);
 
         return $row;
     }
 
-    public static function originOf(File $file): string
+    /** @param string $source `BFILES.BSOURCE` */
+    public static function originOf(string $source): string
     {
-        return match ($file->getSource()) {
+        return match ($source) {
             ProjectSourceService::SOURCE_LINK => ProjectFile::ORIGIN_LINK,
             ProjectSourceService::SOURCE_TEXT => ProjectFile::ORIGIN_TEXT,
             MailFileIntake::SOURCE => ProjectFile::ORIGIN_MAIL,
@@ -83,10 +87,9 @@ final readonly class ProjectFileRows
      * The mail an attachment came from. The ID is only ever used inside the
      * same project's list, never to load a file on its own.
      */
-    public static function parentOf(File $file): ?int
+    public static function parentOf(string $source, ?string $sourceId): ?int
     {
-        $sourceId = $file->getSourceId();
-        if (MailFileIntake::SOURCE !== $file->getSource() || null === $sourceId || 1 !== preg_match('/^\d{1,18}$/', $sourceId)) {
+        if (MailFileIntake::SOURCE !== $source || null === $sourceId || 1 !== preg_match('/^\d{1,18}$/', $sourceId)) {
             return null;
         }
 

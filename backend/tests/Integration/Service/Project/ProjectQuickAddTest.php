@@ -16,6 +16,7 @@ use App\Service\Project\Board\ProjectQuickAdd;
 use App\Service\Project\Board\ProjectQuickAddResult;
 use App\Service\Project\Item\ProjectItemChanger;
 use App\Service\Project\Item\ProjectItemInput;
+use App\Service\Project\Item\ProjectItemLimit;
 use App\Service\Project\Item\ProjectItemService;
 use App\Service\Project\Item\ProjectZone;
 use App\Service\Project\ProjectException;
@@ -272,7 +273,7 @@ final class ProjectQuickAddTest extends KernelTestCase
         $zone = static::getContainer()->get(ProjectZone::class);
 
         return new ProjectQuickAdd(
-            new ProjectItemService($this->items, new ProjectItemInput(), new ProjectItemChanger($this->items), $zone, new ProjectsConfig($rows), $this->em),
+            new ProjectItemService($this->items, new ProjectItemInput(), new ProjectItemChanger($this->items), $zone, new ProjectItemLimit($this->items, new ProjectsConfig($rows)), $this->em),
             $call,
             $zone,
             new MockClock('2026-12-22 12:00:00'),

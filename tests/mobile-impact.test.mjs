@@ -262,6 +262,8 @@ const APPROVAL_REQUIRED = {
     'frontend/src/composables/useSocialAuth.ts',
     'frontend/src/services/api/nativeOAuth.ts',
     'frontend/src/services/api/nativeAppleAuth.ts',
+    'frontend/src/services/storedSession.ts',
+    'frontend/src/services/api/refreshVerdict.ts',
     'frontend/src/services/api/nativeAuth.ts',
     'frontend/src/services/biometricLock.ts',
     'frontend/src/composables/useBiometricLock.ts'

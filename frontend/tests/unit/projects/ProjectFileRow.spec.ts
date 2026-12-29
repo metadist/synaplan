@@ -2,11 +2,20 @@ import { describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import ProjectFileRow from '@/components/projects/ProjectFileRow.vue'
 import type { ProjectSourceItem } from '@/services/api/projectsApi'
+import de from '@/i18n/locales/de/files.json'
+import en from '@/i18n/locales/en/files.json'
+import es from '@/i18n/locales/es/files.json'
+import fr from '@/i18n/locales/fr/files.json'
+import tr from '@/i18n/locales/tr/files.json'
 import { englishI18n, projectFile } from './fixtures'
 
 vi.mock('@/services/api/httpClient', () => ({
   getApiBaseUrl: () => 'https://api.example.test',
 }))
+
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ userLevel: 'NEW' }) }))
+vi.mock('@/stores/config', () => ({ useConfigStore: () => ({ billing: { enabled: true } }) }))
+vi.mock('@/composables/usePartnerPlan', () => ({ canBuyPlan: () => true }))
 
 vi.mock('@/services/api/mediaAuth', () => ({
   useMediaSrc: () => ({ mediaSrc: (url: string) => url }),
@@ -113,6 +122,58 @@ describe('ProjectFileRow', () => {
     expect(text).toContain('No text could be read')
     expect(text).not.toContain('raw reader words')
   })
+
+  it.each([
+    'page_login',
+    'page_refused',
+    'page_unsupported',
+    'page_no_text',
+    'page_unreachable',
+    'not_saved',
+  ])('says why a link could not be read in every language: %s', (failure) => {
+    for (const { files } of [en, de, es, fr, tr]) {
+      const sentence = (files.failure as Record<string, string>)[failure]
+      // What happened, and what to do now.
+      expect(sentence).toMatch(/^\p{Lu}[^{]+\. \p{Lu}[^{]+\.$/u)
+      expect(sentence).not.toMatch(/HTTP|\d/)
+    }
+    const wrapper = mountRow(
+      projectFile({ kind: 'link', state: 'failed', failure, reason: 'HTTP 403' })
+    )
+    const text = find(wrapper, 'text-project-file-failed').text()
+    expect(text).toContain((en.files.failure as Record<string, string>)[failure])
+    expect(text).not.toContain('HTTP 403')
+    expect(find(wrapper, 'btn-project-file-retry').exists()).toBe(true)
+  })
+
+  it('says a full storage in the words the upload uses', () => {
+    const wrapper = mountRow(
+      projectFile({ kind: 'link', state: 'failed', failure: 'storage_full', reason: 'raw words' })
+    )
+    const text = find(wrapper, 'text-project-file-failed').text()
+    expect(text).toContain(en.files.refusal.storage.plan)
+    expect(text).not.toContain('raw words')
+  })
+
+  it.each([
+    ['unreadable', 'This calendar file could not be read'],
+    ['tooMany', 'This calendar file has too many dates'],
+    [
+      'full',
+      'This project is full. Remove entries you no longer need, then the file is read again.',
+    ],
+  ] as const)('says why a calendar file brought no dates: %s', (calendar, sentence) => {
+    const wrapper = mountRow(projectFile({ name: 'dates.ics', calendar }))
+    expect(find(wrapper, 'text-project-file-left-out').text()).toBe(sentence)
+  })
+
+  it.each(['read', 'nothing'] as const)(
+    'says nothing of a calendar file that was %s',
+    (calendar) => {
+      const wrapper = mountRow(projectFile({ name: 'dates.ics', calendar }))
+      expect(find(wrapper, 'text-project-file-left-out').exists()).toBe(false)
+    }
+  )
 
   it('says nothing about left-out parts when a mail brought everything', () => {
     const wrapper = mountRow(

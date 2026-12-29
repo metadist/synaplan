@@ -113,6 +113,34 @@ final class StripeReloadChargeGatewayTest extends TestCase
         self::assertNull($this->gateway()->savedMethod('cus_test_only', null), 'a method whose type is not known is not charged');
     }
 
+    public function testTheSavedCardIsShownByItsNetworkItsLastDigitsAndItsExpiry(): void
+    {
+        $this->stripe->expect('GET', '/v1/subscriptions/sub_test_gw', ['id' => 'sub_test_gw', 'default_payment_method' => [
+            'id' => 'pm_test_sub_card',
+            'type' => 'card',
+            'card' => ['brand' => 'mastercard', 'last4' => '4444', 'exp_month' => 8, 'exp_year' => 2031, 'fingerprint' => 'fp_test_not_shown'],
+        ]]);
+
+        $card = $this->gateway()->savedCard('cus_test_gw', 'sub_test_gw');
+
+        self::assertSame(['kind' => 'card', 'brand' => 'mastercard', 'last4' => '4444', 'exp_month' => 8, 'exp_year' => 2031], $card?->toArray(), 'nothing else of the card leaves the gateway');
+    }
+
+    public function testLinkIsShownWithoutACardAndAnotherMethodIsNotShownAtAll(): void
+    {
+        $this->stripe
+            ->expect('GET', '/v1/subscriptions/sub_test_gw', ['id' => 'sub_test_gw', 'default_payment_method' => null])
+            ->expect('GET', '/v1/customers/cus_test_gw', ['id' => 'cus_test_gw', 'invoice_settings' => ['default_payment_method' => ['id' => 'pm_test_link', 'type' => 'link']]]);
+        self::assertSame(['kind' => 'link', 'brand' => null, 'last4' => null, 'exp_month' => null, 'exp_year' => null], $this->gateway()->savedCard('cus_test_gw', 'sub_test_gw')?->toArray());
+
+        $this->stripe->expect('GET', '/v1/subscriptions/sub_test_sepa', ['id' => 'sub_test_sepa', 'default_payment_method' => ['id' => 'pm_test_sepa', 'type' => 'sepa_debit']]);
+        self::assertNull($this->gateway()->savedCard('cus_test_sepa', 'sub_test_sepa'), 'the method a reload does not charge is not the card on file');
+
+        $this->stripe->expect('GET', '/v1/customers/cus_test_down', ['error' => ['type' => 'api_error', 'message' => 'Stripe is down.']], 500);
+        $this->expectException(ReloadGatewayUnavailable::class);
+        $this->gateway()->savedCard('cus_test_down', null);
+    }
+
     public function testADeclinedCardIsAnAnswerWithStripesCode(): void
     {
         $this->stripe->expect('POST', '/v1/invoices/in_test_gw/pay', ['error' => ['type' => 'card_error', 'code' => 'card_declined', 'decline_code' => 'insufficient_funds', 'message' => 'Your card was declined.']], 402);

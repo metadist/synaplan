@@ -678,7 +678,7 @@ final readonly class VoiceLiveSessionService
             'released' => ModelReleaseMonths::of($model->getService(), $model->getProviderId()),
             'voice' => $voices[0] ?? '',
             'voices' => $voices,
-            // priceOut stays 0 so the shared badge averages this per-minute cost.
+            // priceOut stays 0 so the cost label reads this per-minute cost alone.
             'priceIn' => LiveVoiceMenuPrice::perMinute($model),
             'priceOut' => 0.0,
             'priceKnown' => $model->isPriceKnown(),

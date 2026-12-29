@@ -139,11 +139,22 @@ final readonly class AgentService
         if (array_key_exists('routable', $patch)) {
             $agent->setRoutable((bool) $patch['routable']);
         }
+        $wasArchived = $agent->isArchived();
         if (isset($patch['status']) && is_string($patch['status'])) {
             $this->applyStatus($agent, $patch['status']);
         }
 
         $this->agents->save($agent);
+        // The app archives and restores through this patch. The schedules and
+        // mail rules of an archived agent are turned off, as archive() does;
+        // a restore brings them back to what the published version says. Its
+        // widgets and its WhatsApp number stay with whoever holds them now.
+        if (!$wasArchived && $agent->isArchived()) {
+            $this->materializer?->disable($agent);
+        }
+        if ($wasArchived && !$agent->isArchived()) {
+            $this->materializer?->restore($agent);
+        }
 
         return $agent;
     }
@@ -159,8 +170,12 @@ final readonly class AgentService
 
     public function unarchive(Agent $agent): Agent
     {
+        $wasArchived = $agent->isArchived();
         $this->applyStatus($agent, Agent::STATUS_PUBLISHED);
         $this->agents->save($agent);
+        if ($wasArchived) {
+            $this->materializer?->restore($agent);
+        }
 
         return $agent;
     }
@@ -424,11 +439,19 @@ final readonly class AgentService
         return $slug;
     }
 
+    /**
+     * A prompt is one assistant's. The tasks of an assistant are found by its
+     * owner and its prompt, and its prompt is deleted with it: two assistants
+     * on one prompt would turn off each other's schedules (#4147).
+     */
     private function assertOwnedPrompt(int $promptId, int $ownerId): int
     {
         $prompt = $this->prompts->find($promptId);
         if (!$prompt instanceof Prompt || $prompt->getOwnerId() !== $ownerId) {
             $this->failField('promptId', 'promptId was not found');
+        }
+        if (null !== $this->agents->findByPromptIdAndOwner($promptId, $ownerId)) {
+            $this->failField('promptId', 'promptId is already the prompt of another assistant');
         }
 
         return $promptId;

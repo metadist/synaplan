@@ -23,7 +23,7 @@ final class ChatRunNumberedSourcesTest extends TestCase
         ]);
 
         self::assertSame([1 => 'https://a.example/one', 2 => 'https://b.example/two', 3 => 'https://c.example/three'], $numbered->pages);
-        self::assertStringEndsWith(ChatRunNumberedSources::NOTE, $numbered->messages[0]['content']);
+        self::assertSame('You are helpful.', $numbered->messages[0]['content']);
         self::assertStringContainsString("[1] Page 1\nURL: https://a.example/one", $numbered->messages[2]['content']);
         self::assertStringContainsString("[2] Page 2\nURL: https://b.example/two", $numbered->messages[2]['content']);
         self::assertStringContainsString("[3] Page 1\nURL: https://c.example/three", $numbered->messages[3]['content']);
@@ -105,14 +105,6 @@ final class ChatRunNumberedSourcesTest extends TestCase
         self::assertTrue(ChatRunNumberedSources::answersWithSources([ChatLoopTools::finish()]));
         self::assertFalse(ChatRunNumberedSources::answersWithSources([]), 'the JSON answer and a compaction');
         self::assertFalse(ChatRunNumberedSources::answersWithSources([['type' => 'function', 'function' => ['name' => 'read_file']]]));
-    }
-
-    public function testAFinishCallBeforeAnyPageGetsNoNote(): void
-    {
-        $messages = [['role' => 'system', 'content' => 'Rules.'], ['role' => 'user', 'content' => 'Hi']];
-
-        self::assertSame($messages, ChatRunNumberedSources::number($messages, false)->messages);
-        self::assertStringEndsWith(ChatRunNumberedSources::NOTE, ChatRunNumberedSources::number($messages)->messages[0]['content'], 'a call with the web tools has it from the first step on');
     }
 
     public function testOtherMessagesStayAsTheyAre(): void

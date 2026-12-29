@@ -8,6 +8,7 @@ use App\Entity\File;
 use App\Entity\Message;
 use App\Entity\Model;
 use App\Entity\User;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\File\ConnectedFolderReadHonestyPrompt;
 use App\Service\File\ConversationFile;
 use App\Service\File\ConversationFileCatalog;
@@ -136,7 +137,7 @@ final readonly class ChatSystemPromptBuilder
                 $query = 'What can you do here?';
             }
             try {
-                $docsHits = $this->platformDocsRetriever->retrieve($query, $message->getUserId());
+                $docsHits = $this->platformDocsRetriever->retrieve($query, Message::personOf($message));
                 $docsList = $docsHits->toClientList();
             } catch (\Throwable $e) {
                 $this->logger->warning('ChatHandler: Platform docs retrieval failed, continuing without', [
@@ -162,10 +163,11 @@ final readonly class ChatSystemPromptBuilder
             'prompt' => $this->selfAwarePromptDecorator->apply(
                 $systemPrompt,
                 $topic,
-                $message->getUserId(),
+                Message::personOf($message),
                 $isWidget,
                 $docsHits,
                 $modelId,
+                empty($options[SharedChats::TURN_OPTION]),
             ),
             'docs' => $docsList,
         ];
@@ -186,9 +188,9 @@ final readonly class ChatSystemPromptBuilder
 
         foreach ($this->pluginContextProviders as $provider) {
             try {
-                if ($provider->supports($message->getUserId(), $classification, $options)) {
+                if ($provider->supports(Message::personOf($message), $classification, $options)) {
                     $ctx = $provider->getContext(
-                        $message->getUserId(),
+                        Message::personOf($message),
                         $message->getText(),
                         $classification,
                         $options

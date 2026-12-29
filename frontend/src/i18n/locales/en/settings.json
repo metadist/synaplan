@@ -36,6 +36,7 @@
     "remaining": "Remaining",
     "resetsIn": "Resets in",
     "noReset": "No automatic reset",
+    "budgetRenews": "Your plan adds {amount} again on {date}.",
     "upgradesBenefits": "Upgrade benefits:",
     "benefits": {
       "unlimited": "Unlimited or higher limits",
@@ -153,8 +154,8 @@
     "checkoutFailed": "Failed to start checkout. Please try again.",
     "selfHosted": "Self-Hosted Edition — All features included",
     "manage": {
-      "title": "Manage your subscription",
-      "subtitle": "View and manage your subscription details",
+      "title": "Your plan",
+      "subtitle": "What your plan includes, and the other plans.",
       "currentPlanLabel": "Current plan",
       "status": "Status",
       "statusActive": "Active",
@@ -178,7 +179,8 @@
       "cancelWarningDesc": "You will retain access until the end of your billing period.",
       "confirmCancel": "Yes, cancel subscription",
       "keepSubscription": "Keep subscription",
-      "loadingPortal": "Opening billing portal..."
+      "loadingPortal": "Opening billing portal...",
+      "budgetLeft": "{left} of your usage budget left in this billing month"
     },
     "native": {
       "purchaseTitle": "In-app purchase",
@@ -243,7 +245,10 @@
       "almostDone": "Almost done!",
       "processing": "Your payment was successful, but we're still processing your subscription.",
       "retry": "Retry activation",
-      "continueAnyway": "Continue anyway"
+      "continueAnyway": "Continue anyway",
+      "errorNotActive": "Your plan is not active yet. Please try again in a moment.",
+      "errorActivate": "We could not activate your plan.",
+      "errorSync": "We could not check your payment. Please try again."
     },
     "cancel": {
       "title": "Payment cancelled",
@@ -915,6 +920,7 @@
           "savedTasks": "Saved tasks",
           "ephemeralFiles": "temporary file clean-up",
           "approvalsExpire": "expired approvals",
+          "widgetTests": "widget test clean-up",
           "modelsDiscover": "new-model check",
           "updatesCheck": "update check",
           "modelsAvailability": "model availability check",
@@ -1022,5 +1028,132 @@
     "dontAskAgain": "Don't show this warning again",
     "cancel": "Cancel",
     "open": "Open link"
+  },
+  "billing": {
+    "loading": "Loading your budget…",
+    "loadFailed": "We could not load your budget. Please try again.",
+    "refreshFailed": "We could not refresh these figures. They may be out of date.",
+    "budget": {
+      "title": "Usage budget",
+      "left": "{amount} left",
+      "ofTotal": "of {total} available in this billing month",
+      "usedShare": "{percent} percent of the budget used",
+      "included": "Included in your plan",
+      "includedHint": "Used first. New every billing month, next on {date}.",
+      "credit": "Reload credit",
+      "creditHint": "Used after that. Stays until you have used it, also after the month ends.",
+      "used": "Used this month",
+      "usedHint": "What your usage cost since this billing month began.",
+      "link": "Budget and reloads",
+      "topup": "Plus {amount} from a top-up. It counts until this billing month ends.",
+      "includedHintEnds": "Used first. Your subscription ends with this billing month, so no new amount is added."
+    },
+    "reloadNow": {
+      "button": "Reload {amount} now",
+      "hint": "One payment of {amount}, plus VAT where it applies. You get an invoice.",
+      "confirmTitle": "Reload {amount}?",
+      "confirmCard": "We charge {amount}, plus VAT where it applies, once to {card}. The amount excluding tax is added to your budget and stays until you have used it.",
+      "confirmInvoice": "We create an invoice over {amount}, plus VAT where it applies. You pay it on its page. The amount excluding tax is added to your budget as soon as the payment has arrived, and stays until you have used it."
+    },
+    "open": {
+      "failed": "We could not charge your payment method for the {amount} reload. Nothing was charged.",
+      "action_required": "Your {amount} reload waits for your payment. Pay the invoice on its page. Your budget is reloaded as soon as the payment has arrived.",
+      "pending": "The payment for your {amount} reload is still being processed.",
+      "tryAgain": "Try again",
+      "end": "End this reload",
+      "endTitle": "End this reload?",
+      "endBody": "The invoice is taken back and nothing is charged. You can start a new reload afterwards.",
+      "endBodyAuto": "The invoice is taken back and nothing is charged. The automated reload is switched off too, so nothing is charged later without you. You can switch it on again anytime.",
+      "ended": "The reload was ended. Nothing was charged.",
+      "endedAutoOff": "The reload was ended and nothing was charged. The automated reload is now off.",
+      "retryTitle": "Try the {amount} reload again?",
+      "notEnded": "This reload could not be ended, because its payment is still open. Check again in a moment.",
+      "paidNotCredited": "This reload was paid, but we could not add it to your budget. Please contact support so that we can put it right."
+    },
+    "auto": {
+      "title": "Automated reload",
+      "intro": "When your budget gets low, we add more and charge your saved payment method, so your work does not stop.",
+      "status": {
+        "on": "On",
+        "off": "Off",
+        "paused": "Paused"
+      },
+      "line": {
+        "on": "On: when {trigger} or less is left, we add {amount}. At most {cap} per billing month.",
+        "off": "Off: when your budget is used up, you reload it yourself.",
+        "paused": "Paused on this Synaplan. Nothing is charged by itself at the moment."
+      },
+      "blocked": {
+        "paused": "The automated reload is not switched on for this Synaplan at the moment. You can reload by hand.",
+        "noSubscription": "The automated reload charges the payment method of your subscription. This account has no subscription that is paid by card.",
+        "noCard": "No card or Link is saved for your subscription. Add a payment method, then switch the automated reload on."
+      },
+      "capLine": "{count} of {cap} automated reloads used in this billing month.",
+      "receiptLine": "Every reload is one invoice, and you get a receipt by email. You can switch this off at any time.",
+      "consentTitle": "Switch on the automated reload?",
+      "consentBody": "When {trigger} or less of your budget is left, we charge {amount}, plus VAT where it applies, to {card}, without asking again. At most {cap} times in one billing month. You get an invoice and an email each time, and you can switch this off at any time.",
+      "consentBox": "I agree that {amount} is charged to my saved payment method automatically.",
+      "consentButton": "Switch on",
+      "switchedOn": "The automated reload is on: {amount}.",
+      "switchedOff": "The automated reload is off.",
+      "fromDialog": "Set up the automated reload",
+      "changeTitle": "Change the automated reload?",
+      "changeButton": "Save changes",
+      "saved": "Your reload settings are saved.",
+      "fields": {
+        "trigger": "Reload when this is left",
+        "amount": "Add this much",
+        "cap": "At most per billing month",
+        "choose": "Choose…",
+        "capOption": "1 reload | {count} reloads"
+      }
+    },
+    "amount": {
+      "label": "Reload amount",
+      "hint": "A reload by hand adds this amount too.",
+      "other": "Other amount",
+      "save": "Save"
+    },
+    "card": {
+      "label": "Payment method",
+      "card": "{brand} ending in {last4}",
+      "generic": "Card",
+      "link": "Link",
+      "saved": "your saved payment method",
+      "expires": "{card}, expires {date}",
+      "none": "No card or Link saved.",
+      "unknown": "We could not read your payment method at the moment.",
+      "change": "Change",
+      "add": "Add payment method",
+      "reading": "Checking your payment method…"
+    },
+    "history": {
+      "title": "Reloads and invoices",
+      "intro": "The amounts are the credit that was added, excluding tax. The invoice shows the tax.",
+      "empty": "No reloads yet.",
+      "invoice": "Invoice",
+      "invoiceFailed": "We could not open the invoice. Please try again.",
+      "trigger": {
+        "auto": "Automated",
+        "manual": "By hand"
+      },
+      "state": {
+        "paid": "Paid",
+        "pending": "Processing",
+        "failed": "Not charged",
+        "action_required": "Waiting for payment"
+      },
+      "invoiceOf": "Invoice for the {amount} reload of {date}"
+    },
+    "errors": {
+      "needsCard": "The automated reload needs a subscription that is paid by card and whose last payment went through.",
+      "otherPayer": "An app store or a partner bills this account, so its budget cannot be reloaded here.",
+      "amountRange": "Choose a whole amount between {min} and {max}.",
+      "inProgress": "The payment of this reload is still being processed. Check again in a moment.",
+      "alreadyOpen": "A reload is already open. Finish or end it first.",
+      "provider": "The payment provider did not answer. Your budget was not reloaded yet. Check again in a moment.",
+      "portal": "We could not open the billing portal. Please try again.",
+      "numbers": "That value cannot be chosen any more. Please choose again from the list."
+    }
   }
 }

@@ -177,6 +177,16 @@ final class FileTypes
         return true === (self::row($extension)['ragMedia'] ?? false);
     }
 
+    /** Whether a stored file is a picture, film or recording: by its type, or because one was generated. */
+    public static function isMediaFile(string $type, string $source, ?string $originKind): bool
+    {
+        $type = strtolower($type);
+
+        return \in_array($type, ['image', 'video', 'audio'], true)
+            || self::isRagMedia($type)
+            || ('generated' === $source && null !== $originKind && 'document' !== $originKind);
+    }
+
     public static function isVectorizable(string $extension): bool
     {
         return true === (self::row($extension)['vectorizable'] ?? false);

@@ -89,6 +89,7 @@ final class GuestChatHandoverControllerTest extends WebTestCase
         self::assertNull($kept->getTitle(), 'The "Guest Chat • …" label gives way to the first message.');
         foreach ($this->em->getRepository(Message::class)->findBy(['chatId' => $chat->getId()]) as $message) {
             self::assertSame($member->getId(), $message->getUserId());
+            self::assertSame($member->getId(), Message::personOf($message), 'A guest wrote as nobody, so a turn on the message runs for its new account.');
         }
         self::assertSame($member->getId(), $this->em->find(File::class, $file->getId())?->getUserId());
         self::assertSame($member->getId(), $this->em->find(Run::class, $run->getId())?->getUserId());

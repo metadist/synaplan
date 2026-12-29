@@ -7,6 +7,9 @@ namespace App\Repository;
 use App\Entity\File;
 use App\Entity\ProjectFile;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\ParameterType;
+use Doctrine\ORM\Query\ResultSetMappingBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -31,6 +34,112 @@ final class ProjectFileRepository extends ServiceEntityRepository
     {
         /** @var list<ProjectFile> $rows */
         $rows = $this->findBy(['projectId' => $projectId]);
+
+        return self::keyed($rows);
+    }
+
+    /**
+     * The rows of these files, keyed by file ID; a file without a row is missing.
+     *
+     * @param list<int> $fileIds
+     *
+     * @return array<int, ProjectFile>
+     */
+    public function byFiles(int $projectId, array $fileIds): array
+    {
+        if ([] === $fileIds) {
+            return [];
+        }
+        /** @var list<ProjectFile> $rows */
+        $rows = $this->findBy(['projectId' => $projectId, 'fileId' => $fileIds]);
+
+        return self::keyed($rows);
+    }
+
+    /**
+     * The rows of these mails and of every mail they sit in, keyed by file
+     * ID. One query however deep the mails sit; two that name each other end
+     * it as well.
+     *
+     * @param list<int> $mailIds
+     *
+     * @return array<int, ProjectFile>
+     */
+    public function mailsAndThoseAbove(int $projectId, array $mailIds): array
+    {
+        if ([] === $mailIds) {
+            return [];
+        }
+        $mapping = new ResultSetMappingBuilder($this->getEntityManager());
+        $mapping->addRootEntityFromClassMetadata(ProjectFile::class, 'pf');
+        /** @var list<ProjectFile> $rows */
+        $rows = $this->getEntityManager()->createNativeQuery(
+            'WITH RECURSIVE mails (id) AS (
+                SELECT BFILEID FROM BPROJECTFILES WHERE BPROJECTID = :project AND BFILEID IN (:mails)
+                UNION
+                SELECT inner_mail.BPARENTFILEID
+                  FROM BPROJECTFILES inner_mail
+                  JOIN mails ON mails.id = inner_mail.BFILEID
+                 WHERE inner_mail.BPROJECTID = :project AND inner_mail.BPARENTFILEID IS NOT NULL
+             )
+             SELECT pf.* FROM BPROJECTFILES pf JOIN mails ON mails.id = pf.BFILEID WHERE pf.BPROJECTID = :project',
+            $mapping,
+        )
+            ->setParameter('project', $projectId, ParameterType::INTEGER)
+            ->setParameter('mails', $mailIds, ArrayParameterType::INTEGER)
+            ->getResult();
+
+        return self::keyed($rows);
+    }
+
+    /**
+     * How many files of the project's folder came in with each of these
+     * mails. A file without a row names its mail itself: `BSOURCEID` of the
+     * source an unpacked attachment has.
+     *
+     * @param list<int> $mailIds
+     *
+     * @return array<int, int> by the ID of the mail; one without attachments is missing
+     */
+    public function attachmentCounts(int $projectId, int $userId, string $groupKey, string $source, array $mailIds): array
+    {
+        if ([] === $mailIds) {
+            return [];
+        }
+        $counts = $this->getEntityManager()->getConnection()->executeQuery(
+            'SELECT mail, COUNT(*) FROM (
+                SELECT COALESCE(pf.BPARENTFILEID, IF(f.BSOURCE = :source, f.BSOURCEID, NULL)) AS mail
+                  FROM BFILES f
+                  LEFT JOIN BPROJECTFILES pf ON pf.BFILEID = f.BID AND pf.BPROJECTID = :project
+                 WHERE f.BUSERID = :user AND f.BGROUPKEY = :folder
+             ) attached WHERE mail IN (:mails) GROUP BY mail',
+            ['source' => $source, 'project' => $projectId, 'user' => $userId, 'folder' => $groupKey, 'mails' => array_map(strval(...), $mailIds)],
+            ['project' => ParameterType::INTEGER, 'user' => ParameterType::INTEGER, 'mails' => ArrayParameterType::STRING],
+        )->fetchAllKeyValue();
+
+        return array_map(intval(...), $counts);
+    }
+
+    /** Whether a file with this text was already read for the board, whatever its name. */
+    public function wasReadForBoard(int $projectId, string $hash): bool
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            'SELECT 1 FROM BPROJECTFILES WHERE BPROJECTID = :project AND JSON_VALUE(BMETA, :path) = :hash LIMIT 1'
+        );
+        $statement->bindValue('project', $projectId);
+        $statement->bindValue('path', '$.'.ProjectFile::META_BOARD_READ);
+        $statement->bindValue('hash', $hash);
+
+        return false !== $statement->executeQuery()->fetchOne();
+    }
+
+    /**
+     * @param list<ProjectFile> $rows
+     *
+     * @return array<int, ProjectFile>
+     */
+    private static function keyed(array $rows): array
+    {
         $out = [];
         foreach ($rows as $row) {
             $out[$row->getFileId()] = $row;
@@ -44,6 +153,42 @@ final class ProjectFileRepository extends ServiceEntityRepository
         $row = $this->findOneBy(['projectId' => $projectId, 'fileId' => $fileId]);
 
         return $row instanceof ProjectFile ? $row : null;
+    }
+
+    /**
+     * What the entries read from these files are named after. The calendar
+     * file of a mail is called "invite.ics" by nearly every program, so it
+     * goes by its mail as long as that is in the project.
+     *
+     * @param list<int> $fileIds
+     *
+     * @return array<int, array{id: int, name: string}> file id => the file to name
+     */
+    public function sourcesInProject(int $projectId, array $fileIds): array
+    {
+        if ([] === $fileIds) {
+            return [];
+        }
+        $rows = $this->createQueryBuilder('pf')
+            ->select('f.id AS id, f.fileName AS name, f.fileType AS type, m.id AS mailId, m.fileName AS mailName')
+            ->innerJoin(File::class, 'f', 'WITH', 'f.id = pf.fileId')
+            ->leftJoin(ProjectFile::class, 'pm', 'WITH', 'pm.projectId = pf.projectId AND pm.fileId = pf.parentFileId')
+            ->leftJoin(File::class, 'm', 'WITH', 'm.id = pm.fileId')
+            ->where('pf.projectId = :project')
+            ->andWhere('pf.fileId IN (:files)')
+            ->setParameter('project', $projectId)
+            ->setParameter('files', $fileIds)
+            ->getQuery()
+            ->getArrayResult();
+        $sources = [];
+        foreach ($rows as $row) {
+            $byMail = null !== $row['mailId'] && 'ics' === strtolower((string) $row['type']);
+            $sources[(int) $row['id']] = $byMail
+                ? ['id' => (int) $row['mailId'], 'name' => (string) $row['mailName']]
+                : ['id' => (int) $row['id'], 'name' => (string) $row['name']];
+        }
+
+        return $sources;
     }
 
     /**
@@ -209,6 +354,30 @@ final class ProjectFileRepository extends ServiceEntityRepository
             ->setParameter('folder', $groupKey)
             ->getQuery()
             ->getSingleScalarResult();
+    }
+
+    /**
+     * The files of the project's folder whose text is in the index, the
+     * newest first: IDs only, a text can be megabytes.
+     *
+     * @return list<int>
+     */
+    public function indexedInFolder(int $userId, string $groupKey): array
+    {
+        $ids = $this->getEntityManager()->createQueryBuilder()
+            ->select('f.id')
+            ->from(File::class, 'f')
+            ->where('f.userId = :user')
+            ->andWhere('f.groupKey = :folder')
+            ->andWhere('f.vectorState = :state')
+            ->orderBy('f.id', 'DESC')
+            ->setParameter('user', $userId)
+            ->setParameter('folder', $groupKey)
+            ->setParameter('state', File::VECTOR_STATE_VECTORIZED)
+            ->getQuery()
+            ->getSingleColumnResult();
+
+        return array_map(intval(...), $ids);
     }
 
     public function deleteByProject(int $projectId): void

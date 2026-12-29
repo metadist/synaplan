@@ -1,5 +1,10 @@
 <template>
-  <ProjectPopMenu ref="menu" :label="$t('projects.files.moveTo')" testid="menu-project-file-move">
+  <ProjectPopMenu
+    ref="menu"
+    :label="$t('projects.files.moveTo')"
+    testid="menu-project-file-move"
+    @toggled="emit('toggled', $event)"
+  >
     <template v-if="variant === 'bar'" #trigger="{ open, toggle }">
       <button
         type="button"
@@ -86,7 +91,7 @@ withDefaults(
   { current: undefined, variant: 'row', disabled: false }
 )
 
-const emit = defineEmits<{ move: [group: string | null] }>()
+const emit = defineEmits<{ move: [group: string | null]; toggled: [open: boolean] }>()
 
 const { t } = useI18n()
 const { prompt } = useDialog()

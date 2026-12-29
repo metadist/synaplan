@@ -76,6 +76,47 @@ final class ResumeApprovalCommandHandlerTest extends TestCase
         $handler->__invoke(new ResumeApprovalCommand(42));
     }
 
+    /** Asked for alone, approved after somebody else came into the chat: what it reads would be for everybody. */
+    public function testAnApprovedCallDoesNotRunInAChatSeveralPeopleWriteInNow(): void
+    {
+        [$handler, $mocks] = $this->handler();
+        $approval = $this->approval('chat:11');
+        $mocks['approvals']->method('find')->willReturn($approval);
+        $mocks['continuation']->method('isForSharedChat')->willReturn(true);
+        $mocks['registry']->expects(self::never())->method('get');
+        $mocks['httpExecutor']->expects(self::never())->method('execute');
+
+        $approval->expects(self::once())->method('markFailed')->with('chat_shared');
+        $mocks['continuation']->expects(self::once())->method('continueChat')->with(
+            $approval,
+            ChatApprovalContinuationService::OUTCOME_FAILED,
+            null
+        );
+
+        $handler->__invoke(new ResumeApprovalCommand(42));
+    }
+
+    public function testACallTheOtherSystemDidNotAcceptEndsAsFailed(): void
+    {
+        [$handler, $mocks] = $this->handler();
+        $approval = $this->approval('chat:11');
+        $mocks['approvals']->method('find')->willReturn($approval);
+        $mocks['registry']->method('get')->willReturn($this->descriptor(ToolSource::Custom));
+        $mocks['customTools']->method('find')->willReturn($this->createStub(CustomTool::class));
+        $mocks['httpExecutor']->method('execute')->willReturn(['status' => 404, 'summary' => 'Request finished', 'fields' => []]);
+
+        $approval->expects(self::never())->method('markExecuted');
+        $approval->expects(self::once())->method('markFailed')->with('not_accepted');
+        $mocks['continuation']->expects(self::once())->method('continueChat')->with(
+            $approval,
+            ChatApprovalContinuationService::OUTCOME_NOT_ACCEPTED,
+            null
+        );
+        $mocks['notifier']->expects(self::once())->method('executed')->with($approval, 'The other system did not accept the request');
+
+        $handler->__invoke(new ResumeApprovalCommand(42));
+    }
+
     public function testAnApprovedCallThatIsBlockedNowDidNotRunAndSaysSo(): void
     {
         [$handler, $mocks] = $this->handler();

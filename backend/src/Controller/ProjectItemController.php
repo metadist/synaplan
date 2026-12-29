@@ -8,6 +8,8 @@ use App\Entity\Project;
 use App\Entity\User;
 use App\Module\Chat\ProjectsModule;
 use App\Service\Project\Board\ProjectQuickAdd;
+use App\Service\Project\Item\ProjectItemAnswers;
+use App\Service\Project\Item\ProjectItemList;
 use App\Service\Project\Item\ProjectItemPresenter;
 use App\Service\Project\Item\ProjectItemService;
 use App\Service\Project\ProjectException;
@@ -36,7 +38,9 @@ final class ProjectItemController extends AbstractController
     public function __construct(
         private readonly ProjectService $projects,
         private readonly ProjectItemService $items,
+        private readonly ProjectItemList $itemList,
         private readonly ProjectQuickAdd $quickAdd,
+        private readonly ProjectItemAnswers $answers,
         private readonly ProjectItemPresenter $presenter,
         private readonly ProjectsAccess $access,
     ) {
@@ -46,24 +50,29 @@ final class ProjectItemController extends AbstractController
     #[OA\Get(
         path: '/api/v1/projects/{uuid}/items',
         summary: 'The items of a project\'s board that the signed-in person may see',
+        description: 'In parts of at most 1000 items, because a project has no limit. What is still ahead comes first: what waits for a yes or no, open tasks, and dates that are not over.',
         tags: ['Projects'],
         parameters: [
             new OA\Parameter(name: 'uuid', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid')),
             new OA\Parameter(name: 'kind', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['task', 'date', 'decision', 'cost', 'note'])),
             new OA\Parameter(name: 'state', in: 'query', required: false, description: 'Without it, dropped items are left out.', schema: new OA\Schema(type: 'string', enum: ['proposed', 'open', 'done', 'dropped'])),
             new OA\Parameter(name: 'waiting', in: 'query', required: false, description: '`1`: only open tasks that wait on someone else ("Waiting on others").', schema: new OA\Schema(type: 'string', enum: ['1'])),
+            new OA\Parameter(name: 'after', in: 'query', required: false, description: 'The `next` of the part before; without it, the first part.', schema: new OA\Schema(type: 'string')),
         ],
         responses: [
-            new OA\Response(response: 200, description: 'Items in plan order, then by time', content: new OA\JsonContent(
+            // `next` and `openLeft` are not required: an app can be newer than the server it talks to.
+            new OA\Response(response: 200, description: 'One part of the items, in plan order, then by time', content: new OA\JsonContent(
                 required: ['success', 'items'],
                 properties: [
                     new OA\Property(property: 'success', type: 'boolean', example: true),
                     new OA\Property(property: 'items', type: 'array', items: new OA\Items(ref: '#/components/schemas/ProjectBoardItem')),
+                    new OA\Property(property: 'next', type: 'string', nullable: true, example: null, description: 'What to send as `after` for the next part; null when this is the last'),
+                    new OA\Property(property: 'openLeft', type: 'boolean', example: false, description: 'Some of what is still ahead is in a part to come'),
                 ]
             )),
             new OA\Response(response: 401, description: 'Not authenticated'),
             new OA\Response(response: 404, description: 'No such project, or the board is off (feature_not_configured)'),
-            new OA\Response(response: 422, description: 'Unknown kind or state'),
+            new OA\Response(response: 422, description: 'Unknown kind, state or after'),
         ]
     )]
     public function list(string $uuid, Request $request, #[CurrentUser] ?User $user): JsonResponse
@@ -75,12 +84,18 @@ final class ProjectItemController extends AbstractController
         $kind = $request->query->get('kind');
         $state = $request->query->get('state');
         $waiting = '1' === $request->query->get('waiting');
+        $after = $request->query->get('after');
 
-        return $this->respond(function () use ($uuid, $user, $kind, $state, $waiting): JsonResponse {
+        return $this->respond(function () use ($uuid, $user, $kind, $state, $waiting, $after): JsonResponse {
             $project = $this->owned($uuid, $user);
-            $items = $this->items->list($project, (int) $user->getId(), \is_string($kind) ? $kind : null, \is_string($state) ? $state : null, $waiting);
+            $part = $this->itemList->part($project, (int) $user->getId(), \is_string($kind) ? $kind : null, \is_string($state) ? $state : null, $waiting, \is_string($after) ? $after : null);
 
-            return $this->json(['success' => true, 'items' => $this->presenter->items((int) $project->getId(), $items)]);
+            return $this->json([
+                'success' => true,
+                'items' => $this->presenter->items((int) $project->getId(), $part->items, (int) $user->getId()),
+                'next' => $part->next,
+                'openLeft' => $part->openLeft,
+            ]);
         });
     }
 
@@ -101,7 +116,7 @@ final class ProjectItemController extends AbstractController
             )),
             new OA\Response(response: 401, description: 'Not authenticated'),
             new OA\Response(response: 404, description: 'No such project, or the board is off (feature_not_configured)'),
-            new OA\Response(response: 422, description: 'A field is missing, not allowed for the kind or invalid, or the project holds PROJECTS.MAX_ITEMS items'),
+            new OA\Response(response: 422, description: 'A field is missing, not allowed for the kind or invalid, or the project holds PROJECTS.MAX_ITEMS items (code `project_full`)'),
         ]
     )]
     public function create(string $uuid, Request $request, #[CurrentUser] ?User $user): JsonResponse
@@ -114,7 +129,7 @@ final class ProjectItemController extends AbstractController
 
         return $this->respond(fn (): JsonResponse => $this->json([
             'success' => true,
-            'item' => $this->presenter->item($this->items->create($this->owned($uuid, $user), (int) $user->getId(), $body)),
+            'item' => $this->presenter->item($this->items->create($this->owned($uuid, $user), (int) $user->getId(), $body), (int) $user->getId()),
         ], Response::HTTP_CREATED));
     }
 
@@ -170,9 +185,57 @@ final class ProjectItemController extends AbstractController
 
             return $this->json([
                 'success' => true,
-                'items' => $this->presenter->items((int) $project->getId(), $added->items),
+                'items' => $this->presenter->items((int) $project->getId(), $added->items, (int) $user->getId()),
                 'asTyped' => $added->asTyped,
             ], Response::HTTP_CREATED);
+        });
+    }
+
+    #[Route('/answer', name: 'answer', methods: ['POST'])]
+    #[OA\Post(
+        path: '/api/v1/projects/{uuid}/items/answer',
+        summary: 'Answer several proposals of a project\'s board at once, or take such an answer back',
+        description: 'A proposal is an item in state proposed, or a change that waits on an item. `accept` adds the item or applies the change, `reject` drops the item or takes the change away, `undo` makes both wait again as before. An item that does not wait any more, changed since the answer, or is not in this project is left as it is and counted in `kept`.',
+        tags: ['Projects'],
+        parameters: [new OA\Parameter(name: 'uuid', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
+        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(
+            required: ['items', 'answer'],
+            properties: [
+                new OA\Property(property: 'items', type: 'array', minItems: 1, items: new OA\Items(type: 'string', format: 'uuid')),
+                new OA\Property(property: 'answer', type: 'string', enum: ['accept', 'reject', 'undo'], example: 'reject'),
+            ]
+        )),
+        responses: [
+            new OA\Response(response: 200, description: 'The items as they are now', content: new OA\JsonContent(
+                required: ['success', 'items', 'kept'],
+                properties: [
+                    new OA\Property(property: 'success', type: 'boolean', example: true),
+                    new OA\Property(property: 'items', type: 'array', description: 'The items the answer changed', items: new OA\Items(ref: '#/components/schemas/ProjectBoardItem')),
+                    new OA\Property(property: 'kept', type: 'integer', example: 0, description: 'How many of the items sent were left as they are'),
+                ]
+            )),
+            new OA\Response(response: 401, description: 'Not authenticated'),
+            new OA\Response(response: 404, description: 'No such project, or the board is off (feature_not_configured)'),
+            new OA\Response(response: 422, description: 'No items, or an unknown answer'),
+        ]
+    )]
+    public function answer(string $uuid, Request $request, #[CurrentUser] ?User $user): JsonResponse
+    {
+        if (null !== $denied = $this->deny($user)) {
+            return $denied;
+        }
+        \assert($user instanceof User);
+        $body = $this->body($request);
+
+        return $this->respond(function () use ($uuid, $user, $body): JsonResponse {
+            $project = $this->owned($uuid, $user);
+            $answered = $this->answers->answer($project, (int) $user->getId(), $body);
+
+            return $this->json([
+                'success' => true,
+                'items' => $this->presenter->items((int) $project->getId(), $answered['items'], (int) $user->getId()),
+                'kept' => $answered['kept'],
+            ]);
         });
     }
 
@@ -206,7 +269,7 @@ final class ProjectItemController extends AbstractController
 
         return $this->respond(fn (): JsonResponse => $this->json([
             'success' => true,
-            'item' => $this->presenter->item($this->items->get($this->owned($uuid, $user), $itemId, (int) $user->getId())),
+            'item' => $this->presenter->item($this->items->get($this->owned($uuid, $user), $itemId, (int) $user->getId()), (int) $user->getId()),
         ]));
     }
 
@@ -244,7 +307,7 @@ final class ProjectItemController extends AbstractController
 
         return $this->respond(fn (): JsonResponse => $this->json([
             'success' => true,
-            'item' => $this->presenter->item($this->items->update($this->owned($uuid, $user), $itemId, (int) $user->getId(), $body)),
+            'item' => $this->presenter->item($this->items->update($this->owned($uuid, $user), $itemId, (int) $user->getId(), $body), (int) $user->getId()),
         ]));
     }
 
@@ -271,7 +334,7 @@ final class ProjectItemController extends AbstractController
         try {
             return $action();
         } catch (ProjectException $e) {
-            return $this->json(['error' => $e->getMessage()], $e->getCode());
+            return $this->json(array_filter(['error' => $e->getMessage(), 'code' => $e->reason], \is_string(...)), $e->getCode());
         }
     }
 

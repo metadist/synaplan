@@ -63,7 +63,7 @@ final class ApprovalRejectTaskRunTest extends WebTestCase
 
         $run = $this->em->find(SavedTaskRun::class, $this->runId);
         self::assertSame(SavedTaskRun::STATUS_FAILED, $run?->getStatus());
-        self::assertSame('Der Schritt wurde abgelehnt. Es wurde nichts gesendet.', $run->getError());
+        self::assertSame('Der Schritt wurde abgelehnt und deshalb nicht ausgeführt.', $run->getError());
         self::assertNull($run->getWaitingNode());
         self::assertSame(1, $this->em->find(SavedTask::class, $this->taskId)?->getConsecutiveFailures());
     }

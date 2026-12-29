@@ -184,7 +184,7 @@ final readonly class AttachmentIntent
         // Neither capability exists without the multi-task engine: the legacy
         // InferenceRouter has no handler for these intents and would answer
         // with a plain chat turn that merely CLAIMS a PDF was produced.
-        if (null === $this->multitaskConfig || !$this->multitaskConfig->isRoutingEnabled($message->getUserId())) {
+        if (null === $this->multitaskConfig || !$this->multitaskConfig->isRoutingEnabled(Message::personOf($message))) {
             return null;
         }
 
@@ -257,7 +257,7 @@ final readonly class AttachmentIntent
      */
     private function shouldRouteOfficeEditToOfficemaker(Message $message): bool
     {
-        if (null === $this->documentToolsConfig || !$this->documentToolsConfig->allowUploadEdit($message->getUserId())) {
+        if (null === $this->documentToolsConfig || !$this->documentToolsConfig->allowUploadEdit(Message::personOf($message))) {
             return false;
         }
         $text = trim((string) $message->getText());

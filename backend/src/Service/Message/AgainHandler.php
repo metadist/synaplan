@@ -6,6 +6,7 @@ use App\AI\Stream\StreamChunk;
 use App\Entity\Message;
 use App\Entity\MessageMeta;
 use App\Entity\User;
+use App\Service\Exception\OriginalMessageNotFoundException;
 use App\Service\Project\ProjectMemoryWall;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -36,7 +37,8 @@ final readonly class AgainHandler
      *
      * @return array Response data
      *
-     * @throws \Exception On processing errors
+     * @throws OriginalMessageNotFoundException when it is gone or not the person's own
+     * @throws \Exception                       On processing errors
      */
     public function processAgainRequest(User $user, array $data): array
     {
@@ -51,8 +53,9 @@ final readonly class AgainHandler
         // Get original incoming message
         $originalMessage = $this->em->getRepository(Message::class)->find($originalMessageId);
 
-        if (!$originalMessage || $originalMessage->getUserId() !== $user->getId()) {
-            throw new \RuntimeException('Original message not found or access denied');
+        // In a chat several people write in, everybody repeats their own questions only.
+        if (!$originalMessage || $originalMessage->getUserId() !== $user->getId() || Message::personOf($originalMessage) !== $user->getId()) {
+            throw new OriginalMessageNotFoundException();
         }
 
         $mediaPrompt = $originalMessage->getMeta('media_prompt');

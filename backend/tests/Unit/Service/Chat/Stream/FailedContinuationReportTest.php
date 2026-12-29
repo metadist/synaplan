@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Service\Chat\Stream;
 use App\AI\Exception\ChatFailureReason;
 use App\Entity\Message;
 use App\Entity\User;
+use App\Repository\UserRepository;
 use App\Service\Chat\Stream\StreamCaller;
 use App\Service\Chat\Stream\StreamFailureReporter;
 use App\Service\Chat\Stream\StreamMessageMeta;
@@ -44,6 +45,8 @@ final class FailedContinuationReportTest extends TestCase
         $presenter->method('presentFromResult')->willReturn($view);
 
         $this->em = $this->createMock(EntityManagerInterface::class);
+        $users = $this->createStub(UserRepository::class);
+        $users->method('exists')->willReturn(true);
         $this->failures = new StreamFailureReporter(
             $this->em,
             $presenter,
@@ -52,6 +55,7 @@ final class FailedContinuationReportTest extends TestCase
             $this->createStub(ModelConfigService::class),
             new StreamMessageMeta(new NullLogger()),
             new NullLogger(),
+            $users,
         );
     }
 

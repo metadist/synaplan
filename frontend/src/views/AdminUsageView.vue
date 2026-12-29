@@ -122,6 +122,8 @@
             </div>
           </div>
         </template>
+
+        <AdminProjectBoardUsage class="mt-8" :period="period" />
       </div>
     </div>
   </MainLayout>
@@ -133,6 +135,7 @@ import { useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import MainLayout from '@/components/MainLayout.vue'
 import PageHeader from '@/components/PageHeader.vue'
+import AdminProjectBoardUsage from '@/components/admin/usage/AdminProjectBoardUsage.vue'
 import UsageUserRow from '@/components/admin/usage/UsageUserRow.vue'
 import {
   adminUsageApi,

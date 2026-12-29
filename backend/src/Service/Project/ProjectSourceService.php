@@ -9,12 +9,12 @@ use App\Entity\Project;
 use App\Entity\User;
 use App\Repository\FileRepository;
 use App\Repository\ProjectFileRepository;
+use App\Service\File\FileFailure;
 use App\Service\File\FileGroupDeletionService;
 use App\Service\File\FileUploadService;
 use App\Service\Project\File\ProjectFileQueue;
 use App\Service\Project\File\ProjectFileRows;
 use App\Service\Project\File\ProjectSourcePresenter;
-use App\Service\Project\File\UploadRefusal;
 use App\Service\Research\UrlContentService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -56,17 +56,19 @@ final readonly class ProjectSourceService
     }
 
     /**
+     * One part of the files, the newest first ({@see ProjectSourcePresenter::next()}).
+     *
      * @return list<ProjectSource>
      */
-    public function list(Project $project): array
+    public function list(Project $project, ?int $before = null): array
     {
-        return $this->presenter->list($project);
+        return $this->presenter->list($project, $before);
     }
 
     /**
      * @param list<UploadedFile> $uploaded
      *
-     * @return array{added: list<ProjectSource>, errors: list<array{filename: string, error: string, code: string}>}
+     * @return array{added: list<ProjectSource>, errors: list<array{filename: string, error: string, code: string, resetAt?: int}>}
      */
     public function addFiles(Project $project, User $user, array $uploaded): array
     {
@@ -86,19 +88,7 @@ final readonly class ProjectSourceService
         $this->queue->addedAll($project, $changed);
         $added = [] === $changed ? [] : $this->presenter->presentAll($project, $changed);
 
-        $errors = [];
-        foreach ($result['errors'] as $error) {
-            if (\is_array($error)) {
-                $message = \is_string($error['error'] ?? null) ? $error['error'] : 'Upload failed';
-                $errors[] = [
-                    'filename' => \is_string($error['filename'] ?? null) ? $error['filename'] : '',
-                    'error' => $message,
-                    'code' => UploadRefusal::codeOf($message),
-                ];
-            }
-        }
-
-        return ['added' => $added, 'errors' => $errors];
+        return ['added' => $added, 'errors' => $result['errors']];
     }
 
     public function addLink(Project $project, User $user, string $url): ProjectSource
@@ -129,7 +119,7 @@ final readonly class ProjectSourceService
             throw ProjectException::invalid('text must not be empty');
         }
         if (mb_strlen($text) > self::TEXT_MAX_CHARS) {
-            throw ProjectException::invalid('text is longer than '.self::TEXT_MAX_CHARS.' characters');
+            throw ProjectException::invalid('text is longer than '.self::TEXT_MAX_CHARS.' characters', ProjectException::TEXT_TOO_LONG);
         }
         $this->rows->assertRoom($project, 1);
         $this->indexer->assertRate($user);
@@ -149,7 +139,7 @@ final readonly class ProjectSourceService
     /**
      * Reads a source again: a link is fetched again; a file that was never
      * read (a picture, film or recording) or could not be read is read now.
-     * Over the person's budget the file stays as it was (429).
+     * Over the person's limit or budget the file stays as it was (429).
      */
     public function refresh(Project $project, User $user, int $fileId): ProjectSource
     {
@@ -169,17 +159,25 @@ final readonly class ProjectSourceService
 
         $row = $this->rows->record($project, $file, (int) $user->getId());
         if (ProjectSource::STATE_UNREAD === $state && ProjectSourcePresenter::isFromChat($row)) {
-            // Indexing its own text costs nothing; the reader checks the
-            // budget itself before it has to read a picture or a recording.
+            // Indexing its own text costs nothing. A file without text is
+            // read first, and the background reader that is over the limit or
+            // the budget leaves it unread without a word: say it here.
+            if ('' === trim($file->getFileText())) {
+                if ($file->isMedia()) {
+                    $this->indexer->assertRate($user);
+                }
+                $this->indexer->assertBudget($user);
+            }
             $this->queue->arrived($project, $file, $row);
 
             return $this->present($project, $file);
         }
+        $this->indexer->assertRate($user);
         $this->indexer->assertBudget($user);
         $result = $this->uploads->describeVectorizeAndSort($file, $user);
         if (!$result['success']) {
             if ('rate_limited' === ($result['errorType'] ?? null)) {
-                throw ProjectException::rateLimited('Rate limit exceeded for file analysis');
+                throw ProjectException::rateLimited($result['resetAt'] ?? null);
             }
             $this->indexer->fail($file, $result['error'] ?? 'The file could not be read');
         }
@@ -226,12 +224,14 @@ final readonly class ProjectSourceService
         $hasSnapshot = '' !== $file->getFilePath() && File::VECTOR_STATE_VECTORIZED === $file->getVectorState();
         $page = $this->urls->fetchForReading((string) $file->getSourceId(), self::LINK_MAX_CHARS);
         if (!$page->success || '' === trim($page->extractedText)) {
-            return $this->failLink($project, $file, $hasSnapshot, $page->error ?? 'The page has no readable text');
+            $reason = ProjectException::upstream($page->error ?? 'The page has no readable text');
+
+            return $this->failLink($project, $file, $hasSnapshot, $reason, $page->success ? FileFailure::PAGE_NO_TEXT : FileFailure::ofPage($page->blockedReason));
         }
         try {
             $this->indexer->assertStorage($user, \strlen($page->extractedText));
         } catch (ProjectException $e) {
-            return $this->failLink($project, $file, $hasSnapshot, $e->getMessage(), $e);
+            return $this->failLink($project, $file, $hasSnapshot, $e, FileFailure::STORAGE_FULL);
         }
 
         $title = '' !== trim($page->title) ? trim($page->title) : $page->hostname;
@@ -243,12 +243,12 @@ final readonly class ProjectSourceService
         return $this->present($project, $file);
     }
 
-    private function failLink(Project $project, File $file, bool $hasSnapshot, string $reason, ?ProjectException $cause = null): ProjectSource
+    private function failLink(Project $project, File $file, bool $hasSnapshot, ProjectException $reason, string $failure): ProjectSource
     {
         if ($hasSnapshot) {
-            throw $cause ?? ProjectException::upstream($reason);
+            throw $reason;
         }
-        $this->indexer->fail($file, $reason);
+        $this->indexer->fail($file, $reason->getMessage(), $failure);
 
         return $this->present($project, $file);
     }

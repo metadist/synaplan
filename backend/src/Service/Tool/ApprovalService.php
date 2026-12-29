@@ -8,9 +8,8 @@ use App\Entity\Approval;
 use App\Entity\User;
 use App\Repository\ApprovalRepository;
 use App\Repository\UserRepository;
-use App\Service\Email\InternalEmailService;
-use App\Service\Email\MailerConfig;
 use App\Service\Iam\AuditLogWriter;
+use App\Service\Tool\Custom\HeaderMap;
 use App\Service\Tool\Policy\SkillChoices;
 use App\Service\Tool\Source\ChatRunSendToolSource;
 
@@ -19,6 +18,15 @@ final readonly class ApprovalService
     /** The "Always allow" key of the web chat's runs; their approvals are requested as `chat_run:<run>`. */
     public const CHAT_RUN_KEY = 'chat_run';
     private const CHAT_RUN_PREFIX = 'chat_run:';
+    /**
+     * A header whose name says its value signs the caller in. The card shows
+     * the name and a mask: a shared tool is called by someone other than the
+     * person who wrote the value into it. Wide on purpose, a mask on a harmless
+     * `Idempotency-Key` costs nothing: `auth` covers Authorization,
+     * Proxy-Authorization and X-Auth-Key, `cookie` covers Cookie and
+     * Set-Cookie, `key` covers X-Api-Key and Ocp-Apim-Subscription-Key.
+     */
+    private const SECRET_HEADER = '/auth|cookie|token|secret|passw(?:or)?d|key|credential|session|signature/i';
 
     public function __construct(
         private ApprovalRepository $approvals,
@@ -27,9 +35,8 @@ final readonly class ApprovalService
         private ApprovalRealtimeNotifier $realtime,
         private AuditLogWriter $auditLogWriter,
         private ?ApprovalOrigin $origin = null,
-        private ?InternalEmailService $mail = null,
+        private ?ApprovalNoticeMail $notice = null,
         private ?ChatApprovalContinuationService $continuation = null,
-        private ?MailerConfig $mailerConfig = null,
         private ?UserRepository $users = null,
     ) {
     }
@@ -78,7 +85,7 @@ final readonly class ApprovalService
             (string) $approval->getId(),
             ['tool' => $tool->name, 'sideEffect' => $tool->sideEffect->value],
         );
-        $this->notifyInstant($owner, $approval);
+        $this->notice?->send($owner, $tool);
 
         return $approval;
     }
@@ -129,34 +136,6 @@ final readonly class ApprovalService
         $this->realtime->decided($approval);
 
         return $approval;
-    }
-
-    private function notifyInstant(User $owner, Approval $approval): void
-    {
-        if (null === $this->mail) {
-            return;
-        }
-        if (null !== $this->mailerConfig && !$this->mailerConfig->isConfigured()) {
-            return;
-        }
-        if (ToolsConfig::NOTIFY_INSTANT !== $this->toolsConfig->notifyMode((int) $owner->getId())) {
-            return;
-        }
-        $address = trim($owner->getMail());
-        if ('' === $address || str_ends_with(strtolower($address), '@synaplan.local')) {
-            return;
-        }
-        $frontendUrl = $_ENV['FRONTEND_URL'] ?? $_ENV['APP_URL'] ?? 'http://localhost:5173';
-        try {
-            $this->mail->sendApprovalRequestEmail(
-                $address,
-                $approval->getTool(),
-                rtrim($frontendUrl, '/').'/channels/approvals',
-                $owner->getLocale(),
-            );
-        } catch (\Throwable) {
-            // Mail is best-effort; the inbox row already exists.
-        }
     }
 
     /**
@@ -236,7 +215,7 @@ final readonly class ApprovalService
     /**
      * @param array<string, mixed>|null $request
      *
-     * @return array{method: string, url: string, headers: array<string, string>|\stdClass, body: string|null}|null
+     * @return array{method: string, url: string, headers: \stdClass, body: string|null}|null
      */
     private function maskResolvedRequest(?array $request): ?array
     {
@@ -249,11 +228,11 @@ final readonly class ApprovalService
             return null;
         }
         $headers = [];
-        $rawHeaders = is_array($request['headers'] ?? null) ? $request['headers'] : [];
-        foreach ($rawHeaders as $name => $value) {
-            $header = (string) $name;
-            $text = is_scalar($value) ? (string) $value : '';
-            if (1 === preg_match('/authorization|token|secret|password|api[_-]?key|credential/i', $header)) {
+        // Read as names and values also where the request was stored with
+        // lines (`["Authorization: Bearer …"]`), so a secret is masked by its
+        // header name and the card never gets a JSON list.
+        foreach (HeaderMap::of($request['headers'] ?? null) as $header => $text) {
+            if (1 === preg_match(self::SECRET_HEADER, (string) $header)) {
                 $text = '[redacted]';
             }
             $headers[$header] = $text;
@@ -266,14 +245,14 @@ final readonly class ApprovalService
         return [
             'method' => $method,
             'url' => $url,
-            // A map, also when empty: an empty PHP array would become a JSON list.
-            'headers' => [] === $headers ? new \stdClass() : $headers,
+            // An object, also when empty: an empty PHP array would become a JSON list.
+            'headers' => (object) $headers,
             'body' => $body,
         ];
     }
 
     /**
-     * @return array{method: string, url: string, headers: array<string, string>|\stdClass, body: string|null}|null
+     * @return array{method: string, url: string, headers: \stdClass, body: string|null}|null
      */
     private function resolvedRequest(Approval $approval): ?array
     {

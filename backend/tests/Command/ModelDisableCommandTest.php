@@ -58,7 +58,7 @@ class ModelDisableCommandTest extends TestCase
     {
         $this->givenModelsExist();
 
-        $this->commandTester->execute(['models' => ['groq:qwen/qwen3.6-27b:chat']]);
+        $this->commandTester->execute(['models' => ['groq:openai/gpt-oss-120b:chat']]);
 
         $this->assertSame(Command::SUCCESS, $this->commandTester->getStatusCode());
         $this->assertStringContainsString('Disabled 1 model(s)', $this->commandTester->getDisplay());
@@ -74,7 +74,7 @@ class ModelDisableCommandTest extends TestCase
         // re-inserted active).
         $this->givenModelsAreMissing();
 
-        $this->commandTester->execute(['models' => ['groq:qwen/qwen3.6-27b:chat']]);
+        $this->commandTester->execute(['models' => ['groq:openai/gpt-oss-120b:chat']]);
 
         $this->assertSame(Command::SUCCESS, $this->commandTester->getStatusCode());
         $this->assertCount(3, $this->statements);
@@ -133,7 +133,7 @@ class ModelDisableCommandTest extends TestCase
     {
         $this->givenModelsExist();
 
-        $this->commandTester->execute(['models' => ['groq:qwen/qwen3.6-27b:chat', 'fake:nope']]);
+        $this->commandTester->execute(['models' => ['groq:openai/gpt-oss-120b:chat', 'fake:nope']]);
 
         $this->assertSame(Command::FAILURE, $this->commandTester->getStatusCode());
         $output = $this->commandTester->getDisplay();

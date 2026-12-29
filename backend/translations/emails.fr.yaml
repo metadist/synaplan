@@ -1,0 +1,24 @@
+# French mails exist for the budget reload only. Every other mail falls back to
+# English, key by key, until it is translated.
+email:
+  reload:
+    or_copy: 'Ou copiez ce lien dans votre navigateur :'
+    paid:
+      subject: 'Votre budget d''utilisation a été rechargé : %amount%'
+      title: 'Votre budget d''utilisation a été rechargé'
+      body: '%amount% d''utilisation ont été ajoutés à votre budget Synaplan. Ils y restent jusqu''à ce que vous les ayez utilisés, y compris après la fin du mois de facturation.'
+      auto: 'Cette recharge a démarré d''elle-même, parce qu''il restait %trigger% ou moins de votre budget. Elle a été débitée sur votre moyen de paiement enregistré.'
+      count: 'C''était la recharge automatique %count% sur %cap% de ce mois de facturation.'
+      last: 'C''était la dernière recharge automatique de ce mois de facturation (%count% sur %cap%). Quand le budget s''épuisera de nouveau, vous le rechargerez vous-même.'
+      button: 'Voir la facture'
+      manage: 'Vous modifiez le montant, ou désactivez la recharge automatique, sur votre page de facturation :'
+    failed:
+      title: 'Nous n''avons pas pu recharger votre budget d''utilisation'
+      declined: 'Votre budget a atteint le montant à partir duquel il se recharge et la recharge automatique de %amount% n''a pas abouti : votre moyen de paiement a été refusé. Rien n''a été débité.'
+      confirm: 'Votre budget a atteint le montant à partir duquel il se recharge et la recharge automatique de %amount% vous attend : votre banque souhaite que vous confirmiez le paiement, ou aucune carte n''est enregistrée. Rien n''a encore été débité.'
+      next: 'Ouvrez votre page de facturation pour réessayer, payer la facture ou mettre fin à cette recharge. Aucune autre recharge automatique ne démarre d''ici là.'
+      unanswered: 'Votre budget a atteint le montant à partir duquel il se recharge et nous n''avons pas pu terminer la recharge automatique de %amount% : notre prestataire de paiement n''a pas répondu à temps.'
+      unanswered_next: 'Ouvrez votre page de facturation et vérifiez cette recharge. Vous y voyez si le paiement a abouti et vous pouvez réessayer. Aucune autre recharge automatique ne démarre d''ici là.'
+      stopped: 'Votre budget a atteint le montant à partir duquel il se recharge et la recharge automatique de %amount% n''a pas pu démarrer, après plusieurs tentatives. Rien n''a été débité.'
+      stopped_next: 'Ouvrez votre page de facturation pour recharger manuellement. La recharge automatique réessaiera lors de votre prochain mois de facturation.'
+      button: 'Ouvrir la facturation'

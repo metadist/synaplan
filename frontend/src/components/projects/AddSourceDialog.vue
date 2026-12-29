@@ -115,12 +115,11 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, toRef, useId, watch } from 'vue'
-import { useI18n } from 'vue-i18n'
 import { XMarkIcon } from '@heroicons/vue/24/outline'
 import { useFullscreenTeleportTarget } from '@/composables/useFullscreenTeleportTarget'
 import { projectsApi, type AddSourcesResult } from '@/services/api/projectsApi'
-import { ApiError } from '@/services/api/httpClient'
 import { useEscapeKey } from '@/composables/useEscapeKey'
+import { useSourceRefusal } from '@/composables/useSourceRefusal'
 
 /** Files come in through the upload; this dialog takes a link or a text. */
 type Kind = 'link' | 'text'
@@ -136,7 +135,7 @@ const emit = defineEmits<{
   added: [result: AddSourcesResult]
 }>()
 
-const { t } = useI18n()
+const refusal = useSourceRefusal()
 const { teleportTarget } = useFullscreenTeleportTarget()
 
 const uid = useId()
@@ -202,18 +201,9 @@ async function submit(): Promise<void> {
     }
     emit('added', result)
   } catch (error) {
-    errorMessage.value = errorText(error)
+    errorMessage.value = refusal.ofRequest(error, 'projects.files.add.errorGeneric')
   } finally {
     busy.value = false
   }
-}
-
-function errorText(error: unknown): string {
-  if (error instanceof ApiError) {
-    if (error.status === 429) return t('projects.files.add.errorRate')
-    if (error.status === 409) return error.message || t('projects.files.add.errorLimit')
-    if (error.status === 422) return error.message || t('projects.files.add.errorInvalid')
-  }
-  return t('projects.files.add.errorGeneric')
 }
 </script>

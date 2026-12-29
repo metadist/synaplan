@@ -156,7 +156,7 @@ final class DesktopGeneratedMediaServiceTest extends TestCase
         $aiFacade = $this->createMock(AiFacade::class);
         $aiFacade->expects($this->once())
             ->method('synthesize')
-            ->with('Guten Morgen', 'de', 5, self::anything())
+            ->with('Guten Morgen', 'de', 5, ['provider' => 'piper', 'model' => 'piper-multi', 'model_id' => 140])
             ->willReturn([
                 'relativePath' => '5/000/tts.mp3',
                 'provider' => 'piper',

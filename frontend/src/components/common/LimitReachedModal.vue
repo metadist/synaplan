@@ -59,9 +59,9 @@
           <div class="surface-card p-4 mb-6 space-y-3" data-testid="section-usage">
             <div class="flex items-center justify-between text-sm">
               <span class="txt-secondary">{{ $t('limitReached.currentUsage') }}</span>
-              <span class="font-semibold txt-primary"
-                >{{ used }} / {{ formatLimit(currentLimit) }}</span
-              >
+              <span class="font-semibold txt-primary" data-testid="text-limit-usage">
+                {{ usedText }} / {{ limitText }}
+              </span>
             </div>
 
             <!-- Progress Bar -->
@@ -70,10 +70,12 @@
             </div>
 
             <div class="flex items-center justify-between text-xs txt-secondary">
-              <span>{{ $t('limitReached.remaining') }}: 0</span>
+              <span>{{ $t('limitReached.remaining') }}: {{ isBudget ? formatEuros(0) : 0 }}</span>
               <span v-if="resetTime">
                 {{ $t('limitReached.resetsIn') }}: {{ formatResetTime(resetTime) }}
               </span>
+              <!-- A budget is counted in euros, and the plan's amount is new every billing month. -->
+              <LimitReachedBudgetRenewal v-else-if="isBudget" />
               <span v-else class="text-orange-500 dark:text-orange-400 font-medium">
                 {{ $t('limitReached.noReset') }}
               </span>
@@ -115,6 +117,7 @@
               v-if="canPayHere"
               v-model:offered="reloadOffered"
               @reloaded="handleClose"
+              @leave="handleLeave"
             />
             <p v-if="showTopup" class="text-sm txt-secondary text-center">
               {{ $t('limitReached.topup.sentence', { amount: topupStepEur }) }}
@@ -227,12 +230,14 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import LimitReachedBudgetRenewal from '@/components/common/LimitReachedBudgetRenewal.vue'
 import LimitReachedCopy from '@/components/common/LimitReachedCopy.vue'
 import LimitReachedReload from '@/components/common/LimitReachedReload.vue'
 import { subscriptionApi } from '@/services/api/subscriptionApi'
 import { isNativeApp } from '@/services/api/nativeRuntime'
 import { canBuyPlan } from '@/composables/usePartnerPlan'
 import { useConfigStore } from '@/stores/config'
+import { formatEuros } from '@/utils/formatPrice'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -318,6 +323,14 @@ const formatLimit = (limit: number) => {
   return limit.toLocaleString()
 }
 
+// The server sends a used-up euro budget with the offer to add to it. Its
+// numbers are euros, where every other limit counts actions.
+const isBudget = computed(() => props.topupAvailable && config.billing.enabled)
+const usedText = computed(() => (isBudget.value ? formatEuros(props.used) : String(props.used)))
+const limitText = computed(() =>
+  isBudget.value ? formatEuros(props.currentLimit) : formatLimit(props.currentLimit)
+)
+
 const formatResetTime = (timestamp: number) => {
   const now = Date.now()
   const diff = timestamp * 1000 - now
@@ -336,6 +349,11 @@ const formatResetTime = (timestamp: number) => {
 
 const handleClose = () => {
   emit('close')
+}
+
+const handleLeave = (to: string) => {
+  emit('close')
+  router.push(to)
 }
 
 const handleUpgrade = () => {

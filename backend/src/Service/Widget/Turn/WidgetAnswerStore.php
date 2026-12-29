@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Service\Widget\Turn;
 
+use App\Entity\File;
 use App\Entity\Message;
+use App\Repository\ChatRepository;
 use App\Service\Chat\ConversationSummaryRefreshDispatcher;
 use App\Service\Media\GeneratedFileMetadataNormalizer;
 use App\Service\Media\GeneratedFileRegistrar;
@@ -35,6 +37,7 @@ final readonly class WidgetAnswerStore
         private ConversationSummaryRefreshDispatcher $summaries,
         private RateLimitService $rateLimits,
         private EntityManagerInterface $em,
+        private ChatRepository $chats,
     ) {
     }
 
@@ -58,6 +61,13 @@ final readonly class WidgetAnswerStore
     public function store(WidgetTurn $turn, StoredVisitorMessage $stored, string $answer, array $result): void
     {
         $metadata = $result['response']['metadata'] ?? [];
+        if ($this->testWasClosed($turn, $stored)) {
+            $this->keepGeneratedFile($turn, $metadata, null);
+            $this->recordUsage($turn, $stored, $answer, $metadata);
+
+            return;
+        }
+
         $classification = $result['classification'] ?? [];
         $topic = mb_substr((string) ($classification['topic'] ?? 'WIDGET'), 0, self::TOPIC_COLUMN_LENGTH);
         // `auto` only steers the prompt; the column holds a language code.
@@ -89,6 +99,25 @@ final readonly class WidgetAnswerStore
         }
         $this->sessions->generateTitleIfNeeded($session, $turn->owner->getId());
 
+        $this->recordUsage($turn, $stored, $answer, $metadata);
+    }
+
+    /**
+     * The owner closed the test while the answer was written: its chat is
+     * deleted, and the answer must not bring it back. The database is asked,
+     * the loaded chat does not know.
+     */
+    private function testWasClosed(WidgetTurn $turn, StoredVisitorMessage $stored): bool
+    {
+        return $turn->session->isTest()
+            && [] === $this->chats->findOwnerIdsByChatId([(int) $stored->chat->getId()]);
+    }
+
+    /**
+     * @param array<string, mixed> $metadata
+     */
+    private function recordUsage(WidgetTurn $turn, StoredVisitorMessage $stored, string $answer, array $metadata): void
+    {
         \App\Service\Usage\LegacyUsageWriter::record($this->rateLimits, $turn->owner, 'MESSAGES', FacadeMeteredChat::messages(
             $metadata,
             'WIDGET',
@@ -139,15 +168,29 @@ final readonly class WidgetAnswerStore
         $this->em->persist($outgoing);
         $this->em->flush();
 
-        if (null !== $generatedFile) {
-            $localPath = $metadata['local_path'] ?? null;
-            $file = $this->fileRegistrar->register($turn->owner->getId(), is_string($localPath) ? $localPath : null, $generatedFile['type'], $outgoing->getId());
-            if (null !== $file) {
-                $outgoing->addFile($file);
-                $this->em->flush();
-            }
+        $file = $this->keepGeneratedFile($turn, $metadata, $outgoing->getId());
+        if (null !== $file) {
+            $outgoing->addFile($file);
+            $this->em->flush();
         }
 
         return $outgoing;
+    }
+
+    /**
+     * A generated file belongs to the owner's file manager, whatever becomes
+     * of the chat it was made in.
+     *
+     * @param array<string, mixed> $metadata
+     */
+    private function keepGeneratedFile(WidgetTurn $turn, array $metadata, ?int $messageId): ?File
+    {
+        $generatedFile = $this->generatedFiles->normalize($metadata['file'] ?? null);
+        if (null === $generatedFile) {
+            return null;
+        }
+        $localPath = $metadata['local_path'] ?? null;
+
+        return $this->fileRegistrar->register($turn->owner->getId(), is_string($localPath) ? $localPath : null, $generatedFile['type'], $messageId);
     }
 }

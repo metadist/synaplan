@@ -6,12 +6,14 @@ namespace App\Service\RAG;
 
 use App\Entity\Message;
 use App\Entity\User;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\File\LibraryFileMentions;
 use App\Service\Infrastructure\PerfTimer;
 use App\Service\Knowledge\KnowledgeContextFormatter;
 use App\Service\Message\ProgressCallback;
 use App\Service\Message\WebSearchTopicPolicy;
 use App\Service\Project\ProjectTableCounts;
+use App\Service\Project\ProjectTurnContext;
 use App\Service\Project\ProjectWholeFiles;
 use App\Service\RAG\VectorStorage\DTO\RagScope;
 use App\Service\Runtime\RuntimeProfile;
@@ -67,10 +69,38 @@ final readonly class ChatKnowledgeContextLoader
     }
 
     /**
+     * Where a turn searches: an assistant's folders, or null for the asking
+     * person's own scopes.
+     *
+     * Everybody in a chat several people write in reads the answer, so there
+     * nobody's own library is searched. Without an assistant the turn searches
+     * the folder of the chat's project, which lies in the account of the chat,
+     * and outside a project nothing.
+     *
+     * @param array<string, mixed> $options
+     *
+     * @return list<RagScope>|null
+     */
+    public function turnScopes(?RuntimeProfile $profile, Message $message, array $options): ?array
+    {
+        if (empty($options[SharedChats::TURN_OPTION])) {
+            return $this->assistantScopes($profile, Message::personOf($message));
+        }
+        $assistant = $this->assistantScopes($profile, Message::personOf($message), false);
+        if (null !== $assistant) {
+            return $assistant;
+        }
+        $project = $options[ProjectTurnContext::CONTEXT_OPTION] ?? null;
+
+        return $project instanceof ProjectTurnContext ? [new RagScope($message->getUserId(), $project->groupKey)] : [];
+    }
+
+    /**
      * Explicit RAG scopes for an assistant chat: exactly the folders the runtime
      * resolved (already intersected with the owner's live grants in
      * {@see \App\Service\Agent\AgentRuntimeResolver}), plus the talking user's
-     * own files only when the assistant opts in via `knowledge.includeUserFiles`.
+     * own files only when the assistant opts in via `knowledge.includeUserFiles`
+     * and `$ownFiles` is not false.
      *
      * Returns null for a non-assistant turn, which keeps the viewer's normal
      * IAM scope expansion. Returning an explicit (possibly empty) list makes an
@@ -78,7 +108,7 @@ final readonly class ChatKnowledgeContextLoader
      *
      * @return list<RagScope>|null
      */
-    public function assistantScopes(?RuntimeProfile $profile, int $viewerId): ?array
+    public function assistantScopes(?RuntimeProfile $profile, int $viewerId, bool $ownFiles = true): ?array
     {
         if (!$profile instanceof RuntimeProfile || null === $profile->agentId) {
             return null;
@@ -93,7 +123,7 @@ final readonly class ChatKnowledgeContextLoader
                 $scope['fileIds'] ?? [],
             );
         }
-        if ($profile->includeUserFiles) {
+        if ($ownFiles && $profile->includeUserFiles) {
             $scopes[] = $this->scopeResolver?->ownLibrary($viewerId) ?? new RagScope($viewerId, null);
         }
 
@@ -117,6 +147,10 @@ final readonly class ChatKnowledgeContextLoader
         int $userId = 0,
     ): bool {
         if (!empty($options['disable_knowledge'])) {
+            return false;
+        }
+        if ([] === $agentScopes && !empty($options[SharedChats::TURN_OPTION])) {
+            // Nothing to search, whatever folder the request names.
             return false;
         }
         $explicit = $options['rag_group_key'] ?? $classification['rag_group_key'] ?? null;
@@ -247,7 +281,7 @@ final readonly class ChatKnowledgeContextLoader
             $this->logger->info('ChatHandler: RAG context loaded', [
                 'topic' => $topic,
                 'chunks_found' => count($ragResults),
-                'user_id' => $message->getUserId(),
+                'user_id' => Message::personOf($message),
                 'group_key' => $groupKey,
             ]);
 
@@ -345,7 +379,7 @@ final readonly class ChatKnowledgeContextLoader
                     $this->logger->info('ChatHandler: RAG context loaded', [
                         'topic' => $topic,
                         'chunks_found' => $ragResultsCount,
-                        'user_id' => $message->getUserId(),
+                        'user_id' => Message::personOf($message),
                         'group_key' => $ragGroupKey,
                     ]);
                 }
@@ -387,7 +421,7 @@ final readonly class ChatKnowledgeContextLoader
             // Phase 1a: reuse the shared embedding instead of having
             // VectorSearchService call ->embed() again.
             return $this->vectorSearchService->semanticSearchByVector(
-                $message->getUserId(),
+                Message::personOf($message),
                 $sharedVector,
                 $groupKey,
                 limit: $limit,
@@ -399,7 +433,7 @@ final readonly class ChatKnowledgeContextLoader
 
         return $this->vectorSearchService->semanticSearch(
             $message->getText(),
-            $message->getUserId(),
+            Message::personOf($message),
             $groupKey,
             limit: $limit,
             minScore: $minScore,

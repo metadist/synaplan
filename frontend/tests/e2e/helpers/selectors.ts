@@ -57,6 +57,8 @@ export const selectors = {
   nav: {
     sidebar: '[data-testid="comp-sidebar-v2"]',
     sidebarPanel: '[data-testid="section-sidebar-panel"]',
+    /** The running version, at the foot of the rail */
+    sidebarVersion: '[data-testid="section-sidebar-v2-version"]',
     /** Rail hover tooltip. Clicking the icon hides it after a short leave fade. */
     sidebarRailTooltip: '[data-testid="tooltip-sidebar-rail"]',
     /** Desktop chats column (recent chats, new chat, all chats). */
@@ -222,6 +224,11 @@ export const selectors = {
     katexFormula: '.katex',
     katexDisplay: '.katex-display',
     katexError: '.katex-error',
+    /** Footer of a message: when it was written, its details, the pager of its versions, "…" */
+    messageTime: '[data-testid="message-time"]',
+    messageInfo: '[data-testid="btn-message-info"]',
+    messageVersions: '[data-testid="message-versions"]',
+    messageMore: '[data-testid="btn-message-more"]',
     /** Audio player section rendered for an `audio` message part (TTS / voice reply / uploads) */
     messageAudio: '[data-testid="section-message-audio"]',
     // The "Again with… ▾" control is a single button that opens the model
@@ -232,6 +239,7 @@ export const selectors = {
     againDropdownPanel: '[data-testid="dropdown-again-models"]',
     againDropdownItem: 'button.dropdown-item',
     modelToggle: '[data-testid="btn-model-toggle"]',
+    modelPanel: '[data-testid="dropdown-model-panel"]',
     toolsToggle: '[data-testid="btn-tools-toggle"]',
     toolsPanel: '[data-testid="dropdown-tools-panel"]',
     toolsActiveBadge: '[data-testid="badge-tools-active"]',
@@ -607,6 +615,13 @@ export const selectors = {
   },
 
   projects: {
+    /** The search of one project: its field, the list under it, its rows by kind */
+    searchField: '[data-testid="input-project-search"]',
+    searchOpen: '[data-testid="btn-project-search"]',
+    searchPanel: '[data-testid="panel-project-search"]',
+    searchNothing: '[data-testid="text-project-search-nothing"]',
+    searchHit: (kind: 'message' | 'item' | 'file' | 'chat') =>
+      `[data-testid^="btn-project-search-${kind}-"]`,
     sidebarSection: '[data-testid="section-sidebar-projects"]',
     sidebarToggle: '[data-testid="btn-sidebar-projects-toggle"]',
     sidebarNew: '[data-testid="btn-sidebar-project-new"]',
@@ -614,10 +629,17 @@ export const selectors = {
     sidebarList: '[data-testid="list-sidebar-projects"]',
     sidebarRowMenu: '[data-testid="btn-sidebar-project-menu"]',
     sidebarRowNewChat: '[data-testid="btn-sidebar-project-new-chat"]',
+    sidebarRowDelete: '[data-testid="btn-sidebar-project-delete"]',
     sidebarRowPin: '[data-testid="btn-sidebar-project-pin"]',
     sidebarRowPinned: '[data-testid="icon-sidebar-project-pinned"]',
+    /** The name in a row: two lines on a phone, one on a computer */
+    sidebarRowName: '.project-row-name',
+    /** Phone menu: the rest of a long list, and back to its first rows */
+    sidebarShowAll: '[data-testid="btn-sidebar-projects-show-all"]',
     name: '[data-testid="text-project-name"]',
     page: '[data-testid="page-project"]',
+    /** The first tab where the page is one column */
+    tabChat: '[data-testid="tab-project-chat"]',
     tabFiles: '[data-testid="tab-project-files"]',
     tabChats: '[data-testid="tab-project-chats"]',
     tabAi: '[data-testid="tab-project-ai"]',
@@ -662,17 +684,24 @@ export const selectors = {
     newChat: '[data-testid="btn-project-new-chat"]',
     /** The chat beside the project's tabs (board on) */
     chatPane: '[data-testid="section-project-chat"]',
+    /** The messages and the composer in it, without its head */
+    chatArea: '[data-testid="section-project-chat"] [data-testid="section-chat-area"]',
     chatSwitch: '[data-testid="btn-project-chat-switch"]',
     chatSwitchNew: '[data-testid="btn-project-chat-new"]',
     /** Tasks and Calendar tabs (board on): one `li` per item; `data-state` is its state */
     tabOverview: '[data-testid="tab-project-overview"]',
     overviewCard: (key: 'confirm' | 'tasks' | 'dates' | 'costs' | 'decisions') =>
       `[data-testid="card-project-overview-${key}"]`,
+    /** The status a model wrote, on top of the Overview */
+    overviewStatus: '[data-testid="text-project-status"]',
     overviewProgress: '[data-testid="text-project-overview-progress"]',
     overviewAllTasks: '[data-testid="btn-project-overview-tasks-all"]',
     tabTasks: '[data-testid="tab-project-tasks"]',
     tabCalendar: '[data-testid="tab-project-calendar"]',
     boardItem: '[data-testid^="item-project-board-"]',
+    confirmSource: '[data-testid^="group-project-confirm-"]',
+    confirmAddAll: '[data-testid="btn-project-confirm-add-all"]',
+    confirmRejectAll: '[data-testid="btn-project-confirm-reject-all"]',
     boardGroup: (key: string) => `[data-testid="group-project-items-${key}"]`,
     boardFilter: (key: string) => `[data-testid="btn-project-items-filter-${key}"]`,
     boardItemDone: '[data-testid="input-project-item-done"]',
@@ -682,6 +711,17 @@ export const selectors = {
     quickAdd: '[data-testid="btn-project-quick-add"]',
     quickStatus: '[data-testid="text-project-quick-status"]',
     quickProblem: '[data-testid="text-project-quick-problem"]',
+    /** AI tab (board on): the notes the AI keeps in mind, and the instructions */
+    aiPart: (key: 'memory' | 'instructions') => `[data-testid="btn-project-ai-${key}"]`,
+    instructionsInput: '[data-testid="input-project-instructions"]',
+    noteInput: '[data-testid="input-project-note"]',
+    noteStatus: '[data-testid="text-project-note-status"]',
+    noteSource: '[data-testid="text-project-note-source"]',
+    noteEdit: '[data-testid="btn-project-note-edit"]',
+    noteTitle: '[data-testid="input-project-note-title"]',
+    noteSave: '[data-testid="btn-project-note-save"]',
+    notesEmpty: '[data-testid="text-project-notes-empty"]',
+    export: '[data-testid="btn-project-export"]',
     delete: '[data-testid="btn-project-delete"]',
     /** Composer: the project picker, its options and the link to the project page */
     chatPicker: '[data-testid="btn-chat-project"]',

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Research\Run;
 
+use App\AI\Provider\PromptCacheKey;
 use App\AI\Service\AiFacade;
 use App\AI\ToolCalling\ToolCallingCapability;
 use App\AI\ToolCalling\ToolCallingTranslator;
@@ -51,6 +52,22 @@ final class AiFacadeResearchLeadCallerTest extends TestCase
         $turn = $this->caller($ai)->turn(7, 42, [['role' => 'user', 'content' => 'Price?']], [$this->tool()]);
 
         self::assertSame('Done.', $turn->text);
+    }
+
+    public function testTheCallCarriesTheCacheKeyOfItsRun(): void
+    {
+        $ai = $this->createMock(AiFacade::class);
+        $sent = [];
+        $ai->method('chat')->willReturnCallback(static function (array $messages, ?int $userId, array $options) use (&$sent): array {
+            $sent[] = $options[PromptCacheKey::OPTION] ?? null;
+
+            return ['content' => 'Done.', 'usage' => []];
+        });
+
+        $this->caller($ai)->turn(7, 42, [['role' => 'user', 'content' => 'Price?']], [], null, 'research-r1-lead');
+        $this->caller($ai)->turn(7, 42, [['role' => 'user', 'content' => 'Price?']], []);
+
+        self::assertSame(['research-r1-lead', null], $sent);
     }
 
     private function caller(AiFacade $ai): AiFacadeResearchLeadCaller

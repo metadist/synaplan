@@ -43,7 +43,7 @@ final readonly class AgentPinResolver
             return null;
         }
 
-        $userId = $message->getUserId();
+        $userId = Message::personOf($message);
         if (!$this->agentConfig->isEnabled($userId)) {
             return null;
         }

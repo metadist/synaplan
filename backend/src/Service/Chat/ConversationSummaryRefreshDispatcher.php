@@ -24,14 +24,18 @@ final readonly class ConversationSummaryRefreshDispatcher
     ) {
     }
 
-    public function dispatch(int $chatId, int $userId): void
+    /**
+     * @param int      $userId  whose chat it is
+     * @param int|null $payerId who wrote the message, when that is somebody else: they pay, and their other chats are digested
+     */
+    public function dispatch(int $chatId, int $userId, ?int $payerId = null): void
     {
         if ($chatId <= 0 || $userId <= 0) {
             return;
         }
 
         try {
-            $this->messageBus->dispatch(new RefreshConversationSummaryCommand($chatId, $userId));
+            $this->messageBus->dispatch(new RefreshConversationSummaryCommand($chatId, $userId, $payerId));
 
             $this->logger->info('ConversationSummaryRefreshDispatcher: dispatched', [
                 'chat_id' => $chatId,
@@ -49,7 +53,7 @@ final readonly class ConversationSummaryRefreshDispatcher
         // only sends owner messages that no earlier pass scanned, so visitor
         // traffic does not bill the owner for the same messages again.
         try {
-            $this->messageBus->dispatch(new DigestOtherChatsCommand($userId, $chatId));
+            $this->messageBus->dispatch(new DigestOtherChatsCommand($payerId ?? $userId, $chatId));
 
             $this->logger->info('ConversationSummaryRefreshDispatcher: other-chat digest dispatched', [
                 'chat_id' => $chatId,

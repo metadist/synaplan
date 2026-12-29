@@ -39,6 +39,18 @@ final class ProjectQuickAddPromptTest extends TestCase
         self::assertStringContainsString('Never invent a day or a time.', $instruction);
     }
 
+    #[DataProvider('kinds')]
+    public function testTheInstructionSaysThatNextTuesdayIsTheFirstTuesdayAhead(string $kind): void
+    {
+        $instruction = ProjectQuickAddPrompt::instruction($kind);
+
+        self::assertStringContainsString('"next Tuesday",', $instruction);
+        self::assertStringContainsString('Tuesday on the line, also when today is a Tuesday: never a week later.', $instruction);
+        self::assertStringContainsString('"Tuesday in two weeks"', $instruction);
+        self::assertStringContainsString('with no weekday is a day', $instruction);
+        self::assertStringContainsString('too: seven days after today.', $instruction);
+    }
+
     /**
      * @return iterable<string, array{string}>
      */

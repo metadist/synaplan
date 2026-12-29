@@ -28,7 +28,7 @@ final class WatchSentence
                 CloudWatch::REASON_NO_ACCESS => $file ? 'Stopped — you can no longer open this file' : 'Stopped — you can no longer open this folder',
                 CloudWatch::REASON_TASK_GONE => 'Stopped — the task it ran was deleted',
                 CloudWatch::REASON_POLICY_OFF => 'Stopped — your administrator turned off watching shared folders',
-                CloudWatch::REASON_FAILING => 'Stopped after 5 failed files in a row',
+                CloudWatch::REASON_FAILING => 'Stopped after '.CloudWatch::FAILING_AFTER.' failed files in a row',
                 default => $file ? 'Stopped — the file was deleted' : 'Stopped — the folder was deleted',
             },
             CloudWatch::STATE_STOPPED => '',

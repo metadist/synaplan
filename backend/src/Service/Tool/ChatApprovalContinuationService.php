@@ -12,6 +12,8 @@ use App\Realtime\Publisher\RealtimePublisherInterface;
 use App\Repository\ChatRepository;
 use App\Repository\MessageRepository;
 use App\Repository\UserRepository;
+use App\Service\Chat\Loop\ChatRunEnd;
+use App\Service\Chat\Shared\SharedChats;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
@@ -31,6 +33,10 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * The realtime event is returned as a closure the caller runs AFTER the
  * approval save (publish-after-commit: subscribers reload messages that
  * must already be committed).
+ *
+ * In a chat several people write in now, the tool does not run any more, and
+ * the message says no more than that: what was asked for, and what came of
+ * it, is not for the others.
  */
 final readonly class ChatApprovalContinuationService
 {
@@ -38,6 +44,7 @@ final readonly class ChatApprovalContinuationService
 
     public const OUTCOME_EXECUTED = 'executed';
     public const OUTCOME_FAILED = 'failed';
+    public const OUTCOME_NOT_ACCEPTED = 'not_accepted';
     public const OUTCOME_REJECTED = 'rejected';
     public const OUTCOME_UNSUPPORTED = 'unsupported';
 
@@ -48,7 +55,14 @@ final readonly class ChatApprovalContinuationService
         private TranslatorInterface $translator,
         private RealtimePublisherInterface $publisher,
         private ChatApprovalAnswer $answers,
+        private SharedChats $shared,
     ) {
+    }
+
+    /** Whether several people write in the chat this approval was asked for in. */
+    public function isForSharedChat(Approval $approval): bool
+    {
+        return $this->shared->countsId($this->trigger($approval)?->getChatId());
     }
 
     /**
@@ -58,16 +72,9 @@ final readonly class ChatApprovalContinuationService
      */
     public function continueChat(Approval $approval, string $outcome, ?string $detail, ?string $result = null): ?callable
     {
-        $reference = ApprovalReference::parse($approval->getRequestedBy());
-        if (ApprovalReference::KIND_CHAT !== $reference->kind || null === $reference->messageId || $reference->messageId <= 0) {
-            return null;
-        }
-        $trigger = $this->messages->find($reference->messageId);
-        if (!$trigger instanceof Message) {
-            return null;
-        }
-        $chatId = $trigger->getChatId();
-        if (null === $chatId || $chatId <= 0) {
+        $trigger = $this->trigger($approval);
+        $chatId = $trigger?->getChatId();
+        if (null === $trigger || null === $chatId || $chatId <= 0) {
             return null;
         }
         $chat = $this->chats->find($chatId);
@@ -81,13 +88,17 @@ final readonly class ChatApprovalContinuationService
         $owner = $this->users->find($approval->getOwnerId());
         $locale = null !== $owner ? $owner->getLocale() : 'en';
 
+        $shared = $this->shared->counts($chat);
         $answeredInPlace = self::OUTCOME_EXECUTED === $outcome
+            && !$shared
             && null !== $result
             && str_starts_with($approval->getTool(), 'mcp:')
             && $this->answers->complete($trigger, $approval, $result);
 
         if (!$answeredInPlace) {
-            $this->appendFollowUp($approval, $chat, $trigger, $outcome, $detail, $locale);
+            $this->appendFollowUp($approval, $chat, $trigger, $shared && self::OUTCOME_REJECTED !== $outcome
+                ? ChatRunEnd::ChatShared->sentence($locale)
+                : $this->text($outcome, $approval, $detail, $locale));
         }
 
         $ownerId = $approval->getOwnerId();
@@ -106,12 +117,22 @@ final readonly class ChatApprovalContinuationService
         };
     }
 
-    private function appendFollowUp(Approval $approval, Chat $chat, Message $trigger, string $outcome, ?string $detail, string $locale): void
+    /** The message whose turn asked for the approval, or null when no chat asked for it. */
+    private function trigger(Approval $approval): ?Message
+    {
+        $reference = ApprovalReference::parse($approval->getRequestedBy());
+
+        return ApprovalReference::KIND_CHAT === $reference->kind && null !== $reference->messageId && $reference->messageId > 0
+            ? $this->messages->find($reference->messageId)
+            : null;
+    }
+
+    private function appendFollowUp(Approval $approval, Chat $chat, Message $trigger, string $text): void
     {
         $followUp = new Message();
         $followUp->setUserId($approval->getOwnerId());
         $followUp->setChat($chat);
-        $followUp->setText($this->text($outcome, $approval, $detail, $locale));
+        $followUp->setText($text);
         $followUp->setDirection('OUT');
         $followUp->setStatus('complete');
         $followUp->setMessageType($trigger->getMessageType());
@@ -143,6 +164,7 @@ final readonly class ChatApprovalContinuationService
             self::OUTCOME_FAILED => '' !== $detail
                 ? $this->translator->trans('approval.chat_followup.failed', ['%preview%' => $preview, '%reason%' => $detail], 'approvals', $locale)
                 : $this->translator->trans('approval.chat_followup.failed_generic', ['%preview%' => $preview], 'approvals', $locale),
+            self::OUTCOME_NOT_ACCEPTED => $this->translator->trans('approval.chat_followup.not_accepted', ['%preview%' => $preview], 'approvals', $locale),
             self::OUTCOME_REJECTED => $this->translator->trans('approval.chat_followup.rejected', [], 'approvals', $locale),
             default => $this->translator->trans('approval.chat_followup.unsupported', ['%preview%' => $preview], 'approvals', $locale),
         };

@@ -98,6 +98,7 @@ function task(overrides: Partial<SavedTask> = {}): SavedTask {
     lastRunAt: null,
     consecutiveFailures: 0,
     autoPaused: false,
+    stoppedAgent: null,
     summary: {
       key: 'config.savedTasks.summary.simple',
       params: { when: 'manual' },
@@ -157,10 +158,10 @@ describe('SavedTaskCard', () => {
     expect(pill.text()).toContain('2')
   })
 
-  it('says plainly that nothing is sent while a run waits for approval', () => {
+  it('says that the waiting steps run only after the approval', () => {
     const wrapper = mountCard(task({ waitingApprovalCount: 1 }))
     expect(wrapper.get('[data-testid="saved-task-waiting-notice"]').text()).toContain(
-      'Nothing that sends or saves has run yet'
+      'The waiting steps run only after you approve them'
     )
   })
 
@@ -210,6 +211,30 @@ describe('SavedTaskCard', () => {
     // Raw ISO strings are formatted for humans, never shown verbatim.
     expect(text).not.toContain('2026-08-17T05:00:00+00:00')
     expect(text).toContain('2026')
+  })
+
+  it.each([
+    ['paused', 'Not running: its agent is paused'],
+    ['archived', 'Not running: its agent is archived'],
+  ] as const)('names no next run while its agent is %s', (stoppedAgent, sentence) => {
+    const wrapper = mountCard(
+      task({
+        triggerType: 'schedule',
+        nextRunAt: '2026-08-17T05:00:00+00:00',
+        lastRunAt: '2026-08-14T05:00:00+00:00',
+        stoppedAgent,
+      })
+    )
+    expect(wrapper.get('[data-testid="saved-task-last-run"]').text()).toBe(sentence)
+    // The task itself stays on: it runs again once the agent does.
+    expect(
+      wrapper.get<HTMLInputElement>('[data-testid="saved-task-enabled"]').element.checked
+    ).toBe(true)
+  })
+
+  it('says only that a task turned off with its archived agent is not running', () => {
+    const wrapper = mountCard(task({ enabled: false, stoppedAgent: 'archived' }))
+    expect(wrapper.get('[data-testid="saved-task-last-run"]').text()).toBe('Not running')
   })
 
   it('shows the start of the instruction so users know what runs', () => {
@@ -287,6 +312,172 @@ describe('SavedTaskCard', () => {
     })
     await flushPromises()
     expect(mockPush).toHaveBeenCalledWith({ path: '/', query: { chat: '44' } })
+  })
+
+  it('names the schedule its agent set instead of a blank select', () => {
+    const wrapper = mountCard(
+      task({
+        triggerType: 'schedule',
+        triggerConfig: {
+          kind: 'cron',
+          expression: '0 8 * * 1-5',
+          tz: 'Europe/Berlin',
+          agentId: 7,
+          agentTrigger: 'daily-briefing:morning',
+        },
+      })
+    )
+
+    expect(wrapper.get('[data-testid="saved-task-fixed-trigger"]').text()).toBe(
+      'Its agent set this schedule: 0 8 * * 1-5 (Europe/Berlin). Change it on the agent.'
+    )
+    expect(wrapper.find('[data-testid="saved-task-schedule"]').exists()).toBe(false)
+  })
+
+  it('names a cron schedule that no agent set', () => {
+    const wrapper = mountCard(
+      task({ triggerType: 'schedule', triggerConfig: { kind: 'cron', expression: '*/15 * * * *' } })
+    )
+
+    expect(wrapper.get('[data-testid="saved-task-fixed-trigger"]').text()).toBe(
+      'Custom schedule: */15 * * * * (UTC)'
+    )
+  })
+
+  // No agent to change it on: the card is the only place to replace it or turn it off.
+  it('keeps the select for a cron schedule that no agent set', async () => {
+    const wrapper = mountCard(
+      task({ triggerType: 'schedule', triggerConfig: { kind: 'cron', expression: '*/15 * * * *' } })
+    )
+    const select = wrapper.get('[data-testid="saved-task-schedule"]')
+
+    expect((select.element as HTMLSelectElement).value).toBe('cron')
+    expect(select.get('option[value="cron"]').text()).toBe('Custom schedule')
+    expect(select.get('option[value="cron"]').attributes('disabled')).toBeDefined()
+
+    await select.setValue('off')
+    await flushPromises()
+
+    expect(mockUpdate).toHaveBeenCalledWith(7, { triggerType: 'manual', triggerConfig: null })
+  })
+
+  // The scheduler takes the schedule from `cron` when `expression` is missing.
+  it('names a cron schedule that is stored in the cron field', () => {
+    const wrapper = mountCard(
+      task({ triggerType: 'schedule', triggerConfig: { kind: 'cron', cron: '0 8 * * 1-5' } })
+    )
+
+    expect(wrapper.get('[data-testid="saved-task-fixed-trigger"]').text()).toBe(
+      'Custom schedule: 0 8 * * 1-5 (UTC)'
+    )
+  })
+
+  it('says that a watched file or folder starts the task', () => {
+    const wrapper = mountCard(
+      task({
+        triggerType: 'file_event',
+        triggerConfig: { watch_id: 3 },
+        summary: { key: 'config.savedTasks.summary.simple', params: { when: 'fileEvent' } },
+      })
+    )
+
+    expect(wrapper.get('[data-testid="saved-task-fixed-trigger"]').text()).toContain(
+      'A watched file or folder in your cloud starts this task.'
+    )
+    expect(wrapper.find('[data-testid="saved-task-schedule"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Runs when a watched file or folder in your cloud changes.')
+  })
+
+  it('keeps the select for a schedule it can offer', () => {
+    const wrapper = mountCard(
+      task({ triggerType: 'schedule', triggerConfig: { kind: 'daily', at: '08:00', tz: 'UTC' } })
+    )
+
+    expect(wrapper.find('[data-testid="saved-task-fixed-trigger"]').exists()).toBe(false)
+    expect(
+      (wrapper.get('[data-testid="saved-task-schedule"]').element as HTMLSelectElement).value
+    ).toBe('daily')
+  })
+
+  // A watched Notion page starts its run with the same trigger as a watched folder.
+  it('names the watched file, folder or page as what started a run', async () => {
+    mockRuns.mockResolvedValue({ runs: [run({ trigger: 'file_event' })], retention: '' })
+    const wrapper = mountCard(task())
+
+    await wrapper.get('[data-testid="btn-view-runs"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="saved-task-runs"]').text()).toContain(
+      'change in a watched file, folder or page'
+    )
+    expect(wrapper.get('[data-testid="saved-task-runs"]').text()).not.toContain('file_event')
+  })
+
+  it('says why the server refused to turn a task on', async () => {
+    const reason = 'This schedule would send or save files on its own.'
+    mockUpdate.mockRejectedValueOnce(Object.assign(new Error(reason), { status: 400 }))
+    const wrapper = mountCard(task({ enabled: false }))
+
+    await wrapper.get('[data-testid="saved-task-enabled"]').trigger('change')
+    await flushPromises()
+
+    expect(mockUpdate).toHaveBeenCalledWith(7, { enabled: true })
+    expect(mockNotifyError).toHaveBeenCalledWith(reason)
+  })
+
+  // The server answers a refused start in the person's language (#4136).
+  it('says why the server refused to start a run', async () => {
+    const reason = 'Der Agent dieser Aufgabe ist pausiert.'
+    mockRun.mockRejectedValueOnce(Object.assign(new Error(reason), { status: 403 }))
+    const wrapper = mountCard(task())
+
+    await wrapper.get('[data-testid="btn-run-now"]').trigger('click')
+    await flushPromises()
+
+    expect(mockNotifyError).toHaveBeenCalledWith(reason)
+  })
+
+  it('keeps the plain message when a run fails for a server error', async () => {
+    mockRun.mockRejectedValueOnce(Object.assign(new Error('SQLSTATE[HY000]'), { status: 500 }))
+    const wrapper = mountCard(task())
+
+    await wrapper.get('[data-testid="btn-run-now"]').trigger('click')
+    await flushPromises()
+
+    expect(mockNotifyError).toHaveBeenCalledWith('The run could not finish.')
+  })
+
+  // A 404 says "Not found" in English whatever the account's language: with
+  // Saved Tasks off, or for a task that is gone.
+  it('keeps the plain message when the task or the feature is not there', async () => {
+    mockRun.mockRejectedValueOnce(Object.assign(new Error('Not found'), { status: 404 }))
+    const wrapper = mountCard(task())
+
+    await wrapper.get('[data-testid="btn-run-now"]').trigger('click')
+    await flushPromises()
+
+    expect(mockNotifyError).toHaveBeenCalledWith('The run could not finish.')
+  })
+
+  it('keeps the plain message when the switch fails for a server error', async () => {
+    mockUpdate.mockRejectedValueOnce(Object.assign(new Error('SQLSTATE[HY000]'), { status: 500 }))
+    const wrapper = mountCard(task())
+
+    await wrapper.get('[data-testid="saved-task-enabled"]').trigger('change')
+    await flushPromises()
+
+    expect(mockNotifyError).toHaveBeenCalledWith('Could not update this saved task.')
+  })
+
+  it('says why a paused task could not be resumed', async () => {
+    const reason = 'This schedule would send or save files on its own.'
+    mockResume.mockRejectedValueOnce(Object.assign(new Error(reason), { status: 400 }))
+    const wrapper = mountCard(task({ enabled: false, autoPaused: true, consecutiveFailures: 3 }))
+
+    await wrapper.get('[data-testid="saved-task-auto-pause"] button').trigger('click')
+    await flushPromises()
+
+    expect(mockNotifyError).toHaveBeenCalledWith(reason)
   })
 
   it('shows the auto-pause notice and resume control', async () => {

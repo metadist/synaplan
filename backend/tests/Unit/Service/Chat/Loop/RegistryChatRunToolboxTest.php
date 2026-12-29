@@ -14,6 +14,8 @@ use App\Repository\ApprovalRepository;
 use App\Repository\ChatFileRepository;
 use App\Repository\ChatMessageSearchRepository;
 use App\Repository\ConfigRepository;
+use App\Repository\ProjectChatSearchRepository;
+use App\Repository\UserRepository;
 use App\Service\Chat\GuestSessionService;
 use App\Service\Chat\Loop\ChatRunAccount;
 use App\Service\Chat\Loop\ChatRunActions;
@@ -29,6 +31,8 @@ use App\Service\Chat\Loop\ChatRunKnowledge;
 use App\Service\Chat\Loop\ChatRunLookups;
 use App\Service\Chat\Loop\ChatRunLoopLimits;
 use App\Service\Chat\Loop\ChatRunMailSearch;
+use App\Service\Chat\Loop\ChatRunProjectChats;
+use App\Service\Chat\Loop\ChatRunProjectNotes;
 use App\Service\Chat\Loop\ChatRunRates;
 use App\Service\Chat\Loop\ChatRunScope;
 use App\Service\Chat\Loop\ChatRunState;
@@ -37,10 +41,12 @@ use App\Service\Chat\Loop\ChatRunWebPages;
 use App\Service\Chat\Loop\ChatToolResult;
 use App\Service\Chat\Loop\ConnectedToolCatalog;
 use App\Service\Chat\Loop\RegistryChatRunToolbox;
+use App\Service\Chat\Shared\WriterNames;
 use App\Service\File\ConversationFileCatalog;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Project\ProjectTurnContext;
+use App\Service\Project\Search\ProjectChatFinder;
 use App\Service\Project\Table\TableCounter;
 use App\Service\Project\Table\TableFileCounts;
 use App\Service\Project\Table\TableQuery;
@@ -285,6 +291,47 @@ final class RegistryChatRunToolboxTest extends TestCase
         }
     }
 
+    public function testARunWhereSeveralPeopleWriteUsesWhatBelongsToTheChatAndNoApp(): void
+    {
+        $invoker = $this->createMock(ToolInvoker::class);
+        $invoker->expects(self::never())->method('invoke');
+        $knowledge = $this->createMock(KnowledgeSearchTool::class);
+        $knowledge->method('declaration')->willReturn(['name' => KnowledgeSearchTool::NAME, 'description' => 'x', 'input_schema' => ['type' => 'object']]);
+        $knowledge->expects(self::never())->method('executeInLibrary');
+        $knowledge->expects(self::once())->method('executeInFolder')
+            ->with(['query' => 'launch'], self::anything(), 'project-key', 70)
+            ->willReturn(['text' => 'chunk', 'isError' => false, 'summary' => '']);
+        $account = $this->createMock(ChatRunAccount::class);
+        $account->method('declarations')->willReturn(array_map(self::declared(...), ChatRunAccount::NAMES));
+        $account->expects(self::never())->method('run');
+        $toolbox = $this->toolbox(registry: true, knowledge: $knowledge, invoker: $invoker, account: $account);
+        $scope = new ChatRunScope($this->person(), (new Chat())->setUserId(70), new ProjectTurnContext('project-key', 'Launch', null), shared: true);
+
+        $names = array_map(static fn (array $d): string => (string) $d['function']['name'], $toolbox->declarations($scope, ['custom_order']));
+
+        self::assertSame(['web_search', KnowledgeSearchTool::NAME, ...self::LOOKUPS], $names);
+        self::assertSame('chunk', $toolbox->run($scope, $this->state(), ['id' => 'c1', 'name' => KnowledgeSearchTool::NAME, 'args' => ['query' => 'launch']])->text);
+        foreach (['custom_order', ConnectedToolCatalog::NAME, ...ChatRunAccount::NAMES] as $name) {
+            self::assertSame(RegistryChatRunToolbox::NOT_AVAILABLE, $toolbox->run($scope, $this->state(), ['id' => 'c1', 'name' => $name, 'args' => []])->text, $name);
+        }
+    }
+
+    /** A chat that left its project keeps what several people wrote in it. */
+    public function testWithoutAProjectNobodysLibraryIsSearchedWhereSeveralPeopleWrote(): void
+    {
+        $knowledge = $this->createMock(KnowledgeSearchTool::class);
+        $knowledge->method('declaration')->willReturn(['name' => KnowledgeSearchTool::NAME, 'description' => 'x', 'input_schema' => ['type' => 'object']]);
+        $knowledge->expects(self::never())->method('executeInLibrary');
+        $knowledge->expects(self::never())->method('executeInFolder');
+        $toolbox = $this->toolbox(registry: false, knowledge: $knowledge);
+        $scope = new ChatRunScope($this->person(), (new Chat())->setUserId(7), null, savedContext: true, shared: true);
+
+        $names = array_map(static fn (array $d): string => (string) $d['function']['name'], $toolbox->declarations($scope));
+
+        self::assertSame(self::LOOKUPS, $names);
+        self::assertSame(RegistryChatRunToolbox::NOT_AVAILABLE, $toolbox->run($scope, $this->state(), ['id' => 'c1', 'name' => KnowledgeSearchTool::NAME, 'args' => ['query' => 'launch']])->text);
+    }
+
     public function testAGuestIsNotOfferedToRunCode(): void
     {
         $code = ['type' => 'function', 'function' => ['name' => ChatRunCode::NAME]];
@@ -336,6 +383,23 @@ final class RegistryChatRunToolboxTest extends TestCase
         $result = $toolbox->run($this->scope(), $this->state(), ['id' => 'c1', 'name' => 'custom_order', 'args' => []], 77);
 
         self::assertSame(ChatRunStep::DECLINED, $result->text);
+        self::assertTrue($result->declined);
+    }
+
+    public function testADeclinedCallCarriesTheTitleOfItsToolAndRunsNothing(): void
+    {
+        $invoker = $this->createMock(ToolInvoker::class);
+        $invoker->expects(self::never())->method('invoke');
+        $toolbox = $this->toolbox(registry: true, invoker: $invoker);
+
+        $own = $toolbox->declined($this->scope(), 'custom_order', 'Not approved.');
+        self::assertTrue($own->declined);
+        self::assertSame('Not approved.', $own->text);
+        self::assertSame(self::descriptor('custom:order', ToolSource::Custom)->title, $own->title);
+
+        $gone = $toolbox->declined($this->scope(), 'a_tool_taken_away', 'Not approved.');
+        self::assertTrue($gone->declined);
+        self::assertNull($gone->title);
     }
 
     public function testAnApprovedCallThatAlreadyRanIsNotRunAgainAndNotCalledDeclined(): void
@@ -352,6 +416,7 @@ final class RegistryChatRunToolboxTest extends TestCase
         $result = $toolbox->run($this->scope(), $this->state(), ['id' => 'c1', 'name' => 'custom_order', 'args' => []], 77);
 
         self::assertSame(RegistryChatRunToolbox::ALREADY_RAN, $result->text);
+        self::assertFalse($result->declined, 'the action happened');
     }
 
     public function testAToolNamedLikeALoopToolIsNotOffered(): void
@@ -461,8 +526,13 @@ final class RegistryChatRunToolboxTest extends TestCase
             new ChatRunWebPages($gateway, $budget ?? new SwitchedChatRunBudget(), new ChatRunLoopLimits()),
             new ChatRunApprovals($approvals ?? $this->createStub(ApprovalRepository::class), new MockClock('2026-11-20 09:00:00')),
             new ChatRunLookups(
-                new ChatRunConversationSearch($this->createStub(ChatMessageSearchRepository::class)),
+                new ChatRunConversationSearch(
+                    $this->createStub(ChatMessageSearchRepository::class),
+                    new ChatRunProjectChats(new ProjectChatFinder($this->createStub(ProjectChatSearchRepository::class)), $this->createStub(ProjectChatSearchRepository::class), $this->createStub(ChatMessageSearchRepository::class)),
+                    new WriterNames($this->createStub(UserRepository::class)),
+                ),
                 new ChatRunFileTools($this->createStub(ChatFileRepository::class), $this->createStub(ConversationFileCatalog::class), $this->createStub(AnalyzeImageTool::class), null, new TableFileCounts(new TableTextReader(), new TableCounter()), new TableQuery()),
+                new ChatRunProjectNotes(),
             ),
             $actions ?? $this->createStub(ChatRunActions::class),
             $account ?? $this->createStub(ChatRunAccount::class),

@@ -11,9 +11,12 @@ use App\Model\FileCategory;
 use App\Model\FileTypes;
 use App\Repository\MessageRepository;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\Chat\Shared\ChatWriters;
 use App\Service\Exception\EnhancePromptMissingException;
+use App\Service\Exception\OriginalMessageNotFoundException;
 use App\Service\File\FileHelper;
 use App\Service\File\FileProcessor;
+use App\Service\File\FileReadingLimit;
 use App\Service\File\FileStorageService;
 use App\Service\File\PartialRead;
 use App\Service\File\VectorizationService;
@@ -498,20 +501,19 @@ class MessageController extends AbstractController
     public function getMessage(
         int $messageId,
         #[CurrentUser] ?User $user,
+        ChatWriters $writers,
     ): JsonResponse {
         if (!$user) {
             return $this->json(['error' => 'Not authenticated'], Response::HTTP_UNAUTHORIZED);
         }
-
         $message = $this->messageRepository->find($messageId);
-
-        if (!$message || $message->getUserId() !== $user->getId()) {
+        if (!$message || ($message->getUserId() !== $user->getId() && !$writers->ownsTurn($user, $message))) {
             return $this->json(['error' => 'Message not found'], Response::HTTP_NOT_FOUND);
         }
 
         return $this->json([
             'success' => true,
-            'message' => $this->messageApiFormatter->format($message),
+            'message' => $this->messageApiFormatter->formatOne($message),
         ]);
     }
 
@@ -611,6 +613,8 @@ class MessageController extends AbstractController
             $result = $this->againHandler->processAgainRequest($user, $data);
 
             return $this->json($result);
+        } catch (OriginalMessageNotFoundException $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_NOT_FOUND);
         } catch (\Exception $e) {
             $this->logger->error('Again request failed', [
                 'user_id' => $user->getId(),
@@ -635,6 +639,9 @@ class MessageController extends AbstractController
      * speech_failure is a stable code. The provider's error text is not returned.
      * A document read only in part includes "extraction_quality": "partial" and
      * "extraction_coverage": { "unit": "page"|"slide", "total": 40, "unread": 30 }.
+     * A used-up limit for reading files is a 429 with "code": "rate_limited" and,
+     * where the limit frees again by itself, "resetAt" (Unix time).
+     * A file the checks refuse is a 400 with "code": type_refused, too_large or empty.
      */
     #[Route('/upload-file', name: 'upload_file', methods: ['POST'])]
     public function uploadFileForChat(
@@ -673,16 +680,10 @@ class MessageController extends AbstractController
         // TRANSCRIPTION so it does not consume a FILE_ANALYSIS slot.
         // Other chat uploads still gate on FILE_ANALYSIS before staging
         // (billing itself stays deferred until send — issue #887 / #1911).
-        $gateAction = $isDictation ? TranscriptionUsageRecorder::ACTION : 'FILE_ANALYSIS';
+        $gateAction = $isDictation ? TranscriptionUsageRecorder::ACTION : FileReadingLimit::ACTION;
         $rateLimitCheck = $this->rateLimitService->checkLimit($user, $gateAction);
         if (!$rateLimitCheck['allowed']) {
-            return $this->json([
-                'error' => 'Rate limit exceeded for '.$gateAction,
-                'rate_limit_exceeded' => true,
-                'action' => $gateAction,
-                'used' => $rateLimitCheck['used'],
-                'limit' => $rateLimitCheck['limit'],
-            ], Response::HTTP_TOO_MANY_REQUESTS);
+            return $this->json(FileReadingLimit::answer($gateAction, $rateLimitCheck), Response::HTTP_TOO_MANY_REQUESTS);
         }
 
         /** @var File|null $messageFile */
@@ -692,13 +693,11 @@ class MessageController extends AbstractController
             $storageResult = $this->fileStorageService->storeUploadedFile($uploadedFile, $user->getId());
 
             if (!$storageResult['success']) {
-                return $this->json([
-                    'error' => FileHelper::withAdminDiagnostics(
-                        'File storage failed: '.$storageResult['error'],
-                        $user->isAdmin(),
-                        $storageResult['error_detail'] ?? null,
-                    ),
-                ], Response::HTTP_INTERNAL_SERVER_ERROR);
+                $error = FileHelper::withAdminDiagnostics('File storage failed: '.$storageResult['error'], $user->isAdmin(), $storageResult['error_detail'] ?? null);
+                // A file the checks refused (type, size, empty) is the sender's to change, and says which.
+                $code = $storageResult['code'] ?? null;
+
+                return $this->json(null === $code ? ['error' => $error] : ['error' => $error, 'code' => $code], null === $code ? Response::HTTP_INTERNAL_SERVER_ERROR : Response::HTTP_BAD_REQUEST);
             }
 
             $relativePath = $storageResult['path'];

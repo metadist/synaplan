@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { test, expect } from '../test-setup'
 import { selectors } from '../helpers/selectors'
 import { openApp, getAuthHeaders } from '../helpers/auth'
@@ -5,6 +6,7 @@ import { ChatHelper } from '../helpers/chat'
 import { CREDENTIALS } from '../config/credentials'
 import { TIMEOUTS, getApiUrl } from '../config/config'
 import { axeIn, expectNoHorizontalOverflow } from '../helpers/layout'
+import { withNewProject } from '../helpers/projects'
 
 const PROJECTS = selectors.projects
 
@@ -78,7 +80,8 @@ test.describe('@ci Projects', () => {
       // The chat sits beside the tabs; its other chats are behind its title.
       await page.locator(PROJECTS.chatSwitch).click()
       await page.locator(PROJECTS.chatSwitchNew).click()
-      await expect(page.locator(PROJECTS.chatPane)).toBeVisible()
+      // Until the server has made it, the page says so and the project picker is locked.
+      await expect(page).toHaveURL(/[?&]chat=\d+/, { timeout: TIMEOUTS.STANDARD })
     })
 
     await test.step('Assert: the composer names the project', async () => {
@@ -121,6 +124,19 @@ test.describe('@ci Projects', () => {
       await expect(marker).toBeVisible({ timeout: TIMEOUTS.STANDARD })
       await page.reload()
       await expect(marker).toBeVisible({ timeout: TIMEOUTS.STANDARD })
+    })
+
+    await test.step('Assert: Export downloads the project as one ZIP', async () => {
+      const [download] = await Promise.all([
+        page.waitForEvent('download', { timeout: TIMEOUTS.STANDARD }),
+        page.locator(PROJECTS.export).click(),
+      ])
+      expect(download.suggestedFilename()).toBe(`${name}.zip`)
+      // The ZIP is not packed, so its text can be read as it is.
+      const zip = await readFile(await download.path(), 'utf8')
+      expect(zip.startsWith('PK')).toBe(true)
+      expect(zip).toContain('project.json')
+      expect(zip).toContain('The Zorblax warranty lasts 17 months.')
     })
 
     await test.step('Act: delete the project and keep its chat', async () => {
@@ -194,21 +210,12 @@ test.describe('@ci Projects', () => {
     credentials: Parameters<typeof getAuthHeaders>[1],
     run: (projectId: string) => Promise<void>
   ): Promise<void> {
-    const headers = await getAuthHeaders(request, credentials)
-    const created = await request.post(`${getApiUrl()}/api/v1/projects`, {
-      headers,
-      data: { name: `Files ${Date.now()}` },
-    })
-    expect(created.ok()).toBeTruthy()
-    const projectId = ((await created.json()) as { project: { id: string } }).project.id
-    try {
+    await withNewProject(request, credentials, `Files ${Date.now()}`, async (projectId) => {
       await openApp(page)
       await page.goto(`/projects/${projectId}`)
       await expect(page.locator(PROJECTS.filesEmpty)).toBeVisible({ timeout: TIMEOUTS.STANDARD })
       await run(projectId)
-    } finally {
-      await request.delete(`${getApiUrl()}/api/v1/projects/${projectId}?chats=delete`, { headers })
-    }
+    })
   }
 
   /** A calendar day this many days from today, as the board stores it. */
@@ -325,6 +332,199 @@ test.describe('@ci Projects', () => {
       await test.step('Assert: the tab is accessible and does not scroll sideways', async () => {
         await axeIn(page, PROJECTS.page, 'project-calendar')
         await expectNoHorizontalOverflow(page, 'project-calendar')
+      })
+    })
+  })
+
+  test('J-PJ-34: the search of a project finds what was said and what is on its board', async ({
+    page,
+    request,
+    credentials,
+  }) => {
+    await withProject(page, request, credentials, async (projectId) => {
+      const headers = await getAuthHeaders(request, credentials)
+      const items = `${getApiUrl()}/api/v1/projects/${projectId}/items`
+      const added = await request.post(items, {
+        headers,
+        data: { kind: 'task', title: 'Order the zorblax tiles' },
+      })
+      test.skip(!added.ok(), 'the board is off on this stack')
+      const field = page.locator(PROJECTS.searchField)
+      const said = page.locator(PROJECTS.searchHit('message')).filter({ hasText: 'quimbel' })
+
+      await test.step('Arrange: say something in a chat of the project', async () => {
+        const chat = new ChatHelper(page)
+        await chat.waitForAnswer(await chat.sendMessage('The quimbel tap costs 240 euros'))
+      })
+
+      await test.step('Act and assert: a question finds the message, and opens it', async () => {
+        await field.fill('What did we say about the quimbel?')
+        await expect(said.first()).toBeVisible({ timeout: TIMEOUTS.STANDARD })
+        await axeIn(page, PROJECTS.page, 'project-search')
+        await expectNoHorizontalOverflow(page, 'project-search')
+        await said.first().click()
+        await expect(page.locator(PROJECTS.searchPanel)).toBeHidden()
+        await expect(page.locator(selectors.chat.userMessageBubble)).toContainText('quimbel')
+      })
+
+      await test.step('Act and assert: a task opens on its tab, with the keyboard alone', async () => {
+        await field.fill('zorblax')
+        await expect(page.locator(PROJECTS.searchHit('item'))).toHaveCount(1, {
+          timeout: TIMEOUTS.STANDARD,
+        })
+        await page.keyboard.press('ArrowDown')
+        await page.keyboard.press('Enter')
+        const row = page.locator(PROJECTS.boardItem).filter({ hasText: 'zorblax' })
+        await expect(row).toBeVisible()
+        await expect(row).toBeFocused()
+      })
+
+      await test.step('Act and assert: a word nobody said finds nothing', async () => {
+        await field.fill('kwarblex')
+        await expect(page.locator(PROJECTS.searchNothing)).toBeVisible({
+          timeout: TIMEOUTS.STANDARD,
+        })
+      })
+    })
+  })
+
+  test('J-PJ-33: a note is added, corrected, removed and put back under AI', async ({
+    page,
+    request,
+    credentials,
+  }) => {
+    await withProject(page, request, credentials, async (projectId) => {
+      const headers = await getAuthHeaders(request, credentials)
+      const items = `${getApiUrl()}/api/v1/projects/${projectId}/items`
+      test.skip(!(await request.get(items, { headers })).ok(), 'the board is off on this stack')
+      const note = (title: string) => page.locator(PROJECTS.boardItem).filter({ hasText: title })
+      const openAi = () => page.locator(PROJECTS.tabAi).filter({ visible: true }).first().click()
+
+      await test.step('Assert: the AI tab opens on the empty notes', async () => {
+        await openAi()
+        await expect(page.locator(PROJECTS.notesEmpty)).toBeVisible()
+        await expect(page.locator(PROJECTS.memoryRule)).toBeVisible()
+        await expect(page.locator(PROJECTS.instructionsInput)).toBeHidden()
+      })
+
+      await test.step('Act: add a note with the keyboard', async () => {
+        await page.locator(PROJECTS.noteInput).fill('The budget is 420,000 €')
+        await page.keyboard.press('Enter')
+      })
+
+      await test.step('Assert: it is on the list as typed, and after a reload', async () => {
+        await expect(note('420,000 €')).toHaveAttribute('data-state', 'open', {
+          timeout: TIMEOUTS.STANDARD,
+        })
+        await expect(page.locator(PROJECTS.noteStatus)).toContainText('420,000 €')
+        await page.reload()
+        await openAi()
+        await expect(note('420,000 €').locator(PROJECTS.noteSource)).toBeVisible({
+          timeout: TIMEOUTS.STANDARD,
+        })
+      })
+
+      await test.step('Act: correct it', async () => {
+        await note('420,000 €').locator(PROJECTS.noteEdit).click()
+        await page.locator(PROJECTS.noteTitle).fill('The budget is 380,000 €')
+        await page.locator(PROJECTS.noteSave).click()
+      })
+
+      await test.step('Assert: only the corrected note is left', async () => {
+        await expect(note('380,000 €')).toBeVisible({ timeout: TIMEOUTS.STANDARD })
+        await expect(note('420,000 €')).toHaveCount(0)
+      })
+
+      await test.step('Act: remove it, then undo', async () => {
+        await note('380,000 €').locator(PROJECTS.boardItemRemove).click()
+        await expect(note('380,000 €')).toHaveCount(0)
+        await page.locator(selectors.notification.action).click()
+      })
+
+      await test.step('Assert: it is back, and the tab is accessible', async () => {
+        await expect(note('380,000 €')).toBeVisible({ timeout: TIMEOUTS.STANDARD })
+        await axeIn(page, PROJECTS.page, 'project-notes')
+        await expectNoHorizontalOverflow(page, 'project-notes')
+      })
+
+      await test.step('Assert: Instructions shows the instructions in place of the notes', async () => {
+        await page.locator(PROJECTS.aiPart('instructions')).click()
+        await expect(page.locator(PROJECTS.instructionsInput)).toBeVisible()
+        await expect(page.locator(PROJECTS.noteInput)).toBeHidden()
+      })
+    })
+  })
+
+  test('J-PJ-25: what a file proposed is added or rejected in one go, and waits again after Undo', async ({
+    page,
+    request,
+    credentials,
+  }) => {
+    await withProject(page, request, credentials, async (projectId) => {
+      const headers = await getAuthHeaders(request, credentials)
+      const items = `${getApiUrl()}/api/v1/projects/${projectId}/items`
+      test.skip(!(await request.get(items, { headers })).ok(), 'the board is off on this stack')
+      for (const title of ['Pay the deposit', 'Send the offer back']) {
+        const data = { kind: 'task', title }
+        expect((await request.post(items, { headers, data })).ok()).toBeTruthy()
+      }
+      // Only a model proposes, and this stack has none: the page gets the two
+      // tasks as proposals of a file, and the answers are kept here.
+      type Item = { id: string; state: string }
+      const answered = new Map<string, string>()
+      const asProposals = (list: Item[]) =>
+        list.map((item) => ({
+          ...item,
+          state: answered.get(item.id) ?? 'proposed',
+          sourceKind: 'file',
+          sourceFile: { id: 1, name: 'Offer.pdf' },
+        }))
+      const stored = async () =>
+        ((await (await request.get(items, { headers })).json()) as { items: Item[] }).items
+      await page.route(/\/projects\/[^/]+\/items(\?.*)?$/, async (route) => {
+        const shown = asProposals(await stored()).filter((item) => item.state !== 'dropped')
+        await route.fulfill({ json: { success: true, items: shown } })
+      })
+      await page.route(/\/projects\/[^/]+\/items\/answer$/, async (route) => {
+        const sent = route.request().postDataJSON() as { items: string[]; answer: string }
+        const state = { accept: 'open', reject: 'dropped', undo: 'proposed' }[sent.answer]
+        for (const id of sent.items) answered.set(id, state ?? 'proposed')
+        const changed = asProposals(await stored()).filter((item) => sent.items.includes(item.id))
+        await route.fulfill({ json: { success: true, items: changed, kept: 0 } })
+      })
+
+      const source = page.locator(PROJECTS.confirmSource).filter({ hasText: 'Offer.pdf' })
+      const undo = () => page.locator(selectors.notification.action).click()
+
+      await test.step('Assert: the Overview opens on what the file proposed', async () => {
+        await page.reload()
+        await expect(source.locator(PROJECTS.boardItem)).toHaveCount(2, {
+          timeout: TIMEOUTS.STANDARD,
+        })
+        await axeIn(page, PROJECTS.page, 'project-to-confirm')
+        await expectNoHorizontalOverflow(page, 'project-to-confirm')
+      })
+
+      await test.step('Act: reject all with the keyboard, then undo', async () => {
+        await source.locator(PROJECTS.confirmRejectAll).focus()
+        await page.keyboard.press('Enter')
+        await expect(source).toHaveCount(0)
+        await undo()
+      })
+
+      await test.step('Assert: both wait again', async () => {
+        await expect(source.locator(PROJECTS.boardItem)).toHaveCount(2)
+      })
+
+      await test.step('Act: add all', async () => {
+        await source.locator(PROJECTS.confirmAddAll).click()
+      })
+
+      await test.step('Assert: both are tasks of the project', async () => {
+        await expect(source).toHaveCount(0)
+        const tasks = page.locator(PROJECTS.overviewCard('tasks'))
+        await expect(tasks).toContainText('Pay the deposit')
+        await expect(tasks).toContainText('Send the offer back')
       })
     })
   })

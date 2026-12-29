@@ -236,7 +236,8 @@
             "whatsapp": "WhatsApp"
           },
           "system": {
-            "fixture": "Demodaten"
+            "fixture": "Demodaten",
+            "localtest": "Lokales Testkonto"
           }
         },
         "estimated": "geschätzt",
@@ -309,8 +310,9 @@
       "levelConfirmAdmin": "{email} wird Administrator mit vollem Zugriff auf alle Admin-Funktionen. Dies gilt sofort.",
       "levelConfirmAction": "Level ändern",
       "grantNone": "Keine Zuweisung gespeichert.",
+      "grantLine": "{level} über {source}",
       "grantRemove": "Admin-Zuweisung entfernen",
-      "grantRemoveConfirm": "Die Admin-Zuweisung von {removed} wird entfernt. Das Konto behält danach die höchste verbleibende Zuweisung.",
+      "grantRemoveConfirm": "Die Admin-Zuweisung von {removed} für {email} wird entfernt. Das Konto behält danach die höchste verbleibende Zuweisung.",
       "levelKept": "Dieses Konto hat {level} auch über {source}; angezeigt wird die höchste Stufe.",
       "grantRemovedKeeps": "Die Admin-Zuweisung von {removed} ist entfernt. Das Konto behält {level} über {source}.",
       "grantRemovedNow": "Die Admin-Zuweisung von {removed} ist entfernt. Das Konto ist jetzt {level}.",
@@ -327,7 +329,7 @@
       },
       "grantSource": {
         "stripe": "Stripe",
-        "iap": "den App Store",
+        "iap": "einen App-Store",
         "code": "einen Anmeldecode",
         "admin": "einen Administrator",
         "directory": "das Verzeichnis",
@@ -397,7 +399,33 @@
       "tokens": "Tokens",
       "cost": "Kosten",
       "activeSubscriptions": "Aktive Abos",
-      "subscriptionOverview": "Abo-Übersicht"
+      "subscriptionOverview": "Abo-Übersicht",
+      "projectBoard": {
+        "title": "Projekt-Board",
+        "intro": "Ob stimmt, was die KI ins Board schreibt, und ob die Leute wiederkommen. Nur Zahlen, keine Namen und keine Inhalte.",
+        "off": "Das Projekt-Board ist für alle ausgeschaltet.",
+        "loadFailed": "Die Zahlen zum Projekt-Board konnten nicht geladen werden.",
+        "undone": "KI-Einträge rückgängig gemacht",
+        "undoneCount": "{part} von {total} Änderungen",
+        "undoneGoal": "Ziel: unter {percent}",
+        "removed": "{count} weitere später von Hand entfernt",
+        "accepted": "Vorschläge angenommen",
+        "acceptedCount": "{part} von {total} beantworteten",
+        "acceptedGoal": "Ziel: über {percent}",
+        "waiting": "{count} warten noch auf eine Antwort",
+        "opens": "Board geöffnet",
+        "opensProjects": "In keinem Projekt | in einem Projekt | in {count} Projekten",
+        "met": "Ziel erreicht",
+        "missed": "Ziel verfehlt",
+        "few": "Zu wenige für ein Urteil",
+        "none": "Noch nichts",
+        "thirdWeek": "In Woche 3 noch benutzt",
+        "thirdWeekHint": "Projekte, die mindestens drei Wochen alt sind und in denen in der dritten Woche jemand geschrieben hat. Unabhängig vom Zeitraum oben.",
+        "withBoard": "Board in den ersten zwei Wochen geöffnet",
+        "withoutBoard": "Board nicht geöffnet",
+        "projects": "{part} von {total} Projekten",
+        "thirdWeekFew": "Zu wenige Projekte für einen Vergleich: Je Gruppe braucht es mindestens {count}."
+      }
     },
     "subscriptions": {
       "title": "Abo-Pläne",
@@ -1259,7 +1287,7 @@
     },
     "perplexity": {
       "title": "Perplexity-API-Schlüssel",
-      "message": "Erstelle einen API-Schlüssel in deinem Perplexity-Konto und füge ihn hier ein, um Sonar-Modelle zu nutzen. Derselbe Schlüssel gilt für die Websuche, wenn du Perplexity unter Systemkonfiguration › Websuche wählst."
+      "message": "Erstelle einen API-Schlüssel in deinem Perplexity-Konto und füge ihn hier ein. Er gilt für die Websuche, wenn du Perplexity unter Systemkonfiguration › Websuche wählst. Die Sonar-Chatmodelle werden nicht mehr angeboten."
     },
     "ollama": {
       "title": "Lokale KI mit Ollama",

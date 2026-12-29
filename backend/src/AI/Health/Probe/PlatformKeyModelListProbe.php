@@ -11,13 +11,14 @@ use App\AI\Health\FailureKind;
 use App\AI\Service\ModelListPageCursor;
 use App\AI\Service\ModelProbeResult;
 use App\AI\Service\ProviderModelInventoryInterface;
+use App\AI\Service\ProviderModelListing;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
  * Catalog lookup for every cloud provider whose key lives in the
  * {@see ProviderKeyStore}: Groq, OpenAI, Anthropic, Google, Mistral,
- * TrustedTokens, HuggingFace and xAI.
+ * TrustedTokens, HuggingFace, OpenRouter and xAI.
  *
  * It reuses the endpoints {@see ProviderKeyCatalog} already declares for key
  * validation — all of them are free "list your models" calls, which is exactly
@@ -43,8 +44,9 @@ final readonly class PlatformKeyModelListProbe implements ModelListProbeInterfac
 
     /**
      * Only providers whose catalog endpoint really lists models, plus the ones
-     * whose endpoint proves the credentials (HuggingFace's whoami-v2 tells a
-     * bad key from an outage without naming a model). Media and speech
+     * whose endpoint proves the credentials (HuggingFace's whoami-v2 and
+     * OpenRouter's `/key` tell a bad key from an outage without naming a
+     * model; what they serve comes from {@see servedElsewhere()}). Media and speech
      * providers (Higgsfield, TheHive, ElevenLabs) sit in the same key catalog
      * but their descriptor says `ModelListing::None` — they stay covered by
      * the passive traffic counters, as {@see ModelListProbeRegistry} documents.
@@ -111,7 +113,7 @@ final readonly class PlatformKeyModelListProbe implements ModelListProbeInterfac
             }
 
             if ($this->credentialsOnly($provider)) {
-                return ProbeResult::reachable('Credentials accepted; this provider does not publish a model list.');
+                return $this->servedElsewhere($provider);
             }
 
             $modelIds = array_merge($modelIds, self::extractModelIds($body));
@@ -147,12 +149,36 @@ final readonly class PlatformKeyModelListProbe implements ModelListProbeInterfac
      */
     public function confirm(string $service, string $providerModelId): ModelProbeResult
     {
-        $provider = mb_strtolower($service);
-        if ('' === trim($providerModelId) || $this->credentialsOnly($provider)) {
+        if ('' === trim($providerModelId)) {
             return ModelProbeResult::Inconclusive;
         }
 
-        return $this->inventory->probe($provider, $providerModelId);
+        return $this->inventory->probe(mb_strtolower($service), $providerModelId);
+    }
+
+    /**
+     * The key endpoint proved the credentials and named no model. Where the
+     * inventory reads what the provider serves from another free endpoint
+     * (the HuggingFace router's public list, OpenRouter's public list),
+     * that list is the hint and {@see confirm()} decides about an id it does
+     * not name. The ids are matched exactly, as the availability check
+     * matches them: a listed `org/model:partner` does not speak for a row
+     * `model:partner`, and a listed `lab/model` not for `lab/model:nitro`,
+     * which the provider is then asked about. A list that could not be read says
+     * nothing about any model: the result is the bare reachability check,
+     * as for a provider without such a list. The key was accepted a moment
+     * ago, by {@see probe()}: the inventory is told, and does not ask again.
+     */
+    private function servedElsewhere(string $provider): ProbeResult
+    {
+        $listing = $this->inventory->fetch($provider, keyAccepted: true);
+        if ($listing->isConclusive()) {
+            return ProbeResult::ok($listing->modelIds, listingAuthoritative: false, exactIds: true);
+        }
+
+        return ProviderModelListing::STATUS_UNREACHABLE === $listing->status
+            ? ProbeResult::reachable('Credentials accepted; the list of served models could not be read: '.($listing->detail ?? 'no answer'))
+            : ProbeResult::reachable('Credentials accepted; this provider does not publish a model list.');
     }
 
     /**

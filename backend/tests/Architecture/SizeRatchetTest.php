@@ -102,6 +102,80 @@ final class SizeRatchetTest extends TestCase
         ));
     }
 
+    /**
+     * A reserved word is a valid method name, and the tokenizer gives it its
+     * keyword token there. Read as "no name", such a method looked like a
+     * closure and was measured by no gate (#4146): `list`, `switch` and
+     * `match` are what controllers call their actions.
+     */
+    public function testMeasuresMethodsNamedLikeAReservedWordAndMethodsThatReturnByReference(): void
+    {
+        $metrics = SourceMetrics::ofCode(<<<'PHP'
+            <?php
+            namespace App\Controller;
+
+            final class Sample
+            {
+                public function list(): array
+                {
+                    $pick = function (int $a) {
+                        return $a;
+                    };
+                    $ref = function &(array &$rows) {
+                        return $rows;
+                    };
+
+                    return [$pick(1), $ref];
+                }
+
+                public function switch(int $to): int
+                {
+                    return match ($to) {
+                        1 => 2,
+                        default => 0,
+                    };
+                }
+
+                public function match(): bool
+                {
+                    return true;
+                }
+
+                public function &rows(): array
+                {
+                    return $this->rows;
+                }
+
+                public function &   for(): array
+                {
+                    return $this->rows;
+                }
+
+                public function __construct(private array $rows = [], private int $print = 0)
+                {
+                }
+            }
+
+            function &free(): array
+            {
+                static $rows = [];
+
+                return $rows;
+            }
+            PHP);
+
+        $this->assertSame([
+            'Sample::list' => 11,
+            'Sample::switch' => 7,
+            'Sample::match' => 4,
+            'Sample::rows' => 4,
+            'Sample::for' => 4,
+            'Sample::__construct' => 3,
+            '::free' => 6,
+        ], $metrics->methodLines, 'Every named method is measured; the two closures inside list() are not methods.');
+        $this->assertSame(['Sample' => 2], $metrics->constructorParams);
+    }
+
     public function testCountsConstructorParametersThroughNestedDefaultsAndAttributes(): void
     {
         $metrics = SourceMetrics::ofCode(<<<'PHP'

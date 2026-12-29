@@ -53,7 +53,7 @@
     "@heroicons/vue": "^2.2.0",
     "@iconify/vue": "^5.0.0",
     "@intlify/core-base": "^11.1.12",
-    "@types/three": "^0.187.0",
+    "@types/three": "^0.188.0",
     "centrifuge": "^5.5.3",
     "chart.js": "^4.5.1",
     "dompurify": "^3.3.1",
@@ -66,7 +66,7 @@
     "minisearch": "^7.2.0",
     "morphdom": "^2.7.8",
     "pinia": "^4.0.0",
-    "three": "^0.187.0",
+    "three": "^0.188.0",
     "vue": "^3.4.38",
     "vue-chartjs": "^5.3.3",
     "vue-i18n": "^11.1.12",
@@ -82,8 +82,8 @@
     "@types/dompurify": "3.2.0",
     "@types/katex": "0.16.8",
     "@types/node": "26.6.12",
-    "@typescript-eslint/eslint-plugin": "8.76.0",
-    "@typescript-eslint/parser": "8.76.0",
+    "@typescript-eslint/eslint-plugin": "8.77.0",
+    "@typescript-eslint/parser": "8.77.0",
     "@vitejs/plugin-vue": "6.1.2",
     "@vitest/ui": "5.1.2",
     "@vue/eslint-config-prettier": "10.2.0",
@@ -93,8 +93,8 @@
     "dotenv": "18.0.10",
     "eslint": "10.17.0",
     "eslint-config-prettier": "10.2.0",
-    "eslint-plugin-vue": "10.13.0",
-    "globals": "17.15.0",
+    "eslint-plugin-vue": "10.14.0",
+    "globals": "17.15.1",
     "happy-dom": "21.0.4",
     "openapi-zod-client": "1.18.3",
     "postcss": "8.5.35",
@@ -102,12 +102,12 @@
     "tailwindcss": "4.3.5",
     "terser": "5.51.4",
     "typescript": "6.0.3",
-    "vite": "8.4.4",
+    "vite": "8.4.6",
     "vitest": "5.1.2",
-    "vue-tsc": "3.4.3"
+    "vue-tsc": "3.4.4"
   },
   "overrides": {
     "glob": "14.0.9",
-    "minimatch": "11.0.19"
+    "minimatch": "11.0.23"
   }
 }

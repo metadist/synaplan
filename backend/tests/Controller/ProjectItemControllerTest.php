@@ -4,15 +4,21 @@ declare(strict_types=1);
 
 namespace App\Tests\Controller;
 
+use App\Entity\Chat;
+use App\Entity\File;
+use App\Entity\Message;
 use App\Entity\Project;
+use App\Entity\ProjectFile;
 use App\Entity\ProjectItem;
 use App\Entity\ProjectItemLog;
 use App\Entity\User;
 use App\Repository\ConfigRepository;
 use App\Repository\ProjectItemLogRepository;
 use App\Repository\ProjectItemRepository;
+use App\Service\Project\Item\ProjectItemList;
 use App\Service\Project\ProjectsConfig;
 use App\Tests\Trait\AuthenticatedTestTrait;
+use App\Tests\Trait\ProjectFixturesTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -27,6 +33,7 @@ use Symfony\Component\Uid\Uuid;
 final class ProjectItemControllerTest extends WebTestCase
 {
     use AuthenticatedTestTrait;
+    use ProjectFixturesTrait;
 
     private KernelBrowser $client;
     private EntityManagerInterface $em;
@@ -36,6 +43,11 @@ final class ProjectItemControllerTest extends WebTestCase
         self::ensureKernelShutdown();
         $this->client = static::createClient();
         $this->em = static::getContainer()->get('doctrine')->getManager();
+    }
+
+    protected function entityManager(): EntityManagerInterface
+    {
+        return $this->em;
     }
 
     public function testWithoutASignInNothingIsRead(): void
@@ -107,6 +119,58 @@ final class ProjectItemControllerTest extends WebTestCase
 
         self::assertSame('2026-11-30T09:00:00+00:00', $winter['startAt']);
         self::assertSame('2027-07-01T08:00:00+00:00', $summer['startAt']);
+    }
+
+    public function testAnItemNamesTheChatItWasSaidInOnlyWhileThatChatIsTheReadersAndInTheProject(): void
+    {
+        $user = $this->signIn();
+        $project = $this->project($user);
+        $chat = $this->chat($user, $project, 'Offers');
+        $note = $this->stored($project, $user, 'note', 'open');
+        $note->setSourceId($this->message($chat));
+        $foreign = $this->stored($project, $user, 'note', 'open');
+        $foreign->setSourceId($this->message($this->chat($this->user(), $project, 'Chat of another account')));
+        $this->em->flush();
+
+        self::assertSame(['id' => $chat->getId(), 'title' => 'Offers'], $this->fetch($project, $note->getUuid())['sourceChat']);
+        self::assertNull($this->fetch($project, $foreign->getUuid())['sourceChat'], 'the chat of another account is never named');
+        self::assertNull($this->create($project, ['kind' => 'note', 'title' => 'By hand'])['sourceChat']);
+
+        $chat = $this->em->find(Chat::class, $chat->getId());
+        self::assertInstanceOf(Chat::class, $chat);
+        $chat->setProjectId(null);
+        $this->em->flush();
+        self::assertNull($this->fetch($project, $note->getUuid())['sourceChat'], 'a chat that left the project is not named');
+    }
+
+    public function testAnItemNamesTheFileItWasReadFromOnlyWhileThatFileIsInTheProject(): void
+    {
+        $user = $this->signIn();
+        $project = $this->project($user);
+        $files = [];
+        foreach ([$project, $this->project($user)] as $place) {
+            $file = (new File())->setUserId((int) $user->getId())->setFilePath('')->setFileType('pdf')->setFileName('Offer.pdf')
+                ->setFileSize(1)->setFileMime('application/pdf')->setFileText('x')->setGroupKey($place->getGroupKey())->setStatus('extracted');
+            $this->em->persist($file);
+            $this->em->flush();
+            $this->em->persist(new ProjectFile((int) $file->getId(), (int) $place->getId(), ProjectFile::ORIGIN_UPLOAD, (int) $user->getId()));
+            $files[] = (int) $file->getId();
+        }
+        $items = [];
+        foreach ([[$files[0], 'file'], [$files[1], 'file'], [$files[0], 'message'], [null, 'file']] as [$source, $kind]) {
+            $item = new ProjectItem(Uuid::v4()->toRfc4122(), (int) $project->getId(), 'note', 'proposed', 'Offer '.\count($items), $kind, (int) $user->getId());
+            $item->setSourceId($source);
+            $this->em->persist($item);
+            $items[] = $item->getUuid();
+        }
+        $this->em->flush();
+
+        self::assertSame(['id' => $files[0], 'name' => 'Offer.pdf'], $this->fetch($project, $items[0])['sourceFile']);
+        self::assertNull($this->fetch($project, $items[0])['sourceChat']);
+        self::assertNull($this->fetch($project, $items[1])['sourceFile'], 'a file of another project is never named');
+        self::assertNull($this->fetch($project, $items[2])['sourceFile'], 'a message with the number of a file is not that file');
+        $gone = array_map(fn (string $item): bool => $this->fetch($project, $item)['sourceFileGone'], $items);
+        self::assertSame([false, true, false, false], $gone, 'only a file that was in the project can be gone, not a text pasted into a chat');
     }
 
     public function testAKindRefusesFieldsOfAnotherKindAndMissingRequiredOnes(): void
@@ -276,6 +340,15 @@ final class ProjectItemControllerTest extends WebTestCase
 
         $this->client->request('GET', '/api/v1/projects/'.$this->project($this->user())->getUuid().'/board');
         self::assertSame(Response::HTTP_NOT_FOUND, $this->httpStatus(), 'the board of another person');
+
+        $this->client->request('POST', '/api/v1/projects/'.$project->getUuid().'/board/refresh');
+        self::assertSame([Response::HTTP_OK, ['success' => true, 'queued' => false]], [$this->httpStatus(), $this->json()], 'the changes of this minute still wait for their own status: nothing is asked for');
+        foreach (['{"language": "de"}', '{"language": ["de"]}', '{"language": "xx"}'] as $body) {
+            $this->client->request('POST', '/api/v1/projects/'.$project->getUuid().'/board/refresh', server: ['CONTENT_TYPE' => 'application/json'], content: $body);
+            self::assertSame([Response::HTTP_OK, false], [$this->httpStatus(), $this->json()['queued']], $body);
+        }
+        $this->client->request('POST', '/api/v1/projects/'.$this->project($this->user())->getUuid().'/board/refresh');
+        self::assertSame(Response::HTTP_NOT_FOUND, $this->httpStatus(), 'the board of another person');
     }
 
     public function testListFiltersAndWaitingOnOthers(): void
@@ -297,6 +370,28 @@ final class ProjectItemControllerTest extends WebTestCase
         self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->httpStatus());
     }
 
+    public function testALongListComesInParts(): void
+    {
+        $project = $this->project($this->signIn());
+        $this->create($project, ['kind' => 'note', 'title' => 'A fact']);
+        $this->newProjectItems($project, array_fill(0, ProjectItemList::PART + 1, []));
+
+        $this->send('GET', $project, '');
+        $first = $this->json();
+        self::assertCount(ProjectItemList::PART, $first['items']);
+        self::assertTrue($first['openLeft'], 'one open task is still to come');
+        $this->send('GET', $project, '?after='.$first['next']);
+        $second = $this->json();
+        self::assertSame(['note', 'task'], array_column($second['items'], 'kind'), 'each part is in board order');
+        self::assertSame([null, false], [$second['next'], $second['openLeft']]);
+        self::assertCount(ProjectItemList::PART + 2, array_unique(array_column([...$first['items'], ...$second['items']], 'id')));
+
+        $this->send('GET', $project, '?after=5');
+        self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->httpStatus());
+        $this->send('GET', $this->project($this->user()), '?after='.$first['next']);
+        self::assertSame(Response::HTTP_NOT_FOUND, $this->httpStatus(), 'the project of another person');
+    }
+
     public function testTheProjectHoldsAtMostMaxItems(): void
     {
         $project = $this->project($this->signIn());
@@ -307,7 +402,14 @@ final class ProjectItemControllerTest extends WebTestCase
         $this->send('POST', $project, '', ['kind' => 'task', 'title' => 'Three']);
 
         self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->httpStatus());
+        self::assertSame('project_full', $this->json()['code']);
         self::assertSame(2, $this->items()->countInProject((int) $project->getId()));
+
+        $this->send('GET', $project, '');
+        $this->send('PATCH', $project, '/'.$this->json()['items'][0]['id'], ['state' => 'dropped']);
+        $this->create($project, ['kind' => 'task', 'title' => 'Three']);
+        $this->send('POST', $project, '', ['kind' => 'task', 'title' => 'Four']);
+        self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->httpStatus(), 'removing one item makes room for one');
     }
 
     public function testSwitchingAllDayNeedsTheTimesAgain(): void
@@ -346,7 +448,11 @@ final class ProjectItemControllerTest extends WebTestCase
         self::assertSame('Europe/Vienna', $this->json()['project']['timezone']);
         self::assertSame('CHF', $this->json()['project']['currency']);
 
-        foreach (['{"timezone":"Mars/Base"}', '{"currency":"euro"}'] as $body) {
+        $this->client->request('PATCH', '/api/v1/projects/'.$project->getUuid(), server: ['CONTENT_TYPE' => 'application/json'], content: '{"timezone":"Asia/Calcutta"}');
+        self::assertSame(Response::HTTP_OK, $this->httpStatus(), 'the older name a browser still gives');
+        self::assertSame('Asia/Calcutta', $this->json()['project']['timezone'], 'the name comes back as it was sent');
+
+        foreach (['{"timezone":"Mars/Base"}', '{"timezone":"+05:30"}', '{"timezone":"IST"}', '{"timezone":"asia/calcutta"}', '{"currency":"euro"}'] as $body) {
             $this->client->request('PATCH', '/api/v1/projects/'.$project->getUuid(), server: ['CONTENT_TYPE' => 'application/json'], content: $body);
             self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->httpStatus());
         }
@@ -486,6 +592,36 @@ final class ProjectItemControllerTest extends WebTestCase
         $this->em->flush();
 
         return $project;
+    }
+
+    private function chat(User $owner, Project $project, string $title): Chat
+    {
+        $chat = new Chat();
+        $chat->setUserId((int) $owner->getId());
+        $chat->setTitle($title);
+        $chat->setProjectId((int) $project->getId());
+        $this->em->persist($chat);
+        $this->em->flush();
+
+        return $chat;
+    }
+
+    private function message(Chat $chat): int
+    {
+        $message = (new Message())
+            ->setUserId($chat->getUserId())
+            ->setChat($chat)
+            ->setText('The niche is 560 mm')
+            ->setDirection('IN')
+            ->setTrackingId(1)
+            ->setProviderIndex('WEB')
+            ->setTopic('CHAT')
+            ->setDateTime('20261223100000')
+            ->setUnixTimestamp(1_700_000_000);
+        $this->em->persist($message);
+        $this->em->flush();
+
+        return (int) $message->getId();
     }
 
     private function stored(Project $project, User $author, string $kind, string $state): ProjectItem

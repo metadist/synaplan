@@ -40,8 +40,19 @@ export interface ProjectPatch {
 
 export interface AddSourcesResult {
   sources: ProjectSourceItem[]
-  /** `code` says why in a word the app translates; `error` is the server's English text. */
-  errors: { filename: string; error: string; code?: string }[]
+  /**
+   * `code` says why in a word the app translates; `error` is the server's
+   * English text. `resetAt` is the Unix time at which a used-up limit frees
+   * again.
+   */
+  errors: { filename: string; error: string; code?: string; resetAt?: number }[]
+}
+
+/** One part of a project's files: a long list is handed out in several. */
+export interface ProjectSourcesPart {
+  sources: ProjectSourceItem[]
+  /** What the part after this one is asked for with; null when this is the last. */
+  next: string | null
 }
 
 export type DeleteChatsMode = 'keep' | 'delete'
@@ -52,11 +63,34 @@ function path(projectId: string, rest = ''): string {
   return `${BASE}/${encodeURIComponent(projectId)}${rest}`
 }
 
+function addedOf(data: z.infer<typeof PostApiProjectsSourcesAddResponseSchema>): AddSourcesResult {
+  return {
+    sources: data.sources,
+    errors: data.errors.map((e) => ({
+      filename: e.filename ?? '',
+      error: e.error ?? '',
+      code: e.code,
+      resetAt: e.resetAt,
+    })),
+  }
+}
+
 export const projectsApi = {
-  /** The account's projects, and whether the project board is on for it. */
-  async list(): Promise<{ projects: ProjectItem[]; board: boolean }> {
+  /** The account's projects, and whether the project board, its calendar files and the export are on for it. */
+  async list(): Promise<{
+    projects: ProjectItem[]
+    board: boolean
+    calendarFiles: boolean
+    export: boolean
+  }> {
     const data = await httpClient(BASE, { schema: GetApiProjectsListResponseSchema })
-    return { projects: data.projects, board: data.board }
+    // A server from before calendar files or the export does not say; there they are off.
+    return {
+      projects: data.projects,
+      board: data.board,
+      calendarFiles: data.calendarFiles ?? false,
+      export: data.export ?? false,
+    }
   },
 
   async create(name: string, description?: string): Promise<ProjectItem> {
@@ -89,11 +123,13 @@ export const projectsApi = {
     })
   },
 
-  async listSources(projectId: string): Promise<ProjectSourceItem[]> {
+  /** One part of the project's files, the newest first; `after` is the `next` of the part before. */
+  async listSources(projectId: string, after: string | null = null): Promise<ProjectSourcesPart> {
     const data = await httpClient(path(projectId, '/sources'), {
+      params: after === null ? undefined : { after },
       schema: GetApiProjectsSourcesListResponseSchema,
     })
-    return data.sources
+    return { sources: data.sources, next: data.next ?? null }
   },
 
   async addFiles(projectId: string, files: File[]): Promise<AddSourcesResult> {
@@ -106,14 +142,7 @@ export const projectsApi = {
       body: form,
       schema: PostApiProjectsSourcesAddResponseSchema,
     })
-    return {
-      sources: data.sources,
-      errors: data.errors.map((e) => ({
-        filename: e.filename ?? '',
-        error: e.error ?? '',
-        code: e.code,
-      })),
-    }
+    return addedOf(data)
   },
 
   async addSource(projectId: string, input: ProjectSourceInput): Promise<AddSourcesResult> {
@@ -122,14 +151,7 @@ export const projectsApi = {
       body: JSON.stringify(input),
       schema: PostApiProjectsSourcesAddResponseSchema,
     })
-    return {
-      sources: data.sources,
-      errors: data.errors.map((e) => ({
-        filename: e.filename ?? '',
-        error: e.error ?? '',
-        code: e.code,
-      })),
-    }
+    return addedOf(data)
   },
 
   async refreshSource(projectId: string, fileId: number): Promise<ProjectSourceItem> {

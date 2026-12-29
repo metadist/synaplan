@@ -52,6 +52,12 @@ incognito turns and the OpenAI- and Anthropic-compatible gateways stay in
 the web request and in the `streams` pool (`gateways` mode has no pumped
 caller yet). Size that pool for them even with the pump on.
 
+The export of a project (`PROJECTS_EXPORT_ENABLED`) holds a `streams`
+worker for as long as its download runs. All exports of one server together
+take at most a quarter of `FRANKENPHP_STREAM_WORKER_NUM`, and at least one
+worker (4 of the default 16); the next person gets `503 export_busy` with
+`Retry-After: 60` at once and is asked to try again in a few minutes.
+
 ---
 
 ## Measured numbers (dev stack)

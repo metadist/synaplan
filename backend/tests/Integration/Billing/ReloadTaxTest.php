@@ -14,6 +14,7 @@ use App\Service\Billing\Reload\ReloadCharger;
 use App\Service\Billing\Reload\ReloadCredit;
 use App\Service\Billing\Reload\ReloadLimits;
 use App\Service\Billing\Reload\ReloadSettings;
+use App\Service\Billing\Reload\ReloadSettingsChange;
 use App\Service\Iam\Partner\PartnerPaidPlan;
 use App\Tests\Support\BillingSettingsDoubles;
 use App\Tests\Support\ReloadScene;
@@ -147,6 +148,7 @@ final class ReloadTaxTest extends KernelTestCase
             $this->gateway,
             new ReloadCredit($this->reloads(), $clock, new NullLogger()),
             $limits,
+            new ReloadSettingsChange(new ReloadSettings($limits), $limits, $container->get(UserRepository::class), $clock, new NullLogger()),
             $clock,
             new NullLogger(),
             $automaticTax,

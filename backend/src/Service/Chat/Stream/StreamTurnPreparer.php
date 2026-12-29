@@ -10,6 +10,7 @@ use App\Entity\Message;
 use App\Service\Chat\Loop\ChatLoopGate;
 use App\Service\Chat\Loop\ChatRunMessageAnswer;
 use App\Service\Chat\Loop\ChatRunQuestions;
+use App\Service\Chat\Shared\ChatWriters;
 use App\Service\Message\MessageForwardingService;
 use App\Service\Message\Processing\TurnHistoryLoader;
 use App\Service\Project\File\ProjectChatFullNotice;
@@ -53,19 +54,51 @@ final readonly class StreamTurnPreparer
         private ProjectFileIntake $projectFiles,
         private ChatRunMessageAnswer $messageAnswers,
         private StreamGuestTrial $guestTrial,
+        private ChatWriters $writers,
     ) {
     }
 
     /**
+     * Whether the turn may write into the chat it names. Asked before
+     * anything else of it happens: a turn that may not must not become the
+     * running answer of somebody else's chat.
+     *
+     * @return bool false when it may not; the client already got the error event
+     */
+    public function admit(SseWriter $sse, StreamTurnRequest $turn, StreamTurnState $state): bool
+    {
+        if (!$turn->incognito) {
+            $chat = $this->em->getRepository(Chat::class)->find((int) $turn->chatId);
+            if (!$chat || !$this->mayWrite($turn->caller, $chat)) {
+                $sse->send('error', ['error' => 'Chat not found or access denied']);
+
+                return false;
+            }
+            $state->chat = $chat;
+        }
+
+        // A guest and a widget visitor may only write into the chat of their own session.
+        if (!$turn->caller->mayWriteInto((int) $turn->chatId)) {
+            $sse->send('error', ['error' => $turn->caller->isGuest() ? 'Chat does not belong to this guest session' : 'Chat does not belong to this widget session']);
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Sets up a turn that was admitted ({@see admit()}).
+     *
      * @return bool false when the turn cannot start; the client already got the error event
      */
     public function prepare(SseWriter $sse, StreamTurnRequest $turn, StreamTurnState $state): bool
     {
-        if (!$this->loadChat($sse, $turn, $state) || !$this->loadContinued($sse, $turn, $state)) {
+        if (!$this->loadContinued($sse, $turn, $state)) {
             return false;
         }
 
-        $state->quotedMessageId = $this->provenQuoteSource($turn);
+        $state->quotedMessageId = $this->provenQuoteSource($turn, $state);
         $this->answerOpenQuestions($turn, $state);
         $this->createIncoming($turn, $state);
 
@@ -164,33 +197,20 @@ final readonly class StreamTurnPreparer
         return $this->withProject($this->withModelAndPrompt($processingOptions, $turn), $turn, $state);
     }
 
-    private function loadChat(SseWriter $sse, StreamTurnRequest $turn, StreamTurnState $state): bool
+    /** A visitor writes with the account of the site: never into what others lent that account. */
+    private function mayWrite(StreamCaller $caller, Chat $chat): bool
     {
-        if (!$turn->incognito) {
-            $chat = $this->em->getRepository(Chat::class)->find((int) $turn->chatId);
-            if (!$chat || $chat->getUserId() !== $turn->caller->user->getId()) {
-                $sse->send('error', ['error' => 'Chat not found or access denied']);
-
-                return false;
-            }
-            $state->chat = $chat;
-        }
-
-        // A guest and a widget visitor may only write into the chat of their own session.
-        if (!$turn->caller->mayWriteInto((int) $turn->chatId)) {
-            $sse->send('error', ['error' => $turn->caller->isGuest() ? 'Chat does not belong to this guest session' : 'Chat does not belong to this widget session']);
-
-            return false;
-        }
-
-        return true;
+        return null === $caller->personId()
+            ? $chat->getUserId() === $caller->user->getId()
+            : $this->writers->allows($caller->user, $chat);
     }
 
     /**
      * A message written while a run of this chat waits with its questions
      * answers them: that run ends, and this turn knows what was asked. The
-     * chat is the caller's own (see {@see loadChat()}), and only a run they
-     * started is closed; in incognito, only a run of their own session. A failure here never keeps the message from its turn.
+     * caller may write in the chat (see {@see admit()}), and only a run they
+     * started is closed; in incognito, only a run of their own session. A
+     * failure here never keeps the message from its turn.
      */
     private function answerOpenQuestions(StreamTurnRequest $turn, StreamTurnState $state): void
     {
@@ -233,9 +253,9 @@ final readonly class StreamTurnPreparer
 
     /**
      * The quoted source counts only when it belongs to the same chat and
-     * person; otherwise just the quoted text is used.
+     * its account; otherwise just the quoted text is used.
      */
-    private function provenQuoteSource(StreamTurnRequest $turn): ?int
+    private function provenQuoteSource(StreamTurnRequest $turn, StreamTurnState $state): ?int
     {
         $quote = $turn->input->quote;
         if (null === $quote || null === $quote->messageId) {
@@ -244,7 +264,7 @@ final readonly class StreamTurnPreparer
 
         $source = $this->em->getRepository(Message::class)->find($quote->messageId);
         if ($source
-            && $source->getUserId() === $turn->caller->user->getId()
+            && $source->getUserId() === ($state->chat?->getUserId() ?? $turn->caller->user->getId())
             && $source->getChatId() === (int) $turn->chatId
         ) {
             return $quote->messageId;
@@ -258,7 +278,8 @@ final readonly class StreamTurnPreparer
         $continued = (bool) $turn->input->continueMessageId;
 
         $incoming = new Message();
-        $incoming->setUserId($turn->caller->user->getId());
+        $incoming->setUserId($state->chat?->getUserId() ?? (int) $turn->caller->user->getId());
+        $incoming->setAuthorId($turn->caller->personId());
         $incoming->setChat($state->chat);
         $incoming->setTrackingId((int) $turn->trackId);
         $incoming->setProviderIndex('WEB');
@@ -503,6 +524,7 @@ final readonly class StreamTurnPreparer
         $processingOptions['project_name'] = $project->name;
         $processingOptions['project_overview'] = $project->overview;
         $processingOptions[ProjectTurnContext::TURN_OPTION] = true;
+        $processingOptions[ProjectTurnContext::CONTEXT_OPTION] = $project;
 
         return $processingOptions;
     }

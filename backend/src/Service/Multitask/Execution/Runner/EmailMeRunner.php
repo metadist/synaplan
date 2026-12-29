@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Multitask\Execution\Runner;
 
+use App\Entity\Message;
 use App\Repository\UserRepository;
 use App\Service\Email\InternalEmailService;
 use App\Service\Microsoft\M365MailSender;
@@ -72,7 +73,7 @@ final readonly class EmailMeRunner implements TaskRunner
 
     public function run(TaskNode $node, NodeContext $context): NodeResult
     {
-        $userId = $context->userId ?? (int) $context->message->getUserId();
+        $userId = $context->userId ?? Message::personOf($context->message);
         $user = $this->userRepository->find($userId);
         if (null === $user) {
             return NodeResult::failed('account owner not found');

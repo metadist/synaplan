@@ -158,8 +158,9 @@ class StaticUploadController extends AbstractController
                 ], Response::HTTP_UNAUTHORIZED);
             }
 
-            // The owner, or an account the chat or the folder is shared with
-            if ($ownerUserId !== $user->getId() && !$this->sharedFileAccess->uploadIsSharedWith($user, $message, $path)) {
+            // The owner, who sent it into somebody else's chat, or an account the chat or the folder is shared with
+            $isTheirs = $ownerUserId === $user->getId() || (null !== $message && Message::personOf($message) === $user->getId());
+            if (!$isTheirs && !$this->sharedFileAccess->uploadIsSharedWith($user, $message, $path)) {
                 $this->logger->warning('StaticUploadController: Forbidden access attempt', [
                     'path' => $path,
                     'user_id' => $user->getId(),

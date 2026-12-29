@@ -129,7 +129,7 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
         if (null !== $approvalId) {
             $approved = $this->approvals->approvedArgs($approvalId, $state, $descriptor->name);
             if (null === $approved) {
-                return ChatToolResult::text($this->approvals->alreadyRan($approvalId, $state) ? self::ALREADY_RAN : ChatRunStep::DECLINED);
+                return $this->approvals->notRun($approvalId, $state)->named($descriptor->title, $descriptor->source->value);
             }
             $args = $approved;
         }
@@ -162,6 +162,14 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
         return $result->named($descriptor->title, $descriptor->source->value);
     }
 
+    public function declined(ChatRunScope $scope, string $name, string $text): ChatToolResult
+    {
+        $result = ChatToolResult::declined($text);
+        $descriptor = $this->find($scope, $name);
+
+        return null === $descriptor ? $result : $result->named($descriptor->title, $descriptor->source->value);
+    }
+
     public function isRead(string $name): bool
     {
         return \in_array($name, self::READS, true);
@@ -176,7 +184,7 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
             return ChatToolResult::text(self::NOT_AVAILABLE);
         }
         $result = null !== $scope->project
-            ? $this->knowledge->executeInFolder($args, $scope->user, $scope->project->groupKey)
+            ? $this->knowledge->executeInFolder($args, $scope->user, $scope->project->groupKey, $scope->shared ? $scope->accountId() : null)
             : $this->knowledge->executeInLibrary($args, $scope->user);
 
         return ChatToolResult::text($result['text']);
@@ -186,7 +194,8 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
      * A project chat searches its project's folder. Any other chat of a
      * person searches their own library, as the chat does by itself when
      * asked about it; an incognito chat too while "Use saved memories and
-     * knowledge" is on. A guest has no library to search.
+     * knowledge" is on. A guest has no library to search, and where several
+     * people write nobody's library is searched.
      */
     private function searchesKnowledge(ChatRunScope $scope): bool
     {

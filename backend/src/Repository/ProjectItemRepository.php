@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
+use App\Entity\ProjectFile;
 use App\Entity\ProjectItem;
+use App\Model\ProjectItemPlace;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\LockMode;
+use Doctrine\ORM\Query;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -17,6 +21,16 @@ use Doctrine\Persistence\ManagerRegistry;
  */
 final class ProjectItemRepository extends ServiceEntityRepository
 {
+    /**
+     * The half of the list an item stands in. Still ahead is what waits for
+     * a yes or no, a task that is not done, and a date that is not over or
+     * repeats; a date without a time is not.
+     */
+    private const HALF = 'CASE WHEN i.state = :proposed OR i.proposedChange IS NOT NULL'
+        .' OR (i.kind = :task AND i.state = :open)'
+        .' OR (i.kind = :date AND (i.rrule IS NOT NULL OR COALESCE(i.endAt, i.startAt) >= :over))'
+        .' THEN 0 ELSE 1 END';
+
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, ProjectItem::class);
@@ -41,21 +55,63 @@ final class ProjectItemRepository extends ServiceEntityRepository
      */
     public function listVisible(int $projectId, int $viewerId, ?string $kind, ?string $state, bool $waitingOnly): array
     {
-        $query = $this->visible($projectId, $viewerId);
-        if (null !== $kind) {
-            $query->andWhere('i.kind = :kind')->setParameter('kind', $kind);
-        }
-        if (null !== $state) {
-            $query->andWhere('i.state = :state')->setParameter('state', $state);
-        } else {
-            $query->andWhere('i.state <> :dropped')->setParameter('dropped', ProjectItem::STATE_DROPPED);
-        }
-        if ($waitingOnly) {
-            $query->andWhere('i.waitingSince IS NOT NULL');
+        /** @var list<ProjectItem> $rows */
+        $rows = $this->inBoardOrder($this->asked($projectId, $viewerId, $kind, $state, $waitingOnly))->getQuery()->getResult();
+
+        return $rows;
+    }
+
+    /**
+     * Where the next items of the list stand that a person sees: what is
+     * still ahead first, then the rest, each half the newest first.
+     *
+     * @param \DateTimeImmutable    $over  a date that ended before it is over everywhere
+     * @param ProjectItemPlace|null $after the last place that was read; null from the start
+     *
+     * @return list<ProjectItemPlace>
+     */
+    public function placesVisible(int $projectId, int $viewerId, ?string $kind, ?string $state, bool $waitingOnly, \DateTimeImmutable $over, ?ProjectItemPlace $after, int $limit): array
+    {
+        $query = $this->asked($projectId, $viewerId, $kind, $state, $waitingOnly)
+            ->select('i.id AS id', self::HALF.' AS half')
+            ->setParameter('proposed', ProjectItem::STATE_PROPOSED)
+            ->setParameter('task', ProjectItem::KIND_TASK)
+            ->setParameter('open', ProjectItem::STATE_OPEN)
+            ->setParameter('date', ProjectItem::KIND_DATE)
+            ->setParameter('over', $over)
+            ->orderBy('half', 'ASC')
+            ->addOrderBy('i.id', 'DESC')
+            ->setMaxResults($limit);
+        if (null !== $after) {
+            $query->andWhere(\sprintf('%1$s > :half OR (%1$s = :half AND i.id < :last)', self::HALF))
+                ->setParameter('half', $after->half)
+                ->setParameter('last', $after->id);
         }
 
+        /** @var list<array{id: int|string, half: int|string}> $rows */
+        $rows = $query->getQuery()->getArrayResult();
+
+        return array_map(static fn (array $row): ProjectItemPlace => new ProjectItemPlace((int) $row['half'], (int) $row['id']), $rows);
+    }
+
+    /**
+     * The newest items in these states a person sees, the newest first, cut
+     * in the database: what a model is shown of the board.
+     *
+     * @param list<string> $states
+     *
+     * @return list<ProjectItem>
+     */
+    public function latestVisible(int $projectId, int $viewerId, array $states, int $limit): array
+    {
         /** @var list<ProjectItem> $rows */
-        $rows = $this->inBoardOrder($query)->getQuery()->getResult();
+        $rows = $this->visible($projectId, $viewerId)
+            ->andWhere('i.state IN (:states)')
+            ->setParameter('states', $states)
+            ->orderBy('i.id', 'DESC')
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
 
         return $rows;
     }
@@ -98,20 +154,78 @@ final class ProjectItemRepository extends ServiceEntityRepository
             ->getSingleScalarResult();
     }
 
-    public function findInProjectById(int $projectId, int $id): ?ProjectItem
+    /**
+     * The confirmed notes an answer in a project chat is told of, all of
+     * them, the newest first: how many go along is decided by the answering
+     * model's context window.
+     *
+     * @return list<ProjectItem>
+     */
+    public function notesForAnswer(int $projectId, int $viewerId): array
     {
-        $item = $this->findOneBy(['projectId' => $projectId, 'id' => $id]);
+        /** @var list<ProjectItem> $rows */
+        $rows = $this->notes($projectId, $viewerId)
+            ->orderBy('i.updated', 'DESC')
+            ->addOrderBy('i.id', 'DESC')
+            ->getQuery()
+            ->getResult();
 
-        return $item instanceof ProjectItem ? $item : null;
+        return $rows;
     }
 
     /**
+     * Reads the items under a lock, as they are now. A transaction that
+     * changes items locks them all before it reads anything else: MariaDB
+     * refuses to lock or change a row that changed after the transaction
+     * first read something, and the whole transaction is lost.
+     *
+     * @param list<int> $ids
+     *
+     * @return array<int, ProjectItem> by id; one that is gone or in another project is missing
+     */
+    public function lockInProject(int $projectId, array $ids): array
+    {
+        $byId = [];
+        foreach ($this->lock($projectId, 'i.id', $ids) as $item) {
+            $byId[(int) $item->getId()] = $item;
+        }
+
+        return $byId;
+    }
+
+    /**
+     * The items under these, locked like {@see self::lockInProject()}.
+     *
+     * @param list<int> $parentIds
+     *
      * @return list<ProjectItem>
      */
-    public function findChildren(int $projectId, int $parentId): array
+    public function lockChildren(int $projectId, array $parentIds): array
     {
+        return $this->lock($projectId, 'i.parentId', $parentIds);
+    }
+
+    /**
+     * @param list<int> $ids
+     *
+     * @return list<ProjectItem> the oldest first
+     */
+    private function lock(int $projectId, string $field, array $ids): array
+    {
+        if ([] === $ids) {
+            return [];
+        }
         /** @var list<ProjectItem> $rows */
-        $rows = $this->findBy(['projectId' => $projectId, 'parentId' => $parentId]);
+        $rows = $this->createQueryBuilder('i')
+            ->where('i.projectId = :project')
+            ->andWhere($field.' IN (:ids)')
+            ->setParameter('project', $projectId)
+            ->setParameter('ids', $ids)
+            ->orderBy('i.id', 'ASC')
+            ->getQuery()
+            ->setLockMode(LockMode::PESSIMISTIC_WRITE)
+            ->setHint(Query::HINT_REFRESH, true)
+            ->getResult();
 
         return $rows;
     }
@@ -138,6 +252,45 @@ final class ProjectItemRepository extends ServiceEntityRepository
         return $titles;
     }
 
+    /**
+     * What tells two items of one kind apart, for every item of the project
+     * in any state. Plain columns, never the texts: a project may hold
+     * thousands.
+     *
+     * @return list<array{title: string, amount: string|null, startAt: \DateTimeImmutable|null, endAt: \DateTimeImmutable|null}>
+     */
+    public function factsOfKind(int $projectId, string $kind): array
+    {
+        /** @var list<array{title: string, amount: string|null, startAt: \DateTimeImmutable|null, endAt: \DateTimeImmutable|null}> $rows */
+        $rows = $this->createQueryBuilder('i')
+            ->select('i.title, i.amount, i.startAt, i.endAt')
+            ->where('i.projectId = :project')
+            ->andWhere('i.kind = :kind')
+            ->setParameter('project', $projectId)
+            ->setParameter('kind', $kind)
+            ->getQuery()
+            ->getArrayResult();
+
+        return $rows;
+    }
+
+    /**
+     * How many items count towards what a project may hold. An item that was
+     * removed or turned down does not: removing one makes room.
+     */
+    public function countOnBoard(int $projectId): int
+    {
+        return (int) $this->createQueryBuilder('i')
+            ->select('COUNT(i.id)')
+            ->where('i.projectId = :project')
+            ->andWhere('i.state <> :dropped')
+            ->setParameter('project', $projectId)
+            ->setParameter('dropped', ProjectItem::STATE_DROPPED)
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    /** Every item the project ever had, the removed ones too. */
     public function countInProject(int $projectId): int
     {
         return (int) $this->createQueryBuilder('i')
@@ -193,7 +346,7 @@ final class ProjectItemRepository extends ServiceEntityRepository
     /**
      * @param list<int> $ids
      *
-     * @return list<ProjectItem> those of the ids the viewer may see
+     * @return list<ProjectItem> those of the ids the viewer may see, in board order
      */
     public function visibleByIds(int $projectId, int $viewerId, array $ids): array
     {
@@ -201,13 +354,94 @@ final class ProjectItemRepository extends ServiceEntityRepository
             return [];
         }
         /** @var list<ProjectItem> $rows */
-        $rows = $this->visible($projectId, $viewerId)
-            ->andWhere('i.id IN (:ids)')
-            ->setParameter('ids', $ids)
+        $rows = $this->inBoardOrder($this->visible($projectId, $viewerId)->andWhere('i.id IN (:ids)')->setParameter('ids', $ids))
             ->getQuery()
             ->getResult();
 
         return $rows;
+    }
+
+    /**
+     * Locked like {@see self::lockInProject()}.
+     *
+     * @param list<string> $uuids
+     *
+     * @return list<ProjectItem> those of the items the viewer may see, the oldest first
+     */
+    public function lockVisibleByUuids(int $projectId, int $viewerId, array $uuids): array
+    {
+        if ([] === $uuids) {
+            return [];
+        }
+        /** @var list<ProjectItem> $rows */
+        $rows = $this->visible($projectId, $viewerId)
+            ->andWhere('i.uuid IN (:uuids)')
+            ->setParameter('uuids', $uuids)
+            ->orderBy('i.id', 'ASC')
+            ->getQuery()
+            ->setLockMode(LockMode::PESSIMISTIC_WRITE)
+            ->setHint(Query::HINT_REFRESH, true)
+            ->getResult();
+
+        return $rows;
+    }
+
+    /**
+     * The dates the events of a calendar file may stand for: those that came
+     * with one of these UIDs, have one of these ids, or start at one of
+     * these moments. In any state, locked like {@see self::lockInProject()}.
+     *
+     * @param list<string>             $uids   hashed as they are stored
+     * @param list<string>             $uuids
+     * @param list<\DateTimeImmutable> $starts
+     *
+     * @return list<ProjectItem> those the viewer may see, the oldest first
+     */
+    public function lockDatesOfEvents(int $projectId, int $viewerId, array $uids, array $uuids, array $starts): array
+    {
+        if ([] === $uids) {
+            return [];
+        }
+        $utc = new \DateTimeZone('UTC');
+        /** @var list<ProjectItem> $rows */
+        $rows = $this->visible($projectId, $viewerId)
+            ->andWhere('i.kind = :date')
+            ->andWhere('i.sourceUid IN (:uids) OR i.uuid IN (:uuids) OR i.startAt IN (:starts)')
+            ->setParameter('date', ProjectItem::KIND_DATE)
+            ->setParameter('uids', $uids)
+            ->setParameter('uuids', [] === $uuids ? [''] : $uuids)
+            ->setParameter('starts', [] === $starts ? [''] : array_map(static fn (\DateTimeImmutable $at): string => $at->setTimezone($utc)->format('Y-m-d H:i:s'), $starts))
+            ->orderBy('i.id', 'ASC')
+            ->getQuery()
+            ->setLockMode(LockMode::PESSIMISTIC_WRITE)
+            ->setHint(Query::HINT_REFRESH, true)
+            ->getResult();
+
+        return $rows;
+    }
+
+    /**
+     * When the dates start that came with the calendar files of one mail,
+     * in any state.
+     *
+     * @return list<\DateTimeImmutable>
+     */
+    public function startsFromCalendarFilesOf(int $projectId, int $mailFileId): array
+    {
+        /** @var list<ProjectItem> $dates */
+        $dates = $this->createQueryBuilder('i')
+            ->innerJoin(ProjectFile::class, 'f', 'WITH', 'f.fileId = i.sourceId AND f.projectId = i.projectId')
+            ->where('i.projectId = :project')
+            ->andWhere('i.sourceKind = :file')
+            ->andWhere('i.sourceUid IS NOT NULL')
+            ->andWhere('f.parentFileId = :mail')
+            ->setParameter('project', $projectId)
+            ->setParameter('file', ProjectItem::SOURCE_FILE)
+            ->setParameter('mail', $mailFileId)
+            ->getQuery()
+            ->getResult();
+
+        return array_values(array_filter(array_map(static fn (ProjectItem $date): ?\DateTimeImmutable => $date->getStartAt(), $dates)));
     }
 
     /**
@@ -298,6 +532,15 @@ final class ProjectItemRepository extends ServiceEntityRepository
             ->setParameter('note', ProjectItem::KIND_NOTE);
     }
 
+    private function notes(int $projectId, int $viewerId): QueryBuilder
+    {
+        return $this->visible($projectId, $viewerId)
+            ->andWhere('i.kind = :note')
+            ->andWhere('i.state = :open')
+            ->setParameter('note', ProjectItem::KIND_NOTE)
+            ->setParameter('open', ProjectItem::STATE_OPEN);
+    }
+
     /** The plan order first, then by time, then the oldest first. */
     private function inBoardOrder(QueryBuilder $query): QueryBuilder
     {
@@ -310,6 +553,25 @@ final class ProjectItemRepository extends ServiceEntityRepository
             ->addOrderBy('timeRank', 'ASC')
             ->addOrderBy('timeKey', 'ASC')
             ->addOrderBy('i.id', 'ASC');
+    }
+
+    /** The items a person sees and asked for; without a state, what was dropped is left out. */
+    private function asked(int $projectId, int $viewerId, ?string $kind, ?string $state, bool $waitingOnly): QueryBuilder
+    {
+        $query = $this->visible($projectId, $viewerId);
+        if (null !== $kind) {
+            $query->andWhere('i.kind = :kind')->setParameter('kind', $kind);
+        }
+        if (null !== $state) {
+            $query->andWhere('i.state = :state')->setParameter('state', $state);
+        } else {
+            $query->andWhere('i.state <> :dropped')->setParameter('dropped', ProjectItem::STATE_DROPPED);
+        }
+        if ($waitingOnly) {
+            $query->andWhere('i.waitingSince IS NOT NULL');
+        }
+
+        return $query;
     }
 
     private function visible(int $projectId, int $viewerId): QueryBuilder

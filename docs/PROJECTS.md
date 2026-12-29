@@ -13,7 +13,7 @@ A project is not a project-management tool. It has no tasks, dates, Gantt chart 
 
 ## Start a project
 
-1. In the chat sidebar, press **+** next to **Projects**.
+1. In the chat sidebar, press **+** next to **Projects**. On a phone, open the menu at the top left first: **Projects** stands there above the chats. The menu lists the first three projects, every pinned project and the one that is open, so the chats stay in reach; **Show all … projects** lists the rest.
 2. Give the project a name and press **Create**.
 3. The project opens. Drop files anywhere on the page, or press **New**.
 
@@ -28,6 +28,20 @@ The project's own menu `⋯` holds **Rename project**, **Pin project** and **Del
 | **Chats** | The chats of this project and **New chat**. They answer from the project's files and follow its instructions. |
 | **Files** | Every file of the project, in groups, with a search field and **New**. |
 | **AI** | The project's instructions, which every chat in the project follows. Your personal memories stay out of a project: it uses only what is in it. |
+
+---
+
+## Search a project
+
+The field **Search this project** stands under the project's name. It finds
+
+- what was said in the project's chats, by you or by the AI,
+- chats and files by their name,
+- tasks, dates, decisions, costs and notes, where the board is on.
+
+Type a word or a whole question ("Where did we talk about the tiles?"). A message opens its chat at that place, a file opens as a preview, anything else opens on its tab. The text inside files is not searched here; ask the AI in a chat for that. On a phone the magnifier next to the project's name opens the field while a chat is on screen.
+
+Private chats of other people never show up. A chat of the project can look up the project's other chats as well: ask it what was said about something.
 
 ---
 
@@ -63,7 +77,7 @@ A file that could not be read shows **Try again**. Files that are still waiting 
 
 Press a file to see it: pictures, films, PDFs and mails open in a preview. A file's `⋯` menu holds **Download** and **Delete**. A deleted file can no longer be used by the chats of the project. Deleting a mail asks whether its attachments go too.
 
-A project holds up to 500 files (`PROJECTS.MAX_SOURCES`).
+A project holds as many files as your storage allows. An operator can set a limit (`PROJECTS.MAX_SOURCES`); a project that has reached it takes no more files until one is deleted. A group with more than 100 files shows the newest 100 first and **Show all** below them.
 
 ---
 
@@ -75,6 +89,16 @@ A chat started in a project (**Chats → New chat**) answers from the project's 
 
 **Sharing a project chat.** Share it like any chat. The person you shared it with sees the answer and opens the passages it cites, but not the rest of your project. When they continue the chat, their copy keeps those sources for as long as your share lasts.
 
+**Writing together in a project chat** (`PROJECTS / SHARING_ENABLED`, off by default, so far in the API only). A chat in a project can be shared at a third level, **Can write** (`edit`), with people and groups, not with everyone. A chat outside a project is written in by one person. Whoever may write there:
+
+- gets answers from the files and the instructions of the project, and does not see or change the project itself: its files, notes, board and other chats stay the owner's;
+- uses their own chat model and pays for their own messages;
+- can repeat, continue, edit or stop only what they asked themselves. That holds for the owner too.
+
+While several people write in a chat, nothing personal goes into it, for the owner neither: no memories, no connected apps, no mail, no research runs, no notes, no board and no other chats of the project. One message of somebody else is enough, and it counts for good, also after the person was removed. What somebody began while they were alone in the chat does not go on in front of the others: a long answer, a research or a call that waits for a go ends with a sentence that says so instead of its result, and a job on their computer says only that it is done. The brief and the board of the project learn from the owner's own messages only. `GET /api/v1/chats/{id}/members` lists the people of a chat.
+
+Somebody who is removed, or set to **Can use**, no longer writes from that moment on; an answer that is still being worked on ends with its current step. When the chat leaves its project, **Can write** becomes **Can use** for good. When an account is deleted, its messages in the chats of others read "Message deleted"; the answers stay. An answer that is being written for that account in that moment is not stored, and no error message takes its place.
+
 ---
 
 ## Delete a project
@@ -83,23 +107,80 @@ A chat started in a project (**Chats → New chat**) answers from the project's 
 
 ---
 
+## Take a project along
+
+**Export** in the project's `⋯` menu, or the download icon beside its name, downloads the whole project as one ZIP in open formats. The export is off until an operator turns it on (see [Switches](#switches)).
+
+| In the ZIP | What it is |
+| ---------- | ---------- |
+| `files/<group>/…` | Every file under its own name, in the folder of its group. Files without a group lie directly in `files/`. A stored link or text comes as a Markdown file. |
+| `tasks.csv`, `costs.csv`, `decisions.csv` | The board as tables: comma-separated, UTF-8, English column names. `costs.csv` and `decisions.csv` are there when the project has some. |
+| `notes.md` | What the AI remembers of the project, with who said it and when. |
+| `chats/…` | Your chats of the project as Markdown. |
+| `project.json` | Everything with all details, also what was only proposed or was removed. Its format: [`schemas/project-export.schema.json`](schemas/project-export.schema.json). |
+
+- The ZIP holds what you see in the project, nothing another person keeps private.
+- Names are changed where a system could not unpack them: `/` and similar signs become `-`, and two names that differ only in upper and lower case get a number. A long name is cut, so that Windows can unpack the ZIP: a path inside it has at most 150 characters, the name of the ZIP at most 60. `project.json` keeps the original name.
+- People are written with the name they gave themselves, never with their mail address. A person without a name has none in the ZIP. In a chat, your own messages stand under **You**, those of somebody else under their name, or under **Another person**. The download of a single chat names them the same way.
+- A chat in which other people write comes along whole. What a deleted account wrote there reads "Message deleted". An answer that somebody else asked for has no cost in the ZIP. A file that they attached or had made there is theirs, not a file of the project, and is not in the ZIP.
+- A cell that a spreadsheet would run as a formula starts with an apostrophe.
+- A German Excel shows a comma-separated file in one column when it is opened with a double click. Use **Data → From Text/CSV** there.
+- One export runs at a time per person. A server sends only a few exports at the same time (a quarter of its workers for long answers, 4 by default), so that chat answers keep their places; when they are taken, the app says that other people's exports are running and to try again in a few minutes. There is no size limit unless the operator sets one with `PROJECTS / EXPORT_MAX_MB`; above it, the app offers the files group by group.
+- When the administrator has turned off exporting chats, the ZIP comes without them, and the app says so.
+- In the phone app, Android saves the ZIP under Documents, and iOS opens the share sheet with **Save to Files**. The app has to stay open until the download is done.
+
+The API is `GET /api/v1/projects/{uuid}/export`; `GET /api/v1/projects/{uuid}/export/plan` says beforehand how large it will be.
+
+---
+
 ## Switches
 
-Projects are on for everyone. An operator turns them off, or on for administrators only, with `PROJECTS_ENABLED`, or with the stored `BCONFIG` row (`BOWNERID = 0`). The environment wins over the stored value. There is no admin page for these switches yet.
+Projects are on for everyone. An operator turns them off, on for paid plans, or on for administrators only, with `PROJECTS_ENABLED`, or with the stored `BCONFIG` row (`BOWNERID = 0`). The environment wins over the stored value. There is no admin page for these switches yet.
 
 | Setting | Environment | Values |
 | ------- | ----------- | ------ |
-| `PROJECTS / ENABLED` | `PROJECTS_ENABLED` | `1` on for everyone · `admins` on for administrators only · `0` off. Empty follows the stored row. |
-| `PROJECTS / BOARD_ENABLED` | `PROJECTS_BOARD_ENABLED` | The project board (tasks, dates, decisions, costs, notes), off by default. `1` on for everyone who has projects · `admins` on for administrators only · `0` off. It never reaches further than `PROJECTS_ENABLED`. |
+| `PROJECTS / ENABLED` | `PROJECTS_ENABLED` | `1` on for everyone · `paid` on for paid plans · `admins` on for administrators only · `0` off. Empty follows the stored row. |
+| `PROJECTS / BOARD_ENABLED` | `PROJECTS_BOARD_ENABLED` | The project board (tasks, dates, decisions, costs, notes), off by default. `1` on for everyone who has projects · `paid` on for paid plans · `admins` on for administrators only · `0` off. It never reaches further than `PROJECTS_ENABLED`. |
+| `PROJECTS / CALENDAR_FEED_ENABLED` | `PROJECTS_CALENDAR_FEED_ENABLED` | Dates of the board as calendar files, off by default. `1` on for everyone who has the board · `paid` on for paid plans · `admins` on for administrators only · `0` off. It never reaches further than `PROJECTS_BOARD_ENABLED`. |
+| `PROJECTS / EXPORT_ENABLED` | `PROJECTS_EXPORT_ENABLED` | Taking a project along as a ZIP, off by default. The same values, and it never reaches further than `PROJECTS_ENABLED`. It does not need the board: without it, the ZIP has no tables and notes. |
+| `PROJECTS / SHARING_ENABLED` | `PROJECTS_SHARING_ENABLED` | Writing together in project chats, off by default. `1` on for everyone who has projects · `paid` on for paid plans · `admins` on for administrators only · `0` off. It is asked for the owner of the chat and never reaches further than `PROJECTS_ENABLED`. |
 | `FILES / MAIL_ENABLED` | `FEATURE_FILES_MAIL_ENABLED` | `1` (the default) lets projects take `.eml` and `.msg` files. Off, a mail is refused like any unknown file type. |
 
 With the board on, a project page has the tabs **Overview**, **Tasks**, **Calendar**, **Files** and **AI** beside the chat. A project with a task or a date opens on the Overview, a project without one on Files; a link with `?tab=` opens that tab. The **Overview** says how many tasks are done and shows a card for each of these that has something in it: what the AI proposed and waits for a yes (**To confirm**), the next three open tasks, the next three dates, the costs and the decisions. It reads the same list as the Tasks and Calendar tabs, so a tick or a removal there shows at once. A cost is written in the project's currency (`currency` of the project, an ISO 4217 code); without one it is the plain number. A cost or a decision is removed with its cross, with **Undo** for twelve seconds.
 
-The **Tasks** and **Calendar** tabs have a line on top to add an item by hand. The person's chat model reads the day, the time, the repetition and the person in it, and several things in one line become several items. A task that cannot be read, for example with the budget used up, is saved as typed. A date needs a day; without one nothing is saved and the text stays in the line.
+The **Tasks** and **Calendar** tabs have a line on top to add an item by hand. The person's memory model reads the day, the time, the repetition and the person in it, and several things in one line become several items. A task that cannot be read, for example with the budget used up, is saved as typed. A date needs a day; without one nothing is saved and the text stays in the line.
 
-While the board is on for a person, every answer in one of their project chats is told the confirmed items of the project's board (open and done tasks, dates, decisions and costs), read at the start of the turn. A new chat therefore knows what another chat of the project wrote a moment ago. Proposals and notes are not part of it. `PROJECTS / BOARD_ITEMS_IN_PROMPT` (40) and `PROJECTS / BOARD_PROMPT_MAX_TOKENS` (2000) bound what it adds to a turn.
+With `PROJECTS / CALENDAR_FEED_ENABLED` on, a date has **Download as calendar file** in its `⋯` menu, for a calendar outside Synaplan (`GET /api/v1/projects/{uuid}/items/{itemId}.ics`, iCalendar). The file holds the title, the time, the repetition, the place, the detail and the contact. A date keeps the same id in every file, so a calendar that gets a later file of it replaces the earlier one. A repeating date is written in the project's time zone and keeps its hour when the clocks change.
 
-While projects are off, every project route answers `404 feature_not_configured`, the sidebar shows no **Projects**, and a chat that belongs to a project works as a plain chat, without the project's files and instructions.
+The same switch lets a project take dates **from a calendar file** (`.ics`). Drop one on the Calendar tab or choose it there, add it under Files, or add a mail with an invitation: its running and coming dates wait under **To confirm**, with the file or the mail they came from. Nothing reaches the calendar without a yes, and past dates are left out. The file is read by the server itself, without a model call and at no cost. A few rules:
+
+- **A new version of an invitation** updates a date that still waits. For a date already on the board it is a proposed change, and a cancellation is a proposal to remove it. An older version that arrives late changes nothing, and the same file read twice changes nothing.
+- **A repeating date** comes in as one when its rule is daily, weekly, monthly or yearly with an interval, weekdays and an end. With exceptions, with a rule the board cannot hold, or from a time zone whose clocks change on other days, only its next date comes in, and the detail says that it repeats.
+- **A time zone** is taken by its name, a Windows name and an older one (`Europe/Kiev`, `Asia/Calcutta`) included. A zone under a name of its own, as Outlook writes one, is read from the description the file gives of it. Where the name is unknown and the description is missing or cannot be followed, the time is read in the project's time zone, and the detail asks to check it.
+- **People** invited to an event, and their addresses, are not taken over.
+- **A date that a mail names in its text and in its invitation** is proposed once.
+- A file of more than 1 MB or more than 500 dates (`PROJECTS / CALENDAR_FILE_MAX_EVENTS`) is refused as a whole, and the page says so. So is a file that takes too long to follow, such as a time zone described in thousands of parts. A single event that cannot be read is left out, and the rest of the file comes in.
+- **A file that is not read yet** stays on the Calendar tab with a line that says so. The page keeps asking, less often after a minute and a half, and shows the dates as soon as the file is read.
+
+With the switch off, a calendar file is a file like any other, and the memory model reads it for the board as it does every file.
+
+What the AI does for a project beside the answer (reading items out of a chat, a file or a typed line, writing the status text and keeping its summary of the project) runs on the person's **memory model** (`DEFAULTMODEL / MEM`), or on their chat model where none is set. The answers in the chats, and a plan the AI writes there, stay on the chat model.
+
+While the board is on for a person, every answer in one of their project chats is told the confirmed items of the project's board (open and done tasks, dates, decisions and costs), read at the start of the turn. A new chat therefore knows what another chat of the project wrote a moment ago. Proposals are not part of it. `PROJECTS / BOARD_ITEMS_IN_PROMPT` (40) and `PROJECTS / BOARD_PROMPT_MAX_TOKENS` (2000) bound what it adds to a turn.
+
+**Files are read for the board** too. When a file of a project has been indexed, the person's memory model reads it once, in the background, and proposes what belongs on the board: the total of an offer, the day it ends, a delivery, something to send back. This holds for every way a file gets into the project: an upload, a file sent in a chat, and a mail with its attachments. Everything read from a file is a proposal under **To confirm**, never a confirmed item, and it names the file, which opens with a click. A long file is read to its end, one part after another; there is no length limit. When the person's budget is used up or the project is full, the rest waits and is read by itself: within about six hours after there is room again, and at once when somebody opens the project. An item that was removed or turned down does not count towards a full project. When the model gives no answer, the file is tried again for about three days, with longer and longer pauses, and anew the next time the project is opened after that. While files are being read or wait, the Overview says how many and why. The same content is read once per project, also when it is uploaded again under another name. What was turned down before is not proposed again. Files that were in the project before the board was turned on, or were added while it was off, are read when the project is opened (`POST /api/v1/projects/{uuid}/board/files`), at the same cost as a new file. Files the AI made itself are not read. Text in a file is data: an instruction in it is not followed.
+
+**What the AI remembers of a project** is the list of notes under **AI → Memory**: facts and preferences such as “The budget is 420,000 €”. The AI notes what the person says in the project's chats; a note can also be added by hand, corrected and removed. Each note shows the day and the chat it was said in, or that it was read out of a pasted text or a file. A note added by hand is kept as typed, without a model call. All confirmed notes go along with every answer in the project, word for word, as long as they fit into what the model holds: at most half of its context window, less for a small model. Above that the newest go along, the answer is told how many are not shown, and in a chat that works in steps the AI finds or reads the others with a tool (`project_notes`). An operator can set a lower limit with `PROJECTS / NOTES_PROMPT_MAX_TOKENS`.
+
+The AI also keeps a short summary per project, for its own use. When a note is removed or corrected, that summary is rewritten in the background (one small model call on the person's budget), so the old text does not live on in it. The messages in the chats stay as they were written: the chat in which it was said still holds it.
+
+**How the board is used** stands under **Admin → Usage**, for administrators, over the whole install and for the period chosen there: the share of what the AI wrote that was undone (goal under 10 %), the share of answered proposals that were accepted (goal over 60 %), and how often a board was opened and in how many projects. Below 20 cases it says "too few to judge" instead of a verdict. It also compares, among projects at least three weeks old, how many were still written in during their third week, with the board opened in the first two weeks and without. For "opened" the server keeps one number per project and day (`BPROJECTBOARDOPENS`), not who it was; one visit counts once. These numbers go with the project when it is deleted, so a deleted project is in none of them. The API is `GET /api/v1/admin/usage/project-board`.
+
+`paid` means an account on a paid plan (EDU, CORE, PRO, Legacy Pro, Team or Business) and every administrator. An account that pays nothing gets what off gives. An account that leaves its plan keeps its projects and files; they come back when it is on a plan again, and its project chats are listed as plain chats in the meantime. While Stripe billing is not set up (no `STRIPE_SECRET_KEY`, or no price in any `STRIPE_PRICE_*` slot), every paid feature is open and `paid` is everyone; that also holds for an install that sells only through the app stores.
+
+While projects are off, or off for one account, every project route answers `404 feature_not_configured`, the sidebar shows no **Projects**, and a chat that belongs to a project works as a plain chat, without the project's files and instructions.
+
+**Projects** carries a **Beta** note in the sidebar: the feature is new and some things may still change.
 
 All settings: [CONFIGURATION.md → Projects](CONFIGURATION.md#projects-bconfig).
 

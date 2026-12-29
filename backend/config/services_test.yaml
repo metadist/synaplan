@@ -14,6 +14,22 @@ services:
             $redisDsn: '%env(REDIS_DSN)%'
             $environment: '%kernel.environment%%env(default::TEST_TOKEN)%'
 
+    # As LOCK_DSN in phpunit.xml.dist: the file lock store takes the temporary
+    # folder of the system for unwritable in the test run. With the worker
+    # number each test process is a server of its own, with its own accounts
+    # and its own places for exports; the size of the pool does not follow the
+    # machine the tests run on.
+    App\Service\Project\Export\ProjectExportTurn:
+        autowire: true
+        arguments:
+            $folder: '/tmp/project-export%env(default::TEST_TOKEN)%'
+
+    App\Service\Project\Export\ProjectExportPlaces:
+        autowire: true
+        arguments:
+            $folder: '/tmp/project-export%env(default::TEST_TOKEN)%'
+            $streamWorkers: '16'
+
     # The model library's sources have no caller before the library's API
     # (ML3); public here so the wiring test can read them.
     App\AI\Library\ModelSources:

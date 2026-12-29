@@ -65,8 +65,11 @@ and the store receipt check keep their own rules.
 
 ## Stripe payment methods — SEPA is off
 
-`STRIPE_PAYMENT_METHODS` (default `card,link,klarna`) is the allow-list forwarded to
-Stripe Checkout for subscriptions and top-ups. `sepa_debit` is **not** in it.
+`STRIPE_PAYMENT_METHODS` is the allow-list forwarded to Stripe Checkout for
+subscriptions and top-ups. `backend/.env.example` sets `card,link,klarna`, so
+`sepa_debit` is **not** in it. The variable has no default in the code: while it is
+empty, no list is sent and Checkout offers every method the Stripe account has
+switched on, SEPA included. The self-host stack in `deploy/` leaves it empty.
 
 A SEPA Direct Debit mandate is accepted by Stripe before any money moves. The first
 debit settles in 1–14 working days and can still be returned afterwards, yet

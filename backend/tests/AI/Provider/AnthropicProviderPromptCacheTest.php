@@ -14,8 +14,9 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 /**
  * Claude caches nothing without `cache_control`. A chat call that names its
  * conversation gets breakpoints on the system prompt and on the end of the
- * thread; a call that may continue as a tool loop also on its own end. A
- * call without a key stays as it was.
+ * thread; a call that declares tools also on the last one, and on its own
+ * end when it may continue as a tool loop. A call without a key stays as it
+ * was.
  */
 final class AnthropicProviderPromptCacheTest extends TestCase
 {
@@ -44,7 +45,40 @@ final class AnthropicProviderPromptCacheTest extends TestCase
         ]);
 
         self::assertSame(self::MARK, $body['messages'][2]['content'][0]['cache_control'] ?? null, 'the next step of the loop resends this prefix');
-        self::assertSame(3, self::markers($body));
+        self::assertSame(4, self::markers($body), 'the most Claude takes in one request');
+    }
+
+    public function testTheLastToolIsAReadPointOfItsOwn(): void
+    {
+        $tool = static fn (string $name): array => ['type' => 'function', 'function' => ['name' => $name, 'parameters' => ['type' => 'object']]];
+
+        $body = $this->chat($this->thread(), [
+            PromptCacheKey::OPTION => PromptCacheKey::forChat(7),
+            'tools' => [$tool('web_search'), $tool('web_fetch')],
+        ]);
+
+        self::assertSame(['web_search', 'web_fetch'], array_column($body['tools'], 'name'));
+        self::assertArrayNotHasKey('cache_control', $body['tools'][0]);
+        self::assertSame(self::MARK, $body['tools'][1]['cache_control'] ?? null, 'the first search results with citations change the system prompt at Claude, and only the tools are read');
+    }
+
+    public function testAnOrderForThisCallOnlyStandsBehindTheMarker(): void
+    {
+        $thread = $this->thread();
+        $thread[3]['content'] = [['type' => 'text', 'text' => 'Second question?'], ['type' => 'text', 'text' => 'Search before you answer.']];
+
+        $body = $this->chat($thread, [
+            PromptCacheKey::OPTION => PromptCacheKey::forChat(7),
+            PromptCacheKey::LAST_BLOCK_ONCE => true,
+            'tools' => [['type' => 'function', 'function' => ['name' => 'web_search', 'parameters' => ['type' => 'object']]]],
+        ]);
+
+        self::assertSame([
+            ['type' => 'text', 'text' => 'Second question?', 'cache_control' => self::MARK],
+            ['type' => 'text', 'text' => 'Search before you answer.'],
+        ], $body['messages'][2]['content'], 'the next step sends the question again, but not the order');
+        self::assertSame(4, self::markers($body));
+        self::assertStringNotContainsString(PromptCacheKey::LAST_BLOCK_ONCE, (string) json_encode($body));
     }
 
     public function testARunStepMarksTheLastToolResultAndNotTheNoteAfterIt(): void
@@ -80,6 +114,16 @@ final class AnthropicProviderPromptCacheTest extends TestCase
         self::assertSame(0, self::markers($body));
     }
 
+    public function testToolsWithoutAKeyCarryNoMarker(): void
+    {
+        $body = $this->chat($this->thread(), [
+            'tools' => [['type' => 'function', 'function' => ['name' => 'web_search', 'parameters' => ['type' => 'object']]]],
+        ]);
+
+        self::assertArrayNotHasKey('cache_control', $body['tools'][0]);
+        self::assertSame(0, self::markers($body));
+    }
+
     public function testTheStreamedCallIsMarkedToo(): void
     {
         $captured = null;
@@ -92,11 +136,15 @@ final class AnthropicProviderPromptCacheTest extends TestCase
         $this->provider($client)->chatStream($this->thread(), static fn () => null, [
             'model' => 'claude-sonnet-4-6',
             PromptCacheKey::OPTION => PromptCacheKey::forChat(7),
+            'tools' => [['type' => 'function', 'function' => ['name' => 'web_search', 'parameters' => ['type' => 'object']]]],
         ]);
 
         self::assertIsArray($captured);
+        self::assertSame(self::MARK, $captured['tools'][0]['cache_control'] ?? null);
         self::assertSame(self::MARK, $captured['system'][0]['cache_control'] ?? null);
         self::assertSame(self::MARK, $captured['messages'][1]['content'][0]['cache_control'] ?? null);
+        self::assertSame(self::MARK, $captured['messages'][2]['content'][0]['cache_control'] ?? null);
+        self::assertSame(4, self::markers($captured));
     }
 
     /**

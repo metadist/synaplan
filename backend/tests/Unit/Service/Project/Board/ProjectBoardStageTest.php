@@ -116,6 +116,19 @@ final class ProjectBoardStageTest extends TestCase
         self::assertSame(ProjectBoardStage::PROPOSED, ProjectBoardStage::of($yes, 'Ja, das klingt gut, aber ich muss erst mit Ben über das Budget reden.', $proposal, true), 'a long message is not a bare yes');
     }
 
+    public function testAReplyToAQuestionAskedBackIsThePersonsWordHoweverShort(): void
+    {
+        $time = self::op(['op' => 'update', 'ref' => 1, 'quote' => '9', 'fields' => ['dueAt' => '2026-12-25T09:00']]);
+        $task = self::item('task', 'open', 'Call the notary');
+        $message = "Remind me: call the notary on Friday.\n9";
+
+        self::assertSame(ProjectBoardStage::WRITTEN, ProjectBoardStage::of($time, $message, $task, false, ['9']));
+        self::assertSame(ProjectBoardStage::PROPOSED, ProjectBoardStage::of($time, $message, $task), 'one word of a message proves nothing');
+        self::assertSame(ProjectBoardStage::PROPOSED, ProjectBoardStage::of($time, $message, $task, false, ['9 or later']), 'a part of a reply is not the reply');
+        self::assertSame(ProjectBoardStage::PROPOSED, ProjectBoardStage::of($time, "Remind me of Friday.\n9", $task, false, ['9']), 'the message still has to name the item');
+        self::assertSame(ProjectBoardStage::PROPOSED, ProjectBoardStage::of(self::op(['op' => 'update', 'ref' => 1, 'from' => 'answer', 'quote' => '9', 'fields' => []]), $message, $task, false, ['9']), 'what the model files under the answer stays a proposal');
+    }
+
     private static function item(string $kind, string $state, string $title): ProjectItem
     {
         return new ProjectItem('u1', 1, $kind, $state, $title, ProjectItem::SOURCE_MESSAGE, 1);

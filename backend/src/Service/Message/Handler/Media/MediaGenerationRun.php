@@ -5,8 +5,10 @@ namespace App\Service\Message\Handler\Media;
 use App\AI\Exception\ProviderCancelledException;
 use App\AI\Exception\ProviderException;
 use App\AI\Service\AiFacade;
+use App\Entity\Message;
 use App\Entity\User;
 use App\Model\ImageFrame;
+use App\Model\SpeechTokenUsage;
 use App\Service\Media\MediaCancellationStore;
 use App\Service\Media\MediaJob;
 use App\Service\Message\GeneratedMediaTextRenderer;
@@ -64,7 +66,7 @@ final readonly class MediaGenerationRun
                     return $this->jobs->detach(MediaJob::TYPE_VIDEO, $request, $videoOptions, $inputRef, $streamCallback, $progressCallback);
                 }
 
-                $result = $this->aiFacade->generateVideo($request->prompt, $request->message->getUserId(), $videoOptions);
+                $result = $this->aiFacade->generateVideo($request->prompt, Message::personOf($request->message), $videoOptions);
                 $media = $result['videos'] ?? [];
             } else {
                 $imageOptions = $this->imageOptions($request);
@@ -77,12 +79,12 @@ final readonly class MediaGenerationRun
                 // Stop and disconnect for the blocking image path (#1155):
                 // providers that poll for the result abort mid-flight; for a
                 // single-shot provider it is a no-op. Never serialized into a job.
-                $cancelCheck = $this->buildCancelCheck($request->options);
+                $cancelCheck = $this->buildCancelCheck($request);
                 if (null !== $cancelCheck) {
                     $imageOptions['cancel_check'] = $cancelCheck;
                 }
 
-                $result = $this->aiFacade->generateImage($request->prompt, $request->message->getUserId(), $imageOptions);
+                $result = $this->aiFacade->generateImage($request->prompt, Message::personOf($request->message), $imageOptions);
                 $media = $result['images'] ?? [];
             }
 
@@ -121,10 +123,11 @@ final readonly class MediaGenerationRun
         $result = $this->aiFacade->synthesize(
             $prompt,
             $ttsLanguage,
-            $message->getUserId(),
+            Message::personOf($message),
             [
                 'provider' => $provider,
                 'model' => $modelName,
+                'model_id' => $request->model->id,
                 'format' => 'mp3',
             ]
         );
@@ -145,9 +148,10 @@ final readonly class MediaGenerationRun
 
         ProgressCallback::notify($progressCallback, 'generating', 'Audio generated successfully.');
 
+        // Next to the characters: what the provider reported (Gemini TTS is billed by its tokens).
         $audioMediaUsage = [
             'characters' => $result['text_length'] ?? mb_strlen($prompt),
-        ];
+        ] + SpeechTokenUsage::reportedIn($result);
 
         // Issue #1146: record the cost before returning, so a torn-down worker can't bypass audio billing.
         $recordedMediaUsage = $this->billing->record($user, $request, $result['provider'] ?? $provider, $result['model'] ?? $modelName, $audioMediaUsage);
@@ -226,7 +230,7 @@ final readonly class MediaGenerationRun
         // Stop button support: the shared cancellation store (the global Stop or
         // a card's Stop on another worker) and a client disconnect abort the poll,
         // and the provider is told to cancel the render.
-        $cancelCheck = $this->buildCancelCheck($options);
+        $cancelCheck = $this->buildCancelCheck($request);
         if (null !== $cancelCheck) {
             $videoOptions['cancel_check'] = $cancelCheck;
         }
@@ -258,7 +262,7 @@ final readonly class MediaGenerationRun
                 continue;
             }
 
-            $publicImageUrl = $this->uploadStore->publishInputImageForRemoteFetch($attachedImagePath, $request->message->getUserId());
+            $publicImageUrl = $this->uploadStore->publishInputImageForRemoteFetch($attachedImagePath, Message::personOf($request->message));
             if (null !== $publicImageUrl) {
                 $referenceImageUrls[] = $publicImageUrl;
             } else {
@@ -476,11 +480,11 @@ final readonly class MediaGenerationRun
      *     different worker — track-scoped for global Stop, node-scoped for a
      *     single multitask step);
      *   - a client disconnect on the streaming worker.
-     *
-     * @param array<string, mixed> $options
      */
-    private function buildCancelCheck(array $options): ?callable
+    private function buildCancelCheck(MediaTurnRequest $request): ?callable
     {
+        $options = $request->options;
+        $personId = Message::personOf($request->message);
         $trackId = isset($options['track_id']) && is_scalar($options['track_id'])
             ? trim((string) $options['track_id'])
             : '';
@@ -492,12 +496,12 @@ final readonly class MediaGenerationRun
             return null;
         }
 
-        return function () use ($trackId, $nodeId): bool {
+        return function () use ($personId, $trackId, $nodeId): bool {
             if (\function_exists('connection_aborted') && 1 === connection_aborted()) {
                 return true;
             }
 
-            return $this->cancellationStore->isCancelled($trackId, '' !== (string) $nodeId ? $nodeId : null);
+            return $this->cancellationStore->isCancelled($personId, $trackId, '' !== (string) $nodeId ? $nodeId : null);
         };
     }
 }

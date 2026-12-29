@@ -10,6 +10,9 @@
       <p class="text-lg font-semibold txt-primary">
         {{ $t('projects.files.dropHere', { project: name }) }}
       </p>
+      <p v-if="calendar" class="text-sm txt-secondary" data-testid="text-project-drop-calendar">
+        {{ $t('projects.calendarFile.drop') }}
+      </p>
     </div>
   </div>
 </template>
@@ -18,5 +21,9 @@
 import { CloudArrowUpIcon } from '@heroicons/vue/24/outline'
 
 /** Shown while something is dragged over the project page. It never takes the pointer. */
-defineProps<{ name: string }>()
+defineProps<{
+  name: string
+  /** A calendar file dropped here adds its dates. */
+  calendar?: boolean
+}>()
 </script>

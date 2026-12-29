@@ -18,6 +18,7 @@ use App\Service\Chat\Loop\ChatRunScope;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ResolvingChatRunWorld;
 use App\Service\Project\ProjectChatScope;
+use App\Tests\Support\ChatOfOnePerson;
 use App\Tests\Unit\Service\Run\MemoryRunKeys;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -64,7 +65,7 @@ final class IncognitoSavedContextTest extends TestCase
     #[DataProvider('switches')]
     public function testTheFirstCallReadsTheSwitchFromTheTurn(array $switch, bool $on): void
     {
-        $scopes = new ChatLoopScopes($this->createStub(UserRepository::class), $this->createStub(ProjectChatScope::class), $this->sessions);
+        $scopes = new ChatLoopScopes($this->createStub(UserRepository::class), $this->createStub(ProjectChatScope::class), $this->sessions, ChatOfOnePerson::writers(), ChatOfOnePerson::shared());
         $message = (new Message())->setUserId(self::USER_ID)->setText('What did the landlord write?')->setDirection('IN');
 
         $scope = $scopes->forTurn($message, $this->user, ['incognito' => true, ChatLoopGate::INCOGNITO_SESSION => $this->session, ...$switch]);
@@ -81,7 +82,7 @@ final class IncognitoSavedContextTest extends TestCase
         $this->sessions->keepAlive(self::USER_ID, $this->session);
         $users = $this->createStub(UserRepository::class);
         $users->method('find')->willReturn($this->user);
-        $world = new ResolvingChatRunWorld($users, $this->createStub(ChatRepository::class), $this->createStub(ProjectChatScope::class), new ChatLoopConfig($this->createStub(ConfigRepository::class), '1'), $this->sessions, $this->createStub(MessageMetaRepository::class));
+        $world = new ResolvingChatRunWorld($users, $this->createStub(ChatRepository::class), $this->createStub(ProjectChatScope::class), new ChatLoopConfig($this->createStub(ConfigRepository::class), '1'), $this->sessions, $this->createStub(MessageMetaRepository::class), ChatOfOnePerson::writers(), ChatOfOnePerson::shared());
         $state = new ChatRunState('01JD6Q3Z8Y9X7W6V5T4S3R2Q1P', self::USER_ID, 0, null, null, null, 'en', '', [], 1);
         $state->incognito = $this->session;
         $state->savedContext = $on;

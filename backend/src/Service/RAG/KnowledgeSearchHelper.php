@@ -105,6 +105,18 @@ final readonly class KnowledgeSearchHelper
     }
 
     /**
+     * One folder of somebody else, for a person who works with them in a chat
+     * of that folder's project. The caller has checked that they may. The
+     * person pays for the search, and nothing of their own is searched.
+     *
+     * @return array{hits: list<array<string, mixed>>, error: string|null}
+     */
+    public function searchFolderOf(int $ownerId, string $groupKey, int $userId, string $query, int $limit): array
+    {
+        return ['hits' => $this->hits($userId, $query, null, [new RagScope($ownerId, $groupKey)], self::MIN_SCORE, $limit), 'error' => null];
+    }
+
+    /**
      * @param list<RagScope>|null $explicit
      *
      * @return list<array<string, mixed>>

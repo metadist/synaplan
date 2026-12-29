@@ -37,11 +37,11 @@ final class HubCallResultTest extends TestCase
     {
         $tool = $this->tool(HubSharing::KIND_CUSTOM);
         $ok = HubCallResult::fromOutcome(new ToolOutcome(ToolOutcomeKind::Done, 'Sunny, 21 °C', details: ['status' => 200, 'fields' => ['temp' => 21], 'summary' => 'Sunny, 21 °C']), $tool);
-        $refused = HubCallResult::fromOutcome(new ToolOutcome(ToolOutcomeKind::Done, 'Not found', details: ['status' => 404, 'fields' => []]), $tool);
+        $refused = HubCallResult::fromOutcome(new ToolOutcome(ToolOutcomeKind::Failed, 'The other system did not accept the request', details: ['notAccepted' => true, 'status' => 404, 'fields' => ['error' => 'no such city']]), $tool);
         $gone = HubCallResult::fromOutcome(new ToolOutcome(ToolOutcomeKind::Failed, 'Custom tool weather is no longer available', details: ['missing' => true]), $tool);
 
         self::assertSame([[['type' => 'text', 'text' => 'Sunny, 21 °C']], ['status' => 200, 'fields' => ['temp' => 21]], false], [$ok->content, $ok->structured, $ok->isError]);
-        self::assertSame([HubCallResult::DONE, true], [$refused->status, $refused->isError], 'the service answered with an error status');
+        self::assertSame([HubCallResult::DONE, true, ['status' => 404, 'fields' => ['error' => 'no such city']]], [$refused->status, $refused->isError, $refused->structured], 'the service answered with an error status');
         self::assertSame(HubCallResult::FAILED, $gone->status);
     }
 

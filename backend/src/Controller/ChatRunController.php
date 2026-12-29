@@ -167,7 +167,7 @@ final class ChatRunController extends AbstractController
                 properties: [
                     new OA\Property(property: 'seq', type: 'integer', example: 13),
                     new OA\Property(property: 'event', type: 'string', enum: ['thought', 'said', 'tool.result', 'plan.updated', 'notes.compacted', 'run.waiting', 'run.resumed', 'run.wrap_up', 'run.circling', 'run.ended'], example: 'tool.result'),
-                    new OA\Property(property: 'data', type: 'object', additionalProperties: true, example: ['tool' => 'web_search', 'id' => 'call_1', 'chars' => 5120, 'failed' => false, 'ms' => 840, 'args' => "{\n    \"query\": \"release notes\"\n}", 'result' => '1. Release notes …', 'truncated' => true]),
+                    new OA\Property(property: 'data', type: 'object', additionalProperties: true, example: ['tool' => 'web_search', 'id' => 'call_1', 'chars' => 5120, 'failed' => false, 'declined' => false, 'ms' => 840, 'args' => "{\n    \"query\": \"release notes\"\n}", 'result' => '1. Release notes …', 'truncated' => true]),
                     new OA\Property(property: 'at', type: 'integer', format: 'int64', description: 'When the step happened, in Unix milliseconds', example: 1765270812345),
                 ],
                 type: 'object'

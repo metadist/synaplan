@@ -24,6 +24,7 @@ final class ScheduledJobsTest extends TestCase
                 'app:process-emails',
                 'app:cloud-watches:sweep',
                 'app:runs:reap',
+                'app:reloads:sweep',
             ],
             'tasks' => [
                 'app:saved-tasks:tick',
@@ -36,6 +37,7 @@ final class ScheduledJobsTest extends TestCase
                 'app:models:discover',
                 'app:freeapi:maintain',
                 'app:signup:reap-pending',
+                'app:widget:reap-tests',
             ],
             'daily' => [
                 'app:updates:check',

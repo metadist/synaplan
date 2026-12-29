@@ -29,6 +29,7 @@ use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
 use App\Service\Multitask\TaskPlanStore;
 use App\Service\Prompt\PromptService;
+use App\Service\Runtime\RuntimeProfile;
 use App\Service\Security\EncryptionService;
 use App\Service\Security\SsrfGuard;
 use Doctrine\Common\Collections\ArrayCollection;
@@ -180,7 +181,10 @@ final class McpFetchRunnerTest extends TestCase
         return new PromptService($prompts, $metaRepo, $this->createMock(EntityManagerInterface::class), new NullLogger());
     }
 
-    private function context(string $text = 'Look up Acme GmbH in our CRM', string $language = 'en'): NodeContext
+    /**
+     * @param array<string, mixed> $options
+     */
+    private function context(string $text = 'Look up Acme GmbH in our CRM', string $language = 'en', ?RuntimeProfile $profile = null, array $options = []): NodeContext
     {
         $message = $this->createMock(Message::class);
         $message->method('getText')->willReturn($text);
@@ -190,7 +194,7 @@ final class McpFetchRunnerTest extends TestCase
 
         $message->method('getLanguage')->willReturn($language);
 
-        return new NodeContext($message, [], self::USER_ID, ['topic' => 'general', 'language' => $language]);
+        return new NodeContext($message, [], self::USER_ID, ['topic' => 'general', 'language' => $language] + (null !== $profile ? ['runtime_profile' => $profile] : []), $options);
     }
 
     private function node(string $tool = 'search_customers', int $serverId = 3): TaskNode
@@ -279,6 +283,57 @@ final class McpFetchRunnerTest extends TestCase
 
         self::assertFalse($result->isSuccessful());
         self::assertStringContainsString('not allowed', (string) $result->error);
+    }
+
+    /** The agent's tool settings decide for a turn that carries its profile (#4135). */
+    public function testAnAgentThatNamesTheServerMayReadThereWhateverThePromptSays(): void
+    {
+        $profile = new RuntimeProfile(null, 'general', null, [], [], ['tool_mcp' => true, 'mcp_servers' => [3]], null, null, []);
+
+        $result = $this->runner(topicMetaRows: [])->run($this->node(), $this->context(profile: $profile));
+
+        self::assertTrue($result->isSuccessful(), (string) $result->error);
+    }
+
+    public function testAnAgentThatNamesAnotherServerIsRefusedAlthoughThePromptAllowsEveryServer(): void
+    {
+        $profile = new RuntimeProfile(null, 'general', null, [], [], ['tool_mcp' => true, 'mcp_servers' => [4]], null, null, []);
+
+        $result = $this->runner()->run($this->node(), $this->context(profile: $profile));
+
+        self::assertFalse($result->isSuccessful());
+        self::assertStringContainsString('not allowed', (string) $result->error);
+    }
+
+    /**
+     * A turn can carry the agent's profile in its options alone. The planner
+     * offers the agent's servers from there, so the run is judged from there.
+     */
+    public function testAProfileInTheOptionsOfTheTurnDecidesAsWell(): void
+    {
+        $named = new RuntimeProfile(null, 'general', null, [], [], ['tool_mcp' => true, 'mcp_servers' => [3]], null, null, []);
+        $other = new RuntimeProfile(null, 'general', null, [], [], ['tool_mcp' => true, 'mcp_servers' => [4]], null, null, []);
+
+        $read = $this->runner(topicMetaRows: [])->run($this->node(), $this->context(options: ['runtime_profile' => $named]));
+        $refused = $this->runner()->run($this->node(), $this->context(options: ['runtime_profile' => $other]));
+
+        self::assertTrue($read->isSuccessful(), (string) $read->error);
+        self::assertFalse($refused->isSuccessful());
+        self::assertStringContainsString('not allowed', (string) $refused->error);
+    }
+
+    public function testTheToolsOfAnAgentsServerAreOfferedToThePlanner(): void
+    {
+        $profile = new RuntimeProfile(null, 'general', null, [], [], ['tool_mcp' => true, 'mcp_servers' => [3]], null, null, []);
+        $descriptor = $this->runner()->describe()[0];
+        self::assertNotNull($descriptor->dynamicNote);
+
+        $note = ($descriptor->dynamicNote)(self::USER_ID, ['topic' => 'general', 'topic_metadata' => [], 'runtime_profile' => $profile]);
+        self::assertIsString($note, 'No tool is offered although the agent has the server turned on.');
+        self::assertStringContainsString('server_id 3', $note);
+
+        $other = new RuntimeProfile(null, 'general', null, [], [], ['tool_mcp' => true, 'mcp_servers' => [4]], null, null, []);
+        self::assertNull(($descriptor->dynamicNote)(self::USER_ID, ['topic' => 'general', 'topic_metadata' => ['tool_mcp' => true], 'runtime_profile' => $other]), 'A server the agent does not name was offered.');
     }
 
     public function testTopicServerAllowlistIsEnforced(): void

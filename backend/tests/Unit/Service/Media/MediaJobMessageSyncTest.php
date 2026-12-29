@@ -69,6 +69,25 @@ final class MediaJobMessageSyncTest extends TestCase
         );
     }
 
+    /**
+     * The turn writes no row for a file a job makes (#4139), so the job's row
+     * is the only one. A chat deleted while the job ran must not lose it.
+     */
+    public function testAJobWhoseChatWasDeletedIsStillBilledForTheFileItMade(): void
+    {
+        $job = (new MediaJob('job-key-gone'))
+            ->setUserId(7)
+            ->setType(MediaJob::TYPE_IMAGE)
+            ->setMessageId(55)
+            ->setStatus(MediaJob::STATUS_COMPLETED)
+            ->setResult(['file' => ['url' => '/api/v1/files/uploads/7/2026/12/picture.png', 'type' => 'image']]);
+        $this->messageRepository->method('find')->willReturn(null);
+        $this->usageRecorder->expects(self::once())->method('record')->with($job);
+        $this->realtimeNotifier->expects(self::never())->method(self::anything());
+
+        $this->sync->syncTerminalState($job);
+    }
+
     public function testTheTerminalStateIsAnnouncedOnceTheAnswerIsUpdated(): void
     {
         $events = new EventDispatcher();

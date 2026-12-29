@@ -42,6 +42,22 @@ final class DefaultModelConfigSeederTest extends TestCase
     }
 
     /**
+     * A shipped default is a model the provider still serves. A key that
+     * resolves is not enough: a retired row keeps its key, and a fresh install
+     * would then start on its successor by a detour, or on nothing (#4030:
+     * PIC2TEXT named a Groq row its provider had deprecated).
+     */
+    public function testNoProdModelKeyNamesARetiredOrInactiveModel(): void
+    {
+        foreach (DefaultModelConfigSeeder::recommendedDefaultKeys() as $setting => $modelKey) {
+            $bid = ModelCatalog::findBidByKey($modelKey);
+            $this->assertNotNull($bid, $modelKey);
+            $this->assertFalse(ModelCatalog::isRetired($bid), sprintf('DEFAULTMODEL.%s names the retired model %s.', $setting, $modelKey));
+            $this->assertSame(1, ModelCatalog::entry($bid)['active'] ?? null, sprintf('DEFAULTMODEL.%s names the inactive model %s.', $setting, $modelKey));
+        }
+    }
+
+    /**
      * The sorter binding is a tuned pair with the tools:sort prompt, not a
      * preference: gpt-oss-120b holds the strict JSON contract, heavier chat
      * models reason past it and routing degrades install-wide. Moving it is a

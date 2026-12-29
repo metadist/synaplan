@@ -4,17 +4,21 @@ declare(strict_types=1);
 
 namespace App\Tests\Controller;
 
+use App\Entity\Chat;
 use App\Entity\File;
 use App\Entity\Project;
 use App\Entity\ProjectItem;
 use App\Entity\User;
+use App\Model\AccountLevel;
 use App\Repository\ConfigRepository;
 use App\Repository\ProjectFileRepository;
+use App\Service\Billing\BillingService;
+use App\Service\Billing\StripePriceMap;
 use App\Service\Project\ProjectsConfig;
 use App\Service\Project\ProjectSourceService;
 use App\Tests\Support\RouteAccessProbe;
 use App\Tests\Trait\AuthenticatedTestTrait;
-use App\Tests\Trait\ProjectFixturesTrait;
+use App\Tests\Trait\SharedChatFixturesTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -26,21 +30,24 @@ use Symfony\Component\Uid\Uuid;
 /**
  * G28, fail closed: every route under `/api/v1/projects` has a row, and
  * every row answers as written for the owner, another signed-in account,
- * nobody signed in, the feature switched off, and the feature on for admins
- * only: a member gets what "off" gives, an admin what the owner gets. A route without a row
- * fails the build, so a new route cannot ship without saying who reaches it.
+ * nobody signed in, the feature switched off, the feature on for admins
+ * only (a member gets what "off" gives, an admin what the owner gets), and
+ * the feature on for paid plans (a free account gets what "off" gives, an
+ * account on a plan what the owner gets). A route without a row fails the
+ * build, so a new route cannot ship without saying who reaches it.
  */
 final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessProbe
 {
     use AuthenticatedTestTrait;
-    use ProjectFixturesTrait;
+    use SharedChatFixturesTrait;
 
     private const PREFIX = '/api/v1/projects';
 
     /**
      * Route name => method, path, JSON body, the owner's status, a stranger's
      * status. Signed out is always 401, the feature off always 404, and so is
-     * a member while the feature is for admins only.
+     * a member while the feature is for admins only and a free account while
+     * it is for paid plans.
      *
      * @var array<string, array{0: string, 1: string, 2: array<string, mixed>|null, 3: int, 4: int}>
      */
@@ -64,9 +71,17 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
         'api_projects_items_list' => ['GET', '/{uuid}/items', null, 200, 404],
         'api_projects_items_create' => ['POST', '/{uuid}/items', ['kind' => 'task', 'title' => 'Measure'], 201, 404],
         'api_projects_items_quick' => ['POST', '/{uuid}/items/quick', ['kind' => 'task', 'text' => 'Measure'], 201, 404],
+        'api_projects_items_answer' => ['POST', '/{uuid}/items/answer', ['items' => ['{itemId}'], 'answer' => 'accept'], 200, 404],
         'api_projects_items_get' => ['GET', '/{uuid}/items/{itemId}', null, 200, 404],
+        'api_projects_calendar_date' => ['GET', '/{uuid}/items/{dateId}.ics', null, 200, 404],
         'api_projects_items_update' => ['PATCH', '/{uuid}/items/{itemId}', ['title' => 'Measure twice'], 200, 404],
+        'api_projects_export_plan' => ['GET', '/{uuid}/export/plan', null, 200, 404],
+        'api_projects_export_download' => ['GET', '/{uuid}/export', null, 200, 404],
+        'api_projects_search' => ['GET', '/{uuid}/search?q=tiles', null, 200, 404],
         'api_projects_board_board' => ['GET', '/{uuid}/board', null, 200, 404],
+        'api_projects_board_opened' => ['POST', '/{uuid}/board/opened', null, 200, 404],
+        'api_projects_board_refresh' => ['POST', '/{uuid}/board/refresh', null, 200, 404],
+        'api_projects_board_files' => ['POST', '/{uuid}/board/files', null, 200, 404],
         'api_projects_board_changes' => ['GET', '/{uuid}/changes?messageIds=1', null, 200, 404],
         'api_projects_board_undo' => ['POST', '/{uuid}/undo', ['messageId' => 1], 200, 404],
     ];
@@ -116,7 +131,7 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
     public static function cells(): iterable
     {
         foreach (array_keys(self::MATRIX) as $route) {
-            foreach (['owner', 'stranger', 'signed out', 'feature off', 'admins only: member', 'admins only: admin'] as $who) {
+            foreach (['owner', 'stranger', 'signed out', 'feature off', 'admins only: member', 'admins only: admin', 'paid plans: free account', 'paid plans: paid account', 'writes in a chat', 'wrote in a chat'] as $who) {
                 yield $route.' / '.$who => [$route, $who];
             }
         }
@@ -129,23 +144,34 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
         $this->switchFeature(match (true) {
             'feature off' === $who => '0',
             str_starts_with($who, 'admins only') => 'admins',
+            str_starts_with($who, 'paid plans') => 'paid',
             default => '1',
         });
         $owner = $this->newUser('project-matrix');
-        if ('admins only: admin' === $who) {
-            $owner->setUserLevel('ADMIN');
+        $level = match ($who) {
+            'admins only: admin' => AccountLevel::ADMIN,
+            'paid plans: free account' => AccountLevel::FREE,
+            'paid plans: paid account' => AccountLevel::LEGACY_PRO,
+            default => null,
+        };
+        if (null !== $level) {
+            $owner->setUserLevel($level);
             $this->em->flush();
         }
-        $url = self::PREFIX.strtr($path, $this->fixture($owner));
+        $fixture = $this->fixture($owner);
+        $url = self::PREFIX.strtr($path, $fixture);
 
         $expected = match ($who) {
-            'owner', 'admins only: admin' => $ownerStatus,
-            'stranger' => $strangerStatus,
+            'owner', 'admins only: admin', 'paid plans: paid account' => $ownerStatus,
+            // Writing in one chat of the project opens nothing else of it (G38).
+            'stranger', 'writes in a chat', 'wrote in a chat' => $strangerStatus,
             'signed out' => 401,
             default => 404,
         };
         if ('stranger' === $who) {
             $this->authenticateClient($this->client, $this->newUser('project-matrix-stranger'));
+        } elseif (str_ends_with($who, 'in a chat')) {
+            $this->authenticateClient($this->client, $this->writer((int) $fixture['{chatId}'], 'writes in a chat' === $who));
         } elseif ('signed out' !== $who) {
             $this->authenticateClient($this->client, $owner);
         }
@@ -153,7 +179,7 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
         $this->send($route, $url);
 
         self::assertSame($expected, $this->client->getResponse()->getStatusCode(), $method.' '.$url.' as '.$who.': '.$this->client->getResponse()->getContent());
-        if ('feature off' === $who || 'admins only: member' === $who) {
+        if (\in_array($who, ['feature off', 'admins only: member', 'paid plans: free account'], true)) {
             // The body the app reads to hide projects: the module gate's own.
             self::assertSame(
                 ['error' => 'feature_not_configured', 'module' => 'projects', 'docs' => 'modules/projects'],
@@ -197,6 +223,22 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
         self::assertSame($ownerStatus, $this->client->getResponse()->getStatusCode(), 'The stranger\'s own record failed, so the refusal proves nothing: '.$this->client->getResponse()->getContent());
     }
 
+    /** Somebody who writes in the owner's chat, or did until the share was taken back. */
+    private function writer(int $chatId, bool $still): User
+    {
+        $chat = $this->em->find(Chat::class, $chatId);
+        self::assertInstanceOf(Chat::class, $chat);
+        $writer = $this->newUser('project-matrix-writer');
+        $this->switchSharing();
+        $this->shareChat($chat, $writer);
+        $this->said($chat, 'I measured the niche.', $writer);
+        if (!$still) {
+            $this->shareChat($chat, $writer, null);
+        }
+
+        return $writer;
+    }
+
     private function send(string $route, string $url): void
     {
         [$method, , $body] = self::MATRIX[$route];
@@ -219,6 +261,9 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
         $free = $this->newChat($owner);
         $item = new ProjectItem(Uuid::v4()->toRfc4122(), (int) $project->getId(), ProjectItem::KIND_TASK, ProjectItem::STATE_OPEN, 'Measure', ProjectItem::SOURCE_MANUAL, (int) $owner->getId());
         $this->em->persist($item);
+        $date = new ProjectItem(Uuid::v4()->toRfc4122(), (int) $project->getId(), ProjectItem::KIND_DATE, ProjectItem::STATE_OPEN, 'Tasting', ProjectItem::SOURCE_MANUAL, (int) $owner->getId());
+        $date->setStartAt(new \DateTimeImmutable('2027-01-14 17:00', new \DateTimeZone('UTC')));
+        $this->em->persist($date);
         $this->em->flush();
 
         return [
@@ -228,6 +273,7 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
             '{chatId}' => (string) $chat->getId(),
             '{freeChatId}' => (string) $free->getId(),
             '{itemId}' => $item->getUuid(),
+            '{dateId}' => $date->getUuid(),
         ];
     }
 
@@ -245,10 +291,14 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
     }
 
     /**
-     * @param '0'|'1'|'admins' $flag the board follows: on unless projects are off
+     * Stripe billing is set up here, so "paid" tells a free account from
+     * one on a plan whatever the test environment holds.
+     *
+     * @param '0'|'1'|'admins'|'paid' $flag the board follows: on unless projects are off
      */
     private function switchFeature(string $flag): void
     {
-        static::getContainer()->set(ProjectsConfig::class, new ProjectsConfig(static::getContainer()->get(ConfigRepository::class), $flag, '0' === $flag ? '0' : '1'));
+        static::getContainer()->set(BillingService::class, new BillingService('sk_live_test', new StripePriceMap(['PRO' => 'price_1RealPro'])));
+        static::getContainer()->set(ProjectsConfig::class, new ProjectsConfig(static::getContainer()->get(ConfigRepository::class), $flag, '0' === $flag ? '0' : '1', '0' === $flag ? '0' : '1', '0' === $flag ? '0' : '1'));
     }
 }

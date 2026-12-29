@@ -126,6 +126,28 @@ describe('AIModelsConfiguration defaults scope', () => {
     await flushPromises()
   }
 
+  it('takes the plan badge off a default as soon as the person chooses another model', async () => {
+    const ofThePlan: AIModel = { ...gptOss, id: 479, name: 'Opus', providerId: 'opus' }
+    getModels.mockResolvedValue({
+      success: true,
+      models: { CHAT: [gptOss, ofThePlan] },
+      providers: [],
+    })
+    getDefaultModels.mockResolvedValue({
+      success: true,
+      defaults: { ...emptyDefaults, CHAT: 479 },
+      sources: { CHAT: 'plan' },
+      plan: { level: 'PRO', name: 'PRO' },
+    })
+    await mountAs('NEW')
+    expect(wrapper!.findAll('[data-testid="badge-from-plan"]')).toHaveLength(1)
+
+    await pickChatModel()
+
+    expect(saveDefaultModels).toHaveBeenCalledWith({ defaults: { CHAT: 385 } })
+    expect(wrapper!.find('[data-testid="badge-from-plan"]').exists()).toBe(false)
+  })
+
   it('opens on Just me so an admin does not change models for everyone by accident', async () => {
     await mountAs('ADMIN')
 

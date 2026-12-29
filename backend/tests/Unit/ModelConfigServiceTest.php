@@ -634,7 +634,7 @@ class ModelConfigServiceTest extends TestCase
 
     /**
      * `successor: null` is a statement: do not invent a replacement. The
-     * capability default is then the correct fall-through (xAI grok-stt).
+     * capability default is then the correct fall-through.
      */
     public function testResolveUsableModelIdFallsToTheDefaultWhenRetirementRecordedNoSuccessor(): void
     {
@@ -1274,6 +1274,13 @@ class ModelConfigServiceTest extends TestCase
         $result = $this->service->getEffectiveUserIdForMessage($message);
 
         $this->assertEquals($userId, $result, 'Web channel should always return userId');
+    }
+
+    public function testAMessageOfSomebodyElseUsesTheModelsOfItsAuthor(): void
+    {
+        $message = (new \App\Entity\Message())->setUserId(10)->setAuthorId(12)->setDirection('IN');
+
+        $this->assertSame(12, $this->service->getEffectiveUserIdForMessage($message));
     }
 
     public function testGetEffectiveUserIdForMessageWithEmailChannel(): void

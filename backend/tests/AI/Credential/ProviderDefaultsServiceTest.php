@@ -60,9 +60,11 @@ final class ProviderDefaultsServiceTest extends TestCase
     /**
      * Media and speech providers share the key store (Providers & keys is the one
      * editor) but serve no chat model, so they have no recommended defaults.
-     * Anything else in the store must have some.
+     * Perplexity is here since its Sonar rows are retired: the key still serves
+     * the web search, and the catalog has no chat row for it. Anything else in
+     * the store must have some.
      */
-    private const NO_CHAT_PROVIDERS = ['thehive', 'higgsfield', 'elevenlabs'];
+    private const NO_CHAT_PROVIDERS = ['thehive', 'higgsfield', 'elevenlabs', 'perplexity'];
 
     /**
      * @return list<string>
@@ -118,8 +120,9 @@ final class ProviderDefaultsServiceTest extends TestCase
      * here — so a recommendation pointing at a model that has since been
      * retired or deactivated would silently bind the install to something that
      * cannot serve a request. That is not hypothetical: the xAI SOUND2TEXT
-     * recommendation outlived `grok-stt` and had to be removed by hand in
-     * #1514, and nothing would have caught it.
+     * recommendation outlived the retirement of `grok-stt` and had to be
+     * removed by hand in #1514, and nothing would have caught it. That
+     * retirement was taken back in #4078; the rule stands.
      */
     public function testNoRecommendedDefaultPointsAtARetiredOrInactiveModel(): void
     {

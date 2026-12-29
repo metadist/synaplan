@@ -74,6 +74,24 @@ describe('useSteadyRows', () => {
     expect(placement(steady.rows.value)).toEqual(['1:Contracts', '2:-'])
   })
 
+  it('holds the rows while the menu of a row is open, though it takes the pointer and the focus', () => {
+    const files = ref([projectFile({ id: 1 }), projectFile({ id: 2 })])
+    const steady = useSteadyRows(files)
+    steady.onPointerEnter()
+    steady.onRowMenu(true)
+    steady.onPointerLeave()
+
+    files.value = [
+      projectFile({ id: 9 }),
+      projectFile({ id: 2, group: 'Photos' }),
+      projectFile({ id: 1 }),
+    ]
+    expect(placement(steady.rows.value)).toEqual(['1:-', '2:-', '9:-'])
+
+    steady.onRowMenu(false)
+    expect(placement(steady.rows.value)).toEqual(['9:-', '2:Photos', '1:-'])
+  })
+
   it('holds the rows for the keyboard too, until the focus leaves the list', () => {
     const files = ref([projectFile({ id: 1 }), projectFile({ id: 2 })])
     const steady = useSteadyRows(files)

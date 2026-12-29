@@ -260,13 +260,13 @@ class FileRepository extends ServiceEntityRepository
             ->innerJoin('msg.files', 'attached')
             ->where('msg.chatId = :chatId')
             ->andWhere('msg.userId = :userId')
-            ->andWhere('attached.userId = :userId')
             ->getDQL();
 
         return $this->createQueryBuilder('f')
             ->distinct()
-            ->where('f.userId = :userId')
+            ->where('f.userId IN (:people)')
             ->andWhere('(f.messageId IN ('.$messageIdsDql.') OR f.id IN ('.$attachedIdsDql.'))')
+            ->setParameter('people', [$userId, ...(new SharedChatRepository($this->getEntityManager()))->otherWriters($chatId)])
             ->setParameter('userId', $userId)
             ->setParameter('chatId', $chatId)
             ->orderBy('f.id', 'DESC')
@@ -656,9 +656,11 @@ class FileRepository extends ServiceEntityRepository
             ->getResult();
     }
 
-    public function delete(File $file): void
+    public function delete(File ...$files): void
     {
-        $this->getEntityManager()->remove($file);
+        foreach ($files as $file) {
+            $this->getEntityManager()->remove($file);
+        }
         $this->getEntityManager()->flush();
     }
 

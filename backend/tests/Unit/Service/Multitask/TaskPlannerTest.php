@@ -38,6 +38,7 @@ use App\Service\Usage\RecordedUsage;
 use App\Tests\Support\SkillCatalogFactory;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -367,6 +368,31 @@ final class TaskPlannerTest extends TestCase
         self::assertFalse($options['structured_output']->strict);
     }
 
+    /**
+     * The names of the asker's other files are theirs. In a chat several
+     * people write in, a step planned from them would put them on show.
+     *
+     * @param array<string, bool> $options
+     */
+    #[TestWith([[], true])]
+    #[TestWith([['shared_chat' => true], false])]
+    public function testPlannerNamesFilesOfTheLibraryOnlyInAChatOfOnePerson(array $options, bool $named): void
+    {
+        $catalog = $this->createStub(ConversationFileCatalog::class);
+        $catalog->method('build')->willReturn([]);
+        $catalog->method('renderLibraryMentions')->willReturn("\n\nDocuments in the library: \"salary-2027.pdf\"\n");
+        $sent = '';
+        $this->aiFacade->method('chat')->willReturnCallback(static function (array $messages) use (&$sent): array {
+            $sent = (string) json_encode($messages);
+
+            return ['content' => '{"version":1,"language":"en","reply_node":"n1","tasks":[{"id":"n1","capability":"chat"}]}'];
+        });
+
+        $this->plannerWithFiles($catalog)->plan($this->message('What does my salary-2027 say?'), [], 1, $options);
+
+        self::assertSame($named, str_contains($sent, 'salary-2027.pdf'));
+    }
+
     public function testPlannerListsConversationFilesInTheTurnContextNotTheSystemPrompt(): void
     {
         $catalog = $this->createMock(ConversationFileCatalog::class);
@@ -392,25 +418,7 @@ final class TaskPlannerTest extends TestCase
             return ['content' => '{"version":1,"language":"en","reply_node":"n1","tasks":[{"id":"n1","capability":"chat"}]}'];
         });
 
-        $planner = new TaskPlanner(
-            $this->aiFacade,
-            $this->promptRepository,
-            $this->modelConfigService,
-            new TaskPlanValidator(),
-            $this->createMock(LoggerInterface::class),
-            $this->createMock(UserRepository::class),
-            new TimeContextBuilder(),
-            SkillCatalogFactory::real(),
-            new PromptService(
-                $this->createMock(PromptRepository::class),
-                $this->createMock(PromptMetaRepository::class),
-                $this->createMock(EntityManagerInterface::class),
-                new NullLogger(),
-            ),
-            $this->createMock(RateLimitService::class),
-            $this->alwaysOnStructuredOutputConfig(),
-            conversationFiles: $catalog,
-        );
+        $planner = $this->plannerWithFiles($catalog);
 
         $planner->plan($this->message('was steht im brief?'), [], 1);
 
@@ -847,5 +855,28 @@ final class TaskPlannerTest extends TestCase
 
         self::assertStringContainsString('params.channel="nextcloud" with folder_fetch', $planner->renderSystemPrompt('[CHANNELLIST]', 1));
         self::assertStringContainsString('(none)', $planner->renderSystemPrompt('[CHANNELLIST]', null));
+    }
+
+    private function plannerWithFiles(ConversationFileCatalog $catalog): TaskPlanner
+    {
+        return new TaskPlanner(
+            $this->aiFacade,
+            $this->promptRepository,
+            $this->modelConfigService,
+            new TaskPlanValidator(),
+            $this->createMock(LoggerInterface::class),
+            $this->createMock(UserRepository::class),
+            new TimeContextBuilder(),
+            SkillCatalogFactory::real(),
+            new PromptService(
+                $this->createMock(PromptRepository::class),
+                $this->createMock(PromptMetaRepository::class),
+                $this->createMock(EntityManagerInterface::class),
+                new NullLogger(),
+            ),
+            $this->createMock(RateLimitService::class),
+            $this->alwaysOnStructuredOutputConfig(),
+            conversationFiles: $catalog,
+        );
     }
 }

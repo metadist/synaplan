@@ -7,6 +7,7 @@ namespace App\Service\Multitask\Execution;
 use App\Entity\Message;
 use App\Entity\SavedTaskRun;
 use App\Repository\MessageRepository;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\Multitask\Execution\Runner\FileAnalysisRunner;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\TaskPlanStore;
@@ -20,28 +21,35 @@ final readonly class NodeContextRehydrator
     public function __construct(
         private TaskPlanStore $planStore,
         private MessageRepository $messages,
+        private SharedChats $shared,
     ) {
     }
 
     /**
      * @param array<string, mixed> $options
+     * @param array<string, mixed> $classification what the caller knows of the run's classification besides its topic
      */
-    public function fromRun(SavedTaskRun $run, array $options = []): NodeContext
+    public function fromRun(SavedTaskRun $run, array $options = [], array $classification = []): NodeContext
     {
-        $messageId = $run->getMessageId();
-        if (null === $messageId) {
-            throw new \RuntimeException('This run has no saved step results to resume from.');
-        }
-        $message = $this->messages->find($messageId);
-        if (!$message instanceof Message) {
-            throw new \RuntimeException('This run has no saved step results to resume from.');
-        }
+        $message = $this->messageOf($run);
 
         // The steps check the topic the run was sorted into (an MCP step may
         // run only under a topic that allows MCP); the run's message keeps it.
         $topic = $message->getTopic();
 
-        return $this->fromMessage($message, $options, '' !== $topic ? ['topic' => $topic] : []);
+        return $this->fromMessage($message, $options, $classification + ('' !== $topic ? ['topic' => $topic] : []));
+    }
+
+    /** The message a run's steps were stored under. */
+    public function messageOf(SavedTaskRun $run): Message
+    {
+        $messageId = $run->getMessageId();
+        $message = null !== $messageId ? $this->messages->find($messageId) : null;
+        if (!$message instanceof Message) {
+            throw new \RuntimeException('This run has no saved step results to resume from.');
+        }
+
+        return $message;
     }
 
     /**
@@ -59,9 +67,10 @@ final readonly class NodeContextRehydrator
         $context = new NodeContext(
             $message,
             [],
-            $message->getUserId(),
+            Message::personOf($message),
             $classification,
-            $options,
+            // Asked again: another person may have joined the chat since the plan paused.
+            $this->shared->turnOptions($message) + $options,
             $planCapabilities,
         );
 
@@ -79,7 +88,8 @@ final readonly class NodeContextRehydrator
                         'type' => is_string($row['type'] ?? null) && '' !== $row['type'] ? $row['type'] : 'file',
                     ];
                 }
-                $context->setResult($nodeId, NodeResult::ok($text, $files, $this->doneMetadata($row['capability'], (string) $text, $message)));
+                $result = StepOutput::restore(NodeResult::ok($text, $files), $row['output'] ?? []);
+                $context->setResult($nodeId, NodeResult::ok($result->text, $result->files, $result->metadata + $this->doneMetadata($row['capability'], (string) $result->text, $message)));
                 continue;
             }
             if ('running' === $status) {
@@ -92,7 +102,7 @@ final readonly class NodeContextRehydrator
                 continue;
             }
             if ('failed' === $status) {
-                $context->setResult($nodeId, NodeResult::failed($error ?? 'This step failed'));
+                $context->setResult($nodeId, StepOutput::restore(NodeResult::failed($error ?? 'This step failed'), $row['output'] ?? []));
                 continue;
             }
             if ('skipped' === $status) {

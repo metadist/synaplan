@@ -183,7 +183,7 @@ final class GoogleVision
 
             $usage = $data['usageMetadata'] ?? null;
 
-            return new VisionReply(self::extractText($data), \is_array($usage) ? GoogleUsage::fromMetadata($usage) : []);
+            return new VisionReply(self::extractText($data), \is_array($usage) ? GoogleUsage::fromMetadata($usage, (string) $model) : []);
         } catch (ProviderException $e) {
             throw $e;
         } catch (\Exception $e) {

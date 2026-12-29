@@ -7,8 +7,10 @@ namespace App\Service\Multitask\Execution\Runner;
 use App\AI\Service\AiFacade;
 use App\AI\Stream\StreamChunk;
 use App\AI\Stream\VisibleAnswer;
+use App\Entity\Message;
 use App\Entity\Prompt;
 use App\Service\Agent\Policy\AssistantPlanLimits;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\Exception\StreamCancelledException;
 use App\Service\Knowledge\KnowledgeContextFormatter;
 use App\Service\Message\SlashCommandCopy;
@@ -341,8 +343,12 @@ final readonly class ChatRunner implements TaskRunner
             $minScore ??= $profile->ragMinScore;
             $explicitScopes = $this->knowledge?->assistantScopes(
                 $profile,
-                $context->userId ?? $context->message->getUserId(),
+                $context->userId ?? Message::personOf($context->message),
             );
+        }
+        if (!empty($context->options[SharedChats::TURN_OPTION])) {
+            // Everybody there reads the answer, so nobody's own library is searched.
+            $explicitScopes = $this->knowledge?->turnScopes($profile, $context->message, $context->options) ?? [];
         }
 
         $groupKey = is_string($groupKey) && '' !== $groupKey ? $groupKey : null;
@@ -358,7 +364,7 @@ final readonly class ChatRunner implements TaskRunner
         try {
             $results = $this->vectorSearchService->semanticSearch(
                 $query,
-                $context->userId ?? $context->message->getUserId(),
+                $context->userId ?? Message::personOf($context->message),
                 $groupKey,
                 limit: $limit,
                 minScore: $minScore,
@@ -423,7 +429,7 @@ final readonly class ChatRunner implements TaskRunner
             try {
                 $docsHits = $this->platformDocsRetriever->retrieve(
                     $retrievalQuery,
-                    $context->userId ?? $context->message->getUserId(),
+                    $context->userId ?? Message::personOf($context->message),
                 );
             } catch (\Throwable $e) {
                 $this->logger->warning('ChatRunner: Platform docs retrieval failed, continuing without', [
@@ -436,10 +442,11 @@ final readonly class ChatRunner implements TaskRunner
         return $this->selfAwarePromptDecorator->apply(
             $systemPrompt,
             '' !== $topic ? $topic : 'general',
-            $context->userId ?? $context->message->getUserId(),
+            $context->userId ?? Message::personOf($context->message),
             $isWidget,
             $docsHits,
             $modelId,
+            empty($context->options[SharedChats::TURN_OPTION]),
         );
     }
 

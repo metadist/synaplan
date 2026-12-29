@@ -7,6 +7,7 @@ namespace App\Service\Message\Effort;
 use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\UserRepository;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\Message\Processing\TurnHistoryLoader;
 use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Project\ProjectFilesFirst;
@@ -27,7 +28,8 @@ use Psr\Log\LoggerInterface;
  * check that fails names the limit sentence the answer then begins with.
  *
  * Widget, channel, saved-task, Again, fixed-prompt and incognito turns
- * never reach the rating: those paths say nothing about research.
+ * never reach the rating: those paths say nothing about research. A chat
+ * several people write in neither: the report would lie in one account.
  */
 final readonly class AutoResearchGate
 {
@@ -64,7 +66,7 @@ final readonly class AutoResearchGate
         // with a report only, so it would replace the plan, and what the
         // person asked to receive would never arrive. Without multi-task
         // routing no plan runs, and the research run is still the better answer.
-        if (true === ($classification['multi_step'] ?? null) && $this->routing->isRoutingEnabled($message->getUserId())) {
+        if (true === ($classification['multi_step'] ?? null) && $this->routing->isRoutingEnabled(Message::personOf($message))) {
             return GateDecision::none();
         }
         if (!$this->config->autoEnabled()) {
@@ -74,7 +76,7 @@ final readonly class AutoResearchGate
         if (Effort::Research !== $verdict->effort || !$verdict->voted) {
             return GateDecision::none();
         }
-        $user = $this->users->find($message->getUserId());
+        $user = $this->users->find(Message::personOf($message));
         if (!$user instanceof User) {
             return GateDecision::none();
         }
@@ -155,7 +157,7 @@ final readonly class AutoResearchGate
         if (null === $message->getId() || null === $message->getChatId() || 'WEB' !== $message->getMessageType()) {
             return false;
         }
-        if (!empty($options['incognito']) || !empty($options['is_widget_mode']) || !empty($options['is_again']) || !empty($options[TurnHistoryLoader::IS_CONTINUATION])) {
+        if (!empty($options['incognito']) || !empty($options['is_widget_mode']) || !empty($options['is_again']) || !empty($options[TurnHistoryLoader::IS_CONTINUATION]) || !empty($options[SharedChats::TURN_OPTION])) {
             return false;
         }
         if (!empty($options['fixed_task_prompt']) || !empty($options['saved_task_id']) || !empty($classification['saved_task_id'])) {

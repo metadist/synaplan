@@ -7,6 +7,7 @@ namespace App\Service\Multitask\Execution\Runner;
 use App\Entity\CloudPickup;
 use App\Entity\Connection;
 use App\Entity\File;
+use App\Entity\Message;
 use App\Repository\ConnectionRepository;
 use App\Service\Connection\PlannerChannel;
 use App\Service\Connection\PlannerChannelCatalog;
@@ -85,7 +86,7 @@ final readonly class FolderFetchRunner implements TaskRunner
 
     public function run(TaskNode $node, NodeContext $context): NodeResult
     {
-        $userId = $context->userId ?? (int) $context->message->getUserId();
+        $userId = $context->userId ?? Message::personOf($context->message);
         $folder = self::setting($node, 'folder');
         $pattern = self::setting($node, 'pattern');
         $mode = 'list' === self::setting($node, 'mode') ? CloudPickup::MODE_LIST : CloudPickup::MODE_FETCH;

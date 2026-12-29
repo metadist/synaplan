@@ -17,6 +17,7 @@ use App\Service\Chat\Loop\ChatRunRecords;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStep;
 use App\Service\Chat\Loop\ChatRunUnitHandler;
+use App\Tests\Support\ChatOfOnePerson;
 use Doctrine\DBAL\Driver\Exception as DriverException;
 use Doctrine\DBAL\Exception\DeadlockException;
 use Doctrine\Persistence\ManagerRegistry;
@@ -83,7 +84,7 @@ final class ChatRunSettleTest extends TestCase
         $runs->method('findOneByUuid')->willReturn($row);
         $clock->sleep(460);
 
-        (new ChatRunRecords($runs, $clock, $this->createStub(IncognitoSessions::class)))->sync($state);
+        (new ChatRunRecords($runs, $clock, $this->createStub(IncognitoSessions::class), ChatOfOnePerson::writers()))->sync($state);
 
         self::assertSame(1020, $row->getFinished());
     }

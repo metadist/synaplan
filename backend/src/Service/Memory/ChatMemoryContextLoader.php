@@ -76,7 +76,7 @@ final readonly class ChatMemoryContextLoader
 
             $perfTimer->start('shared_embedding');
             try {
-                $embed = $this->memoryService->embedUserQuery($message->getUserId(), $text);
+                $embed = $this->memoryService->embedUserQuery(Message::personOf($message), $text);
             } catch (\Throwable $e) {
                 $this->logger->warning('ChatHandler: shared embed failed, falling back to per-call embeds', [
                     'error' => $e->getMessage(),
@@ -141,7 +141,7 @@ final readonly class ChatMemoryContextLoader
             // matches VECTORIZE. Keeps the existing 1-embed-per-message
             // performance for the 99% of installations that never swap.
             $stickyMemoryModelId = $this->memoryService->getMemoryEmbeddingModelId();
-            $vectorizeModelId = $this->modelConfigService->getDefaultModel('VECTORIZE', $message->getUserId());
+            $vectorizeModelId = $this->modelConfigService->getDefaultModel('VECTORIZE', Message::personOf($message));
             if (null !== $stickyMemoryModelId && $stickyMemoryModelId === $vectorizeModelId) {
                 $shared = $resolveSharedVector();
                 if (null !== $shared) {
@@ -154,7 +154,7 @@ final readonly class ChatMemoryContextLoader
             // model directly so reads land in the right vector space.
             $perfTimer->start('memory_embedding');
             try {
-                $embed = $this->memoryService->embedQueryForMemorySearch($message->getUserId(), $text);
+                $embed = $this->memoryService->embedQueryForMemorySearch(Message::personOf($message), $text);
             } catch (\Throwable $e) {
                 $this->logger->warning('ChatHandler: memory embed failed, falling back to per-call embeds', [
                     'error' => $e->getMessage(),
@@ -237,11 +237,11 @@ final readonly class ChatMemoryContextLoader
 
         if ($disabledByRequest) {
             $this->logger->debug('ChatHandler: Memories disabled by request, skipping memories', array_merge([
-                'user_id' => $message->getUserId(),
+                'user_id' => Message::personOf($message),
             ], $requestDisableContext));
         } elseif ($disabledByUser) {
             $this->logger->debug('ChatHandler: Memories disabled by user setting, skipping memories', [
-                'user_id' => $message->getUserId(),
+                'user_id' => Message::personOf($message),
             ]);
         } elseif ($this->memoryService->isAvailable()) {
             $loadedMemories = $this->searchMemories($message, $resolveMemoryVector, $perfTimer, $progressCallback);
@@ -254,7 +254,7 @@ final readonly class ChatMemoryContextLoader
             $memoriesContext = $this->knowledgeContextFormatter->formatMemoriesContext($loadedMemories);
 
             $this->logger->info('ChatHandler: User memories loaded', [
-                'user_id' => $message->getUserId(),
+                'user_id' => Message::personOf($message),
                 'memories_count' => count($loadedMemories),
             ]);
 
@@ -271,7 +271,7 @@ final readonly class ChatMemoryContextLoader
             }
         } else {
             $this->logger->debug('ChatHandler: No relevant memories found', [
-                'user_id' => $message->getUserId(),
+                'user_id' => Message::personOf($message),
             ]);
         }
 
@@ -324,7 +324,7 @@ final readonly class ChatMemoryContextLoader
             $perfTimer->start('feedback');
             $memoryVector = $resolveMemoryVector();
             $falsePositives = $this->searchFeedback(
-                $message->getUserId(),
+                Message::personOf($message),
                 $message->getText(),
                 'feedback_negative',
                 FeedbackConstants::NAMESPACE_FALSE_POSITIVE,
@@ -332,7 +332,7 @@ final readonly class ChatMemoryContextLoader
             );
 
             $positiveExamples = $this->searchFeedback(
-                $message->getUserId(),
+                Message::personOf($message),
                 $message->getText(),
                 'feedback_positive',
                 FeedbackConstants::NAMESPACE_POSITIVE,
@@ -356,7 +356,7 @@ final readonly class ChatMemoryContextLoader
                 }
 
                 $this->logger->info('ChatHandler: Feedback examples loaded', [
-                    'user_id' => $message->getUserId(),
+                    'user_id' => Message::personOf($message),
                     'false_positives_count' => count($falsePositives),
                     'positive_examples_count' => count($positiveExamples),
                 ]);
@@ -423,7 +423,7 @@ final readonly class ChatMemoryContextLoader
             $memoryVector = $resolveMemoryVector();
             if (null !== $memoryVector) {
                 $digests = $this->digestSearchService->search(
-                    $message->getUserId(),
+                    Message::personOf($message),
                     $memoryVector,
                     excludeMessageIds: $this->history->verbatimMessageIds($thread, $message, $promptIncludesFileText),
                 );
@@ -439,7 +439,7 @@ final readonly class ChatMemoryContextLoader
         $tail = [];
         try {
             $tail = $this->digestSearchService->recentOtherChatTail(
-                $message->getUserId(),
+                Message::personOf($message),
                 $message->getChatId(),
             );
         } catch (\Throwable $e) {
@@ -463,7 +463,7 @@ final readonly class ChatMemoryContextLoader
         $digests = array_merge($digests, $tail);
 
         $this->logger->info('ChatHandler: Message digests loaded', [
-            'user_id' => $message->getUserId(),
+            'user_id' => Message::personOf($message),
             'digest_count' => count($digests),
             'context_length' => strlen($context),
         ]);
@@ -562,7 +562,7 @@ final readonly class ChatMemoryContextLoader
 
         try {
             $this->logger->debug('ChatHandler: Loading user memories', [
-                'user_id' => $message->getUserId(),
+                'user_id' => Message::personOf($message),
                 'message_text' => substr($message->getText(), 0, 100),
             ]);
 
@@ -572,14 +572,14 @@ final readonly class ChatMemoryContextLoader
             $memoryVector = $resolveMemoryVector();
             if (null !== $memoryVector) {
                 $rawMemories = $this->memoryService->searchMemoriesByVector(
-                    $message->getUserId(),
+                    Message::personOf($message),
                     $memoryVector,
                     limit: $this->feedbackConfig->getMaxChatMemories(),
                     minScore: $this->feedbackConfig->getMinChatMemoryScore()
                 );
             } else {
                 $rawMemories = $this->memoryService->searchRelevantMemories(
-                    $message->getUserId(),
+                    Message::personOf($message),
                     $message->getText(),
                     limit: $this->feedbackConfig->getMaxChatMemories(),
                     minScore: $this->feedbackConfig->getMinChatMemoryScore()

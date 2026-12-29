@@ -10,42 +10,98 @@ use App\Service\Message\MessageVersionService;
 use App\Service\Usage\ContinuedAnswerUsage;
 
 /**
- * One chat as Markdown, JSON, or a plain-text PDF.
+ * One chat as Markdown, JSON, or a plain-text PDF. "You" is what the reader
+ * of the file wrote, and nobody else's message.
  */
 final class ChatTranscriptExporter
 {
+    private const YOU = 'You';
+    private const ASSISTANT = 'Assistant';
+    private const SOMEBODY = 'Another person';
+
+    /** A line in a message that reads like the heading of a message in this file. */
+    private const LIKE_A_HEADING = '/^( {0,3})(?=##[ \t]+(?:(?:'.self::YOU.'|'.self::ASSISTANT.'|'.self::SOMEBODY.')[ \t]*(?:·.*)?|.*·[ \t]*\d{14}[ \t]*)\r?$)/miu';
+
     /**
-     * @param list<Message> $messages oldest first
+     * The file for the owner of the chat.
+     *
+     * @param list<Message>                 $messages oldest first
+     * @param (\Closure(int): ?string)|null $nameOf   see {@see self::markdownParts()}
      */
-    public function markdown(Chat $chat, array $messages): string
+    public function markdown(Chat $chat, array $messages, ?\Closure $nameOf = null): string
     {
-        $lines = ['# '.($chat->getTitle() ?: 'Chat'), ''];
+        return implode('', iterator_to_array($this->markdownParts($chat->getTitle(), $messages, null, $nameOf), false));
+    }
+
+    /**
+     * The same text piece by piece, for a chat too long to hold at once.
+     *
+     * A chat can hold questions of several people. Only the reader's own are
+     * headed "You"; another person's are headed with what `$nameOf` says of
+     * them, or "Another person". With `$readerId`, the file has no cost of an
+     * answer that somebody else asked for: each person sees only their own.
+     *
+     * @param iterable<Message>             $messages oldest first
+     * @param int|null                      $readerId who the file is written for; null for the account the chat lies in
+     * @param (\Closure(int): ?string)|null $nameOf   the name of another person, on one line
+     *
+     * @return \Generator<int, string>
+     */
+    public function markdownParts(?string $title, iterable $messages, ?int $readerId = null, ?\Closure $nameOf = null): \Generator
+    {
+        // The file ends with one line break, so a piece's last blanks wait for the next one.
+        $blank = '';
+        $piece = '# '.($title ?: 'Chat')."\n\n";
         foreach ($messages as $message) {
             if (!$this->include($message)) {
                 continue;
             }
-            $role = 'IN' === $message->getDirection() ? 'You' : 'Assistant';
-            $when = $message->getDateTime();
-            $model = trim((string) $message->getMeta('ai_chat_model'));
-            $cost = trim((string) ContinuedAnswerUsage::chatCost($message));
-            $heading = '## '.$role;
-            if ('' !== $when) {
-                $heading .= ' · '.$when;
-            }
-            $lines[] = $heading;
-            if ('Assistant' === $role && '' !== $model) {
-                $lines[] = 'Model: '.$model.('' !== $cost ? ' · Cost: '.$cost : '');
-            }
-            $steps = $this->stepSummary($message);
-            if ('' !== $steps) {
-                $lines[] = 'Steps: '.$steps;
-            }
-            $lines[] = '';
-            $lines[] = trim($message->getText());
-            $lines[] = '';
+            $text = rtrim($blank.$piece);
+            $blank = substr($blank.$piece, \strlen($text));
+            yield $text;
+            $piece = $this->markdownMessage($message, $readerId, $nameOf);
         }
 
-        return rtrim(implode("\n", $lines))."\n";
+        yield rtrim($blank.$piece)."\n";
+    }
+
+    /**
+     * @param (\Closure(int): ?string)|null $nameOf
+     */
+    private function markdownMessage(Message $message, ?int $readerId, ?\Closure $nameOf): string
+    {
+        $isAnswer = 'IN' !== $message->getDirection();
+        $when = $message->getDateTime();
+        $model = trim((string) $message->getMeta('ai_chat_model'));
+        $cost = null === $readerId || Message::personOf($message) === $readerId ? trim((string) ContinuedAnswerUsage::chatCost($message)) : '';
+        $lines = ['## '.($isAnswer ? self::ASSISTANT : self::asker($message, $readerId, $nameOf)).('' !== $when ? ' · '.$when : '')];
+        if ($isAnswer && '' !== $model) {
+            $lines[] = 'Model: '.$model.('' !== $cost ? ' · Cost: '.$cost : '');
+        }
+        $steps = $this->stepSummary($message);
+        if ('' !== $steps) {
+            $lines[] = 'Steps: '.$steps;
+        }
+
+        // Nobody writes a heading into their message that puts words into the mouth of somebody else.
+        $text = preg_replace(self::LIKE_A_HEADING, '$1\\\\', trim($message->getText())) ?? trim($message->getText());
+
+        return implode("\n", [...$lines, '', $text, '', '']);
+    }
+
+    /**
+     * @param (\Closure(int): ?string)|null $nameOf
+     */
+    private static function asker(Message $message, ?int $readerId, ?\Closure $nameOf): string
+    {
+        $author = Message::personOf($message);
+        if ($author === ($readerId ?? $message->getUserId())) {
+            return self::YOU;
+        }
+        $name = (null === $nameOf ? null : $nameOf($author)) ?? '';
+
+        // Letters only: a person called "**You**" or "Assistant" does not speak as the reader or as the AI.
+        return \in_array(mb_strtolower((string) preg_replace('/[^\p{L}]+/u', '', $name)), ['', mb_strtolower(self::YOU), mb_strtolower(self::ASSISTANT)], true) ? self::SOMEBODY : $name;
     }
 
     /**
@@ -79,11 +135,12 @@ final class ChatTranscriptExporter
     }
 
     /**
-     * @param list<Message> $messages
+     * @param list<Message>                 $messages
+     * @param (\Closure(int): ?string)|null $nameOf   see {@see self::markdownParts()}
      */
-    public function pdf(Chat $chat, array $messages): string
+    public function pdf(Chat $chat, array $messages, ?\Closure $nameOf = null): string
     {
-        return (new PlainTextPdf())->render($chat->getTitle() ?: 'Chat', $this->markdown($chat, $messages));
+        return (new PlainTextPdf())->render($chat->getTitle() ?: 'Chat', $this->markdown($chat, $messages, $nameOf));
     }
 
     private function include(Message $message): bool

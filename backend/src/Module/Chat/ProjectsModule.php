@@ -9,10 +9,16 @@ use App\Module\Contract\FeatureModuleInterface;
 use App\Module\Contract\MobileClass;
 use App\Module\Contract\ModuleStatus;
 use App\Module\Http\ModuleGateListener;
+use App\Repository\ProjectExportQuery;
+use App\Service\Project\Calendar\ProjectCalendarFiles;
+use App\Service\Project\Calendar\ProjectCalendarWriter;
+use App\Service\Project\Export\ProjectExport;
 use App\Service\Project\Item\ProjectItemChanger;
 use App\Service\Project\Item\ProjectItemInput;
+use App\Service\Project\Item\ProjectItemList;
 use App\Service\Project\Item\ProjectItemPresenter;
 use App\Service\Project\Item\ProjectItemService;
+use App\Service\Project\Item\ProjectItemSources;
 use App\Service\Project\Item\ProjectZone;
 use App\Service\Project\ProjectChatMembership;
 use App\Service\Project\ProjectChatScope;
@@ -62,13 +68,19 @@ final class ProjectsModule implements FeatureModuleInterface
     public function configuredBy(): ConfiguredBy
     {
         return new ConfiguredBy(
-            envKeys: ['PROJECTS_ENABLED', 'PROJECTS_BOARD_ENABLED'],
+            envKeys: ['PROJECTS_ENABLED', 'PROJECTS_BOARD_ENABLED', 'PROJECTS_CALENDAR_FEED_ENABLED', 'PROJECTS_EXPORT_ENABLED', 'PROJECTS_SHARING_ENABLED'],
             bconfigKeys: [
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::ENABLED,
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::BOARD_ENABLED,
+                ProjectsConfig::GROUP.'.'.ProjectsConfig::CALENDAR_FEED_ENABLED,
+                ProjectsConfig::GROUP.'.'.ProjectsConfig::CALENDAR_FILE_MAX_EVENTS,
+                ProjectsConfig::GROUP.'.'.ProjectsConfig::SHARING_ENABLED,
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::MAX_ITEMS,
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::BOARD_ITEMS_IN_PROMPT,
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::BOARD_PROMPT_MAX_TOKENS,
+                ProjectsConfig::GROUP.'.'.ProjectsConfig::NOTES_PROMPT_MAX_TOKENS,
+                ProjectsConfig::GROUP.'.'.ProjectsConfig::EXPORT_ENABLED,
+                ProjectsConfig::GROUP.'.'.ProjectsConfig::EXPORT_MAX_MB,
             ],
         );
     }
@@ -112,6 +124,9 @@ final class ProjectsModule implements FeatureModuleInterface
             'api_projects_items_create',
             'api_projects_items_get',
             'api_projects_items_update',
+            'api_projects_calendar_date',
+            'api_projects_export_plan',
+            'api_projects_export_download',
         ];
     }
 
@@ -128,10 +143,16 @@ final class ProjectsModule implements FeatureModuleInterface
             ProjectWholeFiles::class,
             ProjectTableCounts::class,
             ProjectItemService::class,
+            ProjectItemList::class,
             ProjectItemInput::class,
             ProjectItemChanger::class,
             ProjectItemPresenter::class,
+            ProjectItemSources::class,
             ProjectZone::class,
+            ProjectCalendarFiles::class,
+            ProjectCalendarWriter::class,
+            ProjectExport::class,
+            ProjectExportQuery::class,
         ];
     }
 

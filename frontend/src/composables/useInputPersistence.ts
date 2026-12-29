@@ -42,6 +42,23 @@ function chatSlotKey(
   return id !== undefined && id !== null ? `${prefix}_${id}` : prefix
 }
 
+/**
+ * Whether this browser holds a draft for a chat: text, attached files or
+ * pasted blocks under `baseKey`, not older than a draft is kept.
+ */
+export function hasPersistedDraft(baseKey: string, chatId: number): boolean {
+  return ['', 'attach_', 'pasted_'].some((kind) => {
+    try {
+      const stored = localStorage.getItem(`${STORAGE_KEY_PREFIX}${kind}${baseKey}_${chatId}`)
+      if (!stored) return false
+      const { timestamp } = JSON.parse(stored) as { timestamp?: unknown }
+      return typeof timestamp === 'number' && Date.now() - timestamp <= MAX_AGE_MS
+    } catch {
+      return false
+    }
+  })
+}
+
 interface DraftHandover {
   filled: () => boolean
   /** Store the composer's content as the draft of the chat on screen, then empty it. */

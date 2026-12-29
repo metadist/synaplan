@@ -34,6 +34,7 @@ final class ScheduledJobs
             'app:process-emails',
             'app:cloud-watches:sweep',
             'app:runs:reap',
+            'app:reloads:sweep',
         ],
         self::LANE_TASKS => [
             'app:saved-tasks:tick',
@@ -46,6 +47,7 @@ final class ScheduledJobs
             'app:models:discover',
             'app:freeapi:maintain',
             'app:signup:reap-pending',
+            'app:widget:reap-tests',
         ],
         self::LANE_DAILY => [
             'app:updates:check',

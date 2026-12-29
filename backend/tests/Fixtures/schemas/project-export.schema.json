@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/metadist/synaplan/blob/main/docs/schemas/project-export.schema.json",
+  "title": "Synaplan project export",
+  "description": "The project.json in the ZIP that GET /api/v1/projects/{uuid}/export answers. A reader must ignore fields it does not know; version goes up when a field changes its meaning or goes away.",
+  "type": "object",
+  "required": ["format", "version", "exportedAt", "onlyGroup", "leftOut", "project", "items", "files", "chats"],
+  "properties": {
+    "format": { "const": "synaplan-project" },
+    "version": { "const": 1 },
+    "exportedAt": { "$ref": "#/$defs/moment" },
+    "onlyGroup": {
+      "type": ["string", "null"],
+      "description": "The group whose files are in the ZIP, empty for the files without a group; null when all files are."
+    },
+    "leftOut": {
+      "type": "array",
+      "description": "Parts that are not in the ZIP because the person may not use them here.",
+      "items": { "enum": ["board", "chats"] },
+      "uniqueItems": true
+    },
+    "project": {
+      "type": "object",
+      "required": ["id", "name", "description", "instructions", "pinned", "timezone", "currency", "createdAt", "updatedAt"],
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "name": { "type": "string" },
+        "description": { "type": ["string", "null"] },
+        "instructions": { "type": ["string", "null"], "description": "What the AI is told in every chat of the project." },
+        "pinned": { "type": "boolean" },
+        "timezone": { "type": "string", "examples": ["Europe/Berlin"] },
+        "currency": { "type": ["string", "null"], "description": "ISO 4217." },
+        "createdAt": { "$ref": "#/$defs/moment" },
+        "updatedAt": { "$ref": "#/$defs/moment" }
+      }
+    },
+    "items": { "type": "array", "items": { "$ref": "#/$defs/item" } },
+    "files": { "type": "array", "items": { "$ref": "#/$defs/file" } },
+    "chats": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "path", "title"],
+        "properties": {
+          "id": { "type": "integer" },
+          "path": { "type": "string", "pattern": "^chats/[^/]+\\.md$" },
+          "title": { "type": ["string", "null"] }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "moment": { "type": "string", "format": "date-time" },
+    "dayOrMoment": {
+      "description": "A calendar day for an all-day time, else a moment in UTC.",
+      "anyOf": [{ "type": "null" }, { "type": "string", "format": "date" }, { "type": "string", "format": "date-time" }]
+    },
+    "item": {
+      "type": "object",
+      "required": [
+        "id", "kind", "state", "parentId", "sort", "visibility", "waitingSince", "title", "detail", "startAt", "endAt",
+        "dueAt", "allDay", "rrule", "place", "contact", "amount", "estimated", "sourceKind", "sourceChat", "sourceFile",
+        "sourceFileGone", "proposedChange", "proposedChangeFile", "proposedChangeFileGone", "createdAt", "updatedAt", "createdBy"
+      ],
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "kind": { "enum": ["task", "date", "decision", "cost", "note"] },
+        "state": {
+          "enum": ["proposed", "open", "done", "dropped"],
+          "description": "proposed: the AI suggested it and nobody has said yes. dropped: removed or turned down. Both are in this file only."
+        },
+        "parentId": { "type": ["string", "null"], "description": "The id of the item it belongs to." },
+        "sort": { "type": ["integer", "null"] },
+        "visibility": { "enum": ["project", "private"] },
+        "waitingSince": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/moment" }] },
+        "title": { "type": "string" },
+        "detail": { "type": ["string", "null"] },
+        "startAt": { "$ref": "#/$defs/dayOrMoment" },
+        "endAt": { "$ref": "#/$defs/dayOrMoment" },
+        "dueAt": { "$ref": "#/$defs/dayOrMoment" },
+        "allDay": { "type": "boolean" },
+        "rrule": { "type": ["string", "null"], "description": "RFC 5545." },
+        "place": { "type": ["string", "null"], "description": "Where a date takes place." },
+        "contact": { "type": ["string", "null"] },
+        "amount": { "type": ["string", "null"], "description": "A decimal number in the project's currency." },
+        "estimated": { "type": "boolean" },
+        "sourceKind": { "enum": ["message", "file", "manual"] },
+        "sourceChat": {
+          "type": ["object", "null"],
+          "required": ["id", "title"],
+          "properties": { "id": { "type": "integer" }, "title": { "type": ["string", "null"] } }
+        },
+        "sourceFile": {
+          "type": ["object", "null"],
+          "description": "The file it was read from; for a calendar file that came in a mail, the mail. null also for a file the person does not see.",
+          "required": ["id", "name"],
+          "properties": { "id": { "type": "integer", "description": "The id of an entry in files." }, "name": { "type": "string" } }
+        },
+        "sourceFileGone": { "type": "boolean" },
+        "proposedChange": {
+          "type": ["object", "null"],
+          "description": "Fields that the AI or a newer version of a calendar file wants to change and nobody has said yes to."
+        },
+        "proposedChangeFile": {
+          "type": ["object", "null"],
+          "description": "The calendar file that asks for the change, named as sourceFile is. null also for a file the person does not see.",
+          "required": ["id", "name"],
+          "properties": { "id": { "type": "integer", "description": "The id of an entry in files." }, "name": { "type": "string" } }
+        },
+        "proposedChangeFileGone": { "type": "boolean" },
+        "createdAt": { "$ref": "#/$defs/moment" },
+        "updatedAt": { "$ref": "#/$defs/moment" },
+        "createdBy": { "type": ["string", "null"], "description": "The name of the person." }
+      }
+    },
+    "file": {
+      "type": "object",
+      "required": ["id", "path", "name", "group", "line", "origin", "url", "size", "missing", "addedAt"],
+      "properties": {
+        "id": { "type": "integer" },
+        "path": { "type": ["string", "null"], "pattern": "^files/[^/]+(/[^/]+)?$", "description": "Where it lies in the ZIP; null when it is missing." },
+        "name": { "type": "string", "description": "Its name in Synaplan. The name in the ZIP can differ, so that every system can unpack it." },
+        "group": { "type": ["string", "null"] },
+        "line": { "type": ["string", "null"], "description": "What it is about, in one line." },
+        "origin": { "type": ["string", "null"], "examples": ["upload", "link", "text", "chat", "made", "mail"] },
+        "url": { "type": ["string", "null"], "description": "The address of a stored link." },
+        "size": { "type": "integer", "minimum": 0, "description": "Bytes in the ZIP." },
+        "missing": { "type": "boolean", "description": "The file is lost on the server and not in the ZIP." },
+        "addedAt": { "$ref": "#/$defs/moment" }
+      }
+    }
+  }
+}

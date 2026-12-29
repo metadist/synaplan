@@ -11,6 +11,15 @@ namespace App\Service\Chat\Loop;
  */
 final class ChatRunQuestions
 {
+    /** The first line of what the model reads once the person answered. */
+    private const RESULT_HEAD = 'The person answered:';
+
+    /** Stands for an answer the person left to the run. */
+    private const LEFT = 'left to you. Decide what fits best and say what you chose.';
+
+    /** Stands between a question and its reply in a line of the result. */
+    private const REPLY_MARK = '): ';
+
     public const NAME = 'ask_user';
 
     public const MAX_QUESTIONS = 4;
@@ -239,11 +248,77 @@ final class ChatRunQuestions
      */
     public static function result(array $questions, array $answers): string
     {
-        $lines = ['The person answered:'];
+        $lines = [self::RESULT_HEAD];
         foreach (self::pairs($questions, $answers) as $pair) {
-            $lines[] = '- '.$pair['id'].' ('.$pair['question'].'): '.($pair['answer'] ?? 'left to you. Decide what fits best and say what you chose.');
+            $lines[] = '- '.$pair['id'].' ('.$pair['question'].self::REPLY_MARK.($pair['answer'] ?? self::LEFT);
         }
 
         return implode("\n", $lines);
+    }
+
+    /**
+     * What the person answered on the cards of a run, as the lines the model
+     * read, without the questions they left to the run. Empty when the run
+     * asked nothing or every question was left to it.
+     *
+     * @param list<array<string, mixed>> $messages the run's transcript
+     */
+    public static function answeredIn(array $messages): string
+    {
+        $lines = [];
+        foreach ($messages as $message) {
+            $content = $message['content'] ?? null;
+            if ('tool' !== ($message['role'] ?? null) || self::NAME !== ($message['name'] ?? null) || !\is_string($content) || !str_starts_with($content, self::RESULT_HEAD)) {
+                continue;
+            }
+            foreach (\array_slice(explode("\n", $content), 1) as $line) {
+                if ('' !== trim($line) && !str_ends_with($line, self::LEFT)) {
+                    $lines[] = $line;
+                }
+            }
+        }
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * Each reply with the id of its question in front, the way a reader of
+     * the lines may name it: "notary_time: 10:00".
+     *
+     * @return list<string>
+     */
+    public static function namedRepliesIn(string $answered): array
+    {
+        $named = [];
+        foreach (explode("\n", $answered) as $line) {
+            $at = strrpos($line, self::REPLY_MARK);
+            $reply = false === $at ? '' : trim(substr($line, $at + \strlen(self::REPLY_MARK)));
+            if ('' !== $reply && 1 === preg_match('/^- (\S+) \(/', $line, $match)) {
+                $named[] = $match[1].': '.$reply;
+            }
+        }
+
+        return $named;
+    }
+
+    /**
+     * The replies alone, without the questions: the words that are the
+     * person's own in the lines of {@see answeredIn()}. A question is the
+     * assistant's text, so a reader that checks what the person said must
+     * not count it.
+     *
+     * @return list<string>
+     */
+    public static function repliesIn(string $answered): array
+    {
+        $replies = [];
+        foreach (explode("\n", $answered) as $line) {
+            $at = strrpos($line, self::REPLY_MARK);
+            if (false !== $at && '' !== trim(substr($line, $at + \strlen(self::REPLY_MARK)))) {
+                $replies[] = trim(substr($line, $at + \strlen(self::REPLY_MARK)));
+            }
+        }
+
+        return $replies;
     }
 }

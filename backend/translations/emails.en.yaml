@@ -57,6 +57,16 @@ email:
   approval_request:
     subject: 'Waiting for your approval'
     unnamed_tool: 'A tool'
+    # The built-in actions, in the words of the approval card (approvals.skillTitle, config.skills.name in the web app).
+    action:
+      'skill:email_me': 'Send a mail'
+      'skill:save_to_folder': 'Save to your folder'
+      'skill:save_to_notion': 'Save to Notion'
+      'skill:calendar_event': 'Add to your calendar'
+      'skill:share_link': 'Create a public link'
+      'skill:send_to_platform': 'Send to a connected platform'
+      'skill:mcp_action': 'Change data in a connected app'
+      'code_run': 'Work on files with code'
     body: "%tool% is waiting for your approval.\n\nNothing has been sent yet. Open Approvals to Approve or Reject:\n%url%"
 
   approval_digest:
@@ -125,3 +135,25 @@ email:
     owner_restored:
       subject: 'You can share your content again'
       body: "We reviewed our decision on %item% again. You can share it again.\n\nNothing was shared again by itself: share it from the app if you want to.\n\n%brand%"
+
+  reload:
+    or_copy: 'Or copy this link into your browser:'
+    paid:
+      subject: 'Your usage budget was reloaded: %amount%'
+      title: 'Your usage budget was reloaded'
+      body: '%amount% of usage was added to your Synaplan budget. It stays there until you have used it, also after the billing month ends.'
+      auto: 'This reload started by itself, because %trigger% or less of your budget was left. It was charged to your saved payment method.'
+      count: 'It was automated reload %count% of %cap% in this billing month.'
+      last: 'It was the last automated reload of this billing month (%count% of %cap%). When the budget runs low again, you reload it yourself.'
+      button: 'View the invoice'
+      manage: 'You change the amount, or switch the automated reload off, on your billing page:'
+    failed:
+      title: 'We could not reload your usage budget'
+      declined: 'Your budget is down to the amount at which it reloads, and the automated reload of %amount% did not go through: your payment method was declined. Nothing was charged.'
+      confirm: 'Your budget is down to the amount at which it reloads, and the automated reload of %amount% is waiting for you: your bank wants the payment confirmed, or no card is saved. Nothing was charged yet.'
+      next: 'Open your billing page to try again, pay the invoice, or end this reload. No other automated reload starts until then.'
+      unanswered: 'Your budget is down to the amount at which it reloads, and we could not complete the automated reload of %amount%: our payment provider did not answer in time.'
+      unanswered_next: 'Open your billing page and check this reload. It shows whether the payment went through, and you can try again there. No other automated reload starts until then.'
+      stopped: 'Your budget is down to the amount at which it reloads, and the automated reload of %amount% could not be started, after several attempts. Nothing was charged.'
+      stopped_next: 'Open your billing page to reload by hand. The automated reload tries again in your next billing month.'
+      button: 'Open billing'

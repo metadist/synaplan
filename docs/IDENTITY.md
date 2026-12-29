@@ -50,6 +50,8 @@ TURNSTILE_SECRET_KEY=<widget secret>
 
 `CF-Connecting-IP` counts only when the connecting hop is a Cloudflare address you listed in `SYMFONY_TRUSTED_PROXIES`. A header forwarded by anything else is ignored, so a visitor cannot pick their own address.
 
+On the Compose stack in `deploy/`, the value that fits each setup is in [Behind a reverse proxy](CONFIGURATION_SELFHOST.md#behind-a-reverse-proxy).
+
 For a walk that the limit is per address: set `SIGNUP_IP_LIMIT=2`, sign up twice from one address, and the third attempt within the hour is refused. A sign-up from a second address still succeeds while `SIGNUP_GLOBAL_LIMIT` has room.
 
 An install that should only accept the identity provider uses the integrator block instead, and sets `SETUP_WIZARD_ENABLED=false`.

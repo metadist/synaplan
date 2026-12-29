@@ -84,12 +84,25 @@ final readonly class AgentPinRoute
             'source' => $decision->toClassificationSource(),
             'skip_sorting' => true,
             'intent' => 'chat',
+        ], self::profileFields($profile), $decision->toClassificationFields());
+    }
+
+    /**
+     * What a pinned turn carries of its assistant. The steps of a Saved Task
+     * that continue after a pause never pass the classifier and take the same
+     * fields from here ({@see \App\Service\SavedTask\SavedTaskAgentPin}).
+     *
+     * @return array{prompt_id: ?int, agent_id: ?int, agent_version_id: ?int, model_id: ?int, runtime_profile: RuntimeProfile}
+     */
+    public static function profileFields(RuntimeProfile $profile): array
+    {
+        return [
             'prompt_id' => $profile->promptId,
             'agent_id' => $profile->agentId,
             'agent_version_id' => $profile->agentVersionId,
             'model_id' => $profile->modelIds['chat'] ?? null,
             'runtime_profile' => $profile,
-        ], $decision->toClassificationFields());
+        ];
     }
 
     /**
@@ -106,7 +119,7 @@ final readonly class AgentPinRoute
             return $classification;
         }
 
-        $userId = $message->getUserId();
+        $userId = Message::personOf($message);
         if (!$this->agentConfig->isEnabled($userId) || !$this->agentConfig->isRoutableEnabled($userId)) {
             return $classification;
         }
@@ -181,7 +194,7 @@ final readonly class AgentPinRoute
             return $noVote;
         }
 
-        $result = $this->messageSorter->classify($this->sorterInput->for($message), $conversationHistory, $message->getUserId(), $message->getChatId());
+        $result = $this->messageSorter->classify($this->sorterInput->for($message), $conversationHistory, Message::personOf($message), $message->getChatId());
         $readPages = $result['read_pages'] ?? null;
 
         return [

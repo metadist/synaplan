@@ -24,7 +24,7 @@ is ordered from what never changes to what changes on every message:
 | Tools | Tool definitions | When the account's tools change |
 | System prompt | Base prompt, project instructions, conversation summary, language and rules | When the topic, the settings or the summary change |
 | Thread | Earlier messages, replayed from what is stored | Grows by one exchange per message |
-| Current message | A `<turn_context>` block, then the person's words | Every message |
+| Current message | A `<turn_context>` block, then the person's words, then in the first call of a turn an order to search if the person asked for one | Every message |
 
 The `<turn_context>` block (`App\Service\Prompt\TurnContextBlock`) carries
 everything that is looked up for one message: the current date and time,
@@ -65,6 +65,8 @@ prefix.
 | Chat answer and each step of its run | `PromptCacheKey::forChat($chatId)` | The message has no stored chat (incognito) |
 | Sorter | `PromptCacheKey::forChatStep($chatId, PromptCacheKey::STEP_SORT)` | No stored chat, eval commands |
 | Planner and its retry | `PromptCacheKey::forChatStep($chatId, PromptCacheKey::STEP_PLAN)` | No stored chat |
+| Lead of a research run, each turn | `PromptCacheKey::forResearchLead($runId)` | never |
+| Other research steps (sorting, planning, reading, writing, checking) | none | always: each call has a prompt of its own |
 | Memory extraction, message digest, one-off summaries | none | always (see [Known limits](#known-limits)) |
 
 The sorter and the planner get keys of their own. Their prefixes differ from
@@ -82,7 +84,7 @@ each chat then misses the cache once and caches again.
 
 | Provider | How it caches | What Synaplan sends |
 | -------- | ------------- | ------------------- |
-| Anthropic | Only at explicit `cache_control` breakpoints, at most four per request | `AnthropicPromptCache` marks up to three: the system prompt, the end of the thread, and the end of the request when the call may continue as a tool loop. 5-minute TTL. |
+| Anthropic | Only at explicit `cache_control` breakpoints, at most four per request | `AnthropicPromptCache` marks up to four: the last tool, the system prompt, the end of the thread, and the end of the request when the call may continue as a tool loop. 5-minute TTL. |
 | OpenAI | Automatically, on prefixes of 1,024 tokens and more | `prompt_cache_key` (opaque) |
 | xAI | Automatically | `prompt_cache_key` (opaque) |
 | Groq and other chat-completions providers | Automatically, where the provider supports it | Nothing extra; the stable layout is what makes it hit |
@@ -97,6 +99,8 @@ Anthropic details that matter when you read the counters:
 - A 5-minute cache write costs 1.25 times the input price; a read costs
   0.1 times or less. A hit refreshes the TTL at no cost. A chat that waits
   longer than five minutes between messages pays one write again.
+- Search results with citations on change the system prompt on Claude's side.
+  The first call that holds them reads the tools and nothing after them.
 
 The cached and written token counts are read for every provider listed above
 and billed through `CachePriceResolver`; see
@@ -120,6 +124,42 @@ request came from the cache, and the four messages cost about half as much
 including the first write. The same run with the sorter on `gpt-6-luna`
 (OpenAI) read 96 to 98 percent from the cache from the second call on; the
 planner on `grok-4.7` (xAI) read 57 percent from the third call on.
+
+The lead of a research run, 28 December 2026: three turns (what a standard run
+allows) on `claude-sonnet-5-5` with the same scripted search results, before and
+after the budget and the plan moved behind the last message:
+
+| Run | Turn | Input tokens | Read from cache | Written to cache | Cost (USD) |
+| --- | ---- | -----------: | --------------: | ---------------: | ---------: |
+| Before | 1 | 1,898 | 0 | 0 | 0.005176 |
+| Before | 2 | 3,319 | 0 | 0 | 0.008128 |
+| Before | 3 | 4,740 | 0 | 0 | 0.010990 |
+| After | 1 | 1,945 | 0 | 1,941 | 0.007421 |
+| After | 2 | 3,369 | 1,795 | 1,513 | 0.007034 |
+| After | 3 | 4,790 | 3,308 | 1,421 | 0.005575 |
+
+The three turns cost 18 percent less, the first write and the answers included.
+
+A chat answer that uses a tool, 28 December 2026: web chat outside a project,
+before and after the first call of the turn got the citation note of the later
+ones:
+
+| Run | Model | Question | Call | Input tokens | Read from cache | Written to cache | Cost (USD) |
+| --- | ----- | -------- | ---- | -----------: | --------------: | ---------------: | ---------: |
+| Before | `claude-sonnet-5-6` | Picture | 1 | 16,392 | 0 | 16,388 | 0.042318 |
+| Before | `claude-sonnet-5-6` | Picture | 2 | 16,894 | 0 | 16,844 | 0.042900 |
+| After | `claude-sonnet-5-6` | Picture | 1 | 14,665 | 0 | 14,661 | 0.037170 |
+| After | `claude-sonnet-5-6` | Picture | 2 | 15,360 | 14,661 | 697 | 0.005433 |
+| After | `gpt-6.1-terra` | Picture | 1 | 9,257 | 0 | 0 | 0.009502 |
+| After | `gpt-6.1-terra` | Picture | 2 | 9,837 | 9,254 | 0 | 0.001346 |
+| After | `gpt-6.1-terra` | Web search | 1 | 8,769 | 0 | 0 | 0.008924 |
+| After | `gpt-6.1-terra` | Web search | 2 | 18,735 | 8,113 | 0 | 0.011333 |
+| After | `gpt-6.1-terra` | Web search | 3 | 19,474 | 18,732 | 0 | 0.002124 |
+
+Before, a second call with the prompts of real runs also read nothing on
+`gpt-6.1-terra` (0 of 9,159), `gemini-3.8-flash` (0 of 11,915) and
+`mistral-5-flash` (0 of 11,723). The rows before and after come from different
+accounts and pictures, so compare the shares, not the sizes.
 
 ## Checking it on an install
 
@@ -157,12 +197,47 @@ From the second message on, `BCACHED_TOKENS` should be most of
   every call sends new content after them. On the Claude 5.5 family (512-token
   minimum) the digest prompt could be cached; that is a measured follow-up,
   not a default.
+- **The second call of a chat run in a project chat.** The first call has the
+  project's overview in the turn context of the message, every later one at the
+  end of the system prompt (`ChatLoopPrompt::system()`). The project's
+  instructions stand before the loop rules in the first call and after them in
+  the later ones. The two prompts differ, so the thread is read uncached once;
+  Claude reads only the tools and writes the system prompt again too.
+- **The second call of a chat run with a chosen thinking level, on Claude and
+  Gemini.** The first call carries the level chosen or preselected in the chat,
+  the calls of the run carry none, and both providers key their cache on the
+  thinking settings. On Haiku 5.5 and Gemini 3.8 Flash the second call reads
+  nothing. On Sonnet 5.6 and Opus 5.6 only the effort differs: in the first turn
+  of a chat the second call reads everything, in later turns it reads the tools
+  and the system prompt and writes the thread again. Level `low` is the one the
+  calls of the run get there, so nothing is lost with it. The third call hits
+  again on all of them.
+- **The call after the first web search or read page on Claude.** Both reach
+  Claude as search results with citations on, so that call reads the tools and
+  writes the system prompt and the thread again. In a test with half of the
+  prompt in the tools it read 9,617 of 19,747 tokens. The calls after it hit
+  again.
+- **The lead of a long research run.** Once its tool results pass 60 percent of
+  its input budget, older results are cleared turn by turn, and only the part
+  before them comes from the cache.
+- **Continuations and spoken answers** add a rule to the chat system prompt, so
+  a chat that switches between them and normal messages misses the cache once
+  per switch.
 - **Google's explicit cache** is not used.
 
 ## Rules for prompt code
 
 - Nothing that changes per message goes into a system prompt. Put it into the
   turn context with `TurnContextBlock::render()` and `prependTo()`.
+- A run that calls the model several times keeps its system prompt the same from
+  call to call. What holds for one call only (the budget left, the plan as it
+  stands, the cost so far, an order to search) goes behind the last message and
+  is not stored. See `LeadStage::messages()` and
+  `ChatLoopPrompt::withSearchOrder()`. Claude caches whole blocks: there it is a
+  block of its own, and `PromptCacheKey::LAST_BLOCK_ONCE` puts the marker before
+  it.
+- What a run needs in every call stands in its first call too, and one place
+  decides on it. See `ChatRunCitationNote`.
 - Replay stored text, escaped with `TurnContextBlock::escape()`, never the
   block that went out with an earlier message.
 - A new model call that runs on every message gets
@@ -172,6 +247,7 @@ From the second message on, `BCACHED_TOKENS` should be most of
 - A test asserts that the system prompt and the replayed thread are
   byte-identical across two calls of one chat. See
   `ChatPromptCharacterizationTest::testAFollowUpSendsTheSamePrefixAsTheTurnBefore`,
-  `TaskPlannerTest::testTheSystemPromptStaysTheSameWhileTheClockRidesOnTheCurrentMessage`
+  `TaskPlannerTest::testTheSystemPromptStaysTheSameWhileTheClockRidesOnTheCurrentMessage`,
+  `ChatLoopHandOverTest::testTheRunsNextCallStartsWithTheBytesOfTheFirstCall`
   and
   `MessageSorterTest::testTheSortingCallOfAChatCarriesItsOwnCacheKeyAndNoneWithoutAChat`.

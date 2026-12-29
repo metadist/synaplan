@@ -145,6 +145,11 @@ final class QdrantClientMockTest extends TestCase
         $this->assertEquals(0, $this->client->deleteDocumentsByFile(1, 42));
     }
 
+    public function testDeleteDocumentsByFilesReturnsZero(): void
+    {
+        $this->assertEquals(0, $this->client->deleteDocumentsByFiles(1, [42, 43]));
+    }
+
     public function testGetDocumentStatsReturnsEmptyDefaults(): void
     {
         $stats = $this->client->getDocumentStats(1);

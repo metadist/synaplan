@@ -3,6 +3,8 @@ import { ref } from 'vue'
 import { ApiError } from '@/services/api/httpClient'
 import {
   projectBoardApi,
+  type BoardAnswer,
+  type BoardAnswerResult,
   type BoardChange,
   type BoardItem,
   type BoardItemChange,
@@ -95,11 +97,19 @@ const PAGE = 100
 
 /**
  * Whether the project board is on for the signed-in person. The project
- * list says so each time it is read; off until then.
+ * list says so each time it is read; off until then. The same holds for
+ * dates as calendar files.
  */
 export const useProjectBoardSwitch = defineStore('projectBoardSwitch', () => {
   const on = ref(false)
-  return { on }
+  const calendarFiles = ref(false)
+
+  function take(list: { board: boolean; calendarFiles: boolean }): void {
+    on.value = list.board
+    calendarFiles.value = list.calendarFiles
+  }
+
+  return { on, calendarFiles, take }
 })
 
 /**
@@ -146,17 +156,18 @@ export const useProjectBoardStore = defineStore('projectBoard', () => {
   }
 
   /**
-   * The server says an answer changed the board. It says so once per item,
-   * a few milliseconds apart: they are read in one call.
+   * The server says an answer changed the board, or a file that was read
+   * (then there is no answer). It says so once per item, a few milliseconds
+   * apart: they are read in one call.
    */
-  function changed(projectId: string, messageId: number): void {
-    const key = `${projectId}:${messageId}`
+  function changed(projectId: string, messageId: number | null): void {
+    const key = `${projectId}:${messageId ?? 'file'}`
     window.clearTimeout(settling.get(key))
     settling.set(
       key,
       window.setTimeout(() => {
         settling.delete(key)
-        load(projectId, messageId)
+        if (messageId !== null) load(projectId, messageId)
         revision.value++
       }, SETTLE_MS)
     )
@@ -185,11 +196,22 @@ export const useProjectBoardStore = defineStore('projectBoard', () => {
     return item
   }
 
+  /** The board's own page answered several proposals at once, or took that back. */
+  async function answerAll(
+    projectId: string,
+    itemIds: string[],
+    answer: BoardAnswer
+  ): Promise<BoardAnswerResult> {
+    const result = await projectBoardApi.answer(projectId, itemIds, answer)
+    byAnswer.value = result.items.reduce(shownAsNow, byAnswer.value)
+    return result
+  }
+
   /** The person answered a proposal under an answer: the item is theirs now. */
   async function decide(projectId: string, itemId: string, to: BoardItemChange): Promise<void> {
     await change(projectId, itemId, to)
     revision.value++
   }
 
-  return { byAnswer, off, revision, changesOf, load, changed, undo, decide, change }
+  return { byAnswer, off, revision, changesOf, load, changed, undo, decide, change, answerAll }
 })

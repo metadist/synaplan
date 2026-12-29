@@ -600,6 +600,16 @@ jobs:
           echo "ref=${temporary_tag}@${digest}" >> "$GITHUB_OUTPUT"
           echo "digest=${digest}" >> "$GITHUB_OUTPUT"
 
+      # Only for scripts/push-image.sh.
+      - name: Checkout the release tooling
+        if: needs.change-scope.outputs.mode != 'promote'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          sparse-checkout: scripts/push-image.sh
+          sparse-checkout-cone-mode: false
+          # The script only talks to the registry; no token belongs in .git/config.
+          persist-credentials: false
+
       - name: Download the tested image
         if: needs.change-scope.outputs.mode != 'promote'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
@@ -617,21 +627,7 @@ jobs:
           docker load -i /tmp/transcriber-image.tar
           temporary_tag="${REGISTRY_IMAGE}:ci-${GITHUB_SHA}-amd64"
           docker tag synaplan-transcriber:ci "$temporary_tag"
-          attempt=1
-          max_attempts=3
-          while true; do
-            if docker push "$temporary_tag"; then
-              break
-            fi
-            if [ "$attempt" -ge "$max_attempts" ]; then
-              echo "::error::docker push of ${temporary_tag} failed after ${max_attempts} attempts"
-              exit 1
-            fi
-            echo "docker push failed (attempt ${attempt}/${max_attempts}), retrying..."
-            sleep $((attempt * 10))
-            attempt=$((attempt + 1))
-          done
-          digest="$(docker buildx imagetools inspect "$temporary_tag" --format '{{ .Manifest.Digest }}')"
+          digest="$(scripts/push-image.sh "$temporary_tag")"
           echo "ref=${temporary_tag}@${digest}" >> "$GITHUB_OUTPUT"
           echo "digest=${digest}" >> "$GITHUB_OUTPUT"
 
@@ -701,8 +697,7 @@ jobs:
             synaplan-transcriber:ci node --test
           temporary_tag="${REGISTRY_IMAGE}:ci-${GITHUB_SHA}-arm64"
           docker tag synaplan-transcriber:ci "$temporary_tag"
-          docker push "$temporary_tag"
-          digest="$(docker buildx imagetools inspect "$temporary_tag" --format '{{ .Manifest.Digest }}')"
+          digest="$(scripts/push-image.sh "$temporary_tag")"
           echo "digest=${digest}" >> "$GITHUB_OUTPUT"
 
   transcriber-manifest:
@@ -881,6 +876,26 @@ jobs:
           # install` would refuse to run without it on the platform-req check.
           extensions: mbstring, xml, ctype, iconv, intl, pdo, pdo_mysql, zip, gd, curl, bcmath, exif, pcntl, opcache, readline, soap, sodium, ffi, imagick, grpc, redis
           coverage: none
+
+      # This PHP reads its time zones from the system, and Ubuntu keeps the
+      # older names (Asia/Calcutta, Europe/Kiev) in a package of its own.
+      # Chrome still reports those names and the PHP of our image knows them,
+      # so the tests need them here too. apt as in "Install Playwright browsers".
+      - name: Install the older time zone names
+        timeout-minutes: 10
+        run: |
+          bash scripts/ci-public-dns.sh
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
+          sudo sed -i '/packages\.microsoft\.com/d' /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/apt-mirrors.txt 2>/dev/null || true
+          n=0
+          until sudo apt-get -o APT::Update::Error-Mode=any update && sudo apt-get install -y --no-install-recommends tzdata-legacy; do
+            n=$((n+1))
+            echo "::warning::tzdata-legacy install attempt $n of 3 failed"
+            [ "$n" -ge 3 ] && exit 1
+            sleep $((n*20))
+            sudo rm -rf /var/lib/apt/lists/*
+          done
+          php -r 'new DateTimeZone("Asia/Calcutta");'
 
       - name: Cache composer dependencies
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -2532,14 +2547,15 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Only for scripts/relabel-image-version.sh.
+      # A promoted run uses relabel-image-version.sh, any other push-image.sh.
       - name: Checkout the release tooling
-        if: needs.change-scope.outputs.mode == 'promote'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          sparse-checkout: scripts/relabel-image-version.sh
+          sparse-checkout: |
+            scripts/push-image.sh
+            scripts/relabel-image-version.sh
           sparse-checkout-cone-mode: false
-          # The script only reads the registry; no token belongs in .git/config.
+          # The scripts only talk to the registry; no token belongs in .git/config.
           persist-credentials: false
 
       - name: Reuse the already-tested amd64 image
@@ -2593,29 +2609,7 @@ jobs:
 
           temporary_tag="${REGISTRY_IMAGE}:ci-${GITHUB_SHA}-amd64"
           docker tag "$source_tag" "$temporary_tag"
-          # GHCR intermittently aborts a parallel layer upload with
-          # "unknown blob" (run 35701666361, Docker 28.0.4). Layers that
-          # already landed stay in the registry, so a later attempt mounts
-          # them and finishes. This tar is the image E2E already passed;
-          # failing here would publish nothing.
-          attempt=1
-          max_attempts=3
-          while true; do
-            if docker push "$temporary_tag"; then
-              break
-            fi
-            if [ "$attempt" -ge "$max_attempts" ]; then
-              echo "::error::docker push of ${temporary_tag} failed after ${max_attempts} attempts"
-              exit 1
-            fi
-            echo "docker push failed (attempt ${attempt}/${max_attempts}), retrying..."
-            sleep $((attempt * 10))
-            attempt=$((attempt + 1))
-          done
-          digest="$(
-            docker buildx imagetools inspect "$temporary_tag" \
-              --format '{{ .Manifest.Digest }}'
-          )"
+          digest="$(scripts/push-image.sh "$temporary_tag")"
           echo "ref=${temporary_tag}@${digest}" >> "$GITHUB_OUTPUT"
           echo "digest=${digest}" >> "$GITHUB_OUTPUT"
 
@@ -2670,7 +2664,7 @@ jobs:
         with:
           sparse-checkout: scripts/relabel-image-version.sh
           sparse-checkout-cone-mode: false
-          # The script only reads the registry; no token belongs in .git/config.
+          # The script only talks to the registry; no token belongs in .git/config.
           persist-credentials: false
 
       - name: Reuse the already-built arm64 image

@@ -6,7 +6,9 @@
 import { shallowRef } from 'vue'
 import { z } from 'zod'
 import { GetApiConfigRuntimeConfigResponseSchema } from '@/generated/api-schemas'
-import { hasSessionHint, clearSessionHint } from '@/services/sessionHint'
+import { clearSessionHint } from '@/services/sessionHint'
+import { readStoredSession } from '@/services/storedSession'
+import { refusalCode } from '@/services/api/refreshVerdict'
 import { isNativeApp } from '@/services/api/nativeRuntime'
 import { readResponseBody, type ResponseType } from '@/services/api/responseBody'
 import {
@@ -14,7 +16,6 @@ import {
   getNativeRefreshToken,
   setNativeTokens,
   clearNativeTokens,
-  hasNativeTokens,
 } from '@/services/api/nativeAuth'
 
 /**
@@ -401,22 +402,6 @@ interface RefreshResult {
 }
 
 /**
- * Statuses from `/auth/refresh` that mean the session is actually dead.
- * 5xx / 429 / 408 (and network failures) are a restart or blip — keep the
- * hint. Other 4xx (400/404/422/…) are a definitive broken request, not a
- * rolling deploy, so they must clear the hint instead of retrying forever.
- */
-export function isDefinitiveAuthRejection(status: number): boolean {
-  if (status === 401 || status === 403) {
-    return true
-  }
-  if (status >= 400 && status < 500 && status !== 408 && status !== 429) {
-    return true
-  }
-  return false
-}
-
-/**
  * Check if we're in a potential auth failure loop
  */
 function isInAuthFailureLoop(): boolean {
@@ -477,11 +462,12 @@ async function refreshAccessToken(
     await authMutationPromise
   }
 
-  // Native gates on a stored refresh token (no cookie); web on the UX hint.
+  // App: secure storage that cannot be read is "cannot tell", never "signed out".
+  // Web: only a written "nobody is signed in here" skips the refresh cookie.
+  const stored = await readStoredSession()
   const native = isNativeApp()
-  if (native ? !hasNativeTokens() : !hasSessionHint()) {
-    return { success: false }
-  }
+  if ('unknown' === stored && native) return { success: false, transient: true }
+  if ('none' === stored) return { success: false }
 
   if (isRefreshing && refreshPromise) {
     return refreshPromise as Promise<RefreshResult>
@@ -490,6 +476,7 @@ async function refreshAccessToken(
   isRefreshing = true
   refreshPromise = (async (): Promise<RefreshResult> => {
     try {
+      const sent = native ? getNativeRefreshToken() : null
       const response = await fetch(`${getApiBaseUrl()}/api/v1/auth/refresh`, {
         method: 'POST',
         credentials: getCredentialsMode(),
@@ -497,53 +484,46 @@ async function refreshAccessToken(
         ...(native
           ? {
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ refreshToken: getNativeRefreshToken() }),
+              body: JSON.stringify({ refreshToken: sent }),
             }
           : {}),
       })
+      // Signed out, or in anew, while this was on its way: the answer belongs to nobody.
+      if (native && sent !== getNativeRefreshToken()) {
+        return { success: null !== getNativeRefreshToken() }
+      }
 
       if (response.ok) {
         // Reset failure counter on success
         authFailureCount = 0
-        // Native receives the rotated access token in the body → persist it.
-        if (native) {
-          try {
-            const data = await response.json()
-            setNativeTokens(data?.tokens)
-          } catch {
-            // A missing/!json body must not fail the refresh (web ignores it).
-          }
-        }
+        if (native) await keepNativeTokens(response, sent)
         return { success: true }
       }
 
-      // A restarting backend answers 502/503/504 (or 429). That is not a
-      // dead session — keep the hint and let the caller retry. authService
-      // already treated those as transient; this path is what most API
-      // calls actually use, so a deploy used to log every active user out.
-      if (!isDefinitiveAuthRejection(response.status)) {
+      // Only Synaplan's own refusal ends the session (see refreshVerdict.ts).
+      // A restarting backend answers 502/503/504 (or 429), and a proxy, a
+      // captive portal or a bot filter answers 403 with a page of its own.
+      // None of that is a dead session: keep the hint and the app's tokens
+      // and let the caller retry.
+      const refusal = await refusalCode(response)
+      if (null === refusal) {
         return { success: false, transient: true }
       }
 
-      // Refresh definitively failed - the stored cookie is dead. Clear the
-      // hint so future visits don't keep retrying against a closed session.
-      // Skip during login / impersonation: those flows are about to write
-      // (or just wrote) a new hint, and wiping it makes /auth/me look empty.
+      // The server ended the session - the stored cookie or token is dead.
+      // Clear the hint so future visits don't keep retrying against a closed
+      // session. Skip during login / impersonation: those flows are about to
+      // write (or just wrote) a new hint, and wiping it makes /auth/me look empty.
       if (!isAuthMutationInProgress()) {
         clearSessionHint()
-        if (native) {
-          clearNativeTokens()
+        if (native && sent === getNativeRefreshToken()) {
+          await clearNativeTokens()
         }
       }
 
       // Check if this was an OIDC session expiry (user logged out from Keycloak)
-      try {
-        const errorData = await response.json()
-        if (errorData.code === 'OIDC_SESSION_EXPIRED') {
-          return { success: false, oidcSessionExpired: true }
-        }
-      } catch {
-        // Ignore JSON parse errors
+      if ('OIDC_SESSION_EXPIRED' === refusal) {
+        return { success: false, oidcSessionExpired: true }
       }
 
       return { success: false }
@@ -557,6 +537,22 @@ async function refreshAccessToken(
   })()
 
   return refreshPromise as Promise<RefreshResult>
+}
+
+/**
+ * The app receives its renewed tokens in the refresh body and keeps them. A
+ * missing or non-JSON body must not fail the refresh (web ignores it).
+ */
+async function keepNativeTokens(response: Response, sent: string | null): Promise<void> {
+  try {
+    const data = await response.json()
+    // Signed out, or in anew, while the body arrived: the tokens belong to nobody.
+    if (sent === getNativeRefreshToken()) {
+      await setNativeTokens(data?.tokens)
+    }
+  } catch {
+    // The tokens the app holds stay as they are.
+  }
 }
 
 /**

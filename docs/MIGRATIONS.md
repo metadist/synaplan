@@ -23,6 +23,7 @@ commands** for production-essential catalog data. Demo/test data lives in DataFi
 | Demo widget config (`BCONFIG`)   | `App\Seed\DemoWidgetConfigSeeder`                                | dev + test only |
 | Synaform and Synamail install    | `FirstAdminCreator`, then `App\Seed\BundledPluginSeeder` / `app:seed` | dev + prod |
 | Demo users (`BUSER`)             | `App\DataFixtures\UserFixtures`                                  | dev + test only |
+| Local test accounts, one per seat (`BUSER`) | `App\Seed\LocalTestAccountSeeder` / `app:seed`          | dev with billing on and `SEED_DEMO_DATA=true` only; elsewhere it suspends one it finds |
 
 
 The orchestrator `app:seed` runs all idempotent seeders in the correct dependency order
@@ -107,6 +108,10 @@ All seeders are idempotent and safe to re-run any number of times:
   Write the full catalog row with a matching fingerprint instead, as
   `Version20261115140000` does. `Version20260902120000` appended `tool_use`
   this way; `Version20261209160000` handed those rows back to the seeder.
+  `Version20260713190000` repriced rows this way; `Version20261224090000`
+  handed back the ones still in the catalog. Such a repair undoes the raw
+  write in memory and refreshes the fingerprint only where the result hashes
+  to the stored one, so a row an administrator edited stays as it is.
 
   An operator disable is one of those toggles. `app:model:disable` (including
   `--provider` and the Helm `models.providers.*` init step) sets `BACTIVE=0`

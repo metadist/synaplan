@@ -14,37 +14,57 @@ use App\Repository\ProjectItemRepository;
  */
 final readonly class ProjectItemPresenter
 {
-    public function __construct(private ProjectItemRepository $items)
-    {
+    public function __construct(
+        private ProjectItemRepository $items,
+        private ProjectItemSources $sources,
+    ) {
     }
 
     /**
      * @param list<ProjectItem> $items
+     * @param int               $viewerId who reads them: a chat an item came from is named to its owner only
      *
      * @return list<array<string, mixed>>
      */
-    public function items(int $projectId, array $items): array
+    public function items(int $projectId, array $items, int $viewerId): array
     {
         $parentIds = array_values(array_unique(array_filter(array_map(static fn (ProjectItem $i): ?int => $i->getParentId(), $items))));
         $parents = $this->items->uuidsByIds($projectId, $parentIds);
 
-        return array_map(fn (ProjectItem $item): array => $this->shape($item, $parents), $items);
+        $chats = $this->sources->chatsOf($projectId, $viewerId, $items);
+        $files = $this->sources->filesOf($projectId, $items);
+
+        // A message and a file can have the same number: the kind says which of the two is meant.
+        return array_map(function (ProjectItem $item) use ($parents, $chats, $files): array {
+            $source = $item->getSourceId() ?? 0;
+
+            return $this->shape(
+                $item,
+                $parents,
+                ProjectItem::SOURCE_MESSAGE === $item->getSourceKind() ? ($chats[$source] ?? null) : null,
+                ProjectItem::SOURCE_FILE === $item->getSourceKind() ? ($files[$source] ?? null) : null,
+                $files[$item->getProposedChange()['fileId'] ?? 0] ?? null,
+            );
+        }, $items);
     }
 
     /**
      * @return array<string, mixed>
      */
-    public function item(ProjectItem $item): array
+    public function item(ProjectItem $item, int $viewerId): array
     {
-        return $this->items($item->getProjectId(), [$item])[0];
+        return $this->items($item->getProjectId(), [$item], $viewerId)[0];
     }
 
     /**
-     * @param array<int, string> $parents
+     * @param array<int, string>                      $parents
+     * @param array{id: int, title: string|null}|null $chat
+     * @param array{id: int, name: string}|null       $file
+     * @param array{id: int, name: string}|null       $changeFile
      *
      * @return array<string, mixed>
      */
-    private function shape(ProjectItem $item, array $parents): array
+    private function shape(ProjectItem $item, array $parents, ?array $chat, ?array $file, ?array $changeFile): array
     {
         $isTask = ProjectItem::KIND_TASK === $item->getKind();
         $parentId = $item->getParentId();
@@ -64,11 +84,18 @@ final readonly class ProjectItemPresenter
             'dueAt' => $isTask ? $this->time($item->getEndAt(), $item->isAllDay()) : null,
             'allDay' => $item->isAllDay(),
             'rrule' => $item->getRrule(),
+            'place' => $item->getPlace(),
             'contact' => $item->getContact(),
             'amount' => $item->getAmount(),
             'estimated' => $item->isEstimated(),
             'sourceKind' => $item->getSourceKind(),
+            'sourceChat' => $chat,
+            'sourceFile' => $file,
+            // Without a number it was read out of a text or a file inside a chat.
+            'sourceFileGone' => null === $file && ProjectItem::SOURCE_FILE === $item->getSourceKind() && null !== $item->getSourceId(),
             'proposedChange' => $item->getProposedChange()['fields'] ?? null,
+            'proposedChangeFile' => $changeFile,
+            'proposedChangeFileGone' => null === $changeFile && isset($item->getProposedChange()['fileId']),
             'createdAt' => $item->getCreated()->format(\DateTimeInterface::ATOM),
             'updatedAt' => $item->getUpdated()->format(\DateTimeInterface::ATOM),
         ];

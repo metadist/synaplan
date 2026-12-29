@@ -75,6 +75,7 @@ final readonly class PartnerRegistryFixture
             $logger ?? new NullLogger(),
             $door ?? $this->door,
             $this->container->get(PartnerPaidPlan::class),
+            FirstSignInLockFixture::inMemory(),
         );
     }
 

@@ -1,19 +1,19 @@
 {
   "_comment": "Frontend size ratchet ledger (tests/unit/architecture/sizeRatchet.spec.ts). Frozen offenders only; entries may shrink or disappear, never grow or be added. Regenerate with UPDATE_SIZE_RATCHET=1 and review the diff.",
   "recorded": "2026-10-16",
-  "updated": "2026-12-17",
+  "updated": "2026-12-28",
   "limits": {
     "fileLines": 800,
     "functionLines": 100
   },
   "counts": {
     "fileLines": 25,
-    "functionLines": 72
+    "functionLines": 68
   },
   "fileLines": {
     "src/components/ChatBrowser.vue": 999,
-    "src/components/ChatInput.vue": 2147,
-    "src/components/ChatMessage.vue": 2361,
+    "src/components/ChatInput.vue": 2112,
+    "src/components/ChatMessage.vue": 2325,
     "src/components/MemoryGraphView.vue": 934,
     "src/components/MessageText.vue": 1333,
     "src/components/MobileNav.vue": 1148,
@@ -23,9 +23,9 @@
     "src/components/mail/MailHandlerConfiguration.vue": 1029,
     "src/components/widgets/AdvancedWidgetConfig.vue": 3005,
     "src/components/widgets/ChatWidget.vue": 2939,
-    "src/router/index.ts": 1182,
-    "src/services/api/chatApi.ts": 989,
-    "src/services/api/httpClient.ts": 848,
+    "src/router/index.ts": 1175,
+    "src/services/api/chatApi.ts": 975,
+    "src/services/api/httpClient.ts": 844,
     "src/services/api/widgetsApi.ts": 825,
     "src/services/filesService.ts": 1276,
     "src/stores/chats.ts": 1513,
@@ -38,7 +38,6 @@
     "src/views/WidgetsView.vue": 845
   },
   "functionLines": {
-    "src/components/FileSelectionModal.vue::uploadFiles": 123,
     "src/components/MemoryGraph3DView.vue::createGraph": 131,
     "src/components/MemoryGraph3DView.vue::createGraph.forEach": 107,
     "src/components/MemoryGraphView.vue::animate": 124,
@@ -73,9 +72,8 @@
     "src/composables/useSubscriptionPurchase.ts::useSubscriptionPurchase": 245,
     "src/composables/useSystemConfig.ts::useSystemConfig": 261,
     "src/composables/useUnsavedChanges.ts::useUnsavedChanges": 103,
-    "src/router/index.ts::beforeEach": 169,
+    "src/router/index.ts::beforeEach": 164,
     "src/services/api/httpClient.ts::httpClient": 158,
-    "src/services/api/httpClient.ts::refreshAccessToken": 101,
     "src/services/api/widgetsApi.ts::consumeWidgetStream": 150,
     "src/services/apiService.ts::httpClient": 158,
     "src/services/filesService.ts::uploadFilesBatch": 248,
@@ -85,7 +83,6 @@
     "src/services/liveVoice/webrtc.ts::openDirectVoice": 140,
     "src/services/realtime/RealtimeClient.ts::subscribe": 112,
     "src/stores/agents.ts::useAgentsStore": 199,
-    "src/stores/approvals.ts::useApprovalsStore": 141,
     "src/stores/auth.ts::useAuthStore": 638,
     "src/stores/chats.ts::useChatsStore": 1401,
     "src/stores/guest.ts::useGuestStore": 252,

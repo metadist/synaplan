@@ -233,19 +233,18 @@ export const MODEL_MIXES: ModelMixDefinition[] = [
     candidates: {
       CHAT: [
         ollama('gpt-oss:120b'),
-        mistral('mistral-large-2512'),
-        mistral('mistral-medium-latest'),
+        mistral('mistral-large-4'),
         trustedTokens('openai/gpt-oss-120b'),
         ollama('gpt-oss:20b'),
       ],
-      ANALYZE: [mistral('mistral-medium-latest'), ollama('gpt-oss:120b'), ollama('gpt-oss:20b')],
+      ANALYZE: [mistral('mistral-large-4'), ollama('gpt-oss:120b'), ollama('gpt-oss:20b')],
       // Sorting must always move off the US default with this mix: the same
       // gpt-oss-120b weights the routing prompts are tuned for, either pulled
       // locally on Ollama or served by TrustedTokens (EU jurisdiction).
       SORT: [ollama('gpt-oss:120b'), trustedTokens('openai/gpt-oss-120b')],
-      PIC2TEXT: [mistral('mistral-medium-latest')],
+      PIC2TEXT: [mistral('mistral-large-4')],
       TEXT2SOUND: [
-        mistral('voxtral-mini-tts-2603'),
+        mistral('voxtral-mini-tts-3-0'),
         { service: 'Piper', providerId: 'piper-multi' },
       ],
     },

@@ -8,6 +8,7 @@ use App\AI\Service\AiFacade;
 use App\Entity\Message;
 use App\Repository\ChatSummaryRepository;
 use App\Repository\MessageRepository;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\Message\Processing\TurnHistoryLoader;
 use App\Service\ModelConfigService;
 use Psr\Cache\CacheItemPoolInterface;
@@ -57,6 +58,7 @@ final readonly class ConversationSummaryService
         private ChatSummaryRepository $chatSummaryRepository,
         private CacheItemPoolInterface $cache,
         private LoggerInterface $logger,
+        private ?SharedChats $shared = null,
     ) {
     }
 
@@ -111,7 +113,7 @@ final readonly class ConversationSummaryService
                 $olderLastId,
             );
             if ([] !== $gap) {
-                $summary = $this->appendRawGap($summary, $gap);
+                $summary = $this->appendRawGap($summary, $gap, $chatId);
             }
         }
 
@@ -125,10 +127,14 @@ final readonly class ConversationSummaryService
      * messages). Bootstrap from scratch otherwise. Safe to call on every turn —
      * no-ops when the store already covers the current older span.
      *
+     * @param int      $userId  whose chat it is
+     * @param int|null $payerId who pays for the summary and picks its model; the owner when null
+     *
      * @return bool true when a new summary was written
      */
-    public function refresh(int $chatId, int $userId): bool
+    public function refresh(int $chatId, int $userId, ?int $payerId = null): bool
     {
+        $payerId ??= $userId;
         if (!$this->config->isEnabled()) {
             return false;
         }
@@ -181,9 +187,9 @@ final readonly class ConversationSummaryService
                 return false;
             }
 
-            $summary = $this->foldIncremental($stored['summary'], $newMessages, $userId, $chatId);
+            $summary = $this->foldIncremental($stored['summary'], $newMessages, $payerId, $chatId);
         } else {
-            $summary = $this->bootstrap($older, $userId, $chatId);
+            $summary = $this->bootstrap($older, $payerId, $chatId);
         }
 
         if (null === $summary || '' === trim($summary)) {
@@ -232,7 +238,7 @@ final readonly class ConversationSummaryService
 
         return $this->callSummarizer(
             ConversationSummaryPrompts::bootstrapSystemPrompt($this->config->getSummaryMaxChars()),
-            ConversationSummaryPrompts::bootstrapUserContent($source, $this->config->getTiers()),
+            ConversationSummaryPrompts::bootstrapUserContent($this->named($chatId, $source), $this->config->getTiers()),
             $userId,
             $chatId,
             'bootstrap',
@@ -246,7 +252,7 @@ final readonly class ConversationSummaryService
     {
         return $this->callSummarizer(
             ConversationSummaryPrompts::incrementalSystemPrompt($this->config->getSummaryMaxChars()),
-            ConversationSummaryPrompts::incrementalUserContent($previousSummary, $newMessages),
+            ConversationSummaryPrompts::incrementalUserContent($previousSummary, $this->named($chatId, $newMessages)),
             $userId,
             $chatId,
             'incremental',
@@ -468,20 +474,32 @@ final readonly class ConversationSummaryService
             $chars += $len;
         }
 
-        return $this->appendRawGap('', array_reverse($kept));
+        return $this->appendRawGap('', array_reverse($kept), $chatId);
     }
 
     /**
      * @param list<Message> $gap
      */
-    private function appendRawGap(string $summary, array $gap): string
+    private function appendRawGap(string $summary, array $gap, int $chatId): string
     {
         $lines = ["\n\n## Recent (not yet condensed)"];
-        foreach ($gap as $msg) {
+        foreach ($this->named($chatId, $gap) as $msg) {
             $lines[] = ConversationSummaryPrompts::renderMessage($msg);
         }
 
         return $this->clip($summary.implode("\n", $lines), $this->config->getSummaryMaxChars() + self::GAP_CHAR_CAP);
+    }
+
+    /**
+     * Who said what, where several people write in the chat.
+     *
+     * @param list<Message> $messages
+     *
+     * @return list<Message>
+     */
+    private function named(int $chatId, array $messages): array
+    {
+        return array_values($this->shared?->named($chatId, $messages) ?? $messages);
     }
 
     /**

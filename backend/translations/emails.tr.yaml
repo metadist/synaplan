@@ -56,6 +56,16 @@ email:
   approval_request:
     subject: 'Onayınızı bekliyor'
     unnamed_tool: 'Bir araç'
+    # The built-in actions, in the words of the approval card (approvals.skillTitle, config.skills.name in the web app).
+    action:
+      'skill:email_me': 'E-posta gönder'
+      'skill:save_to_folder': 'Klasörüne kaydet'
+      'skill:save_to_notion': 'Notion’a kaydet'
+      'skill:calendar_event': 'Takvimine ekle'
+      'skill:share_link': 'Herkese açık bağlantı oluştur'
+      'skill:send_to_platform': 'Bağlı bir platforma gönder'
+      'skill:mcp_action': 'Bağlı bir uygulamadaki verileri değiştir'
+      'code_run': 'Dosyaları kodla işle'
     body: "%tool% onayınızı bekliyor.\n\nHenüz hiçbir şey gönderilmedi. Onaylamak veya reddetmek için Onaylar'ı açın:\n%url%"
 
   approval_digest:
@@ -124,3 +134,25 @@ email:
     owner_restored:
       subject: 'İçeriğini yeniden paylaşabilirsin'
       body: "%item% hakkındaki kararımızı yeniden inceledik. Onu yeniden paylaşabilirsin.\n\nHiçbir şey kendiliğinden yeniden paylaşılmadı: istersen uygulamadan paylaş.\n\n%brand%"
+
+  reload:
+    or_copy: 'Ya da bu bağlantıyı tarayıcına kopyala:'
+    paid:
+      subject: 'Kullanım bütçen yeniden yüklendi: %amount%'
+      title: 'Kullanım bütçen yeniden yüklendi'
+      body: 'Synaplan bütçene %amount% kullanım eklendi. Sen kullanana kadar orada kalır, fatura ayı bittikten sonra da.'
+      auto: 'Bu yükleme kendiliğinden başladı, çünkü bütçenden %trigger% veya daha azı kalmıştı. Tutar kayıtlı ödeme yönteminden alındı.'
+      count: 'Bu fatura ayında %cap% otomatik yüklemeden %count% tanesi kullanıldı.'
+      last: 'Bu, bu fatura ayının son otomatik yüklemesiydi (%count% / %cap%). Bütçe yeniden azaldığında yüklemeyi sen yaparsın.'
+      button: 'Faturayı gör'
+      manage: 'Tutarı faturalandırma sayfanda değiştirir, otomatik yüklemeyi de orada kapatırsın:'
+    failed:
+      title: 'Kullanım bütçeni yeniden yükleyemedik'
+      declined: 'Bütçen, yeniden yüklemenin başladığı tutara indi ve %amount% tutarındaki otomatik yükleme gerçekleşmedi: ödeme yöntemin reddedildi. Hiçbir ücret alınmadı.'
+      confirm: 'Bütçen, yeniden yüklemenin başladığı tutara indi ve %amount% tutarındaki otomatik yükleme seni bekliyor: bankan ödemeyi onaylamanı istiyor ya da kayıtlı bir kart yok. Henüz hiçbir ücret alınmadı.'
+      next: 'Yeniden denemek, faturayı ödemek ya da bu yüklemeyi bitirmek için faturalandırma sayfanı aç. O zamana kadar başka bir otomatik yükleme başlamaz.'
+      unanswered: 'Bütçen, yeniden yüklemenin başladığı tutara indi ve %amount% tutarındaki otomatik yüklemeyi tamamlayamadık: ödeme sağlayıcımız zamanında yanıt vermedi.'
+      unanswered_next: 'Faturalandırma sayfanı aç ve bu yüklemeyi kontrol et. Ödemenin gerçekleşip gerçekleşmediğini orada görür, tekrar deneyebilirsin. O zamana kadar başka bir otomatik yükleme başlamaz.'
+      stopped: 'Bütçen, yeniden yüklemenin başladığı tutara indi ve %amount% tutarındaki otomatik yükleme, birkaç denemeden sonra da başlatılamadı. Hiçbir ücret alınmadı.'
+      stopped_next: 'Elle yüklemek için faturalandırma sayfanı aç. Otomatik yükleme bir sonraki fatura ayında yeniden dener.'
+      button: 'Faturalandırmayı aç'

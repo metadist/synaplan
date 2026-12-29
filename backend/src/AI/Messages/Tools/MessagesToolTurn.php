@@ -85,6 +85,11 @@ final readonly class MessagesToolTurn
         return $profile instanceof RuntimeProfile ? $profile : null;
     }
 
+    /**
+     * The rounds of a run added up. The sum keeps the prompt of its largest
+     * round: a provider's long-context rates apply to one request whose
+     * prompt passes the limit, not to rounds that pass it together (#4137).
+     */
     public static function sumUsage(MessagesUsage $a, MessagesUsage $b): MessagesUsage
     {
         return new MessagesUsage(
@@ -94,6 +99,7 @@ final readonly class MessagesToolTurn
             cacheCreation1hTokens: $a->cacheCreation1hTokens + $b->cacheCreation1hTokens,
             cacheReadTokens: $a->cacheReadTokens + $b->cacheReadTokens,
             stopReason: $b->stopReason ?? $a->stopReason,
+            largestPromptTokens: max($a->largestPrompt(), $b->largestPrompt()),
         );
     }
 

@@ -18,6 +18,7 @@
   "Controller/MessagesApiController.php:set_time_limit(0);",
   "Controller/MessagesApiController.php:set_time_limit(0);",
   "Controller/OpenAICompatibleController.php:set_time_limit(0);",
+  "Controller/ProjectExportController.php:set_time_limit($seconds);",
   "Controller/StreamAttachController.php:set_time_limit(0);",
   "Controller/StreamAttachController.php:usleep(self::POLL_INTERVAL_MICROSECONDS);",
   "Service/Billing/StripeEgressClient.php:usleep((int) ($this->sdk('sleepTime', $numRetries) * 1_000_000));",

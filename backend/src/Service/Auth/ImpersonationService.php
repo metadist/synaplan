@@ -7,6 +7,7 @@ namespace App\Service\Auth;
 use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Security\AccountAccess;
+use App\Security\LocalTestAccountGate;
 use App\Service\Auth\Provider\PartnerAccountGate;
 use App\Service\Iam\AuditLogWriter;
 use App\Service\Iam\IamConfig;
@@ -77,6 +78,7 @@ final readonly class ImpersonationService
         private AuditLogWriter $auditLogWriter,
         private IamConfig $iamConfig,
         private PartnerAccountGate $partners,
+        private LocalTestAccountGate $localTestAccounts,
     ) {
     }
 
@@ -433,6 +435,12 @@ final readonly class ImpersonationService
         // that ends the impersonation included.
         if (!$this->partners->admits($target)) {
             throw new AccessDeniedException(AccountAccess::PARTNER_UNAVAILABLE_MESSAGE);
+        }
+
+        // A local test account has no session outside a development install,
+        // an administrator's included.
+        if (!$this->localTestAccounts->admits($target)) {
+            throw new AccessDeniedException(AccountAccess::SUSPENDED_MESSAGE);
         }
     }
 

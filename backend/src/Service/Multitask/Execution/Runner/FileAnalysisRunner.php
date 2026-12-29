@@ -7,6 +7,7 @@ namespace App\Service\Multitask\Execution\Runner;
 use App\Entity\File;
 use App\Entity\Message;
 use App\Repository\FileRepository;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\File\ConversationFileCatalog;
 use App\Service\Message\ChatErrorPresenter;
 use App\Service\Message\Handler\FileAnalysisHandler;
@@ -148,7 +149,7 @@ final readonly class FileAnalysisRunner implements TaskRunner
         $source = $context->message;
 
         $m = new Message();
-        $m->setUserId((int) $source->getUserId());
+        $m->forTurnOf($source);
         // Handler catalog fallback uses this message's chatId for
         // findFilesByChatId when the history window dropped the upload.
         $m->setChatId($source->getChatId());
@@ -192,7 +193,7 @@ final readonly class FileAnalysisRunner implements TaskRunner
         }
         $messageId = $context->message->getId();
         if ($message->getFiles()->isEmpty() && $message->getFile() > 0 && null !== $this->fileRepository && null !== $messageId) {
-            foreach ($this->fileRepository->findFilesByMessageIds((int) $message->getUserId(), [$messageId], self::MAX_LEGACY_FILES) as $legacy) {
+            foreach ($this->fileRepository->findFilesByMessageIds(Message::personOf($message), [$messageId], self::MAX_LEGACY_FILES) as $legacy) {
                 $message->addFile($legacy);
             }
         }
@@ -254,7 +255,7 @@ final readonly class FileAnalysisRunner implements TaskRunner
             return;
         }
 
-        $userId = (int) $synthetic->getUserId();
+        $userId = Message::personOf($synthetic);
         $attached = 0;
 
         foreach ($picks as $pick) {
@@ -262,7 +263,7 @@ final readonly class FileAnalysisRunner implements TaskRunner
                 continue;
             }
             $file = $this->fileRepository->find($pick->fileId);
-            if ($file instanceof File && $file->getUserId() === $userId) {
+            if ($file instanceof File && SharedChats::mayOpen($file, $userId, $context->options)) {
                 $synthetic->addFile($file);
                 ++$attached;
             }

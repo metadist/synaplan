@@ -34,6 +34,7 @@ const card: GalleryCard = {
   version: null,
   updatedAt: 1,
   starterPrompts: ['Review this NDA'],
+  summary: { key: 'assistants.cardSummary.draft', params: {} },
 }
 
 function mountGallery() {
@@ -61,6 +62,55 @@ describe('AssistantGallery', () => {
       'You have not created an agent yet.'
     )
     expect(wrapper.get('[data-testid="btn-create-assistant"]').text()).toBe('Create agent')
+  })
+
+  it('says a draft is not active yet', async () => {
+    const { wrapper, store } = mountGallery()
+    store.gallery = [card]
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.get('[data-testid="text-assistant-card-summary"]').text()).toBe(
+      'Not active yet.'
+    )
+  })
+
+  it.each([
+    ['paused', 'mine', 'Paused. It does not run until it is resumed.'],
+    ['archived', 'archived', 'Archived. It does not run.'],
+  ])('says that a card with status %s does not run', async (status, list, sentence) => {
+    const { wrapper, store } = mountGallery()
+    store.gallery = [
+      { ...card, status, summary: { key: `assistants.cardSummary.${status}`, params: {} } },
+    ]
+    await wrapper.vm.$nextTick()
+    await wrapper.get(`[data-testid="chip-gallery-${list}"]`).trigger('click')
+
+    expect(wrapper.get('[data-testid="text-assistant-card-summary"]').text()).toBe(sentence)
+  })
+
+  it('says when a published agent runs, what it reads and where the result goes', async () => {
+    const { wrapper, store } = mountGallery()
+    store.gallery = [
+      {
+        ...card,
+        status: 'published',
+        summary: {
+          key: 'assistants.cardSummary.sentence',
+          params: {
+            when: 'daily',
+            at: '07:00',
+            tz: 'Europe/Berlin',
+            reads: 'mailbox',
+            saves: 'email',
+          },
+        },
+      },
+    ]
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.get('[data-testid="text-assistant-card-summary"]').text()).toBe(
+      'Runs every day at 07:00 (Europe/Berlin). Reads the connected mailbox and delivers an email to you.'
+    )
   })
 
   it('emits start-chat with the card id', async () => {

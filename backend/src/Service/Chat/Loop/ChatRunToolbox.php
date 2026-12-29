@@ -29,6 +29,9 @@ interface ChatRunToolbox
      */
     public function run(ChatRunScope $scope, ChatRunState $state, array $call, ?int $approvalId = null): ChatToolResult;
 
+    /** A call the person did not approve, under the tool's own title where it has one: nothing runs. */
+    public function declined(ChatRunScope $scope, string $name, string $text): ChatToolResult;
+
     /** A read whose repeat with the same arguments may be answered from the transcript. */
     public function isRead(string $name): bool;
 }

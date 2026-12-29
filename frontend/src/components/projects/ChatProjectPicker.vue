@@ -11,7 +11,7 @@
       :title="$t('projects.picker.label', { name: label })"
       :aria-expanded="open"
       aria-haspopup="menu"
-      :disabled="busy"
+      :disabled="busy || locked"
       data-testid="btn-chat-project"
       @click="toggle"
     >
@@ -59,8 +59,12 @@
           />
           <span class="truncate">{{ project.name }}</span>
         </button>
-        <p v-if="store.projects.length === 0" class="px-3 py-1 text-xs txt-secondary">
-          {{ $t('projects.picker.empty') }}
+        <p
+          v-if="store.projects.length === 0"
+          class="max-w-xs whitespace-normal px-3 py-1 text-xs txt-secondary"
+          data-testid="text-chat-project-empty"
+        >
+          {{ $t(isPhoneChrome ? 'projects.picker.emptyPhone' : 'projects.picker.empty') }}
         </p>
         <div
           v-if="current"
@@ -98,12 +102,17 @@ import { useChatsStore } from '@/stores/chats'
 import { useNotification } from '@/composables/useNotification'
 import { useFullscreenTeleportTarget } from '@/composables/useFullscreenTeleportTarget'
 import { useMediaQuery } from '@/composables/useMediaQuery'
+import { usePhoneChrome } from '@/composables/usePhoneChrome'
 
 const EDGE_GAP = 8
 const GAP = 6
 
-/** The composer is only offered where the chat is the signed-in person's own. */
-const props = defineProps<{ enabled: boolean }>()
+const props = defineProps<{
+  /** The composer is only offered where the chat is the signed-in person's own. */
+  enabled: boolean
+  /** New Chat is replacing the chat on screen: no pick moves it any more. */
+  locked?: boolean
+}>()
 
 const { t } = useI18n()
 const store = useProjectsStore()
@@ -113,6 +122,8 @@ const { error: showError } = useNotification()
 const { teleportTarget } = useFullscreenTeleportTarget()
 /** The chip shows from md up; on a phone the plus menu opens the same list. */
 const desktop = useMediaQuery('(min-width: 768px)')
+/** Where the menu button stands instead of the sidebar; also a phone on its side. */
+const { isPhoneChrome } = usePhoneChrome()
 
 const open = ref(false)
 const busy = ref(false)
@@ -178,7 +189,7 @@ function onKeydown(event: KeyboardEvent): void {
 
 /** A blank page has no chat yet; picking a project there creates it, as sending would. */
 async function choose(projectId: string | null): Promise<void> {
-  if (busy.value || projectId === (current.value?.id ?? null)) return close()
+  if (busy.value || props.locked || projectId === (current.value?.id ?? null)) return close()
   busy.value = true
   open.value = false
   try {

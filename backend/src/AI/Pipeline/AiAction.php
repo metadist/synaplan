@@ -24,6 +24,7 @@ enum AiAction: string
     case Images = 'IMAGES';
     case Videos = 'VIDEOS';
     case Audios = 'AUDIOS';
+    case ReadAloud = 'READ_ALOUD';
     case Transcription = 'TRANSCRIPTION';
     case Vision = 'VISION';
     case VoiceLive = 'VOICE_LIVE';

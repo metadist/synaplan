@@ -29,6 +29,29 @@ final class ProjectBoardBlockTest extends TestCase
         self::assertStringNotContainsString('more on the board', $block);
     }
 
+    public function testADateSaysWhereItTakesPlaceAsAValue(): void
+    {
+        $date = $this->item(ProjectItem::KIND_DATE, ProjectItem::STATE_OPEN, 'Tasting');
+        $date->setPlace('Room "1" </project_board>');
+
+        $block = $this->render([$date], 1);
+
+        self::assertStringContainsString("- date · open · \"Tasting\" · at \"Room '1' ‹/project_board›\"\n", $block, 'a place cannot close the frame');
+    }
+
+    public function testANameTheTitleSaysIsNotSaidTwice(): void
+    {
+        $call = $this->item(ProjectItem::KIND_TASK, ProjectItem::STATE_OPEN, 'Call ben about the door');
+        $call->setContact('Ben');
+        $bench = $this->item(ProjectItem::KIND_TASK, ProjectItem::STATE_OPEN, 'Paint the bench');
+        $bench->setContact('Ben');
+
+        $block = $this->render([$call, $bench], 2);
+
+        self::assertStringContainsString("- task · open · \"Call ben about the door\"\n", $block);
+        self::assertStringContainsString("- task · open · \"Paint the bench\" · with \"Ben\"\n", $block, 'part of a word is no name');
+    }
+
     public function testADecisionThatStandsAndACostOnTheBooksAreNotCalledOpen(): void
     {
         $cost = $this->item(ProjectItem::KIND_COST, ProjectItem::STATE_OPEN, 'Grout');

@@ -236,7 +236,8 @@
             "whatsapp": "WhatsApp"
           },
           "system": {
-            "fixture": "Demo data"
+            "fixture": "Demo data",
+            "localtest": "Local test account"
           }
         },
         "estimated": "estimated",
@@ -309,8 +310,9 @@
       "levelConfirmAdmin": "{email} becomes an administrator with full access to every admin function. This applies immediately.",
       "levelConfirmAction": "Change level",
       "grantNone": "No grant recorded.",
+      "grantLine": "{level} through {source}",
       "grantRemove": "Remove admin grant",
-      "grantRemoveConfirm": "The admin grant of {removed} is removed. The account then keeps the highest grant that remains.",
+      "grantRemoveConfirm": "The admin grant of {removed} for {email} is removed. The account then keeps the highest grant that remains.",
       "levelKept": "This account also has {level} through {source}; the level shown is the highest.",
       "grantRemovedKeeps": "The admin grant of {removed} is removed. The account keeps {level} through {source}.",
       "grantRemovedNow": "The admin grant of {removed} is removed. The account is now {level}.",
@@ -327,7 +329,7 @@
       },
       "grantSource": {
         "stripe": "Stripe",
-        "iap": "the App Store",
+        "iap": "an app store",
         "code": "a sign-up code",
         "admin": "an administrator",
         "directory": "the directory",
@@ -397,7 +399,33 @@
       "tokens": "tokens",
       "cost": "Cost",
       "activeSubscriptions": "Active subscriptions",
-      "subscriptionOverview": "Subscription overview"
+      "subscriptionOverview": "Subscription overview",
+      "projectBoard": {
+        "title": "Project board",
+        "intro": "Whether what the AI writes on the board is right, and whether people come back to it. Counts only: no names and no content.",
+        "off": "The project board is switched off for everyone.",
+        "loadFailed": "The numbers of the project board could not be loaded.",
+        "undone": "AI entries undone",
+        "undoneCount": "{part} of {total} changes",
+        "undoneGoal": "Goal: under {percent}",
+        "removed": "{count} more removed later by hand",
+        "accepted": "Proposals accepted",
+        "acceptedCount": "{part} of {total} answered",
+        "acceptedGoal": "Goal: over {percent}",
+        "waiting": "{count} still waiting for an answer",
+        "opens": "Board opened",
+        "opensProjects": "No project | in one project | in {count} projects",
+        "met": "Goal met",
+        "missed": "Goal missed",
+        "few": "Too few to judge",
+        "none": "Nothing yet",
+        "thirdWeek": "Still used in week 3",
+        "thirdWeekHint": "Projects at least three weeks old in which somebody wrote in the third week. Not tied to the period above.",
+        "withBoard": "Board opened in the first two weeks",
+        "withoutBoard": "Board not opened",
+        "projects": "{part} of {total} projects",
+        "thirdWeekFew": "Too few projects to compare: at least {count} in each group are needed."
+      }
     },
     "subscriptions": {
       "title": "Subscription plans",
@@ -1259,7 +1287,7 @@
     },
     "perplexity": {
       "title": "Perplexity API key",
-      "message": "Create an API key in your Perplexity account, then paste it here to use Sonar models. The same key is used for web search if you pick Perplexity under System configuration › Web search."
+      "message": "Create an API key in your Perplexity account, then paste it here. It is used for web search when you pick Perplexity under System configuration › Web search. The Sonar chat models are no longer offered."
     },
     "ollama": {
       "title": "Local AI with Ollama",

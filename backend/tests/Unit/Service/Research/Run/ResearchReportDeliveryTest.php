@@ -11,6 +11,7 @@ use App\Repository\ChatRepository;
 use App\Repository\MessageMetaRepository;
 use App\Repository\SearchResultRepository;
 use App\Repository\UserRepository;
+use App\Service\Chat\Loop\ChatRunEnd;
 use App\Service\Research\Run\Ledger\EvidenceCard;
 use App\Service\Research\Run\Ledger\Source;
 use App\Service\Research\Run\ResearchBudget;
@@ -24,6 +25,7 @@ use App\Service\Research\Run\ResearchRunRef;
 use App\Service\Research\Run\ResearchRunState;
 use App\Service\Research\Run\ResearchStatus;
 use App\Service\Research\Run\Stage\ResearchCallUsage;
+use App\Tests\Support\ChatOfOnePerson;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -152,6 +154,19 @@ final class ResearchReportDeliveryTest extends ResearchUnitCase
         self::assertSame([], $this->posted);
     }
 
+    /** It may have read files of the person who asked; they read it on the run's own card. */
+    public function testInAChatSeveralPeopleWriteInNowTheReportIsNotPosted(): void
+    {
+        $state = $this->finished(ResearchStatus::Complete, ResearchOutcome::COMPLETE, 'Found in your own notes: 14 euros.', 11);
+
+        $this->delivery(shared: true)->deliver($state);
+
+        self::assertCount(1, $this->posted);
+        self::assertSame(ChatRunEnd::ChatShared->sentence('de'), $this->posted[0]->getText());
+        self::assertSame([], $this->savedSources);
+        self::assertSame($state->ref->id, $this->posted[0]->getMeta('research_run_id'));
+    }
+
     private function finished(ResearchStatus $status, string $code, ?string $report, ?int $chatId): ResearchRunState
     {
         $created = $this->clock->now();
@@ -167,12 +182,13 @@ final class ResearchReportDeliveryTest extends ResearchUnitCase
         return $state;
     }
 
-    private function delivery(?Message $announcing = null): ResearchReportDelivery
+    private function delivery(?Message $announcing = null, bool $shared = false): ResearchReportDelivery
     {
         $metas = $this->createStub(MessageMetaRepository::class);
         $metas->method('findMessageInChatByMeta')->willReturn($announcing);
         $mine = $this->createStub(Chat::class);
         $mine->method('getUserId')->willReturn(7);
+        $mine->method('getId')->willReturn(11);
         $theirs = $this->createStub(Chat::class);
         $theirs->method('getUserId')->willReturn(8);
         $chats = $this->createStub(ChatRepository::class);
@@ -211,6 +227,7 @@ final class ResearchReportDeliveryTest extends ResearchUnitCase
             new NullLogger(),
             $metas,
             $sources,
+            $shared ? ChatOfOnePerson::joinedByOthers() : ChatOfOnePerson::shared(),
         );
     }
 }

@@ -21,9 +21,16 @@ use Psr\Clock\ClockInterface;
  * Posts a finished chat run into its chat, once, on the server. The text is
  * what the run already said while it worked, then its answer when that was
  * not said as it came; a run that ended without one gets the one true
- * sentence for why it ended, except a run its person stopped: that one keeps
- * what it said and adds nothing.
- * Once posted, the run queues the project brief and the memory step.
+ * sentence for why it ended, except where nothing is left to explain
+ * ({@see last()}).
+ * Once posted, the run queues the project brief and the memory step and
+ * names a chat that has no title yet.
+ *
+ * A run in somebody else's chat posts under the question its person asked
+ * there, also when they were removed while it worked: the result stays. A
+ * project learns from the exchanges of its owner only. A run that ended
+ * because others came into the chat posts the reason alone: what it said was
+ * for one person, and nobody else has read it yet.
  */
 final readonly class ChatRunDelivery
 {
@@ -41,6 +48,7 @@ final readonly class ChatRunDelivery
         private ProjectBriefDispatcher $projectBrief,
         private ChatRunMemory $memory,
         private ProjectBoardDispatcher $projectBoard,
+        private ChatRunTitle $title,
     ) {
         $this->once = new RunDelivery($keys, RunKeyspace::runs());
     }
@@ -55,18 +63,25 @@ final readonly class ChatRunDelivery
 
         return $this->once->once($state->runId, function () use ($state): void {
             $chat = $this->chats->find($state->chatId);
-            if (!$chat instanceof Chat || $chat->getUserId() !== $state->userId) {
+            $question = $this->question($state);
+            if (!$chat instanceof Chat || ($chat->getUserId() !== $state->userId && null === $question)) {
                 return;
             }
-            $this->post($state, $chat);
-            $this->projectBrief->afterAnswer($chat);
-            $this->projectBoard->afterAnswer($chat);
+            $this->post($state, $chat, $question);
+            if ($chat->getUserId() === $state->userId) {
+                $this->projectBrief->afterAnswer($chat);
+                $this->projectBoard->afterAnswer($chat, ChatRunQuestions::answeredIn($state->messages));
+            }
             $this->memory->afterAnswer($state, self::text($state));
+            $this->title->afterAnswer($state, $chat);
         });
     }
 
     public static function text(ChatRunState $state): string
     {
+        if (ChatRunEnd::ChatShared === $state->end) {
+            return ChatRunEnd::ChatShared->sentence($state->locale);
+        }
         $text = self::answered($state);
         $note = $state->note ?? '';
         if ('' === trim($note)) {
@@ -80,8 +95,11 @@ final readonly class ChatRunDelivery
     public static function rest(ChatRunState $state): string
     {
         $text = self::text($state);
+        if (str_starts_with($text, $state->said)) {
+            return substr($text, \strlen($state->said));
+        }
 
-        return str_starts_with($text, $state->said) ? substr($text, \strlen($state->said)) : $text;
+        return ('' === trim($state->said) ? '' : self::gap($state->said)).$text;
     }
 
     /**
@@ -116,7 +134,11 @@ final readonly class ChatRunDelivery
         return str_ends_with($text, "\n\n") ? '' : "\n\n";
     }
 
-    /** The answer, or the sentence for why the run ended without one. A stop by its person adds nothing, and neither does their answer in a chat message. */
+    /**
+     * The answer, or the sentence for why the run ended without one. A stop by
+     * its person adds nothing, and neither does their answer in a chat message
+     * or a run whose answer is the media it made.
+     */
     private static function last(ChatRunState $state): string
     {
         if (null !== $state->answer && '' !== trim($state->answer)) {
@@ -126,18 +148,22 @@ final readonly class ChatRunDelivery
         if (ChatRunEnd::StoppedByUser === $end || ChatRunEnd::AnsweredInChat === $end) {
             return '';
         }
+        if (ChatRunEnd::Answered === $end && ChatRunMediaBook::hasFile($state)) {
+            return '';
+        }
         $sentence = $end->sentence($state->locale);
 
         return '' !== $sentence ? $sentence : ChatRunEnd::NoProgress->sentence($state->locale);
     }
 
-    private function post(ChatRunState $state, Chat $chat): void
+    private function post(ChatRunState $state, Chat $chat, ?Message $question): void
     {
         $now = $this->clock->now()->getTimestamp();
         $reply = $this->replyRow($state)
             ?? $this->metas->findMessageInChatByMeta((int) $chat->getId(), self::META, $state->runId)
             ?? (new Message())
-                ->setUserId($state->userId)
+                ->setUserId($chat->getUserId())
+                ->setAuthorId(null === $question ? null : Message::personOf($question))
                 ->setChat($chat)
                 ->setTrackingId($now)
                 ->setProviderIndex('CHAT_RUN')
@@ -153,19 +179,27 @@ final readonly class ChatRunDelivery
             ->setMeta(self::META, $state->runId);
         ChatRunUsage::attach($reply, $state);
         $this->em->persist($reply);
-        $incoming = null === $state->incomingMessageId ? null : $this->messages->find($state->incomingMessageId);
-        if ($incoming instanceof Message && $incoming->getChatId() === $state->chatId && 'IN' === $incoming->getDirection()) {
-            $incoming->setStatus('complete');
-        }
+        $question?->setStatus('complete');
         $chat->updateTimestamp();
         $this->em->flush();
     }
 
-    /** The message the turn wrote for the answer, when it is an answer in this run's chat. */
+    /** The message the person asked in, when it is theirs and in this run's chat. */
+    private function question(ChatRunState $state): ?Message
+    {
+        return $this->ownRow($state, $state->incomingMessageId, 'IN');
+    }
+
+    /** The message the turn wrote for the answer, when it is an answer to this person in this run's chat. */
     private function replyRow(ChatRunState $state): ?Message
     {
-        $row = null === $state->replyMessageId ? null : $this->messages->find($state->replyMessageId);
-        if (!$row instanceof Message || $row->getChatId() !== $state->chatId || $row->getUserId() !== $state->userId || 'OUT' !== $row->getDirection()) {
+        return $this->ownRow($state, $state->replyMessageId, 'OUT');
+    }
+
+    private function ownRow(ChatRunState $state, ?int $id, string $direction): ?Message
+    {
+        $row = null === $id ? null : $this->messages->find($id);
+        if (!$row instanceof Message || $row->getChatId() !== $state->chatId || Message::personOf($row) !== $state->userId || $direction !== $row->getDirection()) {
             return null;
         }
 

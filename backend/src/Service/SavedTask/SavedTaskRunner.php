@@ -16,8 +16,8 @@ use App\Repository\PromptRepository;
 use App\Repository\SavedTaskRepository;
 use App\Repository\SavedTaskRunRepository;
 use App\Repository\UserRepository;
-use App\Service\Media\GeneratedFileRegistrar;
 use App\Service\Message\MessageProcessor;
+use App\Service\Multitask\Execution\ReplyLanguage;
 use App\Service\Multitask\TaskPlanExecutor;
 use App\Service\Multitask\TaskPlanStore;
 use App\Service\RateLimitService;
@@ -51,10 +51,10 @@ final readonly class SavedTaskRunner
         private MessageProcessor $processor,
         private RateLimitService $rateLimits,
         private TaskPlanStore $planStore,
-        private GeneratedFileRegistrar $generatedFiles,
+        private SavedTaskReplyFiles $replyFiles,
         private SavedTaskResultMail $resultMail,
         private LoggerInterface $logger,
-        private SavedTaskOutcomeNarrator $outcomeNarrator = new SavedTaskOutcomeNarrator(),
+        private SavedTaskOutcomeNarrator $outcomeNarrator,
     ) {
     }
 
@@ -64,9 +64,17 @@ final readonly class SavedTaskRunner
      * (the pinned prompt body) is used, so "Run now" and scheduled runs never
      * need a synthetic message.
      *
+     * A task that is turned off starts by hand only ("Run now" tries a task
+     * before it is turned on, or after it was paused). Every automatic start
+     * is refused, whatever picked the task: a schedule, a webhook, a mailbox,
+     * a watched page or folder.
+     *
      * @param array<string, mixed> $triggerPayload JSON body from an inbound webhook, if any
      *
      * @return array{run: SavedTaskRun, task: SavedTask}
+     *
+     * @throws SavedTaskDisabledException when Saved Tasks are off, the task is turned off and the start is automatic, or its agent is paused or archived
+     * @throws SavedTaskNotFoundException
      */
     public function run(int $ownerId, int $taskId, string $messageText = '', string $trigger = 'manual', array $triggerPayload = []): array
     {
@@ -78,6 +86,9 @@ final readonly class SavedTaskRunner
         if (null === $task) {
             throw new SavedTaskNotFoundException();
         }
+        if (!$task->isEnabled() && SavedTask::TRIGGER_MANUAL !== $trigger) {
+            throw new SavedTaskDisabledException(SavedTaskDisabledException::TASK_OFF);
+        }
 
         $user = $this->ownerWhoCanRun($task, $ownerId);
 
@@ -88,12 +99,12 @@ final readonly class SavedTaskRunner
 
         $limit = $this->rateLimits->checkLimit($user, 'MESSAGES');
         if (empty($limit['allowed'])) {
-            return $this->fail($task, $run, 'Your usage limit was reached, so this run was skipped.');
+            return $this->fail($task, $run, $this->outcomeNarrator->notStarted('usage_limit', $user->getLocale()));
         }
 
         $prompt = $this->prompts->find($task->getPromptId());
         if (!$prompt instanceof Prompt || !$prompt->isEnabled()) {
-            return $this->fail($task, $run, 'The AI instruction for this task is missing or turned off.');
+            return $this->fail($task, $run, $this->outcomeNarrator->notStarted('instruction_missing', $user->getLocale()));
         }
 
         $text = trim($messageText);
@@ -101,7 +112,7 @@ final readonly class SavedTaskRunner
             $text = trim($prompt->getPrompt());
         }
         if ('' === $text) {
-            return $this->fail($task, $run, 'The AI instruction for this task is empty.');
+            return $this->fail($task, $run, $this->outcomeNarrator->notStarted('instruction_empty', $user->getLocale()));
         }
 
         $messageId = null;
@@ -126,7 +137,7 @@ final readonly class SavedTaskRunner
             $this->em->flush();
             $messageId = $message->getId();
 
-            $result = $this->processor->process($message, $this->processorOptions($task, $prompt, (int) $run->getId(), $triggerPayload));
+            $result = $this->processor->process($message, $this->processorOptions($task, $prompt, $user, (int) $run->getId(), $triggerPayload));
 
             $ok = !empty($result['success']);
             $snapshot = null !== $messageId ? $this->planStore->loadCards($messageId) : [];
@@ -143,11 +154,8 @@ final readonly class SavedTaskRunner
             $this->em->flush();
 
             if (!$ok) {
-                $reason = $this->outcomeNarrator->failureMessage(
-                    $result,
-                    $snapshot,
-                    is_string($result['error'] ?? null) ? $result['error'] : null,
-                );
+                $error = is_string($result['error'] ?? null) ? $result['error'] : null;
+                $reason = $this->outcomeNarrator->failureMessage($result, $snapshot, $error, $user->getLocale());
 
                 return $this->fail($task, $run, $reason, $messageId, $snapshot);
             }
@@ -177,7 +185,7 @@ final readonly class SavedTaskRunner
             return $this->fail(
                 $task,
                 $run,
-                $this->outcomeNarrator->failureMessage([], $snapshot),
+                $this->outcomeNarrator->failureMessage([], $snapshot, null, $user->getLocale()),
                 $messageId,
                 [] !== $snapshot ? $snapshot : null,
             );
@@ -220,24 +228,19 @@ final readonly class SavedTaskRunner
      *
      * @return array<string, mixed>
      */
-    private function processorOptions(SavedTask $task, Prompt $prompt, ?int $runId = null, array $triggerPayload = []): array
+    private function processorOptions(SavedTask $task, Prompt $prompt, User $owner, ?int $runId = null, array $triggerPayload = []): array
     {
         $options = [
             'saved_task' => true,
             'saved_task_id' => (int) $task->getId(),
             'saved_task_name' => $task->getName(),
             AiChatUsageMeter::USAGE_SOURCE => 'SAVED_TASK',
-        ];
+        ] + ReplyLanguage::optionFor($owner->getPreferredLanguage());
         if ([] !== $triggerPayload) {
             $options['trigger_payload'] = $triggerPayload;
         }
-        if (!str_starts_with($prompt->getTopic(), self::CHAT_INSTRUCTION_TOPIC_PREFIX)) {
-            $options['fixed_task_prompt'] = $prompt->getTopic();
-        }
-        $agentId = (int) ($task->getTriggerConfig()['agentId'] ?? 0);
-        if ($agentId > 0) {
-            $options['agentId'] = $agentId;
-        }
+        $options += SavedTaskAgentPin::startOptions($task, $prompt);
+        $agentId = (int) ($options['agentId'] ?? 0);
         // A schedule is an order, not a chat turn the sorter may shrug off.
         // Internet still off on the assistant blocks the search later; media
         // topics never search. A chat "schedule this" has no assistant id
@@ -260,14 +263,20 @@ final readonly class SavedTaskRunner
             'ownerId' => $ownerId,
         ]);
         if ($agent instanceof Agent && $agent->isPaused()) {
-            throw new SavedTaskDisabledException('This agent is paused.');
+            throw new SavedTaskDisabledException(SavedTaskDisabledException::AGENT_PAUSED);
+        }
+        // Archiving turns off the tasks the agent's triggers made. Its owner
+        // can still press "Run now" on one, turn it on again, or have another
+        // task on the same prompt: none of them starts while it is archived.
+        if ($agent instanceof Agent && $agent->isArchived()) {
+            throw new SavedTaskDisabledException(SavedTaskDisabledException::AGENT_ARCHIVED);
         }
 
         $user = $this->users->find($ownerId);
         if (!$user instanceof User || !$user->isActive()) {
             $task->setEnabled(false);
             $this->tasks->save($task);
-            throw new SavedTaskDisabledException('This account cannot run Saved Tasks');
+            throw new SavedTaskDisabledException(SavedTaskDisabledException::NO_ACCOUNT);
         }
 
         return $user;
@@ -280,6 +289,7 @@ final readonly class SavedTaskRunner
      */
     private function fail(SavedTask $task, SavedTaskRun $run, string $error, ?int $messageId = null, ?array $snapshot = null): array
     {
+        $wasEnabled = $task->isEnabled();
         $run->markFailed($error, $messageId, null !== $snapshot ? ['cards' => $snapshot] : null);
         $task->recordFailure();
         $this->runs->save($run);
@@ -293,7 +303,9 @@ final readonly class SavedTaskRunner
             }
         }
 
-        if ($task->isAutoPaused()) {
+        // The owner hears when this failure paused the task, not on every
+        // try of a task that is paused already.
+        if ($wasEnabled && $task->isAutoPaused()) {
             $this->notifyPaused($task, $error);
         }
 
@@ -338,9 +350,7 @@ final readonly class SavedTaskRunner
         $out->setText($content);
         $out->setDirection('OUT');
         $out->setStatus('complete');
-        $out->setFile(null !== $file ? 1 : 0);
-        $out->setFilePath(is_string($file['path'] ?? null) ? $file['path'] : '');
-        $out->setFileType(is_string($file['type'] ?? null) ? $file['type'] : '');
+        $this->replyFiles->putOn($out, $file);
         $this->em->persist($out);
         // MessageMeta copies the message id on setMeta(), so the OUT message
         // must be flushed (id assigned) BEFORE any metadata is attached.
@@ -363,7 +373,8 @@ final readonly class SavedTaskRunner
 
         $this->em->flush();
 
-        $this->registerGeneratedFiles($out, $metadata);
+        $files = is_array($metadata['files'] ?? null) && [] !== $metadata['files'] ? $metadata['files'] : [$file];
+        $this->replyFiles->register($out, $files, is_string($metadata['provider'] ?? null) ? $metadata['provider'] : null);
     }
 
     /**
@@ -421,49 +432,6 @@ final readonly class SavedTaskRunner
     }
 
     /**
-     * Registers every DAG output file as a BFILES row so it shows in the file
-     * manager's Generated gallery. The web streaming channel does this in
-     * StreamController::persistTaskPlanFiles — scheduled/manual Saved Task runs
-     * bypass SSE entirely, so without this an audio or .ics artefact from a
-     * task run existed only as a chat download link. Registration is
-     * idempotent per (user, path), so files whose generators already created a
-     * row (images, documents) are simply found, never duplicated.
-     *
-     * @param array<string, mixed> $metadata handler response metadata
-     */
-    private function registerGeneratedFiles(Message $out, array $metadata): void
-    {
-        $taskFiles = is_array($metadata['files'] ?? null) ? $metadata['files'] : [];
-        if ([] === $taskFiles && is_array($metadata['file'] ?? null)) {
-            $taskFiles = [$metadata['file']];
-        }
-
-        $provider = is_string($metadata['provider'] ?? null) ? $metadata['provider'] : null;
-
-        foreach ($taskFiles as $taskFile) {
-            if (!is_array($taskFile)) {
-                continue;
-            }
-            $path = is_string($taskFile['local_path'] ?? null) && '' !== $taskFile['local_path']
-                ? $taskFile['local_path']
-                : (is_string($taskFile['path'] ?? null) ? $taskFile['path'] : null);
-            if (null === $path || '' === $path) {
-                continue;
-            }
-
-            $this->generatedFiles->register(
-                $out->getUserId(),
-                $path,
-                is_string($taskFile['type'] ?? null) ? $taskFile['type'] : '',
-                $out->getId(),
-                $provider,
-                false,
-                is_string($taskFile['source_text'] ?? null) ? $taskFile['source_text'] : null,
-            );
-        }
-    }
-
-    /**
      * What the resume needs besides the step cards. It re-resolves step
      * inputs, so a webhook-started run needs its starting event again or
      * `from: trigger` values come back null. A task without steps of its own
@@ -474,20 +442,23 @@ final readonly class SavedTaskRunner
      * @param list<array<string, mixed>> $snapshot
      * @param array<string, mixed>       $triggerPayload
      *
-     * @return array<string, mixed>|null
+     * @return array<string, mixed>
      */
-    private function waitingSnapshot(SavedTask $task, array $result, array $snapshot, array $triggerPayload): ?array
+    private function waitingSnapshot(SavedTask $task, array $result, array $snapshot, array $triggerPayload): array
     {
         $waiting = [] !== $snapshot ? ['cards' => $snapshot] : [];
         if ([] !== $triggerPayload) {
             $waiting['trigger_payload'] = $triggerPayload;
         }
+        // The steps after the pause run with the agent of the steps before
+        // it, and without one when those had none.
+        $waiting += SavedTaskAgentPin::runAgent(is_array($result['classification'] ?? null) ? $result['classification'] : []);
         $definition = $result['response']['metadata'][TaskPlanExecutor::PLAN_DEFINITION_KEY] ?? null;
         if (null === $task->getGraph() && is_array($definition) && [] !== ($definition['tasks'] ?? [])) {
             $waiting[SavedTaskPlanFactory::RUN_PLAN] = $definition;
         }
 
-        return [] !== $waiting ? $waiting : null;
+        return $waiting;
     }
 
     /**
@@ -562,7 +533,8 @@ final readonly class SavedTaskRunner
     /**
      * Counts the run, delivers the reply when the task chose email, and
      * closes the books. A result that should have been mailed but could not
-     * be is a failed run, never a silent success.
+     * be is a failed run, never a silent success, and so is a run in which
+     * no step succeeded.
      *
      * @param array<string, mixed>                            $result
      * @param list<array<string, mixed>>|array<string, mixed> $snapshot
@@ -571,7 +543,16 @@ final readonly class SavedTaskRunner
      */
     private function completeRun(SavedTask $task, SavedTaskRun $run, User $user, array $result, Chat $chat, string $text, ?int $messageId, array $snapshot): array
     {
+        // The run was served, whatever its steps did: it counts against the
+        // message allowance like every other run.
         $this->recordRun($user, $result, $chat, $text);
+
+        // The reply in the chat already says what went wrong. The run itself
+        // must not read as a success: it counts toward the auto-pause.
+        $nothingSucceeded = $this->outcomeNarrator->nothingSucceeded($result, $snapshot, $user->getLocale());
+        if (null !== $nothingSucceeded) {
+            return $this->fail($task, $run, $nothingSucceeded, $messageId, $snapshot);
+        }
 
         $content = $result['response']['content'] ?? null;
         $mailError = $this->resultMail->deliver($task, $user, is_string($content) ? $content : '');

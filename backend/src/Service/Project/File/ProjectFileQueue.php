@@ -10,9 +10,9 @@ use App\Entity\ProjectFile;
 use App\Entity\User;
 use App\Message\ProcessProjectFile;
 use App\Repository\FileRepository;
+use App\Repository\FolderFileQuery;
 use App\Repository\ProjectFileRepository;
 use App\Service\File\Mail\MailFilesConfig;
-use App\Service\Project\ProjectException;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -28,6 +28,7 @@ final readonly class ProjectFileQueue
         private ProjectFileLane $lane,
         private ProjectFileRepository $rows,
         private FileRepository $files,
+        private FolderFileQuery $folder,
         private RateLimitService $rates,
         private EntityManagerInterface $em,
         private ProjectFileRows $recorder,
@@ -103,24 +104,36 @@ final readonly class ProjectFileQueue
      */
     public function readAll(Project $project, User $user): int
     {
-        if (!($this->rates->checkLimit($user, 'FILE_ANALYSIS')['allowed'] ?? false)
-            || !$this->rates->checkCostBudget($user)['allowed']
-        ) {
-            throw ProjectException::rateLimited('Your limit for reading files is used up for now');
-        }
-        $rows = $this->rows->byFileInProject((int) $project->getId());
+        FileReadingAdmission::admit($this->rates, $user);
         $queued = [];
-        foreach ($this->files->findByUserAndGroupKey($project->getUserId(), $project->getGroupKey()) as $file) {
-            $row = $rows[(int) $file->getId()] ?? null;
-            if (ProjectSourcePresenter::isUnread($file, $row)) {
-                $row ??= $this->recorder->record($project, $file, (int) $user->getId());
-                $row->setReadQueuedAt(time());
-                $queued[] = (int) $file->getId();
+        $before = null;
+        do {
+            $files = $this->folder->part($project->getUserId(), $project->getGroupKey(), $before);
+            $rows = $this->rows->byFiles((int) $project->getId(), array_column($files, 'id'));
+            foreach ($files as $file) {
+                $before = $file->id;
+                $row = $rows[$file->id] ?? null;
+                if (!ProjectSourcePresenter::isUnread($file, $row)) {
+                    continue;
+                }
+                $row ??= $this->newRow($project, $file->id, $user);
+                if (null !== $row) {
+                    $row->setReadQueuedAt(time());
+                    $queued[] = $file->id;
+                }
             }
-        }
+        } while (FolderFileQuery::PART === \count($files));
         $this->em->flush();
         $this->lane->handOver((int) $project->getId(), $queued);
 
         return \count($queued);
+    }
+
+    /** Null when the file was deleted a moment ago. */
+    private function newRow(Project $project, int $fileId, User $user): ?ProjectFile
+    {
+        $file = $this->files->find($fileId);
+
+        return $file instanceof File ? $this->recorder->record($project, $file, (int) $user->getId()) : null;
     }
 }

@@ -1,4 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import de from '@/i18n/locales/de/chat.json'
+import en from '@/i18n/locales/en/chat.json'
+import es from '@/i18n/locales/es/chat.json'
+import fr from '@/i18n/locales/fr/chat.json'
+import tr from '@/i18n/locales/tr/chat.json'
 import {
   addStep,
   toolActivity,
@@ -17,6 +22,10 @@ import {
 
 function tool(seq: number, name: string, args = '{}'): RunToolStep {
   return stepFrom(seq, 'tool.result', { tool: name, args, result: 'ok' }) as RunToolStep
+}
+
+function declined(seq: number, name: string): RunToolStep {
+  return stepFrom(seq, 'tool.result', { tool: name, declined: true }) as RunToolStep
 }
 
 describe('run steps from events', () => {
@@ -43,6 +52,7 @@ describe('run steps from events', () => {
       result: 'Ada Lovelace',
       truncated: true,
       failed: false,
+      declined: false,
       ms: 1219,
       chars: 9000,
     })
@@ -126,9 +136,38 @@ describe('run step rows', () => {
   })
 
   it('names the tools it knows and calls every other one a tool', () => {
-    expect(toolVerbKey('web_search')).toBe('web_search')
-    expect(toolVerbKey('query_table')).toBe('query_table')
-    expect(toolVerbKey('mcp__crm__delete_everything')).toBe('tool')
+    expect(toolVerbKey(tool(1, 'web_search'))).toBe('did.web_search')
+    expect(toolVerbKey(tool(1, 'query_table'))).toBe('did.query_table')
+    expect(toolVerbKey(tool(1, 'mcp__crm__delete_everything'))).toBe('did.tool')
+  })
+
+  it('says that a declined call did not happen, whatever tool it was', () => {
+    expect(declined(1, 'send_mail')).toMatchObject({ declined: true, failed: false })
+    expect(toolVerbKey(declined(1, 'send_mail'))).toBe('notDone.send_mail')
+    expect(toolVerbKey(declined(1, 'mcp__crm__delete_everything'))).toBe('notDone.tool')
+  })
+
+  it('has the words for a declined call in every language', () => {
+    const named = Object.keys(en.chat.run.did).filter(
+      (name) => toolVerbKey(declined(1, name)) === `notDone.${name}`
+    )
+    expect(named).toContain('send_mail')
+    for (const { chat } of [en, de, es, fr, tr]) {
+      const did: Record<string, string> = chat.run.did
+      const notDone: Record<string, string> = chat.run.notDone
+      expect(Object.keys(notDone).sort()).toEqual([...named].sort())
+      for (const name of named) expect(notDone[name]).not.toBe(did[name])
+    }
+  })
+
+  it('leaves declined calls out of what a group did', () => {
+    expect(toolCounts([tool(1, 'web_search'), declined(2, 'send_mail')])).toEqual([
+      { kind: 'search', count: 1 },
+    ])
+    expect(groupVerbKey([tool(1, 'web_search'), declined(2, 'send_mail')])).toBe('explored')
+    expect(groupVerbKey([tool(1, 'send_mail'), declined(2, 'send_mail')])).toBe('worked')
+    expect(toolCounts([declined(1, 'send_mail'), declined(2, 'share_link')])).toEqual([])
+    expect(groupVerbKey([declined(1, 'send_mail'), declined(2, 'share_link')])).toBeNull()
   })
 
   it('names what a run made or sent and never shows a raw tool name for it', () => {
@@ -139,9 +178,10 @@ describe('run step rows', () => {
       'run_code',
       'share_link',
       'add_to_knowledge',
+      'project_plan',
       'connected_tools',
     ]) {
-      expect(toolVerbKey(name)).toBe(name)
+      expect(toolVerbKey(tool(1, name))).toBe(`did.${name}`)
     }
     const made = { ...tool(1, 'create_document'), title: 'Offer.docx' }
     expect(toolSubject(made)).toBe('Offer.docx')

@@ -10,6 +10,7 @@ use App\Entity\Prompt;
 use App\Entity\SavedTask;
 use App\Entity\User;
 use App\Repository\ChatRepository;
+use App\Repository\FileRepository;
 use App\Repository\PromptRepository;
 use App\Repository\SavedTaskRepository;
 use App\Repository\SavedTaskRunRepository;
@@ -20,8 +21,11 @@ use App\Service\Message\MessageProcessor;
 use App\Service\Multitask\TaskPlanStore;
 use App\Service\RateLimitService;
 use App\Service\SavedTask\SavedTaskConfig;
+use App\Service\SavedTask\SavedTaskOutcomeNarrator;
+use App\Service\SavedTask\SavedTaskReplyFiles;
 use App\Service\SavedTask\SavedTaskResultMail;
 use App\Service\SavedTask\SavedTaskRunner;
+use App\Tests\Support\ApprovalsTranslator;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -90,9 +94,10 @@ final class SavedTaskRunnerTest extends TestCase
             $processor,
             $rateLimits,
             $this->createStub(TaskPlanStore::class),
-            $this->createStub(GeneratedFileRegistrar::class),
-            new SavedTaskResultMail($this->createStub(InternalEmailService::class), new NullLogger()),
+            $this->createStub(SavedTaskReplyFiles::class),
+            new SavedTaskResultMail($this->createStub(InternalEmailService::class), new NullLogger(), ApprovalsTranslator::taskWording()),
             $this->createStub(LoggerInterface::class),
+            new SavedTaskOutcomeNarrator(ApprovalsTranslator::taskWording()),
         );
 
         $result = $runner->run(9, 11, 'Look into my mail', 'manual');
@@ -111,6 +116,7 @@ final class SavedTaskRunnerTest extends TestCase
         $user->method('isActive')->willReturn(true);
         $user->method('getId')->willReturn(9);
         $user->method('getMail')->willReturn('demo@synaplan.com');
+        $user->method('getPreferredLanguage')->willReturn('de');
 
         $prompt = $this->createMock(Prompt::class);
         $prompt->method('isEnabled')->willReturn(true);
@@ -154,6 +160,12 @@ final class SavedTaskRunnerTest extends TestCase
                         'provider' => 'google',
                         'model' => 'imagen',
                         'file' => ['path' => '/api/v1/files/uploads/01/cat.png', 'type' => 'image'],
+                        // A file a code run stored itself and a linked one get no second row.
+                        'files' => [
+                            ['path' => '/api/v1/files/uploads/01/cat.png', 'type' => 'image'],
+                            ['path' => '/api/v1/files/44/download', 'type' => 'text/csv'],
+                            ['path' => 'https://example.org/dog.png', 'type' => 'image'],
+                        ],
                         'multitask' => true,
                         'task_plan_render' => [
                             'reply_node' => 'n2',
@@ -216,9 +228,10 @@ final class SavedTaskRunnerTest extends TestCase
             $processor,
             $rateLimits,
             $this->createStub(TaskPlanStore::class),
-            $registrar,
-            new SavedTaskResultMail($this->createStub(InternalEmailService::class), new NullLogger()),
+            new SavedTaskReplyFiles($registrar, $this->createStub(FileRepository::class)),
+            new SavedTaskResultMail($this->createStub(InternalEmailService::class), new NullLogger(), ApprovalsTranslator::taskWording()),
             $this->createStub(LoggerInterface::class),
+            new SavedTaskOutcomeNarrator(ApprovalsTranslator::taskWording()),
         );
 
         $result = $runner->run(9, 11, '', 'manual');
@@ -236,6 +249,9 @@ final class SavedTaskRunnerTest extends TestCase
         // tool calls the manual request made.
         $this->assertSame(11, $capturedOptions['saved_task_id'] ?? null);
         $this->assertSame('Katzenbild', $capturedOptions['saved_task_name'] ?? null);
+        // What the run writes itself (a step waits, a step failed) follows
+        // the owner's account language, not the language of the instruction.
+        $this->assertSame('de', $capturedOptions['account_language'] ?? null);
         $this->assertArrayNotHasKey('fixed_task_prompt', $capturedOptions);
         // A chat-saved schedule has no assistant, so the sorter still decides
         // whether this rerun searches.
@@ -350,15 +366,18 @@ final class SavedTaskRunnerTest extends TestCase
             $processor,
             $rateLimits,
             $this->createStub(TaskPlanStore::class),
-            $this->createStub(GeneratedFileRegistrar::class),
-            new SavedTaskResultMail($this->createStub(InternalEmailService::class), new NullLogger()),
+            $this->createStub(SavedTaskReplyFiles::class),
+            new SavedTaskResultMail($this->createStub(InternalEmailService::class), new NullLogger(), ApprovalsTranslator::taskWording()),
             $this->createStub(LoggerInterface::class),
+            new SavedTaskOutcomeNarrator(ApprovalsTranslator::taskWording()),
         );
 
         $result = $runner->run(9, 12, 'Look into my mail', 'manual');
 
         $this->assertSame('completed', $result['run']->getStatus(), 'run error: '.(string) $result['run']->getError());
         $this->assertSame('meetings', $capturedOptions['fixed_task_prompt'] ?? null);
+        // An account without a stored language adds no account language.
+        $this->assertArrayNotHasKey('account_language', $capturedOptions);
         $this->assertArrayNotHasKey('schedule_search', $capturedOptions);
         $this->assertTrue($capturedOptions['saved_task'] ?? false);
         $this->assertSame(12, $capturedOptions['saved_task_id'] ?? null);
@@ -426,9 +445,10 @@ final class SavedTaskRunnerTest extends TestCase
             $processor,
             $rateLimits,
             $this->createStub(TaskPlanStore::class),
-            $this->createStub(GeneratedFileRegistrar::class),
-            new SavedTaskResultMail($this->createStub(InternalEmailService::class), new NullLogger()),
+            $this->createStub(SavedTaskReplyFiles::class),
+            new SavedTaskResultMail($this->createStub(InternalEmailService::class), new NullLogger(), ApprovalsTranslator::taskWording()),
             $this->createStub(LoggerInterface::class),
+            new SavedTaskOutcomeNarrator(ApprovalsTranslator::taskWording()),
         );
 
         $result = $runner->run(9, 13, 'Websuche: briefing', 'schedule');
@@ -493,9 +513,10 @@ final class SavedTaskRunnerTest extends TestCase
             $processor,
             $rateLimits,
             $this->createStub(TaskPlanStore::class),
-            $this->createStub(GeneratedFileRegistrar::class),
-            new SavedTaskResultMail($this->createStub(InternalEmailService::class), new NullLogger()),
+            $this->createStub(SavedTaskReplyFiles::class),
+            new SavedTaskResultMail($this->createStub(InternalEmailService::class), new NullLogger(), ApprovalsTranslator::taskWording()),
             $this->createStub(LoggerInterface::class),
+            new SavedTaskOutcomeNarrator(ApprovalsTranslator::taskWording()),
         );
 
         $result = $runner->run(9, 14, 'A new mail arrived', 'inbound_email');

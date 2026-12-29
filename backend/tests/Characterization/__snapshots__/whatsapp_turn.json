@@ -1317,6 +1317,18 @@
                         "total": 7
                     }
                 }
+            },
+            {
+                "action": "AUDIOS",
+                "metadata": {
+                    "media_usage": {
+                        "characters": 63
+                    },
+                    "model": "tts",
+                    "model_id": 3,
+                    "provider": "test",
+                    "source": "WHATSAPP"
+                }
             }
         ]
     },

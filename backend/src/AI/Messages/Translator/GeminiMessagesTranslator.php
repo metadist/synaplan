@@ -270,7 +270,7 @@ final readonly class GeminiMessagesTranslator implements MessagesTranslatorInter
             default => 'end_turn',
         };
 
-        $usage = GoogleUsage::fromMetadata(\is_array($gemini['usageMetadata'] ?? null) ? $gemini['usageMetadata'] : []);
+        $usage = GoogleUsage::fromMetadata(\is_array($gemini['usageMetadata'] ?? null) ? $gemini['usageMetadata'] : [], $this->modelName($originalRequest) ?? '');
 
         return [
             'id' => 'msg_'.bin2hex(random_bytes(8)),
@@ -280,12 +280,7 @@ final readonly class GeminiMessagesTranslator implements MessagesTranslatorInter
             'content' => $content,
             'stop_reason' => $stopReason,
             'stop_sequence' => null,
-            'usage' => [
-                'input_tokens' => $usage['prompt_tokens'],
-                'output_tokens' => $usage['completion_tokens'],
-                'cache_creation_input_tokens' => 0,
-                'cache_read_input_tokens' => $usage['cached_tokens'],
-            ],
+            'usage' => MessagesUsage::fromInclusivePrompt($usage['prompt_tokens'], $usage['completion_tokens'], $usage['cached_tokens'], null, $usage['cache_creation_tokens'])->toAnthropicUsage(),
         ];
     }
 
@@ -665,12 +660,14 @@ final readonly class GeminiMessagesTranslator implements MessagesTranslatorInter
             ]);
         }
 
+        $written = GoogleUsage::writtenTokens($this->modelName($requestBody) ?? '', $inputTokens, $cacheRead);
+        $usage = MessagesUsage::fromInclusivePrompt($inputTokens, $outputTokens, $cacheRead, $stopReason, $written);
         $emit([
             'event' => 'message_delta',
             'data' => [
                 'type' => 'message_delta',
                 'delta' => ['stop_reason' => $stopReason, 'stop_sequence' => null],
-                'usage' => ['output_tokens' => $outputTokens],
+                'usage' => $usage->closingStreamUsage(),
             ],
         ]);
         $emit([
@@ -678,12 +675,6 @@ final readonly class GeminiMessagesTranslator implements MessagesTranslatorInter
             'data' => ['type' => 'message_stop'],
         ]);
 
-        return new MessagesUsage(
-            inputTokens: $inputTokens,
-            outputTokens: $outputTokens,
-            cacheCreationTokens: 0,
-            cacheReadTokens: $cacheRead,
-            stopReason: $stopReason,
-        );
+        return $usage;
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Multitask\Execution;
 
 use App\Service\Multitask\Plan\TaskPlan;
+use App\Service\Usage\LongContextTier;
 
 /**
  * One usage figure for a whole task, from the nodes that ran.
@@ -12,7 +13,9 @@ use App\Service\Multitask\Plan\TaskPlan;
  * A node the facade already billed does not add its tokens to the figure the
  * turn still has to bill. Those tokens stay on `display_usage` so the chat
  * can show them next to the cost. Nodes the facade did not see are summed
- * into `usage`, and that sum is what the turn's own row bills.
+ * into `usage`, and that sum is what the turn's own row bills. The sum names
+ * the prompt of its largest node, which is what a model's long-context rates
+ * are judged on ({@see LongContextTier}).
  */
 final class NodeUsageFold
 {
@@ -26,6 +29,7 @@ final class NodeUsageFold
         $billedPrompt = 0;
         $billedCompletion = 0;
         $billedTotal = 0;
+        $billedLargestPrompt = 0;
         $shownPrompt = 0;
         $shownCompletion = 0;
         $shownTotal = 0;
@@ -56,6 +60,7 @@ final class NodeUsageFold
                 continue;
             }
             $billedPrompt += $nodePrompt;
+            $billedLargestPrompt = LongContextTier::largerOf($billedLargestPrompt, $nodeUsage);
             $billedCompletion += $nodeCompletion;
             $billedTotal += $nodeTotal;
         }
@@ -64,6 +69,7 @@ final class NodeUsageFold
                 'prompt_tokens' => $billedPrompt,
                 'completion_tokens' => $billedCompletion,
                 'total_tokens' => $billedTotal,
+                LongContextTier::USAGE_KEY => $billedLargestPrompt,
             ];
         }
         if ($shownTotal > 0) {

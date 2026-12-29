@@ -5,7 +5,14 @@ declare(strict_types=1);
 namespace App\Service\Multitask;
 
 use App\Entity\Message;
+use App\Service\Multitask\Execution\CardTrace;
+use App\Service\Multitask\Execution\HostOnlyAddresses;
+use App\Service\Multitask\Execution\NodeContext;
+use App\Service\Multitask\Execution\NodeResult;
+use App\Service\Multitask\Execution\NodeStatus;
+use App\Service\Multitask\Execution\StepOutput;
 use App\Service\Multitask\Plan\Capability;
+use App\Service\Multitask\Plan\TaskNode;
 use App\Service\Multitask\Plan\TaskPlan;
 use Doctrine\DBAL\Connection;
 use Psr\Log\LoggerInterface;
@@ -52,9 +59,9 @@ final readonly class TaskPlanStore
      * map. Used by the DAG executor to record each node's final outcome.
      * Atomic (delete + inserts in one transaction) and best-effort.
      *
-     * @param array<string, string>                                                                                                                                  $statuses
-     * @param array<string, string>                                                                                                                                  $jobKeys  nodeId => MediaJob job_key (async media)
-     * @param array<string, array{text?: ?string, url?: ?string, error?: ?string, query?: ?string, resultsCount?: ?int, type?: ?string, connection?: ?array<mixed>}> $results
+     * @param array<string, string>                                                                                                                                                                 $statuses
+     * @param array<string, string>                                                                                                                                                                 $jobKeys  nodeId => MediaJob job_key (async media)
+     * @param array<string, array{text?: ?string, url?: ?string, error?: ?string, query?: ?string, resultsCount?: ?int, type?: ?string, connection?: ?array<mixed>, output?: array<string, mixed>}> $results
      */
     public function persistWithStatuses(
         int $messageId,
@@ -71,25 +78,7 @@ final readonly class TaskPlanStore
 
                 $written = 0;
                 foreach ($plan->nodes as $node) {
-                    $row = [
-                        'BMESSAGEID' => $messageId,
-                        'BNODEID' => $node->id,
-                        'BCAPABILITY' => $node->capability->value,
-                        'BDEPENDSON' => json_encode($node->dependsOn, \JSON_UNESCAPED_SLASHES) ?: '[]',
-                        'BSTATUS' => $statuses[$node->id] ?? $default,
-                        'BMODELID' => $modelId,
-                    ];
-                    if (isset($jobKeys[$node->id]) && '' !== $jobKeys[$node->id]) {
-                        $row['BJOBKEY'] = $jobKeys[$node->id];
-                    }
-                    $payload = $this->encodeResultPayload($results[$node->id] ?? []);
-                    if (null !== $payload['BRESULTREF']) {
-                        $row['BRESULTREF'] = $payload['BRESULTREF'];
-                    }
-                    if (null !== $payload['BERROR']) {
-                        $row['BERROR'] = $payload['BERROR'];
-                    }
-                    $connection->insert('BMESSAGE_TASKS', $row);
+                    $connection->insert('BMESSAGE_TASKS', $this->row($messageId, $node, $statuses[$node->id] ?? $default, $modelId, $jobKeys[$node->id] ?? '', $results[$node->id] ?? []));
                     ++$written;
                 }
 
@@ -114,7 +103,7 @@ final readonly class TaskPlanStore
      * user prompt. A miss only affects that transient reload view, never the
      * turn, so failures are logged and swallowed.
      *
-     * @param array{text?: ?string, url?: ?string, error?: ?string, query?: ?string, resultsCount?: ?int, type?: ?string, step_input?: ?string, step_output?: ?string, step_output_truncated?: ?bool, duration_ms?: ?int, ask_user?: ?array<string, mixed>, folder_read?: ?array<string, mixed>, recovery?: ?array<mixed>, connection?: ?array<mixed>} $result
+     * @param array{text?: ?string, url?: ?string, error?: ?string, query?: ?string, resultsCount?: ?int, type?: ?string, step_input?: ?string, step_output?: ?string, step_output_truncated?: ?bool, duration_ms?: ?int, ask_user?: ?array<string, mixed>, folder_read?: ?array<string, mixed>, recovery?: ?array<mixed>, connection?: ?array<mixed>, output?: array<string, mixed>} $result
      */
     public function updateNodeStatus(int $messageId, string $nodeId, string $status, array $result = []): void
     {
@@ -147,6 +136,91 @@ final readonly class TaskPlanStore
                 'error' => $e->getMessage(),
             ]);
         }
+    }
+
+    /**
+     * Record how the steps stand after a paused run went on. Only the steps
+     * that ran since then are written: the rows of the earlier ones hold what
+     * those steps delivered, and the run can pause again and need it. A step
+     * added to the task during the pause has no row yet and gets one.
+     *
+     * @param array<string, NodeResult> $before the results the run went on with
+     */
+    public function storeResumed(int $messageId, TaskPlan $plan, NodeContext $context, array $before): void
+    {
+        $stored = array_column($this->loadRows($messageId), 'nodeId');
+        foreach ($context->allResults() as $nodeId => $result) {
+            if (($before[$nodeId] ?? null) === $result) {
+                continue;
+            }
+            $file = $result->firstFile();
+            $trace = CardTrace::fromResult($result);
+            if (null !== $result->error && isset($trace['step_output'])) {
+                $trace['step_output'] = HostOnlyAddresses::in($trace['step_output']);
+            }
+            $card = [
+                ...$trace,
+                // The card of a search or a tool shows what it called, not the whole answer.
+                'text' => 'search' === $plan->nodeById((string) $nodeId)?->capability->uiKind() ? null : $result->text,
+                'url' => is_string($file['path'] ?? null) ? $file['path'] : null,
+                'type' => is_string($file['type'] ?? null) ? $file['type'] : null,
+                'query' => is_string($result->metadata['query'] ?? null) ? $result->metadata['query'] : null,
+                'error' => null === $result->error ? null : HostOnlyAddresses::in($result->error),
+                'output' => StepOutput::of($plan, (string) $nodeId, $result),
+            ];
+            $node = $plan->nodeById((string) $nodeId);
+            if (null === $node || in_array($node->id, $stored, true)) {
+                $this->updateNodeStatus($messageId, (string) $nodeId, $result->status->value, $card);
+                continue;
+            }
+            try {
+                $this->connection->insert('BMESSAGE_TASKS', $this->row($messageId, $node, $result->status->value, null, '', $card));
+            } catch (\Throwable $e) {
+                $this->logger->warning('TaskPlanStore: failed to add the row of a new step', [
+                    'message_id' => $messageId,
+                    'node_id' => $nodeId,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+    }
+
+    /**
+     * Compare-and-set: whoever gets true runs the step the run waited for.
+     * Nobody gets it twice, so a step never runs again after a worker stopped
+     * half way.
+     */
+    public function claimWaiting(int $messageId, string $nodeId): bool
+    {
+        return $this->connection->update(
+            'BMESSAGE_TASKS',
+            ['BSTATUS' => NodeStatus::Running->value],
+            ['BMESSAGEID' => $messageId, 'BNODEID' => $nodeId, 'BSTATUS' => NodeStatus::WaitingApproval->value],
+        ) > 0;
+    }
+
+    /**
+     * The end of a step that will not finish. A write that fails is thrown, not
+     * logged: the caller stores the end of the run together with it.
+     */
+    public function endUnfinished(int $messageId, string $nodeId, NodeStatus $status, ?string $reason): void
+    {
+        $this->connection->update(
+            'BMESSAGE_TASKS',
+            ['BSTATUS' => $status->value, 'BERROR' => $reason],
+            ['BMESSAGEID' => $messageId, 'BNODEID' => $nodeId],
+        );
+    }
+
+    /**
+     * @return array<array-key, NodeStatus> the steps of a paused run that wait, run or have not started
+     */
+    public function unfinishedSteps(int $messageId): array
+    {
+        return array_filter(
+            array_map(NodeStatus::tryFrom(...), array_column($this->loadRows($messageId), 'status', 'nodeId')),
+            static fn (?NodeStatus $status): bool => in_array($status, [NodeStatus::WaitingApproval, NodeStatus::Running, NodeStatus::Pending], true),
+        );
     }
 
     /**
@@ -333,7 +407,7 @@ final readonly class TaskPlanStore
      * All persisted nodes for a message, including hidden assembler nodes.
      * Used to rehydrate a DAG resume.
      *
-     * @return list<array{nodeId: string, capability: string, status: string, text: ?string, url: ?string, type: ?string, jobKey: ?string, error: ?string}>
+     * @return list<array{nodeId: string, capability: string, status: string, text: ?string, url: ?string, type: ?string, jobKey: ?string, error: ?string, output?: array<array-key, mixed>}>
      */
     public function loadRows(int $messageId): array
     {
@@ -365,6 +439,7 @@ final readonly class TaskPlanStore
                 'type' => is_string($decoded['type'] ?? null) ? $decoded['type'] : null,
                 'jobKey' => is_string($jobKey) && '' !== $jobKey ? $jobKey : null,
                 'error' => is_string($error) && '' !== $error ? $error : null,
+                'output' => $this->decodeOutput($row['BRESULTREF'] ?? null),
             ];
         }
 
@@ -372,9 +447,45 @@ final readonly class TaskPlanStore
     }
 
     /**
+     * What the step hands to the steps after a pause ({@see StepOutput}). It
+     * is no part of the card, so no client gets it.
+     *
+     * @return array<array-key, mixed>
+     */
+    private function decodeOutput(mixed $raw): array
+    {
+        $decoded = is_string($raw) && '' !== $raw ? json_decode($raw, true) : null;
+        $output = is_array($decoded) ? $decoded['output'] ?? null : null;
+
+        return is_array($output) ? $output : [];
+    }
+
+    /**
+     * @param array{text?: ?string, url?: ?string, error?: ?string, query?: ?string, resultsCount?: ?int, type?: ?string, step_input?: ?string, step_output?: ?string, step_output_truncated?: ?bool, duration_ms?: ?int, ask_user?: ?array<string, mixed>, folder_read?: ?array<string, mixed>, recovery?: ?array<mixed>, connection?: ?array<mixed>, output?: array<string, mixed>} $result
+     *
+     * @return array<string, int|string|null>
+     */
+    private function row(int $messageId, TaskNode $node, string $status, ?int $modelId, string $jobKey, array $result): array
+    {
+        $row = [
+            'BMESSAGEID' => $messageId,
+            'BNODEID' => $node->id,
+            'BCAPABILITY' => $node->capability->value,
+            'BDEPENDSON' => json_encode($node->dependsOn, \JSON_UNESCAPED_SLASHES) ?: '[]',
+            'BSTATUS' => $status,
+            'BMODELID' => $modelId,
+        ];
+        if ('' !== $jobKey) {
+            $row['BJOBKEY'] = $jobKey;
+        }
+
+        return $row + array_filter($this->encodeResultPayload($result), static fn (?string $value): bool => null !== $value);
+    }
+
+    /**
      * Encode card body fields into the BRESULTREF / BERROR columns (#1343).
      *
-     * @param array{text?: ?string, url?: ?string, error?: ?string, query?: ?string, resultsCount?: ?int, type?: ?string, step_input?: ?string, step_output?: ?string, step_output_truncated?: ?bool, duration_ms?: ?int, ask_user?: ?array<string, mixed>, folder_read?: ?array<string, mixed>, recovery?: ?array<mixed>, connection?: ?array<mixed>} $result
+     * @param array{text?: ?string, url?: ?string, error?: ?string, query?: ?string, resultsCount?: ?int, type?: ?string, step_input?: ?string, step_output?: ?string, step_output_truncated?: ?bool, duration_ms?: ?int, ask_user?: ?array<string, mixed>, folder_read?: ?array<string, mixed>, recovery?: ?array<mixed>, connection?: ?array<mixed>, output?: array<string, mixed>} $result
      *
      * @return array{BRESULTREF: ?string, BERROR: ?string}
      */
@@ -402,6 +513,13 @@ final readonly class TaskPlanStore
             if (is_array($result[$key] ?? null)) {
                 $ref[$key] = $result[$key];
             }
+        }
+        $output = is_array($result['output'] ?? null) ? $result['output'] : [];
+        if (($output['text'] ?? null) === ($ref['text'] ?? null)) {
+            unset($output['text']);
+        }
+        if ([] !== $output) {
+            $ref['output'] = $output;
         }
 
         $error = $result['error'] ?? null;

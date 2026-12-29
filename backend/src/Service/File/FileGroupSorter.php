@@ -27,6 +27,16 @@ final readonly class FileGroupSorter
      */
     private const MAX_GROUP_LENGTH = 64;
 
+    /**
+     * Room for the answer of a model that always reasons. Such a model spends
+     * part of the budget on its trace, also at its lowest level: Mistral Large
+     * 4 used 150 to 230 tokens before an answer of a few words and returned
+     * nothing within the 20 tokens this call had before (read live on
+     * 2026-12-24). A model that does not reason stops after the answer, so
+     * the larger budget costs it nothing.
+     */
+    private const MAX_TOKENS = 1024;
+
     public function __construct(
         private AiFacade $aiFacade,
         private ModelConfigService $modelConfigService,
@@ -92,7 +102,9 @@ final readonly class FileGroupSorter
                     'provider' => $provider,
                     'model' => $modelName,
                     'temperature' => 0.2,
-                    'max_tokens' => 20,
+                    // A group name needs no thinking: the cheapest level.
+                    'reasoning' => false,
+                    'max_tokens' => self::MAX_TOKENS,
                 ],
             );
         } catch (\Throwable $e) {

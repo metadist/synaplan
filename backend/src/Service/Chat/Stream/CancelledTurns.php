@@ -7,7 +7,10 @@ namespace App\Service\Chat\Stream;
 use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\User;
+use App\Service\Chat\Shared\ChatWriters;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\Media\MediaCancellationStore;
+use App\Service\Message\AiResponseSanitizer;
 use App\Service\RateLimitService;
 use App\Service\Usage\FacadeMeteredChat;
 use App\Service\Usage\LegacyUsageWriter;
@@ -22,6 +25,11 @@ use Symfony\Component\HttpFoundation\Response;
  * media poll (Higgsfield video) aborts the provider call too — closing the
  * EventSource cannot interrupt a worker that produces no output. One media
  * step can be stopped alone. Only the caller's own turn can be flagged.
+ *
+ * What a stopped answer said comes from the client, which knows what it
+ * showed. Where several people write in the chat, the others would read any
+ * text it sends as an answer of the AI: there the server stores what it
+ * streamed itself.
  */
 final readonly class CancelledTurns
 {
@@ -30,6 +38,8 @@ final readonly class CancelledTurns
         private RateLimitService $rateLimitService,
         private MediaCancellationStore $cancellationStore,
         private LoggerInterface $logger,
+        private ChatWriters $writers,
+        private SharedChats $shared,
     ) {
     }
 
@@ -51,16 +61,12 @@ final readonly class CancelledTurns
 
         try {
             $chat = $this->em->getRepository(Chat::class)->find((int) $chatId);
-            if (!$chat || $chat->getUserId() !== $user->getId()) {
+            if (!$chat || !$this->writers->allows($user, $chat)) {
                 throw StreamRequestRejected::json(['error' => 'Chat not found or access denied'], Response::HTTP_FORBIDDEN);
             }
 
-            $incoming = $this->em->getRepository(Message::class)->findOneBy([
-                'userId' => $user->getId(),
-                'trackingId' => $trackId,
-                'direction' => 'IN',
-            ]);
-            if (!$incoming) {
+            $incoming = $this->ownRow($user, $chat, $trackId, 'IN');
+            if (null === $incoming) {
                 $this->logger->warning('Incoming message not found for cancelled response', [
                     'user_id' => $user->getId(),
                     'track_id' => $trackId,
@@ -73,13 +79,12 @@ final readonly class CancelledTurns
             // answer: that answer stands, and neither a copy nor a second
             // message of the allowance is added. A repeated Stop finds its
             // own earlier save the same way.
-            $stored = $this->em->getRepository(Message::class)->findOneBy([
-                'userId' => $user->getId(),
-                'trackingId' => $trackId,
-                'direction' => 'OUT',
-            ]);
-            if ($stored instanceof Message) {
+            $stored = $this->ownRow($user, $chat, $trackId, 'OUT');
+            if (null !== $stored) {
                 return self::storedReply($stored);
+            }
+            if ($this->shared->counts($chat)) {
+                return $this->closed($incoming, $data);
             }
 
             if ('' === trim(self::scalarField($data, 'content'))) {
@@ -98,6 +103,76 @@ final readonly class CancelledTurns
 
             throw StreamRequestRejected::json(['success' => false, 'error' => 'Failed to save message'], Response::HTTP_INTERNAL_SERVER_ERROR);
         }
+    }
+
+    /**
+     * The turn of this request ended because its person stopped it. It has
+     * ended also when what it said cannot be stored.
+     */
+    public function end(StreamTurnRequest $turn, StreamTurnState $state): void
+    {
+        $user = $turn->caller->user;
+        $this->logger->info('Stream stopped - cancelled by user', [
+            'user_id' => $user->getId(),
+            'track_id' => (string) $turn->trackId,
+        ]);
+
+        try {
+            $this->keepStreamed($user, $state);
+        } catch (\Exception $e) {
+            $this->logger->error('Failed to store what a stopped turn said', [
+                'user_id' => $user->getId(),
+                'track_id' => (string) $turn->trackId,
+                'error' => $e->getMessage(),
+            ]);
+        }
+    }
+
+    private function keepStreamed(User $user, StreamTurnState $state): void
+    {
+        $chat = $state->chat;
+        $incoming = $state->incoming;
+        if (null === $chat || null === $incoming || null !== $state->continued || !$this->shared->counts($chat)
+            || null !== $this->ownRow($user, $chat, $incoming->getTrackingId(), 'OUT')) {
+            return;
+        }
+
+        $said = $state->relay->responseText ?? '';
+        $data = [
+            'trackId' => $incoming->getTrackingId(),
+            'chatId' => (int) $chat->getId(),
+            'content' => $said.(substr_count($said, '<think>') > substr_count($said, '</think>') ? '</think>' : ''),
+            'provider' => $state->intendedChat['provider'],
+            'model' => $state->intendedChat['name'],
+        ];
+        if ('' === AiResponseSanitizer::stripForDisplay($said)) {
+            $this->closeWithoutReply($user, $incoming, $data);
+
+            return;
+        }
+        $this->storeReply($user, $chat, $incoming, $data);
+    }
+
+    /**
+     * The caller's own message of this turn, or the answer to it. In a chat
+     * several people write in, the messages of all of them lie in the account
+     * of its owner.
+     */
+    private function ownRow(User $user, Chat $chat, mixed $trackId, string $direction): ?Message
+    {
+        $rows = $this->em->getRepository(Message::class)->findBy([
+            'userId' => $chat->getUserId(),
+            'trackingId' => $trackId,
+            'direction' => $direction,
+        ]);
+        foreach ($rows as $row) {
+            if (Message::personOf($row) === $user->getId()
+                && ($chat->getUserId() === $user->getId() || $row->getChatId() === $chat->getId())) {
+                return $row;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -124,19 +199,28 @@ final readonly class CancelledTurns
      */
     private function closeWithoutReply(User $user, Message $incoming, array $data): array
     {
+        $closed = $this->closed($incoming, $data);
+        $this->recordUsage($user, $data);
+
+        return $closed;
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     *
+     * @return array<string, mixed>
+     */
+    private function closed(Message $incoming, array $data): array
+    {
         $incoming->setStatus('cancelled');
         $this->em->flush();
-
-        $provider = $data['provider'] ?? $incoming->getMeta('ai_chat_provider');
-        $model = $data['model'] ?? $incoming->getMeta('ai_chat_model');
-        $this->recordUsage($user, $data);
 
         return [
             'success' => true,
             'messageId' => null,
             'topic' => $incoming->getTopic(),
-            'provider' => $provider,
-            'model' => $model,
+            'provider' => $data['provider'] ?? $incoming->getMeta('ai_chat_provider'),
+            'model' => $data['model'] ?? $incoming->getMeta('ai_chat_model'),
         ];
     }
 
@@ -154,7 +238,7 @@ final readonly class CancelledTurns
 
         if ('' !== $trackId) {
             $this->assertOwnsTrack($user, $trackId, self::optionalChatId($data));
-            $this->cancellationStore->requestCancel($trackId);
+            $this->cancellationStore->requestCancel((int) $user->getId(), $trackId);
         }
     }
 
@@ -173,7 +257,7 @@ final readonly class CancelledTurns
         }
 
         $this->assertOwnsTrack($user, $trackId, self::optionalChatId($data));
-        $this->cancellationStore->requestCancel($trackId, $nodeId);
+        $this->cancellationStore->requestCancel((int) $user->getId(), $trackId, $nodeId);
 
         $this->logger->info('Cancel media node requested', [
             'user_id' => $user->getId(),
@@ -199,7 +283,7 @@ final readonly class CancelledTurns
         $responseTimestamp = max(time(), $incoming->getUnixTimestamp() + 1);
 
         $outgoing = new Message();
-        $outgoing->setUserId($user->getId());
+        $outgoing->forTurnOf($incoming);
         $outgoing->setChat($chat);
         $outgoing->setTrackingId((int) $data['trackId']);
         $outgoing->setProviderIndex($incoming->getProviderIndex());
@@ -261,8 +345,9 @@ final readonly class CancelledTurns
     /**
      * #1146: a stopped turn still uses one message of the allowance. What it
      * cost is billed by the stream that stopped: the chat call writes its own
-     * row at the model that streamed, from the prompt it sent and the text it
-     * streamed ({@see \App\Service\Usage\AiChatUsageMeter::recordStopped()}).
+     * row at the model that streamed, from the tokens the provider had named
+     * by then, else from the prompt it sent and the text it streamed
+     * ({@see \App\Service\Usage\AiChatUsageMeter::recordStopped()}).
      * This row is only the allowance, as for a finished turn, so the call is
      * not billed twice. It is only accounting: a failure here must not turn a
      * stored cancellation into an error.
@@ -289,10 +374,10 @@ final readonly class CancelledTurns
     }
 
     /**
-     * A persisted turn is proven by a message with this tracking id and the
-     * caller's user id (the incoming message is stored before generation).
-     * An incognito turn is never stored: only the owner of the chat it names
-     * may cancel it, and never a track that belongs to someone else.
+     * A persisted turn is proven by a message with this tracking id that the
+     * caller wrote (the incoming message is stored before generation).
+     * An incognito turn is never stored, and a Stop can come before the
+     * message is: then the caller names a chat they may write in.
      */
     private function assertOwnsTrack(User $user, string $trackId, ?int $chatId): void
     {
@@ -300,15 +385,16 @@ final readonly class CancelledTurns
             throw StreamRequestRejected::json(['error' => 'trackId is required'], Response::HTTP_BAD_REQUEST);
         }
 
-        $messages = $this->em->getRepository(Message::class);
-        if (null !== $messages->findOneBy(['trackingId' => (int) $trackId, 'userId' => $user->getId()])) {
-            return;
+        $messages = $this->em->getRepository(Message::class)->findBy(['trackingId' => (int) $trackId]);
+        foreach ($messages as $message) {
+            if (Message::personOf($message) === $user->getId()) {
+                return;
+            }
         }
 
-        $foreign = $messages->findOneBy(['trackingId' => (int) $trackId]);
-        if (null === $foreign && null !== $chatId) {
+        if ([] === $messages && null !== $chatId) {
             $chat = $this->em->getRepository(Chat::class)->find($chatId);
-            if (null !== $chat && $chat->getUserId() === $user->getId()) {
+            if (null !== $chat && $this->writers->allows($user, $chat)) {
                 return;
             }
         }

@@ -136,6 +136,43 @@ final class WebSearchAdapterContractTest extends TestCase
         yield 'the catalog key' => ['perplexity:sonar:chat'];
     }
 
+    /**
+     * A retired row is not asked: the search keeps its results and returns
+     * no written answer. Both Sonar rows are retired in the catalog, so this
+     * is what an install with a WEBANSWER binding gets after the retirement
+     * is applied to its row.
+     */
+    #[DataProvider('webAnswerBindings')]
+    public function testPerplexityGivesNoAnswerFromARetiredRow(string $stored): void
+    {
+        $config = $this->createStub(ConfigRepository::class);
+        $config->method('getValue')->willReturnCallback(
+            static fn (int $owner, string $group, string $setting): ?string => 'WEBANSWER' === $setting ? $stored : null,
+        );
+        $models = $this->createStub(ModelRepository::class);
+        $models->method('findIdByCatalogKey')->willReturnCallback(
+            static fn (string $key): ?int => 'perplexity:sonar:chat' === $key ? 900 : null,
+        );
+        $models->method('find')->willReturnCallback(static fn (int $id): ?Model => 900 === $id
+            ? (new Model())->setService('Perplexity')->setProviderId('sonar')->setTag('chat')
+                ->setRetiredOn(new \DateTimeImmutable('2026-09-27'))
+            : null);
+        $ai = $this->createMock(AiFacade::class);
+        $ai->expects($this->never())->method('chat');
+
+        $adapter = new PerplexityAdapter(
+            $this->perplexityClient(),
+            $config,
+            CatalogKeyModels::storedReferences($models),
+            new NullLogger(),
+            $ai,
+        );
+        $set = $adapter->search(new WebSearchQuery('synaplan', [], true));
+
+        $this->assertSame('Synaplan', $set->results[0]['title'] ?? null);
+        $this->assertNull($set->answer);
+    }
+
     public function testSpecstreamMapsFixtureTitlesAndAnswer(): void
     {
         $adapter = new SpecStreamAdapter($this->specstreamClient(), $this->plugConfig());

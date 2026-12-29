@@ -39,6 +39,23 @@ final readonly class CustomToolService
     }
 
     /**
+     * The tools with their specs as they are stored, for a bundle: a
+     * structured body stays the JSON text it is kept as, so its objects
+     * survive the bundle ({@see CustomToolBody}).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function exportFor(User $user): array
+    {
+        $rows = [];
+        foreach ($this->tools->findByOwner((int) $user->getId()) as $tool) {
+            $rows[] = ['spec' => CustomToolBody::withoutEmptyBody($tool->getSpec())] + $this->toArray($tool);
+        }
+
+        return $rows;
+    }
+
+    /**
      * @param array<string, mixed> $payload
      */
     public function create(User $user, array $payload): CustomTool
@@ -66,8 +83,8 @@ final readonly class CustomToolService
     {
         $name = is_string($payload['name'] ?? null) ? $payload['name'] : $tool->getName();
         $sideEffect = is_string($payload['sideEffect'] ?? null) ? $payload['sideEffect'] : $tool->getSideEffect();
-        $spec = is_array($payload['spec'] ?? null) ? $payload['spec'] : $tool->getSpec();
-        $spec = $this->validator->validate($spec, $sideEffect, $name);
+        $sent = is_array($payload['spec'] ?? null);
+        $spec = $this->validator->validate($sent ? $payload['spec'] : $tool->getSpec(), $sideEffect, $name, stored: !$sent);
         if ($name !== $tool->getName()) {
             $this->assertUniqueName($ownerId, $name, $tool->getId());
         }
@@ -99,7 +116,7 @@ final readonly class CustomToolService
 
             return [
                 'sent' => true,
-                'request' => $request,
+                'request' => self::asJson($request),
                 'response' => [
                     'status' => $result['status'],
                     'body' => $result['body'],
@@ -109,7 +126,20 @@ final readonly class CustomToolService
             ];
         }
 
-        return ['sent' => false, 'request' => $request];
+        return ['sent' => false, 'request' => self::asJson($request)];
+    }
+
+    /**
+     * The resolved request for a JSON response. `headers` is an object also
+     * when there are none: an empty PHP array would become a JSON list.
+     *
+     * @param array{method: string, url: string, headers: array<string, string>, body: string|null} $request
+     *
+     * @return array{method: string, url: string, headers: \stdClass, body: string|null}
+     */
+    private static function asJson(array $request): array
+    {
+        return ['headers' => (object) $request['headers']] + $request;
     }
 
     /**
@@ -173,6 +203,8 @@ final readonly class CustomToolService
     }
 
     /**
+     * The tool as the editor and the API read it.
+     *
      * @return array<string, mixed>
      */
     public function toArray(CustomTool $tool): array
@@ -184,7 +216,7 @@ final readonly class CustomToolService
             'description' => $tool->getDescription(),
             'type' => $tool->getType(),
             'sideEffect' => $tool->getSideEffect(),
-            'spec' => $tool->getSpec(),
+            'spec' => CustomToolBody::shown($tool->getSpec()),
             'inputSchema' => $tool->getInputSchema(),
             'credentialId' => $tool->getCredentialId(),
             'enabled' => $tool->isEnabled(),

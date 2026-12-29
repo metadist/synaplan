@@ -6,6 +6,7 @@ namespace App\Service\Message\Processing;
 
 use App\Entity\Message;
 use App\Repository\MessageRepository;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\Infrastructure\PerfTimer;
 use App\Service\Message\ConversationSummaryService;
 use App\Service\Message\MessageVersionService;
@@ -15,7 +16,7 @@ use Psr\Log\LoggerInterface;
  * The conversation a turn is answered in: the request-supplied history for
  * incognito, the active turns of the chat, or — for legacy messages without
  * a chat — the tracking-id thread. Older turns of a long chat come back as a
- * rolling summary.
+ * rolling summary. Where several people write, each message names its author.
  */
 final readonly class TurnHistoryLoader
 {
@@ -45,6 +46,7 @@ final readonly class TurnHistoryLoader
         private MessageRepository $messageRepository,
         private ConversationSummaryService $conversationSummaryService,
         private LoggerInterface $logger,
+        private SharedChats $shared,
     ) {
     }
 
@@ -66,7 +68,10 @@ final readonly class TurnHistoryLoader
 
         if ($message->getChatId()) {
             $againOf = $options[self::AGAIN_OF] ?? null;
-            $history = $this->activeChatHistory($message, \is_int($againOf) ? $againOf : null, !empty($options[self::IS_CONTINUATION]));
+            $history = $this->shared->named(
+                $message->getChatId(),
+                $this->activeChatHistory($message, \is_int($againOf) ? $againOf : null, !empty($options[self::IS_CONTINUATION])),
+            );
             $this->logger->debug('Using chat history', ['chat_id' => $message->getChatId(), 'history_count' => count($history)]);
 
             return $history;
@@ -137,7 +142,7 @@ final readonly class TurnHistoryLoader
             }
 
             $historyMessage = new Message();
-            $historyMessage->setUserId($currentMessage->getUserId());
+            $historyMessage->forTurnOf($currentMessage);
             $historyMessage->setTrackingId($currentMessage->getTrackingId());
             $historyMessage->setProviderIndex('WEB');
             // Monotonic timestamps keep the thread order stable for consumers

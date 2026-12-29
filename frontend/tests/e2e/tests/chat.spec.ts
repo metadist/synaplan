@@ -91,6 +91,12 @@ test.describe('@ci Chat — file-only send', () => {
     await expect(userRow).not.toContainText('Please review the attached file')
     await expect(userRow).not.toContainText('Bitte prüfe die angehängte Datei')
 
+    // One row fits: the strip scrolls only when there are more rows than it holds.
+    const [content, visible] = await userRow
+      .getByTestId('section-message-media')
+      .evaluate((strip) => [strip.scrollHeight, strip.clientHeight])
+    expect(content).toBe(visible)
+
     await userRow.getByTestId('btn-composer-media').click()
     const lightbox = page.getByTestId('modal-composer-media')
     await expect(lightbox).toContainText('vision-1x1.png')

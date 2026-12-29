@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { shallowMount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, defineComponent, nextTick, ref } from 'vue'
 
 import ChatComposerDock from '@/components/chat/ChatComposerDock.vue'
 import type { ChatGates } from '@/composables/useChatGates'
+import { openNewChat } from '@/composables/useNewChatOpening'
+import { useAuthStore } from '@/stores/auth'
 
 vi.mock('@/services/api/httpClient', () => ({
   httpClient: vi.fn(),
@@ -13,8 +15,18 @@ vi.mock('@/services/api/httpClient', () => ({
 
 const file = { id: 3, name: 'notes.txt' }
 
-function mountDock(canCompose: boolean) {
+/** The composer with what the dock puts beside its buttons and into its plus menu. */
+const ChatInputSlots = defineComponent({
+  name: 'ChatInput',
+  props: { isStreaming: Boolean, sendLocked: Boolean, chatHandover: Boolean },
+  setup: () => ({ anchor: () => null, close: () => undefined }),
+  template:
+    '<div><slot name="beside-plus" /><slot name="beside-model" /><slot name="plus-extra" :anchor="anchor" :close="close" /></div>',
+})
+
+function mountDock(canCompose: boolean, answering = false) {
   const wrapper = shallowMount(ChatComposerDock, {
+    global: { stubs: { ChatInput: ChatInputSlots } },
     props: {
       files: {
         files: ref([file]),
@@ -50,8 +62,8 @@ function mountDock(canCompose: boolean) {
       } as never,
       gates: {} as ChatGates,
       isGuest: false,
-      streaming: false,
-      runWorking: false,
+      streaming: answering,
+      runWorking: answering,
       runStopping: false,
       jumpVisible: false,
     },
@@ -82,5 +94,42 @@ describe('ChatComposerDock', () => {
 
     await wrapper.findComponent({ name: 'ScrollToBottomButton' }).vm.$emit('jump')
     expect(wrapper.emitted('jump')).toHaveLength(1)
+  })
+
+  it('offers nothing that acts on the chat New Chat is replacing', async () => {
+    useAuthStore().user = { id: 7 } as ReturnType<typeof useAuthStore>['user']
+    const wrapper = mountDock(true, true)
+    const input = wrapper.getComponent(ChatInputSlots)
+    const files = () => wrapper.findComponent({ name: 'ConversationFilesBar' })
+    const picker = wrapper.getComponent({ name: 'ChatProjectPicker' })
+    const plusRow = wrapper.getComponent({ name: 'ChatProjectPlusRow' })
+    const offered = () => ({
+      stop: input.props('isStreaming'),
+      send: !input.props('sendLocked'),
+      files: files().exists(),
+      project: picker.props('enabled') && !picker.props('locked'),
+      projectInPlusMenu: plusRow.props('enabled'),
+    })
+    const all = { stop: true, send: true, files: true, project: true, projectInPlusMenu: true }
+    const none = {
+      stop: false,
+      send: false,
+      files: false,
+      project: false,
+      projectInPlusMenu: false,
+    }
+    expect(offered()).toEqual(all)
+
+    let finish = () => {}
+    const opening = openNewChat(() => new Promise<void>((done) => (finish = done)))
+    await nextTick()
+    expect(offered()).toEqual(none)
+    // Still there, so the row beside the model does not jump.
+    expect(picker.props('enabled')).toBe(true)
+
+    finish()
+    await opening
+    await nextTick()
+    expect(offered()).toEqual(all)
   })
 })

@@ -49,7 +49,7 @@ enum AiCallSource: string
             'SUMMARY', 'FILE_SUMMARY', 'DOC_SUMMARY', 'MESSAGE_DIGEST', 'CONDENSE' => self::Summary,
             'VECTORIZATION', 'VECTORIZE', 'EMBEDDINGS' => self::Vectorize,
             'RAG_RERANK', 'RERANK' => self::Rerank,
-            'MEDIA', 'IMAGES', 'VIDEOS', 'AUDIOS', 'TRANSCRIPTION' => self::Media,
+            'MEDIA', 'IMAGES', 'VIDEOS', 'AUDIOS', 'READ_ALOUD', 'TRANSCRIPTION' => self::Media,
             'VOICE_LIVE', 'LIVE_VOICE' => self::VoiceLive,
             'PROBE' => self::Probe,
             default => $default,

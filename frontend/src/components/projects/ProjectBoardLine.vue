@@ -77,6 +77,7 @@ import { useChatsStore } from '@/stores/chats'
 import { useProjectBoardStore, useProjectBoardSwitch } from '@/stores/projectBoard'
 import { useProjectChatsStore } from '@/stores/projectChats'
 import { useProjectsStore } from '@/stores/projects'
+import { boardClockText } from '@/utils/projectBoardDay'
 import { proposedChangeText } from '@/utils/projectBoardText'
 
 /**
@@ -151,12 +152,18 @@ const open = computed(() =>
 /** Undo is offered while an item is still as this answer left it. */
 const canUndo = computed(() => written.value.some((change) => change.canUndo))
 
+/** A plan adds many things at once: the line names the first ones and counts the rest. */
+const NAMED = 3
+
 const writtenText = computed(() => {
-  const titles = (actions: string[]): string =>
-    written.value
+  const titles = (actions: string[]): string => {
+    const all = written.value
       .filter((change) => actions.includes(change.action))
       .map((change) => change.item.title)
-      .join(', ')
+    const named = all.slice(0, NAMED).join(', ')
+    const more = all.length - NAMED
+    return more > 0 ? t('projects.board.andMore', { items: named, count: more }) : named
+  }
   const added = titles(['added', 'accepted', 'proposed'])
   const updated = titles(['updated', 'suggested'])
   return [
@@ -172,10 +179,17 @@ function question(change: BoardChange): string {
   if (change.action === 'proposed') return t('projects.board.addQuestion', { title })
   const fields = change.item.proposedChange ?? {}
   if (fields.state === 'done') return t('projects.board.doneQuestion', { title })
+  if (fields.state === 'dropped') return t('projects.board.cancelledQuestion', { title })
   const format = new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium' })
   const { title: newTitle, ...rest } = fields
   const shown = newTitle === title ? rest : fields
-  const to = proposedChangeText(shown, (day) => format.format(day))
+  const to = proposedChangeText(
+    shown,
+    (day) => format.format(day),
+    (time) => boardClockText(time, locale.value),
+    (rhythm) => t(`projects.items.rhythm.${rhythm}`),
+    (what) => t(`projects.items.gone.${what}`)
+  )
   return to
     ? t('projects.board.changeQuestion', { title, to })
     : t('projects.board.changeQuestionPlain', { title })

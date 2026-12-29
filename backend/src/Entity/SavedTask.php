@@ -125,6 +125,13 @@ class SavedTask
 
     public function setEnabled(bool $enabled): self
     {
+        // A task that is turned on again starts with a clean count, as
+        // resume() gives it. Otherwise a task that was paused automatically,
+        // turned on and then turned off by its owner would still read
+        // "paused automatically" ({@see isAutoPaused()}).
+        if ($enabled && !$this->enabled) {
+            $this->consecutiveFailures = 0;
+        }
         $this->enabled = $enabled;
         $this->touch();
 
@@ -137,6 +144,9 @@ class SavedTask
     }
 
     /**
+     * An empty config is stored as null: an empty PHP array would become the
+     * JSON list `[]`, while clients read an object or null.
+     *
      * @param array<string, mixed>|null $config
      */
     public function setTrigger(string $type, ?array $config): self
@@ -145,7 +155,13 @@ class SavedTask
             throw new \InvalidArgumentException(sprintf('Unsupported trigger type "%s"', $type));
         }
         $this->triggerType = $type;
-        $this->triggerConfig = $config;
+        $this->triggerConfig = [] === $config ? null : $config;
+        // The stored steps name the trigger they run for, and a start reads
+        // them only when both agree. They follow here, in the one setter, so
+        // no caller that moves the trigger can leave the steps behind.
+        if (null !== $this->graph) {
+            $this->graph['trigger'] = ['type' => $type];
+        }
         $this->touch();
 
         return $this;
@@ -244,12 +260,19 @@ class SavedTask
         return $this;
     }
 
+    /**
+     * Counts towards the automatic pause only while the task is on. A task
+     * that is off starts by hand alone; its failed tries must not make it
+     * read "paused automatically" when its owner turned it off.
+     */
     public function recordFailure(): self
     {
-        ++$this->consecutiveFailures;
         $this->lastRunAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
-        if ($this->consecutiveFailures >= self::AUTO_PAUSE_AFTER) {
-            $this->enabled = false;
+        if ($this->enabled) {
+            ++$this->consecutiveFailures;
+            if ($this->consecutiveFailures >= self::AUTO_PAUSE_AFTER) {
+                $this->enabled = false;
+            }
         }
         $this->touch();
 
@@ -265,6 +288,11 @@ class SavedTask
         return $this;
     }
 
+    /**
+     * Whether the system turned the task off. Read from the count: only
+     * {@see recordFailure()} takes it to the limit, and only on a task that
+     * is on; turning the task on clears it.
+     */
     public function isAutoPaused(): bool
     {
         return !$this->enabled && $this->consecutiveFailures >= self::AUTO_PAUSE_AFTER;

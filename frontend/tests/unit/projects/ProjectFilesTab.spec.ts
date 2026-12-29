@@ -40,6 +40,7 @@ function fakeFiles(list: ProjectSourceItem[], loaded = true): ProjectFiles {
     loadFailed: ref(false),
     busyIds: ref(new Set<number>()),
     uploading: ref(null),
+    undone: ref(0),
     dropWithoutFile,
     dismissDropNotice: () => {
       dropWithoutFile.value = false
@@ -116,6 +117,27 @@ describe('ProjectFilesTab', () => {
     wrapper.unmount()
   })
 
+  it('starts a long group with its first rows, and folds the button for the rest with them', async () => {
+    const wrapper = mountTab(
+      fakeFiles(Array.from({ length: 120 }, (_, i) => projectFile({ id: i + 1 })))
+    )
+    const group = find(wrapper, 'section-project-file-group')
+    const rows = () => group.findAll('[data-testid^="item-project-file-"]')
+    expect(group.get('h2').text()).toBe('Other · 120')
+    expect(rows()).toHaveLength(100)
+
+    const list = group.get('ul')
+    const fold = group.get(`[aria-controls="${list.attributes('id')}"]`)
+    expect(list.find('[data-testid="btn-project-rows-all"]').exists()).toBe(true)
+    await fold.trigger('click')
+    expect(list.attributes('style')).toContain('display: none')
+    await fold.trigger('click')
+
+    await find(wrapper, 'btn-project-rows-all').trigger('click')
+    expect(rows()).toHaveLength(120)
+    wrapper.unmount()
+  })
+
   it('keeps the rows a search matches and says when none does', async () => {
     const wrapper = mountTab(
       fakeFiles([
@@ -183,6 +205,33 @@ describe('ProjectFilesTab', () => {
     files.uploading.value = null
     await flushPromises()
     expect(find(wrapper, 'text-project-files-empty').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('keeps the rows in place while the move menu of a file is open', async () => {
+    const alpha = projectFile({ id: 1, name: 'alpha.pdf' })
+    const files = fakeFiles([alpha])
+    const wrapper = mountTab(files)
+    const order = () =>
+      wrapper
+        .findAll('[data-testid^="item-project-file-"]')
+        .map((row) => row.attributes('data-testid'))
+    const list = find(wrapper, 'list-project-files')
+    await list.trigger('pointerenter')
+    await find(wrapper, 'btn-project-file-move').trigger('click')
+    await flushPromises()
+    // The open menu covers the page: the pointer is no longer on the list.
+    await list.trigger('pointerleave')
+
+    files.files.value = [projectFile({ id: 2, name: 'arrived.pdf' }), alpha]
+    await flushPromises()
+    expect(order()).toEqual(['item-project-file-1', 'item-project-file-2'])
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
+    ;(document.activeElement as HTMLElement).blur()
+    await flushPromises()
+    expect(order()).toEqual(['item-project-file-2', 'item-project-file-1'])
     wrapper.unmount()
   })
 
@@ -338,6 +387,39 @@ describe('ProjectFilesTab', () => {
     expect(order()).toEqual(['item-project-file-1', 'item-project-file-2'])
 
     await find(wrapper, 'list-project-files').trigger('pointerleave')
+    expect(headings()).toEqual(['Photos · 1', 'Other · 1'])
+    wrapper.unmount()
+  })
+
+  it('offers to read a list again that could not be loaded', async () => {
+    const files = fakeFiles([])
+    files.loadFailed.value = true
+    const wrapper = mountTab(files)
+    expect(wrapper.get('[role="alert"]').text()).toBe('The files could not be loaded.')
+
+    await find(wrapper, 'btn-project-files-retry').trigger('click')
+    expect(files.load).toHaveBeenCalledOnce()
+    wrapper.unmount()
+  })
+
+  it('puts the rows back at once when a move is undone while the pointer is on the list', async () => {
+    const files = fakeFiles([
+      projectFile({ id: 1, group: 'Photos' }),
+      projectFile({ id: 2, group: 'Photos' }),
+    ])
+    const wrapper = mountTab(files)
+    const headings = () =>
+      wrapper.findAll('[data-testid="section-project-file-group"] h2').map((h) => h.text())
+
+    // The message with "Undo" lies over the list: once it is gone, the pointer is on the rows.
+    await find(wrapper, 'list-project-files').trigger('pointerenter')
+    files.files.value = [
+      projectFile({ id: 1, group: null }),
+      projectFile({ id: 2, group: 'Photos' }),
+    ]
+    files.undone.value++
+    await flushPromises()
+
     expect(headings()).toEqual(['Photos · 1', 'Other · 1'])
     wrapper.unmount()
   })

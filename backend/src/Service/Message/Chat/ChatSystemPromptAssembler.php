@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Message\Chat;
 
 use App\Service\Chat\Loop\ChatRunQuestions;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\Document\ChatDocumentOutput;
 use App\Service\Memory\PendingMemoryExtraction;
 use App\Service\Project\ProjectMemoryWall;
@@ -69,6 +70,7 @@ final readonly class ChatSystemPromptAssembler
      */
     public function forBufferedTurn(ChatTurn $turn, ChatModelChoice $model, array $options, ?callable $progressCallback): ChatSystemPrompt
     {
+        $options = ProjectTurnContext::fitted($options, $model->model?->getContextWindowTokens());
         ['prompt' => $prompt, 'docs' => $docs] = $this->opening($turn, $model, $options, $progressCallback);
         $languageDirective = self::languageDirective($turn->language());
         $prompt .= $languageDirective.$this->situation($turn, $options);
@@ -77,9 +79,7 @@ final readonly class ChatSystemPromptAssembler
         }
 
         $sections = $this->lookedUp($turn, $options);
-        $sections[] = $this->sections->pluginContext($turn->message, $turn->classification, [
-            'channel' => $turn->classification['source'] ?? null,
-        ]);
+        $sections[] = $this->pluginContext($turn, $options, ['channel' => $turn->classification['source'] ?? null]);
         $sections[] = $this->linkedPages($turn);
         $sections[] = $this->sections->conversationFileContext($turn->message, $turn->thread);
         $sections[] = $this->sections->connectedFolderReadHonesty($turn->message, $turn->thread);
@@ -97,6 +97,7 @@ final readonly class ChatSystemPromptAssembler
      */
     public function forStreamedTurn(ChatTurn $turn, ChatModelChoice $model, array $options, ?callable $progressCallback): ChatSystemPrompt
     {
+        $options = ProjectTurnContext::fitted($options, $model->model?->getContextWindowTokens());
         ['prompt' => $prompt, 'docs' => $docs] = $this->opening($turn, $model, $options, $progressCallback);
         $languageDirective = self::languageDirective($turn->language());
         $prompt .= $languageDirective;
@@ -111,7 +112,7 @@ final readonly class ChatSystemPromptAssembler
 
         $sections = $this->lookedUp($turn, $options);
         $sections[] = $this->apiData($options);
-        $sections[] = $this->sections->pluginContext($turn->message, $turn->classification, $options);
+        $sections[] = $this->pluginContext($turn, $options, $options);
         $sections[] = $this->linkedPages($turn);
         $sections[] = $this->sections->conversationFileContext($turn->message, $turn->thread);
         $sections[] = $this->sections->connectedFolderReadHonesty($turn->message, $turn->thread);
@@ -149,7 +150,7 @@ final readonly class ChatSystemPromptAssembler
      * The sections every channel starts with, in this order: the assistant
      * or topic prompt, platform hints, the project's instructions and the
      * note that the project's blocks are attached, how the person's memory
-     * changes and the conversation summary.
+     * changes or that several people write here, and the conversation summary.
      *
      * The summary condenses the older turns of a long thread, so the topic
      * and the person's position survive while the verbatim thread stays
@@ -178,7 +179,9 @@ final readonly class ChatSystemPromptAssembler
 
         $prompt .= ChatPromptBlocks::answeredQuestions($this->askedBefore($options));
 
-        if (ProjectMemoryWall::REASON === ($turn->personal->memories['requestDisableContext']['reason'] ?? null)) {
+        if (!empty($options[SharedChats::TURN_OPTION])) {
+            $prompt .= ChatPromptBlocks::sharedChatNote();
+        } elseif (ProjectMemoryWall::REASON === ($turn->personal->memories['requestDisableContext']['reason'] ?? null)) {
             $prompt .= ChatPromptBlocks::projectMemoryNote();
         } elseif ($this->memoryJob->queues($turn->message, $turn->personal->memories, $options)) {
             $prompt .= ChatPromptBlocks::memoryChangeNote($turn->confirmsMemoryDeleteInChat());
@@ -217,8 +220,8 @@ final readonly class ChatSystemPromptAssembler
 
     /**
      * What every channel looks up for the message: the local time, what the
-     * chat's project holds, then the knowledge base, memories, feedback and
-     * digests found for the question.
+     * chat's project holds, who asks where several people write, then the
+     * knowledge base, memories, feedback and digests found for the question.
      *
      * @param array<string, mixed> $options
      *
@@ -231,6 +234,9 @@ final readonly class ChatSystemPromptAssembler
         $projectOverview = $options['project_overview'] ?? null;
         if (is_string($projectOverview)) {
             $sections[] = $projectOverview;
+        }
+        if (!empty($options[SharedChats::TURN_OPTION])) {
+            $sections[] = ChatPromptBlocks::askingPerson((string) ($options[SharedChats::ASKER_OPTION] ?? ''));
         }
 
         $knowledge = $turn->knowledgeSection();
@@ -270,6 +276,18 @@ final readonly class ChatSystemPromptAssembler
         }
 
         return $sections;
+    }
+
+    /**
+     * What the plugins of the person add. A plugin reads the person's own
+     * systems, so a chat several people write in gets nothing of it.
+     *
+     * @param array<string, mixed> $options the turn options
+     * @param array<string, mixed> $told    what the plugins are told of them
+     */
+    private function pluginContext(ChatTurn $turn, array $options, array $told): string
+    {
+        return empty($options[SharedChats::TURN_OPTION]) ? $this->sections->pluginContext($turn->message, $turn->classification, $told) : '';
     }
 
     /**

@@ -9,7 +9,11 @@ use App\Entity\Project;
 use App\Entity\ProjectFile;
 use App\Entity\User;
 use App\Message\ProcessProjectFile;
+use App\Model\FolderFile;
+use App\Model\FolderFileOrigin;
+use App\Model\FolderFileState;
 use App\Repository\FileRepository;
+use App\Repository\FolderFileQuery;
 use App\Repository\ProjectFileRepository;
 use App\Service\Project\File\ProjectFileLane;
 use App\Service\Project\File\ProjectFileQueue;
@@ -50,6 +54,16 @@ final class ProjectFileQueueTest extends TestCase
         foreach ($rows as $row) {
             self::assertNotNull($row->getReadQueuedAt());
         }
+    }
+
+    public function testReadAllGoesThroughEveryPartOfALargeProject(): void
+    {
+        $photos = array_map(fn (): File => $this->photo(), range(1, FolderFileQuery::PART + 3));
+        $recorder = $this->createStub(ProjectFileRows::class);
+        $recorder->method('record')->willReturnCallback(static fn (): ProjectFile => new ProjectFile(0, 0, ProjectFile::ORIGIN_UPLOAD, 7));
+
+        self::assertSame(FolderFileQuery::PART + 3, $this->queue($photos, $recorder, true)->readAll($this->project(), new User()));
+        self::assertCount(FolderFileQuery::PART + 3, $this->sent);
     }
 
     public function testOverTheBudgetReadAllAnswers429AndChangesNothing(): void
@@ -144,7 +158,7 @@ final class ProjectFileQueueTest extends TestCase
         });
         $rates = $this->createStub(RateLimitService::class);
 
-        (new ProjectFileQueue(new ProjectFileLane($bus, $this->createStub(ProjectFileRepository::class)), $this->createStub(ProjectFileRepository::class), $this->createStub(FileRepository::class), $rates, $em, $this->createStub(ProjectFileRows::class)))
+        (new ProjectFileQueue(new ProjectFileLane($bus, $this->createStub(ProjectFileRepository::class)), $this->createStub(ProjectFileRepository::class), $this->createStub(FileRepository::class), $this->createStub(FolderFileQuery::class), $rates, $em, $this->createStub(ProjectFileRows::class)))
             ->addedAll($this->project(), $drop);
 
         self::assertCount(3, $this->sent, 'the failed file is not handed over');
@@ -192,14 +206,36 @@ final class ProjectFileQueueTest extends TestCase
             return new Envelope($message);
         });
         $repo = $this->createStub(FileRepository::class);
-        $repo->method('findByUserAndGroupKey')->willReturn($files);
+        $repo->method('find')->willReturnCallback(static fn (int $id): ?File => $files[$id - 1] ?? null);
+        $listed = array_map(self::listed(...), $files, array_keys($files));
+        $folder = $this->createStub(FolderFileQuery::class);
+        $folder->method('part')->willReturnCallback(static fn (int $userId, string $groupKey, ?int $before): array => \array_slice(
+            array_filter(array_reverse($listed), static fn (FolderFile $file): bool => null === $before || $file->id < $before),
+            0,
+            FolderFileQuery::PART,
+        ));
         $rows = $this->createStub(ProjectFileRepository::class);
-        $rows->method('byFileInProject')->willReturn([]);
+        $rows->method('byFiles')->willReturn([]);
         $rates = $this->createStub(RateLimitService::class);
         $rates->method('checkLimit')->willReturn(['allowed' => true]);
         $rates->method('checkCostBudget')->willReturn(['allowed' => $allowed]);
 
-        return new ProjectFileQueue(new ProjectFileLane($bus, $rows), $rows, $repo, $rates, $this->createStub(EntityManagerInterface::class), $recorder);
+        return new ProjectFileQueue(new ProjectFileLane($bus, $rows), $rows, $repo, $folder, $rates, $this->createStub(EntityManagerInterface::class), $recorder);
+    }
+
+    private static function listed(File $file, int $at): FolderFile
+    {
+        return new FolderFile(
+            $at + 1,
+            $file->getFileName(),
+            $file->getFileType(),
+            new FolderFileState($file->getStatus(), $file->getVectorState()),
+            new FolderFileOrigin($file->getSource()),
+            0,
+            0,
+            0,
+            false,
+        );
     }
 
     private function photo(): File
@@ -215,6 +251,6 @@ final class ProjectFileQueueTest extends TestCase
 
     private function presenter(): ProjectSourcePresenter
     {
-        return new ProjectSourcePresenter($this->createStub(FileRepository::class), $this->createStub(ProjectFileRepository::class));
+        return new ProjectSourcePresenter($this->createStub(FolderFileQuery::class), $this->createStub(ProjectFileRepository::class));
     }
 }

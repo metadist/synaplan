@@ -6,6 +6,7 @@ namespace App\Service\Message\Chat;
 
 use App\Entity\Message;
 use App\Entity\User;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\Infrastructure\PerfTimer;
 use App\Service\Memory\ChatMemoryContextLoader;
 use App\Service\Message\Processing\TurnHistoryLoader;
@@ -68,7 +69,7 @@ final readonly class ChatTurnContextLoader
         $topic = $classification['topic'] ?? 'general';
         $promptData = is_array($options['resolved_prompt_data'] ?? null)
             ? $options['resolved_prompt_data']
-            : $this->promptService->getPromptWithMetadata($topic, $message->getUserId(), $classification['language'] ?? 'en');
+            : $this->promptService->getPromptWithMetadata($topic, Message::personOf($message), $classification['language'] ?? 'en');
 
         $searchResults = $options['search_results'] ?? null;
         unset($options['search_results']);
@@ -79,14 +80,14 @@ final readonly class ChatTurnContextLoader
 
         [$ragGroupKey, $ragLimit, $ragMinScore] = $this->knowledge->settings($profile, $classification, $options);
         $isRagQuery = Capability::RagQuery->value === ($classification['intent'] ?? '');
-        $agentScopes = $this->knowledge->assistantScopes($profile, $message->getUserId());
+        $agentScopes = $this->knowledge->turnScopes($profile, $message, $options);
         $searchKnowledge = $this->knowledge->shouldSearch(
             $agentScopes,
             (string) $message->getText(),
             $classification,
             $options,
             $isRagQuery,
-            $message->getUserId(),
+            Message::personOf($message),
         );
         $knowledge = ['context' => '', 'sources' => []];
         if ($searchKnowledge) {
@@ -113,7 +114,7 @@ final readonly class ChatTurnContextLoader
         // never extracted from the conversation. Mirror the streaming
         // path so every channel benefits from the user's stored
         // memories + feedback corrections.
-        $user = $this->em->getRepository(User::class)->find($message->getUserId());
+        $user = $this->em->getRepository(User::class)->find(Message::personOf($message));
 
         return $this->withPersonalContext($turn, $user, $progressCallback, $resolveSharedVector, false);
     }
@@ -138,14 +139,14 @@ final readonly class ChatTurnContextLoader
             $promptData = $options['resolved_prompt_data'];
         } else {
             $perfTimer->start('prompt_chathandler');
-            $promptData = $this->promptService->getPromptWithMetadata($topic, $message->getUserId(), $classification['language'] ?? 'en');
+            $promptData = $this->promptService->getPromptWithMetadata($topic, Message::personOf($message), $classification['language'] ?? 'en');
             $perfTimer->stop('prompt_chathandler');
         }
 
         $this->logger->info('ChatHandler: Loaded prompt metadata', [
             'topic' => $topic,
             'metadata' => $promptData['metadata'] ?? [],
-            'user_id' => $message->getUserId(),
+            'user_id' => Message::personOf($message),
         ]);
 
         // Phase 1a: embed the user query exactly once and reuse the vector
@@ -157,7 +158,7 @@ final readonly class ChatTurnContextLoader
         $resolveSharedVector = $this->memory->queryVectorResolver($asked, $perfTimer);
 
         [$ragGroupKey, $ragLimit, $ragMinScore] = $this->knowledge->settings($profile, $classification, $options);
-        $agentScopes = $this->knowledge->assistantScopes($profile, $message->getUserId());
+        $agentScopes = $this->knowledge->turnScopes($profile, $message, $options);
         $isRagQuery = Capability::RagQuery->value === ($classification['intent'] ?? '');
         $searchKnowledge = $this->knowledge->shouldSearch(
             $agentScopes,
@@ -165,7 +166,7 @@ final readonly class ChatTurnContextLoader
             $classification,
             $options,
             $isRagQuery,
-            $message->getUserId(),
+            Message::personOf($message),
         );
         $knowledge = $this->knowledge->loadForStream(
             $asked,
@@ -179,7 +180,8 @@ final readonly class ChatTurnContextLoader
             $resolveSharedVector,
             $perfTimer,
             $progressCallback,
-            $this->knowledge->searchesOwnLibrary($agentScopes, $options),
+            // No second search in a topic's folder: that one lies in the asking person's account.
+            $this->knowledge->searchesOwnLibrary($agentScopes, $options) || !empty($options[SharedChats::TURN_OPTION]),
         );
 
         $turn = new ChatTurn(
@@ -196,7 +198,7 @@ final readonly class ChatTurnContextLoader
             return $turn->withKnowledgeMiss($this->slashReplies->docsNotFound($classification));
         }
 
-        $user = $this->em->getRepository(User::class)->find($message->getUserId());
+        $user = $this->em->getRepository(User::class)->find(Message::personOf($message));
 
         return $this->withPersonalContext($turn, $user, $progressCallback, $resolveSharedVector, true, $asked);
     }
@@ -204,7 +206,8 @@ final readonly class ChatTurnContextLoader
     /**
      * The message the searches of this turn ask with. The rest of a cut-off
      * answer is asked for by an internal sentence, which finds nothing the
-     * answer is about: its searches ask with the question of that answer.
+     * answer is about: its searches ask with the question of that answer,
+     * which is this person's own.
      *
      * @param array<int, array{role: string, content: string}|Message> $thread
      * @param array<string, mixed>                                     $options
@@ -215,7 +218,7 @@ final readonly class ChatTurnContextLoader
             return $message;
         }
         foreach (array_reverse($thread) as $entry) {
-            if ($entry instanceof Message && 'IN' === $entry->getDirection() && !$entry->isContinuationRequest() && '' !== trim($entry->getText())) {
+            if ($entry instanceof Message && 'IN' === $entry->getDirection() && Message::personOf($entry) === Message::personOf($message) && !$entry->isContinuationRequest() && '' !== trim($entry->getText())) {
                 return $entry;
             }
         }

@@ -148,14 +148,25 @@ async function loadText(file: ProjectSourceItem): Promise<void> {
   if (props.file?.id === file.id) text.value = content.extracted_text ?? ''
 }
 
+/** What had the keyboard before the file opened: it gets it back. */
+let opener: HTMLElement | null = null
+
 watch(
   () => props.file?.id,
-  async () => {
+  async (_id, before) => {
     const file = props.file
+    if (before === undefined) {
+      opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    }
     text.value = ''
     page.value = null
     failed.value = false
-    if (!file) return
+    if (!file) {
+      await nextTick()
+      if (opener?.isConnected) opener.focus({ preventScroll: true })
+      opener = null
+      return
+    }
     const how = previewKindOf(file)
     if (how === 'pdf') return
     if (how === 'image' || how === 'video' || how === 'audio') {

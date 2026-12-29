@@ -3,6 +3,7 @@
 namespace App\AI\Provider\Google;
 
 use App\AI\Exception\ProviderException;
+use App\Model\SpeechTokenUsage;
 use App\Service\File\FileHelper;
 use App\Service\Media\PublicMediaName;
 use Psr\Log\LoggerInterface;
@@ -11,7 +12,8 @@ use Psr\Log\LoggerInterface;
  * Gemini speech for GoogleProvider: transcription with Gemini Transcribe
  * (the duration from the audio token count, else from a WAV header) and
  * speech synthesis with the Gemini TTS models, raw PCM wrapped into a WAV
- * container and stored in the upload directory.
+ * container and stored in the upload directory. Google bills that speech by
+ * token, so the usage of each answer is kept for the caller.
  */
 final class GoogleSpeech
 {
@@ -20,6 +22,9 @@ final class GoogleSpeech
      * from usageMetadata when the response has no clock field.
      */
     private const TRANSCRIBE_AUDIO_TOKENS_PER_SECOND = 25;
+
+    /** What Google said about the last synthesize() call, until it is taken. */
+    private ?SpeechTokenUsage $lastSpeechUsage = null;
 
     public function __construct(
         private readonly GoogleApiClient $api,
@@ -209,6 +214,7 @@ final class GoogleSpeech
 
     public function synthesize(string $text, array $options = []): string
     {
+        $this->lastSpeechUsage = null;
         $key = $this->api->requireKey();
 
         try {
@@ -270,8 +276,13 @@ final class GoogleSpeech
             }
 
             $data = $response->toArray();
+            $filename = $this->saveAudio($this->audioPart($data));
+            // Google bills the tokens of the answer. An answer that names none
+            // is billed by the length of its audio, never at zero.
+            $seconds = $this->wavDurationSeconds(rtrim($this->uploadDir, '/\\').'/'.$filename) ?? 0.0;
+            $this->lastSpeechUsage = SpeechTokenUsage::fromGemini($data['usageMetadata'] ?? null, $seconds);
 
-            return $this->saveAudio($this->audioPart($data));
+            return $filename;
         } catch (ProviderException $e) {
             throw $e;
         } catch (\Exception $e) {
@@ -387,6 +398,18 @@ final class GoogleSpeech
         if (!is_writable($this->uploadDir)) {
             throw new \RuntimeException(sprintf('Upload directory is not writable: %s', $this->uploadDir));
         }
+    }
+
+    /**
+     * The usage of the last synthesize() call, handed out once: the tokens
+     * Google reported and the length of the audio it returned.
+     */
+    public function takeSpeechUsage(): ?SpeechTokenUsage
+    {
+        $usage = $this->lastSpeechUsage;
+        $this->lastSpeechUsage = null;
+
+        return $usage;
     }
 
     public function synthesizeStream(string $text, array $options = []): \Generator

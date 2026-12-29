@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Run;
 
+use App\Entity\Message;
 use App\Repository\MessageRepository;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Uid\Uuid;
@@ -36,6 +37,8 @@ final readonly class ChatRunService
      */
     public const STALE_AFTER_SECONDS = 300;
 
+    private const USER_KEY = 'user:';
+
     public function __construct(
         private ChatRunBuffer $buffer,
         private LoggerInterface $logger,
@@ -45,7 +48,7 @@ final readonly class ChatRunService
 
     public static function ownerKeyForUser(int $userId): string
     {
-        return 'user:'.$userId;
+        return self::USER_KEY.$userId;
     }
 
     public static function ownerKeyForGuest(string $sessionId): string
@@ -180,19 +183,26 @@ final readonly class ChatRunService
             'trackId' => $run->getTrackId(),
             'lastSeq' => $lastSeq,
             'partialText' => $partialText,
-            'replyMessageId' => $this->storedReply($chatId, $run->getTrackId()),
+            'replyMessageId' => $this->storedReply($chatId, $run),
             // As the client asked for it: the turn checks it, a page only
             // matches it against a message it has loaded.
             'continuesMessageId' => $run->getContinuesMessageId(),
         ];
     }
 
-    private function storedReply(int $chatId, string $trackId): ?int
+    /** The app of each person numbers their turns, so two people in one chat can have the same number. */
+    private function storedReply(int $chatId, ChatRun $run): ?int
     {
-        if (!ctype_digit($trackId)) {
+        if (!ctype_digit($run->getTrackId())) {
             return null;
         }
+        $byUser = str_starts_with($run->getOwnerKey(), self::USER_KEY);
+        foreach ($this->messages->findBy(['chatId' => $chatId, 'trackingId' => (int) $run->getTrackId(), 'direction' => 'OUT']) as $reply) {
+            if (!$byUser || self::ownerKeyForUser(Message::personOf($reply)) === $run->getOwnerKey()) {
+                return $reply->getId();
+            }
+        }
 
-        return $this->messages->findOneBy(['chatId' => $chatId, 'trackingId' => (int) $trackId, 'direction' => 'OUT'])?->getId();
+        return null;
     }
 }

@@ -64,6 +64,33 @@ final class ModelDiscoveryServiceTest extends TestCase
         $this->assertFalse($report->shouldNotify);
     }
 
+    /**
+     * The inventory lists the HuggingFace router's pins for the availability
+     * check. Discovery reads only the list of a provider's own key endpoint:
+     * the pins are no baseline and no new models, and an unreadable router
+     * is no failed provider.
+     */
+    public function testTheHuggingFaceRouterPinsAreNotDiscovered(): void
+    {
+        $listings = $this->allNotConfigured();
+        $listings['huggingface'] = ProviderModelListing::ok(['moonshotai/kimi-k2.6:deepinfra', 'moonshotai/kimi-k3:together']);
+
+        $report = $this->service(listings: $listings)->run();
+
+        $this->assertSame([], $report->pending);
+        $this->assertSame([], $report->baselinesRecorded);
+        $this->assertArrayNotHasKey('huggingface', $this->storedProviders);
+        $row = array_values(array_filter($report->providers, static fn (array $p): bool => 'huggingface' === $p['provider']))[0];
+        $this->assertSame(ProviderModelListing::STATUS_NO_LISTING_ENDPOINT, $row['status']);
+        $this->assertSame(0, $row['listedCount']);
+
+        $listings['huggingface'] = ProviderModelListing::unreachable('The HuggingFace router returned HTTP 503.');
+        $report = $this->service(listings: $listings)->run();
+
+        $this->assertSame([], $report->failedProviders);
+        $this->assertFalse($report->shouldNotify);
+    }
+
     public function testUnreachableProviderIsReportedAsNewFailure(): void
     {
         $listings = $this->allNotConfigured();

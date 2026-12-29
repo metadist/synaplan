@@ -505,7 +505,7 @@ final class ModelHealthEvaluatorQuietPeriodTest extends TestCase
 
     public function testRateLimitedCatalogWithNoisyFailedCallsDoesNotFalselyMarkModelOnlineOrDropPermanentOffline(): void
     {
-        $model = self::model(1, 'xAI', 'grok-tts', 'Grok TTS');
+        $model = self::model(1, 'Groq', 'llama-3.3-70b-versatile', 'Llama 3.3 70B');
         $probe = new class implements ModelListProbeInterface {
             public ProbeResult $next;
 
@@ -526,10 +526,10 @@ final class ModelHealthEvaluatorQuietPeriodTest extends TestCase
         };
 
         $recorderCache = new ArrayAdapter();
-        $evaluator = $this->evaluatorFor(['xAI' => ['grok-tts' => [$model]]], [], $probe, consecutiveFailures: 5, recorderCache: $recorderCache);
+        $evaluator = $this->evaluatorFor(['Groq' => ['llama-3.3-70b-versatile' => [$model]]], [], $probe, consecutiveFailures: 5, recorderCache: $recorderCache);
 
-        // Run 1: provider confirms grok-tts is Gone -> Offline + Permanent (streak 1).
-        $probe->next = ProbeResult::ok(['grok-4.5']);
+        // Run 1: provider confirms llama-3.3-70b-versatile is Gone -> Offline + Permanent (streak 1).
+        $probe->next = ProbeResult::ok(['openai/gpt-oss-120b']);
         $first = $evaluator->run();
         self::assertSame(ModelHealthState::Offline, $first->verdicts[0]->state);
         self::assertSame(FailureKind::Permanent, $first->verdicts[0]->kind);
@@ -548,8 +548,8 @@ final class ModelHealthEvaluatorQuietPeriodTest extends TestCase
             $this->createStub(UsageFailureLogger::class),
             new NullLogger(),
         );
-        $recorder->recordFailure('chat', 'xAI', 'grok-tts', new \RuntimeException('HTTP 500 upstream error'));
-        $recorder->recordFailure('chat', 'xAI', 'grok-tts', new \RuntimeException('HTTP 500 upstream error'));
+        $recorder->recordFailure('chat', 'Groq', 'llama-3.3-70b-versatile', new \RuntimeException('HTTP 500 upstream error'));
+        $recorder->recordFailure('chat', 'Groq', 'llama-3.3-70b-versatile', new \RuntimeException('HTTP 500 upstream error'));
         self::assertSame(2, $recorder->snapshot(1)->total());
 
         $probe->next = ProbeResult::reachable('Provider rate-limited the catalog check (HTTP 429); skipping catalog check for this run.');

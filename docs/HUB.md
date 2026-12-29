@@ -224,7 +224,8 @@ A tool set to **Approve** does not run on the first call. The client gets
    same arguments. Synaplan matches it to the approval by a hash of the tool
    name and the arguments, keyed with the installation's secret (so the
    stored value gives nothing away about an argument such as a password),
-   runs it once, and answers `200`. The approval is then `executed`.
+   runs it once, and answers `200`. The approval is then `executed`, or
+   `failed` when a custom tool's service answered with a status outside 2xx.
 
 A repeat before the decision answers `202` with the same approval; no second
 request reaches the person, even when identical calls arrive at the same

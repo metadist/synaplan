@@ -227,6 +227,99 @@ final class ModelCatalogRetirementTest extends TestCase
     }
 
     /**
+     * Groq, Mistral and OpenAI list these models as deprecated and name a
+     * replacement (#4030). Each row follows to the replacement of its own
+     * capability, and the replacement is a live row. BID 17 retired to the
+     * Qwen 3.6 vision row once and must not end on a retired row.
+     */
+    public function testTheDeprecatedGroqMistralAndOpenAiRowsRetireToTheNamedReplacements(): void
+    {
+        foreach ([
+            324 => ['qwen/qwen3.6-27b', 'groq:qwen/qwen3.8-27b:chat', 483],
+            325 => ['qwen/qwen3.6-27b', 'groq:qwen/qwen3.8-27b:pic2text', 484],
+            244 => ['mistral-medium-latest', 'mistral:mistral-large-4:chat', 387],
+            248 => ['mistral-medium-latest', 'mistral:mistral-large-4:pic2text', 388],
+            245 => ['mistral-large-2512', 'mistral:mistral-large-4:chat', 387],
+            246 => ['voxtral-mini-latest', 'mistral:voxtral-mini-transcribe-3-0:sound2text', 485],
+            247 => ['voxtral-mini-tts-2603', 'mistral:voxtral-mini-tts-3-0:text2sound', 486],
+            389 => ['gpt-live-1', 'openai:gpt-live-1.1:voice2voice', 459],
+        ] as $bid => [$providerId, $successor, $successorBid]) {
+            $record = ModelCatalog::retirement($bid);
+            self::assertNotNull($record, 'BID '.$bid);
+            self::assertSame($providerId, $record['providerId']);
+            self::assertSame($successor, $record['successor']);
+            self::assertSame($successorBid, ModelCatalog::successorBid($bid), 'BID '.$bid);
+            self::assertFalse(ModelCatalog::isRetired($successorBid), 'The successor of BID '.$bid.' is retired.');
+
+            $retired = ModelCatalog::entry($bid);
+            $replacement = ModelCatalog::entry($successorBid);
+            self::assertNotNull($retired, 'BID '.$bid);
+            self::assertNotNull($replacement, 'BID '.$successorBid);
+            self::assertSame($retired['tag'], $replacement['tag'], 'BID '.$bid.' must keep its capability.');
+            self::assertSame(1, $replacement['active'], 'BID '.$successorBid);
+            self::assertSame(1, $replacement['selectable'], 'BID '.$successorBid);
+        }
+
+        self::assertSame(484, ModelCatalog::successorBid(17), 'BID 17 must follow the live Groq vision row.');
+        self::assertTrue(ModelCatalog::isFullyRetired('qwen/qwen3.6-27b'));
+        self::assertTrue(ModelCatalog::isFullyRetired('mistral-medium-latest'));
+        self::assertFalse(ModelCatalog::isFullyRetired('qwen/qwen3.8-27b'));
+        self::assertFalse(ModelCatalog::isFullyRetired('mistral-large-4'));
+    }
+
+    /**
+     * The successor rows carry the price the provider publishes: Groq $0.80 /
+     * $4.00 per 1M tokens, Voxtral Mini Transcribe 3 $0.0035 per minute and
+     * Voxtral Mini TTS 3 $13 per 1M characters.
+     */
+    public function testTheNewSuccessorRowsCarryThePublishedPrice(): void
+    {
+        foreach ([483, 484] as $bid) {
+            $row = ModelCatalog::entry($bid);
+            self::assertNotNull($row, 'BID '.$bid);
+            self::assertSame('qwen/qwen3.8-27b', $row['providerId']);
+            self::assertSame([0.80, 'per1M', 4.00, 'per1M'], [$row['priceIn'], $row['inUnit'], $row['priceOut'], $row['outUnit']]);
+        }
+
+        $transcribe = ModelCatalog::entry(485);
+        self::assertNotNull($transcribe);
+        self::assertSame('voxtral-mini-transcribe-3-0', $transcribe['providerId']);
+        self::assertSame([0.0035, 'permin'], [$transcribe['priceIn'], $transcribe['inUnit']]);
+        self::assertSame('per_second', $transcribe['json']['pricing_mode'] ?? null);
+
+        $speech = ModelCatalog::entry(486);
+        self::assertNotNull($speech);
+        self::assertSame('voxtral-mini-tts-3-0', $speech['providerId']);
+        self::assertSame([0.000013, 'perChar'], [$speech['priceIn'], $speech['inUnit']]);
+        self::assertSame('per_character', $speech['json']['pricing_mode'] ?? null);
+        self::assertSame(0.000013, $speech['json']['mode_prices']['input_cost_per_character'] ?? null);
+    }
+
+    /**
+     * Perplexity ended support for Sonar Chat Completions and the catalog has
+     * no other Perplexity chat row, so both rows retire without a successor
+     * (#4030). A stored binding then falls to the capability default.
+     */
+    public function testTheSonarRowsRetireWithoutASuccessor(): void
+    {
+        foreach ([342 => 'sonar', 343 => 'sonar-pro'] as $bid => $providerId) {
+            $record = ModelCatalog::retirement($bid);
+            self::assertNotNull($record, $providerId.' must be retired');
+            self::assertSame($providerId, $record['providerId']);
+            self::assertSame('2026-09-27', $record['retiredOn']);
+            self::assertNull($record['successor']);
+            self::assertNull(ModelCatalog::successorBid($bid));
+            self::assertStringContainsString('https://docs.perplexity.ai/', $record['reason']);
+        }
+
+        $live = array_filter(
+            ModelCatalog::findByService('Perplexity'),
+            static fn (array $row): bool => 1 === (int) $row['active'],
+        );
+        self::assertSame([], $live, 'A live Perplexity row would be the successor to record.');
+    }
+
+    /**
      * A retirement whose row is still active is worse than no retirement: the
      * registry claims the model is dead while the seeder keeps shipping it as
      * usable. The catalog derives the flags from the registry, so this asserts

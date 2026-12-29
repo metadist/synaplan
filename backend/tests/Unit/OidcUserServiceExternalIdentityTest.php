@@ -9,9 +9,11 @@ use App\Entity\User;
 use App\Repository\ExternalIdentityRepository;
 use App\Repository\UserRepository;
 use App\Service\Auth\OidcClaimResolver;
+use App\Service\Auth\OidcFirstSignInLock;
 use App\Service\Iam\DirectoryGroupSync;
 use App\Service\ModelConfigService;
 use App\Service\OidcUserService;
+use App\Tests\Support\FirstSignInLockFixture;
 use App\Tests\Support\OidcProvidersFixture;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
@@ -99,7 +101,8 @@ final class OidcUserServiceExternalIdentityTest extends TestCase
 
     public function testDoesNotResolveSubBelongingToADifferentIssuer(): void
     {
-        $this->externalIdentities->expects(self::exactly(2))
+        // Before the first sign-in waits, again when it is its turn, and for the link.
+        $this->externalIdentities->expects(self::exactly(3))
             ->method('findOneByTriple')
             ->with('oidc:https://idp.example', '', 'shared-sub')
             ->willReturn(null);
@@ -177,7 +180,68 @@ final class OidcUserServiceExternalIdentityTest extends TestCase
         ]);
     }
 
-    private function service(): OidcUserService
+    public function testTheSecondOfTwoFirstSignInsJoinsTheAccountTheFirstMade(): void
+    {
+        $winner = $this->keycloakUser(44, 'twice@synaplan.internal');
+        /** @var \ArrayObject<int, User> $stored */
+        $stored = new \ArrayObject();
+        $this->externalIdentities->method('findOneByTriple')->willReturn(null);
+        $this->userRepository->method('findOneBy')->willReturnCallback(static fn (): ?User => $stored[0] ?? null);
+        $this->em->expects(self::once())->method('persist')->with($winner);
+        // The other sign-in finishes while this one waits for its turn.
+        $lock = $this->lockTakenOnce('sub-twice', static fn () => $stored->append($winner));
+
+        self::assertSame($winner, $this->service($lock)->findOrCreateFromClaims($this->firstClaims('twice')));
+    }
+
+    public function testAnAccountWhoseLinkIsNotWrittenYetIsWaitedFor(): void
+    {
+        // The other sign-in stored the account and still writes its roles.
+        $user = $this->keycloakUser(45, 'half@synaplan.internal');
+        $this->externalIdentities->method('findOneByTriple')->willReturn(null);
+        $this->userRepository->method('findOneBy')->willReturn($user);
+
+        self::assertSame($user, $this->service($this->lockTakenOnce('sub-half'))->findOrCreateFromClaims($this->firstClaims('half')));
+    }
+
+    public function testALinkedSubjectDoesNotWait(): void
+    {
+        $user = $this->keycloakUser(46, 'known@synaplan.internal');
+        $identity = new ExternalIdentity();
+        $identity->setUserId(46);
+        $this->externalIdentities->method('findOneByTriple')->willReturn($identity);
+        $this->userRepository->method('find')->willReturn($user);
+        $lock = $this->createMock(OidcFirstSignInLock::class);
+        $lock->expects(self::never())->method('run');
+
+        self::assertSame($user, $this->service($lock)->findOrCreateFromClaims($this->firstClaims('known')));
+    }
+
+    /** The lock, had once for this subject after `$meanwhile` happened elsewhere. */
+    private function lockTakenOnce(string $sub, ?\Closure $meanwhile = null): OidcFirstSignInLock
+    {
+        $lock = $this->createMock(OidcFirstSignInLock::class);
+        $lock->expects(self::once())
+            ->method('run')
+            ->with('oidc:https://idp.example', $sub)
+            ->willReturnCallback(static function (string $source, string $sub, \Closure $signIn) use ($meanwhile): mixed {
+                if (null !== $meanwhile) {
+                    $meanwhile();
+                }
+
+                return $signIn();
+            });
+
+        return $lock;
+    }
+
+    /** @return array<string, string> */
+    private function firstClaims(string $name): array
+    {
+        return ['sub' => 'sub-'.$name, 'email' => $name.'@synaplan.internal', 'iss' => 'https://idp.example'];
+    }
+
+    private function service(?OidcFirstSignInLock $lock = null): OidcUserService
     {
         $sync = $this->createMock(DirectoryGroupSync::class);
         $sync->method('shouldRun')->willReturn(false);
@@ -196,6 +260,7 @@ final class OidcUserServiceExternalIdentityTest extends TestCase
             OidcProvidersFixture::main('https://idp.example/realms/synaplan/.well-known/openid-configuration', 'test-client-id'),
         );
         $service->setLevelGrants($this->levelGrants());
+        $service->setFirstSignInLock($lock ?? FirstSignInLockFixture::inMemory());
 
         return $service;
     }

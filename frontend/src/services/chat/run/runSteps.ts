@@ -30,6 +30,8 @@ export interface RunToolStep {
   result: string
   truncated: boolean
   failed: boolean
+  /** The person did not approve the call, or its approval ran out: it did not run. */
+  declined: boolean
   ms: number
   chars: number
 }
@@ -98,6 +100,7 @@ export function stepFrom(
         result: text(data.result),
         truncated: data.truncated === true,
         failed: data.failed === true,
+        declined: data.declined === true,
         ms: count(data.ms),
         chars: count(data.chars),
       }
@@ -177,6 +180,7 @@ const KINDS: Readonly<Record<string, ToolKind>> = {
   web_search: 'search',
   knowledge_search: 'search',
   conversation_search: 'search',
+  project_notes: 'search',
   search_mail: 'search',
   tool_search: 'search',
   connected_tools: 'search',
@@ -207,17 +211,24 @@ export function toolCounts(tools: RunToolStep[]): { kind: ToolKind; count: numbe
   return order
     .map((kind) => ({
       kind,
-      // A file that was not made is no new file: the failed calls are counted apart.
+      // A file that was not made is no new file: the failed calls are counted apart. So are
+      // the declined ones, of every kind: they did nothing.
       count: tools.filter(
-        (tool) => toolKind(tool.tool) === kind && !(kind === 'made' && tool.failed)
+        (tool) =>
+          toolKind(tool.tool) === kind && !tool.declined && !(kind === 'made' && tool.failed)
       ).length,
     }))
     .filter((entry) => entry.count > 0)
 }
 
-/** "explored" for a group that only looked things up, "worked" for one that also made or sent something. */
-export function groupVerbKey(tools: RunToolStep[]): 'explored' | 'worked' {
-  return tools.every((tool) => LOOKUPS.has(toolKind(tool.tool))) ? 'explored' : 'worked'
+/**
+ * "explored" for a group that only looked things up, "worked" for one that
+ * also made or sent something, null when every call was declined.
+ */
+export function groupVerbKey(tools: RunToolStep[]): 'explored' | 'worked' | null {
+  const ran = tools.filter((tool) => !tool.declined)
+  if (ran.length === 0) return null
+  return ran.every((tool) => LOOKUPS.has(toolKind(tool.tool))) ? 'explored' : 'worked'
 }
 
 /**
@@ -232,6 +243,7 @@ const NAMED: ReadonlySet<string> = new Set([
   'list_files',
   'query_table',
   'conversation_search',
+  'project_notes',
   'tool_search',
   'search_mail',
   'create_image',
@@ -246,6 +258,7 @@ const NAMED: ReadonlySet<string> = new Set([
   'code_execution',
   'analyze_image',
   'add_to_knowledge',
+  'project_plan',
   'add_to_calendar',
   'share_link',
   'send_mail',
@@ -276,12 +289,29 @@ const ASKED: ReadonlySet<string> = new Set([
   'list_files',
   'query_table',
   'conversation_search',
+  'project_notes',
   'tool_search',
   'search_mail',
 ])
 
-export function toolVerbKey(tool: string): string {
-  return NAMED.has(tool) ? tool : 'tool'
+/** The tools that wait for an approval and are named in words when it was declined, under `chat.run.notDone`. */
+const NOT_DONE: ReadonlySet<string> = new Set([
+  'web_search',
+  'web_fetch',
+  'send_mail',
+  'share_link',
+  'save_to_folder',
+  'save_to_notion',
+  'send_to_platform',
+  'add_to_calendar',
+  'add_to_knowledge',
+  'run_code',
+])
+
+/** The words for a call, a key under `chat.run`: what it did, or that it did not happen when it was declined. */
+export function toolVerbKey(step: Pick<RunToolStep, 'tool' | 'declined'>): string {
+  if (step.declined) return `notDone.${NOT_DONE.has(step.tool) ? step.tool : 'tool'}`
+  return `did.${NAMED.has(step.tool) ? step.tool : 'tool'}`
 }
 
 /**
@@ -447,6 +477,7 @@ const ACTIVITY: Readonly<Record<string, ToolActivity>> = {
   search_mail: 'search',
   knowledge_search: 'search',
   conversation_search: 'search',
+  project_notes: 'search',
   list_files: 'search',
   connected_tools: 'search',
   web_fetch: 'read',
@@ -463,6 +494,7 @@ const ACTIVITY: Readonly<Record<string, ToolActivity>> = {
   combine_pdf: 'make',
   add_to_calendar: 'make',
   add_to_knowledge: 'make',
+  project_plan: 'make',
   send_mail: 'send',
   save_to_folder: 'send',
   share_link: 'send',

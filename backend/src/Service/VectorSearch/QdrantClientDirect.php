@@ -1056,6 +1056,13 @@ final class QdrantClientDirect implements QdrantClientInterface
         ]);
     }
 
+    public function deleteDocumentsByFiles(int $userId, array $fileIds): int
+    {
+        return [] === $fileIds ? 0 : $this->deleteDocumentsByFilter($userId, [
+            ['key' => 'file_id', 'match' => ['any' => $fileIds]],
+        ]);
+    }
+
     public function deleteDocumentsByGroupKey(int $userId, string $groupKey): int
     {
         return $this->deleteDocumentsByFilter($userId, [

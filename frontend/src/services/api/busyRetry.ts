@@ -64,11 +64,12 @@ export async function postJsonWithBusyRetry(
   headers: Record<string, string>,
   payload: Record<string, unknown>,
   credentials: RequestCredentials,
-  onStatus?: (payload: { status: string }) => void
+  onStatus?: (payload: { status: string }) => void,
+  send: (url: string, init: RequestInit) => Promise<Response> = fetch
 ): Promise<Response> {
   const response = await fetchWithBusyRetry(
     () =>
-      fetch(url, {
+      send(url, {
         method: 'POST',
         headers,
         body: JSON.stringify(payload),

@@ -20,16 +20,7 @@
         v-if="activeTab === 'choice' && anyProviderAvailable && defaultsScope === 'user'"
         #actions
       >
-        <button
-          type="button"
-          class="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-medium border border-light-border/30 dark:border-dark-border/20 txt-secondary hover:txt-primary hover:border-[var(--brand)]/50 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-          :disabled="resetting"
-          data-testid="btn-reset-defaults"
-          @click="confirmResetDefaults"
-        >
-          <ArrowPathIcon :class="['w-4 h-4', resetting && 'animate-spin']" />
-          {{ $t('config.aiModels.resetDefaults') }}
-        </button>
+        <ResetDefaultsButton :plan="defaultsPlan" @reset="loadData({ replaceDefaults: true })" />
       </template>
       <TabNav
         :model-value="activeTab"
@@ -86,6 +77,14 @@
           }}
         </p>
       </div>
+      <!-- The hint names the reset button, so it shows only where the button does. -->
+      <p
+        v-if="defaultsPlan && defaultsScope === 'user' && anyProviderAvailable"
+        class="mb-6 text-sm txt-secondary"
+        data-testid="hint-plan-defaults"
+      >
+        {{ $t('config.aiModels.planDefaultsHint', { plan: defaultsPlan.name }) }}
+      </p>
       <div v-if="loading" class="text-center py-8" data-testid="section-loading">
         <div
           class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-[var(--brand)]"
@@ -165,6 +164,13 @@
                 data-testid="badge-from-group"
               >
                 {{ $t('config.fromGroup') }}
+              </span>
+              <span
+                v-else-if="defaultsPlan && defaultSources[capability as Capability] === 'plan'"
+                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium txt-secondary"
+                data-testid="badge-from-plan"
+              >
+                {{ $t('config.fromPlan', { plan: defaultsPlan.name }) }}
               </span>
               <span
                 v-if="restrictedCapabilities.includes(capability)"
@@ -741,7 +747,6 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ChevronLeftIcon, ChevronRightIcon } from '@heroicons/vue/20/solid'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  ArrowPathIcon,
   ChevronDownIcon,
   CpuChipIcon,
   FunnelIcon,
@@ -755,6 +760,7 @@ import AccordionStack from '@/components/AccordionStack.vue'
 import AddModelForm from '@/components/config/AddModelForm.vue'
 import AIModelsAdminPanel from '@/components/config/AIModelsAdminPanel.vue'
 import OpenAiCompatibleEndpointsPanel from '@/components/config/OpenAiCompatibleEndpointsPanel.vue'
+import ResetDefaultsButton from '@/components/config/ResetDefaultsButton.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import AppPanelHost from '@/components/apps/AppPanelHost.vue'
 import LiveVoiceDefaults from '@/components/config/LiveVoiceDefaults.vue'
@@ -767,7 +773,6 @@ import TabNav, { type TabNavItem } from '@/components/TabNav.vue'
 import ServiceIcon from '@/components/icons/ServiceIcon.vue'
 import DefaultModelChangeOffer from '@/components/DefaultModelChangeOffer.vue'
 import ModelCostBadge from '@/components/ModelCostBadge.vue'
-import { useDialog } from '@/composables/useDialog'
 import { useNotification } from '@/composables/useNotification'
 import { serviceColors } from '@/mocks/aiModels'
 import {
@@ -775,7 +780,8 @@ import {
   getDefaultModels,
   saveDefaultModels,
   checkModelAvailability,
-  resetDefaultModels,
+  type DefaultsPlan,
+  type DefaultsResponse,
   type DefaultsScope,
 } from '@/services/api/configApi'
 import { adminEmbeddingApi, type EmbeddingGuardStatus } from '@/services/api/adminEmbeddingApi'
@@ -1002,7 +1008,6 @@ const purposeLabels = computed<Record<Capability, string>>(() => ({
 const loading = ref(true)
 const modelsLoadFailed = ref(false)
 const saving = ref(false)
-const resetting = ref(false)
 const availableModels = ref<ModelsData>({})
 const restrictedCapabilities = ref<string[]>([])
 const groupLimitNames = ref<string[]>([])
@@ -1025,7 +1030,9 @@ const providers = ref<ProviderAvailability[]>([])
 // answer (empty = not loaded yet), where the reset would apply no model.
 const anyProviderAvailable = computed(() => providers.value.some((p) => p.available))
 const defaultLocked = ref<Partial<Record<Capability, boolean>>>({})
-const defaultSources = ref<Partial<Record<Capability, 'admin' | 'group' | 'user'>>>({})
+const defaultSources = ref<NonNullable<DefaultsResponse['sources']>>({})
+/** The plan of the account when it starts on default models of its own. */
+const defaultsPlan = ref<DefaultsPlan | null>(null)
 
 const DEFAULTS_SCOPE_KEY = 'ai-models-defaults-scope'
 
@@ -1099,7 +1106,6 @@ const switchModalTargetProvider = ref('')
 const switchModalGuardReason = ref<'requires_premium' | 'cooldown_active' | null>(null)
 
 const { success, error: showError, warning } = useNotification()
-const { confirm: confirmDialog } = useDialog()
 
 // Map URL parameter to actual capability name
 const normalizeHighlight = (highlight: string): Capability | 'ALL' | null => {
@@ -1331,6 +1337,7 @@ const loadData = async (options?: { background?: boolean; replaceDefaults?: bool
         originalConfig.value = { ...mergedDefaults }
         defaultLocked.value = defaultsResult.value.locked ?? {}
         defaultSources.value = defaultsResult.value.sources ?? {}
+        defaultsPlan.value = defaultsResult.value.plan ?? null
         const rawDefaults = defaultsResult.value.defaults as Record<string, number | null>
         const rawLocked = (defaultsResult.value.locked ?? {}) as Record<string, boolean>
         if (typeof rawDefaults.VOICE_LIVE === 'number') {
@@ -1861,6 +1868,11 @@ const saveConfiguration = async (
           defaultConfig.value[replacedCapability] = effectiveId
         }
         originalConfig.value = { ...defaultConfig.value }
+        if (!forEveryone) {
+          // The person's own choice goes before the default of their group and
+          // of their plan, so that badge leaves the row now and not at the next load.
+          defaultSources.value = { ...defaultSources.value, [capability]: 'user' }
+        }
       }
       if (replaced.length === 0) {
         success(
@@ -1893,36 +1905,6 @@ const saveConfiguration = async (
     }
   } finally {
     saving.value = false
-  }
-}
-
-const confirmResetDefaults = async () => {
-  const confirmed = await confirmDialog({
-    title: t('config.aiModels.resetDefaults'),
-    message: t('config.aiModels.resetDefaultsConfirm'),
-    confirmText: t('config.aiModels.resetDefaults'),
-    cancelText: t('common.cancel'),
-  })
-  if (!confirmed) return
-
-  resetting.value = true
-  try {
-    const response = await resetDefaultModels()
-    if (response.success) {
-      // The backend skips a suggested model whose provider has no key, so on an
-      // install without credentials it applies nothing. Saying "applied" then
-      // would be wrong.
-      if (Object.keys(response.defaults).length === 0) {
-        warning(t('config.aiModels.resetDefaultsNoneApplied'))
-      } else {
-        success(t('config.aiModels.resetDefaultsSuccess'))
-      }
-      await loadData({ replaceDefaults: true })
-    }
-  } catch {
-    showError(t('config.aiModels.resetDefaultsError'))
-  } finally {
-    resetting.value = false
   }
 }
 </script>

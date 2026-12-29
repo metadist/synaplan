@@ -14,9 +14,11 @@ use App\Service\SavedTask\SavedTaskDisabledException;
 use App\Service\SavedTask\SavedTaskNotFoundException;
 use App\Service\SavedTask\SavedTaskNotWaitingException;
 use App\Service\SavedTask\SavedTaskResumeService;
+use App\Service\SavedTask\SavedTaskRunBusyException;
 use App\Service\SavedTask\SavedTaskRunner;
 use App\Service\SavedTask\SavedTaskSerializer;
 use App\Service\SavedTask\SavedTaskService;
+use App\Service\SavedTask\SavedTaskWording;
 use App\Service\Tool\Exception\ToolNotRegisteredException;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -38,6 +40,7 @@ final class SavedTaskController extends AbstractController
         private SavedTaskSerializer $serializer,
         private ShareRepository $shareRepository,
         private SavedTaskResumeService $resumeService,
+        private SavedTaskWording $wording,
     ) {
     }
 
@@ -70,6 +73,7 @@ final class SavedTaskController extends AbstractController
                                 new OA\Property(property: 'lastRunAt', type: 'string', nullable: true),
                                 new OA\Property(property: 'consecutiveFailures', type: 'integer'),
                                 new OA\Property(property: 'autoPaused', type: 'boolean'),
+                                new OA\Property(property: 'stoppedAgent', type: 'string', enum: ['paused', 'archived'], nullable: true, description: 'Set while the agent of the task is paused or archived: the task does not start until the agent runs again.'),
                                 new OA\Property(property: 'summary', type: 'object', properties: [
                                     new OA\Property(property: 'key', type: 'string'),
                                     new OA\Property(property: 'params', type: 'object'),
@@ -142,6 +146,7 @@ final class SavedTaskController extends AbstractController
                                 new OA\Property(property: 'lastRunAt', type: 'string', nullable: true),
                                 new OA\Property(property: 'consecutiveFailures', type: 'integer'),
                                 new OA\Property(property: 'autoPaused', type: 'boolean'),
+                                new OA\Property(property: 'stoppedAgent', type: 'string', enum: ['paused', 'archived'], nullable: true, description: 'Set while the agent of the task is paused or archived: the task does not start until the agent runs again.'),
                                 new OA\Property(property: 'summary', type: 'object', properties: [
                                     new OA\Property(property: 'key', type: 'string'),
                                     new OA\Property(property: 'params', type: 'object'),
@@ -213,6 +218,7 @@ final class SavedTaskController extends AbstractController
                                 new OA\Property(property: 'lastRunAt', type: 'string', nullable: true),
                                 new OA\Property(property: 'consecutiveFailures', type: 'integer'),
                                 new OA\Property(property: 'autoPaused', type: 'boolean'),
+                                new OA\Property(property: 'stoppedAgent', type: 'string', enum: ['paused', 'archived'], nullable: true, description: 'Set while the agent of the task is paused or archived: the task does not start until the agent runs again.'),
                                 new OA\Property(property: 'summary', type: 'object', properties: [
                                     new OA\Property(property: 'key', type: 'string'),
                                     new OA\Property(property: 'params', type: 'object'),
@@ -323,6 +329,7 @@ final class SavedTaskController extends AbstractController
                                 new OA\Property(property: 'lastRunAt', type: 'string', nullable: true),
                                 new OA\Property(property: 'consecutiveFailures', type: 'integer'),
                                 new OA\Property(property: 'autoPaused', type: 'boolean'),
+                                new OA\Property(property: 'stoppedAgent', type: 'string', enum: ['paused', 'archived'], nullable: true, description: 'Set while the agent of the task is paused or archived: the task does not start until the agent runs again.'),
                                 new OA\Property(property: 'summary', type: 'object', properties: [
                                     new OA\Property(property: 'key', type: 'string'),
                                     new OA\Property(property: 'params', type: 'object'),
@@ -435,6 +442,7 @@ final class SavedTaskController extends AbstractController
                                 new OA\Property(property: 'lastRunAt', type: 'string', nullable: true),
                                 new OA\Property(property: 'consecutiveFailures', type: 'integer'),
                                 new OA\Property(property: 'autoPaused', type: 'boolean'),
+                                new OA\Property(property: 'stoppedAgent', type: 'string', enum: ['paused', 'archived'], nullable: true, description: 'Set while the agent of the task is paused or archived: the task does not start until the agent runs again.'),
                                 new OA\Property(property: 'summary', type: 'object', properties: [
                                     new OA\Property(property: 'key', type: 'string'),
                                     new OA\Property(property: 'params', type: 'object'),
@@ -462,7 +470,7 @@ final class SavedTaskController extends AbstractController
                 )
             ),
             new OA\Response(response: 400, description: 'Invalid payload'),
-            new OA\Response(response: 403, description: 'Task is disabled'),
+            new OA\Response(response: 403, description: 'Saved Tasks are off for this account, or the agent of the task is paused. A task that is turned off still runs here.'),
             new OA\Response(response: 404, description: 'Not found'),
         ]
     )]
@@ -486,7 +494,7 @@ final class SavedTaskController extends AbstractController
         } catch (SavedTaskNotFoundException) {
             return $this->json(['error' => 'Not found'], Response::HTTP_NOT_FOUND);
         } catch (SavedTaskDisabledException $e) {
-            return $this->json(['error' => $e->getMessage()], Response::HTTP_FORBIDDEN);
+            return $this->json(['error' => $this->wording->refusal($e, $user->getLocale())], Response::HTTP_FORBIDDEN);
         }
 
         return $this->json([
@@ -589,6 +597,7 @@ final class SavedTaskController extends AbstractController
                                 new OA\Property(property: 'lastRunAt', type: 'string', nullable: true),
                                 new OA\Property(property: 'consecutiveFailures', type: 'integer'),
                                 new OA\Property(property: 'autoPaused', type: 'boolean'),
+                                new OA\Property(property: 'stoppedAgent', type: 'string', enum: ['paused', 'archived'], nullable: true, description: 'Set while the agent of the task is paused or archived: the task does not start until the agent runs again.'),
                                 new OA\Property(property: 'summary', type: 'object', properties: [
                                     new OA\Property(property: 'key', type: 'string'),
                                     new OA\Property(property: 'params', type: 'object'),
@@ -600,6 +609,7 @@ final class SavedTaskController extends AbstractController
                     ]
                 )
             ),
+            new OA\Response(response: 400, description: 'The task may not run on its own as it is; `error` holds the reason'),
             new OA\Response(response: 404, description: 'Not found'),
         ]
     )]
@@ -616,7 +626,13 @@ final class SavedTaskController extends AbstractController
             return $this->json(['error' => 'Not found'], Response::HTTP_NOT_FOUND);
         }
 
-        return $this->json(['success' => true, 'task' => $this->serializer->task($this->service->resume($task))]);
+        try {
+            $resumed = $this->service->resume($task);
+        } catch (\InvalidArgumentException $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
+        }
+
+        return $this->json(['success' => true, 'task' => $this->serializer->task($resumed)]);
     }
 
     #[Route('/{id}/runs/{runId}/resume', name: 'resume_run', methods: ['POST'], requirements: ['id' => '\d+', 'runId' => '\d+'])]
@@ -657,7 +673,7 @@ final class SavedTaskController extends AbstractController
         }
         try {
             $resumed = $this->resumeService->resume($runId, $nodeId, $approvalId);
-        } catch (SavedTaskNotWaitingException) {
+        } catch (SavedTaskNotWaitingException|SavedTaskRunBusyException) {
             return $this->json(['error' => 'This run is not waiting for approval'], Response::HTTP_CONFLICT);
         } catch (ToolNotRegisteredException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_CONFLICT);

@@ -57,14 +57,17 @@ final class MistralDescriptor implements DescribesProviderInterface
                 reasoning: ReasoningLadder::prefixes(MistralReasoning::LEVELS),
             ),
             defaults: new ProviderDefaults(bindings: [
-                'CHAT' => 'mistral:mistral-medium-latest:chat',
-                'TOOLS' => 'mistral:mistral-medium-latest:chat',
-                'ANALYZE' => 'mistral:mistral-medium-latest:chat',
-                'SORT' => 'mistral:mistral-medium-latest:chat',
-                'PLAN' => 'mistral:mistral-medium-latest:chat',
-                'SUMMARIZE' => 'mistral:mistral-medium-latest:chat',
-                'PIC2TEXT' => 'mistral:mistral-medium-latest:pic2text',
-                'SOUND2TEXT' => 'mistral:voxtral-mini-latest:sound2text',
+                // Large 4 and Voxtral Mini Transcribe 3 are the alternatives
+                // Mistral names for the deprecated Medium 3.5 and Voxtral Mini
+                // Transcribe 2 (https://docs.mistral.ai/models).
+                'CHAT' => 'mistral:mistral-large-4:chat',
+                'TOOLS' => 'mistral:mistral-large-4:chat',
+                'ANALYZE' => 'mistral:mistral-large-4:chat',
+                'SORT' => 'mistral:mistral-large-4:chat',
+                'PLAN' => 'mistral:mistral-large-4:chat',
+                'SUMMARIZE' => 'mistral:mistral-large-4:chat',
+                'PIC2TEXT' => 'mistral:mistral-large-4:pic2text',
+                'SOUND2TEXT' => 'mistral:voxtral-mini-transcribe-3-0:sound2text',
             ], preferenceRank: 4),
             pricing: ProviderPricing::byServiceName(),
             liveVoiceSessions: null,

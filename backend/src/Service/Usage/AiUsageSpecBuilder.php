@@ -8,9 +8,11 @@ use App\AI\Pipeline\AiAction;
 use App\AI\Pipeline\AiCall;
 use App\AI\Pipeline\AiCallResult;
 use App\AI\Pipeline\AiCapability;
+use App\AI\Service\SpeechCallUsage;
 use App\AI\Vision\VisionReply;
 use App\Model\ImageTokenUsage;
 use App\Model\ProviderReportedCost;
+use App\Model\SpeechTokenUsage;
 use App\Model\UnpricedCall;
 use App\Repository\ModelRepository;
 use App\Service\RateLimitService;
@@ -135,7 +137,8 @@ final readonly class AiUsageSpecBuilder
      */
     public function preview(array $metadata): RecordedUsage
     {
-        $usage = \is_array($metadata['usage'] ?? null) ? $metadata['usage'] : [];
+        $usage = (\is_array($metadata['usage'] ?? null) ? $metadata['usage'] : []) ?: $this->costCalculationService->speechUsage($metadata);
+        $metadata = SpeechTokenUsage::billable($metadata, $usage);
         $promptTokens = (int) ($usage['prompt_tokens'] ?? 0);
         $completionTokens = (int) ($usage['completion_tokens'] ?? 0);
         $cachedTokens = (int) ($usage['cached_tokens'] ?? 0);
@@ -184,6 +187,7 @@ final readonly class AiUsageSpecBuilder
                 $modelId,
                 $timestamp,
                 $cacheCreation1hTokens,
+                LongContextTier::largestRequest($usage),
             ), $usage);
             $rawCost = (float) $costResult->totalCost;
             $priceKnown = false !== ($costResult->priceSnapshot['price_known'] ?? true)
@@ -342,15 +346,17 @@ final readonly class AiUsageSpecBuilder
             return [AiAction::Images->value, $metadata];
         }
 
-        if (AiCapability::Synthesize === $call->capability) {
+        if (\in_array($call->capability, [AiCapability::Synthesize, AiCapability::SynthesizeStream], true)) {
             $modelId = $call->options->modelId ?? $this->resolveModelId('text_to_speech', $call->provider, $call->model);
             $chars = null !== $result->usage ? $result->usage->characterCount : mb_strlen((string) $call->payload->prompt);
 
-            return [AiAction::Audios->value, [
+            // Speech that is streamed is read aloud a sentence at a time: it is
+            // billed, and kept out of the AUDIOS allowance ({@see \App\Service\Media\ReadAloud}).
+            return [AiCapability::Synthesize === $call->capability ? AiAction::Audios->value : AiAction::ReadAloud->value, [
                 'provider' => $call->provider,
                 'model' => (string) $call->model,
                 'model_id' => $modelId,
-                'media_usage' => ['characters' => $chars],
+                'media_usage' => ['characters' => $chars] + SpeechCallUsage::mediaUsage($result->usage),
             ]];
         }
 

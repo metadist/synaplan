@@ -24,18 +24,26 @@ vi.mock('@/router/setupGate', () => ({
   ensureWizardRequired: vi.fn().mockResolvedValue(false),
 }))
 
-const mockResponse = (status: number, body: unknown): Response =>
-  ({
+const mockResponse = (status: number, body: unknown): Response => {
+  const response = {
     ok: status >= 200 && status < 300,
     status,
     statusText: status === 401 ? 'Unauthorized' : '',
     json: async () => body,
     text: async () => JSON.stringify(body),
-  }) as unknown as Response
+    clone: () => response,
+  }
+  return response as unknown as Response
+}
 
 const alwaysUnauthorized = (url: RequestInfo | URL): Promise<Response> => {
   if (String(url).includes('/api/v1/auth/refresh')) {
-    return Promise.resolve(mockResponse(401, { error: 'Invalid or expired refresh token' }))
+    return Promise.resolve(
+      mockResponse(401, {
+        error: 'Invalid or expired refresh token',
+        code: 'INVALID_REFRESH_TOKEN',
+      })
+    )
   }
   return Promise.resolve(mockResponse(401, { error: 'Authentication failed' }))
 }
@@ -94,7 +102,12 @@ describe('httpClient 401 during login', () => {
     })
 
     beginAuthMutation()
-    releaseRefresh!(mockResponse(401, { error: 'Invalid or expired refresh token' }))
+    releaseRefresh!(
+      mockResponse(401, {
+        error: 'Invalid or expired refresh token',
+        code: 'INVALID_REFRESH_TOKEN',
+      })
+    )
 
     await expect(pending).rejects.toThrow('Authentication required')
     expect(hasSessionHint()).toBe(true)

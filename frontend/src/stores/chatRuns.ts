@@ -217,6 +217,10 @@ async function refreshOpenChat(chatId: number | null): Promise<void> {
   const history = useHistoryStore()
   if (useChatsStore().activeChatId !== chatId || history.hasLiveStream()) return
   await history.loadMessages(chatId, 0, Math.max(50, history.messages.length), true)
+  // A run that asked before it spoke names its chat only now.
+  void import('@/services/chat/titleAfterRun')
+    .then((m) => m.readTitleAfterRun(chatId))
+    .catch(() => undefined)
   // The run was billed after its stream had closed: no `complete` event brings its cost.
   const taximeter = useUsageTaximeterStore()
   if (!taximeter.active) return

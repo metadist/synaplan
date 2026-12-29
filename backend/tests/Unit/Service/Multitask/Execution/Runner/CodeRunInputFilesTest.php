@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Service\Multitask\Execution\Runner;
 use App\Entity\File;
 use App\Entity\Message;
 use App\Repository\FileRepository;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeResult;
 use App\Service\Multitask\Execution\Runner\CodeRunInputFiles;
@@ -22,6 +23,34 @@ final class CodeRunInputFilesTest extends TestCase
         $node = new TaskNode('n2', Capability::CodeRun, ['n1'], [], ['inputFileIds' => [5, '6']]);
 
         self::assertSame([5, 6], $this->ids($node, $this->folderRead([11, 12])));
+    }
+
+    /** The plan may repeat a number somebody else wrote in the chat; the file behind it is the asker's own. */
+    public function testWhereSeveralPeopleWriteANumberInThePlanMountsNothing(): void
+    {
+        $node = new TaskNode('n2', Capability::CodeRun, [], [], ['inputFileIds' => [5, '6']]);
+
+        self::assertSame([5, 6], $this->ids($node, $this->context(attachments: [21])));
+        self::assertSame([21], $this->ids($node, $this->context(attachments: [21], options: [SharedChats::TURN_OPTION => true])));
+    }
+
+    /** The files of everybody are listed for the account the chat lies in, not for the person who asks. */
+    public function testTheFilesOfTheChatAreAskedForItsAccount(): void
+    {
+        $asked = [];
+        $files = $this->createStub(FileRepository::class);
+        $files->method('findFilesByChatId')->willReturnCallback(static function (int $userId, int $chatId) use (&$asked): array {
+            $asked[] = [$userId, $chatId];
+
+            return [];
+        });
+        $message = (new Message())->setUserId(7)->setAuthorId(8)->setChatId(11);
+
+        foreach ([[], [SharedChats::TURN_OPTION => true]] as $options) {
+            (new CodeRunInputFiles($files))->ofChat(new NodeContext($message, [], 8, ['language' => 'en'], $options), 8);
+        }
+
+        self::assertSame([[8, 11], [7, 11]], $asked);
     }
 
     public function testAPlanThatWiredOnlyTheFirstFileStillMountsTheWholeRead(): void
@@ -74,9 +103,10 @@ final class CodeRunInputFilesTest extends TestCase
     }
 
     /**
-     * @param list<int> $attachments
+     * @param list<int>            $attachments
+     * @param array<string, mixed> $options
      */
-    private function context(array $attachments): NodeContext
+    private function context(array $attachments, array $options = []): NodeContext
     {
         $files = new ArrayCollection();
         foreach ($attachments as $id) {
@@ -87,6 +117,6 @@ final class CodeRunInputFilesTest extends TestCase
         $message = $this->createStub(Message::class);
         $message->method('getFiles')->willReturn($files);
 
-        return new NodeContext($message, [], 1, ['language' => 'en']);
+        return new NodeContext($message, [], 1, ['language' => 'en'], $options);
     }
 }

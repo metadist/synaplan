@@ -1,0 +1,72 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\Project\Item;
+
+use App\Entity\ProjectItem;
+use App\Repository\ChatRepository;
+use App\Repository\ProjectFileRepository;
+
+/**
+ * Where the items of a board come from: the file or the chat of the
+ * message an item was read from. A file is named as long as it is in the
+ * project. Only a chat that still is in the project and belongs to
+ * the person who reads the list is named, so neither the title of a chat
+ * someone else keeps nor one that was moved away shows up here.
+ */
+final readonly class ProjectItemSources
+{
+    public function __construct(
+        private ChatRepository $chats,
+        private ProjectFileRepository $files,
+    ) {
+    }
+
+    /**
+     * @param list<ProjectItem> $items
+     *
+     * @return array<int, array{id: int, title: string|null}> message id => its chat
+     */
+    public function chatsOf(int $projectId, int $viewerId, array $items): array
+    {
+        $messageIds = self::ids($items, ProjectItem::SOURCE_MESSAGE);
+
+        return [] === $messageIds ? [] : $this->chats->ofProjectMessages($projectId, $viewerId, $messageIds);
+    }
+
+    /**
+     * @param list<ProjectItem> $items
+     *
+     * @return array<int, array{id: int, name: string}> file id => the file, or the mail an invitation came in
+     */
+    public function filesOf(int $projectId, array $items): array
+    {
+        $ids = array_fill_keys(self::ids($items, ProjectItem::SOURCE_FILE), true);
+        foreach ($items as $item) {
+            if (null !== $changedBy = $item->getProposedChange()['fileId'] ?? null) {
+                $ids[$changedBy] = true;
+            }
+        }
+
+        return $this->files->sourcesInProject($projectId, array_keys($ids));
+    }
+
+    /**
+     * @param list<ProjectItem> $items
+     *
+     * @return list<int>
+     */
+    private static function ids(array $items, string $sourceKind): array
+    {
+        $ids = [];
+        foreach ($items as $item) {
+            $id = $item->getSourceId();
+            if (null !== $id && $sourceKind === $item->getSourceKind()) {
+                $ids[$id] = true;
+            }
+        }
+
+        return array_keys($ids);
+    }
+}

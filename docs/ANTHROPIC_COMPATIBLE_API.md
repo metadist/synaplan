@@ -13,7 +13,7 @@ Synaplan exposes an Anthropic Messages API-compatible gateway so Claude Code and
 ## Quick start (Claude Code)
 
 1. Create an API key in Synaplan (**Manage → Developer & devices → API Keys**).
-2. Enable the gateway under **Manage → Developer & devices → Coding clients** (admin: turn on “Enable the gateway”).
+2. Enable the gateway under **Manage → Developer & devices → Coding clients** (admin: turn on “Enable the gateway”). An operator can switch it on for the whole installation with `FEATURE_MESSAGES_GATEWAY_ENABLED=true` instead: [self-hosted steps](CONFIGURATION_SELFHOST.md#switch-coding-clients-on), [all 18 variables](CONFIGURATION.md#messages-gateway-messages_gateway).
 3. Save your own Anthropic key under **Manage → Your AI accounts** (or ask an admin to allow the server key).
 4. Configure Claude Code:
 
@@ -309,6 +309,10 @@ Cost depends on whose key serves the request:
 
 - **Operator key** — the install pays the provider, so the user's Synaplan cost budget is enforced before the request (429 once exhausted; concurrent streams may slightly overshoot — documented limitation).
 - **BYO key** — the user pays the provider directly, so tokens are metered at **zero cost** (statistics only, no budget consumption). BYO keys require at least the **Pro plan**; saving a key and using it through the gateway are both refused below that level.
+
+### Usage in a stream
+
+A stream on a model Synaplan translates (OpenAI, xAI, Groq, Gemini and the like) sends `message_start` before the upstream has counted the prompt, so that event says `input_tokens: 0`. The closing `message_delta` names the counts: `input_tokens`, `cache_creation_input_tokens` and `cache_read_input_tokens` next to `output_tokens`, with the same split the answer has without streaming (the input without its cached part). A client that adds up the usage of a stream reads the input there. An upstream that told no prompt count leaves the closing event with `output_tokens` alone. A stream that passes through to Anthropic is not changed. In a tool loop Synaplan runs, the client sees the closing event of the last round, with the counts of that round.
 
 ## Multi-provider aliases
 

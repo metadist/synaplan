@@ -280,7 +280,7 @@ function accessTokenExpiryMs(token: string): number | null {
  * and recovers from a media 401 reactively instead (`fetchMediaBlob`,
  * `reloadMedia`). An unreadable token is left alone for the same reason.
  */
-async function ensureFreshSessionToken(): Promise<void> {
+export async function ensureFreshSessionToken(): Promise<void> {
   if (!isNativeApp()) {
     return
   }

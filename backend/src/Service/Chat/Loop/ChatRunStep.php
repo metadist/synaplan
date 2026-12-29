@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Loop;
 
+use App\Service\Project\Board\ProjectBoardDispatcher;
 use App\Service\Run\RunClaim;
 use App\Service\Tool\Execution\ToolLimits;
 
@@ -48,12 +49,13 @@ final readonly class ChatRunStep
         private ChatRunToolbox $tools,
         private ChatRunEvents $events,
         ChatRunLoopLimits $limits,
+        ?ProjectBoardDispatcher $projectBoard = null,
     ) {
         $this->answers = new ChatRunAnswer($events, ChatRunProfile::limits()->maxToolsPerTurn);
         $this->cost = new ChatRunCostGuard($budget, $limits);
         $this->stall = new ChatRunStallDetector($limits);
         $this->compactor = new TranscriptCompactor($model, $events, $limits);
-        $this->questions = new ChatRunQuestionStep($events);
+        $this->questions = new ChatRunQuestionStep($events, $projectBoard);
     }
 
     /**
@@ -245,7 +247,7 @@ final readonly class ChatRunStep
                 $this->events->append($state->runId, ChatRunEvents::TOOL_CALL, ['tool' => $call['name']]);
             }
             $result = match ($decision) {
-                ChatRunState::DECISION_REJECTED => ChatToolResult::text(ChatRunRejectNote::told($call['note'] ?? null)),
+                ChatRunState::DECISION_REJECTED => $this->tools->declined($scope, $call['name'], ChatRunRejectNote::told($call['note'] ?? null)),
                 ChatRunState::DECISION_APPROVED => $this->tools->run($scope, $state, $call, $call['approval'] ?? null),
                 default => $this->fresh($state, $scope, $call),
             };

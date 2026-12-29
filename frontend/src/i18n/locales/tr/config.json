@@ -40,7 +40,8 @@
         "schedule": "zamanlanmış",
         "chat": "sohbetten",
         "inbound_email": "gelen e-posta",
-        "webhook": "başka bir sistem tarafından başlatıldı"
+        "webhook": "başka bir sistem tarafından başlatıldı",
+        "file_event": "izlenen bir dosyada, klasörde veya sayfada değişiklik"
       },
       "autoPauseTitle": "Otomatik olarak duraklatıldı",
       "autoPauseBody": "Bu görev üst üste üç kez başarısız oldu. Sorunu gider, sonra devam et.",
@@ -102,14 +103,20 @@
         "scheduled": "Zamanlandı — ilk çalıştırma {when}",
         "running": "Şu anda çalışıyor",
         "lastRun": "Son çalıştırma: {when}",
-        "autoPaused": "Otomatik olarak duraklatıldı"
+        "autoPaused": "Otomatik olarak duraklatıldı",
+        "agentPaused": "Çalışmıyor: ajanı duraklatıldı",
+        "agentArchived": "Çalışmıyor: ajanı arşivlendi"
       },
       "schedule": {
         "off": "Zamanlama yok",
         "hourly": "Her saat",
         "daily": "Her gün",
         "weekdays": "Her iş günü",
-        "webhook": "Başka bir sistem başlatsın"
+        "webhook": "Başka bir sistem başlatsın",
+        "setByAgent": "Bu zamanlamayı ajanı belirledi: {expression} ({tz}). Ajan üzerinden değiştir.",
+        "custom": "Özel zamanlama: {expression} ({tz})",
+        "customOption": "Özel zamanlama",
+        "watchedFolder": "Bulutundaki izlenen bir dosya veya klasör bu görevi başlatır. Bunu değiştirmek için orada izlemeyi bırak."
       },
       "summary": {
         "simple": "Ne zaman çalışır: {when}.",
@@ -122,7 +129,8 @@
           "schedule": "zamanlamaya göre",
           "inboundEmail": "yeni e-posta gelince",
           "chat": "eşleşen bir sohbet mesajı gelince",
-          "webhook": "başka bir sistem çağırınca"
+          "webhook": "başka bir sistem çağırınca",
+          "fileEvent": "bulutundaki izlenen bir dosya veya klasör değişince"
         },
         "reads": {
           "instruction": "bu talimat",
@@ -146,7 +154,7 @@
         "emailHint": "Her çalışma sonucu sana e-postayla gönderir. Onay gerekmez — yalnızca sana gider.",
         "changeFailed": "Sonucun hedefi değiştirilemedi."
       },
-      "waitingNotice": "Henüz gönderen veya kaydeden hiçbir şey çalışmadı — bu çalışma onayını bekliyor. Onaylar altında onaylamadan hiçbir şey gönderilmez.",
+      "waitingNotice": "Bu çalışma onayını bekliyor. Bekleyen adımlar ancak Onaylar altında onayladığında çalışır.",
       "approvalExpired": "Onayın süresi doldu",
       "rejectedBy": "{name} tarafından reddedildi",
       "tabs": {
@@ -356,6 +364,11 @@
       "resetDefaultsSuccess": "Önerilen modeller uygulandı",
       "resetDefaultsNoneApplied": "Hiçbir önerilen model uygulanamadı — henüz yapılandırılmış bir AI sağlayıcısı yok. Önce bir API anahtarı ekleyin.",
       "resetDefaultsError": "Önerilen modeller uygulanamadı",
+      "resetToPlan": "{plan} varsayılanlarına sıfırla",
+      "resetToPlanConfirm": "{plan} planınızın varsayılan modellerine dönülsün mü? Kendi model seçimleriniz kaldırılacak.",
+      "resetToPlanSuccess": "Modelleriniz yeniden {plan} varsayılanlarında",
+      "resetToPlanError": "Plan varsayılanlarına sıfırlanamadı",
+      "planDefaultsHint": "{plan} planınızın kendi varsayılan modelleri vardır. Her birini buradan değiştirebilirsiniz. “{plan} varsayılanlarına sıfırla” onları geri getirir.",
       "tableName": "Ad",
       "tableService": "Hizmet",
       "tableRating": "Derecelendirme",
@@ -1010,6 +1023,7 @@
         "message_digest": "Uzun süreli bellek",
         "voice_live": "Canlı sohbet",
         "transcription": "Transkripsiyon",
+        "read_aloud": "Sesli okuma",
         "vision": "Görsel analizi",
         "demo": "Demo"
       },
@@ -1037,6 +1051,7 @@
     },
     "setByAdmin": "Yöneticiniz tarafından ayarlandı",
     "fromGroup": "Grubunuzun varsayılanı",
+    "fromPlan": "{plan} varsayılanı",
     "embeddingSwitch": {
       "scopes": {
         "search": "Smart Search dizini"

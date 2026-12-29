@@ -57,6 +57,7 @@ use App\Plug\Rerank\RerankStage;
 use App\Plug\WebSearch\Adapter\PerplexityAdapter;
 use App\Plug\WebSearch\Client\PerplexitySearchClient;
 use App\Plug\WebSearch\WebSearchQuery;
+use App\Repository\ChatRepository;
 use App\Repository\ConfigRepository;
 use App\Repository\ModelPriceHistoryRepository;
 use App\Repository\ModelRepository;
@@ -542,6 +543,7 @@ final class AiPathHarness
             $this->createStub(ConversationSummaryRefreshDispatcher::class),
             $limits,
             $em,
+            $this->createStub(ChatRepository::class),
         );
         $answerStore->store($widgetTurn, $stored, (string) $reply->content, [
             'classification' => ['topic' => 'tools:widget-default', 'language' => 'en'],

@@ -5,6 +5,7 @@ namespace App\Service;
 use App\DTO\CostResult;
 use App\Entity\User;
 use App\Model\ProviderReportedCost;
+use App\Model\SpeechTokenUsage;
 use App\Model\UnpricedCall;
 use App\Repository\ConfigRepository;
 use App\Service\Billing\CostBudgetCalculator;
@@ -14,6 +15,7 @@ use App\Service\Iam\Policy\PolicyAllowList;
 use App\Service\Usage\CostCalculationService;
 use App\Service\Usage\RecordedUsage;
 use App\Service\Usage\UsageRecorded;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Psr\Log\LoggerInterface;
@@ -319,21 +321,20 @@ final class RateLimitService implements ResetInterface
      */
     public function recordUsage(User $user, string $action, array $metadata = []): RecordedUsage
     {
-        $metadata = Usage\DemoCallContext::apply($metadata);
-        $usage = $metadata['usage'] ?? [];
+        $usage = ($metadata['usage'] ?? []) ?: $this->costCalculationService->speechUsage($metadata);
+        $metadata = SpeechTokenUsage::billable(Usage\DemoCallContext::apply($metadata), $usage);
         $promptTokens = $usage['prompt_tokens'] ?? 0;
         $completionTokens = $usage['completion_tokens'] ?? 0;
         $cachedTokens = $usage['cached_tokens'] ?? 0;
         $cacheCreationTokens = $usage['cache_creation_tokens'] ?? 0;
-        // 1-hour Anthropic cache writes are billed at 2x. See MessagesUsage::extractCacheCreation1hTokens().
-        // Cast/clamp defensively: $usage is an untyped array, so a stray numeric
-        // string or negative value must not reach calculateCost()'s int param.
+        // 1-hour Anthropic cache writes are billed at 2x (MessagesUsage::extractCacheCreation1hTokens()).
+        // $usage is untyped: a numeric string or a negative value must not reach calculateCost().
         $cacheCreation1hTokens = max(0, (int) ($usage['cache_creation_1h_tokens'] ?? 0));
         $totalTokens = $usage['total_tokens'] ?? ($promptTokens + $completionTokens);
 
         // Legacy support: if 'tokens' was passed directly (old API)
         $legacyTokens = $metadata['tokens'] ?? 0;
-        $estimated = false;
+        $estimated = true === ($usage[SpeechTokenUsage::ESTIMATED_KEY] ?? false);
 
         if (0 === $totalTokens && $legacyTokens > 0) {
             $totalTokens = $legacyTokens;
@@ -408,6 +409,7 @@ final class RateLimitService implements ResetInterface
                 $modelId,
                 $timestamp,
                 $cacheCreation1hTokens,
+                Usage\LongContextTier::largestRequest(\is_array($usage) ? $usage : []),
             ), \is_array($usage) ? $usage : []);
         }
 
@@ -658,7 +660,11 @@ final class RateLimitService implements ResetInterface
         $remaining = max(0, $limit - $used);
         $allowed = $used < $limit;
         // Rolling window: the oldest event in the window is what must age out,
-        // not "now plus the whole period" (issue #1877).
+        // not "now plus the whole period" (issue #1877). Over the limit, for
+        // example after a move to a smaller plan, more than one has to.
+        if ($used > $limit) {
+            $oldest = $this->eventThatFreesASlot($user, $action, $since, $used - $limit);
+        }
         $resetsAt = null !== $oldest ? $oldest + $seconds : null;
 
         return [
@@ -669,6 +675,24 @@ final class RateLimitService implements ResetInterface
             'reset_at' => $resetsAt,
             'limit_type' => 3600 === $seconds ? 'hourly' : 'monthly',
         ];
+    }
+
+    /**
+     * Null when no event does: a limit of 0 never lets anything through.
+     */
+    private function eventThatFreesASlot(User $user, string $action, int $since, int $over): ?int
+    {
+        $time = $this->em->getConnection()->fetchOne(
+            'SELECT BUNIXTIMES
+             FROM BUSELOG
+             WHERE BUSERID = :user_id AND BACTION = :action AND BUNIXTIMES >= :since
+             ORDER BY BUNIXTIMES
+             LIMIT 1 OFFSET :over',
+            ['user_id' => $user->getId(), 'action' => $action, 'since' => $since, 'over' => $over],
+            ['over' => ParameterType::INTEGER]
+        );
+
+        return is_numeric($time) ? (int) $time : null;
     }
 
     /**

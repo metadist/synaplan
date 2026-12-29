@@ -31,6 +31,12 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  *
  * Google and Anthropic paginate; every page is fetched and merged. A partial
  * list must never be returned — discovery baselines whatever we report.
+ *
+ * Two providers have a key endpoint that names no model while another free
+ * endpoint does: HuggingFace (`whoami-v2`, and the router's public list of
+ * models and their partners, {@see HuggingFaceRouterPins}) and OpenRouter
+ * (`/key`, and its public list of models, {@see OpenRouterServedModels}).
+ * For both the key is asked first, then the public list.
  */
 final readonly class ProviderModelInventory implements ProviderModelInventoryInterface
 {
@@ -39,6 +45,24 @@ final readonly class ProviderModelInventory implements ProviderModelInventoryInt
 
     /** Safety stop so a broken cursor cannot loop forever. */
     private const MAX_PAGES = 10;
+
+    /**
+     * xAI's documentation names of its two speech endpoints. Neither is an id
+     * the API knows: the catalog rows carry them as identifiers only.
+     */
+    private const XAI_TEXT_TO_SPEECH = 'grok-tts';
+    private const XAI_SPEECH_TO_TEXT = 'grok-stt';
+
+    /** The checks an xAI name can have in place of `GET /v1/models/{id}`. */
+    private const XAI_CHECK_VOICE = 'voice';
+    private const XAI_CHECK_TRANSCRIPTION = 'transcription';
+    private const XAI_CHECK_IMAGE = 'image';
+
+    /** The standard refusal of a plain request on a WebSocket path. */
+    private const HTTP_UPGRADE_REQUIRED = 426;
+
+    /** Providers whose served models come from a public list next to their key check. */
+    private const ROUTED = [HuggingFaceRouterPins::PROVIDER, OpenRouterServedModels::PROVIDER];
 
     private AiCallPipeline $pipeline;
 
@@ -52,7 +76,7 @@ final readonly class ProviderModelInventory implements ProviderModelInventoryInt
         $this->pipeline = $pipeline ?? new AiCallPipeline();
     }
 
-    public function fetch(string $provider): ProviderModelListing
+    public function fetch(string $provider, bool $keyAccepted = false): ProviderModelListing
     {
         $provider = ModelCatalog::normalizeProvider($provider);
 
@@ -62,8 +86,9 @@ final readonly class ProviderModelInventory implements ProviderModelInventoryInt
 
         // A key-validation endpoint that is not a model listing (whoami,
         // account page) can never contribute an availability verdict.
+        $routed = \in_array($provider, self::ROUTED, true);
         $listing = $this->keyCatalog->get($provider)['validation'];
-        if (null === $listing || !$this->keyCatalog->listsModels($provider)) {
+        if (null === $listing || (!$routed && !$this->keyCatalog->listsModels($provider))) {
             return ProviderModelListing::noListingEndpoint('Provider exposes no model-listing endpoint.');
         }
 
@@ -75,6 +100,14 @@ final readonly class ProviderModelInventory implements ProviderModelInventoryInt
         $headers = [];
         foreach ($listing['headers'] as $name => $value) {
             $headers[$name] = str_replace('{key}', $key, $value);
+        }
+
+        if ($routed) {
+            // One key check per run: a second one that is rate limited would
+            // leave the run without a list although the key is fine.
+            $refused = $keyAccepted ? null : $this->keyRefused($provider, $listing['method'], $listing['url'], $headers);
+
+            return $refused ?? $this->fetchPublicList($provider);
         }
 
         try {
@@ -132,13 +165,20 @@ final readonly class ProviderModelInventory implements ProviderModelInventoryInt
      * discontinued, and hides the opposite case just as easily.
      *
      * Every supported provider addresses a single model as `{listUrl}/{id}`,
-     * except two xAI aliases. Speech-to-speech ids are absent from
+     * except four xAI names. Speech-to-speech ids are absent from
      * `/v1/models` and `GET /v1/models/grok-voice-3.0` answers 404 while
      * `wss://api.x.ai/v1/realtime` still serves the model. The quality image
      * alias `grok-imagine-image-quality` is the same shape: omitted from
      * `/v1/models`, 404 on `GET /v1/models/{id}`, and still accepted by
      * image generation. The free voice roster and the image-generation
      * roster are the checks that do not retire a working alias.
+     *
+     * `grok-tts` and `grok-stt` are no model ids at all. They are xAI's
+     * documentation names of `POST /v1/tts` and `POST /v1/stt`, which the
+     * catalog rows carry as identifiers; neither endpoint is sent one. That
+     * 404 retired both rows from 2026-08-20 until #4078. Text to speech asks
+     * the voice roster. Speech to text has no roster, so its own path is
+     * asked ({@see probeXaiTranscription()}).
      */
     public function probe(string $provider, string $providerModelId): ModelProbeResult
     {
@@ -147,8 +187,9 @@ final readonly class ProviderModelInventory implements ProviderModelInventoryInt
             return ModelProbeResult::Inconclusive;
         }
 
+        $routed = \in_array($provider, self::ROUTED, true);
         $listing = $this->keyCatalog->get($provider)['validation'];
-        if (null === $listing || !$this->keyCatalog->listsModels($provider)) {
+        if (null === $listing || (!$routed && !$this->keyCatalog->listsModels($provider))) {
             return ModelProbeResult::Inconclusive;
         }
 
@@ -157,17 +198,22 @@ final readonly class ProviderModelInventory implements ProviderModelInventoryInt
             return ModelProbeResult::Inconclusive;
         }
 
+        if ($routed) {
+            return $this->probePublicModel($provider, $providerModelId);
+        }
+
         $headers = [];
         foreach ($listing['headers'] as $name => $value) {
             $headers[$name] = str_replace('{key}', $key, $value);
         }
 
-        if ('xai' === $provider && str_starts_with(mb_strtolower($providerModelId), 'grok-voice-')) {
-            return $this->probeXaiVoice($provider, $providerModelId, $listing['url'], $headers);
-        }
-
-        if ('xai' === $provider && 'grok-imagine-image-quality' === mb_strtolower($providerModelId)) {
-            return $this->probeXaiImage($provider, $providerModelId, $listing['url'], $headers);
+        $ownCheck = 'xai' === $provider ? self::xaiCheckOf($providerModelId) : null;
+        if (null !== $ownCheck) {
+            return match ($ownCheck) {
+                self::XAI_CHECK_VOICE => $this->probeXaiVoice($provider, $providerModelId, $listing['url'], $headers),
+                self::XAI_CHECK_TRANSCRIPTION => $this->probeXaiTranscription($provider, $providerModelId, $listing['url'], $headers),
+                self::XAI_CHECK_IMAGE => $this->probeXaiImage($provider, $providerModelId, $listing['url'], $headers),
+            };
         }
 
         $call = new AiCall(
@@ -209,11 +255,167 @@ final readonly class ProviderModelInventory implements ProviderModelInventoryInt
     }
 
     /**
-     * Confirm an xAI speech-to-speech id through the voice roster.
+     * The public list proves nothing about the key. A provider that lists
+     * its models behind the key is unreachable when the key is rejected, and
+     * so is this one: the key endpoint is asked first, and without its yes
+     * the public list is not asked at all. The health probe has checked the
+     * key by then and says so ({@see fetch()}, `$keyAccepted`); the
+     * availability check has not.
+     *
+     * @param array<string, string> $headers the headers of the key check, with the key filled in
+     *
+     * @return ProviderModelListing|null null when the provider accepted the key
+     */
+    private function keyRefused(string $provider, string $method, string $url, array $headers): ?ProviderModelListing
+    {
+        try {
+            $status = $this->httpClient->request($method, $url, [
+                'headers' => $headers,
+                'timeout' => self::TIMEOUT_SECONDS,
+            ])->getStatusCode();
+        } catch (\Throwable $e) {
+            $this->logger->warning('Model availability key check failed', [
+                'provider' => $provider,
+                'error' => $e->getMessage(),
+            ]);
+
+            return ProviderModelListing::unreachable('Could not check the provider key: '.$e->getMessage());
+        }
+
+        return $status >= 200 && $status < 300
+            ? null
+            : ProviderModelListing::unreachable(sprintf('The provider API returned HTTP %d.', $status));
+    }
+
+    /**
+     * Every id the provider's public list serves right now: the pins of the
+     * HuggingFace router, the models of OpenRouter. The list is public, so
+     * the key is not sent. A list that cannot be read, or that names nothing
+     * that is served, is unreachable and never an empty catalog.
+     */
+    private function fetchPublicList(string $provider): ProviderModelListing
+    {
+        $openRouter = OpenRouterServedModels::PROVIDER === $provider;
+        $name = $openRouter ? 'OpenRouter' : 'The HuggingFace router';
+
+        try {
+            $response = $this->httpClient->request('GET', $openRouter ? OpenRouterServedModels::MODELS_URL : HuggingFaceRouterPins::MODELS_URL, [
+                'headers' => ['Accept' => 'application/json'],
+                'timeout' => self::TIMEOUT_SECONDS,
+                'max_redirects' => 0,
+            ]);
+            $status = $response->getStatusCode();
+            if ($status < 200 || $status >= 300) {
+                return ProviderModelListing::unreachable(sprintf('%s returned HTTP %d.', $name, $status));
+            }
+
+            $body = $response->toArray(false);
+            $served = $openRouter ? OpenRouterServedModels::served($body) : HuggingFaceRouterPins::served($body);
+        } catch (\Throwable $e) {
+            $this->logger->warning('Model availability listing failed', [
+                'provider' => $provider,
+                'error' => $e->getMessage(),
+            ]);
+
+            return ProviderModelListing::unreachable(sprintf('Could not read %s model list: %s', $openRouter ? 'the OpenRouter' : 'the HuggingFace router', $e->getMessage()));
+        }
+
+        if ([] !== $served) {
+            return ProviderModelListing::ok($served);
+        }
+
+        return ProviderModelListing::unreachable($openRouter ? 'OpenRouter returned no recognisable model list.' : 'The HuggingFace router returned no model with a live partner.');
+    }
+
+    /**
+     * Ask the provider's public single-model address about one id: the
+     * HuggingFace router about the model of a pin, OpenRouter about the
+     * hosts of a model. The verdict is {@see HuggingFaceRouterPins::verdict()}
+     * or {@see OpenRouterServedModels::verdict()}: gone only on the
+     * provider's own word, open on everything else.
+     */
+    private function probePublicModel(string $provider, string $providerModelId): ModelProbeResult
+    {
+        $openRouter = OpenRouterServedModels::PROVIDER === $provider;
+        $url = $openRouter ? OpenRouterServedModels::endpointsUrl($providerModelId) : HuggingFaceRouterPins::modelUrl($providerModelId);
+        if (null === $url) {
+            return ModelProbeResult::Inconclusive;
+        }
+
+        $call = new AiCall(
+            capability: AiCapability::Probe,
+            provider: $provider,
+            model: $providerModelId,
+            context: AiCallContext::probe(),
+            payload: new AiCallPayload(),
+            options: AiCallOptions::fromArray(['skip_circuit_breaker' => true, 'skip_model_health' => true]),
+        );
+
+        try {
+            /** @var array{status: int, body: array<mixed>} $answer */
+            $answer = $this->pipeline->run(
+                $call,
+                function () use ($url): array {
+                    $response = $this->httpClient->request('GET', $url, [
+                        'headers' => ['Accept' => 'application/json'],
+                        'timeout' => self::PROBE_TIMEOUT_SECONDS,
+                        'max_redirects' => 0,
+                    ]);
+                    $status = $response->getStatusCode();
+
+                    return [
+                        'status' => $status,
+                        'body' => $status >= 200 && $status < 300 ? $response->toArray(false) : [],
+                    ];
+                },
+            )->value;
+        } catch (\Throwable $e) {
+            $this->logger->warning('Model availability probe failed', [
+                'provider' => $provider,
+                'model' => $providerModelId,
+                'error' => $e->getMessage(),
+            ]);
+
+            return ModelProbeResult::Inconclusive;
+        }
+
+        return $openRouter
+            ? OpenRouterServedModels::verdict($answer['status'], $answer['body'])
+            : HuggingFaceRouterPins::verdict($providerModelId, $answer['status'], $answer['body']);
+    }
+
+    /**
+     * The check an xAI name has of its own, or null when it is an id of
+     * `/v1/models` and is asked there like every other model.
+     *
+     * @return self::XAI_CHECK_*|null
+     */
+    private static function xaiCheckOf(string $providerModelId): ?string
+    {
+        $id = mb_strtolower($providerModelId);
+
+        return match (true) {
+            str_starts_with($id, 'grok-voice-'), self::XAI_TEXT_TO_SPEECH === $id => self::XAI_CHECK_VOICE,
+            self::XAI_SPEECH_TO_TEXT === $id => self::XAI_CHECK_TRANSCRIPTION,
+            'grok-imagine-image-quality' === $id => self::XAI_CHECK_IMAGE,
+            default => null,
+        };
+    }
+
+    /**
+     * Confirm an xAI speech-to-speech id, or xAI text to speech, through the
+     * voice roster.
      *
      * The roster is shared by Grok Voice and xAI text-to-speech, and it is
      * the only free read that stays 200 while the realtime socket is up.
-     * An empty or unreadable roster says nothing, so it stays inconclusive.
+     * `POST /v1/tts` reads its voices from it. An empty or unreadable roster
+     * says nothing, so it stays inconclusive.
+     *
+     * A roster that is not there retires a Grok Voice id: the roster is the
+     * voice product. It never retires text to speech. That row is called at
+     * `POST /v1/tts`, and the roster is its neighbour: a provider may move
+     * the list and keep the endpoint. Requests that fail are what takes the
+     * row offline then (ModelHealthRecorder), as for speech to text.
      *
      * @param array<string, string> $headers
      */
@@ -233,9 +435,52 @@ final readonly class ProviderModelInventory implements ProviderModelInventoryInt
                 : ModelProbeResult::Inconclusive;
         }
 
-        // A missing roster means the voice product itself is gone. Auth and
-        // rate-limit answers still say nothing about the model.
-        return 404 === $status ? ModelProbeResult::Gone : ModelProbeResult::Inconclusive;
+        // Auth and rate-limit answers say nothing about the model, and a
+        // missing roster says nothing about the endpoint next to it.
+        if (404 !== $status || self::XAI_TEXT_TO_SPEECH === mb_strtolower($providerModelId)) {
+            return ModelProbeResult::Inconclusive;
+        }
+
+        return ModelProbeResult::Gone;
+    }
+
+    /**
+     * Ask whether xAI still routes speech to text, without a transcription.
+     *
+     * No roster and no list names transcription. The free read is the path
+     * itself: `GET /v1/stt` is where streaming transcription upgrades to a
+     * WebSocket, behind the same key check as the upload. A plain GET with
+     * an accepted key is refused there for the missing upgrade (400
+     * "Connection header did not include 'upgrade'", read 2026-12-24), and
+     * that refusal shows the path is served. A refused key answers 400 as
+     * well, with another text, so the status alone is no answer: the text
+     * has to name the upgrade and the connection, header or WebSocket it is
+     * missing on. "Upgrade your plan" is no such answer.
+     *
+     * Never gone. The check asks the neighbour of the upload, not the upload:
+     * a 404 here would say that the streaming handshake left, and a provider
+     * may drop that and keep `POST /v1/stt`. Requests that fail are what
+     * takes the row offline then (ModelHealthRecorder).
+     *
+     * @param array<string, string> $headers
+     */
+    private function probeXaiTranscription(string $provider, string $providerModelId, string $listingUrl, array $headers): ModelProbeResult
+    {
+        $answer = $this->askXaiSibling($provider, $providerModelId, $listingUrl, '/stt', $headers);
+        if (null === $answer) {
+            return ModelProbeResult::Inconclusive;
+        }
+
+        $asksForTheUpgrade = self::HTTP_UPGRADE_REQUIRED === $answer['status']
+            || (400 === $answer['status'] && self::namesTheMissingUpgrade($answer['content']));
+
+        return $asksForTheUpgrade ? ModelProbeResult::Alive : ModelProbeResult::Inconclusive;
+    }
+
+    private static function namesTheMissingUpgrade(string $body): bool
+    {
+        return 1 === preg_match('/upgrade/i', $body)
+            && 1 === preg_match('/connection|websocket|header/i', $body);
     }
 
     /**
@@ -269,8 +514,9 @@ final readonly class ProviderModelInventory implements ProviderModelInventoryInt
     }
 
     /**
-     * Fetch a sibling xAI roster endpoint (`/tts/voices`, `/image-generation-models`)
-     * derived from the `/models` listing URL through the probe pipeline.
+     * Read a sibling xAI roster (`/tts/voices`, `/image-generation-models`).
+     * A roster that answers 2xx with something else than a JSON object says
+     * nothing, as a roster that cannot be reached.
      *
      * @param array<string, string> $headers
      *
@@ -278,8 +524,31 @@ final readonly class ProviderModelInventory implements ProviderModelInventoryInt
      */
     private function fetchXaiRoster(string $provider, string $providerModelId, string $listingUrl, string $rosterPath, array $headers): ?array
     {
-        $rosterUrl = preg_replace('#/models$#', $rosterPath, rtrim($listingUrl, '/'));
-        if (!is_string($rosterUrl) || $rosterUrl === rtrim($listingUrl, '/')) {
+        $answer = $this->askXaiSibling($provider, $providerModelId, $listingUrl, $rosterPath, $headers);
+        if (null === $answer) {
+            return null;
+        }
+        if ($answer['status'] < 200 || $answer['status'] >= 300) {
+            return ['status' => $answer['status'], 'body' => []];
+        }
+
+        $body = json_decode($answer['content'], true);
+
+        return is_array($body) ? ['status' => $answer['status'], 'body' => $body] : null;
+    }
+
+    /**
+     * GET a sibling of xAI's `/models` listing (`/tts/voices`, `/stt`,
+     * `/image-generation-models`) through the probe pipeline.
+     *
+     * @param array<string, string> $headers
+     *
+     * @return array{status: int, content: string}|null null when the path cannot be derived or the call fails
+     */
+    private function askXaiSibling(string $provider, string $providerModelId, string $listingUrl, string $path, array $headers): ?array
+    {
+        $url = preg_replace('#/models$#', $path, rtrim($listingUrl, '/'));
+        if (!is_string($url) || $url === rtrim($listingUrl, '/')) {
             return null;
         }
 
@@ -293,24 +562,20 @@ final readonly class ProviderModelInventory implements ProviderModelInventoryInt
         );
 
         try {
-            /** @var array{status: int, body: array<mixed>} $result */
-            $result = $this->pipeline->run(
+            /** @var array{status: int, content: string} $answer */
+            $answer = $this->pipeline->run(
                 $call,
-                function () use ($rosterUrl, $headers): array {
-                    $response = $this->httpClient->request('GET', $rosterUrl, [
+                function () use ($url, $headers): array {
+                    $response = $this->httpClient->request('GET', $url, [
                         'headers' => $headers,
                         'timeout' => self::PROBE_TIMEOUT_SECONDS,
                     ]);
-                    $status = $response->getStatusCode();
 
-                    return [
-                        'status' => $status,
-                        'body' => $status >= 200 && $status < 300 ? $response->toArray(false) : [],
-                    ];
+                    return ['status' => $response->getStatusCode(), 'content' => $response->getContent(false)];
                 },
             )->value;
 
-            return $result;
+            return $answer;
         } catch (\Throwable $e) {
             $this->logger->warning('Model availability probe failed', [
                 'provider' => $provider,

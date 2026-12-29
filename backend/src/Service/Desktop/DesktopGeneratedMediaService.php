@@ -81,6 +81,7 @@ final readonly class DesktopGeneratedMediaService
         $result = $this->aiFacade->synthesize($text, $ttsLanguage, $user->getId(), [
             'provider' => strtolower($model->getService()),
             'model' => $model->getProviderId() ?: $model->getName(),
+            'model_id' => $modelId,
         ]);
 
         $relativePath = (string) ($result['relativePath'] ?? '');

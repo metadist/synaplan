@@ -10,11 +10,11 @@ use App\Entity\ProjectItemLog;
 use App\Repository\ProjectItemRepository;
 use App\Service\Project\Item\ProjectItemChanger;
 use App\Service\Project\Item\ProjectItemInput;
+use App\Service\Project\Item\ProjectItemLimit;
+use App\Service\Project\Item\ProjectItemRoom;
 use App\Service\Project\Item\ProjectItemSnapshot;
 use App\Service\Project\Item\ProjectZone;
 use App\Service\Project\ProjectException;
-use App\Service\Project\ProjectsConfig;
-use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Uid\Uuid;
 
@@ -60,7 +60,7 @@ final readonly class ProjectBoardWriter
         private ProjectItemInput $input,
         private ProjectItemChanger $changer,
         private ProjectZone $zone,
-        private ProjectsConfig $config,
+        private ProjectItemLimit $limit,
         private EntityManagerInterface $em,
     ) {
     }
@@ -70,10 +70,11 @@ final readonly class ProjectBoardWriter
      * @param list<ProjectItem>    $listed     the items the model was given, in the order it saw them (number 1 first)
      * @param list<ProjectItem>    $turnedDown the dropped items the model was given, in the order it saw them (T1 first)
      * @param \DateTimeZone|null   $zone       the zone the model was given the days in; the project's when left out
+     * @param list<string>         $replies    what the person replied when the assistant asked them back, as it stands in the message
      *
      * @return list<array{action: string, stage: int, item: string, kind: string}>
      */
-    public function write(Project $project, int $userId, string $message, int $questionId, int $answerId, array $ops, array $listed, array $turnedDown = [], ?\DateTimeZone $zone = null): array
+    public function write(Project $project, int $userId, string $message, int $questionId, int $answerId, array $ops, array $listed, array $turnedDown = [], ?\DateTimeZone $zone = null, array $replies = []): array
     {
         $before = [];
         foreach ($turnedDown as $item) {
@@ -89,16 +90,18 @@ final readonly class ProjectBoardWriter
             1 === \count(array_filter($listed, static fn (ProjectItem $item): bool => ProjectItem::STATE_PROPOSED === $item->getState())),
             $before,
             \count($turnedDown),
+            $replies,
         );
-        $room = $this->config->maxItems() - $this->items->countInProject($turn->projectId);
+        $room = $this->limit->room($turn->projectId);
         $titles = [];
         $changes = [];
-        $this->em->wrapInTransaction(function () use ($ops, $listed, $turn, &$room, &$titles, &$changes): void {
+        $this->em->wrapInTransaction(function () use ($ops, $listed, $turn, $room, &$titles, &$changes): void {
+            $locked = $this->lock($ops, $listed, $turn->projectId);
             foreach ($ops as $op) {
                 try {
                     $change = ProjectBoardOp::ADD === $op->op
                         ? $this->add($op, $turn, $room, $titles)
-                        : $this->change($op, $listed[($op->ref ?? 0) - 1] ?? null, $turn);
+                        : $this->change($op, $locked[self::idOf($op, $listed)] ?? null, $turn);
                 } catch (ProjectException) {
                     continue;
                 }
@@ -118,19 +121,19 @@ final readonly class ProjectBoardWriter
      *
      * @return array{action: string, stage: int, item: string, kind: string}|null
      */
-    private function add(ProjectBoardOp $op, ProjectBoardTurn $turn, int &$room, array &$titles): ?array
+    private function add(ProjectBoardOp $op, ProjectBoardTurn $turn, ProjectItemRoom $room, array &$titles): ?array
     {
         $fields = $this->input->read($op->fields, $op->kind, $turn->zone, true);
         $titles[$op->kind] ??= $this->taken($turn->projectId, $op->kind);
         $key = self::plain((string) $fields['title']);
-        $stage = ProjectBoardStage::of($op, $turn->message);
+        $stage = ProjectBoardStage::of($op, $turn->message, null, false, $turn->replies);
         $written = ProjectBoardStage::WRITTEN === $stage;
         $taken = $titles[$op->kind][$key] ?? null;
         // Turned down while the model was asked: the newer word, it holds.
         $meanwhile = false === $taken && !isset($turn->turnedDown[$op->kind][$key]);
         $turnedDown = false === $taken || (null !== $op->again && $op->again <= $turn->turnedDownShown);
         // The same news told twice leaves one item (G23). What was turned down comes back only on the person's plain word.
-        if ($room < 1 || true === $taken || $meanwhile || ($turnedDown && !$written)) {
+        if (!$room->takes() || true === $taken || $meanwhile || ($turnedDown && !$written)) {
             return null;
         }
 
@@ -151,10 +154,39 @@ final readonly class ProjectBoardWriter
         $this->em->persist($item);
         $this->em->flush();
         $this->log($turn, $item, ProjectItemLog::ACTION_CREATED, null, $stage);
-        --$room;
+        $room->fill();
         $titles[$op->kind][$key] = true;
 
         return ['action' => $written ? self::ADDED : self::PROPOSED, 'stage' => $stage, 'item' => $item->getUuid(), 'kind' => $op->kind];
+    }
+
+    /**
+     * The items the entries change, and what hangs under them, as stored
+     * now and held until the transaction ends: the list the model saw may
+     * be seconds old.
+     *
+     * @param list<ProjectBoardOp> $ops
+     * @param list<ProjectItem>    $listed
+     *
+     * @return array<int, ProjectItem> by id
+     */
+    private function lock(array $ops, array $listed, int $projectId): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map(static fn (ProjectBoardOp $op): int => self::idOf($op, $listed), $ops))));
+        $items = $this->items->lockInProject($projectId, $ids);
+        $this->items->lockChildren($projectId, $ids);
+
+        return $items;
+    }
+
+    /**
+     * @param list<ProjectItem> $listed
+     *
+     * @return int the id behind the number the model gave, 0 when there is none
+     */
+    private static function idOf(ProjectBoardOp $op, array $listed): int
+    {
+        return ProjectBoardOp::ADD === $op->op ? 0 : (int) ($listed[($op->ref ?? 0) - 1] ?? null)?->getId();
     }
 
     /**
@@ -165,17 +197,12 @@ final readonly class ProjectBoardWriter
      */
     private function change(ProjectBoardOp $op, ?ProjectItem $item, ProjectBoardTurn $turn): ?array
     {
-        if (null === $item || $item->getProjectId() !== $turn->projectId) {
-            return null;
-        }
-        // As stored now, and held until the transaction ends: the list the model saw may be seconds old.
-        $this->em->refresh($item, LockMode::PESSIMISTIC_WRITE);
-        if (!\in_array($item->getState(), [ProjectItem::STATE_OPEN, ProjectItem::STATE_PROPOSED], true)) {
+        if (null === $item || !\in_array($item->getState(), [ProjectItem::STATE_OPEN, ProjectItem::STATE_PROPOSED], true)) {
             return null;
         }
 
         $proposal = ProjectItem::STATE_PROPOSED === $item->getState();
-        $stage = ProjectBoardStage::of($op, $turn->message, $item, $turn->onlyProposal);
+        $stage = ProjectBoardStage::of($op, $turn->message, $item, $turn->onlyProposal, $turn->replies);
         $result = ['stage' => $stage, 'item' => $item->getUuid(), 'kind' => $item->getKind()];
         if (ProjectBoardStage::WRITTEN !== $stage) {
             // Already a proposal: nothing new to offer. Otherwise the person decides.
@@ -286,7 +313,8 @@ final readonly class ProjectBoardWriter
         return [...$dropped, ...$onBoard];
     }
 
-    private static function plain(string $title): string
+    /** A title as it is compared: case and spaces do not count. */
+    public static function plain(string $title): string
     {
         return trim((string) preg_replace('/\s+/u', ' ', mb_strtolower($title)));
     }

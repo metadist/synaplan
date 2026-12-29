@@ -2347,7 +2347,7 @@
         "ai": [],
         "chat": [],
         "chunks": [
-            "Your monthly usage budget is used up. You can top up in EUR 100 steps to keep generating."
+            "Your usage budget is used up. Add to your budget to keep generating."
         ],
         "downloads": [],
         "extractor": [
@@ -2883,6 +2883,7 @@
                 {
                     "format": "mp3",
                     "model": "tts-1",
+                    "model_id": 45,
                     "provider": "openai"
                 }
             ]

@@ -8,6 +8,7 @@ use App\AI\Provider\Google\GoogleChat;
 use App\AI\StructuredOutput\StructuredOutputCapability;
 use App\AI\StructuredOutput\StructuredOutputTranslator;
 use App\AI\Tool\ToolCallAccumulator;
+use App\Service\Exception\StreamCancelledException;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -47,6 +48,54 @@ final class GoogleChatTest extends TestCase
         self::assertSame([['type' => 'reasoning', 'content' => 'Pondering.'], 'Hello.', ['type' => 'finish', 'finish_reason' => 'stop']], $events);
         self::assertSame(5, $result['usage']['total_tokens']);
         self::assertSame(['thinkingBudget' => 512], $this->requests()[0]['body']['generationConfig']['thinkingConfig']);
+    }
+
+    public function testAGemini4AnswerCountsTheTokensItWroteToTheCache(): void
+    {
+        $answer = [
+            'candidates' => [['content' => ['parts' => [['text' => 'Ok.']]], 'finishReason' => 'STOP']],
+            'usageMetadata' => ['promptTokenCount' => 9000, 'candidatesTokenCount' => 2, 'cachedContentTokenCount' => 5000],
+        ];
+        $chat = $this->chat([self::json($answer), new MockResponse(['data: '.json_encode($answer)."\r\n\r\n"]), self::json($answer)]);
+
+        $buffered = $chat->chat([['role' => 'user', 'content' => 'Hi']], ['model' => 'gemini-4-neon']);
+        $streamed = $chat->chatStream([['role' => 'user', 'content' => 'Hi']], static function (mixed $event): void {
+        }, ['model' => 'gemini-4-neon']);
+        $older = $chat->chat([['role' => 'user', 'content' => 'Hi']], ['model' => 'gemini-3.8-flash']);
+
+        self::assertSame([9000, 5000, 4000], [$buffered['usage']['prompt_tokens'], $buffered['usage']['cached_tokens'], $buffered['usage']['cache_creation_tokens']]);
+        self::assertSame([9000, 5000, 4000], [$streamed['usage']['prompt_tokens'], $streamed['usage']['cached_tokens'], $streamed['usage']['cache_creation_tokens']]);
+        self::assertSame(0, $older['usage']['cache_creation_tokens'], 'Google does not charge the writes of Gemini 3.');
+    }
+
+    /**
+     * Gemini 4 names the tokens it read from the cache with every chunk, from
+     * the first on (seen in a stream of 2026-12-28).
+     */
+    public function testAStoppedStreamCarriesTheCountsOfTheLastChunkItRead(): void
+    {
+        $chunk = static fn (string $text, int $answer): string => 'data: '.json_encode([
+            'candidates' => [['content' => ['parts' => [['text' => $text]]]]],
+            'usageMetadata' => ['promptTokenCount' => 11_681, 'candidatesTokenCount' => $answer, 'cachedContentTokenCount' => 9_624, 'thoughtsTokenCount' => 1_155],
+        ])."\r\n\r\n";
+        $chat = $this->chat([new MockResponse([$chunk('One.', 19), $chunk('Two.', 43), $chunk('Three.', 67)])]);
+
+        try {
+            $chat->chatStream([['role' => 'user', 'content' => 'Hi']], static function (mixed $event): void {
+                if ('Two.' === $event) {
+                    throw new StreamCancelledException('Stream cancelled by user');
+                }
+            }, ['model' => 'gemini-4-neon']);
+            self::fail('The Stop must leave the stream.');
+        } catch (\Exception $e) {
+            self::assertSame([
+                'prompt_tokens' => 11_681,
+                'completion_tokens' => 1_198,
+                'total_tokens' => 12_879,
+                'cached_tokens' => 9_624,
+                'cache_creation_tokens' => 2_057,
+            ], StreamCancelledException::within($e)?->carriedUsage());
+        }
     }
 
     public function testStopAndSeedReachTheGenerationConfigButPenaltiesDoNot(): void

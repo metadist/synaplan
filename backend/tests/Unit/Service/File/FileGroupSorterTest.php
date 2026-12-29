@@ -50,6 +50,22 @@ final class FileGroupSorterTest extends TestCase
         self::assertNull($this->sorter()->suggestGroup('a photo of a dog', [], 1));
     }
 
+    /**
+     * The SORT model can be one that always reasons (Mistral Large 4). It
+     * returned nothing within 20 tokens, so the call asks for the cheapest
+     * level and leaves room for the trace.
+     */
+    public function testAsksForNoThinkingAndLeavesRoomForAModelThatAlwaysReasons(): void
+    {
+        $this->configureModel();
+        $this->aiFacade->expects(self::once())
+            ->method('chat')
+            ->with(self::anything(), 1, self::callback(static fn (array $options): bool => false === ($options['reasoning'] ?? null) && ($options['max_tokens'] ?? 0) >= 1024))
+            ->willReturn(['content' => 'Travel', 'provider' => 'mistral']);
+
+        self::assertSame('Travel', $this->sorter()->suggestGroup('a hotel booking', ['Travel'], 1));
+    }
+
     public function testMatchesExistingGroupCaseInsensitively(): void
     {
         $this->configureModel();

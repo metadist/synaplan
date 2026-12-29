@@ -1,13 +1,14 @@
 import type { AIModel } from '@/stores/models'
 import {
   getApiBaseUrl,
-  isDefinitiveAuthRejection,
   awaitAuthMutation,
   refreshAccessToken as refreshTokenViaHttpClient,
 } from '@/services/api/httpClient'
 import { isNativeApp } from '@/services/api/nativeRuntime'
 import { getNativeAccessToken } from '@/services/api/nativeAuth'
-import { hasSessionHint, clearSessionHint } from '@/services/sessionHint'
+import { refusalCode } from '@/services/api/refreshVerdict'
+import { clearSessionHint, sessionRuledOut } from '@/services/sessionHint'
+import { mayHoldSession } from '@/services/storedSession'
 import type { z } from 'zod'
 
 export interface DefaultModelConfig {
@@ -97,7 +98,7 @@ async function refreshAccessToken(): Promise<boolean> {
     return result.success
   }
 
-  if (!hasSessionHint()) {
+  if (sessionRuledOut()) {
     return false
   }
 
@@ -117,10 +118,8 @@ async function refreshAccessToken(): Promise<boolean> {
         credentials: 'include',
       })
 
-      if (!refreshResponse.ok) {
-        if (isDefinitiveAuthRejection(refreshResponse.status)) {
-          clearSessionHint()
-        }
+      if (!refreshResponse.ok && null !== (await refusalCode(refreshResponse))) {
+        clearSessionHint()
       }
       return refreshResponse.ok
     } catch (error) {
@@ -258,8 +257,8 @@ async function httpClient<T = unknown, S extends z.Schema | undefined = undefine
           clearTimeout(retryTimeoutId)
           throw error
         }
-      } else if (!hasSessionHint()) {
-        // Refresh failed - redirect to login
+      } else if (!mayHoldSession()) {
+        // The server ended the session - redirect to login
         redirectToSessionExpired()
         throw new Error('Session expired')
       } else {

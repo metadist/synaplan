@@ -109,7 +109,7 @@ final readonly class GeneratedDocumentStore
             $content = $resolvedDocument['content'];
 
             $source = $this->persistBinary(
-                $message->getUserId(),
+                Message::personOf($message),
                 $filename,
                 $content,
                 $extension,
@@ -245,13 +245,15 @@ final readonly class GeneratedDocumentStore
      * over the cached export the file chip serves — that one is copied so the
      * cache keeps working.
      *
-     * @param string $fileText searchable body stored on the PDF row
+     * @param string   $fileText searchable body stored on the PDF row
+     * @param int|null $ownerId  who asked for the PDF, when the source may belong to somebody else in the same chat
      */
-    public function storePdfFor(File $source, string $pdfAbsolutePath, string $fileText, bool $ephemeral = false, bool $keepOriginal = true): ?File
+    public function storePdfFor(File $source, string $pdfAbsolutePath, string $fileText, bool $ephemeral = false, bool $keepOriginal = true, ?int $ownerId = null): ?File
     {
         $pdfName = pathinfo($source->getFileName(), PATHINFO_FILENAME);
         $pdfName = ('' !== $pdfName ? $pdfName : 'document').'.pdf';
-        $paths = $this->allocatePath($source->getUserId(), $pdfName, 'pdf');
+        $ownerId ??= $source->getUserId();
+        $paths = $this->allocatePath($ownerId, $pdfName, 'pdf');
         if (null === $paths) {
             if (!$keepOriginal) {
                 @unlink($pdfAbsolutePath);
@@ -285,7 +287,7 @@ final readonly class GeneratedDocumentStore
         }
 
         $pdf = $this->newGeneratedFile(
-            $source->getUserId(),
+            $ownerId,
             $paths['relative'],
             'pdf',
             $pdfName,

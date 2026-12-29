@@ -7,6 +7,7 @@ namespace App\Service\Project\Item;
 use App\Entity\Project;
 use App\Entity\User;
 use App\Repository\UserRepository;
+use App\Service\Calendar\TimeZoneName;
 
 /**
  * The time zone a project's times are read and said in: the project's own
@@ -32,21 +33,19 @@ final readonly class ProjectZone
      */
     public function of(Project $project, ?string $screen = null): \DateTimeZone
     {
-        $stored = $project->getTimezone();
-        if (null !== $stored && self::isValid($stored)) {
-            return new \DateTimeZone($stored);
-        }
-        if (null !== $screen && self::isValid($screen)) {
-            return new \DateTimeZone($screen);
+        $zone = TimeZoneName::zone($project->getTimezone()) ?? TimeZoneName::zone($screen);
+        if (null !== $zone) {
+            return $zone;
         }
         $owner = $this->users->find($project->getUserId());
         $profile = $owner instanceof User ? ($owner->getUserDetails()['timezone'] ?? null) : null;
 
-        return new \DateTimeZone(\is_string($profile) && self::isValid($profile) ? $profile : self::FALLBACK);
+        return TimeZoneName::zone(\is_string($profile) ? $profile : null) ?? new \DateTimeZone(self::FALLBACK);
     }
 
+    /** Every name the profile takes, older ones too ({@see TimeZoneName}). */
     public static function isValid(string $zone): bool
     {
-        return \in_array($zone, \DateTimeZone::listIdentifiers(), true);
+        return TimeZoneName::isKnown($zone);
     }
 }

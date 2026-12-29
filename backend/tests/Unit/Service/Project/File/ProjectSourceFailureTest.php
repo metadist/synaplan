@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Project\File;
 
 use App\Entity\File;
-use App\Repository\FileRepository;
+use App\Repository\FolderFileQuery;
 use App\Repository\ProjectFileRepository;
 use App\Service\File\FileFailure;
 use App\Service\Project\File\ProjectSourcePresenter;
@@ -38,6 +38,6 @@ final class ProjectSourceFailureTest extends TestCase
 
     private function presenter(): ProjectSourcePresenter
     {
-        return new ProjectSourcePresenter($this->createStub(FileRepository::class), $this->createStub(ProjectFileRepository::class));
+        return new ProjectSourcePresenter($this->createStub(FolderFileQuery::class), $this->createStub(ProjectFileRepository::class));
     }
 }

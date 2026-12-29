@@ -131,7 +131,7 @@ final class BackfillMediaFilesCommand extends Command
      * Reduce a stored media path to the upload-dir-relative form BFILES expects.
      * Strips an absolute public URL or the `/api/v1/files/uploads/` serve prefix
      * that BMESSAGES.BFILEPATH sometimes stores; a relative path is unchanged.
-     * Mirrors {@see GeneratedFileRegistrar::normalizeRelativePath()}.
+     * Mirrors {@see GeneratedFileRegistrar::relativePath()}.
      */
     private function normalizeRelativePath(string $path): string
     {

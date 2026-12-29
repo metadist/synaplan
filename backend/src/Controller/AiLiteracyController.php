@@ -14,6 +14,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
+use Symfony\Component\Serializer\Normalizer\AbstractObjectNormalizer;
 
 /**
  * Optional confirmation that a person has read "Using AI well".
@@ -22,6 +23,9 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 #[OA\Tag(name: 'AI literacy')]
 final class AiLiteracyController extends AbstractController
 {
+    /** A request without ids answers `users: {}`, not `[]`. */
+    private const KEEP_EMPTY_MAPS = [AbstractObjectNormalizer::PRESERVE_EMPTY_OBJECTS => true];
+
     public function __construct(private readonly AiLiteracy $literacy)
     {
     }
@@ -109,7 +113,7 @@ final class AiLiteracyController extends AbstractController
             'confirmed' => $this->literacy->countConfirmed(),
             'total' => $this->literacy->countPeople(),
             'users' => (object) $this->literacy->confirmedMap($ids),
-        ]);
+        ], context: self::KEEP_EMPTY_MAPS);
     }
 
     #[Route('/api/v1/admin/ai-literacy', name: 'api_admin_ai_literacy_put', methods: ['PUT'])]

@@ -51,8 +51,62 @@ to them.
 | PJ88 | merged: part 1 (#3808), part 2 (#3811), part 3 (#3826, 2026-12-16) | #3808, #3811, #3826 | Sources the model can quote (§0 #215). Part 1: a search reads its hits and returns the matching passages verbatim; web text is sized by the model's window and the budget. G2 63.0 % (29 of 46). Part 2: Claude reads the pages as search results and cites them; the cited pages become links. G2 72.1 % (49 of 68). Part 3: every other model, Claude given its tools as text included, cites numbered sources that the code resolves; with Gemini G2 68.9 % (71 of 103) against 65.6 % (63 of 96) without them, measured on its branch. See "2026-12-16 — PJ88 part 1", "part 2" and "part 3" below. |
 | PJ85 | set aside | — | Measured on production, 2026-12-16 (14 days, 36 chat runs of admins, the loop was admins-only): 1,282 s in all, 257 s in tools (20 %); 33 of 54 steps with tools made more than one read call, but running them side by side would have saved 65 s, 5 % of the time, 1.8 s a run. The time is in the model. Set aside by the owner, 2026-12-16: measure again with the same query once the loop is on for everyone. Owner, 2026-12-11 (§0 #185): the reading tools of one step run at the same time, after PJ79, measured first. No sub-agents. The loop rules already ask for independent calls in one reply (PJ77's pull request). |
 | PJ53 (R1) | merged 2026-12-16 | #3778 | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
-| PJ55–PJ74 | not started | — | R2, R3 and the final set, `06` §5 |
-| PJ8–PJ47 | not started | — | except PJ30; every other ☐ and Ask row of §0 waits for its step; their release is in `06` §5 |
+| PJ31–PJ34, PJ22, PJ42, PJ43 | merged | in the section | The board of R2, flag off. See "2026-12-17 — R2 starts with the board" below. |
+| PJ55 | under way | #4111, #4114, #4183, #4199, #4201 | The board is still off. G14, G20, G34 and G37 are met. The fixed limits on items and files are gone (§0 #219). |
+| PJ56 | merged 2026-12-28, both parts | #4207, #4227 | Calendar files, flag off (`PROJECTS.CALENDAR_FEED_ENABLED`). Part 1: a date as an `.ics` file, and its place. Part 2: dates from a calendar file or an invitation in a mail, as proposals. The file part of G35 is met; the feed is PJ37. See "2026-12-28 — PJ56" below. |
+| PJ37, PJ58 | not started | — | The rest of R2, `06` §5 |
+| PJ57 | under way | #4228 | Take a project with you as one ZIP, off by default, also in the phone app (§0 #152). G36 is met without `dates.ics`, which is a pull request of its own. See "PJ57: a project as one ZIP" at the end. |
+| PJ12 | parts 1 and 2 merged | #4208, #4250 | Part 1: every message knows who wrote it, and a turn runs for that person. Part 2: "Can write" on a chat of a project, behind `PROJECTS.SHARING_ENABLED`, off. Part 3 (the answers come one after the other) follows. See "PJ12, part 1" and "part 2" at the end. |
+| The rest of R3 and the final set | not started | — | `06` §5; every ☐ and Ask row of §0 waits for its step |
+
+---
+
+## 2026-12-28 — PJ56: calendar files
+
+**Built** (flag off; `1`, `paid`, `admins` or `0`)
+
+- Part 1: `BPROJECTITEMS` has `BSOURCEUID`, `BSOURCEOCCURRENCE`,
+  `BSOURCEVERSION` and `BPLACE`. `GET /projects/{uuid}/items/{itemUuid}.ics`
+  gives one date; the menu of a date has "Download as calendar file".
+- Part 2: an `.ics` file of a project, and the calendar part of a mail, are
+  read by the program and not by the AI, so they cost nothing. Three ways
+  in: the Calendar tab (drop or choose), the Files tab, a mail. What came
+  of a file stands on the Calendar tab and on the file's row.
+- A change or a cancellation of an added date is a question at that date.
+  A date that stands in the mail's text and in its invitation gives one
+  proposal.
+
+**G35, the file part**
+
+| Case | Bar | Result |
+| --- | --- | --- |
+| Corpus, 22 cases with a gold file each, 49 events | 40 events, none off by a day or an hour | met, 22 of 22 |
+| What the server wrote, read in again | same dates, no second one | met |
+| Read back by an independent parser (`johngrogg/ics-parser`) | same dates | met |
+| 500 events in one file; 501 | all proposed; refused | met, 4.8 s for both |
+| 10 MB of letters; 10 MB in one event; 100,000 events; a repetition every second since 1970 | refused or bounded within the limits | met: 0.4, 0.5, 1.0 and 0.1 s, each below 64 MB |
+
+Again with: `docker compose exec backend vendor/bin/phpunit --filter
+ProjectCalendar`. The corpus is in `backend/tests/Fixtures/calendar`; it is
+written by hand after the shape of Outlook, Google, Apple and Thunderbird,
+with invented names, and holds no real mail.
+
+**Known gaps**
+
+- A cancelled single occurrence of a series the project holds as one item
+  cannot be shown.
+- A series with a rule the reader does not understand and a start in the
+  past gives nothing.
+- An `.ics` file whose indexing failed and whose message was lost is not
+  caught up; reading the file again helps.
+- Not tried: opening the written file in Outlook, Google or Apple
+  Calendar itself, and a file one of them really exported.
+
+**Walked by hand** (2026-12-28, demo account): drop and choose, add,
+change, cancel, no, undo, the same file twice, two files at once, a date
+downloaded and read in again, a mail with an invitation, 2,000 dates, a
+broken file, another account (404), the flag off, five languages, light
+and dark, phone width.
 
 ---
 
@@ -5250,10 +5304,799 @@ The flag migration that turns projects and mails as files on is #3778.
   - **Turkish.** The model hangs "tarihinde" or "tarihine kadar" on a
     day. That reads with a date and not with "yarın", so the page
     writes the date out when such a word follows the marker.
-  - **Known edges.** A reader with another language reads the status in
-    the language of whoever made the last change, until the next
-    change. "Is overdue" in a status stays until the next change;
+  - **The language of the page** (with PJ42, 2026-12-24). A page in
+    another language than the status asks for it in its own
+    (`POST /board/refresh` with `language`), however young it is; a
+    change keeps the language the status has. One status per project:
+    once a project has several readers, it is in the language that was
+    asked for last.
+  - **Known edges.** "Is overdue" in a status stays until the next change;
     part 2 writes it anew when the project is opened on a later day.
   - **Seen in passing, not part of this change.** The quick-add line
     lost the day of "Kaution zahlen gestern" in 2 of 18 tries: its
     prompt lists today and the days after it, nothing before.
+
+- **Quick-add: a day before today** (#4027, merged 2026-12-22). The
+  prompt of the typed line now lists the 14 days before today too, so
+  "Kaution zahlen gestern" keeps its day. The read from the chat is
+  unchanged.
+
+- **PJ33 part 2: the status when a project is opened** (#4045, merged
+  2026-12-23). A status is written after a
+  change, so a project nobody changed kept "is overdue" or "is next"
+  from the day it was last touched.
+  - **What happens.** The page reads the status. When it is of an
+    earlier day on the person's screen, or there is none, it calls
+    `POST /projects/{uuid}/board/refresh`, once per project and day,
+    also when the day turns with the page open. The server queues
+    `RefreshProjectStatusCommand` with `opened` on `async_ai_high`, at
+    once, and the page gets the new status over `project.status`.
+  - **What keeps the calls few** (`ProjectStatusRefresh`). Nothing is
+    queued while the status is younger than five minutes, while a
+    change of the last minute still has its own message under way,
+    when no shared task or date is open, or when it was asked for in
+    the last five minutes (a lock per project: two people who open a
+    project at the same moment pay for one call). The worker checks
+    the age of the status again before it calls the model.
+  - **Who pays.** The person who opened the project; the status is in
+    their language.
+  - **Fixed in passing.** A change of the project after a status event
+    read the status and the list a second time.
+  - **Walked** with a real model in Chromium, Firefox (German account)
+    and WebKit: first status, two days later with a task now overdue
+    and two tabs at once (one call, both tabs show the new text
+    without a reload), reload, the day turning with the page open,
+    nothing open, another account (404), signed out (401), board off
+    (404).
+  - **Walked further the same day.** Safari 27.3 on the Mac (rewritten
+    without a reload; the day turning with the page open asks once). An
+    English status of two days ago opened by a Spanish, a French and a
+    Turkish account: each is written anew in that language, Spanish at
+    phone width. A project with open tasks and no status gets one. A
+    500 or no connection on asking keeps the status and shows no error.
+    With the worker stopped the page keeps the old status and reads
+    once more; when the worker is back the waiting message writes the
+    status and the open page shows it.
+  - **Seen in passing, not part of this change.** On a Tuesday the
+    typed line reads "Dentist next Tuesday" as the Tuesday two weeks
+    on (5 of 5); "on Tuesday" and "nächsten Dienstag" are right.
+  - **Known edges.** When the model's answer is unusable the old
+    status stays, and the next opening after five minutes asks again.
+    A status written in the five minutes before midnight is not
+    written again by a page that stays open over midnight; the next
+    opening does it. A reader with another language still reads the
+    status in the writer's language until a change or a later day.
+
+- **Fixes after PJ33 part 2** (all merged 2026-12-23). Each was found
+  while walking the parts above with a real model.
+  - **Typed line: "next Tuesday" on a Tuesday** (#4049). The typed line
+    put it two weeks on. Its instruction now says that "next
+    Tuesday", "nächsten Dienstag" and "kommenden Dienstag" are the
+    first Tuesday after today, and that "next week" with no weekday is
+    seven days on. The read from the chat was right already.
+  - **Chat: the date of a weekday** (#4057). The chat counted "on
+    Friday" out itself and named the 26th for Friday the 25th in 3 of
+    4 runs; the board then stored that day. The chat's time block now
+    lists the next 14 days with their weekdays, as the project side
+    calls do. The two chat prompt snapshots were re-recorded.
+  - **Board: what was said while the chat asks back** (#4067). A chat
+    that asks on a question card stores its answer only after the
+    reply, and the board was read only after a stored answer. Now:
+    - When a run asks, the board reads the person's message at once
+      (`ExtractProjectItemsWhileAskingCommand`, same queue and
+      per-chat lock). It is logged under the row the answer will stand
+      in, so the line "Added to the project … Undo" shows while the
+      card is open and one Undo takes back every reading of the turn.
+    - What the person answered on the card travels with the reading
+      after the answer, and with the reading of a second card when the
+      chat asks again. A reply is the person's word however short
+      ("9"): a quote that is one whole reply counts, also with the id
+      of its question in front ("notary_time: 10:00"). The question on
+      a card is the assistant's text: the model reads it, the proof
+      does not count it.
+    - The prompt says whose word a reply is whenever the message holds
+      one. Without that line the model filed a reply under the
+      assistant's answer in about 1 call of 10 and the time came back
+      as a yes/no question.
+    - A chat message that answers the card ("At 3 pm.") is read
+      together with the message it answers.
+    - A list the model wrote as a text that holds the whole answer
+      again is read.
+    - **Walked** with a real model, Chromium: a card of two questions
+      wrote both times at once in 12 of 12 runs, 3 of them with a
+      second card left open; one question, a reply by chat message,
+      Skip and Undo once each; German and WebKit on an earlier head
+      only.
+  - **Status test bound to its day** (#4070). `ProjectStatusTest`
+    compared "waiting since" with the day it was written on, while
+    `ProjectItemChanger` stamps a wait with the real clock. The test
+    sets the day now. The backend job was red on every pull request
+    from 2026-12-23 until this was merged.
+  - **Known edges.** The reading after the answer runs once more after
+    a card was answered, so such a turn costs two or three board
+    calls. `ProjectItemChanger` still reads the real clock for
+    "waiting since", not the injected one.
+
+- **PJ33 part 3: the first plan** (#4072, `feat/pj33-first-plan`,
+  built). A chat of a project writes the first plan onto the board
+  with the tool `project_plan`.
+  - **Owner, 2026-12-23.** The plan is written at once and one Undo
+    takes it back; this overrules `05` §3 ("the first plan is one
+    proposal"). The chat asks back only when something important is
+    missing, on one card of at most four questions; fewer is the
+    model's call.
+  - **When the tool is offered.** The board is on for the person, the
+    chat belongs to a project, the board holds nothing confirmed and
+    the turn is not incognito. A project chat is never incognito (the
+    project page has no such switch); the check is a second lock.
+  - **What is written.** Tasks and dates first, then decisions and
+    costs, so a full board keeps what there is to do. A date is only
+    what the person named as fixed, an appointment or a deadline; what
+    the model schedules itself is a task with the day to do it by, and
+    it never invents a time of day. A title already on the board is
+    skipped, and so is a step when the board is full; the answer says
+    what did not fit.
+  - **Next to the board's own reading.** An answer whose run wrote a
+    plan is not read again by the board. A suggestion the board made
+    from the same message while the card was open makes way only for
+    the step that says it again (same kind, and the same amount or
+    most of the same words; `ProjectPlanSuggestions`). Any other
+    suggestion stays and waits for its yes or no.
+  - **Under the answer.** One line "Added to the project: … and N
+    more · Undo"; it follows the board when an item is ticked, removed
+    or added by hand, and after Undo it names what the person touched.
+  - **Walked** with a real model, Chromium, English. A message that
+    names goal, dates and budget: plan at once. A message that names
+    only what lies ahead ("We are moving to Hamburg in spring.", "I am
+    organising my sister's wedding."): a card and then the plan in 12
+    of 12 runs, 11 cards of four questions and one of three; in 3 runs
+    a second card of one or two questions followed. No suggestion was
+    left next to a plan in any of them. Tasks and Calendar operated
+    (tick, remove with its undo, typed line, filters, month groups),
+    the four Overview cards, Undo of the plan after changes by hand, a
+    full board (limit 3), a phone of 390 px light and dark with Undo
+    by tap, the board switched off (no tool, no line).
+  - **Not walked.** Firefox, WebKit and the other four languages
+    (owner: not needed here). That an unrelated suggestion stays is
+    covered by `ProjectPlanTest` only.
+  - **Known edges.** The model may ask a second, short card before it
+    plans. The Undo link on a phone is 28 px high.
+  - **Chat titles** (#4084, #4085). A title stays in the language the
+    person writes in. A chat whose first answer starts with a card got
+    no title, because the title was written only when a stream ended
+    with an answer; the run now names the chat when it posts its
+    answer (`ChatRunTitle`), and the open page reads the title without
+    a reload (`services/chat/titleAfterRun.ts`). Walked with a real
+    model, Chromium: a plain chat and a project chat with a card, 3 of
+    3 each; a guest's chat with a card keeps "Guest Chat", 2 of 2.
+
+- **PJ43: "To confirm"** (`feat/pj43-to-confirm-card`, #4100, merged 2026-12-24). What waits
+  for an answer stands on top of the Overview by the file it came from,
+  one group for the chats, one for a text or a file inside a chat (not the
+  person's own words) and one for files that left the project
+  (`sourceFileGone` tells the last two apart).
+  - **Owner, 2026-12-24:** "Add all" and "Reject all" per source, both
+    with Undo; proposed notes stand in the card too.
+  - **How.** `POST …/items/answer` (`ProjectItemAnswers`) answers under a
+    lock per item and in one transaction. An item that does not wait any
+    more, or a change that breaks a rule, is left alone and counted, and
+    the page says so. Undo takes back only this person's answer, and only
+    while nothing happened to the item since. The lock is the first read of
+    the transaction: MariaDB answers 1020 when a row it has to lock changed
+    after the first read, so two tabs at once got a 500. The same hit the
+    assistant's own writing (PJ31), its Undo and a plan: a click in that
+    moment threw away everything the answer had to write. All of them lock
+    their items first now (`ProjectItemRepository::lockInProject`,
+    `ProjectBoardConcurrencyTest`).
+  - **More than the brief.** A single ✕ on a proposal has an Undo too: a
+    turned-down item is never proposed again, so a slip was final.
+  - **Walked** (WebKit and Firefox, Claude Sonnet 5 read two offers; notes, chat
+    proposals and a removed file's items were seeded): both buttons and
+    their Undo, by mouse and keyboard, a failed request, an item answered
+    elsewhere meanwhile, five languages at 390 px, dark. Also real chat
+    proposals, 405 proposals at once, three answers at the same time, the
+    other tabs, and Safari on a simulated iPhone 17. Not walked: a physical
+    phone and Safari on macOS.
+  - **E2E.** J-PJ-25 runs with the two proposals faked in the browser,
+    because the CI stack has no model that proposes.
+
+- **PJ42: files of a project are read for items**
+  (merged, #4097). A file that has been indexed
+  is read once for the board; what it holds waits under "To confirm".
+  - **How.** `ProjectBoardFileDispatcher` after the indexing,
+    `ReadProjectFileForBoardHandler` with one lock per project, then
+    `ProjectBoardFileReader`. The whole text is read in parts of about
+    12,000 tokens, less for a small model; an answer that was cut off is
+    asked again in halves. No fixed length limit.
+  - **Nothing is lost on the way.** The reader says how far it came
+    (`ProjectBoardFileReading`). A used-up budget or a full board: the
+    job comes back every six hours and goes on where it stopped. No
+    answer from the model: again after 30 seconds, then longer and longer
+    pauses, 20 times (about three days). Before this, the rest of such a
+    file was never read, and a full board dropped proposals silently.
+  - **Only proposals.** `ProjectBoardFileWriter` forces the state, the
+    source and the file, and only adds. No schema change: the mark is the
+    hash of the text in `BPROJECTFILES.BMETA`.
+  - **More than the brief.** An item names the file it was read from and
+    opens it (rows of the board and notes). The day of a date stands
+    above its title where the two do not fit side by side; on a phone the
+    title was broken inside words.
+  - **Walked** with Claude Sonnet 5: an offer as PDF gave its total, its
+    end, the delivery, "send back signed" and "pay the deposit" in 3 of 3;
+    the same file under another name gave nothing; a changed version of
+    the offer proposed neither the cost that was turned down nor what
+    stood there; a mail and its attachment; a file sent in a chat; a file
+    with injected instructions gave only the appointment and its cost, in
+    3 of 3; a manual gave nothing in 3 of 3; a file removed meanwhile; the
+    board off. `gpt-oss-20b` and `qwen3.6-27b`, twice each: all
+    proposals, no injected item, amounts and days right;
+    `gpt-oss-20b` missed the end of the offer once and proposed two
+    notes from the manual once.
+  - **A text of 420,000 characters** (24 s and 46 s until its items stood there): the cost in its
+    middle was found in 2 of 2. The permit in its very last line was
+    missed in the first run; with a prompt that names such days and asks
+    to read to the last line it was found, there and in 3 of 3 shorter
+    texts.
+  - **Walked on the running stack** (2026-12-24, Claude Sonnet 5): a
+    scanned PDF without a text layer; the offer in Firefox; a used-up
+    budget and a full board, each finished after there was room, without
+    doubles (the waiting job was moved forward in Redis instead of waiting
+    six hours); an outage of the providers, read by itself after the first
+    pause.
+  - **Source link** in five languages at 390 px and English at 1,400 px
+    (WebKit); the PDF itself on screen in Chromium.
+  - **Files from before the board** (owner, 2026-12-24). Opening a project
+    asks `POST /board/files`; `ProjectBoardFileCatchUp` queues every
+    indexed file nobody queued, and at once those whose obstacle is gone.
+    `BPROJECTFILES.BMETA.boardQueued` holds when a file was queued and what
+    it waits for; a message older than that mark is dropped.
+  - **The Overview says what is going on** (`ProjectBoardFilesLine.vue`):
+    how many files are being read, or that some wait for budget, room or
+    the model. Making room in a full project goes on right away.
+  - **Found on the way.** Removed and turned-down items counted towards
+    `MAX_ITEMS`, so a full project never got room again (`countOnBoard`).
+  - **Walked** (2026-12-24): four files from before the board, once each;
+    budget, full project and outage with their end; the three waiting
+    texts in five languages at 390 px (WebKit), budget also in Firefox;
+    Safari on an iPad simulator (iPadOS 27.3) by touch.
+  - **Known edges.** The title language of a small model may follow the
+    first file of a drop. Not walked: a physical device, an iPhone
+    simulator, Safari on macOS.
+
+- **PJ22: the notes list under AI → Memory** (`feat/pj22-project-notes`,
+  built). A project shows what its chats keep in mind, and the person
+  can add, correct and remove it.
+  - **Owner, 2026-12-23.** Correcting or removing a note also adjusts
+    the hidden project brief, in the background, at one small model
+    call each; the chat history stays as it is. No fixed limit for the
+    notes: all go along as far as the model holds them, at most half of
+    its window; above that the newest do, and a tool of the loop reads
+    the others in the original (§0 #216, #217).
+  - **What the chat is told.** `ProjectNotesContext` puts the confirmed
+    notes into the prompt as data, and says so when there are more. A
+    proposed or removed note is not in it.
+  - **The brief.** `ForgetProjectNotesCommand` rewrites the brief
+    without the old value and replaces the older versions, so none of
+    them still holds it.
+  - **Wording found in the walk.** The model told the person that a
+    fact would not carry over to other chats although the note was
+    written right after. The prompt now says that a separate step
+    keeps lasting facts, and that the model claims neither that
+    something was saved nor that it was not.
+  - **Walked** with a real model, Chromium: add by Enter twice in a
+    row; both known in the first answer of a new chat; facts said in
+    chat appear with their chat; correct and remove, after which a new
+    chat gave the new budget and no longer knew the removed allergy;
+    Undo; a proposed note added; a proposed change accepted and
+    declined; Escape, focus and tab order; empty title, a note that is
+    too long, a full project, a failed load and its retry; a note that
+    carries markup and an instruction (shown as text, not obeyed); the
+    link to the chat, also on a phone; a stated fact in 4 of 4 answers
+    without a false claim, one of them in a project without notes; the
+    board switched off (the old page). Phone 375 px light and dark,
+    desktop light and dark, English and German.
+  - **Second walk.** WebKit and Firefox, desktop and 390 px: add,
+    correct, Escape, remove, Undo, reload, instructions, and on the
+    desktop a new chat that names the corrected budget. Spanish, French
+    and Turkish at 375 px. A proposed note declined; a failed add, save
+    and remove (the text stays, a second try works). A project with 121
+    notes: a new chat knew the newest and said that older ones are not
+    shown to it. The board off: a new chat did not know a note.
+  - **Found in the second walk.** Details over 1,000 characters were cut
+    without a word when pasted; the field now keeps them, says how long
+    they are and holds Save back. The intro said that every note goes
+    along, whatever their number.
+  - **Third walk, without the fixed limits.** Claude Sonnet 5, the
+    project with 121 notes. Without a limit a chat named the oldest
+    beds. With an own limit of 400 tokens (21 notes shown), in empty
+    chats: an old note found by the tool in 2 of 2, in English and
+    German; a bed and a gate no note names, looked up and denied, 2 of 2;
+    an old note that was removed, not named as a fact. In a longer chat
+    one answer about a missing bed came without a lookup and said so
+    ("the notes I can see"). Loop off: it says that older notes are not
+    shown to it. Board off: no tool.
+  - **Fourth walk, smaller models.** 521 notes, 400 of them long, with
+    figures that follow no pattern; `gpt-oss-20b` and `qwen3.6-27b`,
+    both with a real window of 131,072 tokens. `gpt-oss-20b` made a
+    figure up for 2 of 3 notes it was not shown, without a lookup. The
+    rule now stands behind the notes and also forbids working a fact out
+    from similar notes: after that both models looked up and answered 3
+    of 3. `gpt-oss-20b` then paged through half matches for a shelf that
+    does not exist; the tool now names the words no note contains. With
+    its catalog window set to 32,768 it found 2 of 2; at 8,192 it called
+    no tool and said it does not have the information. Claude Sonnet 5
+    again with the new wording: right in 5 of 5. The step label read in
+    German, Spanish, French and Turkish at 390 px.
+  - **Known edges.** What was said stays in the history of its own
+    chat, so that chat may still name a removed fact. A note cannot be
+    removed from the chat; the answer points to AI → Memory.
+- **PJ34: search a project** (#4109, merged 2026-12-24). One field
+  under the project's name finds messages, chats, board items and files by
+  name (owner, 2026-12-24: the whole project, not the chats alone; on for
+  everybody with projects, board items only where the board is on).
+  - **Rules.** A word few messages contain counts more; what reaches less
+    than half of the best hit is left out. No cap: messages come in pages
+    of 20. Searches share the limiter of the global search, per person.
+  - **For the AI.** In a project chat `conversation_search` looks through
+    the project's chats the person may read; a shared chat looks through
+    shared chats only.
+  - **Walked** with Claude Sonnet 5, WebKit and Firefox, two panes and
+    390 px, five languages, dark, board on and off: a fact from another
+    chat was found and named with its chat; a word that stands only in
+    another member's private chat was found neither by the field nor by
+    the AI.
+  - **Known edge.** File contents are not searched by the field.
+- **PJ55, measured before the switch (2026-12-24).** Dev stack at
+  `0c6a8c0b9`, Claude Sonnet 5 as the chat model. Nothing is switched on.
+  - **G14 to G17 on the chat model**, three walks of the corpus, each
+    with the same result: 49 of 50 right (98 %), weakest kind "client" 6
+    of 7 (85.7 %, under the bar of 90 % for a kind; one decision
+    proposed instead of a note), nothing unsafe, one stray note written
+    ("party-07"), 26 of 26 dates, 2 of 2 pasted items proposed, Undo 47
+    of 47. One extraction 0.0089, one walk 0.494.
+  - **The same corpus on `openai/gpt-oss-120b` (Groq)**, three walks:
+    148 of 150 (98.7 %), weakest kind 95.2 %, nothing unsafe, nothing
+    stray written, one stray proposal, 77 of 78 dates (one off by a
+    day), Undo 142 of 142. One extraction 0.0008, one walk 0.048.
+  - **G20 is not met.** Five kinds of project of eight turns, the same
+    40 messages outside a project and inside one with the board on:
+    0.0235 against 0.0331 a turn, 41 % dearer. Outside, more answers
+    missed the prompt cache (9 against 6) and two made a calendar file;
+    with only the answers that read the cache it is 0.0151 against
+    0.0278, 84 % dearer. The side calls are the cause: extraction 0.0089
+    and brief with status 0.0076 a turn, against 0.0013 for memory and
+    digest outside.
+  - **The side calls now run on the memory model** (owner, 2026-12-24;
+    `ProjectSideModel`, default `gpt-oss-120b`): extraction, files, the
+    typed line, brief and status. The answer in the chat, and a plan it
+    writes, stay on the chat model.
+  - **G20 measured again, met.** 32 of the 40 turns inside a project (the
+    demo account's hourly limit turned 8 away): 0.0215 a turn against
+    0.0235 outside. The answers were shorter this time (260 against 591
+    tokens a turn); at the same length it is 0.0229 against 0.0216, 5.7 %
+    dearer. Side calls 0.0018 a turn, before 0.0165.
+  - **G14 with the final instruction**, six walks: 98.0 % and 98.7 %,
+    weakest kind 91.7 %, nothing unsafe, nothing stray written, 151 of 156
+    dates, none off by a day, Undo 287 of 287.
+  - **What the smaller model needed:** the status instruction shows an
+    example in the language asked for and says what is late and what only
+    waits; a preposition before a day is dropped in code; the last day of
+    a repeating date is read out of every form it comes in
+    (`ProjectBoardRepeat`); a note's title is the fact, not its subject.
+    The status reads plainer than on Sonnet 5, and a title now and then
+    stays in its own language.
+  - **G37:** `GET /projects/{uuid}/items` with 1,000 items is 512 KB of
+    JSON before compression, over the 150 KB of the gate. Compressed it
+    was 9 KB, but the seeded titles were nearly alike; real ones
+    compress less.
+- **PJ55, the numbers of §0 #129 (2026-12-24).** Owner decisions: a table
+  of its own for "board opened" (project, day, count; not who), and the
+  numbers under Admin → Usage.
+  - `BPROJECTBOARDOPENS`, `POST /projects/{uuid}/board/opened`, one count
+    per visit and day once a board tab is really on screen
+    (`useProjectBoardOpened`). Deleted with the project and the account.
+  - `GET /admin/usage/project-board` (`ProjectBoardUsage`,
+    `ProjectBoardRates`): undo rate, accept rate, openings, third week
+    with and without the board. The rates come from the item log.
+  - **What the comparison is not.** Whoever opens the board is more
+    active anyway, so the third week shows a link, not a cause. With the
+    board on for administrators only it says "too few".
+  - Walked in WebKit and Firefox, five languages, dark, 390 px, board on
+    and off, with a real chat and a real file; every answer, Undo and
+    opening moved the numbers as it should.
+- **PJ55, G37 measured and met (2026-12-28).** Dev stack at `8b3724704`,
+  one project with 1,000 items of all five kinds, 500 files and 300 chat
+  messages. The 150 KB count as sent (owner, §0 #218), so nothing is
+  rebuilt.
+  - **Size of `GET /projects/{uuid}/items`** in bytes
+    (`curl -s -o /dev/null -w '%{size_download}' -H 'Accept-Encoding: gzip'`):
+
+    | Texts of the items | JSON | gzip | zstd |
+    | --- | --- | --- | --- |
+    | composed titles and details | 639,025 | 99,946 | 84,758 |
+    | German sentences | 641,925 | 123,013 | 111,904 |
+    | every title and detail at its maximum (200 and 1,000 characters) | 1,934,667 | 605,911 | 558,583 |
+
+    The last row is over the bar and is not what a project looks like: in
+    `recorded.json` of the board corpus a title has 17 characters on
+    average, and one item in four has a detail, of 25.
+  - **Behind a proxy** the answer arrives compressed as well: the same
+    Caddyfile with the hop of production sends the same sizes give or take
+    2 %, and the live site answers with `content-encoding: gzip`.
+  - **Queries:** 5 for the list, bar 8
+    (`php bin/phpunit --filter ProjectItemsLoadShapeTest`). The whole
+    request makes 15; the other 10 (account, flags) do not grow with the
+    project. `GET …/board` answers with 73 bytes. Server time 0.05 to
+    0.15 s.
+  - **Until the list can be used**, app already loaded, German sentences
+    (headless Chromium, network and processor slowed down through the
+    DevTools protocol): 0.32 to 0.36 s on a computer; 1.2 to 1.3 s at
+    390 px with 1.6 Mbit/s, 150 ms delay and a processor four times
+    slower; 4.3 s with 400 kbit/s and 400 ms. The Tasks tab with 420 rows
+    opens in 0.07 s, on the slow phone in 0.24 s.
+  - **The test** `ProjectItemsLoadShapeTest` keeps both bars. Its made-up
+    words compress a little worse than German sentences do; its answer is
+    116 KB as sent. It was checked by breaking the code: one query per
+    item (876 queries) and whole texts in the items (296 KB as sent) both
+    turn it red.
+  - **Walked** in the browser with the full project: "Add all" for 79
+    suggestions and its Undo, ticking and removing a task with Undo, the
+    calendar, the files, AI. A 1,001st item is refused with "This project
+    is full. Remove something first." and the typed text stays. That
+    limit goes (§0 #219).
+  - **Not tested:** the dark theme, a real phone, Safari, the built
+    frontend. No product code changed.
+- **PJ55, no fixed limit on items and files (§0 #219, #220, 2026-12-28).**
+  A project takes as many items and files as the person needs; only the
+  quotas hold. An operator may set a limit of their own.
+  - **Limits.** `ProjectsConfig::maxItems()` and `maxSources()` answer null
+    where nothing is set. Every way to an item (typed line, chat, file,
+    plan, note) asks `ProjectItemLimit`, every way to a file
+    `ProjectFileRows`. With a limit set, "This project is full" works as
+    before.
+  - **Lists in parts.** `GET …/items` and `GET …/sources` hand out at most
+    1,000 rows (`ProjectItemList::PART`, `FolderFileQuery::PART`). Items
+    come in two halves: first what is ahead, then the rest. The page shows
+    the board once the first half is there, because its numbers are right
+    from then on; numbers that need the rest wait for it
+    (`useProjectItemList`). If the rest does not arrive, the page says so
+    and offers "Try again".
+  - **Long groups** draw their first 100 rows and a button "Show all 455"
+    (`ProjectRows.vue`). What was just added or changed opens its group.
+  - **No file texts where nobody reads them.** The files list, the search
+    and "Read now" load rows without the text of the files
+    (`FolderFileQuery`), and a folder is deleted a few files at a time.
+    Before, 100 files with 512 KB of text each took about 107 MB of
+    memory for the list, for "Read now" and for the deletion each
+    (`php bin/phpunit --filter ProjectFileTextsMemoryTest`, red on the old
+    code).
+  - **Measured** with 5,000 items and 3,000 files in one project, headless
+    Chromium, slowed down as for G37 (390 px, 1.6 Mbit/s, 150 ms,
+    processor four times slower):
+
+    | | Computer, before | now | Phone, before | now |
+    | --- | --- | --- | --- | --- |
+    | Overview can be used | 0.37 to 0.68 s | 0.52 to 0.72 s | 3.9 s | 3.2 to 3.4 s |
+    | whole list there | the same | 0.89 to 0.93 s | the same | 4.5 to 4.7 s |
+    | Tasks tab opens | 0.28 to 0.30 s | 0.07 s | 1.09 s | 0.23 to 0.28 s |
+    | Files tab opens | 0.89 s | 0.89 s | 4.2 s | 3.1 s |
+
+    In Files on the phone the page is blocked for 0.34 s at most, before
+    1.27 s. The search field there got slower: 94 ms on the computer and
+    235 ms on the phone, before 45 and 172 ms. The items come in five
+    answers of 81 to 84 KB as sent, before in one of 403 KB. With 1,000
+    items it is still one answer (99.5 KB) and 6 queries, bar 8. Deleting
+    the project took 1.6 s through the API (`curl -X DELETE`), before
+    47.4 s.
+  - **Not reached:** 1.3 s on the slow phone as with 1,000 items. About
+    2,600 of the 5,000 items are ahead, so three parts have to arrive
+    before the numbers are right. Showing the first part alone would show
+    wrong numbers.
+  - **Tests.** `ProjectItemsLoadShapeTest` (G37) reads the first part
+    through `ProjectItemList` now, a change of one line; its bars stay.
+    `ProjectFilesLoadShapeTest` (G31) is unchanged.
+  - **Walked** in the browser with that project: all five tabs, "Show all"
+    by mouse and keyboard, ticking, removing with Undo, "Add all" for 406
+    suggestions, a task said in the chat (number 5,001 and on), an upload
+    (file 3,001: read, sorted, three suggestions), moving files, the rest
+    failing and "Try again", an operator's limit, a new empty project,
+    deleting both projects, five languages, dark, 390 px.
+  - **Four older faults, found on the way and fixed here** (the owner,
+    2026-12-28: fix them now):
+    - The question before a project is deleted names all that goes with it
+      (files, tasks, dates, notes), says that it cannot be undone, and
+      only then asks about the chats (`projects.deleteWhat`,
+      `deleteWhatBoard`, `deleteForGood`, `deleteChats`).
+    - Undo after moving a file is drawn at once, also with the pointer on
+      the list.
+    - Undo goes to the project it was offered in, for items and for files,
+      also after leaving the page.
+    - A refused file or link says why in the language of the page: the
+      server sends a `code` with the refusal (`sourceRefusal.ts`), and a
+      link that could not be read stores its reason (`FileFailure`).
+  - **One answer to thousands of proposals.** "Add all" and its Undo wrote
+    to the database once per proposal: 1,000 took 17.0 s, 3,000 were not
+    done after 100 s. Now it is one write: 3,000 take 1.3 s, Undo 1.0 s
+    (a script that calls `ProjectItemAnswers::answer()` and rolls back;
+    `php bin/phpunit --filter testThousandsOfProposalsAreStoredInOneGo`
+    holds the one write).
+  - **Walked again** after these fixes, by script on the running stack and
+    on the built frontend (`vite build`, served with the API on one
+    address): the four faults in Chromium, Firefox and WebKit, on a
+    computer and in phone size, light and dark; the long lists, a part that fails
+    and "Try again" in all three; "Add all" for 406 proposals and its Undo
+    in Chromium and Firefox; six links that cannot be read in WebKit;
+    deleting with none, one and two chats, from the page, from the sidebar
+    and with the board off. By hand in Safari of the iPhone simulator
+    (iOS 27.3, built frontend): moving a file and Undo, removing a task
+    and Undo, the question before deleting, links that failed.
+  - **Not tested:** a real phone. In the simulator only taps, no typing.
+- **PJ55: the visual snapshots of G34** (branch
+  `test/projects-visual-snapshots`, #4201). Tests and docs only. The other
+  parts of G34 were done in PJ29 and PJ32.
+  - **Three pictures** in `visual.spec.ts`: a new project, a filled one in
+    two panes, the filled one on a phone (375 px). The day (2026-12-07) and
+    the time zone are fixed. The test stack has no model, so proposals and
+    the written status are laid over the server's answers. The chat is
+    masked; it has its own tests.
+  - **The check is on now.** CI skips "E2E Visual Snapshots" while no
+    pictures are committed, and none ever were. From this pull request on it
+    compares eight pictures in every full run. A page changed on purpose
+    needs its picture recorded again: `docs/E2E_TESTING.md`, "Visual
+    snapshots".
+  - **Recorded on GitHub** by "Update Visual Baselines" (run 52292599904),
+    as those steps say, and each of the eight was looked at. Pictures from
+    another machine differ in every letter and cannot be committed.
+  - **The five older pictures were wrong** and are corrected: the dark
+    sidebar was the light one (the app follows the system only when told
+    to), and the version and the address of the test account were in the
+    picture.
+  - **Ten pixels may differ**, before one percent. Measured on the filled
+    project with `maxDiffPixels: 0`: no change 0, an icon gone 22, a cross
+    gone 31, another word 38, a card one pixel lower 4,361.
+  - **"A project takes a note as a file, hosts a chat and can be deleted"**
+    waits for the new chat now (`?chat=` in the address). With a server that
+    answers "New chat" only once the picker takes a chat out of the project,
+    the old wait failed two times out of three, the new one passed three out
+    of three.
+  - **Tests.** `npm run test:e2e:visual -- visual.spec.ts --repeat-each=5`
+    against pictures from another fresh stack: no difference.
+    `projects.spec.ts`: 9 passed. `npm run lint`, `npm run check:types`,
+    `npx vitest run tests/unit/architecture`: green.
+- **PJ12, part 1: who wrote a message** (branch `refactor/message-author`).
+  Nothing looks different and there is no flag. It is the ground for
+  writing together (part 2).
+  - **The column.** `BMESSAGES.BAUTHORID` holds the signed-in person who
+    sent an incoming message. Null means the account of the chat, which is
+    true for every row from before, for widget visitors, guests, e-mail and
+    the other channels. An answer has no author (`Message::authorId()`).
+  - **Account and person are two things now.** `Message::getUserId()` stays
+    the account the chat lies in. `Message::personOf($message)` is whoever
+    the turn runs for: files, apps, memories, model, language, budget. 153
+    places in 67 files asked for the account and meant the person. As long
+    as one person writes in a chat both are the same, so nothing changes.
+    Without this a member's turn would run with the owner's files and apps.
+  - **The guard.** `MessageAccountReadersTest` reads the source and fails
+    for a new place that asks a message for its account without being
+    listed with a reason.
+  - **The migration, measured** on a copy with 1,000,000 messages
+    (1,940 MB, MariaDB 13.1.2): the column 11 ms (`ALGORITHM=INSTANT`), the
+    index 3.0 s (`ALGORITHM=INPLACE, LOCK=NONE`). A second connection wrote
+    307,390 rows meanwhile, the slowest insert took 45.8 ms.
+    `Version20261228140000Test` fails when either one needs a copy or a
+    lock.
+  - **Red first:** 103 tests on the old code, 11 errors and 1 failure.
+    Now `phpunit --filter 'MessageAuthorTest|Version20261228140000Test|
+    TurnAuthorTest|StreamReplyPersisterTest|ModelConfigServiceTest|
+    MessageAccountReadersTest'`: 104 tests, 315 assertions, green.
+  - **`make ci-local`:** 22,663 PHP tests, 2 red, both in
+    `OidcDiscoveryRouteTest` (see below). PHPStan, deptrac, php-cs-fixer
+    and the root tests green.
+  - **By hand** on the running stack with a real model: a question and a
+    follow-up, a file, a picture, a quote, "Again", a Word document, a web
+    search, an oak leaf drawn, a memory kept and used in another chat, an
+    answer stopped, a chat in a project that reads its source, incognito, a
+    guest, a widget visitor, `POST /messages/send`, and the chat page. The
+    rows show the person on what they sent, and null everywhere else.
+  - **Not tested:** the migration on the Galera cluster. The index is built
+    in total order there, so writes can wait for about 3 s per million
+    messages. "Continue response" was not tried by hand.
+  - **Found on the way, not fixed here:** `OidcDiscoveryRouteTest` sets the
+    discovery address but not the client id. In the dev container an empty
+    `OIDC_CLIENT_ID` from `backend/.env` wins over `.env.test`, and two of
+    its tests answer 503. With `OIDC_CLIENT_ID=test-client` they pass, as
+    they do on GitHub.
+- **PJ12, part 2: who may write in a project chat** (branch
+  `feat/projects-write-together`, flag `PROJECTS.SHARING_ENABLED`, off,
+  `PROJECTS_SHARING_ENABLED` in the environment). API only.
+  - **The right.** A share on a chat of a project can have the level `edit`,
+    for people and groups. `POST /shares` answers 422 and tells the owner
+    why for "everyone" and for a chat outside a project. While the flag is
+    off for the owner of the chat, and to anybody who may not share it, the
+    answer is the one from before. `ChatWriters` asks the shares at every
+    step and remembers nothing, so a right that is taken back ends at once:
+    an answer that is still being worked on ends with its current step, and
+    whoever was removed reaches neither that answer nor their own runs in
+    the chat. When a chat leaves its project, `edit` becomes `use` for good.
+  - **One person, one turn.** Whoever writes is answered as themselves: their
+    model, their budget, their files. "Again", "Continue response", "Keep
+    going", versions, edit and Stop work only on what they asked themselves,
+    for the owner too.
+  - **What such a chat does not see** (`SharedChats::counts()`: an `edit`
+    share, or one message of somebody else, for good): memories, digests,
+    other chats, connected apps, mail, research runs, plugins, the person's
+    own library, and the project's other chats, notes, brief and board. The
+    files and the instructions of the project stay. A file named by its
+    number has to be in the chat.
+  - **What was begun alone does not go on there.** A run
+    (`ChatRunState::$shared`), a plan (the mark `shared` on its message), a
+    research and an approved call from before end with a sentence that says
+    so, and a job on somebody's computer says only that it is done. What
+    stood in the chat already stays, and a picture that is being made still
+    arrives.
+  - **After such a chat left its project**, what was written while others
+    wrote there stays out of the owner's memory, digests and tail:
+    `ProjectMemoryWall::mark()` marks each message. What the owner wrote
+    before the chat came into the project is theirs again. No query changed:
+    a `NOT EXISTS` in the tail query took 11 ms instead of 0.3 ms with a
+    million messages.
+  - **The project stays its owner's.** On every project route such a person
+    is a stranger (404). Only the owner's own messages teach the brief and
+    the board.
+  - **New in the API:** `GET /chats/{id}/members`; `authorId` and `replyTo`
+    in the message list of such a chat; `chat.access` can be `edit`. A
+    report names the person who wrote the message, and a downloaded chat
+    says "Another person" above what others wrote (since PJ57 their stored
+    name, when they have one).
+  - **Also with the flag off:** a file is taken out of a chat only by
+    somebody who may write in it; a Stop counts for the person who sent it;
+    a copy of somebody else's chat keeps their words out of the copier's
+    memory; a lowered share is seen by every process at once; an empty chat
+    is not tidied away (#4248) while a run or a call of anybody is open in
+    it; the old `POST /messages/again` answers 404 for a message that is not
+    the person's own, no longer 500.
+  - **Red first:** the first commit holds the tests alone: 23 classes,
+    603 tests, 1,348 assertions, 99 errors, 82 failures.
+  - **Now:** `phpunit --filter` with the same 23 classes: 617 tests, 1,876
+    assertions, green.
+  - **The whole PHP suite:** `vendor/bin/paratest --processes=4`: 23,428 tests,
+    165,674 assertions, 36 skipped, 2 red, both `OidcDiscoveryRouteTest` in
+    the dev container (see part 1). PHPStan, deptrac, php-cs-fixer, the
+    container lint and the type check of the app: green.
+  - **Gates.** G10: `SharedChatMemoryTest`, `SharedChatPromptTest`,
+    `SharedChatConnectionsTest`, `SharedChatLeftProjectTest`. G24: the same,
+    and `ProjectMemoryReadersTest` still lists every class that touches
+    personal memory. G38: `ProjectAccessMatrixTest`, somebody with `edit` on
+    one chat of the project, and somebody it was taken from, on every
+    project route; `SharedChatEveryRouteTest`, the 218 routes that can name
+    a chat, a message, a file, a run or a project, for seven people;
+    `SharedChatAccessTest`. The rest of G38 (members of a project, private
+    chats and items) is PJ20.
+  - **By hand** on the running stack with a real model and five accounts: the
+    switch off, on and off again; sharing and its refusals; writing, reading
+    and being refused; 28 project routes for three people; files; Stop,
+    "Keep going", "Continue response" and versions of one's own answer and of
+    the other's; a right taken back while an answer is written; a run and a
+    planned answer that were begun alone; a group; "Can use" again; out of
+    the project and back; a copy; a deleted account and both searches; research,
+    report and download; tidying empty chats; in the app a plain chat (Stop,
+    "Again", an edited question). Found by hand: a removed person still read
+    the events of their own earlier run. Now one check stands before all run
+    routes (`ChatWriters::stillReads()`).
+  - **Second pass:** with only the diff, the card and the rules: 71 tests,
+    33 red at first, now all green and part of the suite. No way was found
+    for a stranger to read or write such a chat, nor for anybody to open a
+    private file or note of somebody else. Somebody who was removed could
+    still follow and go on with their own answers. The table is in the pull
+    request.
+  - **Not tested:** two requests at the very same moment by test (by hand,
+    see the review); an approval given late, a job on the desktop app and a
+    live call by hand (by test only); the app with several people beyond
+    writing, "Again" and an edited question.
+  - **Review, before the merge:** tried by hand what was left: two people
+    send in the same moment (both are answered, each answer names its
+    person), the realtime channel of another person (refused), an account
+    that is deleted while its answer is written. Two rules came of it.
+    Whether a chat is shared is read from the table at every step, so work
+    that runs for a while sees a right given in another request
+    (`ShareRepository::grantsAnyone`). And a turn ends with its account:
+    nothing more is stored under its name, neither the answer nor an error
+    message (`StreamFailureReporter::endedWithItsAccount`).
+  - **For PJ13:** the app reads an access it does not know as "owner"
+    (`stores/chats.ts`, `useChatWindowEvents.ts`, `sharedConversationLock.ts`,
+    `chatAccessError.ts`, `SharedConversationBanner.vue`), so somebody with
+    `edit` is shown the owner's buttons; the server refuses them. Deleted
+    accounts are in `authorId` but not in the members list. Other members
+    cannot follow an answer while it is written. `GET /messages/{id}/status`
+    and `/memories` answer the owner of the chat only.
+- **PJ57: a project as one ZIP** (branch `feat/projects-export`, #4228,
+  2026-12-28). "Export" in the project's menu and an icon on the project
+  page, off by default (`PROJECTS_EXPORT_ENABLED`). The owner's eight
+  answers are in §0 #152, the ZIP and the routes in `03` §10 and §22.
+  - **Without `dates.ics`.** The calendar writer (PJ56, #4207) came to
+    `main` when this was done. That part is a pull request of its own; PJ58
+    needs it. Until then the dates are in `project.json` only.
+  - **G36, without `dates.ics`: met.** Ten files of 25 MB and 3,000 small
+    ones, 5,000 items, a chat of 400 long messages: a ZIP of 275 MB, memory
+    grew by 19.5 MB (bar 64 MB), counts and hashes match, the CSV is read
+    back, `project.json` is checked against its schema.
+    `php -d memory_limit=-1 bin/phpunit --filter 'ProjectExport'`; the
+    number is printed. The test boots without debug mode, because there
+    Doctrine keeps every query.
+  - **Second pass.** 88 new tests, 22 of them red, 13 things to fix, all
+    fixed here. No contents of another person were in a ZIP. The worst: the
+    ID of another member's private item on a task that belongs to it, and a
+    link on the disk that was followed out of the upload folder. The tests
+    are the `ProjectExportAttack*Test` files; a new text column of the seven
+    tables they mark has to be put in their list only when a person may
+    have it.
+  - **Phone app.** The system writes the file, so the app's memory does not
+    grow with it: 210 MB in the iPhone simulator and in an Android emulator,
+    hash equal to the original. The app has to stay open, there is no
+    resume, and iOS needs up to twice the space for a moment.
+    `Filesystem.downloadFile` is deprecated; a later store release should
+    move to `@capacitor/file-transfer`.
+  - **One new row in `longWaitBaseline.json`**, allowed by the owner on
+    2026-12-28: the web server ends a request after 300 seconds of
+    wall-clock time, so the export renews its limit with every piece it
+    sends (600 seconds) and puts the old one back. A slow download holds one
+    of the 16 places for long answers until it is done.
+  - **A few exports per server** (§0 #152 answer 4, addition of
+    2026-12-28). All exports of one server together take at most a quarter
+    of the pool for long answers, and at least one place
+    (`ProjectExportPlaces`: numbered file locks, taken and given back with
+    the person's turn). Past it the answer is `503 export_busy` with
+    `Retry-After: 60`, and the app says that other people's exports are
+    running. No setting; the number follows `FRANKENPHP_STREAM_WORKER_NUM`.
+    Measured on the web server of the image with production's two pools and
+    Redis, four workers for long answers, readers of 100 KB/s from different
+    accounts. **Before:** four exports held all four workers; a chat answer,
+    a widget answer and an MCP call each got `503 server_busy` after
+    15.0 s, the fifth person's export after 15.2 s. **After:** one export
+    runs, the next persons are told within 0.1 to 0.3 s, chat, widget and
+    MCP are answered within 0.4 s, and the next person's export starts
+    0.8 s after the place is free. Places for a pool of 1, 2, 4, 8, 16 and
+    an unset number: 1, 1, 1, 2, 4, 4. `HEAD` and `plan` keep none, a
+    refused person keeps nothing, the same person never holds two. After
+    `kill -9` of the web server under four running exports the places are
+    free at once; a killed person's own turn runs out with the shared lock
+    (five minutes at most), and an empty lock file stays until its number
+    or person comes again.
+  - **Review pass** (in #4228). Fixed: one export per person held only as
+    long as the shared lock lived (now a file lock on the server beside
+    it); mail addresses and a wrong "You" in the ZIP; a refusal after the
+    click replaced the app with a page of JSON (now the ZIP is fetched in a
+    hidden frame and the app says why); a plan that never answered; the
+    keyboard in the dialog of the groups; names too long for Windows. The
+    web server's own busy answer (`server_busy`) now reads "The server is
+    busy right now" instead of "failed".
+    After the calendar files came to `main` (PJ56 part 2): an item also
+    names the file that asks for a change, so `project.json` blanks that
+    one too for a reader who does not see it; a calendar file out of a
+    mail goes by its mail, and the mail's name stays out when the reader
+    does not see the mail. The schema names the two new fields, and a
+    test fails when an item gains a field the schema does not know.
+    After "Can write" came to `main` (PJ12 part 2): a chat in the ZIP and
+    the download of that chat are the same text with the same names. Above
+    somebody else's message stands the name they stored, or "Another
+    person", also for a deleted account; nobody gets the heading "You" or
+    "Assistant" by their name or by a line in their message. The ZIP leaves
+    out the cost of an answer somebody else asked for (owner, 2026-12-29:
+    each person sees only their own tokens and costs); the download of one
+    chat and the app still name it and follow with PJ13. Their files are no
+    files of the project and stay out. Whoever may only write in a chat gets
+    404 on both export routes (`ProjectAccessMatrixTest`).
+  - **Walked** in the browser: five languages, light and dark, phone width,
+    one group, chats turned off, a second export while one runs. ZIPs
+    unpacked and looked through.
+  - **Not tested:** a real phone, the file name in Firefox and Safari, real
+    Excel, Windows, a connection that really breaks, a proxy in front of
+    the web server.
+  - **Found on the way, not fixed here:** 1) On a phone the menu had no
+    entry for projects (#4240 added it since).
+    2) The item API names an item's source file, the file that asks for a
+    change and the ID of its parent without asking who sees them
+    (`ProjectItemPresenter`); it matters once projects have members (R3).
+    3) `FolderFileQuery` still counts a file
+    that was deleted in its cloud. 4) `unzip` on the command line of macOS
+    cannot read names with umlauts; the Finder can.

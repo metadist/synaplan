@@ -16,6 +16,7 @@ interface ResearchLeadCaller
      * @param list<array<string, mixed>>  $messages
      * @param list<ToolDefinition>        $tools
      * @param \Closure(string): void|null $onText   receives the lead's prose as it streams
+     * @param string|null                 $cacheKey the run's {@see \App\AI\Provider\PromptCacheKey}
      */
-    public function turn(int $userId, int $modelId, array $messages, array $tools, ?\Closure $onText = null): ResearchLeadTurn;
+    public function turn(int $userId, int $modelId, array $messages, array $tools, ?\Closure $onText = null, ?string $cacheKey = null): ResearchLeadTurn;
 }

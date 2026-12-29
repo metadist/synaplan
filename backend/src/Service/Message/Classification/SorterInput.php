@@ -32,7 +32,7 @@ final readonly class SorterInput
         $fileText = $message->getFileText() ?: '';
         if ('' !== $fileText) {
             $digest = $this->attachmentDigest ?? new AttachmentDigest(new TokenEstimator());
-            $fileText = $digest->forRoutingWithConfig($fileText, $message->getUserId(), $message->getFileType());
+            $fileText = $digest->forRoutingWithConfig($fileText, Message::personOf($message), $message->getFileType());
         }
 
         $data = [

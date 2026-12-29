@@ -39,22 +39,32 @@ use Symfony\Component\DependencyInjection\ServiceLocator;
 
 final class PlatformCapabilityInventoryTest extends TestCase
 {
-    /** @var array<string, string|false> */
+    /** @var array<string, array{list<mixed>, list<mixed>, string|false}> what `$_ENV`, `$_SERVER` and the process held before: a list with the value, or an empty one */
     private array $envBackup = [];
 
     protected function tearDown(): void
     {
-        foreach ($this->envBackup as $key => $value) {
-            if (false === $value) {
-                unset($_ENV[$key], $_SERVER[$key]);
-                putenv($key);
-            } else {
-                $_ENV[$key] = $value;
-                $_SERVER[$key] = $value;
-                putenv($key.'='.$value);
-            }
-        }
+        $this->restoreEnv();
         parent::tearDown();
+    }
+
+    /** Puts back every variable {@see setEnv()} changed, to what it was before the test. */
+    private function restoreEnv(): void
+    {
+        foreach ($this->envBackup as $key => [$env, $server, $process]) {
+            if ([] === $env) {
+                unset($_ENV[$key]);
+            } else {
+                $_ENV[$key] = $env[0];
+            }
+            if ([] === $server) {
+                unset($_SERVER[$key]);
+            } else {
+                $_SERVER[$key] = $server[0];
+            }
+            putenv(false === $process ? $key : $key.'='.$process);
+        }
+        $this->envBackup = [];
     }
 
     public function testNoKeysInstallMarksChatAndSearchAsNeedsSetup(): void
@@ -302,9 +312,74 @@ final class PlatformCapabilityInventoryTest extends TestCase
         $this->assertLessThanOrEqual(140, strlen((string) $formats->detail));
     }
 
-    public function inventoryForCompute(ComputeConfig $compute): PlatformCapabilityInventory
+    /** CS5: code_execution leaves KNOWN_ABSENT only when compute is on. */
+    public function testCodeExecutionStaysAbsentWhenComputeIsOff(): void
     {
-        return $this->inventory(true, [], false, false, compute: $compute);
+        $config = $this->createStub(ComputeConfig::class);
+        $config->method('isEnabled')->willReturn(false);
+
+        $fact = $this->inventory(true, [], false, false, compute: $config)->build(2)->fact('code_execution');
+
+        $this->assertNotNull($fact);
+        $this->assertSame(CapabilityState::Absent, $fact->state);
+        $this->assertSame('Running arbitrary code', $fact->label);
+    }
+
+    public function testCodeExecutionBecomesAvailableWhenComputeIsOn(): void
+    {
+        $config = $this->createStub(ComputeConfig::class);
+        $config->method('isEnabled')->willReturn(true);
+
+        $fact = $this->inventory(true, [], false, false, compute: $config)->build(2)->fact('code_execution');
+
+        $this->assertNotNull($fact);
+        $this->assertSame(CapabilityState::Available, $fact->state);
+        $this->assertSame('File work', $fact->label);
+    }
+
+    /**
+     * Building the inventory empties `MAILER_DSN` for the test. The value
+     * the run started with is back when the test ends: a leaked `''` broke
+     * mail tests that ran later in the same process (#4146).
+     */
+    public function testATestLeavesTheMailerDsnAsItFoundIt(): void
+    {
+        $before = [$_ENV['MAILER_DSN'] ?? null, $_SERVER['MAILER_DSN'] ?? null, getenv('MAILER_DSN')];
+        $this->assertNotSame('', $before[2], 'phpunit.xml.dist sets a mailer DSN for every test');
+
+        $this->inventory(true, [], false, false);
+        $this->assertSame('', getenv('MAILER_DSN'));
+
+        $this->restoreEnv();
+
+        $this->assertSame($before, [$_ENV['MAILER_DSN'] ?? null, $_SERVER['MAILER_DSN'] ?? null, getenv('MAILER_DSN')]);
+    }
+
+    /** The three places a variable lives in need not agree: each gets its own value back, and one that had none has none again. */
+    public function testEachPlaceOfAVariableIsPutBackToItsOwnValue(): void
+    {
+        $key = 'SYNAPLAN_TEST_ENV_'.bin2hex(random_bytes(4));
+        $other = $key.'_OTHER';
+        $_ENV[$key] = 'in env';
+        putenv($key.'=in the process');
+        $_SERVER[$other] = 'in server';
+        try {
+            $this->setEnv($key, 'changed');
+            $this->setEnv($key, 'changed again');
+            $this->setEnv($other, 'changed');
+            $this->restoreEnv();
+
+            $this->assertSame('in env', $_ENV[$key] ?? null);
+            $this->assertArrayNotHasKey($key, $_SERVER);
+            $this->assertSame('in the process', getenv($key));
+            $this->assertArrayNotHasKey($other, $_ENV);
+            $this->assertSame('in server', $_SERVER[$other] ?? null);
+            $this->assertFalse(getenv($other));
+        } finally {
+            unset($_ENV[$key], $_SERVER[$key], $_ENV[$other], $_SERVER[$other]);
+            putenv($key);
+            putenv($other);
+        }
     }
 
     /**
@@ -430,9 +505,13 @@ final class PlatformCapabilityInventoryTest extends TestCase
 
     private function setEnv(string $key, string $value): void
     {
+        // The three places a variable lives in can differ: each is put back to its own value.
         if (!array_key_exists($key, $this->envBackup)) {
-            $existing = $_ENV[$key] ?? $_SERVER[$key] ?? getenv($key);
-            $this->envBackup[$key] = is_string($existing) ? $existing : false;
+            $this->envBackup[$key] = [
+                array_key_exists($key, $_ENV) ? [$_ENV[$key]] : [],
+                array_key_exists($key, $_SERVER) ? [$_SERVER[$key]] : [],
+                getenv($key),
+            ];
         }
         $_ENV[$key] = $value;
         $_SERVER[$key] = $value;

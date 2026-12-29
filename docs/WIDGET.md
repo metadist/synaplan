@@ -80,6 +80,10 @@ SynaplanWidget.init({
 4. Configure appearance and behavior
 5. Copy the embed code
 
+### Testing a Widget
+
+**Test** on the widget's card opens the chat as visitors see it. The test is not part of the widget's statistics, export or summaries. Closing it deletes its messages and uploaded files. A test nobody closed (crashed browser) is deleted by the hourly job `app:widget:reap-tests` after 12 hours without a message. The AI usage of a test counts like any other usage, and files the AI generated stay in the owner's file manager.
+
 ### Widget Settings
 
 | Setting | Description |

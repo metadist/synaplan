@@ -69,6 +69,44 @@ final class HttpToolExecutorSsrfTest extends TestCase
         $this->assertSame('https://example.com/tickets/a%2Fb%20c?q=x%26y&fixed=1', $resolved['url']);
     }
 
+    public function testAStoredLineIsFilledBeforeItsNameIsRead(): void
+    {
+        $tool = new CustomTool(1, 'lookup', 'Lookup');
+        $tool->setSpec(['method' => 'GET', 'url' => 'https://example.com/', 'headers' => ['{{input.name}}: acme', '{{input.line}}']]);
+
+        $resolved = $this->executor()->resolve($tool, ['name' => 'X-Tenant', 'line' => 'X-Trace: on'], includeSecret: false);
+
+        $this->assertSame(['X-Tenant' => 'acme', 'X-Trace' => 'on'], $resolved['headers']);
+    }
+
+    public function testTwoStoredLinesOfOneHeaderKeepBothValues(): void
+    {
+        $tool = new CustomTool(1, 'lookup', 'Lookup');
+        $tool->setSpec(['method' => 'GET', 'url' => 'https://example.com/', 'headers' => ['Accept: application/json', 'Accept: text/plain']]);
+
+        $resolved = $this->executor()->resolve($tool, [], includeSecret: false);
+
+        $this->assertSame(['Accept' => 'application/json, text/plain'], $resolved['headers']);
+    }
+
+    public function testHeadersStoredAsLinesAreResolvedAsNamesAndValues(): void
+    {
+        $tool = new CustomTool(1, 'lookup', 'Lookup');
+        $tool->setSpec(['method' => 'GET', 'url' => 'https://example.com/', 'headers' => ['X-Tenant: {{input.tenant}}', 'Accept: text/plain']]);
+
+        $resolved = $this->executor()->resolve($tool, ['tenant' => 'acme'], includeSecret: false);
+
+        $this->assertSame(['X-Tenant' => 'acme', 'Accept' => 'text/plain'], $resolved['headers']);
+    }
+
+    public function testAToolWithoutHeadersResolvesToNone(): void
+    {
+        $tool = new CustomTool(1, 'lookup', 'Lookup');
+        $tool->setSpec(['method' => 'GET', 'url' => 'https://example.com/']);
+
+        $this->assertSame([], $this->executor()->resolve($tool, [], includeSecret: false)['headers']);
+    }
+
     private function executor(?CredentialVaultInterface $vault = null): HttpToolExecutor
     {
         $config = $this->createMock(ToolsConfig::class);

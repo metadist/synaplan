@@ -15,6 +15,7 @@ final class AgentSerializer
 {
     public function __construct(
         private readonly AgentDefinitionValidator $definitions,
+        private readonly AgentCardSummary $cardSummary = new AgentCardSummary(),
     ) {
     }
 
@@ -78,6 +79,7 @@ final class AgentSerializer
             'canStartChat' => $canStartChat,
             'canClone' => true,
             'templateId' => AgentTemplateRef::idFromSource($agent->getSource()),
+            'summary' => $this->gallerySummary($agent->getStatus(), $visibleDefinition),
         ];
     }
 
@@ -217,6 +219,23 @@ final class AgentSerializer
         } catch (AgentDefinitionException) {
             return $definition;
         }
+    }
+
+    /**
+     * Empty params must be a JSON object: the gallery schema rejects [].
+     *
+     * @param array<string, mixed> $definition
+     *
+     * @return array{key: string, params: object}
+     */
+    private function gallerySummary(string $status, array $definition): array
+    {
+        $summary = $this->cardSummary->describe($status, $definition);
+
+        return [
+            'key' => $summary['key'],
+            'params' => (object) $summary['params'],
+        ];
     }
 
     /**

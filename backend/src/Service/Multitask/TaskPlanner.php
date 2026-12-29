@@ -17,6 +17,7 @@ use App\Repository\UserRepository;
 use App\Service\Agent\Policy\AssistantPlanLimits;
 use App\Service\Agent\Policy\AssistantSkillGate;
 use App\Service\Agent\Policy\SkillPolicy;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\Connection\PlannerChannelList;
 use App\Service\Context\AttachmentDigest;
 use App\Service\Context\TokenEstimator;
@@ -126,7 +127,7 @@ final readonly class TaskPlanner
         $systemPrompt = $this->buildSystemPrompt($promptRow->getPrompt(), $userId, $message, $options);
         $turnContext = TurnContextBlock::render([
             $this->timeContextBlock($message, $options),
-            $this->conversationFilePlannerHint($message, $conversationHistory),
+            $this->conversationFilePlannerHint($message, $conversationHistory, $options),
         ]);
         $messages = $this->buildMessages($systemPrompt, $message, $conversationHistory, $turnContext);
 
@@ -405,9 +406,10 @@ final readonly class TaskPlanner
     }
 
     /**
-     * @param array<int, Message> $conversationHistory
+     * @param array<int, Message>  $conversationHistory
+     * @param array<string, mixed> $options
      */
-    private function conversationFilePlannerHint(Message $message, array $conversationHistory): string
+    private function conversationFilePlannerHint(Message $message, array $conversationHistory, array $options): string
     {
         if (null === $this->conversationFiles) {
             return '';
@@ -432,7 +434,8 @@ final readonly class TaskPlanner
             ));
         }
 
-        $library = $this->conversationFiles->renderLibraryMentions($message, $catalog);
+        // Where several people write, nobody's own library is named.
+        $library = empty($options[SharedChats::TURN_OPTION]) ? $this->conversationFiles->renderLibraryMentions($message, $catalog) : '';
         $block = $this->conversationFiles->renderInventoryBlock($catalog);
         if ('' === $block) {
             return $library;
@@ -601,7 +604,7 @@ final readonly class TaskPlanner
     private function resolveTimeSignals(?Message $message, array $options): array
     {
         $userTimezone = null;
-        $userId = $message?->getUserId();
+        $userId = null === $message ? null : Message::personOf($message);
         if (null !== $userId && $userId > 0) {
             $details = $this->userRepository->find($userId)?->getUserDetails() ?? [];
             $tz = $details['timezone'] ?? null;
@@ -663,7 +666,7 @@ final readonly class TaskPlanner
         }
         if ('' !== $fileText) {
             $digest = $this->attachmentDigest ?? new AttachmentDigest(new TokenEstimator());
-            $fileText = $digest->forRoutingWithConfig($fileText, $message->getUserId(), $message->getFileType());
+            $fileText = $digest->forRoutingWithConfig($fileText, Message::personOf($message), $message->getFileType());
         }
 
         $data = [

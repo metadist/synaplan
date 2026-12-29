@@ -498,6 +498,7 @@ import {
   wizardAgentIdFromQuery,
 } from '@/utils/widgetList'
 import { iamApi } from '@/services/api/iamApi'
+import { useWidgetTestSession } from '@/composables/useWidgetTestSession'
 
 const router = useRouter()
 const route = useRoute()
@@ -532,6 +533,7 @@ const testWidget = ref<widgetsApi.Widget | null>(null)
 const overlayMode = ref<'test' | 'internal'>('internal')
 const internalSessionId = ref('')
 const chatWidgetKey = ref(0)
+const { startTest, endTest } = useWidgetTestSession()
 
 type WidgetsPageTab = 'widgets' | 'conversations'
 
@@ -715,6 +717,7 @@ const openTestChat = (widget: widgetsApi.Widget) => {
  */
 const switchOverlayMode = (mode: 'test' | 'internal') => {
   if (mode === overlayMode.value) return
+  endTest()
   overlayMode.value = mode
   internalSessionId.value = ''
   chatWidgetKey.value++
@@ -726,6 +729,8 @@ const switchOverlayMode = (mode: 'test' | 'internal') => {
 const onSessionCreated = (sessionId: string) => {
   if (overlayMode.value === 'internal') {
     internalSessionId.value = sessionId
+  } else if (testWidget.value) {
+    startTest(testWidget.value.widgetId, sessionId)
   }
 }
 
@@ -733,6 +738,7 @@ const onSessionCreated = (sessionId: string) => {
  * Close test chat
  */
 const closeTestChat = () => {
+  endTest()
   testWidget.value = null
   internalSessionId.value = ''
 }

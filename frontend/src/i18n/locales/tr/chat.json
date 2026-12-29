@@ -31,6 +31,7 @@
       "europe": "Avrupa Karışımı"
     },
     "defaultDescription": "Bu kurulumun önerdiği modeller",
+    "planDescription": "{plan} planınızın varsayılan modelleri",
     "unavailable": "Bu sunucuda uygun bir sağlayıcı yapılandırılmamış",
     "applied": "{name} artık yeni yanıtlar için etkin",
     "applyError": "Model karışımı değiştirilemedi. Lütfen tekrar deneyin.",
@@ -141,7 +142,8 @@
         "read_document": "Dosya okundu:",
         "list_files": "Dosyalarına bakıldı",
         "query_table": "Tablo hesaplandı",
-        "conversation_search": "Bu sohbet arandı:",
+        "conversation_search": "Önceki mesajlar arandı:",
+        "project_notes": "Projenin notları arandı:",
         "tool_search": "Araç arandı:",
         "search_mail": "E-postaların arandı",
         "create_image": "Görsel oluşturuldu",
@@ -156,6 +158,7 @@
         "code_execution": "Kod çalıştırıldı",
         "analyze_image": "Görsele bakıldı",
         "add_to_knowledge": "Bilgine eklendi",
+        "project_plan": "Proje için plan yazıldı",
         "add_to_calendar": "Takvim kaydı oluşturuldu",
         "share_link": "Herkese açık bağlantı oluşturuldu",
         "send_mail": "E-posta gönderildi",
@@ -166,6 +169,19 @@
         "connected_tools": "Bağlı araçlarına bakıldı",
         "tool": "Çalıştırıldı:"
       },
+      "notDone": {
+        "web_search": "Web aranmadı:",
+        "web_fetch": "Sayfa okunmadı:",
+        "send_mail": "E-posta gönderilmedi",
+        "share_link": "Herkese açık bağlantı oluşturulmadı",
+        "save_to_folder": "Klasörüne kaydedilmedi",
+        "save_to_notion": "Notion’a kaydedilmedi",
+        "send_to_platform": "Bulutuna gönderilmedi",
+        "add_to_calendar": "Takvim kaydı oluşturulmadı",
+        "add_to_knowledge": "Bilgine eklenmedi",
+        "run_code": "Kod çalıştırılmadı",
+        "tool": "Çalıştırılmadı:"
+      },
       "count": {
         "search": "{count} arama | {count} arama",
         "page": "{count} sayfa | {count} sayfa",
@@ -173,7 +189,8 @@
         "table": "{count} hesaplama | {count} hesaplama",
         "app": "{count} araç | {count} araç",
         "made": "{count} yeni dosya",
-        "failed": "{count} başarısız"
+        "failed": "{count} başarısız",
+        "declined": "{count} onaylanmadı"
       },
       "table": {
         "contains": "{column} şunu içeriyor: {value}",
@@ -196,7 +213,8 @@
       "result": "Sonuç",
       "noResult": "Hiçbir şey dönmedi.",
       "truncated": "Kısaltıldı: yalnızca başı gösteriliyor.",
-      "failed": "başarısız"
+      "failed": "başarısız",
+      "declined": "onaylanmadı"
     },
     "listOrigin": {
       "web": "Chat",
@@ -920,6 +938,7 @@
       "url_fetch": "Web sayfası okunuyor",
       "mcp_fetch": "Bağlı veriler alınıyor",
       "mcp_action": "Bağlı veriler değiştiriliyor",
+      "tool_call": "Araç",
       "email_search": "E-postalarınızda aranıyor",
       "file_analysis": "Dosya analizi",
       "image_generation": "Görsel",
@@ -1224,6 +1243,10 @@
     "decided": "Karar verilenler",
     "emptyPending": "Onayını bekleyen bir şey yok. Kayıtlı bir görev veya sohbet bir şeyi değiştirmek istediğinde ya da bir ajan herkesle paylaşılmayı beklediğinde kartlar burada görünür.",
     "emptyDecided": "Henüz önceki karar yok.",
+    "loadFailedPending": "Bekleyen onaylar yüklenemedi. Hâlâ onayını bekleyen bir şey olabilir.",
+    "loadFailedDecided": "Önceki kararlar yüklenemedi.",
+    "loadFailedLinked": "Bu bağlantıdaki onay yüklenemedi.",
+    "loadRetry": "Yeniden dene",
     "approve": "Onayla",
     "reject": "Reddet",
     "sendBack": "Geri gönder",
@@ -1434,6 +1457,12 @@
     "create": "Oluştur",
     "createFailed": "Proje oluşturulamadı.",
     "sidebarEmpty": "Henüz proje yok.",
+    "showAll": "{count} projenin tümünü göster",
+    "showFewer": "Daha az göster",
+    "listLoading": "Projeler yükleniyor",
+    "listFailed": "Projeleriniz yüklenemedi.",
+    "beta": "Beta",
+    "betaHint": "Projeler yeni. Bazı şeyler hâlâ değişebilir.",
     "unavailable": "Projeler burada kullanılamıyor.",
     "notFound": "Bu proje yok.",
     "loadFailed": "Proje yüklenemedi.",
@@ -1447,8 +1476,10 @@
     "renameFailed": "Proje yeniden adlandırılamadı.",
     "delete": "Projeyi sil",
     "deleteTitle": "“{name}” silinsin mi?",
-    "deleteEmpty": "Proje ve dosyaları silinecek. Bu işlem geri alınamaz.",
-    "deleteWithChats": "Proje ve dosyaları silinecek. Sohbetine ne olsun? | {n} sohbetine ne olsun?",
+    "deleteWhat": "Proje ve dosyaları silinecek.",
+    "deleteWhatBoard": "Proje; dosyaları, görevleri, tarihleri ve notlarıyla birlikte silinecek.",
+    "deleteForGood": "Bu işlem geri alınamaz.",
+    "deleteChats": "Sohbetine ne olsun? | {n} sohbetine ne olsun?",
     "deleteKeepChats": "Sohbetleri koru",
     "deleteAllChats": "Sohbetleri de sil",
     "deleteFailed": "Proje silinemedi.",
@@ -1519,7 +1550,6 @@
       "retry": "Tekrar dene",
       "failed": "Okunamadı",
       "leftOutLine": "Alınmadı: {list}",
-      "leftOutMore": "{names} ve bir dosya daha | {names} ve {n} dosya daha",
       "leftOutReason": {
         "type_refused": "{name} (dosya türüne izin verilmiyor)",
         "too_large": "{name} (çok büyük)",
@@ -1528,7 +1558,6 @@
         "not_handed_out": "{name} (e-postadan çıkarılamadı)",
         "not_stored": "{name} (kaydedilemedi)"
       },
-      "readLimited": "Kısa sürede çok sayıda dosya okuttun. Daha sonra tekrar dene.",
       "readFailed": "Dosya yeniden okunamadı.",
       "unreadMany": "Bir dosya henüz okunmadı. | {n} dosya henüz okunmadı.",
       "readAll": "Hepsini şimdi oku",
@@ -1554,20 +1583,11 @@
       "removeMailOnly": "Yalnızca e-postayı sil",
       "removeMailAll": "Ekleri de sil",
       "removeFailed": "Dosya silinemedi.",
-      "errorRate": "Kısa sürede çok fazla dosya. Bir dakika sonra tekrar dene.",
       "errorLimit": "Proje dosya sınırına ulaştı.",
+      "errorTextTooLong": "Bu metin çok uzun. Dosya olarak kaydedip onu yükle.",
       "errorTooLarge": "Bu dosyalar birlikte yüklenemeyecek kadar büyük.",
       "errorInvalid": "Lütfen girdiğini kontrol et.",
       "errorUpload": "Dosyalar yüklenemedi.",
-      "moreRefused": "Bir dosya daha eklenemedi. | {n} dosya daha eklenemedi.",
-      "refused": {
-        "type_refused": "{name}: bu tür bir dosya eklenemez.",
-        "too_large": "{name}: dosya çok büyük.",
-        "empty": "{name}: dosya boş. Bir bulut klasöründeyse önce indirin.",
-        "rate_limited": "{name}: kısa sürede çok fazla dosya. Bir dakika sonra tekrar deneyin.",
-        "storage_full": "{name}: depolama alanınız dolu. Dosya silin veya daha büyük bir plana geçin.",
-        "failed": "{name}: dosya eklenemedi."
-      },
       "add": {
         "linkLabel": "Web adresi",
         "linkHint": "Giriş gerektiren sayfalar okunamaz.",
@@ -1575,9 +1595,6 @@
         "textLabel": "Metin",
         "submit": "Ekle",
         "adding": "Ekleniyor…",
-        "errorRate": "Kısa sürede çok fazla dosya. Bir dakika sonra tekrar dene.",
-        "errorLimit": "Proje dosya sınırına ulaştı.",
-        "errorInvalid": "Lütfen girdiğini kontrol et.",
         "errorGeneric": "Bu eklenemedi."
       },
       "mail": {
@@ -1589,12 +1606,18 @@
       }
     },
     "ai": {
-      "memoryRule": "Bu proje yalnızca içindekileri kullanır. Kişisel anıların dışarıda kalır."
+      "memoryRule": "Bu proje yalnızca içindekileri kullanır. Kişisel anıların dışarıda kalır.",
+      "partsLabel": "Bu sekmede ne gösterilsin",
+      "parts": {
+        "memory": "Hafıza",
+        "instructions": "Talimatlar"
+      }
     },
     "chats": {
       "intro": "Bu projedeki sohbetler dosyalarından yanıt verir ve talimatlarını izler.",
       "new": "Yeni sohbet",
       "empty": "Bu projede henüz sohbet yok.",
+      "creating": "Yeni sohbet oluşturuluyor …",
       "createFailed": "Sohbet oluşturulamadı.",
       "leave": "Projeden çıkar",
       "leaveTitle": "Sohbet projeden çıkarılsın mı?",
@@ -1612,11 +1635,13 @@
     "board": {
       "added": "Projeye eklendi: {items}",
       "updated": "Projede değiştirildi: {items}",
+      "andMore": "{items} ve {count} tane daha",
       "undo": "Geri al",
       "undone": "Geri alındı. Proje eskisi gibi.",
       "undoKept": "{count} öğe sonradan değiştirildi ve olduğu gibi kalıyor. | {count} öğe sonradan değiştirildi ve olduğu gibi kalıyor.",
       "addQuestion": "“{title}” projeye eklensin mi?",
       "doneQuestion": "“{title}” tamamlandı olarak işaretlensin mi?",
+      "cancelledQuestion": "{title} iptal edildi. Kaldırılsın mı?",
       "changeQuestion": "“{title}” şuna değiştirilsin mi: {to}?",
       "changeQuestionPlain": "“{title}” önerildiği gibi değiştirilsin mi?",
       "add": "Ekle",
@@ -1627,6 +1652,9 @@
     "items": {
       "loading": "Yükleniyor …",
       "loadFailed": "Liste yüklenemedi.",
+      "restLoading": "Diğer kayıtlar yükleniyor …",
+      "restFailed": "Diğer kayıtlar yüklenemedi.",
+      "showAll": "Tümünü göster",
       "retry": "Tekrar dene",
       "empty": {
         "task": "Henüz görev yok",
@@ -1667,9 +1695,32 @@
         "monthly": "Her ay",
         "yearly": "Her yıl"
       },
+      "gone": {
+        "place": "yer yok",
+        "rhythm": "tekrar yok"
+      },
       "proposedDone": "Öneri: tamamlandı olarak işaretle.",
+      "proposedCancelled": "Öneri: kaldır, randevu iptal edildi.",
       "proposedChange": "Önerilen değişiklik: {to}.",
       "proposedPlain": "Bir değişiklik önerildi.",
+      "fromFile": "Kaynak: “{name}”",
+      "fileGone": "Bu dosya artık projede değil.",
+      "note": "Yapay zekâ için not",
+      "fromChat": "Sohbetten",
+      "fromGoneFile": "Artık projede olmayan bir dosyadan",
+      "fromPasted": "Sohbetteki bir metinden veya dosyadan",
+      "addAll": "Tümünü ekle ({count})",
+      "removeAll": "Tümünü kaldır ({count})",
+      "acceptAll": "Tümünü kabul et ({count})",
+      "rejectAll": "Tümünü reddet ({count})",
+      "addedAll": "{count} öneri eklendi. | {count} öneri eklendi.",
+      "removedAll": "{count} kayıt kaldırıldı. | {count} kayıt kaldırıldı.",
+      "acceptedAll": "{count} öneri kabul edildi. | {count} öneri kabul edildi.",
+      "rejectedAll": "{count} öneri reddedildi. | {count} öneri reddedildi.",
+      "rejected": "“{title}” reddedildi.",
+      "changeAccepted": "“{title}” değiştirildi.",
+      "changeRejected": "“{title}” olduğu gibi kalıyor.",
+      "answerKept": "{count} kayıt bu arada değişti ve olduğu gibi kalıyor. | {count} kayıt bu arada değişti ve olduğu gibi kalıyor.",
       "quick": {
         "placeholder": {
           "task": "Görev ekle …",
@@ -1690,7 +1741,10 @@
         }
       },
       "paid": "Ödendi",
-      "about": "yaklaşık {amount}"
+      "about": "yaklaşık {amount}",
+      "dateMenu": "Seçenekler: {name}",
+      "downloadDate": "Takvim dosyası olarak indir",
+      "downloadDateHint": "Başlığı, saati, yeri, ayrıntıları ve ilgili kişisiyle."
     },
     "status": {
       "sinceToday": "bugünden beri",
@@ -1712,7 +1766,13 @@
       "decisions": "Kararlar",
       "allTasks": "Tümü ({count})",
       "showAll": "Tümünü göster ({count})",
-      "showLess": "Daha az göster"
+      "showLess": "Daha az göster",
+      "filesReading": "Yapay zekâ {n} dosyayı okuyor. Buldukları, onaylamanız için burada görünür.",
+      "filesWait": {
+        "budget": "Kullanım bütçeniz tükendiği için {n} dosya henüz okunmadı. Yeniden bütçe olduğunda yapay zekâ kendiliğinden devam eder.",
+        "full": "Bu proje dolu olduğu için {n} dosya sonuna kadar okunmadı. Artık gerekmeyen kayıtları kaldırın, yapay zekâ kendiliğinden devam eder.",
+        "model": "Yapay zekâ şu anda yanıt vermediği için {n} dosya henüz okunmadı. Kendiliğinden yeniden dener."
+      }
     },
     "composer": {
       "inProject": "Projede: {name}",
@@ -1724,6 +1784,7 @@
       "none": "Proje yok",
       "open": "Projeyi aç",
       "empty": "Henüz projeniz yok. Sohbetler panelinden bir tane oluşturun.",
+      "emptyPhone": "Henüz projeniz yok. Sol üstteki menüyü açın ve Projeler'in yanındaki + düğmesine basın.",
       "row": "Proje"
     },
     "move": {
@@ -1738,6 +1799,88 @@
     },
     "menu": {
       "label": "Proje menüsü: {name}"
+    },
+    "export": {
+      "action": "Dışa aktar",
+      "label": "Projeyi dışa aktar",
+      "started": "Dışa aktarma hazırlanıyor. İndirme kendiliğinden başlar.",
+      "inApp": "Dışa aktarma indiriliyor. Uygulamayı açık tut.",
+      "percent": "%{percent}",
+      "inDocuments": "Belgeler klasörüne kaydedildi: {name}",
+      "withoutChats": "Sohbetler dahil değil: Yöneticin sohbetlerin dışa aktarılmasını kapattı.",
+      "running": "Bir dışa aktarma hâlâ sürüyor. Bitmesini bekle.",
+      "busy": "Şu anda başka kişilerin dışa aktarmaları sürüyor. Birkaç dakika sonra tekrar dene.",
+      "serverBusy": "Sunucu şu anda meşgul. Birkaç dakika sonra tekrar dene.",
+      "failed": "Proje dışa aktarılamadı. Lütfen tekrar dene.",
+      "title": "“{name}” projesini dışa aktar",
+      "tooLarge": "Proje tek seferde dışa aktarılamayacak kadar büyük. Dosyalarını grup grup dışa aktar.",
+      "groupTooLarge": "dışa aktarılamayacak kadar büyük",
+      "groupOf": "{group} grubunu dışa aktar"
+    },
+    "notes": {
+      "intro": "Burada yazanlar bu projedeki her yanıta eşlik eder. Notlar bir gün yapay zekâ modeline sığmayacak kadar çoğalırsa en yenileri kullanılır, yapay zekâ kalanlara bakabilir. Yapay zekâ sohbette söylediklerinizi ekler; istediğinizi ekleyebilir, düzeltebilir veya kaldırabilirsiniz.",
+      "placeholder": "Not ekle …",
+      "label": "Not ekle",
+      "empty": "Henüz not yok",
+      "emptyHint": "Sohbette söyleyin ya da buraya bir not ekleyin.",
+      "byYou": "Siz · {day}",
+      "fromText": "Yapıştırılan bir metinden veya dosyadan · {day}",
+      "fromFile": "Bir dosyadan · {day}",
+      "openFile": "“{name}” dosyasını aç",
+      "chat": "“{title}”",
+      "openChat": "“{title}” sohbetini aç",
+      "edit": "“{title}” notunu düzelt",
+      "text": "Not",
+      "detail": "Ayrıntılar",
+      "characters": "En fazla {max} karakter; burada {count} var.",
+      "group": {
+        "proposed": "Onay bekliyor",
+        "kept": "Notlar"
+      },
+      "problem": {
+        "tooLong": "Bir not en fazla {max} karakterdir. Kısaltın; notu düzeltirken ayrıntılara daha fazlası sığar.",
+        "projectFull": "Bu proje dolu. Önce bir şey kaldırın.",
+        "failed": "Eklenemedi. Lütfen tekrar deneyin."
+      }
+    },
+    "search": {
+      "label": "Projede ara",
+      "loading": "Aranıyor …",
+      "nothing": "Hiçbir şey bulunamadı. Başka bir kelime dene.",
+      "failed": "Arama yapılamadı. Lütfen tekrar dene.",
+      "limited": "Çok fazla arama yapıldı. Bir dakika sonra tekrar dene.",
+      "gone": "Bu kayıt artık projede değil.",
+      "count": "Bir sonuç | {n} sonuç",
+      "more": "Daha fazla mesaj göster",
+      "group": {
+        "chats": "Sohbetler",
+        "items": "Görevler, tarihler ve notlar",
+        "files": "Dosyalar",
+        "messages": "Sohbetlerde"
+      },
+      "kind": {
+        "task": "Görev",
+        "date": "Tarih",
+        "decision": "Karar",
+        "cost": "Maliyet",
+        "note": "Not"
+      },
+      "from": {
+        "me": "Sen",
+        "member": "Üye",
+        "assistant": "Yapay zekâ"
+      }
+    },
+    "calendarFile": {
+      "drop": "Randevularını eklemek için bir takvim dosyasını buraya bırak",
+      "choose": "Randevularını eklemek için bir takvim dosyası seç",
+      "read": "Okundu. Randevular onayınızı bekliyor.",
+      "done": "Okundu.",
+      "nothing": "Okundu. İçinde yeni bir şey yok.",
+      "unreadable": "Bu takvim dosyası okunamadı",
+      "tooMany": "Bu takvim dosyasında çok fazla randevu var",
+      "full": "Bu proje dolu. Artık gerekmeyen kayıtları kaldırın, dosya yeniden okunur.",
+      "later": "Henüz okunmadı. Bu her zamankinden uzun sürüyor. Randevular, dosya okunur okunmaz görünür."
     }
   },
   "promoTips": {

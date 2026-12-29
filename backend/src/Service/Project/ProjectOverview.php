@@ -25,8 +25,10 @@ final readonly class ProjectOverview
 
     /**
      * The block for a turn of `$chat`, which is left out of the chat titles.
+     *
+     * @param bool $otherChats false for a reader who may not know the project's other chats
      */
-    public function block(Project $project, ?Chat $chat): string
+    public function block(Project $project, ?Chat $chat, bool $otherChats = true): string
     {
         $projectId = (int) $project->getId();
         $ownerId = $project->getUserId();
@@ -38,7 +40,7 @@ final readonly class ProjectOverview
             $this->files->countFilesInFolder($ownerId, $project->getGroupKey()),
             $this->files->groupsInProject($projectId),
             array_map(static fn (array $file): string => $file['name'], $newest),
-            $this->chats->latestTitlesInProject($ownerId, $projectId, $chat?->getId(), ProjectOverviewBlock::MAX_CHATS),
+            $otherChats ? $this->chats->latestTitlesInProject($ownerId, $projectId, $chat?->getId(), ProjectOverviewBlock::MAX_CHATS) : [],
         );
     }
 }

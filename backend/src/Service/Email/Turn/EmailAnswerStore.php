@@ -7,6 +7,7 @@ namespace App\Service\Email\Turn;
 use App\Entity\Message;
 use App\Service\Chat\ConversationSummaryRefreshDispatcher;
 use App\Service\Media\GeneratedFileMetadataNormalizer;
+use App\Service\Media\TurnMediaRow;
 use App\Service\RateLimitService;
 use App\Service\SelfAware\Docs\PlatformDocReferenceResolver;
 use App\Service\Usage\FacadeMeteredChat;
@@ -22,8 +23,6 @@ use Doctrine\ORM\EntityManagerInterface;
  */
 final readonly class EmailAnswerStore
 {
-    private const MEDIA_ACTIONS = ['image' => 'IMAGES', 'video' => 'VIDEOS', 'audio' => 'AUDIOS'];
-
     public function __construct(
         private RateLimitService $rateLimits,
         private GeneratedFileMetadataNormalizer $generatedFiles,
@@ -47,8 +46,7 @@ final readonly class EmailAnswerStore
             ['latency' => (int) ($processingTime * 1000)],
         ));
 
-        $mediaType = $metadata['media_type'] ?? null;
-        $mediaAction = is_string($mediaType) ? (self::MEDIA_ACTIONS[$mediaType] ?? null) : null;
+        $mediaAction = TurnMediaRow::action($metadata);
         if (null !== $mediaAction) {
             \App\Service\Usage\LegacyUsageWriter::record($this->rateLimits, $email->user, $mediaAction, [
                 'provider' => $metadata['provider'] ?? 'unknown',

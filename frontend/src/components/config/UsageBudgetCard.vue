@@ -4,12 +4,22 @@ import { useI18n } from 'vue-i18n'
 import { useDateFormat } from '@/composables/useDateFormat'
 import { useConfigStore } from '@/stores/config'
 import { isNativeApp } from '@/services/api/nativeRuntime'
-import { subscriptionApi } from '@/services/api/subscriptionApi'
+import { subscriptionApi, type BudgetStatus } from '@/services/api/subscriptionApi'
+import BillingBudgetCard from '@/components/billing/BillingBudgetCard.vue'
 import type { UsageStats } from '@/api/usageApi'
 
-const props = defineProps<{
-  budget: UsageStats['cost_budget']
-}>()
+const props = withDefaults(
+  defineProps<{
+    budget: UsageStats['cost_budget']
+    /** The budget of an account on a seat, in euros. Empty for every other account. */
+    seatBudget?: BudgetStatus | null
+    /** False when the seat's subscription ends with this billing month. */
+    renews?: boolean
+    /** Whether it is known which of the two this account is. The top-up waits for that. */
+    settled?: boolean
+  }>(),
+  { seatBudget: null, renews: true, settled: true }
+)
 
 const { t } = useI18n()
 const { formatDate: formatDateStr } = useDateFormat()
@@ -17,8 +27,13 @@ const config = useConfigStore()
 const topupLoading = ref(false)
 const topupError = ref<string | null>(null)
 
+const native = isNativeApp()
+
+// A seat has its budget and its reloads at the top of the usage page
+// (BillingReloadPanel) and never sees the top-up, so the offer waits until
+// the account is known not to be on a seat.
 const showTopup = computed(
-  () => !isNativeApp() && config.billing.enabled && props.budget.budget > 0
+  () => !native && props.settled && config.billing.enabled && props.budget.budget > 0
 )
 
 const formatDate = (timestamp: number) => formatDateStr(new Date(timestamp * 1000))
@@ -49,7 +64,19 @@ async function startTopup(): Promise<void> {
 </script>
 
 <template>
-  <div class="surface-card p-6" data-testid="section-cost-budget">
+  <!-- The mobile app sells nothing, so it has no reload panel: a seat sees its budget here. On the web the panel above shows it. -->
+  <BillingBudgetCard
+    v-if="seatBudget && native"
+    :budget="seatBudget"
+    :renews="renews"
+    heading-tag="h3"
+  />
+
+  <div
+    v-else-if="!seatBudget && settled"
+    class="surface-card p-6"
+    data-testid="section-cost-budget"
+  >
     <h3 class="text-lg font-semibold txt-primary mb-4">
       {{ t('config.usage.costBudget.title') }}
     </h3>

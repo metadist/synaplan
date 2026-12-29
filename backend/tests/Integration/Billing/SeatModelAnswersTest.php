@@ -125,26 +125,30 @@ final class SeatModelAnswersTest extends WebTestCase
 
     public function testApplyingTheRecommendedModelsAnswersWithTheModelsTheSeatGets(): void
     {
-        $edu = $this->account('EDU');
-        $this->authenticateClient($this->client, $edu['user']);
+        // No setting names a starting model for CORE here, so its reset stores the recommended models.
+        $core = $this->account('CORE');
+        $this->authenticateClient($this->client, $core['user']);
         $policy = static::getContainer()->get(GroupPolicyService::class);
-        // Every service of the installation is a frontier service, so the recommended chat model is above EDU, whichever it is.
+        // Every service of the installation is a frontier service, so the recommended chat model is above CORE, whichever it is.
         $services = $this->connection()->fetchFirstColumn("SELECT DISTINCT LOWER(BSERVICE) FROM BMODELS WHERE BTAG = 'chat'");
         $this->store(BillingSetting::FRONTIER_SERVICES, implode(',', $services));
 
         $body = $this->sendJson('POST', '/api/v1/config/models/defaults/reset', []);
 
         self::assertSame(Response::HTTP_OK, $this->httpStatus(), (string) json_encode($body));
-        $stored = $this->storedDefaults($edu['id']);
+        self::assertArrayNotHasKey('plan', $body);
+        $stored = $this->storedDefaults($core['id']);
         self::assertSame([], array_diff_key($body['defaults'], $stored), 'the answer names only capabilities the reset stored');
         foreach ($body['defaults'] as $capability => $modelId) {
-            self::assertTrue($policy->seatReaches($edu['id'], (int) $modelId, $capability), $capability.' answers with a model the seat reaches');
+            self::assertTrue($policy->seatReaches($core['id'], (int) $modelId, $capability), $capability.' answers with a model the seat reaches');
         }
         if (isset($stored['CHAT'])) {
-            self::assertSame($this->rowIds['edu'], $body['defaults']['CHAT'] ?? null, 'chat names the model the seat starts on');
+            self::assertSame($this->rowIds['edu'], $body['defaults']['CHAT'] ?? null, 'chat names the default of the installation, which the seat reaches');
         }
         // What the page reads next is what the reset answered, for every capability the page shows.
-        $shown = array_filter($this->sendJson('GET', '/api/v1/config/models/defaults', [])['defaults'], static fn (mixed $id): bool => null !== $id);
+        $read = $this->sendJson('GET', '/api/v1/config/models/defaults', []);
+        self::assertNull($read['plan']);
+        $shown = array_filter($read['defaults'], static fn (mixed $id): bool => null !== $id);
         self::assertSame($this->rowIds['edu'], $shown['CHAT'] ?? null);
         self::assertEquals(array_intersect_key($shown, $body['defaults']), array_intersect_key($body['defaults'], $shown));
     }
@@ -152,13 +156,14 @@ final class SeatModelAnswersTest extends WebTestCase
     public function testWhileTheRuleIsOffTheResetAnswersWithWhatItStored(): void
     {
         $this->store(BillingSetting::SEAT_MODEL_RULES, 'false');
-        $edu = $this->account('EDU');
-        $this->authenticateClient($this->client, $edu['user']);
+        $core = $this->account('CORE');
+        $this->authenticateClient($this->client, $core['user']);
 
         $body = $this->sendJson('POST', '/api/v1/config/models/defaults/reset', []);
 
         self::assertSame(Response::HTTP_OK, $this->httpStatus(), (string) json_encode($body));
-        self::assertEquals($this->storedDefaults($edu['id']), $body['defaults']);
+        self::assertEquals($this->storedDefaults($core['id']), $body['defaults']);
+        self::assertArrayNotHasKey('plan', $body);
     }
 
     public function testACallWithoutAModelIsStoppedForAnEduAccountWhenThePlanHoldsNoModel(): void

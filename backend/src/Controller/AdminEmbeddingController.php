@@ -4,26 +4,20 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
-use App\AI\Service\ProviderRegistry;
 use App\Entity\RevectorizeRun;
 use App\Entity\User;
-use App\Message\ReVectorizeMessage;
 use App\Repository\ModelRepository;
 use App\Repository\RevectorizeRunRepository;
 use App\Service\Embedding\EmbeddingCostEstimator;
 use App\Service\Embedding\EmbeddingMetadataService;
 use App\Service\Embedding\EmbeddingModelChangeGuard;
-use App\Service\Embedding\Exception\CooldownActiveException;
-use App\Service\Embedding\Exception\PremiumRequiredException;
-use App\Service\Embedding\VectorizeBindingService;
-use App\Service\ModelConfigService;
+use App\Service\Embedding\EmbeddingModelSwitch;
+use App\Service\Embedding\Exception\EmbeddingSwitchRefusedException;
 use OpenApi\Attributes as OA;
-use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
@@ -54,11 +48,7 @@ final class AdminEmbeddingController extends AbstractController
         private readonly EmbeddingModelChangeGuard $changeGuard,
         private readonly RevectorizeRunRepository $runRepository,
         private readonly ModelRepository $modelRepository,
-        private readonly ModelConfigService $modelConfigService,
-        private readonly ProviderRegistry $providerRegistry,
-        private readonly VectorizeBindingService $bindingService,
-        private readonly MessageBusInterface $messageBus,
-        private readonly LoggerInterface $logger,
+        private readonly EmbeddingModelSwitch $modelSwitch,
     ) {
     }
 
@@ -171,104 +161,18 @@ final class AdminEmbeddingController extends AbstractController
             return $this->json(['error' => 'Invalid field: scope'], Response::HTTP_BAD_REQUEST);
         }
 
-        $model = $this->modelRepository->find($toModelId);
-        if (!$model) {
-            return $this->json(['error' => 'Model not found'], Response::HTTP_NOT_FOUND);
-        }
-
-        // Provider availability guard (#948).
-        //
-        // The target model's provider (Cloudflare, OpenAI, ...) must have
-        // a configured API key, otherwise every embedding call will fail
-        // 401 and the run completes with 0 processed / N failed — leaving
-        // BCONFIG stuck on a broken model. Catch that BEFORE we touch
-        // BCONFIG so the user gets a 400 they can act on, not a phantom
-        // "completed" run.
-        if (null !== ($providerError = $this->assertProviderConfigured($toModelId))) {
-            return $providerError;
-        }
-
-        // Concurrent-run guard (#948).
-        //
-        // Admins bypass the per-scope cooldown by design (they run scripted
-        // migrations during maintenance windows). That escape hatch let
-        // back-to-back clicks dispatch overlapping reindex jobs whose
-        // results overwrite each other. Reject when ANY run is already
-        // queued or running so the operator has to wait for the previous
-        // one to settle.
-        $active = $this->runRepository->findActive();
-        if (null !== $active) {
-            return $this->json([
-                'error' => 'run_in_progress',
-                'message' => 'A re-vectorize run is already in progress. Wait for it to finish before switching again.',
-                'activeRun' => $this->serializeRun($active),
-            ], Response::HTTP_CONFLICT);
-        }
-
         try {
-            $this->changeGuard->assertCanChange($user, $scope);
-        } catch (PremiumRequiredException $e) {
-            return $this->json([
-                'error' => 'requires_premium',
-                'message' => $e->getMessage(),
-                'currentLevel' => $e->currentLevel,
-            ], Response::HTTP_FORBIDDEN);
-        } catch (CooldownActiveException $e) {
-            return $this->json([
-                'error' => 'cooldown_active',
-                'message' => $e->getMessage(),
-                'cooldownEndsAt' => $e->cooldownEndsAt,
-                'secondsRemaining' => $e->secondsRemaining,
-            ], Response::HTTP_TOO_MANY_REQUESTS);
+            $started = $this->modelSwitch->start($user, $toModelId, $scope, $confirmCritical);
+        } catch (EmbeddingSwitchRefusedException $refused) {
+            $active = null === $refused->activeRun ? [] : ['activeRun' => $this->serializeRun($refused->activeRun)];
+
+            return $this->json($refused->body + $active, $refused->status);
         }
-
-        $estimate = $this->costEstimator->estimateChange($toModelId);
-        if ('critical' === $estimate['severity'] && !$confirmCritical) {
-            return $this->json([
-                'error' => 'confirmation_required',
-                'message' => 'This switch is classified as critical. Re-send with confirmCritical=true.',
-                'estimate' => $estimate,
-            ], Response::HTTP_CONFLICT);
-        }
-
-        $fromModelId = $estimate['fromModelId'];
-
-        // Persist the switch BEFORE dispatching the job so the worker
-        // sees the new active model when it starts. Doing this in the
-        // opposite order would mean fresh writes during the re-index
-        // window land in the OLD vector space and immediately become
-        // stale. If the run later fails, ReVectorizeMessageHandler
-        // rolls this back to $fromModelId via VectorizeBindingService.
-        $this->bindingService->setVectorizeModel($toModelId);
-
-        $run = (new RevectorizeRun())
-            ->setUserId($user->getId() ?? 0)
-            ->setScope($scope)
-            ->setModelFromId($fromModelId)
-            ->setModelToId($toModelId)
-            ->setStatus(RevectorizeRun::STATUS_QUEUED)
-            ->setChunksTotal($estimate['totals']['chunks'])
-            ->setTokensEstimated($estimate['totals']['tokensEstimated'])
-            ->setCostEstimatedUsd((string) $estimate['totals']['costEstimatedUsd'])
-            ->setSeverity($estimate['severity']);
-
-        $this->runRepository->save($run);
-
-        $this->messageBus->dispatch(new ReVectorizeMessage($run->getId() ?? 0));
-
-        $this->logger->info('Admin: VECTORIZE model switched, re-vectorize queued', [
-            'user_id' => $user->getId(),
-            'from' => $fromModelId,
-            'to' => $toModelId,
-            'scope' => $scope,
-            'run_id' => $run->getId(),
-            'severity' => $estimate['severity'],
-        ]);
 
         return $this->json([
             'success' => true,
-            'runId' => $run->getId(),
-            'estimate' => $estimate,
+            'runId' => $started['run']->getId(),
+            'estimate' => $started['estimate'],
         ]);
     }
 
@@ -338,54 +242,5 @@ final class AdminEmbeddingController extends AbstractController
             'updated' => $run->getUpdated(),
             'error' => $run->getError(),
         ];
-    }
-
-    /**
-     * Verify the target model's provider has its API key configured.
-     *
-     * Returns a 400 JsonResponse for the caller to bail out, or null when
-     * the provider looks healthy enough to attempt the switch. Falls back
-     * silently when the provider name doesn't resolve to a registered
-     * embedding provider (e.g. local Ollama variants whose registration
-     * is environment-dependent) — that's a soft signal, not a hard
-     * failure to switch.
-     */
-    private function assertProviderConfigured(int $modelId): ?JsonResponse
-    {
-        $providerName = $this->modelConfigService->getProviderForModel($modelId);
-        if (null === $providerName || '' === $providerName) {
-            return null;
-        }
-
-        try {
-            $provider = $this->providerRegistry->getEmbeddingProvider($providerName);
-        } catch (\Throwable $e) {
-            // Not a registered embedding provider for this environment —
-            // can't pre-flight, defer to the runtime failure path.
-            $this->logger->debug('Provider availability pre-flight skipped — not registered', [
-                'provider' => $providerName,
-                'error' => $e->getMessage(),
-            ]);
-
-            return null;
-        }
-
-        if ($provider->isAvailable()) {
-            return null;
-        }
-
-        $this->logger->warning('Admin: embedding switch refused — provider not configured', [
-            'provider' => $providerName,
-            'model_id' => $modelId,
-        ]);
-
-        return $this->json([
-            'error' => 'provider_not_configured',
-            'message' => sprintf(
-                'The provider "%s" is not configured (missing API key). Set the credentials in the admin panel before switching to this model.',
-                $providerName,
-            ),
-            'provider' => $providerName,
-        ], Response::HTTP_BAD_REQUEST);
     }
 }

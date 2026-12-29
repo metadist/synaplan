@@ -1,5 +1,8 @@
 <template>
   <div class="space-y-6">
+    <!-- Outside the profile form: the budget and its reloads show whatever the profile read did. -->
+    <BillingReloadPanel v-if="section === 'billing'" />
+
     <div
       v-if="sectionNeedsProfile && profileLoadFailed"
       class="surface-card rounded-lg p-6"
@@ -95,6 +98,7 @@ import PartnerPlanNote from '@/components/settings/PartnerPlanNote.vue'
 import ProfilePersonalSection from '@/components/settings/ProfilePersonalSection.vue'
 import ProfileCompanySection from '@/components/settings/ProfileCompanySection.vue'
 import ProfileBillingSection from '@/components/settings/ProfileBillingSection.vue'
+import BillingReloadPanel from '@/components/billing/BillingReloadPanel.vue'
 import ProfileSecuritySection from '@/components/settings/ProfileSecuritySection.vue'
 import ProfileLegalSection from '@/components/settings/ProfileLegalSection.vue'
 import ProfileDeleteSection from '@/components/settings/ProfileDeleteSection.vue'

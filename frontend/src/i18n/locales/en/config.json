@@ -2,6 +2,7 @@
   "config": {
     "setByAdmin": "Set by your administrator",
     "fromGroup": "Default from your group",
+    "fromPlan": "{plan} default",
     "aiModels": {
       "title": "AI models",
       "description": "Configure and manage your AI models",
@@ -46,6 +47,11 @@
       "resetDefaultsSuccess": "Suggested models have been applied",
       "resetDefaultsNoneApplied": "No suggested model could be applied — no AI provider is configured yet. Add an API key first.",
       "resetDefaultsError": "Failed to apply suggested models",
+      "resetToPlan": "Reset to {plan} defaults",
+      "resetToPlanConfirm": "Go back to the default models of your {plan} plan? Your own model choices will be removed.",
+      "resetToPlanSuccess": "Your models are back on the {plan} defaults",
+      "resetToPlanError": "Could not reset to the plan defaults",
+      "planDefaultsHint": "Your {plan} plan comes with its own default models. Change any of them here. \"Reset to {plan} defaults\" brings them back.",
       "tableName": "Name",
       "tableService": "Service",
       "tableRating": "Rating",
@@ -506,7 +512,8 @@
         "schedule": "scheduled run",
         "chat": "from chat",
         "inbound_email": "incoming email",
-        "webhook": "started by another system"
+        "webhook": "started by another system",
+        "file_event": "change in a watched file, folder or page"
       },
       "autoPauseTitle": "Paused automatically",
       "autoPauseBody": "This task failed three times in a row. Fix the issue, then resume.",
@@ -568,14 +575,20 @@
         "scheduled": "Scheduled — first run {when}",
         "running": "Running now",
         "lastRun": "Last run: {when}",
-        "autoPaused": "Paused automatically"
+        "autoPaused": "Paused automatically",
+        "agentPaused": "Not running: its agent is paused",
+        "agentArchived": "Not running: its agent is archived"
       },
       "schedule": {
         "off": "No schedule",
         "hourly": "Every hour",
         "daily": "Every day",
         "weekdays": "Every weekday",
-        "webhook": "Let another system start this"
+        "webhook": "Let another system start this",
+        "setByAgent": "Its agent set this schedule: {expression} ({tz}). Change it on the agent.",
+        "custom": "Custom schedule: {expression} ({tz})",
+        "customOption": "Custom schedule",
+        "watchedFolder": "A watched file or folder in your cloud starts this task. To change that, stop watching it there."
       },
       "summary": {
         "simple": "Runs {when}.",
@@ -588,7 +601,8 @@
           "schedule": "on a schedule",
           "inboundEmail": "when new mail arrives",
           "chat": "when a matching chat message arrives",
-          "webhook": "when another system calls it"
+          "webhook": "when another system calls it",
+          "fileEvent": "when a watched file or folder in your cloud changes"
         },
         "reads": {
           "instruction": "this instruction",
@@ -612,7 +626,7 @@
         "emailHint": "Each run mails you the result. No approval needed — it only goes to you.",
         "changeFailed": "Could not change where the result goes."
       },
-      "waitingNotice": "Nothing that sends or saves has run yet — this run is waiting for your approval. Until you approve it under Approvals, nothing is sent.",
+      "waitingNotice": "This run is waiting for your approval. The waiting steps run only after you approve them under Approvals.",
       "approvalExpired": "Approval expired",
       "rejectedBy": "Rejected by {name}",
       "tabs": {
@@ -1279,6 +1293,7 @@
         "message_digest": "Long-term memory",
         "voice_live": "Live conversation",
         "transcription": "Transcription",
+        "read_aloud": "Read aloud",
         "vision": "Image analysis",
         "demo": "Demo"
       },

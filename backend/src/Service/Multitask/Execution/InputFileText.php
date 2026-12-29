@@ -80,7 +80,7 @@ final readonly class InputFileText
     {
         $files = [];
         foreach ($descriptors as $descriptor) {
-            $file = $this->file($descriptor, (int) $message->getUserId());
+            $file = $this->file($descriptor, Message::personOf($message));
             if ($file instanceof File) {
                 $files[] = $file;
             }

@@ -220,7 +220,7 @@ Jobs run in five lanes, so a slow job never holds up the others:
 
 | Lane | When | Jobs |
 |------|------|------|
-| Every minute | each tick | unconfirmed copy clean-up, media reaper, stuck chats, desktop jobs, file-work runs, inbound mail handlers |
+| Every minute | each tick | unconfirmed copy clean-up, media reaper, stuck chats, desktop jobs, file-work runs, inbound mail handlers, automated budget reloads (`app:reloads:sweep`, which does nothing while `CONFIG_BILLING_AUTO_RELOAD` is off) |
 | Saved Tasks | each tick | `app:saved-tasks:tick` |
 | Hourly | once an hour | expired temporary files, expired approvals, new-model discovery, Synaplan Demo maintenance, unpaid sign-ups older than 7 days |
 | Daily | once a day at `SYNAPLAN_SCHEDULER_DAILY_AT` (UTC, default `03:30`) | update check, model availability, message digest, documentation sync, approval digest, idle file-work workspaces |
@@ -240,6 +240,38 @@ occurrence is skipped. A run cut off by a restart is marked failed after 30
 minutes with a message telling the owner to use **Run now**, instead of
 showing "running" forever.
 
+A Saved Task that is turned off, or that was paused after three failed runs in
+a row, starts only by **Run now**. That run executes the steps of the task and
+counts like any other: a failed one keeps the task paused, a successful one
+clears the failure count, and the task stays off until its owner turns it on.
+Nothing else starts a task that is turned off: not a schedule, a webhook or a
+mailbox, and not a watched Notion page or cloud folder. A watched Notion page
+then says that its task did not start, and starts it at the first check after
+the task is turned on. A watched cloud folder lists the file as failed, like a
+file whose run broke, and does not run it later: turn the task on before the
+files arrive. A watch can be set on a task that is turned off, and a copied or
+imported task starts turned off.
+
+A schedule or a mail rule of a published agent is a Saved Task of the agent's
+owner. It stays the agent's task when its owner changes on the tasks page when
+it runs: its runs still count for the agent, the next publish updates the same
+task and adds no second one, and archiving the agent turns the task off. A
+publish writes the agent's own schedule into the task again and turns it on,
+so a change made on the tasks page lasts until the next publish.
+
+Unarchiving the agent does not turn its tasks on again. The owner does that on
+the tasks page; a publish of a changed draft does it too. The agent's page
+shows a schedule as on unless the agent's own setting is off or the task was
+paused after failed runs. A task that an archive or its owner turned off still
+shows as on there.
+
+A task that a watched cloud folder starts keeps its agent, but it is no longer
+the agent's schedule: the next publish leaves it alone and writes a new task
+for the schedule. Archiving the agent turns it off like the others. A copy of
+an agent's task is a task of its own and runs with the agent; only a person
+who may use the agent can copy it. A publish does not change a copy. Archiving
+the agent turns off the copies its owner made, not those of other people.
+
 Check that jobs run:
 
 ```bash
@@ -252,7 +284,8 @@ itself failed. Point an external monitor at it.
 
 Optional jobs, off by default. Set them, and `SYNAPLAN_SCHEDULER_DAILY_AT`, in
 the scheduler service's `environment` (the self-host `deploy/compose.yaml` does
-not pass them through from `deploy/.env`):
+not pass them through from `deploy/.env`; a second Compose file adds them, see
+[the recipe](CONFIGURATION_SELFHOST.md#a-variable-the-stack-does-not-read)):
 
 | Variable | Adds |
 |----------|------|
@@ -420,9 +453,87 @@ stack therefore keeps every browser and mobile-app session. Login is not a
 Redis or PHP session — the API firewall is stateless. The browser keeps the
 refresh cookie; MariaDB keeps the matching `BTOKENS` row; `/auth/refresh`
 mints a new 5-minute access cookie and slides the refresh expiry forward
-another 30 days. The web app retries `/auth/refresh` through a 5xx/network
-blip instead of treating it as a sign-out, and only a definitive `401`/`403`
-ends the session.
+another 30 days.
+
+**What ends a session, and what does not.** The web app and the mobile app
+end a session only when Synaplan itself refuses the refresh: a `4xx` answer
+whose JSON body carries one of these six values as `code`:
+`INVALID_REFRESH_TOKEN`, `NO_REFRESH_TOKEN`, `OIDC_SESSION_EXPIRED`,
+`IMPERSONATION_EXPIRED`, `USER_NOT_FOUND`, `ACCOUNT_SUSPENDED`. Everything
+else leaves the person signed in and is tried again: no network, a `5xx`
+during a restart or a rollout, `408`, `429`, and a `401` or `403` that a
+reverse proxy, a web application firewall, a bot filter or a captive portal
+answers with a page or with JSON of its own, whatever `code` that JSON
+carries. A client build that meets a code it does not know shows the
+Reconnecting screen, where the person can sign in again. A filter in front
+of `/api/v1/auth/refresh` therefore cannot sign anybody out, and in the
+mobile app it cannot delete the stored tokens. One older safety valve
+remains: a request that is answered `401` again right after a successful
+refresh signs the person out, whoever answered it.
+
+While a stored session cannot be checked, the person sees a **Reconnecting**
+screen (`/reconnect`) in place of the sign-in form. It asks again by itself
+(after 2, 4, 8, 15 and then every 30 seconds, when the browser reports a
+connection, and when the tab or the app comes back to the front) and goes on
+to the page that was asked for. "Sign in again" on that screen is the way out.
+The screen tells a device that holds a session that its sign-in is kept. A
+browser that only could not rule a session out (no `sh` note yet) reads that
+the page continues, and when the server then answers that nobody is signed
+in, the person gets what a visitor always gets (guest chat, the landing page
+or the sign-in form), without a "session expired" notice.
+
+**What the client keeps.**
+
+- *Browser.* The two cookies above, and `sh` in `localStorage`, a note for
+  the app itself. `sh=1`: a session was seen here. `sh=0`: nobody is signed
+  in here (a sign-out, a session the server ended, or a "no session" answer).
+  The note decides nothing about the session. Browsers delete
+  script-writable storage on their own (Safari after seven days without a
+  visit) and keep the cookies, so a page that starts without the note asks
+  `POST /api/v1/auth/refresh` once. With a valid refresh cookie the person is
+  signed in again. A visitor who never signed in gets one `401` with the code
+  `NO_REFRESH_TOKEN`, once per browser and not once per page: the answer is
+  written down as `sh=0`. That one `401` is expected and shows in the browser
+  console and the access log.
+- *Signing out in the browser.* `POST /api/v1/auth/logout` deletes the refresh
+  token on the server, and it answers only to a live access cookie. A tab
+  that sat idle for more than five minutes renews the cookie once and signs
+  out again, so the server ends the session there too. When the server cannot
+  be reached at that moment (no network, a `5xx`, an answer that is not
+  Synaplan's), the browser is signed out all the same (`sh=0`), but the
+  refresh token stays valid on the server until it runs out after its 30
+  days. The person is told so in a warning on the sign-in page: signed out on
+  this device only, the session is still open on the server, sign in and out
+  again once the connection is back. A browser that loses its `localStorage`
+  in that time asks once, as described above, and is signed in again.
+  `POST /api/v1/auth/revoke-all` from another session of the account ends it
+  at once.
+- *Mobile app.* No cookies. The access and the refresh token are in the
+  iOS Keychain or the Android Keystore; the refresh token is the session. On
+  iOS they are stored so that they can be read once the phone has been
+  unlocked after a restart (`afterFirstUnlockThisDeviceOnly`), which is what
+  CarPlay and a start from a notification need. iOS answers a read on a
+  locked phone with "no item". The app therefore takes "no item" for a
+  sign-out only while it is in front; behind a lock screen it shows the
+  Reconnecting screen and reads again when the person opens it. It deletes
+  from secure storage only tokens it has read or received itself; a change
+  of server in the app is the exception and deletes the tokens of every
+  server on purpose.
+- *Signing out in the app.* The app has no cookie, so it names its refresh
+  token in the JSON body of `POST /api/v1/auth/logout`
+  (`{"refreshToken": "…"}`) and the server deletes it, as it deletes the
+  cookie's token for a browser. The route answers only to a live access
+  token; an app that sat idle for more than five minutes renews it once and
+  signs out again. An app built before this change sends no body: its
+  sign-out deletes the tokens on the phone and leaves the refresh token valid
+  on the server until it runs out after its 30 days. The same holds for a
+  sign-out without a connection, in every build. No warning is shown for it,
+  because the phone keeps nothing the server would accept.
+  `POST /api/v1/auth/revoke-all` ends every session of the account at once.
+  The sign-out is written down in the WebView's `localStorage` before the
+  tokens are deleted. When secure storage refuses the delete, or the app is
+  closed before it is done, the next start is signed out all the same and
+  deletes what is left.
 
 `CookieTokenAuthenticator` must not claim `/auth/refresh` (or login). If it
 does, a stale access cookie — expired during downtime, or signed with a
@@ -1346,8 +1457,9 @@ Under Admin, **AI infrastructure** (`/admin/setup`) is the page. The
 family chain, and offers **Test with a file**; below it, **Reading
 services** holds the URL, timeout and a connection test for Tika and
 Docling (plus Docling max file size), the PDF rasterizer and Whisper.
-**Providers & keys** holds the provider key cards (Perplexity included as
-an optional chat provider). **Knowledge search** holds embeddings, the
+**Providers & keys** holds the provider key cards (Perplexity included:
+its key serves the Perplexity web search, and its Sonar chat models are
+retired). **Knowledge search** holds embeddings, the
 vector database, the search thresholds and the rerank settings and test.
 The web search picker is a platform setting on **System configuration →
 Web search**.

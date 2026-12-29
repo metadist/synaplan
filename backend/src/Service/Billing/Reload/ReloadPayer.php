@@ -113,12 +113,39 @@ enum ReloadPayer: string
      */
     private static function pastItsScheduledEnd(array $subscription): bool
     {
+        $end = self::scheduledEnd($subscription);
+
+        return null !== $end && $end <= time();
+    }
+
+    /**
+     * Whether the subscription of $user, whoever sells it, is cancelled for
+     * a date at or before $timestamp. The plan's monthly amount is not
+     * added again after that date, so a page that names the next one asks
+     * this first. An account without a subscription (a code, an
+     * administrator) has no such date.
+     */
+    public static function subscriptionEndsBy(User $user, int $timestamp): bool
+    {
+        $end = self::scheduledEnd($user->getSubscriptionData());
+
+        return null !== $end && $end <= $timestamp;
+    }
+
+    /**
+     * The date $subscription was cancelled for, or null when it renews:
+     * `cancel_at`, or the end of the paid period when it ends with it.
+     *
+     * @param array<string, mixed> $subscription
+     */
+    private static function scheduledEnd(array $subscription): ?int
+    {
         $end = $subscription['cancel_at'] ?? null;
         if (!is_numeric($end) && true === ($subscription['cancel_at_period_end'] ?? false)) {
             $end = $subscription['subscription_end'] ?? null;
         }
 
-        return is_numeric($end) && (int) $end > 0 && (int) $end <= time();
+        return is_numeric($end) && (int) $end > 0 ? (int) $end : null;
     }
 
     /**

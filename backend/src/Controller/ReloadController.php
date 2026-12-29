@@ -8,6 +8,7 @@ use App\DTO\ReloadChargeView;
 use App\DTO\ReloadSettingsView;
 use App\Entity\User;
 use App\Service\Auth\TokenService;
+use App\Service\Billing\Reload\AutoReloadTrigger;
 use App\Service\Billing\Reload\ReloadCharger;
 use App\Service\Billing\Reload\ReloadOutcome;
 use App\Service\Billing\Reload\ReloadOverview;
@@ -37,7 +38,9 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
  * settings nor charge a reload.
  * Reading is {@see ReloadOverview}, changing is {@see ReloadSettingsChange},
  * charging is {@see ReloadCharger}. The two charging routes are refused
- * inside the mobile app, where purchases go through the app store.
+ * inside the mobile app, where purchases go through the app store. Ending
+ * an open reload charges nothing and is refused to nobody who is signed in.
+ * The reloads a person had are {@see ReloadRecordsController}.
  */
 #[Route('/api/v1/subscription/reload')]
 #[OA\Tag(name: 'Subscription')]
@@ -46,11 +49,19 @@ final class ReloadController extends AbstractController
     /** The code of a change an administrator may not make while acting as the person. */
     public const IMPERSONATION = 'IMPERSONATION';
 
+    /** The numbers a person can store, each with the code of a value that cannot be read. */
+    private const NUMBERS = [
+        'amount_eur' => ReloadSettingsRejected::AMOUNT_INVALID,
+        'trigger_eur' => ReloadSettingsRejected::TRIGGER_INVALID,
+        'max_per_period' => ReloadSettingsRejected::PER_PERIOD_INVALID,
+    ];
+
     public function __construct(
         private readonly ReloadOverview $overview,
         private readonly ReloadSettingsChange $change,
         private readonly ReloadCharger $charger,
         private readonly ClientContextResolver $clients,
+        private readonly AutoReloadTrigger $trigger,
     ) {
     }
 
@@ -78,14 +89,15 @@ final class ReloadController extends AbstractController
     }
 
     /**
-     * Stores the amount, the automatic switch, or both. A field that is
-     * left out stays as it is.
+     * Stores the amount, the automatic switch, the number of automatic
+     * reloads a billing month may have, the budget left at which one
+     * starts, or several of them. A field that is left out stays as it is.
      */
     #[Route('', name: 'subscription_reload_save', methods: ['PUT'])]
     #[OA\Put(
         path: '/api/v1/subscription/reload',
-        summary: 'Choose the reload amount and switch the automatic reload on or off',
-        description: 'Switching the automatic reload on is the consent to automatic charges; its time and the subscription it is given under are stored. Switching it off is always accepted and removes the consent. Nothing is charged by this call. An API key cannot call it, and an administrator acting as the person can only switch it off.',
+        summary: 'Choose the reload amount, when and how often the budget reloads by itself, and switch the automatic reload on or off',
+        description: 'Switching the automatic reload on is the consent to automatic charges; its time, the subscription it is given under and the number of reloads a billing month shown with it (cap) are stored. Switching it off is always accepted and removes the consent. An amount, trigger_eur or max_per_period sent without auto while the answer reads auto as false (the payment of the subscription is open or failed, the consent was given under another subscription, or the stored amount is under the minimum) stores the automatic reload as off and removes the consent, so it never comes back with an amount, a threshold or a number of reloads the person did not agree to be charged without a click. Nothing is charged by this call. An API key cannot call it, and an administrator acting as the person can only switch it off.',
         security: [['Bearer' => []]],
         tags: ['Subscription']
     )]
@@ -95,6 +107,8 @@ final class ReloadController extends AbstractController
             properties: [
                 new OA\Property(property: 'amount_eur', type: 'integer', example: 30, description: 'Whole euros, inside limits.min_eur and limits.max_eur'),
                 new OA\Property(property: 'auto', type: 'boolean', example: true, description: 'true agrees to reloads without a click, of the amount stored or sent with it; false withdraws that'),
+                new OA\Property(property: 'max_per_period', type: 'integer', example: 5, description: 'How many automatic reloads one billing month may have at most: a whole number from 1 to limits.max_per_period'),
+                new OA\Property(property: 'trigger_eur', type: 'integer', example: 5, description: 'The budget left, in whole euros, at or under which an automatic reload starts: at least 1 and less than the reload amount as it applies after this call'),
             ],
             type: 'object'
         )
@@ -108,12 +122,12 @@ final class ReloadController extends AbstractController
     #[OA\Response(response: 401, description: 'Authentication required')]
     #[OA\Response(
         response: 403,
-        description: 'Called with an API key: the reload settings need the signed-in person. Or IMPERSONATION: an administrator acting as this person sent an amount or auto true; only switching auto off is accepted then',
+        description: 'Called with an API key: the reload settings need the signed-in person. Or IMPERSONATION: an administrator acting as this person sent an amount, trigger_eur, max_per_period or auto true; only switching auto off is accepted then. Or NATIVE_CHANNEL_REQUIRES_IAP: the same four from inside the mobile app, where a store sells',
         content: new OA\JsonContent(
             required: ['error'],
             properties: [
                 new OA\Property(property: 'error', type: 'string', example: 'End the administrator session first. Only the person can agree to charges.'),
-                new OA\Property(property: 'code', type: 'string', enum: ['IMPERSONATION'], example: 'IMPERSONATION'),
+                new OA\Property(property: 'code', type: 'string', enum: ['IMPERSONATION', 'NATIVE_CHANNEL_REQUIRES_IAP'], example: 'IMPERSONATION'),
             ],
             type: 'object'
         )
@@ -132,12 +146,12 @@ final class ReloadController extends AbstractController
     )]
     #[OA\Response(
         response: 422,
-        description: 'RELOAD_AMOUNT_TOO_LOW: under the smallest amount, also when auto is switched on over a stored amount that is. RELOAD_AMOUNT_INVALID: over the largest amount, or not a whole number (null included)',
+        description: 'RELOAD_AMOUNT_TOO_LOW: under the smallest amount, also when auto is switched on over a stored amount that is. RELOAD_AMOUNT_INVALID: over the largest amount, or not a whole number (null included). RELOAD_MAX_PER_PERIOD_INVALID: max_per_period is not a whole number from 1 to limits.max_per_period (null included), or the install starts no automatic reloads. RELOAD_TRIGGER_INVALID: trigger_eur is not a whole number of at least 1 and less than the reload amount (null included)',
         content: new OA\JsonContent(
             required: ['error', 'code'],
             properties: [
                 new OA\Property(property: 'error', type: 'string', example: 'The reload amount must be at least 10 euros.'),
-                new OA\Property(property: 'code', type: 'string', enum: ['RELOAD_AMOUNT_TOO_LOW', 'RELOAD_AMOUNT_INVALID'], example: 'RELOAD_AMOUNT_TOO_LOW'),
+                new OA\Property(property: 'code', type: 'string', enum: ['RELOAD_AMOUNT_TOO_LOW', 'RELOAD_AMOUNT_INVALID', 'RELOAD_MAX_PER_PERIOD_INVALID', 'RELOAD_TRIGGER_INVALID'], example: 'RELOAD_AMOUNT_TOO_LOW'),
             ],
             type: 'object'
         )
@@ -154,19 +168,32 @@ final class ReloadController extends AbstractController
         }
         // A field that is sent has its type: `"auto": null` is no boolean, and is not "left out".
         if (!\is_array($data) || ([] !== $data && array_is_list($data)) || (\array_key_exists('auto', $data) && !\is_bool($data['auto']))) {
-            return $this->json(['error' => 'Send a JSON object with amount_eur (a whole number), auto (true or false), or both'], Response::HTTP_BAD_REQUEST);
+            return $this->json(['error' => 'Send a JSON object with amount_eur, trigger_eur, max_per_period (whole numbers), auto (true or false), or several of them'], Response::HTTP_BAD_REQUEST);
         }
-        // An administrator acting as the person may withdraw the consent, but not give it or change its amount.
-        if (null !== $request->attributes->get(TokenService::IMPERSONATOR_ATTRIBUTE) && (\array_key_exists('amount_eur', $data) || true === ($data['auto'] ?? null))) {
+        // Giving the consent, or changing what it is for, is what only the person may do. Withdrawing it is not.
+        $consents = [] !== array_intersect_key($data, self::NUMBERS) || true === ($data['auto'] ?? null);
+        // An administrator acting as the person may withdraw the consent, but not give it or change what it is for.
+        if ($consents && null !== $request->attributes->get(TokenService::IMPERSONATOR_ATTRIBUTE)) {
             return $this->json(['error' => 'End the administrator session first. Only the person can agree to charges.', 'code' => self::IMPERSONATION], Response::HTTP_FORBIDDEN);
         }
-        if (\array_key_exists('amount_eur', $data) && null === $data['amount_eur']) {
-            return $this->json(['error' => 'The reload amount must be a whole number of euros.', 'code' => ReloadSettingsRejected::AMOUNT_INVALID], Response::HTTP_UNPROCESSABLE_ENTITY);
+        // Inside the mobile app a store sells: no charge on a card is agreed to there. Switching off still works.
+        if ($consents && $this->clients->fromRequest($request)->isMobileApp) {
+            return $this->json(['error' => 'In-app purchases are handled through the app store on this device.', 'code' => 'NATIVE_CHANNEL_REQUIRES_IAP'], Response::HTTP_FORBIDDEN);
+        }
+        // A number that is sent as null is refused, not read as left out.
+        foreach (self::NUMBERS as $field => $code) {
+            if (\array_key_exists($field, $data) && null === $data[$field]) {
+                return $this->json(['error' => \sprintf('%s must be a whole number.', $field), 'code' => $code], Response::HTTP_UNPROCESSABLE_ENTITY);
+            }
         }
         try {
-            $this->change->apply($user, $data['amount_eur'] ?? null, $data['auto'] ?? null);
+            $this->change->apply($user, $data['amount_eur'] ?? null, $data['auto'] ?? null, $data['max_per_period'] ?? null, $data['trigger_eur'] ?? null);
         } catch (ReloadSettingsRejected $e) {
             return $this->json(['error' => $e->getMessage(), 'code' => $e->errorCode], $e->httpStatus);
+        }
+        // The budget may be low already: an account that just agreed is checked once, without waiting for usage.
+        if ($consents) {
+            $this->trigger->afterConsent($user);
         }
 
         return $this->show($user);
@@ -282,6 +309,68 @@ final class ReloadController extends AbstractController
         }
 
         return $this->charge($request, $user, fn (User $person): ReloadOutcome => $this->charger->retry($person, (int) $amount, \is_int($reloadId) ? $reloadId : null));
+    }
+
+    /**
+     * Ends an open reload the person does not want to pay. Nothing is
+     * charged by this call, so the mobile app and an administrator acting
+     * as the person may make it: it takes an invoice back, and the
+     * automatic reload with its consent.
+     */
+    #[Route('/cancel', name: 'subscription_reload_cancel', methods: ['POST'])]
+    #[OA\Post(
+        path: '/api/v1/subscription/reload/cancel',
+        summary: 'End an open reload without paying it',
+        description: 'Takes the invoice of a reload back that failed or waits for the person, frees the account for a new reload, and switches the automatic reload of the account off with its consent, so nothing is charged afterwards until the person says so. A reload whose invoice turns out paid is credited instead (state paid). A reload that is closed already is reported as it stands, and nothing changes. Nothing is charged. An API key cannot call it.',
+        security: [['Bearer' => []]],
+        tags: ['Subscription']
+    )]
+    #[OA\RequestBody(
+        required: false,
+        content: new OA\JsonContent(
+            properties: [
+                new OA\Property(property: 'reload_id', type: 'integer', format: 'int64', example: 4711, description: 'The reload to end: reload_id of GET /api/v1/subscription/reload. Left out, the open reload of the account is meant'),
+            ],
+            type: 'object'
+        )
+    )]
+    #[OA\Response(
+        response: 200,
+        description: 'Where the reload stands now: none when it was ended, paid when its invoice was paid after all',
+        content: new OA\JsonContent(ref: new Model(type: ReloadChargeView::class))
+    )]
+    #[OA\Response(response: 400, description: 'reload_id is sent and is not a whole number')]
+    #[OA\Response(response: 401, description: 'Authentication required')]
+    #[OA\Response(response: 403, description: 'Called with an API key. Ending a reload needs the signed-in person')]
+    #[OA\Response(
+        response: 409,
+        description: 'NO_OPEN_RELOAD: the account has no reload to end: none is open, or reload_id names none of its reloads. RELOAD_IN_PROGRESS: the payment of the reload is still being processed; ask again with reload/retry',
+        content: new OA\JsonContent(
+            required: ['error', 'code'],
+            properties: [
+                new OA\Property(property: 'error', type: 'string', example: 'There is no reload to ask about.'),
+                new OA\Property(property: 'code', type: 'string', enum: ['NO_OPEN_RELOAD', 'RELOAD_IN_PROGRESS'], example: 'NO_OPEN_RELOAD'),
+            ],
+            type: 'object'
+        )
+    )]
+    #[OA\Response(response: 502, description: 'RELOAD_GATEWAY_UNAVAILABLE: the payment provider did not answer. The reload stays open')]
+    #[OA\Response(response: 503, description: 'STRIPE_NOT_CONFIGURED: billing is not set up on this install')]
+    public function cancel(Request $request, #[CurrentUser] ?User $user): JsonResponse
+    {
+        if (!$user instanceof User) {
+            return $this->json(['error' => 'Authentication required'], Response::HTTP_UNAUTHORIZED);
+        }
+        $body = $this->body($request);
+        $reloadId = $body['reload_id'] ?? null;
+        if (null !== $reloadId && !\is_int($reloadId)) {
+            return $this->json(['error' => 'Send reload_id as a whole number, or leave it out to end the open reload'], Response::HTTP_BAD_REQUEST);
+        }
+        try {
+            return $this->json($this->charger->cancel($user, $reloadId)->toArray());
+        } catch (ReloadRefused $e) {
+            return $this->json(['error' => $e->getMessage(), 'code' => $e->errorCode], $e->httpStatus);
+        }
     }
 
     /**

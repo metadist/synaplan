@@ -106,6 +106,7 @@ describe('useProjectChatBoot', () => {
     expect(markBootstrapped).toHaveBeenCalledOnce()
     expect(run.ready.value).toBe(true)
     expect(run.failed.value).toBe(false)
+    expect(run.firstChat()).toBeNull()
   })
 
   it('opens the chat the address names', async () => {
@@ -122,6 +123,7 @@ describe('useProjectChatBoot', () => {
     expect(create).toHaveBeenCalledWith(PROJECT)
     expect(order).toEqual(['clear', 'active:31', 'load:31'])
     expect(run.ready.value).toBe(true)
+    expect(run.firstChat()).toBe(31)
   })
 
   it('says so when the chats cannot be read, and shows no chat', async () => {

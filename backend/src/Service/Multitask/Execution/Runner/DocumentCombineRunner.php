@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Service\Multitask\Execution\Runner;
 
 use App\Entity\File;
+use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\FileRepository;
 use App\Repository\UserRepository;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\File\ConversationFile;
 use App\Service\File\ConversationFileCatalog;
 use App\Service\File\Office\DocumentCombineException;
@@ -116,7 +118,7 @@ final readonly class DocumentCombineRunner implements TaskRunner
             $sources[] = $source;
         }
 
-        $userId = (int) ($context->userId ?? $context->message->getUserId());
+        $userId = (int) ($context->userId ?? Message::personOf($context->message));
         $user = $this->users->find($userId);
         if (!$user instanceof User) {
             return NodeResult::failed('document_combine: user not found');
@@ -131,6 +133,7 @@ final readonly class DocumentCombineRunner implements TaskRunner
                 $filename,
                 // The PDF of an incognito chat stays as ephemeral as the session.
                 !empty($context->options['incognito']),
+                array_values(array_filter($sources, static fn (File $file): bool => $file->getUserId() !== $userId)),
             );
         } catch (DocumentCombineException $e) {
             return NodeResult::failed('document_combine: '.$e->getMessage());
@@ -282,24 +285,24 @@ final readonly class DocumentCombineRunner implements TaskRunner
 
     private function loadFile(ConversationFile $entry, NodeContext $context): ?File
     {
-        $userId = (int) ($context->userId ?? $context->message->getUserId());
+        $userId = (int) ($context->userId ?? Message::personOf($context->message));
 
         if (null !== $entry->fileId) {
             $file = $this->files->find($entry->fileId);
 
-            return $file instanceof File && $file->getUserId() === $userId ? $file : null;
+            return $file instanceof File && SharedChats::mayOpen($file, $userId, $context->options) ? $file : null;
         }
 
         // `attached:N` entries are the current message's own attachments, in
-        // marker order, and may not have an id yet. Ownership is re-checked
-        // here so both branches enforce the same rule — DocumentCombineService
-        // filters by user as well, but authorization must not depend on a
-        // guarantee two layers down.
+        // marker order, and may not have an id yet. The right to open it is
+        // re-checked here so both branches enforce the same rule —
+        // DocumentCombineService filters by user as well, but authorization
+        // must not depend on a guarantee two layers down.
         if (1 === preg_match('/^attached:(\d+)$/', $entry->reference, $m)) {
             $attachments = $this->conversationFiles->attachments($context->message);
             $file = $attachments[(int) $m[1] - 1] ?? null;
 
-            return null !== $file && $file->getUserId() === $userId ? $file : null;
+            return null !== $file && SharedChats::mayOpen($file, $userId, $context->options) ? $file : null;
         }
 
         return null;

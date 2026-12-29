@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Service\File;
 
+use App\Entity\Chat;
 use App\Entity\File;
 use App\Entity\Message;
 use App\Repository\ConversationFileLinkRepository;
 use App\Repository\FileRepository;
+use App\Repository\SharedChatRepository;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -16,6 +18,9 @@ use Doctrine\ORM\EntityManagerInterface;
  * The file row, its bytes, and its place in the user's files stay. Only the
  * links that make this conversation still "have" the file are cleared, so a
  * later question no longer uses it.
+ *
+ * Everybody who writes in a chat takes out their own files; its owner also
+ * those of the others.
  */
 final readonly class ConversationFileDetacher
 {
@@ -23,17 +28,20 @@ final readonly class ConversationFileDetacher
         private FileRepository $files,
         private ConversationFileLinkRepository $links,
         private EntityManagerInterface $entityManager,
+        private SharedChatRepository $writers,
     ) {
     }
 
-    public function detach(int $ownerId, int $chatId, int $fileId): bool
+    public function detach(Chat $chat, int $personId, int $fileId): bool
     {
         $file = $this->files->find($fileId);
-        if (!$file instanceof File || $file->getUserId() !== $ownerId) {
+        $chatId = (int) $chat->getId();
+        if (!$file instanceof File || ($file->getUserId() !== $personId
+            && ($chat->getUserId() !== $personId || !\in_array($file->getUserId(), $this->writers->otherWriters($chatId), true)))) {
             return false;
         }
 
-        $messages = $this->links->messagesInChatTouchingFile($ownerId, $chatId, $file);
+        $messages = $this->links->messagesInChatTouchingFile($chat->getUserId(), $chatId, $file);
         if ([] === $messages) {
             return false;
         }

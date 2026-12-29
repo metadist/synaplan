@@ -11,6 +11,8 @@ use App\Repository\ChatRepository;
 use App\Repository\MessageMetaRepository;
 use App\Repository\SearchResultRepository;
 use App\Repository\UserRepository;
+use App\Service\Chat\Loop\ChatRunEnd;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\Chat\Stream\StreamMessageMeta;
 use App\Service\Project\File\ProjectResearchReport;
 use Doctrine\ORM\EntityManagerInterface;
@@ -33,6 +35,10 @@ use Psr\Log\LoggerInterface;
  * In a project chat the report is also kept as a file of the project
  * ({@see ProjectResearchReport}).
  *
+ * In a chat several people write in now, the reply says only that the work
+ * does not go on there. A research may have read its person's own files; they
+ * still read the report on the run's own card.
+ *
  * An API run has no chat, so this does nothing for it. Posting happens once
  * per run; a failure is logged and never undoes the finished run.
  */
@@ -50,6 +56,7 @@ final readonly class ResearchReportDelivery implements ResearchReportPoster
         private LoggerInterface $logger,
         private MessageMetaRepository $metas,
         private SearchResultRepository $sources,
+        private SharedChats $shared,
         private ?ProjectResearchReport $projectReports = null,
     ) {
     }
@@ -87,7 +94,8 @@ final readonly class ResearchReportDelivery implements ResearchReportPoster
         $locale = $this->locale($state->ref->userId);
         $message = $this->metas->findMessageInChatByMeta((int) $chat->getId(), StreamMessageMeta::RESEARCH_RUN, $state->ref->id)
             ?? $this->newReply($state, $chat, $locale);
-        $reply = $this->replies->compose($state, $locale);
+        $shared = $this->shared->counts($chat);
+        $reply = $shared ? ['text' => ChatRunEnd::ChatShared->sentence($locale), 'sources' => []] : $this->replies->compose($state, $locale);
         $message
             ->setText($reply['text'])
             ->setStatus('complete')
@@ -99,7 +107,7 @@ final readonly class ResearchReportDelivery implements ResearchReportPoster
         $this->em->persist($message);
         $chat->updateTimestamp();
         $this->em->flush();
-        if ('' !== trim($state->ledger->report() ?? '')) {
+        if (!$shared && '' !== trim($state->ledger->report() ?? '')) {
             $this->projectReports?->keep($message, $chat, $locale);
         }
     }

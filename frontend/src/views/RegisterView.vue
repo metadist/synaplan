@@ -275,7 +275,7 @@
                   type="email"
                   required
                   class="auth-input pl-10 surface-chip txt-primary placeholder:txt-secondary hover:ring-1 hover:ring-black/[0.06] dark:hover:ring-white/[0.06]"
-                  :class="{ 'ring-2 ring-red-500/60': emailError }"
+                  :class="{ 'ring-2 ring-red-500/60': emailInvalid }"
                   :placeholder="$t('auth.email')"
                   data-testid="input-email"
                   @focus="focusedField = 'email'"
@@ -283,8 +283,8 @@
                 />
               </div>
               <Transition name="error-slide">
-                <p v-if="emailError" class="text-xs text-red-500 dark:text-red-400 -mt-1 pl-1">
-                  {{ emailError }}
+                <p v-if="emailInvalid" class="text-xs text-red-500 dark:text-red-400 -mt-1 pl-1">
+                  {{ $t('auth.start.emailInvalid') }}
                 </p>
               </Transition>
 
@@ -324,7 +324,7 @@
                     :key="err"
                     class="text-xs text-red-500 dark:text-red-400"
                   >
-                    {{ err }}
+                    {{ $t(err) }}
                   </p>
                 </div>
               </Transition>
@@ -523,7 +523,7 @@ const { register, error: authError, errorCode: authErrorCode, loading, clearErro
 const checkingHuman = ref(false)
 const busy = computed(() => loading.value || checkingHuman.value)
 const passwordErrors = ref<string[]>([])
-const emailError = ref('')
+const emailInvalid = ref(false)
 const registrationSuccess = ref(false)
 const registrationNeedsAdmin = ref(false)
 const {
@@ -550,7 +550,7 @@ const error = computed(
 
 const onEmailBlur = () => {
   focusedField.value = null
-  emailError.value = !validateEmail(email.value) && email.value ? 'Invalid email format' : ''
+  emailInvalid.value = email.value !== '' && !validateEmail(email.value)
 }
 
 onMounted(() => {
@@ -563,10 +563,10 @@ const handleRegister = async () => {
   if (busy.value) return
   clearError()
   passwordErrors.value = []
-  emailError.value = ''
+  emailInvalid.value = false
 
   if (!validateEmail(email.value)) {
-    emailError.value = 'Invalid email format'
+    emailInvalid.value = true
     return
   }
 

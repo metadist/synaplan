@@ -2,23 +2,33 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { computed, ref } from 'vue'
 import ProjectOverviewTab from '@/components/projects/ProjectOverviewTab.vue'
+import type { ItemsRest } from '@/composables/useProjectItemList'
 import type { ProjectItems } from '@/composables/useProjectItems'
 import type { BoardItem } from '@/services/api/projectBoardApi'
 import { boardItem, englishI18n } from './fixtures'
 
-function boardOf(items: BoardItem[], state: { loading?: boolean; failed?: boolean } = {}) {
+function boardOf(
+  items: BoardItem[],
+  state: { loading?: boolean; failed?: boolean; rest?: ItemsRest } = {}
+) {
   const list = ref(items)
   return {
     items: list,
     loading: ref(state.loading ?? false),
     failed: ref(state.failed ?? false),
+    rest: ref<ItemsRest>(state.rest ?? null),
     busy: ref(new Set<string>()),
     openTasks: computed(() => list.value.length),
     load: vi.fn(async () => undefined),
+    arrived: vi.fn(async () => undefined),
     add: vi.fn(),
     setDone: vi.fn<ProjectItems['setDone']>(async () => undefined),
     answer: vi.fn<ProjectItems['answer']>(async () => undefined),
+    answerAll: vi.fn<ProjectItems['answerAll']>(async () => undefined),
     remove: vi.fn<ProjectItems['remove']>(async () => undefined),
+    edit: vi.fn(async () => true),
+    savesDates: computed(() => true),
+    saveDate: vi.fn(async () => undefined),
   } satisfies ProjectItems
 }
 
@@ -144,6 +154,49 @@ describe('the Overview tab of a project', () => {
     expect(dates.find('[data-testid="text-project-overview-progress"]').exists()).toBe(false)
   })
 
+  describe('while a part of a long list is missing', () => {
+    const items = [
+      boardItem({ id: id(1), title: 'Order the tiles' }),
+      boardItem({ id: id(2), title: 'Measure', state: 'done' }),
+      boardItem({ id: id(3), kind: 'cost', title: 'Tiles', amount: '900.00' }),
+      boardItem({ id: id(4), kind: 'decision', title: 'No gas' }),
+    ]
+    const line = '[data-testid="text-project-overview-progress"]'
+
+    it('shows what is open, and no number or card that may still change', async () => {
+      const board = boardOf(items, { rest: 'loading' })
+      const w = overview(board, 'EUR', { text: 'All set.', at: new Date(2026, 11, 21, 9, 5) })
+
+      expect(w.find(card('tasks')).exists()).toBe(true)
+      expect(w.find(card('costs')).exists()).toBe(false)
+      expect(w.find(card('decisions')).exists()).toBe(false)
+      expect(w.get(line).text()).toBe('As of today, 09:05 AM. Loading more entries …')
+
+      board.rest.value = null
+      await flushPromises()
+      expect(w.find(card('costs')).exists()).toBe(true)
+      expect(w.find(card('decisions')).exists()).toBe(true)
+      expect(w.get(line).text()).toBe('As of today, 09:05 AM. 1 of 2 tasks are done.')
+    })
+
+    it('does not call a board empty of which nothing is open', () => {
+      const w = overview(boardOf([], { rest: 'loading' }))
+      expect(w.find('[data-testid="text-project-overview-empty"]').exists()).toBe(false)
+      expect(w.get(line).text()).toBe('Loading more entries …')
+    })
+
+    it('says so when the rest did not come, and offers to try again', async () => {
+      const board = boardOf(items, { rest: 'failed' })
+      const w = overview(board)
+      expect(w.find(card('costs')).exists()).toBe(false)
+      expect(w.find(line).exists()).toBe(false)
+      expect(w.get('[role="alert"]').text()).toBe('The other entries could not be loaded.')
+
+      await w.get('[data-testid="btn-project-items-rest-retry"]').trigger('click')
+      expect(board.load).toHaveBeenCalledOnce()
+    })
+  })
+
   it('names three of the open tasks and leads to all of them', async () => {
     const tasks = [1, 2, 3, 4].map((n) => boardItem({ id: id(n), title: `Task ${n}` }))
     const w = overview(boardOf(tasks))
@@ -222,6 +275,72 @@ describe('the Overview tab of a project', () => {
     expect(decision.find('[data-testid="input-project-item-done"]').exists()).toBe(false)
     expect(decision.get('[data-testid="text-project-item-title"]').classes()).not.toContain(
       'line-through'
+    )
+  })
+
+  it('groups what waits by its source and answers a whole source, hidden entries included', async () => {
+    const offer = { id: 7, name: 'Offer.pdf' }
+    const read = [1, 2, 3, 4, 5, 6].map((n) =>
+      boardItem({
+        id: id(n),
+        kind: n === 6 ? 'note' : 'task',
+        title: `Read ${n}`,
+        state: 'proposed',
+        sourceKind: 'file',
+        sourceFile: offer,
+      })
+    )
+    const said = boardItem({ id: id(9), title: 'Said', state: 'proposed' })
+    const board = boardOf([...read, said])
+    board.answerAll.mockImplementation(async (items) => {
+      board.items.value = board.items.value.filter((item) => !items.includes(item))
+    })
+    const w = overview(board)
+
+    expect(w.get(`${card('confirm')} h3`).text()).toBe('To confirm · 7')
+    const group = w.get('[data-testid="group-project-confirm-file-7"]')
+    expect(group.findAll('li')).toHaveLength(5)
+    // The heading names the file, so the rows do not repeat it.
+    expect(group.find('[data-testid="btn-project-item-file"]').exists()).toBe(false)
+    await group.get('[data-testid="btn-project-confirm-file"]').trigger('click')
+    expect(w.emitted('openFile')).toEqual([[7]])
+    await group.get('[data-testid="btn-project-confirm-more"]').trigger('click')
+    expect(group.text()).toContain('Note for the AI')
+
+    const chat = w.get('[data-testid="group-project-confirm-chat"]')
+    expect(chat.text()).toContain('From the chat')
+    expect(chat.find('[data-testid="btn-project-confirm-reject-all"]').exists()).toBe(false)
+
+    const add = group.get('[data-testid="btn-project-confirm-add-all"]')
+    expect(add.text()).toBe('Add all 6')
+    const reject = group.get('[data-testid="btn-project-confirm-reject-all"]')
+    ;(reject.element as HTMLElement).focus()
+    await reject.trigger('click')
+    await flushPromises()
+    expect(board.answerAll).toHaveBeenCalledExactlyOnceWith(read, false)
+    expect(w.find('[data-testid="group-project-confirm-file-7"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(w.element)
+  })
+
+  const waitsAs = {
+    new: { state: 'proposed' },
+    change: { proposedChange: { startAt: '2027-01-08' } },
+    removal: { proposedChange: { state: 'dropped' } },
+    done: { proposedChange: { state: 'done' } },
+  } satisfies Record<string, Partial<BoardItem>>
+
+  it.each<[string, Array<keyof typeof waitsAs>]>([
+    ['Add all 2', ['new', 'new']],
+    ['Remove all 2', ['removal', 'removal']],
+    ['Accept all 2', ['change', 'done']],
+    ['Accept all 2', ['new', 'removal']],
+    ['Accept all 3', ['new', 'change', 'removal']],
+  ])('says "%s" for the yes to all of %j', (label, kinds) => {
+    const w = overview(boardOf(kinds.map((kind, n) => boardItem({ id: id(n), ...waitsAs[kind] }))))
+
+    expect(w.get('[data-testid="btn-project-confirm-add-all"]').text()).toBe(label)
+    expect(w.get('[data-testid="btn-project-confirm-reject-all"]').text()).toBe(
+      `Reject all ${kinds.length}`
     )
   })
 

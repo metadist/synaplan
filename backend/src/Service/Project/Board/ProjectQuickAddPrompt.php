@@ -44,8 +44,13 @@ Return one JSON object and nothing else:
 - Days are "YYYY-MM-DD", with a time of day "YYYY-MM-DDTHH:MM", in the
   project's own time. Work out "tomorrow" or "in two weeks" from "Today".
   Read a weekday off the line "The days after today", never count it out
-  yourself; it means the next one after today. A day without a year is the
-  next one from today on.
+  yourself; it means the next one after today. "next Tuesday",
+  "nächsten Dienstag" and "kommenden Dienstag" are that same first
+  Tuesday on the line, also when today is a Tuesday: never a week later.
+  Only words like "Tuesday in two weeks" or "the Tuesday after next" mean
+  a later one. "next week" or "nächste Woche" with no weekday is a day
+  too: seven days after today. A day without a year is the next one from
+  today on.
 - A day before today is a day like any other, and the line may say one:
   "yesterday", "gestern", "three days ago", "last Friday", "letzten
   Freitag". Give it its date, never null. Read it off the line
@@ -71,7 +76,9 @@ PROMPT;
   otherwise null.
 - repeat: only when the line says it repeats, as an RFC 5545 rule
   ("FREQ=WEEKLY;BYDAY=MO"), otherwise null. "start" is then the first day
-  from today on.
+  from today on. When the line says how long it goes on ("until the end of
+  March", "bis 31. März"), that last day belongs in the rule and not in
+  "end": "FREQ=WEEKLY;BYDAY=MO;UNTIL=20270331".
 PROMPT;
 
     private const DAYS_BACK = 14;

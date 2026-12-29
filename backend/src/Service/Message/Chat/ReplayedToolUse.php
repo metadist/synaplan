@@ -15,8 +15,10 @@ use App\Service\Chat\Loop\ChatRunEvents;
  *
  * An earlier answer is replayed as its text only. Without this note a model
  * asked "why did you search the web?" sees links but no search, and denies
- * the search it made. The note is built from the run's kept steps, so it is
- * the same on every turn and the prompt cache still hits.
+ * the search it made. A call the person did not approve is named as one that
+ * did not run, or the model says the mail went out. The note is built from
+ * the run's kept steps, so it is the same on every turn and the prompt cache
+ * still hits.
  */
 final readonly class ReplayedToolUse
 {
@@ -62,21 +64,27 @@ final readonly class ReplayedToolUse
     }
 
     /**
-     * @param list<array{message: int, tool: string, failed: bool, args: string}> $calls
+     * @param list<array{message: int, tool: string, failed: bool, declined: bool, args: string}> $calls
      */
     private static function note(array $calls): ?string
     {
         $parts = [];
         $searches = [];
+        $web = false;
         foreach ($calls as $call) {
             $tool = $call['tool'];
             if (1 !== preg_match('/^[a-z0-9_]{1,64}$/', $tool)) {
                 continue;
             }
-            $failed = $call['failed'];
-            $parts[$tool][$failed ? 'failed' : 'ok'] = ($parts[$tool][$failed ? 'failed' : 'ok'] ?? 0) + 1;
+            $outcome = match (true) {
+                $call['declined'] => 'declined',
+                $call['failed'] => 'failed',
+                default => 'ok',
+            };
+            $parts[$tool][$outcome] = ($parts[$tool][$outcome] ?? 0) + 1;
+            $web = $web || ('declined' !== $outcome && \in_array($tool, ['web_search', 'web_fetch'], true));
 
-            $query = 'web_search' === $tool && !$failed ? self::query($call['args']) : null;
+            $query = 'web_search' === $tool && 'ok' === $outcome ? self::query($call['args']) : null;
             if (null !== $query) {
                 $searches[] = '"'.$query.'"';
             }
@@ -87,11 +95,14 @@ final readonly class ReplayedToolUse
 
         $used = [];
         foreach ($parts as $tool => $counts) {
-            $text = $tool.' '.(($counts['ok'] ?? 0) + ($counts['failed'] ?? 0)).'×';
+            $apart = [];
             if (isset($counts['failed'])) {
-                $text .= ' ('.$counts['failed'].' failed)';
+                $apart[] = $counts['failed'].' failed';
             }
-            $used[] = $text;
+            if (isset($counts['declined'])) {
+                $apart[] = $counts['declined'].' not approved by the person and not run';
+            }
+            $used[] = $tool.' '.array_sum($counts).'×'.([] === $apart ? '' : ' ('.implode(', ', $apart).')');
         }
 
         $note = '(For reference, not part of your reply: to write the reply above you called these tools: '.implode(', ', $used).'.';
@@ -99,7 +110,7 @@ final readonly class ReplayedToolUse
             $note .= ' Web searches: '.implode(', ', array_values(array_unique($searches))).'.';
         }
 
-        if (isset($parts['web_search']) || isset($parts['web_fetch'])) {
+        if ($web) {
             $note .= ' Links in that reply come from those results.';
         }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { overviewOf } from '@/utils/projectOverview'
-import { boardAmountText } from '@/utils/projectBoardText'
+import { overviewOf, proposalSources } from '@/utils/projectOverview'
+import { boardAmountText, proposedChangeText } from '@/utils/projectBoardText'
 import { boardItem } from './fixtures'
 
 const NOW = new Date(2026, 11, 21, 14, 0)
@@ -12,8 +12,42 @@ describe('what the Overview shows of a board', () => {
     expect(overviewOf([], NOW).empty).toBe(true)
     const noteOnly = [boardItem({ kind: 'note', title: 'The gate code is 4711' })]
     expect(overviewOf(noteOnly, NOW).empty).toBe(true)
+    const waiting = [boardItem({ kind: 'note', state: 'proposed' })]
+    expect(overviewOf(waiting, NOW).empty).toBe(false)
     const dropped = [boardItem({ state: 'dropped' })]
     expect(overviewOf(dropped, NOW).empty).toBe(true)
+  })
+
+  it('sorts what waits by file, by files that are gone, by pasted text and by the chats', () => {
+    const offer = { id: 7, name: 'Offer.pdf' }
+    const read = { state: 'proposed', sourceKind: 'file' } as const
+    const groups = proposalSources([
+      boardItem({ id: 'a', ...read, sourceFile: offer }),
+      boardItem({ id: 'b', ...read, sourceFileGone: true }),
+      boardItem({ id: 'f', ...read }),
+      boardItem({ id: 'c', state: 'proposed' }),
+      // On the board since long: the change was proposed in a chat.
+      boardItem({ id: 'd', sourceKind: 'file', sourceFile: offer, proposedChange: { title: 'x' } }),
+      boardItem({ id: 'e', ...read, sourceFile: offer }),
+      // The same, but a calendar file proposed it, and one that has left the project.
+      boardItem({ id: 'g', proposedChange: { title: 'x' }, proposedChangeFile: offer }),
+      boardItem({ id: 'h', proposedChange: { title: 'x' }, proposedChangeFileGone: true }),
+    ])
+    expect(groups.map((group) => [group.key, group.items.map((item) => item.id)])).toEqual([
+      ['file-7', ['a', 'e', 'g']],
+      ['goneFile', ['b', 'h']],
+      ['pasted', ['f']],
+      ['chat', ['c', 'd']],
+    ])
+  })
+
+  it('takes a change as one from a chat when the server does not name what proposed it', () => {
+    const old = boardItem({ id: 'a', proposedChange: { title: 'x' } })
+    delete old.proposedChangeFile
+    delete old.proposedChangeFileGone
+    expect(proposalSources([old])).toEqual([
+      { key: 'chat', file: null, from: 'chat', items: [old] },
+    ])
   })
 
   it('is not empty when everything is done', () => {
@@ -84,7 +118,12 @@ describe('what the Overview shows of a board', () => {
       ],
       NOW
     )
-    expect(titles(view.toConfirm)).toEqual(['Proposed cost', 'Changed task', 'Proposed task'])
+    expect(titles(view.toConfirm)).toEqual([
+      'Proposed cost',
+      'Proposed note',
+      'Changed task',
+      'Proposed task',
+    ])
     expect(titles(view.nextTasks)).toEqual(['Plain task'])
     expect(view.costs).toEqual([])
     expect(view.openTasks).toBe(2)
@@ -153,5 +192,49 @@ describe('the amount of a cost', () => {
   it('is nothing without an amount', () => {
     expect(boardAmountText(null, 'EUR', 'en')).toBe('')
     expect(boardAmountText('abc', 'EUR', 'en')).toBe('')
+  })
+})
+
+describe('a proposed change in a few words', () => {
+  const day = (date: Date) => `${date.getDate()}.${date.getMonth() + 1}.`
+  const clock = (date: Date) => `${date.getHours()}:00`
+  const repeats = (rhythm: string) => `repeats ${rhythm}`
+  const gone = (what: string) => `no ${what}`
+
+  it('names the new place after the new day', () => {
+    expect(
+      proposedChangeText({ startAt: '2027-01-14', place: 'Room 2' }, day, clock, repeats, gone)
+    ).toBe('14.1., Room 2')
+  })
+
+  it('names the day once when the date ends on it', () => {
+    const startAt = '2027-01-15T18:00:00Z'
+    const from = clock(new Date(startAt))
+    const text = (endAt: string) =>
+      proposedChangeText({ startAt, endAt }, day, clock, repeats, gone)
+
+    expect(text('2027-01-15T19:00:00Z')).toBe(
+      `15.1., ${from}–${clock(new Date('2027-01-15T19:00:00Z'))}`
+    )
+    expect(text('2027-01-17T18:00:00Z')).toBe(`15.1., ${from}, 17.1., ${from}`)
+  })
+
+  it('names a new rhythm, and says when a date repeats no longer', () => {
+    const text = (rrule: string | null) => proposedChangeText({ rrule }, day, clock, repeats, gone)
+
+    expect(text('FREQ=WEEKLY')).toBe('repeats weekly')
+    expect(text(null)).toBe('no rhythm')
+  })
+
+  it('says that a place is taken away, after the new day', () => {
+    const text = (fields: Record<string, unknown>) =>
+      proposedChangeText(fields, day, clock, repeats, gone)
+
+    expect(text({ place: null })).toBe('no place')
+    expect(text({ startAt: '2027-01-14', place: null, rrule: null })).toBe(
+      '14.1., no place, no rhythm'
+    )
+    // A field that is not part of the change is not called gone.
+    expect(text({ title: 'Kick-off' })).toBe('Kick-off')
   })
 })

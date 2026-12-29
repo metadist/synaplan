@@ -34,6 +34,14 @@ final class EmailAnswerStoreTest extends TestCase
         self::assertSame(['seconds' => 8], $this->usage[1][1]['media_usage']);
     }
 
+    /** The job counts the file when it ends; a row of the turn as well is a second one (#4139). */
+    public function testAFileAJobInTheBackgroundMakesIsNotCountedByTheTurn(): void
+    {
+        $this->store()->recordUsage($this->email(), $this->stored(), 'Here', ['provider' => 'test', 'media_type' => 'audio', 'media_job' => ['job_id' => 'job-1', 'type' => 'audio', 'state' => 'running']], 0.5);
+
+        self::assertSame(['MESSAGES'], array_column($this->usage, 0));
+    }
+
     public function testTheStoredAnswerCarriesItsMediaCostAndEveryExtraUsage(): void
     {
         $stored = $this->stored();

@@ -56,6 +56,16 @@ email:
   approval_request:
     subject: 'Esperando tu aprobación'
     unnamed_tool: 'Una herramienta'
+    # The built-in actions, in the words of the approval card (approvals.skillTitle, config.skills.name in the web app).
+    action:
+      'skill:email_me': 'Enviar un correo'
+      'skill:save_to_folder': 'Guardar en tu carpeta'
+      'skill:save_to_notion': 'Guardar en Notion'
+      'skill:calendar_event': 'Añadir a tu calendario'
+      'skill:share_link': 'Crear un enlace público'
+      'skill:send_to_platform': 'Enviar a una plataforma conectada'
+      'skill:mcp_action': 'Cambiar datos en una app conectada'
+      'code_run': 'Trabajar con archivos mediante código'
     body: "%tool% está esperando tu aprobación.\n\nTodavía no se ha enviado nada. Abre Aprobaciones para aprobar o rechazar:\n%url%"
 
   approval_digest:
@@ -124,3 +134,25 @@ email:
     owner_restored:
       subject: 'Puedes volver a compartir tu contenido'
       body: "Hemos revisado de nuevo nuestra decisión sobre %item%. Puedes volver a compartirlo.\n\nNo se ha vuelto a compartir nada automáticamente: compártelo desde la aplicación si quieres.\n\n%brand%"
+
+  reload:
+    or_copy: 'O copia este enlace en tu navegador:'
+    paid:
+      subject: 'Tu presupuesto de uso se ha recargado: %amount%'
+      title: 'Tu presupuesto de uso se ha recargado'
+      body: 'Se han añadido %amount% de uso a tu presupuesto de Synaplan. Se quedan ahí hasta que los gastes, también después de que termine el mes de facturación.'
+      auto: 'Esta recarga empezó sola, porque quedaban %trigger% o menos de tu presupuesto. Se cobró en tu método de pago guardado.'
+      count: 'Fue la recarga automática %count% de %cap% de este mes de facturación.'
+      last: 'Fue la última recarga automática de este mes de facturación (%count% de %cap%). Cuando el presupuesto vuelva a agotarse, lo recargas tú.'
+      button: 'Ver la factura'
+      manage: 'Cambias el importe, o desactivas la recarga automática, en tu página de facturación:'
+    failed:
+      title: 'No pudimos recargar tu presupuesto de uso'
+      declined: 'Tu presupuesto ha llegado al importe a partir del cual se recarga y la recarga automática de %amount% no se pudo cobrar: tu método de pago fue rechazado. No se ha cobrado nada.'
+      confirm: 'Tu presupuesto ha llegado al importe a partir del cual se recarga y la recarga automática de %amount% te está esperando: tu banco quiere que confirmes el pago, o no hay ninguna tarjeta guardada. Todavía no se ha cobrado nada.'
+      next: 'Abre tu página de facturación para intentarlo de nuevo, pagar la factura o terminar esta recarga. Hasta entonces no empieza ninguna otra recarga automática.'
+      unanswered: 'Tu presupuesto ha llegado al importe a partir del cual se recarga y no pudimos completar la recarga automática de %amount%: nuestro proveedor de pagos no respondió a tiempo.'
+      unanswered_next: 'Abre tu página de facturación y comprueba esta recarga. Ahí ves si el pago se ha completado y puedes volver a intentarlo. Hasta entonces no empieza ninguna otra recarga automática.'
+      stopped: 'Tu presupuesto ha llegado al importe a partir del cual se recarga y la recarga automática de %amount% no se pudo iniciar, después de varios intentos. No se ha cobrado nada.'
+      stopped_next: 'Abre tu página de facturación para recargar a mano. La recarga automática vuelve a intentarlo en tu próximo mes de facturación.'
+      button: 'Abrir facturación'

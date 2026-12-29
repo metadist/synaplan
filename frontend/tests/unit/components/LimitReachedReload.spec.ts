@@ -98,6 +98,37 @@ describe('LimitReachedReload', () => {
     expect(wrapper.find('[data-testid="reload-failed"]').exists()).toBe(false)
   })
 
+  it('links to the billing page for another amount', async () => {
+    const wrapper = await mountOffer()
+
+    const link = wrapper.get('[data-testid="link-reload-settings"]')
+    expect(link.text()).toBe('Other amount')
+    expect(link.attributes('href')).toBe('/settings/billing')
+
+    await link.trigger('click')
+    expect(wrapper.emitted('leave')).toEqual([['/settings/billing']])
+  })
+
+  it('names the automated reload on the link where it can be switched on', async () => {
+    api.getReload.mockResolvedValue(settings({ auto_available: true }))
+    const open = await mountOffer()
+    expect(open.get('[data-testid="link-reload-settings"]').text()).toBe(
+      'Set up the automated reload'
+    )
+
+    api.getReload.mockResolvedValue(settings({ auto_available: true, auto: true }))
+    const on = await mountOffer()
+    expect(on.get('[data-testid="link-reload-settings"]').text()).toBe('Other amount')
+  })
+
+  it('sends an account an app store or a partner bills to no billing page', async () => {
+    api.getReload.mockResolvedValue(settings({ payer: 'other' }))
+
+    const wrapper = await mountOffer()
+
+    expect(wrapper.find('[data-testid="link-reload-settings"]').exists()).toBe(false)
+  })
+
   it('says under the button that its amount is usage, plus VAT where it applies', async () => {
     const offer = await mountOffer()
     expect(offer.get('[data-testid="reload-tax-line"]').text()).toBe(

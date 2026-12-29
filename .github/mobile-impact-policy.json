@@ -60,6 +60,8 @@
       "frontend/src/services/biometricLock.ts",
       "frontend/src/services/api/nativeAuth.ts",
       "frontend/src/services/api/nativeAppleAuth.ts",
+      "frontend/src/services/storedSession.ts",
+      "frontend/src/services/api/refreshVerdict.ts",
       "frontend/src/**/iap/**",
       "frontend/src/**/payment/**",
       "frontend/src/**/payments/**",

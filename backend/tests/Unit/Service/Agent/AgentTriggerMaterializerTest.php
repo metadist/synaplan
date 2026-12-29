@@ -127,6 +127,26 @@ final class AgentTriggerMaterializerTest extends TestCase
         self::assertNull($foreign->getAgentId());
     }
 
+    /**
+     * Archiving left the channels alone, and their owner may have given one
+     * to another agent since. A restore does not take it back.
+     */
+    public function testARestoreLeavesTheChannelsWithWhoeverHoldsThemNow(): void
+    {
+        $widget = $this->widget('abc', self::OTHER_AGENT);
+        $this->widgets->method('findByWidgetId')->willReturn($widget);
+        $this->widgets->expects(self::never())->method('save');
+        $this->whatsAppBoundTo(self::OTHER_AGENT);
+        $this->config->expects(self::never())->method('setValue');
+
+        $this->materializer->restore($this->agent([
+            ['id' => 'w1', 'kind' => 'widget', 'widget' => self::OWNER.':abc'],
+            ['id' => 'wa', 'kind' => 'whatsapp'],
+        ]));
+
+        self::assertSame(self::OTHER_AGENT, $widget->getAgentId());
+    }
+
     public function testEnabledWhatsAppEventClaimsTheBinding(): void
     {
         $this->whatsAppBoundTo(null);

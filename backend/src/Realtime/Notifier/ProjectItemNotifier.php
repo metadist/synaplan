@@ -10,8 +10,8 @@ use Psr\Log\LoggerInterface;
 
 /**
  * Tells the person's open browser that the board of a project changed
- * after an answer (`project.item` on `user:{id}`), so the line under that
- * answer appears without a reload. The payload holds ids only; the page
+ * (`project.item` on `user:{id}`), so the line under the answer it changed
+ * after, or what a file proposes, appears without a reload. The payload holds ids only; the page
  * reads the item itself through the API, which checks access again.
  *
  * Best effort: the line is also read from the API, so the notifier never
@@ -28,9 +28,10 @@ final readonly class ProjectItemNotifier
     }
 
     /**
+     * @param int|null                                                            $messageId the answer the board changed after; null when a file was read
      * @param list<array{action: string, stage: int, item: string, kind: string}> $changes
      */
-    public function wrote(string $projectUuid, int $userId, int $messageId, array $changes): void
+    public function wrote(string $projectUuid, int $userId, ?int $messageId, array $changes): void
     {
         foreach ($changes as $change) {
             try {

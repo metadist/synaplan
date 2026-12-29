@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Support;
 
+use App\Service\SavedTask\SavedTaskWording;
 use Symfony\Component\Translation\Loader\YamlFileLoader;
 use Symfony\Component\Translation\Translator;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -26,5 +27,11 @@ final class ApprovalsTranslator
         }
 
         return $translator;
+    }
+
+    /** The sentences of a Saved Task run, read from the real catalog. */
+    public static function taskWording(): SavedTaskWording
+    {
+        return new SavedTaskWording(self::create());
     }
 }

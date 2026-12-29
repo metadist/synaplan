@@ -1,0 +1,7 @@
+project_calendar:
+  untitled: 'Cita sin título'
+  series: 'Esta cita se repite. Solo se ha tomado esta.'
+  zone: 'El archivo indica una zona horaria que aquí no se conoce. Comprueba la hora.'
+  replaces: 'Sustituye la cita del %day%.'
+  # How PHP writes a day in this language.
+  day: 'd/m/Y'

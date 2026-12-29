@@ -3,6 +3,7 @@
 namespace App\Repository;
 
 use App\Entity\Chat;
+use App\Entity\Message;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -176,6 +177,37 @@ class ChatRepository extends ServiceEntityRepository
         }
 
         return $owners;
+    }
+
+    /**
+     * The chats of one person in one project that hold these messages.
+     *
+     * @param list<int> $messageIds
+     *
+     * @return array<int, array{id: int, title: string|null}> message id => its chat
+     */
+    public function ofProjectMessages(int $projectId, int $userId, array $messageIds): array
+    {
+        /** @var list<array{message: int|string, chat: int|string, title: string|null}> $rows */
+        $rows = $this->getEntityManager()->createQueryBuilder()
+            ->select('m.id AS message', 'c.id AS chat', 'c.title AS title')
+            ->from(Message::class, 'm')
+            ->innerJoin('m.chat', 'c')
+            ->where('m.id IN (:messages)')
+            ->andWhere('c.projectId = :project')
+            ->andWhere('c.userId = :user')
+            ->setParameter('messages', $messageIds)
+            ->setParameter('project', $projectId)
+            ->setParameter('user', $userId)
+            ->getQuery()
+            ->getArrayResult();
+
+        $chats = [];
+        foreach ($rows as $row) {
+            $chats[(int) $row['message']] = ['id' => (int) $row['chat'], 'title' => $row['title']];
+        }
+
+        return $chats;
     }
 
     public function findByShareToken(string $token): ?Chat

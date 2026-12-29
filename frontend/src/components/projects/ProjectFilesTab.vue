@@ -31,9 +31,19 @@
 
     <ProjectFilesNotices :files="files" />
 
-    <p v-if="files.loadFailed.value" class="text-sm text-red-600 dark:text-red-400" role="alert">
-      {{ $t('projects.files.loadFailed') }}
-    </p>
+    <div v-if="files.loadFailed.value" class="flex flex-col items-start gap-3">
+      <p class="text-sm text-red-600 dark:text-red-400" role="alert">
+        {{ $t('projects.files.loadFailed') }}
+      </p>
+      <button
+        type="button"
+        class="btn-secondary px-4 py-2.5 text-sm font-medium"
+        data-testid="btn-project-files-retry"
+        @click="void files.load()"
+      >
+        {{ $t('projects.files.retry') }}
+      </button>
+    </div>
     <p v-else-if="!files.loaded.value" class="text-sm txt-secondary" role="status">
       {{ $t('common.loading') }}
     </p>
@@ -66,13 +76,12 @@
       <ProjectFileGroup
         v-for="group in groups"
         :key="group.name ?? ''"
+        v-slot="{ file }"
         :name="group.name"
-        :count="group.files.length"
+        :files="group.files"
         @rename="(from, to) => void renameGroup(from, to)"
       >
         <ProjectFileRow
-          v-for="file in group.files"
-          :key="file.id"
           :file="file"
           :mail-from="file.parentId ? mails.get(file.parentId)?.from : null"
           :mail-date="file.parentId ? mails.get(file.parentId)?.date : null"
@@ -128,7 +137,13 @@
       </div>
     </div>
 
-    <ProjectMoveMenu ref="rowMenu" :groups="names" :current="moveCurrent" @move="moveOne" />
+    <ProjectMoveMenu
+      ref="rowMenu"
+      :groups="names"
+      :current="moveCurrent"
+      @move="moveOne"
+      @toggled="steady.onRowMenu"
+    />
     <AddSourceDialog
       :open="dialogKind !== null"
       :project-id="project.id"
@@ -208,6 +223,9 @@ const mails = computed(() => {
   }
   return map
 })
+
+// "Undo" stands in a message over the list, so the pointer is on the rows when it is done.
+watch(() => props.files.undone.value, steady.settle)
 
 // A file that left the project leaves the selection and the preview too.
 watch(all, (list) => {

@@ -30,7 +30,11 @@ use App\AI\StructuredOutput\StructuredOutputDialect;
 #[AsAiProvider(adapter: HuggingFaceProvider::class)]
 final class HuggingFaceDescriptor implements DescribesProviderInterface
 {
-    /** Proves the token; says nothing about served models. */
+    /**
+     * Proves the token; says nothing about served models. Which pins the
+     * router serves is read from its public model list, see
+     * {@see \App\AI\Service\HuggingFaceRouterPins}.
+     */
     private const WHOAMI_URL = 'https://huggingface.co/api/whoami-v2';
 
     public static function descriptor(): ProviderDescriptor

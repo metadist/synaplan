@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick, ref } from 'vue'
 import { useChatsStore } from '@/stores/chats'
+import { useProjectChatsStore } from '@/stores/projectChats'
 import { chatApi } from '@/services/api/chatApi'
 import type { StreamUpdatePayload } from '@/types/chatStream'
 
@@ -158,7 +159,8 @@ describe('Chats Store', () => {
       await bootCreate
 
       expect((await clicked)?.id).toBe(12)
-      expect(httpClientMock).toHaveBeenCalledTimes(2)
+      // The list, the one create, and the check that the chat is still empty.
+      expect(httpClientMock).toHaveBeenCalledTimes(3)
       expect(store.chats.map((c) => c.id)).toEqual([12])
       expect(store.activeChatId).toBe(12)
     })
@@ -175,7 +177,7 @@ describe('Chats Store', () => {
 
       expect((await first)?.id).toBe(7)
       expect((await second)?.id).toBe(7)
-      expect(httpClientMock).toHaveBeenCalledTimes(2)
+      expect(httpClientMock).toHaveBeenCalledTimes(3)
       expect(store.chats.map((c) => c.id)).toEqual([7])
     })
 
@@ -233,7 +235,8 @@ describe('Chats Store', () => {
 
       expect((await clicked)?.id).toBe(4)
       expect(store.activeChatId).toBe(4)
-      expect(httpClientMock).toHaveBeenCalledTimes(1)
+      expect(httpClientMock).toHaveBeenLastCalledWith('/api/v1/chats/4/messages?limit=1')
+      expect(httpClientMock).toHaveBeenCalledTimes(2)
     })
 
     it('loads the complete list first when the menu only paged, reusing a distant empty chat', async () => {
@@ -259,9 +262,11 @@ describe('Chats Store', () => {
 
       expect(chat?.id).toBe(9)
       expect(store.activeChatId).toBe(9)
-      // One full-list GET, no duplicate-creating POST.
-      expect(httpClientMock).toHaveBeenCalledTimes(1)
-      expect(httpClientMock.mock.calls[0][0]).toBe('/api/v1/chats?archived=0')
+      // One full-list GET and the check of that chat, no duplicate-creating POST.
+      expect(httpClientMock.mock.calls.map(([url]) => url)).toEqual([
+        '/api/v1/chats?archived=0',
+        '/api/v1/chats/9/messages?limit=1',
+      ])
     })
 
     it('keeps the open empty chat so its unsent draft stays with that chat', async () => {
@@ -946,6 +951,18 @@ describe('Chats Store', () => {
       httpClientMock.mockClear()
 
       await store.loadConversationAccess(9)
+
+      expect(httpClientMock).not.toHaveBeenCalled()
+      expect(store.conversationAccess).toBe('owner')
+    })
+
+    it('treats a chat just made in a project as owned without asking', async () => {
+      const store = useChatsStore()
+      httpClientMock.mockResolvedValueOnce(chatPayload(12))
+      await useProjectChatsStore().create('garden')
+      httpClientMock.mockClear()
+
+      await store.loadConversationAccess(12)
 
       expect(httpClientMock).not.toHaveBeenCalled()
       expect(store.conversationAccess).toBe('owner')

@@ -39,6 +39,9 @@ final class StreamTurnState
     /** The quoted source message, once it is proven to belong to this chat and person. */
     public ?int $quotedMessageId = null;
 
+    /** What the turn streams, from the moment a model may answer. */
+    public ?StreamChunkRelay $relay = null;
+
     /** What the turn processes: the person's text, or the continuation request. */
     public string $messageText;
 
@@ -60,6 +63,14 @@ final class StreamTurnState
     public function incoming(): Message
     {
         return $this->incoming ?? throw new \LogicException('The incoming message of this turn does not exist yet.');
+    }
+
+    /** A continuation that adds nothing: the answer it continued is whole again, with its last word. */
+    public function dropContinuation(): void
+    {
+        if (null !== $this->continued && null !== $this->seam) {
+            $this->continued->setText($this->seam->kept.$this->seam->dropped);
+        }
     }
 
     /**

@@ -29,6 +29,8 @@ class CloudWatchItem
     public const REASON_GONE = 'gone';
     public const REASON_LIMIT_WAITING = 'limit_waiting';
     public const REASON_FAILED_RUN = 'failed_run';
+    /** The task did not take the file: its owner turned it off, or its agent is paused. No run failed. */
+    public const REASON_NOT_STARTED = 'not_started';
     public const REASON_OWN_WRITE = 'own_write';
     public const REASON_LANGUAGE_SUFFIX = 'language_suffix';
 

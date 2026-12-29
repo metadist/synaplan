@@ -28,6 +28,7 @@ use App\Service\Chat\Loop\ChatRunStore;
 use App\Service\Chat\Loop\FacadeChatRunModel;
 use App\Service\Chat\Loop\MessengerChatRunUnitBus;
 use App\Service\ModelConfigService;
+use App\Tests\Support\ChatOfOnePerson;
 use App\Tests\Unit\Service\Run\MemoryRunKeys;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -139,6 +140,25 @@ final class ChatRunEdgesTest extends TestCase
         self::assertSame($linked, $reply->content);
         self::assertSame($linked, $heard, 'the stream shows what the reply keeps');
         self::assertStringEndsWith(ChatRunNumberedSources::NOTE, $sent[0]['content']);
+    }
+
+    public function testAFinishCallOfAnotherModelGetsTheNoteOnlyOnceItHoldsPages(): void
+    {
+        $rules = ['role' => 'system', 'content' => 'Rules.'];
+        $page = ['role' => 'tool', 'tool_call_id' => 'c1', 'name' => 'web_fetch', 'content' => "Title: Report\nURL: https://example.org/report\n\nRevenue rose 12%."];
+        $sent = [];
+        $ai = $this->createMock(AiFacade::class);
+        $ai->expects(self::exactly(2))->method('chat')
+            ->willReturnCallback(static function (array $m) use (&$sent): array {
+                $sent[] = $m[0]['content'];
+
+                return ['content' => 'ok'];
+            });
+
+        $this->model($ai, true)->call($this->state('openai'), [$rules, ['role' => 'user', 'content' => 'Hi']], [ChatLoopTools::finish()], 'required');
+        $this->model($ai, true)->call($this->state('openai'), [$rules, $page], [ChatLoopTools::finish()], 'required');
+
+        self::assertSame(['Rules.', "Rules.\n\n".ChatRunNumberedSources::NOTE], $sent);
     }
 
     public function testAClaudeCallWithoutTheWebToolsReadsThePagesAsTextAndGetsNoCitationNote(): void
@@ -278,7 +298,7 @@ final class ChatRunEdgesTest extends TestCase
         return new ChatRunStarter(
             new ChatRunStore($keys, $clock),
             new MessengerChatRunUnitBus($bus),
-            new ChatRunRecords($runs, $clock, new IncognitoSessions(new MemoryRunKeys($clock))),
+            new ChatRunRecords($runs, $clock, new IncognitoSessions(new MemoryRunKeys($clock)), ChatOfOnePerson::writers()),
             new ChatRunEvents($keys),
             new ChatLoopConfig($this->createStub(ConfigRepository::class), $env),
             $clock,

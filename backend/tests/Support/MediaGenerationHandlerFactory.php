@@ -81,7 +81,7 @@ final class MediaGenerationHandlerFactory
             new MediaRequestGuard($doubles['ai'], $uploads, $logger, $doubles['publicBaseUrl']),
             new MediaChatHandOff($logger, $doubles['chat']),
             new MediaTurnMemory($doubles['memory'], $doubles['em']),
-            new MediaTurnBudget($doubles['em'], $doubles['limits'], $doubles['gate'], $logger),
+            new MediaTurnBudget($doubles['em'], $doubles['limits'], $doubles['gate'], $logger, $doubles['jobs']),
             new MediaGenerationRun(
                 $doubles['ai'],
                 new MediaJobDetach($doubles['jobConfig'], $doubles['jobs'], $doubles['jobDispatcher'], $doubles['jobSync'], $errors, $logger),

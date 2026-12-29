@@ -18,9 +18,13 @@ final class ScriptedLead implements ResearchLeadCaller
     /** @var list<list<array<string, mixed>>> */
     public array $seen = [];
 
-    public function turn(int $userId, int $modelId, array $messages, array $tools, ?\Closure $onText = null): ResearchLeadTurn
+    /** @var list<string|null> */
+    public array $cacheKeys = [];
+
+    public function turn(int $userId, int $modelId, array $messages, array $tools, ?\Closure $onText = null, ?string $cacheKey = null): ResearchLeadTurn
     {
         $this->seen[] = $messages;
+        $this->cacheKeys[] = $cacheKey;
         $turn = array_shift($this->script) ?? ResearchLeadTurn::failed();
         if ($onText instanceof \Closure && '' !== $turn->text) {
             $onText($turn->text);

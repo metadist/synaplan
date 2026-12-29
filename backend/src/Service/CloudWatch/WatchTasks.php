@@ -7,6 +7,7 @@ namespace App\Service\CloudWatch;
 use App\Entity\CloudWatch;
 use App\Entity\SavedTask;
 use App\Repository\SavedTaskRepository;
+use App\Service\SavedTask\SavedTaskAgentPin;
 use App\Service\SavedTask\SavedTaskDelivery;
 
 /**
@@ -44,7 +45,7 @@ final readonly class WatchTasks
 
     public function bind(SavedTask $task, int $watchId): void
     {
-        $task->setTrigger(SavedTask::TRIGGER_FILE_EVENT, $this->delivery->keepChoice($task, ['watch_id' => $watchId]));
+        $task->setTrigger(SavedTask::TRIGGER_FILE_EVENT, SavedTaskAgentPin::keepAgent($task, $this->delivery->keepChoice($task, ['watch_id' => $watchId])));
     }
 
     /**
@@ -65,12 +66,21 @@ final readonly class WatchTasks
         if (CloudWatch::PRESET_TASK !== $watch->getPreset()) {
             return null;
         }
-        $boundTo = $task->getTriggerConfig()['watch_id'] ?? null;
-        if (SavedTask::TRIGGER_FILE_EVENT !== $task->getTriggerType() || !is_numeric($boundTo) || (int) $boundTo !== $watch->getId()) {
-            return CloudWatch::REASON_BY_OWNER;
-        }
 
-        return null;
+        return $this->holds($watch, $task) ? null : CloudWatch::REASON_BY_OWNER;
+    }
+
+    /**
+     * Whether the system turned the task of the watch off after failed runs.
+     * A file that arrives then fails because the task keeps failing, not
+     * because its owner stopped it.
+     */
+    public function pausedAutomatically(CloudWatch $watch): bool
+    {
+        $taskId = $watch->getTaskId();
+        $task = null !== $taskId ? $this->tasks->findByIdAndOwner($taskId, $watch->getOwnerId()) : null;
+
+        return $task instanceof SavedTask && $task->isAutoPaused();
     }
 
     public function release(CloudWatch $watch): void
@@ -84,11 +94,23 @@ final readonly class WatchTasks
             return;
         }
         if (CloudWatch::PRESET_TASK === $watch->getPreset()) {
-            $task->setTrigger(SavedTask::TRIGGER_MANUAL, $this->delivery->keepChoice($task, null));
+            // Only the task this watch still holds goes back to "start
+            // yourself". One that another watch took over, or that its owner
+            // gave a schedule in the meantime, is no longer this watch's.
+            if ($this->holds($watch, $task)) {
+                $task->setTrigger(SavedTask::TRIGGER_MANUAL, SavedTaskAgentPin::keepAgent($task, $this->delivery->keepChoice($task, null)));
+            }
 
             return;
         }
         $task->setEnabled(false);
+    }
+
+    private function holds(CloudWatch $watch, SavedTask $task): bool
+    {
+        $boundTo = $task->getTriggerConfig()['watch_id'] ?? null;
+
+        return SavedTask::TRIGGER_FILE_EVENT === $task->getTriggerType() && is_numeric($boundTo) && (int) $boundTo === $watch->getId();
     }
 
     public function name(CloudWatch $watch): ?string

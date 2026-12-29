@@ -9,6 +9,7 @@ use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\FileRepository;
 use App\Repository\UserRepository;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\File\ConversationFileCatalog;
 use App\Service\File\Office\DocumentCombineException;
 use App\Service\File\Office\DocumentCombineService;
@@ -201,6 +202,23 @@ final class DocumentCombineRunnerTest extends TestCase
 
         self::assertFalse($result->isSuccessful());
         self::assertStringContainsString('foreign.pdf', (string) $result->error);
+    }
+
+    /** The service below opens only the files of the person, unless the caller took them from the chat. */
+    public function testWhereSeveralPeopleWriteTheFilesOfTheOthersAreNamedToTheService(): void
+    {
+        $own = $this->file(101, 'own.pdf');
+        $theirs = $this->file(102, 'theirs.pdf', userId: 8);
+        $message = (new Message())->setUserId(8)->setAuthorId(7)->setDirection('IN')->setText('merge them')->addFile($own)->addFile($theirs);
+        $combine = $this->createMock(DocumentCombineService::class);
+        $combine->expects(self::once())->method('combineToPdf')
+            ->with(self::anything(), [101, 102], null, false, [$theirs])
+            ->willReturn($this->file(104, 'own_combined.pdf'));
+
+        $result = $this->runner($combine, $this->repository($own, $theirs), $this->users())
+            ->run(new TaskNode('n1', Capability::DocumentCombine), new NodeContext($message, [], 7, ['language' => 'de'], [SharedChats::TURN_OPTION => true]));
+
+        self::assertTrue($result->isSuccessful());
     }
 
     public function testSurfacesCombineServiceErrors(): void

@@ -4,23 +4,29 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\SavedTask;
 
+use App\Entity\Agent;
 use App\Entity\Prompt;
 use App\Entity\SavedTask;
+use App\Repository\AgentRepository;
 use App\Repository\PromptRepository;
 use App\Service\SavedTask\Graph\SavedTaskSummary;
 use App\Service\SavedTask\SavedTaskSerializer;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 
 final class SavedTaskSerializerTest extends TestCase
 {
     private PromptRepository&MockObject $prompts;
+    private AgentRepository&Stub $agents;
     private SavedTaskSerializer $serializer;
 
     protected function setUp(): void
     {
         $this->prompts = $this->createMock(PromptRepository::class);
-        $this->serializer = new SavedTaskSerializer(new SavedTaskSummary(), $this->prompts);
+        $this->agents = $this->createStub(AgentRepository::class);
+        $this->serializer = new SavedTaskSerializer(new SavedTaskSummary(), $this->prompts, $this->agents);
     }
 
     public function testTaskIncludesTheStartOfTheInstruction(): void
@@ -35,6 +41,33 @@ final class SavedTaskSerializerTest extends TestCase
             'Erstelle ein realistisches Bild einer Katze, weiches natürli…',
             $data['instructionPreview'],
         );
+    }
+
+    #[DataProvider('agentsOfATask')]
+    public function testATaskSaysHowItsAgentIsStopped(?string $agentStatus, ?string $expected): void
+    {
+        // The agent is looked up as the scheduler finds it: on the task's prompt, of the task's owner.
+        $this->agents->method('findByPromptIdAndOwner')->willReturnCallback(
+            static fn (int $promptId, int $ownerId): ?Agent => 12 === $promptId && 1 === $ownerId && null !== $agentStatus
+                ? (new Agent(1, 12, 'briefing', 'Briefing', []))->setStatus($agentStatus)
+                : null,
+        );
+        $task = new SavedTask(1, 12, 'Briefing');
+
+        $data = $this->serializer->task($task);
+
+        self::assertSame($expected, $data['stoppedAgent']);
+        self::assertTrue($data['enabled'], 'a stopped agent does not turn its task off');
+    }
+
+    /** @return iterable<string, array{?string, ?string}> */
+    public static function agentsOfATask(): iterable
+    {
+        yield 'paused' => [Agent::STATUS_PAUSED, 'paused'];
+        yield 'archived' => [Agent::STATUS_ARCHIVED, 'archived'];
+        yield 'published' => [Agent::STATUS_PUBLISHED, null];
+        yield 'draft' => [Agent::STATUS_DRAFT, null];
+        yield 'no agent' => [null, null];
     }
 
     public function testShortInstructionIsNotTruncated(): void
@@ -79,6 +112,15 @@ final class SavedTaskSerializerTest extends TestCase
         self::assertSame('super-secret', $revealed['webhookSecret']);
         self::assertArrayNotHasKey('hmacSecret', $revealed['triggerConfig']);
         self::assertArrayNotHasKey('webhookSecret', $this->serializer->task($task));
+    }
+
+    public function testAnEmptyTriggerConfigStoredEarlierGoesOutAsNull(): void
+    {
+        $this->prompts->method('find')->willReturn(null);
+        $task = new SavedTask(1, 12, 'Briefing');
+        (new \ReflectionProperty(SavedTask::class, 'triggerConfig'))->setValue($task, []);
+
+        self::assertNull($this->serializer->task($task)['triggerConfig']);
     }
 
     public function testOutboundStepSecretsNeverLeaveTheServer(): void

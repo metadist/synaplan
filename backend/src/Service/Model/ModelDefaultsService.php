@@ -6,6 +6,7 @@ namespace App\Service\Model;
 
 use App\Entity\Config;
 use App\Entity\User;
+use App\Model\AccountLevel;
 use App\Repository\ConfigRepository;
 use App\Repository\ModelRepository;
 use App\Service\Config\LayeredConfigResolver;
@@ -28,9 +29,22 @@ use Doctrine\ORM\EntityManagerInterface;
  * an admin sets for everyone. What is reported is the model that actually
  * answers — after group allow-lists, locks and the provider-usability
  * fallback — not merely the stored row.
+ *
+ * Where plans are sold, a level can start on models of its own
+ * ({@see \App\Service\Billing\SeatDefaultModel}). The page then names the
+ * plan, marks the defaults that come from it, and its reset button takes
+ * the person back to them.
  */
 final readonly class ModelDefaultsService
 {
+    private const CONFIG_GROUP = 'DEFAULTMODEL';
+
+    /** The source of a default that is the model the plan of the account starts on. */
+    private const SOURCE_PLAN = 'plan';
+
+    /** The sources that go before the model of the plan: the person's own choice and the default of their group. */
+    private const SOURCES_BEFORE_THE_PLAN = ['user', 'group'];
+
     public function __construct(
         private EntityManagerInterface $em,
         private ConfigRepository $configRepository,
@@ -83,13 +97,19 @@ final readonly class ModelDefaultsService
     /**
      * The defaults the AI Models page shows for a person, per capability.
      *
-     * @return array{defaults: array<string, ?int>, locked: array<string, bool>, sources: array<string, ?string>}
+     * `plan` is the level of the account when it starts on models of its
+     * own here ({@see planOf()}), else null. A default that is the model
+     * of that level, and that neither the person nor their group chose,
+     * has the source `plan`.
+     *
+     * @return array{defaults: array<string, ?int>, locked: array<string, bool>, sources: array<string, ?string>, plan: array{level: string, name: string}|null}
      */
     public function userDefaults(int $userId): array
     {
         $defaults = [];
         $locked = [];
         $sources = [];
+        $package = $this->planOf($userId);
         $groupPolicies = null !== $this->layeredConfigResolver
             && $this->iamConfig->isGroupPoliciesEnabled($userId);
 
@@ -120,14 +140,69 @@ final readonly class ModelDefaultsService
             $reported = $this->modelConfigService->reportedDefault($capability, $userId);
             $defaults[$capability] = $reported['id'];
             $locked[$capability] = $reported['locked'];
-            $sources[$capability] = $reported['source'];
+            $sources[$capability] = $this->isOfThePlan($package, $userId, $capability, $reported) ? self::SOURCE_PLAN : $reported['source'];
         }
 
         return [
             'defaults' => $defaults,
             'locked' => $locked,
             'sources' => $sources,
+            'plan' => null === $package ? null : ['level' => $package, 'name' => AccountLevel::displayName($package)],
         ];
+    }
+
+    /**
+     * Whether the default that answers is the model the plan of the
+     * account starts on, and nobody decided it for the account: no lock,
+     * no choice of the person, no default of their group.
+     *
+     * @param array{id: int|null, source: string|null, locked: bool} $reported
+     */
+    private function isOfThePlan(?string $package, int $userId, string $capability, array $reported): bool
+    {
+        return null !== $package
+            && null !== $reported['id']
+            && !$reported['locked']
+            && !in_array($reported['source'], self::SOURCES_BEFORE_THE_PLAN, true)
+            && $reported['id'] === $this->planModel($userId, $capability);
+    }
+
+    /**
+     * The level of the account when its plan gives it a model here: the
+     * settings name models for the level, and at least one of them can
+     * answer for this account. Where none can (no provider key for any of
+     * them, or the group of the person allows none), the account has no
+     * plan defaults to go back to and keeps the suggested models.
+     */
+    private function planOf(int $userId): ?string
+    {
+        $package = $this->groupPolicyService?->packageOf($userId);
+        if (null === $package) {
+            return null;
+        }
+        foreach (PickerCapabilities::ALL as $capability) {
+            if (null !== $this->planModel($userId, $capability)) {
+                return $package;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The id that answers when the model of the plan is asked for a
+     * capability: the model the settings name, or its successor. Null when
+     * the plan names none, the account may not use it, or it cannot answer.
+     */
+    private function planModel(int $userId, string $capability): ?int
+    {
+        $policy = $this->groupPolicyService;
+        $named = $policy?->packageModel($userId, $capability);
+        if (null === $policy || null === $named || !$policy->isModelAllowed($userId, $named, $capability)) {
+            return null;
+        }
+
+        return $this->modelConfigService->answeringModel($named, $userId, $capability);
     }
 
     /**
@@ -193,18 +268,28 @@ final readonly class ModelDefaultsService
     }
 
     /**
-     * Replace the person's overrides with the recommended defaults that are
-     * usable on this installation. Other people and the instance defaults
-     * are not touched.
+     * Take the person back to the defaults they started on. Other people
+     * and the instance defaults are not touched.
      *
-     * The recommended models are stored as the settings of the person. For
-     * an account on a seat the answer names the model
-     * each capability will answer with, as {@see save()} does.
+     * An account whose plan starts on models of its own gets those: the
+     * person's own choices are removed and nothing is written, so the
+     * account follows its plan again, also after a change of plan
+     * ({@see resetToThePlan()}).
      *
-     * @return array{message: string, defaults: array<string, int>}
+     * Every other account gets the recommended defaults that are usable on
+     * this installation, stored as the settings of the person. For an
+     * account on a seat the answer names the model each capability will
+     * answer with, as {@see save()} does.
+     *
+     * @return array{message: string, defaults: array<string, int>, plan?: array{level: string, name: string}}
      */
     public function resetToRecommended(int $userId): array
     {
+        $package = $this->planOf($userId);
+        if (null !== $package) {
+            return $this->resetToThePlan($userId, $package);
+        }
+
         $result = $this->modelConfigService->resetUserDefaults($userId);
 
         return [
@@ -214,6 +299,32 @@ final readonly class ModelDefaultsService
                 $result['removed'],
             ),
             'defaults' => $this->asTheSeatGetsThem($userId, $result['defaults']),
+        ];
+    }
+
+    /**
+     * Removes the person's own default models, so each capability is
+     * answered by the model of the plan again, or by what comes after it
+     * in the order of {@see \App\Service\Billing\SeatDefaultModel} when the
+     * plan names none or its model cannot answer. A default of the group
+     * of the person still goes before the plan.
+     *
+     * @return array{message: string, defaults: array<string, int>, plan: array{level: string, name: string}}
+     */
+    private function resetToThePlan(int $userId, string $package): array
+    {
+        $own = $this->configRepository->findBy(['ownerId' => $userId, 'group' => self::CONFIG_GROUP]);
+        $this->configRepository->removeAll($own);
+        // The defaults of the person were read before their rows were removed.
+        $this->layeredConfigResolver?->reset();
+        $this->capabilityInventory?->forget($userId);
+
+        $name = AccountLevel::displayName($package);
+
+        return [
+            'message' => sprintf('Reset to the %s defaults (removed %d own choice(s))', $name, count($own)),
+            'defaults' => array_filter($this->userDefaults($userId)['defaults'], static fn (?int $id): bool => null !== $id),
+            'plan' => ['level' => $package, 'name' => $name],
         ];
     }
 

@@ -5,6 +5,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useChatsStore } from '@/stores/chats'
 import { useHistoryStore } from '@/stores/history'
 import { endSessionTeardown, isSessionTerminating } from '@/services/sessionTeardown'
+import { useNotification } from '@/composables/useNotification'
 
 const ACTIVE_CHAT_STORAGE_KEY = 'synaplan_active_chat_id'
 
@@ -65,6 +66,7 @@ vi.mock('@/services/authService', async () => {
       revokeAllSessions: vi.fn(),
       handleOAuthCallback: vi.fn(),
       getInFlightRefresh: vi.fn().mockReturnValue(null),
+      getSessionCheck: () => ({ value: userRef.value ? 'signed-in' : 'signed-out' }),
       // chatsStore / historyStore guard their network methods behind this
       // helper; even though our tests only touch synchronous setters, leave
       // the door open so a future test doesn't trip a redirect-to-login.
@@ -85,6 +87,7 @@ vi.mock('@/stores/config', () => ({
   useConfigStore: () => ({
     reload: (...args: unknown[]) => configReloadMock(...args),
     billing: { enabled: false },
+    branding: { name: 'Acme Cloud' },
   }),
 }))
 
@@ -468,5 +471,33 @@ describe('useAuthStore — impersonation', () => {
     // Logout owns the next navigation from here on; the stores must not
     // redirect or keep calling protected endpoints (see sessionTeardown).
     expect(isSessionTerminating()).toBe(true)
+  })
+
+  it('logout tells the person when the server did not hear of it', async () => {
+    const { authService } = await import('@/services/authService')
+    vi.mocked(authService.logout).mockResolvedValueOnce('unconfirmed')
+    const { notifications } = useNotification()
+    notifications.value = []
+
+    const store = useAuthStore()
+    await store.logout()
+
+    // Signed out here all the same.
+    expect(store.user).toBeNull()
+    expect(notifications.value).toHaveLength(1)
+    expect(notifications.value[0].type).toBe('warning')
+    expect(notifications.value[0].message).toContain('Acme Cloud could not be reached')
+    notifications.value = []
+  })
+
+  it('logout says nothing when the server ended the session', async () => {
+    const { authService } = await import('@/services/authService')
+    vi.mocked(authService.logout).mockResolvedValueOnce('ended')
+    const { notifications } = useNotification()
+    notifications.value = []
+
+    await useAuthStore().logout()
+
+    expect(notifications.value).toHaveLength(0)
   })
 })

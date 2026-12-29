@@ -7,14 +7,17 @@ namespace App\Service\Chat\Loop;
 use App\Entity\Message;
 use App\Model\SearchFold;
 use App\Repository\ChatMessageSearchRepository;
+use App\Service\Chat\Shared\WriterNames;
 
 /**
  * `conversation_search` (03 §3, §0 #27): earlier messages of the chat stay
  * findable word for word, also after the run compacted its transcript.
  *
  * `query` finds messages that contain every word and returns a snippet of
- * each; `around` reads the messages next to one of them. Only this chat of
- * this person is searched.
+ * each; `around` reads the messages next to one of them. Only this chat is
+ * searched, and where several people write it says who wrote what; in a
+ * project, every chat of the project the person may see
+ * ({@see ChatRunProjectChats}).
  */
 final readonly class ChatRunConversationSearch
 {
@@ -33,12 +36,18 @@ final readonly class ChatRunConversationSearch
 
     public function __construct(
         private ChatMessageSearchRepository $messages,
+        private ChatRunProjectChats $projectChats,
+        private WriterNames $names,
     ) {
     }
 
     /** @return array<string, mixed> */
-    public function declaration(): array
+    public function declaration(ChatRunScope $scope): array
     {
+        if (ChatRunProjectChats::covers($scope)) {
+            return $this->projectChats->declaration();
+        }
+
         return ChatLoopTools::fn(self::NAME, 'Search every earlier message of this chat word for word. Returns snippets with message id, who wrote it and when. Pass around with a message id to read the messages next to it.', [
             'query' => ['type' => 'string', 'description' => 'Words that must all appear in the message.'],
             'around' => ['type' => 'integer', 'description' => 'A message id from an earlier result: read it with the messages before and after it.'],
@@ -51,7 +60,11 @@ final readonly class ChatRunConversationSearch
      */
     public function run(ChatRunScope $scope, array $args, array $except = []): ChatToolResult
     {
-        $userId = (int) $scope->user->getId();
+        if (ChatRunProjectChats::covers($scope)) {
+            return $this->projectChats->run($scope, $args, $except);
+        }
+
+        $userId = $scope->accountId();
         $chatId = $scope->chatId();
         $around = $args['around'] ?? null;
         if (\is_string($around) && ctype_digit($around)) {
@@ -62,8 +75,9 @@ final readonly class ChatRunConversationSearch
             if ([] === $list) {
                 return ChatToolResult::failed(self::NOT_IN_CHAT);
             }
+            $names = $this->authors($scope, $list);
 
-            return ChatToolResult::text(implode("\n\n", array_map(static fn (Message $m): string => self::head($m)."\n".self::clip(trim($m->getText()), self::MESSAGE_CHARS), $list)));
+            return ChatToolResult::text(implode("\n\n", array_map(static fn (Message $m): string => self::head($m, $names)."\n".self::clip(trim($m->getText()), self::MESSAGE_CHARS), $list)));
         }
 
         $terms = self::terms($args['query'] ?? null);
@@ -74,9 +88,10 @@ final readonly class ChatRunConversationSearch
         if ([] === $hits) {
             return ChatToolResult::text(self::NOTHING);
         }
+        $names = $this->authors($scope, $hits);
         $lines = [];
         foreach ($hits as $message) {
-            $lines[] = self::head($message)."\n".self::snippet($message->getText(), $terms[0]);
+            $lines[] = self::head($message, $names)."\n".self::snippet($message->getText(), $terms[0]);
         }
 
         return ChatToolResult::text(implode("\n\n", $lines)."\n\nNewest first. Pass around with a message id to read more of it.");
@@ -100,9 +115,24 @@ final readonly class ChatRunConversationSearch
         return \array_slice($out, 0, self::MAX_TERMS);
     }
 
-    private static function head(Message $message): string
+    /**
+     * The names of the people who wrote these messages; none in a chat of one person.
+     *
+     * @param array<Message> $messages
+     *
+     * @return array<int, string> by user id
+     */
+    private function authors(ChatRunScope $scope, array $messages): array
     {
-        $who = 'IN' === $message->getDirection() ? 'the person' : 'assistant';
+        $authors = array_map(static fn (Message $m): ?int => $m->authorId(), $messages);
+
+        return $scope->shared ? $this->names->byId(array_values(array_filter($authors, \is_int(...)))) : [];
+    }
+
+    /** @param array<int, string> $names */
+    private static function head(Message $message, array $names): string
+    {
+        $who = 'IN' === $message->getDirection() ? $names[(int) $message->authorId()] ?? 'the person' : 'assistant';
         $when = $message->getUnixTimestamp() > 0 ? ' · '.date('Y-m-d H:i', $message->getUnixTimestamp()) : '';
 
         return 'message '.$message->getId().' · '.$who.$when;

@@ -134,8 +134,8 @@ export function useSocialAuth() {
           // A user-dismissed browser is a silent cancellation, not an error.
           if (!result.cancelled) {
             error.value =
-              signupBlockedText(t, result.errorCode, result.error || 'Login failed') ||
-              'Login failed'
+              signupBlockedText(t, result.errorCode, result.error || null) ||
+              t('auth.signupBlocked.loginFailed')
           }
           return false
         }
@@ -143,7 +143,7 @@ export function useSocialAuth() {
         // auth state + config (guest → authenticated) update everywhere.
         const ok = await authStore.handleOAuthCallback()
         if (!ok) {
-          error.value = 'Login failed'
+          error.value = t('auth.signupBlocked.loginFailed')
           return false
         }
         return true

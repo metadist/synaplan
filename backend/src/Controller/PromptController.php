@@ -21,6 +21,7 @@ use App\Service\Iam\ResourceKind\AssistantKind;
 use App\Service\Model\Exception\InvalidPromptModelException;
 use App\Service\Model\PromptModelEligibilityValidator;
 use App\Service\Multitask\TaskPlanner;
+use App\Service\Prompt\PromptListing;
 use App\Service\Prompt\PromptService;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use App\Service\Summary\DocumentSummarizer;
@@ -146,73 +147,22 @@ PROMPT;
         ]
     )]
     public function list(
-        Request $request,
         #[CurrentUser] ?User $user,
+        PromptListing $listing,
     ): JsonResponse {
         if (!$user) {
             return $this->json(['error' => 'Not authenticated'], Response::HTTP_UNAUTHORIZED);
         }
 
-        $language = $request->query->get('language', '');
-
-        // Get all system prompts (ownerId = 0, excluding tools:*)
-        // No language filter: system prompts are always visible regardless of UI language
-        $systemPrompts = $this->promptRepository->createQueryBuilder('p')
-            ->where('p.ownerId = 0')
-            ->andWhere('p.topic NOT LIKE :toolsPrefix')
-            ->setParameter('toolsPrefix', 'tools:%')
-            ->orderBy('p.topic', 'ASC')
-            ->getQuery()
-            ->getResult();
-
-        // Get all user-specific prompts (no language filter).
-        // User overrides must always be visible regardless of the current UI language,
-        // otherwise switching languages hides the override and causes 409 on re-creation.
-        $userPrompts = $this->promptRepository->findOwnedForListing((int) $user->getId());
-
-        // Build result: user prompts override system prompts
-        $promptsMap = [];
-
-        // First add all system prompts
-        /** @var Prompt $prompt */
-        foreach ($systemPrompts as $prompt) {
-            $metadata = $this->promptService->loadMetadataForPrompt($prompt->getId());
-
-            $promptsMap[$prompt->getTopic()] = $this->serializePrompt($prompt, isDefault: true, isUserOverride: false, metadata: $metadata, viewer: $user);
-        }
-
-        // Then override with user prompts
-        foreach ($userPrompts as $prompt) {
-            $topic = $prompt->getTopic();
-            $hasSystemVersion = isset($promptsMap[$topic]);
-            $metadata = $this->promptService->loadMetadataForPrompt($prompt->getId());
-
-            $promptsMap[$topic] = $this->serializePrompt($prompt, isDefault: false, isUserOverride: $hasSystemVersion, metadata: $metadata, viewer: $user);
-        }
-
-        if ($this->iamConfig->isSharingEnabled((int) $user->getId())) {
-            foreach ($this->promptRepository->findAllForUser((int) $user->getId()) as $prompt) {
-                if ($prompt->getOwnerId() === (int) $user->getId() || 0 === $prompt->getOwnerId()) {
-                    continue;
-                }
-                $topic = $prompt->getTopic();
-                if (isset($promptsMap[$topic])) {
-                    continue;
-                }
-                $metadata = $this->promptService->loadMetadataForPrompt($prompt->getId());
-                $promptsMap[$topic] = $this->serializePrompt(
-                    $prompt,
-                    isDefault: false,
-                    isUserOverride: false,
-                    metadata: $metadata,
-                    viewer: $user,
-                );
-            }
-        }
-
         return $this->json([
             'success' => true,
-            'prompts' => array_values($promptsMap),
+            'prompts' => array_map(fn (array $entry): array => $this->serializePrompt(
+                $entry['prompt'],
+                isDefault: $entry['isDefault'],
+                isUserOverride: $entry['isUserOverride'],
+                metadata: $this->promptService->loadMetadataForPrompt($entry['prompt']->getId()),
+                viewer: $user,
+            ), $listing->forUser($user)),
         ]);
     }
 

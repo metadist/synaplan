@@ -241,14 +241,15 @@ for any of these.
 | `BCHATS` | `BPROJECTID` | bigint null, index | the project the chat is in |
 | `BCHATS` | `BPROJECTSHARED` | tinyint, default 0 | visible to the project's members |
 | `BCHATS` | `BMEMORYMODE` | varchar(20) null | `project` \| `project_personal`; null outside a project |
-| `BMESSAGES` | `BAUTHORID` | bigint null, index | who wrote an incoming message (`BDIRECT = 'IN'`); null on answers (`'OUT'`). On an incoming row, null means `BUSERID` (every existing row) |
+| `BMESSAGES` | `BAUTHORID` | bigint null, index | who wrote an incoming message (`BDIRECT = 'IN'`); on an answer (`'OUT'`) the person it answers, null in answers from before PJ12. On an incoming row, null means `BUSERID` (every existing row) |
 | `BRUNS` (AH8) | `BNOTES` | mediumtext null | run notes, §1.5; created by AH8a's migration (§0 #63) |
 | `BRUNS` (AH8) | `BKIND` | value `chat` | no type change; listed in AH8a's migration comment (§0 #63) |
 
 `BMESSAGES.BUSERID` keeps its meaning: the account the chat lies under. In
 a shared chat that is the chat's owner for every row. Code that means "who
 wrote this" reads `Message::authorId()`: `BAUTHORID ?? BUSERID` on incoming
-rows (`BDIRECT = 'IN'`), `null` on answers (`'OUT'`).
+rows (`BDIRECT = 'IN'`), `null` on answers (`'OUT'`). Whom an answer is
+for says `Message::replyTo()`.
 
 ### 2.2 `BPROJECTS`
 
@@ -374,7 +375,8 @@ The account's own address counts as confirmed without a row.
 
 Index on (`BPROJECTID`, `BKIND`, `BSTATE`), (`BPROJECTID`, `BSTARTAT`) and
 (`BPARENTID`).
-`PROJECTS.MAX_ITEMS` (1000) per project.
+No limit per project. An operator may set one, `PROJECTS.MAX_ITEMS`
+(§0 #219, #220).
 
 ### 2.9 `BPROJECTITEMLOG`
 
@@ -587,15 +589,19 @@ member's own budget; nobody pays for someone else.
   (`POST /api/v1/runs/{uuid}/hint`). A message from someone else is stored
   and shown at once; its run is `queued` behind the active one and starts
   when the active run ends (§0 #37).
+- "Again", "Continue response", versions, edit and Stop work only on what
+  the person asked themselves, for the owner too (PJ12).
 - A message that starts with `@` and the display name of a member gets no
   answer (§0 #36).
-- A chat with `BPROJECTID` set cannot get an `edit` share until PJ20
-  (§0 #71): its turns read the project's sources and instructions, which a
-  member could otherwise read through the answers. `POST /shares` answers
-  422 with a reason; the dialog says it in one sentence. `read` stays.
+- Only a chat with `BPROJECTID` set can get an `edit` share (§0 #124), for
+  a person or a group, while `PROJECTS.SHARING_ENABLED` is on (§0 #34,
+  #71, 2026-12-28). Everything else: `POST /shares` answers 422 with a
+  reason, to the owner of the chat only. Its turns read the project's
+  sources and instructions, so whoever writes learns them from the answers;
+  the owner decided that knowingly. `read` and `use` stay.
 - Members' clients learn about new messages through the existing
   `chat.activity` event and fetch them. A run's event stream is readable by
-  every member of the chat.
+  every member of the chat (PJ13; so far only by the person who asked).
 
 ### 6.2 What is switched off
 
@@ -607,6 +613,10 @@ member's own budget; nobody pays for someone else.
 | "Most recent other chat" tail | a shared chat is never the source and never gets one |
 | Connected apps | on for their owner, used only when the owner's own message asks, §6.3 |
 | "Always allow" for writes | ignored, §6.3 |
+| The asker's own library; the project's other chats, brief, notes and board | left out, whoever asks (PJ12) |
+| A file named by its number | only one that is in the chat (PJ12) |
+| Research runs | no start and no follow-up (PJ12) |
+| What was begun alone: a run, a planned answer, a research, a waiting approval, a job on the person's computer | ends, and its result is not posted (PJ12) |
 
 ### 6.3 Apps
 
@@ -691,22 +701,25 @@ card read-only.
 
 ### 6.5 What an answer records
 
-`BMESSAGEMETA` on the answer: `reply_to` is the `authorId` of the incoming
-message it answers; `apps_used` = `[{userId, app}]`. The chip
-reads `apps_used`.
+`BAUTHORID` of an answer is the person whose question it answers
+(`Message::replyTo()`, in the API `replyTo`). It was planned as a meta row
+`reply_to`; the column is there anyway, and a query can ask for it (PJ12,
+2026-12-28). `BMESSAGEMETA` on the answer: `apps_used` = `[{userId, app}]`.
+The chip reads `apps_used`.
 
 ### 6.6 Leaving and deleting
 
 - A member leaves or is removed: their grants are deleted, their running
-  run is stopped, their messages stay with their name. In a project their
-  sources go with them (§7, §0 #162).
+  run ends with its current step and is closed to them (PJ12), their
+  messages stay with their name. In a project their sources go with them
+  (§7, §0 #162).
 - An account is deleted: its messages in other people's chats stay as
   rows, the text becomes "Message deleted" and the name a neutral label
   (§0 #72). The AI's answers stay. Its project memory entries are
   deleted.
 - Export of personal data includes incoming messages where
   `Message::authorId()` is the person; answers have `authorId = null` and
-  stay with the chat under `BUSERID`.
+  stay with the chat under `BUSERID`. There is no such export yet.
 
 ## 7. Projects
 
@@ -717,7 +730,8 @@ reads `apps_used`.
   - Link: `UrlContentService` → text → the `FileIngestExecutor` path; meta
     `source_url`, `fetched_at`. "Refresh" repeats it into the same row.
   - Text: the `FileIngestExecutor` path with a title.
-  - Limits: the upload limits of the plan, and `PROJECTS.MAX_SOURCES`.
+  - Limits: the upload limits of the plan, and `PROJECTS.MAX_SOURCES`
+    where an operator set it (§0 #220).
 - **A chat in a project:** the knowledge folder is pinned on the server
   from `BCHATS.BPROJECTID`, not from the request. The instructions are one
   block in `ChatSystemPromptAssembler`, cut at
@@ -855,7 +869,7 @@ regenerated in the same PR.
 | `GET /projects` · `POST /projects` | PJ3 | list (pinned first) · `{name, description?}` |
 | `GET` · `PATCH` · `DELETE /projects/{uuid}` | PJ3, PJ4 | `{name, description, instructions, pinned}`; delete takes `?chats=keep \| delete` |
 | `GET /projects/{uuid}/sources` | PJ3 | rows with state `reading \| ready \| failed` |
-| `POST /projects/{uuid}/sources` | PJ3 | multipart file, or `{type: "link", url}`, or `{type: "text", title, text}` |
+| `POST /projects/{uuid}/sources` | PJ3 | multipart file, or `{type: "link", url}`, or `{type: "text", title, text}`. A refusal that has a known reason carries `code`: `project_full`, `storage_full`, `text_too_long` or `rate_limited`, the last with `resetAt` (Unix time) when the limit frees again by itself |
 | `POST /projects/{uuid}/sources/{fileId}/refresh` · `DELETE …/{fileId}` | PJ3 | |
 | `GET /projects/{uuid}/chats` · `POST /projects/{uuid}/chats` | PJ3 | list · new chat in the project `{title}` |
 | `PUT` · `DELETE /projects/{uuid}/chats/{chatId}` | PJ3 | move a chat into the project · out of it |
@@ -871,11 +885,12 @@ regenerated in the same PR.
 | `POST /push/devices` · `DELETE /push/devices/{id}` | PJ24 | `{relayDeviceId, platform, appId, keyId}` |
 
 | `GET /projects/{uuid}/board` | PJ33 | `{statusText, statusAt, done, total}`: the written status and the count of tasks the caller sees, in two queries (G37). Built in PJ33 part 1. No `cards`: the Overview computes them from `GET …/items`, which the page loads anyway (owner, 2026-12-22) |
-| `GET` · `POST /projects/{uuid}/items` | PJ30 | filter `kind`, `state`, `from`, `to` · `{kind, title, …}` |
+| `POST /projects/{uuid}/board/refresh` | PJ33 | `{queued}`: asks for the status to be written anew when the page finds it of an earlier day; queues nothing while the status is younger than five minutes, a change of the last minute waits for its own status, nothing is open, or it was asked for in the last five minutes. Built in PJ33 part 2 |
+| `GET` · `POST /projects/{uuid}/items` | PJ30 | filter `kind`, `state`, `waiting`, and `after` · `{kind, title, …}`. The list comes in parts of at most 1,000: `{items, next, openLeft}`. `after` is the `next` of the part before, `next` is null in the last part. First what is ahead (proposals, open tasks, repeating dates and dates that are not surely over), then the rest (done tasks, past dates, costs, decisions, notes), the newest first in each half; `openLeft` says that the next part still has some of the first half (§0 #219) |
 | `PATCH` · `DELETE /projects/{uuid}/items/{itemUuid}` | PJ30 | |
-| `POST /projects/{uuid}/items/{itemUuid}/accept` · `…/ignore` | PJ43 | a proposal becomes `open` · `dropped` |
+| `POST /projects/{uuid}/items/answer` | PJ43 | `{items: [uuid, …], answer: "accept" \| "reject" \| "undo"}` → `{items[], kept}`: one answer to several proposals (new items and changes that wait on an item), in one transaction; `kept` counts what no longer waits, changed since or is not in the project. One proposal alone goes through `PATCH …/items/{itemUuid}` (`state`, `proposedChange`), so there is no `accept` or `ignore` route |
 | `POST /projects/{uuid}/undo` | PJ31 | `{messageId}`, `{runId}` or `{itemUuid}`; restores from `BPROJECTITEMLOG` |
-| `POST /projects/{uuid}/items/quick` | PJ32 | `{kind: "task" \| "date", text, timezone?}` → `{items[], asTyped}`; the person's model reads the line (day, time, repetition, person), several things become several items, all `open`, source `manual`, or none. 422 with `code` `day_missing`, `not_read` or `project_full` |
+| `POST /projects/{uuid}/items/quick` | PJ32 | `{kind: "task" \| "date", text, timezone?}` → `{items[], asTyped}`; the person's model reads the line (day, time, repetition, person), several things become several items, all `open`, source `manual`, or none. 422 with `code` `day_missing`, `not_read` or, where an operator set a limit, `project_full` |
 | `POST /projects/{uuid}/items/{itemUuid}/share` | PJ20 | a private item becomes `project` (§0 #99) |
 | `GET` · `PUT /projects/{uuid}/layout` | PJ32 | `{chatWidthPercent, hidden: "none" \| "board" \| "chat"}`, per person |
 | `POST /projects/{uuid}/mails` | PJ38 | `{itemUuid, purpose}` → a draft with variants |
@@ -884,20 +899,24 @@ regenerated in the same PR.
 | `GET /projects/{uuid}/calendar-feed` · `POST …/renew` | PJ37 | the caller's subscription address · a new one, the old answers 404 |
 | `GET /projects/feed/{token}.ics` | PJ37 | no session; the token is the only key; `text/calendar`, the open and done dates the token's member may see, `Cache-Control: private, max-age=900` |
 | `GET` · `POST /me/sender-addresses` · `DELETE …/{id}` | PJ40 | further own addresses for forwarding; `POST` mails a confirmation link |
-| `GET /projects/{uuid}/search?q=` | PJ34 | hits in all chats of the project the caller can see |
+| `GET /projects/{uuid}/search?q=&offset=` | PJ34 | messages (paged by `next`) and names of the chats the caller can see, plus board items and files by name with the first page |
 | `GET` · `POST /projects/{uuid}/watches` · `PATCH` · `DELETE …/{watchUuid}` | PJ44 | |
 | `GET /projects/{uuid}/since` | PJ47 | changes since the caller's last visit |
-| `GET /projects/{uuid}/sources` (exists) | PJ50 | gains `group`, `summary`, `origin`, `parentId`, `attachments`, `mail`, `takenAt`, `thumbUrl` per row and the state `unread` (§20.5) |
-| `POST /projects/{uuid}/sources/{fileId}/refresh` (exists) | PJ50a | also reads a file that is `unread` or `failed`; over the budget 429 and the file stays `unread` (§20.4) |
+| `GET /projects/{uuid}/sources` (exists) | PJ50 | gains `group`, `summary`, `origin`, `parentId`, `attachments`, `mail`, `takenAt`, `thumbUrl` per row and the state `unread` (§20.5). In parts of at most 1,000, the newest row first: `{sources, next}`, and `after` is the `next` of the part before (§0 #219) |
+| `POST /projects/{uuid}/sources/{fileId}/refresh` (exists) | PJ50a | also reads a file that is `unread` or `failed`; over the limit or the budget 429 and the file stays `unread` (§20.4) |
 | `PATCH /projects/{uuid}/sources/{fileId}` | PJ50 | `{group}`; the file counts as moved by a person |
 | `POST /projects/{uuid}/groups/rename` | PJ50 | `{from, to}`; onto an existing name the two merge |
 | `POST /projects/{uuid}/sources/read` | PJ50b | queues every file of the project that waits `unread` (§20.4) |
 | `GET /projects/{uuid}/items/{itemUuid}.ics` | PJ56 | one date as a calendar file (§21) |
-| `GET /projects/{uuid}/export` | PJ57 | the ZIP of §22; `?group=` for one group |
+| `GET /projects/{uuid}/export` | PJ57 | the ZIP of §22; `?group=` for one group, `?timezone=` for the times in it |
+| `GET /projects/{uuid}/export/plan` | PJ57 | what the ZIP will hold: groups, number of files, bytes, whether chats come along; asked before the download starts |
 | `GET` · `PUT` · `DELETE /projects/{uuid}/model` | PJ60 | the pinned model (§24.2); the owner only |
 
-The message list and the stream gain `authorId` (`int | null`, `null` on
-answers) on every message and `replyTo`, `appsUsed`, `paidBy` on answers.
+In a chat several people write in, the message list and
+`GET /messages/{id}` gain `authorId` (`int | null`, `null` on answers) on
+every message and `replyTo` on answers (PJ12); `appsUsed` and `paidBy`
+follow. The stream does not repeat them: only the person who asked reads
+it.
 
 ## 11. Configuration (`BCONFIG`)
 
@@ -919,9 +938,10 @@ existing installs ships as a migration `UPDATE`.
 | `PROJECTS` | `MEMORIES_PER_TURN` / `MAX_MEMORIES` | 8 / 300 | |
 | `PROJECTS` | `BOARD_ENABLED` | 0 | items, board, status, the extraction, `project_plan` |
 | `PROJECTS` | `BOARD_ITEMS_IN_PROMPT` / `BOARD_PROMPT_MAX_TOKENS` | 40 / 2000 | the open items an answer sees (§0 #108) |
+| `PROJECTS` | `NOTES_PROMPT_MAX_TOKENS` | not set | an operator's own limit for the notes an answer sees; not set, only the model's window limits them (§0 #216) |
 | `PROJECTS` | `CALENDAR_FEED_ENABLED` | 0 | the calendar subscription, and calendar files in and out (§16, §21), after G22 and G35 |
 | `PROJECTS` | `EXPORT_ENABLED` | 0 | the export of a project as one ZIP (§22), after G36 |
-| `PROJECTS` | `MAX_ITEMS` | 1000 | per project |
+| `PROJECTS` | `MAX_ITEMS` | not set | per project; a limit only where an operator sets one (§0 #219, #220) |
 | `PROJECTS` | `REMINDERS_ENABLED` | 0 | reminders and the weekly overview |
 | `PROJECTS` | `REMINDER_EVENING_HOUR` / `WEEKLY_DAY` / `WEEKLY_HOUR` | 19 / 1 / 8 | §15, in the person's time zone |
 | `PROJECTS` | `MAIL_ENABLED` | 0 | the mail preview (copy, mail app) and "Send" through Microsoft 365 |
@@ -934,10 +954,10 @@ existing installs ships as a migration `UPDATE`.
 | `PUSH` | `RELAY_URL` | empty | set by the seeder to Synaplan's relay once it exists |
 | `PUSH` | `DELAY_SECONDS` | 20 | §8.4 |
 | `FILES` | `MAIL_ENABLED` | 0 | `.eml` and `.msg` are accepted as files and read (§20.3). Off: refused as today |
-| `PROJECTS` | `MAX_SOURCES` | 500 | per project, from PJ50 on (50 until then; a code default, no row is seeded) |
+| `PROJECTS` | `MAX_SOURCES` | not set | per project; a limit only where an operator sets one (§0 #219, #220). It was 50 until PJ50 and 500 until 2026-12-28, a code default; no row was ever seeded |
 | `PROJECTS` | `MAIL_MAX_ATTACHMENTS` / `MAIL_MAX_DEPTH` | 25 / 2 | §20.3 |
 | `PROJECTS` | `CALENDAR_FILE_MAX_EVENTS` | 500 | §21 |
-| `PROJECTS` | `EXPORT_MAX_MB` | 2048 | §22 |
+| `PROJECTS` | `EXPORT_MAX_MB` | none | §22; an operator may set a limit of their own (§0 #152) |
 | `PROJECTS` | `SHARING_ENABLED` | 0 | members, writing together, the People tab (R3). Takes the place of `SHARED_CHATS.ENABLED`, which is not built (§0 #124) |
 | `PROJECTS` | `CALDAV_ENABLED` / `OPENPROJECT_ENABLED` | 0 / 0 | the connectors of §25 |
 
@@ -1050,6 +1070,12 @@ owner.
   `[[lang:xx]]`, the language it is written in; the page puts the time
   words into that language. The computed line reads "As
   of today, {time}. {done} of {total} tasks are done."
+- **As built, 2026-12-22 (PJ33 part 2).** The page asks with `POST
+  /projects/{uuid}/board/refresh` when the status it read is of an
+  earlier day on its screen or missing, once per project and day. The
+  server decides (`ProjectStatusRefresh`) and queues the same unit with
+  `opened`, without the 30 seconds of wait. The call is counted to the
+  person who opened the project, and the status is in their language.
 - **No time words from the model.** The model returns dates as
   `[[since:2026-11-22]]` and `[[on:2026-11-30T10:00]]`; the client renders
   "for four days" and "on Monday at 10" at the moment it shows the text, so
@@ -1189,7 +1215,9 @@ owner.
 - **Also after the chat has left.** A message written while its chat was
   in a project is marked (the per-message meta, key `project`). A marked
   message is never input to personal memory, to a digest or to the tail,
-  also after the chat was moved out of the project.
+  also after the chat was moved out of the project. The same mark, with the
+  value `0`, is on a message written after that in a chat several people
+  wrote in: the answers there know what the others wrote (PJ12).
 - **The other direction.** A project chat gets the project's instructions,
   its files and, from R2 on, its notes (§13, `05` §4). It gets nothing the
   person said elsewhere.
@@ -1246,8 +1274,9 @@ file, with the project and with the account (`ProjectEraser`, G29).
 
 - The project is read from the chat's row on the server, never from the
   request.
-- A full project (`MAX_SOURCES`) does not stop a chat: the file stays a
-  chat attachment, and the chat says so once.
+- A full project (only where an operator set `MAX_SOURCES`, §0 #220) does
+  not stop a chat: the file stays a chat attachment, and the chat says so
+  once.
 - Deleting the chat keeps the file in the project. Moving the chat out of
   the project keeps it too; the chat still shows its own attachments and
   no longer searches the project (§0 #7).
@@ -1358,9 +1387,15 @@ file, with the project and with the account (`ProjectEraser`, G29).
 - **The brake is the budget.** When the person's rate limit or budget
   stops a unit, the file stays stored and the row shows `unread`: "Not
   read yet" + "Read now". "Read now" is `POST …/sources/{fileId}/refresh`
-  for one row and `POST …/sources/read` for all of them; over the budget
-  both answer 429 and nothing changes. A file that is read and gives no
-  text is `failed` with the reason and "Try again".
+  for one row and `POST …/sources/read` for all of them; over either
+  both answer 429 and nothing changes. `code` says which one it is:
+  `rate_limited`, with `resetAt` when the limit frees again by itself, or
+  `budget_used_up`. `resetAt` is the last second that is still refused,
+  so the page names the minute after it. Without `resetAt` the page names
+  the step that is left: a larger plan where one can be bought, the
+  person who runs the server where it sells none, and no step otherwise.
+  A file that is read and gives no text is `failed` with the reason and
+  "Try again".
 - **Until PJ50b** there is no queue: an uploaded picture, film or
   recording waits `unread` until someone presses "Read now" (PJ50a).
 - A picture's capture time goes into `BTAKENAT` when the server can read
@@ -1391,9 +1426,13 @@ behind `PROJECTS.CALENDAR_FEED_ENABLED`, like the subscription.
   on that day. Its `UID` is the item's `BUUID`.
 - **Out, a file.** `GET /projects/{uuid}/items/{itemUuid}.ics` gives one
   date as an iCalendar file with the same `UID` as in the feed, so a
-  calendar that has both shows it once.
+  calendar that has both shows it once. A dropped date answers 404.
+- **An older server.** `calendarFiles`, `place`, `calendar` of a file,
+  `proposedChangeFile` and `proposedChangeFileGone` are not required in
+  the API description: an app can be newer than its server.
 - **In.** An `.ics` project file, and the calendar part of a mail that is
-  a project file (§20.3), are read once after indexing. Every event
+  a project file (§20.3), are read once after indexing. Every event that
+  is running or still to come (§0 #222)
   becomes a `date` item in state `proposed` with `BSOURCEKIND = file` and
   the file as `BSOURCEID` (stage 3 of `05` §3).
 - **The same event again.** An event's `UID` is kept on its item as its
@@ -1403,7 +1442,9 @@ behind `PROJECTS.CALENDAR_FEED_ENABLED`, like the subscription.
   look, before it is stored and before it is matched, so none is cut
   and no `UID` can pass for another. A later file or mail with that
   `UID` is the
-  same event, whichever upload brought it. The match is made inside the
+  same event, whichever upload brought it. `BSOURCEVERSION`, varchar(32)
+  null, keeps the version that was seen last, also of a change that was
+  refused, and `BPLACE` the place (§0 #221). The match is made inside the
   project and inside what the person may see. Only a newer version counts
   (`SEQUENCE`, then `DTSTAMP`); an older or equal one changes nothing.
   - The item is still `proposed`: the proposal is updated in place.
@@ -1448,7 +1489,21 @@ behind `PROJECTS.CALENDAR_FEED_ENABLED`, like the subscription.
   the day of the series it replaces; the series itself is left for the
   person to change. A single date from a series goes out as a single
   event.
-- **Limits.** 1 MB and `CALENDAR_FILE_MAX_EVENTS` (500) per file.
+- **Limits.** 1 MB and `PROJECTS.CALENDAR_FILE_MAX_EVENTS` (500) per file
+  (§0 #223). Both are checked on the raw text, before anything is parsed.
+- **A series in another zone.** One whose clock changes on other days than
+  the project's comes in as its next single date: an item repeats in the
+  project's zone, so it would be an hour off for some weeks.
+- **Where it came from.** An invitation out of a mail goes by its mail, not
+  by `invite.ics`. A change to a confirmed date names the calendar file or
+  the mail that asks for it: `proposedChangeFile`, and
+  `proposedChangeFileGone` when that has left the project. The date itself
+  goes by that file only after a yes, and no longer once the yes is taken
+  back.
+- **What does not come in.** Attendees, organizers and their addresses,
+  alarms and attachments.
+- **What cannot be shown.** A cancelled single occurrence of a series the
+  project holds as one item: the item has no exceptions.
 - **Zones.** `TZID` is honoured, Windows zone names are mapped, a time
   without a zone is read in the project's zone, and an all-day event
   stays on its day (G35).
@@ -1463,19 +1518,37 @@ no entry.
 
 | Path in the ZIP | Holds |
 | --------------- | ----- |
-| `files/{group}/{name}` | every project file the caller may see, as it was uploaded or made |
+| `files/{group}/{name}` | every project file the caller may see, as it was uploaded or made; a stored link or text as `.md` |
 | `tasks.csv` | the tasks: title, state, due, person, belongs to, source, created, changed. RFC 4180, UTF-8, one header row |
 | `dates.ics` | the dates, as §21 writes them |
 | `costs.csv`, `decisions.csv` | when there are some |
 | `notes.md` | the notes, one per line, with who and when |
-| `chats/{title}.md` | the project's chats the caller may see, as today's chat export writes them |
+| `chats/{title}.md` | the project's chats the caller may see, as the chat export writes them, with the name each other person stored (or "Another person") above their messages, and without the cost of an answer somebody else asked for; a chat without a message is left out |
 | `project.json` | name, instructions, zone, currency, every item with every field, the list of files with group and line. Its schema is `docs/schemas/project-export.schema.json` |
 
 - Proposed and dropped items are in `project.json` only, marked as such.
 - Nothing private of another member is inside (G36, G38).
-- The ZIP is written piece by piece and never held in memory. Above
-  `PROJECTS.EXPORT_MAX_MB` (2048) the answer is one sentence, and
-  `?group=` exports one group at a time.
+- The ZIP is written piece by piece and never held in memory. There is no
+  size limit by default. Where an operator sets `PROJECTS.EXPORT_MAX_MB`,
+  the answer above it is one sentence, and `?group=` exports one group at
+  a time (§0 #152).
+- `GET /projects/{uuid}/export/plan` says beforehand whether the project
+  is too large, which groups it has, whether an export of this person is
+  still running (`running`), whether the server sends as many exports of
+  other people as it may (`busy`), and whether chats are left out.
+- Where the administrator turned the export of chats off, there is no
+  `chats/`, and `project.json` says so in `leftOut`.
+- One export at a time per person (`429 export_running`). It runs in the
+  pool for long answers. All exports of one server together take at most a
+  quarter of that pool, `max(1, FRANKENPHP_STREAM_WORKER_NUM / 4)` rounded
+  down, 4 with the default of 16. Past it the answer comes at once:
+  `503 export_busy` with `Retry-After: 60`, and the app says that other
+  people's exports are running and to try again in a few minutes. There is
+  no setting for it; the number follows the pool.
+- The CSV files have English column names, a comma and a UTF-8 BOM; a cell
+  that a spreadsheet would run as a formula gets a `'` in front.
+- The phone app lets the system write the file: Android into Documents,
+  iOS through the share sheet. The token travels as a header only.
 - The export holds no secret: no feed address, no forwarding address.
 
 ## 23. Private things in a shared project (R3)
@@ -1584,8 +1657,8 @@ may pick a better one of the same kind.
 | G27 | live corpus with a second reader, and recorded answers and verdicts | `backend/tests/Eval/ProjectFiles/` (`corpus.json`, `recorded.json`), `app:eval:project-files`, unit tests for the clean-up |
 | G28, G38 | route list test | `backend/tests/Controller/ProjectAccessMatrixTest.php` |
 | G29 | table list test | `backend/tests/Integration/Service/Project/ProjectErasureCoverageTest.php` |
-| G30, G32, G34, G42 | Playwright | `frontend/tests/e2e/tests/projects*.spec.ts`, `layout.spec.ts` |
-| G31, G37 | query count | `backend/tests/Integration/Service/Project/` |
+| G30, G32, G34, G42 | Playwright | `frontend/tests/e2e/tests/projects*.spec.ts`, `layout.spec.ts`; the pictures of G34 `visual.spec.ts` |
+| G31, G37 | query count; G37 also the size as sent | `backend/tests/Integration/Service/Project/` |
 | G35 | corpus with gold files | `backend/tests/Fixtures/calendar/` |
 | G36 | integration | `backend/tests/Integration/Service/Project/` |
 | G39 | corpus without a model | `backend/tests/Unit/Service/Project/` |

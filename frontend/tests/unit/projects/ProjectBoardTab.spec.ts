@@ -2,24 +2,34 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { computed, nextTick, ref } from 'vue'
 import ProjectBoardTab from '@/components/projects/ProjectBoardTab.vue'
+import type { ItemsRest } from '@/composables/useProjectItemList'
 import type { ProjectItems } from '@/composables/useProjectItems'
 import type { ProjectQuickAdd } from '@/composables/useProjectQuickAdd'
 import type { BoardItem } from '@/services/api/projectBoardApi'
 import { boardItem, englishI18n } from './fixtures'
 
-function boardOf(items: BoardItem[], state: { loading?: boolean; failed?: boolean } = {}) {
+function boardOf(
+  items: BoardItem[],
+  state: { loading?: boolean; failed?: boolean; rest?: ItemsRest } = {}
+) {
   const list = ref(items)
   return {
     items: list,
     loading: ref(state.loading ?? false),
     failed: ref(state.failed ?? false),
+    rest: ref<ItemsRest>(state.rest ?? null),
     busy: ref(new Set<string>()),
     openTasks: computed(() => list.value.length),
     load: vi.fn(async () => undefined),
+    arrived: vi.fn(async () => undefined),
     add: vi.fn(),
     setDone: vi.fn<ProjectItems['setDone']>(async () => undefined),
     answer: vi.fn<ProjectItems['answer']>(async () => undefined),
+    answerAll: vi.fn<ProjectItems['answerAll']>(async () => undefined),
     remove: vi.fn<ProjectItems['remove']>(async () => undefined),
+    edit: vi.fn(async () => true),
+    savesDates: computed(() => true),
+    saveDate: vi.fn(async () => undefined),
   } satisfies ProjectItems
 }
 
@@ -256,6 +266,135 @@ describe('the Tasks and Calendar tabs of a project', () => {
     await flushPromises()
     expect(c.get(filter('past')).attributes('aria-pressed')).toBe('true')
     expect(c.text()).toContain('Visit')
+  })
+})
+
+describe('a board tab of which a part is still missing', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 11, 21, 14, 0))
+  })
+  afterEach(() => vi.useRealTimers())
+
+  const REST = '[data-testid="text-project-items-rest"]'
+  const late = boardItem({ id: 'late', title: 'Call the bank', dueAt: '2026-12-18' })
+  const finished = boardItem({ id: 'finished', title: 'Measure the niche', state: 'done' })
+
+  it('counts what is open, and the done tasks only once all of them are there', async () => {
+    const board = boardOf([late, finished], { rest: 'loading' })
+    const w = tab('task', board)
+
+    expect(w.get(`${group('overdue')} h3`).text()).toBe('Overdue · 1')
+    expect(w.get(`${group('done')} h3`).text()).toBe('Done')
+    expect(w.get(REST).text()).toBe('Loading more entries …')
+    expect(w.get(REST).attributes('role')).toBe('status')
+
+    board.rest.value = null
+    await nextTick()
+    expect(w.get(`${group('done')} h3`).text()).toBe('Done · 1')
+    expect(w.find(REST).exists()).toBe(false)
+  })
+
+  it('does not say that there is nothing while more may come', async () => {
+    const none = tab('task', boardOf([], { rest: 'loading' }))
+    expect(none.find('[data-testid="text-project-tasks-empty"]').exists()).toBe(false)
+    expect(none.find('[data-testid="text-project-items-none"]').exists()).toBe(false)
+    expect(none.find(REST).exists()).toBe(true)
+
+    // What is open is all there: of that it can be said.
+    await none.get(filter('open')).trigger('click')
+    expect(none.find('[data-testid="text-project-items-none"]').exists()).toBe(true)
+    expect(none.find(REST).exists()).toBe(false)
+  })
+
+  it('does the same on Past, while the dates that come are all there', async () => {
+    const past = boardItem({ id: 'visit', kind: 'date', title: 'Visit', startAt: '2026-11-03' })
+    const next = boardItem({ id: 'notary', kind: 'date', title: 'Notary', startAt: '2026-12-24' })
+    const w = tab('date', boardOf([past, next], { rest: 'loading' }))
+    expect(w.get(`${group('week')} h3`).text()).toBe('Next 7 days · 1')
+    expect(w.find(REST).exists()).toBe(false)
+
+    await w.get(filter('past')).trigger('click')
+    expect(w.get(`${group('2026-11')} h3`).text()).toBe('November 2026')
+    expect(w.find(REST).exists()).toBe(true)
+  })
+
+  it('says so when the rest did not come, and offers to try again', async () => {
+    const board = boardOf([late], { rest: 'failed' })
+    const w = tab('task', board)
+    expect(w.text()).toContain('Call the bank')
+    expect(w.get('[role="alert"]').text()).toBe('The other entries could not be loaded.')
+
+    await w.get('[data-testid="btn-project-items-rest-retry"]').trigger('click')
+    expect(board.load).toHaveBeenCalledOnce()
+  })
+})
+
+describe('a board tab with a long group', () => {
+  const many = Array.from({ length: 130 }, (_, i) =>
+    boardItem({
+      id: `t${i}`,
+      title: `Task ${i}`,
+      createdAt: `2026-12-01T09:${String(i % 60).padStart(2, '0')}:00+00:00`,
+    })
+  )
+  const rows = '[data-testid^="item-project-board-"]'
+
+  it('starts with a hundred rows under the full number', async () => {
+    const w = tab('task', boardOf(many))
+    expect(w.get(`${group('noDate')} h3`).text()).toContain('· 130')
+    expect(w.findAll(rows)).toHaveLength(100)
+
+    await w.get('[data-testid="btn-project-rows-all"]').trigger('click')
+    expect(w.findAll(rows)).toHaveLength(130)
+  })
+
+  it('names no number of done tasks before all of them are there', () => {
+    const done = many.map((item) => ({ ...item, state: 'done' as const }))
+    const w = tab('task', boardOf(done, { rest: 'loading' }))
+    expect(w.get('[data-testid="btn-project-rows-all"]').text()).toBe('Show all')
+  })
+
+  it('opens for a task that is no longer done, and the keyboard goes with it', async () => {
+    const item = boardItem({
+      id: 'back',
+      title: 'Buy milk',
+      state: 'done',
+      createdAt: '2026-12-02T09:00:00+00:00',
+    })
+    const board = boardOf([...many, item])
+    vi.mocked(board.setDone).mockImplementation(async () => {
+      board.items.value = [...many, { ...item, state: 'open' }]
+    })
+    const w = mount(ProjectBoardTab, {
+      props: { kind: 'task', board, quick: quickOf() },
+      global: { plugins: [englishI18n()] },
+      attachTo: document.body,
+    })
+    const box = (key: string) =>
+      w.get<HTMLInputElement>(`${group(key)} [data-testid="item-project-board-back"] input`)
+
+    box('done').element.focus()
+    await box('done').setValue(false)
+    await flushPromises()
+
+    expect(document.activeElement).toBe(box('noDate').element)
+    w.unmount()
+  })
+
+  it('opens for what was just added, which stands at its end', async () => {
+    const board = boardOf(many)
+    const added = boardItem({
+      id: 'new',
+      title: 'Buy milk',
+      createdAt: '2026-12-02T09:00:00+00:00',
+    })
+    const w = tab('task', board, quickOf(board, [added]))
+
+    await w.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(w.find('[data-testid="item-project-board-new"]').exists()).toBe(true)
   })
 })
 

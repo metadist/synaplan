@@ -10,6 +10,7 @@
     <ProjectChatPane
       v-show="chatShown"
       :key="project.id"
+      ref="chatPane"
       :project-id="project.id"
       :class="wide ? (tabsShown ? 'flex-none' : 'flex-1') : 'order-2 flex-1'"
       :style="wide && tabsShown ? { width: `${chatPercent}%` } : {}"
@@ -49,33 +50,27 @@
       :class="tabsClass"
       :aria-label="$t('projects.panes.tabs')"
       data-testid="section-project-tabs"
-      v-on="drop.handlers"
+      v-on="handlers"
     >
-      <ProjectDropOverlay v-if="drop.dragging.value" :name="project.name" />
+      <ProjectDropOverlay
+        v-if="dragging"
+        :name="project.name"
+        :calendar="calendarFiles.here.value"
+      />
       <div
         class="mx-auto w-full max-w-4xl px-3 sm:px-4 md:px-6"
         :class="[wide ? 'pt-4' : 'pt-2', { 'pb-4': !chatTab }]"
       >
-        <!-- One column leaves the room to the chat: the head is tighter there. -->
-        <ProjectHeader :project="project" :class="{ '!mb-2': !wide }">
-          <template v-if="wide" #actions>
-            <button
-              type="button"
-              class="icon-ghost inline-flex h-9 w-9 items-center justify-center rounded-lg"
-              :aria-label="chatLabel"
-              :title="chatLabel"
-              :aria-pressed="!chatShown"
-              data-testid="btn-project-toggle-chat"
-              @click="layout.toggle('chat')"
-            >
-              <component
-                :is="chatShown ? ChevronDoubleLeftIcon : ChevronDoubleRightIcon"
-                class="h-5 w-5"
-                aria-hidden="true"
-              />
-            </button>
-          </template>
-        </ProjectHeader>
+        <ProjectWorkspaceHead
+          :project="project"
+          :wide="wide"
+          :chat-tab="chatTab"
+          :chat-shown="chatShown"
+          @toggle-chat="layout.toggle('chat')"
+          @open-chat="showChat"
+          @open-item="openItem"
+          @open-file="showFile"
+        />
 
         <TabNav
           :model-value="tab"
@@ -91,21 +86,37 @@
             :board="board"
             :currency="project.currency"
             :status="status"
+            :files="boardFiles"
             @open="openFrom"
+            @open-file="showFile"
           />
-          <ProjectBoardTab v-else-if="tab === 'tasks'" kind="task" :board="board" :quick="quick" />
           <ProjectBoardTab
-            v-else-if="tab === 'calendar'"
-            kind="date"
+            v-else-if="tab === 'tasks' || tab === 'calendar'"
+            :key="tab"
+            :kind="tab === 'tasks' ? 'task' : 'date'"
             :board="board"
             :quick="quick"
+            :calendar="calendarFiles"
+            @open-file="showFile"
           />
           <ProjectFilesTab v-if="tab === 'files'" :project="project" :files="files" />
           <!-- Stays mounted so an unsaved draft survives a tab switch. -->
-          <ProjectInstructionsTab v-show="tab === 'ai'" :project="project" />
+          <ProjectAiTab
+            v-show="tab === 'ai'"
+            :project="project"
+            :board="board"
+            @open-chat="showChat"
+            @open-file="showFile"
+          />
         </div>
       </div>
     </section>
+    <ProjectFilePreview
+      :file="sourceFile.file.value"
+      :attachments="sourceFile.attachments.value"
+      @close="sourceFile.close"
+      @open="showFile"
+    />
   </div>
 </template>
 
@@ -114,18 +125,24 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronDoubleLeftIcon, ChevronDoubleRightIcon } from '@heroicons/vue/24/outline'
 import TabNav, { type TabNavItem } from '@/components/TabNav.vue'
+import ProjectAiTab from './ProjectAiTab.vue'
 import ProjectBoardTab from './ProjectBoardTab.vue'
 import ProjectChatPane from './ProjectChatPane.vue'
 import ProjectDropOverlay from './ProjectDropOverlay.vue'
+import ProjectFilePreview from './ProjectFilePreview.vue'
 import ProjectFilesTab from './ProjectFilesTab.vue'
-import ProjectHeader from './ProjectHeader.vue'
-import ProjectInstructionsTab from './ProjectInstructionsTab.vue'
 import ProjectOverviewTab from './ProjectOverviewTab.vue'
 import ProjectPaneDivider from './ProjectPaneDivider.vue'
+import ProjectWorkspaceHead from './ProjectWorkspaceHead.vue'
 import { usePageDrop, type PageDrop } from '@/composables/usePageDrop'
 import type { ProjectFiles } from '@/composables/useProjectFiles'
+import { useProjectBoardFiles } from '@/composables/useProjectBoardFiles'
+import { useProjectBoardOpened } from '@/composables/useProjectBoardOpened'
+import { useProjectCalendarFiles } from '@/composables/useProjectCalendarFiles'
 import { useProjectItems } from '@/composables/useProjectItems'
+import { useProjectOpening } from '@/composables/useProjectOpening'
 import { useProjectQuickAdd } from '@/composables/useProjectQuickAdd'
+import { useProjectSourceFile } from '@/composables/useProjectSourceFile'
 import { useProjectStatus } from '@/composables/useProjectStatus'
 import { useProjectWorkspaceTab } from '@/composables/useProjectWorkspaceTab'
 import {
@@ -150,20 +167,29 @@ const PANES_MIN_WIDTH = 800
 /** The chat is never narrower than this many pixels beside the tabs. */
 const CHAT_MIN_WIDTH = 420
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const layout = useProjectLayout()
 /** The board's items, for the Tasks and Calendar tabs and the count on the tab. */
 const projectId = toRef(() => props.project.id)
 const board = useProjectItems(projectId)
 /** The written status on top of the Overview; it outlives a change of the tab. */
-const status = useProjectStatus(projectId, board)
+const status = useProjectStatus(projectId, board, locale)
+/** The files the board has yet to read; asking has it read them. */
+const boardFiles = useProjectBoardFiles(projectId, props.files, board)
 /** The lines to add a task or a date: what is typed there survives a change of the tab. */
 const quick = useProjectQuickAdd(projectId, board.add)
 
+/** The file an item was read from, opened from the item. */
+const sourceFile = useProjectSourceFile(projectId, props.files, () => void board.load())
+const showFile = sourceFile.open
+
 const root = ref<HTMLElement | null>(null)
+const chatPane = ref<InstanceType<typeof ProjectChatPane> | null>(null)
 const wide = ref(true)
 const pageWidth = ref(0)
-const { tab, pick, fitted } = useProjectWorkspaceTab(projectId, board, wide)
+const { tab, pick, reading, fitted } = useProjectWorkspaceTab(projectId, board, wide)
+const calendarFiles = useProjectCalendarFiles(projectId, props.files, board, tab, boardFiles)
+const { openFrom, openItem } = useProjectOpening(root, board, pick)
 
 /** The narrowest chat, as a share of this page: its smallest share, or its smallest width. */
 const minPercent = computed(() => {
@@ -177,15 +203,23 @@ const chatPercent = computed(() => Math.max(layout.chatWidth.value, minPercent.v
 const chatTab = computed(() => !wide.value && tab.value === 'chat')
 const chatShown = computed(() => (wide.value ? layout.hidden.value !== 'chat' : chatTab.value))
 const tabsShown = computed(() => !wide.value || layout.hidden.value !== 'tabs')
+// Before the page is measured and the board is read, it may still move to the chat or to Files.
+const settled = computed(() => pageWidth.value > 0 && !reading())
+const boardTab = computed(() => ['overview', 'tasks', 'calendar'].includes(tab.value))
+useProjectBoardOpened(
+  projectId,
+  computed(() => settled.value && tabsShown.value && boardTab.value)
+)
+/**
+ * Beside the chat, whose scrolling closes a menu that lost its button, the
+ * gutter keeps the content in place when a growing list brings the scrollbar.
+ */
 const tabsClass = computed(() => {
-  if (wide.value) return 'flex-1 overflow-y-auto'
+  if (wide.value) return 'flex-1 overflow-y-auto scroll-gutter'
   return chatTab.value ? 'order-1 flex-none' : 'order-1 flex-1 overflow-y-auto'
 })
 const tabsLabel = computed(() =>
   t(tabsShown.value ? 'projects.panes.hideTabs' : 'projects.panes.showTabs')
-)
-const chatLabel = computed(() =>
-  t(chatShown.value ? 'projects.panes.hideChat' : 'projects.panes.showChat')
 )
 
 const tabs = computed<TabNavItem[]>(() => [
@@ -210,30 +244,23 @@ const tabs = computed<TabNavItem[]>(() => [
 ])
 
 /** Whatever is dropped on the project's side goes to its files; the chat keeps its own drop. */
-const drop = usePageDrop((dropped) => {
+const { dragging, handlers } = usePageDrop((dropped) => {
+  if (calendarFiles.take(dropped)) return
   pick('files')
   emit('dropped', dropped)
 })
 
-/** From the Overview to a tab: the keyboard goes along, to the tab, to its line or to one item. */
-async function openFrom(
-  id: 'tasks' | 'calendar',
-  focus: 'tab' | 'line' | 'item',
-  itemId?: string
-): Promise<void> {
-  pick(id)
-  await nextTick()
-  const first = (target: string): HTMLElement | undefined => {
-    const found = [...(root.value?.querySelectorAll<HTMLElement>(target) ?? [])]
-    return found.find((el) => el.offsetParent !== null) ?? found[0]
+/** A chat, or one message of it: on screen, also where the chat side was hidden. */
+async function showChat(chatId: number, messageId?: number): Promise<void> {
+  if (!wide.value) pick('chat')
+  else if (!chatShown.value) layout.toggle('chat')
+  if (messageId === undefined) {
+    chatPane.value?.open(chatId)
+    return
   }
-  // An item that is not in the tab's list leaves the keyboard on the tab.
-  const row = focus === 'item' ? `[data-testid="item-project-board-${itemId}"]` : null
-  const inRow = row ? first(`${row} input, ${row} button`) : undefined
-  inRow?.scrollIntoView?.({ block: 'nearest' })
-  const target =
-    focus === 'line' ? '[data-testid="input-project-quick"]' : `[data-testid="tab-project-${id}"]`
-  ;(inRow ?? first(target))?.focus()
+  // Only a chat on screen can be scrolled.
+  await nextTick()
+  await chatPane.value?.openMessage(chatId, messageId)
 }
 
 /** One arrow key: a step from where the divider stands, never under the narrowest chat. */

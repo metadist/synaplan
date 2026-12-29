@@ -10,13 +10,17 @@ use App\Repository\ChatRepository;
 use App\Repository\MessageMetaRepository;
 use App\Repository\UserRepository;
 use App\Service\Chat\Incognito\IncognitoSessions;
+use App\Service\Chat\Shared\ChatWriters;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\Project\Item\ProjectZone;
 use App\Service\Project\ProjectChatScope;
 
 /**
  * Reads the person, the chat and the project from the database at every
- * unit, never from the checkpoint: a suspended account, a deleted chat or a
- * chat moved out of its project takes effect at the next unit.
+ * unit, never from the checkpoint: a suspended account, a deleted chat, a
+ * chat moved out of its project or a right to write that was taken back takes
+ * effect at the next unit. So does letting others write in a chat: a run that
+ * began before them may have read what is not for them.
  */
 final readonly class ResolvingChatRunWorld implements ChatRunWorld
 {
@@ -27,6 +31,8 @@ final readonly class ResolvingChatRunWorld implements ChatRunWorld
         private ChatLoopConfig $config,
         private IncognitoSessions $incognito,
         private MessageMetaRepository $meta,
+        private ChatWriters $writers,
+        private SharedChats $shared,
     ) {
     }
 
@@ -47,11 +53,20 @@ final readonly class ResolvingChatRunWorld implements ChatRunWorld
                 : ChatRunEnd::ChatGone;
         }
         $chat = $this->chats->find($state->chatId);
-        if (!$chat instanceof Chat || $chat->getUserId() !== $state->userId) {
+        if (!$chat instanceof Chat) {
             return ChatRunEnd::ChatGone;
         }
+        if (!$this->writers->allows($user, $chat)) {
+            // Removed from the chat while the run worked: it ends, and what it said so far stays.
+            return ChatRunEnd::StoppedByUser;
+        }
+        $shared = $this->shared->counts($chat);
+        if ($shared && !$state->shared) {
+            return ChatRunEnd::ChatShared;
+        }
+        $project = $this->projects->forChat($chat, $this->screenZone($state))?->within($state->window);
 
-        return new ChatRunScope($user, $chat, $this->projects->forChat($chat, $this->screenZone($state)));
+        return new ChatRunScope($user, $chat, $project, shared: $shared);
     }
 
     /**

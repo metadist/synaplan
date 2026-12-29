@@ -44,6 +44,11 @@
       "resetDefaultsSuccess": "Empfohlene Modelle wurden übernommen",
       "resetDefaultsNoneApplied": "Es konnte kein empfohlenes Modell übernommen werden – es ist noch kein KI-Anbieter konfiguriert. Hinterlege zuerst einen API-Schlüssel.",
       "resetDefaultsError": "Empfohlene Modelle konnten nicht übernommen werden",
+      "resetToPlan": "Auf {plan}-Standard zurücksetzen",
+      "resetToPlanConfirm": "Zu den Standardmodellen deines {plan}-Tarifs zurückkehren? Deine eigene Modellauswahl wird entfernt.",
+      "resetToPlanSuccess": "Deine Modelle stehen wieder auf dem {plan}-Standard",
+      "resetToPlanError": "Zurücksetzen auf den Tarif-Standard fehlgeschlagen",
+      "planDefaultsHint": "Dein {plan}-Tarif bringt eigene Standardmodelle mit. Du kannst jedes davon hier ändern. „Auf {plan}-Standard zurücksetzen“ stellt sie wieder her.",
       "tableName": "Name",
       "tableService": "Anbieter",
       "tableRating": "Bewertung",
@@ -505,7 +510,8 @@
         "schedule": "per Zeitplan",
         "chat": "aus dem Chat",
         "inbound_email": "eingehende E-Mail",
-        "webhook": "von einem anderen System gestartet"
+        "webhook": "von einem anderen System gestartet",
+        "file_event": "Änderung in einer beobachteten Datei, einem Ordner oder einer Seite"
       },
       "autoPauseTitle": "Automatisch pausiert",
       "autoPauseBody": "Diese Aufgabe ist dreimal hintereinander fehlgeschlagen. Behebe das Problem und setze sie fort.",
@@ -567,14 +573,20 @@
         "scheduled": "Geplant — erste Ausführung {when}",
         "running": "Läuft gerade",
         "lastRun": "Letzte Ausführung: {when}",
-        "autoPaused": "Automatisch pausiert"
+        "autoPaused": "Automatisch pausiert",
+        "agentPaused": "Läuft nicht: Der Agent dieser Aufgabe ist pausiert",
+        "agentArchived": "Läuft nicht: Der Agent dieser Aufgabe ist archiviert"
       },
       "schedule": {
         "off": "Kein Zeitplan",
         "hourly": "Jede Stunde",
         "daily": "Jeden Tag",
         "weekdays": "Jeden Werktag",
-        "webhook": "Ein anderes System darf dies starten"
+        "webhook": "Ein anderes System darf dies starten",
+        "setByAgent": "Diesen Zeitplan hat der Agent gesetzt: {expression} ({tz}). Ändere ihn beim Agenten.",
+        "custom": "Eigener Zeitplan: {expression} ({tz})",
+        "customOption": "Eigener Zeitplan",
+        "watchedFolder": "Eine beobachtete Datei oder ein beobachteter Ordner in deiner Cloud startet diese Aufgabe. Um das zu ändern, beende dort die Beobachtung."
       },
       "summary": {
         "simple": "Läuft {when}.",
@@ -587,7 +599,8 @@
           "schedule": "nach Zeitplan",
           "inboundEmail": "wenn neue E-Mails eintreffen",
           "chat": "wenn eine passende Chat-Nachricht eintrifft",
-          "webhook": "wenn ein anderes System es aufruft"
+          "webhook": "wenn ein anderes System es aufruft",
+          "fileEvent": "wenn sich eine beobachtete Datei oder ein beobachteter Ordner in deiner Cloud ändert"
         },
         "reads": {
           "instruction": "diese Anweisung",
@@ -611,7 +624,7 @@
         "emailHint": "Jede Ausführung mailt dir das Ergebnis. Keine Freigabe nötig — es geht nur an dich.",
         "changeFailed": "Das Ziel für das Ergebnis konnte nicht geändert werden."
       },
-      "waitingNotice": "Es wurde noch nichts versendet oder gespeichert — diese Ausführung wartet auf deine Freigabe. Erst wenn du unter Freigaben zustimmst, wird etwas gesendet.",
+      "waitingNotice": "Diese Ausführung wartet auf deine Freigabe. Die wartenden Schritte laufen erst, wenn du unter Freigaben zustimmst.",
       "approvalExpired": "Freigabe abgelaufen",
       "rejectedBy": "Abgelehnt von {name}",
       "tabs": {
@@ -1278,6 +1291,7 @@
         "message_digest": "Langzeitgedächtnis",
         "voice_live": "Live-Gespräch",
         "transcription": "Transkription",
+        "read_aloud": "Vorlesen",
         "vision": "Bildanalyse",
         "demo": "Demo"
       },
@@ -1305,6 +1319,7 @@
     },
     "setByAdmin": "Von Ihrer Verwaltung festgelegt",
     "fromGroup": "Vorgabe Ihrer Gruppe",
+    "fromPlan": "{plan}-Standard",
     "aiSettings": {
       "title": "KI-Einstellungen",
       "subtitle": "Lege fest, welches KI-Modell welche Arbeit übernimmt, und schreibe Themen, die der KI sagen, wie sie antworten soll.",

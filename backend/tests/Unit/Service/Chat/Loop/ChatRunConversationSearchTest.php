@@ -8,8 +8,13 @@ use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\ChatMessageSearchRepository;
+use App\Repository\ProjectChatSearchRepository;
+use App\Repository\UserRepository;
 use App\Service\Chat\Loop\ChatRunConversationSearch;
+use App\Service\Chat\Loop\ChatRunProjectChats;
 use App\Service\Chat\Loop\ChatRunScope;
+use App\Service\Chat\Shared\WriterNames;
+use App\Service\Project\Search\ProjectChatFinder;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -116,7 +121,9 @@ final class ChatRunConversationSearchTest extends TestCase
 
     private function search(ChatMessageSearchRepository $messages): ChatRunConversationSearch
     {
-        return new ChatRunConversationSearch($messages);
+        $project = $this->createStub(ProjectChatSearchRepository::class);
+
+        return new ChatRunConversationSearch($messages, new ChatRunProjectChats(new ProjectChatFinder($project), $project, $messages), new WriterNames($this->createStub(UserRepository::class)));
     }
 
     private function message(int $id, string $direction, string $text): Message

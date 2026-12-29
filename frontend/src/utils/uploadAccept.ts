@@ -40,3 +40,18 @@ export function unreadUploads(result: { files: StoredUpload[] }): string[] {
     .filter((file) => file.status === 'error' && !!file.error)
     .map((file) => `${file.filename}: ${file.error}`)
 }
+
+/**
+ * The files of a selection that an upload did not store, found by the names it
+ * reported as refused. Two files of one name count separately, so as many
+ * stay as were refused.
+ */
+export function notStored(selected: File[], refused: { filename: string }[]): File[] {
+  const left = new Map<string, number>()
+  for (const { filename } of refused) left.set(filename, (left.get(filename) ?? 0) + 1)
+  return selected.filter((file) => {
+    const count = left.get(file.name) ?? 0
+    if (count > 0) left.set(file.name, count - 1)
+    return count > 0
+  })
+}

@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Service\Multitask\Execution;
 use App\Entity\Message;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeResult;
+use App\Service\Multitask\Execution\ReplyLanguage;
 use App\Service\Multitask\Execution\ResultAssembler;
 use App\Service\Multitask\Plan\TaskPlan;
 use Doctrine\Common\Collections\ArrayCollection;
@@ -27,15 +28,26 @@ final class ResultAssemblerTest extends TestCase
 
     private function context(string $messageText = 'hello', string $language = 'en'): NodeContext
     {
-        $m = $this->createMock(Message::class);
-        $m->method('getText')->willReturn($messageText);
+        return new NodeContext($this->message($messageText, $language), [], 1, ['language' => $language]);
+    }
+
+    /** A run of a Saved Task: its message carries no language, and its owner's account is set to one. */
+    private function taskRunContext(string $accountLanguage): NodeContext
+    {
+        return new NodeContext($this->message('Send the weekly report', 'NN'), [], 1, [], ['saved_task' => true] + ReplyLanguage::optionFor($accountLanguage));
+    }
+
+    private function message(string $text, string $language): Message
+    {
+        $m = $this->createStub(Message::class);
+        $m->method('getText')->willReturn($text);
         $m->method('getFileText')->willReturn('');
         $m->method('getFile')->willReturn(0);
         $m->method('getFilePath')->willReturn('');
         $m->method('getFiles')->willReturn(new ArrayCollection());
         $m->method('getLanguage')->willReturn($language);
 
-        return new NodeContext($m, [], 1, ['language' => $language]);
+        return $m;
     }
 
     private function plan(): TaskPlan
@@ -322,6 +334,74 @@ final class ResultAssemblerTest extends TestCase
         $result = $this->assembler->assemble($plan, $ctx);
 
         $this->assertTrue($result['all_failed']);
+        // The handler result keeps the metadata only, and a Saved Task run reads the flag there.
+        $this->assertTrue($result['metadata']['multitask']['no_step_succeeded']);
+    }
+
+    /**
+     * The hidden reply step also runs to explain a step whose remote system
+     * answered with an error. It finished, so the plan is not `all_failed`
+     * and keeps its own answer. No step a person sees finished, though, and
+     * a Saved Task run reads that: it must not count as a success.
+     */
+    public function testAReplyThatExplainsAFailedStepIsNoStepThatSucceeded(): void
+    {
+        $plan = TaskPlan::fromArray([
+            'version' => 1, 'language' => 'en', 'reply_node' => 'n2',
+            'tasks' => [
+                ['id' => 'n1', 'capability' => 'tool_call', 'params' => ['tool' => 'crm_lookup']],
+                ['id' => 'n2', 'capability' => 'compose_reply', 'depends_on' => ['n1'], 'inputs' => ['text' => '$n1.text']],
+            ],
+        ]);
+        $ctx = $this->context();
+        $ctx->setResult('n1', NodeResult::reportableFailure('The tool answered HTTP 404'));
+        $ctx->setResult('n2', NodeResult::ok('The lookup did not work: the tool answered HTTP 404.'));
+
+        $result = $this->assembler->assemble($plan, $ctx);
+
+        $this->assertFalse($result['all_failed']);
+        $this->assertSame('The lookup did not work: the tool answered HTTP 404.', $result['content']);
+        $this->assertTrue($result['metadata']['multitask']['no_step_succeeded']);
+    }
+
+    /**
+     * A step that is still running, or a condition that stopped the plan on
+     * purpose, is no failure of the run.
+     */
+    public function testARunningOrStoppedStepIsNotNoStepSucceeded(): void
+    {
+        $plan = $this->plan();
+
+        $running = $this->context();
+        $running->setResult('n1', NodeResult::failed('boom'));
+        $running->setResult('n2', NodeResult::running());
+        $this->assertFalse($this->assembler->assemble($plan, $running)['metadata']['multitask']['no_step_succeeded']);
+
+        $stopped = $this->context();
+        $stopped->setResult('n1', NodeResult::stopped('Nothing to report today.'));
+        $stopped->setResult('n2', NodeResult::skipped('dependency stopped'));
+        $stopped->setResult('n3', NodeResult::skipped('dependency stopped'));
+        $this->assertFalse($this->assembler->assemble($plan, $stopped)['metadata']['multitask']['no_step_succeeded']);
+    }
+
+    /**
+     * A plan that is only the reply step has no step to judge. It is judged
+     * by that one node, as before.
+     */
+    public function testAPlanOfOnlyTheReplyStepIsJudgedByThatStep(): void
+    {
+        $plan = TaskPlan::fromArray([
+            'version' => 1, 'language' => 'en', 'reply_node' => 'n1',
+            'tasks' => [['id' => 'n1', 'capability' => 'compose_reply', 'inputs' => ['text' => 'This skill is switched off.']]],
+        ]);
+
+        $answered = $this->context();
+        $answered->setResult('n1', NodeResult::ok('This skill is switched off.'));
+        $this->assertFalse($this->assembler->assemble($plan, $answered)['metadata']['multitask']['no_step_succeeded']);
+
+        $failed = $this->context();
+        $failed->setResult('n1', NodeResult::failed('boom'));
+        $this->assertTrue($this->assembler->assemble($plan, $failed)['metadata']['multitask']['no_step_succeeded']);
     }
 
     /**
@@ -340,6 +420,7 @@ final class ResultAssemblerTest extends TestCase
         $result = $this->assembler->assemble($plan, $ctx);
 
         $this->assertFalse($result['all_failed']);
+        $this->assertFalse($result['metadata']['multitask']['no_step_succeeded']);
     }
 
     /**
@@ -600,6 +681,57 @@ final class ResultAssemblerTest extends TestCase
         $this->assertStringContainsString("Je n'ai pas pu terminer cette demande entièrement.", $result['content']);
         $this->assertStringContainsString("Une étape n'a pas pu être terminée : Backblaze · s3_head_bucket. outil inconnu", $result['content']);
         $this->assertStringNotContainsString("I couldn't fully complete", $result['content']);
+    }
+
+    public function testATaskRunWaitsInTheAccountLanguageOfItsOwner(): void
+    {
+        $plan = TaskPlan::fromArray([
+            'version' => 1, 'language' => 'en', 'reply_node' => 'n1',
+            'tasks' => [['id' => 'n1', 'capability' => 'email_me']],
+        ]);
+        $run = $this->taskRunContext('de');
+        $run->setResult('n1', NodeResult::waitingApproval(41));
+        $chatTurn = $this->context('envoie le rapport', 'fr');
+        $chatTurn->setResult('n1', NodeResult::waitingApproval(42));
+
+        self::assertSame('Warte auf deine Freigabe. Es wurde noch nichts gesendet.', $this->assembler->assemble($plan, $run)['content']);
+        self::assertSame('En attente de votre approbation. Rien n’a encore été envoyé.', $this->assembler->assemble($plan, $chatTurn)['content']);
+    }
+
+    public function testATaskRunNamesAFailedStepInTheAccountLanguageOfItsOwner(): void
+    {
+        $plan = TaskPlan::fromArray([
+            'version' => 1, 'language' => 'en', 'reply_node' => 'n2',
+            'tasks' => [
+                ['id' => 'n1', 'capability' => 'mcp_fetch'],
+                ['id' => 'n2', 'capability' => 'chat', 'depends_on' => ['n1']],
+            ],
+        ]);
+        $run = $this->taskRunContext('de');
+        $run->setResult('n1', NodeResult::failed('the tool does not exist', ['query' => 'Backblaze · s3_head_bucket']));
+        $run->setResult('n2', NodeResult::skipped("dependency 'n1' did not complete"));
+
+        $content = $this->assembler->assemble($plan, $run)['content'];
+
+        self::assertStringContainsString('Ein Schritt konnte nicht abgeschlossen werden: Backblaze · s3_head_bucket. the tool does not exist', $content);
+        self::assertStringNotContainsString("I couldn't fully complete", $content);
+        self::assertStringNotContainsString('One step could not be completed', $content);
+    }
+
+    public function testATaskRunSaysInTheAccountLanguageThatTheAnswerWasNotFinished(): void
+    {
+        $plan = TaskPlan::fromArray([
+            'version' => 1, 'language' => 'en', 'reply_node' => 'n2',
+            'tasks' => [
+                ['id' => 'n1', 'capability' => 'extract_text'],
+                ['id' => 'n2', 'capability' => 'document_generation', 'depends_on' => ['n1']],
+            ],
+        ]);
+        $run = $this->taskRunContext('es');
+        $run->setResult('n1', NodeResult::ok('ACME, 2026-10-01, 12.00'));
+        $run->setResult('n2', NodeResult::failed('The document could not be created.'));
+
+        self::assertStringEndsWith('No pude terminar la respuesta. The document could not be created.', $this->assembler->assemble($plan, $run)['content']);
     }
 
     /**

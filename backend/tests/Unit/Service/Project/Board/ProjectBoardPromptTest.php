@@ -10,6 +10,18 @@ use PHPUnit\Framework\TestCase;
 
 final class ProjectBoardPromptTest extends TestCase
 {
+    public function testAMessageWithARepliedQuestionSaysThatTheReplyIsThePersonsWord(): void
+    {
+        $zone = new \DateTimeZone('UTC');
+        $plain = ProjectBoardPrompt::build('Kitchen', new \DateTimeImmutable('2026-12-20'), $zone, [], 'Hello', 'Hi');
+        $replied = ProjectBoardPrompt::build('Kitchen', new \DateTimeImmutable('2026-12-20'), $zone, [], 'Hello', 'Hi', [], true);
+
+        self::assertStringContainsString("What the person wrote:\n<message>\nHello\n</message>", $plain, 'an ordinary exchange is asked exactly as before');
+        self::assertStringNotContainsString('asked them back', $plain);
+        self::assertStringContainsString('each reply is the person\'s own word, "from": "message", like the message itself.', $replied);
+        self::assertStringContainsString("copied as they stand:\n<message>\nHello\n</message>", $replied);
+    }
+
     public function testTodayIsSaidInTheProjectsOwnTime(): void
     {
         $prompt = ProjectBoardPrompt::build('Kitchen', new \DateTimeImmutable('2026-12-20 23:30', new \DateTimeZone('UTC')), new \DateTimeZone('Europe/Berlin'), [], 'Hello', 'Hi');

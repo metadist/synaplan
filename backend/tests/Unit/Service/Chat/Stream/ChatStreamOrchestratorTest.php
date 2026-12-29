@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Service\Chat\Stream;
 use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\MessageRepository;
+use App\Service\Chat\Stream\CancelledTurns;
 use App\Service\Chat\Stream\ChatStreamOrchestrator;
 use App\Service\Chat\Stream\NonStreamingTurn;
 use App\Service\Chat\Stream\StreamCaller;
@@ -28,7 +29,6 @@ use App\Tests\Support\ChatRunServiceFactory;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
 
 /**
  * How a streamed turn ends: every failure reaches the client, an explicit
@@ -50,6 +50,7 @@ final class ChatStreamOrchestratorTest extends TestCase
     {
         $this->processor = $this->createMock(MessageProcessor::class);
         $this->preparer = $this->createMock(StreamTurnPreparer::class);
+        $this->preparer->method('admit')->willReturn(true);
         $this->preparer->method('prepare')->willReturnCallback(static function (SseWriter $sse, StreamTurnRequest $turn, StreamTurnState $state): bool {
             $state->incoming = new Message();
 
@@ -127,6 +128,7 @@ final class ChatStreamOrchestratorTest extends TestCase
     public function testAModelThatCannotStreamDoesNotWriteTheRestAsANewMessage(): void
     {
         $this->preparer = $this->createMock(StreamTurnPreparer::class);
+        $this->preparer->method('admit')->willReturn(true);
         $this->preparer->method('prepare')->willReturnCallback(static function (SseWriter $sse, StreamTurnRequest $turn, StreamTurnState $state): bool {
             $state->incoming = new Message();
             $state->continued = new Message();
@@ -198,7 +200,7 @@ final class ChatStreamOrchestratorTest extends TestCase
             $replies ?? $this->createStub(StreamReplyPersister::class),
             $this->createStub(StreamCompletion::class),
             $this->failures,
-            new NullLogger(),
+            $this->createStub(CancelledTurns::class),
         );
 
         ob_start();

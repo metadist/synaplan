@@ -19,8 +19,11 @@ use Psr\Log\LoggerInterface;
  * provider actually produced) — failed / timed-out / cancelled jobs are never
  * billed, which automatically honours the provider refund rules (e.g.
  * Higgsfield refunds failed/nsfw and cancel-while-queued). Recording is
- * idempotent (a `_usage_recorded` flag on the job) so a re-sync can never
- * double-charge, and never throws so a billing hiccup can't break completion.
+ * idempotent: the row is written by the one sync that takes the job's
+ * {@see MediaJobBillingReceipt}, so a re-sync can never double-charge. (The
+ * `_usage_recorded` flag on the job covers one object that is synced twice;
+ * the store does not keep it once the job is finished.) It never throws, so a
+ * billing hiccup can't break completion.
  */
 final readonly class MediaJobUsageRecorder
 {
@@ -29,7 +32,19 @@ final readonly class MediaJobUsageRecorder
         private UserRepository $userRepository,
         private MediaJobService $jobService,
         private LoggerInterface $logger,
+        private MediaJobBillingReceipt $receipts,
     ) {
+    }
+
+    /**
+     * What the job was charged when its row was written, in this sync or in
+     * an earlier one; null when it has no row.
+     */
+    public function chargedCost(MediaJob $job): ?string
+    {
+        $stashed = $job->getOptions()['_usage_charged_cost'] ?? null;
+
+        return is_string($stashed) ? $stashed : $this->receipts->chargedCost($job);
     }
 
     public function record(MediaJob $job): ?RecordedUsage
@@ -60,6 +75,12 @@ final readonly class MediaJobUsageRecorder
         };
         $mediaUsage = is_array($options['media_usage'] ?? null) ? $options['media_usage'] : [];
 
+        // Taken before the row is written: a second sync of this job, from
+        // another process or a moment later, finds the receipt and writes none.
+        if (!$this->receipts->claim($job)) {
+            return null;
+        }
+
         try {
             $recorded = \App\Service\Usage\LegacyUsageWriter::record($this->rateLimitService, $user, $action, [
                 'provider' => $job->getProvider(),
@@ -68,8 +89,9 @@ final readonly class MediaJobUsageRecorder
                 'media_usage' => $mediaUsage,
             ]);
         } catch (\Throwable $e) {
-            // Never let a billing-record hiccup break the terminal sync; leave
-            // the flag unset so a later retry can still bill.
+            // Never let a billing-record hiccup break the terminal sync; give
+            // the receipt back so a later retry can still bill.
+            $this->receipts->release($job);
             $this->logger->error('MediaJobUsageRecorder: failed to record usage', [
                 'job_key' => $job->getJobKey(),
                 'action' => $action,
@@ -79,11 +101,12 @@ final readonly class MediaJobUsageRecorder
             return null;
         }
 
+        // The receipt keeps the charged cost, so a later (re-)sync of the
+        // message can still write the taximeter usage meta even though billing
+        // already happened (e.g. job billed while bound to the IN message, meta
+        // written after the rebind to the OUT message).
+        $this->receipts->settle($job, $recorded->chargedCost);
         $options['_usage_recorded'] = true;
-        // Stash the charged cost so a later (re-)sync of the message can still
-        // write the taximeter usage meta even though billing already happened
-        // (e.g. job billed while bound to the IN message, meta written after
-        // the rebind to the OUT message).
         $options['_usage_charged_cost'] = $recorded->chargedCost;
         $job->setOptions($options);
         $this->jobService->save($job);

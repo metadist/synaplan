@@ -57,8 +57,32 @@ final class ApprovalRequestHeadersTest extends WebTestCase
     #[DataProvider('responses')]
     public function testARequestWithoutHeadersCarriesAnEmptyObject(string $method, string $path): void
     {
+        self::assertStringContainsString(
+            '"resolvedRequest":{"method":"POST","url":"https:\/\/tools.example.com\/notes","headers":{},"body":null}',
+            $this->responseForStoredHeaders([], $method, $path),
+        );
+    }
+
+    /**
+     * A tool saved over the API with header lines left a list on its
+     * approvals. One such approval emptied the whole inbox (#4074).
+     */
+    #[DataProvider('responses')]
+    public function testHeadersStoredAsAListCarryAnObjectOfNamesAndValues(string $method, string $path): void
+    {
+        self::assertStringContainsString(
+            '"resolvedRequest":{"method":"POST","url":"https:\/\/tools.example.com\/notes","headers":{"X-Tenant":"acme"},"body":null}',
+            $this->responseForStoredHeaders(['X-Tenant: acme'], $method, $path),
+        );
+    }
+
+    /**
+     * @param array<array-key, string> $headers as the approval stores them
+     */
+    private function responseForStoredHeaders(array $headers, string $method, string $path): string
+    {
         $approval = new Approval((int) $this->user->getId(), 'chat:15', 'custom:crm_note', 'write', time() + 3600);
-        $approval->setArgs(['resolvedRequest' => ['method' => 'POST', 'url' => 'https://tools.example.com/notes', 'headers' => [], 'body' => null]]);
+        $approval->setArgs(['resolvedRequest' => ['method' => 'POST', 'url' => 'https://tools.example.com/notes', 'headers' => $headers, 'body' => null]]);
         $this->em->persist($approval);
         $this->em->flush();
         $this->authenticateClient($this->client, $this->user);
@@ -71,9 +95,7 @@ final class ApprovalRequestHeadersTest extends WebTestCase
         );
 
         self::assertResponseIsSuccessful();
-        self::assertStringContainsString(
-            '"resolvedRequest":{"method":"POST","url":"https:\/\/tools.example.com\/notes","headers":{},"body":null}',
-            (string) $this->client->getResponse()->getContent(),
-        );
+
+        return (string) $this->client->getResponse()->getContent();
     }
 }

@@ -52,7 +52,8 @@ The self-hosted stack (`deploy/compose.yaml`) forwards every fixed
 `FEATURE_*` variable from `selfhost.env` to the backend and worker with an
 empty default, exactly like `REGISTRATION_ENABLED`. Module gates
 (`FEATURE_MODULES_GATE_<ID>`) are one variable per module and are added in a
-compose override when a deployment needs one. The local dev stack loads
+compose override when a deployment needs one
+([the recipe](CONFIGURATION_SELFHOST.md#a-variable-the-stack-does-not-read)). The local dev stack loads
 `backend/.env` as an `env_file`, so any `FEATURE_*` line there applies
 directly.
 

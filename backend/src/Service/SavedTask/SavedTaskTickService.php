@@ -19,8 +19,6 @@ final readonly class SavedTaskTickService
      */
     public const ABANDONED_RUN_SECONDS = StuckChatReaper::MESSAGE_TTL_SECONDS;
 
-    public const ABANDONED_RUN_ERROR = 'This run was interrupted, for example by a server restart, and did not finish. Anything it had already done stays done. Use Run now to start it again.';
-
     public function __construct(
         private SavedTaskConfig $config,
         private SavedTaskRepository $tasks,
@@ -28,6 +26,7 @@ final readonly class SavedTaskTickService
         private SavedTaskRunner $runner,
         private ScheduleParser $parser,
         private LoggerInterface $logger,
+        private SavedTaskAbandonedRuns $abandonedRuns,
         private ?ApprovalExpiryService $approvalExpiry = null,
     ) {
     }
@@ -44,10 +43,7 @@ final readonly class SavedTaskTickService
 
         $this->approvalExpiry?->sweep($nowUtc);
 
-        $abandoned = $this->runs->failAbandoned(
-            $nowUtc->modify('-'.self::ABANDONED_RUN_SECONDS.' seconds'),
-            self::ABANDONED_RUN_ERROR,
-        );
+        $abandoned = $this->abandonedRuns->end($nowUtc->modify('-'.self::ABANDONED_RUN_SECONDS.' seconds'));
         if ($abandoned > 0) {
             $this->logger->warning('SavedTaskTick: marked interrupted runs as failed', ['count' => $abandoned]);
         }

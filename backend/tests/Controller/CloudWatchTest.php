@@ -23,6 +23,7 @@ use App\Service\CloudWatch\WatchLifecycleEffect;
 use App\Service\File\CloudFilesConfig;
 use App\Service\Iam\Erasure\CloudWatchEraser;
 use App\Service\Iam\Erasure\UserErasure;
+use App\Service\SavedTask\Graph\SavedTaskPlanFactory;
 use App\Service\SavedTask\SavedTaskConfig;
 use App\Service\SavedTask\SavedTaskDelivery;
 use App\Service\SavedTask\SavedTaskService;
@@ -41,6 +42,12 @@ use Symfony\Component\HttpFoundation\Response;
 final class CloudWatchTest extends WebTestCase
 {
     use AuthenticatedTestTrait;
+
+    /** Two steps that need no tool, with ids no planner would give them. */
+    private const array STEPS = [
+        ['id' => 'step_1', 'capability' => 'chat', 'depends_on' => [], 'params' => []],
+        ['id' => 'step_2', 'capability' => 'chat', 'depends_on' => ['step_1'], 'params' => []],
+    ];
 
     private KernelBrowser $client;
 
@@ -336,6 +343,95 @@ final class CloudWatchTest extends WebTestCase
         self::assertSame(SavedTaskDelivery::EMAIL, $again->getTriggerConfig()['delivery'] ?? null, 'Removing the watch dropped email as the result target.');
     }
 
+    public function testAWatchedTaskKeepsItsStepsReadableWhenBoundAndWhenReleased(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('steps');
+        $task = $this->taskOf($cloud['user'], self::STEPS);
+        $factory = static::getContainer()->get(SavedTaskPlanFactory::class);
+
+        $watchId = $this->watchFor($task, $cloud['server']);
+        $this->em->clear();
+        $bound = $this->em->find(SavedTask::class, $task->getId());
+        self::assertInstanceOf(SavedTask::class, $bound);
+        self::assertSame(SavedTask::TRIGGER_FILE_EVENT, $bound->getGraph()['trigger']['type'] ?? null, 'The steps of a watched task still name "start yourself" (#4128).');
+        self::assertCount(2, $factory->fromTask($bound, 'en')->nodes);
+
+        $this->client->request('DELETE', '/api/v1/cloud/watches/'.$watchId, server: $cloud['server']);
+        $this->em->clear();
+        $released = $this->em->find(SavedTask::class, $task->getId());
+        self::assertInstanceOf(SavedTask::class, $released);
+        self::assertSame(SavedTask::TRIGGER_MANUAL, $released->getTriggerType());
+        self::assertSame(SavedTask::TRIGGER_MANUAL, $released->getGraph()['trigger']['type'] ?? null, 'The steps of a released task still name the watch.');
+        self::assertCount(2, $factory->fromTask($released, 'en')->nodes);
+    }
+
+    public function testANewFileRunsTheStepsStoredOnTheWatchedTask(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('stepsrun');
+        $task = $this->taskOf($cloud['user'], self::STEPS);
+        $watchId = $this->watchFor($task, $cloud['server']);
+        $this->sendWatchFile($watchId, $cloud['server'], 'doc-1', 'v1', $this->notes());
+
+        $this->settle($watchId);
+        $this->sweep();
+
+        $runs = $this->runsOf($task);
+        self::assertCount(1, $runs);
+        self::assertSame(SavedTaskRun::STATUS_COMPLETED, $runs[0]->getStatus(), (string) $runs[0]->getError());
+        $ran = array_column($runs[0]->getPlanSnapshot()['cards'] ?? [], 'nodeId');
+        self::assertSame(['step_1', 'step_2'], $ran, 'The run did not take the steps stored on the task (#4128).');
+    }
+
+    public function testStoppingAWatchLeavesATaskThatAnotherWatchHoldsByNow(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('twowatches');
+        $task = $this->taskOf($cloud['user']);
+        $first = $this->watchFor($task, $cloud['server']);
+        // The owner takes the task back and gives it to a second watch.
+        $this->em->clear();
+        $bound = $this->em->find(SavedTask::class, $task->getId());
+        self::assertInstanceOf(SavedTask::class, $bound);
+        static::getContainer()->get(SavedTaskService::class)->update($bound, ['triggerType' => SavedTask::TRIGGER_MANUAL, 'triggerConfig' => []]);
+        $second = $this->watchFor($task, $cloud['server'], 'second');
+
+        $this->client->request('DELETE', '/api/v1/cloud/watches/'.$first, server: $cloud['server']);
+        self::assertResponseIsSuccessful();
+
+        $this->em->clear();
+        $held = $this->em->find(SavedTask::class, $task->getId());
+        self::assertInstanceOf(SavedTask::class, $held);
+        self::assertSame(SavedTask::TRIGGER_FILE_EVENT, $held->getTriggerType(), 'Stopping the first watch took the task away from the second (#4128).');
+        self::assertSame($second, $held->getTriggerConfig()['watch_id'] ?? null);
+    }
+
+    public function testStoppingAWatchLeavesAScheduleItsTaskGotInTheMeantime(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('keptschedule');
+        $task = $this->taskOf($cloud['user']);
+        $watchId = $this->watchFor($task, $cloud['server']);
+        $this->em->clear();
+        $bound = $this->em->find(SavedTask::class, $task->getId());
+        self::assertInstanceOf(SavedTask::class, $bound);
+        static::getContainer()->get(SavedTaskService::class)->update($bound, [
+            'triggerType' => SavedTask::TRIGGER_SCHEDULE,
+            'triggerConfig' => ['kind' => 'daily', 'at' => '08:00', 'tz' => 'Europe/Berlin'],
+            'allowUnattended' => true,
+        ]);
+
+        $this->client->request('DELETE', '/api/v1/cloud/watches/'.$watchId, server: $cloud['server']);
+        self::assertResponseIsSuccessful();
+
+        $this->em->clear();
+        $scheduled = $this->em->find(SavedTask::class, $task->getId());
+        self::assertInstanceOf(SavedTask::class, $scheduled);
+        self::assertSame(SavedTask::TRIGGER_SCHEDULE, $scheduled->getTriggerType(), 'Stopping the watch removed the schedule its task has by now (#4128).');
+        self::assertSame('08:00', $scheduled->getTriggerConfig()['at'] ?? null);
+    }
+
     public function testANewFileStartsTheWatchedTaskOnceAfterItSettles(): void
     {
         $this->enable();
@@ -379,7 +475,242 @@ final class CloudWatchTest extends WebTestCase
         $item = $this->em->getRepository(CloudWatchItem::class)->findOneBy(['watchId' => $watchId]);
         self::assertInstanceOf(CloudWatchItem::class, $item);
         self::assertSame(CloudWatchItem::STATE_FAILED, $item->getState());
+        self::assertSame(CloudWatchItem::REASON_NOT_STARTED, $item->getReason(), 'No run failed: the task did not take the file.');
+    }
+
+    public function testANewFileDoesNotStartAWatchedTaskThatIsTurnedOff(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('taskoff');
+        $task = $this->taskOf($cloud['user']);
+        $watchId = $this->watchFor($task, $cloud['server']);
+        $this->em->clear();
+        $bound = $this->em->find(SavedTask::class, $task->getId());
+        self::assertInstanceOf(SavedTask::class, $bound);
+        $bound->setEnabled(false);
+        $this->em->flush();
+        $this->sendWatchFile($watchId, $cloud['server'], 'doc-1', 'v1', $this->notes());
+
+        $this->settle($watchId);
+        $this->sweep();
+
+        self::assertSame([], $this->runsOf($task), 'The watch started a task that is turned off (#4118).');
+        $item = $this->em->getRepository(CloudWatchItem::class)->findOneBy(['watchId' => $watchId]);
+        self::assertInstanceOf(CloudWatchItem::class, $item);
+        // The file is listed as one whose task did not run, and the watch counts it.
+        self::assertSame(CloudWatchItem::STATE_FAILED, $item->getState());
+        self::assertSame(CloudWatchItem::REASON_NOT_STARTED, $item->getReason(), 'No run failed: the task did not take the file.');
+        $watch = $this->em->find(CloudWatch::class, $watchId);
+        self::assertInstanceOf(CloudWatch::class, $watch);
+        self::assertSame(CloudWatch::STATE_ACTIVE, $watch->getState(), 'A task that is turned off must not end its watch.');
+        $off = $this->em->find(SavedTask::class, $task->getId());
+        self::assertInstanceOf(SavedTask::class, $off);
+        self::assertSame(0, $off->getConsecutiveFailures(), 'A start that was refused must not count as a failed run.');
+
+        // Turned on again, the next file starts the task.
+        $off->setEnabled(true);
+        $this->em->flush();
+        $this->sendWatchFile($watchId, $cloud['server'], 'doc-2', 'v1', $this->notes());
+        $this->settle($watchId);
+        $this->sweep();
+
+        $runs = $this->runsOf($task);
+        self::assertCount(1, $runs);
+        self::assertSame(SavedTask::TRIGGER_FILE_EVENT, $runs[0]->getTrigger());
+    }
+
+    public function testAFileWhoseRunFailedIsListedAsFailedNotAsDone(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('failedrun');
+        $task = $this->taskOf($cloud['user']);
+        $watchId = $this->watchFor($task, $cloud['server']);
+        $this->failEveryRunOf($task, true);
+
+        $this->newFile($watchId, $cloud['server'], 'doc-1');
+
+        $runs = $this->runsOf($task);
+        self::assertCount(1, $runs);
+        self::assertSame(SavedTaskRun::STATUS_FAILED, $runs[0]->getStatus());
+        $item = $this->em->getRepository(CloudWatchItem::class)->findOneBy(['watchId' => $watchId]);
+        self::assertInstanceOf(CloudWatchItem::class, $item);
+        self::assertSame(CloudWatchItem::STATE_FAILED, $item->getState(), 'A file whose run failed is listed as done (#4134).');
         self::assertSame(CloudWatchItem::REASON_FAILED_RUN, $item->getReason());
+        $watch = $this->em->find(CloudWatch::class, $watchId);
+        self::assertInstanceOf(CloudWatch::class, $watch);
+        self::assertSame(['done' => 0, 'failed' => 1], array_intersect_key($watch->getCounts(), ['done' => 0, 'failed' => 0]));
+        self::assertSame(CloudWatch::STATE_ACTIVE, $watch->getState(), 'One failed file must not stop the watch.');
+    }
+
+    public function testFiveFailedFilesInARowStopTheWatchAndItSaysWhy(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('failing');
+        $task = $this->taskOf($cloud['user']);
+        $watchId = $this->watchFor($task, $cloud['server']);
+        $this->failEveryRunOf($task, true);
+
+        // Three failed runs pause the task; the files after that fail because it keeps failing.
+        for ($file = 1; $file < CloudWatch::FAILING_AFTER; ++$file) {
+            $this->newFile($watchId, $cloud['server'], 'doc-'.$file);
+            self::assertSame(CloudWatch::STATE_ACTIVE, $this->em->find(CloudWatch::class, $watchId)?->getState(), 'The watch stopped after file '.$file.'.');
+        }
+        self::assertTrue($this->em->find(SavedTask::class, $task->getId())?->isAutoPaused());
+        $this->newFile($watchId, $cloud['server'], 'doc-'.CloudWatch::FAILING_AFTER);
+
+        $watch = $this->em->find(CloudWatch::class, $watchId);
+        self::assertInstanceOf(CloudWatch::class, $watch);
+        self::assertSame(CloudWatch::STATE_ATTENTION, $watch->getState(), 'A watch whose files all fail is still active (#4134).');
+        self::assertSame(CloudWatch::REASON_FAILING, $watch->getReason());
+        self::assertSame(CloudWatch::FAILING_AFTER, $watch->getCounts()['failed']);
+        $this->client->request('GET', '/api/v1/cloud/watches', server: $cloud['server']);
+        self::assertSame('Stopped after 5 failed files in a row', $this->json()['items'][0]['sentence'] ?? null);
+    }
+
+    public function testAFileThatIsDoneStartsTheRowOfFailedFilesAnew(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('row');
+        $task = $this->taskOf($cloud['user']);
+        $watchId = $this->watchFor($task, $cloud['server']);
+
+        // Five failed files, and the third of the last three pauses the task:
+        // without the good file in between the watch would stop here.
+        foreach ([true, true, false, true, true, true] as $number => $fails) {
+            $this->failEveryRunOf($task, $fails);
+            $this->newFile($watchId, $cloud['server'], 'doc-'.$number);
+        }
+
+        self::assertTrue($this->em->find(SavedTask::class, $task->getId())?->isAutoPaused());
+        $watch = $this->em->find(CloudWatch::class, $watchId);
+        self::assertInstanceOf(CloudWatch::class, $watch);
+        self::assertSame(['done' => 1, 'failed' => CloudWatch::FAILING_AFTER], array_intersect_key($watch->getCounts(), ['done' => 0, 'failed' => 0]));
+        self::assertSame(CloudWatch::STATE_ACTIVE, $watch->getState(), 'Five failed files with a good one in between stopped the watch.');
+    }
+
+    /**
+     * A file the task did not take because its owner had turned it off is no
+     * failed run, so it is no part of the row that stops the watch.
+     */
+    public function testFilesATurnedOffTaskDidNotTakeDoNotCountOnceItRunsAgain(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('mixedrow');
+        $task = $this->taskOf($cloud['user']);
+        $watchId = $this->watchFor($task, $cloud['server']);
+        $this->turn($task, false);
+        for ($file = 1; $file < CloudWatch::FAILING_AFTER; ++$file) {
+            $this->newFile($watchId, $cloud['server'], 'off-'.$file);
+        }
+        $this->turn($task, true);
+        $this->failEveryRunOf($task, true);
+
+        // Three failed runs pause the task. With the four files from before the row would be full.
+        for ($file = 1; $file <= SavedTask::AUTO_PAUSE_AFTER; ++$file) {
+            $this->newFile($watchId, $cloud['server'], 'on-'.$file);
+        }
+
+        self::assertTrue($this->em->find(SavedTask::class, $task->getId())?->isAutoPaused());
+        $reasons = array_count_values(array_map(
+            static fn (CloudWatchItem $item): string => (string) $item->getReason(),
+            $this->em->getRepository(CloudWatchItem::class)->findBy(['watchId' => $watchId]),
+        ));
+        self::assertSame(
+            [CloudWatchItem::REASON_NOT_STARTED => CloudWatch::FAILING_AFTER - 1, CloudWatchItem::REASON_FAILED_RUN => SavedTask::AUTO_PAUSE_AFTER],
+            $reasons,
+        );
+        self::assertSame(CloudWatch::STATE_ACTIVE, $this->em->find(CloudWatch::class, $watchId)?->getState(), 'Files a turned-off task did not take stopped the watch as failing.');
+    }
+
+    /**
+     * Failed runs turned the task off. Then Saved Tasks are turned off for
+     * the account: the next files are refused for that, not for the failed
+     * runs, and do not fill the row.
+     */
+    public function testFilesRefusedBecauseSavedTasksAreOffDoNotCountAfterAnAutomaticPause(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('featureoff');
+        $task = $this->taskOf($cloud['user']);
+        $watchId = $this->watchFor($task, $cloud['server']);
+        $this->failEveryRunOf($task, true);
+        for ($file = 1; $file <= SavedTask::AUTO_PAUSE_AFTER; ++$file) {
+            $this->newFile($watchId, $cloud['server'], 'failed-'.$file);
+        }
+        self::assertTrue($this->em->find(SavedTask::class, $task->getId())?->isAutoPaused());
+
+        static::getContainer()->get(ConfigRepository::class)->setValue((int) $cloud['user']->getId(), SavedTaskConfig::CONFIG_GROUP, SavedTaskConfig::KEY_ENABLED, '0');
+        $this->em->flush();
+        for ($file = SavedTask::AUTO_PAUSE_AFTER; $file < CloudWatch::FAILING_AFTER; ++$file) {
+            $this->newFile($watchId, $cloud['server'], 'refused-'.$file);
+        }
+
+        $reasons = array_count_values(array_map(
+            static fn (CloudWatchItem $item): string => (string) $item->getReason(),
+            $this->em->getRepository(CloudWatchItem::class)->findBy(['watchId' => $watchId]),
+        ));
+        self::assertSame(
+            [CloudWatchItem::REASON_FAILED_RUN => SavedTask::AUTO_PAUSE_AFTER, CloudWatchItem::REASON_NOT_STARTED => CloudWatch::FAILING_AFTER - SavedTask::AUTO_PAUSE_AFTER],
+            $reasons,
+        );
+        self::assertSame(CloudWatch::STATE_ACTIVE, $this->em->find(CloudWatch::class, $watchId)?->getState(), 'Files refused because Saved Tasks are off stopped the watch as failing.');
+    }
+
+    /**
+     * The owner starts a watch that stopped as failing again and turns its
+     * task on. The files that failed before are still listed; the first new
+     * failure does not stop the watch because of them.
+     */
+    public function testAWatchItsOwnerStartedAgainIsNotStoppedByTheFirstNewFailure(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('revived');
+        $task = $this->taskOf($cloud['user']);
+        $watchId = $this->watchFor($task, $cloud['server']);
+        $this->failEveryRunOf($task, true);
+        for ($file = 1; $file <= CloudWatch::FAILING_AFTER; ++$file) {
+            $this->newFile($watchId, $cloud['server'], 'doc-'.$file);
+        }
+        self::assertSame(CloudWatch::REASON_FAILING, $this->em->find(CloudWatch::class, $watchId)?->getReason());
+
+        foreach (['paused', 'active'] as $state) {
+            $this->client->request('PATCH', '/api/v1/cloud/watches/'.$watchId, server: $cloud['server'] + ['CONTENT_TYPE' => 'application/json'], content: json_encode(['state' => $state], JSON_THROW_ON_ERROR));
+            self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
+        }
+        $this->turn($task, true);
+        $this->newFile($watchId, $cloud['server'], 'again-1');
+
+        $watch = $this->em->find(CloudWatch::class, $watchId);
+        self::assertInstanceOf(CloudWatch::class, $watch);
+        self::assertSame(CloudWatch::STATE_ACTIVE, $watch->getState(), 'One failure after the restart stopped the watch again.');
+
+        // It still gives up when the task keeps failing: the third failure pauses the task.
+        $this->newFile($watchId, $cloud['server'], 'again-2');
+        self::assertSame(CloudWatch::STATE_ACTIVE, $this->em->find(CloudWatch::class, $watchId)?->getState());
+        $this->newFile($watchId, $cloud['server'], 'again-3');
+        self::assertSame(CloudWatch::REASON_FAILING, $this->em->find(CloudWatch::class, $watchId)?->getReason());
+    }
+
+    public function testFilesForATaskItsOwnerTurnedOffNeverStopTheWatch(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('offrow');
+        $task = $this->taskOf($cloud['user']);
+        $watchId = $this->watchFor($task, $cloud['server']);
+        $this->em->clear();
+        $bound = $this->em->find(SavedTask::class, $task->getId());
+        self::assertInstanceOf(SavedTask::class, $bound);
+        $bound->setEnabled(false);
+        $this->em->flush();
+
+        for ($file = 0; $file <= CloudWatch::FAILING_AFTER; ++$file) {
+            $this->newFile($watchId, $cloud['server'], 'doc-'.$file);
+        }
+
+        $watch = $this->em->find(CloudWatch::class, $watchId);
+        self::assertInstanceOf(CloudWatch::class, $watch);
+        self::assertSame(CloudWatch::FAILING_AFTER + 1, $watch->getCounts()['failed']);
+        self::assertSame(CloudWatch::STATE_ACTIVE, $watch->getState(), 'A task that is turned off must not end its watch (#4118).');
     }
 
     public function testANewFileAfterItsTaskWasDeletedStopsTheWatchAndSaysWhy(): void
@@ -451,7 +782,8 @@ final class CloudWatchTest extends WebTestCase
         self::assertSame(0, $this->em->getRepository(CloudWatchItem::class)->count(['watchId' => $watchId]), 'Erasing the account left its watched files behind.');
     }
 
-    private function taskOf(User $owner): SavedTask
+    /** @param list<array<string, mixed>>|null $steps stored steps, as the steps editor saves them */
+    private function taskOf(User $owner, ?array $steps = null): SavedTask
     {
         $ownerId = (int) $owner->getId();
         static::getContainer()->get(ConfigRepository::class)->setValue($ownerId, SavedTaskConfig::CONFIG_GROUP, SavedTaskConfig::KEY_ENABLED, '1');
@@ -464,6 +796,9 @@ final class CloudWatchTest extends WebTestCase
         $this->em->persist($prompt);
         $this->em->flush();
         $task = new SavedTask($ownerId, (int) $prompt->getId(), 'Contract check');
+        if (null !== $steps) {
+            $task->setGraph(['version' => 1, 'trigger' => ['type' => SavedTask::TRIGGER_MANUAL], 'nodes' => $steps]);
+        }
         $this->em->persist($task);
         $this->em->flush();
 
@@ -473,12 +808,12 @@ final class CloudWatchTest extends WebTestCase
     /**
      * @param array<string, string> $server
      */
-    private function watchFor(SavedTask $task, array $server): int
+    private function watchFor(SavedTask $task, array $server, string $folder = 'incoming'): int
     {
         $this->client->request('POST', '/api/v1/cloud/watches', server: $server + ['CONTENT_TYPE' => 'application/json'], content: json_encode([
             'target_kind' => 'folder',
-            'target_id' => 'incoming',
-            'target_path' => 'Incoming',
+            'target_id' => $folder,
+            'target_path' => ucfirst($folder),
             'preset' => 'task',
             'task_id' => $task->getId(),
         ], JSON_THROW_ON_ERROR));
@@ -487,6 +822,30 @@ final class CloudWatchTest extends WebTestCase
         self::assertIsInt($id);
 
         return $id;
+    }
+
+    private function turn(SavedTask $task, bool $on): void
+    {
+        $this->em->clear();
+        $stored = $this->em->find(SavedTask::class, $task->getId());
+        self::assertInstanceOf(SavedTask::class, $stored);
+        $stored->setEnabled($on);
+        $this->em->flush();
+    }
+
+    /** A new file arrives, settles, and the sweep takes it. */
+    private function newFile(int $watchId, array $server, string $remoteId): void
+    {
+        $this->sendWatchFile($watchId, $server, $remoteId, 'v1', $this->notes());
+        $this->settle($watchId);
+        $this->sweep();
+    }
+
+    /** A run of a task whose instruction is turned off starts and ends as failed. */
+    private function failEveryRunOf(SavedTask $task, bool $fails): void
+    {
+        $this->em->getConnection()->executeStatement('UPDATE BPROMPTS SET BENABLED = :on WHERE BID = :id', ['on' => $fails ? 0 : 1, 'id' => $task->getPromptId()]);
+        $this->em->clear();
     }
 
     private function notes(): string

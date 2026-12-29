@@ -19,6 +19,7 @@ use App\Service\Project\Item\ProjectItemService;
 use App\Service\Project\Item\ProjectZone;
 use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectService;
+use App\Service\Project\Status\ProjectStatusRefresh;
 use App\Service\Project\Status\ProjectStatusTrigger;
 use App\Service\Project\Status\ProjectStatusView;
 use App\Service\Project\Status\ProjectStatusWriter;
@@ -29,6 +30,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bridge\Doctrine\Middleware\Debug\DebugDataHolder;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\MockClock;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\Store\InMemoryStore;
+use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\DelayStamp;
 use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 use Symfony\Component\Uid\Uuid;
@@ -280,6 +284,135 @@ final class ProjectStatusTest extends KernelTestCase
         self::assertLessThanOrEqual(self::MAX_QUERIES, $queries, 'The status must not query per item.');
     }
 
+    public function testOpeningAProjectWithAnOldStatusAsksForANewOneOnce(): void
+    {
+        [$owner, $project] = $this->kitchen();
+        $this->task($project, $owner, 'Measure');
+        $project->writeStatus('[[lang:en]]Measuring is next.', new \DateTimeImmutable('-1 day'));
+        $this->em->flush();
+        $before = \count($this->queued($project));
+        $refresh = $this->refresh('+2 minutes');
+
+        self::assertTrue($refresh->ask($project, (int) $owner->getId()));
+        self::assertFalse($refresh->ask($project, (int) $owner->getId()), 'asked for a moment ago: one asking holds for all');
+
+        $queued = \array_slice($this->queued($project), $before);
+        self::assertCount(1, $queued);
+        [$command, $delay] = $queued[0];
+        self::assertSame(
+            [true, 0, (int) $owner->getId(), $this->latestLog($project)],
+            [$command->opened, $delay, $command->userId, $command->logId],
+            'at once, and counted to whoever opened the project',
+        );
+    }
+
+    public function testAProjectWithoutAStatusButWithSomethingOpenIsAskedForToo(): void
+    {
+        [$owner, $project] = $this->kitchen();
+        $this->task($project, $owner, 'Measure');
+
+        self::assertTrue($this->refresh('+2 minutes')->ask($project, (int) $owner->getId()));
+    }
+
+    /**
+     * @return iterable<string, array{string, ?string, bool}>
+     */
+    public static function nothingToAskFor(): iterable
+    {
+        yield 'a status of a moment ago' => ['+2 minutes', 'now', true];
+        yield 'a change that still waits for its own status' => ['now', '-1 day', true];
+        yield 'nothing open' => ['+2 minutes', null, false];
+    }
+
+    #[DataProvider('nothingToAskFor')]
+    public function testOpeningAsksForNothingWhenThereIsNothingNewToSay(string $now, ?string $statusAt, bool $open): void
+    {
+        [$owner, $project] = $this->kitchen();
+        $task = $this->task($project, $owner, 'Measure');
+        if (!$open) {
+            $this->service->update($project, $task->getUuid(), (int) $owner->getId(), ['state' => 'done']);
+        }
+        if (null !== $statusAt) {
+            $project->writeStatus('[[lang:en]]Measuring is next.', new \DateTimeImmutable($statusAt));
+            $this->em->flush();
+        }
+        $before = \count($this->queued($project));
+
+        self::assertFalse($this->refresh($now)->ask($project, (int) $owner->getId()));
+        self::assertCount($before, $this->queued($project));
+    }
+
+    public function testOpeningAnEmptyProjectAsksForNothing(): void
+    {
+        [$owner, $project] = $this->kitchen();
+
+        self::assertFalse($this->refresh('+2 minutes')->ask($project, (int) $owner->getId()));
+    }
+
+    public function testAnOpenedProjectGetsItsStatusWrittenAnew(): void
+    {
+        [$owner, $project] = $this->kitchen();
+        $task = $this->task($project, $owner, 'Measure');
+        $project->writeStatus('[[lang:en]]Old words.', new \DateTimeImmutable('2026-12-20 08:00:00'));
+        $this->em->flush();
+
+        $this->writer('{"status": "[[item:1|Measuring]] is next."}', calls: 1)->whenOpened((int) $project->getId(), (int) $owner->getId());
+
+        $this->em->refresh($project);
+        self::assertSame(
+            ['[[lang:en]][[item:'.$task->getUuid().'|Measuring]] is next.', self::NOW, 1],
+            [$project->getStatusText(), $project->getStatusAt()?->format('Y-m-d H:i:s'), $this->published],
+        );
+    }
+
+    public function testAnOpenedProjectKeepsAStatusThatWasJustWritten(): void
+    {
+        [$owner, $project] = $this->kitchen();
+        $this->task($project, $owner, 'Measure');
+        $project->writeStatus('[[lang:en]]Fresh words.', new \DateTimeImmutable('2026-12-22 11:58:00'));
+        $this->em->flush();
+
+        $this->writer(null, calls: 0)->whenOpened((int) $project->getId(), (int) $owner->getId());
+        $this->writer(null, calls: 0, boardOn: false)->whenOpened((int) $project->getId(), (int) $owner->getId());
+
+        $this->em->refresh($project);
+        self::assertSame('[[lang:en]]Fresh words.', $project->getStatusText());
+    }
+
+    public function testAPageInAnotherLanguageGetsAFreshStatusWrittenAnewInItsOwn(): void
+    {
+        [$owner, $project] = $this->kitchen();
+        $this->task($project, $owner, 'Measure');
+        $project->writeStatus('[[lang:en]]Fresh words.', new \DateTimeImmutable('-10 seconds'));
+        $this->em->flush();
+        $id = (int) $owner->getId();
+        $before = \count($this->queued($project));
+        $refresh = $this->refresh('+2 minutes');
+
+        self::assertFalse($refresh->ask($project, $id, 'en'), 'fresh, and in the language of the page');
+        self::assertTrue($refresh->ask($project, $id, 'de'));
+        self::assertFalse($refresh->ask($project, $id, 'de'), 'asked for a moment ago');
+        self::assertTrue($refresh->ask($project, $id, 'fr'), 'the person switched once more');
+        self::assertFalse($this->refresh('now')->ask($project, $id, 'de'), 'a change still waits for its own status');
+        $project->writeStatus('[[lang:en]]Written after the change.', new \DateTimeImmutable('+33 seconds'));
+        $this->em->flush();
+        self::assertTrue($this->refresh('+40 seconds')->ask($project, $id, 'es'), 'the change has its status already');
+        self::assertSame(['de', 'fr', 'es'], array_map(static fn (array $entry): ?string => $entry[0]->language, \array_slice($this->queued($project), $before)));
+
+        $project->writeStatus('[[lang:en]]Fresh words.', new \DateTimeImmutable('2026-12-22 11:58:00'));
+        $this->em->flush();
+        $this->writer('{"status": "Messen ist dran."}', calls: 1)->whenOpened((int) $project->getId(), $id, 'de');
+        self::assertStringContainsString('language with the code "de"', $this->instruction);
+        self::assertStringContainsString('"status": "[[item:1|Die Anzahlung]] ist', $this->instruction, 'the example is in that language');
+        $this->writer(null, calls: 0)->whenOpened((int) $project->getId(), $id, 'de');
+
+        // A change is not made by a page that names its language: the status keeps the one it has.
+        $this->task($project, $owner, 'Order');
+        $this->writer('{"status": "Bestellen ist dran."}', calls: 1)->afterChange((int) $project->getId(), $id, $this->latestLog($project));
+        $this->em->refresh($project);
+        self::assertSame('[[lang:de]]Bestellen ist dran.', $project->getStatusText());
+    }
+
     /**
      * @return array{User, Project}
      */
@@ -331,6 +464,20 @@ final class ProjectStatusTest extends KernelTestCase
         }
 
         return $queued;
+    }
+
+    /** The refresh as a page asks for it, at a moment counted from the real one: the log rows carry the real time. */
+    private function refresh(string $now): ProjectStatusRefresh
+    {
+        $container = static::getContainer();
+
+        return new ProjectStatusRefresh(
+            $container->get(ProjectItemRepository::class),
+            $container->get(ProjectItemLogRepository::class),
+            new LockFactory(new InMemoryStore()),
+            $container->get(MessageBusInterface::class),
+            new MockClock(new \DateTimeImmutable($now)),
+        );
     }
 
     private function writer(?string $answer, int $calls, bool $boardOn = true): ProjectStatusWriter

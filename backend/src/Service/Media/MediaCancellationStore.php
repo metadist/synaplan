@@ -22,6 +22,10 @@ use Psr\Cache\CacheItemPoolInterface;
  *   - node-level   ("stop just this step"): set by the per-card Stop button so a
  *     single multitask media node aborts while its siblings keep running.
  *
+ * A flag holds for the turns of one person: the app numbers turns by the
+ * clock, and in a chat several people write in everybody ends only the
+ * answers to their own messages.
+ *
  * Flags are short-lived (a turn never outlives {@see self::TTL_SECONDS}); the
  * cache TTL is the only cleanup needed.
  */
@@ -42,7 +46,7 @@ final readonly class MediaCancellationStore
      * step); without it the whole track is cancelled (every media node of the
      * turn).
      */
-    public function requestCancel(string $trackId, ?string $nodeId = null): void
+    public function requestCancel(int $personId, string $trackId, ?string $nodeId = null): void
     {
         $trackId = trim($trackId);
         if ('' === $trackId) {
@@ -52,31 +56,31 @@ final readonly class MediaCancellationStore
         // A node id scopes the cancel to that single step (siblings keep running);
         // without one the whole turn is cancelled.
         if (null !== $nodeId && '' !== trim($nodeId)) {
-            $this->set($this->nodeKey($trackId, trim($nodeId)));
+            $this->set($this->nodeKey($personId, $trackId, trim($nodeId)));
 
             return;
         }
 
-        $this->set($this->trackKey($trackId));
+        $this->set($this->trackKey($personId, $trackId));
     }
 
     /**
      * True when this node (or its whole track) has been cancelled. A null node
      * id checks only the track scope.
      */
-    public function isCancelled(string $trackId, ?string $nodeId = null): bool
+    public function isCancelled(int $personId, string $trackId, ?string $nodeId = null): bool
     {
         $trackId = trim($trackId);
         if ('' === $trackId) {
             return false;
         }
 
-        if ($this->cache->getItem($this->trackKey($trackId))->isHit()) {
+        if ($this->cache->getItem($this->trackKey($personId, $trackId))->isHit()) {
             return true;
         }
 
         if (null !== $nodeId && '' !== trim($nodeId)) {
-            return $this->cache->getItem($this->nodeKey($trackId, trim($nodeId)))->isHit();
+            return $this->cache->getItem($this->nodeKey($personId, $trackId, trim($nodeId)))->isHit();
         }
 
         return false;
@@ -90,13 +94,13 @@ final readonly class MediaCancellationStore
         $this->cache->save($item);
     }
 
-    private function trackKey(string $trackId): string
+    private function trackKey(int $personId, string $trackId): string
     {
-        return self::PREFIX.'track.'.sha1($trackId);
+        return self::PREFIX.'track.'.sha1($personId.'|'.$trackId);
     }
 
-    private function nodeKey(string $trackId, string $nodeId): string
+    private function nodeKey(int $personId, string $trackId, string $nodeId): string
     {
-        return self::PREFIX.'node.'.sha1($trackId.'|'.$nodeId);
+        return self::PREFIX.'node.'.sha1($personId.'|'.$trackId.'|'.$nodeId);
     }
 }

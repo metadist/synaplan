@@ -44,6 +44,11 @@
       "resetDefaultsSuccess": "Les modèles suggérés ont été appliqués",
       "resetDefaultsNoneApplied": "Aucun modèle suggéré n’a pu être appliqué — aucun fournisseur IA n’est encore configuré. Ajoutez d’abord une clé API.",
       "resetDefaultsError": "Échec de l’application des modèles suggérés",
+      "resetToPlan": "Rétablir les valeurs par défaut {plan}",
+      "resetToPlanConfirm": "Revenir aux modèles par défaut de votre offre {plan} ? Vos propres choix de modèles seront supprimés.",
+      "resetToPlanSuccess": "Vos modèles sont de nouveau ceux par défaut de l’offre {plan}",
+      "resetToPlanError": "Échec du rétablissement des valeurs par défaut de l’offre",
+      "planDefaultsHint": "Votre offre {plan} a ses propres modèles par défaut. Vous pouvez modifier chacun d’eux ici. « Rétablir les valeurs par défaut {plan} » les restaure.",
       "tableName": "Nom",
       "tableService": "Service",
       "tableRating": "Note",
@@ -504,7 +509,8 @@
         "schedule": "exécution planifiée",
         "chat": "depuis le chat",
         "inbound_email": "e-mail entrant",
-        "webhook": "lancée par un autre système"
+        "webhook": "lancée par un autre système",
+        "file_event": "changement dans un fichier, un dossier ou une page surveillés"
       },
       "autoPauseTitle": "En pause automatiquement",
       "autoPauseBody": "Cette tâche a échoué trois fois de suite. Corrigez le problème, puis reprenez.",
@@ -566,14 +572,20 @@
         "scheduled": "Planifiée — première exécution {when}",
         "running": "En cours d’exécution",
         "lastRun": "Dernière exécution : {when}",
-        "autoPaused": "En pause automatiquement"
+        "autoPaused": "En pause automatiquement",
+        "agentPaused": "À l’arrêt : son agent est en pause",
+        "agentArchived": "À l’arrêt : son agent est archivé"
       },
       "schedule": {
         "off": "Pas de planning",
         "hourly": "Toutes les heures",
         "daily": "Tous les jours",
         "weekdays": "Tous les jours ouvrés",
-        "webhook": "Laisser un autre système le lancer"
+        "webhook": "Laisser un autre système le lancer",
+        "setByAgent": "Son agent a fixé ce planning : {expression} ({tz}). Modifiez-le dans l’agent.",
+        "custom": "Planning personnalisé : {expression} ({tz})",
+        "customOption": "Planning personnalisé",
+        "watchedFolder": "Un fichier ou un dossier surveillé de votre cloud lance cette tâche. Pour changer cela, arrêtez sa surveillance là-bas."
       },
       "summary": {
         "simple": "S’exécute {when}.",
@@ -586,7 +598,8 @@
           "schedule": "selon un planning",
           "inboundEmail": "quand un nouveau mail arrive",
           "chat": "quand un message de chat correspondant arrive",
-          "webhook": "lorsqu’un autre système l’appelle"
+          "webhook": "lorsqu’un autre système l’appelle",
+          "fileEvent": "quand un fichier ou un dossier surveillé de votre cloud change"
         },
         "reads": {
           "instruction": "cette instruction",
@@ -610,7 +623,7 @@
         "emailHint": "Chaque exécution vous envoie le résultat par e-mail. Aucune approbation nécessaire — il n'y a que vous.",
         "changeFailed": "Impossible de changer la destination du résultat."
       },
-      "waitingNotice": "Rien qui envoie ou enregistre n'a encore tourné — cette exécution attend votre approbation. Tant que vous ne l'approuvez pas sous Approbations, rien n'est envoyé.",
+      "waitingNotice": "Cette exécution attend votre approbation. Les étapes en attente ne s'exécutent qu'une fois approuvées sous Approbations.",
       "approvalExpired": "Approbation expirée",
       "rejectedBy": "Refusé par {name}",
       "tabs": {
@@ -1277,6 +1290,7 @@
         "message_digest": "Mémoire à long terme",
         "voice_live": "Conversation en direct",
         "transcription": "Transcription",
+        "read_aloud": "Lecture à voix haute",
         "vision": "Analyse d'images",
         "demo": "Démo"
       },
@@ -1304,6 +1318,7 @@
     },
     "setByAdmin": "Défini par votre administrateur",
     "fromGroup": "Valeur par défaut de votre groupe",
+    "fromPlan": "Par défaut {plan}",
     "aiSettings": {
       "title": "Paramètres IA",
       "subtitle": "Choisissez quel modèle IA fait chaque type de travail et rédigez des thèmes qui indiquent à l’IA comment répondre.",

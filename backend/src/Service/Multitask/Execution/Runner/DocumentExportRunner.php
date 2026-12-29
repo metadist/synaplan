@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Service\Multitask\Execution\Runner;
 
 use App\Entity\File;
+use App\Entity\Message;
 use App\Repository\FileRepository;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\File\ConversationFile;
 use App\Service\File\ConversationFileCatalog;
 use App\Service\File\GeneratedDocumentStore;
@@ -97,6 +99,7 @@ final readonly class DocumentExportRunner implements TaskRunner
             $pdfPath,
             $source->getFileText(),
             !empty($context->options['incognito']),
+            ownerId: (int) ($context->userId ?? Message::personOf($context->message)),
         );
         if (null === $pdf) {
             return NodeResult::failed('document_export: could not store the PDF of "'.$source->getFileName().'"');
@@ -189,22 +192,22 @@ final readonly class DocumentExportRunner implements TaskRunner
 
     private function loadFile(ConversationFile $entry, NodeContext $context): ?File
     {
-        $userId = (int) ($context->userId ?? $context->message->getUserId());
+        $userId = (int) ($context->userId ?? Message::personOf($context->message));
 
         if (null !== $entry->fileId) {
             $file = $this->files->find($entry->fileId);
 
-            return $file instanceof File && $file->getUserId() === $userId ? $file : null;
+            return $file instanceof File && SharedChats::mayOpen($file, $userId, $context->options) ? $file : null;
         }
 
         // `attached:N` entries are the current message's own attachments, in
-        // marker order, and may not have an id yet. Ownership is re-checked so
-        // both branches enforce the same rule.
+        // marker order, and may not have an id yet. The right to open it is
+        // re-checked so both branches enforce the same rule.
         if (1 === preg_match('/^attached:(\d+)$/', $entry->reference, $m)) {
             $attachments = $this->conversationFiles->attachments($context->message);
             $file = $attachments[(int) $m[1] - 1] ?? null;
 
-            return null !== $file && $file->getUserId() === $userId ? $file : null;
+            return null !== $file && SharedChats::mayOpen($file, $userId, $context->options) ? $file : null;
         }
 
         return null;

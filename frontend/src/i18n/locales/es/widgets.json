@@ -391,6 +391,12 @@
     "conversations": {
       "noWidgetsTitle": "Aún no hay conversaciones",
       "noWidgetsHint": "Crea primero un widget de chat. Cuando un visitante pida hablar con una persona, la conversación te esperará aquí."
+    },
+    "overlay": {
+      "testWidget": "Probar widget",
+      "testWidgetHint": "Vista previa de tu widget de chat tal como lo verán los visitantes. Los mensajes y los archivos subidos se eliminan al cerrar la prueba, como máximo después de un día.",
+      "internalChat": "Chat interno",
+      "internalChatHint": "Usa la IA para buscar respuestas para tus propias necesidades. Las conversaciones se guardan y pueden incluir campos de información adicionales."
     }
   },
   "liveSupport": {

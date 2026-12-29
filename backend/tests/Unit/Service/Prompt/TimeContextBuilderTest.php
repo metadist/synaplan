@@ -123,6 +123,31 @@ final class TimeContextBuilderTest extends TestCase
         self::assertStringStartsWith("\n\n## Current date and time", $out);
     }
 
+    public function testTheComingTwoWeeksAreListedWithTheirWeekdays(): void
+    {
+        $out = $this->builder()->build('Europe/Berlin', null);
+
+        self::assertStringContainsString('- The days after today: Thursday = 2026-06-18 (tomorrow), Friday = 2026-06-19, ', $out);
+        self::assertStringContainsString(', Wednesday = 2026-07-01.', $out);
+        self::assertStringNotContainsString('2026-07-02', $out);
+        self::assertStringContainsString('off the line of the days after today, never count it out yourself', $out);
+        self::assertStringContainsString('whenever you write a weekday next to a date, in a question to the person too, both come from that line', $out);
+    }
+
+    public function testTheComingDaysStartAfterTheLocalDayNotTheServerDay(): void
+    {
+        // 19:05 UTC on the 17th is already the 18th in Auckland.
+        $out = $this->builder()->build('Pacific/Auckland', null);
+
+        self::assertStringContainsString('- The days after today: Friday = 2026-06-19 (tomorrow), ', $out);
+    }
+
+    public function testEverySourceOfTheTimeListsTheComingDays(): void
+    {
+        self::assertStringContainsString('- The days after today: ', $this->builder()->build(null, 'DE'));
+        self::assertStringContainsString('- The days after today: ', $this->builder()->build(null, null));
+    }
+
     public function testDefaultClockConstructsWithoutInjection(): void
     {
         // The NativeClock default must keep the service usable when no clock

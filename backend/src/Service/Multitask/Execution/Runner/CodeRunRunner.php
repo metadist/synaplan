@@ -13,6 +13,7 @@ use App\Repository\ComputeRunRepository;
 use App\Repository\FileRepository;
 use App\Repository\UserRepository;
 use App\Service\Agent\Policy\AssistantSkillGate;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\Compute\ChatArtefactMountList;
 use App\Service\Compute\ComputeArtefactStore;
 use App\Service\Compute\ComputeClient;
@@ -156,7 +157,8 @@ final readonly class CodeRunRunner implements TaskRunner
         $timeout = is_array($node->params['limits'] ?? null)
             ? (int) ($node->params['limits']['timeoutSec'] ?? 0)
             : 0;
-        $inputIds = (new CodeRunInputFiles($this->files))->ids($node, $context, $inputs, $userId);
+        $inputFiles = new CodeRunInputFiles($this->files);
+        $inputIds = $inputFiles->ids($node, $context, $inputs, $userId);
 
         $requestedNames = [];
         foreach ($node->params['inputFileNames'] ?? [] as $name) {
@@ -164,16 +166,7 @@ final readonly class CodeRunRunner implements TaskRunner
                 $requestedNames[] = trim($name);
             }
         }
-        $chatFiles = [];
-        $chatId = $context->message->getChatId();
-        if (is_int($chatId) && $chatId > 0) {
-            foreach ($this->files->findFilesByChatId($userId, $chatId, 30) as $file) {
-                $fileId = $file->getId();
-                if (null !== $fileId) {
-                    $chatFiles[] = ['id' => (int) $fileId, 'name' => (string) $file->getFileName()];
-                }
-            }
-        }
+        $chatFiles = $inputFiles->ofChat($context, $userId);
         $mounted = (new ChatArtefactMountList())->resolve(
             $inputIds,
             $chatFiles,
@@ -205,9 +198,10 @@ final readonly class CodeRunRunner implements TaskRunner
             $context->isApproved($node->id),
             $context->message->getId(),
             $node,
-            // An incognito chat neither reads nor fills the person's lasting folder.
-            true === ($node->params['useWorkspace'] ?? false) && empty($context->options['incognito']),
+            // An incognito chat and one several people write in neither read nor fill the person's lasting folder.
+            true === ($node->params['useWorkspace'] ?? false) && empty($context->options['incognito']) && empty($context->options[SharedChats::TURN_OPTION]),
             $this->hostList($node->params['egressHosts'] ?? []),
+            empty($context->options[SharedChats::TURN_OPTION]) ? [] : array_column($chatFiles, 'id'),
         );
         $requestedBy = null !== $savedTaskRunId
             ? sprintf('task_run:%d:%s', $savedTaskRunId, $node->id)
@@ -257,6 +251,7 @@ final readonly class CodeRunRunner implements TaskRunner
      *
      * @param list<int>    $inputFileIds
      * @param list<string> $egressHosts  Host names the run may reach; resolved and pinned only when egress is on
+     * @param list<int>    $chatFileIds  Files of other people the caller found in a chat the person writes in with them
      *
      * @return array{
      *     outcome: string,
@@ -290,6 +285,7 @@ final readonly class CodeRunRunner implements TaskRunner
         ?TaskNode $node = null,
         bool $useWorkspace = false,
         array $egressHosts = [],
+        array $chatFileIds = [],
     ): array {
         $userId = (int) $user->getId();
         if (!$this->computeEnabled($userId)) {
@@ -351,7 +347,7 @@ final readonly class CodeRunRunner implements TaskRunner
         );
 
         try {
-            $parts = $this->inputFilesFromIds($inputFileIds, $userId, $scriptName);
+            $parts = $this->inputFilesFromIds($inputFileIds, $userId, $scriptName, $chatFileIds);
         } catch (ComputeRefusedException $e) {
             return $this->failedOutcome($e->isQuota() ? self::CAPACITY_COPY : $e->getMessage(), $e->errorCode());
         }
@@ -389,10 +385,7 @@ final readonly class CodeRunRunner implements TaskRunner
                 $audit->setWorkspaceId($row->getWorkspaceId());
                 $usedWorkspace = true;
             }
-            $audit->setEgressHosts(array_map(
-                static fn (array $host): string => $host['host'],
-                $egress['allow'],
-            ));
+            $audit->setEgressHosts(array_map(static fn (array $host): string => $host['host'], $egress['allow']));
             $this->runs->save($audit);
 
             $builder = $this->requests ?? new ComputeRequestBuilder();
@@ -894,16 +887,17 @@ final readonly class CodeRunRunner implements TaskRunner
 
     /**
      * @param list<int> $ids
+     * @param list<int> $chatFileIds
      *
      * @return list<array{name: string, contents: string}>
      */
-    private function inputFilesFromIds(array $ids, int $userId, string $reservedName): array
+    private function inputFilesFromIds(array $ids, int $userId, string $reservedName, array $chatFileIds): array
     {
         $parts = [];
         $used = [$reservedName => true];
         foreach ($ids as $id) {
             $file = $this->files->find($id);
-            if (!$file instanceof File || $file->getUserId() !== $userId) {
+            if (!$file instanceof File || ($file->getUserId() !== $userId && !in_array($id, $chatFileIds, true))) {
                 throw new ComputeRefusedException('workspace_not_owned', 'A selected file is not yours. Nothing new was saved.');
             }
             $absolute = $this->absolutePath($file);

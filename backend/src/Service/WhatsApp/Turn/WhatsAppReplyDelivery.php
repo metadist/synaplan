@@ -264,6 +264,11 @@ final readonly class WhatsAppReplyDelivery
     {
         $dto = $turn->dto;
         $message = $stored->message;
+        if (!WhatsAppSpeechUsage::admitted($this->rateLimitService, $turn->user)) {
+            $this->logger->info('WhatsApp: spoken reply skipped, the audio allowance is used up', ['user_id' => $turn->user->getId()]);
+
+            return false;
+        }
         $ttsResult = $this->generateTtsResponse($answer->channelText, $turn->effectiveUserId, $message->getLanguage() ?: 'en');
         if (!$ttsResult) {
             $this->logger->warning('WhatsApp: TTS generation failed, falling back to text');
@@ -278,6 +283,8 @@ final readonly class WhatsAppReplyDelivery
 
             return false;
         }
+        // The speech is made and paid for, whether or not it reaches the phone.
+        WhatsAppSpeechUsage::record($this->rateLimitService, $turn->user, $turn->effectiveUserId, $ttsResult, $this->logger);
 
         $audioUrl = rtrim($this->appUrl, '/').'/api/v1/files/uploads/'.$ttsResult['relativePath'];
         $this->logger->info('WhatsApp: Sending TTS response for audio/video message', [

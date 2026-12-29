@@ -82,7 +82,7 @@ The first start downloads everything and takes 5–15 minutes. After that, Synap
 | **Published image, no git** | One `compose.yaml`, then `docker compose up -d` | [Published image](docs/PLATFORM_REFERENCE.md#published-image-no-git-checkout) |
 | **Docker GUI** | Portainer, Dockge, Synology: paste the compose file as a stack | [Docker GUI](docs/PLATFORM_REFERENCE.md#published-image-no-git-checkout) |
 | **Closed network** | No route to the internet, HTTPS on your LAN address | [Closed network](docs/PLATFORM_REFERENCE.md#closed-network) |
-| **Linux server** | The installer pins a release, generates secrets and runs a smoke test | [On a server](docs/PLATFORM_REFERENCE.md#on-a-server) |
+| **Linux server** | The installer pins a release, generates secrets and runs a smoke test | [On a server](docs/PLATFORM_REFERENCE.md#on-a-server) · [all settings](docs/CONFIGURATION_SELFHOST.md) |
 | **Kubernetes** | Free Helm charts, Apache-2.0. Every setting comes from the values file | [synaplan-charts](https://github.com/metadist/synaplan-charts) · [all variables](https://github.com/metadist/synaplan-charts/blob/main/docs/environment-variables.md) |
 | **Coolify** | Paste the service file, then Deploy. Not in the Coolify catalog yet | [On Coolify](deploy/coolify/README.md) |
 | **One click** | [RepoCloud](https://repocloud.io/details/Synaplan/) · [Elestio](https://elest.io/open-source/synaplan) | – |
@@ -96,6 +96,27 @@ A Linux server in one line:
 curl -fsSL https://raw.githubusercontent.com/metadist/synaplan/main/install.sh | \
   bash -s -- --mode server --domain https://ai.example.com
 ```
+
+**Configure it from one file.** A server install keeps its settings in `deploy/.env`: who can sign up, single sign-on, the limits, provider keys, feature switches, and Claude Code and other coding clients on your own backend. [Every variable and what it does.](docs/CONFIGURATION_SELFHOST.md)
+
+**Sell plans with a usage budget.** With your Stripe keys set, the plans EDU, CORE and PRO include a monthly usage budget. A person reloads it by hand, or switches the automated reload on and chooses at how much budget left it reloads, how much is added, and how often in a billing month. The automated reload is off until you switch it on.
+
+<details>
+<summary>The variables of the budget reload</summary>
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `CONFIG_BILLING_AUTO_RELOAD` | `false` | `true`: a person may let their budget reload by itself. Off: nobody is charged without a click |
+| `CONFIG_BILLING_RELOAD_MIN_EUR` | `10` | The smallest reload a person can choose, in whole euros |
+| `CONFIG_BILLING_RELOAD_MAX_EUR` | `200` | The largest reload a person can choose, in whole euros |
+| `CONFIG_BILLING_RELOAD_DEFAULT_EUR` | `{"EDU":10,"CORE":30,"PRO":50}` | The reload amount of a person who chose none, for each plan |
+| `CONFIG_BILLING_RELOAD_TRIGGER_EUR` | `1.00` | The budget left, in euros, at which an automated reload starts, until the person chooses their own number |
+| `CONFIG_BILLING_RELOAD_MAX_PER_PERIOD` | `5` | The most automated reloads of one account in one billing month. A person can choose fewer. `0`: none |
+| `CONFIG_BILLING_RELOAD_TAX_BEHAVIOR` | `exclusive` | `exclusive`: tax comes on top of the reload amount. `inclusive`: tax is part of it |
+
+Where to set them: in `backend/.env` on a git checkout (the commented lines in `backend/.env.example` show each one), in the `env:` list of the Helm values, or as a stored `BILLING` setting. A variable wins over the stored setting. The automated reload also needs the budget gate (`COST_BUDGET_GATE_ENABLED=true`). [Seats and billing](docs/CONFIGURATION.md#seats-and-billing-billing) has every rule, and [Self-hosted billing](docs/BILLING_SELFHOST.md) the Stripe setup.
+
+</details>
 
 **Own the stack.** On-prem, EU cloud, Kubernetes, or fully air-gapped. No training on your data, no forced telemetry, no feature paywall: self-hosted Synaplan is the same software as our cloud, under Apache-2.0. The Helm charts in [synaplan-charts](https://github.com/metadist/synaplan-charts) are free under that same license. They deploy this image, the Nextcloud and OpenCloud apps, optional speech-to-text, and Jitsi meeting notes.
 

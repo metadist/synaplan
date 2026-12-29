@@ -10,7 +10,6 @@ use App\Entity\ProjectItemLog;
 use App\Repository\ProjectItemLogRepository;
 use App\Repository\ProjectItemRepository;
 use App\Service\Project\Item\ProjectItemSnapshot;
-use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -47,10 +46,11 @@ final readonly class ProjectBoardUndo
 
         $result = ['restored' => 0, 'kept' => 0];
         $this->em->wrapInTransaction(function () use ($first, $projectId, $userId, $messageId, &$result): void {
+            $items = $this->items->lockInProject($projectId, array_keys($first));
             foreach ($first as $itemId => $row) {
-                $item = $this->items->find($itemId, LockMode::PESSIMISTIC_WRITE);
+                $item = $items[$itemId] ?? null;
                 $latest = $this->logs->latestOfItem($itemId);
-                if (!$item instanceof ProjectItem || $item->getProjectId() !== $projectId || null === $latest) {
+                if (null === $item || null === $latest) {
                     continue;
                 }
                 // An item the person may not see (any more) is not theirs to put back.

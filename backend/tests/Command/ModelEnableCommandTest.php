@@ -57,7 +57,7 @@ class ModelEnableCommandTest extends TestCase
     {
         $this->givenModelsAreMissing();
 
-        $this->commandTester->execute(['models' => ['groq:qwen/qwen3.6-27b:chat']]);
+        $this->commandTester->execute(['models' => ['groq:openai/gpt-oss-120b:chat']]);
 
         $this->assertSame(Command::SUCCESS, $this->commandTester->getStatusCode());
         $this->assertStringContainsString('Enabled 1 model(s)', $this->commandTester->getDisplay());
@@ -70,7 +70,7 @@ class ModelEnableCommandTest extends TestCase
     {
         $this->givenModelsExist();
 
-        $this->commandTester->execute(['models' => ['groq:qwen/qwen3.6-27b:chat']]);
+        $this->commandTester->execute(['models' => ['groq:openai/gpt-oss-120b:chat']]);
 
         $this->assertSame(Command::SUCCESS, $this->commandTester->getStatusCode());
         $this->assertCount(1, $this->statements);
@@ -83,7 +83,7 @@ class ModelEnableCommandTest extends TestCase
     {
         $this->givenModelsAreMissing();
 
-        $this->commandTester->execute(['models' => ['groq:qwen/qwen3.6-27b:chat', 'ollama:bge-m3']]);
+        $this->commandTester->execute(['models' => ['groq:openai/gpt-oss-120b:chat', 'ollama:bge-m3']]);
 
         $this->assertSame(Command::SUCCESS, $this->commandTester->getStatusCode());
         $this->assertStringContainsString('Enabled 2 model(s)', $this->commandTester->getDisplay());
@@ -139,10 +139,11 @@ class ModelEnableCommandTest extends TestCase
 
     public function testEnableRetiredModelIsSkipped(): void
     {
-        // xai:grok-tts (BID 320) is kept in the catalog but recorded as retired.
+        // google:imagen-4.0-generate-001 (BID 115) is kept in the catalog but
+        // recorded as retired: Google shut the Imagen 4 ids down on 2026-08-17.
         $this->givenModelsAreMissing();
 
-        $this->commandTester->execute(['models' => ['xai:grok-tts']]);
+        $this->commandTester->execute(['models' => ['google:imagen-4.0-generate-001']]);
 
         $this->assertSame(Command::SUCCESS, $this->commandTester->getStatusCode());
         $output = $this->commandTester->getDisplay();
@@ -175,7 +176,7 @@ class ModelEnableCommandTest extends TestCase
     {
         $this->givenModelsAreMissing();
 
-        $this->commandTester->execute(['models' => ['groq:qwen/qwen3.6-27b:chat', 'fake:nope']]);
+        $this->commandTester->execute(['models' => ['groq:openai/gpt-oss-120b:chat', 'fake:nope']]);
 
         $this->assertSame(Command::FAILURE, $this->commandTester->getStatusCode());
         $output = $this->commandTester->getDisplay();

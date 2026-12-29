@@ -13,10 +13,7 @@ const svc = vi.hoisted(() => ({
 }))
 const notify = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }))
 
-vi.mock('@/services/filesService', () => ({
-  default: svc,
-  UploadBlockedError: class UploadBlockedError extends Error {},
-}))
+vi.mock('@/services/filesService', () => ({ default: svc }))
 
 vi.mock('@/composables/useNotification', () => ({
   useNotification: () => notify,

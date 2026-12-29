@@ -45,14 +45,14 @@ final class AnswerCutOff
     }
 
     /**
-     * Whether "Continue response" may write into this answer: it is the
-     * caller's own, in the chat the request names, and still marked as cut
+     * Whether "Continue response" may write into this answer: it answered
+     * the caller, in the chat the request names, and is still marked as cut
      * off. Without the mark a request would append to an answer that ended.
      */
     public static function mayBeContinuedBy(Message $answer, ?int $userId, int $chatId): bool
     {
         return null !== $userId
-            && $answer->getUserId() === $userId
+            && Message::personOf($answer) === $userId
             && $answer->getChatId() === $chatId
             && self::saidOn($answer);
     }

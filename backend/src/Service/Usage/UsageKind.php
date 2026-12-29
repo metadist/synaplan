@@ -37,6 +37,7 @@ final class UsageKind
         'IMAGES' => self::IMAGE,
         'image_generation' => self::IMAGE,
         'AUDIOS' => self::AUDIO,
+        'READ_ALOUD' => self::AUDIO,
         'VOICE_LIVE' => self::VOICE,
         'TRANSCRIPTION' => self::TRANSCRIPTION,
         'speech_to_text' => self::TRANSCRIPTION,

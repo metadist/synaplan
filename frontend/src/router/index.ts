@@ -7,7 +7,6 @@ import {
 } from 'vue-router'
 import { useAuth } from '@/composables/useAuth'
 import { useConfigStore } from '@/stores/config'
-import { authReady } from '@/stores/auth'
 import { useGlobalErrorStore } from '@/stores/globalError'
 import { useGuestStore, GUEST_STORAGE_KEY } from '@/stores/guest'
 import { isNativeApp } from '@/services/api/nativeRuntime'
@@ -16,7 +15,9 @@ import { isPurchaseAllowed } from '@/services/api/nativeServer'
 import { triggerHapticImpact } from '@/services/api/nativeHaptics'
 import { shouldShowOnboarding } from '@/composables/useOnboarding'
 import { resolveForcedPasswordChange, CHANGE_PASSWORD_ROUTE } from '@/router/forcedPasswordChange'
-import { isGuestOnlyAuthRoute } from '@/router/guestOnlyAuth'
+import { isGuestOnlyAuthRoute, wantedAfterSignIn } from '@/router/guestOnlyAuth'
+import { leaveSignInOnceSignedIn, resolveLateCheck, sessionAnswer } from '@/router/lateSessionCheck'
+import { reconnectIfUnreachable, reconnectRoutes } from '@/router/sessionReconnect'
 import { aiLiteracyRoutes } from '@/router/aiLiteracyRoutes'
 import { codeSignupRoutes } from '@/router/codeSignupRoutes'
 import { emailChangeRoutes } from '@/router/emailChangeRoutes'
@@ -208,6 +209,7 @@ const router = createRouter({
       component: () => import('@/views/LoggedOutView.vue'),
       meta: { requiresAuth: false, public: true, titleKey: 'pageTitles.loggedOut', i18n: ['auth'] },
     },
+    ...reconnectRoutes,
     {
       // First-run setup of the INSTALLATION (not of a user): reachable only
       // while the instance has no administrator. The beforeEach guard forces
@@ -977,30 +979,12 @@ router.beforeEach(async (to, _from, next) => {
 
   // Wait for initial auth check with timeout to prevent hanging
   try {
-    await Promise.race([
-      authReady,
-      new Promise((_, reject) => setTimeout(() => reject(new Error('Auth check timeout')), 10000)),
-    ])
+    await sessionAnswer()
   } catch (err) {
     console.error('Auth initialization failed:', err)
-    if ('release' === setupGate) {
-      next({ name: 'login' })
-      return
-    }
-    // If auth check times out, allow navigation to public routes only
-    // (guest-allowed routes count as protected while the trial is disabled)
-    if (
-      to.meta.public ||
-      (to.meta.requiresAuth === false &&
-        !(to.meta.allowGuest === true && !useConfigStore().auth.guestChatEnabled))
-    ) {
-      next()
-      return
-    }
-    // For protected routes, redirect to login
-    if (!detectRedirectLoop('/login')) {
-      next({ name: 'login', query: { reason: 'auth_timeout' } })
-    } else {
+    // Reconnect screen, the page as asked, or the sign-in form: lateSessionCheck.ts.
+    const late = resolveLateCheck(to, setupGate, useConfigStore().auth.guestChatEnabled)
+    if (late.signIn && detectRedirectLoop('/login')) {
       useGlobalErrorStore().setError({
         message: getErrorMessage(err) ?? 'Auth initialization failed',
         reason: 'auth_timeout',
@@ -1008,6 +992,11 @@ router.beforeEach(async (to, _from, next) => {
         stack: err instanceof Error ? (err.stack ?? '') : '',
       })
       next(false)
+    } else if (late.target) {
+      if (late.signIn) leaveSignInOnceSignedIn(router, to.fullPath)
+      next(late.target)
+    } else {
+      next()
     }
     return
   }
@@ -1025,6 +1014,14 @@ router.beforeEach(async (to, _from, next) => {
   const isPublicRoute = to.meta.public === true
 
   const authenticated = isAuthenticated.value
+
+  // A stored session that could not be checked is not a signed-out visitor:
+  // no sign-in form and no guest chat for it.
+  const reconnect = reconnectIfUnreachable(to, authenticated)
+  if (reconnect) {
+    next(reconnect)
+    return
+  }
 
   const forcedPasswordChange = resolveForcedPasswordChange({
     authenticated,
@@ -1109,7 +1106,7 @@ router.beforeEach(async (to, _from, next) => {
     // a second sign-in form. Do not special-case "came from home": that is
     // exactly the navigation this must catch (chat → /login, or a /login
     // bookmark while the session cookie is still valid).
-    next(resolveDefaultRoute())
+    next(wantedAfterSignIn(to.query) ?? resolveDefaultRoute())
   } else {
     next()
   }

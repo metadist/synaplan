@@ -5,10 +5,8 @@ declare(strict_types=1);
 namespace App\Command;
 
 use App\Repository\InboundEmailHandlerRepository;
-use App\Repository\SavedTaskRepository;
-use App\Service\SavedTask\InboundEmailFilter;
+use App\Service\SavedTask\MailTaskStarter;
 use App\Service\SavedTask\SavedTaskConfig;
-use App\Service\SavedTask\SavedTaskRunner;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -26,8 +24,7 @@ final class SavedTasksProcessMailboxCommand extends Command
     public function __construct(
         private readonly SavedTaskConfig $config,
         private readonly InboundEmailHandlerRepository $handlers,
-        private readonly SavedTaskRepository $tasks,
-        private readonly SavedTaskRunner $runner,
+        private readonly MailTaskStarter $mailTasks,
     ) {
         parent::__construct();
     }
@@ -65,19 +62,8 @@ final class SavedTasksProcessMailboxCommand extends Command
         $subject = (string) $input->getOption('subject');
         $body = (string) $input->getOption('body');
         $hasMailMeta = '' !== $from || '' !== $subject || '' !== $body;
-        $ran = 0;
-        foreach ($this->tasks->findEnabledInboundEmailTasks($ownerId, $accountId) as $task) {
-            $id = $task->getId();
-            if (null === $id) {
-                continue;
-            }
-            $filter = $task->getTriggerConfig()['filter'] ?? null;
-            if ($hasMailMeta && !InboundEmailFilter::matches(is_array($filter) ? $filter : null, $from, $subject, $body)) {
-                continue;
-            }
-            $this->runner->run($ownerId, $id, $message, 'inbound_email');
-            ++$ran;
-        }
+        // A task that refuses to start is logged and skipped; the others still run.
+        $ran = $this->mailTasks->start($ownerId, $accountId, $message, $hasMailMeta ? ['from' => $from, 'subject' => $subject, 'body' => $body] : null);
 
         $io->writeln(sprintf('Ran %d Saved Task(s) for mailbox %d.', $ran, $accountId));
 

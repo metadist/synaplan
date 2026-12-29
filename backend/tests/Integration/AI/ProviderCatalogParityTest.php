@@ -22,7 +22,6 @@ use App\AI\Health\Probe\PlatformKeyModelListProbe;
 use App\AI\Messages\Translator\ChatCompletionsUpstreams;
 use App\AI\Messages\Translator\OpenAiMessagesTranslator;
 use App\AI\Provider\ReasoningLevelCatalog;
-use App\AI\Service\ModelProbeResult;
 use App\AI\Service\ProviderRegistry;
 use App\AI\StructuredOutput\StructuredOutputCapability;
 use App\AI\StructuredOutput\StructuredOutputDialect;
@@ -188,7 +187,7 @@ final class ProviderCatalogParityTest extends KernelTestCase
             }
             ++$seen;
         }
-        self::assertSame(18, $seen, 'seventeen keyed chat providers and Ollama declare defaults');
+        self::assertSame(17, $seen, 'sixteen keyed chat providers and Ollama declare defaults');
     }
 
     /** T6 — the preference order is the descriptor ranks */
@@ -472,7 +471,9 @@ final class ProviderCatalogParityTest extends KernelTestCase
         }
         $credentialsOnly = self::names(array_filter($this->catalog->all(), static fn (ProviderDescriptor $d): bool => ModelListing::CredentialsOnly === $d->modelListing()));
         self::assertSame(['huggingface', 'openrouter'], $credentialsOnly);
-        self::assertSame(ModelProbeResult::Inconclusive, $probe->confirm('huggingface', 'moonshotai/Kimi-K3'), 'whoami names no model');
+        // Neither key endpoint names a model, and for both a public list
+        // does: HuggingFaceRouterPresenceTest and OpenRouterPresenceTest cover
+        // that against a stub, and this test asks no network.
         self::assertFalse($probe->supports('higgsfield'));
         self::assertFalse($probe->supports('thehive'));
         self::assertFalse($probe->supports('ollama'));

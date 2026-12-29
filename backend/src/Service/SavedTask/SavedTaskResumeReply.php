@@ -12,6 +12,8 @@ use App\Entity\User;
 use App\Repository\ChatRepository;
 use App\Repository\MessageRepository;
 use App\Service\Message\GeneratedMediaTextRenderer;
+use App\Service\Multitask\Execution\HostOnlyAddresses;
+use App\Service\Multitask\Execution\NodeStatus;
 use App\Service\Tool\ToolExecutionGate;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -24,6 +26,16 @@ use Psr\Log\LoggerInterface;
  */
 final readonly class SavedTaskResumeReply
 {
+    /** A step's own error can be a whole answer of the other system. */
+    private const MAX_REASON_LENGTH = 500;
+
+    /** The kind of file each media token stands for. */
+    private const TOKEN_FILE = [
+        GeneratedMediaTextRenderer::MARKER_IMAGE => 'image',
+        GeneratedMediaTextRenderer::MARKER_VIDEO => 'video',
+        GeneratedMediaTextRenderer::MARKER_AUDIO => 'audio',
+    ];
+
     public function __construct(
         private ChatRepository $chats,
         private EntityManagerInterface $em,
@@ -31,7 +43,18 @@ final readonly class SavedTaskResumeReply
         private SavedTaskResultMail $resultMail,
         private ToolExecutionGate $executionGate,
         private MessageRepository $messages,
+        private SavedTaskReplyFiles $files,
+        private SavedTaskWording $wording,
     ) {
+    }
+
+    /**
+     * How a run that went on after its research ended, in the owner's account
+     * language; English when the owner is gone.
+     */
+    public function afterResearch(?User $owner, string $sentence): string
+    {
+        return $this->wording->say('research.'.$sentence, $owner?->getLocale());
     }
 
     /**
@@ -41,6 +64,27 @@ final readonly class SavedTaskResumeReply
     public function refusal(User $owner, string $key): string
     {
         return $this->executionGate->refusal($key, $owner->getLocale());
+    }
+
+    public function missingTool(User $owner, string $tool): string
+    {
+        return $this->executionGate->refusal('tool_missing', $owner->getLocale(), ['%tool%' => $tool]);
+    }
+
+    /**
+     * That the approved step was not completed and why, in the owner's account
+     * language. The reason is the step's own error.
+     */
+    public function failedStep(User $owner, ?string $reason): string
+    {
+        $reason = HostOnlyAddresses::in(trim((string) $reason));
+        if ('' === $reason) {
+            return $this->refusal($owner, 'failed_after_approval');
+        }
+
+        return $this->executionGate->refusal('approved_step_failed', $owner->getLocale(), [
+            '%reason%' => self::sentence(mb_strimwidth($reason, 0, self::MAX_REASON_LENGTH, '…')),
+        ]);
     }
 
     /**
@@ -58,28 +102,58 @@ final readonly class SavedTaskResumeReply
     }
 
     /**
-     * Posts what the steps after an approval produced. The reply stored at the
-     * pause may already be the whole answer, for example a draft the approved
-     * step only passed on.
-     *
-     * @param array<string, mixed> $assembled the resumed plan's result
+     * Posts why the run ended without the step that waited, and nothing else:
+     * an answer built on that step could read as if it had worked. What the
+     * other steps wrote stays on their cards.
      */
-    public function postAfterApproval(SavedTask $task, SavedTaskRun $run, array $assembled): void
+    public function postFailedStep(SavedTask $task, SavedTaskRun $run, string $sentence): void
     {
-        $this->post($task, $assembled, $this->shownAtThePause($run));
+        $this->post($task, $run, ['content' => self::sentence($sentence)]);
     }
 
     /**
-     * Text only. A bare media token without its file says nothing in a chat,
-     * so it is left out.
+     * Posts what the steps after a pause produced, text and files, without
+     * what the chat shows already: the reply stored at the pause may be the
+     * whole answer, for example a draft the approved step only passed on.
      *
-     * @param array<string, mixed> $assembled     the resumed plan's result
-     * @param string               $alreadyPosted text the chat already shows (the research report)
+     * @param array<string, mixed> $assembled the resumed plan's result
+     * @param list<string>         $reports   reports of the run's research steps, which the chat shows on their own
      */
-    public function post(SavedTask $task, array $assembled, string $alreadyPosted): void
+    public function post(SavedTask $task, SavedTaskRun $run, array $assembled, array $reports = []): void
     {
+        try {
+            $this->store($task, $this->question($run), $assembled, $reports);
+        } catch (\Throwable $e) {
+            $this->logger->warning('Saved task result after a pause did not fully reach the chat', [
+                'task_id' => $task->getId(),
+                'chat_id' => $task->getChatId(),
+                'exception' => $e,
+            ]);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $assembled
+     * @param list<string>         $reports
+     */
+    private function store(SavedTask $task, ?Message $question, array $assembled, array $reports): void
+    {
+        $replies = $this->repliesTo($question);
+        $files = $this->files->unseen(
+            $task->getOwnerId(),
+            is_array($assembled['files'] ?? null) ? $assembled['files'] : [],
+            $replies,
+            self::isTheReplyOfThePlan($assembled),
+        );
         $content = is_string($assembled['content'] ?? null) ? trim($assembled['content']) : '';
-        if ('' === $content || $content === trim($alreadyPosted) || GeneratedMediaTextRenderer::isBareMediaToken($content)) {
+        $shown = [...$reports, ...array_map(static fn (Message $reply): string => $reply->getText(), $replies)];
+        // A bare media token without its file says nothing in a chat.
+        if (GeneratedMediaTextRenderer::isBareMediaToken($content)
+            ? !in_array(self::TOKEN_FILE[$content] ?? '', array_column($files, 'type'), true)
+            : in_array($content, array_map(trim(...), $shown), true)) {
+            $content = '';
+        }
+        if ('' === $content && [] === $files) {
             return;
         }
         $chatId = $task->getChatId();
@@ -88,46 +162,71 @@ final readonly class SavedTaskResumeReply
             return;
         }
 
-        try {
-            $now = time();
-            $message = (new Message())
-                ->setUserId($task->getOwnerId())
-                ->setChat($chat)
-                ->setTrackingId($now)
-                ->setProviderIndex('WEB')
-                ->setUnixTimestamp($now)
-                ->setDateTime(date('YmdHis', $now))
-                ->setMessageType('WEB')
-                ->setFile(0)
-                ->setTopic('CHAT')
-                ->setText($content)
-                ->setDirection('OUT')
-                ->setStatus('complete');
-            $this->em->persist($message);
-            $chat->updateTimestamp();
+        $now = time();
+        $message = (new Message())
+            ->setUserId($task->getOwnerId())
+            ->setChat($chat)
+            ->setTrackingId($question?->getTrackingId() ?? $now)
+            ->setProviderIndex('WEB')
+            ->setUnixTimestamp($now)
+            ->setDateTime(date('YmdHis', $now))
+            ->setMessageType('WEB')
+            ->setTopic('CHAT')
+            ->setText($content)
+            ->setDirection('OUT')
+            ->setStatus('complete');
+        $this->files->putOn($message, $files[0] ?? null);
+        $this->em->persist($message);
+        $chat->updateTimestamp();
+        $this->em->flush();
+        if ([] !== $files) {
+            // The rows point at the message, so it needs its id first.
+            $this->files->attach($message, $files, is_string($assembled['metadata']['provider'] ?? null) ? $assembled['metadata']['provider'] : null);
             $this->em->flush();
-        } catch (\Throwable $e) {
-            $this->logger->warning('Saved task result after a pause was not posted to the chat', [
-                'task_id' => $task->getId(),
-                'chat_id' => $chatId,
-                'exception' => $e,
-            ]);
         }
     }
 
-    private function shownAtThePause(SavedTaskRun $run): string
+    /**
+     * Without a finished reply step the result lists the files of every step,
+     * also those a step only fetched to read them.
+     *
+     * @param array<string, mixed> $assembled
+     */
+    private static function isTheReplyOfThePlan(array $assembled): bool
+    {
+        $statuses = is_array($assembled['node_statuses'] ?? null) ? $assembled['node_statuses'] : [];
+
+        return true !== ($assembled['metadata']['multitask']['partial_failure'] ?? false)
+            && !in_array(NodeStatus::WaitingApproval->value, $statuses, true);
+    }
+
+    private static function sentence(string $text): string
+    {
+        return 1 === preg_match('/[.!?…)]$/u', $text) ? $text : $text.'.';
+    }
+
+    private function question(SavedTaskRun $run): ?Message
     {
         $messageId = $run->getMessageId();
-        $question = null !== $messageId ? $this->messages->find($messageId) : null;
-        if (!$question instanceof Message) {
-            return '';
-        }
-        foreach ($this->messages->findByTrackingId($question->getTrackingId()) as $message) {
-            if ('OUT' === $message->getDirection() && $message->getChatId() === $question->getChatId()) {
-                return $message->getText();
-            }
+
+        return null !== $messageId ? $this->messages->find($messageId) : null;
+    }
+
+    /**
+     * What the run has posted so far. All its replies carry the tracking id of
+     * its question.
+     *
+     * @return list<Message>
+     */
+    private function repliesTo(?Message $question): array
+    {
+        if (null === $question) {
+            return [];
         }
 
-        return '';
+        return array_values(array_filter(
+            $this->messages->findByTrackingId($question->getTrackingId()),
+            static fn (Message $message): bool => 'OUT' === $message->getDirection() && $message->getChatId() === $question->getChatId(),
+        ));
     }
 }

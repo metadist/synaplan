@@ -50,31 +50,19 @@
 
     <!-- Stats Content -->
     <div v-if="!loading && stats" class="space-y-6" data-testid="section-stats">
-      <UsageBudgetCard v-if="stats.cost_budget" :budget="stats.cost_budget" />
+      <UsageBudgetCard
+        v-if="stats.cost_budget"
+        :budget="stats.cost_budget"
+        :seat-budget="seat.budget.value"
+        :renews="seat.reload.value?.plan_renews ?? true"
+        :settled="seat.settled.value"
+      />
 
-      <!-- Cost Summary Cards -->
-      <div
+      <UsageCostTiles
         v-if="stats.cost_summary"
-        class="grid grid-cols-1 sm:grid-cols-3 gap-4"
-        data-testid="section-cost-summary"
-      >
-        <div class="surface-card p-4 text-center">
-          <p class="text-xs txt-secondary mb-1">{{ $t('config.usage.costSummary.today') }}</p>
-          <p class="text-xl font-bold txt-primary">${{ stats.cost_summary.today.toFixed(4) }}</p>
-        </div>
-        <div class="surface-card p-4 text-center">
-          <p class="text-xs txt-secondary mb-1">{{ $t('config.usage.costSummary.thisWeek') }}</p>
-          <p class="text-xl font-bold txt-primary">
-            ${{ stats.cost_summary.this_week.toFixed(4) }}
-          </p>
-        </div>
-        <div class="surface-card p-4 text-center">
-          <p class="text-xs txt-secondary mb-1">{{ $t('config.usage.costSummary.thisMonth') }}</p>
-          <p class="text-xl font-bold txt-primary">
-            ${{ stats.cost_summary.this_month.toFixed(4) }}
-          </p>
-        </div>
-      </div>
+        :summary="stats.cost_summary"
+        :markup-percent="seat.budget.value?.markup_percent ?? null"
+      />
 
       <!-- Subscription Info -->
       <div class="surface-card p-6" data-testid="section-subscription">
@@ -234,6 +222,7 @@
             <option value="MESSAGE_DIGEST">{{ $t('config.usage.actions.message_digest') }}</option>
             <option value="VOICE_LIVE">{{ $t('config.usage.actions.voice_live') }}</option>
             <option value="TRANSCRIPTION">{{ $t('config.usage.actions.transcription') }}</option>
+            <option value="READ_ALOUD">{{ $t('config.usage.actions.read_aloud') }}</option>
             <option value="VISION">{{ $t('config.usage.actions.vision') }}</option>
             <option value="DEMO">{{ $t('config.usage.actions.demo') }}</option>
           </select>
@@ -501,6 +490,8 @@ import { useI18n } from 'vue-i18n'
 import { useDateFormat } from '@/composables/useDateFormat'
 import { authService } from '@/services/authService'
 import UsageBudgetCard from '@/components/config/UsageBudgetCard.vue'
+import UsageCostTiles from '@/components/config/UsageCostTiles.vue'
+import { useSeatBudget } from '@/composables/useSeatBudget'
 import LevelBadge from '@/components/LevelBadge.vue'
 import { useLevelName } from '@/composables/useLevelName'
 
@@ -508,6 +499,7 @@ const { success, error: showError } = useNotification()
 const { t } = useI18n()
 const { levelName } = useLevelName()
 const { formatRelativeTime } = useDateFormat()
+const seat = useSeatBudget()
 
 const loading = ref(false)
 const exporting = ref(false)
@@ -764,6 +756,7 @@ const getTimeAgo = (timestamp: number) => {
 onMounted(() => {
   loadStats()
   loadActivity(1)
+  void seat.load()
 })
 
 onUnmounted(() => {
