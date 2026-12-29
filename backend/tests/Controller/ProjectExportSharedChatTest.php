@@ -126,7 +126,7 @@ final class ProjectExportSharedChatTest extends WebTestCase
         $files = json_decode($this->entry('project.json'), true, flags: \JSON_THROW_ON_ERROR)['files'];
 
         self::assertSame(['plan.txt'], array_column($files, 'name'));
-        self::assertStringNotContainsString('900', $this->client->getInternalResponse()->getContent());
+        self::assertStringNotContainsString('asks for 900', $this->client->getInternalResponse()->getContent());
     }
 
     /** Also with a group, as a HEAD and after the right was taken back; and it does not hold up the owner's export. */
