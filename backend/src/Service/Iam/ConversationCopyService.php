@@ -9,6 +9,8 @@ use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\FileRepository;
 use App\Repository\MessageRepository;
+use App\Service\Chat\Shared\SharedChats;
+use App\Service\Message\PersonalThinking;
 use App\Service\Project\ProjectMemoryWall;
 use App\Service\RAG\RagScopeResolver;
 use Doctrine\ORM\EntityManagerInterface;
@@ -27,6 +29,7 @@ final readonly class ConversationCopyService
         private EntityManagerInterface $em,
         private MessageRepository $messageRepository,
         private FileRepository $fileRepository,
+        private SharedChats $shared,
     ) {
     }
 
@@ -51,8 +54,9 @@ final readonly class ConversationCopyService
         $pendingRefs = [];
         /** @var list<array{0: Message, 1: string}> $pendingSources */
         $pendingSources = [];
+        $together = $this->shared->counts($source);
         foreach ($messages as $original) {
-            $copied = $this->copyMessage($original, $copy, (int) $user->getId());
+            $copied = $this->copyMessage($original, $copy, (int) $user->getId(), $together);
             ProjectMemoryWall::carry($original, $copied, $source->getProjectId());
             if (Message::personOf($original) !== $user->getId()) {
                 ProjectMemoryWall::keepOut($copied);
@@ -84,7 +88,7 @@ final readonly class ConversationCopyService
         return $copy;
     }
 
-    private function copyMessage(Message $original, Chat $copy, int $userId): Message
+    private function copyMessage(Message $original, Chat $copy, int $userId, bool $together): Message
     {
         $message = new Message();
         $message->setUserId($userId);
@@ -99,7 +103,7 @@ final readonly class ConversationCopyService
         $message->setFileType($original->getFileType());
         $message->setTopic($original->getTopic());
         $message->setLanguage($original->getLanguage());
-        $message->setText($this->stripOwnerMemoryReferences($original->getText()));
+        $message->setText($this->stripOwnerMemoryReferences(PersonalThinking::text($userId, $original, $together)));
         $message->setDirection($original->getDirection());
         // Nobody works in the copy on what waits for its answer or is being answered in the original.
         $message->setStatus(\in_array($original->getStatus(), [Message::STATUS_WAITING, 'processing'], true) ? 'complete' : $original->getStatus());

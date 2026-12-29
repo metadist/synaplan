@@ -7,6 +7,7 @@ namespace App\Service\Chat;
 use App\Entity\Chat;
 use App\Entity\Message;
 use App\Service\Message\MessageVersionService;
+use App\Service\Message\PersonalThinking;
 use App\Service\Usage\ContinuedAnswerUsage;
 
 /**
@@ -83,7 +84,8 @@ final class ChatTranscriptExporter
         }
 
         // Nobody writes a heading into their message that puts words into the mouth of somebody else.
-        $text = preg_replace(self::LIKE_A_HEADING, '$1\\\\', trim($message->getText())) ?? trim($message->getText());
+        $words = trim(PersonalThinking::text($readerId, $message, together: true));
+        $text = preg_replace(self::LIKE_A_HEADING, '$1\\\\', $words) ?? $words;
 
         return implode("\n", [...$lines, '', $text, '', '']);
     }
@@ -122,7 +124,7 @@ final class ChatTranscriptExporter
             $rows[] = [
                 'id' => $message->getId(),
                 'role' => 'IN' === $message->getDirection() ? 'user' : 'assistant',
-                'text' => $message->getText(),
+                'text' => PersonalThinking::text($readerId, $message, together: true),
                 'timestamp' => $message->getUnixTimestamp(),
                 'model' => $message->getMeta('ai_chat_model'),
                 'cost' => self::costFor($readerId, $message),
