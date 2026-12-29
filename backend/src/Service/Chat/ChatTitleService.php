@@ -14,6 +14,9 @@ use App\Service\ModelConfigService;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Lock\Exception\ExceptionInterface as LockException;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\LockInterface;
 
 /**
  * Generates short conversation titles.
@@ -41,6 +44,9 @@ final readonly class ChatTitleService
     private const HISTORY_MAX_MESSAGES = 20;
     private const HISTORY_MAX_CHARS = 50000;
 
+    /** The longest the end of an answer waits for a title that somebody else makes. */
+    private const LOCK_SECONDS = 15;
+
     /**
      * Titles the frontend treats as "no title yet". Anything else may be a
      * rename by the user and is never replaced.
@@ -54,6 +60,7 @@ final readonly class ChatTitleService
         private UserRepository $userRepository,
         private RateLimitService $rateLimitService,
         private EntityManagerInterface $em,
+        private LockFactory $locks,
         private LoggerInterface $logger,
         private ?GeneratedMediaTextRenderer $mediaTextRenderer = null,
     ) {
@@ -61,6 +68,10 @@ final readonly class ChatTitleService
 
     /**
      * Title a web chat once its first exchange is on record.
+     *
+     * A turn that worked with tools gets here twice at the same moment: from
+     * its stream and from the worker that posted the answer. The second waits
+     * a while for the title of the first and never pays for one of its own.
      *
      * Returns the stored title so the caller can hand it to the client in the
      * same response, or null when the chat was left as it was — which is not an
@@ -90,14 +101,44 @@ final readonly class ChatTitleService
             return null;
         }
 
+        // Without auto-release: its destructor asks Redis outside of every catch.
+        $lock = $this->locks->createLock('chat-title-'.$chat->getId(), self::LOCK_SECONDS, false);
+        try {
+            $first = $lock->acquire();
+            if (!$first) {
+                $lock->acquire(true);
+            }
+        } catch (LockException $e) {
+            // The next answer tries again.
+            $this->logger->warning('ChatTitleService: the lock for a title is away', ['chat_id' => $chat->getId(), 'exception' => $e]);
+
+            return null;
+        }
+        try {
+            $this->em->refresh($chat);
+            if (!$this->needsTitle($chat->getTitle())) {
+                return $chat->getTitle();
+            }
+
+            return $first ? $this->title($chat, $turns, $userId) : null;
+        } finally {
+            $this->release($lock);
+        }
+    }
+
+    /**
+     * @param list<array{role: string, text: string}> $turns
+     */
+    private function title(Chat $chat, array $turns, int $userId): ?string
+    {
         $title = $this->generate($turns, $userId, 'CHAT_TITLE');
 
         if (null === $title) {
             return null;
         }
 
-        // Another turn of the same chat may have won the race while the model
-        // was answering. Re-read before writing; the first title wins.
+        // The person may have named the chat while the model was answering.
+        // Re-read before writing; their title wins.
         $this->em->refresh($chat);
         if (!$this->needsTitle($chat->getTitle())) {
             return null;
@@ -112,6 +153,15 @@ final readonly class ChatTitleService
         ]);
 
         return $title;
+    }
+
+    private function release(LockInterface $lock): void
+    {
+        try {
+            $lock->release();
+        } catch (LockException $e) {
+            $this->logger->warning('ChatTitleService: the lock for a title was not given back', ['exception' => $e]);
+        }
     }
 
     /**
