@@ -82,10 +82,7 @@ final readonly class CostCalculationService
             return $this->calculateMediaCost($modelId, 1.0, 0.0, $timestamp);
         }
 
-        $priceSnapshot = [...$priceSnapshot, ...LongContextTier::rates(
-            $model->getProviderId(),
-            LongContextTier::requestPrompt($promptTokens, $largestPromptTokens),
-        )];
+        $priceSnapshot = [...$priceSnapshot, ...LongContextTier::ratesOf($priceSnapshot, $model->getProviderId(), LongContextTier::requestPrompt($promptTokens, $largestPromptTokens))];
 
         $rates = TokenRates::of($priceSnapshot, $promptTokens, $completionTokens, $cachedTokens, $cacheCreationTokens);
         $priceSnapshot = [...$priceSnapshot, ...$this->refusedUnits($model, $rates, $priceSnapshot['in_unit'], $priceSnapshot['out_unit'])];

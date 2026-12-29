@@ -31,6 +31,9 @@ final class LongContextTier
     /** Key of a usage array: the prompt tokens of the largest single request summed into it. */
     public const USAGE_KEY = 'largest_prompt_tokens';
 
+    /** The unit the catalog's long-context rates are in. */
+    public const RATE_UNIT = 'per1M';
+
     /**
      * The prompt the limit is compared with.
      *
@@ -91,6 +94,34 @@ final class LongContextTier
         ];
         if (isset($tier['cache_price_in_above'])) {
             $rates['cache_price_in'] = number_format($tier['cache_price_in_above'], 8, '.', '');
+        }
+
+        return $rates;
+    }
+
+    /**
+     * The same for a row with these prices: the long-context rates and the
+     * unit they are in. The rates are per million tokens whatever the unit
+     * of the row, so a row an operator priced per thousand or per token
+     * changes its unit with them; read with its own unit, a rate would be
+     * billed a thousand or a million times over. A unit that counts no
+     * tokens stays as it is, so such a row is still refused and not billed
+     * ({@see TokenRates}).
+     *
+     * @param array{in_unit: string, out_unit: string, ...} $prices the row's price snapshot
+     *
+     * @return array{}|array{price_in: string, price_out: string, cache_price_in?: string, in_unit?: string, out_unit?: string}
+     */
+    public static function ratesOf(array $prices, string $providerId, int $requestPromptTokens): array
+    {
+        $rates = self::rates($providerId, $requestPromptTokens);
+        if ([] === $rates) {
+            return [];
+        }
+        foreach (['in_unit', 'out_unit'] as $unit) {
+            if (null !== TokenRates::perToken(1.0, $prices[$unit])) {
+                $rates[$unit] = self::RATE_UNIT;
+            }
         }
 
         return $rates;
