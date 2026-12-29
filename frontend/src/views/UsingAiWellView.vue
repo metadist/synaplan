@@ -3,7 +3,7 @@
     <article class="max-w-2xl mx-auto px-4 py-8 space-y-8" data-testid="page-using-ai-well">
       <header class="space-y-2">
         <h1 class="text-2xl font-semibold txt-primary">{{ t('pageTitles.usingAiWell') }}</h1>
-        <p class="text-sm txt-secondary">{{ t('people.literacy.ask') }}</p>
+        <p class="text-sm txt-secondary">{{ t('aiLiteracyCard.ask') }}</p>
       </header>
       <section v-for="(section, index) in page" :key="section.title" class="space-y-2">
         <h2 class="text-lg font-medium txt-primary">{{ index + 1 }}. {{ section.title }}</h2>

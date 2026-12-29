@@ -349,15 +349,7 @@
       "startFailed": "Impossible de démarrer l’usurpation d’identité",
       "disabled": "Voir l’application en tant qu’un autre utilisateur est désactivé sur cette instance.",
       "disabledTitle": "Voir en tant qu’un autre utilisateur est désactivé",
-      "cannotImpersonateSelf": "Vous ne pouvez pas usurper votre propre identité.",
-      "banner": {
-        "viewing": "Consultation en tant que {email}",
-        "adminLabel": "Connecté en tant que {email}",
-        "exitButton": "Quitter",
-        "exitButtonTitle": "Restaurer votre session administrateur"
-      },
-      "stopped": "Session administrateur restaurée.",
-      "stopFailed": "Impossible de quitter l’usurpation d’identité"
+      "cannotImpersonateSelf": "Vous ne pouvez pas usurper votre propre identité."
     },
     "prompts": {
       "shortDesc": "Description courte",
@@ -1297,10 +1289,7 @@
     "title": "Utilisateurs",
     "subtitle": "Comptes, groupes, règles et contenus signalés sur ce serveur.",
     "literacy": {
-      "ask": "Votre organisation vous demande de lire « Bien utiliser l'IA » (8 minutes).",
-      "read": "Lire maintenant",
       "done": "J'ai lu ceci",
-      "remind": "Me le rappeler demain",
       "switch": "Demander à tout le monde de lire « Bien utiliser l'IA »",
       "consequence": "L'activer demande à chaque personne de votre organisation de lire « Bien utiliser l'IA » une fois. Personne n'est bloqué.",
       "count": "{confirmed} sur {total} confirmés",

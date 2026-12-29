@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick, ref } from 'vue'
+import { useAuthStore } from '@/stores/auth'
+import { useChatModelPickStore } from '@/stores/chatModelPick'
 import { useChatsStore } from '@/stores/chats'
 import { useProjectChatsStore } from '@/stores/projectChats'
 import { chatApi } from '@/services/api/chatApi'
@@ -1535,6 +1537,20 @@ describe('Chats Store', () => {
 
       expect(store.railChats.map((c) => c.id)).toEqual([6])
       expect(store.chats.map((c) => c.id)).toEqual([6])
+    })
+
+    it('forgets the model picked for a deleted chat, and only for that one', async () => {
+      useAuthStore().user = { id: 7, email: 'a@example.com' } as never
+      const picks = useChatModelPickStore()
+      const store = useChatsStore()
+      store.chats = [{ ...menuChat(5, 'Doomed') }, { ...menuChat(6, 'Kept') }]
+      picks.remember(5, 11)
+      picks.remember(6, 22)
+
+      httpClientMock.mockResolvedValueOnce({ success: true })
+      await store.deleteChat(5)
+
+      expect([picks.remembered(5), picks.remembered(6)]).toEqual([null, 22])
     })
 
     it('starts the next page one row earlier after a loaded chat is deleted', async () => {

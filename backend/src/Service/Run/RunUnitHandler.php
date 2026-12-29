@@ -17,6 +17,13 @@ interface RunUnitHandler
     public function leaseMs(RunState $state, string $unit): int;
 
     /**
+     * How long the next unit waits. Never zero: in the gap the worker asks its
+     * other queues (a sign-in mail, an index job), so one long run cannot hold
+     * them up. A run nobody watches can leave more room.
+     */
+    public function gapMs(RunState $state): int;
+
+    /**
      * Do the unit's work on $state. It may make paid calls; it asks
      * $claim->cancelled() before each one.
      *

@@ -211,6 +211,8 @@ const componentsOf = (view: string): Map<string, string | null> =>
 const frameFiles = (): Map<string, string | null> =>
   importsOf(PAGE_FRAME, (file) => isComponent(file) || file.includes('/composables/'))
 
+const APP_SHELL = resolve(srcRoot, 'App.vue')
+
 function importChain(file: string, importedBy: Map<string, string | null>): string {
   const chain: string[] = []
   for (let at: string | null = file; at; at = importedBy.get(at) ?? null) {
@@ -265,6 +267,12 @@ const KNOWN_GAPS: Readonly<Record<string, string>> = {
 const FRAME_GAPS: Readonly<Record<string, string>> = {
   'src/composables/usePinnedAssistant.ts needs assistants':
     'the phone menu takes only goToFreshChat from it, which shows no text',
+}
+
+/** The same for the notices App.vue lays over every page. */
+const SHELL_GAPS: Readonly<Record<string, string>> = {
+  'src/components/projects/ProjectExportDialog.vue needs chat':
+    'opens only from a project, and that page has loaded these texts',
 }
 
 /**
@@ -416,6 +424,28 @@ describe('i18n route coverage', () => {
       missing,
       'raw keys in the sidebar or the phone menu on a fresh load: add the namespace to CHROME_I18N_NAMESPACES, or that list to the meta.i18n of a public page'
     ).toEqual([])
+  })
+
+  it('names only core texts in what App.vue lays over every page', () => {
+    const importedBy = importsOf(APP_SHELL, isComponent)
+    expect(importedBy.size, 'found suspiciously few parts of App.vue').toBeGreaterThan(10)
+
+    const gaps = new Map<string, string>()
+    for (const file of importedBy.keys()) {
+      for (const namespace of namespacesNamedIn(file)) {
+        if (namespace !== 'core') {
+          gaps.set(`${shortName(file)} needs ${namespace}`, importChain(file, importedBy))
+        }
+      }
+    }
+
+    const added = [...gaps].filter(([gap]) => !(gap in SHELL_GAPS))
+    expect(
+      added.map(([gap, chain]) => `${gap} (${chain})`),
+      'raw keys on a public page, which loads only its own texts: move these texts to core.json'
+    ).toEqual([])
+    const settled = Object.keys(SHELL_GAPS).filter((gap) => !gaps.has(gap))
+    expect(settled, 'no longer a gap: delete the row from SHELL_GAPS').toEqual([])
   })
 
   it('loads the texts of every component a page can render', () => {

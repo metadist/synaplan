@@ -14,7 +14,7 @@
 
       <div v-if="loading" class="flex justify-center py-12" data-testid="loading">
         <div
-          class="w-8 h-8 border-4 border-gray-300 dark:border-gray-600 border-t-[var(--brand)] rounded-full animate-spin"
+          class="w-8 h-8 border-4 border-gray-300 dark:border-gray-600 border-t-[var(--brand)] dark:border-t-[var(--brand)] rounded-full animate-spin"
         />
       </div>
 

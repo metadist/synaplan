@@ -40,6 +40,15 @@ final readonly class ChatRunUnitHandler implements RunUnitHandler
     private const MAX_CALL_SECONDS = 1_800;
 
     /**
+     * The person waits for the answer, so the gap between two steps is only
+     * as long as a worker needs to ask its other queues.
+     */
+    public const GAP_MS = 100;
+
+    /** Before a failed model call is tried once more: a short fault of the provider has passed by then. */
+    public const RETRY_GAP_MS = 3_000;
+
+    /**
      * A lost lock (the person's next message writes the same chat) ends a
      * try, not the answer: the manager is opened again and the run settled
      * again. Posting and the row are safe to repeat.
@@ -67,6 +76,11 @@ final readonly class ChatRunUnitHandler implements RunUnitHandler
     public function leaseMs(RunState $state, string $unit): int
     {
         return self::LEASE_MS;
+    }
+
+    public function gapMs(RunState $state): int
+    {
+        return 0 < self::chat($state)->modelFailures ? self::RETRY_GAP_MS : self::GAP_MS;
     }
 
     public function run(RunState $state, string $unit, RunClaim $claim): RunUnitResult

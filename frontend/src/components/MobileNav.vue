@@ -542,6 +542,7 @@
       >
         <div class="fixed w-44 dropdown-panel origin-top-right" :style="chatMenuStyle" @click.stop>
           <button
+            v-if="canShareChats()"
             class="dropdown-item"
             data-testid="btn-mobile-history-share"
             @click="handleChatShare(chatMenuOpenId!)"
@@ -635,6 +636,7 @@ import {
 } from '../composables/useNavItems'
 import { useDialog } from '../composables/useDialog'
 import { useDateFormat } from '@/composables/useDateFormat'
+import { canShareChats } from '@/composables/useChatWelcome'
 import { goToFreshChat } from '@/composables/usePinnedAssistant'
 import { newChatOpening as isCreatingChat, openNewChat } from '@/composables/useNewChatOpening'
 import { displaySessionTitle } from '@/utils/displaySessionTitle'
@@ -877,9 +879,8 @@ const toggleChatMenu = (chatId: number, event: MouseEvent) => {
     chatMenuOpenId.value = null
     return
   }
-  const btn = event.currentTarget as HTMLElement
-  const rect = btn.getBoundingClientRect()
-  const menuHeight = 140
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+  const menuHeight = canShareChats() ? 140 : 104
   const menuWidth = 176
   const spaceBelow = window.innerHeight - rect.bottom
   const top = spaceBelow < menuHeight ? rect.top - menuHeight : rect.bottom + 4

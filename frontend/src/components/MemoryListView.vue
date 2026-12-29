@@ -92,7 +92,11 @@
     </div>
 
     <!-- Memory Table (desktop) -->
-    <div class="flex-1 md:overflow-auto md:scroll-thin">
+    <!-- The table scrolls in its own box: its head sticks to the box, not to the page. -->
+    <div
+      class="flex-1 scroll-thin md:overflow-auto md:max-h-[max(20rem,calc(100dvh-16rem))]"
+      data-testid="section-memory-list"
+    >
       <table class="w-full hidden md:table">
         <thead class="sticky top-0 bg-[var(--bg-card)] backdrop-blur-xl z-10">
           <tr class="border-b border-light-border/30 dark:border-dark-border/20">
@@ -136,7 +140,7 @@
               isSelected(memory.id) || isHighlighted(memory.id)
                 ? 'bg-[var(--brand-alpha-light)]'
                 : 'hover:bg-black/5 dark:hover:bg-white/5',
-              { 'ring-2 ring-brand': isHighlighted(memory.id) },
+              { 'ring-2 ring-inset ring-brand': isHighlighted(memory.id) },
             ]"
             @click="toggleSelect(memory.id)"
           >

@@ -52,14 +52,17 @@ export const BUNDLE_PANEL_I18N_NAMESPACES = ['assistants'] as const
  */
 export const NAMESPACE_KEYS: Record<I18nNamespace, readonly string[]> = {
   core: [
+    'aiLiteracyCard',
     'announcements',
     'appearance',
+    'biometricLock',
     'branding',
     'common',
     'cookies',
     'error',
     'forceUpdate',
     'iap',
+    'impersonation',
     'loading',
     'models',
     'native',
@@ -81,7 +84,6 @@ export const NAMESPACE_KEYS: Record<I18nNamespace, readonly string[]> = {
     'accountDeletion',
     'adminSetup',
     'auth',
-    'biometricLock',
     'codeSignup',
     'forcedPasswordChange',
     'freeApi',

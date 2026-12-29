@@ -6,7 +6,7 @@
         <div class="relative inline-flex">
           <!-- Outer spinning ring -->
           <div
-            class="w-20 h-20 rounded-full border-4 border-light-border/20 dark:border-dark-border/20 border-t-[var(--brand)] animate-spin"
+            class="w-20 h-20 rounded-full border-4 border-light-border/20 dark:border-dark-border/20 border-t-[var(--brand)] dark:border-t-[var(--brand)] animate-spin"
           ></div>
 
           <!-- Inner pulsing dot -->

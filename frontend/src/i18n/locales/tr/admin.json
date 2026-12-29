@@ -348,15 +348,7 @@
       "startFailed": "Kimliğe bürünme başlatılamadı",
       "disabled": "Bu kuruluşta başka bir kullanıcı olarak görüntüleme kapalı.",
       "disabledTitle": "Başka bir kullanıcı olarak görüntüleme kapalı",
-      "cannotImpersonateSelf": "Kendi kimliğine bürünemezsin.",
-      "banner": {
-        "viewing": "{email} olarak görüntüleniyor",
-        "adminLabel": "Yönetici oturumu: {email}",
-        "exitButton": "Çık",
-        "exitButtonTitle": "Yönetici oturumunu geri yükle"
-      },
-      "stopped": "Yönetici oturumu geri yüklendi.",
-      "stopFailed": "Kimliğe bürünme sonlandırılamadı"
+      "cannotImpersonateSelf": "Kendi kimliğine bürünemezsin."
     },
     "prompts": {
       "shortDesc": "Kısa Açıklama",
@@ -1293,10 +1285,7 @@
     "title": "Kullanıcılar",
     "subtitle": "Bu sunucudaki hesaplar, gruplar, kurallar ve bildirilen içerikler.",
     "literacy": {
-      "ask": "Kuruluşunuz «Yapay zekayı iyi kullanmak» metnini okumanızı istiyor (8 dakika).",
-      "read": "Şimdi oku",
       "done": "Bunu okudum",
-      "remind": "Yarın hatırlat",
       "switch": "Herkesten «Yapay zekayı iyi kullanmak» metnini okumasını iste",
       "consequence": "Bunu açmak, kuruluşunuzdaki herkesten «Yapay zekayı iyi kullanmak» metnini bir kez okumasını ister. Kimse engellenmez.",
       "count": "{total} kişiden {confirmed} onayladı",
