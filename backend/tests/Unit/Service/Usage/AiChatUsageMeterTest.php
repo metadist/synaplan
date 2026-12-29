@@ -188,16 +188,20 @@ final class AiChatUsageMeterTest extends TestCase
         )->willReturn(new RecordedUsage('0.000100', '0.000090', 4, 2, 6));
 
         $streamed = StreamTextCapture::wrap(static function (): void {});
-        $streamed('Here is');
+        $streamed->hearing($streamed)('Here is');
 
-        $this->assertNotNull($this->meter($limits, $users, $models)->recordStopped(
-            new StreamCancelledException('Stream cancelled by user'),
+        $stop = new StreamCancelledException('Stream cancelled by user');
+        $recorded = $this->meter($limits, $users, $models)->recordStopped(
+            $stop,
             $this->streamCall(['model_id' => 465, 'tools' => [
                 ['type' => 'function', 'function' => ['name' => 'search_files', 'parameters' => ['type' => 'object']]],
             ]]),
             $streamed,
             ['chat_id' => 15],
-        ));
+        );
+
+        $this->assertNotNull($recorded);
+        $this->assertSame($recorded, $stop->carriedBill(), 'whoever stopped the call learns what it cost');
     }
 
     public function testAStoppedGemini4StreamHoldsItsPromptAsWrittenToTheCache(): void
@@ -340,7 +344,7 @@ final class AiChatUsageMeterTest extends TestCase
 
         $streamed = StreamTextCapture::wrap(static function (): void {});
         if ('' !== $answer) {
-            $streamed($answer);
+            $streamed->hearing($streamed)($answer);
         }
 
         $this->meter($limits, $users, $this->createStub(ModelRepository::class))->recordStopped(

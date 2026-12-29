@@ -46,6 +46,7 @@ final class ChatRunStoppedCallTest extends ChatLoopCase
         self::assertSame("The first part.\nThe second part.\n", $stopped->said, 'what was written stays');
         self::assertSame(2_100, $stopped->costMicro, 'the call is billed up to the Stop, once');
         self::assertSame(700, $stopped->tokens);
+        self::assertSame(1, $stopped->steps);
         self::assertSame(['stopped'], $this->synced);
         self::assertSame([], $this->bus->queued, 'nothing follows a Stop, no second try either');
         $names = $this->eventNames($stopped->runId);
@@ -91,6 +92,22 @@ final class ChatRunStoppedCallTest extends ChatLoopCase
         self::assertSame(ChatRunEnd::StoppedByUser, $stopped->end);
         self::assertSame('', $stopped->said);
         self::assertSame(2_100, $stopped->costMicro);
+    }
+
+    /** Stop came with the last chunk: the answer is complete, and the provider has named what it cost. */
+    public function testACallThatIsCompleteKeepsItsAnswerAndItsCounts(): void
+    {
+        $this->provider(function (callable $onChunk, ChatRunState $run): void {
+            $onChunk('The whole answer.');
+            $this->store->runs()->requestCancel($run->runId);
+            $this->clock->sleep(1);
+            $onChunk(['type' => 'finish', 'finish_reason' => 'stop']);
+        });
+
+        $ended = $this->runToItsEnd();
+
+        self::assertSame(ChatRunEnd::Answered, $ended->end);
+        self::assertSame(9_000, $ended->costMicro);
     }
 
     /** An outage of the store must not end a call that is being paid for. */

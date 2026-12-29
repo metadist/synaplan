@@ -18,6 +18,7 @@ use App\Service\Http\HeartbeatHttpClient;
 use App\Tests\Support\UploadReceiver;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Clock\NativeClock;
 use Symfony\Component\HttpClient\HttpClient;
 use Symfony\Component\HttpClient\Psr18Client;
@@ -73,6 +74,30 @@ final class StopDuringOpenRequestTest extends TestCase
         }
 
         self::assertSame(['prompt_tokens' => 9_000], $stop->carriedUsage());
+    }
+
+    /** The provider returned after all: its own counts win over an estimate. */
+    public function testAStopThatMeetsACompleteAnswerCarriesItsCounts(): void
+    {
+        $clock = new MockClock('2026-12-29 09:00:00');
+        $requests = new ConnectionHeartbeat($clock, new NullLogger());
+
+        try {
+            $requests->stoppable(static fn (): bool => true, static fn (): mixed => (new AiCallPipeline(requests: $requests))->stream(self::call(), static function () use ($clock, $requests): array {
+                $clock->sleep(1);
+                try {
+                    $requests->endIfStopped();
+                } catch (StreamCancelledException) {
+                    // Lost on the way.
+                }
+
+                return ['usage' => ['prompt_tokens' => 9_000, 'completion_tokens' => 70, 'provider_cost' => 0.0123, 'model' => 'm']];
+            }, static function (): void {
+            }));
+            self::fail('The Stop must end the call.');
+        } catch (StreamCancelledException $stop) {
+            self::assertSame(['prompt_tokens' => 9_000, 'completion_tokens' => 70, 'provider_cost' => 0.0123], $stop->carriedUsage());
+        }
     }
 
     /**

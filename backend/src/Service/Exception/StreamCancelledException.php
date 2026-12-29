@@ -9,7 +9,9 @@ use App\Service\Usage\RecordedUsage;
 /**
  * Raised inside the SSE stream callback when the running turn was EXPLICITLY
  * cancelled by the user (Stop button → /stop-stream or the guest counterpart
- * → /api/v1/guest/stop-stream, both flagging the MediaCancellationStore).
+ * → /api/v1/guest/stop-stream, both flagging the MediaCancellationStore), or
+ * inside a model call of a chat run whose person stopped the run
+ * ({@see \App\Service\Http\ConnectionHeartbeat::stoppable()}).
  *
  * Deliberately distinct from a bare client disconnect: since the
  * detach-on-navigation change (issues #1142/#1223/#1225) a disconnect never
@@ -21,7 +23,7 @@ use App\Service\Usage\RecordedUsage;
  */
 final class StreamCancelledException extends \RuntimeException
 {
-    /** @var array<string, int> */
+    /** @var array<string, int|float> */
     private array $usage = [];
 
     /** The usage row of the stopped call; null when none was written. */
@@ -31,7 +33,7 @@ final class StreamCancelledException extends \RuntimeException
      * Keeps what the provider had named of its usage when the stream was
      * stopped ({@see \App\AI\Stream\UsageAtStop}).
      *
-     * @param array<string, int> $usage
+     * @param array<string, int|float> $usage the charge a provider named itself is a float
      */
     public function carryUsage(array $usage): void
     {
@@ -39,7 +41,7 @@ final class StreamCancelledException extends \RuntimeException
     }
 
     /**
-     * @return array<string, int> empty when the provider named nothing before the Stop
+     * @return array<string, int|float> empty when the provider named nothing before the Stop
      */
     public function carriedUsage(): array
     {

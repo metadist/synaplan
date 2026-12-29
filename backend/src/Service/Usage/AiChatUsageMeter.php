@@ -73,7 +73,7 @@ final readonly class AiChatUsageMeter
      * Most providers name them with the last chunk only, which a stopped
      * stream never gets. Their row is estimated from the prompt that was sent,
      * its tool definitions included, and the text that streamed, reasoning
-     * included; where the provider charged the prompt as a cache write, it
+     * and tool calls included; where the provider charged the prompt as a cache write, it
      * holds those tokens. Both rules are in {@see StoppedStreamUsage}. The
      * price is the catalog price of the model that streamed.
      * Any other failure ends here unbilled, as before.
@@ -89,14 +89,11 @@ final readonly class AiChatUsageMeter
             return null;
         }
 
-        $answer = $streamed->text();
-        $reasoning = $streamed->reasoning();
+        $content = $streamed->output();
         $prompt = $call->payload->messages;
         if ([] !== $call->options->tools) {
             $prompt[] = ['role' => 'system', 'content' => (string) json_encode($call->options->tools)];
         }
-
-        $content = '' === $reasoning ? $answer : $reasoning."\n".$answer;
 
         try {
             $recorded = $this->write($call->context->userId, [

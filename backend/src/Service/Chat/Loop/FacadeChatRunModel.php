@@ -19,11 +19,10 @@ use Psr\Log\LoggerInterface;
  * model the turn chose, so usage is recorded and billed per call. A model
  * without native tool calls gets the tools as text.
  *
- * With a listener or a thinking level the call streams, and the listener
- * gets only the answer's visible text. Such a call ends when its person stops
- * the run, whether the model writes or thinks in silence, and what it cost
- * until then is billed. A call without a stream is short and runs to its end:
- * nobody knows what a part of it costs.
+ * Every call streams: a model may think for minutes, and unstreamed that
+ * silence ends the call at the client's idle limit. A listener gets only the
+ * answer's visible text. The call ends when its person stops the run, whether
+ * the model writes or thinks, and what it cost until then is billed.
  */
 final readonly class FacadeChatRunModel implements ChatRunModel
 {
@@ -60,8 +59,6 @@ final readonly class FacadeChatRunModel implements ChatRunModel
         }
         // Without native tool calls the tools go as text, which the streamed call reads.
         $asText = !$this->loopModels->sendsTools($provider, $state->model);
-        // At the run's level a call nobody listens to may think for minutes. Unstreamed, that silence ends it at the client's idle limit.
-        $stream = null !== $onText || $asText || isset($options['reasoning']);
         $onText ??= static function (string $text): void {
         };
         if ($asText) {
@@ -100,9 +97,7 @@ final readonly class FacadeChatRunModel implements ChatRunModel
         }
         $thinking = new ChatRunThinking();
         try {
-            $response = $stream
-                ? $this->stream($state, $messages, $options, $onText, $thinking)
-                : $this->ai->chat($messages, $state->userId, $options);
+            $response = $this->stream($state, $messages, $options, $onText, $thinking);
         } catch (StreamCancelledException $stop) {
             // The person keeps what was written, also a source number that was still held back.
             if (null !== $flush) {
@@ -117,7 +112,7 @@ final readonly class FacadeChatRunModel implements ChatRunModel
 
             throw new ChatRunModelFailed('The model call of a chat run failed.', 0, $e);
         }
-        if ($stream && null !== $flush) {
+        if (null !== $flush) {
             $flush();
         }
         $content = \is_string($response['content'] ?? null) ? $response['content'] : '';
@@ -147,12 +142,16 @@ final readonly class FacadeChatRunModel implements ChatRunModel
         return $this->connections->stoppable(
             fn (): bool => $this->store->runs()->cancelRequested($state->runId),
             fn (): array => $this->ai->chatStream($messages, function (mixed $chunk) use ($onText, $thinking): void {
-                if (\is_string($chunk) || \is_array($chunk) || $chunk instanceof StreamChunk) {
-                    $thinking->saw(StreamChunk::fromProviderChunk($chunk));
-                    $onText(StreamChunk::visibleText($chunk));
+                if (!\is_string($chunk) && !\is_array($chunk) && !$chunk instanceof StreamChunk) {
+                    return;
                 }
-                // Not every provider reports on its open request.
-                $this->connections->endIfStopped();
+                $typed = StreamChunk::fromProviderChunk($chunk);
+                $thinking->saw($typed);
+                $onText(StreamChunk::visibleText($chunk));
+                // Not every provider reports on its open request. A call that is complete keeps the counts it ends with.
+                if ('finish' !== $typed->type) {
+                    $this->connections->endIfStopped();
+                }
             }, $state->userId, $options),
         );
     }

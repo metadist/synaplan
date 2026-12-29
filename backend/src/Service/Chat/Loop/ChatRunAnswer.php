@@ -90,6 +90,7 @@ final readonly class ChatRunAnswer
      */
     public function stopped(ChatRunState $state, string $written, ChatRunStopped $stop): void
     {
+        ++$state->steps;
         $state->costMicro += max(0, $stop->costMicro);
         $state->tokens += max(0, $stop->tokens);
         if ('' !== trim($written)) {

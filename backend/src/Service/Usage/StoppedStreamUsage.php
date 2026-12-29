@@ -56,7 +56,7 @@ final class StoppedStreamUsage
      * holds the thinking the stream does not show.
      *
      * @param array<string, mixed> $named    usage the Stop carried
-     * @param string               $streamed text that reached the person, reasoning included
+     * @param string               $streamed text the model wrote, reasoning and tool calls included
      *
      * @return array<string, mixed> empty when the provider had named no prompt
      */
@@ -83,7 +83,7 @@ final class StoppedStreamUsage
     /**
      * @param string $sent      text of the whole prompt, tool definitions included
      * @param string $beforeNow text of the prompt without its last message
-     * @param string $streamed  text that reached the person, reasoning included
+     * @param string $streamed  text the model wrote, reasoning and tool calls included
      *
      * @return array<string, int|bool> empty when no written tokens follow from a rule
      */
