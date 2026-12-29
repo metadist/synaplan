@@ -319,8 +319,11 @@ final class ResultAssembler
      * True when no step a person sees finished and none is still running.
      * The hidden reply step does not count: it also runs to explain a step
      * whose remote system answered with an error, and a run that only
-     * explains its own failure has not done what was asked. A plan without
-     * a visible step is judged by all its nodes.
+     * explains its own failure has not done what was asked. The same holds
+     * for a step the person sees that answers in words (`chat`, `summarize`,
+     * `translate`, `rag_query`) and had only failed steps to work with
+     * ({@see AnswerSteps::onlyExplainsFailure()}). A plan without a visible
+     * step is judged by all its nodes.
      *
      * @param array<string, string> $statuses node id => status value
      */
@@ -333,7 +336,7 @@ final class ResultAssembler
             }
             ++$steps;
             $status = NodeStatus::tryFrom($statuses[$node->id] ?? '');
-            if (NodeStatus::Failed !== $status && NodeStatus::Skipped !== $status) {
+            if (NodeStatus::Failed !== $status && NodeStatus::Skipped !== $status && !AnswerSteps::onlyExplainsFailure($plan, $node, $statuses)) {
                 return false;
             }
         }

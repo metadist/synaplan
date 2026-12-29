@@ -18,6 +18,10 @@ use App\Repository\UserRepository;
 use App\Service\Email\InternalEmailService;
 use App\Service\Media\GeneratedFileRegistrar;
 use App\Service\Message\MessageProcessor;
+use App\Service\Multitask\Execution\NodeContext;
+use App\Service\Multitask\Execution\NodeResult;
+use App\Service\Multitask\Execution\ResultAssembler;
+use App\Service\Multitask\Plan\TaskPlan;
 use App\Service\Multitask\TaskPlanStore;
 use App\Service\RateLimitService;
 use App\Service\SavedTask\SavedTaskConfig;
@@ -29,6 +33,7 @@ use App\Service\SavedTask\SavedTaskResultMail;
 use App\Service\SavedTask\SavedTaskRunner;
 use App\Service\Usage\RecordedUsage;
 use App\Tests\Support\ApprovalsTranslator;
+use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -116,6 +121,65 @@ final class SavedTaskRunnerNothingSucceededTest extends TestCase
             "Die gespeicherte Aufgabe „Morning report“ wurde nach wiederholten Fehlern automatisch pausiert.\n\nGrund: {$reason}\n\nUnter KI-Anweisungen kannst du sie fortsetzen.",
             $this->mails[0][2],
         );
+    }
+
+    /**
+     * A tool the other system refused, and a text step after it that says
+     * so. The step editor links every step to the one before it, so a task
+     * with a tool and a text always ends like this. Read through the real
+     * assembler: the text step finished, and the run is a failure (#4189).
+     */
+    public function testARefusedToolFollowedByATextStepCountsAsAFailureAndTheThirdPausesTheTask(): void
+    {
+        $task = $this->task();
+        $runner = $this->runner($task, $this->refusedToolThenText());
+
+        $result = null;
+        for ($i = 0; $i < 3; ++$i) {
+            $result = $runner->run(self::OWNER_ID, self::TASK_ID, '', SavedTask::TRIGGER_SCHEDULE);
+        }
+
+        self::assertSame('failed', $result['run']->getStatus());
+        self::assertSame('The connected action did not complete: The tool answered HTTP 404 from tools.example.org.', $result['run']->getError());
+        self::assertSame(3, $task->getConsecutiveFailures());
+        self::assertTrue($task->isAutoPaused());
+        self::assertFalse($task->isEnabled());
+        self::assertCount(1, $this->mails, 'the pause notice, and no result mail');
+        self::assertSame('Saved Task paused: Morning report', $this->mails[0][1]);
+        self::assertStringContainsString('The tool answered HTTP 404 from tools.example.org.', $this->mails[0][2]);
+        // The answer in the task's chat stays as the text step wrote it.
+        self::assertSame(array_fill(0, 3, 'The lookup did not work: the tool answered HTTP 404.'), $this->replies());
+    }
+
+    /**
+     * @return array<string, mixed> what the processor answers for a refused tool and a text step on it
+     */
+    private function refusedToolThenText(): array
+    {
+        $plan = TaskPlan::fromArray([
+            'version' => 1, 'language' => 'en', 'reply_node' => 'step_2',
+            'tasks' => [
+                ['id' => 'step_1', 'capability' => 'tool_call', 'params' => ['tool' => 'crm_lookup']],
+                ['id' => 'step_2', 'capability' => 'chat', 'depends_on' => ['step_1'], 'inputs' => ['text' => '$step_1.text']],
+            ],
+        ]);
+        $message = $this->createStub(Message::class);
+        $message->method('getText')->willReturn('Send the morning report');
+        $message->method('getFileText')->willReturn('');
+        $message->method('getFile')->willReturn(0);
+        $message->method('getFilePath')->willReturn('');
+        $message->method('getFiles')->willReturn(new ArrayCollection());
+        $message->method('getLanguage')->willReturn('en');
+        $context = new NodeContext($message, [], self::OWNER_ID, [], ['saved_task' => true]);
+        $context->setResult('step_1', NodeResult::reportableFailure(self::STEP_ERROR));
+        $context->setResult('step_2', NodeResult::ok('The lookup did not work: the tool answered HTTP 404.'));
+        $assembled = (new ResultAssembler())->assemble($plan, $context);
+
+        return [
+            'success' => true,
+            'response' => ['content' => $assembled['content'], 'metadata' => $assembled['metadata']],
+            'classification' => ['language' => 'en', 'topic' => 'general'],
+        ];
     }
 
     public function testOneFinishedAndOneFailedStepStayCompleted(): void

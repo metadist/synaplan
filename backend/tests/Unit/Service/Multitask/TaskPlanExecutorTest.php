@@ -269,6 +269,51 @@ final class TaskPlanExecutorTest extends TestCase
         self::assertContains('plan_discarded', $statuses);
     }
 
+    /**
+     * Nobody reads along with a Saved Task. The router's answer would be
+     * stored, and mailed, as the result of a run in which no step did its
+     * work, and the task would never be paused (#4189). The same plan in a
+     * chat turn is answered by the router, as the test above says.
+     */
+    public function testASavedTaskRunInWhichEveryPlannedStepFailedKeepsItsOwnFailure(): void
+    {
+        $multiNode = TaskPlan::fromArray([
+            'version' => 1, 'language' => 'en', 'reply_node' => 'n2',
+            'tasks' => [
+                ['id' => 'n1', 'capability' => 'extract_text'],
+                ['id' => 'n2', 'capability' => 'summarize', 'depends_on' => ['n1']],
+            ],
+        ]);
+        $this->planner->method('plan')->willReturn(new TaskPlanResult($multiNode, fallback: false, modelId: 76));
+        $this->dagExecutor->method('execute')->willReturn($this->assembled([
+            'content' => 'These steps did not finish: extract text.',
+            'all_failed' => true,
+            'metadata' => ['multitask' => ['node_statuses' => ['n1' => 'failed', 'n2' => 'skipped'], 'partial_failure' => true, 'no_step_succeeded' => true]],
+            'node_statuses' => ['n1' => 'failed', 'n2' => 'skipped'],
+        ]));
+        $this->router->expects(self::never())->method('routeStream');
+        $this->router->expects(self::never())->method('route');
+
+        $statuses = [];
+        $classification = ['intent' => 'chat', 'language' => 'en', 'source' => 'ai_sorting'];
+        $options = ['saved_task' => true, 'saved_task_id' => 11];
+        $streamed = $this->executor->executeStream(
+            $this->message(),
+            [],
+            $classification,
+            static function (): void {},
+            function (array $event) use (&$statuses): void { $statuses[] = $event['status'] ?? null; },
+            $options,
+        );
+        $buffered = $this->executor->execute($this->message(), [], $classification, null, $options);
+
+        self::assertNotContains('plan_discarded', $statuses);
+        foreach ([$streamed, $buffered] as $result) {
+            self::assertSame('These steps did not finish: extract text.', $result['content'] ?? null);
+            self::assertTrue($result['metadata']['multitask']['no_step_succeeded'] ?? null, 'the run of the task reads that nothing succeeded');
+        }
+    }
+
     public function testFailedCodeRunDoesNotFallBackToLegacyRouter(): void
     {
         // A code-run turn that fails must NOT be handed to the legacy chat router:

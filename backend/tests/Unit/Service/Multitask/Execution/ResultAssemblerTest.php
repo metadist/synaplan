@@ -11,6 +11,7 @@ use App\Service\Multitask\Execution\ReplyLanguage;
 use App\Service\Multitask\Execution\ResultAssembler;
 use App\Service\Multitask\Plan\TaskPlan;
 use Doctrine\Common\Collections\ArrayCollection;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -362,6 +363,110 @@ final class ResultAssemblerTest extends TestCase
         $this->assertFalse($result['all_failed']);
         $this->assertSame('The lookup did not work: the tool answered HTTP 404.', $result['content']);
         $this->assertTrue($result['metadata']['multitask']['no_step_succeeded']);
+    }
+
+    /**
+     * The step editor links every step to the one before it, so a tool step
+     * followed by a text step always ends like this: the tool was refused,
+     * and the text step ran to say so. It is a step the person sees, and it
+     * finished, but it did none of the work the run was asked for (#4189).
+     */
+    #[TestWith(['chat'])]
+    #[TestWith(['summarize'])]
+    #[TestWith(['translate'])]
+    #[TestWith(['rag_query'])]
+    public function testAVisibleAnswerStepThatOnlyExplainsAFailedStepIsNoStepThatSucceeded(string $capability): void
+    {
+        $plan = $this->steps([
+            ['id' => 'step_1', 'capability' => 'tool_call', 'params' => ['tool' => 'crm_lookup']],
+            ['id' => 'step_2', 'capability' => $capability, 'depends_on' => ['step_1'], 'inputs' => ['text' => '$step_1.text']],
+        ]);
+        $ctx = $this->context();
+        $ctx->setResult('step_1', NodeResult::reportableFailure('The tool answered HTTP 404'));
+        $ctx->setResult('step_2', NodeResult::ok('The lookup did not work: the tool answered HTTP 404.'));
+
+        $result = $this->assembler->assemble($plan, $ctx);
+
+        $this->assertFalse($result['all_failed'], 'the plan keeps its own answer');
+        $this->assertSame('The lookup did not work: the tool answered HTTP 404.', $result['content']);
+        $this->assertTrue($result['metadata']['multitask']['no_step_succeeded']);
+    }
+
+    public function testAnAnswerBuiltOnAnAnswerThatOnlyExplainedAFailureIsNoStepThatSucceededEither(): void
+    {
+        $plan = $this->steps([
+            ['id' => 'step_1', 'capability' => 'tool_call', 'params' => ['tool' => 'crm_lookup']],
+            ['id' => 'step_2', 'capability' => 'summarize', 'depends_on' => ['step_1'], 'inputs' => ['text' => '$step_1.text']],
+            ['id' => 'step_3', 'capability' => 'translate', 'depends_on' => ['step_2'], 'inputs' => ['text' => '$step_2.text']],
+        ]);
+        $ctx = $this->context();
+        $ctx->setResult('step_1', NodeResult::reportableFailure('The tool answered HTTP 404'));
+        $ctx->setResult('step_2', NodeResult::ok('The lookup did not work.'));
+        $ctx->setResult('step_3', NodeResult::ok('Die Abfrage hat nicht funktioniert.'));
+
+        $this->assertTrue($this->assembler->assemble($plan, $ctx)['metadata']['multitask']['no_step_succeeded']);
+    }
+
+    /** A run in which a step did its work and another one failed stays a success, as #4096 decided. */
+    public function testAnAnswerStepNextToAStepThatDidItsWorkIsNotNoStepSucceeded(): void
+    {
+        $refused = NodeResult::reportableFailure('The tool answered HTTP 404');
+
+        // A finished tool, a refused tool, and a text step on both.
+        $onBoth = $this->steps([
+            ['id' => 'step_1', 'capability' => 'tool_call', 'params' => ['tool' => 'crm_lookup']],
+            ['id' => 'step_2', 'capability' => 'tool_call', 'params' => ['tool' => 'erp_lookup']],
+            ['id' => 'step_3', 'capability' => 'chat', 'depends_on' => ['step_1', 'step_2'], 'inputs' => ['text' => '$step_1.text']],
+        ]);
+        $ctx = $this->context();
+        $ctx->setResult('step_1', NodeResult::ok('Customer 4711: Example Ltd.'));
+        $ctx->setResult('step_2', $refused);
+        $ctx->setResult('step_3', NodeResult::ok('The customer is Example Ltd. The order lookup did not work.'));
+        $this->assertFalse($this->assembler->assemble($onBoth, $ctx)['metadata']['multitask']['no_step_succeeded']);
+
+        // The same with the text step on the refused tool only: the finished tool still did its work.
+        $onRefused = $this->steps([
+            ['id' => 'step_1', 'capability' => 'tool_call', 'params' => ['tool' => 'crm_lookup']],
+            ['id' => 'step_2', 'capability' => 'tool_call', 'params' => ['tool' => 'erp_lookup']],
+            ['id' => 'step_3', 'capability' => 'chat', 'depends_on' => ['step_2'], 'inputs' => ['text' => '$step_2.text']],
+        ]);
+        $ctx = $this->context();
+        $ctx->setResult('step_1', NodeResult::ok('Customer 4711: Example Ltd.'));
+        $ctx->setResult('step_2', $refused);
+        $ctx->setResult('step_3', NodeResult::ok('The order lookup did not work.'));
+        $this->assertFalse($this->assembler->assemble($onRefused, $ctx)['metadata']['multitask']['no_step_succeeded']);
+
+        // A text step that depends on nothing wrote its own answer.
+        $alone = $this->steps([
+            ['id' => 'step_1', 'capability' => 'tool_call', 'params' => ['tool' => 'crm_lookup']],
+            ['id' => 'step_2', 'capability' => 'chat', 'inputs' => ['text' => '$message.text']],
+        ]);
+        $ctx = $this->context();
+        $ctx->setResult('step_1', $refused);
+        $ctx->setResult('step_2', NodeResult::ok('Good morning. Here is the plan for today.'));
+        $this->assertFalse($this->assembler->assemble($alone, $ctx)['metadata']['multitask']['no_step_succeeded']);
+    }
+
+    /** The text step after a refused tool has not answered yet: the run is not over. */
+    public function testAnAnswerStepThatIsStillRunningAfterAFailedStepIsNotNoStepSucceeded(): void
+    {
+        $plan = $this->steps([
+            ['id' => 'step_1', 'capability' => 'tool_call', 'params' => ['tool' => 'crm_lookup']],
+            ['id' => 'step_2', 'capability' => 'chat', 'depends_on' => ['step_1'], 'inputs' => ['text' => '$step_1.text']],
+        ]);
+        $ctx = $this->context();
+        $ctx->setResult('step_1', NodeResult::reportableFailure('The tool answered HTTP 404'));
+        $ctx->setResult('step_2', NodeResult::running());
+
+        $this->assertFalse($this->assembler->assemble($plan, $ctx)['metadata']['multitask']['no_step_succeeded']);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $tasks the last one is the reply
+     */
+    private function steps(array $tasks): TaskPlan
+    {
+        return TaskPlan::fromArray(['version' => 1, 'language' => 'en', 'reply_node' => $tasks[array_key_last($tasks)]['id'], 'tasks' => $tasks]);
     }
 
     /**
