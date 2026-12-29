@@ -360,6 +360,18 @@ final class SharedChatWritingTest extends WebTestCase implements RouteAccessProb
         self::assertResponseStatusCodeSame(404, 'the switch is off');
     }
 
+    public function testEverybodySeesThatAMessageWaitsForItsAnswer(): void
+    {
+        $this->shareChat($this->chat, $this->ben);
+        $this->said($this->chat, 'How wide is the niche?');
+        $this->said($this->chat, 'And how high?', $this->ben)->setStatus('waiting');
+        $this->em->flush();
+
+        foreach ([$this->ana, $this->ben] as $reader) {
+            self::assertSame([false, true], array_column($this->messages($reader, $this->chat), 'waiting'));
+        }
+    }
+
     // --- whose turn it is ---
 
     public function testOnlyThePersonWhoAskedStopsAnAnswer(): void
@@ -407,7 +419,7 @@ final class SharedChatWritingTest extends WebTestCase implements RouteAccessProb
 
         self::assertSame('error', end($events)['status'] ?? null, (string) json_encode($events));
         self::assertSame([
-            ['BDIRECT' => 'IN', 'BUSERID' => $ana, 'BAUTHORID' => $ben, 'BSTATUS' => 'cancelled', 'BTEXT' => 'Message deleted'],
+            ['BDIRECT' => 'IN', 'BUSERID' => $ana, 'BAUTHORID' => $ben, 'BSTATUS' => 'unanswered', 'BTEXT' => 'Message deleted'],
         ], $this->rows($this->chat));
     }
 

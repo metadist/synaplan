@@ -29,7 +29,7 @@ trait SharedChatFixturesTrait
 {
     use ProjectFixturesTrait;
 
-    /** @var list<array{message: int, person: int, options: array<string, mixed>}> what the model was asked, in order */
+    /** @var list<array{message: int, person: int, text: string, options: array<string, mixed>}> what the model was asked, in order */
     private array $asked = [];
 
     /** @var (\Closure(Message): void)|null runs while an answer is being written, for a test that says so after its set-up */
@@ -136,7 +136,7 @@ trait SharedChatFixturesTrait
     {
         $processor = $this->createStub(MessageProcessor::class);
         $processor->method('processStream')->willReturnCallback(function (Message $message, callable $stream, ?callable $status = null, array $options = []) use ($meanwhile): array {
-            $this->asked[] = ['message' => (int) $message->getId(), 'person' => Message::personOf($message), 'options' => $options];
+            $this->asked[] = ['message' => (int) $message->getId(), 'person' => Message::personOf($message), 'text' => $message->getText(), 'options' => $options];
             $stream('Two metres.');
             ($meanwhile ?? $this->meanwhile)?->__invoke($message);
 

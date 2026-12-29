@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Service\Chat\Stream;
 
 use App\Entity\Message;
 use App\Entity\User;
+use App\Repository\SharedChatRepository;
 use App\Repository\UserRepository;
 use App\Service\Chat\Stream\ContinuationSeam;
 use App\Service\Chat\Stream\StreamCaller;
@@ -37,6 +38,7 @@ final class TurnEndsWithItsAccountTest extends TestCase
 {
     private EntityManagerInterface&MockObject $em;
     private ChatErrorNotifier&MockObject $notifier;
+    private SharedChatRepository&MockObject $rows;
     private bool $accountExists = false;
     private StreamFailureReporter $failures;
 
@@ -46,6 +48,7 @@ final class TurnEndsWithItsAccountTest extends TestCase
         $this->notifier = $this->createMock(ChatErrorNotifier::class);
         $users = $this->createStub(UserRepository::class);
         $users->method('exists')->willReturnCallback(fn (): bool => $this->accountExists);
+        $this->rows = $this->createMock(SharedChatRepository::class);
         $this->failures = new StreamFailureReporter(
             $this->em,
             $this->createStub(ChatErrorPresenter::class),
@@ -55,6 +58,7 @@ final class TurnEndsWithItsAccountTest extends TestCase
             new StreamMessageMeta(new NullLogger()),
             new NullLogger(),
             $users,
+            $this->rows,
         );
     }
 
@@ -62,6 +66,7 @@ final class TurnEndsWithItsAccountTest extends TestCase
     {
         $this->accountExists = true;
         $this->em->expects(self::never())->method('flush');
+        $this->rows->expects(self::never())->method('forget');
         $state = $this->state();
 
         $ended = null;
@@ -86,7 +91,7 @@ final class TurnEndsWithItsAccountTest extends TestCase
         });
 
         self::assertTrue($ended);
-        self::assertSame('cancelled', $state->incoming()->getStatus());
+        self::assertSame('unanswered', $state->incoming()->getStatus());
         self::assertSame([['status' => 'error', 'error' => 'Chat not found or access denied', 'trackId' => '4242']], $frames);
     }
 
@@ -123,6 +128,7 @@ final class TurnEndsWithItsAccountTest extends TestCase
     public function testAQuestionThatCanNoLongerBeClosedDoesNotBreakTheEnd(): void
     {
         $this->em->method('flush')->willThrowException(new \RuntimeException('The EntityManager is closed.'));
+        $this->rows->expects(self::once())->method('forget');
 
         $ended = null;
         $frames = $this->frames(function (SseWriter $sse) use (&$ended): void {

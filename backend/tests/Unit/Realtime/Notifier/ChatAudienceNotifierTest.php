@@ -63,12 +63,12 @@ final class ChatAudienceNotifierTest extends TestCase
             $members,
             $users,
             $this->audience(true),
-        ))->publish($chat, 'OUT');
+        ))->publish($chat, 'IN', 42);
 
         self::assertEqualsCanonicalizing(['user:3', 'user:42', 'user:8', 'user:15'], $published);
         self::assertIsArray($payload);
         self::assertNull($payload['preview']);
-        self::assertSame(9, $payload['chat_id']);
+        self::assertSame([9, 'IN', 42], [$payload['chat_id'], $payload['direction'], $payload['author_id']]);
     }
 
     public function testDisabledAudienceDoesNotFanOutToEveryAccount(): void
