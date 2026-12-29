@@ -65,9 +65,21 @@ final readonly class SavedTaskGraphPortability
             $config['accountId'],
             $config['agentId'],
             $config['agentTrigger'],
+            $config['watch_id'],
         );
 
         return $config;
+    }
+
+    /**
+     * The trigger a copy or an import starts by. A task that a cloud folder
+     * watch starts is bound to that watch, and the watch stays with the
+     * original: nothing would ever start the copy, and its card would show
+     * the lock of a watched task (#4190). It starts by hand instead.
+     */
+    public static function portableTriggerType(string $triggerType): string
+    {
+        return SavedTask::TRIGGER_FILE_EVENT === $triggerType ? SavedTask::TRIGGER_MANUAL : $triggerType;
     }
 
     /**

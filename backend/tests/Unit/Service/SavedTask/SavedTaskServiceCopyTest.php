@@ -602,6 +602,39 @@ final class SavedTaskServiceCopyTest extends TestCase
         self::assertContains('needsAssistant', array_column($result->checklist, 'code'));
     }
 
+    /**
+     * The watch belongs to the original, so nothing would start a copy that
+     * kept the trigger, and its card would show the lock of a watched task
+     * with no schedule to choose (#4190).
+     */
+    public function testACopyOfAWatchedTaskStartsByHand(): void
+    {
+        $source = new SavedTask(9, 5, 'Scans');
+        $source->setTrigger(SavedTask::TRIGGER_FILE_EVENT, ['watch_id' => 999, 'delivery' => 'chat']);
+        $source->setGraph(['version' => 1, 'trigger' => ['type' => SavedTask::TRIGGER_FILE_EVENT], 'nodes' => [], 'edges' => []]);
+        (new \ReflectionProperty(SavedTask::class, 'id'))->setValue($source, 11);
+        $prompt = new Prompt();
+        $prompt->setOwnerId(3);
+        $prompt->setTopic('scans');
+        $prompt->setPrompt('Help.');
+        $user = $this->createMock(User::class);
+        $user->method('getId')->willReturn(3);
+        $gate = $this->createMock(AccessGate::class);
+        $gate->method('decide')->willReturn(true);
+        $prompts = $this->createMock(PromptRepository::class);
+        $prompts->method('find')->willReturn($prompt);
+        $tasks = $this->createMock(SavedTaskRepository::class);
+        $tasks->method('save');
+
+        $copy = $this->service($tasks, $prompts, $gate)->copyForOwner($source, $user)->task;
+
+        self::assertSame(SavedTask::TRIGGER_MANUAL, $copy->getTriggerType());
+        self::assertSame(['delivery' => 'chat'], $copy->getTriggerConfig(), 'what is not the watch stays');
+        self::assertSame(['type' => SavedTask::TRIGGER_MANUAL], $copy->getGraph()['trigger'] ?? null, 'the stored steps start the same way');
+        self::assertSame(SavedTask::TRIGGER_FILE_EVENT, $source->getTriggerType(), 'the original keeps its watch');
+        self::assertSame(999, $source->getTriggerConfig()['watch_id'] ?? null);
+    }
+
     public function testCopyComputesNextRunAtForASchedule(): void
     {
         $source = new SavedTask(9, 5, 'Weekly');
