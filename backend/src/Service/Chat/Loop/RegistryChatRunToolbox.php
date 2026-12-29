@@ -51,7 +51,7 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
     private const BUILTINS = [WebSearchTool::NAME, WebFetchTool::NAME];
     private const MAX_NAME_LENGTH = 64;
     /** The loop answers these itself; a registry tool of the same name would be declared twice. */
-    private const RESERVED = [KnowledgeSearchTool::NAME, ConnectedToolCatalog::NAME, ChatLoopTools::UPDATE_PLAN, ChatLoopTools::FINISH, ChatRunQuestions::NAME, ...ChatRunLookups::NAMES, ...ChatRunActions::NAMES, ...ChatRunAccount::NAMES];
+    private const RESERVED = [KnowledgeSearchTool::NAME, ConnectedToolCatalog::NAME, ChatLoopTools::UPDATE_PLAN, ChatRunQuestions::NAME, ...ChatRunLookups::NAMES, ...ChatRunActions::NAMES, ...ChatRunAccount::NAMES];
     private const READS = [WebSearchTool::NAME, WebFetchTool::NAME, KnowledgeSearchTool::NAME, ConnectedToolCatalog::NAME, ...ChatRunLookups::NAMES, ...ChatRunAccount::READS];
 
     public function __construct(

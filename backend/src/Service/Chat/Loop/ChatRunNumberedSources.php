@@ -40,28 +40,6 @@ final readonly class ChatRunNumberedSources
     }
 
     /**
-     * Whether a call's answer may cite the pages: a call that offers the web
-     * tools answers in text, a finish call in its `result`. The JSON answer
-     * and the notes of a compaction offer no tools and are left as they are.
-     *
-     * @param list<array<string, mixed>> $tools
-     */
-    public static function answersWithSources(array $tools): bool
-    {
-        if (ChatRunSearchResults::offersWeb($tools)) {
-            return true;
-        }
-        foreach ($tools as $tool) {
-            $function = $tool['function'] ?? null;
-            if (\is_array($function) && ChatLoopTools::FINISH === ($function['name'] ?? null)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
      * The call with its pages numbered. What the numbers mean stands in the
      * system prompt ({@see ChatRunCitationNote}).
      *

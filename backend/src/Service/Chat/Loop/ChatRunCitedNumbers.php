@@ -86,26 +86,6 @@ final class ChatRunCitedNumbers
         return $answer->text($text).$answer->end();
     }
 
-    /**
-     * The calls with the answer of a `finish` call linked.
-     *
-     * @param list<array{id: string, name: string, args: array<string, mixed>, signature?: string}> $calls
-     * @param array<int, string>                                                                    $pages number => the page's address
-     *
-     * @return list<array{id: string, name: string, args: array<string, mixed>, signature?: string}>
-     */
-    public static function inFinish(array $calls, array $pages): array
-    {
-        foreach ($calls as $i => $call) {
-            $result = $call['args']['result'] ?? null;
-            if (ChatLoopTools::FINISH === $call['name'] && \is_string($result)) {
-                $calls[$i]['args']['result'] = self::resolve($result, $pages);
-            }
-        }
-
-        return $calls;
-    }
-
     /** The part of the text to show now. */
     public function text(string $text): string
     {

@@ -304,14 +304,15 @@ final class ChatRunStepTest extends ChatLoopCase
         self::assertSame([], $model->calls);
     }
 
-    public function testAPlanIsWorkedOffAndFinishedWithFinish(): void
+    /** Other tools or a forced choice would have the provider read the whole transcript again at the full price. */
+    public function testAfterAWorkedOffPlanTheAnswerIsAskedForWithTheSameToolsAsBefore(): void
     {
         $model = $this->model(new ScriptedChatRunModel(
             ScriptedChatRunModel::calls(ChatLoopTools::UPDATE_PLAN, ['items' => [['text' => 'Search', 'state' => 'in_progress'], ['text' => 'Compare', 'state' => 'pending']]]),
             ScriptedChatRunModel::says('Searching now.'),
             ScriptedChatRunModel::calls(ChatLoopTools::UPDATE_PLAN, ['items' => [['text' => 'Search', 'state' => 'done'], ['text' => 'Compare', 'state' => 'done']]]),
             ScriptedChatRunModel::says('All done.'),
-            ScriptedChatRunModel::calls(ChatLoopTools::FINISH, ['result' => 'Here is the comparison.', 'outcome' => 'done']),
+            ScriptedChatRunModel::says('Here is the comparison.'),
         ));
         $state = $this->open();
 
@@ -320,45 +321,25 @@ final class ChatRunStepTest extends ChatLoopCase
         $stored = $this->stored($state->runId);
         self::assertSame(ChatRunEnd::Finished, $stored->end);
         self::assertSame('Here is the comparison.', $stored->answer);
-        self::assertSame([ChatLoopTools::FINISH], $model->offered(4));
-        self::assertSame('required', $model->calls[4]['choice']);
+        self::assertSame($model->calls[3]['tools'], $model->calls[4]['tools']);
+        self::assertSame($model->calls[3]['choice'], $model->calls[4]['choice']);
+        self::assertSame($model->calls[4]['messages'], [...$model->calls[3]['messages'], ...\array_slice($model->calls[4]['messages'], \count($model->calls[3]['messages']))]);
         // Several Claude models refuse a call that ends on the model's own words.
         self::assertSame(['role' => 'user', 'content' => ChatRunFinish::REQUEST], $model->calls[4]['messages'][\count($model->calls[4]['messages']) - 1]);
         self::assertNotContains(ChatRunFinish::REQUEST, array_column($stored->messages, 'content'));
         self::assertContains(ChatRunEvents::PLAN, $this->eventNames($state->runId));
-        self::assertFalse($model->listened[4], 'a finish call is not streamed: its answer is a tool argument');
+        self::assertTrue($model->listened[4]);
         self::assertSame("Searching now.\n\nAll done.\n\nHere is the comparison.", ChatRunDelivery::text($stored));
-        self::assertSame("\n\nHere is the comparison.", ChatRunDelivery::rest($stored));
+        self::assertSame('', ChatRunDelivery::rest($stored));
     }
 
-    public function testARefusedFinishFallsBackToJson(): void
-    {
-        $model = $this->model(new ScriptedChatRunModel(
-            ScriptedChatRunModel::calls(ChatLoopTools::UPDATE_PLAN, ['items' => [['text' => 'Search', 'state' => 'done']]]),
-            ScriptedChatRunModel::says('Done.'),
-            new ChatRunModelFailed('tool_choice required is not supported'),
-            new ChatRunReply("```json\n{\"result\": \"The answer.\", \"outcome\": \"done\"}\n```"),
-        ));
-        $state = $this->open();
-
-        $this->drain();
-
-        $stored = $this->stored($state->runId);
-        self::assertSame(ChatRunEnd::Finished, $stored->end);
-        self::assertSame('The answer.', $stored->answer);
-        self::assertFalse($model->listened[3], 'the JSON is never shown as it comes');
-        self::assertStringNotContainsString('{', ChatRunDelivery::text($stored));
-        self::assertSame([], $model->calls[3]['tools']);
-        self::assertNull($model->calls[3]['choice']);
-    }
-
-    public function testBrokenJsonEndsWithTheLastTextNotTheJson(): void
+    public function testWhenTheAnswerCannotBeAskedForTheLastTextStands(): void
     {
         $this->model(new ScriptedChatRunModel(
             ScriptedChatRunModel::calls(ChatLoopTools::UPDATE_PLAN, ['items' => [['text' => 'Search', 'state' => 'done']]]),
             ScriptedChatRunModel::says('The short answer is yes.'),
             new ChatRunModelFailed('refused'),
-            new ChatRunReply('{"result": '),
+            ScriptedChatRunModel::says(''),
         ));
         $state = $this->open();
 
@@ -394,7 +375,7 @@ final class ChatRunStepTest extends ChatLoopCase
             ...array_fill(0, 5, ScriptedChatRunModel::says('Thinking.')),
             ScriptedChatRunModel::calls(ChatLoopTools::UPDATE_PLAN, ['items' => [['text' => 'Search', 'state' => 'done']]]),
             ScriptedChatRunModel::says('All done.'),
-            ScriptedChatRunModel::calls(ChatLoopTools::FINISH, ['result' => 'The login was fixed.', 'outcome' => 'done']),
+            ScriptedChatRunModel::says('The login was fixed.'),
         ]));
         $state = $this->open();
 

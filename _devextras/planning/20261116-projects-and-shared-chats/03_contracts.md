@@ -28,8 +28,8 @@ unit (≤ RUNS.UNIT_SECONDS, worker, async_ai_high)
   ├─ a tool starts a long job (video) ─► waiting on the job (BJOB), no unit
   └─ model answers without a tool
         ├─ no open work list, no ledger values ──► check, deliver, terminal
-        └─ open work list or ledger values ────► the loop ends it: one
-                                                  required finish (§1.5.1)
+        └─ open work list or ledger values ────► the loop ends it once
+                                                  every item is done (§1.5.1)
 ```
 
 The run is the caller's: every read of `run:{uuid}:events`, a re-attach and a
@@ -207,22 +207,20 @@ a model that is asked to say "done" often does not. These rules replace
 - **The loop ends the run** when it has a work list (open `update_plan`
   items) or ledger values (§0 #68). A turn without either ends when the
   model answers without a tool. When the work list is empty and nothing waits
-  to be recorded, the loop makes one call with only `finish` offered and the
-  call required. If that answer is malformed (HTTP 400, `tool_use_failed`),
-  the loop asks once more for the same answer as plain JSON. If that fails
-  too, the run ends in the wrap-up path with what the ledger holds. A
-  `finish` before the work list is empty is answered with an error naming
-  what is missing (the spike capped this at 12).
+  to be recorded, an answer the model wrote ends the run. Without one the
+  loop asks for it in one more call like all before it: the same tools, no
+  forced choice, the request behind the transcript. A call with only `finish`
+  offered, as the spike made it, reads the whole transcript again at the full
+  price: other tools or a forced choice lose the provider's cache.
 - **A step without a tool call** gets a nudge that names the next open
   item; after five in a row the run ends in the wrap-up path.
 - **A malformed tool call is a retryable step**, never the end of a run.
   A repeated read is answered from the run's call ledger without a model
   call (same name, same arguments).
 - **Seen per run** (for AU26 and AH8): compactions and notes size after each,
-  failed compactions, duplicate calls, steps without a tool call, rejected
-  `finish`, guard rejections, malformed calls and their retries, whether the
-  answer came from the required `finish` or the JSON fallback, the ledger,
-  peak prompt tokens against the window.
+  failed compactions, duplicate calls, steps without a tool call, guard
+  rejections, malformed calls and their retries, whether the answer had to be
+  asked for, the ledger, peak prompt tokens against the window.
 - Tests for this: `backend/tests/Eval/ChatLoop/` gains a scripted long task
   (the spike's document, gold values, no model) and the G7 run uses it.
 
@@ -473,18 +471,17 @@ Every tool is a `ToolRegistry` source and runs through `ToolInvoker`.
 
 How a run ends (§0 #68): a turn without a work list ends when the model
 answers without a tool. A run with open `update_plan` items or ledger values
-is ended by the loop with one required `finish` (`{result, outcome}`),
-checked against the work list (§1.5.1). `finish` is offered only in that
-call. The person already reads an answer when a reply after the last tool
-result holds 150 characters or more and has no call beside it, or only the
-plan update that ticks every item; making a file of that text or sending it
-leaves it standing. Then the call quotes how the answer begins and asks only
-for what it lacks, and an empty `result` makes that text the answer
-(`ChatRunFinish`); at the budget limit the run ends with it, without the
-call. Else it asks for the complete answer, and an empty `result` is none. A
-plan update that ticks the last item with the answer there goes straight to
-the call; an empty `result` with `outcome` `partial` gives the model its
-tools back, once.
+is ended by the loop once every item is done (§1.5.1, `ChatRunFinish`). A
+reply without a call that holds 150 characters or more is the answer, and
+the run ends with it. A shorter one is a sentence about the work: one more
+call asks for the complete answer. A text of that length beside the plan
+update that ticks the last item, or above it, is the answer or a remark, so
+the call quotes how it begins and asks what it still lacks. `COMPLETE` or an
+empty reply adds nothing, a text stands below the answer, and a tool call or
+an item that is opened again (once) means that a step was still open: the
+run goes on, and the answer that stands there is not asked for again. Making
+a file of the answer or sending it leaves it standing. At the budget limit a
+run that only waits for this call ends with the answer that stands there.
 
 ### 3.1 `ask_user`
 

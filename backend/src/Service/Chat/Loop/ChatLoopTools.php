@@ -4,21 +4,16 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Loop;
 
-use App\Service\Tool\Execution\ToolLimits;
-
 /**
- * The loop's own tools: `update_plan` keeps the short work list, `finish`
- * ends a run that has one. Neither goes through the tool registry; the loop
- * answers them itself.
+ * The loop's own tool `update_plan` keeps the short work list. It does not go
+ * through the tool registry; the loop answers it itself.
  */
 final class ChatLoopTools
 {
     public const UPDATE_PLAN = 'update_plan';
-    public const FINISH = 'finish';
 
     public const MAX_PLAN_ITEMS = 5;
     public const MAX_ITEM_CHARS = 200;
-    public const MAX_RESULT_CHARS = ToolLimits::RESULT_CHARS * 4;
 
     /** @return array<string, mixed> */
     public static function updatePlan(): array
@@ -41,20 +36,6 @@ final class ChatLoopTools
                 ],
             ],
             ['items'],
-        );
-    }
-
-    /** @return array<string, mixed> */
-    public static function finish(): array
-    {
-        return self::fn(
-            self::FINISH,
-            'End the work with the final answer for the person.',
-            [
-                'result' => ['type' => 'string', 'description' => 'The final answer, in the language of the person: complete, or only what is missing when you are told that the person already reads your text.'],
-                'outcome' => ['type' => 'string', 'enum' => ['done', 'partial'], 'description' => 'done when every step was done, partial otherwise.'],
-            ],
-            ['result', 'outcome'],
         );
     }
 
@@ -84,21 +65,6 @@ final class ChatLoopTools
         $open = $state->openItems();
 
         return [] === $open ? 'Plan updated. Every item is done.' : 'Plan updated. Open: '.implode('; ', $open).'.';
-    }
-
-    /**
-     * The final answer of a `finish` call, or null when it carries none.
-     *
-     * @param array<string, mixed> $args
-     */
-    public static function finishResult(array $args): ?string
-    {
-        $result = $args['result'] ?? null;
-        if (!\is_string($result) || '' === trim($result)) {
-            return null;
-        }
-
-        return mb_substr($result, 0, self::MAX_RESULT_CHARS);
     }
 
     /**

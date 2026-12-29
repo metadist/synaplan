@@ -441,9 +441,9 @@ final class RegistryChatRunToolboxTest extends TestCase
 
     public function testAToolNamedLikeALoopToolIsNotOffered(): void
     {
-        $toolbox = $this->toolbox(registry: true, extra: [self::descriptor('finish', ToolSource::Custom), self::descriptor('update_plan', ToolSource::Mcp)]);
+        $toolbox = $this->toolbox(registry: true, extra: [self::descriptor('update_plan', ToolSource::Mcp)]);
 
-        $names = array_map(static fn (array $d): string => (string) $d['function']['name'], $toolbox->declarations($this->scope(), ['finish', 'update_plan', 'custom_order']));
+        $names = array_map(static fn (array $d): string => (string) $d['function']['name'], $toolbox->declarations($this->scope(), ['update_plan', 'custom_order']));
 
         self::assertSame(['web_search', 'custom_order', ConnectedToolCatalog::NAME, ...self::PERSONAL], $names);
     }

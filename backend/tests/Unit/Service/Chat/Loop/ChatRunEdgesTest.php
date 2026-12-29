@@ -143,25 +143,6 @@ final class ChatRunEdgesTest extends TestCase
         self::assertStringEndsWith(ChatRunNumberedSources::NOTE, $sent[0]['content']);
     }
 
-    public function testAFinishCallOfAnotherModelGetsTheNoteOnlyOnceItHoldsPages(): void
-    {
-        $rules = ['role' => 'system', 'content' => 'Rules.'];
-        $page = ['role' => 'tool', 'tool_call_id' => 'c1', 'name' => 'web_fetch', 'content' => "Title: Report\nURL: https://example.org/report\n\nRevenue rose 12%."];
-        $sent = [];
-        $ai = $this->createMock(AiFacade::class);
-        $ai->expects(self::exactly(2))->method('chat')
-            ->willReturnCallback(static function (array $m) use (&$sent): array {
-                $sent[] = $m[0]['content'];
-
-                return ['content' => 'ok'];
-            });
-
-        $this->model($ai, true)->call($this->state('openai'), [$rules, ['role' => 'user', 'content' => 'Hi']], [ChatLoopTools::finish()], 'required');
-        $this->model($ai, true)->call($this->state('openai'), [$rules, $page], [ChatLoopTools::finish()], 'required');
-
-        self::assertSame(['Rules.', "Rules.\n\n".ChatRunNumberedSources::NOTE], $sent);
-    }
-
     public function testAClaudeCallWithoutTheWebToolsReadsThePagesAsTextAndGetsNoCitationNote(): void
     {
         $page = "Title: Report\nURL: https://example.org/report\n\nRevenue rose 12%.";
@@ -178,8 +159,8 @@ final class ChatRunEdgesTest extends TestCase
                 return ['content' => 'ok'];
             });
 
-        // The finish call answers in a tool argument; a compaction or a JSON answer offers no tools.
-        $this->model($ai, true)->call($this->state('anthropic'), $messages, [ChatLoopTools::finish()], 'required');
+        // A compaction and the wrap-up offer no tools at all.
+        $this->model($ai, true)->call($this->state('anthropic'), $messages, [ChatLoopTools::updatePlan()], 'auto');
         $this->model($ai, true)->call($this->state('anthropic'), $messages, [], null);
 
         foreach ($sent as $call) {
@@ -212,20 +193,20 @@ final class ChatRunEdgesTest extends TestCase
     }
 
     /** At a high level a call can think longer than an unstreamed one may be silent. */
-    public function testAFinishCallThinksAtTheRunsLevelAndStreams(): void
+    public function testACallNobodyListensToThinksAtTheRunsLevelAndStreams(): void
     {
         $ai = $this->createMock(AiFacade::class);
         $ai->expects(self::never())->method('chat');
         $ai->expects(self::once())->method('chatStream')
-            ->with(self::anything(), self::isCallable(), 7, self::callback(static fn (array $o): bool => true === $o['reasoning'] && 'max' === $o['reasoning_effort'] && 'required' === $o['tool_choice']))
-            ->willReturn(['content' => '', 'tool_calls' => [['id' => 'c1', 'type' => 'function', 'function' => ['name' => ChatLoopTools::FINISH, 'arguments' => '{"result":"Done.","outcome":"done"}']]]]);
+            ->with(self::anything(), self::isCallable(), 7, self::callback(static fn (array $o): bool => true === $o['reasoning'] && 'max' === $o['reasoning_effort'] && 'auto' === $o['tool_choice']))
+            ->willReturn(['content' => 'COMPLETE']);
         $state = $this->state('anthropic');
         $state->thinking = ['reasoning' => true, 'reasoning_effort' => 'max'];
         $state->mode = ChatRunState::MODE_FINISH;
 
-        $reply = $this->model($ai, true)->call($state, [], [ChatLoopTools::finish()], 'required');
+        $reply = $this->model($ai, true)->call($state, [], [ChatLoopTools::updatePlan()], 'auto');
 
-        self::assertSame('Done.', $reply->toolCalls[0]['args']['result']);
+        self::assertSame('COMPLETE', $reply->content);
     }
 
     /** The notes have a limit of their own, the wrap-up a fixed reserve: a high level could use up either before a word is written. */

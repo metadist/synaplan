@@ -11,7 +11,7 @@ use App\Service\Tool\Execution\ToolLimits;
 /**
  * Reads one model answer of a chat run and moves the run on: queue its tool
  * calls, nudge a step without a tool while the plan is open, ask for the
- * required `finish` once the plan is done, or end the run.
+ * answer once the plan is done and none stands there, or end the run.
  */
 final readonly class ChatRunAnswer
 {
@@ -51,17 +51,15 @@ final readonly class ChatRunAnswer
 
         return match ($state->mode) {
             ChatRunState::MODE_WRAP_UP => $this->wrappedUp($state, self::visible($reply->content)),
-            ChatRunState::MODE_FINISH => $this->finishCall($state, $reply),
-            ChatRunState::MODE_FINISH_JSON => $this->finishJson($state, $reply),
+            ChatRunState::MODE_FINISH => $this->finished($state, $reply),
             default => [] === $reply->toolCalls ? $this->noTool($state, $reply) : $this->toolCalls($state, $reply),
         };
     }
 
     /**
-     * The provider refused or failed the call. Asking for `finish` may be
-     * refused by a model that takes no required tool choice: ask for plain
-     * JSON once. Any other failure is tried once more in the next unit and
-     * then ends the run with the reason.
+     * The provider refused or failed the call. It is tried once more in the
+     * next unit; then the run ends, with the reason or, when only its last
+     * words were asked for, with what stands there.
      *
      * The unit ends normally either way, so its checkpoint keeps the tool
      * results of this unit: a retry never runs a tool a second time.
@@ -73,19 +71,11 @@ final readonly class ChatRunAnswer
         if (ChatRunState::MODE_WRAP_UP === $state->mode) {
             return $this->wrappedUp($state, null);
         }
-        if (ChatRunState::MODE_FINISH === $state->mode) {
-            $state->mode = ChatRunState::MODE_FINISH_JSON;
-
-            return ChatRunStep::UNIT;
-        }
-        if (ChatRunState::MODE_FINISH_JSON === $state->mode) {
-            $this->end($state, ChatRunEnd::FinishFallback, ChatRunFinish::written($state) ?? $state->lastAssistantText());
-
-            return null;
-        }
         ++$state->modelFailures;
         if ($state->modelFailures >= self::MAX_MODEL_FAILURES) {
-            $this->end($state, ChatRunEnd::ModelFailed);
+            ChatRunState::MODE_FINISH === $state->mode
+                ? $this->end($state, ChatRunEnd::FinishFallback, ChatRunFinish::written($state) ?? $state->lastAssistantText())
+                : $this->end($state, ChatRunEnd::ModelFailed);
 
             return null;
         }
@@ -111,6 +101,9 @@ final readonly class ChatRunAnswer
      */
     private static function saidNothing(ChatRunState $state, ChatRunReply $reply): bool
     {
+        if (ChatRunState::MODE_FINISH === $state->mode) {
+            return !ChatRunFinish::worksOn($state, $reply) && null === ChatRunFinish::answer($state, $reply);
+        }
         if (ChatRunState::MODE_FREE !== $state->mode || [] !== $reply->toolCalls || [] !== $state->plan) {
             return false;
         }
@@ -221,6 +214,13 @@ final readonly class ChatRunAnswer
             $state->messages[] = ['role' => 'assistant', 'content' => $reply->content];
         }
         if ($state->planDone()) {
+            // A model that does not stream said nothing yet: its reply is the answer then.
+            $written = ChatRunFinish::written($state) ?? (ChatRunFinish::answersWith($reply) ? $answer : null);
+            if (null !== $written) {
+                $this->end($state, ChatRunEnd::Finished, $written);
+
+                return null;
+            }
             $state->mode = ChatRunState::MODE_FINISH;
 
             return ChatRunStep::UNIT;
@@ -286,7 +286,6 @@ final readonly class ChatRunAnswer
             $answer = match (true) {
                 $i >= $this->maxToolsPerStep => ToolLimits::SKIPPED_RESULT,
                 ChatLoopTools::UPDATE_PLAN === $call['name'] => $this->plan($state, $call['args'], $announce),
-                ChatLoopTools::FINISH === $call['name'] => 'finish is offered only when every plan item is done. Keep working.',
                 TextToolProtocol::REJECTED === $call['name'] => TextToolProtocol::rule($call['args']),
                 default => null,
             };
@@ -319,8 +318,7 @@ final readonly class ChatRunAnswer
         }
 
         return match ($state->mode) {
-            ChatRunState::MODE_FREE => [] === $reply->toolCalls,
-            ChatRunState::MODE_FINISH => true,
+            ChatRunState::MODE_FREE, ChatRunState::MODE_FINISH => [] === $reply->toolCalls,
             default => false,
         };
     }
@@ -380,60 +378,23 @@ final readonly class ChatRunAnswer
         return $text;
     }
 
-    private function finishCall(ChatRunState $state, ChatRunReply $reply): ?string
+    /**
+     * The reply to the request of {@see ChatRunFinish}: its text ends the run.
+     * A tool it calls is a step that was still open: the run works on.
+     */
+    private function finished(ChatRunState $state, ChatRunReply $reply): ?string
     {
-        foreach ($reply->toolCalls as $call) {
-            if (ChatLoopTools::FINISH !== $call['name']) {
-                continue;
+        if (ChatRunFinish::worksOn($state, $reply)) {
+            $state->mode = ChatRunState::MODE_FREE;
+            if (null !== ChatRunFinish::written($state)) {
+                // Above the reply, where the request stood: a tool call has to be followed by its result.
+                $state->messages[] = ['role' => 'user', 'content' => ChatRunFinish::GO_ON];
             }
-            if (ChatRunFinish::goesOn($state, $call['args'])) {
-                return self::goOn($state);
-            }
-            $result = ChatRunFinish::answer($state, $call['args']);
-            if (null !== $result) {
-                $this->end($state, ChatRunEnd::Finished, $result);
 
-                return null;
-            }
+            return $this->toolCalls($state, $reply);
         }
-        $state->mode = ChatRunState::MODE_FINISH_JSON;
-
-        return ChatRunStep::UNIT;
-    }
-
-    /** Ends the run with the JSON result, or with the best text it has, unless the model asks for its tools back. */
-    private function finishJson(ChatRunState $state, ChatRunReply $reply): ?string
-    {
-        $text = trim($reply->content);
-        if (1 === preg_match('/^```(?:json)?\s*(.*?)\s*```$/s', $text, $fence)) {
-            $text = $fence[1];
-        }
-        try {
-            $data = json_decode($text, true, 8, \JSON_THROW_ON_ERROR);
-        } catch (\JsonException) {
-            $data = null;
-        }
-        if (\is_array($data) && ChatRunFinish::goesOn($state, $data)) {
-            return self::goOn($state);
-        }
-        $result = \is_array($data) ? ChatRunFinish::answer($state, $data) : null;
-        if (null !== $result) {
-            $this->end($state, ChatRunEnd::Finished, $result);
-        } else {
-            // Prose is shown when nothing was, as "nothing is missing" may be all it says; a broken JSON attempt is not.
-            $plain = '' !== $text && !str_starts_with($text, '{') && !str_starts_with($text, '```') ? $reply->content : null;
-            $this->end($state, ChatRunEnd::FinishFallback, ChatRunFinish::written($state) ?? $plain ?? $state->lastAssistantText());
-        }
+        $this->end($state, ChatRunEnd::Finished, ChatRunFinish::answer($state, $reply));
 
         return null;
-    }
-
-    /** Back to the working calls, with every tool. */
-    private static function goOn(ChatRunState $state): string
-    {
-        $state->mode = ChatRunState::MODE_FREE;
-        $state->messages[] = ['role' => 'user', 'content' => ChatRunFinish::GO_ON];
-
-        return ChatRunStep::UNIT;
     }
 }

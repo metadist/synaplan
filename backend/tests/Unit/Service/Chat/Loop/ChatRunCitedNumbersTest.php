@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Chat\Loop;
 
-use App\Service\Chat\Loop\ChatLoopTools;
 use App\Service\Chat\Loop\ChatRunCitedNumbers;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -88,20 +87,6 @@ final class ChatRunCitedNumbersTest extends TestCase
         $cited = new ChatRunCitedNumbers(self::PAGES);
 
         self::assertSame('Chapter [x] next', $cited->text('Chapter [x] next'));
-    }
-
-    public function testTheAnswerOfAFinishCallIsLinkedAndOtherCallsStay(): void
-    {
-        $calls = [
-            ['id' => 'a', 'name' => 'web_search', 'args' => ['query' => 'G20 [1]']],
-            ['id' => 'b', 'name' => ChatLoopTools::FINISH, 'args' => ['result' => 'Done [2].', 'outcome' => 'done']],
-        ];
-
-        $linked = ChatRunCitedNumbers::inFinish($calls, self::PAGES);
-
-        self::assertSame($calls[0], $linked[0]);
-        self::assertSame('Done [e3g.org](https://e3g.org/news/g20).', $linked[1]['args']['result']);
-        self::assertSame('done', $linked[1]['args']['outcome']);
     }
 
     public function testAPageWhoseHostIsNoPlainNameGetsNoLink(): void

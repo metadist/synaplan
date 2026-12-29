@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Chat\Loop;
 
 use App\AI\Messages\Tools\SearchHitPassages;
-use App\Service\Chat\Loop\ChatLoopTools;
 use App\Service\Chat\Loop\ChatRunNumberedSources;
 use App\Service\Chat\Loop\ChatRunWebHits;
 use PHPUnit\Framework\TestCase;
@@ -97,14 +96,6 @@ final class ChatRunNumberedSourcesTest extends TestCase
         self::assertSame([1 => 'https://fine.example/'], $numbered->pages);
         self::assertStringContainsString("Odd\nURL: javascript:alert(1)", $numbered->messages[0]['content']);
         self::assertStringNotContainsString('[2]', $numbered->messages[0]['content']);
-    }
-
-    public function testWebCallsAndFinishCallsAnswerWithSourcesAndOthersDoNot(): void
-    {
-        self::assertTrue(ChatRunNumberedSources::answersWithSources([['type' => 'function', 'function' => ['name' => 'web_search']]]));
-        self::assertTrue(ChatRunNumberedSources::answersWithSources([ChatLoopTools::finish()]));
-        self::assertFalse(ChatRunNumberedSources::answersWithSources([]), 'the JSON answer and a compaction');
-        self::assertFalse(ChatRunNumberedSources::answersWithSources([['type' => 'function', 'function' => ['name' => 'read_file']]]));
     }
 
     public function testOtherMessagesStayAsTheyAre(): void
