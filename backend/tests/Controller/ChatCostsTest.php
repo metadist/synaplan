@@ -7,6 +7,7 @@ namespace App\Tests\Controller;
 use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\User;
+use App\Repository\SharedChatRepository;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use App\Tests\Trait\SharedChatFixturesTrait;
 use Doctrine\ORM\EntityManagerInterface;
@@ -93,6 +94,18 @@ final class ChatCostsTest extends WebTestCase
 
         self::assertSame([self::HIS, null], $this->listed($this->ben));
         self::assertSame([null, self::HERS], $this->listed($this->ana));
+    }
+
+    /** Their answers stay in the chat when their account goes; the amounts do not fall to the owner. */
+    public function testWhatADeletedAccountUsedIsNobodysToSee(): void
+    {
+        $this->shareChat($this->chat, $this->ben);
+        $this->said($this->chat, 'How wide?', $this->ben);
+        $this->answered($this->ben, self::HIS);
+        static::getContainer()->get(SharedChatRepository::class)->forget((int) $this->ben->getId());
+        $this->em->clear();
+
+        self::assertSame([null, null], $this->listed($this->ana));
     }
 
     /**

@@ -656,7 +656,7 @@ class ChatController extends AbstractController
         responses: [
             new OA\Response(
                 response: 200,
-                description: 'List of messages with pagination',
+                description: 'List of messages with pagination. `usage` and `usageExtra` (tokens and costs) are null on answers somebody else asked for.',
                 content: new OA\JsonContent(
                     properties: [
                         new OA\Property(property: 'success', type: 'boolean'),

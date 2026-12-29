@@ -479,8 +479,11 @@ class GuestChatController extends AbstractController
         // the "video invitation" example prompt (it only rendered live and
         // vanished on reload). AI-generated files are public-serve
         // (StaticUploadController) so the card media URLs load without auth.
+        // Every guest writes as the one guest account, and the session leads
+        // to the one chat of this guest: that account is the reader.
+        $readerId = $this->guestSessionService->getProcessingUser()?->getId();
         $messageData = array_map(
-            fn ($m) => $this->messageApiFormatter->format($m, Message::personOf($m)), // a guest reads only what they asked themselves
+            fn ($m) => $this->messageApiFormatter->format($m, $readerId),
             $messages
         );
 
