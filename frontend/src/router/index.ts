@@ -41,7 +41,7 @@ import { inferNavContext } from '@/router/navContext'
 import { settingsLocationFor } from '@/composables/useSettingsSections'
 import { settingsRoutes } from '@/router/settingsRoutes'
 import { connectRoutes } from '@/router/connectRoutes'
-import { assistantsRouteGuard } from '@/router/assistantGuards'
+import { assistantRoutes } from '@/router/assistantRoutes'
 import { capacityRoute } from '@/router/capacityRoute'
 import { adminPluginRoute } from '@/router/adminPluginRoute'
 import { aiModelsTabRedirect, routingRedirect, topicsRedirect } from '@/router/aiSettingsRedirects'
@@ -426,31 +426,7 @@ const router = createRouter({
       component: () => import('@/views/PromptsView.vue'),
       meta: { requiresAuth: true, titleKey: 'pageTitles.prompts', i18n: ['chat'] },
     },
-    {
-      path: '/ai/agents',
-      name: 'ai-assistants',
-      component: () => import('@/views/AssistantsView.vue'),
-      meta: {
-        requiresAuth: true,
-        titleKey: 'pageTitles.assistants',
-        i18n: ['assistants'],
-        tour: 'assistants',
-      },
-      beforeEnter: assistantsRouteGuard,
-    },
-    {
-      path: '/ai/agents/:id',
-      name: 'ai-assistant-builder',
-      component: () => import('@/views/AssistantsView.vue'),
-      meta: { requiresAuth: true, titleKey: 'pageTitles.assistantBuilder', i18n: ['assistants'] },
-      beforeEnter: assistantsRouteGuard,
-    },
-    // Assistants were renamed to Agents (2026-11); keep old bookmarks working.
-    { path: '/ai/assistants', redirect: '/ai/agents' },
-    {
-      path: '/ai/assistants/:id',
-      redirect: (to) => ({ path: `/ai/agents/${String(to.params.id)}`, query: to.query }),
-    },
+    ...assistantRoutes,
     // --- Redirects from the 2026-06 tree (UX overhaul; keep ≥ 2 releases) ---
     { path: '/channels', redirect: '/apps' },
     { path: '/ai/task-prompts', redirect: topicsRedirect },
