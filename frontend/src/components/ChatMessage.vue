@@ -302,7 +302,7 @@
               <!-- Fallback for legacy/unknown tools without a mapped badge. -->
               <div
                 v-else-if="tool"
-                class="flex items-center gap-2 px-3 py-2 rounded-lg bg-[var(--brand-alpha-light)] text-[var(--brand)] dark:text-[var(--brand-light)] text-sm"
+                class="message-badge flex items-center gap-2 px-3 py-2 rounded-lg text-sm"
               >
                 <Icon :icon="tool.icon" class="w-4 h-4 flex-shrink-0" />
                 <span class="font-medium">{{ tool.label }}</span>
@@ -311,10 +311,10 @@
               <!-- Web Search Badge (fallback for legacy messages without tool metadata) -->
               <div
                 v-else-if="webSearchBadge"
-                class="flex items-center gap-2 px-3 py-2 rounded-lg bg-[var(--brand-alpha-light)] text-[var(--brand)] dark:text-[var(--brand-light)] text-sm"
+                class="message-badge flex items-center gap-2 px-3 py-2 rounded-lg text-sm"
               >
                 <Icon icon="mdi:web" class="w-4 h-4 flex-shrink-0" />
-                <span class="font-medium">Web Search</span>
+                <span class="font-medium">{{ $t('chatInput.tools.webSearch') }}</span>
                 <span
                   v-if="webSearchBadge.query && showAllBadges"
                   class="text-xs opacity-80 hidden sm:inline truncate max-w-[150px]"
