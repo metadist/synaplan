@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import ChatInput from '@/components/ChatInput.vue'
+import { PASTE_BLOCK_MIN_CHARS } from '@/utils/pastedContent'
 
 vi.mock('vue-router', () => ({
   useRoute: () => ({ query: {}, fullPath: '/chat' }),
@@ -91,6 +92,26 @@ describe('ChatInput focus handling', () => {
 
     expect(wrapper.emitted('send')).toBeTruthy()
     expect(document.activeElement).toBe(textarea.element)
+  })
+
+  it('takes the focus when the last pasted text is removed by keyboard', async () => {
+    const wrapper = mountInput()
+    await wrapper.get('[data-testid="comp-chat-input"]').trigger('paste', {
+      clipboardData: { items: [], getData: () => 'L'.repeat(PASTE_BLOCK_MIN_CHARS) },
+    })
+    const remove = wrapper.get<HTMLElement>('[data-testid="btn-pasted-text-remove"]')
+    remove.element.focus()
+    await remove.trigger('click')
+
+    const textarea = wrapper.get('[data-testid="input-chat-message"]')
+    expect(wrapper.find('[data-testid="btn-pasted-text-remove"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(textarea.element)
+
+    // The Enter that removed it, still held, must not send what is written.
+    await textarea.setValue('hello there')
+    await textarea.trigger('keydown', { key: 'Enter', repeat: true })
+    expect(wrapper.emitted('send')).toBeUndefined()
+    wrapper.unmount()
   })
 
   it('focuses the composer when the chat opens', async () => {
