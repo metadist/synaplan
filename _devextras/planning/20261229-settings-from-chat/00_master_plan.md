@@ -28,16 +28,16 @@ D1, D5, D6 and D7 answer the four open questions of the issue.
 | # | Question | Proposal |
 | - | -------- | -------- |
 | D1 | Format of the inline form (issue, question 1) | The server builds the form, the model does not. A settings tool answers a call with a list of fields from a fixed set: text, URL, select, colour, on/off, list of domains. Each field has a label key, the current value and whether it is required. The model only passes the values it understood from the chat, as a first fill. No HTML and no description of components comes from the model. |
-| D2 | One card, or a form followed by a confirmation card? | One card. It shows every value that will be saved, editable, with "Create widget" and "Cancel". When the sentence already gave everything, the card opens filled and one click confirms. A change shows old → new for each changed field. Nothing is written before the click. |
-| D3 | Whose confirmation is it: the approval policy's, or the tool's own? | The tool's own, always. A settings change never runs on "Always allow", and it asks even when approvals are off for the account (F3). Where an operator blocks write tools, the settings tools are not offered. |
+| D2 | One card, or a form followed by a confirmation card? | One card. It shows the fields of the area's list, editable, with "Create widget" and "Cancel". When the sentence already gave everything, the card opens filled and one click confirms. A new item gets the standard values for everything the card does not show, and the card says so in a line (SC2). A change shows old → new for each changed field and writes nothing else. Nothing is written before the click. |
+| D3 | Whose confirmation is it: the approval policy's, or the tool's own? | The tool's own, always. A settings change never runs on "Always allow", and it asks even when approvals are off for the account (F3). Where an operator blocks write tools, the settings tools are not offered. A settings tool writes nothing when the model calls it; the write is the person's confirm call (SC1). So the approval card, which never shows "Approve" for a destructive tool that is not from an MCP connection (F4), is not on the path, also not for a delete (SC4). |
 | D4 | Deleting from the chat | Yes, as its own step (SC4), after create and change have been walked. Its card has a danger button and names the item and what goes with it. Deletes have a switch of their own, off by default. Until then the chat answers a delete request with the link to the page. |
-| D5 | The same tools through the MCP server (issue, question 2) | Not in the first version. Today a key that reaches the MCP server gets every public tool (F9), so a key that reads chats would also change settings. Later, behind an API key scope of its own and the client's own confirmation (SC8). The tools sit on the same services, so that step stays small. |
+| D5 | The same tools through the MCP server (issue, question 2) | Not in the first version. Today a key with full access or the `desktop:mcp` scope gets every public tool at once, and no scope picks single ones (F9). A key that may read chats over MCP would then also change settings. (A key that holds only a hub scope gets the hub's tools and none of these.) Later, behind an API key scope of its own and the client's own confirmation (SC8). The tools sit on the same services, so that step stays small. |
 | D6 | Order of the areas (issue, question 3) | Widgets, then memories, then default models, then agents, then task prompts. The mail handler and API keys stay on their pages; the chat explains and links (D8). The order follows three things: the checks already live in a service, no secret is among the fields, and how often people ask. |
 | D7 | WhatsApp, e-mail and live voice (issue, question 4) | No changes from these channels in the first version. Their turns never run the chat loop (F8), so the tools are not there. The answer says where the setting is and links to it. A "reply YES to confirm" flow is not planned. |
-| D8 | Secrets | A field that holds a secret is never read to the model, never filled by it and never written to the trace. In the first version it cannot be set from the chat; the card links to the page. For widgets this is the Slack webhook address and the headers of a custom API; later the mailbox password and API keys. |
-| D9 | Trace ("who, what, when, from which chat") | One entry per change in the existing audit log (`BAUDITLOG`, no new table): the person, the kind and id of the item, the run and the chat, and old → new for each changed field. Administrators read it on the existing audit tab. The person has the result card in the chat. It is kept as long as the audit log (365 days by default). |
+| D8 | Secrets | A field that holds a secret is never read to the model, never filled by it and never written to the trace. In the first version it cannot be set from the chat; the card links to the page. For widgets these are the two credential keys of the config, `slackWebhookUrl` and `externalApiToken` (`WidgetEditorConfig::SECRET_KEYS`). The address the token is sent to (`externalApiUrl`) is no secret, but it stays on the page too: a stored token is only safe together with its address. Later the mailbox password and API keys. |
+| D9 | Trace ("who, what, when, from which chat") | One entry per change in the existing audit log (`BAUDITLOG`, no new table): the person, the kind and id of the item, the run and the chat, and old → new for each changed field. Administrators read it on the audit tab. The tab draws a sentence only for the actions it knows and shows no field values today (F10), so it learns the new action in SC2: a filter chip and a sentence with the item and old → new. The person has the result card in the chat. It is kept as long as the audit log (365 days by default). |
 | D10 | Undo | The result line of a change has "Undo". It writes the old values back, as long as nobody changed the item in between. A created widget is removed on its page, or by asking once SC4 is on. |
-| D11 | Switches | A module `settings_chat`, off until the owner switches it on (SC5). Three settings in a new group `SETTINGS_CHAT`: `ENABLED`, `AREAS` (a list; default: every area that has shipped) and `DELETES` (default off). Each has its variable: `FEATURE_SETTINGS_CHAT_ENABLED`, `CONFIG_SETTINGS_CHAT_AREAS`, `FEATURE_SETTINGS_CHAT_DELETES`. Instance-wide; a switch per group is a later ask. |
+| D11 | Switches | A module `settings_chat`, off until the owner switches it on (SC5). Three settings in a new group `SETTINGS_CHAT`: `ENABLED`, `AREAS` (a list; default: every area that has shipped) and `DELETES` (default off). Each has its variable: `FEATURE_SETTINGS_CHAT_ENABLED`, `CONFIG_SETTINGS_CHAT_AREAS`, `FEATURE_SETTINGS_CHAT_DELETES`. The environment reads `CONFIG_*` only for the groups in `ConfigEnvOverride::OVERRIDABLE_GROUPS`, so SC1 adds `SETTINGS_CHAT` there, with a test in which the variable wins. Instance-wide; a switch per group is a later ask. |
 | D12 | Who gets it, and for what | Every signed-in person, in their own chat, for the items they own. Not in incognito, guest or shared chats, not for a widget's visitors, not in agent or saved-task turns: the loop already withholds account tools there (F8). A widget somebody shared with the person is changed on its page in the first version. |
 | D13 | Does this wait for MCP views (row 51)? | No. Views render nothing yet and stay off until their own walk (F12). Synaplan's own settings get a native card. Views stay the way a connected service brings its own form. |
 
@@ -56,8 +56,8 @@ the code; nothing was run.
 | F6 | M | The service repairs a wrong value without saying so: an unknown position becomes "bottom-right", a missing key gets its default. A chat card would say "saved" for a value that was replaced. | `backend/src/Service/Widget/WidgetService.php:356-400` |
 | F7 | M | A widget without a website answers on every site: an empty domain list means "allowed everywhere". The setup wizard asks for a name of two characters and a website, but only in the browser; the API takes a name alone. | `backend/src/Service/Widget/WidgetOriginValidator.php:40`, `WidgetDomainGuard.php:45`, `frontend/src/components/widgets/setup-wizard/WidgetSetupWizard.vue:244` |
 | F8 | M | The loop, and with it every tool, runs only for a person's own web chat: one place sets the option the loop needs. Widget, agent, saved-task and "Continue" turns are excluded, and so is a model that cannot call tools. An incognito, guest or shared chat gets a fixed list of tools; a new account tool is not on it. Production still runs the loop for administrators only (roadmap row 46). | `backend/src/Service/Chat/Stream/ChatStreamOrchestrator.php:119`, `Loop/ChatLoopGate.php:39,132-149`, `Loop/ChatRunIncognitoTools.php:37-50` |
-| F9 | M | The public MCP server has read tools and three that write (`synaplan_chat`, `memory_add`, `file_ingest`). No settings tool. No scope was found that limits a key to some of the public tools; that was not traced to the end (SC8 does). | `backend/src/Mcp/McpPublicTools.php:74-150`, `McpServerFactory.php` |
-| F10 | M | A tool run leaves an audit entry with the tool, the outcome, the duration, the request and the approval. It does not hold the values, before or after. The widget code writes no audit entry at all. Only administrators can read the audit log. | `backend/src/Service/Tool/Execution/ToolInvoker.php:214-247`, `backend/src/Service/Iam/AuditLogWriter.php`, `frontend/src/components/people/AuditTab.vue` |
+| F9 | M | The public MCP server has read tools and three that write (`synaplan_chat`, `memory_add`, `file_ingest`). No settings tool. A key gets them with full access or the `desktop:mcp` scope, and then all of them: no scope limits a key to some of the public tools. A key that reaches `/mcp` through `hub:read` or `hub:write` alone gets the hub's tools and none of the public ones. | `backend/src/Mcp/McpPublicTools.php:74-150`, `McpServerFactory.php:151-162`, `backend/src/Security/ApiKeyScope.php:715-731` |
+| F10 | M | A tool run leaves an audit entry with the tool, the outcome, the duration, the request and the approval. It does not hold the values, before or after. The widget code writes no audit entry at all. Only administrators can read the audit log. Its tab has a text for each action it knows and one general sentence for the rest; it shows no values from an entry's detail. | `backend/src/Service/Tool/Execution/ToolInvoker.php:214-247`, `backend/src/Service/Iam/AuditLogWriter.php`, `frontend/src/components/people/AuditTab.vue:114-200` |
 | F11 | M | The other areas are not equally ready. Memories and default models have services (`UserMemoryService`, `ModelDefaultsService`). Agents have a service, with part of the checks in the controller. Task prompts are checked in `PromptController` only. The mail handler lives in its controller and takes a mailbox password. An API key is shown once, on its page. | `backend/src/Controller/PromptController.php`, `InboundEmailHandlerController.php`, `backend/src/Service/ApiKey/ManualApiKeyService.php` |
 | F12 | L | MCP views (row 51) plan forms in a sandboxed frame, written as HTML by a connected server or by the model. The backend part is merged; nothing renders in the frontend yet, and the switch stays off until that plan's S4.7. | `_devextras/planning/20261202-mcp-tool-calls/` |
 | F13 | L | The frontend has `Select.vue`, `Textarea.vue` and `Button.vue`, but no shared text field and no colour field; the wizard uses the browser's own colour input. | `frontend/src/components/`, `frontend/src/components/widgets/setup-wizard/StepAppearance.vue` |
@@ -107,6 +107,7 @@ The card (wireframe for the copy review, U1):
 │ Position       [ Bottom right                    ▾ ] │
 │ First message  [ Hello! How can I help you today?  ] │
 │                                                      │
+│ Everything else starts with the standard values.     │
 │ Nothing is created until you confirm.                │
 │                       [ Cancel ]  [ Create widget ]  │
 └──────────────────────────────────────────────────────┘
@@ -165,7 +166,7 @@ A walk is a dated entry in `STATUS.md`.
 | ---- | ----- | -------- | ----- | ----- |
 | SC0 | Widget writes behind one door | F5, F6, F7 | — | backend-only |
 | SC1 | A run can wait for a form | F2, F3, F10 | D1, D2, D3, D9, D11 | backend-only |
-| SC2 | Create a widget from the chat | F1, F7, F13, F15 | SC0, SC1, D8, D12 | ota-candidate |
+| SC2 | Create a widget from the chat | F1, F7, F10, F13, F15 | SC0, SC1, D8, D9, D12 | ota-candidate |
 | SC3 | Change a widget from the chat | F1 | SC2, D10 | ota-candidate |
 | SC4 | Delete a widget from the chat | F4 | SC3, D4 | ota-candidate |
 | SC5 | On for everyone | F8 | SC3 walked, the owner's word | backend-only, migration |
@@ -184,8 +185,11 @@ nothing a person can do changes.
   removal of shares before the widget, the agent binding.
   `WidgetController::create`, `update` and `delete` call it and shrink.
 - A check of single values that says what is wrong instead of repairing
-  it (F6): name, website, colour, position, first message. The page keeps
-  its behaviour; the card will use the check.
+  it (F6): name, website, colour, position, first message. It is a new
+  method next to `sanitizeConfig()`, and only the card's confirm (SC1)
+  will call it. `sanitizeConfig()` stays as it is: the page still saves a
+  config with an unknown position as "bottom-right" and a wrong colour as
+  the default. A test pins that.
 - The website rule is written down in one place (F7): what a missing
   website means, and how a host is read from an address.
 - Tests: one per rule on the service; the controller and route access
@@ -203,6 +207,14 @@ yet.
   cancel. Complete OpenAPI annotations, then `make -C frontend
   generate-schemas`. A new route with a path variable gets its probe as
   another account.
+- A settings tool call writes nothing: it builds the form and the run
+  waits. So the approval gate sees a call that reads, and neither "Always
+  allow" nor the policy for destructive tools decides about the write
+  (F3, F4). The tool group itself offers nothing where write tools are
+  blocked for the account (D3).
+- The write is the confirm call. It takes the item and the kind of action
+  from the form the server stored for this run, never from the request.
+  A run without an open form has nothing to confirm.
 - Confirm checks every value again and the person's right again, then
   calls the area's service. Field errors go back to the card and the run
   keeps waiting. A second confirm of the same form does nothing (settle
@@ -213,8 +225,13 @@ yet.
   written, as for questions.
 - The audit entry (D9): action, kind and id of the item, run and chat,
   old → new for the changed fields. Fields marked secret never get there.
+  The audit tab draws it from SC2 on; until then no real area writes one.
 - The module `settings_chat` with the three settings of D11, their
-  variables, the lines in `docs/CONFIGURATION.md`, the member probe in
+  variables, the group `SETTINGS_CHAT` in
+  `ConfigEnvOverride::OVERRIDABLE_GROUPS` (without it
+  `CONFIG_SETTINGS_CHAT_AREAS` is ignored) with a test in which the
+  variable wins over the stored list, the lines in
+  `docs/CONFIGURATION.md`, the member probe in
   `AdminSwitchReachesMembersTest` for each on/off setting, and the note
   for the chart in the pull request (a new group).
 - Tests with a fixture area: confirm writes once, cancel writes nothing,
@@ -235,9 +252,18 @@ reviewed before the component is written.
   when the person asks to create or change a widget; answer a question
   about widgets in text.
 - The create card: name and website required (F7), colour, position,
-  first message. Everything else keeps its default and is edited on the
-  page: the widget's prompt and the wizard's interview, the icon, human
-  handoff, custom fields, the crawl.
+  first message. For every other key `createWidget()` stores the default
+  of a new widget (`sanitizeConfig()`: icon and icon colour, theme,
+  message and upload limits, handoff), as it does for a widget created
+  through the API with these five values. The card shows them as one
+  line, "Everything else starts with the standard values", and they are
+  edited on the page, with the widget's prompt and the wizard's
+  interview, custom fields and the crawl. A test compares the stored
+  config with the one the page's create call stores for the same input.
+- The audit tab learns the action (D9, F10): its entry in the tab's
+  action list, a sentence that names the item and each changed field
+  old → new, the texts in all five locales, and a Vitest case. Without it
+  the tab shows the bare action name and no value.
 - The card component, built from the house inputs: a text field, a URL
   field, `Select.vue`, a colour field, an on/off field, a domain list
   (F13). Each stays under 300 lines. Keyboard: tab order top to bottom,
@@ -288,10 +314,17 @@ Goal: J-SC-6 passes.
 - `widget_delete` is offered only with `SETTINGS_CHAT.DELETES` on. Its
   card has no editable field, a danger button, and the widget's name in
   the button's sentence.
+- The delete does not pass the approval card, which hides "Approve" for
+  a destructive tool that is not from an MCP connection (F4). As for every settings tool
+  (SC1), the model's call to `widget_delete` only builds the form, and
+  the delete is the confirm call for a form of the kind delete. Confirm
+  checks the module, `SETTINGS_CHAT.DELETES` and the person's right
+  again, and takes the widget from the stored form.
 - The default policy for destructive tools stays as it is for every
-  other tool (F4). A test shows both: with deletes off nothing is
-  offered, and "destructive is blocked" does not let a delete through
-  without the card.
+  other tool. Tests: with deletes off the tool is not offered and a
+  confirm for a delete form is refused; a confirm without an open delete
+  form of that run deletes nothing; a destructive tool of another group
+  is still blocked.
 - UX exit as in SC2, for J-SC-6.
 
 ### SC5 On for everyone
@@ -341,8 +374,10 @@ the longer tool list hurts tool choice. If it does, the areas share one
    No tool writes through a repository or an entity.
 2. **No write without the card.** Not on "Always allow", not with
    approvals off, not in a run nobody watches.
-3. **The card shows every value that is written.** A change writes only
-   the fields on the card.
+3. **The card shows every value the person or the model set.** A change
+   writes only the fields on the card. A create also stores the service's
+   standard values for the keys the card does not show, and the card says
+   so.
 4. **Checked at the click.** Values and the person's right are checked
    when the person confirms, not only when the card was built.
 5. **Secrets stay out** of the model, the first fill, the run and the
@@ -406,3 +441,12 @@ the longer tool list hurts tool choice. If it does, the areas share one
   the plans of rows 44, 51 and 52. Nothing was run. Each finding was
   checked against the code at the lines it names. What was not traced to
   the end says so (F9, SC4, SC8).
+- 2026-12-29, after the review of the pull request: F9 is traced to the
+  end, and with D5 it now says which keys get the public MCP tools (a
+  hub-only key gets none); D8
+  names the widget's two credential keys; D9, F10 and SC2 say that the
+  audit tab has to learn the new action; D11 and SC1 add the group to
+  the environment's allow-list; SC0 keeps `sanitizeConfig()` and adds
+  the strict check next to it; D2, SC2 and rule 3 say what a create
+  stores beyond the card; D3, SC1 and SC4 say why the approval card is
+  not on the path of a settings write.
