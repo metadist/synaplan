@@ -166,6 +166,67 @@ describe('TemplateChecklist', () => {
     expect(wrapper.find('[data-testid="btn-template-update"]').exists()).toBe(false)
   })
 
+  it('names the tasks an update of the template turns on again and waits for the yes', async () => {
+    vi.spyOn(agentTemplatesApi, 'list').mockResolvedValue({
+      peopleCount: null,
+      publishReviewRequired: false,
+      templates: [
+        {
+          id: 'offer-writer',
+          version: '2026.12.1',
+          titleKey: 'templates.offerWriter.title',
+          summaryKey: 'templates.offerWriter.summary',
+          category: 'sales',
+          tryIt: [],
+          requires: [],
+          usedBy: 1,
+          installedAgentId: 10,
+          installedVersion: '2026.11.1',
+          updateAvailable: true,
+        },
+      ],
+    })
+    // Before the update nothing has changed; the update is the change.
+    vi.spyOn(agentsApi, 'triggers').mockResolvedValue({
+      savedTasksEnabled: true,
+      availableKinds: [],
+      rows: [],
+      unpublishedChanges: false,
+      startsOnPublish: ['Weekly report'],
+    })
+    const update = vi.spyOn(agentTemplatesApi, 'update').mockRejectedValue(new Error('stop here'))
+    const store = useAgentsStore()
+    store.current = {
+      id: 10,
+      slug: 'offer-writer',
+      name: 'Offer writer',
+      description: null,
+      icon: '',
+      status: 'published',
+      promptId: 1,
+      parentId: null,
+      source: 'template:offer-writer@2026.11.1',
+      routable: false,
+      publishedVersionId: 1,
+      draft: emptyAgentDraft(),
+      createdAt: 1,
+      updatedAt: 1,
+    }
+    const wrapper = mount(TemplateChecklist, { global: { plugins: [i18n] } })
+    await flushPromises()
+
+    confirmMock.mockResolvedValue(false)
+    await wrapper.get('[data-testid="btn-template-update"]').trigger('click')
+    await flushPromises()
+    expect(confirmMock.mock.calls[0]?.[0].message).toContain('· Weekly report')
+    expect(update).not.toHaveBeenCalled()
+
+    confirmMock.mockResolvedValue(true)
+    await wrapper.get('[data-testid="btn-template-update"]').trigger('click')
+    await flushPromises()
+    expect(update).toHaveBeenCalledWith('offer-writer')
+  })
+
   it.each([
     ['without a question when no task starts', [], false, true],
     ['after a yes when a task starts again', ['Weekly report'], true, true],

@@ -7,13 +7,10 @@ namespace App\Tests\Unit\Service\Agent;
 use App\Entity\Agent;
 use App\Entity\AgentVersion;
 use App\Entity\SavedTask;
-use App\Repository\AgentRepository;
 use App\Repository\AgentVersionRepository;
 use App\Repository\ConfigRepository;
 use App\Repository\InboundEmailHandlerRepository;
-use App\Repository\PromptRepository;
 use App\Repository\WidgetRepository;
-use App\Service\Agent\AgentPublisher;
 use App\Service\Agent\AgentService;
 use App\Service\Agent\AgentTaskStarts;
 use App\Service\Agent\AgentTriggerMaterializer;
@@ -50,15 +47,6 @@ final class AgentTaskStartsTest extends TestCase
         self::assertSame([], $this->starts($agent)->onPublish($agent), 'the owner may not use saved tasks');
     }
 
-    /** The server refuses it, and the tasks stay as they are. */
-    public function testAPublishWithoutAChangeStartsNothing(): void
-    {
-        $this->tasks = ['s1' => false];
-        $agent = $this->agent([], [self::WEEKLY], [], [self::WEEKLY]);
-
-        self::assertSame([], $this->starts($agent)->onPublish($agent));
-    }
-
     public function testATriggerThatIsOffInTheDraftOrNoTaskCarriesOutStartsNothing(): void
     {
         $this->tasks = ['s1' => false, 'm1' => false];
@@ -83,6 +71,7 @@ final class AgentTaskStartsTest extends TestCase
         (new \ReflectionProperty(Agent::class, 'publishedVersionId'))->setValue($agent, null);
 
         self::assertSame([], $this->starts($agent)->onPublish($agent));
+        self::assertSame([], $this->starts($agent)->live($agent));
     }
 
     /** It goes by the published version, not by the draft. */
@@ -128,7 +117,6 @@ final class AgentTaskStartsTest extends TestCase
                 $em,
                 new NullLogger(),
             ),
-            new AgentPublisher($validator, $versions, $this->createStub(AgentRepository::class), $this->createStub(PromptRepository::class), $em),
             new AgentTriggerTasks($savedTasks, $config),
             $config,
         );

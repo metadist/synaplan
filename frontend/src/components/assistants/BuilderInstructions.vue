@@ -8,7 +8,7 @@
       class="w-full px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
       :placeholder="$t('assistants.instructionsPlaceholder')"
       data-testid="input-assistant-instructions"
-      @change="save"
+      @change="onChange"
     />
   </section>
 </template>
@@ -16,6 +16,7 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { trackInstructionSave } from '@/composables/useAgentPublishing'
 import { promptsApi } from '@/services/api/promptsApi'
 import { emptyAgentDraft } from '@/services/api/agentsApi'
 import { derivedTexts } from '@/utils/agentDescribe'
@@ -83,6 +84,12 @@ async function save(): Promise<void> {
   if (store.current?.promptId === promptId) {
     applyDerived()
   }
+}
+
+function onChange(): Promise<void> {
+  const run = save()
+  trackInstructionSave(run)
+  return run
 }
 
 onMounted(() => {

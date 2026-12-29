@@ -264,15 +264,23 @@ final class AgentPublishFlowTest extends WebTestCase
         self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
 
         self::assertTrue($this->scheduleRow($id)['live']);
-        self::assertSame([], $this->json()['startsOnPublish'], 'Nothing changed: this publish is refused.');
+        self::assertFalse($this->json()['unpublishedChanges'], 'This publish is refused and turns nothing on.');
 
         $this->patchJson('/api/v1/agents/'.$id, ['draft' => ['triggers' => $this->dailyAt('0 8 * * *')]]);
         self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
         self::assertSame('off', $this->scheduleRow($id)['status']);
+        self::assertTrue($this->json()['unpublishedChanges']);
         self::assertSame(['Morning briefing'], $this->json()['startsOnPublish']);
 
         $this->postJson('/api/v1/agents/'.$id.'/publish', ['changelog' => 'Later']);
         self::assertTrue($this->tasksOfTheOwner()[0]['enabled']);
+
+        $off = $this->dailyAt('0 8 * * *');
+        $off['schedules'][0]['enabled'] = false;
+        $this->patchJson('/api/v1/agents/'.$id, ['draft' => ['triggers' => $off]]);
+        self::assertTrue($this->scheduleRow($id)['live'], 'Switched off in the draft only.');
+        $this->postJson('/api/v1/agents/'.$id.'/publish', ['changelog' => 'Off']);
+        self::assertFalse($this->scheduleRow($id)['live']);
     }
 
     /**

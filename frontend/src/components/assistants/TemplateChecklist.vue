@@ -52,7 +52,7 @@
       <button
         type="button"
         class="btn-primary px-4 py-2.5 text-sm font-medium"
-        :disabled="updating"
+        v-bind="waiting"
         data-testid="btn-template-update"
         @click="applyUpdate"
       >
@@ -142,7 +142,7 @@
         :key="index"
         type="button"
         class="btn-secondary px-4 py-2.5 text-sm font-medium"
-        :disabled="tryingExample || updating"
+        v-bind="waiting"
         :data-testid="`btn-template-try-${index}`"
         @click="tryExample(example)"
       >
@@ -158,9 +158,8 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAgentsStore } from '@/stores/agents'
 import { useChatsStore } from '@/stores/chats'
-import { useDialog } from '@/composables/useDialog'
+import { onPublish, onTemplateUpdate, useAgentPublishing } from '@/composables/useAgentPublishing'
 import { useNotification } from '@/composables/useNotification'
-import { useTaskStartNotice } from '@/composables/useTaskStartNotice'
 import { agentsApi } from '@/services/api/agentsApi'
 import { ApiError } from '@/services/api/httpClient'
 import {
@@ -174,14 +173,12 @@ const router = useRouter()
 const store = useAgentsStore()
 const chatsStore = useChatsStore()
 const { success, error } = useNotification()
-const { confirm } = useDialog()
-const taskStarts = useTaskStartNotice()
+const { publishing, waiting, flushEdits, confirmTaskStarts } = useAgentPublishing()
 
 const template = ref<AgentTemplate | null>(null)
 const withdrawing = ref(false)
 const showDiff = ref(false)
 const updating = ref(false)
-const tryingExample = ref(false)
 const diff = ref<{ from?: string; to?: string } | null>(null)
 
 const templateId = computed(() => {
@@ -297,10 +294,13 @@ async function toggleDiff(): Promise<void> {
 async function applyUpdate(): Promise<void> {
   const id = templateId.value
   const agentId = store.current?.id
-  if (!id || agentId == null) return
-  updating.value = true
+  if (!id || agentId == null || publishing.value) return
+  publishing.value = true
   try {
-    await store.flushSave()
+    await flushEdits()
+    const title = t('templates.update')
+    if (!(await confirmTaskStarts(agentId, onTemplateUpdate, { title }))) return
+    updating.value = true
     await agentTemplatesApi.update(id)
     await store.load(agentId)
     showDiff.value = false
@@ -310,17 +310,18 @@ async function applyUpdate(): Promise<void> {
     error(t('templates.updateFailed'))
   } finally {
     updating.value = false
+    publishing.value = false
   }
 }
 
 async function tryExample(example: string): Promise<void> {
   const id = store.current?.id
-  if (id == null || tryingExample.value) return
-  tryingExample.value = true
+  if (id == null || publishing.value) return
+  publishing.value = true
   try {
-    await store.flushSave()
-    const starts = await taskStarts.beforePublish(id)
-    if (starts && !(await confirm({ title: t('assistants.publish'), message: starts }))) return
+    await flushEdits()
+    const title = t('assistants.publish')
+    if (!(await confirmTaskStarts(id, onPublish, { title }))) return
     try {
       await agentsApi.publish(id, '')
     } catch (err) {
@@ -338,7 +339,7 @@ async function tryExample(example: string): Promise<void> {
   } catch {
     error(t('assistants.startChatFailed'))
   } finally {
-    tryingExample.value = false
+    publishing.value = false
   }
 }
 

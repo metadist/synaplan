@@ -139,6 +139,11 @@ describe('AssistantPublishSection', () => {
 
   it.each([
     ['none starts', triggerState({ startsOnPublish: [] }), false],
+    [
+      'nothing changed and it will be refused',
+      triggerState({ unpublishedChanges: false, startsOnPublish: ['Weekly report'] }),
+      false,
+    ],
     ['the server does not say which', triggerState({}), true],
   ])('asks before a publish when %s', async (_case, state, hint) => {
     useAgentsStore().current = agent({ description: 'Checks' })
@@ -185,7 +190,13 @@ describe('AssistantPublishSection', () => {
     const wrapper = mountSection()
     await wrapper.get('[data-testid="btn-publish-assistant"]').trigger('click')
     await flushPromises()
-    for (const button of ['publish', 'pause', 'archive', 'delete']) {
+    // Disabled, it would lose the focus that its question gives back.
+    const clicked = wrapper.get('[data-testid="btn-publish-assistant"]')
+    expect(clicked.attributes('disabled')).toBeUndefined()
+    expect(clicked.attributes('aria-disabled')).toBe('true')
+    await clicked.trigger('click')
+    expect(agentsApi.triggers).toHaveBeenCalledTimes(1)
+    for (const button of ['pause', 'archive', 'delete']) {
       expect(
         wrapper.get(`[data-testid="btn-${button}-assistant"]`).attributes('disabled')
       ).toBeDefined()

@@ -42,11 +42,12 @@ final readonly class AgentTriggerResolver
         private WidgetRepository $widgets,
         private SavedTaskRunRepository $runs,
         private AgentTaskStarts $starts,
+        private AgentPublisher $publisher,
     ) {
     }
 
     /**
-     * @return array{rows: list<array<string, mixed>>, availableKinds: list<string>, savedTasksEnabled: bool, startsOnPublish: list<string>, startsOnRestore: list<string>}
+     * @return array{rows: list<array<string, mixed>>, availableKinds: list<string>, savedTasksEnabled: bool, unpublishedChanges: bool, startsOnPublish: list<string>, startsOnRestore: list<string>}
      */
     public function resolve(Agent $agent, User $actor): array
     {
@@ -104,6 +105,7 @@ final readonly class AgentTriggerResolver
             'rows' => $rows,
             'availableKinds' => $kinds,
             'savedTasksEnabled' => $savedOn,
+            'unpublishedChanges' => $this->publisher->wouldChange($agent),
             'startsOnPublish' => $this->starts->onPublish($agent),
             'startsOnRestore' => $this->starts->onRestore($agent),
         ];

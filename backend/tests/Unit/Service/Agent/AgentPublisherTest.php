@@ -66,6 +66,24 @@ final class AgentPublisherTest extends TestCase
         self::assertSame(33, $agent->getPublishedVersionId());
     }
 
+    /** The page asks before a publish what it turns on; a refused one turns on nothing. */
+    public function testItSaysBeforehandWhetherAPublishChangesAnything(): void
+    {
+        $payload = AgentDefinition::defaults()->toArray();
+        $latest = null;
+        $this->versions->method('findLatest')->willReturnCallback(static function () use (&$latest): ?AgentVersion {
+            return $latest;
+        });
+        $this->prompts->method('find')->willReturn($this->prompt());
+        self::assertTrue($this->publisher->wouldChange($this->agent($payload)), 'the first publish');
+
+        $latest = new AgentVersion(7, 1, $payload, 'Review NDAs.', 4, 'v1');
+        self::assertFalse($this->publisher->wouldChange($this->agent($payload)));
+
+        $latest = new AgentVersion(7, 1, $payload, 'Other instructions.', 4, 'v1');
+        self::assertTrue($this->publisher->wouldChange($this->agent($payload)));
+    }
+
     public function testIdenticalPublishIs409(): void
     {
         $payload = AgentDefinition::defaults()->toArray();

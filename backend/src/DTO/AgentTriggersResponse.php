@@ -13,7 +13,8 @@ use OpenApi\Attributes as OA;
         new OA\Property(property: 'success', type: 'boolean'),
         new OA\Property(property: 'savedTasksEnabled', type: 'boolean'),
         new OA\Property(property: 'availableKinds', type: 'array', items: new OA\Items(type: 'string')),
-        new OA\Property(property: 'startsOnPublish', type: 'array', description: 'Names of the saved tasks that do not run now and that a publish of the saved draft turns on. Empty when a publish would change nothing.', items: new OA\Items(type: 'string', example: 'Weekly report')),
+        new OA\Property(property: 'unpublishedChanges', type: 'boolean', description: 'Whether the saved draft or the instructions differ from the published version. A publish without a change is refused and turns no task on.'),
+        new OA\Property(property: 'startsOnPublish', type: 'array', description: 'Names of the saved tasks that do not run now and that a publish of the saved draft turns on.', items: new OA\Items(type: 'string', example: 'Weekly report')),
         new OA\Property(property: 'startsOnRestore', type: 'array', description: 'Names of the saved tasks that a restore of this archived agent turns on.', items: new OA\Items(type: 'string', example: 'Weekly report')),
         new OA\Property(
             property: 'rows',

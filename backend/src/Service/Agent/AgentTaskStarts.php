@@ -19,23 +19,20 @@ final readonly class AgentTaskStarts
     public function __construct(
         private AgentDefinitionValidator $validator,
         private AgentTriggerMaterializer $materializer,
-        private AgentPublisher $publisher,
         private AgentTriggerTasks $tasks,
         private SavedTaskConfig $config,
     ) {
     }
 
     /**
-     * None for a publish that is refused because nothing changed. A trigger
-     * that is new in the draft is not named: its author just added it.
+     * A trigger that is new in the draft is not named: its author just added
+     * it. The publish itself is refused while nothing changed
+     * ({@see AgentPublisher::wouldChange()}).
      *
      * @return list<string> the names of the tasks
      */
     public function onPublish(Agent $agent): array
     {
-        if (null === $agent->getPublishedVersionId() || !$this->publisher->wouldChange($agent)) {
-            return [];
-        }
         $triggers = $this->validator->validate($agent->getDraft())->toArray()['triggers'] ?? [];
 
         return $this->notRunning($agent, AgentTriggerTasks::carriedOut($triggers['events'] ?? [], $triggers['schedules'] ?? []));
@@ -54,7 +51,7 @@ final readonly class AgentTaskStarts
      */
     public function live(Agent $agent): array
     {
-        return AgentTriggerTasks::carriedOut(...$this->materializer->triggers($agent));
+        return null === $agent->getPublishedVersionId() ? [] : AgentTriggerTasks::carriedOut(...$this->materializer->triggers($agent));
     }
 
     /**
