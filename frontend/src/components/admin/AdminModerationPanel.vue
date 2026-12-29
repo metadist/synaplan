@@ -29,7 +29,7 @@
 
       <div v-if="loading" class="flex justify-center py-12" data-testid="loading">
         <div
-          class="w-8 h-8 border-4 border-light-border dark:border-dark-border border-t-[var(--brand)] rounded-full animate-spin"
+          class="w-8 h-8 border-4 border-light-border/20 dark:border-dark-border/20 border-t-[var(--brand)] dark:border-t-[var(--brand)] rounded-full animate-spin"
         />
       </div>
 

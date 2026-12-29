@@ -37,7 +37,13 @@ final readonly class ChatRunResume
             return;
         }
         $state = $this->store->load($runId);
-        if (null === $state || $state->userId !== $approval->getOwnerId()) {
+        if (null === $state || $state->isTerminal()) {
+            // Approved in the moment the run ended: nothing takes the approval up any more.
+            $this->runApprovals->closeOpen($runId);
+
+            return;
+        }
+        if ($state->userId !== $approval->getOwnerId()) {
             return;
         }
         $this->continue($state, $approvalId, $decision);

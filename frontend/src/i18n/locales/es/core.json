@@ -597,5 +597,24 @@
   },
   "appearance": {
     "cycle": "Cambiar la apariencia"
+  },
+  "impersonation": {
+    "viewing": "Viendo como {email}",
+    "adminLabel": "Sesión de admin: {email}",
+    "exitButton": "Salir",
+    "exitButtonTitle": "Restaurar tu sesión de administrador",
+    "stopped": "Sesión de administrador restaurada.",
+    "stopFailed": "No se pudo finalizar la suplantación"
+  },
+  "aiLiteracyCard": {
+    "ask": "Tu organización te pide leer «Usar bien la IA» (8 minutos).",
+    "read": "Leer ahora",
+    "remind": "Recordarme mañana"
+  },
+  "biometricLock": {
+    "title": "Bloqueada",
+    "subtitle": "Desbloquea Synaplan para continuar.",
+    "unlock": "Desbloquear",
+    "reason": "Desbloquear {brand}"
   }
 }

@@ -12,6 +12,9 @@
           @change="setTool(($event.target as HTMLSelectElement).value)"
         >
           <option value="">{{ $t('workflows.pickTool') }}</option>
+          <option v-if="stringParam('tool') && !selectedTool" :value="stringParam('tool')">
+            {{ stringParam('tool') }}
+          </option>
           <option v-for="tool in tools" :key="tool.name" :value="tool.name">
             {{ tool.title || tool.name }}
           </option>

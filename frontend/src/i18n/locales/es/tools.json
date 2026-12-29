@@ -820,6 +820,7 @@
     "secretSet": "Hay un secreto guardado",
     "secretSetHint": "Se mantiene tal cual. Escribe aquí para reemplazarlo o vacía el campo para eliminarlo.",
     "pickTool": "Elegir una herramienta",
+    "toolsLoadFailed": "No se pudieron cargar tus herramientas, por eso faltan aquí. Los pasos que ya tienes quedan como están.",
     "arguments": "Qué enviar a la herramienta",
     "noArguments": "Esta herramienta no necesita datos de entrada.",
     "required": "obligatorio",

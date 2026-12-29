@@ -95,8 +95,9 @@ final readonly class ChatRunKnowledge
         }
         $text = '' !== $outcome->resultText ? $outcome->resultText : self::NOT_AVAILABLE;
         $result = ToolOutcomeKind::Done === $outcome->kind
-            ? ChatToolResult::text($text)
-            : ChatToolResult::failed($text.' Tell the person it did not work; do not say it was added.');
+            ? ChatToolResult::text($text)->shownAs(ChatRunStepText::Done->in($state->locale))
+            : ChatToolResult::failed($text.' Tell the person it did not work; do not say it was added.')
+                ->shownAs('' !== $outcome->resultText ? $outcome->resultText : ChatRunStepText::Failed->in($state->locale));
 
         return $result->named('Add to the knowledge base', 'skill');
     }

@@ -298,8 +298,8 @@ class ApprovalRepository extends ServiceEntityRepository
     }
 
     /**
-     * Drops the encrypted arguments of approved calls that did not run, for
-     * example because their chat run was stopped. The rows stay approved.
+     * Drops the encrypted arguments of approved calls that never ran. The
+     * rows stay approved.
      */
     public function forgetArgsOfUnusedApprovals(int $expiredBefore): void
     {
@@ -309,6 +309,16 @@ class ApprovalRepository extends ServiceEntityRepository
         $statement->bindValue('approved', Approval::STATUS_APPROVED);
         $statement->bindValue('before', $expiredBefore);
         $statement->executeStatement();
+    }
+
+    /**
+     * The approvals of one requester that are pending, or approved and not run yet.
+     *
+     * @return list<Approval>
+     */
+    public function findOpenForRequestedBy(string $requestedBy): array
+    {
+        return $this->findBy(['requestedBy' => $requestedBy, 'status' => [Approval::STATUS_PENDING, Approval::STATUS_APPROVED]], ['id' => 'ASC']);
     }
 
     public function findLatestForRequestedBy(string $requestedBy): ?Approval

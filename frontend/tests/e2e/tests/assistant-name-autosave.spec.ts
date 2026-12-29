@@ -32,8 +32,7 @@ test.describe('@ci Agents builder name autosave', () => {
       await expect(name).toHaveValue(originalName, { timeout: TIMEOUTS.STANDARD })
       await page.locator('[data-testid="details-basics-advanced"] summary').click()
 
-      // Loading the builder can PATCH a generated greeting while this save is
-      // still debounced. Reload only after the request that carries the typed line.
+      // Reload only after the request that carries the typed line.
       const patch = page.waitForResponse((response) => {
         if (response.request().method() !== 'PATCH') {
           return false

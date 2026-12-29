@@ -51,8 +51,9 @@ final class ChatRunState implements ShortLivedRunState
     public string $said = '';
 
     /**
-     * The note the check before delivery adds under the answer: null until the
-     * check ran, empty when it found nothing to note.
+     * The note under the answer, from the check before delivery or because an
+     * approved action did not run ({@see ChatRunNotRun}): null until the check
+     * ran, empty when there is nothing to note.
      */
     public ?string $note = null;
     public string $mode = self::MODE_FREE;
@@ -308,6 +309,18 @@ final class ChatRunState implements ShortLivedRunState
         foreach ($this->pending as $call) {
             if (isset($call['approval']) && !isset($call['decision'])) {
                 return $call['approval'];
+            }
+        }
+
+        return null;
+    }
+
+    /** The approval of a call its person approved and that has not come back yet, or null. */
+    public function approvedCall(): ?int
+    {
+        foreach ($this->pending as $call) {
+            if (self::DECISION_APPROVED === ($call['decision'] ?? null)) {
+                return $call['approval'] ?? null;
             }
         }
 

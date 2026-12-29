@@ -35,8 +35,6 @@
      dropdown (#f3f4f7). Do not point this at --txt-secondary (#3a3f48, ~10:1);
      that is why the empty field shouted as loud as a real model. */
   --txt-model-placeholder: #6b6b6b;
-  /* Same hover ink as the base theme: 5.0:1 on the glass hover wash. */
-  --txt-model-placeholder-hover: #5e5e5e;
   --border-light: rgba(0, 45, 140, 0.28);
   --brand-alpha-light: rgba(0, 63, 199, 0.12);
 
@@ -74,8 +72,6 @@
   --txt-secondary: #bdc2cc;
   /* #8b95a7 is 6.0:1 on the dark glass dropdown (#0d1526), quieter than #bdc2cc. */
   --txt-model-placeholder: #8b95a7;
-  /* Hover wash here is rgba(107, 143, 214, 0.12). #959fb1 stays above 6:1. */
-  --txt-model-placeholder-hover: #959fb1;
   --border-light: rgba(107, 143, 214, 0.24);
   --brand-alpha-light: rgba(107, 143, 214, 0.14);
 

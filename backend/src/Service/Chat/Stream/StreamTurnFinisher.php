@@ -67,7 +67,8 @@ final readonly class StreamTurnFinisher
             }
         }
 
-        if ($this->isWebChat($turn) && $chat) {
+        // The answer of a chat run goes to a linked channel when the run posts it.
+        if ($this->isWebChat($turn) && $chat && !isset($metadata[ChatRunDelivery::META])) {
             $this->messageForwardingService->forwardIfNeeded($chat, $replyText);
         }
     }

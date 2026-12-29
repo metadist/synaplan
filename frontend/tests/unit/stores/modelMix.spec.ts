@@ -151,24 +151,35 @@ describe('modelMix store', () => {
     signIn(7)
     const store = useModelMixStore()
     const pick = useChatModelPickStore()
-    pick.selectedModelId = 99
+    pick.current = { place: 12, modelId: 99 }
 
     expect(await store.applyMix('default')).toBe(true)
-    expect(pick.selectedModelId).toBeNull()
+    expect(pick.current).toBeNull()
 
-    pick.selectedModelId = 99
+    pick.current = { place: 12, modelId: 99 }
     expect(await store.applyMix('default')).toBe(true)
-    expect(pick.selectedModelId).toBeNull()
+    expect(pick.current).toBeNull()
+  })
+
+  it('forgets the picks remembered for the chats when a mix is applied', async () => {
+    signIn(7)
+    const pick = useChatModelPickStore()
+    pick.remember(12, 99)
+    expect(pick.remembered(12)).toBe(99)
+
+    expect(await useModelMixStore().applyMix('default')).toBe(true)
+
+    expect(pick.remembered(12)).toBeNull()
   })
 
   it('leaves the explicit model pick when a mix is unavailable', async () => {
     signIn(7)
     const store = useModelMixStore()
     const pick = useChatModelPickStore()
-    pick.selectedModelId = 99
+    pick.current = { place: 12, modelId: 99 }
 
     expect(await store.applyMix('xai')).toBe(false)
-    expect(pick.selectedModelId).toBe(99)
+    expect(pick.current?.modelId).toBe(99)
   })
 
   it('leaves the explicit model pick when applying a mix fails', async () => {
@@ -176,9 +187,9 @@ describe('modelMix store', () => {
     vi.mocked(configApi.resetDefaultModels).mockRejectedValueOnce(new Error('save failed'))
     const store = useModelMixStore()
     const pick = useChatModelPickStore()
-    pick.selectedModelId = 99
+    pick.current = { place: 12, modelId: 99 }
 
     await expect(store.applyMix('default')).rejects.toThrow('save failed')
-    expect(pick.selectedModelId).toBe(99)
+    expect(pick.current?.modelId).toBe(99)
   })
 })

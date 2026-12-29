@@ -164,6 +164,8 @@ final class RequestedFolderDeliveryTest extends TestCase
             'Saved only 2 of 4 files to nextcloud: Synaplan/report.pdf, Synaplan/film.mp4. Not saved: broken.mp4, gone.png (unreachable).',
             $result['message'],
         );
+        self::assertSame(['Synaplan/report.pdf', 'Synaplan/film.mp4'], $result['places']);
+        self::assertSame(['broken.mp4', 'gone.png'], $result['missed']);
 
         foreach (['report.pdf', 'film.mp4', 'broken.mp4'] as $name) {
             @unlink($dir.'/'.$name);

@@ -80,7 +80,7 @@ final readonly class JwtValidator
             $jwkSet = $this->getJwkSet($jwksUri, $requestOptions);
 
             // 3. Verify signature
-            $isValid = $this->jwsVerifier->verifyWithKeySet($jws, $jwkSet, 0);
+            $isValid = $this->jwsVerifier->verify($jws, $jwkSet, 0)->isVerified();
 
             if (!$isValid) {
                 $this->logger->warning('JWT signature verification failed');

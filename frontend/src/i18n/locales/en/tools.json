@@ -892,6 +892,7 @@
     "secretSet": "A secret is saved",
     "secretSetHint": "It stays as it is. Type here to replace it, or clear the field to remove it.",
     "pickTool": "Choose a tool",
+    "toolsLoadFailed": "Your tools could not be loaded, so they are missing here. The steps you already have stay as they are.",
     "arguments": "What to send to the tool",
     "noArguments": "This tool takes no input.",
     "required": "required",

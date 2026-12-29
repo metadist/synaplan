@@ -131,7 +131,7 @@
       class="absolute top-4 right-4 z-10 flex flex-row md:flex-col gap-2"
     >
       <button
-        class="p-2 md:p-2.5 rounded-xl bg-white/10 text-white hover:bg-white/20 transition-colors backdrop-blur-sm"
+        class="p-2 md:p-2.5 rounded-xl surface-chip txt-primary hover-surface transition-colors backdrop-blur-sm"
         :title="$t('memories.graph.resetView')"
         @click="resetView"
       >
@@ -139,14 +139,14 @@
       </button>
       <button
         class="p-2 md:p-2.5 rounded-xl border border-transparent transition-colors backdrop-blur-sm"
-        :class="physicsEnabled ? 'btn-primary' : 'bg-white/10 text-white hover:bg-white/20'"
+        :class="physicsEnabled ? 'btn-primary' : 'surface-chip txt-primary hover-surface'"
         :title="$t('memories.graph.togglePhysics')"
         @click="togglePhysics"
       >
         <Icon icon="mdi:atom" class="w-4 h-4 md:w-5 md:h-5" />
       </button>
       <button
-        class="p-2 md:p-2.5 rounded-xl bg-white/10 text-white hover:bg-white/20 transition-colors backdrop-blur-sm"
+        class="p-2 md:p-2.5 rounded-xl surface-chip txt-primary hover-surface transition-colors backdrop-blur-sm"
         :title="isFullscreen ? $t('memories.fullscreen.exit') : $t('memories.fullscreen.enter')"
         @click="toggleFullscreen"
       >

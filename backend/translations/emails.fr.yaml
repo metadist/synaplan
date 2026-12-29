@@ -1,6 +1,141 @@
-# French mails exist for the budget reload only. Every other mail falls back to
-# English, key by key, until it is translated.
+# French mails address the reader formally ("vous").
 email:
+  password_reset:
+    title: 'Réinitialisez votre mot de passe'
+    intro: 'Vous avez demandé à réinitialiser le mot de passe de votre compte Synaplan.'
+    instruction: 'Cliquez sur le bouton ci-dessous pour réinitialiser votre mot de passe :'
+    button: 'Réinitialiser le mot de passe'
+    or_copy: 'Ou copiez ce lien dans votre navigateur :'
+    security_notice:
+      title: 'Note de sécurité :'
+      text: 'Ce lien expire dans 1 heure. Si vous n''avez pas demandé cette réinitialisation, ignorez cet e-mail : votre mot de passe restera inchangé.'
+
+  verification:
+    title: 'Confirmez votre adresse e-mail'
+    intro: 'Merci pour votre inscription à Synaplan !'
+    instruction: 'Cliquez sur le bouton ci-dessous pour confirmer votre adresse e-mail :'
+    button: 'Confirmer l''adresse e-mail'
+    or_copy: 'Ou copiez ce lien dans votre navigateur :'
+    expiry: 'Ce lien expire dans 24 heures.'
+    footer_notice: 'Si vous n''avez pas créé de compte Synaplan, vous pouvez ignorer cet e-mail sans risque.'
+
+  welcome:
+    title: 'Bienvenue sur Synaplan !'
+    greeting: 'Bonjour %name%,'
+    intro: 'Votre adresse e-mail est confirmée et votre compte est maintenant actif.'
+    features_intro: 'Vous pouvez dès maintenant utiliser toutes les fonctionnalités de Synaplan :'
+    feature_1: 'Assistant de chat basé sur l''IA'
+    feature_2: 'Analyse de documents'
+    feature_3: 'Communication sur plusieurs canaux'
+    feature_4: 'Et bien plus encore !'
+    button: 'Commencer'
+
+  task_result:
+    subject: 'Vos résultats Synaplan'
+    subject_named: '%name% — Vos résultats Synaplan'
+    sent_confirmation: 'Les résultats ont été envoyés par e-mail à %email%.'
+    automatic_notice: 'Ceci est un e-mail automatique de votre agent.'
+
+  cloud_grant:
+    connected:
+      subject: 'Un cloud peut maintenant agir dans votre compte Synaplan'
+      body: '%client% sur %host% peut agir dans Synaplan pour le compte %external_id%. Si vous n''êtes pas à l''origine de cette connexion, déconnectez-le sous Apps.'
+    lost:
+      subject: 'Un cloud a été déconnecté de votre compte Synaplan'
+      body: '%client% sur %host% n''est plus connecté à votre compte (%external_id%).'
+
+  footer:
+    support: 'En cas de problème, contactez notre équipe d''assistance.'
+    help: 'Besoin d''aide ? Consultez notre documentation ou contactez l''assistance.'
+    company: 'Synaplan'
+    rights: 'Tous droits réservés'
+
+  workspace_expiry:
+    subject: 'Votre espace de travail pour les fichiers sera bientôt supprimé'
+    body: "Votre espace de travail Synaplan pour les fichiers n'a pas servi depuis un moment. Il sera supprimé dans %days% jours, avec les fichiers que l'IA a créés pour vous. Ouvrez-le d'ici là pour le conserver :\n\n%url%\n\nSi vous ne faites rien, les fichiers seront supprimés et ne pourront pas être restaurés."
+
+  approval_request:
+    subject: 'En attente de votre approbation'
+    unnamed_tool: 'Outil sans nom'
+    # The built-in actions, in the words of the approval card (approvals.skillTitle, config.skills.name in the web app).
+    action:
+      'skill:email_me': 'Envoyer un e-mail'
+      'skill:save_to_folder': 'Enregistrer dans votre dossier'
+      'skill:save_to_notion': 'Enregistrer dans Notion'
+      'skill:calendar_event': 'Ajouter à votre agenda'
+      'skill:share_link': 'Créer un lien public'
+      'skill:send_to_platform': 'Envoyer vers une plateforme connectée'
+      'skill:mcp_action': 'Modifier des données dans une app connectée'
+      'code_run': 'Traiter des fichiers avec du code'
+    body: "« %tool% » attend votre approbation.\n\nRien n'a encore été envoyé. Ouvrez Approbations pour approuver ou refuser :\n%url%"
+
+  approval_digest:
+    subject: '{1} 1 action en attente de votre approbation|]1,Inf[ %count% actions en attente de votre approbation'
+    body: "Ces actions sont toujours en attente :\n\n%list%\n\nOuvrez Approbations :\n%url%"
+
+  paid_account:
+    or_copy: 'Ou copiez ce lien dans votre navigateur :'
+    ready:
+      title: 'Votre compte Synaplan est prêt'
+      body: 'Votre formule %plan% est active. Définissez un mot de passe pour vous connecter sur n''importe quel appareil. Le lien est valable 7 jours ; ensuite, utilisez « Mot de passe oublié ? » sur la page de connexion.'
+      button: 'Définir votre mot de passe'
+    existing:
+      title: 'Votre formule %plan% est active sur votre compte Synaplan'
+      body: 'Un compte Synaplan existait déjà pour cette adresse e-mail, la formule %plan% y a donc été ajoutée. Connectez-vous comme d''habitude pour en profiter.'
+      button: 'Se connecter'
+
+  login_link:
+    title: 'Votre lien de connexion à Synaplan'
+    body: 'Utilisez ce bouton pour vous connecter. Il fonctionne une seule fois, pendant 15 minutes.'
+    button: 'Se connecter'
+    or_copy: 'Ou copiez ce lien dans votre navigateur :'
+    not_you: 'Si vous n''avez rien demandé, ignorez cet e-mail ; sans le lien, personne ne peut se connecter.'
+
+  email_change:
+    title: 'Confirmez votre nouvelle adresse e-mail de connexion à Synaplan'
+    body: 'Utilisez ce bouton pour faire de cette adresse l''adresse e-mail de connexion de votre compte Synaplan. Il fonctionne une seule fois, pendant une heure. Tant que vous n''avez pas confirmé, vous continuez à vous connecter avec votre adresse actuelle.'
+    button: 'Confirmer la nouvelle adresse'
+    or_copy: 'Ou copiez ce lien dans votre navigateur :'
+    not_you: 'Si vous n''avez rien demandé, ignorez cet e-mail ; sans le lien, rien ne change.'
+
+  code_signup:
+    title: 'Votre invitation à Synaplan'
+    body: 'Utilisez ce bouton pour continuer. Il fonctionne une seule fois, pendant 15 minutes. Votre compte est créé lorsque vous ouvrez le lien, sauf si cette adresse en a déjà un.'
+    button: 'Continuer'
+    or_copy: 'Ou copiez ce lien dans votre navigateur :'
+    not_you: 'Si vous n''avez rien demandé, ignorez cet e-mail ; sans le lien, personne ne peut ouvrir de compte.'
+
+  moderation:
+    no_note: 'Aucune autre remarque.'
+    item:
+      chat: 'votre chat « %name% »'
+      chat_untitled: 'l''un de vos chats'
+      file: 'votre fichier « %name% »'
+      file_untitled: 'l''un de vos fichiers'
+    reasons:
+      spam: 'Spam ou contenu trompeur'
+      harassment: 'Harcèlement ou intimidation'
+      hate_speech: 'Discours de haine'
+      violence: 'Violence ou menaces'
+      sexual_content: 'Contenu sexuel'
+      csae: 'Abus ou exploitation sexuelle d''enfants'
+      illegal: 'Activité illégale'
+      other: 'Autre chose'
+      inaccurate: 'Informations fausses ou inventées'
+      harmful_advice: 'Conseil dangereux'
+    reporter_removed:
+      subject: 'Votre signalement #%id% : le contenu a été retiré'
+      body: "Merci pour votre signalement #%id% (%reason%).\n\nNous avons examiné le contenu et l'avons retiré du partage. Il n'est plus accessible par lien ni pour les personnes avec qui il était partagé, et son propriétaire ne peut pas le partager à nouveau.\n\n%brand%"
+    reporter_dismissed:
+      subject: 'Votre signalement #%id% : aucune infraction constatée'
+      body: "Merci pour votre signalement #%id% (%reason%).\n\nNous avons examiné le contenu et n'avons constaté aucune infraction à nos conditions ni à la loi ; il reste donc tel quel. Si vous avez d'autres informations, répondez à cet e-mail.\n\n%brand%"
+    owner_removed:
+      subject: 'Nous avons retiré votre contenu du partage'
+      body: "À la suite d'un signalement, nous avons examiné %item% et l'avons retiré du partage.\n\n**Motif :** %reason%\n\n**Remarque de notre équipe :** %note%\n\nCe que cela signifie :\n\n- Le lien public ne fonctionne plus, et les personnes et groupes avec qui ce contenu était partagé ne le voient plus.\n- Vous ne pouvez plus le partager ni créer de lien vers lui.\n- Le contenu lui-même vous appartient toujours et reste dans votre compte.\n\nSi vous pensez qu'il s'agit d'une erreur, répondez à cet e-mail en nous expliquant pourquoi. Une personne réexaminera ce contenu.\n\n%brand%"
+    owner_restored:
+      subject: 'Vous pouvez à nouveau partager votre contenu'
+      body: "Nous avons réexaminé notre décision concernant %item%. Vous pouvez à nouveau le partager.\n\nRien n'a été repartagé automatiquement : partagez-le depuis l'app si vous le souhaitez.\n\n%brand%"
+
   reload:
     or_copy: 'Ou copiez ce lien dans votre navigateur :'
     paid:

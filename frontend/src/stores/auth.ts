@@ -24,7 +24,9 @@ import { forgetGuestChatToKeep, keepGuestChatAfterSignIn } from '@/services/gues
 export type User = AuthUser
 export type { ImpersonatorInfo } from '@/services/authService'
 
-// Promise that resolves when initial auth check is complete
+// Promise that resolves when initial auth check is complete. Until then this
+// tab may not know its own account: what another tab says about the account
+// waits for it, or two tabs that load at the same time look like a change.
 let authReadyResolve: (() => void) | null = null
 export const authReady = new Promise<void>((resolve) => {
   authReadyResolve = resolve
@@ -103,8 +105,8 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function applyRemotePrincipal(nextUserId: number | null) {
-    if (applyingRemotePrincipal) return
-    if (nextUserId === currentPrincipalId()) return
+    if (user.value === null) await authReady
+    if (applyingRemotePrincipal || nextUserId === currentPrincipalId()) return
     applyingRemotePrincipal = true
     try {
       await resetUserScopedClientState()

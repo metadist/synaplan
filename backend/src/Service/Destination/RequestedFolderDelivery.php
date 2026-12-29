@@ -204,7 +204,7 @@ final readonly class RequestedFolderDelivery
      * @param list<array{path: string, name?: string}> $files         absolute paths
      * @param int                                      $withinSeconds all files together
      *
-     * @return array{ok: bool, message: string, sent: int, connection: string|null, channel: string|null}
+     * @return array{ok: bool, message: string, sent: int, places: list<string>, missed: list<string>, connection: string|null, channel: string|null} places: where each saved file is; missed: the names of the others
      */
     public function send(int $ownerId, array $files, string|int|null $channel = null, int $withinSeconds = self::SECONDS_FOR_ALL_FILES): array
     {
@@ -217,6 +217,8 @@ final readonly class RequestedFolderDelivery
                     ? sprintf('no folder named "%s" takes files — add it under Settings → Connections', PlannerChannelCatalog::sanitize((string) $channel))
                     : 'no folder is connected — add one under Settings → Connections',
                 'sent' => 0,
+                'places' => [],
+                'missed' => [],
                 'connection' => null,
                 'channel' => null,
             ];
@@ -228,6 +230,8 @@ final readonly class RequestedFolderDelivery
                 'ok' => false,
                 'message' => 'no folder is connected — add one under Settings → Connections',
                 'sent' => 0,
+                'places' => [],
+                'missed' => [],
                 'connection' => null,
                 'channel' => null,
             ];
@@ -238,6 +242,8 @@ final readonly class RequestedFolderDelivery
                 'ok' => false,
                 'message' => 'nothing to save: the previous steps produced no file',
                 'sent' => 0,
+                'places' => [],
+                'missed' => [],
                 'connection' => $connection->getName(),
                 'channel' => $this->channelKey($connection),
             ];
@@ -252,6 +258,8 @@ final readonly class RequestedFolderDelivery
                 'message' => 'could not save the file to '.$connection->getName()
                     .(null !== $lastError ? ' ('.$lastError.')' : ''),
                 'sent' => 0,
+                'places' => [],
+                'missed' => $missed,
                 'connection' => $connection->getName(),
                 'channel' => $this->channelKey($connection),
             ];
@@ -261,6 +269,8 @@ final readonly class RequestedFolderDelivery
             'ok' => true,
             'message' => $this->savedMessage($saved, $missed, $this->channelKey($connection), $lastError),
             'sent' => $sent,
+            'places' => $saved,
+            'missed' => $missed,
             'connection' => $connection->getName(),
             'channel' => $this->channelKey($connection),
         ];

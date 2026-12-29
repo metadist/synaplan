@@ -92,7 +92,7 @@ final readonly class ApprovalService
         $approval->markApproved((int) $actor->getId());
         $this->approvals->save($approval);
         // An approval a chat run asked for is kept under the chat's own key, whatever the client sent.
-        if (str_starts_with($approval->getRequestedBy(), self::CHAT_RUN_PREFIX)) {
+        if ($this->askedByChatRun($approval)) {
             $assistantKey = self::CHAT_RUN_KEY;
         }
         // A skill its owner decides on keeps "always allow" as their own choice
@@ -203,7 +203,7 @@ final readonly class ApprovalService
             'decidedByName' => $this->deciderName($approval),
             'resolvedRequest' => $this->resolvedRequest($approval),
             'requestedBy' => $reference->toArray(),
-            'canAlwaysAllow' => $approval->isPending() && $this->canAlwaysAllow($approval),
+            'canAlwaysAllow' => $approval->isPending() && $this->offersAlwaysAllow($approval),
             'canDecide' => 'agent.publish' !== $approval->getTool(),
         ];
     }
@@ -276,6 +276,27 @@ final readonly class ApprovalService
     private function canAlwaysAllow(Approval $approval): bool
     {
         return SideEffect::Write->value === $approval->getSideEffect() && !ChatRunSendToolSource::asksEveryTime($approval->getTool());
+    }
+
+    /**
+     * Whether "Always allow" on this approval keeps anything. A skill keeps it
+     * as the person's choice and an MCP tool on its connection, both narrowed
+     * for the viewer ({@see Policy\SkillSettings::decorate},
+     * {@see \App\Service\Mcp\Permissions\McpApprovalConnection::decorate}).
+     * Any other tool keeps it for the person's chats, so only when a chat run
+     * asked: no other path reads that list.
+     */
+    private function offersAlwaysAllow(Approval $approval): bool
+    {
+        return $this->canAlwaysAllow($approval)
+            && (null !== SkillChoices::capabilityOfName($approval->getTool())
+                || str_starts_with($approval->getTool(), 'mcp:')
+                || $this->askedByChatRun($approval));
+    }
+
+    private function askedByChatRun(Approval $approval): bool
+    {
+        return str_starts_with($approval->getRequestedBy(), self::CHAT_RUN_PREFIX);
     }
 
     private function requireOwnedPending(int $id, User $actor): Approval

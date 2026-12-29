@@ -133,8 +133,10 @@ choice, but deterministic in tests). Both stay editable under
 Advanced. When an agent is shared or published to a group, the share
 dialog shows the generated description and asks for confirmation —
 that is the first moment anyone must read it.
+They are derived when instructions are written, not when an agent is
+opened: opening one would save a change nobody made.
 **Done when:** `BuilderBasics` shows no empty description/greeting
-fields on a fresh draft, and sharing an agent without a description
+fields once instructions are written, and sharing an agent without a description
 asks exactly once, prefilled.
 
 ### S5 — "Runs as" only where it matters (D4)

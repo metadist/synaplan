@@ -137,7 +137,7 @@ final class SavedTaskRunRepositoryTest extends KernelTestCase
         self::assertSame([], $repo->findWaitingWithAnswer(time() + 60), 'an older answer stays history');
     }
 
-    /** Approved, but its run was stopped before the call: the row stays as it is and only forgets the encrypted copy. */
+    /** Approved, but never run: the row stays as it is and only forgets the encrypted copy. */
     public function testOnlyAnApprovalUnusedForLongForgetsItsArguments(): void
     {
         self::bootKernel();
@@ -161,6 +161,23 @@ final class SavedTaskRunRepositoryTest extends KernelTestCase
         self::assertSame(['subject' => 'Offer'], json_decode((string) $row($ids['unused'])['BARGS'], true));
         self::assertSame(['subject' => 'Offer', Approval::ARGS_SEALED => 'v2:sealed'], json_decode((string) $row($ids['recent'])['BARGS'], true));
         $connection->executeStatement('DELETE FROM BAPPROVALS WHERE BOWNERID = :owner', ['owner' => $owner]);
+    }
+
+    public function testTheOpenRequestsOfOneRequesterAreFound(): void
+    {
+        self::bootKernel();
+        $approvals = static::getContainer()->get(ApprovalRepository::class);
+        $requester = 'chat_run:'.random_int(900_000_000, 999_999_999);
+        $open = [];
+        foreach ([Approval::STATUS_APPROVED, Approval::STATUS_REJECTED, Approval::STATUS_PENDING] as $status) {
+            $id = $this->approval($approvals, $requester, $status);
+            if (Approval::STATUS_REJECTED !== $status) {
+                $open[] = $id;
+            }
+        }
+        $this->approval($approvals, $requester.'0', Approval::STATUS_PENDING);
+
+        self::assertSame($open, array_map(static fn (Approval $a): ?int => $a->getId(), $approvals->findOpenForRequestedBy($requester)));
     }
 
     /**

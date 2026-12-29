@@ -101,10 +101,23 @@ describe('ApprovalCard', () => {
     expect(mcp.get('[data-testid="approval-always-allow"]').text()).toBe(
       'Always allow on this connection'
     )
-    const builtIn = mountCard(approval({ tool: 'email.send' }))
-    expect(builtIn.get('[data-testid="approval-always-allow"]').text()).toBe(
-      'Always allow for this agent'
+  })
+
+  it('says always allow on any other tool covers chats, and that agents still ask', () => {
+    const wrapper = mountCard(approval({ tool: 'custom:crm' }))
+    expect(wrapper.get('[data-testid="approval-always-allow"]').text()).toBe(
+      'Always allow in chats'
     )
+    expect(wrapper.get('[data-testid="approval-always-allow-hint"]').text()).toContain(
+      'Chats with an agent still ask'
+    )
+  })
+
+  it('has no always allow where the server does not offer it', () => {
+    const wrapper = mountCard(approval({ tool: 'custom:crm', canAlwaysAllow: false }))
+    expect(wrapper.find('[data-testid="approval-always-allow"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="approval-always-allow-hint"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="approval-approve"]').exists()).toBe(true)
   })
 
   it('says always allow on a skill holds in chats and tasks, and where to change it', () => {
@@ -126,7 +139,7 @@ describe('ApprovalCard', () => {
     expect(kept.find('[data-testid="approval-always-allow"]').exists()).toBe(false)
     expect(kept.find('[data-testid="approval-always-allow-hint"]').exists()).toBe(false)
 
-    const other = mountCard(approval({ tool: 'email.send' }))
+    const other = mountCard(approval())
     expect(other.find('[data-testid="approval-always-allow-hint"]').exists()).toBe(false)
   })
 

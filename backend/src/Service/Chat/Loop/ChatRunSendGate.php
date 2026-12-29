@@ -52,7 +52,7 @@ final readonly class ChatRunSendGate
         }
         $this->gone($approvalId);
 
-        return ChatToolResult::failed($refusal);
+        return ChatToolResult::failed($refusal)->shownAs($refusal);
     }
 
     public function descriptor(int $userId, string $tool): ?ToolDescriptor
@@ -112,7 +112,8 @@ final readonly class ChatRunSendGate
             return ChatToolResult::waitsFor($outcome->approvalId);
         }
         if (ToolOutcomeKind::Done !== $outcome->kind) {
-            return ChatToolResult::failed('' !== $outcome->resultText ? $outcome->resultText : $unavailable);
+            // A refusal of the policy is written for the person; the other text is for the model.
+            return '' !== $outcome->resultText ? ChatToolResult::failed($outcome->resultText)->shownAs($outcome->resultText) : ChatToolResult::failed($unavailable);
         }
 
         return null;

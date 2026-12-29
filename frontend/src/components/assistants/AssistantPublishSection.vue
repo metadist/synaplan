@@ -171,7 +171,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDialog } from '@/composables/useDialog'
 import { isIamSharingEnabled } from '@/composables/useIamFeature'
@@ -205,6 +205,7 @@ const shareOpen = ref(false)
 const descriptionAskOpen = ref(false)
 const descriptionDraft = ref('')
 const descriptionSaving = ref(false)
+let offeredDescription = ''
 const afterDescription = ref<'share' | 'publish' | null>(null)
 const versions = ref<AgentVersionCard[]>([])
 const usage = ref<AgentUsage>({ byVersion: [], byDay: [] })
@@ -260,6 +261,10 @@ async function reload(): Promise<void> {
   }
 }
 
+function hasDescription(): boolean {
+  return Boolean((store.current?.description ?? '').trim())
+}
+
 /**
  * Sharing and publishing put the description in front of a reader. If there is
  * none yet, offer the sentence derived from the instructions — once,
@@ -271,7 +276,12 @@ async function ensureDescription(next: 'share' | 'publish'): Promise<boolean> {
   if (!agent || agent.id == null) {
     return false
   }
-  if ((agent.description ?? '').trim()) {
+  if (descriptionAskOpen.value) {
+    // The sentence in the open ask may already be the user's own.
+    afterDescription.value = next
+    return false
+  }
+  if (hasDescription()) {
     return true
   }
   let derived = ''
@@ -282,10 +292,13 @@ async function ensureDescription(next: 'share' | 'publish'): Promise<boolean> {
     } catch {
       derived = ''
     }
+    if (store.current?.id !== agent.id) return false
   }
-  if (!derived) {
+  // Instructions saved meanwhile may have filled the description.
+  if (!derived || hasDescription()) {
     return true
   }
+  offeredDescription = derived
   descriptionDraft.value = derived
   afterDescription.value = next
   descriptionAskOpen.value = true
@@ -433,5 +446,19 @@ async function onUnarchive(): Promise<void> {
 
 onMounted(() => {
   void reload()
+})
+
+function closeDescriptionAsk(): void {
+  descriptionAskOpen.value = false
+  afterDescription.value = null
+}
+
+// The question belongs to the agent it was asked for, not to the one opened next.
+watch(() => store.current?.id, closeDescriptionAsk)
+
+// Instructions written while the question is open fill the description. The
+// sentence on offer is out of date then; one the user typed is still theirs.
+watch(hasDescription, (filled) => {
+  if (filled && descriptionDraft.value === offeredDescription) closeDescriptionAsk()
 })
 </script>
