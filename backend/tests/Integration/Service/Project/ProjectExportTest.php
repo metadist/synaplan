@@ -122,6 +122,7 @@ final class ProjectExportTest extends KernelTestCase
 
         $json = $this->projectJson($zip);
         $this->assertKeepsToTheSchema((string) $zip->getFromName('project.json'));
+        self::assertSame(2, $json['version'], 'since a cost may be in another currency than the project\'s');
         // A field the app's shape gains is looked at here first: it may name what the person does not see.
         self::assertSame([], array_diff(array_keys($json['items'][0]), $this->itemFieldsOfTheSchema()));
         self::assertSame(['open', 'done', 'proposed', 'dropped', 'open', 'open', 'open', 'open'], array_column($json['items'], 'state'));

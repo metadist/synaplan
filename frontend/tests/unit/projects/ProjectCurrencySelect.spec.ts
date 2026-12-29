@@ -4,7 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import ProjectCurrencySelect from '@/components/projects/ProjectCurrencySelect.vue'
 import { projectsApi } from '@/services/api/projectsApi'
 import { useProjectsStore } from '@/stores/projects'
-import { PROJECT_CURRENCIES, currencyOptions } from '@/utils/projectCurrencies'
+import { OTHER_CURRENCIES, PROJECT_CURRENCIES, currencyOptions } from '@/utils/projectCurrencies'
 import { englishI18n, projectItem } from './fixtures'
 
 const failed = vi.fn()
@@ -39,15 +39,35 @@ describe('the currency of a project’s costs', () => {
 
     expect(select.element.value).toBe('CHF')
     expect(select.attributes('aria-label')).toBe('Currency of the costs')
-    expect(select.findAll('option')).toHaveLength(PROJECT_CURRENCIES.length)
     expect(select.get('option[value="CHF"]').text()).toBe('CHF – Swiss Franc')
   })
 
-  it('keeps a currency that is not in its list as one more choice', () => {
-    const select = mountSelect('ISK').get<HTMLSelectElement>(SELECT)
+  it('offers every currency the server takes, the most used ones first', () => {
+    const groups = mountSelect('EUR').get(SELECT).findAll('optgroup')
 
-    expect(select.element.value).toBe('ISK')
-    expect(select.findAll('option')).toHaveLength(PROJECT_CURRENCIES.length + 1)
+    expect(groups.map((group) => group.attributes('label'))).toEqual(['Often used', 'All others'])
+    expect(groups[0].findAll('option')).toHaveLength(PROJECT_CURRENCIES.length)
+    expect(groups[1].findAll('option')).toHaveLength(OTHER_CURRENCIES.length)
+    expect(groups[0].find('option').attributes('value')).toBe('EUR')
+  })
+
+  it('still offers a currency the project got from a cost after the person picked another', async () => {
+    const w = mountSelect('ISK')
+    expect(w.get<HTMLSelectElement>(SELECT).element.value).toBe('ISK')
+
+    await w.setProps({ currency: 'USD' })
+
+    expect(w.get(SELECT).find('option[value="ISK"]').exists()).toBe(true)
+    expect(w.get<HTMLSelectElement>(SELECT).element.value).toBe('USD')
+  })
+
+  it('keeps a currency that neither list knows as one more choice', () => {
+    const select = mountSelect('QQQ').get<HTMLSelectElement>(SELECT)
+
+    expect(select.element.value).toBe('QQQ')
+    expect(select.findAll('option')).toHaveLength(
+      PROJECT_CURRENCIES.length + OTHER_CURRENCIES.length + 1
+    )
   })
 
   it('saves another currency on the project, and the earlier one again takes it back', async () => {
@@ -83,10 +103,14 @@ describe('the currency of a project’s costs', () => {
   })
 
   it('names each currency in the language of the person, and a code nobody knows by itself', () => {
-    expect(currencyOptions('EUR', 'de').find((option) => option.code === 'CHF')?.label).toBe(
+    const german = currencyOptions('EUR', 'de')
+    expect(german.common.find((option) => option.code === 'CHF')?.label).toBe(
       'CHF – Schweizer Franken'
     )
-    expect(currencyOptions('QQQ', 'en').at(-1)).toEqual({ code: 'QQQ', label: 'QQQ' })
-    expect(currencyOptions(null, 'en')).toHaveLength(PROJECT_CURRENCIES.length)
+    expect(german.others.find((option) => option.code === 'ISK')?.label).toBe(
+      'ISK – Isländische Krone'
+    )
+    expect(currencyOptions('QQQ', 'en').others.at(-1)).toEqual({ code: 'QQQ', label: 'QQQ' })
+    expect(currencyOptions(null, 'en').others).toHaveLength(OTHER_CURRENCIES.length)
   })
 })

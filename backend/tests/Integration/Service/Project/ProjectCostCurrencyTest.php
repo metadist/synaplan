@@ -154,7 +154,7 @@ final class ProjectCostCurrencyTest extends KernelTestCase
 
     public function testANewAmountInAnotherCurrencyIsWrittenWithItsCurrencyOnThePersonsPlainWord(): void
     {
-        $this->project->setCurrency('EUR');
+        $this->pick('EUR');
         $cost = $this->cost('Planning software', '500', 'One year');
 
         $changes = $this->say('The planning software costs 650 USD now.', [
@@ -169,7 +169,7 @@ final class ProjectCostCurrencyTest extends KernelTestCase
 
     public function testANewAmountInAnotherCurrencyIsNotPutToThePersonAsAQuestion(): void
     {
-        $this->project->setCurrency('EUR');
+        $this->pick('EUR');
         $cost = $this->cost('Planning software', '500', 'One year');
 
         $changes = $this->say('The planning software will probably cost 650 USD.', [
@@ -185,9 +185,103 @@ final class ProjectCostCurrencyTest extends KernelTestCase
         self::assertSame(['500.00', 'One year'], [$cost->getAmount(), $cost->getDetail()]);
     }
 
+    public function testAQuestionToThePersonAndAYesToAProposalGiveTheProjectNoCurrency(): void
+    {
+        $cost = $this->cost('Planning software', '500', 'One year');
+        $this->read('offer.pdf', [self::found('Kitchen from Steinwerk', 8400, null)]);
+        $offer = $this->costs()['Kitchen from Steinwerk'];
+
+        $asked = $this->say('The planning software will probably cost 650 USD.', [
+            self::news(1, 650, 'USD', 'The planning software will probably cost 650 USD', ProjectBoardOp::SAID_HEDGED),
+        ], [$cost]);
+        $yes = $this->say('Yes, take the kitchen from Steinwerk for 8400 USD.', [
+            self::news(1, 8400, 'USD', 'take the kitchen from Steinwerk for 8400 USD'),
+        ], [$offer]);
+
+        self::assertSame([['suggested'], ['accepted']], [array_column($asked, 'action'), array_column($yes, 'action')]);
+        self::assertNull($this->stored(), 'neither wrote the amount the currency came with');
+        $this->em->refresh($cost);
+        self::assertSame('500.00', $cost->getAmount());
+    }
+
+    public function testAnAmountInAnotherCurrencyThanTheAccountsIsNotAQuestionEither(): void
+    {
+        // No currency of its own yet: the cost reads in USD, the currency of the English account.
+        $cost = $this->cost('Planning software', '500', 'One year');
+
+        $changes = $this->say('The planning software will probably cost 650 EUR.', [
+            self::news(1, 650, 'EUR', 'The planning software will probably cost 650 EUR', ProjectBoardOp::SAID_HEDGED),
+        ], [$cost]);
+
+        self::assertSame([], $changes, 'a yes to "650" would lose the EUR');
+        self::assertNull($this->stored());
+    }
+
+    public function testACurrencySetWhileTheModelWasAskedIsKept(): void
+    {
+        // The project was read before the model call; the person picked CHF meanwhile.
+        $this->em->getConnection()->executeStatement('UPDATE BPROJECTS SET BCURRENCY = ? WHERE BID = ?', ['CHF', $this->project->getId()]);
+        self::assertNull($this->project->getCurrency());
+
+        $this->read('offer.pdf', [self::found('Kitchen from Steinwerk', 8400, 'EUR')]);
+
+        self::assertSame('CHF', $this->stored());
+        self::assertSame('EUR', $this->costs()['Kitchen from Steinwerk']->getDetail(), 'the cost names its currency beside the project\'s');
+    }
+
+    public function testACurrencySetWhileTheChatWasAnsweredIsKept(): void
+    {
+        $this->em->getConnection()->executeStatement('UPDATE BPROJECTS SET BCURRENCY = ? WHERE BID = ?', ['CHF', $this->project->getId()]);
+        self::assertNull($this->project->getCurrency());
+
+        $this->say('The lamp from Zurich costs 90 USD.', [self::said('Lamp from Zurich', 90, 'USD', 'The lamp from Zurich costs 90 USD')]);
+
+        self::assertSame('CHF', $this->stored());
+        self::assertSame('USD', $this->costs()['Lamp from Zurich']->getDetail());
+    }
+
+    public function testTheSameTitleAndAmountInAnotherCurrencyIsAnotherCost(): void
+    {
+        $this->pick('EUR');
+
+        $first = $this->read('offers.pdf', [
+            self::found('Licence', 500, 'EUR'),
+            self::found('Licence', 500, 'USD'),
+            self::found('Licence', 500, 'USD'),
+        ]);
+        $again = $this->read('offers-again.pdf', [
+            self::found('Licence', 500, 'USD'),
+            self::found('Licence', 500, null),
+            self::found('Licence', 500, 'GBP'),
+        ]);
+
+        self::assertCount(2, $first, '500 EUR and 500 USD, the second USD is the same again');
+        self::assertCount(1, $again, 'only the one in pounds is new');
+        $details = array_map(
+            static fn (ProjectItem $item): ?string => $item->getDetail(),
+            static::getContainer()->get(ProjectItemRepository::class)->findBy(['projectId' => $this->project->getId(), 'kind' => ProjectItem::KIND_COST], ['id' => 'ASC']),
+        );
+        self::assertSame([null, 'USD', 'GBP'], $details);
+    }
+
+    public function testBeforeTheProjectHasACurrencyTheSameCostIsNotProposedTwice(): void
+    {
+        $this->cost('Licence', '500', null);
+
+        self::assertSame([], $this->read('offer.pdf', [self::found('Licence', 500, 'USD')]), 'nobody said which currency the 500 on the board is in');
+        self::assertNull($this->stored());
+    }
+
     private function shown(): string
     {
         return (string) static::getContainer()->get(ProjectPresenter::class)->project($this->project)['currency'];
+    }
+
+    /** The person picks a currency on the project page. */
+    private function pick(string $currency): void
+    {
+        $this->project->setCurrency($currency);
+        $this->em->flush();
     }
 
     private function stored(): ?string

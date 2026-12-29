@@ -1768,6 +1768,8 @@
       "showAll": "Mostrar las {count}",
       "showLess": "Mostrar menos",
       "currency": "Moneda de los costes",
+      "currencyCommon": "Más usadas",
+      "currencyOthers": "Todas las demás",
       "currencyFailed": "No se pudo cambiar la moneda. Inténtalo de nuevo.",
       "filesReading": "La IA está leyendo un archivo. Lo que encuentre aparecerá aquí para que lo confirmes. | La IA está leyendo {n} archivos. Lo que encuentre aparecerá aquí para que lo confirmes.",
       "filesWait": {

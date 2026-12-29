@@ -1768,6 +1768,8 @@
       "showAll": "Tümünü göster ({count})",
       "showLess": "Daha az göster",
       "currency": "Maliyetlerin para birimi",
+      "currencyCommon": "Sık kullanılanlar",
+      "currencyOthers": "Diğerleri",
       "currencyFailed": "Para birimi değiştirilemedi. Lütfen tekrar dene.",
       "filesReading": "Yapay zekâ {n} dosyayı okuyor. Buldukları, onaylamanız için burada görünür.",
       "filesWait": {

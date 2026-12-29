@@ -56,6 +56,9 @@ final readonly class ProjectBoardWriter
 
     private const ON_BOARD = [ProjectItem::STATE_OPEN, ProjectItem::STATE_PROPOSED];
 
+    /** The changes that put the entry's amount on an item. */
+    private const WRITES_AMOUNT = [self::ADDED, self::PROPOSED, self::UPDATED];
+
     public function __construct(
         private ProjectItemRepository $items,
         private ProjectItemInput $input,
@@ -98,21 +101,26 @@ final readonly class ProjectBoardWriter
         $titles = [];
         $changes = [];
         $this->em->wrapInTransaction(function () use ($project, $ops, $listed, $turn, $room, &$titles, &$changes): void {
+            $this->currency->hold($project);
             $locked = $this->lock($ops, $listed, $turn->projectId);
             foreach ($ops as $op) {
                 $item = $locked[self::idOf($op, $listed)] ?? null;
                 // A new amount in another currency is not asked about: the question would show the number alone.
                 $asked = null === $item || !$this->currency->changes($project, $op, $item);
                 $op = $this->currency->noted($project, $op, $item);
+                $learned = $this->currency->learns($project, $op);
                 try {
                     $change = ProjectBoardOp::ADD === $op->op
-                        ? $this->add($op, $turn, $room, $titles)
-                        : $this->change($op, $item, $turn, $asked);
+                        ? $this->add($op, $turn, $room, $titles, $learned)
+                        : $this->change($op, $item, $turn, $asked, $learned);
                 } catch (ProjectException) {
                     continue;
                 }
                 if (null !== $change) {
-                    $this->currency->learn($project, $op);
+                    // A yes to a proposal and a question to the person write no amount: the project learns nothing from them.
+                    if (null !== $learned && \in_array($change['action'], self::WRITES_AMOUNT, true)) {
+                        $project->setCurrency($learned);
+                    }
                     // Each change is on its own: one that is refused later takes none with it.
                     $this->em->flush();
                     $changes[] = $change;
@@ -124,11 +132,12 @@ final readonly class ProjectBoardWriter
     }
 
     /**
-     * @param array<string, array<string, bool>> $titles the titles taken, by kind, read once per kind: true is on the board, false is turned down
+     * @param array<string, array<string, bool>> $titles  the titles taken, by kind, read once per kind: true is on the board, false is turned down
+     * @param string|null                        $learned the currency the project takes with this entry
      *
      * @return array{action: string, stage: int, item: string, kind: string}|null
      */
-    private function add(ProjectBoardOp $op, ProjectBoardTurn $turn, ProjectItemRoom $room, array &$titles): ?array
+    private function add(ProjectBoardOp $op, ProjectBoardTurn $turn, ProjectItemRoom $room, array &$titles, ?string $learned): ?array
     {
         $fields = $this->input->read($op->fields, $op->kind, $turn->zone, true);
         $titles[$op->kind] ??= $this->taken($turn->projectId, $op->kind);
@@ -160,7 +169,7 @@ final readonly class ProjectBoardWriter
         $this->changer->checkTimes($item);
         $this->em->persist($item);
         $this->em->flush();
-        $this->log($turn, $item, ProjectItemLog::ACTION_CREATED, null, $stage);
+        $this->log($turn, $item, ProjectItemLog::ACTION_CREATED, ProjectCurrency::logged($learned, null), $stage);
         $room->fill();
         $titles[$op->kind][$key] = true;
 
@@ -202,7 +211,7 @@ final readonly class ProjectBoardWriter
      *
      * @return array{action: string, stage: int, item: string, kind: string}|null
      */
-    private function change(ProjectBoardOp $op, ?ProjectItem $item, ProjectBoardTurn $turn, bool $asked): ?array
+    private function change(ProjectBoardOp $op, ?ProjectItem $item, ProjectBoardTurn $turn, bool $asked, ?string $learned): ?array
     {
         if (null === $item || !\in_array($item->getState(), [ProjectItem::STATE_OPEN, ProjectItem::STATE_PROPOSED], true)) {
             return null;
@@ -243,7 +252,7 @@ final readonly class ProjectBoardWriter
             throw $e;
         }
 
-        $this->log($turn, $item, ProjectItemLog::ACTION_UPDATED, $before, $stage);
+        $this->log($turn, $item, ProjectItemLog::ACTION_UPDATED, ProjectCurrency::logged($learned, $before), $stage);
         if (ProjectItem::KIND_DATE === $item->getKind()) {
             foreach ($this->changer->moveChildren($item, $oldStart, $turn->zone) as $child => $childBefore) {
                 $row = new ProjectItemLog($turn->projectId, $child, ProjectItemLog::ACTION_UPDATED, $childBefore, $turn->userId, $stage);

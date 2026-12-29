@@ -7,6 +7,7 @@ namespace App\Service\Project;
 use App\Entity\Project;
 use App\Entity\ProjectItem;
 use App\Entity\User;
+use App\Repository\ProjectRepository;
 use App\Repository\UserRepository;
 use App\Service\Project\Board\ProjectBoardOp;
 
@@ -22,8 +23,26 @@ use App\Service\Project\Board\ProjectBoardOp;
  */
 final readonly class ProjectCurrency
 {
-    public function __construct(private UserRepository $users)
+    /**
+     * Key in the `before` of a log row: the currency the project took with
+     * that change, having had none of its own. Undoing the change takes
+     * the currency back ({@see self::forget()}).
+     */
+    public const LEARNED = 'currencyLearned';
+
+    public function __construct(private UserRepository $users, private ProjectRepository $projects)
     {
+    }
+
+    /**
+     * Holds the project's row until the transaction ends and reads its
+     * currency as stored now. The project a writer was handed is as old
+     * as the model call before it: the person or another answer may have
+     * set the currency since.
+     */
+    public function hold(Project $project): void
+    {
+        $project->setCurrency($this->projects->lockedCurrency((int) $project->getId()));
     }
 
     /** The currency the project's costs are shown in. */
@@ -48,7 +67,7 @@ final readonly class ProjectCurrency
      * The entry as it is written: a cost whose amount is in another
      * currency than the project's says so in its detail. Before the
      * project has a currency of its own no cost is marked: the first one
-     * that names a currency gives the project its currency ({@see self::learn()}).
+     * that names a currency gives the project its currency ({@see self::learns()}).
      *
      * @param ProjectItem|null $item the item the entry brings news about
      */
@@ -64,8 +83,13 @@ final readonly class ProjectCurrency
         }
         $kept = ProjectCurrencyCode::ofDetail($item?->getDetail());
         $own = ProjectCurrencyCode::read($project->getCurrency());
-        // News without a currency is about the amount, in the currency the item has.
-        $code = $amount && null !== $op->currency ? (null !== $own && $own !== $op->currency ? $op->currency : null) : $kept;
+        $code = match (true) {
+            // News without a currency is about the amount, in the currency the item has. A currency the item
+            // names already stays named: the project may be in it today and in another one tomorrow.
+            !$amount || null === $op->currency || $op->currency === $kept => $kept,
+            null !== $own && $own !== $op->currency => $op->currency,
+            default => null,
+        };
         if (!$text && $code === $kept) {
             return $op;
         }
@@ -76,31 +100,57 @@ final readonly class ProjectCurrency
 
     /**
      * Whether the entry gives the amount of an item in another currency
-     * than the one the item is in. A question under an answer shows the
-     * new amount and no currency, so such a change is not put to the
-     * person as a question.
+     * than the one the item reads in: its own, else the project's, which
+     * is the account language's before the project has one. A question
+     * under an answer shows the new amount and no currency, so such a
+     * change is not put to the person as a question.
      */
     public function changes(Project $project, ProjectBoardOp $op, ProjectItem $item): bool
     {
         if (null === $op->currency || !\array_key_exists('amount', $op->fields)) {
             return false;
         }
-        $kept = ProjectCurrencyCode::ofDetail($item->getDetail()) ?? ProjectCurrencyCode::read($project->getCurrency());
 
-        return null !== $kept && $kept !== $op->currency;
+        return self::ofItem($item, $this->of($project)) !== $op->currency;
     }
 
     /**
-     * Gives the project the currency of a cost that was written, when the
-     * project has none of its own yet.
+     * The currency the project takes when this entry is written: the one
+     * of a cost with an amount, while the project has none of its own.
      */
-    public function learn(Project $project, ProjectBoardOp $op): void
+    public function learns(Project $project, ProjectBoardOp $op): ?string
     {
-        if (null === $op->currency || ProjectItem::KIND_COST !== $op->kind || !\array_key_exists('amount', $op->fields)) {
-            return;
+        if (ProjectItem::KIND_COST !== $op->kind || !\array_key_exists('amount', $op->fields)) {
+            return null;
         }
-        if (null === ProjectCurrencyCode::read($project->getCurrency())) {
-            $project->setCurrency($op->currency);
+
+        return null === ProjectCurrencyCode::read($project->getCurrency()) ? $op->currency : null;
+    }
+
+    /**
+     * The `before` of the log row of a change the project takes its
+     * currency with.
+     *
+     * @param array<string, mixed>|null $before
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function logged(?string $learned, ?array $before): ?array
+    {
+        return null === $learned ? $before : [...($before ?? []), self::LEARNED => $learned];
+    }
+
+    /**
+     * Takes back the currency the project took with a change that is
+     * undone. A currency that was set since stays.
+     *
+     * @param array<string, mixed>|null $before the `before` of the undone change's log row
+     */
+    public function forget(Project $project, ?array $before): void
+    {
+        $learned = $before[self::LEARNED] ?? null;
+        if (\is_string($learned) && $learned === $project->getCurrency()) {
+            $project->setCurrency(null);
         }
     }
 }

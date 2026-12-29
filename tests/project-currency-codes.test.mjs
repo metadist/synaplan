@@ -4,9 +4,10 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-// The currency select of a project offers a short list; the server holds the
-// list of codes it takes. A code only the select knows would be refused when
-// a person picks it.
+// The currency select of a project offers every code the server takes, the
+// most used ones first. A code only the select knows would be refused when a
+// person picks it; a code only the server knows could be given to a project
+// by a cost and then never be picked again.
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (path) => readFileSync(join(root, path), 'utf8')
@@ -24,14 +25,15 @@ const server = codesAfter(
   read('backend/src/Service/Project/ProjectCurrencyCode.php'),
   'private const CODES ='
 )
-const select = codesAfter(
-  read('frontend/src/utils/projectCurrencies.ts'),
-  'export const PROJECT_CURRENCIES ='
-)
+const app = read('frontend/src/utils/projectCurrencies.ts')
+const common = codesAfter(app, 'export const PROJECT_CURRENCIES =')
+const others = codesAfter(app, 'export const OTHER_CURRENCIES =')
+const select = [...common, ...others]
 
-test('both lists are read', () => {
+test('the lists are read', () => {
   assert.ok(server.length > 100, `the server list has ${server.length} codes`)
-  assert.ok(select.length >= 5, `the select has ${select.length} codes`)
+  assert.ok(common.length >= 5, `the select has ${common.length} codes in its first group`)
+  assert.ok(others.length > 100, `the select has ${others.length} codes in its second group`)
 })
 
 test('the server takes every currency the select offers', () => {
@@ -41,13 +43,20 @@ test('the server takes every currency the select offers', () => {
   )
 })
 
-test('no code stands twice in a list', () => {
+test('the select offers every currency the server takes', () => {
+  assert.deepEqual(
+    server.filter((code) => !select.includes(code)),
+    []
+  )
+})
+
+test('no code stands twice', () => {
   assert.equal(new Set(server).size, server.length)
   assert.equal(new Set(select).size, select.length)
 })
 
-test('the currencies of the account languages are offered', () => {
+test('the currencies of the account languages are among the first', () => {
   for (const code of ['EUR', 'USD', 'TRY']) {
-    assert.ok(select.includes(code), code)
+    assert.ok(common.includes(code), code)
   }
 })

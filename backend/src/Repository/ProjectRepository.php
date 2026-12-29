@@ -6,6 +6,7 @@ namespace App\Repository;
 
 use App\Entity\Project;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\LockMode;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -68,6 +69,24 @@ final class ProjectRepository extends ServiceEntityRepository
         $project = $this->find($id);
 
         return $project instanceof Project ? $project : null;
+    }
+
+    /**
+     * The currency stored for a project now, its row held until the
+     * transaction ends.
+     */
+    public function lockedCurrency(int $id): ?string
+    {
+        /** @var array{currency: string|null}|null $row */
+        $row = $this->createQueryBuilder('p')
+            ->select('p.currency')
+            ->where('p.id = :id')
+            ->setParameter('id', $id)
+            ->getQuery()
+            ->setLockMode(LockMode::PESSIMISTIC_WRITE)
+            ->getOneOrNullResult();
+
+        return $row['currency'] ?? null;
     }
 
     public function countByOwner(int $userId): int

@@ -32,6 +32,9 @@ final class ProjectItemRepository extends ServiceEntityRepository
         .' OR (i.kind = :date AND (i.rrule IS NOT NULL OR COALESCE(i.endAt, i.startAt) >= :over))'
         .' THEN 0 ELSE 1 END';
 
+    /** As much of a detail as says whether it starts with a currency: the three letters and " · ". */
+    private const DETAIL_START = 6;
+
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, ProjectItem::class);
@@ -283,15 +286,16 @@ final class ProjectItemRepository extends ServiceEntityRepository
     /**
      * What tells two items of one kind apart, for every item of the project
      * in any state. Plain columns, never the texts: a project may hold
-     * thousands.
+     * thousands. Of the detail only its start (`mark`), where a cost in
+     * another currency than the project's names it.
      *
-     * @return list<array{title: string, amount: string|null, startAt: \DateTimeImmutable|null, endAt: \DateTimeImmutable|null}>
+     * @return list<array{title: string, amount: string|null, startAt: \DateTimeImmutable|null, endAt: \DateTimeImmutable|null, mark: string|null}>
      */
     public function factsOfKind(int $projectId, string $kind): array
     {
-        /** @var list<array{title: string, amount: string|null, startAt: \DateTimeImmutable|null, endAt: \DateTimeImmutable|null}> $rows */
+        /** @var list<array{title: string, amount: string|null, startAt: \DateTimeImmutable|null, endAt: \DateTimeImmutable|null, mark: string|null}> $rows */
         $rows = $this->createQueryBuilder('i')
-            ->select('i.title, i.amount, i.startAt, i.endAt')
+            ->select('i.title, i.amount, i.startAt, i.endAt, SUBSTRING(i.detail, 1, '.self::DETAIL_START.') AS mark')
             ->where('i.projectId = :project')
             ->andWhere('i.kind = :kind')
             ->setParameter('project', $projectId)

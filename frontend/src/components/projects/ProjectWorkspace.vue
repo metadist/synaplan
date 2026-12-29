@@ -140,6 +140,7 @@ import type { ProjectFiles } from '@/composables/useProjectFiles'
 import { useProjectBoardFiles } from '@/composables/useProjectBoardFiles'
 import { useProjectBoardOpened } from '@/composables/useProjectBoardOpened'
 import { useProjectCalendarFiles } from '@/composables/useProjectCalendarFiles'
+import { useProjectCostCurrency } from '@/composables/useProjectCostCurrency'
 import { useProjectItems } from '@/composables/useProjectItems'
 import { useProjectOpening } from '@/composables/useProjectOpening'
 import { useProjectQuickAdd } from '@/composables/useProjectQuickAdd'
@@ -173,6 +174,7 @@ const layout = useProjectLayout()
 /** The board's items, for the Tasks and Calendar tabs and the count on the tab. */
 const projectId = toRef(() => props.project.id)
 const board = useProjectItems(projectId)
+useProjectCostCurrency(projectId, board)
 /** The written status on top of the Overview; it outlives a change of the tab. */
 const status = useProjectStatus(projectId, board, locale)
 /** The files the board has yet to read; asking has it read them. */

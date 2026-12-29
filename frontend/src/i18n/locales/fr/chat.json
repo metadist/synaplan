@@ -1827,6 +1827,8 @@
       "showAll": "Tout afficher ({count})",
       "showLess": "Afficher moins",
       "currency": "Devise des coûts",
+      "currencyCommon": "Les plus courantes",
+      "currencyOthers": "Toutes les autres",
       "currencyFailed": "La devise n’a pas pu être modifiée. Réessayez.",
       "filesReading": "L’IA lit un fichier. Ce qu’elle trouve apparaît ici pour que vous le confirmiez. | L’IA lit {n} fichiers. Ce qu’elle trouve apparaît ici pour que vous le confirmiez.",
       "filesWait": {

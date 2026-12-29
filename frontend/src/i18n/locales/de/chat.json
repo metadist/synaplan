@@ -1825,6 +1825,8 @@
       "showAll": "Alle {count} anzeigen",
       "showLess": "Weniger anzeigen",
       "currency": "Währung der Kosten",
+      "currencyCommon": "Häufig genutzt",
+      "currencyOthers": "Alle weiteren",
       "currencyFailed": "Die Währung konnte nicht geändert werden. Bitte versuche es noch einmal.",
       "filesReading": "Die KI liest gerade eine Datei. Was sie findet, erscheint hier zum Bestätigen. | Die KI liest gerade {n} Dateien. Was sie findet, erscheint hier zum Bestätigen.",
       "filesWait": {

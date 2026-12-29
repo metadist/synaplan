@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 
 const api = vi.hoisted(() => ({
   list: vi.fn(),
+  get: vi.fn(),
   listChats: vi.fn(),
   create: vi.fn(),
   update: vi.fn(),
@@ -303,6 +304,44 @@ describe('projects store', () => {
     expect(store.projectOfChat(5)).toBeUndefined()
     expect(chats.isCreatedHere(5)).toBe(false)
     expect(store.loaded).toBe(false)
+  })
+
+  it('reads one project again, so what the server changed by itself is there', async () => {
+    api.list.mockResolvedValue({
+      projects: [
+        project('a', '2026-11-01T10:00:00+00:00'),
+        project('b', '2026-11-02T10:00:00+00:00'),
+      ],
+      board: true,
+    })
+    api.listChats.mockResolvedValue([])
+    const store = useProjectsStore()
+    await store.load()
+
+    api.get.mockResolvedValue({ ...project('a', '2026-11-01T10:00:00+00:00'), currency: 'USD' })
+    await store.refresh('a')
+
+    expect(api.get).toHaveBeenCalledExactlyOnceWith('a')
+    expect(store.projectById('a')).toMatchObject({ currency: 'USD' })
+    expect(store.projects.map((p) => p.id)).toEqual(['b', 'a'])
+  })
+
+  it('a read of one project that fails, or of one that left the list, changes nothing', async () => {
+    api.list.mockResolvedValue({
+      projects: [project('a', '2026-11-01T10:00:00+00:00')],
+      board: true,
+    })
+    api.listChats.mockResolvedValue([])
+    const store = useProjectsStore()
+    await store.load()
+
+    api.get.mockRejectedValue(new Error('offline'))
+    await store.refresh('a')
+    api.get.mockResolvedValue(project('gone', '2026-11-03T10:00:00+00:00'))
+    await store.refresh('gone')
+
+    expect(store.projects.map((p) => p.id)).toEqual(['a'])
+    expect(store.loadFailed).toBe(false)
   })
 
   it('refresh re-reads one project so a renamed chat shows its new title', async () => {

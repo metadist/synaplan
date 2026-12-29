@@ -8,9 +8,16 @@
     data-testid="select-project-currency"
     @change="pick"
   >
-    <option v-for="option in options" :key="option.code" :value="option.code">
-      {{ option.label }}
-    </option>
+    <optgroup :label="$t('projects.overview.currencyCommon')">
+      <option v-for="option in options.common" :key="option.code" :value="option.code">
+        {{ option.label }}
+      </option>
+    </optgroup>
+    <optgroup :label="$t('projects.overview.currencyOthers')">
+      <option v-for="option in options.others" :key="option.code" :value="option.code">
+        {{ option.label }}
+      </option>
+    </optgroup>
   </select>
 </template>
 
@@ -23,9 +30,10 @@ import { currencyOptions } from '@/utils/projectCurrencies'
 
 /**
  * The currency of a project's costs. A project gets it from the first cost
- * that names one; here the person sets another. Nothing is converted: the
- * amounts stay, and a cost that names its own currency keeps that one.
- * Picking the earlier currency again takes the change back.
+ * that names one; here the person sets another, from every currency the
+ * server takes. Nothing is converted: the amounts stay, and a cost that
+ * names its own currency keeps that one. Picking the earlier currency again
+ * takes the change back.
  */
 const props = defineProps<{
   projectId: string

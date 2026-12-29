@@ -82,12 +82,6 @@
           >
             {{ card.link.label }}
           </button>
-          <ProjectCurrencySelect
-            v-if="card.key === 'costs' && project.currency"
-            class="ml-auto"
-            :project-id="project.id"
-            :currency="project.currency"
-          />
         </div>
         <ul class="flex flex-col gap-2">
           <ProjectItemRow
@@ -123,6 +117,16 @@
 
       <ProjectItemsRest v-if="board.rest.value === 'failed'" :board="board" />
     </template>
+
+    <!-- Under whatever the tab shows: the currency can be set before the first cost is there or confirmed. -->
+    <label
+      v-if="project.currency && !board.loading.value && !board.failed.value"
+      class="mt-6 flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-sm txt-secondary"
+      data-testid="line-project-currency"
+    >
+      {{ $t('projects.overview.currency') }}
+      <ProjectCurrencySelect :project-id="project.id" :currency="project.currency" />
+    </label>
   </section>
 </template>
 
@@ -151,7 +155,8 @@ import { statusAsOfText } from '@/utils/projectStatusText'
  * The Overview tab of a project: its written status, how far its tasks are, what waits for a
  * yes, the next tasks and dates, and its costs and decisions. It reads the
  * list the Tasks and Calendar tabs read, so the three never differ. A card
- * is there only when it has something in it.
+ * is there only when it has something in it; the currency of the costs is
+ * always there.
  */
 const props = defineProps<{
   board: ProjectItems

@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Service\Project;
 use App\Entity\Project;
 use App\Entity\ProjectItem;
 use App\Entity\User;
+use App\Repository\ProjectRepository;
 use App\Repository\UserRepository;
 use App\Service\Project\Board\ProjectBoardOp;
 use App\Service\Project\ProjectCurrency;
@@ -25,7 +26,7 @@ final class ProjectCurrencyTest extends TestCase
         self::assertSame('USD', $this->currency('en')->of($this->project()));
         self::assertSame('TRY', $this->currency('tr')->of($this->project()));
         self::assertSame('EUR', $this->currency(null)->of($this->project()), 'an account without a language');
-        self::assertSame('EUR', (new ProjectCurrency($this->createStub(UserRepository::class)))->of($this->project()), 'an owner who is gone');
+        self::assertSame('EUR', (new ProjectCurrency($this->createStub(UserRepository::class), $this->createStub(ProjectRepository::class)))->of($this->project()), 'an owner who is gone');
     }
 
     public function testTheProjectsOwnCurrencyComesBeforeTheLanguage(): void
@@ -40,10 +41,8 @@ final class ProjectCurrencyTest extends TestCase
         $cost = self::cost(['title' => 'Move to Hamburg', 'amount' => 2560], 'EUR');
 
         self::assertSame($cost, $currency->noted($project, $cost), 'the first cost is not marked: it sets the currency');
-        $currency->learn($project, $cost);
-
-        self::assertSame('EUR', $project->getCurrency());
-        self::assertSame('EUR', $currency->of($project));
+        self::assertSame('EUR', $currency->learns($project, $cost));
+        self::assertSame('USD', $currency->of($project), 'until the cost is written, the account says it');
     }
 
     public function testACostWithoutACurrencyOrWithoutAnAmountGivesTheProjectNone(): void
@@ -51,20 +50,50 @@ final class ProjectCurrencyTest extends TestCase
         $project = $this->project();
         $currency = $this->currency('de');
 
-        $currency->learn($project, self::cost(['title' => 'Caterer', 'amount' => 500], null));
-        $currency->learn($project, self::cost(['title' => 'Caterer'], 'USD', ProjectBoardOp::UPDATE, 1));
-        $currency->learn($project, new ProjectBoardOp(ProjectBoardOp::ADD, ProjectItem::KIND_TASK, null, 'stated', 'message', '', ['title' => 'Pay', 'amount' => 5], null, 'USD'));
-
-        self::assertNull($project->getCurrency());
+        self::assertNull($currency->learns($project, self::cost(['title' => 'Caterer', 'amount' => 500], null)));
+        self::assertNull($currency->learns($project, self::cost(['title' => 'Caterer'], 'USD', ProjectBoardOp::UPDATE, 1)));
+        self::assertNull($currency->learns($project, new ProjectBoardOp(ProjectBoardOp::ADD, ProjectItem::KIND_TASK, null, 'stated', 'message', '', ['title' => 'Pay', 'amount' => 5], null, 'USD')));
     }
 
     public function testALaterCostDoesNotChangeTheProjectsCurrency(): void
     {
-        $project = $this->project('EUR');
+        self::assertNull($this->currency('de')->learns($this->project('EUR'), self::cost(['title' => 'Licence', 'amount' => 500], 'USD')));
+    }
 
-        $this->currency('de')->learn($project, self::cost(['title' => 'Licence', 'amount' => 500], 'USD'));
+    public function testTheChangeTheProjectTookItsCurrencyWithSaysSoInItsLogRow(): void
+    {
+        self::assertNull(ProjectCurrency::logged(null, null));
+        self::assertSame(['title' => 'Licence'], ProjectCurrency::logged(null, ['title' => 'Licence']));
+        self::assertSame(['currencyLearned' => 'USD'], ProjectCurrency::logged('USD', null));
+        self::assertSame(['title' => 'Licence', 'currencyLearned' => 'USD'], ProjectCurrency::logged('USD', ['title' => 'Licence']));
+    }
 
-        self::assertSame('EUR', $project->getCurrency());
+    public function testUndoingThatChangeTakesTheCurrencyBackUnlessAnotherOneWasSetSince(): void
+    {
+        $currency = $this->currency('de');
+        $taken = $this->project('USD');
+        $currency->forget($taken, ['title' => 'Licence', 'currencyLearned' => 'USD']);
+        self::assertNull($taken->getCurrency());
+
+        $picked = $this->project('CHF');
+        $currency->forget($picked, ['currencyLearned' => 'USD']);
+        self::assertSame('CHF', $picked->getCurrency(), 'the person picked another currency since');
+
+        $other = $this->project('USD');
+        $currency->forget($other, ['title' => 'Licence']);
+        $currency->forget($other, null);
+        self::assertSame('USD', $other->getCurrency(), 'the undone change gave the project no currency');
+    }
+
+    public function testAWriterReadsTheCurrencyAsItIsStoredNow(): void
+    {
+        $set = $this->project();
+        $this->currency('de', 'CHF')->hold($set);
+        self::assertSame('CHF', $set->getCurrency(), 'set while the model was asked');
+
+        $cleared = $this->project('USD');
+        $this->currency('de', null)->hold($cleared);
+        self::assertNull($cleared->getCurrency(), 'taken away while the model was asked');
     }
 
     public function testACostInAnotherCurrencyNamesItInItsDetail(): void
@@ -114,6 +143,20 @@ final class ProjectCurrencyTest extends TestCase
         self::assertSame(['amount' => 550, 'detail' => 'Offer of 12 March'], $currency->noted($project, $news, $item)->fields);
     }
 
+    public function testAnItemKeepsTheCurrencyItNamesWhenTheProjectIsInItToo(): void
+    {
+        $currency = $this->currency('de');
+        // The project was moved to USD for a while: back in EUR, the cost must still read in USD.
+        $project = $this->project('USD');
+        $item = self::item('USD · Offer of 12 March');
+        $amount = self::cost(['amount' => 700], 'USD', ProjectBoardOp::UPDATE, 1);
+        $both = self::cost(['amount' => 700, 'detail' => 'Offer of 2 April'], 'USD', ProjectBoardOp::UPDATE, 1);
+
+        self::assertFalse($currency->changes($project, $amount, $item));
+        self::assertSame($amount, $currency->noted($project, $amount, $item));
+        self::assertSame(['amount' => 700, 'detail' => 'USD · Offer of 2 April'], $currency->noted($project, $both, $item)->fields);
+    }
+
     public function testNewsWithoutACurrencyLeavesTheItemInTheCurrencyItHas(): void
     {
         $currency = $this->currency('de');
@@ -130,15 +173,18 @@ final class ProjectCurrencyTest extends TestCase
         self::assertFalse($currency->changes($project, $title, $item));
     }
 
-    public function testInAProjectWithoutACurrencyAnAmountWithOneChangesNothingOnTheItem(): void
+    public function testInAProjectWithoutACurrencyTheItemReadsInTheAccountsCurrency(): void
     {
         $currency = $this->currency('de');
         $project = $this->project();
         $item = self::item('Offer of 12 March');
         $news = self::cost(['amount' => 600], 'USD', ProjectBoardOp::UPDATE, 1);
+        $same = self::cost(['amount' => 600], 'EUR', ProjectBoardOp::UPDATE, 1);
 
-        self::assertFalse($currency->changes($project, $news, $item), 'nobody said yet which currency the item is in');
-        self::assertSame($news, $currency->noted($project, $news, $item));
+        self::assertTrue($currency->changes($project, $news, $item), 'the item reads in EUR: a question would show 600 and no currency');
+        self::assertFalse($currency->changes($project, $same, $item));
+        self::assertSame($news, $currency->noted($project, $news, $item), 'written, it gives the project its currency and is not marked');
+        self::assertSame('USD', $currency->learns($project, $news));
     }
 
     public function testNewsAboutAnItemOfAnotherKindIsLeftAsItIs(): void
@@ -156,7 +202,10 @@ final class ProjectCurrencyTest extends TestCase
         self::assertSame('EUR', ProjectCurrency::ofItem(self::item(null), 'EUR'));
     }
 
-    private function currency(?string $language): ProjectCurrency
+    /**
+     * @param string|null $stored the currency the project's row holds now
+     */
+    private function currency(?string $language, ?string $stored = null): ProjectCurrency
     {
         $owner = new User();
         if (null !== $language) {
@@ -164,8 +213,10 @@ final class ProjectCurrencyTest extends TestCase
         }
         $users = $this->createStub(UserRepository::class);
         $users->method('find')->willReturn($owner);
+        $projects = $this->createStub(ProjectRepository::class);
+        $projects->method('lockedCurrency')->willReturn($stored);
 
-        return new ProjectCurrency($users);
+        return new ProjectCurrency($users, $projects);
     }
 
     private function project(?string $currency = null): Project

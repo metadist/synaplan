@@ -23,7 +23,8 @@ use App\Service\Project\ProjectsConfig;
 final readonly class ProjectExport
 {
     private const FORMAT = 'synaplan-project';
-    private const VERSION = 1;
+    /** 2 since a cost may be in another currency than the project's (item `currency`). */
+    private const VERSION = 2;
 
     public function __construct(
         private ProjectExportQuery $query,

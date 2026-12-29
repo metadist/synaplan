@@ -1827,6 +1827,8 @@
       "showAll": "Show all {count}",
       "showLess": "Show fewer",
       "currency": "Currency of the costs",
+      "currencyCommon": "Often used",
+      "currencyOthers": "All others",
       "currencyFailed": "The currency could not be changed. Please try again.",
       "filesReading": "The AI is reading a file. What it finds appears here for you to confirm. | The AI is reading {n} files. What it finds appears here for you to confirm.",
       "filesWait": {

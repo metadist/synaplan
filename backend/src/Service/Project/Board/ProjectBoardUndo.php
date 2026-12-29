@@ -10,6 +10,7 @@ use App\Entity\ProjectItemLog;
 use App\Repository\ProjectItemLogRepository;
 use App\Repository\ProjectItemRepository;
 use App\Service\Project\Item\ProjectItemSnapshot;
+use App\Service\Project\ProjectCurrency;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -20,6 +21,10 @@ use Doctrine\ORM\EntityManagerInterface;
  * An item that was changed since is kept as it is and counted, so the
  * person's own later work is never overwritten. A second undo of the same
  * answer changes nothing.
+ *
+ * A project that took its currency from a cost of this answer has none of
+ * its own again, as long as nothing was written in the project since:
+ * what came later may have been written in that currency.
  */
 final readonly class ProjectBoardUndo
 {
@@ -27,6 +32,7 @@ final readonly class ProjectBoardUndo
         private ProjectItemRepository $items,
         private ProjectItemLogRepository $logs,
         private EntityManagerInterface $em,
+        private ProjectCurrency $currency,
     ) {
     }
 
@@ -45,7 +51,10 @@ final readonly class ProjectBoardUndo
         }
 
         $result = ['restored' => 0, 'kept' => 0];
-        $this->em->wrapInTransaction(function () use ($first, $projectId, $userId, $messageId, &$result): void {
+        $this->em->wrapInTransaction(function () use ($project, $first, $projectId, $userId, $messageId, &$result): void {
+            $this->currency->hold($project);
+            $last = $this->logs->latestOfProject($projectId);
+            $nothingSince = null !== $last && $messageId === $last->getMessageId() && $userId === $last->getByUserId();
             $items = $this->items->lockInProject($projectId, array_keys($first));
             foreach ($first as $itemId => $row) {
                 $item = $items[$itemId] ?? null;
@@ -77,6 +86,9 @@ final readonly class ProjectBoardUndo
                 $undone->setMessageId($messageId);
                 $this->em->persist($undone);
                 ++$result['restored'];
+                if ($nothingSince) {
+                    $this->currency->forget($project, $row->getBefore());
+                }
             }
             $this->em->flush();
         });
