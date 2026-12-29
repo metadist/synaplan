@@ -54,7 +54,7 @@
       "loadFailed": "No se pudieron cargar las tareas guardadas.",
       "sharedLoadFailed": "No se pudieron cargar las tareas compartidas contigo.",
       "delete": "Eliminar",
-      "deleteConfirm": "¿Eliminar la tarea guardada \"{name}\"? También se quitan los usos compartidos de esta tarea. Si su tema se creó solo para esta tarea y nunca guardaste cambios en él, también se elimina.",
+      "deleteConfirm": "¿Eliminar la tarea guardada \"{name}\"? También se quitan los usos compartidos de esta tarea. Si la guardaste en un chat con «Volver a ejecutar esto más tarde» y nunca cambiaste su tema, el tema también se elimina.",
       "deleteSuccess": "Tarea guardada eliminada",
       "deleteFailed": "No se pudo eliminar la tarea guardada.",
       "watches": {
