@@ -9,6 +9,7 @@ use App\AI\Health\FailureKind;
 use App\AI\Health\ModelAutoDisabler;
 use App\AI\Health\ModelHealthAlerter;
 use App\AI\Health\ModelHealthConfig;
+use App\AI\Health\ModelHealthCounters;
 use App\AI\Health\ModelHealthEvaluator;
 use App\AI\Health\ModelHealthRecorder;
 use App\AI\Health\ModelHealthState;
@@ -432,6 +433,84 @@ final class ModelHealthEvaluatorRetirementTest extends TestCase
         self::assertSame(2, $this->lastProbe->confirmCalls);
         self::assertSame(ModelHealthState::Online, $fresh->verdicts[0]->state);
         self::assertFalse($fresh->verdicts[0]->safeToDisable);
+    }
+
+    /**
+     * The provider serves the model again. The calls in the window failed
+     * while it did not, and routing sent it none since: judged on them, the
+     * model stayed offline for up to half an hour more (#4147, item 10).
+     */
+    public function testAModelTheProviderServesAgainIsNotKeptOfflineByTheCallsThatFailedWhileItWasGone(): void
+    {
+        $calls = $this->callsOf(9, succeeded: 0, failed: 6);
+        $evaluator = $this->evaluatorFor(
+            self::model(9, 'Groq', 'llama-3.3-70b-versatile', 'chat'),
+            ['openai/gpt-oss-120b'],
+            ['llama-3.3-70b-versatile' => ModelProbeResult::Alive],
+            healthByModel: [9 => self::confirmedGone(9)],
+            calls: $calls,
+        );
+
+        $looked = $evaluator->run(dryRun: true);
+
+        self::assertSame(ModelHealthState::Online, $looked->verdicts[0]->state);
+        self::assertSame(ModelHealth::SOURCE_PROBE, $looked->verdicts[0]->source);
+        self::assertSame(6, $this->windowOf($calls, 9)->total(), 'a dry run changes nothing');
+
+        $ran = $evaluator->run();
+
+        self::assertSame(ModelHealthState::Online, $ran->verdicts[0]->state);
+        self::assertTrue($this->windowOf($calls, 9)->isEmpty(), 'the next run does not read those calls either');
+    }
+
+    /** The same when the model is back in the provider's list. */
+    public function testAModelBackInTheListIsNotKeptOfflineByTheCallsThatFailedWhileItWasGone(): void
+    {
+        $run = $this->evaluatorFor(
+            self::model(9, 'Groq', 'llama-3.3-70b-versatile', 'chat'),
+            ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile'],
+            [],
+            healthByModel: [9 => self::confirmedGone(9)],
+            calls: $this->callsOf(9, succeeded: 0, failed: 6),
+        )->run(dryRun: true);
+
+        self::assertSame(ModelHealthState::Online, $run->verdicts[0]->state);
+        self::assertSame(0, $this->lastProbe->confirmCalls);
+    }
+
+    /** A model that fails although the provider has listed it all along is judged by its calls, as before. */
+    public function testFailingCallsOfAModelThatWasNeverRetiredStillCount(): void
+    {
+        $failing = (new ModelHealth())->setModelId(9)
+            ->setState(ModelHealthState::Offline)
+            ->setKind(FailureKind::Permanent->value)
+            ->setSource(ModelHealth::SOURCE_TRAFFIC);
+        $calls = $this->callsOf(9, succeeded: 0, failed: 6);
+
+        $run = $this->evaluatorFor(
+            self::model(9, 'Groq', 'llama-3.3-70b-versatile', 'chat'),
+            ['llama-3.3-70b-versatile'],
+            [],
+            healthByModel: [9 => $failing],
+            calls: $calls,
+        )->run();
+
+        self::assertNotSame(ModelHealthState::Online, $run->verdicts[0]->state);
+        self::assertSame(ModelHealth::SOURCE_TRAFFIC, $run->verdicts[0]->source);
+        self::assertSame(6, $this->windowOf($calls, 9)->total());
+    }
+
+    /** What the window of one model holds now. */
+    private function windowOf(ArrayAdapter $calls, int $modelId): ModelHealthCounters
+    {
+        return (new ModelHealthRecorder(
+            $calls,
+            new ModelHealthConfig($this->createStub(ConfigRepository::class)),
+            new FailureClassifier(),
+            $this->createStub(ModelRepository::class),
+            $this->createStub(UsageFailureLogger::class),
+            new NullLogger(),
+        ))->snapshot($modelId);
     }
 
     /**
