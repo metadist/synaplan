@@ -60,6 +60,8 @@ final readonly class ProjectCalendarFeed
             self::FORMAT,
             $source->project->getName(),
             $source->zone->getName(),
+            // The file describes the zone, and a country may change its clocks.
+            timezone_version_get(),
             $this->items->feedState((int) $source->project->getId(), $source->feed->getUserId(), $source->since),
         ];
 

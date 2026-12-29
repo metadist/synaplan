@@ -50,8 +50,10 @@ final class ProjectMemberFeedRepository extends ServiceEntityRepository
      *
      * @param bool        $replace whether it takes the place of the one the person has; else that one stays
      * @param string|null $zone    null keeps the zone that is stored
+     *
+     * @return bool whether it was stored; false when the person's own address stayed
      */
-    public function put(int $projectId, int $userId, string $hash, string $sealed, ?string $zone, \DateTimeImmutable $at, bool $replace): void
+    public function put(int $projectId, int $userId, string $hash, string $sealed, ?string $zone, \DateTimeImmutable $at, bool $replace): bool
     {
         $statement = $this->getEntityManager()->getConnection()->prepare(
             'INSERT INTO BPROJECTMEMBERFEEDS (BPROJECTID, BUSERID, BTOKEN, BTOKENSEALED, BTIMEZONE, BCREATED)
@@ -66,7 +68,8 @@ final class ProjectMemberFeedRepository extends ServiceEntityRepository
         $statement->bindValue('sealed', $sealed);
         $statement->bindValue('zone', $zone);
         $statement->bindValue('at', self::time($at));
-        $statement->executeStatement();
+
+        return $statement->executeStatement() > 0;
     }
 
     /** Only while the address is still the one that was read. */

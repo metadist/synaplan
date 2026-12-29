@@ -1907,7 +1907,7 @@
       "renewFailed": "Adres yenilenemedi. Eskisi çalışmaya devam ediyor.",
       "off": "Devre dışı bırak",
       "offTitle": "Adres devre dışı bırakılsın mı?",
-      "offMessage": "Hemen çalışmayı bırakır ve geri gelmez. İstediğin zaman yenisini oluşturup takvimini yeniden bağlayabilirsin.",
+      "offMessage": "Hemen çalışmayı bırakır ve geri gelmez. Takviminin önceden yüklediği tarihler, takvim uygulamandan aboneliği kaldırana kadar orada kalabilir. İstediğin zaman yeni bir adres oluşturabilirsin.",
       "isOff": "Adres devre dışı bırakıldı.",
       "offFailed": "Adres devre dışı bırakılamadı. Hâlâ çalışıyor."
     }

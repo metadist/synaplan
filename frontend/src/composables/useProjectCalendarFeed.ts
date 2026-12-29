@@ -68,9 +68,16 @@ export function useProjectCalendarFeed(projectId: Ref<string>, open: Ref<boolean
   ): Promise<boolean> {
     if (busy.value) return false
     const mine = turn
+    const id = projectId.value
+    const before = feed.value
     busy.value = true
     try {
-      const now = await act(projectId.value)
+      const now = await act(id).catch(async (reason: unknown) => {
+        const stored = await projectCalendarFeedApi.get(id)
+        // The server did it and only its answer got lost: no dead address stays on screen.
+        if (stored?.createdAt !== before?.createdAt || stored?.url !== before?.url) return stored
+        throw reason
+      })
       if (mine !== turn) return false
       feed.value = now
       return true

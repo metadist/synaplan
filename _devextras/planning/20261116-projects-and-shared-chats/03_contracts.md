@@ -910,7 +910,7 @@ regenerated in the same PR.
 | `PATCH /projects/{uuid}/mails/{mailUuid}` · `POST …/send` · `POST …/copied` · `POST …/cancel` | PJ38 | `send` is idempotent |
 | `GET` · `PUT /projects/{uuid}/reminders/settings` | PJ36 | the three switches, per person |
 | `GET` · `POST` · `DELETE /projects/{uuid}/calendar-feed` · `POST …/renew` | PJ37 | the caller's own subscription, `{feed: {url, createdAt, lastReadAt}}`: read (`feed` null without one; `url` null when it cannot be opened) · make one, or give the one there is · switch it off · a new one, the old answers 404. `POST` takes `{timezone?}` |
-| `GET /projects/feed/{token}.ics` | PJ37 | no session; the token is the only key; `text/calendar`, what §16 and §21 say, `Cache-Control: private, max-age=900`, `ETag` and 304. Every reason to refuse is the same 404. 429 above `PROJECTS_CALENDAR_FEED_LIMIT` |
+| `GET /projects/feed/{token}.ics` | PJ37 | no session; the token is the only key; `text/calendar`, what §16 and §21 say, `Cache-Control: private, no-cache`, `ETag` and 304. Every reason to refuse is the same 404. 429 above `PROJECTS_CALENDAR_FEED_LIMIT` |
 | `GET` · `POST /me/sender-addresses` · `DELETE …/{id}` | PJ40 | further own addresses for forwarding; `POST` mails a confirmation link |
 | `GET /projects/{uuid}/search?q=&offset=` | PJ34 | messages (paged by `next`) and names of the chats the caller can see, plus board items and files by name with the first page |
 | `GET` · `POST /projects/{uuid}/watches` · `PATCH` · `DELETE …/{watchUuid}` | PJ44 | |

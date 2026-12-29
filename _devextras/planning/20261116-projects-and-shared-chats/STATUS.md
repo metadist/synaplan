@@ -75,7 +75,9 @@ to them.
 - The token is 32 random bytes, stored as SHA-256 and sealed. The path has
   its own firewall without a sign-in and is masked in the application's
   log. One address may be read 120 times per hour
-  (`PROJECTS_CALENDAR_FEED_LIMIT`).
+  (`PROJECTS_CALENDAR_FEED_LIMIT`); a renewed one starts from zero.
+- The answer may be kept but is asked for again at every read (`no-cache`
+  and an `ETag`), so a moved date and a renewed address count at once.
 
 **Gates**
 
@@ -101,9 +103,11 @@ to them.
 - Safari and Calendar on an iPhone simulator (iOS 27.3, no account): copied,
   opened with the button, subscribed. Times, series over the clock change,
   all-day dates and the task were right; after a refresh the moved date
-  stood at its new time once and the removed one was gone. One of two
-  presses opened Calendar without its subscription sheet, although it had
-  received the address; the second one showed it.
+  stood at its new time once and the removed one was gone. Calendar's own
+  screens of its first start (welcome, contacts, notifications, location)
+  swallow the subscription sheet; once they were answered, 7 of 7 openings
+  showed it. After the address was switched off, the dates already loaded
+  stayed in Calendar, and the dialog says so.
 
 **Not tried, and why:** Google Calendar, Outlook and Thunderbird (they need
 an account, a server the internet reaches, or are not installed), Calendar

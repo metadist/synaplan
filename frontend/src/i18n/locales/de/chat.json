@@ -1964,7 +1964,7 @@
       "renewFailed": "Die Adresse konnte nicht erneuert werden. Die alte funktioniert weiter.",
       "off": "Abschalten",
       "offTitle": "Adresse abschalten?",
-      "offMessage": "Sie funktioniert sofort nicht mehr und kommt nicht zurück. Du kannst jederzeit eine neue erstellen und deinen Kalender damit neu verbinden.",
+      "offMessage": "Sie funktioniert sofort nicht mehr und kommt nicht zurück. Termine, die dein Kalender schon geladen hat, können dort stehen bleiben, bis du das Abo in deiner Kalender-App löschst. Du kannst jederzeit eine neue Adresse erstellen.",
       "isOff": "Adresse abgeschaltet.",
       "offFailed": "Die Adresse konnte nicht abgeschaltet werden. Sie funktioniert weiter."
     }

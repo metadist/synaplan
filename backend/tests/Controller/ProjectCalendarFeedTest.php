@@ -9,6 +9,7 @@ use App\Entity\ProjectItem;
 use App\Entity\ProjectMemberFeed;
 use App\Entity\User;
 use App\Repository\ConfigRepository;
+use App\Repository\ProjectMemberFeedRepository;
 use App\Repository\ProjectRepository;
 use App\Service\Http\LimitWindow;
 use App\Service\Project\ProjectsConfig;
@@ -26,6 +27,8 @@ use Psr\Log\NullLogger;
 use Sabre\VObject\Reader;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Bundle\SecurityBundle\Security\FirewallMap;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
@@ -320,7 +323,7 @@ final class ProjectCalendarFeedTest extends WebTestCase
         $url = (string) $this->address($project);
         $first = $this->read($url);
         $etag = (string) $first->headers->get('ETag');
-        self::assertStringContainsString('max-age=900', (string) $first->headers->get('Cache-Control'));
+        self::assertStringContainsString('no-cache', (string) $first->headers->get('Cache-Control'));
         self::assertStringContainsString('private', (string) $first->headers->get('Cache-Control'));
 
         $same = $this->read($url, $etag);
@@ -332,6 +335,89 @@ final class ProjectCalendarFeedTest extends WebTestCase
 
         $this->address($project, 'DELETE');
         self::assertSame(Response::HTTP_NOT_FOUND, $this->read($url, $etag)->getStatusCode(), 'an ETag opens nothing');
+    }
+
+    /** One field at a time and within the same second: a calendar is never told that nothing changed. */
+    public function testEveryFieldTheFileShowsMakesANewFile(): void
+    {
+        $user = $this->signIn();
+        $user->setUserDetails(['timezone' => 'Asia/Tokyo'] + $user->getUserDetails());
+        $project = $this->newProject($user);
+        $date = $this->item($project, 'Yoga', ['start' => '2030-03-18 17:00', 'rrule' => 'FREQ=WEEKLY;COUNT=3']);
+        $task = $this->item($project, 'Pay', ['kind' => ProjectItem::KIND_TASK, 'end' => '2030-03-18 23:30']);
+        $url = (string) $this->address($project);
+        $userId = (int) $user->getId();
+        $known = $this->read($url);
+
+        foreach ([
+            ['BPROJECTITEMS', 'BTITLE', 'Yoga outside', $date->getId()],
+            ['BPROJECTITEMS', 'BDETAIL', 'Bring a mat', $date->getId()],
+            ['BPROJECTITEMS', 'BPLACE', 'Room 1', $date->getId()],
+            ['BPROJECTITEMS', 'BCONTACT', 'Mr Vogt', $date->getId()],
+            ['BPROJECTITEMS', 'BSTARTAT', '2030-03-18 18:00:00', $date->getId()],
+            ['BPROJECTITEMS', 'BENDAT', '2030-03-18 19:00:00', $date->getId()],
+            ['BPROJECTITEMS', 'BRRULE', 'FREQ=WEEKLY;COUNT=4', $date->getId()],
+            ['BPROJECTITEMS', 'BALLDAY', 1, $date->getId()],
+            ['BPROJECTITEMS', 'BALLDAY', 0, $date->getId()],
+            ['BPROJECTITEMS', 'BENDAT', '2030-03-20 23:30:00', $task->getId()],
+            ['BPROJECTITEMS', 'BSTATE', ProjectItem::STATE_DONE, $task->getId()],
+            ['BPROJECTITEMS', 'BUPDATED', '2030-01-01 00:00:00', $date->getId()],
+            ['BPROJECTS', 'BNAME', 'Another name', $project->getId()],
+            ['BUSER', 'BUSERDETAILS', json_encode(['timezone' => 'Asia/Seoul'], \JSON_THROW_ON_ERROR), $userId],
+            ['BPROJECTMEMBERFEEDS', 'BTIMEZONE', 'Europe/Berlin', $this->db()->fetchOne('SELECT BID FROM BPROJECTMEMBERFEEDS WHERE BPROJECTID = ?', [$project->getId()])],
+            ['BPROJECTS', 'BTIMEZONE', 'America/New_York', $project->getId()],
+        ] as [$table, $column, $value, $id]) {
+            self::assertSame(1, (int) $this->db()->executeStatement('UPDATE '.$table.' SET '.$column.' = ? WHERE BID = ?', [$value, $id]), $column);
+            $now = $this->read($url, (string) $known->headers->get('ETag'));
+
+            self::assertSame(Response::HTTP_OK, $now->getStatusCode(), $table.'.'.$column);
+            self::assertNotSame($known->getContent(), $now->getContent(), $table.'.'.$column);
+            $known = $now;
+        }
+        self::assertSame(Response::HTTP_NOT_MODIFIED, $this->read($url, (string) $known->headers->get('ETag'))->getStatusCode());
+    }
+
+    /** Nothing but the feed goes without the sign-in of the API, whatever is written around it. */
+    public function testOnlyTheFeedIsOutsideTheSignIn(): void
+    {
+        $map = static::getContainer()->get('security.firewall.map');
+        self::assertInstanceOf(FirewallMap::class, $map);
+        $firewall = static fn (string $path): ?string => $map->getFirewallConfig(Request::create($path))?->getName();
+        $token = str_repeat('A', 43);
+
+        self::assertSame('project_calendar_feed', $firewall('/api/v1/projects/feed/'.$token.'.ics'));
+        foreach (['feed', 'feed/', 'feed/'.$token, 'feed/'.$token.'.ics/', 'feed/'.$token.'.ics/items', 'feed/a/b.ics', 'feed/..%2Fx.ics', 'feeds/'.$token.'.ics', 'x/feed/'.$token.'.ics', Uuid::v4()->toRfc4122().'/items/1.ics'] as $other) {
+            self::assertSame('api', $firewall('/api/v1/projects/'.$other), $other);
+        }
+
+        $url = (string) $this->address($this->signedInProject());
+        $this->client->getCookieJar()->clear();
+        foreach (['POST', 'PUT', 'PATCH', 'DELETE', 'PROPFIND', 'REPORT'] as $method) {
+            $this->client->request($method, $url);
+            self::assertSame(Response::HTTP_METHOD_NOT_ALLOWED, $this->client->getResponse()->getStatusCode(), $method);
+        }
+        foreach (['/', '/items', '%2Fitems'] as $behind) {
+            $this->client->request('GET', $url.$behind);
+            self::assertFalse($this->client->getResponse()->isSuccessful(), $behind);
+            self::assertStringStartsNotWith('BEGIN:VCALENDAR', (string) $this->client->getResponse()->getContent(), $behind);
+        }
+    }
+
+    /** Whatever happened to the stored address: the dialog says so, no error page, and a new one can be made. */
+    #[TestWith([null])]
+    #[TestWith([''])]
+    #[TestWith(['v2:AAAA'])]
+    #[TestWith(['not sealed at all'])]
+    public function testADamagedSealIsNoError(?string $sealed): void
+    {
+        $project = $this->signedInProject();
+        $url = (string) $this->address($project);
+        $this->db()->executeStatement('UPDATE BPROJECTMEMBERFEEDS SET BTOKENSEALED = ? WHERE BTOKEN = ?', [$sealed, self::hashOf($url)]);
+
+        self::assertNull($this->address($project, 'GET'));
+        self::assertIsArray($this->json()['feed']);
+        self::assertSame(Response::HTTP_OK, $this->read($url)->getStatusCode());
+        self::assertIsString($this->address($project, 'POST', '/renew'));
     }
 
     public function testItNotesWhenACalendarLastAsked(): void
@@ -367,7 +453,8 @@ final class ProjectCalendarFeedTest extends WebTestCase
 
     public function testAnAddressReadTooOftenIsToldWhenToComeBack(): void
     {
-        $url = (string) $this->address($this->signedInProject());
+        $project = $this->signedInProject();
+        $url = (string) $this->address($project);
         $this->client->disableReboot();
         $limiter = new RateLimiterFactory(['id' => 'feed', 'policy' => 'sliding_window', 'limit' => 2, 'interval' => '1 hour'], new InMemoryStorage());
         static::getContainer()->set('app.limit_window.project_calendar_feed', new LimitWindow($limiter, 2));
@@ -375,6 +462,22 @@ final class ProjectCalendarFeedTest extends WebTestCase
         self::assertSame([200, 200, 429], array_map(fn (): int => $this->read($url)->getStatusCode(), [1, 2, 3]));
         self::assertGreaterThan(0, (int) $this->client->getResponse()->headers->get('Retry-After'));
         $this->assertNothingThere('/api/v1/projects/feed/'.str_repeat('A', 43).'.ics');
+
+        // Whoever wore out a leaked address does not lock its owner out of the new one.
+        self::assertSame(Response::HTTP_OK, $this->read((string) $this->address($project, 'POST', '/renew'))->getStatusCode());
+    }
+
+    /** Two clicks at once: the one that comes second changes and reports nothing. */
+    public function testASecondAddressIsNotStoredBesideTheFirst(): void
+    {
+        $project = $this->signedInProject();
+        $url = (string) $this->address($project);
+        $feeds = static::getContainer()->get(ProjectMemberFeedRepository::class);
+
+        self::assertFalse($feeds->put((int) $project->getId(), $project->getUserId(), str_repeat('B', 43), '', null, new \DateTimeImmutable(), false));
+        self::assertSame($url, $this->address($project, 'GET'));
+        self::assertTrue($feeds->put((int) $project->getId(), $project->getUserId(), str_repeat('B', 43), '', null, new \DateTimeImmutable(), true));
+        $this->assertNothingThere($url);
     }
 
     public function testAVeryLargeProjectIsReadInAFewQueries(): void

@@ -51,6 +51,7 @@ final class CalendarFeedAddressMaskTest extends TestCase
         yield 'the cause of another error' => ['Failed', ['exception' => new \LogicException('Failed', previous: $refused)]];
         yield 'an encoded address in a deeper value' => ['Read', ['request' => ['url' => rawurlencode($url)]]];
         yield 'an address inside JSON' => [json_encode(['url' => $url], \JSON_THROW_ON_ERROR), []];
+        yield 'a path written another way' => ['GET /api/v1/projects/%66eed/'.self::TOKEN.'.ics', ['uri' => '/api/v1/%70rojects/feed/'.self::TOKEN.'%2Eics']];
         yield 'a path behind the token' => ['GET /api/v1/projects/feed/'.self::TOKEN.'/x', []];
     }
 

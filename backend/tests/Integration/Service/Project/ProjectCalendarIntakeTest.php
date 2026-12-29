@@ -472,7 +472,8 @@ final class ProjectCalendarIntakeTest extends KernelTestCase
         self::assertSame([], $this->items($project));
         static::getContainer()->get(ProjectItemAnswers::class)->answer($project, $project->getUserId(), ['items' => [$uuid], 'answer' => ProjectItemAnswers::UNDO]);
 
-        self::assertSame($waits, $this->shown($project));
+        // The undo is a change of its own, maybe a second later.
+        self::assertSame(['updatedAt' => null] + $waits, ['updatedAt' => null] + $this->shown($project));
     }
 
     private function project(string $zone = 'Europe/Berlin'): Project

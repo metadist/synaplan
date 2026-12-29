@@ -1907,7 +1907,7 @@
       "renewFailed": "No se pudo renovar la dirección. La anterior sigue funcionando.",
       "off": "Desactivar",
       "offTitle": "¿Desactivar la dirección?",
-      "offMessage": "Deja de funcionar al instante y no se puede recuperar. Puedes crear una nueva cuando quieras y volver a conectar tu calendario.",
+      "offMessage": "Deja de funcionar al instante y no se puede recuperar. Las fechas que tu calendario ya ha cargado pueden seguir ahí hasta que elimines la suscripción en tu aplicación de calendario. Puedes crear una dirección nueva cuando quieras.",
       "isOff": "Dirección desactivada.",
       "offFailed": "No se pudo desactivar la dirección. Sigue funcionando."
     }

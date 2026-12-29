@@ -1966,7 +1966,7 @@
       "renewFailed": "The address could not be renewed. The old one still works.",
       "off": "Switch off",
       "offTitle": "Switch off the address?",
-      "offMessage": "It stops working at once and does not come back. You can create a new one at any time, then connect your calendar again.",
+      "offMessage": "It stops working at once and does not come back. Dates your calendar has already loaded can stay there until you remove the subscription in your calendar app. You can create a new address at any time.",
       "isOff": "Address switched off.",
       "offFailed": "The address could not be switched off. It still works."
     }

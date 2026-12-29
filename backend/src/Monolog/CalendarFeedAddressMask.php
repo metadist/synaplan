@@ -18,6 +18,8 @@ final readonly class CalendarFeedAddressMask implements ProcessorInterface
 {
     private const MASK = '***';
     private const ADDRESS = '#(projects(?:/|\\\\/|%2F)feed(?:/|\\\\/|%2F))[^\s"\'<>?\\\\]+#i';
+    /** The file name alone, whatever way the path before it is written. */
+    private const FILE = '#(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{43}(?=(?:\.|%2E)ics)#i';
     private const ROUTE = 'api_projects_feed_read';
     /** Deep enough for what the framework logs; no log nests further by design. */
     private const DEPTH = 5;
@@ -74,10 +76,10 @@ final readonly class CalendarFeedAddressMask implements ProcessorInterface
     private static function text(string $text): string
     {
         // Every line of every log comes through here.
-        if (false === stripos($text, 'feed')) {
+        if (false === stripos($text, 'feed') && false === stripos($text, 'ics')) {
             return $text;
         }
 
-        return preg_replace(self::ADDRESS, '$1'.self::MASK, $text) ?? self::MASK;
+        return preg_replace([self::ADDRESS, self::FILE], ['$1'.self::MASK, self::MASK], $text) ?? self::MASK;
     }
 }

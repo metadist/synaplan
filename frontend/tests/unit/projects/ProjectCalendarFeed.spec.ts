@@ -127,8 +127,20 @@ describe('the calendar subscription of a project', () => {
     expect(messages()).toEqual(['The address could not be renewed. The old one still works.'])
   })
 
+  it('shows the new address when the server made it and only the answer got lost', async () => {
+    const renewed = URL.replace('abc', 'new')
+    api.get.mockResolvedValueOnce(feed()).mockResolvedValueOnce(feed(renewed))
+    api.renew.mockRejectedValue(new Error())
+    await openDialog()
+
+    await press('renew')
+    await answer(true)
+    expect((address().element as HTMLInputElement).value).toBe(renewed)
+    expect(messages()).toEqual(['New address created. The old one no longer works.'])
+  })
+
   it('says when creating or switching off did not work, and leaves things as they were', async () => {
-    api.get.mockResolvedValueOnce(null)
+    api.get.mockResolvedValueOnce(null).mockResolvedValueOnce(null).mockResolvedValue(feed())
     api.create.mockRejectedValueOnce(new Error()).mockResolvedValueOnce(feed())
     api.remove.mockRejectedValue(new Error())
     await openDialog()

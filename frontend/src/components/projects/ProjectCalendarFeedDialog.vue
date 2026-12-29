@@ -86,7 +86,9 @@
                 data-testid="btn-project-calendar-feed-copy"
                 @click="copy"
               >
-                {{ $t(copiedId ? 'projects.calendarFeed.copied' : 'projects.calendarFeed.copy') }}
+                <span aria-live="polite">
+                  {{ $t(copiedId ? 'projects.calendarFeed.copied' : 'projects.calendarFeed.copy') }}
+                </span>
               </button>
               <!-- No link: what follows links on a page would get to know the address. -->
               <button

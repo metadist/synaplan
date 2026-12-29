@@ -23,7 +23,8 @@ final class ProjectCalendarSubscriptionController extends AbstractController
 {
     /** Said on every answer: the address is a secret and belongs in no index and no referrer. */
     private const PRIVATE_HEADERS = ['X-Robots-Tag' => 'noindex, nofollow', 'Referrer-Policy' => 'no-referrer', 'X-Content-Type-Options' => 'nosniff'];
-    private const CACHE = 'private, max-age=900';
+    /** Asked again every time (304 while nothing changed): a moved date shows at the next refresh, and a renewed address ends for a cache too. */
+    private const CACHE = 'private, no-cache';
 
     public function __construct(
         private readonly ProjectCalendarFeed $feed,
@@ -58,7 +59,8 @@ final class ProjectCalendarSubscriptionController extends AbstractController
         if (null === $source) {
             return $this->json(['error' => 'Not found'], Response::HTTP_NOT_FOUND, ['Cache-Control' => 'no-store'] + self::PRIVATE_HEADERS);
         }
-        $wait = $this->limit->take('feed_'.$source->feed->getId());
+        // Per address: a renewed one starts anew, whoever wore out the one before.
+        $wait = $this->limit->take('feed_'.$source->feed->getTokenHash());
         if (null !== $wait) {
             return $this->json(['error' => 'Too many requests'], Response::HTTP_TOO_MANY_REQUESTS, ['Retry-After' => (string) $wait, 'Cache-Control' => 'no-store'] + self::PRIVATE_HEADERS);
         }

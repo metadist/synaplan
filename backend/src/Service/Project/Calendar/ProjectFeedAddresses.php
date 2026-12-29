@@ -53,8 +53,7 @@ final readonly class ProjectFeedAddresses
      */
     public function create(Project $project, int $userId, ?string $zone): ?ProjectFeedAddress
     {
-        if (null === $this->feeds->findOf((int) $project->getId(), $userId)) {
-            $this->put($project, $userId, $zone, false);
+        if (null === $this->feeds->findOf((int) $project->getId(), $userId) && $this->put($project, $userId, $zone, false)) {
             $this->audit->record($userId, 'project.feed.created', self::AUDIT_KIND, $project->getUuid());
         }
 
@@ -77,10 +76,11 @@ final readonly class ProjectFeedAddresses
         }
     }
 
-    private function put(Project $project, int $userId, ?string $zone, bool $replace): void
+    private function put(Project $project, int $userId, ?string $zone, bool $replace): bool
     {
         $token = ProjectFeedToken::create();
-        $this->feeds->put(
+
+        return $this->feeds->put(
             (int) $project->getId(),
             $userId,
             ProjectFeedToken::hash($token),

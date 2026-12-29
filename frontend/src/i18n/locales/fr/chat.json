@@ -1966,7 +1966,7 @@
       "renewFailed": "L’adresse n’a pas pu être renouvelée. L’ancienne fonctionne toujours.",
       "off": "Désactiver",
       "offTitle": "Désactiver l’adresse ?",
-      "offMessage": "Elle cesse aussitôt de fonctionner et ne revient pas. Tu peux en créer une nouvelle à tout moment, puis reconnecter ton calendrier.",
+      "offMessage": "Elle cesse aussitôt de fonctionner et ne revient pas. Les dates déjà chargées par ton calendrier peuvent y rester jusqu’à ce que tu supprimes l’abonnement dans ton application de calendrier. Tu peux créer une nouvelle adresse à tout moment.",
       "isOff": "Adresse désactivée.",
       "offFailed": "L’adresse n’a pas pu être désactivée. Elle fonctionne toujours."
     }
