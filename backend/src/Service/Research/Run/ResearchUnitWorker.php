@@ -20,8 +20,8 @@ final readonly class ResearchUnitWorker
      */
     public const LEASE_MS = 240_000;
 
-    /** Gap before the next step, so one run cannot fill the queue. */
-    public const GAP_MS = RunUnit::GAP_MS;
+    /** Gap before the next step: research runs for minutes in the background and leaves the queue to answers a person waits for. */
+    public const GAP_MS = 3_000;
 
     private RunUnit $unit;
 

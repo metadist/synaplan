@@ -47,6 +47,11 @@ final readonly class ResearchUnitHandler implements RunUnitHandler
         return $state->budget->secondsLeft() * 1000 + ResearchUnitWorker::LEASE_MS;
     }
 
+    public function gapMs(RunState $state): int
+    {
+        return ResearchUnitWorker::GAP_MS;
+    }
+
     public function run(RunState $state, string $unit, RunClaim $claim): RunUnitResult
     {
         $state = self::research($state);
