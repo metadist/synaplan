@@ -407,16 +407,14 @@ final readonly class DagExecutor
 
         $context->clearResult($nodeId);
         $context->markApproved($nodeId);
-        $merged = $node->params;
-        foreach ($approvedArgs as $key => $value) {
-            $merged[$key] = $value;
-        }
+        // Any other step reads the approved values among its own settings.
+        $params = $node->capability->callsConnectedTool() ? $node->params : array_replace($node->params, $approvedArgs);
         $resumed = new TaskNode(
             $node->id,
             $node->capability,
             $node->dependsOn,
             $node->inputs,
-            $merged,
+            $params,
         );
 
         $this->runNodeInline($plan, $context, $resumed, $progressCallback);
