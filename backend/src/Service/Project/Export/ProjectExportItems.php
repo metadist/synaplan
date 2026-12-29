@@ -7,11 +7,14 @@ namespace App\Service\Project\Export;
 use App\Entity\ProjectItem;
 use App\Repository\ProjectExportQuery;
 use App\Service\Chat\Shared\WriterNames;
+use App\Service\Project\Calendar\ProjectCalendarWriter;
+use App\Service\Project\Calendar\ProjectDateVersions;
 use App\Service\Project\Item\ProjectItemPresenter;
 
 /**
  * The board in the export: `tasks.csv`, `costs.csv`, `decisions.csv` and
- * `notes.md` for people, every item with every field for `project.json`.
+ * `notes.md` for people, `dates.ics` for a calendar, every item with every
+ * field for `project.json`.
  * What was only proposed or was dropped stands in `project.json` alone.
  */
 final readonly class ProjectExportItems
@@ -27,6 +30,8 @@ final readonly class ProjectExportItems
         private ProjectExportQuery $query,
         private ProjectItemPresenter $presenter,
         private WriterNames $people,
+        private ProjectCalendarWriter $calendar,
+        private ProjectDateVersions $versions,
     ) {
     }
 
@@ -35,6 +40,7 @@ final readonly class ProjectExportItems
         $tasks = new ProjectExportCsv(['title', 'state', 'due', 'person', 'belongs to', 'source', 'created', 'changed']);
         $costs = new ProjectExportCsv(['title', 'amount', 'currency', 'estimated', 'state', 'source', 'created', 'changed']);
         $decisions = new ProjectExportCsv(['title', 'detail', 'source', 'created', 'changed']);
+        $dates = new ProjectExportCalendar($this->calendar, $this->versions, $scope->zone);
         $notes = ProjectExportSpool::temporary();
         ProjectExportSpool::put($notes, self::NOTES_HEAD);
 
@@ -43,6 +49,7 @@ final readonly class ProjectExportItems
                 array_map(static fn (ProjectItem $item): ?int => $item->getParentId(), $items),
             ))));
             $shapes = $this->shapes($scope, $items, $parents);
+            $dates->add(array_values(array_filter($items, self::isDate(...))));
             foreach ($items as $index => $item) {
                 // Asked for each item: the person is loaded once, and a missing name is an answer too.
                 $by = $this->people->inFile($item->getCreatedBy());
@@ -52,18 +59,18 @@ final readonly class ProjectExportItems
                 }
                 $source = self::source($shapes[$index]);
                 $parent = $parents[$item->getParentId() ?? 0] ?? null;
-                $dates = [$this->time($scope, $item->getCreated()), $this->time($scope, $item->getUpdated())];
+                $written = [$this->time($scope, $item->getCreated()), $this->time($scope, $item->getUpdated())];
                 match ($item->getKind()) {
                     ProjectItem::KIND_TASK => $tasks->row([
                         $item->getTitle(), $item->getState(), $this->due($scope, $item), $item->getContact(),
-                        null !== $parent && self::isOnTheBoard($parent['state']) ? $parent['title'] : null, $source, ...$dates,
+                        null !== $parent && self::isOnTheBoard($parent['state']) ? $parent['title'] : null, $source, ...$written,
                     ]),
                     ProjectItem::KIND_COST => $costs->row([
                         $item->getTitle(), $item->getAmount(), $scope->project->getCurrency(), $item->isEstimated() ? 'yes' : 'no',
-                        $item->getState(), $source, ...$dates,
+                        $item->getState(), $source, ...$written,
                     ]),
-                    ProjectItem::KIND_DECISION => $decisions->row([$item->getTitle(), $item->getDetail(), $source, ...$dates]),
-                    ProjectItem::KIND_NOTE => ProjectExportSpool::put($notes, self::note($item, $by, $dates[0])),
+                    ProjectItem::KIND_DECISION => $decisions->row([$item->getTitle(), $item->getDetail(), $source, ...$written]),
+                    ProjectItem::KIND_NOTE => ProjectExportSpool::put($notes, self::note($item, $by, $written[0])),
                     default => null,
                 };
             }
@@ -75,6 +82,7 @@ final readonly class ProjectExportItems
                 $spool->add($path, $table->stream());
             }
         }
+        $spool->add('dates.ics', $dates->stream());
         $spool->add('notes.md', $notes);
     }
 
@@ -107,6 +115,12 @@ final readonly class ProjectExportItems
 
             return $shape;
         }, $shapes, $items);
+    }
+
+    /** Not a task with a due day: that one is in `tasks.csv`. */
+    private static function isDate(ProjectItem $item): bool
+    {
+        return ProjectItem::KIND_DATE === $item->getKind() && self::isOnTheBoard($item->getState());
     }
 
     private static function isOnTheBoard(string $state): bool

@@ -55,7 +55,7 @@ to them.
 | PJ55 | under way | #4111, #4114, #4183, #4199, #4201 | The board is still off. G14, G20, G34 and G37 are met. The fixed limits on items and files are gone (§0 #219). |
 | PJ56 | merged 2026-12-28, both parts | #4207, #4227 | Calendar files, flag off (`PROJECTS.CALENDAR_FEED_ENABLED`). Part 1: a date as an `.ics` file, and its place. Part 2: dates from a calendar file or an invitation in a mail, as proposals. The file part of G35 is met; the feed is PJ37. See "2026-12-28 — PJ56" below. |
 | PJ37, PJ58 | not started | — | The rest of R2, `06` §5 |
-| PJ57 | under way | #4228 | Take a project with you as one ZIP, off by default, also in the phone app (§0 #152). G36 is met without `dates.ics`, which is a pull request of its own. See "PJ57: a project as one ZIP" at the end. |
+| PJ57 | under way | #4228 | Take a project with you as one ZIP, off by default, also in the phone app (§0 #152). G36 is met; `dates.ics` came in a second pull request. See "PJ57: a project as one ZIP" at the end. |
 | PJ12 | parts 1 and 2 merged | #4208, #4250 | Part 1: every message knows who wrote it, and a turn runs for that person. Part 2: "Can write" on a chat of a project, behind `PROJECTS.SHARING_ENABLED`, off. Part 3 (the answers come one after the other) follows. See "PJ12, part 1" and "part 2" at the end. |
 | The rest of R3 and the final set | not started | — | `06` §5; every ☐ and Ask row of §0 waits for its step |
 
@@ -6013,10 +6013,21 @@ The flag migration that turns projects and mails as files on is #3778.
   2026-12-28). "Export" in the project's menu and an icon on the project
   page, off by default (`PROJECTS_EXPORT_ENABLED`). The owner's eight
   answers are in §0 #152, the ZIP and the routes in `03` §10 and §22.
-  - **Without `dates.ics`.** The calendar writer (PJ56, #4207) came to
-    `main` when this was done. That part is a pull request of its own; PJ58
-    needs it. Until then the dates are in `project.json` only.
-  - **G36, without `dates.ics`: met.** Ten files of 25 MB and 3,000 small
+  - **`dates.ics`** (branch `feat/projects-export-dates`, 2026-12-29), a
+    pull request of its own because the calendar writer (PJ56, #4207) came
+    to `main` when #4228 was done. The dates in state open and done, by
+    `ProjectCalendarWriter`; it can now write part by part, so the file is
+    never held in memory. A task with a due day stays in `tasks.csv`: §0
+    #151 puts it into the subscription only. A project without a date gets
+    a calendar without an event. With 5,000 series more in the test of G36:
+    a ZIP of 284 MB, memory grew by 19.5 MB. Read back by the parser that
+    takes calendar files in and by a second one. Walked: exported in the
+    browser, the ZIP looked through, `dates.ics` put into the same project
+    (nothing new, nothing to confirm) and into a new one (every date that
+    is not over as a proposal). Synaplan itself reads at most 500 events
+    and 1 MB from one file (§0 #223), so it refuses the `dates.ics` of a
+    larger project. Not tested: real calendar programs (PJ58).
+  - **G36, #4228: met.** Ten files of 25 MB and 3,000 small
     ones, 5,000 items, a chat of 400 long messages: a ZIP of 275 MB, memory
     grew by 19.5 MB (bar 64 MB), counts and hashes match, the CSV is read
     back, `project.json` is checked against its schema.

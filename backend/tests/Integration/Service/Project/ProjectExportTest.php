@@ -97,7 +97,7 @@ final class ProjectExportTest extends KernelTestCase
         $zip = $this->open($this->export());
 
         self::assertSame([
-            'chats/Tiles.md', 'chats/tiles (2).md', 'costs.csv', 'decisions.csv',
+            'chats/Tiles.md', 'chats/tiles (2).md', 'costs.csv', 'dates.ics', 'decisions.csv',
             'files/Note.md', 'files/Offers/Angebot Müller 1-2.pdf', 'files/Offers/angebot müller 1-2 (2).pdf', 'files/Tiles.md',
             'files/empty.txt', 'files/offers (2)/plan.pdf', 'notes.md', 'project.json', 'tasks.csv',
         ], $this->names($zip));
@@ -166,7 +166,7 @@ final class ProjectExportTest extends KernelTestCase
         $zip = $this->open($path);
 
         self::assertStringNotContainsString('SECRET', (string) file_get_contents($path));
-        self::assertSame(['costs.csv', 'notes.md', 'project.json', 'tasks.csv'], $this->names($zip));
+        self::assertSame(['costs.csv', 'dates.ics', 'notes.md', 'project.json', 'tasks.csv'], $this->names($zip));
         // The invitation is the one file this person sees; it has no bytes here, so it is only listed.
         self::assertSame([$invitation->getId()], array_column($this->projectJson($zip)['files'], 'id'));
         $items = array_column($this->projectJson($zip)['items'], null, 'title');
@@ -221,7 +221,7 @@ final class ProjectExportTest extends KernelTestCase
 
         $zip = $this->open($this->export());
 
-        self::assertSame(['notes.md', 'project.json', 'tasks.csv'], $this->names($zip));
+        self::assertSame(['dates.ics', 'notes.md', 'project.json', 'tasks.csv'], $this->names($zip));
         self::assertTrue($this->projectJson($zip)['files'][0]['missing']);
     }
 
@@ -233,7 +233,7 @@ final class ProjectExportTest extends KernelTestCase
         $this->chat($this->owner, 'Tiles', ['How much?']);
 
         $zip = $this->open($this->export('offers'));
-        self::assertSame(['chats/Tiles.md', 'files/offers (2)/b.pdf', 'notes.md', 'project.json', 'tasks.csv'], $this->names($zip));
+        self::assertSame(['chats/Tiles.md', 'dates.ics', 'files/offers (2)/b.pdf', 'notes.md', 'project.json', 'tasks.csv'], $this->names($zip));
         self::assertSame('offers', $this->projectJson($zip)['onlyGroup']);
         self::assertContains('files/c.pdf', $this->names($this->open($this->export(''))));
         self::assertNotContains('files/Offers/a.pdf', $this->names($this->open($this->export(''))));
@@ -283,7 +283,10 @@ final class ProjectExportTest extends KernelTestCase
             $this->uploadLarge('film-'.$i.'.mp4', 25 * self::MEGABYTE);
         }
         $this->newProjectFiles($this->project, 3000);
-        $this->newProjectItems($this->project, array_fill(0, 5000, ['BDETAIL' => str_repeat('d', 500)]));
+        $this->newProjectItems($this->project, [
+            ...array_fill(0, 5000, ['BDETAIL' => str_repeat('d', 500)]),
+            ...array_fill(0, 5000, ['BKIND' => 'date', 'BDETAIL' => str_repeat('d', 500), 'BSTARTAT' => '2027-01-10 08:00:00', 'BRRULE' => 'FREQ=WEEKLY']),
+        ]);
         $this->chat($this->owner, 'Long', array_fill(0, 400, str_repeat('m', 50000)));
 
         $this->em->clear();
@@ -301,10 +304,11 @@ final class ProjectExportTest extends KernelTestCase
         self::assertLessThan(self::MAX_GROWTH, $grew);
         self::assertGreaterThan(250 * self::MEGABYTE, filesize($path));
         self::assertCount(3010, $json['files']);
-        self::assertCount(5000, $json['items']);
+        self::assertCount(10000, $json['items']);
+        self::assertSame(5000, substr_count((string) $zip->getFromName('dates.ics'), "BEGIN:VEVENT\r\n"));
         self::assertCount(5001, explode("\r\n", trim((string) $zip->getFromName('tasks.csv'))));
         self::assertSame(400, substr_count((string) $zip->getFromName('chats/Long.md'), str_repeat('m', 50000)));
-        self::assertSame(3010 + 1 + 3, $zip->numFiles);
+        self::assertSame(3010 + 1 + 4, $zip->numFiles);
         for ($i = 0; $i < 10; ++$i) {
             $stream = $zip->getStream('files/film-'.$i.'.mp4');
             self::assertIsResource($stream);

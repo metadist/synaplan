@@ -115,6 +115,7 @@ Somebody who is removed, or set to **Can use**, no longer writes from that momen
 | ---------- | ---------- |
 | `files/<group>/…` | Every file under its own name, in the folder of its group. Files without a group lie directly in `files/`. A stored link or text comes as a Markdown file. |
 | `tasks.csv`, `costs.csv`, `decisions.csv` | The board as tables: comma-separated, UTF-8, English column names. `costs.csv` and `decisions.csv` are there when the project has some. |
+| `dates.ics` | The dates of the board, open and done, as one calendar file for Outlook, Google, Apple and others. A task with a due day is in `tasks.csv`. |
 | `notes.md` | What the AI remembers of the project, with who said it and when. |
 | `chats/…` | Your chats of the project as Markdown. |
 | `project.json` | Everything with all details, also what was only proposed or was removed. Its format: [`schemas/project-export.schema.json`](schemas/project-export.schema.json). |
@@ -142,7 +143,7 @@ Projects are on for everyone. An operator turns them off, on for paid plans, or 
 | `PROJECTS / ENABLED` | `PROJECTS_ENABLED` | `1` on for everyone · `paid` on for paid plans · `admins` on for administrators only · `0` off. Empty follows the stored row. |
 | `PROJECTS / BOARD_ENABLED` | `PROJECTS_BOARD_ENABLED` | The project board (tasks, dates, decisions, costs, notes), off by default. `1` on for everyone who has projects · `paid` on for paid plans · `admins` on for administrators only · `0` off. It never reaches further than `PROJECTS_ENABLED`. |
 | `PROJECTS / CALENDAR_FEED_ENABLED` | `PROJECTS_CALENDAR_FEED_ENABLED` | Dates of the board as calendar files, off by default. `1` on for everyone who has the board · `paid` on for paid plans · `admins` on for administrators only · `0` off. It never reaches further than `PROJECTS_BOARD_ENABLED`. |
-| `PROJECTS / EXPORT_ENABLED` | `PROJECTS_EXPORT_ENABLED` | Taking a project along as a ZIP, off by default. The same values, and it never reaches further than `PROJECTS_ENABLED`. It does not need the board: without it, the ZIP has no tables and notes. |
+| `PROJECTS / EXPORT_ENABLED` | `PROJECTS_EXPORT_ENABLED` | Taking a project along as a ZIP, off by default. The same values, and it never reaches further than `PROJECTS_ENABLED`. It does not need the board: without it, the ZIP has no tables, dates and notes. `dates.ics` does not need `CALENDAR_FEED_ENABLED`. |
 | `PROJECTS / SHARING_ENABLED` | `PROJECTS_SHARING_ENABLED` | Writing together in project chats, off by default. `1` on for everyone who has projects · `paid` on for paid plans · `admins` on for administrators only · `0` off. It is asked for the owner of the chat and never reaches further than `PROJECTS_ENABLED`. |
 | `FILES / MAIL_ENABLED` | `FEATURE_FILES_MAIL_ENABLED` | `1` (the default) lets projects take `.eml` and `.msg` files. Off, a mail is refused like any unknown file type. |
 

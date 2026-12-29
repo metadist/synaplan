@@ -117,7 +117,7 @@ final class ProjectExportAttackTest extends KernelTestCase
         $content = $this->export();
         $zip = $this->open($content);
 
-        self::assertSame(['chats/Tiles.md', 'files/Offers/plan.pdf', 'files/Tiles.md', 'notes.md', 'project.json', 'tasks.csv'], $this->names($zip));
+        self::assertSame(['chats/Tiles.md', 'dates.ics', 'files/Offers/plan.pdf', 'files/Tiles.md', 'notes.md', 'project.json', 'tasks.csv'], $this->names($zip));
         self::assertStringContainsString("Steps: web_search (done)\n\nTwelve metres\n", (string) $zip->getFromName('chats/Tiles.md'));
         self::assertStringContainsString('- Grey it is (Mia Blue, ', (string) $zip->getFromName('notes.md'));
         self::assertSame(['title' => 'Measure twice'], $this->projectJson($zip)['items'][0]['proposedChange']);
@@ -140,7 +140,7 @@ final class ProjectExportAttackTest extends KernelTestCase
 
         $content = $this->export();
         $zip = $this->open($content);
-        self::assertSame(['files/Offers/plan.pdf', 'files/plan.pdf', 'notes.md', 'project.json', 'tasks.csv'], $this->names($zip), 'A number would tell of a file that is not shown.');
+        self::assertSame(['dates.ics', 'files/Offers/plan.pdf', 'files/plan.pdf', 'notes.md', 'project.json', 'tasks.csv'], $this->names($zip), 'A number would tell of a file that is not shown.');
         self::assertCount(2, $this->projectJson($zip)['files']);
         self::assertSame([], $this->marksIn($content));
     }
@@ -178,7 +178,7 @@ final class ProjectExportAttackTest extends KernelTestCase
         $content = $this->export();
         $zip = $this->open($content);
 
-        self::assertSame(['chats/Shared.md', 'notes.md', 'project.json', 'tasks.csv'], $this->names($zip));
+        self::assertSame(['chats/Shared.md', 'dates.ics', 'notes.md', 'project.json', 'tasks.csv'], $this->names($zip));
         $items = $this->projectJson($zip)['items'];
         self::assertCount(4, $items);
         self::assertSame([null, null, null], [...array_unique(array_column($items, 'parentId')), ...array_unique(array_column($items, 'sourceChat')), ...array_unique(array_column($items, 'sourceFile'))]);
@@ -202,8 +202,8 @@ final class ProjectExportAttackTest extends KernelTestCase
     public function testWhatWasDroppedOrOnlyProposedIsNamedInProjectJsonAlone(): void
     {
         [$dropped, $proposed] = $this->newProjectItems($this->project, [
-            ['BKIND' => 'date', 'BTITLE' => 'Turned down', 'BSTATE' => 'dropped'],
-            ['BKIND' => 'date', 'BTITLE' => 'Only an idea', 'BSTATE' => 'proposed'],
+            ['BKIND' => 'date', 'BTITLE' => 'Turned down', 'BSTARTAT' => '2027-01-10 08:00:00', 'BSTATE' => 'dropped'],
+            ['BKIND' => 'date', 'BTITLE' => 'Only an idea', 'BSTARTAT' => '2027-01-10 08:00:00', 'BSTATE' => 'proposed'],
         ]);
         $this->newProjectItems($this->project, [
             ['BTITLE' => 'Book the room', 'BPARENTID' => $dropped],
@@ -215,7 +215,7 @@ final class ProjectExportAttackTest extends KernelTestCase
         self::assertCount(4, $this->projectJson($zip)['items']);
         $tasks = (string) $zip->getFromName('tasks.csv');
         self::assertStringContainsString('Order the cake', $tasks);
-        self::assertDoesNotMatchRegularExpression('/Turned down|Only an idea/', $tasks);
+        self::assertDoesNotMatchRegularExpression('/Turned down|Only an idea/', $tasks.$zip->getFromName('dates.ics'));
     }
 
     public function testANoteIsOneLineWhateverItsAuthorIsCalled(): void
@@ -238,6 +238,7 @@ final class ProjectExportAttackTest extends KernelTestCase
             ['BKIND' => 'note', 'BTITLE' => 'Grey it is'],
             ['BKIND' => 'note', 'BTITLE' => 'White is out', 'BCREATEDBY' => $this->member->getId()],
             ['BTITLE' => 'Order the cake', 'BCREATEDBY' => $this->member->getId()],
+            ['BKIND' => 'date', 'BTITLE' => 'Handover', 'BSTARTAT' => '2027-01-10 08:00:00', 'BCREATEDBY' => $this->member->getId()],
         ]);
         $this->askedByTheMember($this->chat('How much?', 'Twelve metres'), 'And in white?');
 
@@ -248,7 +249,7 @@ final class ProjectExportAttackTest extends KernelTestCase
             self::assertStringNotContainsString('@', $zip->getNameIndex($i).$zip->getFromIndex($i));
         }
         self::assertSame("# Notes\n\n- Grey it is (2026-12-01 10:00)\n- White is out (2026-12-01 10:00)\n", $zip->getFromName('notes.md'));
-        self::assertSame([null, null, null], array_column($this->projectJson($zip)['items'], 'createdBy'));
+        self::assertSame([null, null, null, null], array_column($this->projectJson($zip)['items'], 'createdBy'));
         self::assertStringContainsString("\n## Another person · 20231114221320\n\nAnd in white?\n", (string) $zip->getFromName('chats/Tiles.md'));
     }
 

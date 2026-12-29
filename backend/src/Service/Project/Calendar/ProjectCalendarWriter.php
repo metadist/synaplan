@@ -6,6 +6,7 @@ namespace App\Service\Project\Calendar;
 
 use App\Entity\ProjectItem;
 use Psr\Clock\ClockInterface;
+use Sabre\VObject\Component;
 use Sabre\VObject\Component\VCalendar;
 
 /**
@@ -20,6 +21,9 @@ use Sabre\VObject\Component\VCalendar;
  */
 final readonly class ProjectCalendarWriter
 {
+    /** The last line of a file that {@see head()} began. */
+    public const END = "END:VCALENDAR\r\n";
+
     private const PRODID = '-//Synaplan//Projects//EN';
     private const DAY = 'Ymd';
     private const UTC_TIME = 'Ymd\THis\Z';
@@ -34,26 +38,70 @@ final readonly class ProjectCalendarWriter
      */
     public function write(array $dates, array $changes, \DateTimeZone $zone): string
     {
-        $calendar = new VCalendar(['VERSION' => '2.0', 'PRODID' => self::PRODID, 'CALSCALE' => 'GREGORIAN'], false);
-        $named = null;
-        foreach ($dates as $date) {
-            $start = $date->getStartAt();
-            if (ProjectItem::KIND_DATE !== $date->getKind() || null === $start) {
-                continue;
-            }
-            $this->event($calendar, $date, $start, $changes[(int) $date->getId()] ?? 0, $zone);
-            if (null !== $date->getRrule() && !$date->isAllDay()) {
-                $named = null === $named ? $start : min($named, $start);
-            }
-        }
-        if (null !== $named && !self::isUtc($zone)) {
-            CalendarZone::describe($calendar, $zone, $named, $this->clock->now());
-        }
-
-        return $calendar->serialize();
+        return $this->head(self::firstOfASeries($dates), $zone).$this->events($dates, $changes, $zone).self::END;
     }
 
-    private function event(VCalendar $calendar, ProjectItem $date, \DateTimeImmutable $start, int $sequence, \DateTimeZone $zone): void
+    /**
+     * The file up to its first event. With {@see events()} and {@see END}
+     * it writes more dates than fit into memory, part by part.
+     *
+     * @param \DateTimeImmutable|null $first what {@see firstOfASeries()} says of all dates that follow
+     */
+    public function head(?\DateTimeImmutable $first, \DateTimeZone $zone): string
+    {
+        $calendar = self::calendar();
+        if (null !== $first && !self::isUtc($zone)) {
+            CalendarZone::describe($calendar, $zone, $first, $this->clock->now());
+        }
+
+        return substr($calendar->serialize(), 0, -\strlen(self::END));
+    }
+
+    /**
+     * The events alone, for a file that {@see head()} began.
+     *
+     * @param list<ProjectItem> $dates   items of the kind date
+     * @param array<int, int>   $changes item id => how often its time changed ({@see ProjectDateVersions})
+     */
+    public function events(array $dates, array $changes, \DateTimeZone $zone): string
+    {
+        $calendar = self::calendar();
+        $events = '';
+        foreach ($dates as $date) {
+            $start = $date->getStartAt();
+            if (ProjectItem::KIND_DATE === $date->getKind() && null !== $start) {
+                $events .= $this->event($calendar, $date, $start, $changes[(int) $date->getId()] ?? 0, $zone)->serialize();
+            }
+        }
+
+        return $events;
+    }
+
+    /**
+     * From when on the file names the project's zone: the earliest start of
+     * a date that repeats at a time of day, null when none does.
+     *
+     * @param list<ProjectItem> $dates
+     */
+    public static function firstOfASeries(array $dates): ?\DateTimeImmutable
+    {
+        $first = null;
+        foreach ($dates as $date) {
+            $start = $date->getStartAt();
+            if (ProjectItem::KIND_DATE === $date->getKind() && null !== $start && null !== $date->getRrule() && !$date->isAllDay()) {
+                $first = null === $first ? $start : min($first, $start);
+            }
+        }
+
+        return $first;
+    }
+
+    private static function calendar(): VCalendar
+    {
+        return new VCalendar(['VERSION' => '2.0', 'PRODID' => self::PRODID, 'CALSCALE' => 'GREGORIAN'], false);
+    }
+
+    private function event(VCalendar $calendar, ProjectItem $date, \DateTimeImmutable $start, int $sequence, \DateTimeZone $zone): Component
     {
         $changed = $date->getUpdated()->setTimezone(new \DateTimeZone('UTC'))->format(self::UTC_TIME);
         $event = $calendar->createComponent('VEVENT', [
@@ -91,7 +139,8 @@ final readonly class ProjectCalendarWriter
                 $event->add($name, $text);
             }
         }
-        $calendar->add($event);
+
+        return $event;
     }
 
     /**
