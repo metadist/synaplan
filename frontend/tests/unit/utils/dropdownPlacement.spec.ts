@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   applyDropdownPlacement,
   chooseDropdownPlacement,
@@ -197,5 +197,75 @@ describe('dropdown placement', () => {
     expect(scrollStartedInsideMenu(list)).toBe(true)
     expect(scrollStartedInsideMenu(document.body)).toBe(false)
     menu.remove()
+  })
+})
+
+describe('dropdown placement, sideways', () => {
+  afterEach(() => {
+    document.body.replaceChildren()
+    vi.unstubAllGlobals()
+  })
+
+  /**
+   * An open menu at `left` in the window. jsdom lays nothing out, so the test
+   * says where the menu sits inside the element it hangs on.
+   */
+  const placed = (
+    left: number,
+    width: number,
+    options: { window?: number; pane?: [number, number] } = {}
+  ): { panel: HTMLElement; edges: () => [number, number] } => {
+    vi.stubGlobal('innerWidth', options.window ?? 375)
+    const rect = (from: number, to: number) => new DOMRect(from, 300, to - from, 32)
+    const pane = document.createElement('div')
+    if (options.pane) {
+      pane.style.overflowX = 'hidden'
+      pane.getBoundingClientRect = () => rect(...options.pane!)
+    }
+    const root = document.createElement('div')
+    const button = document.createElement('button')
+    root.getBoundingClientRect = button.getBoundingClientRect = () => rect(150, 182)
+    const panel = document.createElement('div')
+    panel.className = 'dropdown-up'
+    Object.defineProperties(panel, {
+      offsetParent: { value: root },
+      offsetLeft: { value: left - 150 },
+      offsetWidth: { value: width },
+      scrollHeight: { value: 100 },
+    })
+    root.append(button, panel)
+    pane.append(root)
+    document.body.append(pane)
+    applyDropdownPlacement(panel)
+    const shift = () => parseFloat(panel.style.translate || '0')
+    return { panel, edges: () => [left + shift(), left + width + shift()] }
+  }
+
+  it('leaves a menu alone that can be seen whole', () => {
+    const { panel } = placed(4, 208)
+    expect(panel.style.translate).toBe('')
+  })
+
+  it('moves a menu back that runs off the left edge', () => {
+    expect(placed(-15, 208).edges()).toEqual([8, 216])
+  })
+
+  it('moves a menu back that runs off the right edge', () => {
+    expect(placed(200, 208).edges()).toEqual([159, 367])
+  })
+
+  it('stays inside a pane that cuts what leaves it', () => {
+    expect(placed(300, 208, { window: 1440, pane: [336, 778] }).edges()).toEqual([344, 552])
+  })
+
+  it('shows the start of a menu that is wider than the window', () => {
+    expect(placed(-40, 420).edges()[0]).toBe(8)
+    expect(placed(20, 420).edges()[0]).toBe(8)
+  })
+
+  it('does not move a menu further each time it is placed again', () => {
+    const { panel, edges } = placed(-15, 208)
+    applyDropdownPlacement(panel)
+    expect(edges()).toEqual([8, 216])
   })
 })

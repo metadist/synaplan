@@ -12,12 +12,18 @@ namespace App\Service\Email;
  */
 final readonly class MarkdownEmailFormatter
 {
-    public function toFragment(string $markdown): string
+    /**
+     * @param array<string, string> $literals text by its placeholder in the Markdown; it is put in as it stands, after the conversion
+     */
+    public function toFragment(string $markdown, array $literals = []): string
     {
         $parsedown = new \Parsedown();
         $parsedown->setSafeMode(true);
 
-        return $parsedown->text($markdown);
+        return strtr($parsedown->text($markdown), array_map(
+            static fn (string $text): string => htmlspecialchars($text, \ENT_QUOTES | \ENT_SUBSTITUTE, 'UTF-8'),
+            $literals,
+        ));
     }
 
     public function wrapDocument(string $html): string

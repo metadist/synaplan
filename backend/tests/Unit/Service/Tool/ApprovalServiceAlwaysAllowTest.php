@@ -12,6 +12,7 @@ use App\Service\Tool\ApprovalArgsRedactor;
 use App\Service\Tool\ApprovalRealtimeNotifier;
 use App\Service\Tool\ApprovalService;
 use App\Service\Tool\ToolsConfig;
+use App\Tests\Support\ApprovalArgsFactory;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -54,7 +55,7 @@ final class ApprovalServiceAlwaysAllowTest extends TestCase
         $actor = $this->createStub(User::class);
         $actor->method('getId')->willReturn(self::OWNER);
 
-        $service = new ApprovalService($approvals, new ApprovalArgsRedactor(), $config, $this->createStub(ApprovalRealtimeNotifier::class), $this->createStub(AuditLogWriter::class));
+        $service = new ApprovalService($approvals, new ApprovalArgsRedactor(), ApprovalArgsFactory::create(), $config, $this->createStub(ApprovalRealtimeNotifier::class), $this->createStub(AuditLogWriter::class));
         $service->approve(1, $actor, true, $sentKey);
 
         self::assertSame(Approval::STATUS_APPROVED, $approval->getStatus());
@@ -70,6 +71,6 @@ final class ApprovalServiceAlwaysAllowTest extends TestCase
         $actor = $this->createStub(User::class);
         $actor->method('getId')->willReturn(self::OWNER);
 
-        (new ApprovalService($approvals, new ApprovalArgsRedactor(), $config, $this->createStub(ApprovalRealtimeNotifier::class), $this->createStub(AuditLogWriter::class)))->approve(1, $actor);
+        (new ApprovalService($approvals, new ApprovalArgsRedactor(), ApprovalArgsFactory::create(), $config, $this->createStub(ApprovalRealtimeNotifier::class), $this->createStub(AuditLogWriter::class)))->approve(1, $actor);
     }
 }

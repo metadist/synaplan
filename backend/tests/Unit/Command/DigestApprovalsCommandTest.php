@@ -53,6 +53,21 @@ final class DigestApprovalsCommandTest extends TestCase
         yield 'an agent to publish' => ['agent.publish', '[DE] Offer helper', 'de', '- [DE] Offer helper'];
     }
 
+    /** A title is the text of whoever made the tool: it shows as it stands, on one line. */
+    public function testATitleIsPlainText(): void
+    {
+        $this->digest($this->owner('en'), [
+            ['custom:a', "Ticket — [Open]\n(https://example.org/a) **now** <b>x</b> — id: 7"],
+            ['agent.publish', '[DE] Offer helper https://example.org/b'],
+        ]);
+
+        $html = (string) $this->sent[0]->getHtmlBody();
+        self::assertStringContainsString("<li>Ticket — [Open] (https://example.org/a) **now** &lt;b&gt;x&lt;/b&gt; — id: 7</li>\n<li>[DE] Offer helper https://example.org/b</li>", $html);
+        self::assertStringNotContainsString('href="https://example.org', $html);
+        self::assertStringContainsString('/channels/approvals"', $html, 'the way to the approvals stays a link');
+        self::assertStringContainsString("\n- Ticket — [Open] (https://example.org/a) **now** <b>x</b> — id: 7\n- [DE]", (string) $this->sent[0]->getTextBody());
+    }
+
     public function testTheMailCountsEveryWaitingAction(): void
     {
         $this->digest($this->owner('de'), [

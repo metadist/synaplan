@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Service\Chat\Loop;
 use App\Service\Chat\Loop\ChatLoopPrompt;
 use App\Service\Chat\Loop\ChatLoopTools;
 use App\Service\Chat\Loop\ChatRunCostGuard;
+use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunEnd;
 use App\Service\Chat\Loop\ChatRunEvents;
 use App\Service\Chat\Loop\ChatRunModelFailed;
@@ -214,6 +215,25 @@ final class ChatRunGuardsTest extends ChatLoopCase
 
         self::assertSame(ChatRunWrapUp::opening(ChatRunEnd::PayerEmpty, 'de')."\n\n".$this->answerText(), $this->stored($state->runId)->answer);
         self::assertCount(2, $model->calls);
+    }
+
+    /** Only the finish call was left. The answer stands there already, so no sentence and no second copy goes below it. */
+    public function testAnAnswerThatWorkedOffThePlanAtTheLimitEndsTheRunAsItStands(): void
+    {
+        $plan = static fn (string $state): array => ['id' => 'plan_'.$state, 'name' => ChatLoopTools::UPDATE_PLAN, 'args' => ['items' => [['text' => 'Compare', 'state' => $state]]]];
+        $model = $this->model(new ScriptedChatRunModel(
+            new ChatRunReply('', [$plan('in_progress')], self::CALL_COST),
+            new ChatRunReply($this->answerText(), [$plan('done')], 30_000),
+        ));
+        $state = $this->open();
+        $this->leftThisMonth(70_000, $state);
+
+        $this->drain();
+
+        $stored = $this->stored($state->runId);
+        self::assertCount(2, $model->calls);
+        self::assertSame(ChatRunEnd::Finished, $stored->end);
+        self::assertSame($this->answerText(), ChatRunDelivery::text($stored));
     }
 
     public function testAShortNoteBeforeASearchAtTheLimitStillGetsTheWrapUpCall(): void

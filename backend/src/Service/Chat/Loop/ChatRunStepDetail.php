@@ -31,7 +31,7 @@ final readonly class ChatRunStepDetail
      */
     public static function tool(array $call, ChatToolResult $result, int $ms): array
     {
-        $text = self::scrub($result->text);
+        $text = self::scrub((new ApprovalArgsRedactor())->hideIn($result->text, $call['args']));
         $data = [
             'tool' => $call['name'],
             'id' => $call['id'],

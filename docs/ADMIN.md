@@ -407,7 +407,8 @@ Rotate `APP_SECRET`:
    `/auth/refresh` because the refresh tokens in `BTOKENS` do not depend on
    `APP_SECRET`. To force everyone out, clear `BTOKENS` as described under
    *Sessions survive restarts*. Provider API keys encrypted with the old
-   secret become unreadable and must be re-entered. Prompt cache keys are
+   secret become unreadable and must be re-entered. An action that waits for
+   an approval does not run any more and has to be asked for again. Prompt cache keys are
    derived from the secret too: each chat misses the provider's prompt cache
    once and then caches again ([PROMPT_CACHING.md](PROMPT_CACHING.md)).
 

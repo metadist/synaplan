@@ -12,13 +12,13 @@ use App\Message\ResumeChatRunCommand;
 use App\MessageHandler\ResumeApprovalCommandHandler;
 use App\Repository\ApprovalRepository;
 use App\Repository\CustomToolRepository;
-use App\Repository\McpServerConfigRepository;
 use App\Repository\UserRepository;
-use App\Service\Mcp\McpClient;
+use App\Service\Tool\ApprovalArgsRedactor;
 use App\Service\Tool\ApprovalRealtimeNotifier;
 use App\Service\Tool\ApprovalService;
 use App\Service\Tool\ChatApprovalContinuationService;
 use App\Service\Tool\Custom\HttpToolExecutor;
+use App\Service\Tool\Execution\CustomHttpToolExecutor;
 use App\Service\Tool\Execution\ToolInvoker;
 use App\Service\Tool\Policy\ApprovalPolicy;
 use App\Service\Tool\Policy\PolicyOutcome;
@@ -28,6 +28,7 @@ use App\Service\Tool\ToolExecutionGate;
 use App\Service\Tool\ToolRegistry;
 use App\Service\Tool\ToolsConfig;
 use App\Service\Tool\ToolSource;
+use App\Tests\Support\ApprovalArgsFactory;
 use App\Tests\Support\ApprovalsTranslator;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -57,6 +58,43 @@ final class ResumeApprovalCommandHandlerTest extends TestCase
         $mocks['notifier']->expects(self::once())->method('executed')->with($approval, 'order id 42');
 
         $handler->__invoke(new ResumeApprovalCommand(42));
+    }
+
+    /** The card shows them masked; the call gets what was asked for. */
+    public function testTheCallRunsWithTheRealArgumentsAndTheRowForgetsThem(): void
+    {
+        $asked = ['subject' => 'Token erneuern', 'record' => str_repeat('a1B2', 10), 'api_token' => 'not-a-real-token'];
+        $approval = new Approval(7, 'chat:11', 'custom:acme', 'write', time() + 3600);
+        $approval->setArgs((new ApprovalArgsRedactor())->redact($asked));
+        ApprovalArgsFactory::create()->seal($approval, $asked);
+        $approval->markApproved(7);
+        [$handler, $mocks] = $this->handler();
+        $mocks['approvals']->method('find')->willReturn($approval);
+        $mocks['registry']->method('get')->willReturn($this->descriptor(ToolSource::Custom));
+        $mocks['customTools']->method('find')->willReturn($this->createStub(CustomTool::class));
+        $mocks['httpExecutor']->expects(self::once())->method('execute')->with(self::anything(), $asked)->willReturn(['status' => 200, 'summary' => 'ok']);
+
+        $handler->__invoke(new ResumeApprovalCommand(42));
+
+        self::assertSame(Approval::STATUS_EXECUTED, $approval->getStatus());
+        self::assertNull($approval->getSealedArgs());
+    }
+
+    /** Asked for before the update, when the row kept only the masked copy. */
+    public function testACallWhoseArgumentsWereStoredMaskedDoesNotRun(): void
+    {
+        $approval = new Approval(7, 'chat:11', 'custom:acme', 'write', time() + 3600);
+        $approval->setArgs(['to' => ['ada@example.org'], 'subject' => ApprovalArgsRedactor::MASK]);
+        $approval->markApproved(7);
+        [$handler, $mocks] = $this->handler();
+        $mocks['approvals']->method('find')->willReturn($approval);
+        $mocks['registry']->method('get')->willReturn($this->descriptor(ToolSource::Custom));
+        $mocks['httpExecutor']->expects(self::never())->method('execute');
+        $mocks['continuation']->expects(self::once())->method('continueChat')->with($approval, ChatApprovalContinuationService::OUTCOME_ARGS_LOST, null);
+
+        $handler->__invoke(new ResumeApprovalCommand(42));
+
+        self::assertSame(Approval::STATUS_FAILED, $approval->getStatus());
     }
 
     public function testFailedExecutionContinuesTheThreadAsFailed(): void
@@ -119,12 +157,11 @@ final class ResumeApprovalCommandHandlerTest extends TestCase
 
     public function testAnApprovedCallThatIsBlockedNowDidNotRunAndSaysSo(): void
     {
-        [$handler, $mocks] = $this->handler();
+        [$handler, $mocks] = $this->handler($this->invokerWhosePolicyBlocks());
         $approval = $this->approval('chat:11');
         $mocks['approvals']->expects(self::any())->method('find')->with(42)->willReturn($approval);
         $mocks['registry']->expects(self::any())->method('get')->willReturn($this->descriptor(ToolSource::Custom));
         $mocks['httpExecutor']->expects(self::never())->method('execute');
-        $handler->setToolInvoker($this->invokerWhosePolicyBlocks());
 
         $approval->expects(self::never())->method('markExecuted');
         $approval->expects(self::once())->method('markFailed')->with('execution_failed');
@@ -261,7 +298,7 @@ final class ResumeApprovalCommandHandlerTest extends TestCase
     /**
      * @return array{0: ResumeApprovalCommandHandler, 1: array<string, MockObject>}
      */
-    private function handler(): array
+    private function handler(?ToolInvoker $invoker = null): array
     {
         $approvals = $this->createMock(ApprovalRepository::class);
         $registry = $this->createMock(ToolRegistry::class);
@@ -269,8 +306,6 @@ final class ResumeApprovalCommandHandlerTest extends TestCase
         $users->method('find')->willReturn($this->createStub(User::class));
         $customTools = $this->createMock(CustomToolRepository::class);
         $httpExecutor = $this->createMock(HttpToolExecutor::class);
-        $mcpServers = $this->createMock(McpServerConfigRepository::class);
-        $mcpClient = $this->createMock(McpClient::class);
         $notifier = $this->createMock(ApprovalRealtimeNotifier::class);
         $continuation = $this->createMock(ChatApprovalContinuationService::class);
         $bus = $this->createMock(MessageBusInterface::class);
@@ -280,10 +315,8 @@ final class ResumeApprovalCommandHandlerTest extends TestCase
             $approvals,
             $registry,
             $users,
-            $customTools,
-            $httpExecutor,
-            $mcpServers,
-            $mcpClient,
+            $invoker ?? new ToolInvoker([new CustomHttpToolExecutor($logger, $customTools, $httpExecutor)]),
+            ApprovalArgsFactory::create(),
             $notifier,
             $continuation,
             $bus,

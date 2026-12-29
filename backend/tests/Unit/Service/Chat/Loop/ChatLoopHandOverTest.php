@@ -24,6 +24,7 @@ use App\Service\Chat\Loop\ChatLoopGate;
 use App\Service\Chat\Loop\ChatLoopModels;
 use App\Service\Chat\Loop\ChatLoopPrompt;
 use App\Service\Chat\Loop\ChatLoopScopes;
+use App\Service\Chat\Loop\ChatLoopTools;
 use App\Service\Chat\Loop\ChatLoopTurn;
 use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunEvents;
@@ -488,6 +489,27 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         self::assertNotContains(ChatRunEvents::TEXT, array_map(static fn (array $s): string => (string) $s['metadata']['event'], $this->statuses), 'text goes to the answer, not to the statuses');
         self::assertContains(ChatRunEvents::ENDED, $this->eventNames($runId));
         self::assertSame($runId, $this->row?->getUuid());
+    }
+
+    /** The first answer already wrote everything and ticked its plan: it is the answer, not a sentence of the step list. */
+    public function testAFirstAnswerThatIsCompleteIsOnlyFinished(): void
+    {
+        $answer = trim(str_repeat('The release fixed the login for everyone. ', 5));
+        $model = $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::calls(ChatLoopTools::FINISH, ['result' => '', 'outcome' => 'done'])));
+        $turn = $this->turn();
+        $chatTurn = $this->chatTurn();
+        $call = $turn->prepare($chatTurn, $this->choice(), $this->messages(), [], $this->options());
+        self::assertNotNull($call);
+
+        $first = $this->firstAnswer($answer, ChatLoopTools::UPDATE_PLAN, ['items' => [['text' => 'Say what changed', 'state' => 'done']]]);
+        $meta = $turn->handOver($call, $chatTurn, $this->choice(), $first, $this->stream(...), $this->progress(...));
+
+        $runId = (string) $meta[ChatRunDelivery::META];
+        self::assertCount(1, $model->calls);
+        self::assertSame([ChatLoopTools::FINISH], $model->offered(0));
+        self::assertSame($answer, ChatRunDelivery::text($this->stored($runId)));
+        self::assertSame('', trim(implode('', $this->streamed)));
+        self::assertNotContains(ChatRunEvents::SAID, $this->eventNames($runId));
     }
 
     /** A worker answers a message that waited. If it watched the run, the run and all other work would wait for the worker. */

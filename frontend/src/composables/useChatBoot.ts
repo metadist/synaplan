@@ -83,7 +83,7 @@ async function startAsGuest(ctx: BootContext): Promise<void> {
       history.messages.push(...loaded)
       await nextTick()
       if (options.isUnmounted()) return
-      options.scrollToBottom()
+      options.scrollToBottom(true)
     }
     options.resumeRun()
   }

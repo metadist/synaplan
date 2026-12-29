@@ -104,12 +104,15 @@ final class SavedTaskRunRepositoryTest extends KernelTestCase
         $connection = $container->get(Connection::class);
 
         $approval = new Approval(random_int(900_000_000, 999_999_999), 'task_run:1:n1', 'mcp:1:create', 'write', time() - 10);
+        $approval->setArgs(['subject' => 'Offer', 'items' => [], 'price' => 1.0]);
+        $approval->sealArgs('v2:sealed');
         $approvals->save($approval);
         $id = (int) $approval->getId();
 
         self::assertTrue($approvals->expireIfPending($id, time()));
         self::assertFalse($approvals->expireIfPending($id, time()), 'a second sweep must not expire it again');
         self::assertSame(Approval::STATUS_EXPIRED, $connection->fetchOne('SELECT BSTATUS FROM BAPPROVALS WHERE BID = :id', ['id' => $id]));
+        self::assertSame(['subject' => 'Offer', 'items' => [], 'price' => 1.0], json_decode((string) $connection->fetchOne('SELECT BARGS FROM BAPPROVALS WHERE BID = :id', ['id' => $id]), true));
 
         $connection->executeStatement('DELETE FROM BAPPROVALS WHERE BID = :id', ['id' => $id]);
     }
@@ -134,6 +137,32 @@ final class SavedTaskRunRepositoryTest extends KernelTestCase
         self::assertSame([], $repo->findWaitingWithAnswer(time() + 60), 'an older answer stays history');
     }
 
+    /** Approved, but its run was stopped before the call: the row stays as it is and only forgets the encrypted copy. */
+    public function testOnlyAnApprovalUnusedForLongForgetsItsArguments(): void
+    {
+        self::bootKernel();
+        $approvals = static::getContainer()->get(ApprovalRepository::class);
+        $connection = static::getContainer()->get(Connection::class);
+        $owner = random_int(900_000_000, 999_999_999);
+        $ids = [];
+        foreach (['unused' => time() - 100_000, 'recent' => time() - 10] as $name => $expiresAt) {
+            $approval = new Approval($owner, 'chat_run:1', 'mcp:1:create', 'write', $expiresAt);
+            $approval->setArgs(['subject' => 'Offer']);
+            $approval->sealArgs('v2:sealed');
+            $approval->markApproved($owner);
+            $approvals->save($approval);
+            $ids[$name] = (int) $approval->getId();
+        }
+
+        $approvals->forgetArgsOfUnusedApprovals(time() - 86_400);
+
+        $row = static fn (int $id): array => (array) $connection->fetchAssociative('SELECT BSTATUS, BARGS FROM BAPPROVALS WHERE BID = :id', ['id' => $id]);
+        self::assertSame(Approval::STATUS_APPROVED, $row($ids['unused'])['BSTATUS']);
+        self::assertSame(['subject' => 'Offer'], json_decode((string) $row($ids['unused'])['BARGS'], true));
+        self::assertSame(['subject' => 'Offer', Approval::ARGS_SEALED => 'v2:sealed'], json_decode((string) $row($ids['recent'])['BARGS'], true));
+        $connection->executeStatement('DELETE FROM BAPPROVALS WHERE BOWNERID = :owner', ['owner' => $owner]);
+    }
+
     /**
      * @return iterable<string, array{string, bool, string}>
      */
@@ -151,8 +180,11 @@ final class SavedTaskRunRepositoryTest extends KernelTestCase
         $approvals = static::getContainer()->get(ApprovalRepository::class);
         $approval = $approvals->find($this->approval($approvals, 'task_run:'.random_int(900_000_000, 999_999_999).':n1', $status));
         self::assertInstanceOf(Approval::class, $approval);
+        $approval->sealArgs('v2:sealed');
+        $approvals->save($approval);
 
         self::assertSame($closes, $approvals->closeIfOpen($approval, 'The run ended.'));
+        self::assertSame($closes ? null : 'v2:sealed', $approval->getSealedArgs());
         self::assertFalse($approvals->closeIfOpen($approval, 'Again.'));
         self::assertSame([$after, $closes ? 'The run ended.' : null], [$approval->getStatus(), $approval->getResultRef()]);
     }

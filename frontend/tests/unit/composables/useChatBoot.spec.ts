@@ -215,7 +215,7 @@ describe('useChatBoot as a guest', () => {
       { id: 1, role: 'user' },
       { id: 2, role: 'user' },
     ])
-    expect(options.scrollToBottom).toHaveBeenCalled()
+    expect(options.scrollToBottom).toHaveBeenCalledWith(true)
     expect(options.resumeRun).toHaveBeenCalled()
     expect(focusComposer).toHaveBeenCalled()
     expect(options.pinnedAssistant.markBootstrapped).toHaveBeenCalled()

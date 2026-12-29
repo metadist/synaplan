@@ -8,6 +8,7 @@ use App\Entity\Approval;
 use App\Entity\User;
 use App\Repository\ApprovalRepository;
 use App\Repository\UserRepository;
+use App\Service\Hub\HubApprovals;
 use App\Service\Iam\AuditLogWriter;
 use App\Service\Tool\Custom\HeaderMap;
 use App\Service\Tool\Policy\SkillChoices;
@@ -31,6 +32,7 @@ final readonly class ApprovalService
     public function __construct(
         private ApprovalRepository $approvals,
         private ApprovalArgsRedactor $redactor,
+        private ApprovalArgs $args,
         private ToolsConfig $toolsConfig,
         private ApprovalRealtimeNotifier $realtime,
         private AuditLogWriter $auditLogWriter,
@@ -42,20 +44,10 @@ final readonly class ApprovalService
     }
 
     /**
-     * Arguments the tool will actually receive. The stored row may also carry
-     * the masked request shown on the card.
+     * Opens an approval for one call. The card, the mails and the events get
+     * the masked arguments; the call itself runs with the ones given here
+     * ({@see ApprovalArgs}).
      *
-     * @return array<string, mixed>
-     */
-    public static function executionArgs(Approval $approval): array
-    {
-        $args = $approval->getArgs() ?? [];
-        unset($args['resolvedRequest']);
-
-        return $args;
-    }
-
-    /**
      * @param array<string, mixed>      $args
      * @param array<string, mixed>|null $resolvedRequest method, url, masked headers, body
      */
@@ -72,10 +64,14 @@ final readonly class ApprovalService
         $redacted = $this->redactor->redact($args);
         $maskedRequest = $this->maskResolvedRequest($resolvedRequest);
         if (null !== $maskedRequest) {
-            $redacted['resolvedRequest'] = $maskedRequest;
+            $redacted[Approval::ARGS_RESOLVED_REQUEST] = $maskedRequest;
         }
         $approval->setArgs($redacted);
-        $approval->setPreview($this->redactor->preview($tool->title, $this->redactor->redact($args)));
+        // A hub client asks again with its own arguments, so the row needs none.
+        if (!HubApprovals::isHubRequester($requestedBy)) {
+            $this->args->seal($approval, $args);
+        }
+        $approval->setPreview($this->redactor->preview($tool->title, $args));
         $this->approvals->save($approval);
         $this->realtime->pending($approval);
         $this->auditLogWriter->record(
@@ -256,7 +252,7 @@ final readonly class ApprovalService
      */
     private function resolvedRequest(Approval $approval): ?array
     {
-        $stored = $approval->getArgs()['resolvedRequest'] ?? null;
+        $stored = $approval->getArgs()[Approval::ARGS_RESOLVED_REQUEST] ?? null;
 
         return is_array($stored) ? $this->maskResolvedRequest($stored) : null;
     }

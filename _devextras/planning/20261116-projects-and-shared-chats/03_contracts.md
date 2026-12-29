@@ -475,7 +475,16 @@ How a run ends (§0 #68): a turn without a work list ends when the model
 answers without a tool. A run with open `update_plan` items or ledger values
 is ended by the loop with one required `finish` (`{result, outcome}`),
 checked against the work list (§1.5.1). `finish` is offered only in that
-call.
+call. The person already reads an answer when a reply after the last tool
+result holds 150 characters or more and has no call beside it, or only the
+plan update that ticks every item; making a file of that text or sending it
+leaves it standing. Then the call quotes how the answer begins and asks only
+for what it lacks, and an empty `result` makes that text the answer
+(`ChatRunFinish`); at the budget limit the run ends with it, without the
+call. Else it asks for the complete answer, and an empty `result` is none. A
+plan update that ticks the last item with the answer there goes straight to
+the call; an empty `result` with `outcome` `partial` gives the model its
+tools back, once.
 
 ### 3.1 `ask_user`
 

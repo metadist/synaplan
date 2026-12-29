@@ -21,7 +21,7 @@ use App\Service\Tool\ToolRegistry;
  * The approval every send of a run passes (§0 #187): the policy decides
  * before anything leaves the chat, the person approves on the card or has
  * chosen "Always allow", and the call that runs after an approval sends
- * what the card showed, not what the model asked for.
+ * what was approved, whatever the model writes the second time.
  */
 final readonly class ChatRunSendGate
 {
@@ -75,7 +75,7 @@ final readonly class ChatRunSendGate
         }
         $approved = $this->approvals->approvedArgs($approvalId, $state, $tool);
         if (null === $approved) {
-            return $this->approvals->notRun($approvalId, $state);
+            return $this->approvals->notRun($approvalId, $state, $tool);
         }
 
         return $approved;

@@ -9,6 +9,7 @@ use App\Service\Chat\Loop\ChatRunAnswer;
 use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunEnd;
 use App\Service\Chat\Loop\ChatRunEvents;
+use App\Service\Chat\Loop\ChatRunFinish;
 use App\Service\Chat\Loop\ChatRunModelFailed;
 use App\Service\Chat\Loop\ChatRunQuestions;
 use App\Service\Chat\Loop\ChatRunReply;
@@ -322,8 +323,8 @@ final class ChatRunStepTest extends ChatLoopCase
         self::assertSame([ChatLoopTools::FINISH], $model->offered(4));
         self::assertSame('required', $model->calls[4]['choice']);
         // Several Claude models refuse a call that ends on the model's own words.
-        self::assertSame(['role' => 'user', 'content' => ChatRunAnswer::FINISH_REQUEST], $model->calls[4]['messages'][\count($model->calls[4]['messages']) - 1]);
-        self::assertNotContains(ChatRunAnswer::FINISH_REQUEST, array_column($stored->messages, 'content'));
+        self::assertSame(['role' => 'user', 'content' => ChatRunFinish::REQUEST], $model->calls[4]['messages'][\count($model->calls[4]['messages']) - 1]);
+        self::assertNotContains(ChatRunFinish::REQUEST, array_column($stored->messages, 'content'));
         self::assertContains(ChatRunEvents::PLAN, $this->eventNames($state->runId));
         self::assertFalse($model->listened[4], 'a finish call is not streamed: its answer is a tool argument');
         self::assertSame("Searching now.\n\nAll done.\n\nHere is the comparison.", ChatRunDelivery::text($stored));

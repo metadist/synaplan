@@ -25,11 +25,6 @@ final readonly class ChatRunAnswer
     /** Replies in a row whose tool call could not be read, before the run answers with what it has. */
     public const MAX_REJECTED = 2;
 
-    /** Behind the transcript of the finish call. Without it the call ends on the model's own words, which several Claude models refuse. */
-    public const FINISH_REQUEST = 'Every item of the plan is done. Call finish now with the complete final answer for the person.';
-
-    public const JSON_REQUEST = 'Reply with only a JSON object {"result": "<the complete final answer>", "outcome": "done" or "partial"} and nothing else.';
-
     public function __construct(
         private ChatRunEvents $events,
         private int $maxToolsPerStep,
@@ -84,7 +79,7 @@ final readonly class ChatRunAnswer
             return ChatRunStep::UNIT;
         }
         if (ChatRunState::MODE_FINISH_JSON === $state->mode) {
-            $this->end($state, ChatRunEnd::FinishFallback, $state->lastAssistantText());
+            $this->end($state, ChatRunEnd::FinishFallback, ChatRunFinish::written($state) ?? $state->lastAssistantText());
 
             return null;
         }
@@ -304,6 +299,9 @@ final readonly class ChatRunAnswer
             }
             $state->messages[] = ['role' => 'tool', 'tool_call_id' => $call['id'], 'name' => $call['name'], 'content' => $answer];
         }
+        if (ChatRunFinish::dueAfter($state, $reply)) {
+            $state->mode = ChatRunState::MODE_FINISH;
+        }
 
         return ChatRunStep::UNIT;
     }
@@ -388,7 +386,10 @@ final readonly class ChatRunAnswer
             if (ChatLoopTools::FINISH !== $call['name']) {
                 continue;
             }
-            $result = ChatLoopTools::finishResult($call['args']);
+            if (ChatRunFinish::goesOn($state, $call['args'])) {
+                return self::goOn($state);
+            }
+            $result = ChatRunFinish::answer($state, $call['args']);
             if (null !== $result) {
                 $this->end($state, ChatRunEnd::Finished, $result);
 
@@ -400,8 +401,8 @@ final readonly class ChatRunAnswer
         return ChatRunStep::UNIT;
     }
 
-    /** Ends the run either way: with the JSON result, or with the best text the run has. */
-    private function finishJson(ChatRunState $state, ChatRunReply $reply): null
+    /** Ends the run with the JSON result, or with the best text it has, unless the model asks for its tools back. */
+    private function finishJson(ChatRunState $state, ChatRunReply $reply): ?string
     {
         $text = trim($reply->content);
         if (1 === preg_match('/^```(?:json)?\s*(.*?)\s*```$/s', $text, $fence)) {
@@ -412,15 +413,27 @@ final readonly class ChatRunAnswer
         } catch (\JsonException) {
             $data = null;
         }
-        $result = \is_array($data) ? ChatLoopTools::finishResult($data) : null;
+        if (\is_array($data) && ChatRunFinish::goesOn($state, $data)) {
+            return self::goOn($state);
+        }
+        $result = \is_array($data) ? ChatRunFinish::answer($state, $data) : null;
         if (null !== $result) {
             $this->end($state, ChatRunEnd::Finished, $result);
         } else {
-            // Prose is shown; a broken JSON attempt is not.
+            // Prose is shown when nothing was, as "nothing is missing" may be all it says; a broken JSON attempt is not.
             $plain = '' !== $text && !str_starts_with($text, '{') && !str_starts_with($text, '```') ? $reply->content : null;
-            $this->end($state, ChatRunEnd::FinishFallback, $plain ?? $state->lastAssistantText());
+            $this->end($state, ChatRunEnd::FinishFallback, ChatRunFinish::written($state) ?? $plain ?? $state->lastAssistantText());
         }
 
         return null;
+    }
+
+    /** Back to the working calls, with every tool. */
+    private static function goOn(ChatRunState $state): string
+    {
+        $state->mode = ChatRunState::MODE_FREE;
+        $state->messages[] = ['role' => 'user', 'content' => ChatRunFinish::GO_ON];
+
+        return ChatRunStep::UNIT;
     }
 }

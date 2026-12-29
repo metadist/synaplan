@@ -74,7 +74,7 @@ final readonly class ChatRunKnowledge
         if (null !== $approvalId) {
             $approved = $this->approvals->approvedArgs($approvalId, $state, $descriptor->name);
             if (null === $approved) {
-                return $this->approvals->notRun($approvalId, $state);
+                return $this->approvals->notRun($approvalId, $state, $descriptor->name);
             }
             $send = $approved;
         }

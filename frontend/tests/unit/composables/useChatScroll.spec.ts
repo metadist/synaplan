@@ -24,16 +24,40 @@ vi.mock('@/stores/chats', () => ({ useChatsStore: () => ({ activeChatId: 5 }) })
 /** A scroll area whose height the test sets: jsdom lays nothing out. */
 function scrollArea(height: number, client = 400) {
   const el = document.createElement('div')
-  const box = { top: 0, height }
-  Object.defineProperty(el, 'clientHeight', { get: () => client })
+  el.append(document.createElement('div'))
+  const box = { top: 0, height, client }
+  Object.defineProperty(el, 'clientHeight', { get: () => box.client })
   Object.defineProperty(el, 'scrollHeight', { get: () => box.height })
   Object.defineProperty(el, 'scrollTop', {
     get: () => box.top,
     set: (value: number) => {
-      box.top = Math.max(0, Math.min(value, box.height - client))
+      box.top = Math.max(0, Math.min(value, box.height - box.client))
     },
   })
   return { el, box }
+}
+
+/** Every observer the scroll area started, to report a new size by hand. */
+const observers: { seen: Set<Element>; report: () => void }[] = []
+
+class FakeResizeObserver {
+  seen = new Set<Element>()
+  report: () => void
+  constructor(callback: () => void) {
+    this.report = callback
+    observers.push(this)
+  }
+  observe(el: Element) {
+    this.seen.add(el)
+  }
+  disconnect() {
+    this.seen.clear()
+  }
+}
+
+/** The element took a new height: whoever watches it hears of it. */
+function resized(el: Element) {
+  for (const observer of observers) if (observer.seen.has(el)) observer.report()
 }
 
 let wrapper: VueWrapper | null = null
@@ -69,6 +93,8 @@ async function addMessage() {
 
 beforeEach(() => {
   shared.store = reactive({ answer: null })
+  observers.length = 0
+  vi.stubGlobal('ResizeObserver', FakeResizeObserver)
   history.store = reactive({
     messages: [],
     hasMoreMessages: false,
@@ -80,6 +106,8 @@ beforeEach(() => {
 afterEach(() => {
   wrapper?.unmount()
   wrapper = null
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 describe('useChatScroll', () => {
@@ -229,6 +257,27 @@ describe('useChatScroll', () => {
     expect(box.top).toBe(900)
   })
 
+  it('keeps a reader at the start of a long answer read along when the area gets smaller', async () => {
+    const { el, box } = scrollArea(1000)
+    useScroll(el)
+    await addMessage()
+    const answer = document.createElement('div')
+    answer.dataset.testid = 'message-container'
+    answer.getBoundingClientRect = () => ({ top: 500 - box.top }) as DOMRect
+    el.append(answer)
+    box.height = 2000
+    shared.store!.answer = { parts: [{ type: 'text', content: 'Two metres' }] }
+    await nextTick()
+    await nextTick()
+    const start = box.top
+    expect(start).toBeLessThan(500)
+
+    box.client = 300
+    resized(el)
+    await nextTick()
+    expect(box.top).toBe(start)
+  })
+
   it('shows the end of an answer once the finished message replaces it', async () => {
     const { el, box } = scrollArea(1000)
     const api = useScroll(el)
@@ -262,5 +311,171 @@ describe('useChatScroll', () => {
     await nextTick()
     await nextTick()
     expect(box.top).toBe(674)
+  })
+
+  /** A chat with one message, opened at its end; `grow` lets its content grow. */
+  async function openedChat() {
+    const area = scrollArea(1000)
+    const api = useScroll(area.el)
+    history.store!.messages.push({ id: 'a', parts: [] })
+    api.scrollToBottom(true)
+    await nextTick()
+    const grow = (by: number) => {
+      area.box.height += by
+      resized(area.el.firstElementChild!)
+    }
+    return { ...area, api, grow }
+  }
+
+  it('stays at the newest message of an opened chat when a picture arrives late', async () => {
+    const { box, grow } = await openedChat()
+    expect(box.top).toBe(600)
+
+    grow(300)
+    expect(box.top).toBe(900)
+    grow(300)
+    expect(box.top).toBe(1200)
+  })
+
+  it('does not take the browser holding its place for the reader leaving the end', async () => {
+    const { el, box, api } = await openedChat()
+
+    // A picture above the view grew: the browser scrolls along by part of it.
+    box.height += 300
+    await userScrollsTo(api, box, 700)
+    resized(el.firstElementChild!)
+
+    expect(box.top).toBe(900)
+  })
+
+  it('does not pull a reader back who scrolled up right after a late picture', async () => {
+    const { el, box, api, grow } = await openedChat()
+    grow(300)
+
+    el.dispatchEvent(new Event('wheel'))
+    await userScrollsTo(api, box, 400)
+    // The composer grows by a line.
+    box.client = 380
+    resized(el)
+
+    expect(box.top).toBe(400)
+  })
+
+  it('lets a reader leave the end of an opened chat without touching it', async () => {
+    const { box, api, grow } = await openedChat()
+
+    // The search of the browser scrolls without an event in the messages.
+    await userScrollsTo(api, box, 200)
+    grow(300)
+
+    expect(box.top).toBe(200)
+  })
+
+  it.each(['pointerdown', 'wheel', 'keydown'])(
+    'leaves the list where it is when it grows after the first %s of the reader',
+    async (name) => {
+      const { el, box, grow } = await openedChat()
+
+      el.dispatchEvent(new Event(name))
+      grow(300)
+
+      expect(box.top).toBe(600)
+    }
+  )
+
+  it('leaves the list where it is when it grows in a new turn', async () => {
+    const { box, api, grow } = await openedChat()
+
+    api.startTurn()
+    grow(300)
+
+    expect(box.top).toBe(600)
+  })
+
+  it('does not pull a running answer it opened on to its end once it is done', async () => {
+    const { box, grow } = await openedChat()
+    const answer = reactive({
+      id: 'b',
+      isStreaming: true,
+      parts: [{ type: 'text', content: 'The answer' }],
+    })
+    history.store!.messages.push(answer)
+    await nextTick()
+    await nextTick()
+
+    answer.isStreaming = false
+    await nextTick()
+    await nextTick()
+    const place = box.top
+    grow(300)
+
+    expect(box.top).toBe(place)
+  })
+
+  it('shows an empty chat from the top while its welcome grows', async () => {
+    const { el, box } = scrollArea(1000)
+    const api = useScroll(el)
+    api.scrollToBottom(true)
+    await nextTick()
+
+    box.height += 300
+    resized(el.firstElementChild!)
+
+    expect(box.top).toBe(0)
+  })
+
+  it('takes the button to the end away once the area shows the whole chat', async () => {
+    const { el, box, api } = await openedChat()
+    await userScrollsTo(api, box, 0)
+    expect(api.showJumpToBottom.value).toBe(true)
+
+    box.client = 900
+    resized(el)
+    expect(api.showJumpToBottom.value).toBe(true)
+
+    box.client = 1000
+    resized(el)
+    expect(api.showJumpToBottom.value).toBe(false)
+  })
+
+  it('shows the button to the end again once there is more below the reader', async () => {
+    const { el, box, api } = await openedChat()
+    await userScrollsTo(api, box, 0)
+    box.client = 1000
+    resized(el)
+    expect(api.showJumpToBottom.value).toBe(false)
+
+    box.client = 400
+    resized(el)
+    expect(api.showJumpToBottom.value).toBe(true)
+  })
+
+  it('shows no button to the end for an answer that grows below its pinned start', async () => {
+    const { box, api, grow } = await openedChat()
+
+    api.startTurn()
+    grow(500)
+
+    expect(box.top).toBe(600)
+    expect(api.showJumpToBottom.value).toBe(false)
+  })
+
+  it('keeps the button to the end while the chat is hidden', async () => {
+    const { el, box, api } = await openedChat()
+    await userScrollsTo(api, box, 0)
+
+    Object.assign(box, { height: 0, client: 0 })
+    resized(el)
+
+    expect(api.showJumpToBottom.value).toBe(true)
+  })
+
+  it('takes the button to the end away once the chat gets short enough', async () => {
+    const { box, api, grow } = await openedChat()
+    await userScrollsTo(api, box, 0)
+
+    grow(-600)
+
+    expect(api.showJumpToBottom.value).toBe(false)
   })
 })

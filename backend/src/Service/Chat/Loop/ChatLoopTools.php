@@ -51,7 +51,7 @@ final class ChatLoopTools
             self::FINISH,
             'End the work with the final answer for the person.',
             [
-                'result' => ['type' => 'string', 'description' => 'The complete final answer, in the language of the person.'],
+                'result' => ['type' => 'string', 'description' => 'The final answer, in the language of the person: complete, or only what is missing when you are told that the person already reads your text.'],
                 'outcome' => ['type' => 'string', 'enum' => ['done', 'partial'], 'description' => 'done when every step was done, partial otherwise.'],
             ],
             ['result', 'outcome'],

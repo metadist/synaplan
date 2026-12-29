@@ -19,6 +19,9 @@ final readonly class ApprovalExpiryService
     /** Longer than any run works before it pauses; older answers are history. */
     private const ANSWER_LOOKBACK_SECONDS = 86400;
 
+    /** An approved call runs within minutes. A day after the approval's lifetime it does not run any more. */
+    private const UNUSED_AFTER_SECONDS = 86400;
+
     public function __construct(
         private ApprovalRepository $approvalRepository,
         private UnapprovedTaskRun $unapprovedRun,
@@ -55,6 +58,7 @@ final readonly class ApprovalExpiryService
         // An approved hub call runs when its client asks again; one nobody
         // asked for again within the approval's lifetime must not stay approved.
         $count += $this->approvalRepository->expireApproved(HubApprovals::REQUESTER_PREFIX, $now->getTimestamp());
+        $this->approvalRepository->forgetArgsOfUnusedApprovals($now->getTimestamp() - self::UNUSED_AFTER_SECONDS);
         if ($count > 0) {
             $this->logger->info('Expired pending approvals', ['count' => $count]);
         }

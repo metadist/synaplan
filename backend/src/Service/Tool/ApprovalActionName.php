@@ -22,7 +22,7 @@ final readonly class ApprovalActionName
     private const UNNAMED_KEY = 'email.approval_request.unnamed_tool';
     /** The title of a skill is its capability code, not a name. */
     private const SKILL_PREFIX = 'skill:';
-    /** The mail is rendered from Markdown, and a title is free text of another person: `of()` never returns a link. */
+    /** The notice is rendered from Markdown, and a title is free text of another person: `of()` never returns a link. The digest shows `summary()` as it stands. */
     private const LINK_MARKUP = '~[\[\]<>]|\(?[a-z][a-z0-9+.-]*://[^\s)]*\)?~iu';
     private const MAX_CHARS = 120;
 
@@ -54,7 +54,7 @@ final readonly class ApprovalActionName
         $name = $this->ofBuiltIn($approval->getTool(), $locale)
             ?? ('' === trim($title) || $title === $approval->getTool() ? $this->unnamed($locale) : $title);
 
-        return '' === $details ? $name : $name.ApprovalArgsRedactor::TITLE_END.$details;
+        return trim((string) preg_replace('/\s+/u', ' ', '' === $details ? $name : $name.ApprovalArgsRedactor::TITLE_END.$details));
     }
 
     /** Null for a tool that brings its own title. */

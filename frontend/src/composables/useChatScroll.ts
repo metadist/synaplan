@@ -32,23 +32,55 @@ interface ScrollState {
   // The scrollTop value we last set programmatically, so a scroll event can
   // tell our own scroll adjustments apart from genuine user scrolling.
   expectedScrollTop: number
+  // The height of the list when it was last put at its end.
+  heightAtEnd: number
   // A jump to a quoted or linked message scrolls on its own; the scroll
   // handler stays out.
   focusScroll: boolean
   lastResizePinAt: number
+  // The chat was just opened at its newest message and nobody has touched it:
+  // a picture that arrives late must not push that message out of view.
+  justOpened: boolean
 }
 
+function newScrollState(container: Ref<HTMLElement | null>, isEmpty: () => boolean): ScrollState {
+  return {
+    container,
+    isEmpty,
+    autoScroll: ref(true),
+    stickToBottom: false,
+    expectedScrollTop: 0,
+    heightAtEnd: 0,
+    focusScroll: false,
+    lastResizePinAt: 0,
+    justOpened: false,
+  }
+}
+
+/** Puts the list at its end and notes where that is, for the scroll handler. */
+function putAtEnd(state: ScrollState, root: HTMLElement): void {
+  root.scrollTop = root.scrollHeight
+  // Read the clamped value back so the scroll guard recognises this as a
+  // programmatic scroll.
+  state.expectedScrollTop = root.scrollTop
+  state.heightAtEnd = root.scrollHeight
+}
+
+/** `force` is the opening of a chat; without it only a reader who follows is moved. */
 function scrollToEnd(state: ScrollState, force: boolean): void {
   if ((!force && !state.autoScroll.value) || !state.container.value) return
   nextTick(() => {
     const root = state.container.value
     if (!root) return
-    // An empty chat has no newest message: its welcome is read from the top.
-    root.scrollTop = state.isEmpty() ? 0 : root.scrollHeight
-    // Read the clamped value back so the scroll guard recognises this as a
-    // programmatic scroll.
-    state.expectedScrollTop = root.scrollTop
+    if (state.isEmpty()) {
+      // An empty chat has no newest message: its welcome is read from the top.
+      root.scrollTop = 0
+      state.expectedScrollTop = 0
+    } else {
+      putAtEnd(state, root)
+    }
     state.autoScroll.value = true
+    if (force) state.justOpened = true
   })
 }
 
@@ -56,6 +88,7 @@ function scrollToEnd(state: ScrollState, force: boolean): void {
 // reaches the top of the container. Computed purely from measured DOM offsets
 // so it behaves identically on small and large screens.
 function followStreaming(state: ScrollState): void {
+  state.justOpened = false
   if (!state.autoScroll.value || !state.container.value) return
   nextTick(() => {
     const root = state.container.value
@@ -87,10 +120,15 @@ function followStreaming(state: ScrollState): void {
 // is NOT at the bottom) from real user scrolling. Only the latter may toggle
 // auto-follow off/on.
 function noteUserScroll(state: ScrollState, root: HTMLElement): void {
+  // A picture above the view that takes its real size makes the browser scroll
+  // along, before pinAfterGrowth hears of the new height.
+  const isAnchored = state.justOpened && root.scrollHeight !== state.heightAtEnd
   const isProgrammatic =
+    isAnchored ||
     Math.abs(root.scrollTop - state.expectedScrollTop) <= 1 ||
     Date.now() - state.lastResizePinAt < RESIZE_PIN_GRACE_MS
   if (isProgrammatic) return
+  state.justOpened = false
   const atBottom = isAtBottom(root)
   state.autoScroll.value = atBottom
   // Scrolling to the very bottom opts into bottom-following; scrolling up
@@ -139,26 +177,58 @@ function pinAfterResize(state: ScrollState, streaming: boolean): void {
     followStreaming(state)
     return
   }
-  root.scrollTop = root.scrollHeight
-  state.expectedScrollTop = root.scrollTop
+  putAtEnd(state, root)
 }
 
-/** Pins the list again whenever its area changes height, until the owner unmounts. */
-function pinOnResize(state: ScrollState, isStreaming: () => boolean): void {
-  const observer =
-    typeof ResizeObserver === 'undefined'
-      ? null
-      : new ResizeObserver(() => pinAfterResize(state, isStreaming()))
+// The messages of a chat that was just opened grew: a picture took its real
+// size, a diagram was drawn. Later growth is the reader's own doing (a section
+// they opened) or a new turn, and both stay where they are.
+function pinAfterGrowth(state: ScrollState, streaming: boolean): void {
+  const root = state.container.value
+  if (!root || !state.justOpened || streaming || state.isEmpty()) return
+  putAtEnd(state, root)
+}
+
+// What a reader does first in the messages of an opened chat.
+const READER_EVENTS = ['pointerdown', 'wheel', 'keydown'] as const
+
+/**
+ * Watches the height of the area and of the messages in it, until the owner
+ * unmounts: a change of either sends no scroll event of its own.
+ */
+function watchHeights(state: ScrollState, isStreaming: () => boolean, onChange: () => void): void {
+  if (typeof ResizeObserver === 'undefined') return
+  const area = new ResizeObserver(() => {
+    pinAfterResize(state, isStreaming())
+    onChange()
+  })
+  const messages = new ResizeObserver(() => {
+    pinAfterGrowth(state, isStreaming())
+    onChange()
+  })
+  const onReader = () => {
+    state.justOpened = false
+  }
   // The container is conditional (provider setup replaces it), so follow the ref.
   watch(
     state.container,
     (root, previous) => {
-      if (previous) observer?.unobserve(previous)
-      if (root) observer?.observe(root)
+      area.disconnect()
+      messages.disconnect()
+      for (const name of READER_EVENTS) {
+        previous?.removeEventListener(name, onReader)
+        root?.addEventListener(name, onReader, { passive: true })
+      }
+      if (!root) return
+      area.observe(root)
+      if (root.firstElementChild) messages.observe(root.firstElementChild)
     },
     { immediate: true }
   )
-  onUnmounted(() => observer?.disconnect())
+  onUnmounted(() => {
+    area.disconnect()
+    messages.disconnect()
+  })
 }
 
 /** The characters of the streaming answer: grows while it streams, 0 without one. */
@@ -179,11 +249,11 @@ function partsLength(parts: Part[]): number {
 }
 
 /** Follows new messages and a growing answer, the reader's own or one read along. */
-function followAnswers(state: ScrollState): void {
+function followAnswers(state: ScrollState, onHeight: () => void): void {
   const historyStore = useHistoryStore()
   const shared = useSharedChatStore()
   const isStreaming = () => historyStore.messages.some((m) => m.isStreaming)
-  pinOnResize(state, () => shared.answer !== null || isStreaming())
+  watchHeights(state, () => shared.answer !== null || isStreaming(), onHeight)
 
   // Two targeted watchers instead of one deep one, which fired on every
   // streaming chunk and memory update and made the container thrash: a new
@@ -217,17 +287,14 @@ function followAnswers(state: ScrollState): void {
 export function useChatScroll(container: Ref<HTMLElement | null>) {
   const historyStore = useHistoryStore()
   const chatsStore = useChatsStore()
-  const state: ScrollState = {
-    container,
-    isEmpty: () => historyStore.messages.length === 0,
-    autoScroll: ref(true),
-    stickToBottom: false,
-    expectedScrollTop: 0,
-    focusScroll: false,
-    lastResizePinAt: 0,
-  }
+  const state = newScrollState(container, () => historyStore.messages.length === 0)
 
-  const { showJumpToBottom, jumpToBottom: startJump, noteScroll } = useJumpToBottom(container)
+  const {
+    showJumpToBottom,
+    jumpToBottom: startJump,
+    noteScroll,
+    noteResize,
+  } = useJumpToBottom(container)
   const jumpToBottom = () => {
     if (!startJump()) return
     state.autoScroll.value = true
@@ -255,7 +322,7 @@ export function useChatScroll(container: Ref<HTMLElement | null>) {
     await loadOlderAtTop(state, loadOlder)
   }
 
-  followAnswers(state)
+  followAnswers(state, () => noteResize(state.autoScroll.value))
 
   return {
     showJumpToBottom,
@@ -266,6 +333,7 @@ export function useChatScroll(container: Ref<HTMLElement | null>) {
     startTurn: () => {
       state.autoScroll.value = true
       state.stickToBottom = false
+      state.justOpened = false
     },
     /**
      * A cut-off answer is continued: the new text arrives at its end, so its
@@ -277,10 +345,12 @@ export function useChatScroll(container: Ref<HTMLElement | null>) {
       const atBottom = root !== null && isAtBottom(root)
       state.autoScroll.value = atBottom
       state.stickToBottom = atBottom
+      state.justOpened = false
     },
     /** A jump to one message is about to scroll the list. */
     beforeFocusScroll: () => {
       state.focusScroll = true
+      state.justOpened = false
     },
     /** The jump landed: stay on that message instead of following the bottom. */
     afterFocusScroll: () => {

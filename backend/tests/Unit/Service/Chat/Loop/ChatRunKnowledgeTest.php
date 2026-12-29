@@ -22,6 +22,7 @@ use App\Service\Tool\SideEffect;
 use App\Service\Tool\ToolDescriptor;
 use App\Service\Tool\ToolRegistry;
 use App\Service\Tool\ToolSource;
+use App\Tests\Support\ApprovalArgsFactory;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
 
@@ -135,7 +136,7 @@ final class ChatRunKnowledgeTest extends TestCase
         return new ChatRunKnowledge(
             $registry,
             $invoker ?? $this->createStub(ToolInvoker::class),
-            new ChatRunApprovals($approvals ?? $this->createStub(ApprovalRepository::class), new MockClock('2026-12-14 09:00:00')),
+            new ChatRunApprovals($approvals ?? $this->createStub(ApprovalRepository::class), new MockClock('2026-12-14 09:00:00'), ApprovalArgsFactory::create()),
         );
     }
 
