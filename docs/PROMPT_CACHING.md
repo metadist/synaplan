@@ -265,6 +265,12 @@ From the second message on, `BCACHED_TOKENS` should be most of
   `ChatLoopPrompt::projectNow()`. Claude caches whole blocks: there it is a
   block of its own, and `PromptCacheKey::LAST_BLOCK_ONCE` puts the marker before
   it.
+- A note behind the last message is named in the chat prompt, or the model
+  takes it for the person's words or for foreign text. A run keeps the chat
+  prompt of its first call, also through a wait and a deployment: when the
+  stored prompt does not name the note, the run keeps the old place
+  (`ChatLoopPrompt::projectNow()` returns null, and the system prompt carries
+  the project).
 - What a run needs in every call stands in its first call too, and one place
   decides on it. See `ChatRunCitationNote`.
 - Replay stored text, escaped with `TurnContextBlock::escape()`, never the

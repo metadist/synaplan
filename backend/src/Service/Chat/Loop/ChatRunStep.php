@@ -167,13 +167,13 @@ final readonly class ChatRunStep
     /** What every call of the run sends besides its transcript, for the room it takes: the system prompt and the project as it is now. */
     private static function fixed(ChatRunState $state, ChatRunScope $scope): string
     {
-        return ChatLoopPrompt::system($state, $scope).(ChatLoopPrompt::projectNow($scope) ?? '');
+        return ChatLoopPrompt::system($state, $scope).(ChatLoopPrompt::projectNow($state, $scope) ?? '');
     }
 
     private function call(ChatRunState $state, ChatRunScope $scope, ?int $limit): ?string
     {
         $messages = [['role' => 'system', 'content' => ChatLoopPrompt::system($state, $scope)], ...$state->messages];
-        $project = ChatLoopPrompt::projectNow($scope);
+        $project = ChatLoopPrompt::projectNow($state, $scope);
         if (null !== $project) {
             // Read for this call and never stored: the system prompt keeps the bytes of the turn's first call.
             $messages[] = ['role' => 'user', 'content' => $project];
