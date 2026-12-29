@@ -19,14 +19,35 @@ final class McpToolCatalogAdapterTest extends TestCase
     {
         $adapter = new McpToolCatalogAdapter($this->createMock(McpToolRegistry::class));
 
-        $this->assertSame('mcp__3__rag_search', $adapter->namespace(3, 'rag_search'));
-        $this->assertSame('mcp__3__weird_tool_name', $adapter->namespace(3, 'weird.tool/name'));
+        $this->assertSame(
+            ['rag_search' => 'mcp__3__rag_search', 'weird.tool/name' => 'mcp__3__weird_tool_name'],
+            $adapter->callNames(3, ['rag_search', 'weird.tool/name']),
+        );
         $this->assertTrue($adapter->isOurs('mcp__1__x'));
         $this->assertFalse($adapter->isOurs('Bash'));
         $this->assertSame(
             ['serverId' => 7, 'tool' => 'memory_search'],
             $adapter->parseNamespaced('mcp__7__memory_search'),
         );
+    }
+
+    public function testToolsThatWouldShareACallNameGetOneEach(): void
+    {
+        $adapter = new McpToolCatalogAdapter($this->createStub(McpToolRegistry::class));
+        $long = str_repeat('x', 130);
+        $tools = ['notes.list', 'notes_list', 'notes/list', $long.'1', $long.'2'];
+
+        $names = $adapter->callNames(3, $tools);
+
+        self::assertSame('mcp__3__notes_list', $names['notes_list'], 'the tool really called that keeps the name');
+        self::assertCount(5, array_unique($names));
+        foreach ($names as $name) {
+            self::assertMatchesRegularExpression('/^mcp__3__[a-zA-Z0-9_-]{1,120}$/', $name);
+        }
+        $reversed = $adapter->callNames(3, array_reverse($tools));
+        ksort($names);
+        ksort($reversed);
+        self::assertSame($names, $reversed, 'the order in which the server lists its tools does not matter');
     }
 
     /**
