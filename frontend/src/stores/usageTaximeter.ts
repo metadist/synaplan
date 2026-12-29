@@ -70,12 +70,6 @@ function parseCost(raw: string | number | null | undefined): number {
   return Number.isFinite(n) && n > 0 ? n : 0
 }
 
-/** In a chat several people write in, the others' prompts are not of this session. */
-function ownPrompts(messages: UsageSessionMessage[]): number {
-  const readerId = useAuthStore().user?.id ?? null
-  return messages.filter((one) => one.role === 'user' && isOwnTurn(one, readerId)).length
-}
-
 /** Sum every billed step that belongs to one assistant turn. */
 export function aggregateTurnUsage(
   usage?: MessageUsage | null,
@@ -348,15 +342,16 @@ export const useUsageTaximeterStore = defineStore('usageTaximeter', () => {
   /**
    * Rebuild the session from the loaded chat history (chat switch / reload).
    * Resets the session first, then folds in every assistant `usage` and counts
-   * user prompts. Day totals are NOT touched (they come from the server).
+   * the reader's own prompts. Day totals are NOT touched (server truth).
    */
   function seedFromHistory(messages: UsageSessionMessage[]): void {
     resetSession()
-    promptCount.value = ownPrompts(messages)
     let order = 0
     for (const message of messages) {
       order += 1
-      if (message.role === 'assistant') {
+      if (message.role === 'user') {
+        if (isOwnTurn(message, authStore.user?.id ?? null)) promptCount.value += 1
+      } else if (message.role === 'assistant') {
         const atMs = toEpochMs(message.timestamp, order)
         if (message.usage) {
           ingestUsage(message.usage, atMs)

@@ -1,5 +1,6 @@
 import { setActivePinia, createPinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ownPeople } from '@/utils/messagePeople'
 
 // Control the gating dependencies deterministically (no runtime config / no
 // real auth store) so the store logic can be exercised in isolation.
@@ -224,13 +225,13 @@ describe('usageTaximeter store', () => {
       expect(store.epochs.map((e) => e.tone)).toEqual(['a', 'b'])
     })
 
-    it('counts only the own prompts in a chat several people write in', () => {
+    it('counts only the prompts of the reader in a chat several people write in', () => {
       const store = useUsageTaximeterStore()
       store.seedFromHistory([
-        { role: 'user', timestamp: 1, people: ownPeople('user', 1, 5) },
-        { role: 'user', timestamp: 2, people: ownPeople('user', 2, 6) },
+        { role: 'user', people: ownPeople('user', 1, 11) },
+        { role: 'user', people: ownPeople('user', 2, 12) },
+        { role: 'user', people: ownPeople('user', 2, 13) },
       ])
-
       expect(store.promptCount).toBe(1)
     })
 

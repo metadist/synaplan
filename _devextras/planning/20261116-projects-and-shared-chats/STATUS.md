@@ -59,7 +59,7 @@ to them.
 | PJ58 | not started | — | The rest of R2, `06` §5 |
 | PJ57 | under way | #4228 | Take a project with you as one ZIP, off by default, also in the phone app (§0 #152). G36 is met; `dates.ics` came in a second pull request. See "PJ57: a project as one ZIP" at the end. |
 | PJ12 | merged | #4208, #4250, #4252 | Part 1: every message knows who wrote it, and a turn runs for that person. Part 2: "Can write" on a chat of a project, behind `PROJECTS.SHARING_ENABLED`, off. Part 3: the answers in such a chat come one after the other. See "PJ12, part 1" to "part 3" at the end. |
-| PJ13 | part 1 merged, part 2 in review | #4279, #4315 | Two pull requests (§0 #233). Part 1, on the server: each person sees only their own tokens and costs, in every chat and with the switch off as well (§0 #227, #232). Part 2, the app: names, "Can write" in the share dialog, the waiting mark and reading along, flag still off. See "PJ13, part 1" and "part 2" at the end. |
+| PJ13 | part 1 merged, part 2 in review | #4279, #4315 | Two pull requests (§0 #233). Part 1, on the server: each person sees only their own tokens and costs, in every chat and with the switch off as well (§0 #227, #232). Part 2, the app: names, "Can write" in the share dialog, the waiting mark and reading along, flag still off. See "PJ13, part 1" and "PJ13, the app" at the end. |
 | The rest of R3 and the final set | not started | — | `06` §5; every ☐ and Ask row of §0 waits for its step |
 
 ---
@@ -6357,7 +6357,7 @@ The flag migration that turns projects and mails as files on is #3778.
   - **For part 2:** a spoken answer in a chat several people write in has no
     `replyTo`, because the voice turn stores no author.
   - **Not tested by hand:** a real phone, and speech with a microphone.
-- **PJ13, part 2: the app** (branch `feat/shared-chat-app`, the same flag, off).
+- **PJ13, the app** (#4315, branch `feat/shared-chat-app`, the same flag, off).
   - **Who wrote what.** `UserAvatar.vue` (eight colours, tokens, AA in both
     themes), the name on messages of others, "Reply to {name}" on answers,
     one line with the people above the message field. No mail address.
@@ -6365,7 +6365,8 @@ The flag migration that turns projects and mails as files on is #3778.
     groups; `GET /shares` says whether it is offered (`writing`).
   - **Waiting.** The mark for everybody, "Cancel" for its person, a line
     under a message that gets no answer or was stopped. "Again" and an edit
-    that waited become a version once their answer is there.
+    that waited are recorded as a version by the server once their answer is
+    there, also when the page that asked was closed meanwhile.
   - **The buttons.** Edit, Again, Continue, versions and Stop on the own
     turns only; files can be attached again by the person who sent them.
   - **Live.** `GET /chats/{id}/live` (`03` §6.1) and `useSharedChatLive`:
@@ -6378,5 +6379,17 @@ The flag migration that turns projects and mails as files on is #3778.
   - **A server that dies** in the middle: the words stay on the screen, and
     after about five minutes the question reads "did not get an answer" and
     the next one is answered, on every open page.
+  - **Left by part 1, done.** The usage counter counts the reader's own
+    prompts only. A spoken turn stores its author; an answer that names
+    nobody (older than the stored author) has the account it runs on as
+    `replyTo` in the API.
+  - **Review.** The steps of a running answer go to the person who asked.
+    Somebody who only reads opens and downloads the files of the chat and is
+    offered nothing else on them. Load measured again: one look costs what a
+    list request costs, takes no lock and writes nothing, so the 3.2 s above
+    are the number of requests on a development stack; no cache was added.
+    Walked: "Everyone" (no "Can write"), "Continue response" on a cut-off
+    answer, an answer that fails, a chat that leaves its project while a
+    writer has it open, difficult names, five languages at 320 px.
   - **For PJ20:** a project itself cannot be shared yet, so "the chat leaves
     its project" has a test and no walk with a member of the project.
