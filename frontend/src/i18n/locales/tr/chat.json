@@ -1880,6 +1880,7 @@
       "read": "Okundu. Randevular onayınızı bekliyor.",
       "done": "Okundu.",
       "nothing": "Okundu. İçinde yeni bir şey yok.",
+      "older": "Okundu. Bu dosya projedeki randevudan daha eski olduğu için dikkate alınmadı.",
       "unreadable": "Bu takvim dosyası okunamadı",
       "tooMany": "Bu takvim dosyasında çok fazla randevu var",
       "full": "Bu proje dolu. Artık gerekmeyen kayıtları kaldırın, dosya yeniden okunur.",

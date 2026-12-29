@@ -1937,6 +1937,7 @@
       "read": "Gelesen. Die Termine warten auf dein Ja.",
       "done": "Gelesen.",
       "nothing": "Gelesen. Es steht nichts Neues darin.",
+      "older": "Gelesen. Diese Datei ist älter als der Termin im Projekt und wurde ausgelassen.",
       "unreadable": "Diese Kalenderdatei konnte nicht gelesen werden",
       "tooMany": "Diese Kalenderdatei hat zu viele Termine",
       "full": "Dieses Projekt ist voll. Entferne Einträge, die du nicht mehr brauchst, dann wird die Datei noch einmal gelesen.",

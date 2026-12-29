@@ -164,6 +164,7 @@ final class CalendarEventTimes
                 self::line((string) $event->__get('LOCATION'), ProjectItemInput::PLACE_MAX) ?: null,
             ),
             $span ?? new CalendarEventSpan(null, null, false, false),
+            organizer: CalendarOrganizer::hash($event),
         );
     }
 

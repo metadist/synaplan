@@ -51,7 +51,7 @@ final readonly class CalendarFileReader
         foreach ($byUid as $uid => $events) {
             $group = $times->group(substr((string) $uid, 2), $events);
             if (null !== $group) {
-                $groups[] = $group;
+                $groups[] = $group->ofOneOrganizer();
             }
         }
 

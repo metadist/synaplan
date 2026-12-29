@@ -1880,6 +1880,7 @@
       "read": "Leído. Sus citas esperan tu sí.",
       "done": "Leído.",
       "nothing": "Leído. No contiene nada nuevo.",
+      "older": "Leído. Este archivo es anterior a la cita del proyecto y no se ha tenido en cuenta.",
       "unreadable": "No se pudo leer este archivo de calendario",
       "tooMany": "Este archivo de calendario tiene demasiadas citas",
       "full": "Este proyecto está lleno. Quita entradas que ya no necesites y el archivo se volverá a leer.",

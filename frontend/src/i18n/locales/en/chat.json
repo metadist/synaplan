@@ -1939,6 +1939,7 @@
       "read": "Read. Its dates wait for your yes.",
       "done": "Read.",
       "nothing": "Read. There is nothing new in it.",
+      "older": "Read. This file is older than the date in the project and was left out.",
       "unreadable": "This calendar file could not be read",
       "tooMany": "This calendar file has too many dates",
       "full": "This project is full. Remove entries you no longer need, then the file is read again.",

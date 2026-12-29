@@ -54,7 +54,8 @@ to them.
 | PJ31–PJ34, PJ22, PJ42, PJ43 | merged | in the section | The board of R2, flag off. See "2026-12-17 — R2 starts with the board" below. |
 | PJ55 | under way | #4111, #4114, #4183, #4199, #4201 | The board is still off. G14, G20, G34 and G37 are met. The fixed limits on items and files are gone (§0 #219). |
 | PJ56 | merged 2026-12-28, both parts | #4207, #4227 | Calendar files, flag off (`PROJECTS.CALENDAR_FEED_ENABLED`). Part 1: a date as an `.ics` file, and its place. Part 2: dates from a calendar file or an invitation in a mail, as proposals. The file part of G35 is met; the feed is PJ37. See "2026-12-28 — PJ56" below. |
-| PJ37 | built, in review | this pull request | The project's dates as a calendar subscription, flag off (`PROJECTS.CALENDAR_FEED_ENABLED`). G22 and the feed part of G35 are met. The check by hand in Outlook, Thunderbird and Google Calendar is open. See "2026-12-29 — PJ37" below. |
+| PJ37 | merged 2026-12-29 | #4256 | The project's dates as a calendar subscription, flag off (`PROJECTS.CALENDAR_FEED_ENABLED`). G22 and the feed part of G35 are met. The check by hand in Outlook, Thunderbird and Google Calendar is open. See "2026-12-29 — PJ37" below. |
+| PJ89 | built, in review | this pull request | A forged calendar file no longer holds a date back (§0 #225), behind `PROJECTS.CALENDAR_FEED_ENABLED`, off. Two columns on `BPROJECTITEMS`. See "2026-12-29 — PJ89" below. |
 | PJ58 | not started | — | The rest of R2, `06` §5 |
 | PJ57 | under way | #4228 | Take a project with you as one ZIP, off by default, also in the phone app (§0 #152). G36 is met; `dates.ics` came in a second pull request. See "PJ57: a project as one ZIP" at the end. |
 | PJ12 | merged | #4208, #4250, #4252 | Part 1: every message knows who wrote it, and a turn runs for that person. Part 2: "Can write" on a chat of a project, behind `PROJECTS.SHARING_ENABLED`, off. Part 3: the answers in such a chat come one after the other. See "PJ12, part 1" to "part 3" at the end. |
@@ -62,6 +63,61 @@ to them.
 | The rest of R3 and the final set | not started | — | `06` §5; every ☐ and Ask row of §0 waits for its step |
 
 ---
+
+## 2026-12-29 — PJ89: a forged calendar file no longer holds a date back
+
+**Built** (behind `PROJECTS.CALENDAR_FEED_ENABLED`, off)
+
+- A date holds a version of its event only when it was proposed with it,
+  updated by it while still a proposal, or got a yes to it. A question
+  carries its own version; a no is kept in `BSOURCEREFUSED`. So a file with
+  `SEQUENCE:999999` can ask, and the organizer's next version still counts.
+- `BSOURCEORGANIZER` keeps the SHA-256 of the organizer's address. An event
+  with the `UID` of a date and another organizer is a date of its own.
+- A new outcome of a file, `older`, with its sentence in five languages on
+  the Calendar tab and under Files. The rules are in `03` §21.
+
+**Tests:** `docker compose exec backend php -d memory_limit=-1
+vendor/bin/phpunit --filter "ProjectCalendar|Version20261229140000"`. The
+tests of the forged files were run against the code before the change first
+and failed there; those of the honest cases passed before and after.
+
+**Walked by hand** on the running stack
+
+- A forged change and a forged cancellation: no, yes, undo of both, the
+  same file again, then the organizer's next version. On an added date, on
+  a proposal, and on a date removed while the question waited.
+- Another organizer, no organizer, versions in the order 3, 1, 2, a forged
+  file that says what the date says already.
+- The project's own three files (one date, subscription, `dates.ics` of the
+  ZIP), read in again: nothing new.
+- The sentence in five languages, light and dark, 375 px.
+- In the review: three files at once and one by one, "Reject all", "Accept
+  all" and their undo, a mail with an invitation, its forwarded update and
+  its cancellation, a question from before this step, a waiting question
+  whose file was removed, the migration back and up again on a filled table.
+- The address is in no answer of the API, no log and no column.
+
+**What to know**
+
+- Questions of several files wait behind each other, the latest version
+  first; a no brings the next one, a yes answers the earlier ones. Added in
+  the review: before, a forged file pushed an honest question that nobody
+  had answered away for good, and two honest updates read in the wrong order
+  left the older one as the question.
+- The Calendar tab names the file that asks for a change, beside the
+  question; it named only the file the date came from.
+- `older` goes out as `calendar: nothing` with `calendarOlder: true`, so a
+  phone app from before this step still shows the list of files.
+- One refused version is remembered, the last. Two forged files in turn can
+  ask again and again; they still change nothing without a yes.
+- A yes to a forged file makes its version count, as the person said so.
+  Undo takes it back.
+- The organizer is not proof: whoever has the invitation can copy it.
+
+**Not tried, and why:** files that Outlook, Google and Apple write on the
+day (they need accounts; the corpus has their shape), and a second member
+(shared projects are R3).
 
 ## 2026-12-29 — PJ37: the calendar subscription
 
