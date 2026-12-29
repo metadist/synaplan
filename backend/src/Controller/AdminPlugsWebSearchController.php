@@ -56,6 +56,13 @@ final class AdminPlugsWebSearchController extends AbstractController
                                     new OA\Property(property: 'language', type: 'boolean'),
                                     new OA\Property(property: 'siteFilter', type: 'boolean'),
                                     new OA\Property(property: 'fullContent', type: 'boolean'),
+                                    new OA\Property(
+                                        property: 'answer',
+                                        description: 'Always false. The capability was removed; the field stays for app bundles that still require it.',
+                                        type: 'boolean',
+                                        example: false,
+                                        deprecated: true
+                                    ),
                                 ],
                                 type: 'object'
                             ),
@@ -184,6 +191,14 @@ final class AdminPlugsWebSearchController extends AbstractController
                         ],
                         type: 'object'
                     )
+                ),
+                new OA\Property(
+                    property: 'answer',
+                    description: 'Always null. No provider writes an answer any more; the field stays for app bundles that still require it.',
+                    type: 'string',
+                    example: null,
+                    deprecated: true,
+                    nullable: true
                 ),
                 new OA\Property(property: 'latencyMs', type: 'integer', example: 120),
                 new OA\Property(property: 'error', type: 'string', nullable: true),

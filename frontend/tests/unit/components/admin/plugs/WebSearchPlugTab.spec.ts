@@ -325,6 +325,46 @@ describe('WebSearchPlugTab', () => {
     expect(showError).not.toHaveBeenCalled()
   })
 
+  it('shows no chip for the retired answer field, whatever the API sends', async () => {
+    getWebSearchStatus.mockResolvedValueOnce({
+      providers: [
+        {
+          key: 'tavily',
+          label: 'Tavily',
+          docsUrl: 'https://tavily.com/',
+          sovereignty: 'US cloud',
+          capabilities: { ...noneCapabilities, freshness: true, fullContent: true, answer: true },
+          health: { available: false, reason: 'no key' },
+          keyStatus,
+        },
+        {
+          key: 'exa',
+          label: 'Exa',
+          docsUrl: 'https://exa.ai/',
+          sovereignty: 'US cloud',
+          capabilities: { ...noneCapabilities, siteFilter: true, answer: false },
+          health: { available: false, reason: 'no key' },
+          keyStatus,
+        },
+      ],
+      active: 'brave',
+      fallback: '',
+      userOverrideAllowed: false,
+    })
+
+    const wrapper = mount(WebSearchPlugTab, { global: { stubs: { Icon: true } } })
+    await flushPromises()
+
+    const chips = (key: string) =>
+      wrapper
+        .get(`[data-testid="web-search-card-${key}"]`)
+        .findAll('ul li')
+        .map((chip) => chip.text())
+    expect(chips('tavily')).toHaveLength(2)
+    expect(chips('exa')).toHaveLength(1)
+    expect(wrapper.text()).not.toContain('capability.answer')
+  })
+
   it('renders SpecStream with the EU badge and key input', async () => {
     getWebSearchStatus.mockResolvedValueOnce({
       providers: [

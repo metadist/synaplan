@@ -113,7 +113,12 @@ Steps:
    to return; a transient upstream failure (timeout, HTTP 5xx/429) may throw
    — the registry catches it and falls back to another provider, so a down
    provider never breaks chat or an upload while a recoverable error still
-   triggers a retry.
+   triggers a retry. A web search adapter's `capabilities()` returns
+   `WebSearchCapabilities` with five flags: `freshness`, `country`,
+   `language`, `siteFilter`, `fullContent`. The `answer` flag of releases up
+   to 6.4.1 is gone; drop the argument. An adapter that still passes it keeps
+   searching, but the admin page lists it without capabilities and the log
+   names it.
 5. **Declare the adapter** in `manifest.json` under `provides.plugs` — the
    backend refuses to boot otherwise:
 

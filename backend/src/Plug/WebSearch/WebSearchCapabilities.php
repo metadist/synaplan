@@ -18,6 +18,17 @@ final readonly class WebSearchCapabilities
     ) {
     }
 
+    public static function none(): self
+    {
+        return new self(
+            freshness: false,
+            country: false,
+            language: false,
+            siteFilter: false,
+            fullContent: false,
+        );
+    }
+
     public static function brave(): self
     {
         return new self(
