@@ -14,6 +14,8 @@ namespace App\Service\Tool;
 final readonly class ApprovalArgsRedactor
 {
     public const MASK = '[redacted]';
+    /** Ends the title at the start of a preview. */
+    public const TITLE_END = ' — ';
 
     private const SENSITIVE_KEY = '/token|secret|password|passwd|authorization|credential|api[_-]?key/i';
     private const AUTH_SCHEME_VALUE = '/^\s*(bearer|basic|token|apikey)\s+\S+/i';
@@ -74,7 +76,19 @@ final readonly class ApprovalArgsRedactor
             return $title;
         }
 
-        return $title.' — '.$summary;
+        return $title.self::TITLE_END.$summary;
+    }
+
+    /**
+     * The title of a stored preview, and what stands behind it.
+     *
+     * @return array{string, string}
+     */
+    public static function parts(string $preview): array
+    {
+        $parts = explode(self::TITLE_END, $preview, 2);
+
+        return [$parts[0], $parts[1] ?? ''];
     }
 
     /**

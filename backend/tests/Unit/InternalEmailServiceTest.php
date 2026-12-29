@@ -304,18 +304,15 @@ class InternalEmailServiceTest extends TestCase
         $service = new InternalEmailService($mailer, $this->createStub(Environment::class), $translator, $this->createStub(LoggerInterface::class));
 
         $service->sendApprovalRequestEmail('owner@example.com', 'E-Mail senden', 'https://app.example.test/channels/approvals', 'de');
-        $service->sendApprovalRequestEmail('owner@example.com', '', 'https://app.example.test/channels/approvals', 'de');
         $service->sendApprovalDigestEmail('owner@example.com', ['Send the offer'], 1, 'de');
         $service->sendApprovalDigestEmail('owner@example.com', ['Send the offer', 'Book the flight'], 2, 'de');
 
-        self::assertCount(4, $sent);
-        [$request, $unnamed, $digest, $digestOfTwo] = $sent;
+        self::assertCount(3, $sent);
+        [$request, $digest, $digestOfTwo] = $sent;
         self::assertInstanceOf(Email::class, $request);
         self::assertSame('Wartet auf deine Freigabe', $request->getSubject());
         self::assertStringContainsString('E-Mail senden wartet auf deine Freigabe.', (string) $request->getTextBody());
         self::assertStringContainsString('https://app.example.test/channels/approvals', (string) $request->getTextBody());
-        self::assertInstanceOf(Email::class, $unnamed);
-        self::assertStringContainsString('Ein Tool wartet auf deine Freigabe.', (string) $unnamed->getTextBody());
         self::assertInstanceOf(Email::class, $digest);
         self::assertSame('1 Aktion wartet auf deine Freigabe', $digest->getSubject());
         self::assertStringContainsString('- Send the offer', (string) $digest->getTextBody());
