@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Service\Run;
 
 use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\Messenger\Exception\InvalidArgumentException;
+use Symfony\Component\Messenger\Exception\TransportException;
 
 /**
  * Starts and stops runs of one kind. A start with the same idempotency key
@@ -16,12 +19,14 @@ final readonly class RunService
 {
     public const IDEMPOTENCY_SECONDS = 86_400;
     public const MAX_IDEMPOTENCY_KEY_LENGTH = 64;
+    private const QUEUE_TRIES = 2;
 
     public function __construct(
         private RunKeys $keys,
         private RunCheckpointStore $store,
         private RunUnitBus $bus,
         private ClockInterface $clock,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -57,17 +62,50 @@ final readonly class RunService
                 throw new \LogicException('A new run starts at its first unit with the id it was given.');
             }
             $this->store->open($state);
+            $this->queue($runId, $firstUnit);
         } catch (\Throwable $e) {
-            // A retry with the same key must open the run, not find one that never existed.
-            if (null !== $idempotencyKey) {
-                $this->keys->deleteIfEquals($keyspace->idempotency($userId, $idempotencyKey), $runId);
-            }
+            $this->discard($runId, $userId, $idempotencyKey);
 
             throw $e;
         }
-        $this->bus->dispatch($runId, $firstUnit, 1, 0);
 
         return new RunStart($runId, true);
+    }
+
+    /**
+     * A queue that does not answer is no failed start: the run exists, and the
+     * reaper queues what nobody works on, so the answer would come beside the
+     * error. The reaper waits ten minutes, so it is tried twice here. A unit
+     * that was queued both times runs once.
+     */
+    private function queue(string $runId, string $unit): void
+    {
+        for ($try = 1; $try <= self::QUEUE_TRIES; ++$try) {
+            try {
+                $this->bus->dispatch($runId, $unit, 1, 0);
+
+                return;
+            } catch (TransportException|InvalidArgumentException|\RedisException $e) {
+                $this->logger->warning('The first unit of a run was not queued', ['run_id' => $runId, 'try' => $try, 'exception' => $e]);
+            }
+        }
+    }
+
+    /**
+     * A failed start leaves no run: the store may have kept one it did not
+     * confirm in time. A retry with the same key must open a run then, not
+     * find this one.
+     */
+    private function discard(string $runId, int $userId, ?string $idempotencyKey): void
+    {
+        try {
+            if (null !== $idempotencyKey) {
+                $this->store->forgetStart($userId, $idempotencyKey, $runId);
+            }
+            $this->store->forget($runId);
+        } catch (RunStoreUnavailable $e) {
+            $this->logger->warning('A run that failed to start may be left in the store', ['run_id' => $runId, 'exception' => $e]);
+        }
     }
 
     public function stop(string $runId): void

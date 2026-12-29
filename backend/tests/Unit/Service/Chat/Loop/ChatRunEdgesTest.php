@@ -326,6 +326,7 @@ final class ChatRunEdgesTest extends TestCase
             new ChatLoopConfig($this->createStub(ConfigRepository::class), $env),
             $clock,
             $keys,
+            new NullLogger(),
         );
     }
 

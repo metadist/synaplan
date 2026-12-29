@@ -750,6 +750,23 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         self::assertSame($this->persisted, $this->removed);
     }
 
+    /** The reaper queues the run later. An error now would stand beside that answer. */
+    public function testAQueueThatDoesNotAnswerIsNoErrorInTheChat(): void
+    {
+        $this->model(new ScriptedChatRunModel());
+        $this->bus->silent = 2;
+        $turn = $this->turn();
+        $chatTurn = $this->chatTurn();
+        $call = $turn->prepare($chatTurn, $this->choice(), $this->messages(), [], $this->options());
+        self::assertNotNull($call);
+
+        $meta = $turn->handOver($call, $chatTurn, $this->choice(), $this->firstAnswer('', 'web_search'), $this->stream(...), $this->progress(...));
+
+        self::assertSame($this->row?->getUuid(), $meta[ChatRunDelivery::META]);
+        self::assertSame(Run::STATUS_RUNNING, $this->row->getStatus());
+        self::assertSame([], $this->removed);
+    }
+
     /** The run would keep the words of somebody who took them back. */
     public function testNothingIsHandedOverForADeletedAccount(): void
     {
@@ -840,7 +857,7 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         $this->keys->whileAwaiting = function (): void {
             $this->drain();
         };
-        $starter = new ChatRunStarter($this->store, new MessengerChatRunUnitBus($bus), new ChatRunRecords($runs, $this->clock, new IncognitoSessions($this->keys), ChatOfOnePerson::writers()), $this->events, $config, $this->clock, $this->keys);
+        $starter = new ChatRunStarter($this->store, new MessengerChatRunUnitBus($bus), new ChatRunRecords($runs, $this->clock, new IncognitoSessions($this->keys), ChatOfOnePerson::writers()), $this->events, $config, $this->clock, $this->keys, new NullLogger());
         $cancellations = $this->createStub(MediaCancellationStore::class);
         $cancellations->method('isCancelled')->willReturnCallback(fn (int $personId, string $trackId): bool => $this->cancelled && $personId === $this->user->getId() && self::TRACK_ID === $trackId);
         $delivery = $this->createStub(ChatRunDelivery::class);

@@ -32,6 +32,7 @@ use App\Service\Run\RunCheckpointStore;
 use App\Service\Run\RunIds;
 use App\Service\Run\RunNotFound;
 use App\Tests\Support\ChatOfOnePerson;
+use Psr\Log\NullLogger;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
 
@@ -400,7 +401,7 @@ final class ChatRunContinuationTest extends ChatLoopCase
             return new Envelope($message);
         });
         $records = new ChatRunRecords($runs, $this->clock, $this->createStub(IncognitoSessions::class), ChatOfOnePerson::writers());
-        $starter = new ChatRunStarter($this->store, new MessengerChatRunUnitBus($bus), $records, $this->events, new ChatLoopConfig($this->createStub(ConfigRepository::class), '1'), $this->clock, $this->keys);
+        $starter = new ChatRunStarter($this->store, new MessengerChatRunUnitBus($bus), $records, $this->events, new ChatLoopConfig($this->createStub(ConfigRepository::class), '1'), $this->clock, $this->keys, new NullLogger());
 
         $turns = $this->createStub(SharedChatTurns::class);
         $turns->method('mayGoOn')->willReturnCallback(fn (): bool => !$this->taken);

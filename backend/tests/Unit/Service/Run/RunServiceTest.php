@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Service\Run;
 
 use App\Service\Run\RunService;
 use App\Service\Run\RunStoreUnavailable;
+use Psr\Log\NullLogger;
 
 final class RunServiceTest extends RunKernelCase
 {
@@ -75,6 +76,47 @@ final class RunServiceTest extends RunKernelCase
         self::assertTrue($retry->opened);
     }
 
+    public function testAQueueThatAnswersTheSecondTimeStartsTheRun(): void
+    {
+        $this->bus->silent = 1;
+
+        $start = $this->service()->start(7, null, 'step', $this->opener());
+
+        self::assertSame([$start->runId], array_column($this->bus->queued, 'runId'));
+    }
+
+    /** The reaper queues it later: an error now would stand beside the answer then. */
+    public function testAQueueThatDoesNotAnswerIsNoFailedStart(): void
+    {
+        $this->bus->silent = 2;
+
+        $start = $this->service()->start(7, 'click-1', 'step', $this->opener());
+
+        self::assertTrue($start->opened);
+        self::assertSame([], $this->bus->queued);
+        self::assertSame('running', $this->stored($start->runId)->status);
+        self::assertSame($start->runId, $this->service()->start(7, 'click-1', 'step', $this->opener())->runId);
+    }
+
+    /** Redis kept the run, but its answer came too late: the reaper would run it beside the error. */
+    public function testAStartTheStoreDidNotConfirmLeavesNoRun(): void
+    {
+        $runId = '';
+        try {
+            $this->service()->start(7, null, 'step', function (string $id) use (&$runId): TestRunState {
+                $runId = $id;
+                $this->keys->losesNextAnswer = true;
+
+                return new TestRunState($id);
+            });
+            self::fail('The outage must surface.');
+        } catch (RunStoreUnavailable) {
+        }
+
+        self::assertNull($this->store->load($runId));
+        self::assertSame([], $this->bus->queued);
+    }
+
     public function testARunOpenedUnderAnotherIdIsRefused(): void
     {
         $this->expectException(\LogicException::class);
@@ -125,7 +167,7 @@ final class RunServiceTest extends RunKernelCase
 
     private function service(): RunService
     {
-        return new RunService($this->keys, $this->store, $this->bus, $this->clock);
+        return new RunService($this->keys, $this->store, $this->bus, $this->clock, new NullLogger());
     }
 
     /** @return \Closure(string): TestRunState */

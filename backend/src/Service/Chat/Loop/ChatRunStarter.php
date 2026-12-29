@@ -10,6 +10,7 @@ use App\Service\Run\RunService;
 use App\Service\Run\RunStart;
 use App\Service\Run\RunStoreUnavailable;
 use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
 
 /**
  * Opens a chat run: the checkpoint, its `BRUNS` row, and the first unit on
@@ -30,8 +31,9 @@ final readonly class ChatRunStarter
         private ChatLoopConfig $config,
         private ClockInterface $clock,
         RunKeys $keys,
+        LoggerInterface $logger,
     ) {
-        $this->runs = new RunService($keys, $store->runs(), $bus, $clock);
+        $this->runs = new RunService($keys, $store->runs(), $bus, $clock, $logger);
         $this->answers = new ChatRunAnswer($events, ChatRunProfile::limits()->maxToolsPerTurn);
     }
 
@@ -48,7 +50,7 @@ final readonly class ChatRunStarter
         try {
             $start = $this->open($request, $row, $seeded);
         } catch (\Throwable $e) {
-            // The checkpoint was not written: the row must not stay "running" for a run that does not exist.
+            // The run was not opened: its row must not stay "running".
             if (null !== $row) {
                 $this->records->abandon($row);
             }
