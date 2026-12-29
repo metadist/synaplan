@@ -28,9 +28,10 @@ let loadedPromptId: number | null = null
 let loadedSource: string | null = null
 
 /**
- * An empty description or greeting takes the sentence derived from these
- * instructions, so the same thought is never typed twice. Texts the user
- * wrote stay untouched.
+ * An empty description or greeting takes the sentence derived from the
+ * instructions the user just wrote, so the same thought is never typed twice.
+ * Texts the user wrote stay untouched. Opening an agent derives nothing: it
+ * would save a change nobody made, and keep a new agent nobody touched.
  */
 function applyDerived(): void {
   const agent = store.current
@@ -70,7 +71,6 @@ async function load(): Promise<void> {
   text.value = prompt.prompt
   loadedPromptId = promptId
   loadedSource = source
-  applyDerived()
 }
 
 async function save(): Promise<void> {
