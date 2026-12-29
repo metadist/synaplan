@@ -1,4 +1,5 @@
 import { getErrorMessage } from '@/utils/errorMessage'
+import { isWrongCurrentPassword } from '@/utils/wrongCurrentPassword'
 import {
   ref,
   computed,
@@ -233,14 +234,6 @@ export function useProfileSettings() {
     }
     setBiometricLockEnabled(true)
     biometricLockOn.value = true
-  }
-
-  function isWrongCurrentPassword(err: unknown): boolean {
-    return (
-      err instanceof ApiError &&
-      err.status === 403 &&
-      err.message === 'Current password is incorrect'
-    )
   }
 
   function profileSaveError(err: unknown): string {

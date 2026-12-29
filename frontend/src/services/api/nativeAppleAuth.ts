@@ -106,6 +106,6 @@ export async function startNativeAppleSignIn(admission?: {
     await setNativeTokens(data?.tokens)
     return { success: true }
   } catch {
-    return { success: false, error: 'Network error during Apple sign-in' }
+    return { success: false, error: 'Network error' }
   }
 }

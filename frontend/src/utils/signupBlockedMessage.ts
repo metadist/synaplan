@@ -33,9 +33,11 @@ const TEXT_KEYS: Record<string, string> = {
   'Login failed': 'auth.signupBlocked.loginFailed',
 }
 
-export function signupBlockedI18nKey(code: string | null | undefined): string | null {
-  if (!code) return null
-  return KEYS[code.toUpperCase()] ?? null
+export function signupBlockedI18nKey(
+  code: string | null | undefined,
+  text?: string | null
+): string | null {
+  return (code ? KEYS[code.toUpperCase()] : null) ?? (text ? TEXT_KEYS[text] : null) ?? null
 }
 
 /** The translated sentence for a known code or text, otherwise the server's own text. */
@@ -44,6 +46,6 @@ export function signupBlockedText(
   code: string | null | undefined,
   fallback: string | null
 ): string | null {
-  const key = signupBlockedI18nKey(code) ?? (fallback ? TEXT_KEYS[fallback] : undefined)
+  const key = signupBlockedI18nKey(code, fallback)
   return key ? t(key) : fallback
 }

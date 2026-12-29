@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -94,5 +94,36 @@ describe('OAuthCallback closed sign-up', () => {
       'This sign-in partner is not available. Nothing was signed in.'
     )
     expect(wrapper.text()).not.toContain('partner/acme')
+  })
+
+  it('keeps the English reason of the server off the page when it names no code', async () => {
+    setActivePinia(createPinia())
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/auth/callback', component: OAuthCallback },
+        { path: '/login', name: 'login', component: { template: '<div />' } },
+      ],
+    })
+    window.history.pushState(
+      {},
+      '',
+      '/auth/callback?error=Failed+to+authenticate+with+Google&provider=google'
+    )
+    await router.push('/auth/callback')
+    await router.isReady()
+
+    const wrapper = mount(OAuthCallback, { global: { plugins: [router] } })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Social login failed. Please try again.')
+    expect(wrapper.text()).not.toContain('Failed to authenticate with Google')
+    expect(log).toHaveBeenCalledWith(
+      'OAuth sign-in failed:',
+      null,
+      'Failed to authenticate with Google'
+    )
+    log.mockRestore()
   })
 })

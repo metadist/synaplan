@@ -18,7 +18,7 @@ import { isNativeApp, getNativePlatform } from '@/services/api/nativeRuntime'
 import { startNativeOAuth } from '@/services/api/nativeOAuth'
 import { startNativeAppleSignIn } from '@/services/api/nativeAppleAuth'
 import { setPendingRedirect } from '@/utils/pendingAuthRedirect'
-import { signupBlockedText } from '@/utils/signupBlockedMessage'
+import { oauthErrorText } from '@/utils/oauthErrorMessage'
 import { referralClickId } from '@/utils/referralClick'
 import { useSignupChallenge } from './useSignupChallenge'
 
@@ -133,9 +133,8 @@ export function useSocialAuth() {
         if (!result.success) {
           // A user-dismissed browser is a silent cancellation, not an error.
           if (!result.cancelled) {
-            error.value =
-              signupBlockedText(t, result.errorCode, result.error || null) ||
-              t('auth.signupBlocked.loginFailed')
+            console.error('Native sign-in failed:', result.errorCode, result.error)
+            error.value = oauthErrorText(t, result) ?? t('auth.signupBlocked.loginFailed')
           }
           return false
         }

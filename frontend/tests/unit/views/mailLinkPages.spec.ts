@@ -158,6 +158,22 @@ describe('the pages behind the links in a mail', () => {
     expect(alive.get('[data-testid="state-error"]').text()).toContain('The link still works')
   })
 
+  it('asks for a new password only until one is saved', async () => {
+    const question = 'Enter your new password'
+
+    expect(readable(await STATES['new password: form']())).toContain(question)
+    expect(readable(await STATES['new password: saved']())).not.toContain(question)
+  })
+
+  it.each(['new password: no token', 'new password: dead link', 'new password: saved'])(
+    'leads to the sign-in page: %s',
+    async (state) => {
+      const links = (await STATES[state]()).findAll('a').map((link) => link.attributes('href'))
+
+      expect(links).toEqual(['/login'])
+    }
+  )
+
   it('names the reason a new password was not saved', async () => {
     const alert = async (state: string) =>
       (await STATES[state]()).get('[data-testid="alert-reset-error"]').text()
