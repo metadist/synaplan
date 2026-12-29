@@ -522,6 +522,7 @@
       "overviewLoading": "Gespeicherte Aufgaben werden geladen…",
       "overviewEmpty": "Noch keine Aufgaben. Lege eine an und lass sie zum Beispiel jeden Morgen laufen.",
       "loadFailed": "Gespeicherte Aufgaben konnten nicht geladen werden.",
+      "sharedLoadFailed": "Die mit dir geteilten Aufgaben konnten nicht geladen werden.",
       "delete": "Löschen",
       "deleteConfirm": "Die gespeicherte Aufgabe \"{name}\" löschen? Freigaben dieser Aufgabe werden ebenfalls entfernt.",
       "deleteSuccess": "Gespeicherte Aufgabe gelöscht",
