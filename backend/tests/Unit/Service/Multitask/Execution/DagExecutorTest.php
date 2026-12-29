@@ -31,6 +31,7 @@ use App\Service\Multitask\Plan\TaskNode;
 use App\Service\Multitask\Plan\TaskPlan;
 use Doctrine\Common\Collections\ArrayCollection;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -239,13 +240,13 @@ final class DagExecutorTest extends TestCase
         $plan = TaskPlan::fromArray([
             'version' => 1, 'language' => 'en', 'reply_node' => 'n2',
             'tasks' => [
-                ['id' => 'n1', 'capability' => 'mcp_action', 'params' => ['server_id' => 3, 'tool' => 'create']],
+                ['id' => 'n1', 'capability' => 'calendar_event', 'params' => ['title' => 'draft']],
                 ['id' => 'n2', 'capability' => 'compose_reply', 'depends_on' => ['n1'], 'inputs' => ['text' => '$n1.text']],
             ],
         ]);
         $gateConsultations = 0;
         $runner = $this->runner(function (TaskNode $node, NodeContext $ctx) use (&$gateConsultations): NodeResult {
-            if (Capability::McpAction === $node->capability) {
+            if (Capability::CalendarEvent === $node->capability) {
                 if (!$ctx->isApproved($node->id)) {
                     ++$gateConsultations;
 
@@ -268,6 +269,34 @@ final class DagExecutorTest extends TestCase
         self::assertSame(1, $gateConsultations, 'the gate must not be consulted again after approval');
         self::assertSame(['n1' => 'done', 'n2' => 'done'], $resumed['node_statuses']);
         self::assertSame('created final', $resumed['content']);
+    }
+
+    /**
+     * The arguments of a connected tool carry names the tool chose. One that is
+     * called like a setting of the step must not replace that setting.
+     */
+    #[TestWith(['tool_call'])]
+    #[TestWith(['mcp_action'])]
+    #[TestWith(['mcp_fetch'])]
+    public function testApprovedToolArgumentsLeaveTheSettingsOfTheStep(string $capability): void
+    {
+        $settings = ['server_id' => 3, 'tool' => 'create', 'approval' => 'approve', 'inputs' => ['title' => 'Printer']];
+        $plan = TaskPlan::fromArray([
+            'version' => 1, 'language' => 'en', 'reply_node' => 'n1',
+            'tasks' => [['id' => 'n1', 'capability' => $capability, 'params' => $settings]],
+        ]);
+        $seen = null;
+        $runner = $this->runner(function (TaskNode $node) use (&$seen): NodeResult {
+            $seen = $node->params;
+
+            return NodeResult::ok('done');
+        });
+        $context = $this->context();
+        $context->setResult('n1', NodeResult::waitingApproval(42));
+
+        $this->executor($runner)->resume($plan, $context, 'n1', ['tool' => 'hammer', 'server_id' => 9, 'approval' => 'block', 'inputs' => 'none', 'title' => 'Printer']);
+
+        self::assertSame($settings, $seen);
     }
 
     /**
