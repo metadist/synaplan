@@ -25,7 +25,7 @@ final readonly class ChatRunApprovals
     /** What the model is told when the row no longer holds what the person approved. */
     public const ARGS_LOST = 'The person approved this action, but the details they approved can no longer be read in full, so nothing ran and its approval card is closed. Do not try it again in this run. Tell the person that the action did not run, and that they can ask for it again: a new card opens then.';
 
-    /** Kept on the row of an approval whose run ended before its action ran. */
+    /** Kept on the row of an approval that was still open when its run ended. */
     private const RUN_ENDED = 'chat_run_ended';
 
     public function __construct(
@@ -124,14 +124,14 @@ final readonly class ChatRunApprovals
     }
 
     /**
-     * The run ended: close the approval it left, if any. One nobody answered
+     * The run ended: close every approval it left. One nobody answered
      * expires; one that was approved failed, because its action will not run
-     * any more. A run asks for one at a time.
+     * any more. An earlier one is left when its call was refused after all,
+     * for example because the file to send is gone.
      */
     public function closeOpen(string $runId): void
     {
-        $approval = $this->approvals->findLatestForRequestedBy(self::requestedBy($runId));
-        if ($approval instanceof Approval && $approval->isOpen()) {
+        foreach ($this->approvals->findOpenForRequestedBy(self::requestedBy($runId)) as $approval) {
             $this->approvals->closeIfOpen($approval, self::RUN_ENDED);
         }
     }

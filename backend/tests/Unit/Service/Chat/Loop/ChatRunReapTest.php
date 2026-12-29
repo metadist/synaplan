@@ -20,6 +20,7 @@ use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStatus;
 use App\Service\Chat\Loop\ChatRunStep;
 use App\Service\Chat\Loop\ChatRunUnitHandler;
+use App\Service\Chat\Loop\ChatToolResult;
 use App\Service\Chat\Loop\MessengerChatRunUnitBus;
 use App\Service\Run\RunIds;
 use App\Service\Run\RunReaper;
@@ -32,6 +33,9 @@ use Symfony\Component\Messenger\MessageBusInterface;
 final class ChatRunReapTest extends ChatLoopCase
 {
     private ?Approval $approval = null;
+
+    /** @var list<Approval> what the run asked for before */
+    private array $earlier = [];
 
     /** @var list<RunChatUnit> */
     private array $messages = [];
@@ -260,6 +264,45 @@ final class ChatRunReapTest extends ChatLoopCase
         self::assertSame(ChatRunEnd::LoopOff->sentence('de')."\n\n".ChatRunNotRun::sentence('de'), ChatRunDelivery::text($stored));
     }
 
+    /** The approved call was refused after all, and the run went on to ask for the next one. */
+    public function testAnEarlierApprovalOfTheRunIsClosedToo(): void
+    {
+        $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::calls('custom:order'), ScriptedChatRunModel::says('Ordered.')));
+        $state = $this->waitingRun();
+        $refused = new Approval(self::USER_ID, ChatRunApprovals::requestedBy($state->runId), 'custom:order', 'write', time() + 3600);
+        $refused->markApproved(self::USER_ID);
+        $this->earlier = [$refused];
+        $this->tools->played['custom:order'] = function (): ChatToolResult {
+            $this->waitingApproval()->markExecuted('chat_run');
+
+            return ChatToolResult::text('Ordered.');
+        };
+        $this->approve();
+
+        $this->drain();
+
+        self::assertSame(ChatRunEnd::Answered, $this->stored($state->runId)->end);
+        self::assertSame(Approval::STATUS_FAILED, $refused->getStatus());
+        self::assertSame(Approval::STATUS_EXECUTED, $this->waitingApproval()->getStatus());
+    }
+
+    /** The worker died in the unit that runs the action: it may have run. */
+    public function testAfterALostUnitNothingIsSaidAboutTheAction(): void
+    {
+        $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::calls('custom:order')));
+        $state = $this->waitingRun();
+        $this->approve();
+        $this->tools->played['custom:order'] = static fn (): never => throw new \LogicException('The worker died.');
+        $this->drainFailing();
+        $this->clock->modify('+'.(ChatRunUnitHandler::LEASE_MS / 1000 + 1).' seconds');
+        self::assertSame(1, $this->reaper()->reap()['redispatched']);
+        $this->world->now = ChatRunEnd::LoopOff;
+
+        $this->drain();
+
+        self::assertSame(ChatRunEnd::LoopOff->sentence('de'), ChatRunDelivery::text($this->stored($state->runId)));
+    }
+
     /** The unit was lost after the action, before its checkpoint: the call still waits, but it ran. */
     public function testAnActionThatRanIsNeverSaidNotToHaveRun(): void
     {
@@ -389,7 +432,10 @@ final class ChatRunReapTest extends ChatLoopCase
     {
         $repo = $this->createStub(ApprovalRepository::class);
         $repo->method('find')->willReturnCallback(fn (): ?Approval => $this->approval);
-        $repo->method('findLatestForRequestedBy')->willReturnCallback(fn (): ?Approval => $this->approval);
+        $repo->method('findOpenForRequestedBy')->willReturnCallback(fn (string $requestedBy): array => array_values(array_filter(
+            [...$this->earlier, $this->approval],
+            static fn (?Approval $approval): bool => true === $approval?->isOpen() && $approval->getRequestedBy() === $requestedBy,
+        )));
         $repo->method('expireIfPending')->willReturnCallback(function (int $id): bool {
             $this->expired[] = $id;
             $this->approval?->markExpired();

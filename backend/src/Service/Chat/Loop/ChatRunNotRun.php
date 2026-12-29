@@ -6,16 +6,17 @@ namespace App\Service\Chat\Loop;
 
 /**
  * What the chat says when a run ended before the action its person had
- * approved. It stands under the sentence for why the run ended.
+ * approved. It stands under the sentence for why the run ended. It speaks of
+ * that action only: an earlier one of the same run may have been done.
  */
 final class ChatRunNotRun
 {
     private const SENTENCES = [
-        'en' => 'The action you approved did not run: nothing was sent or changed.',
-        'de' => 'Die Aktion, die du freigegeben hast, wurde nicht ausgeführt: Es wurde nichts gesendet oder geändert.',
-        'es' => 'La acción que aprobaste no se ejecutó: no se envió ni se cambió nada.',
-        'fr' => 'L\'action que vous avez approuvée n\'a pas été exécutée : rien n\'a été envoyé ni modifié.',
-        'tr' => 'Onayladığınız işlem yapılmadı: hiçbir şey gönderilmedi veya değiştirilmedi.',
+        'en' => 'The last action you approved did not run.',
+        'de' => 'Die Aktion, die du zuletzt freigegeben hast, wurde nicht ausgeführt.',
+        'es' => 'La última acción que aprobaste no se ejecutó.',
+        'fr' => 'La dernière action que vous avez approuvée n\'a pas été exécutée.',
+        'tr' => 'Son onayladığınız işlem yapılmadı.',
     ];
 
     public static function sentence(string $locale): string
