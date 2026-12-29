@@ -271,13 +271,9 @@
                   name="email"
                   autocomplete="username"
                   required
-                  class="auth-input pl-10 surface-chip txt-primary placeholder:txt-secondary"
-                  :class="
-                    emailInvalid
-                      ? 'ring-2 ring-red-500/60'
-                      : 'hover:ring-1 hover:ring-black/[0.06] dark:hover:ring-white/[0.06]'
-                  "
+                  class="auth-input pl-10 surface-chip txt-primary placeholder:txt-secondary hover:ring-1 hover:ring-black/[0.06] dark:hover:ring-white/[0.06]"
                   :placeholder="$t('auth.email')"
+                  :aria-invalid="emailInvalid"
                   data-testid="input-email"
                   @focus="focusedField = 'email'"
                   @blur="onEmailBlur"
@@ -655,7 +651,6 @@ const handleSocialLogin = async (provider: string) => {
 }
 .auth-input:focus {
   outline: none;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 40%, transparent);
 }
 
 /* Submit button states */

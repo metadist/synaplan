@@ -352,6 +352,7 @@
       "rulesPlaceholder": "Règles si/alors strictes. Exemple : « lorsque le message contient le mot « facture » » — cela prime sur le tri IA.",
       "rulesHelp": "Correspondances strictes qui l’emportent sur tout. Utilisez-les pour des mots-clés sans ambiguïté. Laissez vide pour vous fier au tri IA.",
       "aiModel": "Modèle IA",
+      "aiModelDefault": "Modèle par défaut",
       "aiModelHelp": "Sélectionnez le modèle IA à utiliser pour cette instruction. Les modèles sont groupés selon leurs fonctions.",
       "automated": "Automatique (meilleur modèle)",
       "availableTools": "Outils",

@@ -116,15 +116,8 @@
               v-model="selectedHandlers"
               type="checkbox"
               :value="handler.id"
-              class="peer sr-only"
+              class="checkbox-brand"
             />
-            <div
-              class="w-5 h-5 rounded border-2 border-light-border dark:border-dark-border peer-checked:border-[var(--brand)] peer-checked:bg-[var(--brand)] transition-all flex items-center justify-center"
-            >
-              <CheckIcon
-                class="w-3 h-3 text-[var(--on-brand)] opacity-0 peer-checked:opacity-100 transition-opacity"
-              />
-            </div>
           </label>
         </div>
         <div class="flex items-start justify-between mb-3 pr-8">
@@ -254,7 +247,6 @@ import {
   ClockIcon,
   CheckCircleIcon,
   XCircleIcon,
-  CheckIcon,
   XMarkIcon,
 } from '@heroicons/vue/24/outline'
 import PageHeader from '@/components/PageHeader.vue'

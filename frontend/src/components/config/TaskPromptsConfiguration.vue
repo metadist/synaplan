@@ -589,7 +589,7 @@
                   :model-value="formData.aiModel ?? 'default'"
                   :groups="groupedModels"
                   :loading="loadingModels"
-                  default-option="Default Model (Auto-selected based on capability)"
+                  :default-option="$t('config.taskPrompts.aiModelDefault')"
                   data-testid="input-ai-model"
                   @update:model-value="
                     (v: string | number | null) => (formData.aiModel = String(v ?? 'default'))

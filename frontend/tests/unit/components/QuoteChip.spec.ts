@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import QuoteChip from '@/components/QuoteChip.vue'
 
@@ -15,6 +15,18 @@ describe('QuoteChip', () => {
       props: { quote: { text: 'something' } },
     })
     await wrapper.get('[data-testid="btn-quote-remove"]').trigger('click')
-    expect(wrapper.emitted('remove')).toBeTruthy()
+    expect(wrapper.emitted('remove')).toEqual([[false]])
+  })
+
+  it('says when a key pressed the remove button', async () => {
+    const wrapper = mount(QuoteChip, {
+      props: { quote: { text: 'something' } },
+    })
+    const button = wrapper.get('[data-testid="btn-quote-remove"]')
+    vi.spyOn(button.element, 'matches').mockImplementation(
+      (selector: string) => selector === ':focus-visible'
+    )
+    await button.trigger('click')
+    expect(wrapper.emitted('remove')).toEqual([[true]])
   })
 })

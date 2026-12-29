@@ -350,10 +350,9 @@
               :locked="liveLocked"
               :saving="liveSaving"
               :dismiss="liveMenuDismiss"
-              @update:model-id="liveModelId = $event"
+              @update:model-id="onLiveModelChange"
               @update:voice="liveVoice = $event"
               @menu="liveMenuOpen = $event"
-              @model-commit="onLiveModelChange"
               @voice-commit="onLiveVoiceChange"
             />
             <LiveVoicePreferences
@@ -857,14 +856,17 @@ async function showLiveHighlight() {
   }, 4000)
 }
 
-async function onLiveModelChange() {
+async function onLiveModelChange(modelId: number) {
+  if (liveLocked.value || liveSaving.value) return
+  const shownBefore = liveModelId.value
+  const scope = defaultsScope.value
+  liveModelId.value = modelId
   syncLiveVoice()
-  if (liveModelId.value === null || liveLocked.value || liveSaving.value) return
   liveSaving.value = true
   try {
-    const forEveryone = defaultsScope.value === 'instance'
+    const forEveryone = scope === 'instance'
     const response = await saveDefaultModels({
-      defaults: { VOICE_LIVE: liveModelId.value },
+      defaults: { VOICE_LIVE: modelId },
       ...(forEveryone ? { global: true } : {}),
     })
     if (response.success) {
@@ -873,6 +875,10 @@ async function onLiveModelChange() {
       )
     }
   } catch {
+    if (scope === defaultsScope.value && liveModelId.value === modelId) {
+      liveModelId.value = shownBefore
+      syncLiveVoice()
+    }
     showError(t('settings.voice.saveFailed'))
   } finally {
     liveSaving.value = false
@@ -1571,9 +1577,7 @@ const selectModel = async (capability: Capability, modelId: number) => {
     const check = await checkModelAvailability(modelId)
 
     if (!check.available) {
-      if (saveTarget.scope === defaultsScope.value) {
-        defaultConfig.value[capability] = previousModelId
-      }
+      undoChoice(capability, saveTarget)
       const modelName =
         getModelsByPurpose(capability).find((m) => m.id === modelId)?.name || `ID ${modelId}`
       if (check.env_var) {
@@ -1607,7 +1611,7 @@ const onEmbeddingSwitchSuccess = async (runId: number) => {
   switchModalOpen.value = false
   if (switchModalTargetId.value !== null) {
     defaultConfig.value.VECTORIZE = switchModalTargetId.value
-    originalConfig.value = { ...defaultConfig.value }
+    originalConfig.value.VECTORIZE = switchModalTargetId.value
   }
   switchModalTargetId.value = null
   success(t('config.embeddingSwitch.queued', { runId }))
@@ -1823,10 +1827,23 @@ function warnReplacedChoice(
   warning(t('config.aiModels.saveReplaced', { model, fallback: nameOf(effectiveId) }))
 }
 
-const saveConfiguration = async (
-  capability: Capability,
-  { scope, value }: { scope: DefaultsScope; value: number }
-) => {
+/** What a click on a model saves, and where. */
+interface ModelChoice {
+  scope: DefaultsScope
+  value: number
+}
+
+/**
+ * The row shows the new model since the click. Back to the saved one, unless
+ * the grid shows the other scope or another choice by now.
+ */
+function undoChoice(capability: Capability, { scope, value }: ModelChoice): void {
+  if (scope === defaultsScope.value && defaultConfig.value[capability] === value) {
+    defaultConfig.value[capability] = originalConfig.value[capability]
+  }
+}
+
+const saveConfiguration = async (capability: Capability, { scope, value }: ModelChoice) => {
   saving.value = true
   try {
     // Only the capability the person just changed. The dropdown may show a
@@ -1851,7 +1868,12 @@ const saveConfiguration = async (
           )
           defaultConfig.value[replacedCapability] = effectiveId
         }
-        originalConfig.value = { ...defaultConfig.value }
+        // Other rows may show a choice that is still being saved.
+        originalConfig.value = {
+          ...originalConfig.value,
+          [capability]: value,
+          ...Object.fromEntries(replaced),
+        }
         if (!forEveryone) {
           // The person's own choice goes before the default of their group and
           // of their plan, so that badge leaves the row now and not at the next load.
@@ -1866,12 +1888,8 @@ const saveConfiguration = async (
     }
   } catch (err: unknown) {
     console.error('Failed to save configuration:', err)
-    // Issue #883: surface the actual reason the backend gave us instead of
-    // a generic "Failed to save model configuration" toast. The premium
-    // gate on `ConfigController::saveDefaultModels` returns a structured
-    // 403 `{ error: 'requires_premium', message: 'Switching the embedding
-    // model requires an active paid subscription. Current level: NEW.', ... }`
-    // and `httpClient.ApiError` now exposes both the message and the code.
+    undoChoice(capability, { scope, value })
+    // Name the reason the backend gives, such as the 403 `requires_premium` (#883).
     if (err instanceof ApiError && 409 === err.status) {
       showError(t('config.setByAdmin'))
     } else if (err instanceof ApiError && 'iam.modelNotAllowed' === err.code) {

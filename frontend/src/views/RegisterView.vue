@@ -274,13 +274,9 @@
                   v-model="email"
                   type="email"
                   required
-                  class="auth-input pl-10 surface-chip txt-primary placeholder:txt-secondary"
-                  :class="
-                    emailInvalid
-                      ? 'ring-2 ring-red-500/60'
-                      : 'hover:ring-1 hover:ring-black/[0.06] dark:hover:ring-white/[0.06]'
-                  "
+                  class="auth-input pl-10 surface-chip txt-primary placeholder:txt-secondary hover:ring-1 hover:ring-black/[0.06] dark:hover:ring-white/[0.06]"
                   :placeholder="$t('auth.email')"
+                  :aria-invalid="emailInvalid"
                   data-testid="input-email"
                   @focus="focusedField = 'email'"
                   @blur="onEmailBlur"
@@ -303,13 +299,9 @@
                   v-model="password"
                   :type="showPassword ? 'text' : 'password'"
                   required
-                  class="auth-input pl-10 pr-10 surface-chip txt-primary placeholder:txt-secondary"
-                  :class="
-                    passwordErrors.length > 0
-                      ? 'ring-2 ring-red-500/60'
-                      : 'hover:ring-1 hover:ring-black/[0.06] dark:hover:ring-white/[0.06]'
-                  "
+                  class="auth-input pl-10 pr-10 surface-chip txt-primary placeholder:txt-secondary hover:ring-1 hover:ring-black/[0.06] dark:hover:ring-white/[0.06]"
                   :placeholder="$t('auth.password')"
+                  :aria-invalid="passwordErrors.length > 0"
                   data-testid="input-password"
                   @focus="focusedField = 'password'"
                   @blur="focusedField = null"
@@ -472,7 +464,7 @@ import { useTheme } from '../composables/useTheme'
 import { useAuth } from '../composables/useAuth'
 import { useSignupChallenge } from '../composables/useSignupChallenge'
 import { signupBlockedText } from '@/utils/signupBlockedMessage'
-import { usePasswordValidation, validateEmail } from '../composables/usePasswordValidation'
+import { usePasswordErrors, validateEmail } from '../composables/usePasswordValidation'
 import { useConfigStore } from '@/stores/config'
 import { isSelfSignupOpen } from '@/utils/selfSignup'
 import RegisterClosedPanel from '@/components/auth/RegisterClosedPanel.vue'
@@ -513,7 +505,7 @@ const goBack = () => (window.history.state?.back ? router.back() : router.push('
 const { register, error: authError, errorCode: authErrorCode, loading, clearError } = useAuth()
 const checkingHuman = ref(false)
 const busy = computed(() => loading.value || checkingHuman.value)
-const passwordErrors = ref<string[]>([])
+const { passwordErrors, checkPassword } = usePasswordErrors(password)
 const emailInvalid = ref(false)
 const registrationSuccess = ref(false)
 const registrationNeedsAdmin = ref(false)
@@ -553,7 +545,6 @@ onMounted(() => {
 const handleRegister = async () => {
   if (busy.value) return
   clearError()
-  passwordErrors.value = []
   emailInvalid.value = false
 
   if (!validateEmail(email.value)) {
@@ -561,11 +552,7 @@ const handleRegister = async () => {
     return
   }
 
-  const validation = usePasswordValidation(password.value)
-  if (!validation.isValid) {
-    passwordErrors.value = validation.errors
-    return
-  }
+  if (!checkPassword()) return
 
   if (password.value !== confirmPassword.value) return
 
@@ -621,7 +608,6 @@ const handleSocialLogin = async (provider: string) => {
 }
 .auth-input:focus {
   outline: none;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 40%, transparent);
 }
 
 /* Submit button */
