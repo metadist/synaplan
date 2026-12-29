@@ -89,8 +89,35 @@ each chat then misses the cache once and caches again.
 | OpenAI | Automatically, on prefixes of 1,024 tokens and more | `prompt_cache_key` (opaque) |
 | xAI | Automatically | `prompt_cache_key` (opaque) |
 | Groq and other chat-completions providers | Automatically, where the provider supports it | Nothing extra; the stable layout is what makes it hit |
-| Google | Implicit caching only | Nothing extra; the explicit cache is not used |
+| Google | Automatically (implicit caching), on prefixes above the model's minimum | Nothing extra; the stable layout is what makes it hit. The explicit cache is not used, see below |
 | HuggingFace | Depends on the endpoint | Nothing extra; the cached count is read from `prompt_tokens_details` |
+
+### Google: implicit caching only
+
+Decided on 29 December 2026 (decision 5 of #3558): Synaplan relies on Google's
+implicit cache and does not use the explicit one.
+
+- **Implicit caching** is on by default for Gemini 2.5 and newer models.
+  Google caches the start of a request by itself and reports the tokens it
+  read from the cache as `usageMetadata.cachedContentTokenCount`.
+  `GoogleUsage` reads that count into `BCACHED_TOKENS`, and the catalog cache
+  price discounts them. A request has to reach the model's minimum size
+  before anything is cached: 4,096 input tokens on the Gemini 4 models,
+  Gemini 3.8 Flash and Gemini 3.6 Flash (Google's caching page, read on
+  29 December 2026). The first token that differs between two requests ends
+  the cached part, so the layout above (tools, system prompt, thread, the
+  turn context in the last user message) is what Google needs as well.
+- **The explicit cache** (`cachedContents`) is a stored object that the caller
+  creates through its own endpoint, names in each request, and keeps alive
+  or deletes. Synaplan would have to create one per chat prefix, track its
+  lifetime, and replace it whenever the tools or the system prompt change.
+  The implicit cache needs none of that and is fed by the same layout, so
+  the explicit cache is out of scope.
+- **What is not known:** the share of a Gemini request that comes from the
+  cache has not been measured since the layout changed. The one measurement
+  (`gemini-3.8-flash`, 0 of 11,915 tokens on a second call) is from before.
+  If a measurement on the current layout still shows no cached tokens on
+  requests above the minimum, the decision is worth a second look.
 
 Anthropic details that matter when you read the counters:
 
@@ -251,7 +278,8 @@ From the second message on, `BCACHED_TOKENS` should be most of
 - **Continuations and spoken answers** add a rule to the chat system prompt, so
   a chat that switches between them and normal messages misses the cache once
   per switch.
-- **Google's explicit cache** is not used.
+- **Google's explicit cache** is not used, by decision (see "Google: implicit
+  caching only"). Gemini calls on the current layout are not measured yet.
 
 ## Rules for prompt code
 
