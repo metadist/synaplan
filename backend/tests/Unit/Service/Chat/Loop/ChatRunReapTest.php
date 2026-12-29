@@ -8,9 +8,11 @@ use App\Entity\Approval;
 use App\Message\RunChatUnit;
 use App\Repository\ApprovalRepository;
 use App\Service\Chat\Loop\ChatRunApprovals;
+use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunEnd;
 use App\Service\Chat\Loop\ChatRunEvents;
 use App\Service\Chat\Loop\ChatRunMediaWake;
+use App\Service\Chat\Loop\ChatRunNotRun;
 use App\Service\Chat\Loop\ChatRunReapPolicy;
 use App\Service\Chat\Loop\ChatRunRejectNote;
 use App\Service\Chat\Loop\ChatRunResume;
@@ -18,9 +20,12 @@ use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStatus;
 use App\Service\Chat\Loop\ChatRunStep;
 use App\Service\Chat\Loop\ChatRunUnitHandler;
+use App\Service\Chat\Loop\ChatToolResult;
 use App\Service\Chat\Loop\MessengerChatRunUnitBus;
+use App\Service\Run\RunIds;
 use App\Service\Run\RunReaper;
 use App\Tests\Support\ApprovalArgsFactory;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Log\NullLogger;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -28,6 +33,9 @@ use Symfony\Component\Messenger\MessageBusInterface;
 final class ChatRunReapTest extends ChatLoopCase
 {
     private ?Approval $approval = null;
+
+    /** @var list<Approval> what the run asked for before */
+    private array $earlier = [];
 
     /** @var list<RunChatUnit> */
     private array $messages = [];
@@ -224,6 +232,135 @@ final class ChatRunReapTest extends ChatLoopCase
         self::assertFalse($policy->stopWaiting($stored), 'an ended run is not stopped twice');
     }
 
+    public function testAnActionApprovedBeforeTheStopDoesNotStayApproved(): void
+    {
+        $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::calls('custom:order')));
+        $state = $this->waitingRun();
+        $this->approve();
+        $this->store->runs()->requestCancel($state->runId);
+
+        $this->drain();
+
+        $stored = $this->stored($state->runId);
+        self::assertSame(ChatRunEnd::StoppedByUser, $stored->end);
+        self::assertCount(1, $this->tools->runs, 'the approved action did not run');
+        self::assertSame(Approval::STATUS_FAILED, $this->waitingApproval()->getStatus());
+        self::assertSame('', ChatRunDelivery::text($stored), 'a stop by its person says nothing more');
+    }
+
+    public function testAnApprovedActionThatDidNotRunIsSaidWhenLongRunsWereSwitchedOff(): void
+    {
+        $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::calls('custom:order')));
+        $state = $this->waitingRun();
+        $this->approve();
+        $this->world->now = ChatRunEnd::LoopOff;
+
+        $this->drain();
+
+        $stored = $this->stored($state->runId);
+        self::assertSame(ChatRunEnd::LoopOff, $stored->end);
+        self::assertCount(1, $this->tools->runs, 'the approved action did not run');
+        self::assertSame(Approval::STATUS_FAILED, $this->waitingApproval()->getStatus());
+        self::assertSame(ChatRunEnd::LoopOff->sentence('de')."\n\n".ChatRunNotRun::sentence('de'), ChatRunDelivery::text($stored));
+    }
+
+    /** The approved call was refused after all, and the run went on to ask for the next one. */
+    public function testAnEarlierApprovalOfTheRunIsClosedToo(): void
+    {
+        $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::calls('custom:order'), ScriptedChatRunModel::says('Ordered.')));
+        $state = $this->waitingRun();
+        $refused = new Approval(self::USER_ID, ChatRunApprovals::requestedBy($state->runId), 'custom:order', 'write', time() + 3600);
+        $refused->markApproved(self::USER_ID);
+        $this->earlier = [$refused];
+        $this->tools->played['custom:order'] = function (): ChatToolResult {
+            $this->waitingApproval()->markExecuted('chat_run');
+
+            return ChatToolResult::text('Ordered.');
+        };
+        $this->approve();
+
+        $this->drain();
+
+        self::assertSame(ChatRunEnd::Answered, $this->stored($state->runId)->end);
+        self::assertSame(Approval::STATUS_FAILED, $refused->getStatus());
+        self::assertSame(Approval::STATUS_EXECUTED, $this->waitingApproval()->getStatus());
+    }
+
+    /** The worker died in the unit that runs the action: it may have run. */
+    public function testAfterALostUnitNothingIsSaidAboutTheAction(): void
+    {
+        $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::calls('custom:order')));
+        $state = $this->waitingRun();
+        $this->approve();
+        $this->tools->played['custom:order'] = static fn (): never => throw new \LogicException('The worker died.');
+        $this->drainFailing();
+        $this->clock->modify('+'.(ChatRunUnitHandler::LEASE_MS / 1000 + 1).' seconds');
+        self::assertSame(1, $this->reaper()->reap()['redispatched']);
+        $this->world->now = ChatRunEnd::LoopOff;
+
+        $this->drain();
+
+        self::assertSame(ChatRunEnd::LoopOff->sentence('de'), ChatRunDelivery::text($this->stored($state->runId)));
+    }
+
+    /** The unit was lost after the action, before its checkpoint: the call still waits, but it ran. */
+    public function testAnActionThatRanIsNeverSaidNotToHaveRun(): void
+    {
+        $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::calls('custom:order')));
+        $state = $this->waitingRun();
+        $this->approve();
+        $this->waitingApproval()->markExecuted('chat_run');
+        $this->world->now = ChatRunEnd::LoopOff;
+
+        $this->drain();
+
+        self::assertSame(ChatRunEnd::LoopOff->sentence('de'), ChatRunDelivery::text($this->stored($state->runId)));
+        self::assertSame(Approval::STATUS_EXECUTED, $this->waitingApproval()->getStatus());
+    }
+
+    public function testADeclinedActionIsNotNamedWhenLongRunsWereSwitchedOff(): void
+    {
+        $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::calls('custom:order')));
+        $state = $this->waitingRun();
+        $this->waitingApproval()->markRejected(self::USER_ID);
+        $this->resume()->decided(FakeChatRunToolbox::APPROVAL_ID);
+        $this->forwardMessages();
+        $this->world->now = ChatRunEnd::LoopOff;
+
+        $this->drain();
+
+        self::assertSame(ChatRunEnd::LoopOff->sentence('de'), ChatRunDelivery::text($this->stored($state->runId)));
+        self::assertSame(Approval::STATUS_REJECTED, $this->waitingApproval()->getStatus());
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testAnApprovalGivenAsTheRunEndedDoesNotStayApproved(bool $checkpointLeft): void
+    {
+        $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::calls('custom:order')));
+        $state = $this->waitingRun();
+        $run = $checkpointLeft ? $state->runId : RunIds::newId($this->clock);
+        if ($checkpointLeft) {
+            $this->store->runs()->requestCancel($state->runId);
+            self::assertTrue($this->policy()->stopWaiting($state));
+        }
+        $this->approval = new Approval(self::USER_ID, ChatRunApprovals::requestedBy($run), 'custom:order', 'write', time() + 3600);
+        $this->approval->markApproved(self::USER_ID);
+
+        $this->resume()->decided(FakeChatRunToolbox::APPROVAL_ID);
+
+        self::assertSame(Approval::STATUS_FAILED, $this->approval->getStatus());
+        self::assertSame([], $this->messages);
+    }
+
+    /** The person approves the waiting action, and the next step of the run is queued. */
+    private function approve(): void
+    {
+        $this->waitingApproval()->markApproved(self::USER_ID);
+        $this->resume()->decided(FakeChatRunToolbox::APPROVAL_ID);
+        $this->forwardMessages();
+    }
+
     private function rejectNote(): ChatRunRejectNote
     {
         return new ChatRunRejectNote($this->rows(), $this->store);
@@ -295,10 +432,23 @@ final class ChatRunReapTest extends ChatLoopCase
     {
         $repo = $this->createStub(ApprovalRepository::class);
         $repo->method('find')->willReturnCallback(fn (): ?Approval => $this->approval);
-        $repo->method('findLatestForRequestedBy')->willReturnCallback(fn (): ?Approval => $this->approval);
+        $repo->method('findOpenForRequestedBy')->willReturnCallback(fn (string $requestedBy): array => array_values(array_filter(
+            [...$this->earlier, $this->approval],
+            static fn (?Approval $approval): bool => true === $approval?->isOpen() && $approval->getRequestedBy() === $requestedBy,
+        )));
         $repo->method('expireIfPending')->willReturnCallback(function (int $id): bool {
             $this->expired[] = $id;
             $this->approval?->markExpired();
+
+            return true;
+        });
+        $repo->method('closeIfOpen')->willReturnCallback(function (Approval $approval, string $reason): bool {
+            if ($approval->isPending()) {
+                $this->expired[] = (int) $approval->getId();
+                $approval->markExpired();
+            } else {
+                $approval->markFailed($reason);
+            }
 
             return true;
         });
