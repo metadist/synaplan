@@ -905,13 +905,11 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         $cancellations = $this->createStub(MediaCancellationStore::class);
         $cancellations->method('isCancelled')->willReturnCallback(fn (int $personId, string $trackId): bool => $this->cancelled && $personId === $this->user->getId() && self::TRACK_ID === $trackId);
         $delivery = $this->createStub(ChatRunDelivery::class);
-        $delivery->method('deliver')->willReturnCallback(function (ChatRunState $state): bool {
+        $delivery->method('deliverOrAwait')->willReturnCallback(function (ChatRunState $state): void {
             if ($this->markAway) {
                 throw new RunStoreUnavailable();
             }
             $this->delivered[] = $state->runId;
-
-            return true;
         });
 
         return new ChatLoopTurn(

@@ -228,14 +228,22 @@ final class MemoryRunKeys implements RunKeys
         return $seq;
     }
 
+    /** As on Redis: an event after `$afterSeq` ends the wait at once, also one that was there before. */
     public function awaitEvent(string $listKey, int $afterSeq, int $blockMs): void
     {
-        if ($this->clock instanceof MockClock) {
-            $this->clock->sleep($blockMs / 1000);
-        }
-        if (null !== $this->whileAwaiting) {
+        if ($this->lastSeq($listKey) <= $afterSeq && null !== $this->whileAwaiting) {
             ($this->whileAwaiting)();
         }
+        if ($this->clock instanceof MockClock) {
+            $this->clock->sleep(($this->lastSeq($listKey) > $afterSeq ? 1 : $blockMs) / 1000);
+        }
+    }
+
+    private function lastSeq(string $listKey): int
+    {
+        $items = $this->lists[$listKey]['items'] ?? [];
+
+        return [] === $items ? 0 : (int) $items[\count($items) - 1];
     }
 
     /** Milliseconds until the key expires, -1 when it never does, null when it is gone. */
