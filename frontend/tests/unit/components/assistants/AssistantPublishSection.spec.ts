@@ -31,6 +31,9 @@ vi.mock('@/services/api/agentsApi', async (importOriginal) => {
 })
 
 const getPromptMock = vi.fn()
+let iamSharing = true
+
+vi.mock('@/composables/useIamFeature', () => ({ isIamSharingEnabled: () => iamSharing }))
 
 vi.mock('@/services/api/promptsApi', () => ({
   promptsApi: {
@@ -90,6 +93,7 @@ describe('AssistantPublishSection', () => {
     confirmMock.mockResolvedValue(false)
     getPromptMock.mockReset()
     getPromptMock.mockResolvedValue({ prompt: '' })
+    iamSharing = true
     vi.mocked(agentsApi.publish).mockReset()
     vi.mocked(agentsApi.update).mockReset()
     vi.mocked(agentsApi.get).mockReset()
@@ -107,6 +111,15 @@ describe('AssistantPublishSection', () => {
     expect((share.element as HTMLButtonElement).disabled).toBe(false)
     expect(wrapper.get('[data-testid="hint-share-draft"]').text()).toContain('draft')
     expect(wrapper.get('[data-testid="btn-delete-assistant"]').text()).toBe('Delete')
+  })
+
+  it('does not mention sharing while it is switched off', () => {
+    iamSharing = false
+    const wrapper = mountSection()
+
+    expect(wrapper.find('[data-testid="btn-share-assistant"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="hint-share-draft"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="btn-publish-assistant"]').exists()).toBe(true)
   })
 
   it('disables share on an archived assistant', () => {
@@ -157,6 +170,23 @@ describe('AssistantPublishSection', () => {
     expect(useAgentsStore().current?.description).toBe(
       'Write an offer from the price list and cite every price.'
     )
+  })
+
+  it('asks for the description in the words of the button that was pressed', async () => {
+    getPromptMock.mockResolvedValue({ prompt: 'Write an offer from the price list.' })
+    const wrapper = mountSection()
+    const ask = () => ({
+      hint: wrapper.get('[data-testid="hint-description-ask"]').text(),
+      save: wrapper.get('[data-testid="btn-share-description-save"]').text(),
+    })
+
+    await wrapper.get('[data-testid="btn-publish-assistant"]').trigger('click')
+    await vi.waitFor(() => expect(ask().save).toBe('Save and publish'))
+    expect(ask().hint).not.toMatch(/share/i)
+
+    await wrapper.get('[data-testid="btn-share-assistant"]').trigger('click')
+    await vi.waitFor(() => expect(ask().save).toBe('Save and share'))
+    expect(ask().hint).toMatch(/share/i)
   })
 
   it('shares straight away when a description already exists', async () => {

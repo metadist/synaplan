@@ -266,6 +266,8 @@
     "shareDescriptionHint": "People you share it with see this line first. We drafted it from your instructions — edit it if you like.",
     "shareDescriptionSave": "Save and share",
     "shareDescriptionFailed": "Could not save the description.",
+    "publishDescriptionHint": "This line describes the agent in lists and in search. We drafted it from your instructions — edit it if you like.",
+    "publishDescriptionSave": "Save and publish",
     "intro": "An agent is an AI with its own instructions, files and tools. Chat with one, or build your own.",
     "noResults": "No agent matches “{query}”.",
     "filterHint": {
