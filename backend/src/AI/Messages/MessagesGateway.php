@@ -519,7 +519,7 @@ final class MessagesGateway
         $turnId = 'messages-'.bin2hex(random_bytes(16));
         $pipelined = new PipelineMessagesTranslator($translator, $this->pipeline(), (int) $user->getId(), $prepared['resolved'], $prepared['key_source'], $turnId);
 
-        $capture = StreamTextCapture::wrap($emit);
+        $capture = StreamTextCapture::wrapEvents($emit);
         if ($prepared['tool_loop'] && null !== $prepared['tool_catalog']) {
             try {
                 $usage = $this->toolLoop->runStream(
