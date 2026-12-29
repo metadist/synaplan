@@ -158,7 +158,9 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAgentsStore } from '@/stores/agents'
 import { useChatsStore } from '@/stores/chats'
+import { useDialog } from '@/composables/useDialog'
 import { useNotification } from '@/composables/useNotification'
+import { useTaskStartNotice } from '@/composables/useTaskStartNotice'
 import { agentsApi } from '@/services/api/agentsApi'
 import { ApiError } from '@/services/api/httpClient'
 import {
@@ -172,6 +174,8 @@ const router = useRouter()
 const store = useAgentsStore()
 const chatsStore = useChatsStore()
 const { success, error } = useNotification()
+const { confirm } = useDialog()
+const taskStarts = useTaskStartNotice()
 
 const template = ref<AgentTemplate | null>(null)
 const withdrawing = ref(false)
@@ -315,6 +319,8 @@ async function tryExample(example: string): Promise<void> {
   tryingExample.value = true
   try {
     await store.flushSave()
+    const starts = await taskStarts.beforePublish(id)
+    if (starts && !(await confirm({ title: t('assistants.publish'), message: starts }))) return
     try {
       await agentsApi.publish(id, '')
     } catch (err) {

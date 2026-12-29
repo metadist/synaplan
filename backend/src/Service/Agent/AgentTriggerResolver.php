@@ -29,7 +29,8 @@ use App\Service\SavedTask\SavedTaskConfig;
  *   lastRun: array{at: int|null, status: string}|null,
  *   savedTaskId: int|null,
  *   target: array{kind: string, name: string, id: string},
- *   implicit?: bool
+ *   implicit?: bool,
+ *   live?: bool
  * }
  */
 final readonly class AgentTriggerResolver
@@ -40,12 +41,12 @@ final readonly class AgentTriggerResolver
         private SavedTaskConfig $savedTaskConfig,
         private WidgetRepository $widgets,
         private SavedTaskRunRepository $runs,
-        private AgentTriggerMaterializer $materializer,
+        private AgentTaskStarts $starts,
     ) {
     }
 
     /**
-     * @return array{rows: list<array<string, mixed>>, availableKinds: list<string>, savedTasksEnabled: bool, startsOnRestore: list<array{kind: string, name: string}>}
+     * @return array{rows: list<array<string, mixed>>, availableKinds: list<string>, savedTasksEnabled: bool, startsOnPublish: list<string>, startsOnRestore: list<string>}
      */
     public function resolve(Agent $agent, User $actor): array
     {
@@ -54,6 +55,7 @@ final readonly class AgentTriggerResolver
         $events = is_array($triggers['events'] ?? null) ? $triggers['events'] : [];
         $schedules = is_array($triggers['schedules'] ?? null) ? $triggers['schedules'] : [];
         $savedOn = $this->savedTaskConfig->isEnabled((int) $actor->getId());
+        $live = $this->starts->live($agent);
 
         $rows = [$this->chatRow()];
         $seenWidgets = [];
@@ -69,6 +71,7 @@ final readonly class AgentTriggerResolver
                 continue;
             }
             $row = $this->eventRow($agent, $event);
+            $row['live'] = isset($live[$row['id']]);
             $rows[] = $row;
             if ('widget' === $kind) {
                 $seenWidgets[(string) ($event['widget'] ?? '')] = true;
@@ -77,7 +80,9 @@ final readonly class AgentTriggerResolver
         if ($savedOn) {
             foreach ($schedules as $schedule) {
                 if (is_array($schedule)) {
-                    $rows[] = $this->scheduleRow($agent, $schedule);
+                    $row = $this->scheduleRow($agent, $schedule);
+                    $row['live'] = isset($live[$row['id']]);
+                    $rows[] = $row;
                 }
             }
         }
@@ -99,7 +104,8 @@ final readonly class AgentTriggerResolver
             'rows' => $rows,
             'availableKinds' => $kinds,
             'savedTasksEnabled' => $savedOn,
-            'startsOnRestore' => $this->materializer->startsOnRestore($agent),
+            'startsOnPublish' => $this->starts->onPublish($agent),
+            'startsOnRestore' => $this->starts->onRestore($agent),
         ];
     }
 

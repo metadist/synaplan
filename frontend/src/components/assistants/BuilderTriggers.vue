@@ -83,7 +83,7 @@
               {{ taskLine(event.id) }}
             </span>
             <p
-              v-if="stillRuns(event)"
+              v-if="stillOn(event)"
               class="w-full txt-primary text-sm"
               :data-testid="`hint-off-after-publish-${event.id}`"
             >
@@ -140,7 +140,7 @@
                 {{ taskLine(item.id) }}
               </span>
               <p
-                v-if="stillRuns(item)"
+                v-if="stillOn(item)"
                 class="w-full txt-primary text-sm"
                 :data-testid="`hint-off-after-publish-${item.id}`"
               >
@@ -254,7 +254,7 @@ const auth = useAuthStore()
 const { t } = useI18n()
 const picker = ref('')
 const eventKind = ref('')
-const { savedTasksEnabled, availableKinds, taskStatus } = useAgentTriggerState()
+const { savedTasksEnabled, availableKinds, taskStatus, isLive } = useAgentTriggerState()
 
 /** How the saved task behind a schedule or mail rule is right now, in words. */
 function taskLine(id: string | undefined): string {
@@ -263,9 +263,13 @@ function taskLine(id: string | undefined): string {
   return status ? t(TASK_STATUS_KEYS[status]) : ''
 }
 
-/** Switched off here, while its task is on: the agent's page changes the task only with a publish. */
-function stillRuns(trigger: { id?: string; enabled?: boolean }): boolean {
-  return trigger.enabled === false && taskStatus(trigger.id) === 'on'
+/**
+ * Switched off here, while its task is on: the agent's page changes the task
+ * only with a publish. Where the published version has it off already, its
+ * owner turned the task on elsewhere, and a publish may have nothing to change.
+ */
+function stillOn(trigger: { id?: string; enabled?: boolean }): boolean {
+  return trigger.enabled === false && taskStatus(trigger.id) === 'on' && isLive(trigger.id)
 }
 
 const events = computed((): TriggerEvent[] => store.current?.draft?.triggers.events ?? [])

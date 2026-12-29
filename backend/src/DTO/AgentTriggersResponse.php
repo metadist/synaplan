@@ -13,19 +13,8 @@ use OpenApi\Attributes as OA;
         new OA\Property(property: 'success', type: 'boolean'),
         new OA\Property(property: 'savedTasksEnabled', type: 'boolean'),
         new OA\Property(property: 'availableKinds', type: 'array', items: new OA\Items(type: 'string')),
-        new OA\Property(
-            property: 'startsOnRestore',
-            type: 'array',
-            description: 'The saved tasks that start again when this archived agent is restored. Empty for an agent that is not archived.',
-            items: new OA\Items(
-                type: 'object',
-                required: ['kind', 'name'],
-                properties: [
-                    new OA\Property(property: 'kind', type: 'string', description: 'schedule or mail', example: 'schedule'),
-                    new OA\Property(property: 'name', type: 'string', description: 'The name of the schedule, or the mailbox of the mail rule.', example: 'Weekly report'),
-                ]
-            )
-        ),
+        new OA\Property(property: 'startsOnPublish', type: 'array', description: 'Names of the saved tasks that do not run now and that a publish of the saved draft turns on. Empty when a publish would change nothing.', items: new OA\Items(type: 'string', example: 'Weekly report')),
+        new OA\Property(property: 'startsOnRestore', type: 'array', description: 'Names of the saved tasks that a restore of this archived agent turns on.', items: new OA\Items(type: 'string', example: 'Weekly report')),
         new OA\Property(
             property: 'rows',
             type: 'array',
@@ -40,6 +29,7 @@ use OpenApi\Attributes as OA;
                     new OA\Property(property: 'does', type: 'string'),
                     new OA\Property(property: 'runsAs', type: 'string'),
                     new OA\Property(property: 'status', type: 'string'),
+                    new OA\Property(property: 'live', type: 'boolean', description: 'Schedules and events: whether a task carries the trigger out and it is on in the published version.'),
                     new OA\Property(property: 'savedTaskId', type: 'integer', nullable: true),
                     new OA\Property(property: 'target', type: 'object', additionalProperties: true),
                     new OA\Property(property: 'lastRun', type: 'object', nullable: true, additionalProperties: true),

@@ -48,7 +48,7 @@
       <button
         type="button"
         class="btn-primary px-4 py-2.5 rounded-xl text-sm font-medium"
-        :disabled="publishing || askingStarts || store.current?.status === 'archived'"
+        :disabled="busy || store.current?.status === 'archived'"
         data-testid="btn-publish-assistant"
         @click="onPublish"
       >
@@ -58,7 +58,7 @@
         v-if="iamSharingEnabled"
         type="button"
         class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
-        :disabled="!store.current || store.current.status === 'archived'"
+        :disabled="busy || !store.current || store.current.status === 'archived'"
         data-testid="btn-share-assistant"
         @click="onShare"
       >
@@ -68,6 +68,7 @@
         v-if="store.current?.status === 'published'"
         type="button"
         class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
+        :disabled="busy"
         data-testid="btn-pause-assistant"
         @click="onPause"
       >
@@ -77,6 +78,7 @@
         v-if="store.current?.status === 'paused'"
         type="button"
         class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
+        :disabled="busy"
         data-testid="btn-resume-assistant"
         @click="onResume"
       >
@@ -86,6 +88,7 @@
         v-if="store.current?.status === 'published' || store.current?.status === 'paused'"
         type="button"
         class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
+        :disabled="busy"
         data-testid="btn-archive-assistant"
         @click="onArchive"
       >
@@ -95,7 +98,7 @@
         v-else-if="store.current?.status === 'archived'"
         type="button"
         class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
-        :disabled="askingStarts"
+        :disabled="busy"
         data-testid="btn-unarchive-assistant"
         @click="onUnarchive"
       >
@@ -104,6 +107,7 @@
       <button
         type="button"
         class="btn-danger px-4 py-2.5 rounded-xl text-sm font-medium"
+        :disabled="busy"
         data-testid="btn-delete-assistant"
         @click="emit('delete')"
       >
@@ -177,17 +181,16 @@ import { useI18n } from 'vue-i18n'
 import { useDialog } from '@/composables/useDialog'
 import { isIamSharingEnabled } from '@/composables/useIamFeature'
 import { useNotification } from '@/composables/useNotification'
+import { useTaskStartNotice } from '@/composables/useTaskStartNotice'
 import {
   agentFieldPath,
   agentsApi,
-  type AgentTriggers,
   type AgentUsage,
   type AgentVersionCard,
 } from '@/services/api/agentsApi'
 import { ApiError } from '@/services/api/httpClient'
 import { promptsApi } from '@/services/api/promptsApi'
 import { deriveAgentDescription } from '@/utils/agentDescribe'
-import { startsOnPublish, wantedTasks, type StartingTask } from '@/utils/agentTaskStarts'
 import { useAgentsStore } from '@/stores/agents'
 import ShareDialog from '@/components/iam/ShareDialog.vue'
 import AssistantUsagePanel from './AssistantUsagePanel.vue'
@@ -203,7 +206,9 @@ const { success, error, warning } = useNotification()
 
 const iamSharingEnabled = computed(() => isIamSharingEnabled())
 const changelog = ref('')
-const publishing = ref(false)
+/** Publishing or restoring: another button would put its question over this one's. */
+const busy = ref(false)
+const taskStarts = useTaskStartNotice()
 const shareOpen = ref(false)
 const descriptionAskOpen = ref(false)
 const descriptionDraft = ref('')
@@ -339,65 +344,26 @@ async function onShare(): Promise<void> {
   }
 }
 
-const askingStarts = ref(false)
-
-/**
- * Publishing and restoring turn on every task the agent has on, also one the
- * owner turned off on the tasks page. Null when the server did not say which.
- */
-async function readStarts(
-  id: number,
-  pick: (state: AgentTriggers) => StartingTask[] | undefined
-): Promise<StartingTask[] | null> {
-  askingStarts.value = true
-  try {
-    return pick(await agentsApi.triggers(id)) ?? null
-  } catch {
-    return null
-  } finally {
-    askingStarts.value = false
-  }
-}
-
-/** What the person reads about it before they confirm; empty when nothing starts. */
-function startsText(starting: StartingTask[] | null): string {
-  if (starting === null) return t('assistants.tasksMayStart')
-  if (starting.length === 0) return ''
-  const names = starting.map((task) =>
-    task.kind === 'mail'
-      ? t('assistants.triggers.kindMail')
-      : task.name || t('assistants.triggers.schedule')
-  )
-  return t('assistants.tasksStart', { names: names.join('\n · ') })
-}
-
 async function onPublish(): Promise<void> {
   const id = store.current?.id
   if (id == null) return
   if (!(await ensureDescription('publish'))) return
-  const starting =
-    wantedTasks(store.current?.draft).length > 0
-      ? await readStarts(id, (state) => startsOnPublish(store.current?.draft, state))
-      : []
-  if (store.current?.id !== id) return
-  const names = triggerNames()
-  const uses =
-    names.length > 0
-      ? t('assistants.publishConfirmWithTriggers', { names: names.join('\n · ') })
-      : t('assistants.publishConfirm')
-  const ok = await confirm({
-    title: t('assistants.publish'),
-    message: [uses, startsText(starting)].filter(Boolean).join('\n\n'),
-  })
-  if (!ok) return
-  publishing.value = true
+  busy.value = true
   try {
-    try {
-      await store.saveDraft()
-    } catch {
-      // saveDraft already toasts or marks the field — do not add a second "publish failed".
-      return
-    }
+    // The server says what the publish of the saved draft turns on.
+    if (!(await saved(store.flushSave))) return
+    const starts = await taskStarts.beforePublish(id)
+    if (store.current?.id !== id) return
+    const names = triggerNames()
+    const uses =
+      names.length > 0
+        ? t('assistants.publishConfirmWithTriggers', { names: names.join('\n · ') })
+        : t('assistants.publishConfirm')
+    const ok = await confirm({
+      title: t('assistants.publish'),
+      message: [uses, starts].filter(Boolean).join('\n\n'),
+    })
+    if (!ok || !(await saved(store.saveDraft))) return
     await agentsApi.publish(id, changelog.value)
     await store.load(id)
     changelog.value = ''
@@ -423,7 +389,17 @@ async function onPublish(): Promise<void> {
     }
     error(t('assistants.publishFailed'))
   } finally {
-    publishing.value = false
+    busy.value = false
+  }
+}
+
+/** False when the draft could not be saved. The store said so already: no second "publish failed". */
+async function saved(save: () => Promise<void>): Promise<boolean> {
+  try {
+    await save()
+    return true
+  } catch {
+    return false
   }
 }
 
@@ -477,14 +453,17 @@ async function onArchive(): Promise<void> {
 async function onUnarchive(): Promise<void> {
   const id = store.current?.id
   if (id == null) return
-  const starts = startsText(await readStarts(id, (state) => state.startsOnRestore))
-  if (store.current?.id !== id) return
-  if (starts && !(await confirm({ title: t('assistants.unarchive'), message: starts }))) return
+  busy.value = true
   try {
+    const starts = await taskStarts.beforeRestore(id)
+    if (store.current?.id !== id) return
+    if (starts && !(await confirm({ title: t('assistants.unarchive'), message: starts }))) return
     await agentsApi.update(id, { status: 'published' })
     await store.load(id)
   } catch {
     error(t('assistants.archiveFailed'))
+  } finally {
+    busy.value = false
   }
 }
 

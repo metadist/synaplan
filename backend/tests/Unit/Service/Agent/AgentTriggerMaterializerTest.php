@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Agent;
 
 use App\Entity\Agent;
-use App\Entity\SavedTask;
 use App\Entity\Widget;
 use App\Repository\AgentVersionRepository;
 use App\Repository\ConfigRepository;
@@ -38,7 +37,6 @@ final class AgentTriggerMaterializerTest extends TestCase
     private SavedTaskService&MockObject $savedTasks;
     private LoggerInterface&MockObject $logger;
     private AgentTriggerMaterializer $materializer;
-    private bool $savedTasksOn = false;
 
     protected function setUp(): void
     {
@@ -48,7 +46,7 @@ final class AgentTriggerMaterializerTest extends TestCase
         $this->savedTasks->method('listAgentTriggers')->willReturn([]);
         $this->logger = $this->createMock(LoggerInterface::class);
         $savedTaskConfig = $this->createMock(SavedTaskConfig::class);
-        $savedTaskConfig->method('isEnabled')->willReturnCallback(fn (): bool => $this->savedTasksOn);
+        $savedTaskConfig->method('isEnabled')->willReturn(false);
 
         $this->materializer = new AgentTriggerMaterializer(
             new AgentDefinitionValidator(),
@@ -74,38 +72,6 @@ final class AgentTriggerMaterializerTest extends TestCase
         ]));
 
         self::assertSame(self::AGENT, $widget->getAgentId());
-    }
-
-    public function testARestoreNamesTheTasksItStarts(): void
-    {
-        $agent = $this->agent(
-            [
-                ['id' => 'm1', 'kind' => 'mail', 'mailbox' => '4:7', 'rule' => ['from' => ['@example.com']]],
-                ['id' => 'm2', 'kind' => 'mail', 'mailbox' => '4:8', 'department' => 'Sales'],
-                ['id' => 'w1', 'kind' => 'widget', 'widget' => self::OWNER.':abc'],
-            ],
-            [
-                ['id' => 's1', 'name' => 'Weekly report', 'cron' => '0 8 * * 1', 'tz' => 'UTC', 'instruction' => 'Report'],
-                ['id' => 's2', 'name' => 'Switched off', 'cron' => '0 9 * * 1', 'tz' => 'UTC', 'instruction' => 'Report', 'enabled' => false],
-            ],
-        );
-        self::assertSame([], $this->materializer->startsOnRestore($agent->setStatus(Agent::STATUS_ARCHIVED)), 'saved tasks are off for the owner');
-
-        $this->savedTasksOn = true;
-        self::assertSame(
-            [['kind' => 'schedule', 'name' => 'Weekly report'], ['kind' => 'mail', 'name' => '4:7']],
-            $this->materializer->startsOnRestore($agent),
-        );
-        $started = [];
-        $this->savedTasks->method('upsertAgentTrigger')->willReturnCallback(function (int $owner, int $prompt, string $name) use (&$started): SavedTask {
-            $started[] = $name;
-
-            return new SavedTask($owner, $prompt, $name);
-        });
-        $this->materializer->restore($agent);
-        self::assertSame(['Weekly report', 'Mail · 4:7'], $started, 'the restore starts what was named');
-
-        self::assertSame([], $this->materializer->startsOnRestore($agent->setStatus(Agent::STATUS_PUBLISHED)));
     }
 
     public function testAlreadyBoundWidgetIsNotRewritten(): void
@@ -289,12 +255,11 @@ final class AgentTriggerMaterializerTest extends TestCase
 
     /**
      * @param list<array<string, mixed>> $events
-     * @param list<array<string, mixed>> $schedules
      */
-    private function agent(array $events, array $schedules = []): Agent
+    private function agent(array $events): Agent
     {
         $draft = AgentDefinition::defaults()->toArray();
-        $draft['triggers'] = ['events' => $events, 'schedules' => $schedules];
+        $draft['triggers'] = ['events' => $events, 'schedules' => []];
         $agent = new Agent(self::OWNER, 20, 'contract-review', 'Contract review', $draft);
         (new \ReflectionProperty(Agent::class, 'id'))->setValue($agent, self::AGENT);
 

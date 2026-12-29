@@ -3,7 +3,12 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createI18n } from 'vue-i18n'
 import AssistantPublishSection from '@/components/assistants/AssistantPublishSection.vue'
-import { agentsApi, emptyAgentDraft, type Agent } from '@/services/api/agentsApi'
+import {
+  agentsApi,
+  type AgentTriggers,
+  emptyAgentDraft,
+  type Agent,
+} from '@/services/api/agentsApi'
 import { ApiError } from '@/services/api/httpClient'
 import { useAgentsStore } from '@/stores/agents'
 import { asI18nSchema, loadAllMessages } from '@/i18n/loadAllMessages'
@@ -104,68 +109,56 @@ describe('AssistantPublishSection', () => {
     useAgentsStore().current = agent()
   })
 
-  const scheduled = () => {
-    const draft = emptyAgentDraft()
-    draft.triggers.schedules = [{ id: 's1', name: 'Weekly report' }] as never
-    return draft
-  }
-  const triggerState = (status: string, startsOnRestore?: { kind: string; name: string }[]) => ({
+  const triggerState = (starts: Partial<AgentTriggers>): AgentTriggers => ({
     savedTasksEnabled: true,
     availableKinds: [],
-    rows: [
-      { id: 's1', kind: 'schedule', status, savedTaskId: 5, target: { name: 'Weekly report' } },
-    ],
-    startsOnRestore,
+    rows: [],
+    ...starts,
   })
   const asked = () => String(confirmMock.mock.calls[0]?.[0].message)
 
-  it.each([
-    ['off', 'These tasks are off now and will start again:\n · Weekly report'],
-    ['paused_auto', 'These tasks are off now and will start again:\n · Weekly report'],
-    ['on', null],
-  ])('says before publishing that a task that is %s starts', async (status, sentence) => {
-    useAgentsStore().current = agent({ description: 'Checks', draft: scheduled() })
-    vi.mocked(agentsApi.triggers).mockResolvedValue(triggerState(status))
+  it('names the tasks a publish turns on again before it publishes', async () => {
+    const store = useAgentsStore()
+    store.current = agent({ description: 'Checks' })
+    const flushed = vi.spyOn(store, 'flushSave').mockResolvedValue()
+    vi.mocked(agentsApi.triggers).mockResolvedValue(
+      triggerState({ startsOnPublish: ['Weekly report', 'Mail · 4:7'], startsOnRestore: ['Other'] })
+    )
     await mountSection().get('[data-testid="btn-publish-assistant"]').trigger('click')
     await flushPromises()
 
-    if (sentence) expect(asked()).toContain(sentence)
-    else expect(asked()).not.toContain('start again')
+    expect(asked()).toMatch(
+      /\n\nThese tasks do not run now\. This turns them on again:\n · Weekly report\n · Mail · 4:7$/
+    )
     expect(agentsApi.publish).not.toHaveBeenCalled()
+    // The server answers for the saved draft.
+    expect(flushed.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(agentsApi.triggers).mock.invocationCallOrder[0]
+    )
   })
 
-  it('says that tasks may start when the server did not answer which', async () => {
-    useAgentsStore().current = agent({ description: 'Checks', draft: scheduled() })
-    vi.mocked(agentsApi.triggers).mockRejectedValue(new Error('offline'))
-    await mountSection().get('[data-testid="btn-publish-assistant"]').trigger('click')
-    await flushPromises()
-
-    expect(asked()).toContain('Tasks of this agent that are off now will start again.')
-  })
-
-  it('asks nothing about tasks for an agent without any', async () => {
+  it.each([
+    ['none starts', triggerState({ startsOnPublish: [] }), false],
+    ['the server does not say which', triggerState({}), true],
+  ])('asks before a publish when %s', async (_case, state, hint) => {
     useAgentsStore().current = agent({ description: 'Checks' })
+    vi.mocked(agentsApi.triggers).mockResolvedValue(state)
     await mountSection().get('[data-testid="btn-publish-assistant"]').trigger('click')
     await flushPromises()
 
-    expect(agentsApi.triggers).not.toHaveBeenCalled()
-    expect(asked()).not.toContain('start again')
+    expect(asked().includes('If tasks of this agent are off now')).toBe(hint)
+    expect(asked()).not.toContain('do not run now')
   })
 
-  it('names what a restore starts and restores only after a yes', async () => {
+  it('names what a restore turns on and restores only after a yes', async () => {
     useAgentsStore().current = agent({ status: 'archived' })
     vi.mocked(agentsApi.triggers).mockResolvedValue(
-      triggerState('off', [
-        { kind: 'schedule', name: 'Weekly report' },
-        { kind: 'mail', name: '4:7' },
-      ])
+      triggerState({ startsOnRestore: ['Weekly report'] })
     )
     const wrapper = mountSection()
     await wrapper.get('[data-testid="btn-unarchive-assistant"]').trigger('click')
     await flushPromises()
-    expect(asked()).toBe(
-      'These tasks are off now and will start again:\n · Weekly report\n · Mail arrives'
-    )
+    expect(asked()).toBe('These tasks do not run now. This turns them on again:\n · Weekly report')
     expect(agentsApi.update).not.toHaveBeenCalled()
 
     confirmMock.mockResolvedValue(true)
@@ -176,12 +169,35 @@ describe('AssistantPublishSection', () => {
 
   it('restores an agent without tasks straight away', async () => {
     useAgentsStore().current = agent({ status: 'archived' })
-    vi.mocked(agentsApi.triggers).mockResolvedValue(triggerState('off', []))
+    vi.mocked(agentsApi.triggers).mockResolvedValue(triggerState({ startsOnRestore: [] }))
     await mountSection().get('[data-testid="btn-unarchive-assistant"]').trigger('click')
     await flushPromises()
 
     expect(confirmMock).not.toHaveBeenCalled()
     expect(agentsApi.update).toHaveBeenCalledWith(3, { status: 'published' })
+  })
+
+  it('lets no other button ask while the tasks are looked up, and asks nothing about an agent left meanwhile', async () => {
+    const store = useAgentsStore()
+    store.current = agent({ status: 'published', description: 'Checks' })
+    let answer: (state: AgentTriggers) => void = () => {}
+    vi.mocked(agentsApi.triggers).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const wrapper = mountSection()
+    await wrapper.get('[data-testid="btn-publish-assistant"]').trigger('click')
+    await flushPromises()
+    for (const button of ['publish', 'pause', 'archive', 'delete']) {
+      expect(
+        wrapper.get(`[data-testid="btn-${button}-assistant"]`).attributes('disabled')
+      ).toBeDefined()
+    }
+
+    store.current = agent({ id: 4, status: 'published', description: 'Other' })
+    answer(triggerState({ startsOnPublish: ['Weekly report'] }))
+    await flushPromises()
+    expect(confirmMock).not.toHaveBeenCalled()
+    expect(
+      wrapper.get('[data-testid="btn-archive-assistant"]').attributes('disabled')
+    ).toBeUndefined()
   })
 
   it('renders Publish and Share', () => {

@@ -10,6 +10,8 @@ import { agentsApi, emptyAgentDraft } from '@/services/api/agentsApi'
 import enAssistants from '@/i18n/locales/en/assistants.json'
 
 const pushMock = vi.fn()
+const confirmMock = vi.fn()
+vi.mock('@/composables/useDialog', () => ({ useDialog: () => ({ confirm: confirmMock }) }))
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: pushMock }),
 }))
@@ -24,6 +26,7 @@ describe('TemplateChecklist', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     pushMock.mockReset()
+    confirmMock.mockReset()
     vi.restoreAllMocks()
   })
 
@@ -163,7 +166,11 @@ describe('TemplateChecklist', () => {
     expect(wrapper.find('[data-testid="btn-template-update"]').exists()).toBe(false)
   })
 
-  it('flushes draft, publishes, and opens an empty chat on Try it', async () => {
+  it.each([
+    ['without a question when no task starts', [], false, true],
+    ['after a yes when a task starts again', ['Weekly report'], true, true],
+    ['not after a no', ['Weekly report'], false, false],
+  ])('Try it publishes %s', async (_case, startsOnPublish, answer, published) => {
     vi.spyOn(agentTemplatesApi, 'list').mockResolvedValue({
       peopleCount: null,
       publishReviewRequired: false,
@@ -176,6 +183,14 @@ describe('TemplateChecklist', () => {
       publishedByName: 'Demo',
       createdAt: 1,
     })
+
+    vi.spyOn(agentsApi, 'triggers').mockResolvedValue({
+      savedTasksEnabled: true,
+      availableKinds: [],
+      rows: [],
+      startsOnPublish,
+    })
+    confirmMock.mockResolvedValue(answer)
 
     const store = useAgentsStore()
     const draft = emptyAgentDraft()
@@ -211,6 +226,12 @@ describe('TemplateChecklist', () => {
     await wrapper.get('[data-testid="btn-template-try-0"]').trigger('click')
     await flushPromises()
 
+    expect(confirmMock).toHaveBeenCalledTimes(startsOnPublish.length)
+    if (!published) {
+      expect(publishSpy).not.toHaveBeenCalled()
+      expect(pushMock).not.toHaveBeenCalled()
+      return
+    }
     expect(publishSpy).toHaveBeenCalledWith(10, '')
     expect(emptyChatSpy).toHaveBeenCalled()
     expect(pushMock).toHaveBeenCalledWith({

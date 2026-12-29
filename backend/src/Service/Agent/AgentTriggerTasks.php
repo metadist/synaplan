@@ -64,6 +64,40 @@ final readonly class AgentTriggerTasks
         return $out;
     }
 
+    /**
+     * The triggers of a definition that a task carries out, as far as they are
+     * on: its schedules, and its mail events with a rule. One with a
+     * department is a matter of the mailbox.
+     *
+     * @param array<array-key, mixed> $events
+     * @param array<array-key, mixed> $schedules
+     *
+     * @return array<array-key, string> the name of the task by the id of its trigger
+     */
+    public static function carriedOut(array $events, array $schedules): array
+    {
+        $names = [];
+        foreach ($schedules as $schedule) {
+            if (is_array($schedule) && ($schedule['enabled'] ?? true)) {
+                $names[(string) ($schedule['id'] ?? '')] = (string) ($schedule['name'] ?? '');
+            }
+        }
+        foreach ($events as $event) {
+            if (is_array($event) && 'mail' === ($event['kind'] ?? '') && isset($event['rule']) && ($event['enabled'] ?? true)) {
+                $names[(string) ($event['id'] ?? '')] = self::mailName((string) ($event['mailbox'] ?? ''));
+            }
+        }
+        unset($names['']);
+
+        return $names;
+    }
+
+    /** What the task of a mail rule is called on the tasks page. */
+    public static function mailName(string $mailbox): string
+    {
+        return 'Mail · '.$mailbox;
+    }
+
     private static function key(Agent $agent, string $triggerId): string
     {
         return $agent->getSlug().':'.$triggerId;

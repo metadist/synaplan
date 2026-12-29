@@ -258,15 +258,17 @@ stays the agent's task when its trigger is changed through the API: its runs
 still count for the agent, the next publish updates the same task and adds no
 second one, and archiving the agent turns the task off. A publish writes the
 agent's own schedule or mail rule into the task again and turns it on, so
-another trigger, or a task turned off, lasts until the next publish.
+another trigger, or a task turned off, lasts until the next publish. A publish
+that would change nothing is refused and leaves the tasks as they are.
 
 Restoring an archived agent does the same with what its published version
 says: every schedule and mail rule that is on there runs again, also one that
-was off on the tasks page before the agent was archived. The app names the
-tasks that start before it publishes or restores. To keep a schedule off, turn
-it off on the agent's page and publish. Until that publish its task goes on
-running, and the page says so. Next to each schedule and mail rule the page
-shows how its task is right now: on, off, or paused after failed runs.
+was off on the tasks page before the agent was archived. Before it publishes or
+restores, the app names the tasks that do not run now and are turned on again.
+To keep a schedule off, turn it off on the agent's page and publish. Until that
+publish its task stays on, and the page says so. Next to each schedule and mail
+rule the page shows how its task is right now: on, off, or paused after failed
+runs.
 
 A task that a watched cloud folder starts keeps its agent, but it is no longer
 the agent's schedule: the next publish leaves it alone and writes a new task

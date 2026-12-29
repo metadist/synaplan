@@ -78,37 +78,9 @@ final readonly class AgentTriggerMaterializer
     }
 
     /**
-     * The tasks {@see restore()} turns on, for the person to read first. That
-     * is every one the definition has on: archiving turned them all off, also
-     * one its owner had turned off before.
-     *
-     * @return list<array{kind: 'schedule'|'mail', name: string}>
-     */
-    public function startsOnRestore(Agent $agent): array
-    {
-        if (!$agent->isArchived() || !$this->savedTaskConfig->isEnabled($agent->getOwnerId())) {
-            return [];
-        }
-        [$events, $schedules] = $this->triggers($agent);
-        $starts = [];
-        foreach ($schedules as $schedule) {
-            if (is_array($schedule) && self::isEnabled($schedule)) {
-                $starts[] = ['kind' => 'schedule', 'name' => (string) ($schedule['name'] ?? '')];
-            }
-        }
-        foreach ($events as $event) {
-            if (is_array($event) && self::isMailRule($event) && self::isEnabled($event)) {
-                $starts[] = ['kind' => self::KIND_MAIL, 'name' => (string) ($event['mailbox'] ?? '')];
-            }
-        }
-
-        return $starts;
-    }
-
-    /**
      * @return array{0: array<array-key, mixed>, 1: array<array-key, mixed>} the events and the schedules of the definition that is live
      */
-    private function triggers(Agent $agent): array
+    public function triggers(Agent $agent): array
     {
         $triggers = $this->definition($agent)->toArray()['triggers'] ?? ['events' => [], 'schedules' => []];
 
@@ -145,7 +117,7 @@ final readonly class AgentTriggerMaterializer
                 });
             }
             foreach ($events as $event) {
-                if (!is_array($event) || !self::isMailRule($event)) {
+                if (!is_array($event) || self::KIND_MAIL !== ($event['kind'] ?? '') || !isset($event['rule'])) {
                     continue;
                 }
                 $key = $this->key($agent, (string) ($event['id'] ?? ''));
@@ -237,11 +209,10 @@ final readonly class AgentTriggerMaterializer
         $parts = explode(':', $mailbox, 2);
         $accountId = isset($parts[1]) ? (int) $parts[1] : 0;
         $rule = is_array($event['rule'] ?? null) ? $event['rule'] : [];
-        $name = 'Mail · '.$mailbox;
         $this->savedTasks->upsertAgentTrigger(
             $agent->getOwnerId(),
             $agent->getPromptId(),
-            $name,
+            AgentTriggerTasks::mailName($mailbox),
             $key,
             [
                 'enabled' => true,
@@ -391,16 +362,6 @@ final readonly class AgentTriggerMaterializer
     private static function isEnabled(array $entry): bool
     {
         return false !== ($entry['enabled'] ?? true);
-    }
-
-    /**
-     * A mail event with a rule is carried out by a task; one with a department is not.
-     *
-     * @param array<string, mixed> $event
-     */
-    private static function isMailRule(array $event): bool
-    {
-        return self::KIND_MAIL === ($event['kind'] ?? '') && isset($event['rule']);
     }
 
     /**
