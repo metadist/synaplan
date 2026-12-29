@@ -274,6 +274,11 @@ async function ensureDescription(next: 'share' | 'publish'): Promise<boolean> {
   if ((agent.description ?? '').trim()) {
     return true
   }
+  if (descriptionAskOpen.value) {
+    // The sentence in the open ask may already be the user's own.
+    afterDescription.value = next
+    return false
+  }
   let derived = ''
   if (agent.promptId) {
     try {

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createI18n } from 'vue-i18n'
 import AssistantPublishSection from '@/components/assistants/AssistantPublishSection.vue'
@@ -187,6 +187,20 @@ describe('AssistantPublishSection', () => {
     await wrapper.get('[data-testid="btn-share-assistant"]').trigger('click')
     await vi.waitFor(() => expect(ask().save).toBe('Save and share'))
     expect(ask().hint).toMatch(/share/i)
+  })
+
+  it('keeps what was typed into the open ask when the button is pressed again', async () => {
+    getPromptMock.mockResolvedValue({ prompt: 'Write an offer from the price list.' })
+    const wrapper = mountSection()
+
+    await wrapper.get('[data-testid="btn-publish-assistant"]').trigger('click')
+    const field = await vi.waitFor(() => wrapper.get('[data-testid="input-share-description"]'))
+    await field.setValue('Writes offers for our shop.')
+    await wrapper.get('[data-testid="btn-share-assistant"]').trigger('click')
+    await flushPromises()
+
+    expect((field.element as HTMLTextAreaElement).value).toBe('Writes offers for our shop.')
+    expect(wrapper.get('[data-testid="btn-share-description-save"]').text()).toBe('Save and share')
   })
 
   it('shares straight away when a description already exists', async () => {
