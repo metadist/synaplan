@@ -262,14 +262,65 @@ class WidgetSessionServiceTest extends TestCase
         $this->assertFalse($this->createService(['sessionRepository' => $repository])->failVisitorMessage($session, $message));
     }
 
-    public function testACallerThatDoesNotOwnTheMessageNamesTheStatusItFound(): void
+    /**
+     * The reaper does not own the message. After its refund it reads the
+     * message again and sets nothing on it: a status left to flush would be
+     * written over whatever the message's own request stored in between.
+     */
+    public function testACallerThatDoesNotOwnTheMessageNamesTheStatusItFoundAndLeavesNothingToWrite(): void
     {
         $session = $this->stored($this->session(3), 11);
         $message = $this->stored((new Message())->setStatus('queued'), 501);
         $repository = $this->createMock(WidgetSessionRepository::class);
         $repository->expects($this->once())->method('refundFailedVisitorMessage')->with(11, 501, 'queued')->willReturn(true);
+        $read = [];
+        $em = $this->createStub(EntityManagerInterface::class);
+        $em->method('refresh')->willReturnCallback(static function (object $entity) use (&$read): void {
+            $read[] = $entity;
+        });
 
-        $this->assertTrue($this->createService(['sessionRepository' => $repository])->failVisitorMessage($session, $message, 'queued'));
+        $this->assertTrue($this->createService(['em' => $em, 'sessionRepository' => $repository])->failVisitorMessage($session, $message, 'queued'));
+        $this->assertSame([$message, $session], $read);
+        $this->assertSame('queued', $message->getStatus(), 'the status comes from the row, the reaper sets none');
+    }
+
+    public function testAnAnsweredVisitorMessageIsComplete(): void
+    {
+        $message = $this->stored((new Message())->setStatus('processing'), 501);
+        $repository = $this->createMock(WidgetSessionRepository::class);
+        $repository->expects($this->once())->method('completeVisitorMessage')->with(501)->willReturn(true);
+
+        $this->assertTrue($this->createService(['sessionRepository' => $repository])->completeVisitorMessage($message));
+        $this->assertSame('complete', $message->getStatus());
+    }
+
+    /**
+     * The reaper gave the turn up while the answer was written and took the
+     * message off the count. The answer does not bring it back: it stays
+     * failed, and a failure after that finds nothing to refund.
+     */
+    public function testAnAnswerForAMessageThatFailedInTheMeantimeLeavesItFailed(): void
+    {
+        $session = $this->stored($this->session(7), 11);
+        $message = $this->stored((new Message())->setStatus('processing'), 501);
+        $repository = $this->createMock(WidgetSessionRepository::class);
+        $repository->method('completeVisitorMessage')->willReturn(false);
+        $repository->expects($this->never())->method('refundFailedVisitorMessage');
+        $service = $this->createService(['sessionRepository' => $repository]);
+
+        $this->assertFalse($service->completeVisitorMessage($message));
+        $this->assertSame(Message::STATUS_FAILED, $message->getStatus());
+        $this->assertFalse($service->failVisitorMessage($session, $message));
+    }
+
+    public function testAMessageThatWasNeverStoredIsCompleteWithoutAQuestionToTheDatabase(): void
+    {
+        $message = (new Message())->setStatus('processing');
+        $repository = $this->createMock(WidgetSessionRepository::class);
+        $repository->expects($this->never())->method('completeVisitorMessage');
+
+        $this->assertTrue($this->createService(['sessionRepository' => $repository])->completeVisitorMessage($message));
+        $this->assertSame('complete', $message->getStatus());
     }
 
     public function testAMessageThatWasNeverStoredWasNeverCounted(): void

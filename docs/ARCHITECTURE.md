@@ -312,14 +312,25 @@ array.
 A turn that got no answer has one status on every channel: `Message::STATUS_FAILED`
 (`failed`). The chat stream, the queue worker, a saved task run, the widget and
 the stuck-chat reaper all write it, and `FailedTurnStatusTest` fails when a
-writer spells a failure itself. The widget's visitor limit and its export skip
+writer spells a failure itself. That test reads the code as PHP tokens: every
+`setStatus()` with `'error'` or `'failed'` among its arguments, whatever the
+receiver is called (a file, a mail handler, a run and a job have a status of
+their own and are left out by name), and every call that hands over a Message
+together with such a string. The widget's visitor limit and its export skip
 failed messages, so a visitor message that fails also leaves the session's
 counter: `WidgetSessionService::failVisitorMessage()` is the one place that
 does both, once per message. The request that owns a message and the reaper
 are two processes, so the database decides it in one statement
 (`WidgetSessionRepository::refundFailedVisitorMessage()`): the status changes
 only while the message is not failed yet, and the count goes down by one from
-what the row holds then. The visitor's row, its count and the session's chat
+what the row holds then. A failed message stays failed. An answer that arrives
+after the reaper gave the turn up is kept, and
+`WidgetSessionService::completeVisitorMessage()` completes the visitor's
+message only while its row is not failed: completed again it would be answered
+and uncounted, and a failure after that would take it off the count twice. The
+reaper reads a message again after its refund and holds no status to write, so
+its one flush for the batch puts nothing over what the message's own request
+stored in between. The visitor's row, its count and the session's chat
 are written in one flush, so a refund never takes back a count a message did
 not add. Counting a new message is still a write of the number the request
 holds, as it was before. The reaper reads the sessions of a whole batch of

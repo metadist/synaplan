@@ -34,6 +34,8 @@ final class WidgetAnswerStoreTest extends TestCase
     /** @var list<int|null> the message each generated file was registered for */
     private array $registeredFor = [];
     private WidgetSession $session;
+    /** The reaper failed the visitor's message while the answer was written. */
+    private bool $failedMeanwhile = false;
 
     protected function setUp(): void
     {
@@ -47,6 +49,23 @@ final class WidgetAnswerStoreTest extends TestCase
 
         self::assertSame([str_repeat('t', 64), 'en', 'complete'], [$stored->message->getTopic(), $stored->message->getLanguage(), $stored->message->getStatus()]);
         self::assertSame([str_repeat('t', 64), 'en'], [$this->answer()->getTopic(), $this->answer()->getLanguage()]);
+    }
+
+    /**
+     * The message was taken off the session's count when it failed. The
+     * answer is kept and shown, and the message stays failed: completed
+     * again it would be answered but uncounted.
+     */
+    public function testAnAnswerForAMessageThatFailedMeanwhileIsKeptAndLeavesItFailed(): void
+    {
+        $this->failedMeanwhile = true;
+        $stored = $this->stored();
+
+        $this->store()->store($this->turn(), $stored, 'Answer', []);
+
+        self::assertSame(Message::STATUS_FAILED, $stored->message->getStatus());
+        self::assertSame(['Answer', 'complete'], [$this->answer()->getText(), $this->answer()->getStatus()]);
+        self::assertSame([['direction' => 'OUT', 'text' => 'Answer', 'sender' => 'ai']], $this->events);
     }
 
     public function testTheAnswerKeepsItsSourcesAndThePreviewLeavesTheScratchpadOut(): void
@@ -124,6 +143,11 @@ final class WidgetAnswerStoreTest extends TestCase
     {
         $sessions = $this->createStub(WidgetSessionService::class);
         $sessions->method('getOrCreateSession')->willReturn($this->session);
+        $sessions->method('completeVisitorMessage')->willReturnCallback(function (Message $message): bool {
+            $message->setStatus($this->failedMeanwhile ? Message::STATUS_FAILED : 'complete');
+
+            return !$this->failedMeanwhile;
+        });
         $broadcaster = $this->createStub(WidgetRealtimeBroadcaster::class);
         $broadcaster->method('publishSessionEvent')->willReturnCallback(function (string $widgetId, string $sessionId, string $type, array $payload): void {
             $this->events[] = ['direction' => $payload['direction'], 'text' => $payload['text'], 'sender' => $payload['sender']];

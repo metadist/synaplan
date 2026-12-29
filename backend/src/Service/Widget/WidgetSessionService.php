@@ -311,7 +311,8 @@ final class WidgetSessionService
      * a later flush writes no count of its own.
      *
      * @param string|null $onlyFromStatus fail the message only while its row still has this status;
-     *                                    for a caller that does not own the message
+     *                                    for a caller that does not own the message. Its copy of the
+     *                                    message is read again and has nothing left to write
      *
      * @return bool whether this call failed the message; false when it was failed already or another
      *              worker moved it on first (the message is then read again)
@@ -331,14 +332,48 @@ final class WidgetSessionService
         }
 
         $failed = $this->sessionRepository->refundFailedVisitorMessage($sessionId, $messageId, $onlyFromStatus);
-        if ($failed) {
+        if ($failed && null === $onlyFromStatus) {
+            // The turn that owns the message has more to write on the row; its flush carries the status.
             $message->setStatus(Message::STATUS_FAILED);
         } else {
+            // Read, not written a second time: a flush later must not put this status over what the
+            // owner of the message wrote in between.
             $this->em->refresh($message);
         }
         $this->em->refresh($session);
 
         return $failed;
+    }
+
+    /**
+     * A visitor message got its answer and is complete, unless it failed
+     * while the answer was written: the reaper gives a turn up after its
+     * time and takes the message off the session's count. Such a message
+     * stays failed. Completed again it would be answered and uncounted, and
+     * a failure after that ({@see failVisitorMessage()}) would take it off
+     * the count a second time.
+     *
+     * The database decides in one statement
+     * ({@see WidgetSessionRepository::completeVisitorMessage()}); the message
+     * in memory takes the status its row has then, and keeps whatever else
+     * the turn changed on it. The turn's flush writes that status once more.
+     * Nobody changes the row in between: the reaper fails a visitor message
+     * only while its row is still processing or queued.
+     *
+     * This is for the turn that waited for an answer. A message a person
+     * answers ({@see Turn\WidgetConversation::awaitOperator()})
+     * is completed in the request that stored it, long before the reaper
+     * looks at it.
+     *
+     * @return bool whether the message is complete; false when it had failed and stays failed
+     */
+    public function completeVisitorMessage(Message $message): bool
+    {
+        $messageId = $message->getId();
+        $complete = null === $messageId || $this->sessionRepository->completeVisitorMessage($messageId);
+        $message->setStatus($complete ? 'complete' : Message::STATUS_FAILED);
+
+        return $complete;
     }
 
     /**

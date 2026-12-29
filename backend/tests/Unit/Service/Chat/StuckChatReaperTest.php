@@ -232,10 +232,17 @@ final class StuckChatReaperTest extends TestCase
         $answer = $this->stored($this->visitorMessage(41)->setDirection('OUT'), 502);
         $second = $this->stored($this->visitorMessage(41), 503);
 
-        $result = $this->reaperFor([$visitor, $answer, $second], $sessions)->reap(1_700_000_000);
+        $read = [];
+        $rows = $this->createStub(EntityManagerInterface::class);
+        $rows->method('refresh')->willReturnCallback(static function (object $entity) use (&$read): void {
+            $read[] = $entity;
+        });
+
+        $result = $this->reaperFor([$visitor, $answer, $second], $sessions, null, $rows)->reap(1_700_000_000);
 
         self::assertSame(3, $result['messages']);
-        self::assertSame(Message::STATUS_FAILED, $visitor->getStatus());
+        self::assertSame([$visitor, $session, $second, $session], $read, 'a refunded message is read again');
+        self::assertSame('processing', $visitor->getStatus(), 'the reaper sets no status of its own: its flush would write it over a later one');
         self::assertSame(Message::STATUS_FAILED, $answer->getStatus());
         self::assertSame([[41]], $asked, 'the sessions of the whole batch are read once');
         self::assertSame([[11, 501, 'processing'], [11, 503, 'processing']], $refunds, 'only while the row is still stuck the way the reaper found it, and never for an answer');
@@ -354,7 +361,7 @@ final class StuckChatReaperTest extends TestCase
     /**
      * @param list<Message> $stale
      */
-    private function reaperFor(array $stale, WidgetSessionRepository $sessions, ?SharedChats $shared = null): StuckChatReaper
+    private function reaperFor(array $stale, WidgetSessionRepository $sessions, ?SharedChats $shared = null, ?EntityManagerInterface $rows = null): StuckChatReaper
     {
         $messages = $this->createStub(MessageRepository::class);
         $messages->method('findStaleNonTerminal')->willReturn($stale);
@@ -363,7 +370,7 @@ final class StuckChatReaperTest extends TestCase
         $em = $this->createStub(EntityManagerInterface::class);
         $em->method('contains')->willReturn(false);
 
-        return new StuckChatReaper($messages, $files, $em, $this->createStub(TranslatorInterface::class), $this->runs(), ChatRunServiceFactory::withoutRedis($messages), $shared ?? ChatOfOnePerson::shared(), $this->widgetSessions($sessions));
+        return new StuckChatReaper($messages, $files, $em, $this->createStub(TranslatorInterface::class), $this->runs(), ChatRunServiceFactory::withoutRedis($messages), $shared ?? ChatOfOnePerson::shared(), $this->widgetSessions($sessions, $rows));
     }
 
     private function runRow(string $runId): Message
@@ -384,10 +391,13 @@ final class StuckChatReaperTest extends TestCase
         return $this->createStub(ChatRunStore::class);
     }
 
-    private function widgetSessions(?WidgetSessionRepository $sessions = null): WidgetSessionService
+    /**
+     * @param EntityManagerInterface|null $rows the entity manager the session service reads rows again with
+     */
+    private function widgetSessions(?WidgetSessionRepository $sessions = null, ?EntityManagerInterface $rows = null): WidgetSessionService
     {
         return new WidgetSessionService(
-            $this->createStub(EntityManagerInterface::class),
+            $rows ?? $this->createStub(EntityManagerInterface::class),
             $sessions ?? $this->createStub(WidgetSessionRepository::class),
             $this->createStub(MessageRepository::class),
             $this->createStub(ChatTitleService::class),

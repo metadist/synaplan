@@ -76,7 +76,8 @@ final readonly class WidgetAnswerStore
 
         $stored->message->setTopic($topic);
         $stored->message->setLanguage($language);
-        $stored->message->setStatus('complete');
+        // A message the reaper failed in the meantime stays failed; the answer is kept all the same.
+        $this->sessions->completeVisitorMessage($stored->message);
 
         $outgoing = $this->answerMessage($turn, $stored, $answer, $metadata, $topic, $language);
 

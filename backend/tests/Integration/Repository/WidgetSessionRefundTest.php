@@ -104,6 +104,91 @@ final class WidgetSessionRefundTest extends KernelTestCase
     }
 
     /**
+     * The reaper gave the turn up and took the message off the count, and
+     * the answer arrived after that. The message stays failed, so it is not
+     * answered and uncounted; a step that throws once the answer is stored
+     * finds a failed message and refunds nothing more.
+     */
+    public function testAnAnswerAfterTheRefundLeavesTheMessageFailedAndIsNotRefundedTwice(): void
+    {
+        [$session, $message] = $this->sessionWithMessages(3, ['processing']);
+        // The reaper, in its own process.
+        self::assertTrue($this->sessions->refundFailedVisitorMessage((int) $session->getId(), (int) $message->getId(), 'processing'));
+
+        // The request that owns the message still holds it as processing and stores its answer.
+        $message->setTopic('SHIPPING');
+        self::assertFalse($this->service->completeVisitorMessage($message));
+        $this->em->flush();
+
+        self::assertSame(Message::STATUS_FAILED, $this->storedStatus($message));
+        self::assertSame('SHIPPING', $this->em->getConnection()->fetchOne('SELECT BTOPIC FROM BMESSAGES WHERE BID = ?', [$message->getId()]), 'what the turn changed on the row is still written');
+        self::assertSame(2, $this->storedCount($session));
+
+        // A step after the answer throws, and the stream fails the message.
+        self::assertFalse($this->service->failVisitorMessage($session, $message));
+        $this->em->flush();
+
+        self::assertSame(Message::STATUS_FAILED, $this->storedStatus($message));
+        self::assertSame(2, $this->storedCount($session));
+    }
+
+    /**
+     * The usual order: the answer is stored, then a later step throws. The
+     * message was complete, is failed now, and is taken off once.
+     */
+    public function testAnAnsweredMessageIsCompleteAndAFailureAfterThatRefundsItOnce(): void
+    {
+        [$session, $message] = $this->sessionWithMessages(3, ['processing']);
+
+        self::assertTrue($this->service->completeVisitorMessage($message));
+        self::assertSame('complete', $this->storedStatus($message), 'written by the statement, before any flush');
+        // Asked again, a message that is complete already is still complete.
+        self::assertTrue($this->service->completeVisitorMessage($message));
+        $this->em->flush();
+        self::assertSame(3, $this->storedCount($session));
+
+        self::assertTrue($this->service->failVisitorMessage($session, $message));
+        $this->em->flush();
+
+        self::assertSame(Message::STATUS_FAILED, $this->storedStatus($message));
+        self::assertSame(2, $this->storedCount($session));
+    }
+
+    /**
+     * The reaper flushes once for its whole batch. After its refund it holds
+     * nothing to write for the message, so a status the message's own
+     * request stores between the refund and that flush is not written over.
+     */
+    public function testTheReapersFlushWritesNoStatusOverALaterOne(): void
+    {
+        [$session, $message] = $this->sessionWithMessages(3, ['processing']);
+
+        self::assertTrue($this->service->failVisitorMessage($session, $message, 'processing'));
+        self::assertSame(Message::STATUS_FAILED, $message->getStatus(), 'read from the row');
+        // The request that owns the message, in its own process, before the reaper flushes.
+        $this->em->getConnection()->update('BMESSAGES', ['BSTATUS' => 'complete'], ['BID' => $message->getId()]);
+        $this->em->flush();
+
+        self::assertSame('complete', $this->storedStatus($message));
+    }
+
+    /**
+     * The same between the reaper's refund and its flush, with the request's
+     * real completion: the message stays failed and off the count.
+     */
+    public function testAnAnswerBetweenTheReapersRefundAndItsFlushChangesNothing(): void
+    {
+        [$session, $message] = $this->sessionWithMessages(3, ['processing']);
+
+        self::assertTrue($this->service->failVisitorMessage($session, $message, 'processing'));
+        self::assertFalse($this->sessions->completeVisitorMessage((int) $message->getId()));
+        $this->em->flush();
+
+        self::assertSame(Message::STATUS_FAILED, $this->storedStatus($message));
+        self::assertSame(2, $this->storedCount($session));
+    }
+
+    /**
      * A count another request added after this worker read the session
      * stays: the refund takes one off what the row holds now.
      */
