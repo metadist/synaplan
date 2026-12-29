@@ -85,6 +85,15 @@ final class RunClaim
         return $this->lost;
     }
 
+    /**
+     * Whether another worker had this unit before and lost it. What that one
+     * did last may have happened without a trace.
+     */
+    public function wasLostBefore(): bool
+    {
+        return $this->store->lostClaims($this->runId, $this->seq) > 0;
+    }
+
     /** How long a call may block before it renews again or returns. */
     public function waitMs(): int
     {

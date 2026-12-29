@@ -45,7 +45,7 @@
     "resume": "Wieder einschalten",
     "resumed": "Synaplan ist für diese Cloud wieder an.",
     "managed": "Eine Administratorin oder ein Administrator hat diese Verbindung angelegt. Bitte dort ausschalten lassen.",
-    "cloudDisabled": "Ihre Cloud hat diese Verbindung ausgeschaltet. Sie kommt zurück, wenn die Cloud Ihr Konto wieder einschaltet.",
+    "cloudDisabled": "Deine Cloud hat diese Verbindung ausgeschaltet. Sie kommt zurück, wenn die Cloud dein Konto wieder einschaltet.",
     "disconnectTitle": "Diese Plattform trennen?",
     "disconnectConfirm": "{host} trennen? Diese Plattform kann das Konto dann nicht mehr nutzen.",
     "disconnected": "Plattform getrennt.",
@@ -70,15 +70,15 @@
     }
   },
   "compute": {
-    "working": "Arbeitet mit Ihrer Datei…",
+    "working": "Arbeitet mit deiner Datei…",
     "done": "Ergebnisdateien",
     "failed": "Konnte nicht fertigstellen",
-    "quota": "Sie haben Ihr Dateiarbeits-Kontingent aufgebraucht. Fragen Sie eine Administratorin oder einen Administrator nach mehr. Es wurde nichts Neues gespeichert.",
-    "dailyTime": "Sie haben die Dateiarbeits-Zeit für heute aufgebraucht. Versuchen Sie es morgen erneut oder fragen Sie eine Administratorin oder einen Administrator. Es wurde nichts Neues gespeichert.",
-    "busy": "Gerade laufen zu viele Dateiarbeiten gleichzeitig. Warten Sie, bis eine fertig ist, und versuchen Sie es dann erneut. Es wurde nichts Neues gespeichert.",
+    "quota": "Du hast dein Dateiarbeits-Kontingent aufgebraucht. Frag eine Administratorin oder einen Administrator nach mehr. Es wurde nichts Neues gespeichert.",
+    "dailyTime": "Du hast die Dateiarbeits-Zeit für heute aufgebraucht. Versuche es morgen erneut oder frag eine Administratorin oder einen Administrator. Es wurde nichts Neues gespeichert.",
+    "busy": "Gerade laufen zu viele Dateiarbeiten gleichzeitig. Warte, bis eine fertig ist, und versuche es dann erneut. Es wurde nichts Neues gespeichert.",
     "rerun": "Mit Änderungen erneut ausführen",
     "rerunNotes": "Hinweise für den nächsten Versuch",
-    "rerunHelp": "Die KI versucht es mit Ihren Anmerkungen erneut",
+    "rerunHelp": "Die KI versucht es mit deinen Anmerkungen erneut",
     "details": "Details",
     "preview": "Vorschau",
     "openWorkspace": "Arbeitsbereich öffnen",
@@ -87,10 +87,10 @@
   },
   "plugins": {
     "title": "Plugins",
-    "description": "Erweiterte Funktionen für Ihren Workflow",
+    "description": "Erweiterte Funktionen für deinen Workflow",
     "fallbackTitle": "Plugin",
     "loading": "Plugin wird geladen…",
-    "notFound": "Plugin nicht gefunden oder nicht für Ihren Account aktiviert",
+    "notFound": "Plugin nicht gefunden oder nicht für deinen Account aktiviert",
     "loadFailed": "Dieses Plugin konnte nicht geladen werden. Lade die Seite neu.",
     "commandEmpty": "Das Plugin hat eine leere Antwort zurückgegeben.",
     "commandError": "Der Plugin-Befehl ist fehlgeschlagen. Bitte versuche es erneut."
@@ -188,7 +188,7 @@
     "assistant": "Agent",
     "assistantHint": "Passende E-Mails beantwortet dieser Agent. Die Nachricht wird trotzdem weitergeleitet.",
     "assistantNone": "Kein Agent — nur weiterleiten",
-    "smtpConfigHelp": "Konfigurieren Sie SMTP-Einstellungen, um verarbeitete E-Mails über Ihren eigenen Mailserver an Abteilungen weiterzuleiten. SMTP-Konfiguration ist erforderlich für E-Mail-Weiterleitung.",
+    "smtpConfigHelp": "Konfiguriere SMTP-Einstellungen, um verarbeitete E-Mails über deinen eigenen Mailserver an Abteilungen weiterzuleiten. SMTP-Konfiguration ist erforderlich für E-Mail-Weiterleitung.",
     "smtpServer": "SMTP-Server:",
     "smtpServerPlaceholder": "smtp.gmail.com",
     "smtpServerHelp": "Adresse des ausgehenden Mailservers",
@@ -203,7 +203,7 @@
     "smtpPasswordPlaceholder": "SMTP-Passwort eingeben",
     "smtpPasswordHelp": "Passwort für SMTP-Authentifizierung (verschlüsselt in Datenbank)",
     "emailFilter": "E-Mail-Verarbeitungsfilter",
-    "emailFilterHelp": "Definieren Sie, welche E-Mails verarbeitet und an Abteilungen weitergeleitet werden sollen.",
+    "emailFilterHelp": "Lege fest, welche E-Mails verarbeitet und an Abteilungen weitergeleitet werden sollen.",
     "filterNewOnly": "Nur neue E-Mails",
     "filterNewOnlyHelp": "Verarbeite nur E-Mails, die nach Aktivierung dieses Handlers empfangen werden. Dies ist die empfohlene Einstellung.",
     "filterHistorical": "Alte E-Mails einbeziehen",
@@ -252,7 +252,7 @@
     "smtpPasswordRequired": "Für neue Handler ist ein SMTP-Passwort erforderlich",
     "deleteHandler": "Agent löschen",
     "deleteHandlerConfirmTitle": "E-Mail-Agent löschen?",
-    "deleteHandlerConfirmMessage": "Möchten Sie {name} wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
+    "deleteHandlerConfirmMessage": "Möchtest du {name} wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
     "selectedCount": "{count} ausgewählt",
     "activate": "Aktivieren",
     "deactivate": "Deaktivieren",
@@ -262,12 +262,12 @@
     "bulkUpdateSuccess": "{count} Handler erfolgreich aktualisiert",
     "bulkUpdateFailed": "Handler konnten nicht aktualisiert werden",
     "bulkDeleteConfirmTitle": "{count} Handler löschen?",
-    "bulkDeleteConfirmMessage": "Möchten Sie wirklich {count} Mail-Handler löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
+    "bulkDeleteConfirmMessage": "Möchtest du wirklich {count} Mail-Handler löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
     "bulkDeleteSuccess": "{count} Handler erfolgreich gelöscht",
     "bulkDeleteFailed": "Handler konnten nicht gelöscht werden",
     "connectionTestWarning": "Verbindungstest fehlgeschlagen",
-    "testPickUpIncomplete": "Bitte Mailserver, Port und Benutzername ausfüllen, bevor Sie testen.",
-    "testPickUpPasswordRequired": "Bitte geben Sie das Postfach-Passwort ein, um diese Konfiguration zu testen.",
+    "testPickUpIncomplete": "Bitte Mailserver, Port und Benutzername ausfüllen, bevor du testest.",
+    "testPickUpPasswordRequired": "Bitte gib das Postfach-Passwort ein, um diese Konfiguration zu testen.",
     "handlerSavedTestFailed": "Handler gespeichert, aber Verbindungstest fehlgeschlagen",
     "handlerDeleted": "Mail-Handler erfolgreich gelöscht",
     "deleteFailed": "Fehler beim Löschen des Mail-Handlers",
@@ -282,7 +282,7 @@
     "helpSmtpStarttls": "Empfohlen für die meisten Server",
     "helpSmtpSsl": "Alternativer sicherer Port",
     "helpTip": "Schneller Tipp",
-    "helpTipContent": "Die meisten E-Mail-Anbieter benötigen 'App-Passwörter' anstelle Ihres regulären Passworts. Überprüfen Sie die Sicherheitseinstellungen Ihres E-Mail-Anbieters.",
+    "helpTipContent": "Die meisten E-Mail-Anbieter benötigen 'App-Passwörter' anstelle deines regulären Passworts. Überprüfe die Sicherheitseinstellungen deines E-Mail-Anbieters.",
     "helpCommonProviders": "Bekannte E-Mail-Anbieter:"
   },
   "mcpServers": {
@@ -301,7 +301,7 @@
     "clientUpdateFailed": "Die MCP-Einstellung konnte nicht aktualisiert werden",
     "cloudUrlTitle": "Verbundene Cloud",
     "cloudUrlHelp": "Die MCP-Adresse der Cloud, die dieselbe Anmeldung wie diese Installation nutzt. Eine gespeicherte Adresse gilt beim nächsten Aufruf, ohne Neustart.",
-    "cloudUrlEnv": "Gesetzt durch die Umgebungsvariable {name}. Entfernen Sie die Variable, um die Adresse hier zu ändern.",
+    "cloudUrlEnv": "Gesetzt durch die Umgebungsvariable {name}. Entferne die Variable, um die Adresse hier zu ändern.",
     "cloudUrlPlaceholder": "http://opencloud-mcp:8090/mcp",
     "cloudUrlSave": "Adresse speichern",
     "cloudUrlSaved": "Die verbundene Cloud nutzt diese Adresse beim nächsten Aufruf",
@@ -316,8 +316,8 @@
     "emptyHint": "Starte mit einem leeren Formular oder wähle ein bekanntes System, um Name und Vorgaben vorauszufüllen. Die Wahl kannst du jederzeit ändern oder wieder aufheben.",
     "nameLabel": "Name",
     "urlLabel": "Server-URL",
-    "addressDropsSignIn": "Wenn Sie eine andere Adresse speichern, wird dieser Server abgemeldet. Verbinden Sie ihn danach erneut.",
-    "addressDropsKey": "Wenn Sie einen anderen Host speichern, wird der gespeicherte Auth-Header-Wert entfernt. Geben Sie ihn unten erneut ein.",
+    "addressDropsSignIn": "Wenn du eine andere Adresse speicherst, wird dieser Server abgemeldet. Verbinde ihn danach erneut.",
+    "addressDropsKey": "Wenn du einen anderen Host speicherst, wird der gespeicherte Auth-Header-Wert entfernt. Gib ihn unten erneut ein.",
     "authHeaderLabel": "Auth-Header-Name (optional)",
     "authTokenLabel": "Auth-Header-Wert",
     "authTokenPlaceholder": "z. B. Bearer sk-…",
@@ -332,14 +332,14 @@
         "hint": "Ein Schlüssel oder Token vom Server. Verschlüsselt gespeichert und nie wieder angezeigt."
       },
       "oauth": {
-        "label": "Mit Ihrem Konto anmelden",
-        "hint": "Nach dem Speichern melden Sie sich auf der Seite des Servers an. Synaplan speichert die Anmeldung, nie Ihr Passwort."
+        "label": "Mit deinem Konto anmelden",
+        "hint": "Nach dem Speichern meldest du dich auf der Seite des Servers an. Synaplan speichert die Anmeldung, nie dein Passwort."
       }
     },
-    "authMethodOffByAdmin": "Eine Administratorin oder ein Administrator hat die Anmeldung ausgeschaltet. Sie können diesen Server trotzdem trennen oder löschen.",
+    "authMethodOffByAdmin": "Eine Administratorin oder ein Administrator hat die Anmeldung ausgeschaltet. Du kannst diesen Server trotzdem trennen oder löschen.",
     "saveAndSignIn": "Speichern und anmelden",
     "signInHost": "Anmeldung bei {host}",
-    "builtInHint": "Von Ihrer Administration eingerichtet. Es nutzt Ihre Anmeldung, Sie müssen nichts verbinden.",
+    "builtInHint": "Von deiner Administration eingerichtet. Es nutzt deine Anmeldung, du musst nichts verbinden.",
     "turnOff": "Ausschalten",
     "turnOn": "Einschalten",
     "enabledLabel": "Aktiviert",
@@ -374,7 +374,7 @@
       "custom": {
         "name": "Eigener Server",
         "summary": "Beliebiger MCP-Endpunkt",
-        "hint": "Fügen Sie die https-Adresse eines beliebigen MCP-Servers ein und wählen Sie unten, wie Synaplan sich mit ihm verbindet."
+        "hint": "Füge die https-Adresse eines beliebigen MCP-Servers ein und wähle unten, wie Synaplan sich mit ihm verbindet."
       },
       "github": {
         "name": "GitHub",
@@ -408,7 +408,7 @@
     "connecting": "Anmeldung wird geöffnet…",
     "connectFailed": "Anmeldung konnte nicht gestartet werden",
     "signInElsewhereTitle": "Bei {host} anmelden?",
-    "signInElsewhereMessage": "{name} ({serverHost}) schickt Sie zur Anmeldung zu {authHost}. Fahren Sie nur fort, wenn Sie diese Seite für diesen Server erwarten.",
+    "signInElsewhereMessage": "{name} ({serverHost}) schickt dich zur Anmeldung zu {authHost}. Fahre nur fort, wenn du diese Seite für diesen Server erwartest.",
     "signInElsewhereConfirm": "Weiter zur Anmeldung",
     "oauthConnected": "Verbunden",
     "oauthReauth": "Aktion nötig (erneut verbinden)",
@@ -423,20 +423,20 @@
     "signInError": {
       "disabled": "Die Verbindung per Anmeldung wurde von einer Administratorin oder einem Administrator ausgeschaltet.",
       "calls_off": "Aufrufe an MCP-Server sind ausgeschaltet. Eine Administratorin oder ein Administrator kann sie in der Systemkonfiguration einschalten.",
-      "address_not_allowed": "Diese Adresse kann nicht verwendet werden. Geben Sie die öffentliche Adresse des Servers ein.",
-      "https_required": "Die Anmeldung braucht eine sichere Adresse. Verwenden Sie eine Adresse, die mit https:// beginnt.",
-      "unreachable": "Der Server hat nicht geantwortet. Prüfen Sie die Adresse und versuchen Sie es erneut.",
-      "no_signin": "Dieser Server bietet keine Anmeldung an. Wenn Sie einen Schlüssel bekommen haben, verwenden Sie diesen.",
-      "metadata_invalid": "Die Anmeldung des Servers ist unvollständig eingerichtet, deshalb hat Synaplan abgebrochen. Bitten Sie die Betreiber des Servers, sie zu prüfen.",
-      "no_registration": "Dieser Server lässt Synaplan nicht für die Anmeldung registrieren. Bitten Sie die Betreiber um einen Zugangsschlüssel.",
-      "unsupported_method": "Dieser Server verwendet ein Anmeldeverfahren, das Synaplan nicht unterstützt. Bitten Sie die Betreiber um einen Zugangsschlüssel.",
-      "registration_refused": "Der Server hat die Registrierung von Synaplan abgelehnt. Versuchen Sie es später erneut oder fragen Sie die Betreiber.",
-      "server_changed": "Dieser Server wurde während der Anmeldung geändert. Klicken Sie auf Verbinden, um neu zu beginnen.",
-      "expired": "Die Anmeldung hat zu lange gedauert. Klicken Sie auf Verbinden, um neu zu beginnen.",
-      "exchange_failed": "Die Anmeldung konnte nicht abgeschlossen werden. Bitte versuchen Sie es erneut.",
+      "address_not_allowed": "Diese Adresse kann nicht verwendet werden. Gib die öffentliche Adresse des Servers ein.",
+      "https_required": "Die Anmeldung braucht eine sichere Adresse. Verwende eine Adresse, die mit https:// beginnt.",
+      "unreachable": "Der Server hat nicht geantwortet. Prüfe die Adresse und versuche es erneut.",
+      "no_signin": "Dieser Server bietet keine Anmeldung an. Wenn du einen Schlüssel bekommen hast, verwende diesen.",
+      "metadata_invalid": "Die Anmeldung des Servers ist unvollständig eingerichtet, deshalb hat Synaplan abgebrochen. Bitte die Betreiber des Servers, sie zu prüfen.",
+      "no_registration": "Dieser Server lässt Synaplan nicht für die Anmeldung registrieren. Bitte die Betreiber um einen Zugangsschlüssel.",
+      "unsupported_method": "Dieser Server verwendet ein Anmeldeverfahren, das Synaplan nicht unterstützt. Bitte die Betreiber um einen Zugangsschlüssel.",
+      "registration_refused": "Der Server hat die Registrierung von Synaplan abgelehnt. Versuche es später erneut oder frag die Betreiber.",
+      "server_changed": "Dieser Server wurde während der Anmeldung geändert. Klicke auf Verbinden, um neu zu beginnen.",
+      "expired": "Die Anmeldung hat zu lange gedauert. Klicke auf Verbinden, um neu zu beginnen.",
+      "exchange_failed": "Die Anmeldung konnte nicht abgeschlossen werden. Bitte versuche es erneut.",
       "denied": "Die Anmeldung wurde abgebrochen.",
-      "missing_code": "Die Anmeldung wurde nicht abgeschlossen. Bitte versuchen Sie es erneut.",
-      "unknown": "Die Anmeldung konnte nicht starten. Versuchen Sie es erneut oder fragen Sie die Betreiber des Servers."
+      "missing_code": "Die Anmeldung wurde nicht abgeschlossen. Bitte versuche es erneut.",
+      "unknown": "Die Anmeldung konnte nicht starten. Versuche es erneut oder frag die Betreiber des Servers."
     },
     "savedSignInNotStarted": "„{name}“ wurde gespeichert. Die Anmeldung hat nicht begonnen: {reason}",
     "permissions": {
@@ -570,7 +570,7 @@
   },
   "messagesGateway": {
     "title": "Coding-Tool verbinden",
-    "description": "Verbinden Sie Claude Code und andere Anthropic-kompatible Agenten-Tools mit Ihrem Synaplan-Arbeitsbereich. Anfragen gehen an POST /v1/messages und werden gegen Ihr Synaplan-Budget erfasst.",
+    "description": "Verbinde Claude Code und andere Anthropic-kompatible Agenten-Tools mit deinem Synaplan-Arbeitsbereich. Anfragen gehen an POST /v1/messages und werden gegen dein Synaplan-Budget erfasst.",
     "statusTitle": "Gateway-Status",
     "statusEnabled": "Aktiviert",
     "statusNotReady": "Nicht bereit",
@@ -578,19 +578,19 @@
     "missingKeyAdmin": "Eine Person mit Administratorrechten kann auch den Server-Schlüssel erlauben.",
     "yourAiAccounts": "Dein Anthropic-Schlüssel",
     "gatewayOff": "Coding-Tools sind ausgeschaltet, deshalb wird nichts gesendet. Eine Person mit Administratorrechten kann das Gateway einschalten.",
-    "apiKeyStep": "Erstellen Sie einen Synaplan-API-Schlüssel unter {keys} und setzen Sie ihn an die Stelle von sk_your_synaplan_api_key.",
+    "apiKeyStep": "Erstelle einen Synaplan-API-Schlüssel unter {keys} und setze ihn an die Stelle von sk_your_synaplan_api_key.",
     "apiKeysLink": "Apps › API & Entwickler",
-    "firstStartHint": "Beim ersten Start fragt Claude Code, ob dieser API-Schlüssel verwendet und ob dem Ordner vertraut werden soll. Der Vorschlag ist Nein. Wählen Sie beides mit Ja, sonst wird der Schlüssel abgelehnt und nichts gesendet.",
+    "firstStartHint": "Beim ersten Start fragt Claude Code, ob dieser API-Schlüssel verwendet und ob dem Ordner vertraut werden soll. Der Vorschlag ist Nein. Wähle beides mit Ja, sonst wird der Schlüssel abgelehnt und nichts gesendet.",
     "statusDisabled": "Deaktiviert",
     "budgetLine": "Budget verbraucht: {percent}% ({used} von {budget})",
     "budgetLineUnlimited": "Budget verbraucht: {used} (kein monatliches Budgetlimit)",
     "setupTitle": "Setup in dein Terminal einfügen",
-    "setupHint": "Richten Sie Claude Code auf diese Synaplan-Instanz. Verwenden Sie genau eine Credential-Variable — ANTHROPIC_API_KEY (x-api-key) oder ANTHROPIC_AUTH_TOKEN (Bearer).",
+    "setupHint": "Richte Claude Code auf diese Synaplan-Instanz. Verwende genau eine Credential-Variable — ANTHROPIC_API_KEY (x-api-key) oder ANTHROPIC_AUTH_TOKEN (Bearer).",
     "copySetup": "Setup-Befehle kopieren",
     "copySuccess": "Setup-Befehle kopiert",
     "copyError": "Kopieren in die Zwischenablage fehlgeschlagen",
     "keyTitle": "Anthropic-API-Schlüssel (eigener Schlüssel)",
-    "keyHint": "Verschlüsselt für Ihr Konto gespeichert. Wird verwendet, wenn das Gateway Anfragen an Anthropic weiterleitet.",
+    "keyHint": "Verschlüsselt für dein Konto gespeichert. Wird verwendet, wenn das Gateway Anfragen an Anthropic weiterleitet.",
     "keySource": "Aktiver Schlüssel",
     "apiKeyLabel": "API-Schlüssel",
     "saveKey": "Schlüssel speichern",
@@ -624,14 +624,14 @@
     "visionModePassthrough": "Bilder an den KI-Anbieter weiterreichen",
     "visionModeOff": "Keine Synaplan-Bildfunktionen",
     "visionHint": "Automatisch nutzt das Bildmodell von Synaplan, wenn das gewählte Chat-Modell keine Bilder sehen kann, und lässt Bilder sonst beim KI-Anbieter. Synaplan bietet außerdem das Werkzeug analyze_image für OCR an.",
-    "visionUnavailable": "Es ist kein Synaplan-Bildmodell konfiguriert. Bildanfragen werden an den KI-Anbieter weitergereicht. Konfigurieren Sie unter KI-Modelle ein PIC2TEXT-Modell.",
+    "visionUnavailable": "Es ist kein Synaplan-Bildmodell konfiguriert. Bildanfragen werden an den KI-Anbieter weitergereicht. Konfiguriere unter KI-Modelle ein PIC2TEXT-Modell.",
     "upstreamLabel": "Upstream-Anthropic-URL",
-    "upstreamWarning": "Alle Anbieter-Schlüssel werden an diesen Host gesendet. Nur ändern, wenn Sie das Risiko verstehen.",
+    "upstreamWarning": "Alle Anbieter-Schlüssel werden an diesen Host gesendet. Nur ändern, wenn du das Risiko verstehst.",
     "saveUpstream": "Upstream-URL speichern",
     "upstreamSaved": "Upstream-URL gespeichert",
     "upstreamError": "Upstream-URL konnte nicht gespeichert werden",
     "aliasesLabel": "Modell-Aliase (JSON)",
-    "aliasesHint": "Ordnet die von Claude Code angefragten Modellnamen Modellen in Ihrem Synaplan-Katalog zu, zum Beispiel claude-sonnet-4-6 → claude-sonnet-4-5-20250929.",
+    "aliasesHint": "Ordnet die von Claude Code angefragten Modellnamen Modellen in deinem Synaplan-Katalog zu, zum Beispiel claude-sonnet-4-6 → claude-sonnet-4-5-20250929.",
     "saveAliases": "Aliase speichern",
     "aliasesSaved": "Aliase gespeichert",
     "aliasesError": "Aliase konnten nicht gespeichert werden (JSON prüfen)",
@@ -640,8 +640,8 @@
     "settings": {
       "title": "Gateway-Einstellungen",
       "subtitle": "Diese Einstellungen gelten für jedes Agenten-Tool, das mit dieser Instanz verbunden ist.",
-      "disabledNotice": "Das Gateway ist derzeit aus. Die Einstellungen werden gespeichert und greifen, sobald Sie es einschalten.",
-      "pinned": "Gesperrt durch die Umgebungsvariable {variable}. Ändern Sie sie in der Umgebung dieser Installation und starten Sie das Backend neu.",
+      "disabledNotice": "Das Gateway ist derzeit aus. Die Einstellungen werden gespeichert und greifen, sobald du es einschaltest.",
+      "pinned": "Gesperrt durch die Umgebungsvariable {variable}. Ändere sie in der Umgebung dieser Installation und starte das Backend neu.",
       "sections": {
         "access": {
           "title": "Zugang",
@@ -649,7 +649,7 @@
         },
         "tools": {
           "title": "Werkzeugaufrufe",
-          "description": "Was verbundene KI-Tools außer Antworten noch dürfen: die Werkzeuge Ihres Arbeitsbereichs nutzen und im Web suchen."
+          "description": "Was verbundene KI-Tools außer Antworten noch dürfen: die Werkzeuge deines Arbeitsbereichs nutzen und im Web suchen."
         },
         "vision": {
           "title": "Bilder",
@@ -665,7 +665,7 @@
         }
       },
       "activeTools": {
-        "title": "Läuft gerade in Ihrem Auftrag",
+        "title": "Läuft gerade in deinem Auftrag",
         "empty": "Synaplan führt keine eigenen Tools aus. Verbundene KI-Tools erhalten nur die Tools, die ihr eigenes Programm mitbringt.",
         "hint": "Eine einzelne Nachricht kann eines davon trotzdem auslassen: Bringt ein Programm ein eigenes Tool mit demselben Namen mit, behält es dieses, und die Websuche läuft nur, wenn das KI-Tool danach fragt. Das Lesen von Seiten endet am Seitenlimit. Die Ordnersuche läuft nur, solange ein Wissensordner angeheftet ist.",
         "mcpServers": "dazu die Tools von 1 verbundenen Tool-Server | dazu die Tools von {count} verbundenen Tool-Servern",
@@ -686,13 +686,13 @@
         "description": "Nutzerinnen und Nutzer ohne eigenen Anthropic-Schlüssel verwenden dann den Schlüssel dieser Instanz; die Kosten laufen gegen ihr Synaplan-Budget."
       },
       "mcpTools": {
-        "label": "KI-Tools Ihre Werkzeuge nutzen lassen",
-        "description": "Synaplan führt die Werkzeuge Ihrer verbundenen Werkzeug-Server selbst aus und gibt das Ergebnis an das KI-Tool zurück.",
-        "noneConfigured": "Es ist noch kein Werkzeug-Server verbunden. Sie können einen unter Apps › Tool-Server (MCP) hinzufügen."
+        "label": "KI-Tools deine Werkzeuge nutzen lassen",
+        "description": "Synaplan führt die Werkzeuge deiner verbundenen Werkzeug-Server selbst aus und gibt das Ergebnis an das KI-Tool zurück.",
+        "noneConfigured": "Es ist noch kein Werkzeug-Server verbunden. Du kannst einen unter Apps › Tool-Server (MCP) hinzufügen."
       },
       "mcpWithClientTools": {
         "label": "Eigene Werkzeuge auch anbieten, wenn das Agenten-Tool eigene mitbringt",
-        "description": "Claude Code bringt bereits einen vollständigen Satz Werkzeuge mit. Schalten Sie dies nur ein, wenn Ihre Werkzeuge zusätzlich angeboten werden sollen — eine sehr lange Werkzeugliste macht ein KI-Tool ungenauer."
+        "description": "Claude Code bringt bereits einen vollständigen Satz Werkzeuge mit. Schalte dies nur ein, wenn deine Werkzeuge zusätzlich angeboten werden sollen — eine sehr lange Werkzeugliste macht ein KI-Tool ungenauer."
       },
       "toolRounds": {
         "label": "Maximale Werkzeugrunden pro Nachricht",
@@ -700,7 +700,7 @@
       },
       "webSearchRounds": {
         "label": "Websuchen vor der Antwort",
-        "description": "Nach so vielen Suchen in einer Nachricht antwortet das KI-Tool aus dem, was es gefunden hat, und nennt jede Quelle. 2 reicht für eine kurze Frage. Erhöhen Sie den Wert, wenn die ersten Treffer nicht genügen."
+        "description": "Nach so vielen Suchen in einer Nachricht antwortet das KI-Tool aus dem, was es gefunden hat, und nennt jede Quelle. 2 reicht für eine kurze Frage. Erhöhe den Wert, wenn die ersten Treffer nicht genügen."
       },
       "webFetchPages": {
         "label": "Seiten in einer Nachricht",
@@ -720,23 +720,23 @@
         "limited": "Neueste {count}"
       },
       "contextInjection": {
-        "label": "Wissen aus Ihrem Arbeitsbereich ergänzen",
-        "description": "Synaplan fügt jeder Anfrage passende Informationen aus Ihrem Arbeitsbereich hinzu, damit das KI-Tool Ihren Kontext kennt."
+        "label": "Wissen aus deinem Arbeitsbereich ergänzen",
+        "description": "Synaplan fügt jeder Anfrage passende Informationen aus deinem Arbeitsbereich hinzu, damit das KI-Tool deinen Kontext kennt."
       },
       "budgetNotice": {
         "label": "Warnen, wenn das Budget knapp wird",
-        "description": "Das KI-Tool erhält einen kurzen Hinweis in seiner Antwort, sobald Ihr Synaplan-Budget fast aufgebraucht ist."
+        "description": "Das KI-Tool erhält einen kurzen Hinweis in seiner Antwort, sobald dein Synaplan-Budget fast aufgebraucht ist."
       },
       "sessionSummary": {
         "label": "Zusammenfassung jeder Sitzung behalten",
-        "description": "Synaplan schreibt zu jeder Agenten-Sitzung eine kurze Zusammenfassung in Ihren Chat-Verlauf, damit Sie später sehen, woran gearbeitet wurde."
+        "description": "Synaplan schreibt zu jeder Agenten-Sitzung eine kurze Zusammenfassung in deinen Chat-Verlauf, damit du später siehst, woran gearbeitet wurde."
       },
-      "requiresMcpTools": "Verfügbar, sobald Ihre Werkzeuge oben eingeschaltet sind.",
+      "requiresMcpTools": "Verfügbar, sobald deine Werkzeuge oben eingeschaltet sind.",
       "requiresWebFetchAuto": "Gilt nur, wenn „Webseiten lesen“ oben auf Automatisch steht."
     },
     "loadError": "Die Claude-Code-Einstellungen konnten nicht geladen werden.",
     "source": {
-      "user": "Ihr Schlüssel",
+      "user": "Dein Schlüssel",
       "operator": "Operator-Schlüssel",
       "none": "Nicht konfiguriert"
     }
@@ -862,9 +862,9 @@
     "secretCopied": "Geheimnis kopiert.",
     "saveAsTemplate": "Als Vorlage speichern",
     "useTemplate": "Vorlage verwenden",
-    "useTemplateConfirm": "Eigene Kopie anlegen? Sie bleibt aus, bis Sie sie einschalten. Eine neue Adresse wird erzeugt, wenn ein anderes System diese Aufgabe starten kann.",
-    "useTemplateDone": "Kopie erstellt. Sie ist aus, bis Sie sie einschalten.",
-    "useTemplateNeedsSetup": "Kopie erstellt und ausgeschaltet. Verbinden Sie den fehlenden Agenten, das Werkzeug oder die Verbindung, bevor Sie sie einschalten.",
+    "useTemplateConfirm": "Eigene Kopie anlegen? Sie bleibt aus, bis du sie einschaltest. Eine neue Adresse wird erzeugt, wenn ein anderes System diese Aufgabe starten kann.",
+    "useTemplateDone": "Kopie erstellt. Sie ist aus, bis du sie einschaltest.",
+    "useTemplateNeedsSetup": "Kopie erstellt und ausgeschaltet. Verbinde den fehlenden Agenten, das Werkzeug oder die Verbindung, bevor du sie einschaltest.",
     "useTemplateNeedsSetupItems": "Kopie erstellt und ausgeschaltet. Noch nötig: {items}.",
     "notionPage": "Notion-Seite",
     "notionPageHint": "Füge den Link der Seite ein. Jeder Lauf legt darunter eine neue Seite an.",

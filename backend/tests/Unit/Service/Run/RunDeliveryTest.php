@@ -39,6 +39,39 @@ final class RunDeliveryTest extends RunKernelCase
         self::assertTrue($delivery->once($run->id, static function (): void {}));
     }
 
+    /** A worker that is killed while it posts, or a mark Redis wrote after the caller had given up. */
+    public function testAMarkNobodyDeliversForIsFreeAgainAfterAWhile(): void
+    {
+        $delivery = new RunDelivery($this->keys, $this->keyspace);
+        $run = $this->openRun();
+        $posted = 0;
+        $post = static function () use (&$posted): void {
+            ++$posted;
+        };
+        $delivery->once($run->id, function () use ($delivery, $run, $post): void {
+            // What a second caller finds while the first is at it, and what stays when that one dies.
+            self::assertFalse($delivery->once($run->id, $post));
+            self::assertFalse($delivery->wasDelivered($run->id), 'somebody is at it, that is not delivered');
+            self::assertSame(RunDelivery::DELIVERING_SECONDS * 1000, $this->keys->ttlMs($this->keyspace->delivered($run->id)));
+
+            $this->clock->sleep(RunDelivery::DELIVERING_SECONDS + 1);
+            self::assertTrue($delivery->once($run->id, $post));
+        });
+
+        self::assertSame(1, $posted);
+        self::assertTrue($delivery->wasDelivered($run->id));
+    }
+
+    public function testAMarkFromBeforeAnUpdateStillSaysDelivered(): void
+    {
+        $delivery = new RunDelivery($this->keys, $this->keyspace);
+        $run = $this->openRun();
+        $this->keys->set($this->keyspace->delivered($run->id), '1', 60);
+
+        self::assertTrue($delivery->wasDelivered($run->id));
+        self::assertFalse($delivery->once($run->id, static function (): void {}));
+    }
+
     public function testTheMarkExpiresWithTheRun(): void
     {
         $delivery = new RunDelivery($this->keys, $this->keyspace, 60);

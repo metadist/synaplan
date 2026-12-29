@@ -112,7 +112,9 @@ final readonly class JwtValidator
             ]);
 
             throw $unavailable;
-        } catch (\Exception $e) {
+        } catch (\Exception|\TypeError $e) {
+            // The library declares its types but does not check the JSON it reads: a token whose
+            // `alg` is a list, or a key that is no object, surfaces as a TypeError.
             $this->logger->error('JWT validation error', [
                 'error' => $e->getMessage(),
                 'jwks_uri' => $jwksUri,

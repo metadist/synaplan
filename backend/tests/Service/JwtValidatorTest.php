@@ -311,6 +311,32 @@ class JwtValidatorTest extends TestCase
     }
 
     /**
+     * @return iterable<string, array{string, mixed}> the token's header, and a key the provider lists before its own
+     */
+    public static function wrongJsonTypes(): iterable
+    {
+        yield 'alg is a list' => ['{"alg":["RS256"],"kid":"partner-key"}', null];
+        yield 'alg is a number' => ['{"alg":256,"kid":"partner-key"}', null];
+        yield 'a key that is no object' => ['{"alg":"RS256","kid":"partner-key"}', 'not-a-key'];
+    }
+
+    /** Anybody can send such a token, and a provider can publish such a key: both end as a refusal, not as a server error. */
+    #[DataProvider('wrongJsonTypes')]
+    public function testAWrongJsonTypeIsAnInvalidToken(string $header, mixed $extraKey): void
+    {
+        [, , $jwks] = self::signingKey();
+        if (null !== $extraKey) {
+            $jwks = (string) json_encode(['keys' => [$extraKey, ...json_decode($jwks, true)['keys']]]);
+        }
+        $token = self::base64Url($header).'.'.self::base64Url('{"sub":"partner-subject"}').'.'.self::base64Url('not-a-signature');
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())->method('error')->with('JWT validation error', new IsType(NativeType::Array));
+        $validator = new JwtValidator(new MockHttpClient(new MockResponse($jwks)), new ArrayAdapter(), $logger);
+
+        self::assertNull($validator->validateToken($token, 'https://keys.example.test/certs', 'https://issuer.example.test'));
+    }
+
+    /**
      * @return array{string, string, string} a new private key, its public key, and the key set that publishes it
      */
     private static function signingKey(): array

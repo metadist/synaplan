@@ -126,7 +126,10 @@ final class ProjectExportSharedChatTest extends WebTestCase
         $files = json_decode($this->entry('project.json'), true, flags: \JSON_THROW_ON_ERROR)['files'];
 
         self::assertSame(['plan.txt'], array_column($files, 'name'));
-        self::assertStringNotContainsString('asks for 900', $this->client->getInternalResponse()->getContent());
+        // Whole words: a bare number also turns up in ids, times and checksums.
+        foreach (['Ben asks for 900.', 'offer-of-ben'] as $absent) {
+            self::assertStringNotContainsString($absent, $this->client->getInternalResponse()->getContent());
+        }
     }
 
     /** Also with a group, as a HEAD and after the right was taken back; and it does not hold up the owner's export. */
