@@ -1,11 +1,13 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { nextTick } from 'vue'
 import ChatInput from '@/components/ChatInput.vue'
 import { chatApi } from '@/services/api/chatApi'
 import { deleteFile } from '@/services/filesService'
 import { ApiError } from '@/services/api/httpClient'
 import { useAiConfigStore } from '@/stores/aiConfig'
+import { useChatsStore } from '@/stores/chats'
 import { useModelMixStore } from '@/stores/modelMix'
 import type { AIModel } from '@/types/ai-models'
 import { PASTE_BLOCK_MIN_CHARS } from '@/utils/pastedContent'
@@ -339,6 +341,46 @@ describe('ChatInput staged attachments', () => {
 
     expect(deleteFile).toHaveBeenCalledWith(9)
     expect(wrapper.find('[data-testid="btn-remove-chat-file"]').exists()).toBe(false)
+  })
+
+  it('deletes a file that was still being read when another chat was opened', async () => {
+    const chats = useChatsStore()
+    chats.activeChatId = 5
+    const wrapper = mountInput()
+    vi.mocked(chatApi.uploadChatFile).mockImplementationOnce(async () => {
+      chats.activeChatId = 6
+      await nextTick()
+      return uploadedFile('doc.pdf', 'application/pdf', 'pdf', 7)
+    })
+    await attachPdf(wrapper)
+
+    expect(deleteFile).toHaveBeenCalledWith(7)
+    expect(wrapper.find('[data-testid="btn-remove-chat-file"]').exists()).toBe(false)
+  })
+
+  it('uploads the next file only once an unreadable one is deleted', async () => {
+    const order: string[] = []
+    vi.mocked(deleteFile).mockImplementationOnce(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      order.push('deleted')
+      return { success: true, message: 'ok' }
+    })
+    vi.mocked(chatApi.uploadChatFile)
+      .mockResolvedValueOnce({
+        ...uploadedFile('bad.pdf', 'application/pdf', 'pdf', 9),
+        extraction_error: 'document_extraction_failed',
+      })
+      .mockImplementationOnce(async () => {
+        order.push('next upload')
+        return uploadedFile('good.pdf', 'application/pdf', 'pdf', 10)
+      })
+
+    await (mountInput().vm as unknown as ChatInputExposed).uploadFiles([
+      new File(['x'], 'bad.pdf', { type: 'application/pdf' }),
+      new File(['x'], 'good.pdf', { type: 'application/pdf' }),
+    ])
+
+    expect(order).toEqual(['deleted', 'next upload'])
   })
 
   it('keeps a partially read document attached and says how much was read', async () => {

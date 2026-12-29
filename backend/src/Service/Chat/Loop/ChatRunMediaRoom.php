@@ -10,6 +10,7 @@ use App\Service\Media\MediaJobCanceller;
 use App\Service\Media\MediaJobConfig;
 use App\Service\Media\MediaJobService;
 use App\Service\RateLimitService;
+use App\Service\Usage\PlanLimitRoom;
 
 /**
  * Whether an account may start one more media job now, and how a run's job
@@ -67,10 +68,6 @@ final readonly class ChatRunMediaRoom
     /** How many more files of this kind the plan pays for now: the tighter of its hourly and monthly limit. */
     private function left(User $user, string $kind): int
     {
-        $check = $this->limits->checkLimit($user, self::ACTIONS[$kind] ?? 'IMAGES');
-        $left = \is_int($check['remaining'] ?? null) ? $check['remaining'] : \PHP_INT_MAX;
-        $hourly = \is_array($check['hourly'] ?? null) ? ($check['hourly']['remaining'] ?? null) : null;
-
-        return max(0, \is_int($hourly) ? min($left, $hourly) : $left);
+        return max(0, PlanLimitRoom::left($this->limits->checkLimit($user, self::ACTIONS[$kind] ?? 'IMAGES')));
     }
 }
