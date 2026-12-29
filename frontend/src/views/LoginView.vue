@@ -268,6 +268,8 @@
                   id="email"
                   v-model="email"
                   type="email"
+                  name="email"
+                  autocomplete="username"
                   required
                   class="auth-input pl-10 surface-chip txt-primary placeholder:txt-secondary hover:ring-1 hover:ring-black/[0.06] dark:hover:ring-white/[0.06]"
                   :class="{ 'ring-2 ring-red-500/60': emailInvalid }"
@@ -293,6 +295,8 @@
                   id="password"
                   v-model="password"
                   :type="showPassword ? 'text' : 'password'"
+                  name="password"
+                  autocomplete="current-password"
                   required
                   class="auth-input pl-10 pr-10 surface-chip txt-primary placeholder:txt-secondary hover:ring-1 hover:ring-black/[0.06] dark:hover:ring-white/[0.06]"
                   :placeholder="$t('auth.password')"

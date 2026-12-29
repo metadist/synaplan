@@ -13,6 +13,12 @@
  * (no Capacitor App plugin, no listener registered).
  */
 import { isNativeApp } from '@/services/api/nativeRuntime'
+import {
+  hasNativeTokens,
+  loadNativeTokens,
+  saveUnsavedNativeTokens,
+} from '@/services/api/nativeAuth'
+import { isGuestOnlyAuthRoute } from '@/router/guestOnlyAuth'
 
 const RESUME_RECHECK_AFTER_MS = 30_000
 
@@ -29,10 +35,15 @@ export async function initNativeLifecycle(): Promise<void> {
   const { App: CapacitorApp } = await import('@capacitor/app')
 
   await CapacitorApp.addListener('appStateChange', ({ isActive }) => {
+    // A token whose write to secure storage failed lives in memory only and is
+    // gone with the next kill. Write it again on the way out and on the way in.
+    const saved = saveUnsavedNativeTokens()
+
     if (!isActive) {
       backgroundedAt = Date.now()
       return
     }
+    void saved.then(restoreStoredSession)
 
     // Only act on a genuine resume after a meaningful time away.
     if (null === backgroundedAt) {
@@ -44,6 +55,38 @@ export async function initNativeLifecycle(): Promise<void> {
       void handleResume()
     }
   })
+}
+
+/**
+ * An app that iOS started behind a lock screen could not read its Keychain and
+ * may look signed out (nativeAuth.ts). In front the phone is unlocked: read
+ * again, and when the session is there after all, sign the person in and take
+ * them off the sign-in form. Costs one read per return while signed out.
+ */
+async function restoreStoredSession(): Promise<void> {
+  if (hasNativeTokens()) {
+    return
+  }
+  try {
+    await loadNativeTokens()
+    if (!hasNativeTokens()) {
+      return
+    }
+    const [{ recheckSession }, { default: router }] = await Promise.all([
+      import('@/services/sessionRecheck'),
+      import('@/router'),
+    ])
+    if ('signed-in' !== (await recheckSession())) {
+      return
+    }
+    const { name, path, query, hash } = router.currentRoute.value
+    if (isGuestOnlyAuthRoute(name)) {
+      // The same page again, so the router sends a signed-in person on.
+      await router.replace({ path, query, hash, force: true })
+    }
+  } catch (err) {
+    console.error('Session restore on return failed', err)
+  }
 }
 
 async function handleResume(): Promise<void> {

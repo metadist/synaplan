@@ -92,6 +92,7 @@
     "subscriptionSuccess": "Zahlung erfolgreich",
     "subscriptionCancel": "Zahlung abgebrochen",
     "loggedOut": "Abgemeldet",
+    "reconnect": "Verbindung wird wiederhergestellt",
     "notFound": "Seite nicht gefunden",
     "widgetSessions": "Widget-Sitzungen",
     "widgetChats": "Widget-Chats",
