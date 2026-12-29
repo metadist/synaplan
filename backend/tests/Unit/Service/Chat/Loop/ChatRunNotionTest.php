@@ -88,7 +88,7 @@ final class ChatRunNotionTest extends TestCase
 
         self::assertTrue($result->failed);
         self::assertStringStartsWith('Notion did not create the page: no access to this page.', $result->text);
-        self::assertSame("That did not work.\nno access to this page", $result->shown);
+        self::assertSame("That did not work.\nReason: “no access to this page”", $result->shown);
     }
 
     public function testWithoutNotionNothingIsAsked(): void

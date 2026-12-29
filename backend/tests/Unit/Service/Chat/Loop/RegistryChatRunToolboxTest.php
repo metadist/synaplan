@@ -441,6 +441,26 @@ final class RegistryChatRunToolboxTest extends TestCase
         self::assertFalse($result->declined);
     }
 
+    /** What the model has to do instead is not for the person who approved. */
+    public function testAnApprovedActionThatIsRefusedAfterAllSaysOnlyThatItDidNotWork(): void
+    {
+        $actions = $this->createStub(ChatRunActions::class);
+        $actions->method('handles')->willReturn(true);
+        $refused = ChatToolResult::failed('Use list_files to find it.');
+        $actions->method('run')->willReturnCallback(static function () use (&$refused): ChatToolResult {
+            return $refused;
+        });
+        $toolbox = $this->toolbox(registry: true, actions: $actions);
+        $run = fn (?int $approvalId): ChatToolResult => $toolbox->run($this->scope(), $this->state(), ['id' => 'c1', 'name' => 'send_mail', 'args' => []], $approvalId);
+
+        self::assertSame('Use list_files to find it.', $run(77)->text);
+        self::assertSame('That did not work.', $run(77)->shown);
+        self::assertNull($run(null)->shown);
+
+        $refused = ChatToolResult::failed('Off.')->shownAs('Your administrator has switched this off.');
+        self::assertSame('Your administrator has switched this off.', $run(77)->shown);
+    }
+
     /** Asked for before the update, when the row kept only the masked copy. */
     public function testAnApprovedCallWhoseArgumentsAreLostDoesNotRunAndSaysSo(): void
     {

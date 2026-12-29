@@ -110,6 +110,6 @@ final readonly class ChatRunShareLink
             $days,
             $until,
             $url,
-        ))->shownAs($url, ChatRunStepText::ValidUntil->in($state->locale, $until))->named('Public link', 'skill');
+        ))->shownAs(ChatRunStepText::PublicLink->in($state->locale, $file->getFileName()), $url, ChatRunStepText::ValidUntil->in($state->locale, $until))->named('Public link', 'skill');
     }
 }

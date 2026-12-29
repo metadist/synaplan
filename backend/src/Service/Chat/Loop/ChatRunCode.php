@@ -222,21 +222,11 @@ final readonly class ChatRunCode
         }
 
         return ChatToolResult::text([] === $parts ? self::NOTHING_KEPT : implode("\n\n", $parts))
-            ->shownAs(...self::kept($state, $printed, $made));
-    }
-
-    /**
-     * What the person reads: what the script printed and the files it made.
-     *
-     * @param list<File> $made
-     *
-     * @return list<string>
-     */
-    private static function kept(ChatRunState $state, string $printed, array $made): array
-    {
-        $names = array_map(static fn (File $file): string => $file->getFileName(), $made);
-
-        return '' === $printed && [] === $names ? [ChatRunStepText::Done->in($state->locale)] : [$printed, ...$names];
+            ->shownAs(
+                // The files first: a long output is cut at its end.
+                ChatRunStepText::Files->naming($state->locale, array_map(static fn (File $file): string => $file->getFileName(), $made)),
+                [] === $parts ? ChatRunStepText::NoOutput->in($state->locale) : $printed,
+            );
     }
 
     /**
@@ -275,7 +265,7 @@ final readonly class ChatRunCode
         // The end of the error output names the cause; the start is the stack above it.
         $tail = mb_strlen($errors) > self::ERROR_CHARS ? '…'.mb_substr($errors, -self::ERROR_CHARS) : $errors;
 
-        $shown = [ChatRunStepText::Failed->in($state->locale), $why, $tail];
+        $shown = [ChatRunStepText::Failed->in($state->locale), ChatRunStepText::Reason->in($state->locale, trim($why."\n".$tail))];
 
         if ('' === $tail && null === ($result['exit_code'] ?? null)) {
             // The sandbox never started the script: a limit, a switch or a refusal, not a fault of the script.

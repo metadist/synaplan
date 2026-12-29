@@ -102,7 +102,7 @@ final class ChatRunFoldersTest extends TestCase
 
         self::assertFalse($result->failed);
         self::assertSame('Saved the file to dropbox (/Synaplan/Concept.docx).', $result->text);
-        self::assertSame("Done.\n/Synaplan/Concept.docx", $result->shown);
+        self::assertSame("Destination: My box\nArrived: /Synaplan/Concept.docx", $result->shown);
         self::assertSame('Save to My box', $result->title);
     }
 
@@ -237,6 +237,7 @@ final class ChatRunFoldersTest extends TestCase
 
         self::assertTrue($result->failed);
         self::assertSame('Your administrator has switched this off.', $result->text);
+        self::assertSame($result->text, $result->shown, 'a refusal is written for the person');
     }
 
     public function testAFailedDeliveryIsReportedAsFailed(): void
@@ -251,7 +252,7 @@ final class ChatRunFoldersTest extends TestCase
 
         self::assertTrue($result->failed);
         self::assertStringStartsWith('Not saved: could not save the file to My box (auth_expired).', $result->text);
-        self::assertSame("That did not work.\ncould not save the file to My box (auth_expired)", $result->shown);
+        self::assertSame("That did not work.\nDestination: My box\nDid not work: Concept.docx\nReason: “could not save the file to My box (auth_expired)”", $result->shown);
     }
 
     public function testAPartDeliveryNamesHowManyArrived(): void
@@ -264,7 +265,7 @@ final class ChatRunFoldersTest extends TestCase
         $result = $this->tool(delivery: $delivery, invoker: $invoker)->run($this->scope(), $this->state(), ['file_ids' => [55, 56]]);
 
         self::assertStringStartsWith('Only 1 of 2 files were saved to My box', $result->text);
-        self::assertSame("Done.\n/Synaplan/Concept.docx\nDid not work: Other.pdf", $result->shown);
+        self::assertSame("Destination: My box\nArrived: /Synaplan/Concept.docx\nDid not work: Other.pdf", $result->shown);
     }
 
     public function testWithoutTheSkillInTheRegistryNothingIsSent(): void

@@ -6,8 +6,10 @@ namespace App\Service\Chat\Loop;
 
 /**
  * What the opened step of an approved action tells its person, in the
- * language of the run. The model reads another text, in English and with
- * what it has to do next ({@see ChatToolResult::shownAs()}).
+ * language of the run: a sentence, or a label with the names it is about.
+ * The model reads another text, in English and with what it has to do next
+ * ({@see ChatToolResult::shownAs()}). A reason another system gave stays as
+ * that system wrote it, in quotes.
  */
 enum ChatRunStepText: string
 {
@@ -28,12 +30,26 @@ enum ChatRunStepText: string
             'fr' => 'Cela n\'a pas fonctionné.',
             'tr' => 'İşlem başarısız oldu.',
         ],
-        'not_done' => [
-            'en' => 'Did not work: %value%',
-            'de' => 'Nicht geklappt: %value%',
-            'es' => 'No funcionó: %value%',
-            'fr' => 'Échec : %value%',
-            'tr' => 'Başarısız: %value%',
+        'reason' => [
+            'en' => 'Reason: “%value%”',
+            'de' => 'Grund: „%value%“',
+            'es' => 'Motivo: «%value%»',
+            'fr' => 'Raison : « %value% »',
+            'tr' => 'Neden: “%value%”',
+        ],
+        'target' => [
+            'en' => 'Destination: %value%',
+            'de' => 'Ziel: %value%',
+            'es' => 'Destino: %value%',
+            'fr' => 'Destination : %value%',
+            'tr' => 'Hedef: %value%',
+        ],
+        'arrived' => [
+            'en' => 'Arrived: %value%',
+            'de' => 'Angekommen: %value%',
+            'es' => 'Ha llegado: %value%',
+            'fr' => 'Arrivé : %value%',
+            'tr' => 'Ulaştı: %value%',
         ],
         'on_the_way' => [
             'en' => 'On the way: %value%',
@@ -42,37 +58,93 @@ enum ChatRunStepText: string
             'fr' => 'En cours d\'envoi : %value%',
             'tr' => 'Yolda: %value%',
         ],
+        'not_done' => [
+            'en' => 'Did not work: %value%',
+            'de' => 'Nicht geklappt: %value%',
+            'es' => 'No funcionó: %value%',
+            'fr' => 'Échec : %value%',
+            'tr' => 'Başarısız: %value%',
+        ],
+        'files' => [
+            'en' => 'Files: %value%',
+            'de' => 'Dateien: %value%',
+            'es' => 'Archivos: %value%',
+            'fr' => 'Fichiers : %value%',
+            'tr' => 'Dosyalar: %value%',
+        ],
+        'mail_sent' => [
+            'en' => 'Mail sent to %value%.',
+            'de' => 'Mail an %value% gesendet.',
+            'es' => 'Correo enviado a %value%.',
+            'fr' => 'E-mail envoyé à %value%.',
+            'tr' => 'E-posta gönderildi: %value%',
+        ],
+        'sender' => [
+            'en' => 'Sent from: %value%',
+            'de' => 'Gesendet über: %value%',
+            'es' => 'Enviado desde: %value%',
+            'fr' => 'Envoyé depuis : %value%',
+            'tr' => 'Gönderen: %value%',
+        ],
+        'public_link' => [
+            'en' => 'Public link to %value%:',
+            'de' => 'Öffentlicher Link zu %value%:',
+            'es' => 'Enlace público a %value%:',
+            'fr' => 'Lien public vers %value% :',
+            'tr' => '%value% için herkese açık bağlantı:',
+        ],
         'valid_until' => [
-            'en' => 'Valid until %value% UTC',
-            'de' => 'Gültig bis %value% UTC',
-            'es' => 'Válido hasta %value% UTC',
-            'fr' => 'Valable jusqu\'au %value% UTC',
-            'tr' => 'Son geçerlilik: %value% UTC',
+            'en' => 'Valid until %value% UTC. Anyone with the link can download the file.',
+            'de' => 'Gültig bis %value% UTC. Wer den Link hat, kann die Datei herunterladen.',
+            'es' => 'Válido hasta %value% UTC. Cualquiera que tenga el enlace puede descargar el archivo.',
+            'fr' => 'Valable jusqu\'au %value% UTC. Toute personne disposant du lien peut télécharger le fichier.',
+            'tr' => 'Son geçerlilik: %value% UTC. Bağlantıya sahip olan herkes dosyayı indirebilir.',
+        ],
+        'in_calendar' => [
+            'en' => 'Added to the calendar.',
+            'de' => 'In den Kalender eingetragen.',
+            'es' => 'Añadido al calendario.',
+            'fr' => 'Ajouté au calendrier.',
+            'tr' => 'Takvime eklendi.',
         ],
         'already_in_calendar' => [
-            'en' => 'The entry was already in the calendar.',
-            'de' => 'Der Eintrag stand schon im Kalender.',
-            'es' => 'La entrada ya estaba en el calendario.',
-            'fr' => 'L\'entrée était déjà dans le calendrier.',
-            'tr' => 'Kayıt zaten takvimdeydi.',
+            'en' => 'This was already in the calendar.',
+            'de' => 'Das stand schon im Kalender.',
+            'es' => 'Esto ya estaba en el calendario.',
+            'fr' => 'C\'était déjà dans le calendrier.',
+            'tr' => 'Bu zaten takvimdeydi.',
+        ],
+        'calendar_file' => [
+            'en' => 'The calendar file is attached to the answer. You can import it yourself.',
+            'de' => 'Die Kalenderdatei hängt an der Antwort. Du kannst sie selbst importieren.',
+            'es' => 'El archivo de calendario está adjunto a la respuesta. Puedes importarlo tú.',
+            'fr' => 'Le fichier de calendrier est joint à la réponse. Vous pouvez l\'importer vous-même.',
+            'tr' => 'Takvim dosyası yanıta eklendi. Onu kendiniz içe aktarabilirsiniz.',
+        ],
+        'no_output' => [
+            'en' => 'The script printed nothing and saved no file.',
+            'de' => 'Das Skript hat nichts ausgegeben und keine Datei gespeichert.',
+            'es' => 'El script no mostró nada y no guardó ningún archivo.',
+            'fr' => 'Le script n\'a rien affiché et n\'a enregistré aucun fichier.',
+            'tr' => 'Betik hiçbir çıktı vermedi ve dosya kaydetmedi.',
         ],
         'result_lost' => [
             'en' => 'This action ran, but its result was lost. Please check whether it worked.',
-            'de' => 'Diese Aktion lief, aber ihr Ergebnis ging verloren. Bitte prüfe, ob sie geklappt hat.',
+            'de' => 'Diese Aktion wurde ausgeführt, aber ihr Ergebnis ging verloren. Bitte prüfe, ob sie geklappt hat.',
             'es' => 'Esta acción se ejecutó, pero se perdió su resultado. Comprueba si funcionó.',
             'fr' => 'Cette action a été exécutée, mais son résultat a été perdu. Vérifiez si elle a fonctionné.',
             'tr' => 'Bu işlem çalıştı, ancak sonucu kayboldu. Lütfen başarılı olup olmadığını kontrol edin.',
         ],
         'reason_lost' => [
             'en' => 'This action did not work, and the reason was lost. Please check what became of it before you ask for it again.',
-            'de' => 'Diese Aktion hat nicht geklappt, und der Grund ging verloren. Bitte prüfe, was davon geschehen ist, bevor du noch einmal danach fragst.',
+            'de' => 'Diese Aktion hat nicht geklappt, und der Grund ging verloren. Bitte prüfe, was davon geschehen ist, bevor du noch einmal darum bittest.',
             'es' => 'Esta acción no funcionó y se perdió el motivo. Comprueba qué llegó a hacerse antes de volver a pedirla.',
             'fr' => 'Cette action n\'a pas fonctionné et la raison a été perdue. Vérifiez ce qui a été fait avant de la redemander.',
             'tr' => 'Bu işlem başarısız oldu ve nedeni kayboldu. Yeniden istemeden önce lütfen ne kadarının yapıldığını kontrol edin.',
         ],
         'details_lost' => [
             'en' => 'This action did not run: the details you approved can no longer be read in full. Please ask for it again.',
-            'de' => 'Diese Aktion wurde nicht ausgeführt: Was du freigegeben hast, lässt sich nicht mehr vollständig lesen. Bitte frage noch einmal danach.',
+            'de' => 'Diese Aktion wurde nicht ausgeführt: Was du freigegeben hast, lässt sich nicht mehr vollständig lesen. Bitte noch einmal darum.',
             'es' => 'Esta acción no se ejecutó: los detalles que aprobaste ya no se pueden leer por completo. Vuelve a pedirla.',
             'fr' => 'Cette action n\'a pas été exécutée : les détails que vous avez approuvés ne peuvent plus être lus en entier. Veuillez la redemander.',
             'tr' => 'Bu işlem yapılmadı: onayladığınız ayrıntılar artık tam olarak okunamıyor. Lütfen yeniden isteyin.',
@@ -81,15 +153,25 @@ enum ChatRunStepText: string
 
     case Done = 'done';
     case Failed = 'failed';
-    case NotDone = 'not_done';
+    case Reason = 'reason';
+    case Target = 'target';
+    case Arrived = 'arrived';
     case OnTheWay = 'on_the_way';
+    case NotDone = 'not_done';
+    case Files = 'files';
+    case MailSent = 'mail_sent';
+    case Sender = 'sender';
+    case PublicLink = 'public_link';
     case ValidUntil = 'valid_until';
+    case InCalendar = 'in_calendar';
     case AlreadyInCalendar = 'already_in_calendar';
+    case CalendarFile = 'calendar_file';
+    case NoOutput = 'no_output';
     case ResultLost = 'result_lost';
     case ReasonLost = 'reason_lost';
     case DetailsLost = 'details_lost';
 
-    /** @param string $value what the text names, for the ones that name something */
+    /** The text in a language, with what it names. */
     public function in(string $locale, string $value = ''): string
     {
         $texts = self::TEXTS[$this->value];

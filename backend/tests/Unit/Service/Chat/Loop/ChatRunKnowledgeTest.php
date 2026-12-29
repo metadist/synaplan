@@ -98,6 +98,7 @@ final class ChatRunKnowledgeTest extends TestCase
 
         self::assertTrue($result->failed);
         self::assertStringContainsString('do not say it was added', $result->text);
+        self::assertStringNotContainsString('do not say', (string) $result->shown);
     }
 
     public function testAPersonWhoSetTheToolToAskFirstGetsTheApprovalCard(): void

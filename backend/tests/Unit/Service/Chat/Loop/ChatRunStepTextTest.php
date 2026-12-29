@@ -19,6 +19,7 @@ final class ChatRunStepTextTest extends TestCase
                 self::assertSame($named, str_contains($text->in($locale, 'plan.pdf'), 'plan.pdf'), $text->value.' in '.$locale);
             }
             self::assertCount(5, array_unique($all), $text->value.' is not translated everywhere');
+            self::assertStringNotContainsString('%', implode('', $all));
         }
     }
 

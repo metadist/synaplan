@@ -141,16 +141,14 @@ final readonly class ChatRunPlatform
         }
         $result = [] === $arrived && [] === $coming ? ChatToolResult::failed(implode(' ', $told)) : ChatToolResult::text(implode(' ', $told));
 
-        $shown = [] === $arrived && [] === $coming
-            ? [ChatRunStepText::Failed->in($state->locale)]
-            : [
-                [] === $arrived ? '' : ChatRunStepText::Done->in($state->locale),
-                ...$arrived,
-                ChatRunStepText::OnTheWay->naming($state->locale, $coming),
-                ChatRunStepText::NotDone->naming($state->locale, $failed),
-            ];
+        $shown = $result->shownAs(
+            ChatRunStepText::Target->in($state->locale, $where),
+            ChatRunStepText::Arrived->naming($state->locale, $arrived),
+            ChatRunStepText::OnTheWay->naming($state->locale, $coming),
+            ChatRunStepText::NotDone->naming($state->locale, $failed),
+        );
 
-        return $result->shownAs(...$shown)->named('Send to '.$where, 'skill');
+        return $shown->named('Send to '.$where, 'skill');
     }
 
     /**

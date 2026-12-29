@@ -193,13 +193,20 @@ final readonly class ChatRunCalendar
             ? ChatToolResult::text(sprintf('%s The .ics file is attached as file_id %d.%s', $result['message'], (int) $file->getId(), null !== $result['webLink'] ? ' Link to the entry: '.$result['webLink'] : ''))
             : ChatToolResult::failed(sprintf('Not added to the calendar: %s. The .ics file is attached as file_id %d, so the person can import it. Tell the person the calendar entry did not work.', $result['message'], (int) $file->getId()));
 
-        $shown = match (true) {
-            !$result['ok'] => [ChatRunStepText::Failed->in($state->locale), $result['message']],
-            0 === $result['created'] && $result['skipped'] > 0 => [ChatRunStepText::AlreadyInCalendar->in($state->locale)],
-            default => [ChatRunStepText::Done->in($state->locale), $result['webLink'] ?? ''],
-        };
+        $locale = $state->locale;
+        $shown = $told->shownAs(
+            match (true) {
+                !$result['ok'] => ChatRunStepText::Failed->in($locale),
+                0 === $result['created'] && $result['skipped'] > 0 => ChatRunStepText::AlreadyInCalendar->in($locale),
+                default => ChatRunStepText::InCalendar->in($locale),
+            },
+            ChatRunStepText::Target->in($locale, $label),
+            $result['webLink'] ?? '',
+            $result['ok'] ? '' : ChatRunStepText::Reason->in($locale, $result['message']),
+            $result['ok'] ? '' : ChatRunStepText::CalendarFile->in($locale),
+        );
 
-        return $told->shownAs(...$shown)->named('Add to '.$label, 'skill');
+        return $shown->named('Add to '.$label, 'skill');
     }
 
     /** The chat's project has a board, so a step after the answer puts its appointments on the calendar of the project. */

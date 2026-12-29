@@ -174,7 +174,7 @@ final readonly class ChatRunNotion
 
             $reason = mb_substr($e->getMessage(), 0, 200);
 
-            return ChatToolResult::failed('Notion did not create the page: '.$reason.'. Tell the person it did not work.')->shownAs(ChatRunStepText::Failed->in($state->locale), $reason)->named('Save to Notion', 'mcp');
+            return ChatToolResult::failed('Notion did not create the page: '.$reason.'. Tell the person it did not work.')->shownAs(ChatRunStepText::Failed->in($state->locale), ChatRunStepText::Reason->in($state->locale, $reason))->named('Save to Notion', 'mcp');
         }
         $this->gate->ran($descriptor, $state, true, $began, $approvalId);
         $url = NotionGateway::createdUrl($answer) ?? NotionGateway::pageUrl($parentId);

@@ -33,6 +33,8 @@ final readonly class ChatRunMail
     public const BAD_ADDRESS = 'A recipient is not a valid mail address. Nothing was sent.';
     public const TOO_MANY = 'Pass at most ten recipients and five files in one call. Nothing was sent.';
     public const NO_OWN_ADDRESS = 'This account has no confirmed mail address, so nothing was sent. The person confirms their address in their profile settings.';
+    private const FROM_SYNAPLAN = 'Synaplan';
+
     public const NO_MAILBOX = 'Mail to another person goes only from the person\'s own mailbox, and no Microsoft 365 mailbox is connected. Nothing was sent. The person connects one under Settings → Connections, or you send it to their own address.';
     public const NOT_IN_CHAT = 'There is no file with this file_id in this chat. Use list_files to find it. Nothing was sent.';
     public const MISSING = 'The file is no longer stored, so it cannot be attached. Nothing was sent.';
@@ -156,7 +158,11 @@ final readonly class ChatRunMail
 
         $told = null === $sent
             ? ChatToolResult::failed('The mail could not be sent. Tell the person it did not work; do not say it was sent.')->shownAs(ChatRunStepText::Failed->in($state->locale))
-            : ChatToolResult::text(sprintf('Sent the mail "%s" to %s from %s%s.', $subject, implode(', ', $to), $sent, [] === $attachments ? '' : ' with '.\count($attachments).' file(s)'))->shownAs(ChatRunStepText::Done->in($state->locale));
+            : ChatToolResult::text(sprintf('Sent the mail "%s" to %s from %s%s.', $subject, implode(', ', $to), $sent, [] === $attachments ? '' : ' with '.\count($attachments).' file(s)'))->shownAs(
+                ChatRunStepText::MailSent->in($state->locale, implode(', ', $to)),
+                ChatRunStepText::Sender->in($state->locale, self::FROM_SYNAPLAN === $sent ? $sent : 'Microsoft 365'),
+                ChatRunStepText::Files->naming($state->locale, array_column($attachments, 'name')),
+            );
 
         return $told->named('Send mail', 'skill');
     }
@@ -184,7 +190,7 @@ final readonly class ChatRunMail
         try {
             $this->internal->sendTaskResultEmail($to[0], $subject, $text, $attachments, $locale);
 
-            return 'Synaplan';
+            return self::FROM_SYNAPLAN;
         } catch (\Throwable $e) {
             $this->logger->warning('ChatRunMail: the mail was not sent', ['user' => $userId, 'error' => $e->getMessage()]);
 
