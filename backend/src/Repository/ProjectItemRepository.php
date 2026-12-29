@@ -449,6 +449,29 @@ final class ProjectItemRepository extends ServiceEntityRepository
     }
 
     /**
+     * @param list<string> $uuids
+     *
+     * @return list<string> those that are a task the viewer may see, in any state
+     */
+    public function tasksAmong(int $projectId, int $viewerId, array $uuids): array
+    {
+        if ([] === $uuids) {
+            return [];
+        }
+        /** @var list<string> $found */
+        $found = $this->visible($projectId, $viewerId)
+            ->select('i.uuid')
+            ->andWhere('i.kind = :task')
+            ->andWhere('i.uuid IN (:uuids)')
+            ->setParameter('task', ProjectItem::KIND_TASK)
+            ->setParameter('uuids', $uuids)
+            ->getQuery()
+            ->getSingleColumnResult();
+
+        return $found;
+    }
+
+    /**
      * When the dates start that came with the calendar files of one mail,
      * in any state.
      *
