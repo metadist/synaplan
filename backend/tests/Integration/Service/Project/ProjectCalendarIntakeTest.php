@@ -150,7 +150,7 @@ final class ProjectCalendarIntakeTest extends KernelTestCase
     {
         $project = $this->project();
         $tasks = [];
-        foreach (['Pay the deposit' => ['endAt' => '2027-01-16', 'allDay' => true], 'Call the caterer' => ['endAt' => '2027-01-15T18:00'], 'Book the band' => ['endAt' => '2027-01-17', 'allDay' => true]] as $title => $due) {
+        foreach (['Pay the deposit' => ['dueAt' => '2027-01-16', 'allDay' => true], 'Call the caterer' => ['dueAt' => '2027-01-15T18:00'], 'Book the band' => ['dueAt' => '2027-01-17', 'allDay' => true]] as $title => $due) {
             $tasks[] = $this->own($project, ['kind' => 'task', 'title' => $title, ...$due]);
         }
         $file = $this->exported($project);
@@ -172,8 +172,8 @@ final class ProjectCalendarIntakeTest extends KernelTestCase
     public function testATaskOfAnotherProjectIsProposedAsTheDayItIsDue(): void
     {
         $project = $this->project();
-        $this->own($project, ['kind' => 'task', 'title' => 'Pay the deposit', 'endAt' => '2027-01-16', 'allDay' => true]);
-        $this->own($project, ['kind' => 'task', 'title' => 'Long over', 'endAt' => '2026-12-01', 'allDay' => true]);
+        $this->own($project, ['kind' => 'task', 'title' => 'Pay the deposit', 'dueAt' => '2027-01-16', 'allDay' => true]);
+        $this->own($project, ['kind' => 'task', 'title' => 'Long over', 'dueAt' => '2026-12-01', 'allDay' => true]);
         $other = $this->project();
 
         $file = $this->exported($project);

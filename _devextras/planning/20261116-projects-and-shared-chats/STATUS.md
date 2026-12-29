@@ -6022,8 +6022,8 @@ The flag migration that turns projects and mails as files on is #3778.
     A project with neither gets no `dates.ics`, like `costs.csv`: RFC 5545
     asks for at least one entry. Read back into its own project, a task is
     nothing new; in another project its day is proposed as a date.
-    With 5,000 series more in the test of G36: a ZIP of 284 MB, memory
-    grew by 19.5 MB. Read back by the parser that takes calendar files in
+    With 5,000 series and 5,000 due days more in the test of G36: a ZIP of
+    288 MB, memory grew by 19.5 MB. Read back by the parser that takes calendar files in
     and by a second one. Walked: exported in the
     browser, the ZIP looked through, `dates.ics` put into the same project
     (nothing new, nothing to confirm) and into a new one (every date that
