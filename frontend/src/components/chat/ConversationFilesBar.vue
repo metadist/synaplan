@@ -12,7 +12,8 @@
          opens on hover or click, so the composer row stays one button wide. -->
     <button
       type="button"
-      class="surface-chip icon-ghost relative h-[44px] min-w-[44px] flex items-center justify-center !rounded-xl touch-manipulation focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
+      class="surface-chip icon-ghost relative h-[44px] min-w-[44px] flex items-center justify-center gap-2 !rounded-xl touch-manipulation focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
+      :class="{ 'px-3': !canAttach }"
       :aria-label="$t('chat.conversationFiles.count', files.length)"
       :title="$t('chat.conversationFiles.count', files.length)"
       :aria-expanded="open"
@@ -21,7 +22,12 @@
       @click="toggle"
     >
       <Icon icon="mdi:paperclip" class="w-5 h-5" />
+      <!-- Without a composer the button stands alone, so it says what it opens. -->
+      <span v-if="!canAttach" class="text-sm font-medium">
+        {{ $t('chat.conversationFiles.count', files.length) }}
+      </span>
       <span
+        v-else
         class="absolute -top-1 -right-1 min-w-[1rem] h-4 px-1 rounded-full bg-[var(--brand)] text-[color:var(--on-brand)] text-[10px] font-semibold inline-flex items-center justify-center"
       >
         {{ files.length }}
@@ -44,7 +50,9 @@
         :aria-label="$t('chat.conversationFiles.title')"
       >
         <p class="text-xs font-medium txt-primary mb-1">{{ $t('chat.conversationFiles.title') }}</p>
-        <p class="text-xs txt-secondary mb-2">{{ $t('chat.conversationFiles.hint') }}</p>
+        <p v-if="canAttach" class="text-xs txt-secondary mb-2">
+          {{ $t('chat.conversationFiles.hint') }}
+        </p>
         <div class="flex flex-col gap-1.5 max-h-64 overflow-y-auto" role="list">
           <div
             v-for="file in files"
@@ -55,9 +63,8 @@
             <button
               type="button"
               class="btn-secondary flex-1 min-w-0 px-3 py-1.5 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 text-left disabled:opacity-50 disabled:cursor-not-allowed"
-              :disabled="!canAttach || file.id === null"
-              :title="attachTitle(file)"
-              :aria-label="attachTitle(file)"
+              :disabled="file.id === null"
+              :title="file.name"
               data-testid="conversation-file-chip"
               @click="emit('preview', file)"
             >
@@ -68,9 +75,12 @@
               <span class="truncate">{{ file.name }}</span>
             </button>
             <button
+              v-if="canAttach && sentByReader(file)"
               type="button"
               class="btn-secondary px-2 py-1.5 text-xs font-medium"
-              :disabled="!canAttach || file.id === null || !sentByReader(file)"
+              :disabled="file.id === null"
+              :title="$t('chat.conversationFiles.attach', { name: file.name })"
+              :aria-label="$t('chat.conversationFiles.attach', { name: file.name })"
               data-testid="conversation-file-reattach"
               @click="onAttach(file)"
             >
@@ -98,7 +108,6 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { Icon } from '@iconify/vue'
 import { XMarkIcon } from '@heroicons/vue/24/outline'
-import { useI18n } from 'vue-i18n'
 
 import type { ConversationFileRow } from '@/composables/useConversationFiles'
 
@@ -119,8 +128,6 @@ const emit = defineEmits<{
   preview: [file: ConversationFileRow]
   remove: [file: ConversationFileRow]
 }>()
-
-const { t } = useI18n()
 
 const root = ref<HTMLElement | null>(null)
 const open = ref(false)
@@ -150,14 +157,6 @@ const onMouseLeave = () => {
 const toggle = () => {
   pinned.value = !pinned.value
   open.value = pinned.value
-}
-
-const attachTitle = (file: ConversationFileRow): string => {
-  if (!canAttach.value || file.id === null) {
-    return file.name
-  }
-
-  return t('chat.conversationFiles.attach', { name: file.name })
 }
 
 const onAttach = (file: ConversationFileRow) => {

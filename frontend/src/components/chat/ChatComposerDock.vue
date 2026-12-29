@@ -27,7 +27,7 @@
     :open="conversationPreview !== null"
     :file="conversationPreview"
     :guest-session-id="isGuest ? guestStore.sessionId : null"
-    :can-reattach="canCompose && !isGuest"
+    :can-reattach="canReattachPreview"
     @close="closePreview"
     @download="downloadConversationPreview"
     @reattach="attachOpenPreview"
@@ -227,6 +227,13 @@ function sentByReader(file: ConversationFileRow): boolean {
       message.files?.some((one) => one.id === file.id)
   )
 }
+
+/** The open preview offers no more than the row it was opened from. */
+const canReattachPreview = computed(() => {
+  const open = conversationPreview.value
+  const row = open && chatFiles.value.find((file) => file.id === open.id)
+  return canCompose.value && !props.isGuest && Boolean(row && sentByReader(row))
+})
 
 function closePreview(): void {
   conversationPreview.value = null

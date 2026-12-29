@@ -11,6 +11,7 @@ vi.mock('@/stores/auth', () => ({
     get isAuthenticated() {
       return mockAuthed
     },
+    user: { id: 1 },
   }),
 }))
 
@@ -34,6 +35,7 @@ import {
   useUsageTaximeterStore,
   type MessageUsage,
 } from '@/stores/usageTaximeter'
+import { ownPeople } from '@/utils/messagePeople'
 
 function usage(modelKey: string, cost: string, tokens = 100, kind = 'LLM'): MessageUsage {
   return {
@@ -220,6 +222,16 @@ describe('usageTaximeter store', () => {
       expect(store.models).toHaveLength(2)
       expect(store.modelChanges).toBe(1)
       expect(store.epochs.map((e) => e.tone)).toEqual(['a', 'b'])
+    })
+
+    it('counts only the own prompts in a chat several people write in', () => {
+      const store = useUsageTaximeterStore()
+      store.seedFromHistory([
+        { role: 'user', timestamp: 1, people: ownPeople('user', 1, 5) },
+        { role: 'user', timestamp: 2, people: ownPeople('user', 2, 6) },
+      ])
+
+      expect(store.promptCount).toBe(1)
     })
 
     it('resets the session on a chat switch but leaves day totals untouched', () => {

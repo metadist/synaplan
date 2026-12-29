@@ -4,7 +4,7 @@
     class="mx-auto flex w-full max-w-[70rem] items-center gap-2 px-4 pb-2 text-xs txt-secondary"
     data-testid="together-line"
   >
-    <span v-if="writers.length > 1" class="flex shrink-0 -space-x-1.5">
+    <span v-if="writers.length > 1" class="flex shrink-0 -space-x-1">
       <UserAvatar
         v-for="one in writers.slice(0, SHOWN)"
         :key="one.userId"

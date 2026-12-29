@@ -6363,7 +6363,7 @@ The flag migration that turns projects and mails as files on is #3778.
     one line with the people above the message field. No mail address.
   - **The share dialog.** "Can write" for a chat of a project, for people and
     groups; `GET /shares` says whether it is offered (`writing`).
-  - **Waiting.** The mark for everybody, "Take back" for its person, a line
+  - **Waiting.** The mark for everybody, "Cancel" for its person, a line
     under a message that gets no answer or was stopped. "Again" and an edit
     that waited become a version once their answer is there.
   - **The buttons.** Edit, Again, Continue, versions and Stop on the own

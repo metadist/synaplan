@@ -141,7 +141,7 @@ wrap-up.
 
 - **Built (PJ13):** Ben reads Ana's answers word by word, and so does
   somebody who may only read (owner, 2026-12-29). A waiting message has
-  "Take back" for the person who wrote it. The people stand in one line
+  "Cancel" for the person who wrote it; it stays, without an answer. The people stand in one line
   above the message field, not at the top of the chat. "Shared with me" is
   "Incoming chats".
 - **Found:** share dialog; "Shared with me".

@@ -147,4 +147,25 @@ describe('ChatComposerDock', () => {
     expect(sent({ id: 3, mine: false })).toBe(false)
     expect(sent({ id: 3 })).toBe(false)
   })
+
+  it('offers to use a file again from its preview only to the person who sent it', async () => {
+    useAuthStore().user = { id: 1 } as never
+    useChatsStore().activeChatId = 5
+    useSharedChatStore().opened(5, 'm1')
+    const wrapper = mountDock(true)
+    const files = wrapper.props('files') as unknown as {
+      files: { value: object[] }
+      conversationPreview: { value: object | null }
+    }
+    const offered = () => wrapper.get('chat-file-preview-stub').attributes('can-reattach')
+
+    files.files.value = [{ ...file, id: 3, mine: false }]
+    files.conversationPreview.value = { id: 3, filename: 'plan.txt', fileType: 'txt' }
+    await nextTick()
+    expect(offered()).toBe('false')
+
+    files.files.value = [{ ...file, id: 3, mine: true }]
+    await nextTick()
+    expect(offered()).toBe('true')
+  })
 })

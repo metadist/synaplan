@@ -130,6 +130,7 @@ final readonly class VoiceLiveArtifact
     ): Message {
         $answer = (new Message())
             ->setUserId($question->getUserId())
+            ->setAuthorId(Message::personOf($question))
             ->setChat($chat)
             ->setTrackingId($question->getTrackingId())
             ->setProviderIndex('WEB')

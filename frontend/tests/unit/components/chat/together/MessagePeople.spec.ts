@@ -108,7 +108,7 @@ describe('MessagePeopleFoot', () => {
     const own = mounted(MessagePeopleFoot, message('user', ANA, { waiting: true }))
     await own.get('button').trigger('click')
     await flushPromises()
-    expect(showError).toHaveBeenCalledWith("Couldn't take the message back. Please try again.")
+    expect(showError).toHaveBeenCalledWith("Couldn't cancel. Please try again.")
     expect(own.get('button').attributes('aria-disabled')).toBe('false')
   })
 

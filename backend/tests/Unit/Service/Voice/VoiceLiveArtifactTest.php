@@ -66,6 +66,7 @@ final class VoiceLiveArtifactTest extends TestCase
         $answer = $this->persisted[0];
         self::assertSame('OUT', $answer->getDirection());
         self::assertSame('__IMAGE_GENERATED__', $answer->getText());
+        self::assertSame(4, $answer->replyTo());
         self::assertSame(1, $answer->getFile());
         self::assertSame('/api/v1/files/uploads/4/fox.png', $answer->getFilePath());
         self::assertSame('image', $answer->getFileType());

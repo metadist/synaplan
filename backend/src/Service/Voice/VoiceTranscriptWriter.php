@@ -179,6 +179,7 @@ final readonly class VoiceTranscriptWriter
         $locale = substr($user->getLocale(), 0, 2);
         $message = (new Message())
             ->setUserId((int) $user->getId())
+            ->setAuthorId((int) $user->getId())
             ->setChat($chat)
             ->setTrackingId((int) (microtime(true) * 1000))
             ->setProviderIndex('WEB')
