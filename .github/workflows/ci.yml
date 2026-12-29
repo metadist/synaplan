@@ -1951,6 +1951,18 @@ jobs:
             npm_script: ""
             grep_filter: "@busy"
             shard: ""
+          # A chat run whose steps a worker takes from Redis, as on every
+          # install. Own overlay with that worker; the other jobs have none, so
+          # there a run finishes inside the request that started it.
+          - browser: chromium
+            variant: "Worker"
+            auth_method: password
+            compose_profiles: ""
+            compose_overlay: "-f docker-compose.worker.yml"
+            playwright_project: "chromium-worker"
+            npm_script: ""
+            grep_filter: "@worker"
+            shard: ""
           # Intermezzo S4 — core stack, every optional module emptied.
           # Own overlay + project so the sharded chromium jobs keep today's
           # Tika / WhatsApp / Stripe configuration.

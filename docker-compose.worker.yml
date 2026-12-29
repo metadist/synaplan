@@ -1,0 +1,52 @@
+# Overlay for the E2E tests of a chat run on a real worker.
+#
+# Applied on top of docker-compose.test.yml and docker-compose.test.ci.yml, in
+# CI and locally, so web and worker run the same built image:
+#   APP_IMAGE=<image> docker compose -f docker-compose.test.yml \
+#     -f docker-compose.test.ci.yml -f docker-compose.worker.yml up -d --wait
+#
+# The other test stacks have no worker: a chat run finishes inside the request
+# that started it. Here its steps go through Redis to a second container, as on
+# every install, and both share the locks and the uploads folder.
+
+x-run-queue: &run-queue
+  TEST_CHAT_RUN_QUEUE_DSN: redis://redis_test:6379/chat_runs
+  LOCK_DSN: redis://redis_test:6379
+
+services:
+  app_test:
+    environment:
+      <<: *run-queue
+    volumes:
+      - uploads_test:/var/www/backend/var/uploads
+
+  worker_test:
+    extends:
+      file: docker-compose.test.yml
+      service: app_test
+    image: ${APP_IMAGE:-}
+    build: !reset null
+    pull_policy: never
+    container_name: synaplan-worker-test
+    ports: !reset []
+    volumes: !override
+      - uploads_test:/var/www/backend/var/uploads
+    environment:
+      <<: *run-queue
+      SYNAPLAN_ROLE: worker
+      SYNAPLAN_WORKER_TRANSPORTS: chat_runs
+      SYNAPLAN_WEB_HEALTH_URL: http://app_test/api/health
+      LOG_LEVEL: warning
+      APP_DEBUG: "0"
+      PHP_OPCACHE_VALIDATE_TIMESTAMPS: "0"
+      # The test model writes ten characters a second here, so a run is still
+      # at work when the test reloads the page or presses Stop.
+      SYNAPLAN_TEST_PROVIDER_CHUNK_MS: "1000"
+    healthcheck: !override
+      test: ["CMD", "/usr/local/bin/container-healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+volumes:
+  uploads_test:

@@ -241,6 +241,11 @@ framework:
             'App\Message\ReadProjectFileForBoard': async_project_files_bulk
 
 when@test:
+    parameters:
+        # Only docker-compose.worker.yml sets it: there a real worker takes the
+        # steps of a chat run from Redis, as on every install.
+        env(TEST_CHAT_RUN_QUEUE_DSN): 'sync://'
+
     framework:
         messenger:
             transports:
@@ -258,6 +263,11 @@ when@test:
                 # runs no messenger worker, so an in-memory queue would mean
                 # extraction never happens and the feature is untestable E2E.
                 sync: 'sync://'
+                # The steps of a chat run: inside the request that dispatched
+                # them, or on a queue where the stack has a worker for them.
+                chat_runs:
+                    dsn: '%env(TEST_CHAT_RUN_QUEUE_DSN)%'
+                    options: { consumer: '%app.messenger_consumer%' }
             routing:
                 # Only this key is overridden — the rest of the routing map
                 # from the base config is merged in unchanged.
@@ -275,9 +285,8 @@ when@test:
                 # The test stack has no messenger worker. A research unit runs
                 # inside the test that dispatched it.
                 'App\Message\RunResearchUnit': sync
-                # A chat run unit runs inside the test that dispatched it.
-                'App\Message\RunChatUnit': sync
-                'App\Message\ResumeChatRunCommand': sync
+                'App\Message\RunChatUnit': chat_runs
+                'App\Message\ResumeChatRunCommand': chat_runs
                 # The test stack has no messenger worker; the sign-in link
                 # mail is sent inside the request that asked for it.
                 'App\Message\SendLoginLinkMessage': sync

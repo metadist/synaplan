@@ -17,8 +17,8 @@ const read = (path) => readFileSync(join(root, path), 'utf8')
 /** Queues code names itself (a TransportNamesStamp), not through routing. */
 const NAMED_IN_CODE = ['async_project_files', 'async_project_files_bulk']
 
-/** The test environment runs these inside the request. */
-const NOT_CONSUMED = new Set(['sync'])
+/** The test environment runs these inside the request; `chat_runs` has its own worker in docker-compose.worker.yml. */
+const NOT_CONSUMED = new Set(['sync', 'chat_runs'])
 
 function routedQueues() {
   const yaml = read('backend/config/packages/messenger.yaml')

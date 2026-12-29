@@ -3,7 +3,7 @@
 
 # Playwright E2E Test Guidelines
 
-> **In this guide:** How to write and run fast, deterministic Playwright end-to-end specs in `frontend/tests/e2e/`—covering `@ci` and matrix tags (`@crossbrowser`, `@layout`, `@oidc`, `@ollama`, `@minimal`, `@busy`), central `selectors.ts` rules, terminal-state racing, worker-scoped authentication, and known local-only differences between the dev stack and the CI test stack.
+> **In this guide:** How to write and run fast, deterministic Playwright end-to-end specs in `frontend/tests/e2e/`—covering `@ci` and matrix tags (`@crossbrowser`, `@layout`, `@oidc`, `@ollama`, `@minimal`, `@busy`, `@worker`), central `selectors.ts` rules, terminal-state racing, worker-scoped authentication, and known local-only differences between the dev stack and the CI test stack.
 
 Goal: simple, readable, stable tests that fail fast.
 No over-engineering. No unnecessary abstractions.
@@ -106,7 +106,7 @@ fixtures) is fixed instead.
 
 **`@ci` is the only authoritative tag.** The CI workflow runs `--grep "@ci"`
 (chromium 5 shards, one firefox cross-browser smoke, chromium-mobile,
-chromium-ollama, chromium-minimal) — a test
+chromium-ollama, chromium-minimal, chromium-busy, chromium-worker) — a test
 without `@ci` in its title chain does not run in CI, period. Other tags:
 
 | Tag | Meaning |
@@ -119,6 +119,7 @@ without `@ci` in its title chain does not run in CI, period. Other tags:
 | `@ollama` | Own **chromium-ollama** project and CI job, and excluded from the sharded chromium run. The tagged spec repoints the CHAT default model for the whole installation, so it needs a test stack to itself — see below. |
 | `@minimal` | Own **chromium-minimal** project and CI job on the `docker-compose.minimal.yml` overlay. Proves every optional feature module is absent (chat + text upload still work; gated WhatsApp answers the uniform 404). Excluded from the sharded chromium run. |
 | `@busy` | Own **chromium-busy** project and CI job on the `docker-compose.busy.yml` overlay. One stream worker, a one-second wait: the second slow chat stream is `server_busy` and `/api/health` still answers. Excluded from the sharded chromium run, which stays in classic mode. |
+| `@worker` | Own **chromium-worker** project and CI job on the `docker-compose.worker.yml` overlay. The only stack with a Messenger worker: the steps of a chat run go through Redis to a second container, as on every install. On the other stacks a run finishes inside the request that started it, so a spec that acts while a run works belongs here. Excluded from the sharded chromium run. |
 | `@smoke` | The tests every targeted local run includes (`make test-e2e-scope`, see `AGENTS.md` → Gate). No CI effect: CI always runs the full `@ci` suite. Tag one or two tests per core journey, not whole files of edge cases. |
 | `@auth`, `@api`, … | Informational grouping — no CI effect, historically inconsistent. Don't rely on them for filtering. |
 
