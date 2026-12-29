@@ -39,7 +39,7 @@
             class="px-3 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 transition-colors"
             :class="
               showSavedSummaries
-                ? 'bg-[var(--brand)] text-white'
+                ? 'bg-[var(--brand)] text-on-brand'
                 : 'surface-chip txt-secondary hover:txt-primary'
             "
             @click="showSavedSummaries = !showSavedSummaries"

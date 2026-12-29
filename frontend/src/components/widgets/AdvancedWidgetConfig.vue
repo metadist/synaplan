@@ -998,7 +998,7 @@
                     :disabled="
                       !auth.isPro || apiTestLoading || !config.externalApiUrl || apiTestCooldown > 0
                     "
-                    class="px-4 py-2 rounded-xl text-sm font-medium text-white bg-[var(--brand)] hover:bg-[var(--brand-dark)] disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5 flex-shrink-0"
+                    class="px-4 py-2 rounded-xl text-sm font-medium text-on-brand bg-[var(--brand)] hover:bg-[var(--brand-hover)] disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5 flex-shrink-0"
                     data-testid="btn-test-api"
                     @click="testApiConnection"
                   >
@@ -1556,7 +1556,7 @@
                       </p>
                       <button
                         type="button"
-                        class="mt-3 px-4 py-2 rounded-xl bg-[var(--brand)] text-white text-sm font-medium hover:bg-[var(--brand-hover)] transition-colors flex items-center gap-2"
+                        class="mt-3 px-4 py-2 rounded-xl bg-[var(--brand)] text-on-brand text-sm font-medium hover:bg-[var(--brand-hover)] transition-colors flex items-center gap-2"
                         data-testid="btn-customize-prompt"
                         @click="emit('startAiSetup')"
                       >
@@ -1589,7 +1589,7 @@
                     </div>
                     <button
                       type="button"
-                      class="px-4 py-2 rounded-xl bg-[var(--brand)] text-white text-sm font-medium hover:bg-[var(--brand-hover)] transition-colors flex items-center gap-2"
+                      class="px-4 py-2 rounded-xl bg-[var(--brand)] text-on-brand text-sm font-medium hover:bg-[var(--brand-hover)] transition-colors flex items-center gap-2"
                       data-testid="btn-restart-ai-setup"
                       @click="emit('startAiSetup')"
                     >

@@ -172,7 +172,7 @@
                 </svg>
                 <svg
                   v-else
-                  class="w-6 h-6 text-white"
+                  class="w-6 h-6 text-on-brand"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"

@@ -47,7 +47,7 @@ defineProps<{
   box-shadow:
     0 6px 20px rgba(0, 0, 0, 0.18),
     0 0 0 4px var(--brand-alpha-light);
-  color: var(--text-primary);
+  color: var(--txt-primary);
   pointer-events: none;
   white-space: nowrap;
   max-width: calc(100vw - 2rem);

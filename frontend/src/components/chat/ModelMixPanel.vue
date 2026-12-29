@@ -1,6 +1,6 @@
 <template>
   <div
-    class="surface-card rounded-2xl shadow-lg border border-[var(--border)] p-2"
+    class="surface-card rounded-2xl shadow-lg border border-light-border/30 dark:border-dark-border/20 p-2"
     data-testid="panel-model-mix"
   >
     <p class="px-3 pt-2 pb-1 text-xs font-semibold uppercase tracking-wide txt-secondary">
@@ -13,9 +13,7 @@
       type="button"
       class="w-full flex items-start gap-3 px-3 py-2.5 rounded-xl text-left transition-colors"
       :class="[
-        mix.id === mixStore.activeMixId
-          ? 'bg-[var(--bg-secondary)]'
-          : 'hover:bg-[var(--bg-secondary)]',
+        mix.id === mixStore.activeMixId ? 'bg-[var(--brand-alpha-light)]' : 'hover-surface',
         !mix.available || mixStore.applying ? 'opacity-50 cursor-not-allowed' : '',
       ]"
       :disabled="!mix.available || mixStore.applying"

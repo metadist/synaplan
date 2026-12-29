@@ -14,7 +14,7 @@
           <!-- Gradient header with animated particles -->
           <div
             class="relative px-8 pt-10 pb-8 text-center text-white overflow-hidden"
-            style="background: linear-gradient(135deg, var(--brand) 0%, #1a2980 100%)"
+            style="background: linear-gradient(135deg, var(--brand-fill) 0%, #1a2980 100%)"
           >
             <!-- Subtle floating dots -->
             <div class="absolute inset-0 pointer-events-none overflow-hidden">
@@ -74,7 +74,7 @@
               v-if="isSelfSignupOpen(config.auth)"
               to="/register"
               data-testid="guest-modal-register"
-              class="group relative block w-full py-3 rounded-xl bg-brand text-white text-center font-semibold text-sm overflow-hidden transition-all duration-200 hover:shadow-lg hover:shadow-brand/30 active:scale-[0.98]"
+              class="group relative block w-full py-3 rounded-xl bg-brand text-on-brand text-center font-semibold text-sm overflow-hidden transition-all duration-200 hover:shadow-lg hover:shadow-brand/30 active:scale-[0.98]"
             >
               <span class="relative z-10">{{ $t('guest.limitModal.registerButton') }}</span>
               <span class="cta-shimmer" />

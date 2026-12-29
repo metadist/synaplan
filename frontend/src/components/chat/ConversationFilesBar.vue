@@ -28,7 +28,7 @@
       </span>
       <span
         v-else
-        class="absolute -top-1 -right-1 min-w-[1rem] h-4 px-1 rounded-full bg-[var(--brand)] text-[color:var(--on-brand)] text-[10px] font-semibold inline-flex items-center justify-center"
+        class="absolute -top-1 -right-1 min-w-[1rem] h-4 px-1 rounded-full bg-[var(--brand)] text-on-brand text-[10px] font-semibold inline-flex items-center justify-center"
       >
         {{ files.length }}
       </span>

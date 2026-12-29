@@ -1,4 +1,5 @@
-// synaplan-ui/src/composables/usePasswordValidation.ts
+import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
+
 export interface PasswordValidation {
   isValid: boolean
   /** The rules the password breaks, as i18n keys. */
@@ -44,6 +45,41 @@ export function usePasswordValidation(password: string): PasswordValidation {
     errors,
     strength,
   }
+}
+
+/**
+ * The rules a password field shows as broken: none until a save was refused
+ * for them, then always those of the password as it stands.
+ */
+export function usePasswordErrors(password: Ref<string>): {
+  passwordErrors: ComputedRef<string[]>
+  checkPassword: () => boolean
+} {
+  const refused = ref(false)
+  const passwordErrors = computed(() =>
+    refused.value ? usePasswordValidation(password.value).errors : []
+  )
+  const checkPassword = (): boolean => {
+    refused.value = !usePasswordValidation(password.value).isValid
+    return !refused.value
+  }
+  return { passwordErrors, checkPassword }
+}
+
+/** An address is checked when the field is left or sent, and right again as soon as it is typed right. */
+export function useEmailCheck(email: Ref<string>): {
+  emailInvalid: Ref<boolean>
+  checkEmail: () => boolean
+} {
+  const emailInvalid = ref(false)
+  const checkEmail = (): boolean => {
+    emailInvalid.value = !validateEmail(email.value)
+    return !emailInvalid.value
+  }
+  watch(email, (address) => {
+    if (address === '' || validateEmail(address)) emailInvalid.value = false
+  })
+  return { emailInvalid, checkEmail }
 }
 
 export function validateEmail(email: string): boolean {

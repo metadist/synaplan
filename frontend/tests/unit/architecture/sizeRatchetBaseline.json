@@ -60,7 +60,7 @@
     "src/composables/useLiveVoice.ts::useLiveVoice": 526,
     "src/composables/useLiveVoice.ts::useLiveVoice.begin": 177,
     "src/composables/useMediaJobPoll.ts::useMediaJobPoll": 108,
-    "src/composables/useMessageQuoting.ts::useMessageQuoting": 144,
+    "src/composables/useMessageQuoting.ts::useMessageQuoting": 142,
     "src/composables/useModelSelection.ts::useModelSelection": 223,
     "src/composables/useNavItems.ts::useNavItems": 252,
     "src/composables/useNavItems.ts::useNavItems.navItems": 185,

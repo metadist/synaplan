@@ -10,7 +10,7 @@
       class="icon-ghost p-0 min-w-0 w-auto h-auto flex-shrink-0"
       :aria-label="t('chat.quote.remove')"
       data-testid="btn-quote-remove"
-      @click="emit('remove')"
+      @click="remove"
     >
       <XMarkIcon class="w-4 h-4" />
     </button>
@@ -28,8 +28,13 @@ defineProps<{
 }>()
 
 const emit = defineEmits<{
-  remove: []
+  /** `byKeyboard` is true when a key pressed the button: it goes, and the focus with it. */
+  remove: [byKeyboard: boolean]
 }>()
 
 const { t } = useI18n()
+
+function remove(event: MouseEvent): void {
+  emit('remove', (event.currentTarget as HTMLElement).matches(':focus-visible'))
+}
 </script>

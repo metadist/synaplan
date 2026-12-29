@@ -96,7 +96,7 @@
                       <Icon
                         v-if="isAccepted(item.id)"
                         icon="heroicons:check"
-                        class="w-3.5 h-3.5 text-white"
+                        class="w-3.5 h-3.5 text-on-brand"
                       />
                       <Icon
                         v-else-if="isRejected(item.id)"
@@ -194,7 +194,7 @@
                 </button>
                 <button
                   :disabled="acceptedCount === 0"
-                  class="px-5 py-2 rounded-xl text-sm font-semibold bg-[var(--brand)] text-white hover:opacity-90 transition-opacity disabled:opacity-30 disabled:cursor-not-allowed"
+                  class="px-5 py-2 rounded-xl text-sm font-semibold bg-[var(--brand)] text-on-brand hover:opacity-90 transition-opacity disabled:opacity-30 disabled:cursor-not-allowed"
                   @click="confirm"
                 >
                   {{ $t('widgets.detail.memorySuggestions.apply', { count: acceptedCount }) }}

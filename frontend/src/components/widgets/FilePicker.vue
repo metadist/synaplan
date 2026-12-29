@@ -98,7 +98,7 @@
               </button>
               <button
                 :disabled="selectedFiles.size === 0"
-                class="px-4 py-2 rounded-xl bg-[var(--brand)] text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
+                class="px-4 py-2 rounded-xl bg-[var(--brand)] text-on-brand font-medium hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
                 @click="confirmSelection"
               >
                 {{ $t('widgets.filePicker.addFiles') }}

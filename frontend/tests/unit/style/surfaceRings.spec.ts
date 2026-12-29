@@ -74,7 +74,25 @@ describe('a focused field', () => {
       .map((rule) => rule.body)
       .join('')
 
-    expect(body).toMatch(/border-color: var\(--brand\)/)
-    expect(body).toMatch(/box-shadow: inset 0 0 0 1px var\(--brand\)/)
+    expect(body).toMatch(/border-color: var\(--field-line, var\(--brand\)\)/)
+    expect(body).toMatch(/box-shadow: inset 0 0 0 1px var\(--field-line, var\(--brand\)\)/)
   })
+
+  it.each(['input', 'select', 'textarea'])(
+    '%s shows the line in the error colour once it is marked wrong',
+    (field) => {
+      const body = rulesOf('style-v2.css')
+        .filter(({ selectors }) =>
+          ['.design-v2', '.design-v2.dark'].every((theme) =>
+            selectors.includes(`${theme} ${field}[aria-invalid='true']`)
+          )
+        )
+        .map((rule) => rule.body)
+        .join('')
+
+      expect(body).toContain('--field-line: var(--status-error)')
+      expect(body).toContain('border-color: var(--field-line)')
+      expect(body).toContain('box-shadow: inset 0 0 0 1px var(--field-line)')
+    }
+  )
 })

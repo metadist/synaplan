@@ -19,7 +19,7 @@
             <div
               class="w-8 h-8 rounded-xl bg-gradient-to-br from-[var(--brand)] to-[var(--brand-light)] flex items-center justify-center flex-shrink-0"
             >
-              <Icon icon="heroicons:chat-bubble-left-right" class="w-4 h-4 text-white" />
+              <Icon icon="heroicons:chat-bubble-left-right" class="w-4 h-4 text-on-brand" />
             </div>
             <h1 class="text-base lg:text-lg font-semibold txt-primary truncate min-w-0">
               {{ widget?.name || $t('widgetSessions.title') }}
@@ -109,7 +109,7 @@
                 :class="[
                   'flex items-center gap-2 px-3 py-2 rounded-xl transition-all duration-200 text-sm font-medium',
                   selectedSessionIds.size > 0
-                    ? 'bg-[var(--brand)] text-white hover:bg-[var(--brand-dark)]'
+                    ? 'bg-[var(--brand)] text-on-brand hover:bg-[var(--brand-hover)]'
                     : 'bg-white/5 txt-secondary hover:bg-white/10',
                 ]"
                 @click="showExportDialog = true"
@@ -193,7 +193,7 @@
               class="p-2 rounded-xl transition-all"
               :class="
                 selectedSessionIds.size > 0
-                  ? 'bg-[var(--brand)] text-white'
+                  ? 'bg-[var(--brand)] text-on-brand'
                   : 'bg-white/5 txt-secondary hover:bg-white/10'
               "
               :title="$t('export.title')"
@@ -341,7 +341,7 @@
                       <Icon
                         v-if="selectedSessionIds.has(session.sessionId)"
                         icon="heroicons:check"
-                        class="w-5 h-5 text-white"
+                        class="w-5 h-5 text-on-brand"
                       />
                       <Icon v-else :icon="getModeIcon(session.mode)" class="w-5 h-5 text-white" />
                     </div>
@@ -680,9 +680,7 @@
 
                   <!-- AI Typing Indicator (Internal Mode) -->
                   <div v-if="internalAiTyping" class="max-w-[80%] ml-auto">
-                    <div
-                      class="px-4 py-3 shadow-sm bg-[var(--brand)] text-white rounded-2xl rounded-br-md"
-                    >
+                    <div class="px-4 py-3 shadow-sm bubble-user rounded-2xl rounded-br-md">
                       <div class="flex items-center gap-1.5">
                         <span
                           class="w-2 h-2 bg-white/60 rounded-full animate-bounce"
@@ -790,7 +788,7 @@
                   v-if="quoting.pendingQuote.value"
                   :quote="quoting.pendingQuote.value"
                   class="mb-3"
-                  @remove="quoting.clearPendingQuote"
+                  @remove="quoting.removePendingQuote($event, messageInputRef)"
                 />
                 <!-- File Preview -->
                 <div v-if="selectedFiles.length > 0" class="mb-3 flex flex-wrap gap-2">
@@ -864,9 +862,9 @@
                     <Icon
                       v-if="sendingMessage || uploadingFiles"
                       icon="heroicons:arrow-path"
-                      class="w-5 h-5 text-white animate-spin"
+                      class="w-5 h-5 text-on-brand animate-spin"
                     />
-                    <Icon v-else icon="heroicons:arrow-up" class="w-5 h-5 text-white" />
+                    <Icon v-else icon="heroicons:arrow-up" class="w-5 h-5 text-on-brand" />
                   </button>
                 </form>
               </div>

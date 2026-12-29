@@ -12,7 +12,7 @@
         >
           <div class="flex items-center gap-2 md:gap-3">
             <div
-              class="flex items-center justify-center w-8 h-8 rounded-full bg-brand text-white font-bold text-sm"
+              class="flex items-center justify-center w-8 h-8 rounded-full bg-brand text-on-brand font-bold text-sm"
             >
               {{ selectedChatIds.size }}
             </div>
@@ -434,7 +434,7 @@
         :class="[
           'px-2 md:px-3 py-2 rounded-xl transition-all focus:outline-none focus:ring-2 focus:ring-brand min-w-[36px] md:min-w-[44px] text-sm md:text-base',
           page === currentPage
-            ? 'bg-brand text-[var(--on-brand)] font-medium'
+            ? 'bg-brand text-on-brand font-medium'
             : 'txt-secondary hover-surface',
         ]"
         :data-testid="`btn-page-${page}`"

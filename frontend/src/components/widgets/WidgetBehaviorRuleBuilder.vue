@@ -73,7 +73,7 @@ const activeStateLabel = computed(() => `${enabledRules.value}/4`)
       <div class="space-y-1">
         <h4 class="text-sm font-semibold txt-primary flex items-center gap-2">
           <span
-            class="w-7 h-7 rounded-lg bg-[var(--brand)] text-white flex items-center justify-center shadow-sm"
+            class="w-7 h-7 rounded-lg bg-[var(--brand)] text-on-brand flex items-center justify-center shadow-sm"
           >
             <Icon icon="heroicons:squares-2x2" class="w-4 h-4" />
           </span>
