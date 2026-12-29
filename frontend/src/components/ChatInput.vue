@@ -32,6 +32,7 @@
         @clear-quote="emit('clearQuote')"
         @open-pasted="openPastedBlock"
         @remove-pasted="removePastedBlock"
+        @focus-field="textareaRef?.focus()"
       />
 
       <div
@@ -1436,7 +1437,8 @@ const handleKeyDown = (e: KeyboardEvent) => {
 
   if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
     e.preventDefault()
-    sendMessage()
+    // A held Enter can come from the control that had the focus before.
+    if (!e.repeat) sendMessage()
   }
 }
 

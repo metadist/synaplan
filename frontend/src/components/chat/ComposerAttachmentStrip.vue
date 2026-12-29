@@ -1,16 +1,18 @@
 <template>
   <!-- The padding is the room for the focus ring, which the scroll box would cut off. -->
   <div
+    ref="strip"
     class="-mx-0.5 mb-3 flex max-h-56 flex-wrap items-start gap-2 overflow-y-auto p-0.5 scroll-p-0.5"
+    @keydown.enter="ignoreHeldKey"
   >
-    <QuoteChip v-if="quote" :quote="quote" @remove="emit('clearQuote')" />
+    <QuoteChip v-if="quote" :quote="quote" @remove="keepingFocus(() => emit('clearQuote'))" />
 
     <PastedTextCard
       v-for="block in pastedBlocks"
       :key="block.id"
       :content="block.content"
       @open="emit('openPasted', block.id)"
-      @remove="emit('removePasted', block.id)"
+      @remove="keepingFocus(() => emit('removePasted', block.id))"
     />
 
     <template v-for="(file, index) in files" :key="attachmentKey(file, index)">
@@ -20,7 +22,7 @@
         :kind="composerMediaKind(file) === 'video' ? 'video' : 'image'"
         :src="attachmentPreviewSrc(file)"
         :processing="file.processing"
-        @remove="emit('removeFile', index)"
+        @remove="keepingFocus(() => emit('removeFile', index))"
       />
       <div
         v-else
@@ -36,7 +38,7 @@
           :aria-label="t('files.removeFile')"
           :disabled="file.processing"
           data-testid="btn-remove-chat-file"
-          @click="emit('removeFile', index)"
+          @click="keepingFocus(() => emit('removeFile', index))"
         >
           <XMarkIcon class="w-4 h-4" />
         </button>
@@ -46,6 +48,7 @@
 </template>
 
 <script setup lang="ts">
+import { nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { XMarkIcon } from '@heroicons/vue/24/outline'
 import { Icon } from '@iconify/vue'
@@ -72,9 +75,44 @@ const emit = defineEmits<{
   clearQuote: []
   openPasted: [id: string]
   removePasted: [id: string]
+  /** The card that goes had the focus, and no other can take it: the text field does. */
+  focusField: []
 }>()
 
 const { t } = useI18n()
+
+const REMOVE_BUTTONS = ['btn-quote-remove', 'btn-pasted-text-remove', 'btn-remove-chat-file']
+  .map((id) => `[data-testid="${id}"]:not(:disabled)`)
+  .join(', ')
+
+const strip = ref<HTMLElement | null>(null)
+
+const removeButtons = () => [
+  ...(strip.value?.querySelectorAll<HTMLButtonElement>(REMOVE_BUTTONS) ?? []),
+]
+
+/** A held Enter would press the next button the moment it gets the focus. */
+function ignoreHeldKey(event: KeyboardEvent): void {
+  if (event.repeat) event.preventDefault()
+}
+
+/**
+ * A card that is removed by a key takes the focus with it. The focus goes to the
+ * remove button of the card after it, else of the one before, else to the text
+ * field. After a click or a tap it stays where it is: the text field would open
+ * the on-screen keyboard of a phone.
+ */
+async function keepingFocus(remove: () => void): Promise<void> {
+  const buttons = removeButtons()
+  const at = buttons.findIndex((button) => button.matches(':focus-visible'))
+  // Before the card goes: with the last one this strip is gone and cannot ask.
+  if (at >= 0 && buttons.length === 1) emit('focusField')
+  remove()
+  if (at < 0) return
+  await nextTick()
+  const left = removeButtons()
+  left[Math.min(at, left.length - 1)]?.focus()
+}
 
 function fileChipIcon(fileType: string): string {
   const ext = fileType.toLowerCase()

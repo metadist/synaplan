@@ -6,7 +6,7 @@
     :aria-label="t('chatInput.pastedText.open')"
     data-testid="chip-pasted-text"
     @click="emit('open')"
-    @keydown="handleKeydown"
+    @keydown.self="handleKeydown"
   >
     <p class="pasted-card__preview">{{ preview }}</p>
     <span class="pasted-card__label">{{ t('chatInput.pastedText.label') }}</span>
