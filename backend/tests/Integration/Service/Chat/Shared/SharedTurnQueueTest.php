@@ -429,10 +429,19 @@ final class SharedTurnQueueTest extends KernelTestCase
         $before = $this->said($this->chat, 'How wide is the niche?', $this->ben, track: 41);
         $this->said($this->chat, 'One metre.', $this->ben, 'OUT', track: 41);
         $this->said($this->chat, 'I ask the joiner.', $this->ana, track: 42);
-        $this->during[] = fn () => $this->say($this->ben, 'How wide is the niche with the door?', editOf: (int) $before->getId());
+        $this->during[] = fn () => $this->say(
+            $this->ben,
+            'How wide is the niche with the door?',
+            options: new StreamTurnOptions(reasoning: true, reasoningEffort: 'high', modelId: '17', ragGroupKey: 'Contracts'),
+            editOf: (int) $before->getId(),
+        );
         $this->say($this->ana, 'And the door?');
 
         $this->work();
+
+        $asked = $this->asked[1]['options'];
+        self::assertSame([17, true, 'high'], [$asked['override_model_id'] ?? null, $asked['reasoning'] ?? null, $asked['reasoning_effort'] ?? null]);
+        self::assertNotSame('Contracts', $asked['rag_group_key'] ?? null, 'a chat in a project searches the folder of the project');
 
         self::assertSame(['I ask the joiner.', 'And the door?', 'How wide is the niche with the door?', 'Two metres.', 'Two metres.'], array_values($this->shown()));
     }
