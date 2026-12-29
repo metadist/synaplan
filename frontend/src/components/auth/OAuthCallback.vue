@@ -17,7 +17,7 @@
       <div class="text-center">
         <!-- Spinner -->
         <div
-          class="inline-block w-16 h-16 border-4 border-gray-200 dark:border-gray-700 border-t-[var(--brand)] rounded-full animate-spin mb-6"
+          class="inline-block w-16 h-16 border-4 border-gray-200 dark:border-gray-700 border-t-[var(--brand)] dark:border-t-[var(--brand)] rounded-full animate-spin mb-6"
         ></div>
 
         <!-- Title -->
