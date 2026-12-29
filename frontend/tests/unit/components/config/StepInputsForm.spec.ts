@@ -74,6 +74,36 @@ describe('StepInputsForm', () => {
     expect(change.params.inputs).toEqual({ name: { from: 'trigger', field: '' } })
   })
 
+  it('names the tool of a step that is not in the list', async () => {
+    const step: AuthoredStep = {
+      id: 'step_1',
+      capability: 'tool_call',
+      depends_on: [],
+      params: { tool: 'mcp:3:search', inputs: { q: { literal: 'x' } } },
+    }
+    const wrapper = mount(StepInputsForm, { props: { step, earlierSteps: [], tools: [] } })
+    const select = wrapper.get('select')
+    expect((select.element as HTMLSelectElement).value).toBe('mcp:3:search')
+    expect(select.text()).toContain('mcp:3:search')
+
+    await wrapper.setProps({
+      tools: [
+        {
+          name: 'mcp:3:search',
+          title: 'Search',
+          description: '',
+          sideEffect: 'read',
+          source: 'mcp',
+        },
+      ],
+    })
+    expect((select.element as HTMLSelectElement).value).toBe('mcp:3:search')
+    expect(select.findAll('option').map((option) => option.text())).toEqual([
+      'Choose a tool',
+      'Search',
+    ])
+  })
+
   it('starts the argument mapping fresh when the tool changes', async () => {
     const wrapper = mount(StepInputsForm, {
       props: {
