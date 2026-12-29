@@ -201,6 +201,39 @@ final class TokenPriceUnitTest extends TestCase
     }
 
     /**
+     * The usage summary shows what the cache saved. It reads a stored price
+     * snapshot the way billing read it, so the two figures agree.
+     *
+     * @param array<string, mixed> $snapshot
+     */
+    #[DataProvider('storedSnapshots')]
+    public function testTheSavingsOfAStoredRowUseTheUnitsBillingUses(array $snapshot, float $saved): void
+    {
+        self::assertEqualsWithDelta($saved, TokenRates::savedByCache($snapshot, 1_000_000), 1e-9);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, float}>
+     */
+    public static function storedSnapshots(): iterable
+    {
+        yield 'per million, own cache price' => [['price_in' => '3.00000000', 'in_unit' => 'per1M', 'cache_price_in' => '0.30000000'], 2.70];
+        yield 'per thousand, own cache price' => [['price_in' => '0.00300000', 'in_unit' => 'per1000', 'cache_price_in' => '0.30000000'], 2.70];
+        yield 'per thousand in lower case' => [['price_in' => '0.00300000', 'in_unit' => 'per1k', 'cache_price_in' => '0.30000000'], 2.70];
+        yield 'no cache price: half the input price' => [['price_in' => '3.00000000', 'in_unit' => 'per1M', 'cache_price_in' => null], 1.50];
+        yield 'an old row without a unit is per million' => [['price_in' => '3.00000000'], 1.50];
+        yield 'a unit that counts no tokens saved nothing' => [['price_in' => '15.00000000', 'in_unit' => 'perChar', 'cache_price_in' => '1.50000000'], 0.0];
+        yield 'a free input price saved nothing' => [['price_in' => '0.00000000', 'in_unit' => 'per1M', 'cache_price_in' => '0.30000000'], 0.0];
+        yield 'a cache price above the input price saved nothing' => [['price_in' => '0.10000000', 'in_unit' => 'per1M', 'cache_price_in' => '0.30000000'], 0.0];
+        yield 'a snapshot that is no snapshot' => [[], 0.0];
+    }
+
+    public function testNoCachedTokensSavedNothing(): void
+    {
+        self::assertSame(0.0, TokenRates::savedByCache(['price_in' => '3.00000000', 'in_unit' => 'per1M'], 0));
+    }
+
+    /**
      * A media call written without tokens (a failed generation, a row whose
      * media usage is priced elsewhere) is not a refusal: nothing was billed
      * per token.

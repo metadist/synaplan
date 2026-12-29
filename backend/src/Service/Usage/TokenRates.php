@@ -25,6 +25,9 @@ final readonly class TokenRates
 
     private const TOKENS_PER_CACHE_READ_PRICE = 1_000_000;
 
+    /** The share of the input price a stored row is taken to have paid for cached tokens when it names no cache-read price. */
+    private const STORED_CACHE_SHARE = 0.5;
+
     /**
      * @param float|null                     $cacheRead the row's own price of one cached input token; null when the row has none
      *                                                  and the caller derives it from {@see $input}
@@ -76,6 +79,34 @@ final readonly class TokenRates
     public static function cacheReadPerToken(float $cacheReadPrice): float
     {
         return $cacheReadPrice / self::TOKENS_PER_CACHE_READ_PRICE;
+    }
+
+    /**
+     * What cached tokens saved against the full input price, from the price
+     * snapshot stored with a usage row. It reads the units the way billing
+     * does. Nothing when the input unit counts no tokens: there is no token
+     * price the cache could have saved on.
+     *
+     * A snapshot without a cache-read price of its own is counted at
+     * {@see STORED_CACHE_SHARE} of the input price.
+     *
+     * @param array<array-key, mixed> $snapshot
+     */
+    public static function savedByCache(array $snapshot, int $cachedTokens): float
+    {
+        $priceIn = is_numeric($snapshot['price_in'] ?? null) ? (float) $snapshot['price_in'] : 0.0;
+        $inUnit = \is_string($snapshot['in_unit'] ?? null) ? $snapshot['in_unit'] : 'per1M';
+        $inputRate = self::perToken($priceIn, $inUnit);
+        if (null === $inputRate || $priceIn <= 0.0 || $cachedTokens <= 0) {
+            return 0.0;
+        }
+
+        $fullCost = $cachedTokens * $inputRate;
+        $actualCost = is_numeric($snapshot['cache_price_in'] ?? null)
+            ? $cachedTokens * self::cacheReadPerToken((float) $snapshot['cache_price_in'])
+            : $fullCost * self::STORED_CACHE_SHARE;
+
+        return max(0.0, $fullCost - $actualCost);
     }
 
     /**

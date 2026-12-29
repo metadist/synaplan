@@ -753,28 +753,8 @@ final readonly class UsageStatsService
 
         $totalCacheSavings = 0.0;
         foreach ($cacheSavingsRows as $row) {
-            $cachedTokens = (int) $row['BCACHED_TOKENS'];
             $snapshot = json_decode($row['BPRICE_SNAPSHOT'] ?? '{}', true);
-            $priceIn = (float) ($snapshot['price_in'] ?? 0);
-            $inUnit = $snapshot['in_unit'] ?? 'per1M';
-            $cachePriceIn = isset($snapshot['cache_price_in']) ? (float) $snapshot['cache_price_in'] : null;
-
-            if ($priceIn <= 0 || $cachedTokens <= 0) {
-                continue;
-            }
-
-            $divisor = match ($inUnit) {
-                'per1K' => 1_000,
-                'per1' => 1,
-                default => 1_000_000,
-            };
-
-            $fullCost = $cachedTokens * ($priceIn / $divisor);
-            $actualCost = null !== $cachePriceIn
-                ? $cachedTokens * TokenRates::cacheReadPerToken($cachePriceIn)
-                : $fullCost * 0.5;
-
-            $totalCacheSavings += max(0, $fullCost - $actualCost);
+            $totalCacheSavings += TokenRates::savedByCache(\is_array($snapshot) ? $snapshot : [], (int) $row['BCACHED_TOKENS']);
         }
 
         $summary['cache_savings'] = round($totalCacheSavings, 6);
