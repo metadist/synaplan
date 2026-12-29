@@ -32,6 +32,8 @@ export interface RunToolStep {
   failed: boolean
   /** The person did not approve the call, or its approval ran out: it did not run. */
   declined: boolean
+  /** What the person wrote when they declined the call. */
+  note: string
   ms: number
   chars: number
 }
@@ -101,6 +103,7 @@ export function stepFrom(
         truncated: data.truncated === true,
         failed: data.failed === true,
         declined: data.declined === true,
+        note: text(data.note),
         ms: count(data.ms),
         chars: count(data.chars),
       }

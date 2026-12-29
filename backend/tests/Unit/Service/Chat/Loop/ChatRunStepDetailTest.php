@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Chat\Loop;
 
 use App\AI\Stream\StreamChunk;
+use App\Service\Chat\Loop\ChatRunRejectNote;
 use App\Service\Chat\Loop\ChatRunStepDetail;
 use App\Service\Chat\Loop\ChatRunThinking;
 use App\Service\Chat\Loop\ChatToolResult;
@@ -42,7 +43,21 @@ final class ChatRunStepDetailTest extends TestCase
 
         self::assertTrue($data['declined']);
         self::assertFalse($data['failed']);
+        self::assertSame('', $data['result'], 'what the model is told is no result for the person');
+        self::assertSame(0, $data['chars']);
+        self::assertArrayNotHasKey('note', $data);
         self::assertTrue($declined->within(20)->named('Send mail', 'builtin')->noting('More.')->declined, 'the state stays with the result');
+    }
+
+    public function testADeclinedCallKeepsWhatItsPersonWrote(): void
+    {
+        $call = ['id' => 'c', 'name' => 'send_mail', 'args' => ['subject' => 'Summary']];
+
+        $data = ChatRunStepDetail::tool($call, ChatToolResult::declined(ChatRunRejectNote::told('Nimm bitte "Bericht" als Betreff.')), 0);
+
+        self::assertSame("Nimm bitte 'Bericht' als Betreff.", $data['note'] ?? null);
+        self::assertSame('', $data['result']);
+        self::assertStringNotContainsString('did not approve', (string) json_encode($data));
     }
 
     public function testCredentialsNeverReachAKeptStep(): void

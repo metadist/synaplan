@@ -50,7 +50,7 @@ final readonly class ChatRunStepDetail
             $data['source'] = $result->source;
         }
 
-        return $data;
+        return $result->declined ? ChatRunRejectNote::shown($data) : $data;
     }
 
     /**

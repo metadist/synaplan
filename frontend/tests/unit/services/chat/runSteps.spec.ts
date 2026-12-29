@@ -53,6 +53,7 @@ describe('run steps from events', () => {
       truncated: true,
       failed: false,
       declined: false,
+      note: '',
       ms: 1219,
       chars: 9000,
     })
@@ -145,6 +146,12 @@ describe('run step rows', () => {
     expect(declined(1, 'send_mail')).toMatchObject({ declined: true, failed: false })
     expect(toolVerbKey(declined(1, 'send_mail'))).toBe('notDone.send_mail')
     expect(toolVerbKey(declined(1, 'mcp__crm__delete_everything'))).toBe('notDone.tool')
+  })
+
+  it('reads what the person wrote when they declined a call', () => {
+    const data = { tool: 'send_mail', declined: true, note: 'Tomorrow, please.' }
+    expect(stepFrom(1, 'tool.result', data)).toMatchObject({ note: 'Tomorrow, please.' })
+    expect(stepFrom(1, 'tool.result', { ...data, note: 7 })).toMatchObject({ note: '' })
   })
 
   it('has the words for a declined call in every language', () => {

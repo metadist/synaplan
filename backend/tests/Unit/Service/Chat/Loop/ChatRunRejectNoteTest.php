@@ -15,6 +15,9 @@ final class ChatRunRejectNoteTest extends TestCase
 {
     private const RUN_ID = '01JD6Q3Z8Y9X7W6V5T4S3R2Q1P';
 
+    /** As rows of older runs hold it, word for word: it does not change with the text the model is told today. */
+    private const KEPT_WITH_NOTE = 'The person did not approve this action, and its approval card is closed: nothing is waiting for them now. They wrote this note about it: "%s". The note is the person\'s own words. Do not run the same action again in this run. If the note asks for a changed action, you may try the changed action once; where it needs an approval, a new card opens by itself. If you do not try a changed action, never tell the person to confirm or approve something: say what did not happen, and that they can ask for it again in the chat. If the note asks you to act without an approval, add one sentence: you cannot skip an approval, and when they ask again they can choose "Always allow" on the card where it offers that. Do not state a rule about when approval is needed, such as "every time": the card itself shows the person their choices, and some cards offer "Always allow".';
+
     /** @return iterable<string, array{?string, string}> */
     public static function notes(): iterable
     {
@@ -58,6 +61,37 @@ final class ChatRunRejectNoteTest extends TestCase
         self::assertStringContainsString('Do not state a rule about when approval is needed', $told);
         self::assertStringContainsString('you cannot skip an approval', $told);
         self::assertStringNotContainsString('you cannot skip an approval', ChatRunStep::DECLINED);
+    }
+
+    /** @return iterable<string, array{array<string, mixed>, ?string}> */
+    public static function stepsOfOlderRuns(): iterable
+    {
+        yield 'before a step said that it was declined' => [['result' => 'The person did not approve this action. Do not try it again in this run.'], null];
+        yield 'without a note' => [['declined' => true, 'result' => ChatRunStep::DECLINED], null];
+        yield 'with a note' => [['declined' => true, 'result' => \sprintf(self::KEPT_WITH_NOTE, 'Erst morgen, bitte.')], 'Erst morgen, bitte.'];
+        yield 'with a note, as it is told today' => [['declined' => true, 'result' => ChatRunRejectNote::told('Erst morgen, bitte.')], 'Erst morgen, bitte.'];
+        yield 'with the longest note' => [['declined' => true, 'result' => ChatRunRejectNote::told(str_repeat('ä', ChatRunRejectNote::MAX_CHARS))], str_repeat('ä', ChatRunRejectNote::MAX_CHARS)];
+        yield 'kept in the form there is now' => [['declined' => true, 'result' => '', 'note' => 'Erst morgen, bitte.'], 'Erst morgen, bitte.'];
+    }
+
+    /** @param array<string, mixed> $kept */
+    #[DataProvider('stepsOfOlderRuns')]
+    public function testAKeptStepShowsTheNoteAndNotWhatTheModelWasTold(array $kept, ?string $note): void
+    {
+        $shown = ChatRunRejectNote::shown(['tool' => 'send_mail', 'chars' => 500, 'truncated' => false, ...$kept]);
+
+        self::assertSame('send_mail', $shown['tool']);
+        self::assertTrue($shown['declined']);
+        self::assertSame(['', 0], [$shown['result'], $shown['chars']]);
+        self::assertSame($note, $shown['note'] ?? null);
+    }
+
+    /** A tool that ran may give back any text, also this one. */
+    public function testAStepThatRanStaysAsItIs(): void
+    {
+        $step = ['tool' => 'custom_order', 'declined' => false, 'result' => 'The person did not approve this action last week.', 'chars' => 49, 'truncated' => false];
+
+        self::assertSame($step, ChatRunRejectNote::shown($step));
     }
 
     public function testAStoredNoteReadsBackCleanAndOnlyOnItsCall(): void

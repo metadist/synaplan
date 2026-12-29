@@ -214,7 +214,9 @@
       "noResult": "Rien n'a été renvoyé.",
       "truncated": "Raccourci : seul le début est affiché.",
       "failed": "échec",
-      "declined": "non approuvé"
+      "declined": "non approuvé",
+      "notApproved": "Cela n’a pas été approuvé et n’a donc pas été exécuté.",
+      "yourNote": "Votre note :"
     },
     "listOrigin": {
       "web": "Chat",
