@@ -128,16 +128,29 @@ test('keeps a pre-release tag on the full publish path', () => {
   })
 })
 
-test('a docs-only diff tests no sidecar', () => {
-  assert.deepEqual(
-    sidecarsForChange({
-      eventName: 'pull_request',
-      ref: 'refs/pull/2651/merge',
-      files: ['_devextras/planning/AGENTS.md'],
-      mode: 'heavy',
-    }),
-    { compute: false, watchdog: false, egress: false, transcriber: false, voice: false }
-  )
+// The watchdog binary ships inside the backend image, which every heavy run
+// builds and main publishes. The other sidecars have images of their own.
+test('a heavy run outside the sidecars tests the watchdog and no other sidecar', () => {
+  for (const files of [['_devextras/planning/AGENTS.md'], ['backend/src/Kernel.php'], ['frontend/src/App.vue']]) {
+    for (const [eventName, ref] of [
+      ['pull_request', 'refs/pull/2651/merge'],
+      ['push', 'refs/heads/main'],
+    ]) {
+      assert.deepEqual(
+        sidecarsForChange({ eventName, ref, files, mode: 'heavy' }),
+        { compute: false, watchdog: true, egress: false, transcriber: false, voice: false },
+        `${eventName} ${files[0]}`
+      )
+    }
+  }
+})
+
+test('outside a heavy run the watchdog goes by its own paths', () => {
+  const base = { eventName: 'pull_request', ref: 'refs/pull/1/merge' }
+  assert.equal(sidecarsForChange({ ...base, files: ['docs/ADMIN.md'], mode: 'docs' }).watchdog, false)
+  assert.equal(sidecarsForChange({ ...base, files: ['docs/ADMIN.md'] }).watchdog, false)
+  assert.equal(sidecarsForChange({ ...base, files: ['sidecars/synaplan-watchdog/go.mod'] }).watchdog, true)
+  assert.equal(sidecarsForChange({ ...base, files: ['backend/src/Kernel.php'], mode: 'thin' }).watchdog, false)
 })
 
 test('each sidecar runs only for its own paths', () => {

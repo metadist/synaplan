@@ -6,7 +6,14 @@ import { dirname, join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { GOVULNCHECK, describe, judge, readMessages } from '../scripts/go-advisory-gate.mjs'
+import {
+  GOVULNCHECK,
+  PINNED_IMAGE,
+  describe,
+  judge,
+  readMessages,
+  scanCommand,
+} from '../scripts/go-advisory-gate.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const WORKFLOW = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8')
@@ -30,8 +37,11 @@ const STDLIB = { module: 'stdlib', version: 'v1.27.5' }
 // The scanner writes indented objects one after the other, not one per line.
 const report = (messages) => messages.map((message) => JSON.stringify(message, null, 2)).join('\n')
 
-// Runs the gate with a recorded report, or in a module folder with a fake `go`.
-function gate({ recorded, go } = {}) {
+const IMAGE = `golang:1.27-bookworm@sha256:${'a'.repeat(64)}`
+
+// Runs the gate with a recorded report, or in a module folder with a fake
+// `go`. With an image the fake is `docker`, which is what runs the scan then.
+function gate({ recorded, go, image, docker } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'go-advisory-gate-'))
   const bin = join(dir, 'bin')
   mkdirSync(bin)
@@ -40,17 +50,26 @@ function gate({ recorded, go } = {}) {
     writeFileSync(join(dir, 'report.json'), recorded)
     args.push('--report', join(dir, 'report.json'))
   }
-  if (go) {
-    writeFileSync(join(dir, 'scan.json'), go.output ?? '')
+  if (image !== undefined) {
+    args.push('--image', image)
+  }
+  for (const [name, fake] of [
+    ['go', go],
+    ['docker', docker],
+  ]) {
+    if (!fake) {
+      continue
+    }
+    writeFileSync(join(dir, 'scan.json'), fake.output ?? '')
     writeFileSync(
-      join(bin, 'go'),
+      join(bin, name),
       `#!/bin/sh
 printf '%s\\n' "$*" >> '${dir}/calls.log'
 cat '${dir}/scan.json'
-exit ${go.status ?? 0}
+exit ${fake.status ?? 0}
 `
     )
-    chmodSync(join(bin, 'go'), 0o755)
+    chmodSync(join(bin, name), 0o755)
   }
   const result = spawnSync(process.execPath, args, {
     cwd: dir,
@@ -60,7 +79,7 @@ exit ${go.status ?? 0}
   const calls = existsSync(join(dir, 'calls.log'))
     ? readFileSync(join(dir, 'calls.log'), 'utf8').trim().split('\n')
     : []
-  return { ...result, calls }
+  return { ...result, calls, dir }
 }
 
 const job = (id) => {
@@ -219,6 +238,49 @@ test('without a report the pinned scanner runs on the module in the folder', () 
   assert.equal(reachable.status, 1)
 })
 
+// The job's own Go is the newest patch of the release. The image the binary
+// is built from can be an older one, and that is the standard library that
+// ships.
+test('with an image the scanner runs inside it, on the module mounted read-only', () => {
+  const clean = gate({ image: IMAGE, docker: { output: report([CONFIG]) } })
+  assert.equal(clean.status, 0, clean.stderr)
+  assert.deepEqual(clean.calls, [
+    `run --rm --volume ${clean.dir}:/module:ro --workdir /module ${IMAGE} go run ${GOVULNCHECK} -format json ./...`,
+  ])
+
+  const old = gate({
+    image: IMAGE,
+    docker: { output: report([CONFIG, finding('GO-2026-9999', { ...STDLIB, function: 'Parse' })]) },
+  })
+  assert.equal(old.status, 0, old.stderr)
+  assert.match(old.stdout, /^::warning::Go standard library: GO-2026-9999 /m)
+
+  const failed = gate({ image: IMAGE, docker: { output: '', status: 125 } })
+  assert.equal(failed.status, 2)
+  assert.match(failed.stderr, /govulncheck ended with status 125/)
+
+  assert.deepEqual(scanCommand(undefined, '/module'), [
+    'go',
+    ['run', GOVULNCHECK, '-format', 'json', './...'],
+  ])
+})
+
+test('an image that is not named by its digest is refused before anything runs', () => {
+  for (const image of [
+    'golang:1.27-bookworm',
+    '',
+    'golang@sha256:abc',
+    `--privileged golang@sha256:${'a'.repeat(64)}`,
+  ]) {
+    const result = gate({ image, docker: { output: report([CONFIG]) } })
+    assert.equal(result.status, 2, image)
+    assert.deepEqual(result.calls, [], image)
+    assert.match(result.stderr, /is not an image named by its digest/, image)
+  }
+  assert.match(IMAGE, PINNED_IMAGE)
+  assert.match(`docker.io/library/golang:1.27-alpine@sha256:${'0'.repeat(64)}`, PINNED_IMAGE)
+})
+
 test('a scan that did not run fails the gate', () => {
   const failed = gate({ go: { output: report([CONFIG]), status: 1 } })
   assert.equal(failed.status, 2)
@@ -230,7 +292,13 @@ test('a scan that did not run fails the gate', () => {
 })
 
 test('a wrong call is refused', () => {
-  for (const args of [['--report'], ['report.json'], ['--report', 'a', 'b']]) {
+  for (const args of [
+    ['--report'],
+    ['report.json'],
+    ['--report', 'a', 'b'],
+    ['--image'],
+    ['--scan', 'x'],
+  ]) {
     const result = spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8' })
     assert.equal(result.status, 2, args.join(' '))
     assert.match(result.stderr, /usage: go-advisory-gate\.mjs/)
@@ -250,8 +318,14 @@ test('every Go sidecar job runs the gate in its module, after the tests', () => 
     assert.ok(step, `${id} must have an Advisory check step`)
     assert.ok(step.includes(`working-directory: ${folder}\n`), `${id} must check ${folder}`)
     assert.ok(
-      step.includes('run: node "$GITHUB_WORKSPACE/scripts/go-advisory-gate.mjs"'),
-      `${id} must run the gate script`
+      step.includes(
+        'run: node "$GITHUB_WORKSPACE/scripts/go-advisory-gate.mjs" --image "$GO_IMAGE"'
+      ),
+      `${id} must run the gate script in the image the binary is built from`
+    )
+    assert.ok(
+      step.includes('GO_IMAGE: ${{ steps.go.outputs.image }}\n'),
+      `${id} must take that image from the step that read the Dockerfile`
     )
     assert.ok(existsSync(join(ROOT, folder, 'go.mod')), `${folder} is not a Go module`)
     assert.ok(body.indexOf('actions/setup-go@') < body.indexOf('- name: Advisory check'))

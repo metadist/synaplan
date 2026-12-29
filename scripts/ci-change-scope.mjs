@@ -109,7 +109,8 @@ export const isPinPath = (path) => {
 export const SIDECAR_PATHS = {
   compute: ['sidecars/synaplan-compute/'],
   // The watchdog is built in a stage of the backend image, and its job reads
-  // the Go release from that stage.
+  // the Go release from that stage. A heavy run tests it whatever changed
+  // (see sidecarsForChange); these paths say what belongs to it.
   watchdog: ['sidecars/synaplan-watchdog/', '_docker/backend/Dockerfile'],
   egress: ['sidecars/synaplan-egress/'],
   transcriber: ['sidecars/synaplan-transcriber/'],
@@ -136,6 +137,12 @@ const matchesSidecar = (path, prefixes) =>
  * diff, a release tag that must rebuild, or a change to the CI rule tests
  * every sidecar. Thin and promote skip them.
  *
+ * The watchdog is the exception among them: its binary ships inside the
+ * backend image, and every heavy run builds that image and, on main and on a
+ * tag, publishes it. So a heavy run always builds, tests and checks the
+ * watchdog for advisories, also when the diff touches none of its files. An
+ * advisory that came out since its last change would otherwise ship unseen.
+ *
  * @returns {{ compute: boolean, watchdog: boolean, egress: boolean, transcriber: boolean, voice: boolean }}
  */
 export const sidecarsForChange = ({ eventName, ref, files = [], mode }) => {
@@ -158,7 +165,8 @@ export const sidecarsForChange = ({ eventName, ref, files = [], mode }) => {
 
   return {
     compute: paths.some((path) => matchesSidecar(path, SIDECAR_PATHS.compute)),
-    watchdog: paths.some((path) => matchesSidecar(path, SIDECAR_PATHS.watchdog)),
+    watchdog:
+      mode === 'heavy' || paths.some((path) => matchesSidecar(path, SIDECAR_PATHS.watchdog)),
     egress: paths.some((path) => matchesSidecar(path, SIDECAR_PATHS.egress)),
     transcriber: paths.some((path) => matchesSidecar(path, SIDECAR_PATHS.transcriber)),
     voice: paths.some((path) => matchesSidecar(path, SIDECAR_PATHS.voice)),

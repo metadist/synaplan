@@ -94,6 +94,49 @@ test('an advisory API that is down is asked again, and a finding after that stil
   assert.equal(finding.calls.length, 2)
 })
 
+// An advisory is free text. One that names a network error is still a finding.
+test('a finding whose advisory names a network error fails at once', () => {
+  const report = [
+    '# npm audit report',
+    '',
+    'some-lib  <1.2.3',
+    'Severity: high',
+    'An unhandled ECONNRESET ends the server - https://github.com/advisories/GHSA-0000-0000-0000',
+    'npm warn audit 503 Service Unavailable is how the advisory describes the outcome',
+    'node_modules/some-lib',
+    '',
+    '1 high severity vulnerability',
+  ].join('\n')
+  const result = audit({ answers: [{ output: report, status: 1 }] })
+  assert.equal(result.status, 1)
+  assert.equal(result.calls.length, 1)
+  assert.doesNotMatch(result.stdout, /registry unavailable/)
+
+  const summaryOnly = audit({
+    answers: [{ output: `npm warn audit ETIMEDOUT\n${FINDING}`, status: 1 }],
+  })
+  assert.equal(summaryOnly.status, 1)
+  assert.equal(summaryOnly.calls.length, 1)
+})
+
+test('only npm’s own lines say that the advisory API is down', () => {
+  const result = audit({
+    answers: [{ output: 'postinstall: connect ECONNRESET 10.0.0.1:443', status: 1 }],
+  })
+  assert.equal(result.status, 1)
+  assert.equal(result.calls.length, 1)
+
+  for (const line of [
+    'npm error code ECONNRESET',
+    'npm ERR! code ETIMEDOUT',
+    'npm warn audit 503 Service Unavailable - POST https://registry.npmjs.org/-/npm/v1/security/advisories/bulk',
+  ]) {
+    const outage = audit({ answers: [{ output: line, status: 1 }] })
+    assert.equal(outage.status, 0, line)
+    assert.equal(outage.calls.length, 3, line)
+  }
+})
+
 test('an advisory API that stays down passes with a warning', () => {
   const result = audit({ answers: [{ output: OUTAGE, status: 1 }] })
   assert.equal(result.status, 0, result.stderr)

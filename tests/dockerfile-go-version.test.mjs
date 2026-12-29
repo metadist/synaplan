@@ -97,6 +97,45 @@ test('two stages on the same release are one answer', () => {
   assert.equal(result.stdout, '1.27.x\n')
 })
 
+test('--image prints the image of the stage as the file names it, digest included', () => {
+  const path = dockerfile(
+    [
+      'FROM php:8.5 AS base',
+      `FROM --platform=$BUILDPLATFORM golang:1.27-bookworm@${DIGEST} AS watchdog`,
+      `FROM docker.io/library/golang:1.26-alpine@sha256:${'b'.repeat(64)} AS other`,
+      '',
+    ].join('\n')
+  )
+  assert.equal(read('--image', path, 'watchdog').stdout, `golang:1.27-bookworm@${DIGEST}\n`)
+  assert.equal(
+    read('--image', path, 'other').stdout,
+    `docker.io/library/golang:1.26-alpine@sha256:${'b'.repeat(64)}\n`
+  )
+
+  const both = read('--image', path)
+  assert.equal(both.status, 1)
+  assert.equal(both.stdout, '')
+  assert.match(both.stderr, /more than one Go release/)
+
+  const twoImages = read(
+    '--image',
+    dockerfile(`FROM golang:1.27-alpine@${DIGEST} AS a\nFROM golang:1.27-bookworm@${DIGEST} AS b\n`)
+  )
+  assert.equal(twoImages.status, 1)
+  assert.equal(twoImages.stdout, '')
+  assert.match(twoImages.stderr, /more than one golang image/)
+})
+
+// A tag moves. Only a digest says which Go patch the binary is built with.
+test('--image refuses an image that is not pinned by digest', () => {
+  for (const from of ['FROM golang:1.27-bookworm AS build', 'FROM golang:1.27.5 AS build']) {
+    const result = read('--image', dockerfile(`${from}\n`))
+    assert.equal(result.status, 1, from)
+    assert.equal(result.stdout, '', from)
+    assert.match(result.stderr, /is not pinned by digest/, from)
+  }
+})
+
 test('an image that is not golang is no answer', () => {
   for (const from of [
     'FROM node:26-alpine',
@@ -111,7 +150,13 @@ test('an image that is not golang is no answer', () => {
 })
 
 test('a missing file or a wrong call is refused before anything is printed', () => {
-  for (const args of [[], [join(tmpdir(), 'no-such-dockerfile')], ['a', 'b', 'c']]) {
+  for (const args of [
+    [],
+    [join(tmpdir(), 'no-such-dockerfile')],
+    ['a', 'b', 'c'],
+    ['--image'],
+    ['--image', 'a', 'b', 'c'],
+  ]) {
     const result = read(...args)
     assert.equal(result.status, 2, args.join(' ') || '(no arguments)')
     assert.equal(result.stdout, '')
@@ -130,6 +175,14 @@ test('every Go sidecar job sets up the Go its image is built with', () => {
       body.includes('go-version: ${{ steps.go.outputs.version }}'),
       `${id} must give that release to setup-go`
     )
+    assert.ok(
+      body.includes(`image="$(bash scripts/dockerfile-go-version.sh --image ${args.join(' ')})"`),
+      `${id} must read the image from ${args.join(' ')}`
+    )
+    assert.ok(
+      body.includes('echo "image=${image}" >> "$GITHUB_OUTPUT"'),
+      `${id} must hand the image on`
+    )
     assert.ok(!body.includes('go-version-file'), `${id} must not take its Go from go.mod`)
     assert.ok(
       body.indexOf('scripts/dockerfile-go-version.sh') < body.indexOf('actions/setup-go@'),
@@ -142,6 +195,9 @@ test('the files the jobs read name a Go that go.mod accepts', () => {
   for (const { module, args } of SIDECARS) {
     const result = read(...args)
     assert.equal(result.status, 0, `${args.join(' ')}: ${result.stderr}`)
+    const image = read('--image', ...args)
+    assert.equal(image.status, 0, `--image ${args.join(' ')}: ${image.stderr}`)
+    assert.match(image.stdout, /^golang:\d+\.\d+[^@\s]*@sha256:[0-9a-f]{64}\n$/)
     const built = result.stdout.trim().match(/^(\d+)\.(\d+)\.x$/)
     assert.ok(built, `${args.join(' ')} printed ${JSON.stringify(result.stdout)}`)
 

@@ -436,7 +436,9 @@ jobs:
         run: |
           set -euo pipefail
           version="$(bash scripts/dockerfile-go-version.sh sidecars/synaplan-compute/Dockerfile)"
+          image="$(bash scripts/dockerfile-go-version.sh --image sidecars/synaplan-compute/Dockerfile)"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "image=${image}" >> "$GITHUB_OUTPUT"
 
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -461,9 +463,13 @@ jobs:
           go build ./...
           make lint test
 
+      # In the image the binary is built from, so the scan reads the Go
+      # patch that ships and not the newer one this job set up.
       - name: Advisory check
         working-directory: sidecars/synaplan-compute
-        run: node "$GITHUB_WORKSPACE/scripts/go-advisory-gate.mjs"
+        env:
+          GO_IMAGE: ${{ steps.go.outputs.image }}
+        run: node "$GITHUB_WORKSPACE/scripts/go-advisory-gate.mjs" --image "$GO_IMAGE"
 
       - name: Stop the rest of this run
         if: failure()
@@ -471,6 +477,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci-cancel-on-failure.sh
 
+  # The watchdog binary ships inside the backend image, and every heavy run
+  # builds that image. So change-scope asks for this job on every heavy run,
+  # whatever changed: an advisory that came out since the watchdog's last
+  # change is seen before the image is published.
   watchdog-sidecar:
     name: Watchdog Sidecar (Go)
     runs-on: ubuntu-latest
@@ -488,7 +498,9 @@ jobs:
         run: |
           set -euo pipefail
           version="$(bash scripts/dockerfile-go-version.sh _docker/backend/Dockerfile watchdog)"
+          image="$(bash scripts/dockerfile-go-version.sh --image _docker/backend/Dockerfile watchdog)"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "image=${image}" >> "$GITHUB_OUTPUT"
 
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -503,9 +515,13 @@ jobs:
           go build ./...
           make test
 
+      # In the image the binary is built from, so the scan reads the Go
+      # patch that ships and not the newer one this job set up.
       - name: Advisory check
         working-directory: sidecars/synaplan-watchdog
-        run: node "$GITHUB_WORKSPACE/scripts/go-advisory-gate.mjs"
+        env:
+          GO_IMAGE: ${{ steps.go.outputs.image }}
+        run: node "$GITHUB_WORKSPACE/scripts/go-advisory-gate.mjs" --image "$GO_IMAGE"
 
       - name: Stop the rest of this run
         if: failure()
@@ -529,7 +545,9 @@ jobs:
         run: |
           set -euo pipefail
           version="$(bash scripts/dockerfile-go-version.sh sidecars/synaplan-egress/Dockerfile)"
+          image="$(bash scripts/dockerfile-go-version.sh --image sidecars/synaplan-egress/Dockerfile)"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "image=${image}" >> "$GITHUB_OUTPUT"
 
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -543,9 +561,13 @@ jobs:
           go build ./...
           make test
 
+      # In the image the binary is built from, so the scan reads the Go
+      # patch that ships and not the newer one this job set up.
       - name: Advisory check
         working-directory: sidecars/synaplan-egress
-        run: node "$GITHUB_WORKSPACE/scripts/go-advisory-gate.mjs"
+        env:
+          GO_IMAGE: ${{ steps.go.outputs.image }}
+        run: node "$GITHUB_WORKSPACE/scripts/go-advisory-gate.mjs" --image "$GO_IMAGE"
 
       - name: Stop the rest of this run
         if: failure()

@@ -11,10 +11,15 @@
 //
 // - A vulnerable function the code never calls. govulncheck lists the module
 //   or the package and says so; its own exit code ignores these too.
-// - A finding in the standard library. The job's Go is the newest patch the
-//   runner offers, while the image is built from a pinned golang digest, so
-//   this scan cannot tell which patch ships. It is printed as a warning: the
-//   fix is a newer golang image, not a change in this module.
+// - A finding in the standard library. It is printed as a warning: the fix
+//   is a newer golang image, not a change in this module.
+//
+// With `--image <golang image>` the scan runs inside that image, on the
+// module mounted read-only. CI passes the image the binary is built from, by
+// digest, so the standard library it reads is the patch that ships. The Go
+// the job set up is the newest patch of the release, which may already hold
+// a fix the shipped binary lacks. Without `--image` the scan uses the local
+// Go, for a look at one's own machine.
 //
 // A scan that did not run fails the job. Nothing is retried.
 
@@ -27,6 +32,9 @@ import { pathToFileURL } from 'node:url'
 export const GOVULNCHECK = 'golang.org/x/vuln/cmd/govulncheck@v1.11.0'
 
 const STANDARD_LIBRARY = 'stdlib'
+
+/** An image named by digest, so the scan cannot run in another one than the build. */
+export const PINNED_IMAGE = /^[A-Za-z0-9][A-Za-z0-9._/:-]*@sha256:[0-9a-f]{64}$/
 
 /**
  * govulncheck writes one JSON object after the other, each over several
@@ -143,8 +151,38 @@ export const describe = (finding) => {
   return `${finding.id} in ${finding.module}@${finding.version}, ${fix}${summary} (the code calls ${finding.symbol})`
 }
 
-const scan = () => {
-  const run = spawnSync('go', ['run', GOVULNCHECK, '-format', 'json', './...'], {
+/**
+ * The command that scans the module in the current folder: with the local
+ * Go, or with the Go of an image.
+ *
+ * @param {string | undefined} image
+ * @param {string} folder
+ * @returns {[string, string[]]}
+ */
+export const scanCommand = (image, folder) => {
+  const scanner = ['run', GOVULNCHECK, '-format', 'json', './...']
+  if (image === undefined) {
+    return ['go', scanner]
+  }
+  return [
+    'docker',
+    [
+      'run',
+      '--rm',
+      '--volume',
+      `${folder}:/module:ro`,
+      '--workdir',
+      '/module',
+      image,
+      'go',
+      ...scanner,
+    ],
+  ]
+}
+
+const scan = (image) => {
+  const [command, args] = scanCommand(image, process.cwd())
+  const run = spawnSync(command, args, {
     encoding: 'utf8',
     maxBuffer: 256 * 1024 * 1024,
     stdio: ['ignore', 'pipe', 'inherit'],
@@ -159,15 +197,26 @@ const scan = () => {
 }
 
 const main = (args) => {
-  const reportAt = args.indexOf('--report')
-  if (args.length > 0 && (reportAt !== 0 || args.length !== 2)) {
-    console.error('usage: go-advisory-gate.mjs [--report <govulncheck -format json output>]')
+  const [option, value] = args
+  const known = args.length === 0 || (args.length === 2 && ['--report', '--image'].includes(option))
+  if (!known) {
+    console.error(
+      'usage: go-advisory-gate.mjs [--image <golang image@sha256:…> | --report <govulncheck -format json output>]'
+    )
+    return 2
+  }
+  if (option === '--image' && !PINNED_IMAGE.test(value)) {
+    console.error(`go-advisory-gate: ${JSON.stringify(value)} is not an image named by its digest`)
     return 2
   }
 
   let verdict
   try {
-    verdict = judge(readMessages(reportAt === 0 ? readFileSync(args[1], 'utf8') : scan()))
+    const text =
+      option === '--report'
+        ? readFileSync(value, 'utf8')
+        : scan(option === '--image' ? value : undefined)
+    verdict = judge(readMessages(text))
   } catch (error) {
     console.error(`go-advisory-gate: ${error.message}`)
     return 2

@@ -11,6 +11,9 @@
 # registry 503s). Only that transport failure is tried again. When the last
 # attempt still cannot reach the API, the gate warns and passes, so an outage
 # at npm does not fail a required check. A real finding fails at once.
+#
+# An outage is read from npm's own lines only, and never from a run that
+# brought a report: an advisory may carry "ECONNRESET" in its title.
 set -u
 
 max_attempts=3
@@ -23,8 +26,14 @@ if [ ! -f package-lock.json ]; then
   exit 2
 fi
 
+# npm reached the advisory API and printed what it found.
+has_report() {
+  printf '%s\n' "$1" | grep -Eq '^# npm audit report$|^(found )?[0-9]+ ([a-z]+ )?(severity )?vulnerabilit(y|ies)'
+}
+
 is_registry_outage() {
-  printf '%s\n' "$1" | grep -Eq 'audit endpoint returned an error|503 Service Unavailable|network timeout|ECONNRESET|ETIMEDOUT'
+  printf '%s\n' "$1" | grep -E '^npm (error|ERR!|warn|WARN)( |$)' \
+    | grep -Eq 'audit endpoint returned an error|503 Service Unavailable|network timeout|ECONNRESET|ETIMEDOUT'
 }
 
 attempt=1
@@ -35,7 +44,7 @@ while [ "$attempt" -le "$max_attempts" ]; do
   if [ "$status" -eq 0 ]; then
     exit 0
   fi
-  if is_registry_outage "$output"; then
+  if ! has_report "$output" && is_registry_outage "$output"; then
     if [ "$attempt" -lt "$max_attempts" ]; then
       echo "npm audit registry unavailable (attempt ${attempt}/${max_attempts}), retrying..."
       sleep "$pause"
