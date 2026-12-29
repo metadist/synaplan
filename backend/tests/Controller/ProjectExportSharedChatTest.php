@@ -100,10 +100,10 @@ final class ProjectExportSharedChatTest extends WebTestCase
         self::assertStringContainsString("Model: gpt-oss-120b · Cost: 0.001\n", $markdown);
         self::assertSame(2, substr_count($markdown, "Model: gpt-oss-120b\n"));
 
-        // The download of this one chat says the same; it still names what an answer to somebody else cost.
+        // The download of this one chat says the same.
         $this->client->request('GET', '/api/v1/chats/'.$this->chat->getId().'/export');
         self::assertResponseIsSuccessful();
-        self::assertSame($markdown, str_replace(' · Cost: 0.777', '', (string) $this->client->getResponse()->getContent()));
+        self::assertSame($markdown, (string) $this->client->getResponse()->getContent());
     }
 
     /** What somebody else attaches lies in their account and is no file of the project. */
