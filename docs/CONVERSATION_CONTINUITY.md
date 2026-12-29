@@ -108,11 +108,16 @@ showed: the start of its own text. Only the person's own messages resolve.
   says in the conversation is newer: in a web chat such a memory has not
   changed since the conversation began, and a memory is updated only after
   a turn (and never in an incognito chat). The message being answered is
-  always newer. The marks need the time of each earlier message, so only a
-  web chat turn has them. A request through the messages API carries its
-  history without times: there the block gives the dates and no mark. The
-  digest block and the other-chat tail say from their side that the
-  memories are current.
+  always newer. The marks count what the prompt replays: a failed turn is
+  left out of them as it is left out of the prompt, and the question a
+  "Continue response" goes on with counts like any other message. The
+  marks need the real time of each earlier message, so only a stored web
+  chat has them. An incognito chat and a request through the messages API
+  carry their history without times: there the block gives the dates and
+  no mark. Older turns that the prompt holds only as a summary are not
+  placed either: the summary store does not keep the time span of its
+  sources. The digest block and the other-chat tail say from their side
+  that the memories are current.
   A memory found in the index is put into the prompt as its SQL row says,
   so an index entry that missed an edit cannot bring the old value back.
 - **A changed memory retires its source:** when the value of a memory is
