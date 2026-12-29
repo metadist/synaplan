@@ -8,9 +8,10 @@ use App\Entity\Chat;
 use App\Entity\File;
 use App\Entity\Message;
 use App\Service\Chat\Loop\ChatLoopGate;
+use App\Service\Chat\Loop\ChatLoopTurn;
 use App\Service\Chat\Loop\ChatRunMessageAnswer;
 use App\Service\Chat\Loop\ChatRunQuestions;
-use App\Service\Chat\Shared\ChatWriters;
+use App\Service\Chat\Shared\SharedChatTurns;
 use App\Service\Message\MessageForwardingService;
 use App\Service\Message\Processing\TurnHistoryLoader;
 use App\Service\Project\File\ProjectChatFullNotice;
@@ -26,7 +27,8 @@ use Psr\Log\LoggerInterface;
 /**
  * Sets a streamed turn up before the model runs: the chat, the answer to
  * continue, the quoted source, the incoming message with its files, and the
- * processing options for the message pipeline.
+ * processing options for the message pipeline. In a chat several people
+ * write in, a message may have to wait for its turn ({@see SharedChatTurns}).
  *
  * An incognito turn stays in memory: no chat is loaded and the incoming
  * message is never persisted, so every write below is guarded.
@@ -44,6 +46,11 @@ final readonly class StreamTurnPreparer
         .'Continue from where you left off: write only the text that comes next, starting at the exact point where it stopped. '
         .'Add no introduction, no apology and no comment, and do not repeat what is already written.';
 
+    private const NO_ACCESS = 'Chat not found or access denied';
+
+    /** "Continue" writes on in an answer of the chat. Waiting would not help: by then the chat has gone on. */
+    private const CANNOT_CONTINUE_NOW = 'Another answer is being written in this chat';
+
     public function __construct(
         private EntityManagerInterface $em,
         private MessageForwardingService $messageForwardingService,
@@ -54,23 +61,23 @@ final readonly class StreamTurnPreparer
         private ProjectFileIntake $projectFiles,
         private ChatRunMessageAnswer $messageAnswers,
         private StreamGuestTrial $guestTrial,
-        private ChatWriters $writers,
+        private SharedChatTurns $turns,
     ) {
     }
 
     /**
-     * Whether the turn may write into the chat it names. Asked before
-     * anything else of it happens: a turn that may not must not become the
-     * running answer of somebody else's chat.
+     * Whether the turn may write into the chat it names, and may start now.
+     * Asked before anything else of it happens: a turn that may not must not
+     * become the running answer of somebody else's chat.
      *
-     * @return bool false when it may not; the client already got the error event
+     * @return bool false when it may not, or has to wait; the client already got the event that says so
      */
     public function admit(SseWriter $sse, StreamTurnRequest $turn, StreamTurnState $state): bool
     {
         if (!$turn->incognito) {
             $chat = $this->em->getRepository(Chat::class)->find((int) $turn->chatId);
-            if (!$chat || !$this->mayWrite($turn->caller, $chat)) {
-                $sse->send('error', ['error' => 'Chat not found or access denied']);
+            if (!$chat || !$this->turns->mayWrite($turn->caller, $chat)) {
+                $sse->send('error', ['error' => self::NO_ACCESS]);
 
                 return false;
             }
@@ -84,7 +91,48 @@ final readonly class StreamTurnPreparer
             return false;
         }
 
-        return true;
+        return null === $state->chat || !$this->turns->takesTurns($turn, $state->chat) || $this->isNext($sse, $turn, $state, $state->chat);
+    }
+
+    /**
+     * Where several people write, one answer comes after the other. A message
+     * that comes too early is stored and seen like any other; a worker
+     * answers it when its turn comes. The chat stays locked until this turn
+     * has its message stored, so of two people who write in the same moment
+     * one is first. The other had to wait for that, so the right to write is
+     * asked once more.
+     */
+    private function isNext(SseWriter $sse, StreamTurnRequest $turn, StreamTurnState $state, Chat $chat): bool
+    {
+        $state->unlock = $this->turns->lock($chat);
+        if (!$this->turns->mayWrite($turn->caller, $chat)) {
+            $sse->send('error', ['error' => self::NO_ACCESS]);
+
+            return false;
+        }
+        if (null !== $turn->input->waitingMessageId) {
+            $state->incoming = $this->turns->claim($turn->input->waitingMessageId, $chat);
+
+            return null !== $state->incoming;
+        }
+        if ($this->turns->isFree($chat)) {
+            return true;
+        }
+        if ($turn->input->continueMessageId) {
+            $sse->send('error', ['error' => self::CANNOT_CONTINUE_NOW, 'trackId' => $turn->trackId]);
+
+            return false;
+        }
+
+        $state->quotedMessageId = $this->provenQuoteSource($turn, $state);
+        $this->createIncoming($turn, $state, Message::STATUS_WAITING);
+        if ($this->attachFiles($sse, $turn, $state)) {
+            $message = $state->incoming();
+            $this->turns->wait($message, $turn);
+            $sse->send('message_waiting', ['messageId' => $message->getId(), 'chatId' => $message->getChatId(), 'trackId' => $turn->trackId]);
+        }
+
+        return false;
     }
 
     /**
@@ -100,7 +148,10 @@ final readonly class StreamTurnPreparer
 
         $state->quotedMessageId = $this->provenQuoteSource($turn, $state);
         $this->answerOpenQuestions($turn, $state);
-        $this->createIncoming($turn, $state);
+        $isNew = null === $state->incoming;
+        if ($isNew) {
+            $this->createIncoming($turn, $state);
+        }
 
         // #1024: the operator's prompt goes to WhatsApp before the answer, so
         // the whole exchange shows there. Not for widget or guest callers, the
@@ -112,7 +163,14 @@ final readonly class StreamTurnPreparer
         }
 
         // The turn is accepted: a guest pays for it now, however it ends.
-        return $this->attachFiles($sse, $turn, $state) && $this->guestTrial->spend($sse, $turn, $state);
+        if (!$this->attachFiles($sse, $turn, $state) || !$this->guestTrial->spend($sse, $turn, $state)) {
+            return false;
+        }
+        if ($isNew && null !== $state->unlock && null === $state->continued) {
+            $this->turns->announce($state->incoming());
+        }
+
+        return true;
     }
 
     /**
@@ -139,6 +197,8 @@ final readonly class StreamTurnPreparer
             'client_country' => $turn->caller->clientCountry,
             // Lets a long media render be cancelled from another worker.
             'track_id' => (string) $turn->trackId,
+            // A worker does not sit and watch a run that goes on in the background.
+            ...(null !== $turn->input->waitingMessageId ? [ChatLoopTurn::UNFOLLOWED => true] : []),
             // #1146: the media handler bills a render the moment the provider
             // does, so a disconnect cannot skip it (`usage_recorded`).
             'record_media_usage' => true,
@@ -195,14 +255,6 @@ final readonly class StreamTurnPreparer
         }
 
         return $this->withProject($this->withModelAndPrompt($processingOptions, $turn), $turn, $state);
-    }
-
-    /** A visitor writes with the account of the site: never into what others lent that account. */
-    private function mayWrite(StreamCaller $caller, Chat $chat): bool
-    {
-        return null === $caller->personId()
-            ? $chat->getUserId() === $caller->user->getId()
-            : $this->writers->allows($caller->user, $chat);
     }
 
     /**
@@ -273,7 +325,7 @@ final readonly class StreamTurnPreparer
         return null;
     }
 
-    private function createIncoming(StreamTurnRequest $turn, StreamTurnState $state): void
+    private function createIncoming(StreamTurnRequest $turn, StreamTurnState $state, string $status = 'processing'): void
     {
         $continued = (bool) $turn->input->continueMessageId;
 
@@ -291,7 +343,7 @@ final readonly class StreamTurnPreparer
         $incoming->setLanguage($state->continued ? $state->continued->getLanguage() : $turn->caller->uiLanguage);
         $incoming->setText($state->messageText);
         $incoming->setDirection('IN');
-        $incoming->setStatus($continued ? Message::STATUS_HIDDEN : 'processing');
+        $incoming->setStatus($continued ? Message::STATUS_HIDDEN : $status);
         $state->incoming = $incoming;
 
         // Incognito keeps the message transient: no id, and every setMeta()

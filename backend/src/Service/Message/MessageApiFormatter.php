@@ -6,7 +6,6 @@ namespace App\Service\Message;
 
 use App\AI\Exception\ChatFailureReason;
 use App\Entity\Message;
-use App\Repository\MessageRepository;
 use App\Repository\SearchResultRepository;
 use App\Service\Auth\ProviderDiagnosticsAccess;
 use App\Service\Chat\Shared\SharedChats;
@@ -33,7 +32,6 @@ final readonly class MessageApiFormatter
     private const MADE_BY_THE_APP = ['generated', 'compute'];
 
     public function __construct(
-        private MessageRepository $messageRepository,
         private SearchResultRepository $searchResultRepository,
         private DataUrlFixer $dataUrlFixer,
         private ProviderDiagnosticsAccess $diagnostics,
@@ -87,11 +85,15 @@ final readonly class MessageApiFormatter
     }
 
     /**
-     * @return array{authorId: ?int, replyTo: ?int}
+     * @return array{authorId: ?int, replyTo: ?int, waiting: bool}
      */
     private static function people(Message $message): array
     {
-        return ['authorId' => $message->authorId(), 'replyTo' => $message->replyTo()];
+        return [
+            'authorId' => $message->authorId(),
+            'replyTo' => $message->replyTo(),
+            'waiting' => Message::STATUS_WAITING === $message->getStatus(),
+        ];
     }
 
     /**
@@ -142,7 +144,7 @@ final readonly class MessageApiFormatter
 
     private static function isUnfinished(Message $message): bool
     {
-        return \in_array($message->getStatus(), StuckChatReaper::MESSAGE_STATUSES, true);
+        return \in_array($message->getStatus(), [...StuckChatReaper::MESSAGE_STATUSES, Message::STATUS_WAITING], true);
     }
 
     /**
@@ -303,18 +305,8 @@ final readonly class MessageApiFormatter
 
                 // Load actual search results from DB.
                 // Search results are stored on the INCOMING (user) message, but we need to display them
-                // on the OUTGOING (AI) message. So we need to find the previous incoming message.
-                $incomingMessage = $this->messageRepository->createQueryBuilder('prev')
-                    ->where('prev.chatId = :chatId')
-                    ->andWhere('prev.direction = :direction')
-                    ->andWhere('prev.unixTimestamp < :timestamp')
-                    ->setParameter('chatId', $m->getChatId())
-                    ->setParameter('direction', 'IN')
-                    ->setParameter('timestamp', $m->getUnixTimestamp())
-                    ->orderBy('prev.unixTimestamp', 'DESC')
-                    ->setMaxResults(1)
-                    ->getQuery()
-                    ->getOneOrNullResult();
+                // on the OUTGOING (AI) message.
+                $incomingMessage = $this->searchResultRepository->findQuestionFor($m);
 
                 if ($incomingMessage) {
                     $searchResults = $this->searchResultRepository->findByMessage($incomingMessage);

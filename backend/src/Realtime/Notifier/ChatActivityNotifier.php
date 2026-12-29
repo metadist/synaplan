@@ -66,13 +66,13 @@ final readonly class ChatActivityNotifier
     }
 
     /**
-     * One event for many viewers. The payload is only the chat id: a watcher
-     * reloads the thread, and a person whose access was just revoked must not
-     * receive message text in the push.
+     * One event for many viewers. The payload is only the chat id and who
+     * wrote (null for an answer): a watcher reloads the thread, and a person
+     * whose access was just revoked must not receive message text in the push.
      *
      * @param list<int> $userIds
      */
-    public function publishToUsers(Chat $chat, array $userIds, string $direction): void
+    public function publishToUsers(Chat $chat, array $userIds, string $direction, ?int $authorId = null): void
     {
         $chatId = $chat->getId();
         if (null === $chatId) {
@@ -93,6 +93,7 @@ final readonly class ChatActivityNotifier
             $this->publisher->publishMany($channels, self::EVENT, [
                 'chat_id' => $chatId,
                 'direction' => $direction,
+                'author_id' => $authorId,
                 'updated_at' => $chat->getUpdatedAt()->format(\DateTimeInterface::ATOM),
                 'preview' => null,
             ]);

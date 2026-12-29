@@ -87,7 +87,6 @@ final class MessageControllerExtractedMemoriesTest extends TestCase
             // a real instance with mocked collaborators is fine since the
             // memory-poll endpoint under test never calls format().
             new MessageApiFormatter(
-                $this->messageRepository,
                 $this->createMock(SearchResultRepository::class),
                 new DataUrlFixer(
                     $this->em,

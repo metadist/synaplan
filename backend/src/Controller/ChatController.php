@@ -674,6 +674,7 @@ class ChatController extends AbstractController
                                     new OA\Property(property: 'truncated', type: 'boolean', example: false, description: 'True on an answer that stopped at the output limit of the model and can be continued'),
                                     new OA\Property(property: 'authorId', type: 'integer', nullable: true, example: 12, description: 'Who wrote this message; null on an answer. Only in a chat several people write in. GET /api/v1/chats/{id}/members has the names.'),
                                     new OA\Property(property: 'replyTo', type: 'integer', nullable: true, example: null, description: 'The person this answer is for; null on a message of a person. Only in a chat several people write in.'),
+                                    new OA\Property(property: 'waiting', type: 'boolean', example: false, description: 'True on a message whose answer has not started yet, because another answer in the chat comes first. Only in a chat several people write in.'),
                                 ]
                             )
                         ),

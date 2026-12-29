@@ -278,6 +278,7 @@ final class CancelledTurnsTest extends TestCase
             new NullLogger(),
             ChatOfOnePerson::writers(),
             $shared ? new SharedChats($writers, $this->createStub(ShareRepository::class), $this->createStub(ChatRepository::class), $this->createStub(WriterNames::class)) : ChatOfOnePerson::shared(),
+            ChatOfOnePerson::turns(),
         );
     }
 

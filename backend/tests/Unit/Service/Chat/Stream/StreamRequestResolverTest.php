@@ -15,6 +15,7 @@ use App\Service\Chat\Stream\StreamCallerResolver;
 use App\Service\Chat\Stream\StreamRequestRejected;
 use App\Service\Chat\Stream\StreamRequestResolver;
 use App\Service\Chat\Stream\StreamTurnRequest;
+use App\Service\Chat\Stream\TurnLimits;
 use App\Service\Message\Processing\TurnHistoryLoader;
 use App\Service\Prompt\PromptService;
 use App\Service\RateLimitService;
@@ -279,8 +280,7 @@ final class StreamRequestResolverTest extends TestCase
             $agents ?? $this->createStub(StreamAgentPinResolver::class),
             $this->createStub(EntityManagerInterface::class),
             $this->createStub(PromptService::class),
-            $rateLimits,
-            new PremiumFeatureGate(new BillingService('', new StripePriceMap([]))),
+            new TurnLimits($rateLimits, new PremiumFeatureGate(new BillingService('', new StripePriceMap([])))),
             new NullLogger(),
         );
     }

@@ -42,6 +42,9 @@ final class StreamTurnState
     /** What the turn streams, from the moment a model may answer. */
     public ?StreamChunkRelay $relay = null;
 
+    /** Only where several people write: keeps the others from starting an answer until this turn has its message stored. */
+    public ?\Closure $unlock = null;
+
     /** What the turn processes: the person's text, or the continuation request. */
     public string $messageText;
 
@@ -70,6 +73,16 @@ final class StreamTurnState
     {
         if (null !== $this->continued && null !== $this->seam) {
             $this->continued->setText($this->seam->kept.$this->seam->dropped);
+        }
+    }
+
+    /** The next one may write in the chat. Safe to call twice. */
+    public function letNextIn(): void
+    {
+        $unlock = $this->unlock;
+        $this->unlock = null;
+        if (null !== $unlock) {
+            $unlock();
         }
     }
 

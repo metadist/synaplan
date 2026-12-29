@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Chat\Stream;
 
+use App\Repository\SharedChatRepository;
 use App\Repository\UserRepository;
 use App\Service\Chat\Stream\StreamFailureReporter;
 use App\Service\Chat\Stream\StreamMessageMeta;
@@ -39,6 +40,7 @@ class StreamCancellationTest extends TestCase
             new StreamMessageMeta(new NullLogger()),
             new NullLogger(),
             $users,
+            $this->createStub(SharedChatRepository::class),
         );
     }
 

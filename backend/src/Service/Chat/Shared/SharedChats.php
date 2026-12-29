@@ -91,17 +91,44 @@ final readonly class SharedChats
     }
 
     /**
-     * The messages of a chat as the model reads them: with the names of their
-     * authors when several people write there, else unchanged.
+     * The messages of a chat as the model reads them. When several people
+     * write there, with the names of their authors, and with every answer
+     * behind its own question: the next question may have been written
+     * before the answer was. Else unchanged.
      *
-     * @template TKey of array-key
+     * @param array<int, Message> $messages oldest first
      *
-     * @param array<TKey, Message> $messages
-     *
-     * @return array<TKey, Message>
+     * @return array<int, Message>
      */
     public function named(?int $chatId, array $messages): array
     {
-        return [] !== $messages && $this->countsId($chatId) ? $this->names->inFront($messages) : $messages;
+        return [] !== $messages && $this->countsId($chatId) ? $this->names->inFront(self::inTurns($messages)) : $messages;
+    }
+
+    /**
+     * @param array<int, Message> $messages
+     *
+     * @return list<Message>
+     */
+    private static function inTurns(array $messages): array
+    {
+        $turns = [];
+        $asked = [];
+        foreach ($messages as $message) {
+            $isAnswer = 'OUT' === $message->getDirection();
+            // The app of each person numbers their turns, so two people can have the same number.
+            $own = Message::personOf($message).':'.$message->getTrackingId();
+            $turn = $isAnswer ? $asked[$own] ?? null : null;
+            if (null !== $turn) {
+                $turns[$turn][] = $message;
+                continue;
+            }
+            $turns[] = [$message];
+            if (!$isAnswer) {
+                $asked[$own] = array_key_last($turns);
+            }
+        }
+
+        return array_merge(...$turns);
     }
 }

@@ -6,6 +6,7 @@ use App\AI\Stream\StreamChunk;
 use App\Entity\Message;
 use App\Entity\MessageMeta;
 use App\Entity\User;
+use App\Service\Chat\Shared\SharedChatTurns;
 use App\Service\Exception\OriginalMessageNotFoundException;
 use App\Service\Project\ProjectMemoryWall;
 use Doctrine\ORM\EntityManagerInterface;
@@ -26,6 +27,7 @@ final readonly class AgainHandler
         private MessageProcessor $messageProcessor,
         private MediaMarkerReader $mediaMarkerReader,
         private LoggerInterface $logger,
+        private SharedChatTurns $turns,
     ) {
     }
 
@@ -56,6 +58,10 @@ final readonly class AgainHandler
         // In a chat several people write in, everybody repeats their own questions only.
         if (!$originalMessage || $originalMessage->getUserId() !== $user->getId() || Message::personOf($originalMessage) !== $user->getId()) {
             throw new OriginalMessageNotFoundException();
+        }
+        if (!$this->turns->mayGoOn($originalMessage->getChat())) {
+            // This route answers at once and has no place in the line.
+            throw new \RuntimeException('Another answer is being written in this chat');
         }
 
         $mediaPrompt = $originalMessage->getMeta('media_prompt');

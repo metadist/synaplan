@@ -10,12 +10,19 @@ use App\Repository\SharedChatRepository;
 use App\Repository\ShareRepository;
 use App\Repository\UserRepository;
 use App\Service\Chat\Shared\ChatWriters;
+use App\Service\Chat\Shared\RunningAnswers;
 use App\Service\Chat\Shared\SharedChats;
+use App\Service\Chat\Shared\SharedChatTurns;
 use App\Service\Chat\Shared\WritableChats;
 use App\Service\Chat\Shared\WriterNames;
 use App\Service\Iam\AccessGate;
+use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\Store\InMemoryStore;
+use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
  * The rules for writing together over empty tables, for tests about a chat
@@ -55,6 +62,21 @@ final class ChatOfOnePerson
     public static function writers(): ChatWriters
     {
         return new ChatWriters(self::stub(WritableChats::class), self::stub(AccessGate::class), self::stub(UserRepository::class), self::shared(), self::stub(ChatRepository::class));
+    }
+
+    /** Lets every answer of the owner start at once. */
+    public static function turns(): SharedChatTurns
+    {
+        return new SharedChatTurns(
+            self::writers(),
+            self::shared(),
+            self::stub(RunningAnswers::class),
+            self::stub(SharedChatRepository::class),
+            new LockFactory(new InMemoryStore()),
+            self::stub(EntityManagerInterface::class),
+            self::stub(MessageBusInterface::class),
+            new NullLogger(),
+        );
     }
 
     /**

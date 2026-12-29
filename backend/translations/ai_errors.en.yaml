@@ -40,4 +40,5 @@ freeapi:
     user: 'To keep chatting now, ask your administrator to add an AI provider.'
 
 plan:
+  limit_reached: 'A usage limit was reached, so no answer was generated.'
   no_model: 'No model of your plan is available on this installation right now, so no answer was generated.'
