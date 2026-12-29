@@ -1283,6 +1283,8 @@
     "requestHeading": "Esta es la solicitud que se enviará.",
     "requestCut": "La solicitud es más larga de lo que se muestra aquí.",
     "requestCutFields": "Todos los datos con los que se rellena figuran debajo.",
+    "showWhole": "Mostrar todo el texto",
+    "showLess": "Mostrar menos",
     "emptyField": "Vacío",
     "mailNotConfigured": "El correo no está configurado. Las solicitudes nuevas aparecen aquí en Aprobaciones.",
     "status": {

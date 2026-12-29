@@ -80,7 +80,7 @@ describe('ApprovalCard', () => {
       '[data-testid="approval-preview"]'
     )
     expect(shown.text()).toContain('for n in range(3):\n    print(n)')
-    expect(shown.classes()).toContain('whitespace-pre-wrap')
+    expect(shown.get('span').classes()).toContain('whitespace-pre-wrap')
   })
 
   it('lists everything the call was given, by the names the server sends', () => {
@@ -113,25 +113,35 @@ describe('ApprovalCard', () => {
     expect(wrapper.get('[data-testid="approval-field-body"]').text()).toBe('bodyEmpty')
   })
 
-  it('keeps the place of an empty item and lets the keyboard reach a long text', () => {
+  it('keeps the place of an empty item', () => {
     const wrapper = mountCard(
       approval({
         title: 'append',
-        fields: [
-          { name: 'rows.0', label: 'rows 1', values: ['Ada', '', '42'] },
-          { name: 'body', label: 'body', values: ['x'.repeat(201)] },
-        ],
+        fields: [{ name: 'rows.0', label: 'rows 1', values: ['Ada', '', '42'] }],
       })
     )
     expect(
       wrapper.findAll('[data-testid="approval-field-rows.0"] dd').map((v) => v.text())
     ).toEqual(['Ada', 'Empty', '42'])
-    expect(wrapper.findAll('dd').map((v) => v.attributes('tabindex'))).toEqual([
-      undefined,
-      undefined,
-      undefined,
-      '0',
-    ])
+  })
+
+  it.each([
+    ['many lines', Array.from({ length: 9 }, (_, line) => `Line ${line}`).join('\n'), 'Line 7'],
+    ['many characters', `${'x'.repeat(499)}😀end`, '😀'],
+  ])('says that a text with %s goes on, and shows all of it', async (_case, text, last) => {
+    const wrapper = mountCard(
+      approval({ title: 'Mail', fields: [{ name: 'body', label: 'Text', values: [text] }] })
+    )
+    const value = () => wrapper.get('dd > span').element.textContent
+    expect(value()?.endsWith(last)).toBe(true)
+    expect(wrapper.find('[data-testid="approval-value-cut"]').exists()).toBe(true)
+
+    const button = wrapper.get('[data-testid="btn-approval-value-whole"]')
+    expect(button.text()).toBe('Show the whole text')
+    await button.trigger('click')
+    expect(value()).toBe(text)
+    expect(wrapper.find('[data-testid="approval-value-cut"]').exists()).toBe(false)
+    expect(button.attributes('aria-expanded')).toBe('true')
   })
 
   it('shows the headers of a request, which an argument may fill', () => {

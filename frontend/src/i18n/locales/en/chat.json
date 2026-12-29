@@ -1342,6 +1342,8 @@
     "requestHeading": "This is the request that will be sent.",
     "requestCut": "The request is longer than shown here.",
     "requestCutFields": "Every value it is filled with is listed below.",
+    "showWhole": "Show the whole text",
+    "showLess": "Show less",
     "emptyField": "Empty",
     "mailNotConfigured": "Email is not set up. New requests show up here in Approvals.",
     "status": {

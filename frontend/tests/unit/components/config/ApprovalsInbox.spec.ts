@@ -181,7 +181,9 @@ describe('ApprovalsInbox', () => {
     expect(
       wrapper
         .findAll('[data-testid="approval-decided-action"]')
-        .map((row) => row.findAll('p, dt, dd').map((line) => line.text()))
+        .map((row) =>
+          row.findAll('p, dt, dd, [data-testid="approval-preview"]').map((line) => line.text())
+        )
     ).toEqual([
       ['Send a mail', 'to: ada@example.com, subject: Offer — draft'],
       ['Save to your folder'],
