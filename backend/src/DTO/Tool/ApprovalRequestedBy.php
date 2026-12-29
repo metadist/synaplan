@@ -17,7 +17,7 @@ use OpenApi\Attributes as OA;
         new OA\Property(property: 'runId', type: 'integer', nullable: true),
         new OA\Property(property: 'nodeId', type: 'string', nullable: true),
         new OA\Property(property: 'agentId', type: 'integer', nullable: true),
-        new OA\Property(property: 'chatRunId', type: 'string', nullable: true, description: 'The chat run that waits for the decision; the card belongs to its answer.', example: '01JD6Q3Z8Y9X7W6V5T4S3R2Q1P'),
+        new OA\Property(property: 'chatRunId', type: 'string', nullable: true, description: 'The chat run that asked; the card belongs to its answer.', example: '01JD6Q3Z8Y9X7W6V5T4S3R2Q1P'),
     ]
 )]
 final class ApprovalRequestedBy
