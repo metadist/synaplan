@@ -58,6 +58,13 @@ take at most a quarter of `FRANKENPHP_STREAM_WORKER_NUM`, and at least one
 worker (4 of the default 16); the next person gets `503 export_busy` with
 `Retry-After: 60` at once and is asked to try again in a few minutes.
 
+A chat answer that works in steps (search, read a file, write one) needs a
+queue worker (`SYNAPLAN_ROLE=worker`) as well: the web request or the pump
+makes the first model call, and every step after it is a job on the
+`async_ai_high` queue. A worker does one job at a time, model call included,
+and the same workers answer Telegram, run the saved tasks a webhook starts
+and carry on after an approval. With all of them busy, the next step waits.
+
 ---
 
 ## Measured numbers (dev stack)
@@ -141,7 +148,22 @@ timings and counts only — never a prompt, an answer or a tool argument.
 | `FRANKENPHP_NUM_THREADS` | unset | Environment | Only when you must cap threads; it must exceed both pools together |
 | `RUNTIME.STREAM_PUMP`, `RUNTIME.STREAM_PUMP_PERCENT` | `off`, `0` | `BCONFIG`, owner 0 | You want the provider call out of the web request: start with `all` and a small percent, and turn on the relay to free the `streams` pool too |
 | Pump processes | 1 (compose service `pump`) | `docker compose up --scale pump=N`, or the chart's `pump.replicaCount` | Turns queue: answers start later while every pump process holds a turn |
+| Queue workers | 1 (compose service `worker`) | `docker compose up --scale worker=N`, or the chart's `worker.replicaCount` | Answers that use tools pause between their steps, or Telegram answers late |
 | `SYNAPLAN_RELAY`, `WATCHDOG_STREAM_SLOTS` | off, `320` | Environment, web role | The relay holds client connections in the watchdog instead of PHP; slots cap them per server |
+
+Every worker container reads the queues under a name of its own:
+`SYNAPLAN_SERVER_ID`, else its hostname. Scaled containers and pods have one
+by themselves. When you set `SYNAPLAN_SERVER_ID`, give each worker a
+different one; two workers with the same name run each other's jobs a second
+time.
+
+A worker that is told to stop finishes its job first, if the container's stop
+grace period allows (Docker: 10 seconds). Killed in the middle of a job, it
+takes the job up again when it starts under the same name. An update that
+replaces the container changes its hostname; the job then waits an hour
+before a worker takes it over. A step of a chat answer does not wait that
+long: it starts again within minutes. A fixed `SYNAPLAN_SERVER_ID` for the
+worker avoids the wait.
 
 `RUNTIME_OPTIONS.md` lists every runtime switch;
 [`EGRESS.md`](EGRESS.md) explains the outbound filter.

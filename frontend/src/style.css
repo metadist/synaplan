@@ -276,7 +276,7 @@
     /* #5e5e5e on #fafafa is 6.2:1 (+27% over the old #6b6b6b on #f5f5f5),
        giving secondary copy real headroom above AA. */
     --txt-secondary: #5e5e5e;
-    /* Empty "-- Select Model --" row only. Quieter than a real model name
+    /* A model field with nothing chosen. Quieter than a real model name
        (#000, ~19:1) and quieter than secondary ink (#5e5e5e, ~6.2:1),
        still 4.6:1 on the light dropdown panel (#ededed / #f5f5f8). */
     --txt-model-placeholder: #6b6b6b;

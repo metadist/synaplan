@@ -205,21 +205,17 @@
                 data-testid="btn-model-dropdown"
                 @click="toggleDropdown(capability as Capability)"
               >
-                <span class="flex items-center gap-2 truncate">
-                  <span
-                    class="truncate"
-                    :class="{
-                      'txt-model-placeholder': !getSelectedModelObj(capability as Capability),
-                    }"
-                    >{{ getSelectedModelLabel(capability as Capability) }}</span
-                  >
-                  <ModelCostBadge
-                    v-if="getSelectedModelObj(capability as Capability)"
-                    :model="getSelectedModelObj(capability as Capability)!"
-                    :peers="getModelsByPurpose(capability as Capability)"
-                    :capability="capability"
-                  />
-                </span>
+                <ModelNameWithCost
+                  :name="getSelectedModelLabel(capability as Capability)"
+                  :name-class="
+                    getSelectedModelObj(capability as Capability)
+                      ? undefined
+                      : 'txt-model-placeholder'
+                  "
+                  :model="getSelectedModelObj(capability as Capability)"
+                  :peers="getModelsByPurpose(capability as Capability)"
+                  :capability="capability"
+                />
               </button>
               <div class="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">
                 <ServiceIcon
@@ -278,16 +274,6 @@
                 </div>
                 <div class="flex min-h-0 flex-col gap-1 overflow-y-auto pt-2">
                   <button
-                    type="button"
-                    class="dropdown-item w-full"
-                    data-testid="btn-model-option"
-                    @click="selectModel(capability as Capability, null)"
-                  >
-                    <span class="txt-model-placeholder">{{
-                      $t('config.aiModels.selectModel')
-                    }}</span>
-                  </button>
-                  <button
                     v-for="model in visibleModelsFor(capability as Capability)"
                     :key="model.id"
                     type="button"
@@ -301,21 +287,27 @@
                   >
                     <ServiceIcon :service="model.service" :size="20" />
                     <div class="flex-1 min-w-0 text-left">
-                      <div class="flex items-center gap-2">
-                        <span class="font-medium truncate">{{ model.name }}</span>
-                        <ModelCostBadge
-                          :model="model"
-                          :peers="getModelsByPurpose(capability as Capability)"
-                          :capability="capability"
-                        />
-                      </div>
+                      <ModelNameWithCost
+                        :name="model.name"
+                        name-class="font-medium"
+                        :model="model"
+                        :peers="getModelsByPurpose(capability as Capability)"
+                        :capability="capability"
+                      />
                       <div class="text-xs txt-secondary truncate">
                         {{ withReleaseMonth(model.service, model.released, locale) }}
                       </div>
                     </div>
                   </button>
                   <p
-                    v-if="
+                    v-if="getModelsByPurpose(capability as Capability).length === 0"
+                    class="px-3 py-2 text-sm txt-secondary"
+                    data-testid="text-model-choice-none"
+                  >
+                    {{ $t('config.aiModels.noModelsAvailable') }}
+                  </p>
+                  <p
+                    v-else-if="
                       dropdownFilter.trim() &&
                       visibleModelsFor(capability as Capability).length === 0
                     "
@@ -772,7 +764,7 @@ import SortIndicator from '@/components/config/SortIndicator.vue'
 import TabNav, { type TabNavItem } from '@/components/TabNav.vue'
 import ServiceIcon from '@/components/icons/ServiceIcon.vue'
 import DefaultModelChangeOffer from '@/components/DefaultModelChangeOffer.vue'
-import ModelCostBadge from '@/components/ModelCostBadge.vue'
+import ModelNameWithCost from '@/components/ModelNameWithCost.vue'
 import { useNotification } from '@/composables/useNotification'
 import { serviceColors } from '@/mocks/aiModels'
 import {
@@ -1507,7 +1499,7 @@ const toggleDropdown = (capability: Capability) => {
   }
 }
 
-const selectModel = async (capability: Capability, modelId: number | null) => {
+const selectModel = async (capability: Capability, modelId: number) => {
   openDropdown.value = null
   const previousModelId = defaultConfig.value[capability]
 
@@ -1524,8 +1516,8 @@ const selectModel = async (capability: Capability, modelId: number | null) => {
   // confirm, which atomically updates the BCONFIG row AND queues the
   // re-vectorize job — replacing what saveDefaultModels would do for
   // this single capability. Skip routing if the user picked the same
-  // model (no-op) or the "(none)" option.
-  if (capability === 'VECTORIZE' && modelId !== null && modelId !== previousModelId) {
+  // model (no-op).
+  if (capability === 'VECTORIZE' && modelId !== previousModelId) {
     const target = getModelsByPurpose(capability).find((m) => m.id === modelId)
     if (!target) return
 
@@ -1575,31 +1567,29 @@ const selectModel = async (capability: Capability, modelId: number | null) => {
   // values into defaultConfig.
   const saveTarget = { scope: defaultsScope.value, value: modelId }
 
-  if (modelId !== null) {
-    try {
-      const check = await checkModelAvailability(modelId)
+  try {
+    const check = await checkModelAvailability(modelId)
 
-      if (!check.available) {
-        if (saveTarget.scope === defaultsScope.value) {
-          defaultConfig.value[capability] = previousModelId
-        }
-        const modelName =
-          getModelsByPurpose(capability).find((m) => m.id === modelId)?.name || `ID ${modelId}`
-        if (check.env_var) {
-          warning(
-            t('config.aiModels.modelNotConfigured', {
-              model: modelName,
-              envVar: check.env_var,
-            })
-          )
-        } else {
-          showError(t('config.aiModels.modelNotAvailable', { model: modelName }))
-        }
-        return
+    if (!check.available) {
+      if (saveTarget.scope === defaultsScope.value) {
+        defaultConfig.value[capability] = previousModelId
       }
-    } catch (error) {
-      console.error('Failed to check model availability:', error)
+      const modelName =
+        getModelsByPurpose(capability).find((m) => m.id === modelId)?.name || `ID ${modelId}`
+      if (check.env_var) {
+        warning(
+          t('config.aiModels.modelNotConfigured', {
+            model: modelName,
+            envVar: check.env_var,
+          })
+        )
+      } else {
+        showError(t('config.aiModels.modelNotAvailable', { model: modelName }))
+      }
+      return
     }
+  } catch (error) {
+    console.error('Failed to check model availability:', error)
   }
 
   await saveConfiguration(capability, saveTarget)
@@ -1835,14 +1825,8 @@ function warnReplacedChoice(
 
 const saveConfiguration = async (
   capability: Capability,
-  target?: { scope: DefaultsScope; value: number | null }
+  { scope, value }: { scope: DefaultsScope; value: number }
 ) => {
-  const scope = target?.scope ?? defaultsScope.value
-  const value = target ? target.value : defaultConfig.value[capability]
-  if (value === null) {
-    return
-  }
-
   saving.value = true
   try {
     // Only the capability the person just changed. The dropdown may show a

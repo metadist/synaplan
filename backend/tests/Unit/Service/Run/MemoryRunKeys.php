@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Run;
 
 use App\Service\Run\RunKeys;
+use App\Service\Run\RunStoreUnavailable;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Clock\MockClock;
 
@@ -38,15 +39,26 @@ final class MemoryRunKeys implements RunKeys
     /** Runs while a reader waits for an event, as a worker does meanwhile. */
     public ?\Closure $whileAwaiting = null;
 
+    /** The store does not answer what a run reads or logs, as in an outage of Redis. */
+    public bool $away = false;
+
     public function __construct(private readonly ClockInterface $clock)
     {
     }
 
     public function get(string $key): ?string
     {
+        $this->answer();
         $this->sweep($key);
 
         return $this->strings[$key]['value'] ?? null;
+    }
+
+    private function answer(): void
+    {
+        if ($this->away) {
+            throw new RunStoreUnavailable();
+        }
     }
 
     public function set(string $key, string $value, ?int $ttlSeconds): bool
@@ -135,6 +147,7 @@ final class MemoryRunKeys implements RunKeys
 
     public function range(string $key, int $start, int $stop): array
     {
+        $this->answer();
         $this->sweep($key);
         $items = $this->lists[$key]['items'] ?? [];
         if (-1 === $stop) {
@@ -178,6 +191,7 @@ final class MemoryRunKeys implements RunKeys
 
     public function appendEvent(string $seqKey, string $listKey, string $runKey, string $body): ?int
     {
+        $this->answer();
         $this->sweep($runKey);
         if (!isset($this->strings[$runKey])) {
             return null;

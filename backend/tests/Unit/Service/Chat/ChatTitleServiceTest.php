@@ -17,6 +17,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\Lock\Exception\LockAcquiringException;
+use Symfony\Component\Lock\Exception\LockConflictedException;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\PersistingStoreInterface;
+use Symfony\Component\Lock\Store\InMemoryStore;
 
 /**
  * Web chats used to store the raw truncated first user message as their title,
@@ -35,6 +40,12 @@ final class ChatTitleServiceTest extends TestCase
     private AiFacade&MockObject $aiFacade;
     private MessageRepository&MockObject $messageRepository;
     private EntityManagerInterface&MockObject $em;
+    private LockFactory $locks;
+
+    protected function setUp(): void
+    {
+        $this->locks = new LockFactory(new InMemoryStore());
+    }
 
     private function createService(?string $aiReply = 'Invoice import problem'): ChatTitleService
     {
@@ -63,6 +74,7 @@ final class ChatTitleServiceTest extends TestCase
             $this->createStub(UserRepository::class),
             $this->createStub(RateLimitService::class),
             $this->em,
+            $this->locks,
             new NullLogger(),
         );
     }
@@ -73,13 +85,14 @@ final class ChatTitleServiceTest extends TestCase
      *
      * @param array{messages: mixed, options: array<string, mixed>}|null $captured
      */
-    private function createServiceCapturingTheRequest(?array &$captured): ChatTitleService
+    private function createServiceCapturingTheRequest(?array &$captured, ?\Closure $meanwhile = null): ChatTitleService
     {
         $service = $this->createService();
 
         $this->aiFacade = $this->createMock(AiFacade::class);
         $this->aiFacade->method('chat')->willReturnCallback(
-            function (array|string $messages, ?int $userId, array $options) use (&$captured): array {
+            function (array|string $messages, ?int $userId, array $options) use (&$captured, $meanwhile): array {
+                null === $meanwhile || $meanwhile();
                 $captured = ['messages' => $messages, 'options' => $options];
 
                 return ['content' => 'Greeting', 'provider' => 'ollama', 'model' => 'llama3.2', 'usage' => []];
@@ -96,6 +109,7 @@ final class ChatTitleServiceTest extends TestCase
             $this->createStub(UserRepository::class),
             $this->createStub(RateLimitService::class),
             $this->em,
+            $this->locks,
             new NullLogger(),
         );
     }
@@ -147,6 +161,70 @@ final class ChatTitleServiceTest extends TestCase
 
         self::assertSame('Invoice import problem', $title);
         self::assertSame('Invoice import problem', $chat->getTitle());
+    }
+
+    /** The worker that posted the answer named the chat while the stream of the same turn was on its way here. */
+    public function testATitleGivenInTheMeantimeIsHandedOnAndNotPaidAgain(): void
+    {
+        $service = $this->createService();
+        $this->withHistory($this->oneCompleteTurn());
+        $this->em->method('refresh')->willReturnCallback(function (object $chat): void {
+            self::assertInstanceOf(Chat::class, $chat);
+            self::assertFalse($this->locks->createLock('chat-title-7')->acquire(), 'read only once nobody else is at it');
+            $chat->setTitle('Greeting');
+        });
+        $this->aiFacade->expects($this->never())->method('chat');
+
+        self::assertSame('Greeting', $service->titleWebChatIfNeeded($this->chat(), 1));
+    }
+
+    /** @return iterable<string, array{?string}> */
+    public static function whatTheOtherLeft(): iterable
+    {
+        yield 'a title' => ['Greeting'];
+        yield 'none: it failed, or it takes longer than its lock lasts' => [null];
+    }
+
+    #[DataProvider('whatTheOtherLeft')]
+    public function testWhoeverHadToWaitNeverPaysForATitle(?string $stored): void
+    {
+        $store = $this->createMock(PersistingStoreInterface::class);
+        $store->expects($this->exactly(2))->method('save')->willReturnOnConsecutiveCalls(self::throwException(new LockConflictedException()), null);
+        $store->expects($this->once())->method('delete');
+        $this->locks = new LockFactory($store);
+        $service = $this->createService();
+        $this->withHistory($this->oneCompleteTurn());
+        $this->em->method('refresh')->willReturnCallback(static function (object $chat) use ($stored): void {
+            self::assertInstanceOf(Chat::class, $chat);
+            $chat->setTitle($stored);
+        });
+        $this->aiFacade->expects($this->never())->method('chat');
+
+        self::assertSame($stored, $service->titleWebChatIfNeeded($this->chat(), 1));
+    }
+
+    public function testNobodyElseTitlesTheChatWhileTheModelAnswers(): void
+    {
+        $service = $this->createServiceCapturingTheRequest($captured, function (): void {
+            self::assertFalse($this->locks->createLock('chat-title-7')->acquire(), 'the second waits');
+            self::assertTrue($this->locks->createLock('chat-title-8')->acquire(), 'another chat does not');
+        });
+        $this->withHistory($this->oneCompleteTurn());
+
+        self::assertSame('Greeting', $service->titleWebChatIfNeeded($this->chat(), 1));
+        self::assertTrue($this->locks->createLock('chat-title-7')->acquire(), 'given back');
+    }
+
+    public function testWithoutTheLockTheChatStaysUntitledAndTheTurnGoesOn(): void
+    {
+        $store = $this->createStub(PersistingStoreInterface::class);
+        $store->method('save')->willThrowException(new LockAcquiringException('redis is away'));
+        $this->locks = new LockFactory($store);
+        $service = $this->createService();
+        $this->withHistory($this->oneCompleteTurn());
+        $this->aiFacade->expects($this->never())->method('chat');
+
+        self::assertNull($service->titleWebChatIfNeeded($this->chat(), 1));
     }
 
     /**

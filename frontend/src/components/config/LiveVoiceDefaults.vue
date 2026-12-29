@@ -24,12 +24,11 @@
           data-testid="select-live-voice-model"
           @click="toggle('model')"
         >
-          <span class="flex items-center gap-2 truncate">
-            <span class="truncate">{{
-              selectedModel?.name || t('config.aiModels.selectModel')
-            }}</span>
-            <ModelCostBadge v-if="selectedPriced" :model="selectedPriced" :peers="pricedModels" />
-          </span>
+          <ModelNameWithCost
+            :name="selectedModel?.name || t('config.aiModels.selectModel')"
+            :model="selectedPriced"
+            :peers="pricedModels"
+          />
         </button>
         <div class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2">
           <ServiceIcon :service="selectedModel?.provider ?? ''" :size="16" />
@@ -65,14 +64,12 @@
             >
               <ServiceIcon :service="model.provider ?? ''" :size="20" />
               <span class="min-w-0 flex-1 text-left">
-                <span class="flex items-center gap-2">
-                  <span class="truncate font-medium">{{ model.name }}</span>
-                  <ModelCostBadge
-                    v-if="pricedById.get(model.id ?? -1)"
-                    :model="pricedById.get(model.id ?? -1)!"
-                    :peers="pricedModels"
-                  />
-                </span>
+                <ModelNameWithCost
+                  :name="model.name ?? ''"
+                  name-class="font-medium"
+                  :model="pricedById.get(model.id ?? -1)"
+                  :peers="pricedModels"
+                />
                 <span class="block truncate text-xs txt-secondary">{{
                   withReleaseMonth(voiceCompany(model.provider ?? ''), model.released, locale)
                 }}</span>
@@ -173,7 +170,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronDownIcon, CpuChipIcon, SpeakerWaveIcon } from '@heroicons/vue/24/outline'
-import ModelCostBadge from '@/components/ModelCostBadge.vue'
+import ModelNameWithCost from '@/components/ModelNameWithCost.vue'
 import LiveVoiceMenuFilter from '@/components/config/LiveVoiceMenuFilter.vue'
 import ServiceIcon from '@/components/icons/ServiceIcon.vue'
 import type { LiveVoiceModel } from '@/services/api/liveVoiceApi'
