@@ -38,7 +38,6 @@ function mountChatMessage(props: {
   isGuestMode?: boolean
   canRewrite?: boolean
   quotedText?: string | null
-  tool?: { command?: string; icon: string; label: string } | null
   status?: 'sent' | 'failed' | 'rate_limited'
 }) {
   return mount(ChatMessage, {
@@ -50,7 +49,6 @@ function mountChatMessage(props: {
       isGuestMode: props.isGuestMode,
       canRewrite: props.canRewrite,
       quotedText: props.quotedText,
-      tool: props.tool,
       status: props.status,
     },
     global: {
@@ -66,7 +64,6 @@ function mountChatMessage(props: {
         MessageFeedbacks: true,
         ServiceIcon: true,
         ModelCostBadge: true,
-        ToolBadge: true,
         TaskPlanBubble: true,
         MediaJobStatus: true,
         ExternalLinkWarning: true,
