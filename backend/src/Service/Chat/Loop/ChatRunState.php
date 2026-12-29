@@ -14,6 +14,8 @@ use App\Service\Run\ShortLivedRunState;
  *
  * The system prompt is not stored whole: the project part is resolved again
  * at every unit, so a chat moved out of its project loses it at once.
+ *
+ * @phpstan-import-type Options from ChatRunThinkingLevel
  */
 final class ChatRunState implements ShortLivedRunState
 {
@@ -177,6 +179,9 @@ final class ChatRunState implements ShortLivedRunState
 
     /** The most tokens one call of this run may write, thinking included; null leaves it to the provider. */
     public ?int $maxOutput = null;
+
+    /** @var Options how much the model thinks in this run, as the turn's first call was sent; {@see ChatRunThinkingLevel::onCall()} */
+    public array $thinking = [];
 
     /** The notes the older, folded part of the transcript became (03 §1.5); null before the first compaction. */
     public ?ChatRunNotes $notes = null;

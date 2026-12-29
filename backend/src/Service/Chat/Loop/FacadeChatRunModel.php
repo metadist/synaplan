@@ -17,8 +17,8 @@ use Psr\Log\LoggerInterface;
  * model the turn chose, so usage is recorded and billed per call. A model
  * without native tool calls gets the tools as text.
  *
- * With a listener the call streams, and the listener gets only the
- * answer's visible text.
+ * With a listener or a thinking level the call streams, and the listener
+ * gets only the answer's visible text.
  */
 final readonly class FacadeChatRunModel implements ChatRunModel
 {
@@ -36,7 +36,7 @@ final readonly class FacadeChatRunModel implements ChatRunModel
     public function call(ChatRunState $state, array $messages, array $tools, ?string $toolChoice, ?callable $onText = null, ?int $maxTokens = null): ChatRunReply
     {
         $provider = $state->provider ?? $this->models->getDefaultProvider($state->userId, 'chat');
-        $options = ['provider' => $provider, 'usage_turn_id' => 'chat-run-'.$state->runId];
+        $options = [...ChatRunThinkingLevel::onCall($state, $maxTokens), 'provider' => $provider, 'usage_turn_id' => 'chat-run-'.$state->runId];
         // The chat's key: each step resends the transcript and appends to it.
         if ($state->chatId > 0) {
             $options[PromptCacheKey::OPTION] = PromptCacheKey::forChat($state->chatId);
@@ -53,7 +53,8 @@ final readonly class FacadeChatRunModel implements ChatRunModel
         }
         // Without native tool calls the tools go as text, which the streamed call reads.
         $asText = !$this->loopModels->sendsTools($provider, $state->model);
-        $stream = null !== $onText || $asText;
+        // At the run's level a finish call may think for minutes. Unstreamed, that silence ends it at the client's idle limit.
+        $stream = null !== $onText || $asText || isset($options['reasoning']);
         $onText ??= static function (string $text): void {
         };
         if ($asText) {
