@@ -302,14 +302,15 @@ final readonly class InternalEmailService
      * @param string                                                            $subject     Localized subject (caller resolves the locale)
      * @param string                                                            $markdown    Result text in markdown
      * @param list<array{path: string, type?: string|null, name?: string|null}> $attachments Absolute file paths (+ optional media kind and the name the person knows)
+     * @param array<string, string>                                             $literals    Text by its placeholder in $markdown, shown as it stands: nothing in it becomes formatting or a link
      */
-    public function sendTaskResultEmail(string $to, string $subject, string $markdown, array $attachments = [], ?string $locale = null, ?string $replyTo = null): void
+    public function sendTaskResultEmail(string $to, string $subject, string $markdown, array $attachments = [], ?string $locale = null, ?string $replyTo = null, array $literals = []): void
     {
         $fromEmail = $this->configuredAddress('APP_SENDER_EMAIL') ?? 'noreply@synaplan.com';
         $fromName = $_ENV['APP_SENDER_NAME'] ?? 'Synaplan';
 
         $formatter = new MarkdownEmailFormatter();
-        $htmlBody = $formatter->toFragment($markdown);
+        $htmlBody = $formatter->toFragment($markdown, $literals);
 
         // Split attachments: first image becomes the inline (CID) hero image.
         $inlineImagePath = null;
@@ -342,7 +343,7 @@ final readonly class InternalEmailService
             ->from(sprintf('%s <%s>', $fromName, $fromEmail))
             ->to($to)
             ->subject($subject)
-            ->text($markdown)
+            ->text(strtr($markdown, $literals))
             ->html($formatter->wrapDocument($htmlBody));
         if (null !== $replyTo) {
             $email->replyTo($replyTo);
@@ -451,16 +452,20 @@ final readonly class InternalEmailService
     public function sendApprovalDigestEmail(string $to, array $actions, int $count, string $locale): void
     {
         $frontendUrl = $_ENV['FRONTEND_URL'] ?? $_ENV['APP_URL'] ?? 'http://localhost:5173';
-        $lines = array_map(static fn (string $action): string => '- '.$action, array_slice($actions, 0, 20));
+        $literals = [];
+        foreach (array_slice($actions, 0, 20) as $number => $action) {
+            $literals['%action'.$number.'%'] = $action;
+        }
         $this->sendTaskResultEmail(
             $to,
             $this->translator->trans('email.approval_digest.subject', ['%count%' => $count], 'emails', $locale),
             $this->translator->trans(
                 'email.approval_digest.body',
-                ['%list%' => implode("\n", $lines), '%url%' => $frontendUrl.'/channels/approvals'],
+                ['%list%' => '- '.implode("\n- ", array_keys($literals)), '%url%' => $frontendUrl.'/channels/approvals'],
                 'emails',
                 $locale
             ),
+            literals: $literals,
         );
     }
 
