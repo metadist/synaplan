@@ -1,14 +1,14 @@
 <template>
   <div
-    class="app-screen bg-light-bg dark:bg-dark-bg flex items-start justify-center px-4 py-12 relative scroll-thin"
+    class="app-screen flex items-start justify-center px-4 py-12 relative scroll-thin"
     data-testid="page-account-deletion"
   >
     <div class="absolute inset-0 overflow-hidden pointer-events-none">
       <div
-        class="absolute top-0 left-1/4 w-96 h-96 bg-primary/5 dark:bg-primary/10 rounded-full blur-3xl animate-float"
+        class="absolute top-0 left-1/4 w-96 h-96 bg-brand/5 dark:bg-brand/10 rounded-full blur-3xl animate-float"
       ></div>
       <div
-        class="absolute bottom-0 right-1/4 w-96 h-96 bg-primary/5 dark:bg-primary/10 rounded-full blur-3xl animate-float-delayed"
+        class="absolute bottom-0 right-1/4 w-96 h-96 bg-brand/5 dark:bg-brand/10 rounded-full blur-3xl animate-float-delayed"
       ></div>
     </div>
 
@@ -58,7 +58,7 @@
               class="flex items-start gap-3 txt-secondary text-sm"
             >
               <span
-                class="flex-shrink-0 w-6 h-6 rounded-full bg-primary/10 text-[var(--brand)] text-xs font-semibold flex items-center justify-center"
+                class="flex-shrink-0 w-6 h-6 rounded-full bg-brand/10 text-[var(--brand)] text-xs font-semibold flex items-center justify-center"
               >
                 {{ index + 1 }}
               </span>

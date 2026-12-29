@@ -159,7 +159,9 @@ async function handleDelete(memory: UserMemory) {
     <!-- Empty State -->
     <div v-else-if="displayedMemories.length === 0" class="flex-1 flex items-center justify-center">
       <div class="text-center max-w-md">
-        <div class="w-16 h-16 mx-auto mb-4 rounded-full bg-chip flex items-center justify-center">
+        <div
+          class="w-16 h-16 mx-auto mb-4 rounded-full bg-[var(--bg-chip)] flex items-center justify-center"
+        >
           <Search class="txt-secondary" :size="32" />
         </div>
         <h3 class="text-lg font-semibold txt-primary mb-2">

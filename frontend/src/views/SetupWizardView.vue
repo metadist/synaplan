@@ -1,6 +1,6 @@
 <template>
   <div
-    class="app-screen bg-light-bg dark:bg-dark-bg flex flex-col relative px-4 py-6"
+    class="app-screen flex flex-col relative px-4 py-6"
     :style="{
       paddingTop: 'calc(env(safe-area-inset-top, 0px) + 3.5rem)',
       paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1.5rem)',

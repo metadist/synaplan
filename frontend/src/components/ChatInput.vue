@@ -121,13 +121,8 @@
 
       <div
         class="relative surface-card"
-        :class="[
-          { 'ring-2 ring-primary': isDragging },
-          bannerVisible ? 'max-sm:!rounded-t-none' : '',
-        ]"
+        :class="{ 'max-sm:!rounded-t-none': bannerVisible }"
         data-testid="comp-chat-input-shell"
-        @dragover.prevent="handleDragOver"
-        @dragleave.prevent="handleDragLeave"
       >
         <!-- Command Palette (outside overflow container) -->
         <CommandPalette
@@ -753,7 +748,6 @@ const { hideToolsSummary, collapseModelName, fitControlBar } = useControlBarFit(
   modelPicker,
   () => !isGuestMode.value
 )
-const isDragging = ref(false)
 const isFocused = ref(false)
 const isMobile = ref(window.innerWidth < 768)
 const fileSelectionModalVisible = ref(false)
@@ -1512,14 +1506,6 @@ const handleFileSelect = async (event: Event) => {
   target.value = ''
 }
 
-const handleDragOver = () => {
-  isDragging.value = true
-}
-
-const handleDragLeave = () => {
-  isDragging.value = false
-}
-
 const isComposerTextarea = (target: EventTarget | null): boolean => {
   if (!(target instanceof HTMLElement)) {
     return false
@@ -1628,7 +1614,6 @@ const handlePaste = async (event: ClipboardEvent) => {
 
 /** Attaches the files one after another. Answers how many of them are attached now. */
 const uploadFiles = async (files: File[]): Promise<number> => {
-  isDragging.value = false
   uploading.value = true
   let attached = 0
 
