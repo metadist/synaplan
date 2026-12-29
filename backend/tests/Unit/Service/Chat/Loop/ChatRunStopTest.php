@@ -41,7 +41,7 @@ final class ChatRunStopTest extends TestCase
         $starter = $this->createMock(ChatRunStarter::class);
         $starter->expects(self::once())->method('stop')->with($state->runId);
         $policy = $this->createMock(ChatRunReapPolicy::class);
-        $policy->expects(self::once())->method('stopWaiting')->with(self::callback(static fn (ChatRunState $s): bool => $s->runId === $state->runId));
+        $policy->expects(self::once())->method('stopIdle')->with(self::callback(static fn (ChatRunState $s): bool => $s->runId === $state->runId));
         $scripts = $this->createMock(ChatRunCodeStop::class);
         $scripts->expects(self::once())->method('stop');
         $media = $this->createMock(ChatRunMediaWait::class);

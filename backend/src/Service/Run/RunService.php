@@ -93,16 +93,16 @@ final readonly class RunService
 
     /**
      * A failed start leaves no run: the store may have kept one it did not
-     * confirm in time. A retry with the same key must open a run then, not
-     * find this one.
+     * confirm in time. The run goes first, and the key only after it: a retry
+     * with the same key would open a second run beside one that is left.
      */
     private function discard(string $runId, int $userId, ?string $idempotencyKey): void
     {
         try {
+            $this->store->forget($runId);
             if (null !== $idempotencyKey) {
                 $this->store->forgetStart($userId, $idempotencyKey, $runId);
             }
-            $this->store->forget($runId);
         } catch (RunStoreUnavailable $e) {
             $this->logger->warning('A run that failed to start may be left in the store', ['run_id' => $runId, 'exception' => $e]);
         }

@@ -43,7 +43,7 @@ final class MemoryRunKeys implements RunKeys
     public bool $away = false;
 
     /** Redis does the next write, but its answer comes too late for the caller. */
-    public bool $losesNextAnswer = false;
+    public ?string $losesAnswerOf = null;
 
     public function __construct(private readonly ClockInterface $clock)
     {
@@ -67,15 +67,15 @@ final class MemoryRunKeys implements RunKeys
     public function set(string $key, string $value, ?int $ttlSeconds): bool
     {
         $this->strings[$key] = ['value' => $value, 'expiresAt' => $this->expiry($ttlSeconds)];
-        $this->written();
+        $this->written('set');
 
         return true;
     }
 
-    private function written(): void
+    private function written(string $call): void
     {
-        if ($this->losesNextAnswer) {
-            $this->losesNextAnswer = false;
+        if ($call === $this->losesAnswerOf) {
+            $this->losesAnswerOf = null;
 
             throw new RunStoreUnavailable();
         }
@@ -173,6 +173,7 @@ final class MemoryRunKeys implements RunKeys
     public function addMember(string $key, string $member): void
     {
         $this->sets[$key][$member] = true;
+        $this->written('addMember');
     }
 
     public function removeMember(string $key, string $member): void

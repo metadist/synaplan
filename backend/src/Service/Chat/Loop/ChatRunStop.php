@@ -30,8 +30,8 @@ final readonly class ChatRunStop
         if (null === $state) {
             return;
         }
-        // A run that waits has no unit to see the stop: end it here.
-        $this->policy->stopWaiting($state);
+        // A run nobody works on has no unit to see the stop: end it here.
+        $this->policy->stopIdle($state);
         // A unit that waits for a script would hold the run until the script ends: end the script.
         $this->scripts->stop($state);
         // Only the jobs are stopped here; the run's unit writes their entries as stopped when it ends.

@@ -24,6 +24,8 @@ final readonly class ChatRunReapPolicy implements RunReapPolicy
     /** A run that waits for an answer is saved again this often, long before its checkpoint expires. */
     public const KEEP_ALIVE_SECONDS = 24 * 3600;
 
+    private const FIRST_UNIT = 1;
+
     public function __construct(
         private ChatRunStore $store,
         private ApprovalRepository $approvals,
@@ -96,13 +98,17 @@ final readonly class ChatRunReapPolicy implements RunReapPolicy
     }
 
     /**
-     * Ends a waiting run the moment its person stops it, not at the next
-     * reap: a film still being made stops at once. A run whose unit holds
-     * its claim right now is left to that unit and to the reaper.
+     * Ends a run nobody works on the moment its person stops it, not at the
+     * next reap: one that waits, so a film still being made stops at once,
+     * and one whose first unit has not begun. That unit may never have been
+     * queued, and until the reaper came the chat would take no message.
+     * A run whose unit holds its claim right now is left to that unit and
+     * to the reaper.
      */
-    public function stopWaiting(ChatRunState $state): bool
+    public function stopIdle(ChatRunState $state): bool
     {
-        return ChatRunStatus::Waiting === $state->status
+        return (ChatRunStatus::Waiting === $state->status || self::FIRST_UNIT === $state->expectedSeq())
+            && !$state->isTerminal()
             && $this->store->runs()->cancelRequested($state->runId)
             && $this->stop($state);
     }

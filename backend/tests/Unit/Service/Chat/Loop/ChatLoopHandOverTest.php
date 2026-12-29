@@ -736,14 +736,14 @@ final class ChatLoopHandOverTest extends ChatLoopCase
     public function testAStartThatFailsLeavesNoMessageBehind(): void
     {
         $this->model(new ScriptedChatRunModel());
-        $turn = $this->turn(queueDown: true);
+        $turn = $this->turn(startFails: true);
         $chatTurn = $this->chatTurn();
         $call = $turn->prepare($chatTurn, $this->choice(), $this->messages(), [], $this->options());
         self::assertNotNull($call);
 
         try {
             $turn->handOver($call, $chatTurn, $this->choice(), $this->firstAnswer('', 'web_search'), $this->stream(...), null);
-            self::fail('The start must fail with the queue.');
+            self::fail('The failed start must surface.');
         } catch (\RuntimeException) {
         }
 
@@ -827,7 +827,7 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         self::assertStringNotContainsString(ChatLoopPrompt::SEARCH_ASKED, (string) json_encode($call->messages));
     }
 
-    private function turn(string $env = '1', ?ProjectTurnContext $project = null, bool $queueDown = false, bool $sendsTools = true, ?\Closure $queued = null): ChatLoopTurn
+    private function turn(string $env = '1', ?ProjectTurnContext $project = null, bool $startFails = false, bool $sendsTools = true, ?\Closure $queued = null): ChatLoopTurn
     {
         $config = new ChatLoopConfig($this->createStub(ConfigRepository::class), $env);
         $models = $this->createStub(ModelConfigService::class);
@@ -844,8 +844,8 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         });
         $runs->method('findOneByUuid')->willReturnCallback(fn (): ?Run => $this->row);
         $bus = $this->createStub(MessageBusInterface::class);
-        if ($queueDown) {
-            $bus->method('dispatch')->willThrowException(new \RuntimeException('queue down'));
+        if ($startFails) {
+            $bus->method('dispatch')->willThrowException(new \RuntimeException('no handler'));
         } else {
             $bus->method('dispatch')->willReturnCallback(function (object $message) use ($queued): Envelope {
                 $this->bus->dispatch($message->runId(), $message->unit(), $message->seq(), 0);

@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Service\Run;
 
 use App\Service\Run\RunService;
 use App\Service\Run\RunStoreUnavailable;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Log\NullLogger;
 
 final class RunServiceTest extends RunKernelCase
@@ -98,14 +99,16 @@ final class RunServiceTest extends RunKernelCase
         self::assertSame($start->runId, $this->service()->start(7, 'click-1', 'step', $this->opener())->runId);
     }
 
-    /** Redis kept the run, but its answer came too late: the reaper would run it beside the error. */
-    public function testAStartTheStoreDidNotConfirmLeavesNoRun(): void
+    /** Redis kept the run and listed it, but its answer came too late: the reaper would run it beside the error. */
+    #[TestWith(['set'])]
+    #[TestWith(['addMember'])]
+    public function testAStartTheStoreDidNotConfirmLeavesNoRun(string $unconfirmed): void
     {
         $runId = '';
         try {
-            $this->service()->start(7, null, 'step', function (string $id) use (&$runId): TestRunState {
+            $this->service()->start(7, 'click-1', 'step', function (string $id) use (&$runId, $unconfirmed): TestRunState {
                 $runId = $id;
-                $this->keys->losesNextAnswer = true;
+                $this->keys->losesAnswerOf = $unconfirmed;
 
                 return new TestRunState($id);
             });
@@ -114,7 +117,31 @@ final class RunServiceTest extends RunKernelCase
         }
 
         self::assertNull($this->store->load($runId));
+        self::assertSame([], $this->store->activeRuns());
         self::assertSame([], $this->bus->queued);
+        self::assertTrue($this->service()->start(7, 'click-1', 'step', $this->opener())->opened);
+    }
+
+    /** The key goes last: without it a retry would open a second run beside the one that is left. */
+    public function testARunThatCouldNotBeRemovedKeepsItsKey(): void
+    {
+        $runId = '';
+        try {
+            $this->service()->start(7, 'click-1', 'step', function (string $id) use (&$runId): TestRunState {
+                $runId = $id;
+                $this->store->open(new TestRunState($id));
+                $this->keys->losesAnswerOf = 'set';
+
+                throw new \RuntimeException('boom');
+            });
+            self::fail('The failed open must surface.');
+        } catch (\RuntimeException $e) {
+            self::assertSame('boom', $e->getMessage());
+        }
+
+        $retry = $this->service()->start(7, 'click-1', 'step', $this->opener());
+
+        self::assertSame([$runId, false], [$retry->runId, $retry->opened]);
     }
 
     public function testARunOpenedUnderAnotherIdIsRefused(): void

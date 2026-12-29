@@ -62,7 +62,7 @@ final readonly class ChatRunStarter
                 $this->events->append($start->runId, ChatRunEvents::STARTED, ['chat_id' => $request->chatId]);
                 $this->announce($start->runId, $seeded, null !== $request->continues);
             } catch (RunStoreUnavailable) {
-                // The run is queued and will answer: only the first lines of its step list are missing.
+                // The run exists and will answer: only the first lines of its step list are missing.
             }
         }
 
