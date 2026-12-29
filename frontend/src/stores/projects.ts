@@ -116,20 +116,6 @@ export const useProjectsStore = defineStore('projects', () => {
     return project
   }
 
-  /**
-   * Reads one project again: what the server changed by itself, such as the
-   * currency a first cost gave it. A project that left the list meanwhile
-   * stays out, and a read that fails keeps what is there.
-   */
-  async function refresh(projectId: string): Promise<void> {
-    try {
-      const project = await projectsApi.get(projectId)
-      if (projectById(project.id)) projects.value = withProject(projects.value, project)
-    } catch {
-      // The next read of the list brings it.
-    }
-  }
-
   async function remove(projectId: string, mode: DeleteChatsMode): Promise<void> {
     await projectsApi.remove(projectId, mode)
     projects.value = projects.value.filter((p) => p.id !== projectId)
@@ -160,7 +146,6 @@ export const useProjectsStore = defineStore('projects', () => {
     loadOnce,
     create,
     update,
-    refresh,
     remove,
     reset,
   }

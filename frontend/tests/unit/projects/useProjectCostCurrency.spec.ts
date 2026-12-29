@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, ref } from 'vue'
+import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { useProjectCostCurrency } from '@/composables/useProjectCostCurrency'
 import type { ProjectItems } from '@/composables/useProjectItems'
 import type { BoardItem } from '@/services/api/projectBoardApi'
+import { projectsApi } from '@/services/api/projectsApi'
 import { useProjectsStore } from '@/stores/projects'
-import { boardItem } from './fixtures'
+import { boardItem, projectItem } from './fixtures'
 
 vi.mock('@/stores/auth', () => ({
   useAuthStore: () => ({ isAuthenticated: true, user: { id: 7 } }),
@@ -21,18 +23,23 @@ const cost = (n: number, amount: string, currency: string | null = null): BoardI
   })
 
 describe('the currency of a project, read again with its costs', () => {
+  const project = projectItem({ currency: 'USD' })
+  const other = projectItem({ id: '00000000-0000-4000-8000-0000000000bb', name: 'Garden' })
+  const get = vi.spyOn(projectsApi, 'get')
   let scope = effectScope()
-  let refresh = vi.fn()
 
   function watching(items: BoardItem[]) {
     const list = ref(items)
-    scope.run(() => useProjectCostCurrency(ref('p1'), { items: list } as unknown as ProjectItems))
+    scope.run(() =>
+      useProjectCostCurrency(ref(project.id), { items: list } as unknown as ProjectItems)
+    )
     return list
   }
 
   beforeEach(() => {
     setActivePinia(createPinia())
-    refresh = vi.spyOn(useProjectsStore(), 'refresh').mockResolvedValue(undefined)
+    useProjectsStore().projects = [other, project]
+    get.mockReset().mockResolvedValue({ ...project, currency: 'EUR' })
     scope = effectScope()
   })
 
@@ -40,15 +47,26 @@ describe('the currency of a project, read again with its costs', () => {
 
   it('reads the project again when a cost came, changed its amount or its currency, or left', async () => {
     const list = watching([])
-    expect(refresh).not.toHaveBeenCalled()
+    expect(get).not.toHaveBeenCalled()
 
     const steps = [[cost(1, '500.00')], [cost(1, '650.00')], [cost(1, '650.00', 'USD')], []]
     for (const [index, items] of steps.entries()) {
       list.value = items
       await nextTick()
-      expect(refresh).toHaveBeenCalledTimes(index + 1)
-      expect(refresh).toHaveBeenLastCalledWith('p1')
+      expect(get).toHaveBeenCalledTimes(index + 1)
+      expect(get).toHaveBeenLastCalledWith(project.id)
     }
+  })
+
+  it('shows the currency the server has now, and leaves the list in its order', async () => {
+    const list = watching([])
+
+    list.value = [cost(1, '500.00')]
+    await flushPromises()
+
+    const store = useProjectsStore()
+    expect(store.projectById(project.id)?.currency).toBe('EUR')
+    expect(store.projects.map((one) => one.id)).toEqual([other.id, project.id])
   })
 
   it('leaves the project alone when something else on the board changed', async () => {
@@ -59,6 +77,21 @@ describe('the currency of a project, read again with its costs', () => {
     list.value = [{ ...cost(1, '500.00'), title: 'Tiles' }]
     await nextTick()
 
-    expect(refresh).not.toHaveBeenCalled()
+    expect(get).not.toHaveBeenCalled()
+  })
+
+  it('keeps what is there when the read fails or the project left the list meanwhile', async () => {
+    const list = watching([])
+    const store = useProjectsStore()
+
+    get.mockRejectedValueOnce(new Error('offline'))
+    list.value = [cost(1, '500.00')]
+    await flushPromises()
+    expect(store.projectById(project.id)?.currency).toBe('USD')
+
+    store.projects = [other]
+    list.value = [cost(1, '650.00')]
+    await flushPromises()
+    expect(store.projects.map((one) => one.id)).toEqual([other.id])
   })
 })
