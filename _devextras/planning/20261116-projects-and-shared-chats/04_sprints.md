@@ -596,6 +596,10 @@ writing into calendars (§0 #103).
   `message_waiting` as the last event of its stream): show the mark. One
   that gets no answer because its person was removed has the status
   `unanswered`, which the API does not name yet; say so under the message.
+- **2026-12-29 (owner):** two pull requests (§0 #233). The first is the costs
+  alone, for every chat and with the switch off as well (§0 #232). The second
+  is the app, and in it the others read an answer along while it is written
+  (§0 #234).
 
 ### PJ14 — who pays in a shared chat (API)
 

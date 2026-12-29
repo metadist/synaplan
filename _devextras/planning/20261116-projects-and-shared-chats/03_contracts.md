@@ -930,7 +930,9 @@ In a chat several people write in, the message list and
 `waiting` on every message and `replyTo` on answers (PJ12); `appsUsed` and
 `paidBy` follow. The stream does not repeat them: only the person who asked
 reads it. `usage`, `usageExtra` and every other amount are there on the
-reader's own turns only (PJ13, §0 #227).
+reader's own turns only, in every chat and every download; everybody else
+gets `null`, and a public link has no reader, so it has none at all (PJ13,
+§0 #227, #232).
 
 ## 11. Configuration (`BCONFIG`)
 
