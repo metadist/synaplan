@@ -84,7 +84,7 @@
           <ProjectOverviewTab
             v-if="tab === 'overview'"
             :board="board"
-            :currency="project.currency"
+            :project="project"
             :status="status"
             :files="boardFiles"
             @open="openFrom"

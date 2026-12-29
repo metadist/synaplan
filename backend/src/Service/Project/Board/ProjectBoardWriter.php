@@ -14,6 +14,7 @@ use App\Service\Project\Item\ProjectItemLimit;
 use App\Service\Project\Item\ProjectItemRoom;
 use App\Service\Project\Item\ProjectItemSnapshot;
 use App\Service\Project\Item\ProjectZone;
+use App\Service\Project\ProjectCurrency;
 use App\Service\Project\ProjectException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Uid\Uuid;
@@ -62,6 +63,7 @@ final readonly class ProjectBoardWriter
         private ProjectZone $zone,
         private ProjectItemLimit $limit,
         private EntityManagerInterface $em,
+        private ProjectCurrency $currency,
     ) {
     }
 
@@ -95,17 +97,22 @@ final readonly class ProjectBoardWriter
         $room = $this->limit->room($turn->projectId);
         $titles = [];
         $changes = [];
-        $this->em->wrapInTransaction(function () use ($ops, $listed, $turn, $room, &$titles, &$changes): void {
+        $this->em->wrapInTransaction(function () use ($project, $ops, $listed, $turn, $room, &$titles, &$changes): void {
             $locked = $this->lock($ops, $listed, $turn->projectId);
             foreach ($ops as $op) {
+                $item = $locked[self::idOf($op, $listed)] ?? null;
+                // A new amount in another currency is not asked about: the question would show the number alone.
+                $asked = null === $item || !$this->currency->changes($project, $op, $item);
+                $op = $this->currency->noted($project, $op, $item);
                 try {
                     $change = ProjectBoardOp::ADD === $op->op
                         ? $this->add($op, $turn, $room, $titles)
-                        : $this->change($op, $locked[self::idOf($op, $listed)] ?? null, $turn);
+                        : $this->change($op, $item, $turn, $asked);
                 } catch (ProjectException) {
                     continue;
                 }
                 if (null !== $change) {
+                    $this->currency->learn($project, $op);
                     // Each change is on its own: one that is refused later takes none with it.
                     $this->em->flush();
                     $changes[] = $change;
@@ -195,7 +202,7 @@ final readonly class ProjectBoardWriter
      *
      * @return array{action: string, stage: int, item: string, kind: string}|null
      */
-    private function change(ProjectBoardOp $op, ?ProjectItem $item, ProjectBoardTurn $turn): ?array
+    private function change(ProjectBoardOp $op, ?ProjectItem $item, ProjectBoardTurn $turn, bool $asked): ?array
     {
         if (null === $item || !\in_array($item->getState(), [ProjectItem::STATE_OPEN, ProjectItem::STATE_PROPOSED], true)) {
             return null;
@@ -206,7 +213,7 @@ final readonly class ProjectBoardWriter
         $result = ['stage' => $stage, 'item' => $item->getUuid(), 'kind' => $item->getKind()];
         if (ProjectBoardStage::WRITTEN !== $stage) {
             // Already a proposal: nothing new to offer. Otherwise the person decides.
-            return $proposal || !$this->suggest($op, $item, $turn, $stage) ? null : ['action' => self::SUGGESTED, ...$result];
+            return $proposal || !$asked || !$this->suggest($op, $item, $turn, $stage) ? null : ['action' => self::SUGGESTED, ...$result];
         }
         if ($item->getKind() !== $op->kind) {
             return null;

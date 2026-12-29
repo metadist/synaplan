@@ -30,6 +30,21 @@ final class ProjectBoardReplyTest extends TestCase
         self::assertSame([ProjectBoardOp::ADD, 'stated', 'message', 'the words'], [$ops[0]->op, $ops[0]->said, $ops[0]->from, $ops[0]->quote]);
     }
 
+    public function testTheCurrencyOfACostStandsBesideItsFields(): void
+    {
+        $ops = ProjectBoardReply::parse(self::reply([
+            self::entry(['kind' => 'cost', 'title' => 'Move to Hamburg', 'amount' => 2560, 'estimated' => true, 'currency' => 'EUR']),
+            self::entry(['kind' => 'cost', 'title' => 'Licence', 'amount' => 500, 'currency' => '$']),
+            self::entry(['kind' => 'cost', 'title' => 'Caterer', 'amount' => 500, 'currency' => null]),
+            self::entry(['kind' => 'cost', 'title' => 'Deposit', 'amount' => 100, 'currency' => 'TBD']),
+            self::entry(['kind' => 'task', 'title' => 'Pay the deposit', 'currency' => 'EUR']),
+        ]));
+
+        self::assertSame(['EUR', 'USD', null, null, null], array_map(static fn (ProjectBoardOp $op): ?string => $op->currency, $ops));
+        self::assertSame(['title' => 'Move to Hamburg', 'amount' => 2560, 'estimated' => true], $ops[0]->fields, 'the item itself has no field for it');
+        self::assertContains('currency', ProjectBoardSchema::build()->schema['properties']['items']['items']['required']);
+    }
+
     public function testATimeOfDayWrittenWithASpaceIsRead(): void
     {
         $ops = ProjectBoardReply::parse(self::reply([

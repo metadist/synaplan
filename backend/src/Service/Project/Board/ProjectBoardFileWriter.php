@@ -11,6 +11,7 @@ use App\Repository\ProjectItemRepository;
 use App\Service\Project\Item\ProjectItemChanger;
 use App\Service\Project\Item\ProjectItemInput;
 use App\Service\Project\Item\ProjectItemLimit;
+use App\Service\Project\ProjectCurrency;
 use App\Service\Project\ProjectException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Uid\Uuid;
@@ -34,6 +35,7 @@ final readonly class ProjectBoardFileWriter
         private ProjectItemChanger $changer,
         private ProjectItemLimit $limit,
         private EntityManagerInterface $em,
+        private ProjectCurrency $currency,
     ) {
     }
 
@@ -48,7 +50,7 @@ final readonly class ProjectBoardFileWriter
         $projectId = (int) $project->getId();
         $room = $this->limit->room($projectId);
         $changes = [];
-        $this->em->wrapInTransaction(function () use ($ops, $projectId, $userId, $fileId, $turnedDownShown, $zone, $room, &$changes): void {
+        $this->em->wrapInTransaction(function () use ($project, $ops, $projectId, $userId, $fileId, $turnedDownShown, $zone, $room, &$changes): void {
             $known = [];
             $invited = $this->items->startsFromCalendarFilesOf($projectId, $fileId);
             foreach ($ops as $op) {
@@ -58,6 +60,7 @@ final readonly class ProjectBoardFileWriter
                 if (ProjectBoardOp::ADD !== $op->op || (null !== $op->again && $op->again <= $turnedDownShown)) {
                     continue;
                 }
+                $op = $this->currency->noted($project, $op);
                 try {
                     $item = $this->item($op, $projectId, $userId, $fileId, $zone);
                 } catch (ProjectException) {
@@ -73,6 +76,7 @@ final readonly class ProjectBoardFileWriter
                 $this->em->persist($item);
                 $this->em->flush();
                 $this->em->persist(new ProjectItemLog($projectId, (int) $item->getId(), ProjectItemLog::ACTION_CREATED, null, $userId, ProjectBoardStage::TO_CONFIRM));
+                $this->currency->learn($project, $op);
                 $this->em->flush();
                 $room->fill();
                 $known[$kind][$title][] = $facts;

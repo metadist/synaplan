@@ -29,7 +29,7 @@
         "instructions": { "type": ["string", "null"], "description": "What the AI is told in every chat of the project." },
         "pinned": { "type": "boolean" },
         "timezone": { "type": "string", "examples": ["Europe/Berlin"] },
-        "currency": { "type": ["string", "null"], "description": "ISO 4217." },
+        "currency": { "type": ["string", "null"], "description": "ISO 4217: the currency of the costs. The project's own, else the one the owner's account language stands for." },
         "createdAt": { "$ref": "#/$defs/moment" },
         "updatedAt": { "$ref": "#/$defs/moment" }
       }
@@ -82,7 +82,8 @@
         "rrule": { "type": ["string", "null"], "description": "RFC 5545." },
         "place": { "type": ["string", "null"], "description": "Where a date takes place." },
         "contact": { "type": ["string", "null"] },
-        "amount": { "type": ["string", "null"], "description": "A decimal number in the project's currency." },
+        "amount": { "type": ["string", "null"], "description": "A decimal number in the cost's own currency (`currency`), else in the project's." },
+        "currency": { "type": ["string", "null"], "description": "ISO 4217, for a cost in another currency than the project's; its detail starts with this code. Null for the project's currency." },
         "estimated": { "type": "boolean" },
         "sourceKind": { "enum": ["message", "file", "manual"] },
         "sourceChat": {

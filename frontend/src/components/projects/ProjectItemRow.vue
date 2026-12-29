@@ -240,7 +240,12 @@ function span(): string {
 /** A cost's amount; "about" in front of an estimate. */
 const amountText = computed(() => {
   if (!isCost.value) return ''
-  const amount = boardAmountText(props.item.amount, props.currency, locale.value)
+  // A cost in another currency than the project's names its own.
+  const amount = boardAmountText(
+    props.item.amount,
+    props.item.currency ?? props.currency,
+    locale.value
+  )
   return amount && props.item.estimated ? t('projects.items.about', { amount }) : amount
 })
 

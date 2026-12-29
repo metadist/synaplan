@@ -33,9 +33,10 @@ final readonly class ProjectBoardOp
     public const FROM = [self::FROM_MESSAGE, self::FROM_ANSWER, self::FROM_FILE];
 
     /**
-     * @param int|null             $ref    the number of the item in the list the model was given; never a database id
-     * @param array<string, mixed> $fields the body {@see \App\Service\Project\Item\ProjectItemInput} reads for this kind
-     * @param int|null             $again  on an add: the number of the entry in the list "Turned down" that the model says means the same thing
+     * @param int|null             $ref      the number of the item in the list the model was given; never a database id
+     * @param array<string, mixed> $fields   the body {@see \App\Service\Project\Item\ProjectItemInput} reads for this kind
+     * @param int|null             $again    on an add: the number of the entry in the list "Turned down" that the model says means the same thing
+     * @param string|null          $currency for a cost: the ISO 4217 code the amount was said or written in, null when none was
      */
     public function __construct(
         public string $op,
@@ -46,6 +47,15 @@ final readonly class ProjectBoardOp
         public string $quote,
         public array $fields,
         public ?int $again = null,
+        public ?string $currency = null,
     ) {
+    }
+
+    /**
+     * @param array<string, mixed> $fields
+     */
+    public function withFields(array $fields): self
+    {
+        return new self($this->op, $this->kind, $this->ref, $this->said, $this->from, $this->quote, $fields, $this->again, $this->currency);
     }
 }

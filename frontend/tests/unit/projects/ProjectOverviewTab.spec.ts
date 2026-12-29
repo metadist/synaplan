@@ -40,13 +40,16 @@ function overview(
   return mount(ProjectOverviewTab, {
     props: {
       board,
-      currency,
+      project: { id: PROJECT, currency },
       status: status && { text: ref(status.text), at: ref(status.at) },
     },
-    global: { plugins: [englishI18n()] },
+    // The select saves through the store: it has a spec of its own.
+    global: { plugins: [englishI18n()], stubs: { ProjectCurrencySelect: true } },
     attachTo: document.body,
   })
 }
+
+const PROJECT = '00000000-0000-4000-8000-0000000000aa'
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const card = (key: string) => `[data-testid="card-project-overview-${key}"]`
@@ -254,6 +257,8 @@ describe('the Overview tab of a project', () => {
     expect(w.get(`${row(2)} [data-testid="text-project-item-amount"]`).text()).toBe(
       'about €1,200.00'
     )
+    const select = w.get(card('costs')).getComponent({ name: 'ProjectCurrencySelect' })
+    expect(select.props()).toEqual({ projectId: PROJECT, currency: 'EUR' })
     expect(w.get(row(2)).find('[data-testid="input-project-item-done"]').exists()).toBe(false)
   })
 

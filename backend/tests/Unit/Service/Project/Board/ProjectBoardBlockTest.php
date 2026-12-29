@@ -70,6 +70,21 @@ final class ProjectBoardBlockTest extends TestCase
         self::assertStringContainsString("- date · open · \"Measuring\"\n", $block);
     }
 
+    public function testACostNamesItsCurrency(): void
+    {
+        $offer = $this->item(ProjectItem::KIND_COST, ProjectItem::STATE_OPEN, 'Move to Hamburg');
+        $offer->setAmount('2560.00');
+        $offer->setEstimated(true);
+        $licence = $this->item(ProjectItem::KIND_COST, ProjectItem::STATE_OPEN, 'Licence');
+        $licence->setAmount('500.00');
+        $licence->setDetail('USD · Offer of 12 March');
+
+        $block = ProjectBoardBlock::render('Intro', new \DateTimeImmutable('2026-12-21 10:00', new \DateTimeZone('UTC')), new \DateTimeZone('Europe/Berlin'), [$offer, $licence], 2, 2000, new TokenEstimator(), 'EUR');
+
+        self::assertStringContainsString("- cost · recorded · \"Move to Hamburg\" · 2560.00 EUR (estimate)\n", $block);
+        self::assertStringContainsString("- cost · recorded · \"Licence\" · 500.00 USD\n", $block, 'a cost in another currency names its own');
+    }
+
     public function testTheDayIsTheProjectsOwnAndCarriesNoTimeOfDay(): void
     {
         $item = $this->item(ProjectItem::KIND_TASK, ProjectItem::STATE_OPEN, 'Call');

@@ -19,6 +19,7 @@ use App\Service\Project\Board\ProjectNotes;
 use App\Service\Project\Board\ProjectNotesContext;
 use App\Service\Project\Item\ProjectZone;
 use App\Service\Project\ProjectChatScope;
+use App\Service\Project\ProjectCurrency;
 use App\Service\Project\ProjectOverview;
 use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectsConfig;
@@ -266,7 +267,7 @@ final class ProjectBoardContextTest extends KernelTestCase
     {
         $container = static::getContainer();
 
-        return new ProjectBoardContext($this->access($boardOn), $this->config($settings), $container->get(ProjectItemRepository::class), $container->get(ProjectZone::class), new MockClock('2026-12-21 12:00:00'), new TokenEstimator());
+        return new ProjectBoardContext($this->access($boardOn), $this->config($settings), $container->get(ProjectItemRepository::class), $container->get(ProjectZone::class), new MockClock('2026-12-21 12:00:00'), new TokenEstimator(), $container->get(ProjectCurrency::class));
     }
 
     /**

@@ -151,7 +151,7 @@ final readonly class ProjectService
         if (null === $value) {
             return null;
         }
-        if (!\is_string($value) || 1 !== preg_match('/^[A-Z]{3}$/', $value)) {
+        if (!\is_string($value) || ProjectCurrencyCode::read($value) !== $value) {
             throw ProjectException::invalid('currency must be an ISO 4217 code such as EUR');
         }
 

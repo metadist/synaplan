@@ -33,6 +33,7 @@ use App\Service\Project\Board\ProjectQuickAdd;
 use App\Service\Project\Item\ProjectItemService;
 use App\Service\Project\Item\ProjectZone;
 use App\Service\Project\ProjectChatScope;
+use App\Service\Project\ProjectCurrency;
 use App\Service\Project\ProjectOverview;
 use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectsConfig;
@@ -995,7 +996,7 @@ final class ProjectBoardExtractionTest extends KernelTestCase
             $container->get(ProjectItemLogRepository::class),
             $zone,
             $call,
-            new ProjectBoardWriter($this->items, new \App\Service\Project\Item\ProjectItemInput(), new \App\Service\Project\Item\ProjectItemChanger($this->items), $zone, new \App\Service\Project\Item\ProjectItemLimit($this->items, $config), $this->em),
+            new ProjectBoardWriter($this->items, new \App\Service\Project\Item\ProjectItemInput(), new \App\Service\Project\Item\ProjectItemChanger($this->items), $zone, new \App\Service\Project\Item\ProjectItemLimit($this->items, $config), $this->em, $container->get(ProjectCurrency::class)),
             new MockClock($this->now),
             new ProjectItemNotifier(new NullPublisher(), new NullLogger()),
         );

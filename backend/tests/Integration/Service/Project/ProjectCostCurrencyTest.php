@@ -1,0 +1,269 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Integration\Service\Project;
+
+use App\Entity\Project;
+use App\Entity\ProjectItem;
+use App\Entity\User;
+use App\Repository\ProjectItemRepository;
+use App\Service\Project\Board\ProjectBoardFileWriter;
+use App\Service\Project\Board\ProjectBoardOp;
+use App\Service\Project\Board\ProjectBoardWriter;
+use App\Service\Project\Item\ProjectItemPresenter;
+use App\Service\Project\Item\ProjectItemService;
+use App\Service\Project\ProjectPresenter;
+use App\Tests\Trait\ProjectFixturesTrait;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+
+/**
+ * The costs of a project have a currency (issue 4216; owner, 2026-12-29):
+ * the one the first cost names, in a file or in a message. Until then the
+ * account language gives it. A later cost in another currency keeps its
+ * amount and names its currency in its detail.
+ */
+final class ProjectCostCurrencyTest extends KernelTestCase
+{
+    use ProjectFixturesTrait;
+
+    private const QUESTION = 9001;
+    private const ANSWER = 9002;
+
+    private EntityManagerInterface $em;
+    private User $owner;
+    private Project $project;
+
+    protected function setUp(): void
+    {
+        self::bootKernel();
+        $this->em = static::getContainer()->get(EntityManagerInterface::class);
+        $this->em->beginTransaction();
+        $this->owner = $this->newUser('project-currency');
+        $this->owner->setUserDetails(['language' => 'en']);
+        $this->em->flush();
+        $this->project = $this->newProject($this->owner);
+    }
+
+    protected function tearDown(): void
+    {
+        $this->em->rollback();
+        parent::tearDown();
+    }
+
+    protected function entityManager(): EntityManagerInterface
+    {
+        return $this->em;
+    }
+
+    public function testANewProjectReadsInTheCurrencyOfTheAccountLanguageAndStoresNone(): void
+    {
+        self::assertSame('USD', $this->shown());
+        self::assertNull($this->stored());
+
+        $this->owner->setUserDetails(['language' => 'de']);
+        $this->em->flush();
+
+        self::assertSame('EUR', $this->shown());
+    }
+
+    public function testTheOfferInAFileGivesTheProjectItsCurrency(): void
+    {
+        $changes = $this->read('offer.pdf', [self::found('Move to Hamburg (Nordlicht)', 2560, 'EUR')]);
+
+        self::assertSame(['proposed'], array_column($changes, 'action'));
+        self::assertSame('EUR', $this->stored(), 'what waits for a yes already shows its currency');
+        self::assertSame('EUR', $this->shown());
+        $cost = $this->costs()['Move to Hamburg (Nordlicht)'];
+        self::assertSame('2560.00', $cost->getAmount());
+        self::assertNull($cost->getDetail(), 'a cost in the project\'s currency says nothing about it');
+        self::assertNull($this->item($cost)['currency']);
+    }
+
+    public function testACostThePersonNamesInTheChatGivesTheProjectItsCurrency(): void
+    {
+        $changes = $this->say('The kitchen from Steinwerk costs 8400 CHF.', [
+            self::said('Kitchen from Steinwerk', 8400, 'CHF', 'The kitchen from Steinwerk costs 8400 CHF'),
+        ]);
+
+        self::assertSame(['added'], array_column($changes, 'action'));
+        self::assertSame('CHF', $this->stored());
+    }
+
+    public function testACostWithoutACurrencyLeavesTheProjectAsItIs(): void
+    {
+        $this->say('The caterer costs 500.', [self::said('Caterer', 500, null, 'The caterer costs 500')]);
+
+        self::assertCount(1, $this->costs());
+        self::assertNull($this->stored());
+        self::assertSame('USD', $this->shown());
+    }
+
+    public function testAProjectThatHasCostsAlreadyGetsItsCurrencyWithTheNextOne(): void
+    {
+        static::getContainer()->get(ProjectItemService::class)->createAll($this->project, (int) $this->owner->getId(), [
+            ['kind' => 'cost', 'title' => 'Deposit', 'amount' => '300'],
+        ]);
+        self::assertNull($this->stored());
+
+        $this->read('invoice.pdf', [self::found('Kitchen from Steinwerk', 8400, 'EUR')]);
+
+        self::assertSame('EUR', $this->stored());
+        self::assertNull($this->costs()['Deposit']->getDetail(), 'the costs that were there are not touched');
+    }
+
+    public function testALaterCostInAnotherCurrencyKeepsItsAmountAndNamesTheCurrency(): void
+    {
+        $this->read('offer.pdf', [self::found('Kitchen from Steinwerk', 8400, 'EUR')]);
+
+        $this->read('licence.pdf', [
+            self::found('Planning software', 500, 'USD', 'One year'),
+            self::found('Delivery', 120, 'EUR'),
+        ]);
+        $this->say('The lamp from Zurich costs 90 CHF.', [self::said('Lamp from Zurich', 90, 'CHF', 'The lamp from Zurich costs 90 CHF')]);
+
+        self::assertSame('EUR', $this->stored(), 'the first cost named it');
+        $costs = $this->costs();
+        self::assertSame(['500.00', 'USD · One year'], [$costs['Planning software']->getAmount(), $costs['Planning software']->getDetail()]);
+        self::assertSame(['90.00', 'CHF'], [$costs['Lamp from Zurich']->getAmount(), $costs['Lamp from Zurich']->getDetail()]);
+        self::assertNull($costs['Delivery']->getDetail());
+        self::assertSame(['USD', 'CHF', null], [$this->item($costs['Planning software'])['currency'], $this->item($costs['Lamp from Zurich'])['currency'], $this->item($costs['Delivery'])['currency']]);
+    }
+
+    public function testTwoCurrenciesInOneFileAreSettledInTheOrderTheyStandThere(): void
+    {
+        $this->read('offers.pdf', [self::found('Kitchen from Steinwerk', 8400, 'EUR'), self::found('Planning software', 500, 'USD')]);
+
+        self::assertSame('EUR', $this->stored());
+        self::assertSame('USD', $this->costs()['Planning software']->getDetail());
+    }
+
+    public function testACostThatIsNotWrittenGivesTheProjectNoCurrency(): void
+    {
+        static::getContainer()->get(ProjectItemService::class)->createAll($this->project, (int) $this->owner->getId(), [
+            ['kind' => 'cost', 'title' => 'Kitchen from Steinwerk', 'amount' => '8400'],
+        ]);
+
+        $file = $this->read('offer.pdf', [self::found('Kitchen from Steinwerk', 8400, 'EUR')]);
+        $chat = $this->say('The kitchen from Steinwerk costs 8400 EUR.', [self::said('Kitchen from Steinwerk', 8400, 'EUR', 'The kitchen from Steinwerk costs 8400 EUR')]);
+
+        self::assertSame([[], []], [$file, $chat], 'the board has it already');
+        self::assertNull($this->stored());
+    }
+
+    public function testANewAmountInAnotherCurrencyIsWrittenWithItsCurrencyOnThePersonsPlainWord(): void
+    {
+        $this->project->setCurrency('EUR');
+        $cost = $this->cost('Planning software', '500', 'One year');
+
+        $changes = $this->say('The planning software costs 650 USD now.', [
+            self::news(1, 650, 'USD', 'The planning software costs 650 USD now'),
+        ], [$cost]);
+
+        self::assertSame(['updated'], array_column($changes, 'action'));
+        $this->em->refresh($cost);
+        self::assertSame(['650.00', 'USD · One year'], [$cost->getAmount(), $cost->getDetail()]);
+        self::assertSame('EUR', $this->stored());
+    }
+
+    public function testANewAmountInAnotherCurrencyIsNotPutToThePersonAsAQuestion(): void
+    {
+        $this->project->setCurrency('EUR');
+        $cost = $this->cost('Planning software', '500', 'One year');
+
+        $changes = $this->say('The planning software will probably cost 650 USD.', [
+            self::news(1, 650, 'USD', 'The planning software will probably cost 650 USD', ProjectBoardOp::SAID_HEDGED),
+        ], [$cost]);
+        $same = $this->say('The planning software will probably cost 650.', [
+            self::news(1, 650, null, 'The planning software will probably cost 650', ProjectBoardOp::SAID_HEDGED),
+        ], [$cost]);
+
+        self::assertSame([], $changes, 'the question would show 650 and no currency');
+        self::assertSame(['suggested'], array_column($same, 'action'), 'the same amount without a currency is asked about as before');
+        $this->em->refresh($cost);
+        self::assertSame(['500.00', 'One year'], [$cost->getAmount(), $cost->getDetail()]);
+    }
+
+    private function shown(): string
+    {
+        return (string) static::getContainer()->get(ProjectPresenter::class)->project($this->project)['currency'];
+    }
+
+    private function stored(): ?string
+    {
+        $stored = $this->em->getConnection()->fetchOne('SELECT BCURRENCY FROM BPROJECTS WHERE BID = ?', [$this->project->getId()]);
+
+        return \is_string($stored) ? $stored : null;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function item(ProjectItem $item): array
+    {
+        return static::getContainer()->get(ProjectItemPresenter::class)->item($item, (int) $this->owner->getId());
+    }
+
+    /**
+     * @return array<string, ProjectItem> the costs of the project by title
+     */
+    private function costs(): array
+    {
+        $costs = [];
+        foreach (static::getContainer()->get(ProjectItemRepository::class)->findBy(['projectId' => $this->project->getId(), 'kind' => ProjectItem::KIND_COST]) as $item) {
+            $costs[$item->getTitle()] = $item;
+        }
+
+        return $costs;
+    }
+
+    private function cost(string $title, string $amount, ?string $detail): ProjectItem
+    {
+        $created = static::getContainer()->get(ProjectItemService::class)->createAll($this->project, (int) $this->owner->getId(), [
+            ['kind' => 'cost', 'title' => $title, 'amount' => $amount, 'detail' => $detail],
+        ]);
+
+        return $created[0];
+    }
+
+    /**
+     * @param list<ProjectBoardOp> $ops
+     *
+     * @return list<array{action: string, stage: int, item: string, kind: string}>
+     */
+    private function read(string $fileName, array $ops): array
+    {
+        $file = $this->newProjectFile($this->project, $fileName);
+
+        return static::getContainer()->get(ProjectBoardFileWriter::class)->propose($this->project, (int) $this->owner->getId(), (int) $file->getId(), $ops, 0, new \DateTimeZone('Europe/Berlin'));
+    }
+
+    /**
+     * @param list<ProjectBoardOp> $ops
+     * @param list<ProjectItem>    $listed
+     *
+     * @return list<array{action: string, stage: int, item: string, kind: string}>
+     */
+    private function say(string $message, array $ops, array $listed = []): array
+    {
+        return static::getContainer()->get(ProjectBoardWriter::class)->write($this->project, (int) $this->owner->getId(), $message, self::QUESTION, self::ANSWER, $ops, $listed);
+    }
+
+    private static function found(string $title, int $amount, ?string $currency, ?string $detail = null): ProjectBoardOp
+    {
+        $fields = ['title' => $title, 'amount' => $amount, 'estimated' => true];
+
+        return new ProjectBoardOp(ProjectBoardOp::ADD, ProjectItem::KIND_COST, null, ProjectBoardOp::SAID_DERIVED, ProjectBoardOp::FROM_FILE, '', null === $detail ? $fields : [...$fields, 'detail' => $detail], null, $currency);
+    }
+
+    private static function said(string $title, int $amount, ?string $currency, string $quote): ProjectBoardOp
+    {
+        return new ProjectBoardOp(ProjectBoardOp::ADD, ProjectItem::KIND_COST, null, ProjectBoardOp::SAID_STATED, ProjectBoardOp::FROM_MESSAGE, $quote, ['title' => $title, 'amount' => $amount], null, $currency);
+    }
+
+    private static function news(int $ref, int $amount, ?string $currency, string $quote, string $said = ProjectBoardOp::SAID_STATED): ProjectBoardOp
+    {
+        return new ProjectBoardOp(ProjectBoardOp::UPDATE, ProjectItem::KIND_COST, $ref, $said, ProjectBoardOp::FROM_MESSAGE, $quote, ['amount' => $amount], null, $currency);
+    }
+}

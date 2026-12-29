@@ -6,6 +6,7 @@ namespace App\Service\Project\Item;
 
 use App\Entity\ProjectItem;
 use App\Repository\ProjectItemRepository;
+use App\Service\Project\ProjectCurrencyCode;
 
 /**
  * The JSON shape of project items. An all-day time is a calendar day
@@ -87,6 +88,7 @@ final readonly class ProjectItemPresenter
             'place' => $item->getPlace(),
             'contact' => $item->getContact(),
             'amount' => $item->getAmount(),
+            'currency' => ProjectItem::KIND_COST === $item->getKind() ? ProjectCurrencyCode::ofDetail($item->getDetail()) : null,
             'estimated' => $item->isEstimated(),
             'sourceKind' => $item->getSourceKind(),
             'sourceChat' => $chat,

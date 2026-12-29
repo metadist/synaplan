@@ -55,7 +55,7 @@
         v-if="view.toConfirm.length > 0"
         :items="view.toConfirm"
         :busy="board.busy.value"
-        :currency="currency"
+        :currency="project.currency"
         @done="(item, done) => keepingFocus(item, () => board.setDone(item, done))"
         @answer="(item, yes) => keepingFocus(item, () => board.answer(item, yes))"
         @answer-all="answerAll"
@@ -82,6 +82,12 @@
           >
             {{ card.link.label }}
           </button>
+          <ProjectCurrencySelect
+            v-if="card.key === 'costs' && project.currency"
+            class="ml-auto"
+            :project-id="project.id"
+            :currency="project.currency"
+          />
         </div>
         <ul class="flex flex-col gap-2">
           <ProjectItemRow
@@ -91,7 +97,7 @@
             :busy="board.busy.value.has(item.id)"
             :downloadable="board.savesDates.value"
             :late="view.overdue.has(item.id)"
-            :currency="currency"
+            :currency="project.currency"
             @done="(done) => keepingFocus(item, () => board.setDone(item, done))"
             @answer="(yes) => keepingFocus(item, () => board.answer(item, yes))"
             @remove="keepingFocus(item, () => board.remove(item))"
@@ -126,6 +132,7 @@ import { useI18n } from 'vue-i18n'
 import { PlusIcon, Squares2X2Icon } from '@heroicons/vue/24/outline'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ProjectBoardFilesLine from './ProjectBoardFilesLine.vue'
+import ProjectCurrencySelect from './ProjectCurrencySelect.vue'
 import ProjectItemRow from './ProjectItemRow.vue'
 import ProjectItemsRest from './ProjectItemsRest.vue'
 import ProjectStatusLine from './ProjectStatusLine.vue'
@@ -136,6 +143,7 @@ import { useBoardSpot } from '@/composables/useBoardSpot'
 import type { ProjectItems } from '@/composables/useProjectItems'
 import type { ProjectStatus } from '@/composables/useProjectStatus'
 import type { BoardFiles, BoardItem } from '@/services/api/projectBoardApi'
+import type { ProjectItem } from '@/services/api/projectsApi'
 import { overviewOf } from '@/utils/projectOverview'
 import { statusAsOfText } from '@/utils/projectStatusText'
 
@@ -147,8 +155,8 @@ import { statusAsOfText } from '@/utils/projectStatusText'
  */
 const props = defineProps<{
   board: ProjectItems
-  /** The ISO 4217 code of the project's costs. */
-  currency?: string | null
+  /** The project, for the currency of its costs. */
+  project: Pick<ProjectItem, 'id' | 'currency'>
   /** The written status of the board, once there is one. */
   status?: ProjectStatus
   /** The files the board has not read yet, once the server said so. */
