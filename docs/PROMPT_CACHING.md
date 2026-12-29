@@ -25,6 +25,7 @@ is ordered from what never changes to what changes on every message:
 | System prompt | Base prompt, project instructions, conversation summary, language and rules | When the topic, the settings or the summary change |
 | Thread | Earlier messages, replayed from what is stored | Grows by one exchange per message |
 | Current message | A `<turn_context>` block, then the person's words, then in the first call of a turn an order to search if the person asked for one | Every message |
+| Behind the last message | In the later calls of a chat run: the cost so far while a limit applies, and in a project chat what the project holds now. Not stored | Every call |
 
 The `<turn_context>` block (`App\Service\Prompt\TurnContextBlock`) carries
 everything that is looked up for one message: the current date and time,
@@ -161,6 +162,29 @@ Before, a second call with the prompts of real runs also read nothing on
 `mistral-5-flash` (0 of 11,723). The rows before and after come from different
 accounts and pictures, so compare the shares, not the sizes.
 
+A chat answer that uses a tool in a project chat, 29 December 2026: a project
+with instructions, two messages that each made the model list the project's
+files, after the instructions kept their place in the system prompt and the
+overview moved behind the last message of each later call:
+
+| Model | Message | Call | Input tokens | Read from cache | Written to cache | Cost (USD) |
+| ----- | ------: | ---: | -----------: | --------------: | ---------------: | ---------: |
+| `claude-sonnet-5-6` | 1 | 1 | 15,675 | 0 | 15,671 | 0.039446 |
+| `claude-sonnet-5-6` | 1 | 2 | 15,788 | 14,988 | 628 | 0.003693 |
+| `claude-sonnet-5-6` | 2 | 1 | 15,764 | 14,988 | 772 | 0.004017 |
+| `claude-sonnet-5-6` | 2 | 2 | 15,899 | 15,146 | 580 | 0.004201 |
+| `claude-sonnet-5-6` | 2 | 3 | 16,110 | 15,726 | 211 | 0.004396 |
+| `gpt-6.1-terra` | 1 | 1 | 9,564 | 0 | 0 | 0.009634 |
+| `gpt-6.1-terra` | 1 | 2 | 9,661 | 0 | 0 | 0.009821 |
+| `gpt-6.1-terra` | 2 | 1 | 9,627 | 9,092 | 0 | 0.001085 |
+| `gpt-6.1-terra` | 2 | 2 | 9,744 | 9,092 | 0 | 0.001522 |
+
+Before, the second call of such a run read 0 of 17,563 tokens on
+`claude-sonnet-5-6` (#4215). The second call of the first message on
+`gpt-6.1-terra` read nothing outside a project as well on that day (0 of
+8,946; 8,354 of 8,950 from the second message on): see
+[Known limits](#known-limits).
+
 ## Checking it on an install
 
 Two messages in one chat, then:
@@ -197,12 +221,16 @@ From the second message on, `BCACHED_TOKENS` should be most of
   every call sends new content after them. On the Claude 5.5 family (512-token
   minimum) the digest prompt could be cached; that is a measured follow-up,
   not a default.
-- **The second call of a chat run in a project chat.** The first call has the
-  project's overview in the turn context of the message, every later one at the
-  end of the system prompt (`ChatLoopPrompt::system()`). The project's
-  instructions stand before the loop rules in the first call and after them in
-  the later ones. The two prompts differ, so the thread is read uncached once;
-  Claude reads only the tools and writes the system prompt again too.
+- **The current message of a chat run in a project chat.** The first call has
+  the project's overview and the sources found in its folder in the turn
+  context of the message. The run stores the message without them, so every
+  later call reads the tools, the system prompt and the thread from the cache
+  and the current message once more.
+- **A call that follows another within a few seconds on OpenAI.** In three
+  measured chats on `gpt-6.1-terra` (29 December 2026, in a project and outside
+  one) the second call of the first message read nothing, and the second call
+  of a later message read only what the calls of the message before had
+  cached. What a call writes is not readable at once there.
 - **The second call of a chat run with a chosen thinking level, on Claude and
   Gemini.** The first call carries the level chosen or preselected in the chat,
   the calls of the run carry none, and both providers key their cache on the
@@ -231,9 +259,10 @@ From the second message on, `BCACHED_TOKENS` should be most of
   turn context with `TurnContextBlock::render()` and `prependTo()`.
 - A run that calls the model several times keeps its system prompt the same from
   call to call. What holds for one call only (the budget left, the plan as it
-  stands, the cost so far, an order to search) goes behind the last message and
-  is not stored. See `LeadStage::messages()` and
-  `ChatLoopPrompt::withSearchOrder()`. Claude caches whole blocks: there it is a
+  stands, the cost so far, an order to search, what the chat's project holds
+  now) goes behind the last message and is not stored. See
+  `LeadStage::messages()`, `ChatLoopPrompt::withSearchOrder()` and
+  `ChatLoopPrompt::projectNow()`. Claude caches whole blocks: there it is a
   block of its own, and `PromptCacheKey::LAST_BLOCK_ONCE` puts the marker before
   it.
 - What a run needs in every call stands in its first call too, and one place

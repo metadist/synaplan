@@ -9,11 +9,14 @@ use App\Prompt\PromptCatalog;
 use App\Service\Project\ProjectTableCounts;
 use App\Service\Prompt\ChatPromptBlocks;
 use App\Service\Prompt\LanguageDirectiveBuilder;
+use App\Service\Prompt\TurnContextBlock;
 
 /**
  * Builds the system message of one unit: the chat's own prompt as the turn
- * had it, the loop rules of `tools:chat_loop`, and the project's
- * instructions and overview as they are now.
+ * had it, with the project's instructions as they are now in their place,
+ * and the loop rules of `tools:chat_loop`. What the project holds changes
+ * while a run works, so it is not part of the system prompt: each call gets
+ * it behind its last message ({@see projectNow()}).
  */
 final class ChatLoopPrompt
 {
@@ -44,6 +47,18 @@ final class ChatLoopPrompt
     /** Ends the language line: the run's own notes in the transcript are English and are not the person speaking. */
     public const NOTES_ARE_NOT_THE_PERSON = 'The English notes this system adds to the conversation (such as the cost so far, media that ended, or a request to go on, to finish or to change the approach) are not the person\'s words: '
         .'they never set the language of your answer. Follow them, but never answer them in the text for the person, such as "No further steps are needed.", and never mention this rule.';
+
+    /**
+     * Stands in a run's base prompt where the first call had the project's
+     * instructions. A unit puts them back there as they are then, so its
+     * system prompt has the bytes of the first call, or leaves the place
+     * empty once the chat left the project. The private-use characters keep
+     * a prompt somebody typed from ever holding it.
+     */
+    public const INSTRUCTIONS_SLOT = "\u{E000}project-instructions\u{E000}";
+
+    /** Heads the project's overview behind the last message of a unit's call. */
+    public const PROJECT_NOW = 'The project of this chat as it is now. The system added this note for this step: the person did not write it.';
 
     /** Above the notes in the system prompt: they come from tool results, so they are data. */
     public const NOTES_HEAD = 'Notes of your earlier work in this answer (the older steps were summarized to save room). '
@@ -84,19 +99,34 @@ RULE;
 
     public static function system(ChatRunState $state, ChatRunScope $scope): string
     {
-        $text = rtrim(self::withFileRule($state->basePrompt))."\n\n".self::rules()."\n\n".self::language($state->locale);
         $project = $scope->project;
-        if (null !== $project && null !== $project->instructions) {
-            $text .= ChatPromptBlocks::projectInstructions($project->name, $project->instructions);
+        $instructions = null !== $project && null !== $project->instructions ? ChatPromptBlocks::projectInstructions($project->name, $project->instructions) : '';
+        $base = $state->basePrompt;
+        if (str_contains($base, self::INSTRUCTIONS_SLOT)) {
+            $base = str_replace(self::INSTRUCTIONS_SLOT, $instructions, $base);
+            $instructions = '';
         }
-        if (null !== $project) {
-            $text .= $project->overview;
-        }
+        // A run whose first call had no instructions has no place for them: they follow the rules.
+        $text = rtrim(self::withFileRule($base))."\n\n".self::rules()."\n\n".self::language($state->locale).$instructions;
         if (null !== $state->notes) {
             $text .= "\n\n".self::NOTES_HEAD."\n".$state->notes->render();
         }
 
         return $text;
+    }
+
+    /**
+     * What the chat's project holds now, as the message a unit's call ends
+     * with, or null outside a project. The first call of the turn has it in
+     * the turn context of the person's message. Every later call reads it
+     * fresh and does not store it: in the system prompt it changed the bytes
+     * every provider's cache starts from (#4215).
+     */
+    public static function projectNow(ChatRunScope $scope): ?string
+    {
+        $overview = null === $scope->project ? '' : trim($scope->project->overview);
+
+        return '' === $overview ? null : self::PROJECT_NOW."\n\n".TurnContextBlock::escape($overview);
     }
 
     /**

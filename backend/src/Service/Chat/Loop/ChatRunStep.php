@@ -84,7 +84,7 @@ final readonly class ChatRunStep
                 return null;
             }
             $limit = $check->limitMicro;
-            if (ChatRunState::MODE_FREE === $state->mode && $this->compactor->due($state, ChatLoopPrompt::system($state, $scope))) {
+            if (ChatRunState::MODE_FREE === $state->mode && $this->compactor->due($state, self::fixed($state, $scope))) {
                 $claim->renew();
 
                 return $this->compact($state, $scope);
@@ -156,7 +156,7 @@ final readonly class ChatRunStep
      */
     private function compact(ChatRunState $state, ChatRunScope $scope): string
     {
-        $system = ChatLoopPrompt::system($state, $scope);
+        $system = self::fixed($state, $scope);
         if (!$this->compactor->compact($state, $system) && !$this->compactor->drop($state, $system)) {
             ChatRunWrapUp::begin($state, ChatRunEnd::ContextFull, $this->events);
         }
@@ -164,9 +164,20 @@ final readonly class ChatRunStep
         return self::UNIT;
     }
 
+    /** What every call of the run sends besides its transcript, for the room it takes: the system prompt and the project as it is now. */
+    private static function fixed(ChatRunState $state, ChatRunScope $scope): string
+    {
+        return ChatLoopPrompt::system($state, $scope).(ChatLoopPrompt::projectNow($scope) ?? '');
+    }
+
     private function call(ChatRunState $state, ChatRunScope $scope, ?int $limit): ?string
     {
         $messages = [['role' => 'system', 'content' => ChatLoopPrompt::system($state, $scope)], ...$state->messages];
+        $project = ChatLoopPrompt::projectNow($scope);
+        if (null !== $project) {
+            // Read for this call and never stored: the system prompt keeps the bytes of the turn's first call.
+            $messages[] = ['role' => 'user', 'content' => $project];
+        }
         if (null !== $limit && ChatRunState::MODE_WRAP_UP !== $state->mode && $state->costMicro > 0) {
             // Said with each working call and never stored: the transcript keeps no stale amounts.
             $messages[] = ['role' => 'user', 'content' => ChatRunCostGuard::line($state->costMicro, $limit)];

@@ -191,6 +191,83 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         yield 'a model that gets its tools as text' => ['ollama', ['web_search' => true], true, false];
     }
 
+    /**
+     * In a project chat the first call has the project's instructions inside
+     * the chat prompt and the overview in the turn context of the message.
+     * Every later call keeps the instructions in that place and reads the
+     * overview behind its last message, so all of them send the same system
+     * prompt (#4215).
+     */
+    #[TestWith(['anthropic'])]
+    #[TestWith(['openai'])]
+    public function testTheRunsNextCallInAProjectChatStartsWithTheBytesOfTheFirstCall(string $provider): void
+    {
+        $sent = [];
+        $ai = $this->createStub(AiFacade::class);
+        $ai->method('chatStream')->willReturnCallback(static function (array $messages) use (&$sent): array {
+            $sent[] = $messages;
+
+            return ['content' => 'The hob is 60 cm wide.'];
+        });
+        $loopModels = $this->createStub(ChatLoopModels::class);
+        $loopModels->method('sendsTools')->willReturn(true);
+        $this->build(new FacadeChatRunModel($ai, $this->createStub(ModelConfigService::class), $loopModels, new ToolCallParser(), new NullLogger()));
+        $atStart = ProjectOverviewBlock::render('Kitchen', null, 3, [], ['offer.pdf'], []);
+        $now = ProjectOverviewBlock::render('Kitchen', null, 4, [], ['plan.jpg'], []);
+        $this->world->now = $this->scope(new ProjectTurnContext('grp_p1', 'Kitchen', 'Answer in metric units.', $now));
+        $turn = $this->turn('1', new ProjectTurnContext('grp_p1', 'Kitchen', 'Answer in metric units.', $atStart));
+        $chatTurn = $this->chatTurn();
+        $choice = $this->choice(provider: $provider);
+        // The chat prompt goes on behind the instructions, as the assembler builds it.
+        $system = 'You help.'.ChatPromptBlocks::projectInstructions('Kitchen', 'Answer in metric units.').ChatPromptBlocks::projectContextNote().TurnContextBlock::systemRule();
+        $question = ['role' => 'user', 'content' => TurnContextBlock::prependTo('How wide is the hob?', TurnContextBlock::render(['Now: Monday', $atStart]))];
+
+        $first = $turn->prepare($chatTurn, $choice, [['role' => 'system', 'content' => $system], $question], [], $this->options(['rag_group_key' => 'grp_p1', 'project_name' => 'Kitchen', 'project_instructions' => 'Answer in metric units.', 'project_overview' => $atStart]));
+        self::assertNotNull($first);
+        $meta = $turn->handOver($first, $chatTurn, $choice, $this->firstAnswer('Let me look.', 'web_search'), $this->stream(...), $this->progress(...));
+
+        self::assertCount(1, $sent);
+        $next = $sent[0];
+        self::assertSame($first->messages[0], $next[0], 'the system prompt, with the instructions where the chat prompt has them');
+        self::assertStringNotContainsString(ProjectOverviewBlock::OPEN, (string) $next[0]['content'], 'what the project holds is not in the system prompt');
+        $last = $next[array_key_last($next)];
+        self::assertSame('user', $last['role']);
+        self::assertStringStartsWith(ChatLoopPrompt::PROJECT_NOW, (string) $last['content']);
+        self::assertStringContainsString('Files: 4', (string) $last['content'], 'the project as it is at this call');
+        self::assertStringNotContainsString('offer.pdf', (string) json_encode($next), 'the overview of the first call is not frozen into the run');
+        self::assertSame('tool', $next[\count($next) - 2]['role'], 'the note stands behind the last stored message');
+        self::assertStringNotContainsString(ChatLoopPrompt::PROJECT_NOW, (string) json_encode($this->stored((string) $meta[ChatRunDelivery::META])->messages), 'and is not stored');
+    }
+
+    public function testAUnitPutsTheProjectsInstructionsBackWhereTheFirstCallHadThem(): void
+    {
+        $state = new ChatRunState('run-1', self::USER_ID, self::CHAT_ID, null, 'anthropic', 'm', 'en', 'You help.'.ChatLoopPrompt::INSTRUCTIONS_SLOT."\n\nMore rules.", [], 1);
+        $block = static fn (string $text): string => ChatPromptBlocks::projectInstructions('Kitchen', $text);
+
+        $same = ChatLoopPrompt::system($state, $this->scope(new ProjectTurnContext('grp_p1', 'Kitchen', 'Answer in metric units.')));
+        $changed = ChatLoopPrompt::system($state, $this->scope(new ProjectTurnContext('grp_p1', 'Kitchen', 'Answer in inches.')));
+        $none = ChatLoopPrompt::system($state, $this->scope(new ProjectTurnContext('grp_p1', 'Kitchen', null)));
+        $left = ChatLoopPrompt::system($state, $this->scope());
+
+        self::assertStringStartsWith('You help.'.$block('Answer in metric units.')."\n\nMore rules.\n\n".ChatLoopPrompt::rules(), $same);
+        self::assertStringStartsWith('You help.'.$block('Answer in inches.')."\n\nMore rules.", $changed, 'the instructions as they are now');
+        self::assertStringStartsWith("You help.\n\nMore rules.", $none);
+        self::assertSame($none, $left, 'a chat that left its project loses them at the next unit');
+        foreach ([$same, $changed, $none] as $system) {
+            self::assertStringNotContainsString(ChatLoopPrompt::INSTRUCTIONS_SLOT, $system);
+        }
+    }
+
+    /** A run that began before the place was kept, or in a project that had no instructions then. */
+    public function testInstructionsWithoutAPlaceInTheChatPromptFollowTheLoopRules(): void
+    {
+        $state = new ChatRunState('run-1', self::USER_ID, self::CHAT_ID, null, 'anthropic', 'm', 'en', 'You help.', [], 1);
+
+        $system = ChatLoopPrompt::system($state, $this->scope(new ProjectTurnContext('grp_p1', 'Kitchen', 'Answer in metric units.')));
+
+        self::assertStringEndsWith(ChatLoopPrompt::language('en').ChatPromptBlocks::projectInstructions('Kitchen', 'Answer in metric units.'), $system);
+    }
+
     public function testAFirstCallWithoutTheWebToolsGetsNoCitationNote(): void
     {
         $this->model(new ScriptedChatRunModel());
@@ -262,7 +339,7 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         $call = $this->turn('1', $project)->prepare($turn, $this->choice(), $messages, [], $this->options(['rag_group_key' => 'grp_p1', 'project_name' => 'Kitchen', 'project_instructions' => 'Answer in metric units.']));
 
         self::assertNotNull($call);
-        self::assertSame('You help.', $call->basePrompt, 'a unit adds the project only while the chat is still in it');
+        self::assertSame('You help.'.ChatLoopPrompt::INSTRUCTIONS_SLOT, $call->basePrompt, 'a unit puts the instructions back only while the chat is still in the project');
         $runTurn = (string) $call->transcript[0]['content'];
         self::assertStringNotContainsString('The hob is 60 cm wide.', $runTurn, 'a unit searches the folder itself, and only while the chat is still in the project');
         self::assertStringContainsString('Today.', $runTurn, 'the rest of the turn context stays');
@@ -314,10 +391,12 @@ final class ChatLoopHandOverTest extends ChatLoopCase
 
         $state = new ChatRunState('run-1', self::USER_ID, self::CHAT_ID, null, 'anthropic', 'm', 'en', (string) $call->basePrompt, [], 1);
         $later = ProjectOverviewBlock::render('Kitchen', null, 4, [], ['plan.jpg'], []);
-        $system = ChatLoopPrompt::system($state, $this->scope(new ProjectTurnContext('grp_p1', 'Kitchen', null, $later)));
-        self::assertStringContainsString('Files: 4', $system);
+        $inProject = $this->scope(new ProjectTurnContext('grp_p1', 'Kitchen', null, $later));
+        self::assertStringContainsString('Files: 4', (string) ChatLoopPrompt::projectNow($inProject));
+        $system = ChatLoopPrompt::system($state, $inProject);
+        self::assertStringNotContainsString(ProjectOverviewBlock::OPEN, $system, 'the system prompt stays the same while the project changes');
         self::assertStringNotContainsString('Instructions from the owner', $system);
-        self::assertStringNotContainsString(ProjectOverviewBlock::OPEN, ChatLoopPrompt::system($state, $this->scope()), 'a chat that left its project loses the block at the next unit');
+        self::assertNull(ChatLoopPrompt::projectNow($this->scope()), 'a chat that left its project loses the block at the next unit');
     }
 
     public function testTheFirstCallOfARunAlreadyReadsTheRunsFileRule(): void
