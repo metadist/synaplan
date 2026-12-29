@@ -628,8 +628,8 @@ final readonly class ChatMemoryContextLoader
      * brings its history in the request and those messages get made-up
      * times: it has none to give.
      *
-     * @param array<int, mixed>    $thread
-     * @param array<string, mixed> $options
+     * @param array<array-key, mixed> $thread
+     * @param array<string, mixed>    $options
      *
      * @return list<array{at: int, user: bool}>
      */
