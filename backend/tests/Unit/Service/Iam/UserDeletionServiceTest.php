@@ -9,6 +9,7 @@ use App\Service\Iam\Erasure\UserDataEraserInterface;
 use App\Service\Iam\Erasure\UserErasure;
 use App\Service\Iam\UserDeletionService;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\TransactionIsolationLevel;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -167,6 +168,7 @@ final class UserDeletionServiceTest extends TestCase
     private function entityManager(User $user, ?\Throwable $flushFailure = null): EntityManagerInterface
     {
         $connection = $this->createStub(Connection::class);
+        $connection->method('getTransactionIsolation')->willReturn(TransactionIsolationLevel::REPEATABLE_READ);
         $connection->method('beginTransaction')->willReturnCallback(function (): void {
             $this->events[] = 'begin';
             $this->inTransaction = true;
