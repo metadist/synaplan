@@ -134,7 +134,7 @@ final readonly class ModelHealthEvaluator
                         $activeByKind[$existing->getLastAlertedKind()][(int) $model->getId()] = $model->getName();
                     }
                     $switchedOff = ModelHealth::isSwitchedOffByOperator($model, $existing);
-                    $verdict = $this->judge($service, $model, (string) $providerId, $result, $presence, $switchedOff, $existing, null !== $probe);
+                    $verdict = $this->judge($service, $model, (string) $providerId, $result, $presence, $switchedOff, $existing, null !== $probe, $this->servedAgain($model, $existing, $presence, $dryRun));
                     $streak = self::nextStreak($existing, $verdict, $result);
                     $streaks[$verdict->modelId] = $streak;
                     if (!$dryRun) {
@@ -289,9 +289,11 @@ final readonly class ModelHealthEvaluator
         bool $switchedOff,
         ?ModelHealth $existing = null,
         bool $hasProbe = true,
+        bool $servedAgain = false,
     ): ModelHealthVerdict {
         $modelId = (int) $model->getId();
-        $counters = $this->recorder->snapshot($modelId);
+        // The calls of a model that is served again failed while it was not: they are no evidence ({@see self::servedAgain()}).
+        $counters = $servedAgain ? new ModelHealthCounters() : $this->recorder->snapshot($modelId);
 
         $make = fn (ModelHealthState $state, ?FailureKind $kind, string $message, string $source, bool $safeToDisable = false): ModelHealthVerdict => new ModelHealthVerdict(
             modelId: $modelId,
@@ -432,13 +434,9 @@ final readonly class ModelHealthEvaluator
      */
     private function keptRetirement(string $service, ?ModelHealth $existing, ModelHealthCounters $counters, \Closure $make): ?ModelHealthVerdict
     {
-        $confirmedGone = null !== $existing
-            && ModelHealthState::Offline === $existing->getState()
-            && FailureKind::Permanent->value === $existing->getKind()
-            && ModelHealth::SOURCE_PROBE === $existing->getSource();
         $recovered = $counters->total() >= $this->config->minSampleSize()
             && $counters->errorRatePercent() < $this->config->errorRatePercent();
-        if (!$confirmedGone || $recovered) {
+        if (null === $existing || !self::confirmedGone($existing) || $recovered) {
             return null;
         }
 
@@ -448,6 +446,37 @@ final readonly class ModelHealthEvaluator
             $existing->getMessage() ?? sprintf('%s no longer serves this model.', $this->displayNames->forService($service)),
             ModelHealth::SOURCE_PROBE,
         );
+    }
+
+    /** The verdict of a run on which the provider itself said that it no longer serves the model. */
+    private static function confirmedGone(?ModelHealth $existing): bool
+    {
+        return null !== $existing
+            && ModelHealthState::Offline === $existing->getState()
+            && FailureKind::Permanent->value === $existing->getKind()
+            && ModelHealth::SOURCE_PROBE === $existing->getSource();
+    }
+
+    /**
+     * True when the provider serves a model again whose retirement it had
+     * confirmed. The calls still in the window failed while the model was
+     * gone, and routing has sent it none since, so nothing could outweigh
+     * them: judged on them, the model stayed offline until the window had
+     * run out, up to half an hour after the provider's answer. The provider
+     * is the better witness, so the window is forgotten here, as it is when
+     * an operator acts on a model, and the run judges the model without it.
+     * A dry run changes nothing and only judges that way.
+     */
+    private function servedAgain(Model $model, ?ModelHealth $existing, ModelProbeResult $presence, bool $dryRun): bool
+    {
+        if (ModelProbeResult::Alive !== $presence || !self::confirmedGone($existing)) {
+            return false;
+        }
+        if (!$dryRun) {
+            $this->recorder->reset((int) $model->getId());
+        }
+
+        return true;
     }
 
     /**
