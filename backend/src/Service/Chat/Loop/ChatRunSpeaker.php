@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Loop;
 
+use App\Service\Run\RunClaim;
+use App\Service\Run\RunStoreUnavailable;
+
 /**
  * Passes the text of one model call to the run's event log while it is
  * written, so a stream following the run shows it word by word.
@@ -15,6 +18,8 @@ namespace App\Service\Chat\Loop;
  * A model that thinks in its text (`<think>…</think>`, as gpt-oss or Qwen
  * through some gateways do) keeps that out of both: the thinking is not the
  * answer, and a tag cut between two deltas is held until it is whole.
+ *
+ * Once another worker holds the unit, that one speaks and this one is silent.
  */
 final class ChatRunSpeaker
 {
@@ -42,6 +47,7 @@ final class ChatRunSpeaker
     public function __construct(
         private readonly ChatRunEvents $events,
         private readonly ChatRunState $state,
+        private readonly RunClaim $claim,
     ) {
     }
 
@@ -77,7 +83,7 @@ final class ChatRunSpeaker
         $rest = $this->thinking ? '' : $this->raw;
         $this->raw = '';
         $this->say($this->afterThinking ? ltrim($rest) : $rest);
-        $this->flush();
+        $this->flush(last: true);
     }
 
     /** The part of the text gathered so far that is answer and can no longer turn into a tag. */
@@ -137,7 +143,12 @@ final class ChatRunSpeaker
         return mb_substr($text, 0, self::MAX_SAID);
     }
 
-    private function flush(): void
+    /**
+     * A short outage of the store must not end a call that is being paid for:
+     * the piece goes out with the next one. The last one is only kept for the
+     * stored answer then.
+     */
+    private function flush(bool $last = false): void
     {
         if ('' === $this->buffer) {
             return;
@@ -145,10 +156,18 @@ final class ChatRunSpeaker
         $room = self::MAX_SAID - mb_strlen($this->state->said);
         $piece = $room > 0 ? mb_substr($this->buffer, 0, $room) : '';
         $this->buffer = '';
-        if ('' === $piece) {
+        if ('' === $piece || $this->claim->isLost()) {
             return;
         }
+        try {
+            $this->events->append($this->state->runId, ChatRunEvents::TEXT, ['text' => $piece]);
+        } catch (RunStoreUnavailable) {
+            if (!$last) {
+                $this->buffer = $piece;
+
+                return;
+            }
+        }
         $this->state->said .= $piece;
-        $this->events->append($this->state->runId, ChatRunEvents::TEXT, ['text' => $piece]);
     }
 }

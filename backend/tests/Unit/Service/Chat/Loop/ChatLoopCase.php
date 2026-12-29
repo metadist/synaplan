@@ -21,6 +21,7 @@ use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStep;
 use App\Service\Chat\Loop\ChatRunStore;
 use App\Service\Chat\Loop\ChatRunUnitHandler;
+use App\Service\Http\ConnectionHeartbeat;
 use App\Service\Project\Board\ProjectBoardDispatcher;
 use App\Service\Project\ProjectTurnContext;
 use App\Service\Run\RunIds;
@@ -57,6 +58,9 @@ abstract class ChatLoopCase extends TestCase
     /** Set before {@see model()} when a test watches what the board is told. */
     protected ?ProjectBoardDispatcher $projectBoard = null;
 
+    /** Hears the requests of the unit that runs. */
+    protected ConnectionHeartbeat $connections;
+
     /** The model's price a new run carries; null is a model without one. */
     protected ?ChatRunRates $rates = null;
 
@@ -83,6 +87,7 @@ abstract class ChatLoopCase extends TestCase
         $this->store = new ChatRunStore($this->keys, $this->clock);
         $this->events = new ChatRunEvents($this->keys);
         $this->bus = new RecordingRunUnitBus();
+        $this->connections = new ConnectionHeartbeat($this->clock, new NullLogger());
         $this->tools = new FakeChatRunToolbox();
         $this->budget = new SwitchedChatRunBudget();
         $user = $this->createStub(User::class);
@@ -125,7 +130,7 @@ abstract class ChatLoopCase extends TestCase
         });
         $this->delivery = $this->createStub(ChatRunDelivery::class);
         $check = new ChatRunCheck($this->events);
-        $this->handler = new ChatRunUnitHandler($this->step, $check, $records, $this->delivery, new ChatRunApprovals($this->approvalRows(), $this->clock), new NullLogger(), $this->createStub(ChatRunMediaWait::class), $this->createStub(ManagerRegistry::class));
+        $this->handler = new ChatRunUnitHandler($this->step, $check, $records, $this->delivery, new ChatRunApprovals($this->approvalRows(), $this->clock), new NullLogger(), $this->createStub(ChatRunMediaWait::class), $this->createStub(ManagerRegistry::class), $this->connections);
     }
 
     /** The approval rows the run's handler sees; a test that needs some overrides this. */

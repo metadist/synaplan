@@ -37,7 +37,8 @@ final readonly class RunEventLog
     /**
      * @param array<string, mixed> $data
      *
-     * @throws RunNotFound when the run expired or was deleted meanwhile
+     * @throws RunNotFound         when the run expired or was deleted meanwhile
+     * @throws RunStoreUnavailable when the store did not answer
      */
     public function append(string $runId, string $event, array $data): int
     {
