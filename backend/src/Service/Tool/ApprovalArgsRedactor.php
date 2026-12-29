@@ -20,6 +20,8 @@ final readonly class ApprovalArgsRedactor
     public const MASK = '[redacted]';
     /** Ends the title at the start of a preview. */
     public const TITLE_END = ' — ';
+    /** A shorter value could be part of any word, so a result keeps it. */
+    private const MIN_HIDDEN_CHARS = 8;
 
     private const SENSITIVE_KEY = '/token|secret|password|passwd|authorization|credential|api[_-]?key/i';
     private const AUTH_SCHEME_VALUE = '/^\s*(?:bearer|basic|token|apikey)\s+\S+/i';
@@ -66,6 +68,35 @@ final readonly class ApprovalArgsRedactor
                 is_string($value) && $this->looksLikeCredential($name, $value) => self::MASK,
                 default => $value,
             };
+        }
+
+        return $out;
+    }
+
+    /**
+     * The text of a call's result without the values its arguments hide: a
+     * tool may repeat what it was given, as "Sent the mail …" does.
+     *
+     * @param array<string, mixed> $args
+     */
+    public function hideIn(string $text, array $args): string
+    {
+        $hidden = array_filter(self::hidden($args, $this->redact($args)), static fn (string $value): bool => mb_strlen($value) >= self::MIN_HIDDEN_CHARS);
+
+        return str_replace($hidden, self::MASK, $text);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function hidden(mixed $value, mixed $shown): array
+    {
+        if (is_string($value)) {
+            return self::MASK === $shown ? [$value] : [];
+        }
+        $out = [];
+        foreach (is_array($value) ? $value : [] as $key => $item) {
+            $out = [...$out, ...self::hidden($item, is_array($shown) ? $shown[$key] ?? null : $shown)];
         }
 
         return $out;

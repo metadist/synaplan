@@ -66,6 +66,21 @@ final class ChatRunStepDetailTest extends TestCase
         self::assertTrue($data['failed']);
     }
 
+    /** "Sent the mail …" repeats what the arguments right above it hide. */
+    public function testAResultDoesNotRepeatWhatTheArgumentsHide(): void
+    {
+        $opaque = str_repeat('a1B2', 10);
+        $call = ['id' => 'c', 'name' => 'send_mail', 'args' => [
+            'subject' => $opaque,
+            'to' => ['ada@example.org'],
+            'secrets' => ['door' => 'not-a-real-secret', 'pin' => 'an'],
+        ]];
+
+        $data = ChatRunStepDetail::tool($call, ChatToolResult::text('Sent the mail "'.$opaque.'" to ada@example.org and an attachment for not-a-real-secret.'), 3);
+
+        self::assertSame('Sent the mail "[redacted]" to ada@example.org and an attachment for [redacted].', $data['result']);
+    }
+
     public function testALongResultAndLongArgumentsAreCut(): void
     {
         $call = ['id' => 'c', 'name' => 'web_fetch', 'args' => ['text' => str_repeat('ä', 9000)]];
