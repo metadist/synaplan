@@ -32,6 +32,9 @@ class MessageMeta
     /** Set on a web chat reply whose turn had memories in its prompt: their ids, comma separated. The reply may state what they said without citing them, so it is not quoted in another chat once one of them is deleted. */
     public const KEY_MEMORIES_LOADED = 'memories_loaded';
 
+    /** Set on the answer of a chat run that was sent to the channel its chat comes from: the run, and how many characters of the answer a run that goes on starts with. */
+    public const KEY_FORWARDED = 'forwarded';
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column(name: 'BID', type: 'bigint')]
