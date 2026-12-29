@@ -107,6 +107,48 @@ describe('the currency of a project, read again with its costs', () => {
     expect(get).not.toHaveBeenCalled()
   })
 
+  it('counts only the read that began last when two are under way', async () => {
+    const list = watching([])
+    const store = useProjectsStore()
+    const answers: ((currency: string) => void)[] = []
+    get.mockImplementation(
+      () => new Promise((resolve) => answers.push((currency) => resolve({ ...project, currency })))
+    )
+
+    list.value = [cost(1, '500.00', 'CHF')]
+    await nextTick()
+    list.value = []
+    await nextTick()
+    expect(answers).toHaveLength(2)
+
+    // The undo is answered first, the read from before it last.
+    answers[1]('USD')
+    await flushPromises()
+    answers[0]('CHF')
+    await flushPromises()
+
+    expect(store.projectById(project.id)?.currency).toBe('USD')
+  })
+
+  it('leaves a currency the person picked while the read was under way', async () => {
+    const list = watching([])
+    const store = useProjectsStore()
+    let answer: (currency: string) => void = () => {}
+    get.mockImplementation(
+      () => new Promise((resolve) => (answer = (currency) => resolve({ ...project, currency })))
+    )
+
+    list.value = [cost(1, '500.00')]
+    await nextTick()
+    store.projects = store.projects.map((one) =>
+      one.id === project.id ? { ...one, currency: 'GBP' } : one
+    )
+    answer('USD')
+    await flushPromises()
+
+    expect(store.projectById(project.id)?.currency).toBe('GBP')
+  })
+
   it('keeps what is there when the read fails or the project left the list meanwhile', async () => {
     const list = watching([])
     const store = useProjectsStore()

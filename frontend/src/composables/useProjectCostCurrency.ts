@@ -23,17 +23,24 @@ function costsOf(items: BoardItem[]): string {
  * holds a cost: a cost that says "500 USD" where it said "500" looks the
  * same in a project whose costs read in USD already. A project that left
  * the list meanwhile stays out, and a read that fails keeps what is there:
- * the next read of the list brings it.
+ * the next read of the list brings it. Two reads can be under way at once,
+ * and the person can pick a currency while one is: only the read that
+ * began last counts, and not when the currency changed here meanwhile.
  */
 export function useProjectCostCurrency(projectId: Ref<string>, board: ProjectItems): void {
   const store = useProjectsStore()
   const written = useProjectBoardStore()
   let seen = written.revision
 
+  let reads = 0
+
   async function readAgain(): Promise<void> {
+    const mine = ++reads
+    const had = store.projectById(projectId.value)?.currency
     try {
       const project = await projectsApi.get(projectId.value)
-      if (!store.projectById(project.id)) return
+      const held = store.projectById(project.id)
+      if (!held || mine !== reads || held.currency !== had) return
       store.projects = store.projects.map((one) => (one.id === project.id ? project : one))
     } catch {
       // Nothing to say: the costs still read as before.

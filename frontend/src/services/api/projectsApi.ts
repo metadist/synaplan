@@ -36,8 +36,8 @@ export interface ProjectPatch {
   description?: string | null
   instructions?: string | null
   pinned?: boolean
-  /** The ISO 4217 code of the costs. */
-  currency?: string
+  /** The ISO 4217 code of the costs. `null` takes a picked currency back. */
+  currency?: string | null
 }
 
 export interface AddSourcesResult {
