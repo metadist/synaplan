@@ -11,6 +11,7 @@ use App\Repository\ConfigRepository;
 use App\Repository\ProjectBriefRepository;
 use App\Repository\ProjectItemRepository;
 use App\Repository\ProjectRepository;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\Context\TokenEstimator;
 use App\Service\Project\Board\ProjectBoardBlock;
 use App\Service\Project\Board\ProjectBoardContext;
@@ -302,7 +303,7 @@ final class ProjectBoardContextTest extends KernelTestCase
         $access = $this->createStub(ProjectsAccess::class);
         $access->method('allowsOwner')->willReturn(true);
 
-        return new ProjectChatScope($container->get(ProjectsConfig::class), $container->get(ProjectRepository::class), $access, $container->get(ProjectOverview::class), $container->get(ProjectBriefRepository::class), $this->context($boardOn), $this->notes($boardOn));
+        return new ProjectChatScope($container->get(ProjectsConfig::class), $container->get(ProjectRepository::class), $access, $container->get(ProjectOverview::class), $container->get(ProjectBriefRepository::class), $this->context($boardOn), $this->notes($boardOn), $container->get(SharedChats::class));
     }
 
     private function queries(): DebugDataHolder

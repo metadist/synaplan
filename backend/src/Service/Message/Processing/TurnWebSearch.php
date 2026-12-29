@@ -8,6 +8,7 @@ use App\Entity\Message;
 use App\Plug\WebSearch\WebSearchGateway;
 use App\Repository\SearchResultRepository;
 use App\Service\Chat\Loop\ChatLoopGate;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\Infrastructure\PerfTimer;
 use App\Service\Message\AttachmentSearchContextResolver;
 use App\Service\Message\Chat\FreshInfoRequest;
@@ -97,7 +98,7 @@ final readonly class TurnWebSearch
         $needsAttachmentContext = $shouldSearch && $message->hasFiles() && WebSearchTopicPolicy::refersToAttachment($messageText);
 
         $perfTimer?->start('url_read');
-        $classification = $this->linkedContent->read($message, $promptMetadata, $classification, $status, $widgetTurn);
+        $classification = $this->linkedContent->read($message, $promptMetadata, $classification, $status, $widgetTurn, empty($options[SharedChats::TURN_OPTION]));
         $perfTimer?->stop('url_read');
         [$shouldSearch, $triggerReason] = $this->suppressSearchAfterConnectionRead($shouldSearch, $userRequestedSearch, $classification, $triggerReason);
         if ($shouldSearch && $this->linkOnlyMessageWasRead($classification, $messageText, $userRequestedSearch)) {

@@ -13,9 +13,13 @@ use App\Realtime\Publisher\RealtimePublisherInterface;
 use App\Repository\ChatRepository;
 use App\Repository\MessageRepository;
 use App\Repository\UserRepository;
+use App\Service\Chat\Loop\ChatRunEnd;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\Tool\ChatApprovalAnswer;
 use App\Service\Tool\ChatApprovalContinuationService;
 use App\Tests\Support\ApprovalsTranslator;
+use App\Tests\Support\ChatOfOnePerson;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -302,6 +306,36 @@ final class ChatApprovalContinuationServiceTest extends TestCase
         self::assertIsCallable($announce);
     }
 
+    /** The question was answered after somebody else came into the chat: neither the tool nor its result is named. */
+    #[TestWith([ChatApprovalContinuationService::OUTCOME_EXECUTED])]
+    #[TestWith([ChatApprovalContinuationService::OUTCOME_FAILED])]
+    #[TestWith([ChatApprovalContinuationService::OUTCOME_UNSUPPORTED])]
+    public function testNothingOfTheCallIsToldInAChatSeveralPeopleWriteIn(string $outcome): void
+    {
+        $answer = $this->createMock(ChatApprovalAnswer::class);
+        $answer->expects(self::never())->method('complete');
+        [$service, $messages, , $chats, $users] = $this->service($answer, ChatOfOnePerson::joinedByOthers());
+        $messages->method('find')->willReturn($this->trigger(userId: 7, chatId: 5));
+        $this->wiresChatAndOwner($chats, $users, 'de');
+        $messages->expects(self::once())->method('save')->with(
+            self::callback(static fn (Message $message): bool => ChatRunEnd::ChatShared->sentence('de') === $message->getText()),
+            false
+        );
+        $approval = $this->approval('chat:11', ownerId: 7, tool: 'mcp:1:search', preview: 'Search my mail');
+
+        self::assertTrue($service->isForSharedChat($approval));
+        self::assertIsCallable($service->continueChat($approval, $outcome, 'one mail', 'the whole mail'));
+    }
+
+    public function testAnApprovalInAChatOfOnePersonIsForNobodyElse(): void
+    {
+        [$service, $messages] = $this->service();
+        $messages->method('find')->willReturn($this->trigger(userId: 7, chatId: 5));
+
+        self::assertFalse($service->isForSharedChat($this->approval('chat:11', ownerId: 7)));
+        self::assertFalse($service->isForSharedChat($this->approval('task_run:9:n3')));
+    }
+
     public function testUnsupportedFallsBackToToolNameWhenPreviewIsEmpty(): void
     {
         [$service, $messages, , $chats, $users] = $this->service();
@@ -404,7 +438,7 @@ final class ChatApprovalContinuationServiceTest extends TestCase
     /**
      * @return array{0: ChatApprovalContinuationService, 1: MessageRepository&MockObject, 2: RealtimePublisherInterface&MockObject, 3: ChatRepository&MockObject, 4: UserRepository&MockObject, 5: TranslatorInterface&MockObject}
      */
-    private function service(?ChatApprovalAnswer $answer = null): array
+    private function service(?ChatApprovalAnswer $answer = null, ?SharedChats $shared = null): array
     {
         $messages = $this->createMock(MessageRepository::class);
         $chats = $this->createMock(ChatRepository::class);
@@ -418,7 +452,7 @@ final class ChatApprovalContinuationServiceTest extends TestCase
         $publisher = $this->createMock(RealtimePublisherInterface::class);
 
         return [
-            new ChatApprovalContinuationService($messages, $chats, $users, $translator, $publisher, $answer ?? $this->createMock(ChatApprovalAnswer::class)),
+            new ChatApprovalContinuationService($messages, $chats, $users, $translator, $publisher, $answer ?? $this->createMock(ChatApprovalAnswer::class), $shared ?? ChatOfOnePerson::shared()),
             $messages,
             $publisher,
             $chats,

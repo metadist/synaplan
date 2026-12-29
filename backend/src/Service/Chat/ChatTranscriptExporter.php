@@ -10,7 +10,8 @@ use App\Service\Message\MessageVersionService;
 use App\Service\Usage\ContinuedAnswerUsage;
 
 /**
- * One chat as Markdown, JSON, or a plain-text PDF.
+ * One chat as Markdown, JSON, or a plain-text PDF, for its owner: "You" is
+ * what the owner wrote, and nobody else's message.
  */
 final class ChatTranscriptExporter
 {
@@ -24,7 +25,11 @@ final class ChatTranscriptExporter
             if (!$this->include($message)) {
                 continue;
             }
-            $role = 'IN' === $message->getDirection() ? 'You' : 'Assistant';
+            $role = match (true) {
+                'IN' !== $message->getDirection() => 'Assistant',
+                Message::personOf($message) === $message->getUserId() => 'You',
+                default => 'Another person',
+            };
             $when = $message->getDateTime();
             $model = trim((string) $message->getMeta('ai_chat_model'));
             $cost = trim((string) ContinuedAnswerUsage::chatCost($message));

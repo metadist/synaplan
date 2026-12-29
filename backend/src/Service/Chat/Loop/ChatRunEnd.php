@@ -82,6 +82,13 @@ enum ChatRunEnd: string
             'fr' => 'Interrompu : ce chat n\'existe plus.',
             'tr' => 'Kesildi: bu sohbet artık yok.',
         ],
+        'chat_shared' => [
+            'en' => 'Interrupted: several people write in this chat now, so work that began before does not go on here. Please ask again.',
+            'de' => 'Unterbrochen: In diesem Chat schreiben jetzt mehrere Personen. Arbeit, die vorher begann, geht hier darum nicht weiter. Bitte frage noch einmal.',
+            'es' => 'Interrumpido: ahora varias personas escriben en este chat, así que el trabajo que empezó antes no continúa aquí. Pregunta de nuevo.',
+            'fr' => 'Interrompu : plusieurs personnes écrivent maintenant dans ce chat, le travail commencé avant ne se poursuit donc pas ici. Posez à nouveau votre question.',
+            'tr' => 'Kesildi: bu sohbette artık birden fazla kişi yazıyor, bu yüzden daha önce başlayan iş burada devam etmiyor. Lütfen yeniden sorun.',
+        ],
         'model_failed' => [
             'en' => 'The AI model did not answer, so I could not finish. Please send your message again.',
             'de' => 'Das KI-Modell hat nicht geantwortet, deshalb konnte ich nicht fertig werden. Bitte sende deine Nachricht noch einmal.',
@@ -115,6 +122,9 @@ enum ChatRunEnd: string
     case BudgetUsed = 'budget_used';
     case AccountGone = 'account_gone';
     case ChatGone = 'chat_gone';
+
+    /** Others came into the chat since the run began. An approval and a research asked for before say the same. */
+    case ChatShared = 'chat_shared';
     case WorkerLost = 'worker_lost';
     case ModelFailed = 'model_failed';
 
@@ -124,7 +134,7 @@ enum ChatRunEnd: string
             self::Answered, self::Finished, self::NoProgress, self::FinishFallback, self::Circling, self::ContextFull, self::AnsweredInChat => ChatRunStatus::Completed,
             self::StoppedByUser, self::LoopOff => ChatRunStatus::Stopped,
             self::BudgetUsed, self::CostLimit, self::PayerEmpty => ChatRunStatus::BudgetUsed,
-            self::AccountGone, self::ChatGone, self::WorkerLost => ChatRunStatus::Interrupted,
+            self::AccountGone, self::ChatGone, self::ChatShared, self::WorkerLost => ChatRunStatus::Interrupted,
             self::ModelFailed => ChatRunStatus::Failed,
         };
     }

@@ -47,7 +47,7 @@ final readonly class ChatRunTail
      *
      * @throws StreamCancelledException when the person pressed Stop
      */
-    public function follow(string $runId, string $trackId, callable $onText, ?callable $progress): ?ChatRunState
+    public function follow(string $runId, int $personId, string $trackId, callable $onText, ?callable $progress): ?ChatRunState
     {
         $after = 0;
         $now = $this->clock->now()->getTimestamp();
@@ -71,7 +71,7 @@ final readonly class ChatRunTail
             if (null === $state || $state->isTerminal() || ChatRunStatus::Waiting === $state->status) {
                 return $state;
             }
-            if ('' !== $trackId && $this->cancellations->isCancelled($trackId)) {
+            if ('' !== $trackId && $this->cancellations->isCancelled($personId, $trackId)) {
                 $this->starter->stop($runId);
 
                 throw new StreamCancelledException('Stream cancelled by user');

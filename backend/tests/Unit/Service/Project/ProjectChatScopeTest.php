@@ -16,6 +16,7 @@ use App\Service\Project\ProjectChatScope;
 use App\Service\Project\ProjectOverview;
 use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectsConfig;
+use App\Tests\Support\ChatOfOnePerson;
 use PHPUnit\Framework\TestCase;
 
 final class ProjectChatScopeTest extends TestCase
@@ -146,6 +147,6 @@ final class ProjectChatScopeTest extends TestCase
         $noteBlocks = $this->createMock(ProjectNotesContext::class);
         $noteBlocks->method('notes')->with($project, 7)->willReturn($notes);
 
-        return new ProjectChatScope($config, $repo, $access, $overview, $briefs, $boards, $noteBlocks);
+        return new ProjectChatScope($config, $repo, $access, $overview, $briefs, $boards, $noteBlocks, ChatOfOnePerson::shared());
     }
 }

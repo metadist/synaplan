@@ -8,6 +8,7 @@ use App\Controller\ResearchController;
 use App\Entity\User;
 use App\Service\RateLimitService;
 use App\Service\Research\Run\ResearchCapabilities;
+use App\Service\Research\Run\ResearchChatGate;
 use App\Service\Research\Run\ResearchConfig;
 use App\Service\Research\Run\ResearchEventLog;
 use App\Service\Research\Run\ResearchQueueWait;
@@ -33,6 +34,7 @@ final class ResearchControllerBudgetTest extends TestCase
             $config,
             $this->createStub(ResearchQueueWait::class),
             $limits,
+            $this->createStub(ResearchChatGate::class),
         );
     }
 

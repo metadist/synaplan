@@ -16,14 +16,16 @@ use Doctrine\Persistence\ManagerRegistry;
  * messages, files made for its messages, and, when the chat is in a
  * project, the project's sources (its knowledge folder).
  *
- * Each query is bound to the person: a file counts only when it is theirs
- * and the chat is theirs, so a file ID from somewhere else never resolves.
+ * Each query is bound to the owner of the chat: a file counts only when the
+ * chat is theirs and the file is theirs or of somebody who wrote in it, so a
+ * file ID from somewhere else never resolves. A project's sources are the
+ * owner's alone.
  *
  * @extends ServiceEntityRepository<File>
  */
 final class ChatFileRepository extends ServiceEntityRepository
 {
-    public function __construct(ManagerRegistry $registry)
+    public function __construct(ManagerRegistry $registry, private readonly SharedChatRepository $writers)
     {
         parent::__construct($registry, File::class);
     }
@@ -168,14 +170,15 @@ final class ChatFileRepository extends ServiceEntityRepository
         $inChat = 'f.messageId IN ('.$messageIds.') OR f.id IN ('.$attachedIds.')';
         $qb = $this->createQueryBuilder('f')
             ->distinct()
-            ->where('f.userId = :userId')
+            ->where('f.userId IN (:people)')
+            ->setParameter('people', [$userId, ...$this->writers->otherWriters($chatId)], ArrayParameterType::INTEGER)
             ->setParameter('userId', $userId)
             ->setParameter('chatId', $chatId);
 
         if (null !== $groupKey && '' !== $groupKey) {
             // A project source the cloud reported deleted, or an incognito
             // upload, is hidden from the Files list; a run does not see it either.
-            $source = 'f.groupKey = :groupKey AND f.sourceDeletedAt IS NULL AND f.ephemeral = false';
+            $source = 'f.userId = :userId AND f.groupKey = :groupKey AND f.sourceDeletedAt IS NULL AND f.ephemeral = false';
 
             return $qb->andWhere('('.$inChat.' OR ('.$source.'))')->setParameter('groupKey', $groupKey);
         }

@@ -76,6 +76,26 @@ final class ResumeApprovalCommandHandlerTest extends TestCase
         $handler->__invoke(new ResumeApprovalCommand(42));
     }
 
+    /** Asked for alone, approved after somebody else came into the chat: what it reads would be for everybody. */
+    public function testAnApprovedCallDoesNotRunInAChatSeveralPeopleWriteInNow(): void
+    {
+        [$handler, $mocks] = $this->handler();
+        $approval = $this->approval('chat:11');
+        $mocks['approvals']->method('find')->willReturn($approval);
+        $mocks['continuation']->method('isForSharedChat')->willReturn(true);
+        $mocks['registry']->expects(self::never())->method('get');
+        $mocks['httpExecutor']->expects(self::never())->method('execute');
+
+        $approval->expects(self::once())->method('markFailed')->with('chat_shared');
+        $mocks['continuation']->expects(self::once())->method('continueChat')->with(
+            $approval,
+            ChatApprovalContinuationService::OUTCOME_FAILED,
+            null
+        );
+
+        $handler->__invoke(new ResumeApprovalCommand(42));
+    }
+
     public function testACallTheOtherSystemDidNotAcceptEndsAsFailed(): void
     {
         [$handler, $mocks] = $this->handler();

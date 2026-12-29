@@ -8,6 +8,7 @@ use App\Entity\User;
 use App\Service\Chat\GuestSessionService;
 use App\Service\Chat\Run\ChatRun;
 use App\Service\Chat\Run\ChatRunService;
+use App\Service\Chat\Shared\ChatWriters;
 use App\Service\Widget\WidgetService;
 use App\Service\Widget\WidgetSessionService;
 use OpenApi\Attributes as OA;
@@ -64,6 +65,7 @@ final class StreamAttachController extends AbstractController
         private readonly WidgetSessionService $widgetSessionService,
         private readonly GuestSessionService $guestSessionService,
         private readonly LoggerInterface $logger,
+        private readonly ChatWriters $writers,
     ) {
     }
 
@@ -131,7 +133,7 @@ final class StreamAttachController extends AbstractController
         }
 
         $run = $this->chatRunService->authorize($runId, $ownerKey);
-        if (null === $run) {
+        if (null === $run || ($user instanceof User && !$this->writers->stillReads((int) $user->getId(), $run->getChatId()))) {
             // Same answer for "unknown" and "not yours" so the endpoint cannot
             // be used to probe which run ids exist.
             return $this->json(['error' => 'Run not found'], Response::HTTP_NOT_FOUND);

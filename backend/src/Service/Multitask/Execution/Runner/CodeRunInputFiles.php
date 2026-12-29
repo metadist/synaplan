@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Multitask\Execution\Runner;
 
 use App\Repository\FileRepository;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\StepFiles;
 use App\Service\Multitask\Plan\TaskNode;
@@ -17,6 +18,7 @@ use App\Service\Multitask\Plan\TaskNode;
 final readonly class CodeRunInputFiles
 {
     private const MAX_LEGACY_FILES = 20;
+    private const CHAT_FILES = 30;
 
     public function __construct(
         private FileRepository $files,
@@ -31,7 +33,9 @@ final readonly class CodeRunInputFiles
     public function ids(TaskNode $node, NodeContext $context, array $inputs, int $userId): array
     {
         $ids = [];
-        foreach ($node->params['inputFileIds'] ?? [] as $id) {
+        // Several people write in this chat: a number in the plan may come from
+        // what somebody else wrote, so a file is named there, never numbered.
+        foreach (empty($context->options[SharedChats::TURN_OPTION]) ? $node->params['inputFileIds'] ?? [] : [] as $id) {
             if (is_numeric($id)) {
                 $ids[] = (int) $id;
             }
@@ -44,6 +48,26 @@ final readonly class CodeRunInputFiles
             ...$this->attachments($context, $userId),
             ...StepFiles::storedIds(StepFiles::of($node, $context, $inputs)),
         ]));
+    }
+
+    /**
+     * The newest files of the chat, for a request that names one of them.
+     *
+     * @return list<array{id: int, name: string}>
+     */
+    public function ofChat(NodeContext $context, int $userId): array
+    {
+        $chatId = (int) $context->message->getChatId();
+        // The files everybody added are listed for the account the chat lies in.
+        $account = empty($context->options[SharedChats::TURN_OPTION]) ? $userId : $context->message->getUserId();
+        $files = [];
+        foreach ($chatId > 0 ? $this->files->findFilesByChatId($account, $chatId, self::CHAT_FILES) : [] as $file) {
+            if (null !== $file->getId()) {
+                $files[] = ['id' => (int) $file->getId(), 'name' => (string) $file->getFileName()];
+            }
+        }
+
+        return $files;
     }
 
     /**

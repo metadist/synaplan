@@ -63,7 +63,7 @@ final class VoiceReplyStepTest extends TestCase
     {
         $user = $this->createUser(7);
         $message = $this->createPersistedMessage();
-        $this->stops->requestCancel('123');
+        $this->stops->requestCancel(7, '123');
 
         $this->rateLimitService->expects(self::never())->method('checkLimit');
         $this->aiFacade->expects(self::never())->method('synthesize');
@@ -82,7 +82,7 @@ final class VoiceReplyStepTest extends TestCase
 
         $this->rateLimitService->method('checkLimit')->willReturn(['allowed' => true]);
         $this->aiFacade->method('synthesize')->willReturnCallback(function (): array {
-            $this->stops->requestCancel('123');
+            $this->stops->requestCancel(7, '123');
 
             return ['relativePath' => '7/audio.mp3', 'provider' => 'openai', 'model' => 'tts-1', 'text_length' => 12];
         });

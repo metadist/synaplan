@@ -612,13 +612,15 @@
                 "env": [
                     "PROJECTS_ENABLED",
                     "PROJECTS_BOARD_ENABLED",
-                    "PROJECTS_CALENDAR_FEED_ENABLED"
+                    "PROJECTS_CALENDAR_FEED_ENABLED",
+                    "PROJECTS_SHARING_ENABLED"
                 ],
                 "bconfig": [
                     "PROJECTS.ENABLED",
                     "PROJECTS.BOARD_ENABLED",
                     "PROJECTS.CALENDAR_FEED_ENABLED",
                     "PROJECTS.CALENDAR_FILE_MAX_EVENTS",
+                    "PROJECTS.SHARING_ENABLED",
                     "PROJECTS.MAX_ITEMS",
                     "PROJECTS.BOARD_ITEMS_IN_PROMPT",
                     "PROJECTS.BOARD_PROMPT_MAX_TOKENS",

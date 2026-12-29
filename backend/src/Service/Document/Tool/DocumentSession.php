@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Document\Tool;
 
+use App\Entity\Message;
 use App\Service\Document\DocumentKind;
 use App\Service\Document\Model\DeckModel;
 use App\Service\Document\Model\SpreadsheetModel;
@@ -19,6 +20,9 @@ final class DocumentSession
 
     /** Whose stored files the tools may open, see {@see DocumentFileAccess}. Null opens none. */
     public ?int $filesOwnerId = null;
+
+    /** The message this turn answers. In a chat several people write in it decides which files count. */
+    public ?Message $message = null;
 
     public function __construct(
         public SpreadsheetModel|WordModel|DeckModel $model,

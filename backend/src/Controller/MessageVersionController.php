@@ -7,6 +7,7 @@ namespace App\Controller;
 use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\MessageRepository;
+use App\Service\Chat\Shared\ChatWriters;
 use App\Service\Message\MessageVersionService;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -18,7 +19,8 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
 /**
  * Links an "Again" answer or an edited question onto the turn it belongs to,
- * and records which version the next message should build on.
+ * and records which version the next message should build on. Where several
+ * people write in a chat, each of them does this with their own turns only.
  */
 #[Route('/api/v1/messages', name: 'api_messages_')]
 #[OA\Tag(name: 'Messages')]
@@ -27,6 +29,7 @@ final class MessageVersionController extends AbstractController
     public function __construct(
         private MessageRepository $messages,
         private MessageVersionService $versions,
+        private ChatWriters $writers,
     ) {
     }
 
@@ -166,14 +169,8 @@ final class MessageVersionController extends AbstractController
     private function owned(int $id, User $user): ?Message
     {
         $message = $this->messages->find($id);
-        if (!$message instanceof Message) {
-            return null;
-        }
-        if ($message->getUserId() !== $user->getId()) {
-            return null;
-        }
 
-        return $message;
+        return $message instanceof Message && $this->writers->ownsTurn($user, $message) ? $message : null;
     }
 
     private function incomingFor(Message $answer): ?Message
@@ -188,7 +185,7 @@ final class MessageVersionController extends AbstractController
             'direction' => 'IN',
         ], ['id' => 'DESC']);
         foreach ($candidates as $candidate) {
-            if ($candidate instanceof Message && $candidate->getId() !== $answer->getId()) {
+            if ($candidate instanceof Message && $candidate->getId() !== $answer->getId() && Message::personOf($candidate) === Message::personOf($answer)) {
                 return $candidate;
             }
         }
@@ -197,6 +194,9 @@ final class MessageVersionController extends AbstractController
     }
 
     /**
+     * What the edited question replaces: the turns this person had after the
+     * old one. What others wrote meanwhile stays.
+     *
      * @return list<Message>
      */
     private function between(Message $oldUser, Message $newUser): array
@@ -210,7 +210,7 @@ final class MessageVersionController extends AbstractController
         $hidden = [];
         foreach ($this->messages->findBy(['chatId' => $chatId]) as $message) {
             $id = $message->getId();
-            if (null === $id || $id <= $oldId || $id >= $newId) {
+            if (null === $id || $id <= $oldId || $id >= $newId || Message::personOf($message) !== Message::personOf($newUser)) {
                 continue;
             }
             $hidden[] = $message;

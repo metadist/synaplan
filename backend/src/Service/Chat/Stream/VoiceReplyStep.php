@@ -71,7 +71,7 @@ final readonly class VoiceReplyStep
 
     public function run(SseWriter $sse, StreamCompleteEvent $event, Message $outgoing, User $user, string $responseText, string $language, bool $incognito, string $trackId): void
     {
-        if ($this->stops->isCancelled($trackId)) {
+        if ($this->stops->isCancelled((int) $user->getId(), $trackId)) {
             return;
         }
 
@@ -117,7 +117,7 @@ final readonly class VoiceReplyStep
             // the reaper deletes it.
             $audioUrl = '/api/v1/files/uploads/'.$ttsResult['relativePath'];
             $speech = self::speech($audioUrl, $ttsResult, $ttsText);
-            if ($this->stops->isCancelled($trackId)) {
+            if ($this->stops->isCancelled((int) $user->getId(), $trackId)) {
                 $this->generatedFileRegistrar->register($user->getId(), $ttsResult['relativePath'], 'audio', null, \is_string($speech['provider']) ? $speech['provider'] : null, ephemeral: true);
                 $this->recordUsage($event, $outgoing, $user, $speech);
 

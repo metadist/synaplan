@@ -12,6 +12,7 @@ use App\Service\File\GeneratedDocumentBundle;
 use App\Service\File\UnreadSourceGuard;
 use App\Service\Media\MediaJobRebinder;
 use App\Service\Message\ChatModelId;
+use App\Service\Project\ProjectMemoryWall;
 use App\Service\Realtime\SseWriter;
 use App\Service\Usage\ContinuedAnswerUsage;
 use Doctrine\ORM\EntityManagerInterface;
@@ -37,6 +38,7 @@ final readonly class StreamReplyPersister
         private StreamMessageMeta $meta,
         private MediaJobRebinder $mediaJobs,
         private LoggerInterface $logger,
+        private ProjectMemoryWall $wall,
         private ?UnreadSourceGuard $unreadSourceGuard = null,
     ) {
     }
@@ -121,6 +123,8 @@ final readonly class StreamReplyPersister
 
         $kept = $state->seam->kept ?? $continued->getText();
         $continued->setText($kept.('' === $rest ? ($state->seam->dropped ?? '') : $rest));
+        // The rest was written with all that stands in the chat by now.
+        $this->wall->mark($continued);
     }
 
     /**
@@ -195,7 +199,7 @@ final readonly class StreamReplyPersister
     private function newReply(SseWriter $sse, StreamTurnRequest $turn, StreamTurnState $state, array $classification, array $metadata, StreamChunkRelay $relay, array $taskFiles): array
     {
         $outgoing = new Message();
-        $outgoing->setUserId($state->incoming()->getUserId());
+        $outgoing->forTurnOf($state->incoming());
         $outgoing->setChat($state->chat);
         $outgoing->setTrackingId((int) $turn->trackId);
         $outgoing->setProviderIndex($state->incoming()->getProviderIndex());

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Entity\Chat;
+use App\Entity\Message;
 use App\Repository\ChatTranscriptQuery;
 use App\Repository\FileRepository;
 use App\Repository\MessageRepository;
@@ -391,7 +392,7 @@ class GuestChatController extends AbstractController
             return $this->json(['error' => 'No turn with this trackId in this session'], Response::HTTP_NOT_FOUND);
         }
 
-        $this->cancellationStore->requestCancel($trackId);
+        $this->cancellationStore->requestCancel(Message::personOf($incomingMessage), $trackId);
 
         $this->logger->info('Guest stop stream requested', [
             'session_id' => substr($sessionId, 0, 12).'...',

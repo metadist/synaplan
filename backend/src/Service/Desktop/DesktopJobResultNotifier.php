@@ -10,6 +10,7 @@ use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\ChatRepository;
 use App\Repository\UserRepository;
+use App\Service\Chat\Shared\SharedChats;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -22,6 +23,9 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * Provenance is stamped ({@see DesktopJobContract::RESULT_SOURCE}) because this
  * text originates on an untrusted device — it is content, never an instruction
  * the pipeline should act on.
+ *
+ * In a chat several people write in, the note says only how the job ended:
+ * what the device found is for its owner, who sees it with the job.
  */
 final readonly class DesktopJobResultNotifier
 {
@@ -33,6 +37,7 @@ final readonly class DesktopJobResultNotifier
         private EntityManagerInterface $em,
         private TranslatorInterface $translator,
         private LoggerInterface $logger,
+        private SharedChats $shared,
     ) {
     }
 
@@ -65,7 +70,7 @@ final readonly class DesktopJobResultNotifier
                 ->setFile(0)
                 ->setTopic('CHAT')
                 ->setLanguage($locale)
-                ->setText($this->buildText($job, $locale))
+                ->setText($this->buildText($job, $this->shared->counts($chat) ? [] : $job->getResult() ?? [], $locale))
                 ->setDirection('OUT')
                 ->setStatus('complete');
 
@@ -88,7 +93,8 @@ final readonly class DesktopJobResultNotifier
         return $user instanceof User ? $user->getLocale() : 'en';
     }
 
-    private function buildText(DesktopJob $job, string $locale): string
+    /** @param array<string, mixed> $result what the note may tell of the job's result */
+    private function buildText(DesktopJob $job, array $result, string $locale): string
     {
         $skill = trim((string) ($job->getInput()['skill'] ?? ''));
         if ('' === $skill) {
@@ -104,11 +110,10 @@ final readonly class DesktopJobResultNotifier
         if (DesktopJob::STATUS_SUCCEEDED !== $job->getStatus()) {
             return $this->translator->trans('desktop.job.failed', [
                 '%skill%' => $skill,
-                '%reason%' => $this->failureReason($job, $locale),
+                '%reason%' => $this->failureReason($job, $result, $locale),
             ], 'desktop', $locale);
         }
 
-        $result = $job->getResult() ?? [];
         $lines = [
             $this->translator->trans('desktop.job.finished', ['%skill%' => $skill], 'desktop', $locale),
         ];
@@ -135,9 +140,9 @@ final readonly class DesktopJobResultNotifier
         return implode("\n", $lines);
     }
 
-    private function failureReason(DesktopJob $job, string $locale): string
+    /** @param array<string, mixed> $result */
+    private function failureReason(DesktopJob $job, array $result, string $locale): string
     {
-        $result = $job->getResult() ?? [];
         $message = $this->deviceText($result['message'] ?? null);
         if (null === $message) {
             $message = $this->deviceText($result['summary'] ?? null);

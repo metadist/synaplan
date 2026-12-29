@@ -130,6 +130,8 @@ final readonly class ChatRunCode
             approvalId: $approvalId,
             alreadyApproved: true,
             messageId: $state->replyMessageId ?? $state->incomingMessageId,
+            // checked() found every one of them in this chat.
+            chatFileIds: $scope->shared ? $shown['input_file_ids'] : [],
         );
         $ok = 'ok' === $result['outcome'];
         $this->gate->ran($descriptor, $state, $ok, $began, $approvalId);

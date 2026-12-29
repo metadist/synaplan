@@ -6,6 +6,7 @@ namespace App\Service\Chat\Stream;
 
 use App\AI\Exception\ProviderException;
 use App\Entity\Message;
+use App\Repository\UserRepository;
 use App\Service\Message\ChatErrorNotifier;
 use App\Service\Message\ChatErrorPresenter;
 use App\Service\Message\ChatErrorView;
@@ -26,6 +27,9 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  */
 final readonly class StreamFailureReporter
 {
+    /** The same words a chat gives that the caller may not write in. */
+    private const ACCOUNT_GONE = 'Chat not found or access denied';
+
     public function __construct(
         private EntityManagerInterface $em,
         private ChatErrorPresenter $chatErrorPresenter,
@@ -34,7 +38,36 @@ final readonly class StreamFailureReporter
         private ModelConfigService $modelConfigService,
         private StreamMessageMeta $meta,
         private LoggerInterface $logger,
+        private UserRepository $users,
     ) {
+    }
+
+    /**
+     * The account of the turn was deleted while its answer was written. What
+     * it asked is gone by then, and the turn ends with it: it leaves no answer
+     * and no error message, in a chat of its own or in somebody else's.
+     */
+    public function endedWithItsAccount(SseWriter $sse, StreamTurnRequest $turn, StreamTurnState $state): bool
+    {
+        $userId = (int) $turn->caller->user->getId();
+        if ($this->users->exists($userId)) {
+            return false;
+        }
+
+        $this->logger->info('Stream ended: its account was deleted meanwhile', [
+            'user_id' => $userId,
+            'track_id' => (string) $turn->trackId,
+        ]);
+        try {
+            $state->dropContinuation();
+            $state->incoming?->setStatus('cancelled');
+            $this->em->flush();
+        } catch (\Exception $e) {
+            $this->logger->warning('Could not close the question of a deleted account', ['error' => $e->getMessage()]);
+        }
+        $sse->send('error', ['error' => self::ACCOUNT_GONE, 'trackId' => $turn->trackId]);
+
+        return true;
     }
 
     /**
@@ -140,6 +173,9 @@ final readonly class StreamFailureReporter
      */
     public function reportException(SseWriter $sse, StreamTurnRequest $turn, StreamTurnState $state, \Exception $e): ?int
     {
+        if ($this->endedWithItsAccount($sse, $turn, $state)) {
+            return null;
+        }
         $user = $turn->caller->user;
         $providerName = $e instanceof ProviderException ? $e->getProviderName() : null;
         $failure = ['exception' => $e, 'error' => $e->getMessage()];
@@ -238,6 +274,9 @@ final readonly class StreamFailureReporter
      */
     public function reportBufferedException(SseWriter $sse, StreamTurnRequest $turn, StreamTurnState $state, \Exception $e): void
     {
+        if ($this->endedWithItsAccount($sse, $turn, $state)) {
+            return;
+        }
         $this->logger->error('Non-streaming processing failed', [
             'error' => $e->getMessage(),
             'trace' => $e->getTraceAsString(),
@@ -302,7 +341,7 @@ final readonly class StreamFailureReporter
     private function errorReply(StreamTurnRequest $turn, StreamTurnState $state, string $language, string $text): Message
     {
         $outgoing = new Message();
-        $outgoing->setUserId($state->incoming()->getUserId());
+        $outgoing->forTurnOf($state->incoming());
         $outgoing->setChat($state->chat);
         $outgoing->setTrackingId((int) $turn->trackId);
         $outgoing->setProviderIndex($state->incoming()->getProviderIndex());

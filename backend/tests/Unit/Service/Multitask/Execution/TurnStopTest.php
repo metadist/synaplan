@@ -23,7 +23,7 @@ final class TurnStopTest extends TestCase
 
     public function testAStoppedTurnEndsTheStep(): void
     {
-        $this->stops->requestCancel('track-7');
+        $this->stops->requestCancel(1, 'track-7');
 
         $this->expectException(StreamCancelledException::class);
 
@@ -32,7 +32,8 @@ final class TurnStopTest extends TestCase
 
     public function testATurnThatRunsIsLeftAlone(): void
     {
-        $this->stops->requestCancel('track-8');
+        $this->stops->requestCancel(1, 'track-8');
+        $this->stops->requestCancel(2, 'track-7');
         $stop = new TurnStop($this->stops);
 
         $stop->check($this->context(['track_id' => 'track-7']));
@@ -45,7 +46,7 @@ final class TurnStopTest extends TestCase
 
     public function testAStepStoppedOnItsOwnDoesNotEndTheTurn(): void
     {
-        $this->stops->requestCancel('track-7', 'n2');
+        $this->stops->requestCancel(1, 'track-7', 'n2');
 
         (new TurnStop($this->stops))->check($this->context(['track_id' => 'track-7']));
 

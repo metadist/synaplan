@@ -102,7 +102,7 @@ final class ChatTitleServiceTest extends TestCase
 
     private function chat(?string $title = null): Chat
     {
-        $chat = new Chat();
+        $chat = (new Chat())->setUserId(1);
         $chat->setTitle($title);
 
         $reflection = new \ReflectionProperty(Chat::class, 'id');

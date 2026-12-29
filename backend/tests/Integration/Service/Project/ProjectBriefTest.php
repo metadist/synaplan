@@ -422,6 +422,7 @@ final class ProjectBriefTest extends KernelTestCase
             $this->briefs,
             $container->get(\App\Service\Project\Board\ProjectBoardContext::class),
             $container->get(\App\Service\Project\Board\ProjectNotesContext::class),
+            $container->get(\App\Service\Chat\Shared\SharedChats::class),
         );
     }
 

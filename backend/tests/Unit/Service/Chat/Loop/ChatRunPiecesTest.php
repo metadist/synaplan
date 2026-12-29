@@ -16,8 +16,11 @@ use App\Service\Chat\Loop\ChatRunEvents;
 use App\Service\Chat\Loop\ChatRunReader;
 use App\Service\Chat\Loop\ChatRunRecords;
 use App\Service\Chat\Loop\ChatRunState;
+use App\Service\Chat\Shared\ChatWriters;
 use App\Service\Run\RunNotFound;
+use App\Tests\Support\ChatOfOnePerson;
 use App\Tests\Unit\Service\Run\MemoryRunKeys;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
 
@@ -134,7 +137,7 @@ final class ChatRunPiecesTest extends TestCase
         $run->setStartedBy(7);
         $runs = $this->createStub(RunRepository::class);
         $runs->method('findOneByUuid')->willReturnCallback(static fn (string $id): ?Run => self::RUN_ID === $id ? $run : null);
-        $reader = new ChatRunReader(new ChatRunRecords($runs, $clock, new IncognitoSessions(new MemoryRunKeys($clock))), new ChatRunEvents(new MemoryRunKeys($clock)));
+        $reader = new ChatRunReader(new ChatRunRecords($runs, $clock, new IncognitoSessions(new MemoryRunKeys($clock)), ChatOfOnePerson::writers()), new ChatRunEvents(new MemoryRunKeys($clock)));
 
         $reader->assertCaller(self::RUN_ID, 7);
         foreach ([[self::RUN_ID, 8], [self::RUN_ID, 0], ['01JD6Q3Z8Y9X7W6V5T4S3R2Q1Q', 7], ['../run', 7]] as [$id, $caller]) {
@@ -147,12 +150,31 @@ final class ChatRunPiecesTest extends TestCase
         }
     }
 
+    /** In a chat of somebody else a run is read by who started it, as long as they may read the chat. */
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testWhoWasTakenOutOfTheChatReachesNoRunInIt(bool $stillReads): void
+    {
+        $run = new Run(self::RUN_ID, Run::KIND_CHAT, 9, ChatRunRecords::ORIGIN, 'job', 1);
+        $run->setStartedBy(9);
+        $run->setChatId(5);
+        $runs = $this->createStub(RunRepository::class);
+        $runs->method('findOneByUuid')->willReturn($run);
+        $runs->method('chatRunsStartedBy')->willReturn([$run]);
+        $writers = $this->createStub(ChatWriters::class);
+        $writers->method('stillReads')->willReturnCallback(static fn (int $person, ?int $chat): bool => $stillReads && [9, 5] === [$person, $chat]);
+        $records = new ChatRunRecords($runs, new MockClock(), $this->createStub(IncognitoSessions::class), $writers);
+
+        self::assertSame($stillReads ? $run : null, $records->forCaller(self::RUN_ID, 9));
+        self::assertSame($stillReads ? [$run] : [], $records->startedBy(9, 5, 50));
+    }
+
     public function testAResearchRowIsNotAChatRun(): void
     {
         $run = new Run(self::RUN_ID, Run::KIND_RESEARCH, 7, 'web_chat', 'job', 1);
         $runs = $this->createStub(RunRepository::class);
         $runs->method('findOneByUuid')->willReturn($run);
 
-        self::assertNull((new ChatRunRecords($runs, new MockClock(), $this->createStub(IncognitoSessions::class)))->forCaller(self::RUN_ID, 7));
+        self::assertNull((new ChatRunRecords($runs, new MockClock(), $this->createStub(IncognitoSessions::class), ChatOfOnePerson::writers()))->forCaller(self::RUN_ID, 7));
     }
 }

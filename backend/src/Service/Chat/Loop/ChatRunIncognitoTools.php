@@ -27,6 +27,10 @@ use App\AI\Messages\Tools\WebSearchTool;
  * one account, so whatever the account holds is not one guest's
  * ({@see ChatRunScope::isGuest()}), and a script would run in that
  * account's name ({@see ChatRunSendGate::NOT_AS_GUEST}).
+ *
+ * A run in a chat several people write in gets the same set, and searches
+ * what belongs to the chat: its messages and the files of its project. No
+ * app is connected there, and nothing of the person who asks is read.
  */
 final class ChatRunIncognitoTools
 {
@@ -71,6 +75,12 @@ final class ChatRunIncognitoTools
     {
         if (!$scope->isAccountFree()) {
             return true;
+        }
+        if ($scope->shared && ChatRunConversationSearch::NAME === $name) {
+            return true;
+        }
+        if ($scope->shared && KnowledgeSearchTool::NAME === $name) {
+            return null !== $scope->project;
         }
         if (\in_array($name, self::READS_SAVED, true)) {
             return $scope->readsSaved();

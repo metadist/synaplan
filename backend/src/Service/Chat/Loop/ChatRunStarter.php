@@ -93,10 +93,11 @@ final readonly class ChatRunStarter
             $state->remembers = $request->prompt->remembers;
             $state->incognito = $request->prompt->incognito?->session;
             $state->savedContext = $request->prompt->incognito->savedContext ?? false;
+            $state->shared = $request->prompt->shared;
             $state->startedAt = $this->clock->now()->getTimestamp();
             $state->rates = $request->prompt->rates;
-            $state->window = $request->prompt->window;
-            $state->maxOutput = $request->prompt->maxOutput;
+            $state->window = $request->prompt->limits->window;
+            $state->maxOutput = $request->prompt->limits->maxOutput;
             $state->head = \count($request->prompt->messages);
             if (null !== $request->first) {
                 $this->answers->seed($state, $request->first);

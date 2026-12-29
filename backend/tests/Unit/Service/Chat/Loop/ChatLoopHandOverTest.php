@@ -52,6 +52,7 @@ use App\Service\Project\ProjectTurnContext;
 use App\Service\Prompt\ChatPromptBlocks;
 use App\Service\Prompt\TurnContextBlock;
 use App\Service\RateLimitService;
+use App\Tests\Support\ChatOfOnePerson;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -544,9 +545,9 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         $this->keys->whileAwaiting = function (): void {
             $this->drain();
         };
-        $starter = new ChatRunStarter($this->store, new MessengerChatRunUnitBus($bus), new ChatRunRecords($runs, $this->clock, new IncognitoSessions($this->keys)), $this->events, $config, $this->clock, $this->keys);
+        $starter = new ChatRunStarter($this->store, new MessengerChatRunUnitBus($bus), new ChatRunRecords($runs, $this->clock, new IncognitoSessions($this->keys), ChatOfOnePerson::writers()), $this->events, $config, $this->clock, $this->keys);
         $cancellations = $this->createStub(MediaCancellationStore::class);
-        $cancellations->method('isCancelled')->willReturnCallback(fn (string $trackId): bool => $this->cancelled && self::TRACK_ID === $trackId);
+        $cancellations->method('isCancelled')->willReturnCallback(fn (int $personId, string $trackId): bool => $this->cancelled && $personId === $this->user->getId() && self::TRACK_ID === $trackId);
         $delivery = $this->createStub(ChatRunDelivery::class);
         $delivery->method('deliver')->willReturnCallback(function (ChatRunState $state): bool {
             $this->delivered[] = $state->runId;
@@ -558,7 +559,7 @@ final class ChatLoopHandOverTest extends ChatLoopCase
             new ChatLoopGate($config, $models, $loopModels, $this->createStub(ModelRepository::class), new ChatRunStartBudget($this->budget, $this->rates(), new ChatRunLoopLimits())),
             $loopModels,
             new ToolCallParser(),
-            new ChatLoopScopes($this->createStub(UserRepository::class), $projects, new IncognitoSessions($this->keys)),
+            new ChatLoopScopes($this->createStub(UserRepository::class), $projects, new IncognitoSessions($this->keys), ChatOfOnePerson::writers(), ChatOfOnePerson::shared()),
             $this->tools,
             $starter,
             new ChatRunTail($this->store, $this->events, $starter, $cancellations, $this->clock),

@@ -63,7 +63,7 @@ final readonly class InjectionTurnRecorder
         $outgoing = null;
         if (!$reply->silent) {
             $outgoing = new Message();
-            $outgoing->setUserId($inbound->getUserId());
+            $outgoing->forTurnOf($inbound);
             $outgoing->setChat($chat);
             $outgoing->setTrackingId($inbound->getTrackingId());
             $outgoing->setProviderIndex($inbound->getProviderIndex());

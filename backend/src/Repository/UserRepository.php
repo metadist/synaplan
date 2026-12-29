@@ -302,6 +302,21 @@ class UserRepository extends ServiceEntityRepository
     }
 
     /**
+     * Whether the account is still there. Asks the table, not the entity this
+     * process may hold: an account can be deleted in another request while a
+     * long one works for it.
+     */
+    public function exists(int $userId): bool
+    {
+        return null !== $this->createQueryBuilder('u')
+            ->select('u.id')
+            ->where('u.id = :id')
+            ->setParameter('id', $userId)
+            ->getQuery()
+            ->getOneOrNullResult();
+    }
+
+    /**
      * Number of administrators, locking every admin row for update.
      *
      * MUST be called inside a transaction — the PESSIMISTIC_WRITE lock is what

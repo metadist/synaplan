@@ -89,6 +89,16 @@ A chat started in a project (**Chats → New chat**) answers from the project's 
 
 **Sharing a project chat.** Share it like any chat. The person you shared it with sees the answer and opens the passages it cites, but not the rest of your project. When they continue the chat, their copy keeps those sources for as long as your share lasts.
 
+**Writing together in a project chat** (`PROJECTS / SHARING_ENABLED`, off by default, so far in the API only). A chat in a project can be shared at a third level, **Can write** (`edit`), with people and groups, not with everyone. A chat outside a project is written in by one person. Whoever may write there:
+
+- gets answers from the files and the instructions of the project, and does not see or change the project itself: its files, notes, board and other chats stay the owner's;
+- uses their own chat model and pays for their own messages;
+- can repeat, continue, edit or stop only what they asked themselves. That holds for the owner too.
+
+While several people write in a chat, nothing personal goes into it, for the owner neither: no memories, no connected apps, no mail, no research runs, no notes, no board and no other chats of the project. One message of somebody else is enough, and it counts for good, also after the person was removed. What somebody began while they were alone in the chat does not go on in front of the others: a long answer, a research or a call that waits for a go ends with a sentence that says so instead of its result, and a job on their computer says only that it is done. The brief and the board of the project learn from the owner's own messages only. `GET /api/v1/chats/{id}/members` lists the people of a chat.
+
+Somebody who is removed, or set to **Can use**, no longer writes from that moment on; an answer that is still being worked on ends with its current step. When the chat leaves its project, **Can write** becomes **Can use** for good. When an account is deleted, its messages in the chats of others read "Message deleted"; the answers stay. An answer that is being written for that account in that moment is not stored, and no error message takes its place.
+
 ---
 
 ## Delete a project
@@ -106,6 +116,7 @@ Projects are on for everyone. An operator turns them off, on for paid plans, or 
 | `PROJECTS / ENABLED` | `PROJECTS_ENABLED` | `1` on for everyone · `paid` on for paid plans · `admins` on for administrators only · `0` off. Empty follows the stored row. |
 | `PROJECTS / BOARD_ENABLED` | `PROJECTS_BOARD_ENABLED` | The project board (tasks, dates, decisions, costs, notes), off by default. `1` on for everyone who has projects · `paid` on for paid plans · `admins` on for administrators only · `0` off. It never reaches further than `PROJECTS_ENABLED`. |
 | `PROJECTS / CALENDAR_FEED_ENABLED` | `PROJECTS_CALENDAR_FEED_ENABLED` | Dates of the board as calendar files, off by default. `1` on for everyone who has the board · `paid` on for paid plans · `admins` on for administrators only · `0` off. It never reaches further than `PROJECTS_BOARD_ENABLED`. |
+| `PROJECTS / SHARING_ENABLED` | `PROJECTS_SHARING_ENABLED` | Writing together in project chats, off by default. `1` on for everyone who has projects · `paid` on for paid plans · `admins` on for administrators only · `0` off. It is asked for the owner of the chat and never reaches further than `PROJECTS_ENABLED`. |
 | `FILES / MAIL_ENABLED` | `FEATURE_FILES_MAIL_ENABLED` | `1` (the default) lets projects take `.eml` and `.msg` files. Off, a mail is refused like any unknown file type. |
 
 With the board on, a project page has the tabs **Overview**, **Tasks**, **Calendar**, **Files** and **AI** beside the chat. A project with a task or a date opens on the Overview, a project without one on Files; a link with `?tab=` opens that tab. The **Overview** says how many tasks are done and shows a card for each of these that has something in it: what the AI proposed and waits for a yes (**To confirm**), the next three open tasks, the next three dates, the costs and the decisions. It reads the same list as the Tasks and Calendar tabs, so a tick or a removal there shows at once. A cost is written in the project's currency (`currency` of the project, an ISO 4217 code); without one it is the plain number. A cost or a decision is removed with its cross, with **Undo** for twelve seconds.

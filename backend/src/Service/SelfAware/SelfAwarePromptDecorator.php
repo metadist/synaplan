@@ -44,6 +44,9 @@ final readonly class SelfAwarePromptDecorator
             || 'widget' === ($classification['source'] ?? null);
     }
 
+    /**
+     * @param bool $connections false where the answer may not name the person's connected systems
+     */
     public function apply(
         string $prompt,
         string $topic,
@@ -51,6 +54,7 @@ final readonly class SelfAwarePromptDecorator
         bool $isWidget,
         ?PlatformDocsHits $docsHits = null,
         ?int $modelId = null,
+        bool $connections = true,
     ): string {
         $enabled = $this->config->isEnabled($userId > 0 ? $userId : null);
         $injectInventory = $enabled && !$isWidget && (
@@ -62,7 +66,7 @@ final readonly class SelfAwarePromptDecorator
             $block = $this->renderer->render(
                 $this->inventory->build($userId),
                 $this->modelLine($modelId, $userId),
-                $this->connectedSourceNames($userId),
+                $connections ? $this->connectedSourceNames($userId) : [],
             );
             $prompt = str_replace(self::PLACEHOLDER_CAPABILITIES, $block, $prompt);
         } else {

@@ -9,6 +9,7 @@ use App\Entity\Message;
 use App\Entity\MessageMeta;
 use App\Repository\ChatRepository;
 use App\Service\Project\ProjectMemoryWall;
+use App\Tests\Support\ChatOfOnePerson;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -90,7 +91,7 @@ final class ProjectMemoryWallTest extends TestCase
             default => null,
         });
 
-        return new ProjectMemoryWall($chats);
+        return new ProjectMemoryWall($chats, ChatOfOnePerson::shared());
     }
 
     private function message(?int $chatId): Message

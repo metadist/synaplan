@@ -54,6 +54,8 @@ use PHPUnit\Framework\TestCase;
  */
 final class StreamDeferredMemoryDispatchTest extends TestCase
 {
+    private const CALLER = 7;
+
     private MemoryExtractionDispatcher&MockObject $memoryExtractionDispatcher;
     private StreamTurnFinisher $finisher;
 
@@ -121,11 +123,29 @@ final class StreamDeferredMemoryDispatchTest extends TestCase
 
     public function testAStoredAnswerQueuesTheProjectBrief(): void
     {
-        $chat = new Chat();
+        $chat = $this->chatOf(self::CALLER);
         $brief = $this->createMock(ProjectBriefDispatcher::class);
         $brief->expects(self::once())->method('afterAnswer')->with($chat);
 
         $this->briefFinisher($brief)->afterReply($this->turn(false), $chat, [], 'reply text');
+    }
+
+    /** Somebody else's question and its answer teach the project of the owner nothing. */
+    public function testAnAnswerInSomebodyElsesChatQueuesNoProjectBrief(): void
+    {
+        $brief = $this->createMock(ProjectBriefDispatcher::class);
+        $brief->expects(self::never())->method('afterAnswer');
+
+        $this->briefFinisher($brief)->afterReply($this->turn(false), $this->chatOf(self::CALLER + 1), [], 'reply text');
+    }
+
+    /** The summary reads the chat of its owner, and the person who wrote pays for it. */
+    public function testTheSummaryIsReadFromTheOwnersChatAndPaidByThePersonWhoWrote(): void
+    {
+        $summaries = $this->createMock(ConversationSummaryRefreshDispatcher::class);
+        $summaries->expects(self::once())->method('dispatch')->with(self::anything(), self::CALLER + 1, self::CALLER);
+
+        $this->summaryFinisher($summaries)->afterReply($this->turn(false), $this->chatOf(self::CALLER + 1), [], 'reply text');
     }
 
     public function testATurnHandedToAChatRunLeavesTheBriefToTheRun(): void
@@ -133,7 +153,7 @@ final class StreamDeferredMemoryDispatchTest extends TestCase
         $brief = $this->createMock(ProjectBriefDispatcher::class);
         $brief->expects(self::never())->method('afterAnswer');
 
-        $this->briefFinisher($brief)->afterReply($this->turn(false), new Chat(), [ChatRunDelivery::META => '01RUN'], 'reply text');
+        $this->briefFinisher($brief)->afterReply($this->turn(false), $this->chatOf(self::CALLER), [ChatRunDelivery::META => '01RUN'], 'reply text');
     }
 
     public function testAnIncognitoTurnNeverQueuesTheProjectBrief(): void
@@ -141,7 +161,7 @@ final class StreamDeferredMemoryDispatchTest extends TestCase
         $brief = $this->createMock(ProjectBriefDispatcher::class);
         $brief->expects(self::never())->method('afterAnswer');
 
-        $this->briefFinisher($brief)->afterReply($this->turn(true), new Chat(), [], 'reply text');
+        $this->briefFinisher($brief)->afterReply($this->turn(true), $this->chatOf(self::CALLER), [], 'reply text');
     }
 
     /**
@@ -154,7 +174,7 @@ final class StreamDeferredMemoryDispatchTest extends TestCase
         $summaries = $this->createMock(ConversationSummaryRefreshDispatcher::class);
         $summaries->expects(self::never())->method('dispatch');
 
-        $this->summaryFinisher($summaries)->afterReply($this->turn(true), new Chat(), [], 'reply text');
+        $this->summaryFinisher($summaries)->afterReply($this->turn(true), $this->chatOf(self::CALLER), [], 'reply text');
     }
 
     public function testAStoredAnswerQueuesTheSummaryAndDigestPass(): void
@@ -162,7 +182,7 @@ final class StreamDeferredMemoryDispatchTest extends TestCase
         $summaries = $this->createMock(ConversationSummaryRefreshDispatcher::class);
         $summaries->expects(self::once())->method('dispatch');
 
-        $this->summaryFinisher($summaries)->afterReply($this->turn(false), new Chat(), [], 'reply text');
+        $this->summaryFinisher($summaries)->afterReply($this->turn(false), $this->chatOf(self::CALLER), [], 'reply text');
     }
 
     private function briefFinisher(ProjectBriefDispatcher $brief): StreamTurnFinisher
@@ -195,10 +215,18 @@ final class StreamDeferredMemoryDispatchTest extends TestCase
         );
     }
 
+    private function chatOf(int $userId): Chat
+    {
+        return (new Chat())->setUserId($userId);
+    }
+
     private function turn(bool $incognito): StreamTurnRequest
     {
+        $user = $this->createStub(User::class);
+        $user->method('getId')->willReturn(self::CALLER);
+
         return new StreamTurnRequest(
-            caller: new StreamCaller(new User(), 'en'),
+            caller: new StreamCaller($user, 'en'),
             chatId: $incognito ? null : '7',
             trackId: '4242',
             input: new StreamUserInput('Hello'),

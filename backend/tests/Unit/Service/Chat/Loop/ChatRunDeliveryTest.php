@@ -29,6 +29,8 @@ final class ChatRunDeliveryTest extends TestCase
     private const OWNER = 7;
     private const CHAT_ID = 11;
     private const REPLY_ID = 31;
+    private const QUESTION_ID = 30;
+    private const MEMBER = 8;
 
     /** @var list<object> */
     private array $persisted = [];
@@ -178,6 +180,56 @@ final class ChatRunDeliveryTest extends TestCase
         self::assertTrue($this->delivery($this->row(self::CHAT_ID, self::OWNER), $board)->deliver($this->finished()));
     }
 
+    public function testARunOfSomebodyWhoWritesInTheChatAnswersThem(): void
+    {
+        $row = $this->row(self::CHAT_ID, self::OWNER)->setAuthorId(self::MEMBER);
+        $question = $this->question(self::MEMBER);
+
+        self::assertTrue($this->delivery($row, question: $question)->deliver($this->finished(self::MEMBER, self::QUESTION_ID)));
+
+        self::assertSame([$row], $this->persisted);
+        self::assertSame('The answer.', $row->getText());
+        self::assertSame([self::OWNER, self::MEMBER], [$row->getUserId(), $row->replyTo()]);
+        self::assertSame('complete', $question->getStatus());
+        self::assertSame([0, 1, ['The answer.']], [$this->briefQueued, $this->titled, $this->memorySteps], 'a project learns from the exchanges of its owner only');
+    }
+
+    public function testTheirAnswerIsPostedAnewWhenItsMessageIsGone(): void
+    {
+        $board = $this->createMock(ProjectBoardDispatcher::class);
+        $board->expects(self::never())->method('afterAnswer');
+        $state = $this->finished(self::MEMBER, self::QUESTION_ID);
+        $state->replyMessageId = 999;
+
+        $this->delivery($this->row(self::CHAT_ID, self::OWNER), $board, $this->question(self::MEMBER))->deliver($state);
+
+        self::assertCount(1, $this->persisted);
+        $posted = $this->persisted[0];
+        self::assertInstanceOf(Message::class, $posted);
+        self::assertSame(['The answer.', 'OUT', self::OWNER, self::MEMBER], [$posted->getText(), $posted->getDirection(), $posted->getUserId(), $posted->replyTo()]);
+    }
+
+    public function testTheirRunNeverWritesOverAnAnswerToTheOwner(): void
+    {
+        $row = $this->row(self::CHAT_ID, self::OWNER);
+
+        $this->delivery($row, question: $this->question(self::MEMBER))->deliver($this->finished(self::MEMBER, self::QUESTION_ID));
+
+        self::assertSame('Thinking...', $row->getText());
+        self::assertNotContains($row, $this->persisted);
+        self::assertCount(1, $this->persisted);
+    }
+
+    public function testARunPostsInSomebodyElsesChatOnlyUnderAQuestionOfItsPersonThere(): void
+    {
+        $elsewhere = $this->question(self::MEMBER)->setChatId(self::CHAT_ID + 1);
+        foreach (['none' => null, 'of the owner' => $this->question(null), 'of another chat' => $elsewhere] as $which => $question) {
+            $this->delivery($this->row(self::CHAT_ID, self::OWNER), question: $question)->deliver($this->finished(self::MEMBER, self::QUESTION_ID));
+
+            self::assertSame([[], 0, 0, []], [$this->persisted, $this->briefQueued, $this->titled, $this->memorySteps], 'a question '.$which);
+        }
+    }
+
     public function testARunThatHasNotEndedRunsNoMemoryStep(): void
     {
         $state = new ChatRunState(self::RUN_ID, self::OWNER, self::CHAT_ID, null, 'anthropic', 'm', 'en', '', [], 1);
@@ -187,9 +239,9 @@ final class ChatRunDeliveryTest extends TestCase
         self::assertSame([], $this->memorySteps);
     }
 
-    private function finished(): ChatRunState
+    private function finished(int $person = self::OWNER, ?int $incoming = null): ChatRunState
     {
-        $state = new ChatRunState(self::RUN_ID, self::OWNER, self::CHAT_ID, null, 'anthropic', 'm', 'en', '', [], 1);
+        $state = new ChatRunState(self::RUN_ID, $person, self::CHAT_ID, $incoming, 'anthropic', 'm', 'en', '', [], 1);
         $state->replyMessageId = self::REPLY_ID;
         $state->finish(ChatRunEnd::Finished, 'The answer.');
 
@@ -220,14 +272,26 @@ final class ChatRunDeliveryTest extends TestCase
         return $row;
     }
 
-    private function delivery(Message $row, ?ProjectBoardDispatcher $board = null): ChatRunDelivery
+    private function question(?int $author): Message
+    {
+        $question = (new Message())->setUserId(self::OWNER)->setAuthorId($author)->setChatId(self::CHAT_ID)->setDirection('IN')->setText('What changed?')->setStatus('processing');
+        (new \ReflectionProperty(Message::class, 'id'))->setValue($question, self::QUESTION_ID);
+
+        return $question;
+    }
+
+    private function delivery(Message $row, ?ProjectBoardDispatcher $board = null, ?Message $question = null): ChatRunDelivery
     {
         $chat = (new Chat())->setUserId(self::OWNER);
         (new \ReflectionProperty(Chat::class, 'id'))->setValue($chat, self::CHAT_ID);
         $chats = $this->createStub(ChatRepository::class);
         $chats->method('find')->willReturn($chat);
         $messages = $this->createStub(MessageRepository::class);
-        $messages->method('find')->willReturnCallback(static fn (mixed $id): ?Message => self::REPLY_ID === $id ? $row : null);
+        $messages->method('find')->willReturnCallback(static fn (mixed $id): ?Message => match ($id) {
+            self::REPLY_ID => $row,
+            self::QUESTION_ID => $question,
+            default => null,
+        });
         $em = $this->createStub(EntityManagerInterface::class);
         $em->method('persist')->willReturnCallback(function (object $entity): void {
             $this->persisted[] = $entity;

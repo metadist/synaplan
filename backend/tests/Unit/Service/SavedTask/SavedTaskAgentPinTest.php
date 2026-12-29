@@ -37,6 +37,7 @@ use App\Service\Runtime\RuntimeProfile;
 use App\Service\SavedTask\SavedTaskAgentPin;
 use App\Service\SavedTask\SavedTaskAgentUnavailableException;
 use App\Service\SavedTask\SavedTaskContinuation;
+use App\Tests\Support\ChatOfOnePerson;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -425,7 +426,7 @@ final class SavedTaskAgentPinTest extends TestCase
         $store = $this->createStub(TaskPlanStore::class);
         $store->method('loadRows')->willReturn([]);
 
-        return new SavedTaskContinuation(new NodeContextRehydrator($store, $messages), $this->createStub(DagExecutor::class), $store, $pin);
+        return new SavedTaskContinuation(new NodeContextRehydrator($store, $messages, ChatOfOnePerson::shared()), $this->createStub(DagExecutor::class), $store, $pin);
     }
 
     private static function agentTask(): SavedTask

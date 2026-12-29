@@ -10,6 +10,7 @@ use App\Repository\MessageRepository;
 use App\Service\Multitask\Execution\NodeContextRehydrator;
 use App\Service\Multitask\Execution\Runner\FileAnalysisRunner;
 use App\Service\Multitask\TaskPlanStore;
+use App\Tests\Support\ChatOfOnePerson;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -111,7 +112,7 @@ final class NodeContextRehydratorTest extends TestCase
         $store = $this->createStub(TaskPlanStore::class);
         $store->method('loadRows')->willReturn($rows);
 
-        return new NodeContextRehydrator($store, $messages);
+        return new NodeContextRehydrator($store, $messages, ChatOfOnePerson::shared());
     }
 
     private function message(string $topic): Message

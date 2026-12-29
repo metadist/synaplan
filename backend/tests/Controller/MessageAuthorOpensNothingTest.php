@@ -14,14 +14,14 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 /**
- * Who wrote a message is stored and nothing else yet. A message that
- * somebody else wrote is still a row of its chat: the account of the chat
- * reads all of it. No route names the author, to that account or to a
- * stranger with the public link. And the stored author opens nothing: the
+ * A message that somebody else wrote is still a row of its chat: the account
+ * of the chat reads all of it, and its messages say who wrote them. Nothing
+ * else names the author, and a stranger with the public link is not told
+ * that several people wrote there. And the stored author opens nothing: the
  * person named there reaches the chat, the message and its turn no better
  * than any other account.
  */
-final class MessageAuthorStaysOnTheServerTest extends WebTestCase
+final class MessageAuthorOpensNothingTest extends WebTestCase
 {
     use AuthenticatedTestTrait;
     use CreatesTestEntities;
@@ -67,7 +67,7 @@ final class MessageAuthorStaysOnTheServerTest extends WebTestCase
         self::assertSame('The niche is two metres wide.', $this->get('/api/v1/messages/'.$this->question->getId())['message']['text'] ?? null);
     }
 
-    public function testNoRouteNamesTheAuthor(): void
+    public function testOnlyTheMessagesOfTheChatNameTheAuthor(): void
     {
         $this->authenticateClient($this->client, $this->owner);
         $chatId = $this->chat->getId();
@@ -86,8 +86,12 @@ final class MessageAuthorStaysOnTheServerTest extends WebTestCase
         $seen['the public link'] = $this->get('/api/v1/chats/shared/'.$token);
         self::assertNotSame([], $seen['the public link']['messages'] ?? [], 'the link shows the chat');
 
+        $writer = (int) $this->writer->getId();
+        self::assertSame([$writer, null], array_column($seen['the messages of the chat']['messages'] ?? [], 'authorId'));
+        self::assertSame($writer, $seen['one message']['message']['authorId'] ?? null);
+        self::assertSame([], self::keysNamingAnAuthor($seen['the chat']), 'the chat');
+        self::assertSame([], self::keysNamingAnAuthor($seen['the public link']), 'the public link');
         foreach ($seen as $where => $payload) {
-            self::assertSame([], self::keysNamingAnAuthor($payload), $where);
             self::assertStringNotContainsString($this->writer->getMail(), (string) json_encode($payload), $where);
         }
     }
@@ -111,7 +115,7 @@ final class MessageAuthorStaysOnTheServerTest extends WebTestCase
         $this->client->request('POST', '/api/v1/messages/again', [], [], ['CONTENT_TYPE' => 'application/json'], (string) json_encode([
             'originalMessageId' => $this->question->getId(),
         ]));
-        self::assertGreaterThanOrEqual(400, $this->client->getResponse()->getStatusCode(), 'their own message, but not their chat');
+        self::assertSame(404, $this->client->getResponse()->getStatusCode(), 'their own message, but not their chat');
 
         self::assertSame(2, (int) $this->em->getConnection()->fetchOne('SELECT COUNT(*) FROM BMESSAGES WHERE BCHATID = ?', [(int) $chatId]), 'and nothing was written');
         self::assertSame(0, (int) $this->em->getConnection()->fetchOne('SELECT COUNT(*) FROM BMESSAGES WHERE BUSERID = ?', [(int) $this->writer->getId()]));
