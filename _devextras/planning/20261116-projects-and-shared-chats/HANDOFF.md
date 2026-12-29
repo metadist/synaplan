@@ -170,12 +170,12 @@ each one starts)
    a project chat, behind `PROJECTS.SHARING_ENABLED`, off. Part 1 (#4208)
    stores who wrote a message. Part 2 (#4250) says who may write and what
    such a chat does not see. Part 3 (`feat/shared-chat-order`) answers one
-   message after the other (§0 #37). PJ13 is two pull
+   message after the other (§0 #37). PJ13 brings it to the screen in two pull
    requests (§0 #233). The first: each person sees only their own tokens and
-   costs, everywhere (§0 #227, #232). Next is the second, the app: names,
-   "Can write", waiting, the right buttons, and the others read an answer
-   along (§0 #234). What it needs is in its card and in `STATUS.md`,
-   "PJ12, part 2", "part 3" and "PJ13, part 1".
+   costs, everywhere (§0 #227, #232, #4279). The second, the app (#4315):
+   names, "Can write", waiting, the right buttons, and the others read an
+   answer along (§0 #234); see `STATUS.md`, "PJ13, part 1" and "PJ13, the
+   app". Next in R3 is PJ20.
 
 **Owner decisions of 2026-12-24** (in force)
 

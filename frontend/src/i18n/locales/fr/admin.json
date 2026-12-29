@@ -1621,7 +1621,8 @@
       "read": "Peut voir",
       "use": "Peut utiliser",
       "edit": "Peut modifier",
-      "manage": "Peut gérer"
+      "manage": "Peut gérer",
+      "write": "Peut écrire"
     },
     "share": "Partager",
     "sharedWithMe": "Partagé avec moi",
@@ -1739,7 +1740,8 @@
       "consequence": {
         "conversation": {
           "read": "Peut voir — ils peuvent ouvrir ce chat en lecture seule.",
-          "use": "Peut utiliser — ils peuvent continuer ce chat comme leur propre copie."
+          "use": "Peut utiliser — ils peuvent continuer ce chat comme leur propre copie.",
+          "edit": "Peut écrire : cette personne peut écrire dans ce chat. Vos souvenirs et vos applications ne sont pas utilisés ici."
         },
         "knowledge_folder": {
           "read": "Peut voir — ils peuvent voir le dossier.",
@@ -1768,7 +1770,10 @@
         "assistant": "Ils le trouveront sous Agents → Partagé avec moi.",
         "saved_task": "Ils peuvent l'utiliser comme modèle sous Automatisations.",
         "widget": "Ils le trouveront sous Widgets de chat."
-      }
+      },
+      "writerSeesAll": "Elle verra tout ce qui a été écrit dans ce chat jusqu’ici.",
+      "writeNotPossible": "On ne peut écrire à plusieurs que dans un chat d’un projet. Rien n’a été modifié.",
+      "removeConfirmWriter": "Retirer {name} ? Cette personne perd ce chat. Ce qu’elle a écrit reste."
     }
   },
   "modules": {

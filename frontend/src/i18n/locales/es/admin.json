@@ -1617,7 +1617,8 @@
       "read": "Puede ver",
       "use": "Puede usar",
       "edit": "Puede editar",
-      "manage": "Puede administrar"
+      "manage": "Puede administrar",
+      "write": "Puede escribir"
     },
     "share": "Compartir",
     "sharedWithMe": "Compartido conmigo",
@@ -1735,7 +1736,8 @@
       "consequence": {
         "conversation": {
           "read": "Puede ver — pueden abrir este chat solo para lectura.",
-          "use": "Puede usar — pueden continuar este chat como copia propia."
+          "use": "Puede usar — pueden continuar este chat como copia propia.",
+          "edit": "Puede escribir: puede escribir en este chat. Aquí no se usan tus recuerdos ni tus aplicaciones."
         },
         "knowledge_folder": {
           "read": "Puede ver — pueden ver la carpeta.",
@@ -1764,7 +1766,10 @@
         "assistant": "Lo encontrarán en Agentes → Compartido conmigo.",
         "saved_task": "Pueden usarlo como plantilla en Automatizaciones.",
         "widget": "Lo encontrarán en Widgets de Chat."
-      }
+      },
+      "writerSeesAll": "Verá todo lo escrito en este chat hasta ahora.",
+      "writeNotPossible": "Solo se puede escribir en común en un chat de un proyecto. No se cambió nada.",
+      "removeConfirmWriter": "¿Quitar a {name}? Perderá este chat. Lo que escribió se queda."
     }
   },
   "modules": {

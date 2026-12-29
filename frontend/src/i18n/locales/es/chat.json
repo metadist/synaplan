@@ -356,7 +356,20 @@
     "continueFailed": "No se pudo continuar la respuesta. Inténtalo de nuevo.",
     "guestChatKept": "Tu chat de invitado ya está en tus chats.",
     "guestChatPending": "Tu chat de invitado todavía está respondiendo. Aparecerá en tus chats cuando termine.",
-    "guestChatOpen": "Abrir chat"
+    "guestChatOpen": "Abrir chat",
+    "together": {
+      "replyTo": "Respuesta a {name}",
+      "formerMember": "Antiguo miembro",
+      "waiting": "Esperando la respuesta en curso",
+      "takeBack": "Cancelar",
+      "takeBackFailed": "No se pudo cancelar. Inténtalo de nuevo.",
+      "unanswered": "Este mensaje no recibió respuesta.",
+      "stopped": "Detenido antes de que hubiera una respuesta.",
+      "onlyCanAnswer": "Solo {name} puede responder.",
+      "andMore": "{names} y {count} más",
+      "writers": "{names} escriben aquí.",
+      "notUsed": "Aquí no se usan recuerdos ni aplicaciones conectadas."
+    }
   },
   "moderation": {
     "report": {

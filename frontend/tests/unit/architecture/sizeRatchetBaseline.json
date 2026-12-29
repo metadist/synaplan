@@ -12,8 +12,8 @@
   },
   "fileLines": {
     "src/components/ChatBrowser.vue": 991,
-    "src/components/ChatInput.vue": 2112,
-    "src/components/ChatMessage.vue": 2271,
+    "src/components/ChatInput.vue": 2083,
+    "src/components/ChatMessage.vue": 2243,
     "src/components/MemoryGraphView.vue": 934,
     "src/components/MessageText.vue": 1333,
     "src/components/MobileNav.vue": 1148,
@@ -30,7 +30,6 @@
     "src/services/filesService.ts": 1276,
     "src/stores/chats.ts": 1513,
     "src/stores/history.ts": 1041,
-    "src/utils/messageMapper.ts": 829,
     "src/views/FilesView.vue": 2772,
     "src/views/NeuroExplorerView.vue": 1434,
     "src/views/WidgetDetailView.vue": 2091,

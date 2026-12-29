@@ -1,3 +1,4 @@
+import type { WritingOffer } from '@/utils/shareCopy'
 import { z } from 'zod'
 import { httpClient } from './httpClient'
 import {
@@ -188,13 +189,17 @@ export const iamApi = {
   async listShares(
     kind: string,
     resource: string
-  ): Promise<{ shares: IamShare[]; shareBlocked: boolean }> {
+  ): Promise<{ shares: IamShare[]; shareBlocked: boolean; writing: WritingOffer }> {
     const data = await httpClient('/api/v1/shares', {
       method: 'GET',
       params: { kind, resource },
       schema: ListSharesResponseSchema,
     })
-    return { shares: data.shares ?? [], shareBlocked: data.shareBlocked === true }
+    return {
+      shares: data.shares ?? [],
+      shareBlocked: data.shareBlocked === true,
+      writing: data.writing ?? null,
+    }
   },
 
   async grantShare(payload: {

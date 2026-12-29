@@ -1621,7 +1621,8 @@
       "read": "Can view",
       "use": "Can use",
       "edit": "Can edit",
-      "manage": "Can manage"
+      "manage": "Can manage",
+      "write": "Can write"
     },
     "share": "Share",
     "sharedWithMe": "Shared with me",
@@ -1739,7 +1740,8 @@
       "consequence": {
         "conversation": {
           "read": "Can view — they can open this chat read-only.",
-          "use": "Can use — they can continue this chat as their own copy."
+          "use": "Can use — they can continue this chat as their own copy.",
+          "edit": "Can write — they can write in this chat. Your memories and apps are not used here."
         },
         "knowledge_folder": {
           "read": "Can view — they can see the folder.",
@@ -1768,7 +1770,10 @@
         "assistant": "They will find it under Agents → Shared with me.",
         "saved_task": "They can use it as a template under Automations.",
         "widget": "They will find it under Chat widgets."
-      }
+      },
+      "writerSeesAll": "They will see everything written in this chat so far.",
+      "writeNotPossible": "Only a chat in a project can be written in together. Nothing was changed.",
+      "removeConfirmWriter": "Remove {name}? They lose this chat. What they wrote stays in it."
     }
   },
   "modules": {

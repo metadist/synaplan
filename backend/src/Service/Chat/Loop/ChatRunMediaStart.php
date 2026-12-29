@@ -16,6 +16,7 @@ use App\Service\Message\Handler\Media\MediaJobDetach;
 use App\Service\Message\Handler\Media\MediaModelResolver;
 use App\Service\Message\Handler\Media\MediaPrompt;
 use App\Service\Message\Handler\Media\MediaReferences;
+use App\Service\Message\Handler\Media\MediaRefusal;
 use App\Service\Message\Handler\Media\MediaRequestGuard;
 use App\Service\Message\Handler\Media\MediaTurnBudget;
 use App\Service\Message\Handler\Media\MediaTurnRequest;
@@ -40,6 +41,7 @@ final readonly class ChatRunMediaStart
     public const NOT_A_PICTURE = 'file_id %d is not a picture of this chat. Pass pictures the chat holds or this run made. Nothing was started.';
     public const NO_BACKGROUND_FILM = 'The film model set up here cannot make a film in the background, so a run cannot make one. Tell the person; the admin can choose another film model under Models.';
     public const NOT_HERE = 'Media cannot be made in this chat. Nothing was started.';
+    public const SHARED_LIMIT = 'A usage limit is reached, so it cannot be made now.';
     public const NOT_STARTED = 'It could not be started. Tell the person; nothing was charged.';
 
     private const TOPICS = [MediaJob::TYPE_IMAGE => 'tools:pic', MediaJob::TYPE_VIDEO => 'tools:vid', MediaJob::TYPE_AUDIO => 'tools:tts'];
@@ -112,9 +114,13 @@ final readonly class ChatRunMediaStart
         if ($request->effectiveUserId !== $state->userId) {
             return ChatToolResult::failed(self::NOT_HERE);
         }
-        $refusal = $this->guard->refusal($request) ?? $this->budget->refusal($request, $this->budget->user($message));
+        // No model is set up, or the account's limit or budget is reached: say it as the classic chat does.
+        $refusal = $this->guard->refusal($request);
+        if (null === $refusal && null !== $refusal = $this->budget->refusal($request, $this->budget->user($message))) {
+            // In a chat several people write in the others read it too, and how much the person has left is not for them.
+            $refusal = $scope->shared ? new MediaRefusal(self::SHARED_LIMIT, []) : $refusal;
+        }
         if (null !== $refusal) {
-            // The account's limit or budget is reached, or no model is set up: say it as the classic chat does.
             return ChatToolResult::failed($refusal->text.' Nothing was started.');
         }
         if (MediaJob::TYPE_VIDEO === $kind && !$this->ai->supportsAsyncVideo((string) $request->model->provider)) {

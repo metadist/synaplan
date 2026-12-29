@@ -124,6 +124,7 @@ Required on every kind that opens this dialog:
 | Kind | "Can view" | "Can use" | After-share sentence (owner) | Recipient finds it |
 | ---- | ---------- | --------- | ---------------------------- | ------------------ |
 | Conversation | Open read-only | Continue as my copy | "They will find it under Incoming chats." | Incoming chats + the chat list's shared filter |
+| Conversation of a project, third level "Can write" | — | — | They can write here and get answers from the project; with messages in it: they see everything written so far | Incoming chats |
 | Knowledge folder | See the folder | The AI may use these files | "It appears in their Library as shared." | Library, shared folders |
 | Agent | See the card, clone | Start a chat | "They will find it under Agents → Shared with me." | Agents, Shared chip |
 | Task / template | See the card | Make their own copy | "They can use it as a template under Tasks." | Agents → Tasks, shared |

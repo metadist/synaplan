@@ -1,5 +1,6 @@
 import type { Message } from '@/stores/history'
 import type { LookDeeperInput } from '@/stores/researchSession'
+import { questionBefore } from '@/utils/messagePeople'
 import { scheduleSourceFromParts } from '@/utils/scheduleSource'
 
 /** Turns handed to Look deeper: the last ones up to and including the answer. */
@@ -12,13 +13,13 @@ export interface MessageGroup {
   messages: Message[]
 }
 
-/** The text of the user turn right before `messageId`; '' when there is none. */
+/** The text of the question the message `messageId` answers; '' when there is none. */
 export function userTextBefore(messages: Message[], messageId: string | number): string {
-  const idx = messages.findIndex((row) => row.id === messageId)
-  for (let i = idx - 1; i >= 0; i--) {
-    if (messages[i].role === 'user') return scheduleSourceFromParts(messages[i].parts)
-  }
-  return ''
+  const question = questionBefore(
+    messages,
+    messages.findIndex((row) => row.id === messageId)
+  )
+  return question ? scheduleSourceFromParts(question.parts) : ''
 }
 
 /**

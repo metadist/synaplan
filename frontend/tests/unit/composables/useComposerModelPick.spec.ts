@@ -8,8 +8,10 @@ import { useAuthStore } from '@/stores/auth'
 import { useChatModelPickStore } from '@/stores/chatModelPick'
 import { useChatsStore, type Chat } from '@/stores/chats'
 import { useIncognitoStore } from '@/stores/incognito'
+import { useIncomingStore } from '@/stores/incoming'
 import { useProjectChatsStore } from '@/stores/projectChats'
 import { projectsApi, type ProjectChatItem } from '@/services/api/projectsApi'
+import type { IamSharedItem } from '@/services/api/iamApi'
 import type { AIModel } from '@/types/ai-models'
 
 const signedIn = vi.hoisted(() => ({ user: null as { value: unknown } | null }))
@@ -246,6 +248,14 @@ describe('useComposerModelPick', () => {
       await open(1)
 
       expect(pick.value).toBeNull()
+    })
+
+    it('holds it no longer in a chat of a project somebody else shares', async () => {
+      const pick = await load(9)
+      useIncomingStore().chats = [{ id: '9' } as unknown as IamSharedItem]
+      pick.value = THOROUGH
+      expect(pick.value).toBe(THOROUGH)
+      expect(useChatModelPickStore().remembered(9)).toBeNull()
     })
 
     it('does not bring back a pick made before the chat was moved into it', async () => {

@@ -372,6 +372,25 @@
     --part-tools: #7c3aed;
     --part-outbound: #0f766e;
     --part-db: #be185d;
+
+    /* The people of a shared chat: circles with initials. Each ink is 7:1 or
+       more on its fill. */
+    --person-1-fill: #dbeafe;
+    --person-1-ink: #1e3a8a;
+    --person-2-fill: #dcfce7;
+    --person-2-ink: #14532d;
+    --person-3-fill: #fef3c7;
+    --person-3-ink: #78350f;
+    --person-4-fill: #fae8ff;
+    --person-4-ink: #701a75;
+    --person-5-fill: #ccfbf1;
+    --person-5-ink: #134e4a;
+    --person-6-fill: #fee2e2;
+    --person-6-ink: #7f1d1d;
+    --person-7-fill: #ede9fe;
+    --person-7-ink: #4c1d95;
+    --person-8-fill: #e2e8f0;
+    --person-8-ink: #1e293b;
   }
 
   /* OLED black sits on top of `.dark`: page and sidebar are pure black,
@@ -462,6 +481,24 @@
     --part-tools: #c4b5fd;
     --part-outbound: #5eead4;
     --part-db: #f9a8d4;
+
+    /* The people of a shared chat — dark theme, the same pairs turned round. */
+    --person-1-fill: #1e3a8a;
+    --person-1-ink: #dbeafe;
+    --person-2-fill: #14532d;
+    --person-2-ink: #dcfce7;
+    --person-3-fill: #78350f;
+    --person-3-ink: #fef3c7;
+    --person-4-fill: #701a75;
+    --person-4-ink: #fae8ff;
+    --person-5-fill: #134e4a;
+    --person-5-ink: #ccfbf1;
+    --person-6-fill: #7f1d1d;
+    --person-6-ink: #fee2e2;
+    --person-7-fill: #4c1d95;
+    --person-7-ink: #ede9fe;
+    --person-8-fill: #1e293b;
+    --person-8-ink: #e2e8f0;
 
     /* Subscription tiers — dark theme. The accents lighten so they stay visible
        on the dark card, which flips `--plan-on-accent` to a dark ink. */

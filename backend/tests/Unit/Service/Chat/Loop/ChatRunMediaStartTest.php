@@ -182,6 +182,17 @@ final class ChatRunMediaStartTest extends TestCase
         self::assertSame([], $this->started);
     }
 
+    public function testInAChatOfSeveralPeopleTheLimitOfOneIsNotDescribed(): void
+    {
+        $this->refusal = new MediaRefusal('Your usage budget is used up.', []);
+
+        $result = $this->start()->start($this->scope(shared: true), $this->state(), MediaJob::TYPE_IMAGE, ['prompt' => 'a fox']);
+
+        self::assertTrue($result->failed);
+        self::assertSame(ChatRunMediaStart::SHARED_LIMIT.' Nothing was started.', $result->text);
+        self::assertSame([], $this->started);
+    }
+
     public function testAFullAccountWaitsForRoomInsteadOfGivingUp(): void
     {
         $this->room = false;
@@ -280,13 +291,13 @@ final class ChatRunMediaStartTest extends TestCase
         return $state;
     }
 
-    private function scope(): ChatRunScope
+    private function scope(bool $shared = false): ChatRunScope
     {
         $user = $this->createStub(User::class);
         $user->method('getId')->willReturn(self::USER_ID);
         $chat = $this->createStub(Chat::class);
         $chat->method('getId')->willReturn(self::CHAT_ID);
 
-        return new ChatRunScope($user, $chat, null);
+        return new ChatRunScope($user, $chat, null, shared: $shared);
     }
 }

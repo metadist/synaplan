@@ -16,7 +16,9 @@ import { useProcessingTimeline } from '@/composables/useProcessingTimeline'
 import { stopSessionAudio, useStreamSession } from '@/composables/useStreamSession'
 import { useTurnRewrites, useVersionLinks } from '@/composables/useTurnRewrites'
 import { paintStreamedAnswer } from '@/services/chat/stream/streamedAnswer'
+import { useAuthStore } from '@/stores/auth'
 import { useHistoryStore } from '@/stores/history'
+import { isOwnTurn } from '@/utils/messagePeople'
 
 /** What the turns of a chat read from the chat around them. */
 export interface ChatTurnEngineOptions {
@@ -96,6 +98,7 @@ export function useChatTurnEngine(o: ChatTurnEngineOptions) {
   const { t, locale } = useI18n()
   const { error: showErrorToast } = useNotification()
   const history = useHistoryStore()
+  const auth = useAuthStore()
   const translate = (key: string, params?: Record<string, unknown>): string =>
     params ? t(key, params) : t(key)
   const showError = (message: string, durationMs?: number) => showErrorToast(message, durationMs)
@@ -103,7 +106,9 @@ export function useChatTurnEngine(o: ChatTurnEngineOptions) {
   // The turn this chat streams: what Stop cancels, the spoken reply, the status line.
   const session = useStreamSession()
   const isStreaming = computed(
-    () => history.messages.some((m) => m.isStreaming === true) || session.isAudioStreaming.value
+    () =>
+      history.messages.some((m) => m.isStreaming && isOwnTurn(m, auth.user?.id ?? null)) ||
+      session.isAudioStreaming.value
   )
   /** Called from the smoother's frame and from the flush on 'complete'. */
   const render = (content: string, msgId: string): void => {
@@ -159,7 +164,7 @@ export function useChatTurnEngine(o: ChatTurnEngineOptions) {
     session,
     canRewrite: o.canRewrite,
     isGuest: o.isGuest,
-    noteStopped: () => run.noteStopped(),
+    noteStopped: (trackId) => run.noteStopped(trackId),
     noteRunStarted: (runId) => run.noteStarted(runId),
     noteRunEnded: (data) => run.noteTerminal(data),
     followContinuedAnswer: o.followContinuedAnswer,
@@ -171,5 +176,13 @@ export function useChatTurnEngine(o: ChatTurnEngineOptions) {
     agentId: () => o.pinned.outgoingAgentId(),
   })
 
-  return { session, isStreaming, run, rewrites, timeline, send, controls }
+  return {
+    session,
+    isStreaming,
+    run,
+    rewrites,
+    timeline,
+    send,
+    controls,
+  }
 }

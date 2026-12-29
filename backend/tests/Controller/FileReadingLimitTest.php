@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Controller;
 
 use App\Entity\File;
+use App\Entity\Message;
 use App\Entity\User;
 use App\Repository\ConfigRepository;
 use App\Service\Billing\PlanLimitEnforcement;
@@ -129,6 +130,37 @@ final class FileReadingLimitTest extends WebTestCase
         $this->attach(Response::HTTP_CREATED);
         $this->attach(Response::HTTP_CREATED);
         $this->attach(Response::HTTP_TOO_MANY_REQUESTS);
+    }
+
+    /** Its file is counted when the answer starts, however long that takes. */
+    public function testTheFileOfAMessageThatWaitsForItsAnswerHoldsItsPlace(): void
+    {
+        $this->setting('RATELIMITS_NEW', 'FILE_ANALYSIS_TOTAL', '1');
+        $user = $this->userOf('NEW');
+        $file = $this->em->find(File::class, $this->attach(Response::HTTP_CREATED)['file_id']);
+        self::assertInstanceOf(File::class, $file);
+        $file->keepAfterChatSend(false);
+        $message = (new Message())
+            ->setUserId((int) $user->getId())
+            ->setTrackingId(1)
+            ->setProviderIndex('WEB')
+            ->setUnixTimestamp(time())
+            ->setDateTime(date('YmdHis'))
+            ->setMessageType('WEB')
+            ->setTopic('CHAT')
+            ->setLanguage('en')
+            ->setText('What does it say?')
+            ->setDirection('IN')
+            ->setStatus(Message::STATUS_WAITING);
+        $message->addFile($file);
+        $this->em->persist($message);
+        $this->em->flush();
+        $this->em->getConnection()->update('BFILES', ['BCREATEDAT' => time() - 1000], ['BID' => $file->getId()]);
+
+        $this->attach(Response::HTTP_TOO_MANY_REQUESTS);
+
+        $this->em->getConnection()->update('BMESSAGES', ['BSTATUS' => 'cancelled'], ['BID' => $message->getId()]);
+        $this->attach(Response::HTTP_CREATED);
     }
 
     public function testAnUploadNamesEveryReasonAsACode(): void

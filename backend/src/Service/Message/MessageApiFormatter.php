@@ -50,7 +50,9 @@ final readonly class MessageApiFormatter
      */
     public function formatMany(array $messages, int $readerId): array
     {
-        return $this->rows($messages, $readerId, [] !== $messages && $this->severalWriteWith($messages[0]));
+        $together = [] !== $messages && $this->severalWriteWith($messages[0]);
+
+        return $this->rows($messages, $readerId, $together, withPeople: $together);
     }
 
     /**
@@ -60,7 +62,9 @@ final readonly class MessageApiFormatter
      */
     public function formatOne(Message $message, int $readerId): array
     {
-        return $this->format($message, $readerId) + ($this->severalWriteWith($message) ? self::people($message) : []);
+        $together = $this->severalWriteWith($message);
+
+        return $this->row($message, $readerId, $together, withPeople: $together);
     }
 
     private function severalWriteWith(Message $message): bool
@@ -73,12 +77,12 @@ final readonly class MessageApiFormatter
      *
      * @return list<array<string, mixed>>
      */
-    private function rows(array $messages, ?int $readerId, bool $withPeople): array
+    private function rows(array $messages, ?int $readerId, bool $together, bool $withPeople): array
     {
         $rows = [];
         foreach ($messages as $message) {
             if (!$message->isContinuationRequest()) {
-                $rows[] = $this->format($message, $readerId) + ($withPeople ? self::people($message) : []);
+                $rows[] = $this->row($message, $readerId, $together, $withPeople);
             }
         }
 
@@ -86,21 +90,35 @@ final readonly class MessageApiFormatter
     }
 
     /**
-     * @return array{authorId: ?int, replyTo: ?int, waiting: bool}
+     * @return array<string, mixed>
+     */
+    private function row(Message $message, ?int $readerId, bool $together, bool $withPeople): array
+    {
+        return PersonalThinking::row($readerId, $message, $together, $this->format($message, $readerId))
+            + ($withPeople ? self::people($message) : []);
+    }
+
+    /**
+     * @return array{authorId: ?int, replyTo: ?int, trackId: int, waiting: bool, unanswered: bool, stopped: bool}
      */
     private static function people(Message $message): array
     {
         return [
             'authorId' => $message->authorId(),
-            'replyTo' => $message->replyTo(),
+            // An answer that does not name its person, like a spoken or an old one, is for the account it runs on.
+            'replyTo' => 'IN' === $message->getDirection() ? null : Message::personOf($message),
+            'trackId' => $message->getTrackingId(),
             'waiting' => Message::STATUS_WAITING === $message->getStatus(),
+            'unanswered' => Message::STATUS_UNANSWERED === $message->getStatus(),
+            'stopped' => 'cancelled' === $message->getStatus(),
         ];
     }
 
     /**
      * The rows of a publicly shared chat. Its reader is not told about the
      * owner's project, so no row says that the project is full, and not who
-     * wrote in the chat or what an answer cost. An answer that is still being written is left out:
+     * wrote in the chat or what an answer cost, nor what the AI thought where
+     * several people write. An answer that is still being written is left out:
      * until its turn ends, its row holds nothing, or only what the AI said
      * before it started working. {@see self::isAnswering()} tells the reader
      * to come back for it.
@@ -119,7 +137,7 @@ final readonly class MessageApiFormatter
 
         return array_map(
             static fn (array $row): array => ['projectFull' => false, 'truncated' => false] + $row,
-            $this->rows($finished, null, withPeople: false),
+            $this->rows($finished, null, [] !== $finished && $this->severalWriteWith($finished[0]), withPeople: false),
         );
     }
 

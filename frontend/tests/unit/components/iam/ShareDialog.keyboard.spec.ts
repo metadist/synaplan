@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import ShareDialog from '@/components/iam/ShareDialog.vue'
 import { iamApi, type IamShare } from '@/services/api/iamApi'
 
@@ -7,7 +8,7 @@ const { confirm } = vi.hoisted(() => ({ confirm: vi.fn() }))
 
 vi.mock('@/services/api/iamApi', () => ({
   iamApi: {
-    listShares: vi.fn().mockResolvedValue({ shares: [], shareBlocked: false }),
+    listShares: vi.fn().mockResolvedValue({ shares: [], shareBlocked: false, writing: null }),
     searchSubjects: vi.fn().mockResolvedValue({ subjects: [], personScope: 'shared-group' }),
     grantShare: vi.fn(),
     revokeShare: vi.fn(),
@@ -62,8 +63,13 @@ const testId = (id: string) => `[data-testid="${id}"]`
 
 describe('ShareDialog keyboard', () => {
   beforeEach(() => {
+    setActivePinia(createPinia())
     confirm.mockReset().mockResolvedValue(false)
-    vi.mocked(iamApi.listShares).mockResolvedValue({ shares: [], shareBlocked: false })
+    vi.mocked(iamApi.listShares).mockResolvedValue({
+      shares: [],
+      shareBlocked: false,
+      writing: null,
+    })
     opener = document.createElement('button')
     document.body.appendChild(opener)
   })
@@ -163,7 +169,11 @@ describe('ShareDialog keyboard', () => {
   })
 
   it('leaves the keyboard to the remove confirmation while it is open', async () => {
-    vi.mocked(iamApi.listShares).mockResolvedValue({ shares: [share], shareBlocked: false })
+    vi.mocked(iamApi.listShares).mockResolvedValue({
+      shares: [share],
+      shareBlocked: false,
+      writing: null,
+    })
     let answer: (ok: boolean) => void = () => {}
     confirm.mockReturnValue(new Promise<boolean>((resolve) => (answer = resolve)))
     await openFromButton()

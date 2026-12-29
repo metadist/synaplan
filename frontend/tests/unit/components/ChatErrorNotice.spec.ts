@@ -228,6 +228,13 @@ describe('ChatErrorNotice', () => {
     expect(wrapper.find('[data-testid="btn-chat-error-details"]').exists()).toBe(false)
   })
 
+  it('does not say another model is of no use to somebody who only reads along', () => {
+    const wrapper = mountNotice({ errorReason: 'model_unavailable', canRetryModel: false })
+
+    expect(wrapper.find('[data-testid="chat-error-no-retry"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="btn-chat-error-retry"]').exists()).toBe(false)
+  })
+
   it('shows admin diagnostics only for admins', async () => {
     isAdmin.value = true
     const wrapper = mountNotice({

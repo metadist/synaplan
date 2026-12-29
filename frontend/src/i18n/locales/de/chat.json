@@ -351,7 +351,20 @@
     "continueFailed": "Die Antwort konnte nicht fortgesetzt werden. Versuche es erneut.",
     "guestChatKept": "Dein Gast-Chat ist jetzt in deinen Chats.",
     "guestChatPending": "Dein Gast-Chat antwortet noch. Er erscheint in deinen Chats, sobald er fertig ist.",
-    "guestChatOpen": "Chat öffnen"
+    "guestChatOpen": "Chat öffnen",
+    "together": {
+      "replyTo": "Antwort an {name}",
+      "formerMember": "Ehemaliges Mitglied",
+      "waiting": "Wartet auf die laufende Antwort",
+      "takeBack": "Abbrechen",
+      "takeBackFailed": "Das Abbrechen hat nicht geklappt. Bitte versuche es noch einmal.",
+      "unanswered": "Diese Nachricht hat keine Antwort bekommen.",
+      "stopped": "Gestoppt, bevor es eine Antwort gab.",
+      "onlyCanAnswer": "Nur {name} kann das beantworten.",
+      "andMore": "{names} und {count} weitere",
+      "writers": "{names} schreiben hier.",
+      "notUsed": "Erinnerungen und verbundene Apps werden hier nicht benutzt."
+    }
   },
   "moderation": {
     "report": {

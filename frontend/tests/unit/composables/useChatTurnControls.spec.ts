@@ -38,13 +38,14 @@ let session: StreamSession
 const followContinuedAnswer = vi.fn()
 const noteRunStarted = vi.fn()
 const noteRunEnded = vi.fn()
+const noteStopped = vi.fn()
 
 function setup() {
   return useChatTurnControls({
     session,
     canRewrite: () => canRewrite,
     isGuest: () => false,
-    noteStopped: vi.fn(),
+    noteStopped,
     noteRunStarted,
     noteRunEnded,
     followContinuedAnswer,
@@ -124,6 +125,8 @@ describe('stop', () => {
   it('aborts first, then stops the turn', async () => {
     const abort = vi.spyOn(session.abortController as AbortController, 'abort')
     await setup().stop()
+    // Its own number, so a page that looks for running answers leaves it alone.
+    expect(noteStopped).toHaveBeenCalledWith(12)
     expect(abort).toHaveBeenCalled()
     expect(stopStreamingTurn).toHaveBeenCalledTimes(1)
   })
