@@ -129,6 +129,7 @@ export function useChatTurnEngine(o: ChatTurnEngineOptions) {
   const rewrites = useTurnRewrites({
     canRewrite: o.canRewrite,
     isGuest: o.isGuest,
+    standingChoice: () => o.chatInput()?.standingChoice() ?? {},
     stream: (text, options) => stream(text, options),
     stopAudio: () => stopSessionAudio(session),
   })

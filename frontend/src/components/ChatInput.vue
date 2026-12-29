@@ -594,6 +594,7 @@ import {
   type UploadedFile,
 } from './chat/composerAttachment'
 import { resolveBeforeSend } from './chat/resolveBeforeSend'
+import type { StandingChoice } from '@/components/chat/composerHandle'
 import type { QuotedReference } from '@/composables/useMessageQuoting'
 import {
   createPastedBlockId,
@@ -1255,6 +1256,12 @@ watch(paletteVisible, (visible) => {
   if (visible) void commandsStore.loadSavedPrompts()
 })
 
+const standingChoice = (): StandingChoice => ({
+  ...reasoningSendFlags(reasoningLevels.value, reasoningEffort.value, thinkingEnabled.value),
+  modelId: selectedModelId.value || undefined,
+  ragGroupKey: selectedGroupKey.value || undefined,
+})
+
 const sendMessage = async () => {
   if (isStreaming.value && !liveCall.value) {
     warning(t('chatInput.waitForStreaming'))
@@ -1284,19 +1291,11 @@ const sendMessage = async () => {
     messageToSend = `/search ${query}`.trim()
   }
 
-  const reasoning = reasoningSendFlags(
-    reasoningLevels.value,
-    reasoningEffort.value,
-    thinkingEnabled.value
-  )
   const options = {
-    includeReasoning: reasoning.includeReasoning,
-    ...(reasoning.reasoningEffort ? { reasoningEffort: reasoning.reasoningEffort } : {}),
+    ...standingChoice(),
     webSearch: hasWebSearch,
     fileIds: uploadedFiles.value.filter((f) => !f.processing).map((f) => f.file_id),
     voiceReply: voiceReply.value,
-    modelId: selectedModelId.value || undefined,
-    ragGroupKey: selectedGroupKey.value || undefined,
     quotedText: props.quote?.text || undefined,
     quotedMessageId: props.quote?.messageId || undefined,
     ...(summarizeArmed.value ? { language: summarizeLanguage.value } : {}),
@@ -1987,6 +1986,7 @@ defineExpose<{
   startDictation: () => Promise<boolean>
   armSummarize: () => void
   liveStage: ComputedRef<LiveVoiceStageState | null>
+  standingChoice: () => StandingChoice
 }>({
   textareaRef,
   uploadFiles,
@@ -1996,6 +1996,7 @@ defineExpose<{
   startDictation,
   armSummarize,
   liveStage,
+  standingChoice,
 })
 </script>
 
