@@ -156,6 +156,14 @@ describe('ApprovalsInbox', () => {
         row(3, 'code_run', 'File work — language: python'),
         row(4, 'mcp:17:search-flight', 'search-flight — to: Berlin'),
         row(5, 'agent.publish', 'Offer helper'),
+        {
+          ...row(6, 'skill:email_me', 'email_me — to: ada@example.com, body: Hallo Ada'),
+          title: 'E-Mail senden',
+          fields: [
+            { name: 'to', label: 'An', values: ['ada@example.com'] },
+            { name: 'body', label: 'Text', values: ['Hallo Ada,\n\nbis morgen'] },
+          ],
+        },
       ],
     })
     const router = createRouter({
@@ -171,13 +179,18 @@ describe('ApprovalsInbox', () => {
     await flushPromises()
 
     expect(
-      wrapper.findAll('[data-testid="approval-decided-action"]').map((line) => line.text())
+      wrapper
+        .findAll('[data-testid="approval-decided-action"]')
+        .map((row) =>
+          row.findAll('p, dt, dd, [data-testid="approval-preview"]').map((line) => line.text())
+        )
     ).toEqual([
-      'Send a mail — to: ada@example.com, subject: Offer — draft',
-      'Save to your folder',
-      'Work on files with code — language: python',
-      'search-flight — to: Berlin',
-      'Offer helper',
+      ['Send a mail', 'to: ada@example.com, subject: Offer — draft'],
+      ['Save to your folder'],
+      ['Work on files with code', 'language: python'],
+      ['search-flight — to: Berlin'],
+      ['Offer helper'],
+      ['E-Mail senden', 'An', 'ada@example.com', 'Text', 'Hallo Ada,\n\nbis morgen'],
     ])
   })
 

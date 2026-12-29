@@ -1466,8 +1466,8 @@
           "document": "{who} a modifié un document avec {tool}. {outcome}.",
           "mcp": "{who} a exécuté {tool} sur un serveur connecté. {outcome}.",
           "custom": "{who} a appelé {tool}. {outcome}.",
-          "compute": "{who} a exécuté du code avec {tool}. {outcome}.",
-          "skill": "{who} a utilisé la compétence {tool}. {outcome}.",
+          "compute": "{who} a exécuté du code. {outcome}.",
+          "skill": "{who} a utilisé la compétence « {tool} ». {outcome}.",
           "plugin": "{who} a utilisé un outil d'application, {tool}. {outcome}.",
           "builtin": "{who} a utilisé un outil intégré, {tool}. {outcome}.",
           "unknown": "{who} a exécuté {tool}. {outcome}."

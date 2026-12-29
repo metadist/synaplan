@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Tool;
 
+use App\AI\Messages\Tools\WebFetchTool;
+use App\AI\Messages\Tools\WebSearchTool;
 use App\Entity\User;
 use App\Repository\ApprovalRepository;
 use App\Service\Email\InternalEmailService;
@@ -22,6 +24,7 @@ use App\Service\Tool\ToolDescriptor;
 use App\Service\Tool\ToolsConfig;
 use App\Service\Tool\ToolSource;
 use App\Tests\Support\ApprovalArgsFactory;
+use App\Tests\Support\ApprovalRowFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -74,6 +77,8 @@ final class ApprovalNoticeMailTest extends TestCase
     {
         $names = [
             Capability::CodeRun->value,
+            WebSearchTool::NAME,
+            WebFetchTool::NAME,
             ...array_map(static fn (string $capability): string => 'skill:'.$capability, SkillToolSource::WRITE_CAPABILITIES),
             ...array_map(static fn (ToolDescriptor $tool): string => $tool->name, (new ChatRunSendToolSource())->describe(0)),
         ];
@@ -140,6 +145,7 @@ final class ApprovalNoticeMailTest extends TestCase
             $this->createStub(ToolsConfig::class),
             $this->createStub(ApprovalRealtimeNotifier::class),
             $this->createStub(AuditLogWriter::class),
+            ApprovalRowFactory::create(),
             notice: $this->notice(),
         );
 

@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import { useApprovalAction } from '@/composables/useApprovalAction'
+import ApprovalAction from '@/components/chat/ApprovalAction.vue'
 import { useDialog } from '@/composables/useDialog'
 import type { Approval } from '@/services/api/approvalsApi'
 
@@ -20,16 +20,11 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const { actionTitle, actionDetails } = useApprovalAction()
 const dialog = useDialog()
 const router = useRouter()
 
 const isMcpTool = computed(() => props.approval.tool.startsWith('mcp:'))
 
-// A built-in action gets a heading in the person's language; the line under it
-// drops the raw name the server puts in front.
-const title = computed(() => actionTitle(props.approval))
-const details = computed(() => actionDetails(props.approval))
 const connection = computed(() => props.approval.connection ?? null)
 
 const openPermissions = () => {
@@ -44,6 +39,13 @@ const expiresIn = computed(() => {
 })
 
 const isPublishReview = computed(() => props.approval.tool === 'agent.publish')
+
+// The request says what is sent. When it is too long to show whole, the values it is filled with follow.
+const showAction = computed(
+  () =>
+    !isPublishReview.value &&
+    (!props.approval.resolvedRequest || props.approval.resolvedRequest.bodyCut === true)
+)
 
 const canDecide = computed(() => !isPublishReview.value || props.approval.canDecide === true)
 
@@ -113,24 +115,28 @@ const onReject = async () => {
       <p class="txt-primary font-medium break-words">
         {{ approval.resolvedRequest.method }} {{ approval.resolvedRequest.url }}
       </p>
+      <p
+        v-for="(value, name) in approval.resolvedRequest.headers ?? {}"
+        :key="name"
+        class="text-xs txt-secondary break-words"
+        data-testid="approval-request-header"
+      >
+        {{ name }}: {{ value }}
+      </p>
       <pre
         v-if="approval.resolvedRequest.body"
         class="text-xs txt-primary whitespace-pre-wrap break-words surface-chip p-2 rounded-xl"
         >{{ approval.resolvedRequest.body }}</pre>
-    </div>
-    <template v-else-if="!isPublishReview">
-      <p v-if="title" class="txt-primary font-semibold" data-testid="approval-title">
-        {{ title }}
-      </p>
       <p
-        v-if="details"
-        class="txt-primary whitespace-pre-wrap break-words max-h-64 overflow-y-auto"
-        :class="title ? 'text-sm' : 'font-medium'"
-        data-testid="approval-preview"
+        v-if="approval.resolvedRequest.bodyCut"
+        class="text-sm txt-primary"
+        data-testid="approval-request-cut"
       >
-        {{ details }}
+        {{ $t('approvals.requestCut') }}
+        <template v-if="approval.fields?.length">{{ $t('approvals.requestCutFields') }}</template>
       </p>
-    </template>
+    </div>
+    <ApprovalAction v-if="showAction" :action="approval" />
     <p
       v-if="isPublishReview && !canDecide"
       class="text-sm txt-secondary"

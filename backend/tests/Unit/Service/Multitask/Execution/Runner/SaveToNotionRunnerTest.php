@@ -204,11 +204,13 @@ final class SaveToNotionRunnerTest extends TestCase
         $gateway->method('permission')->willReturn(PolicyOutcome::Auto);
         $gateway->expects(self::never())->method('call');
         $gate = $this->createMock(StepApprovalGate::class);
-        $gate->method('consult')->willReturn(NodeResult::waitingApproval(5, []));
+        $gate->expects(self::once())->method('consult')
+            ->with(self::anything(), self::anything(), 'skill:save_to_notion', ['page' => self::PAGE, 'title' => 'Report', 'content' => 'Body', 'files' => ''], null)
+            ->willReturn(NodeResult::waitingApproval(5, []));
         $ctx = $this->context();
         $ctx->setResult('n1', NodeResult::ok('Body'));
 
-        $result = $this->runner($gateway, $gate)->run($this->node(['page' => self::PAGE]), $ctx);
+        $result = $this->runner($gateway, $gate)->run($this->node(['page' => self::PAGE, 'title' => 'Report']), $ctx);
 
         self::assertTrue($result->isWaitingApproval());
     }

@@ -101,6 +101,7 @@ use App\Service\Tool\ToolSource;
 use App\Service\Usage\RecordedUsage;
 use App\Service\Usage\StorageQuotaService;
 use App\Tests\Support\ApprovalArgsFactory;
+use App\Tests\Support\ApprovalRowFactory;
 use App\Tests\Support\ApprovalsTranslator;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -1161,6 +1162,7 @@ final class ToolLoopHarness
             $toolsConfig,
             $this->double(ApprovalRealtimeNotifier::class),
             $auditWriter,
+            ApprovalRowFactory::create(),
         );
         $this->gate = $this->recordingGate($toolsConfig, new ToolRegistry([new FixedToolSource($this->descriptors())]), $policy, $approvalService);
 

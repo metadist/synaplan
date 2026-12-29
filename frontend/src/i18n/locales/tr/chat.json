@@ -1281,6 +1281,11 @@
     "waitingForApproval": "Onay bekleniyor",
     "decidedLine": "{status}, {name} tarafından {time}",
     "requestHeading": "Gönderilecek istek budur.",
+    "requestCut": "İstek burada gösterilenden daha uzun.",
+    "requestCutFields": "İçine yazılan tüm değerler aşağıda listeleniyor.",
+    "showWhole": "Metnin tamamını göster",
+    "showLess": "Daha az göster",
+    "emptyField": "Boş",
     "mailNotConfigured": "E-posta ayarlı değil. Yeni istekler burada Onaylar bölümünde görünür.",
     "status": {
       "pending": "Bekliyor",
