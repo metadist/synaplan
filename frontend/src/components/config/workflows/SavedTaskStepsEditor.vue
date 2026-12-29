@@ -58,7 +58,7 @@
             data-testid="btn-steps-tools-retry"
             @click="loadTools"
           >
-            {{ $t('workflows.toolsRetry') }}
+            {{ $t('common.retry') }}
           </button>
         </div>
         <button
@@ -133,12 +133,21 @@ const picked = ref('chat')
 const saving = ref(false)
 const error = ref('')
 
-/** 404 means tools are turned off for this account: then none are missing. */
+let toolLoads = 0
+
+/**
+ * Only the newest load counts: one from an earlier opening may answer later.
+ * 404 means tools are turned off for this account, not that they are missing.
+ */
 const loadTools = async () => {
+  const load = ++toolLoads
   toolsFailed.value = false
   try {
-    tools.value = (await toolsApi.list()).filter((tool) => STEP_TOOL_SOURCES.includes(tool.source))
+    const all = await toolsApi.list()
+    if (load !== toolLoads) return
+    tools.value = all.filter((tool) => STEP_TOOL_SOURCES.includes(tool.source))
   } catch (err) {
+    if (load !== toolLoads) return
     tools.value = []
     toolsFailed.value = !(err instanceof ApiError && err.status === 404)
   }

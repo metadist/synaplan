@@ -893,7 +893,6 @@
     "secretSetHint": "Il reste tel quel. Saisissez ici pour le remplacer, ou videz le champ pour le supprimer.",
     "pickTool": "Choisir un outil",
     "toolsLoadFailed": "Vos outils n’ont pas pu être chargés, c’est pourquoi ils manquent ici. Les étapes que vous avez déjà restent telles quelles.",
-    "toolsRetry": "Réessayer",
     "arguments": "Ce qui est envoyé à l’outil",
     "noArguments": "Cet outil ne demande aucune donnée.",
     "required": "obligatoire",

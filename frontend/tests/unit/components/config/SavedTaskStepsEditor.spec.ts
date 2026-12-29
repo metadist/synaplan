@@ -148,6 +148,32 @@ describe('SavedTaskStepsEditor', () => {
       wrapper.unmount()
     })
 
+    it('goes by the newest answer when an earlier opening answers later', async () => {
+      const tool = {
+        name: 'crm_lookup',
+        title: 'CRM',
+        description: '',
+        sideEffect: 'read',
+        source: 'custom',
+      }
+      let failFirst: (reason: Error) => void = () => {}
+      mockListTools.mockReturnValueOnce(new Promise((_, reject) => (failFirst = reject)))
+      mockListTools.mockResolvedValueOnce([tool])
+      const wrapper = mount(SavedTaskStepsEditor, {
+        props: { open: true, task: task() },
+        attachTo: document.body,
+      })
+      await wrapper.setProps({ open: false })
+      await wrapper.setProps({ open: true })
+      await flushPromises()
+      failFirst(new Error('offline'))
+      await flushPromises()
+
+      expect(document.body.querySelector(FAILED)).toBeNull()
+      expect(document.body.querySelector(CRM)).toBeTruthy()
+      wrapper.unmount()
+    })
+
     it.each([
       ['there are none', () => mockListTools.mockResolvedValue([])],
       [

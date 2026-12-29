@@ -821,7 +821,6 @@
     "secretSetHint": "Olduğu gibi kalır. Değiştirmek için buraya yazın veya kaldırmak için alanı boşaltın.",
     "pickTool": "Bir araç seç",
     "toolsLoadFailed": "Araçların yüklenemedi, bu yüzden burada görünmüyorlar. Var olan adımların olduğu gibi kalır.",
-    "toolsRetry": "Yeniden dene",
     "arguments": "Araca ne gönderilecek",
     "noArguments": "Bu araç girdi almaz.",
     "required": "zorunlu",
