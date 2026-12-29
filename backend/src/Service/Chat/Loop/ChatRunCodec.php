@@ -73,6 +73,7 @@ final readonly class ChatRunCodec implements RunStateCodec
             'dearestMicro' => $state->dearestMicro,
             'lastCallMicro' => $state->lastCallMicro,
             'lastCallChars' => $state->lastCallChars,
+            'lastPromptTokens' => $state->lastPromptTokens,
             'budgetNudged' => $state->budgetNudged,
             'rates' => $state->rates?->encode(),
             'wrapUp' => $state->wrapUp?->value,
@@ -155,6 +156,7 @@ final readonly class ChatRunCodec implements RunStateCodec
         $state->dearestMicro = max(0, (int) ($data['dearestMicro'] ?? 0));
         $state->lastCallMicro = max(0, (int) ($data['lastCallMicro'] ?? 0));
         $state->lastCallChars = max(0, (int) ($data['lastCallChars'] ?? 0));
+        $state->lastPromptTokens = max(0, (int) ($data['lastPromptTokens'] ?? 0));
         $state->budgetNudged = true === ($data['budgetNudged'] ?? false);
         $state->rates = ChatRunRates::decode($data['rates'] ?? null);
         $state->wrapUp = ChatRunWrapUp::reason($data['wrapUp'] ?? null);

@@ -23,7 +23,7 @@ final class ScriptedChatRunModel implements ChatRunModel
     /** @var list<bool> per call, whether it had a listener */
     public array $listened = [];
 
-    /** @var list<array{messages: list<array<string, mixed>>, tools: list<array<string, mixed>>, choice: ?string, maxTokens: ?int}> */
+    /** @var list<array{messages: list<array<string, mixed>>, tools: list<array<string, mixed>>, choice: ?string, maxTokens: ?int, repeats: int}> */
     public array $calls = [];
 
     /** @var list<ChatRunReply|ChatRunModelFailed> */
@@ -36,7 +36,7 @@ final class ScriptedChatRunModel implements ChatRunModel
 
     public function call(ChatRunState $state, array $messages, array $tools, ?string $toolChoice, ?callable $onText = null, ?int $maxTokens = null): ChatRunReply
     {
-        $this->calls[] = ['messages' => $messages, 'tools' => $tools, 'choice' => $toolChoice, 'maxTokens' => $maxTokens];
+        $this->calls[] = ['messages' => $messages, 'tools' => $tools, 'choice' => $toolChoice, 'maxTokens' => $maxTokens, 'repeats' => $state->lastPromptTokens];
         $this->listened[] = null !== $onText;
         $next = array_shift($this->script);
         if (null === $next) {

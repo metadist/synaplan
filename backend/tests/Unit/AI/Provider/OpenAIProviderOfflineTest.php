@@ -63,7 +63,7 @@ final class OpenAIProviderOfflineTest extends TestCase
 
             return [(string) json_encode(['data' => [['b64_json' => 'AAAA']]]), 200, ''];
         });
-        $provider = new OpenAIProvider(new NullLogger(), $http->client(), self::KEY, sys_get_temp_dir(), sdkFactory: $sdk->factory(), curl: $curl);
+        $provider = new OpenAIProvider(new NullLogger(), $http->client(), self::KEY, sys_get_temp_dir(), sdkHttp: $sdk->http(), curl: $curl);
 
         $provider->chat([['role' => 'user', 'content' => 'Hi']], ['model' => 'gpt-4o']);
         $provider->embed('Hello', ['model' => 'text-embedding-3-small']);

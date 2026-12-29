@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Loop;
 
+use App\Service\Usage\PromptSoFar;
+
 /**
  * What a model call of a run will cost, in what the person is billed
  * (micro-dollars). An estimate, so the run can hold back enough for its
@@ -37,6 +39,18 @@ final class ChatRunCostEstimate
         }
 
         return $chars;
+    }
+
+    /**
+     * What the run knows of the prompt it sends next: the one of its last
+     * call and what joined the transcript since. Null for a call that sends
+     * another prompt, with other tools (the wrap-up, the notes).
+     *
+     * @param list<array<string, mixed>> $tools
+     */
+    public static function promptSoFar(ChatRunState $state, array $tools): ?PromptSoFar
+    {
+        return [] === $tools ? null : PromptSoFar::since($state->lastPromptTokens, self::size($state) - $state->lastCallChars);
     }
 
     /**

@@ -83,6 +83,22 @@ final readonly class ChatRunAnswer
         return ChatRunStep::UNIT;
     }
 
+    /**
+     * The person stopped the run while the model was writing. What it had
+     * written stays in the answer, and in the transcript too, so a run that
+     * goes on does not write it again.
+     */
+    public function stopped(ChatRunState $state, string $written, ChatRunStopped $stop): void
+    {
+        ++$state->steps;
+        $state->costMicro += max(0, $stop->costMicro);
+        $state->tokens += max(0, $stop->tokens);
+        if ('' !== trim($written)) {
+            $state->messages[] = ['role' => 'assistant', 'content' => trim($written)];
+        }
+        $this->end($state, ChatRunEnd::StoppedByUser);
+    }
+
     /** A reply without a thinking block stays exactly as written. */
     private static function visible(string $content): string
     {
@@ -193,6 +209,7 @@ final readonly class ChatRunAnswer
         // Before the reply joins the transcript: the size of what the call sent.
         $state->lastCallMicro = $cost;
         $state->lastCallChars = ChatRunCostEstimate::size($state);
+        $state->lastPromptTokens = max(0, $reply->promptTokens);
     }
 
     private function noTool(ChatRunState $state, ChatRunReply $reply): ?string

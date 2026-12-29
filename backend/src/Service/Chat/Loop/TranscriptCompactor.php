@@ -131,6 +131,7 @@ final readonly class TranscriptCompactor
         $state->messages = [...\array_slice($state->messages, 0, $state->head), ...\array_slice($state->messages, $cut)];
         $state->reads = self::shift($state->reads, $state->head, $cut - $state->head);
         ++$state->compactions;
+        $state->promptChanged();
         $this->events->append($state->runId, ChatRunEvents::NOTES, ['at' => $state->steps]);
 
         return true;
@@ -154,6 +155,7 @@ final readonly class TranscriptCompactor
         $state->messages = [...\array_slice($state->messages, 0, $state->head), ...\array_slice($state->messages, $cut), ['role' => 'user', 'content' => self::DROPPED]];
         $state->reads = self::shift($state->reads, $state->head, $cut - $state->head);
         ++$state->compactions;
+        $state->promptChanged();
         $this->events->append($state->runId, ChatRunEvents::NOTES, ['at' => $state->steps, 'dropped' => true]);
 
         return true;

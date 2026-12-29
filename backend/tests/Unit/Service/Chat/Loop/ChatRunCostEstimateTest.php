@@ -11,6 +11,7 @@ use App\Service\Chat\Loop\ChatRunCostEstimate;
 use App\Service\Chat\Loop\ChatRunCostGuard;
 use App\Service\Chat\Loop\ChatRunRates;
 use App\Service\Chat\Loop\ChatRunState;
+use App\Service\Usage\PromptSoFar;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\Clock;
 use Symfony\Component\Clock\MockClock;
@@ -22,6 +23,8 @@ use Symfony\Component\Clock\NativeClock;
  */
 final class ChatRunCostEstimateTest extends TestCase
 {
+    private const TOOLS = [['type' => 'function', 'function' => ['name' => 'web_search']]];
+
     public function testTheWrapUpCostsTheTranscriptNowPlusAFullAnswer(): void
     {
         $state = $this->state(str_repeat('a', 1_000));
@@ -30,6 +33,24 @@ final class ChatRunCostEstimateTest extends TestCase
         $state->messages[] = ['role' => 'tool', 'tool_call_id' => 'c1', 'name' => 'web_search', 'content' => str_repeat('b', 2_000)];
 
         self::assertSame(6_000 + 30_000, ChatRunCostEstimate::wrapUp($state));
+    }
+
+    public function testTheNextPromptIsTheLastOnePlusWhatJoinedIt(): void
+    {
+        $state = $this->stateAfterACall();
+
+        self::assertEquals(new PromptSoFar(700, 100), ChatRunCostEstimate::promptSoFar($state, self::TOOLS));
+        self::assertNull(ChatRunCostEstimate::promptSoFar($state, []), 'a call without tools sends another prompt');
+    }
+
+    public function testNothingIsKnownOfTheNextPromptBeforeACallOrAfterAWait(): void
+    {
+        self::assertNull(ChatRunCostEstimate::promptSoFar($this->state('What changed?'), self::TOOLS));
+
+        $waited = $this->stateAfterACall();
+        $waited->waitForApproval();
+        $waited->resume();
+        self::assertNull(ChatRunCostEstimate::promptSoFar($waited, self::TOOLS), 'nobody knows how long the wait was');
     }
 
     public function testTheNextWorkingCallCostsTheTranscriptNowPlusWhatTheLastCallWrote(): void
@@ -204,6 +225,17 @@ final class ChatRunCostEstimateTest extends TestCase
         self::assertSame(200_000, ChatRunCostGuard::room(new ChatRunAllowance(true, 200_000)));
         self::assertSame(0, ChatRunCostGuard::room(new ChatRunAllowance(true, -5)));
         self::assertNull(ChatRunCostGuard::room(new ChatRunAllowance(true, null)));
+    }
+
+    /** The last call sent 700 tokens; since then its tool result of 400 characters joined. */
+    private function stateAfterACall(): ChatRunState
+    {
+        $state = $this->state(str_repeat('a', 1_000));
+        $state->lastCallChars = ChatRunCostEstimate::size($state);
+        $state->lastPromptTokens = 700;
+        $state->messages[] = ['role' => 'tool', 'tool_call_id' => 'c1', 'name' => 'web_search', 'content' => str_repeat('b', 400)];
+
+        return $state;
     }
 
     private function state(string $question): ChatRunState

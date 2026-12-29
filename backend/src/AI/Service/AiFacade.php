@@ -371,7 +371,7 @@ class AiFacade
                 function (AiCall $c, callable $onChunk) use ($provider, $answer): mixed {
                     $this->logger->info('🟢 AiFacade: Calling provider chatStream');
                     $tools = StreamedToolCalls::open($c->payload->messages, $c->options->providerOptions);
-                    $res = $tools->run(static fn (array $m, callable $on, array $o): mixed => $provider->chatStream($m, $on, array_diff_key($o, ['_bill_to' => true])), $onChunk);
+                    $res = $tools->run(static fn (array $m, callable $on, array $o): mixed => $provider->chatStream($m, $answer->hearing($on), array_diff_key($o, ['_bill_to' => true])), $onChunk);
                     $this->logger->info('🔵 AiFacade: Provider chatStream completed');
                     $res['content'] = $answer->text();
 

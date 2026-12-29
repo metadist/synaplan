@@ -57,7 +57,7 @@ final class ImageTokenCostTest extends TestCase
     public function testTheResponsesApiBillsCachedTokensAndTheModelThatCalledTheTool(): void
     {
         $usage = ImageTokenUsage::fromResponses([
-            'usage' => ['input_tokens' => 500, 'input_tokens_details' => ['cached_tokens' => 0], 'output_tokens' => 50],
+            'usage' => ['input_tokens' => 500, 'input_tokens_details' => ['cached_tokens' => 0, 'cache_write_tokens' => 400], 'output_tokens' => 50],
             'tool_usage' => ['image_gen' => [
                 'input_tokens' => 1120,
                 'input_tokens_details' => ['text_tokens' => 120, 'image_tokens' => 1000],
@@ -71,8 +71,9 @@ final class ImageTokenCostTest extends TestCase
         $cost = $this->service()->calculateMediaUsageCost(self::IMAGE_ID, 'per_image', ['images' => 1.0, 'tokens' => $usage->toArray()]);
 
         // Image tool: 100 × $5 + 20 × $1.25 + 600 × $8 + 400 × $2 = $0.006125 in,
-        // 1756 × $30 = $0.05268 out. Wrapper: 500 × $2 = $0.001 in, 50 × $8 = $0.0004 out.
-        self::assertSame(['0.060205', '0.007125', '0.053080'], [$cost->totalCost, $cost->inputCost, $cost->outputCost]);
+        // 1756 × $30 = $0.05268 out. Wrapper: 100 × $2 + 400 written × $2.50
+        // = $0.0012 in, 50 × $8 = $0.0004 out.
+        self::assertSame(['0.060405', '0.007325', '0.053080'], [$cost->totalCost, $cost->inputCost, $cost->outputCost]);
         self::assertSame(self::WRAPPER_ID, $cost->priceSnapshot['wrapper_model_id']);
         self::assertSame(1620, $cost->billedInputTokens);
     }
@@ -133,7 +134,7 @@ final class ImageTokenCostTest extends TestCase
             'quality_prices' => ['high' => ['1024x1024' => 0.05268]],
             'meta' => self::META,
         ]);
-        $wrapper = $this->model('OpenAI', 2.0, 8.0, 'per1M', 'per1M', []);
+        $wrapper = $this->model('OpenAI', 2.0, 8.0, 'per1M', 'per1M', ['cache_write_multiplier' => 1.25]);
 
         $models = $this->createStub(ModelRepository::class);
         $models->method('find')->willReturnCallback(static fn (int $id): ?Model => match ($id) {

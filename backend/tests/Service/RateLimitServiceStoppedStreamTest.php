@@ -120,7 +120,7 @@ final class RateLimitServiceStoppedStreamTest extends TestCase
 
         $streamed = StreamTextCapture::wrap(static function (): void {});
         if ($answerBytes > 0) {
-            $streamed(str_repeat('a', $answerBytes));
+            $streamed->hearing($streamed)(str_repeat('a', $answerBytes));
         }
 
         $recorded = new AiChatUsageMeter($limits, $users, $this->createStub(ModelRepository::class), new NullLogger())->recordStopped(

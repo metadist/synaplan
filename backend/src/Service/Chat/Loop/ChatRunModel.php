@@ -16,6 +16,7 @@ interface ChatRunModel
      * @param int|null                      $maxTokens the most the answer may write; null leaves the provider's default
      *
      * @throws ChatRunModelFailed when the provider refused or failed the call
+     * @throws ChatRunStopped     when the person stopped the run while the model was writing
      */
     public function call(ChatRunState $state, array $messages, array $tools, ?string $toolChoice, ?callable $onText = null, ?int $maxTokens = null): ChatRunReply;
 }

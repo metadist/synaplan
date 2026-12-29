@@ -10,7 +10,7 @@ use Psr\Clock\ClockInterface;
  * Starts and stops runs of one kind. A start with the same idempotency key
  * within 24 hours returns the run the first call opened, so a retried click
  * never pays twice. A stop is a flag the running unit reads before its next
- * paid call; stopping twice is the same as stopping once.
+ * paid call, and a chat run during it; stopping twice is the same as stopping once.
  */
 final readonly class RunService
 {
