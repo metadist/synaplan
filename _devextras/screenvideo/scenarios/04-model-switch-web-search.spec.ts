@@ -70,8 +70,7 @@ test('Demo: Narrated model switch and web search', async ({ page }) => {
   } else {
     // Fallback: pick a visible model if GPT-5.2 isn't listed
     const allOptions = page.locator('[data-testid="btn-model-option"]')
-    const count = await allOptions.count()
-    if (count > 1) await allOptions.nth(1).click()
+    if ((await allOptions.count()) > 0) await allOptions.first().click()
   }
   await pause(page, 1200)
 

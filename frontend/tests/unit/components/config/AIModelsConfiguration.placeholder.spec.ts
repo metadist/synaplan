@@ -156,6 +156,37 @@ describe('AIModelsConfiguration empty model row', () => {
     expect(chatTriggerLabel().text()).toBe('Llama')
   })
 
+  it('offers models only, no row that empties the field without saving', async () => {
+    getDefaultModels.mockResolvedValue({ success: true, defaults: { ...emptyDefaults, CHAT: 42 } })
+
+    await mountPage()
+    const row = wrapper!
+      .findAll('[data-testid="item-capability"]')
+      .find((item) => item.text().includes('Chat / general AI'))!
+    await row.get('[data-testid="btn-model-dropdown"]').trigger('click')
+
+    const options = row.findAll('[data-testid="btn-model-option"]')
+    expect(options).toHaveLength(1)
+    expect(options[0].text()).toContain('Llama')
+    expect(row.find('[data-testid="text-model-choice-none"]').exists()).toBe(false)
+  })
+
+  it('says that a purpose has no models instead of opening an empty menu', async () => {
+    await mountPage()
+    const row = wrapper!
+      .findAll('[data-testid="item-capability"]')
+      .find((item) => item.text().includes('Memory extraction'))!
+    await row.get('[data-testid="btn-model-dropdown"]').trigger('click')
+
+    expect(row.findAll('[data-testid="btn-model-option"]')).toHaveLength(0)
+    expect(row.get('[data-testid="text-model-choice-none"]').text()).toBe(
+      'No models available for this purpose'
+    )
+
+    await row.get('[data-testid="input-model-choice-filter"]').setValue('claude')
+    expect(row.find('[data-testid="text-model-choice-filter-empty"]').exists()).toBe(false)
+  })
+
   it('shows the model that applies and says why when a saved choice cannot be used', async () => {
     const claude: AIModel = { ...chatModel, id: 249, service: 'anthropic', name: 'Claude' }
     const cerebras: AIModel = { ...chatModel, id: 385, service: 'Cerebras', name: 'GPT OSS 120B' }
@@ -297,10 +328,7 @@ describe('AIModelsConfiguration empty model row', () => {
     const filter = row.get('[data-testid="input-model-choice-filter"]')
     await filter.setValue('claude')
 
-    const names = row
-      .findAll('[data-testid="btn-model-option"]')
-      .map((option) => option.text())
-      .filter((text) => !text.includes('Select model'))
+    const names = row.findAll('[data-testid="btn-model-option"]').map((option) => option.text())
     expect(names).toHaveLength(1)
     expect(names[0]).toContain('Claude Sonnet')
     expect(names[0]).not.toContain('Gemini')
