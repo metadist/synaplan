@@ -207,6 +207,9 @@ framework:
             # returns. The next unit waits on a delay, like research.
             'App\Message\RunChatUnit': async_ai_high
             'App\Message\ResumeChatRunCommand': async_ai_high
+            # The answer of a chat run → WhatsApp. Off the unit that posts it,
+            # so a slow gateway cannot hold back the end of the run.
+            'App\Message\ForwardRunAnswerCommand': async_ai_high
             # The next answer in a chat several people write in. While another
             # one is being written, the job comes back later.
             'App\Message\AnswerWaitingMessagesCommand': async_ai_high

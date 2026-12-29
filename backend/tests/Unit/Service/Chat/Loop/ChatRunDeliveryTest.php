@@ -6,7 +6,7 @@ namespace App\Tests\Unit\Service\Chat\Loop;
 
 use App\Entity\Chat;
 use App\Entity\Message;
-use App\Entity\MessageMeta;
+use App\Message\ForwardRunAnswerCommand;
 use App\Repository\ChatRepository;
 use App\Repository\MessageMetaRepository;
 use App\Repository\MessageRepository;
@@ -29,6 +29,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Clock\MockClock;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\Exception\TransportException;
+use Symfony\Component\Messenger\MessageBusInterface;
 
 final class ChatRunDeliveryTest extends TestCase
 {
@@ -52,11 +55,10 @@ final class ChatRunDeliveryTest extends TestCase
 
     private bool $linked = false;
 
-    /** @var list<string> the text each message to the linked channel had */
+    /** @var list<ForwardRunAnswerCommand> */
     private array $forwarded = [];
 
-    /** Whether the step after the forward fails, so that the delivery is tried again. */
-    private bool $memoryFails = false;
+    private bool $queueFails = false;
 
     public function testTheAnswerGoesIntoTheMessageTheTurnWrote(): void
     {
@@ -255,7 +257,8 @@ final class ChatRunDeliveryTest extends TestCase
         self::assertSame([], $this->memorySteps);
     }
 
-    public function testTheWholeAnswerGoesToTheLinkedChannelOnce(): void
+    /** Sending takes seconds, and the page waits for the run to be settled: the delivery only queues it. */
+    public function testTheWholeAnswerIsQueuedForTheLinkedChannelOnce(): void
     {
         $this->linked = true;
         $state = $this->finished();
@@ -265,28 +268,12 @@ final class ChatRunDeliveryTest extends TestCase
         $delivery->deliver($state);
         $delivery->deliver($state);
 
-        self::assertSame(["Let me look.\n\nThe answer."], $this->forwarded);
+        $text = "Let me look.\n\nThe answer.";
+        self::assertEquals([new ForwardRunAnswerCommand(self::RUN_ID, self::REPLY_ID, $text, mb_strlen($text))], $this->forwarded);
     }
 
-    /** The mark of the delivery is taken back when a later step fails; the message still remembers what was sent. */
-    public function testADeliveryThatIsTriedAgainForwardsNothingTwice(): void
-    {
-        $this->linked = true;
-        $this->memoryFails = true;
-        $delivery = $this->delivery($this->row(self::CHAT_ID, self::OWNER));
-        try {
-            $delivery->deliver($this->finished());
-            self::fail('The first try fails.');
-        } catch (\RuntimeException) {
-        }
-        $this->memoryFails = false;
-
-        self::assertTrue($delivery->deliver($this->finished()));
-
-        self::assertSame(['The answer.'], $this->forwarded);
-    }
-
-    public function testARunThatGoesOnForwardsOnlyWhatItAdded(): void
+    /** What a run that goes on starts with is what the channel had: the next run sends the rest. */
+    public function testTheJobSaysWhereARunThatGoesOnStarts(): void
     {
         $this->linked = true;
         $row = $this->row(self::CHAT_ID, self::OWNER);
@@ -297,38 +284,39 @@ final class ChatRunDeliveryTest extends TestCase
         $next->replyMessageId = self::REPLY_ID;
         ChatRunContinuation::carry($next, $ended);
         $next->finish(ChatRunEnd::Finished, 'Bern costs 2 €.');
-
         $this->delivery($row)->deliver($next);
 
-        self::assertSame("Zürich costs 3 €.\n\nBern costs 2 €.", $row->getText());
-        self::assertSame(["Zürich costs 3 €.\n\n".ChatRunEnd::NoProgress->sentence('en'), 'Bern costs 2 €.'], $this->forwarded);
+        [$first, $second] = $this->forwarded;
+        self::assertSame("Zürich costs 3 €.\n\n".ChatRunEnd::NoProgress->sentence('en'), $first->text);
+        self::assertSame("\n\nBern costs 2 €.", mb_substr($second->text, $first->goesOn));
     }
 
-    public function testWhatAStoppedRunHadSaidIsNotForwardedUntilItGoesOn(): void
+    public function testWhatAStoppedRunHadSaidIsNotForwarded(): void
     {
         $this->linked = true;
-        $row = $this->row(self::CHAT_ID, self::OWNER);
-        $stopped = $this->withoutClosingText(ChatRunEnd::StoppedByUser, []);
-        $this->delivery($row)->deliver($stopped);
+
+        $this->delivery($this->row(self::CHAT_ID, self::OWNER))->deliver($this->withoutClosingText(ChatRunEnd::StoppedByUser, []));
+
         self::assertSame([], $this->forwarded);
-
-        $next = new ChatRunState(self::NEXT_RUN_ID, self::OWNER, self::CHAT_ID, null, 'anthropic', 'm', 'en', '', [], 1);
-        $next->replyMessageId = self::REPLY_ID;
-        ChatRunContinuation::carry($next, $stopped);
-        $next->finish(ChatRunEnd::Finished, 'And a dog.');
-        $this->delivery($row)->deliver($next);
-
-        self::assertSame(["A cat.\n\nAnd a dog."], $this->forwarded, 'the channel had nothing yet, so it gets the whole answer');
     }
 
-    public function testAChatWithoutAChannelForwardsNothingAndNotesNothing(): void
+    public function testAnAnswerThatCannotBeQueuedIsStillPosted(): void
     {
+        $this->linked = true;
+        $this->queueFails = true;
         $row = $this->row(self::CHAT_ID, self::OWNER);
+        $delivery = $this->delivery($row);
 
-        $this->delivery($row)->deliver($this->finished());
+        self::assertTrue($delivery->deliver($this->finished()));
+        self::assertFalse($delivery->deliver($this->finished()));
+        self::assertSame('The answer.', $row->getText());
+    }
+
+    public function testAChatWithoutAChannelForwardsNothing(): void
+    {
+        $this->delivery($this->row(self::CHAT_ID, self::OWNER))->deliver($this->finished());
 
         self::assertSame([], $this->forwarded);
-        self::assertNull($row->getMeta(MessageMeta::KEY_FORWARDED));
     }
 
     private function finished(int $person = self::OWNER, ?int $incoming = null): ChatRunState
@@ -399,9 +387,6 @@ final class ChatRunDeliveryTest extends TestCase
 
         $memory = $this->createStub(ChatRunMemory::class);
         $memory->method('afterAnswer')->willReturnCallback(function (ChatRunState $state, string $answer): void {
-            if ($this->memoryFails) {
-                throw new \RuntimeException('The queue is away.');
-            }
             $this->memorySteps[] = $answer;
         });
 
@@ -412,10 +397,16 @@ final class ChatRunDeliveryTest extends TestCase
 
         $channel = $this->createStub(MessageForwardingService::class);
         $channel->method('isLinked')->willReturn($this->linked);
-        $channel->method('forwardIfNeeded')->willReturnCallback(function (Chat $chat, string $text): void {
-            $this->forwarded[] = $text;
+        $bus = $this->createStub(MessageBusInterface::class);
+        $bus->method('dispatch')->willReturnCallback(function (ForwardRunAnswerCommand $command): Envelope {
+            if ($this->queueFails) {
+                throw new TransportException('The queue is away.');
+            }
+            $this->forwarded[] = $command;
+
+            return new Envelope($command);
         });
-        $followUp = new ChatRunFollowUp(new ChatRunForwarding($channel, $em, new NullLogger()), $brief, $board ?? $this->createStub(ProjectBoardDispatcher::class), $memory, $title);
+        $followUp = new ChatRunFollowUp(new ChatRunForwarding($channel, $bus, new NullLogger()), $brief, $board ?? $this->createStub(ProjectBoardDispatcher::class), $memory, $title);
 
         return new ChatRunDelivery(new MemoryRunKeys($clock), $chats, $messages, $this->createStub(MessageMetaRepository::class), $em, $clock, $followUp);
     }
