@@ -1,6 +1,7 @@
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import type { StreamTurnOptions } from '@/components/chat/chatStreamTurns'
+import type { StandingChoice } from '@/components/chat/composerHandle'
 import type { ModelOption } from '@/composables/useModelSelection'
 import { useNotification } from '@/composables/useNotification'
 import { chatApi } from '@/services/api'
@@ -19,6 +20,8 @@ export interface TurnRewriteOptions {
   /** False while the transcript is read-only (a shared conversation, a live call). */
   canRewrite: () => boolean
   isGuest: () => boolean
+  /** The model, thinking and folder the composer shows; an edited question and a retry use them. */
+  standingChoice: () => StandingChoice
   stream: (text: string, options?: StreamTurnOptions) => Promise<void>
   /** Stops the spoken reply that is still playing. */
   stopAudio: () => void
@@ -151,11 +154,14 @@ export function useTurnRewrites(options: TurnRewriteOptions) {
     await options.stream(text, { modelId: model.id, isAgain: true })
   }
 
-  /** A turn stopped by a limit: the question is already in the transcript. */
+  /** A question a limit kept from being answered: it is in the transcript with its own files. */
   async function retry(message: Message, content: string): Promise<void> {
     if (!options.canRewrite()) return
     history.clearMessageError(message.id)
-    await options.stream(content)
+    await options.stream(content, {
+      ...options.standingChoice(),
+      fileIds: savedFileIds(message),
+    })
   }
 
   /** A plan step's follow-up prompt, sent with the files of the plan's question. */
@@ -212,6 +218,7 @@ function useQuestionEdits(options: TurnRewriteOptions) {
     const fileIds = attachmentIdsForEdit(message.files)
     history.applySavedEdit(message.id, text)
     await options.stream(text, {
+      ...options.standingChoice(),
       ...(fileIds.length > 0 ? { fileIds } : {}),
       linkVersion: previousId ? { kind: 'edit', previousId } : undefined,
     })

@@ -15,9 +15,9 @@ use App\Service\Chat\Shared\ChatWriters;
 use App\Service\Exception\ChatIsAnsweringException;
 use App\Service\Exception\EnhancePromptMissingException;
 use App\Service\Exception\OriginalMessageNotFoundException;
+use App\Service\File\ChatUploadAdmission;
 use App\Service\File\FileHelper;
 use App\Service\File\FileProcessor;
-use App\Service\File\FileReadingLimit;
 use App\Service\File\FileStorageService;
 use App\Service\File\PartialRead;
 use App\Service\File\VectorizationService;
@@ -31,7 +31,6 @@ use App\Service\ModelConfigService;
 use App\Service\RateLimitService;
 use App\Service\Stt\SpeechFailure;
 use App\Service\Usage\FacadeMeteredChat;
-use App\Service\Usage\TranscriptionUsageRecorder;
 use Doctrine\ORM\EntityManagerInterface;
 use OpenApi\Attributes as OA;
 use Psr\Log\LoggerInterface;
@@ -648,6 +647,7 @@ class MessageController extends AbstractController
     public function uploadFileForChat(
         Request $request,
         #[CurrentUser] ?User $user,
+        ChatUploadAdmission $admission,
     ): JsonResponse {
         if (!$user) {
             return $this->json(['error' => 'Not authenticated'], Response::HTTP_UNAUTHORIZED);
@@ -677,14 +677,9 @@ class MessageController extends AbstractController
             ], Response::HTTP_BAD_REQUEST);
         }
 
-        // Dictation is speech-to-text, not document analysis: gate on
-        // TRANSCRIPTION so it does not consume a FILE_ANALYSIS slot.
-        // Other chat uploads still gate on FILE_ANALYSIS before staging
-        // (billing itself stays deferred until send — issue #887 / #1911).
-        $gateAction = $isDictation ? TranscriptionUsageRecorder::ACTION : FileReadingLimit::ACTION;
-        $rateLimitCheck = $this->rateLimitService->checkLimit($user, $gateAction);
-        if (!$rateLimitCheck['allowed']) {
-            return $this->json(FileReadingLimit::answer($gateAction, $rateLimitCheck), Response::HTTP_TOO_MANY_REQUESTS);
+        $refusal = $admission->refusal($user, $isDictation);
+        if (null !== $refusal) {
+            return $this->json($refusal, Response::HTTP_TOO_MANY_REQUESTS);
         }
 
         /** @var File|null $messageFile */
@@ -787,10 +782,8 @@ class MessageController extends AbstractController
             // FILE_ANALYSIS recording is INTENTIONALLY deferred to
             // MessagePreProcessor::processMessageFile() — a chat upload
             // that the user never sends should not be billed (issue #887).
-            // The pre-upload `checkLimit('FILE_ANALYSIS')` above still
-            // rejects users who have already exhausted their quota, so the
-            // limit gate stays in place; we just no longer write a
-            // BUSELOG row at the point a file is staged.
+            // ChatUploadAdmission holds the staged file against the limit
+            // until then.
             //
             // For audio files we extracted synchronously above, recording
             // also happens via MessagePreProcessor: when the message is

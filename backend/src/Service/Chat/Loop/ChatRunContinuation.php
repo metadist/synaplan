@@ -154,8 +154,9 @@ final readonly class ChatRunContinuation
     /**
      * The old transcript as the new run starts from it: a last step whose
      * tool calls were not all answered is left out (a provider refuses a call
-     * without its result), the answer the old run delivered is added, and the
-     * request to keep going closes it.
+     * without its result), and so is the note that the budget runs out: the
+     * new run reads the budget as it is now. The answer the old run delivered
+     * is added, and the request to keep going closes it.
      *
      * @return list<array<string, mixed>>
      */
@@ -179,6 +180,7 @@ final readonly class ChatRunContinuation
             }
             break;
         }
+        $messages = ChatRunCostGuard::withoutNote($messages);
         if (null !== $old->answer && '' !== trim($old->answer)) {
             $messages[] = ['role' => 'assistant', 'content' => $old->answer];
         }

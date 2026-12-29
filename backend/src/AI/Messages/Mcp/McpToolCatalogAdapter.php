@@ -36,6 +36,9 @@ final readonly class McpToolCatalogAdapter
 {
     public const NAME_PREFIX = 'mcp__';
     private const MAX_NAME_LEN = 128;
+    /** The chat and some providers cut a name here, and the mark is at its end. */
+    private const MAX_MARKED_LEN = 64;
+    private const MARK_LEN = 8;
 
     public function __construct(
         private McpToolRegistry $toolRegistry,
@@ -85,6 +88,7 @@ final readonly class McpToolCatalogAdapter
                 continue;
             }
 
+            $callNames = $this->callNames($serverId, array_column($entry['tools'], 'name'));
             foreach ($entry['tools'] as $tool) {
                 if (!$includeMutating && $this->isMutatingTool($tool['annotations'])) {
                     continue;
@@ -96,7 +100,7 @@ final readonly class McpToolCatalogAdapter
                     continue;
                 }
 
-                $namespaced = $this->namespace($serverId, $tool['name']);
+                $namespaced = $callNames[$tool['name']];
                 $schema = $tool['inputSchema'];
                 if ([] === $schema) {
                     $schema = ['type' => 'object', 'properties' => []];
@@ -131,7 +135,36 @@ final readonly class McpToolCatalogAdapter
         return ['tools' => $tools, 'dispatch' => $dispatch];
     }
 
-    public function namespace(int $serverId, string $toolName): string
+    /**
+     * The name a model calls each tool of one connection by. Two tools can end
+     * up with the same one (`a.b` and `a_b`, or two very long names): then the
+     * tool really called that keeps it, and the others get a mark of their own
+     * name. Pass every tool of the connection, or the names depend on which
+     * ones are allowed.
+     *
+     * @param list<string> $toolNames
+     *
+     * @return array<string, string> by the name the server gave
+     */
+    public function callNames(int $serverId, array $toolNames): array
+    {
+        $names = [];
+        foreach ($toolNames as $toolName) {
+            $names[$toolName] = $this->namespace($serverId, $toolName);
+        }
+        $uses = array_count_values($names);
+        foreach ($names as $toolName => $name) {
+            $toolName = (string) $toolName;
+            if ($uses[$name] > 1 && $name !== self::NAME_PREFIX.$serverId.'__'.$toolName) {
+                $mark = '_'.substr(hash('sha256', $toolName), 0, self::MARK_LEN);
+                $names[$toolName] = substr($name, 0, self::MAX_MARKED_LEN - strlen($mark)).$mark;
+            }
+        }
+
+        return $names;
+    }
+
+    private function namespace(int $serverId, string $toolName): string
     {
         $sanitizedTool = preg_replace('/[^a-zA-Z0-9_-]/', '_', $toolName) ?? 'tool';
         $name = self::NAME_PREFIX.$serverId.'__'.$sanitizedTool;

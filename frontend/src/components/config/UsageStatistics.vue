@@ -302,7 +302,9 @@
                     class="inline-flex flex-col"
                     :title="$t('config.usage.openChat')"
                   >
-                    <span class="px-2 py-1 rounded-full text-xs font-medium surface-chip">
+                    <span
+                      class="inline-block px-2 py-1 rounded-xl text-xs font-medium surface-chip"
+                    >
                       {{ getActionLabel(entry.action) }}
                     </span>
                     <span v-if="talkDuration(entry)" class="mt-1 text-xs txt-secondary">
@@ -310,7 +312,9 @@
                     </span>
                   </RouterLink>
                   <template v-else>
-                    <span class="px-2 py-1 rounded-full text-xs font-medium surface-chip">
+                    <span
+                      class="inline-block px-2 py-1 rounded-xl text-xs font-medium surface-chip"
+                    >
                       {{ getActionLabel(entry.action) }}
                     </span>
                     <p v-if="talkDuration(entry)" class="mt-1 text-xs txt-secondary">

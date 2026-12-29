@@ -368,7 +368,7 @@ final class ChatRunNotesTest extends ChatLoopCase
 
         self::assertSame(ChatRunEnd::PayerEmpty, $this->stored($state->runId)->end);
         $told = array_map(static fn (array $call): bool => \in_array(ChatRunCostGuard::NEARLY_USED, array_column($call['messages'], 'content'), true), $model->work->calls);
-        array_pop($told); // the wrap-up call has an instruction of its own
+        self::assertFalse(array_pop($told)); // the wrap-up opens with the reason itself, so the note would have it said twice
         $first = array_search(true, $told, true);
         self::assertIsInt($first);
         self::assertGreaterThan(10, \count($told) - $first);

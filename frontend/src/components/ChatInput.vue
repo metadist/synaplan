@@ -594,6 +594,7 @@ import {
   type UploadedFile,
 } from './chat/composerAttachment'
 import { resolveBeforeSend } from './chat/resolveBeforeSend'
+import type { StandingChoice } from '@/components/chat/composerHandle'
 import type { QuotedReference } from '@/composables/useMessageQuoting'
 import {
   createPastedBlockId,
@@ -1255,6 +1256,12 @@ watch(paletteVisible, (visible) => {
   if (visible) void commandsStore.loadSavedPrompts()
 })
 
+const standingChoice = (): StandingChoice => ({
+  ...reasoningSendFlags(reasoningLevels.value, reasoningEffort.value, thinkingEnabled.value),
+  modelId: selectedModelId.value || undefined,
+  ragGroupKey: selectedGroupKey.value || undefined,
+})
+
 const sendMessage = async () => {
   if (isStreaming.value && !liveCall.value) {
     warning(t('chatInput.waitForStreaming'))
@@ -1284,19 +1291,11 @@ const sendMessage = async () => {
     messageToSend = `/search ${query}`.trim()
   }
 
-  const reasoning = reasoningSendFlags(
-    reasoningLevels.value,
-    reasoningEffort.value,
-    thinkingEnabled.value
-  )
   const options = {
-    includeReasoning: reasoning.includeReasoning,
-    ...(reasoning.reasoningEffort ? { reasoningEffort: reasoning.reasoningEffort } : {}),
+    ...standingChoice(),
     webSearch: hasWebSearch,
     fileIds: uploadedFiles.value.filter((f) => !f.processing).map((f) => f.file_id),
     voiceReply: voiceReply.value,
-    modelId: selectedModelId.value || undefined,
-    ragGroupKey: selectedGroupKey.value || undefined,
     quotedText: props.quote?.text || undefined,
     quotedMessageId: props.quote?.messageId || undefined,
     ...(summarizeArmed.value ? { language: summarizeLanguage.value } : {}),
@@ -1649,10 +1648,6 @@ const uploadFiles = async (files: File[]): Promise<number> => {
         if (index !== -1) {
           uploadedFiles.value.splice(index, 1)
         }
-        if (result.file_id) {
-          void deleteFile(result.file_id).catch(() => {})
-        }
-
         if (result.extraction_error === 'audio_transcription_failed') {
           const failureKey = speechFailureMessageKey(result.speech_failure, 'file')
           showError(
@@ -1663,13 +1658,20 @@ const uploadFiles = async (files: File[]): Promise<number> => {
         } else {
           showError(t('chatInput.documentExtractionFailed', { filename: result.filename }))
         }
+        // It holds a place in the limit for reading files until it is gone.
+        if (result.file_id) await deleteFile(result.file_id).catch(() => {})
         continue
       }
 
       const index = uploadedFiles.value.findIndex((f) => f.name === file.name && f.processing)
       const previous = index === -1 ? undefined : uploadedFiles.value[index]
-      if (previous) uploadedFiles.value[index] = readyUploadedFile(previous, result)
-      attached += previous ? 1 : 0
+      if (!previous) {
+        // Removed meanwhile, or another chat is open: nobody could send or remove it.
+        await deleteFile(result.file_id).catch(() => {})
+        continue
+      }
+      uploadedFiles.value[index] = readyUploadedFile(previous, result)
+      attached += 1
 
       // The file stays attached: part of it was read. Say so now, before the
       // person asks about pages the answer cannot cover.
@@ -1984,6 +1986,7 @@ defineExpose<{
   startDictation: () => Promise<boolean>
   armSummarize: () => void
   liveStage: ComputedRef<LiveVoiceStageState | null>
+  standingChoice: () => StandingChoice
 }>({
   textareaRef,
   uploadFiles,
@@ -1993,6 +1996,7 @@ defineExpose<{
   startDictation,
   armSummarize,
   liveStage,
+  standingChoice,
 })
 </script>
 

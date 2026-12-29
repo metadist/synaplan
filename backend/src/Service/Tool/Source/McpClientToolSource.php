@@ -74,11 +74,11 @@ final readonly class McpClientToolSource implements ToolSourceInterface
             if ($serverId < 1) {
                 continue;
             }
+            $callNames = $this->catalogAdapter->callNames($serverId, array_column($entry['tools'], 'name'));
             foreach ($entry['tools'] as $tool) {
                 $annotations = $tool['annotations'];
                 $readOnly = isset($annotations['readOnlyHint']) ? (bool) $annotations['readOnlyHint'] : null;
                 $destructive = isset($annotations['destructiveHint']) ? (bool) $annotations['destructiveHint'] : null;
-                $gatewayName = $this->catalogAdapter->namespace($serverId, (string) $tool['name']);
                 $schema = $tool['inputSchema'];
                 $class = SideEffect::fromHints($readOnly, $destructive);
                 if (!(McpToolAnnotations::changesSomething($annotations) ? $acts : $reads)) {
@@ -98,7 +98,7 @@ final readonly class McpClientToolSource implements ToolSourceInterface
                         'tool' => (string) $tool['name'],
                         McpToolMeta::CONNECTION_OUTCOME => $this->permissions->outcome($server, (string) $tool['name'], $class)->value,
                         McpToolMeta::SERVER_URL => $server->getUrl(),
-                        'gatewayName' => $gatewayName,
+                        'gatewayName' => $callNames[$tool['name']],
                         'annotations' => $annotations,
                     ],
                     ui: McpToolUi::fromArray($tool['ui'] ?? null),
@@ -130,6 +130,7 @@ final readonly class McpClientToolSource implements ToolSourceInterface
         if ($serverId < 1) {
             return [];
         }
+        $callNames = $this->catalogAdapter->callNames($serverId, array_column($tools, 'name'));
         $descriptors = [];
         foreach ($tools as $tool) {
             $annotations = $tool['annotations'];
@@ -156,7 +157,7 @@ final readonly class McpClientToolSource implements ToolSourceInterface
                     McpToolMeta::CONNECTION_OUTCOME => $outcome->value,
                     McpToolMeta::SERVER_URL => $server->getUrl(),
                     'shared' => true,
-                    'gatewayName' => $this->catalogAdapter->namespace($serverId, $name),
+                    'gatewayName' => $callNames[$name],
                     'annotations' => $annotations,
                 ],
                 ui: McpToolUi::fromArray($tool['ui'] ?? null),

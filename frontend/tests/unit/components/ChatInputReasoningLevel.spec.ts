@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import ChatInput from '@/components/ChatInput.vue'
 import { useAiConfigStore } from '@/stores/aiConfig'
+import type { ComposerHandle } from '@/components/chat/composerHandle'
 import type { AIModel } from '@/types/ai-models'
 
 vi.mock('vue-router', () => ({
@@ -126,6 +127,32 @@ describe('ChatInput reasoning level', () => {
       { includeReasoning?: boolean; reasoningEffort?: string },
     ]
     expect(sent[1]).toMatchObject({ includeReasoning: true, reasoningEffort: 'xhigh' })
+  })
+
+  it('keeps model, level and folder for the next question and hands them out for an edit', async () => {
+    const store = useAiConfigStore()
+    store.models.CHAT = [chatModel(), chatModel({ id: 77, name: 'GPT-5.4 pro' })]
+    store.defaults.CHAT = 55
+    const wrapper = mountInput()
+    await flushPromises()
+
+    await wrapper.get('[data-testid="btn-model-toggle"]').trigger('click')
+    await wrapper.get('[data-testid="btn-model-77"]').trigger('click')
+    await wrapper.get('[data-testid="btn-chat-plus"]').trigger('click')
+    await wrapper
+      .getComponent({ name: 'KnowledgeFolderPicker' })
+      .vm.$emit('update:modelValue', 'Contracts')
+    await wrapper.get('[data-testid="input-chat-message"]').setValue('Explain this')
+    await wrapper.get('[data-testid="btn-chat-send"]').trigger('click')
+
+    const choice = {
+      includeReasoning: true,
+      reasoningEffort: 'medium',
+      modelId: 77,
+      ragGroupKey: 'Contracts',
+    }
+    expect(wrapper.emitted('send')?.[0]?.[1]).toMatchObject(choice)
+    expect((wrapper.vm as unknown as ComposerHandle).standingChoice()).toEqual(choice)
   })
 
   it('sends reasoning off when the chosen level is none', async () => {

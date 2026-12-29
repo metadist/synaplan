@@ -8,6 +8,7 @@ use App\Entity\File;
 use App\Entity\User;
 use App\Repository\ConfigRepository;
 use App\Service\Billing\PlanLimitEnforcement;
+use App\Service\RateLimitService;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use App\Tests\Trait\ProjectFixturesTrait;
 use Doctrine\ORM\EntityManagerInterface;
@@ -91,6 +92,43 @@ final class FileReadingLimitTest extends WebTestCase
         yield 'reading a stored file' => [static fn (self $test, User $user): array => $test->ask($test->unread($user), 'process'), Response::HTTP_OK];
         yield 'describing a file' => [static fn (self $test, User $user): array => $test->ask($test->unread($user), 'describe'), Response::HTTP_TOO_MANY_REQUESTS];
         yield 'a created file for the knowledge' => [static fn (self $test, User $user): array => $test->ask($test->unread($user), 'index-prompt'), Response::HTTP_TOO_MANY_REQUESTS];
+    }
+
+    /**
+     * A file attached in the chat is counted when its message is sent. Until
+     * then it holds a place, or one message could carry any number of files.
+     */
+    public function testFilesWaitingToBeSentHoldTheirPlace(): void
+    {
+        $this->setting('RATELIMITS_NEW', 'FILE_ANALYSIS_TOTAL', '3');
+        $user = $this->userOf('NEW');
+        $this->used($user, time() - 60);
+
+        $first = $this->attach(Response::HTTP_CREATED);
+        $this->attach(Response::HTTP_CREATED);
+
+        $refusal = $this->attach(Response::HTTP_TOO_MANY_REQUESTS);
+        self::assertSame(['rate_limited', 3, 3], [$refusal['code'] ?? null, $refusal['used'] ?? null, $refusal['limit'] ?? null]);
+
+        $this->client->request('DELETE', '/api/v1/files/'.$first['file_id']);
+        self::assertResponseIsSuccessful();
+        $this->attach(Response::HTTP_CREATED);
+    }
+
+    /** A file whose message was sent has its usage row, and one left behind holds nothing for long. */
+    public function testAFileThatIsCountedOrLeftBehindHoldsNoPlace(): void
+    {
+        $this->setting('RATELIMITS_NEW', 'FILE_ANALYSIS_TOTAL', '3');
+        $user = $this->userOf('NEW');
+
+        $sent = $this->attach(Response::HTTP_CREATED);
+        static::getContainer()->get(RateLimitService::class)->recordFileAnalysisOnce($user, $sent['file_id']);
+        $left = $this->attach(Response::HTTP_CREATED);
+        $this->em->getConnection()->update('BFILES', ['BCREATEDAT' => time() - 1000], ['BID' => $left['file_id']]);
+
+        $this->attach(Response::HTTP_CREATED);
+        $this->attach(Response::HTTP_CREATED);
+        $this->attach(Response::HTTP_TOO_MANY_REQUESTS);
     }
 
     public function testAnUploadNamesEveryReasonAsACode(): void
@@ -229,6 +267,17 @@ final class FileReadingLimitTest extends WebTestCase
         }
 
         return $this->answer();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function attach(int $expectedStatus): array
+    {
+        $answer = $this->upload('/api/v1/messages/upload-file', 'file');
+        self::assertSame($expectedStatus, $this->client->getResponse()->getStatusCode(), $this->body());
+
+        return $answer;
     }
 
     /**

@@ -14,6 +14,7 @@ use App\Service\Multitask\MultitaskRoutingConfig;
 use App\Service\Tool\Policy\McpToolMeta;
 use App\Service\Tool\SideEffect;
 use App\Service\Tool\Source\McpClientToolSource;
+use App\Service\Tool\ToolRegistry;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
@@ -82,6 +83,21 @@ final class McpClientToolSourceTest extends TestCase
         self::assertSame(['mcp:9:search'], array_map(static fn ($tool): string => $tool->name, $tools));
     }
 
+    /** Two tools with one call name would leave the person without any tool. */
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testToolsWhoseNamesDifferOnlyInTheirSignsAreAllOffered(bool $shared): void
+    {
+        $tools = [$this->tool('notes.list', true), $this->tool('notes_list', true)];
+        $source = $this->source(own: $shared ? [] : $tools, shared: $shared ? $tools : []);
+
+        $registry = new ToolRegistry([$source]);
+
+        self::assertSame(['mcp:9:notes.list', 'mcp:9:notes_list'], array_map(static fn ($tool): string => $tool->name, $registry->forUser(7)));
+        self::assertSame('mcp:9:notes_list', $registry->get(7, 'mcp__9__notes_list')?->name);
+        self::assertSame('mcp:9:notes.list', $registry->get(7, $registry->forUser(7)[0]->callName())?->name);
+    }
+
     public function testWithConnectionIdsOnlyThoseAreAskedAndNoSharedOne(): void
     {
         $server = (new McpServerConfig())->setName('Company')->setUrl('https://crm.example.com/mcp');
@@ -89,9 +105,8 @@ final class McpClientToolSourceTest extends TestCase
         $registry = $this->createMock(McpToolRegistry::class);
         $registry->expects(self::once())->method('catalogForUser')->with(7, [9])->willReturn([['server' => $server, 'tools' => [$this->tool('search', true)]]]);
         $registry->expects(self::never())->method('sharedCatalogFor');
-        $adapter = $this->createStub(McpToolCatalogAdapter::class);
 
-        $tools = (new McpClientToolSource($registry, $adapter, new McpToolPermissions(), self::client(true), self::routing()))->describe(7, [McpClientToolSource::CONTEXT_SERVER_IDS => [9, 'x']]);
+        $tools = (new McpClientToolSource($registry, new McpToolCatalogAdapter($registry), new McpToolPermissions(), self::client(true), self::routing()))->describe(7, [McpClientToolSource::CONTEXT_SERVER_IDS => [9, 'x']]);
 
         self::assertSame(['mcp:9:search'], array_map(static fn ($tool): string => $tool->name, $tools));
     }
@@ -159,15 +174,22 @@ final class McpClientToolSourceTest extends TestCase
      */
     private function describe(array $own = [], array $shared = [], string $policy = '{}', ?MultitaskRoutingConfig $routing = null): array
     {
+        return $this->source($own, $shared, $policy, $routing)->describe(7);
+    }
+
+    /**
+     * @param list<array{name: string, description: string, inputSchema: array<string, mixed>, annotations: array<string, mixed>}> $own
+     * @param list<array{name: string, description: string, inputSchema: array<string, mixed>, annotations: array<string, mixed>}> $shared
+     */
+    private function source(array $own = [], array $shared = [], string $policy = '{}', ?MultitaskRoutingConfig $routing = null): McpClientToolSource
+    {
         $server = (new McpServerConfig())->setName('Company')->setUrl('https://crm.example.com/mcp')->setToolPolicy($policy);
         (new \ReflectionProperty($server, 'id'))->setValue($server, 9);
         $registry = $this->createStub(McpToolRegistry::class);
         $registry->method('catalogForUser')->willReturn([] === $own ? [] : [['server' => $server, 'tools' => $own]]);
         $registry->method('sharedCatalogFor')->willReturn([] === $shared ? [] : [['server' => $server, 'tools' => $shared]]);
-        $adapter = $this->createStub(McpToolCatalogAdapter::class);
-        $adapter->method('namespace')->willReturnCallback(static fn (int $id, string $tool): string => 'mcp__'.$id.'__'.$tool);
 
-        return (new McpClientToolSource($registry, $adapter, new McpToolPermissions(), self::client(true), $routing ?? self::routing()))->describe(7);
+        return new McpClientToolSource($registry, new McpToolCatalogAdapter($registry), new McpToolPermissions(), self::client(true), $routing ?? self::routing());
     }
 
     /**

@@ -186,6 +186,16 @@ enum Capability: string
     }
 
     /**
+     * Whether the step calls a tool of a connected system. That tool names its
+     * arguments, so they stay in the step's inputs: among the step's settings,
+     * one called `tool` would replace the tool.
+     */
+    public function callsConnectedTool(): bool
+    {
+        return in_array($this, [self::ToolCall, self::McpAction, self::McpFetch], true);
+    }
+
+    /**
      * Legacy message-router handler name (`app.message.handler`), or null when
      * a TaskRunner executes this capability and the message router must not
      * answer it.

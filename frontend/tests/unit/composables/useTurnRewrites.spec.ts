@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { reactive } from 'vue'
+import type { StandingChoice } from '@/components/chat/composerHandle'
 import type { Message } from '@/stores/history'
 
 const auth = reactive({ isAuthenticated: true })
@@ -46,10 +47,11 @@ function answer(id: string, backendMessageId?: number, over: Partial<Message> = 
   return { id, role: 'assistant', parts: [], backendMessageId, ...over } as Message
 }
 
-function setup(over: { canRewrite?: boolean; guest?: boolean } = {}) {
+function setup(over: { canRewrite?: boolean; guest?: boolean; choice?: StandingChoice } = {}) {
   const options = {
     canRewrite: () => over.canRewrite ?? true,
     isGuest: () => over.guest ?? false,
+    standingChoice: () => over.choice ?? {},
     stream: vi.fn(async () => {}),
     stopAudio: vi.fn(),
   }
@@ -110,7 +112,7 @@ describe('useTurnRewrites', () => {
     const { rewrites, options } = setup({ canRewrite: false })
     await rewrites.again(11)
     await rewrites.regenerate(history.messages[1], { id: 2 } as never)
-    await rewrites.retry(history.messages[1], 'First')
+    await rewrites.retry(history.messages[0], 'First')
     await rewrites.followUpStep('More')
     await rewrites.retryStep({ prompt: 'p', modelId: 2 })
     await rewrites.editQuestion(
@@ -137,9 +139,33 @@ describe('useTurnRewrites', () => {
     const { rewrites, options } = setup()
     await rewrites.regenerate(history.messages[1], { id: 2 } as never)
     expect(options.stream).toHaveBeenCalledWith('First', { modelId: 2, isAgain: true })
-    await rewrites.retry(history.messages[1], 'First')
-    expect(history.clearMessageError).toHaveBeenCalledWith('a1')
-    expect(options.stream).toHaveBeenLastCalledWith('First')
+    await rewrites.retry(history.messages[0], 'First')
+    expect(history.clearMessageError).toHaveBeenCalledWith('q1')
+    expect(options.stream).toHaveBeenLastCalledWith('First', { fileIds: [3] })
+  })
+
+  it('retries after a limit with the files and what the composer shows', async () => {
+    const { rewrites, options } = setup({ choice: { modelId: 7, includeReasoning: true } })
+    await rewrites.retry(history.messages[0], 'First')
+    expect(options.stream).toHaveBeenCalledWith('First', {
+      modelId: 7,
+      includeReasoning: true,
+      fileIds: [3],
+    })
+  })
+
+  it('retries with the files of the question itself, not of one asked before it', async () => {
+    const { rewrites, options } = setup()
+    history.messages = [
+      question('q1', 'Earlier', [8]),
+      answer('a1', 11),
+      question('q2', 'Now', [3]),
+    ]
+    await rewrites.retry(history.messages[2], 'Now')
+    expect(options.stream).toHaveBeenLastCalledWith('Now', { fileIds: [3] })
+    history.messages = [question('q1', 'Earlier', [8]), answer('a1', 11), question('q2', 'Now')]
+    await rewrites.retry(history.messages[2], 'Now')
+    expect(options.stream).toHaveBeenLastCalledWith('Now', { fileIds: [] })
   })
 
   it('sends a plan step follow-up with the plan question files, never for a guest', async () => {
@@ -167,6 +193,22 @@ describe('useTurnRewrites', () => {
     expect(history.applySavedEdit).toHaveBeenCalledWith('q1', 'Better')
     expect(options.stream).toHaveBeenCalledWith('Better', {
       linkVersion: { kind: 'edit', previousId: 10 },
+    })
+  })
+
+  it('asks an edited question with the model, thinking and folder the composer shows', async () => {
+    const choice = {
+      includeReasoning: true,
+      reasoningEffort: 'high',
+      modelId: 7,
+      ragGroupKey: 'Contracts',
+    }
+    const { rewrites, options } = setup({ choice })
+    await rewrites.editQuestion(question('q1', 'First', [3]), 'Better')
+    expect(options.stream).toHaveBeenCalledWith('Better', {
+      ...choice,
+      fileIds: [3],
+      linkVersion: undefined,
     })
   })
 

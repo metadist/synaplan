@@ -104,7 +104,7 @@
         type="button"
         class="btn-danger px-4 py-2.5 rounded-xl text-sm font-medium"
         data-testid="btn-delete-assistant"
-        @click="onDelete"
+        @click="emit('delete')"
       >
         {{ $t('assistants.delete') }}
       </button>
@@ -190,7 +190,7 @@ import ShareDialog from '@/components/iam/ShareDialog.vue'
 import AssistantUsagePanel from './AssistantUsagePanel.vue'
 
 const emit = defineEmits<{
-  deleted: []
+  delete: []
 }>()
 
 const store = useAgentsStore()
@@ -428,32 +428,6 @@ async function onUnarchive(): Promise<void> {
     await store.load(id)
   } catch {
     error(t('assistants.archiveFailed'))
-  }
-}
-
-async function onDelete(): Promise<void> {
-  const agent = store.current
-  if (agent?.id == null) return
-  const published = agent.status === 'published'
-  const ok = await confirm({
-    title: t('assistants.delete'),
-    message: published
-      ? t('assistants.deletePublishedConfirm')
-      : agent.status === 'archived'
-        ? t('assistants.deleteArchivedConfirm')
-        : t('assistants.deleteConfirm'),
-    danger: true,
-  })
-  if (!ok) return
-  try {
-    if (published) {
-      await agentsApi.update(agent.id, { status: 'archived' })
-    }
-    await store.remove(agent.id)
-    success(t('assistants.deleteSuccess'))
-    emit('deleted')
-  } catch {
-    error(t('assistants.deleteFailed'))
   }
 }
 

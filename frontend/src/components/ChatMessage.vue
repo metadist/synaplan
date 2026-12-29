@@ -220,33 +220,12 @@
           :data-message-id="backendMessageId"
           :data-message-role="role"
         >
-          <div v-if="editing" class="space-y-2" data-testid="message-edit-form">
-            <textarea
-              v-model="editDraft"
-              class="w-full px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
-              rows="3"
-              :aria-label="t('chatMessage.edit')"
-              data-testid="input-message-edit"
-            />
-            <div class="flex gap-2">
-              <button
-                type="button"
-                class="btn-primary inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium"
-                data-testid="btn-message-edit-save"
-                @click="saveEdit"
-              >
-                {{ t('chatMessage.editSave') }}
-              </button>
-              <button
-                type="button"
-                class="btn-secondary inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium"
-                data-testid="btn-message-edit-cancel"
-                @click="editing = false"
-              >
-                {{ t('chatMessage.editCancel') }}
-              </button>
-            </div>
-          </div>
+          <MessageEditForm
+            v-if="editing"
+            :text="artifactSource"
+            @save="saveEdit"
+            @cancel="editing = false"
+          />
           <!-- Quoted reference the user attached when sending this message -->
           <div
             v-if="quotedText"
@@ -883,7 +862,7 @@
             type="button"
             class="btn-secondary ml-auto inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium print:hidden"
             data-testid="btn-message-edit"
-            @click="startEdit"
+            @click="editing = true"
           >
             <PencilIcon class="h-4 w-4" />
             {{ t('chatMessage.edit') }}
@@ -1058,6 +1037,7 @@ import type { AIModel } from '@/types/ai-models'
 import type { RagSourceRef } from '@/stores/history'
 import { useNotification } from '@/composables/useNotification'
 import MessageDocumentChip from '@/components/chat/MessageDocumentChip.vue'
+import MessageEditForm from '@/components/chat/MessageEditForm.vue'
 import MessageUsageBadge from '@/components/chat/MessageUsageBadge.vue'
 import MessageVersionPager from '@/components/chat/MessageVersionPager.vue'
 import StreamReconnectNote from '@/components/chat/StreamReconnectNote.vue'
@@ -1826,7 +1806,6 @@ const showUserBubble = computed(
     webSearchBadge.value != null ||
     visibleContentParts.value.length > 0
 )
-const editDraft = ref('')
 const openArtifact = ref<ChatArtifact | null>(null)
 
 // The answer text. The source list reads its citations from it; with web
@@ -1860,14 +1839,7 @@ function stepVersion(delta: number): void {
   emit('selectVersion', next.id, props.role === 'user' ? 'edit' : 'answer')
 }
 
-function startEdit(): void {
-  editDraft.value = artifactSource.value
-  editing.value = true
-}
-
-function saveEdit(): void {
-  const text = editDraft.value.trim()
-  if (text === '') return
+function saveEdit(text: string): void {
   editing.value = false
   emit('editMessage', text)
 }

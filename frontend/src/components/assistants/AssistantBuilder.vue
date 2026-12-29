@@ -40,7 +40,7 @@
       <BuilderKnowledge />
       <BuilderToolsSkills />
       <BuilderTriggers />
-      <AssistantPublishSection @deleted="emit('deleted')" />
+      <AssistantPublishSection @delete="emit('delete')" />
     </div>
     <AssistantTestPanel />
   </div>
@@ -60,7 +60,7 @@ import AssistantTestPanel from './AssistantTestPanel.vue'
 import AssistantPublishSection from './AssistantPublishSection.vue'
 
 const emit = defineEmits<{
-  deleted: []
+  delete: []
 }>()
 
 const INLINE_ERROR_PATHS = new Set(['name', 'description', 'behaviour.greeting'])
