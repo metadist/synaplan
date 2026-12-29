@@ -247,9 +247,8 @@ final class OpenAIVision
             }
 
             $response = $this->responses->create($requestOptions);
-            $text = $response->outputText ?? '';
-            $arr = $response->toArray();
-            $status = (string) ($arr['status'] ?? 'unknown');
+            $text = $response['output_text'] ?? '';
+            $status = (string) ($response['status'] ?? 'unknown');
 
             if ('' === trim($text) && 'completed' !== $status) {
                 // A reasoning model can spend the whole output-token budget on
@@ -261,12 +260,12 @@ final class OpenAIVision
                 // vision provider instead of silently accepting an empty result.
                 // A completed answer without text is a blank image: OCR
                 // prompts ask for an empty string then.
-                $reason = $arr['incomplete_details']['reason'] ?? null;
+                $reason = $response['incomplete_details']['reason'] ?? null;
 
                 throw new ProviderException(sprintf('OpenAI vision returned no text (model=%s, status=%s%s). Reasoning-heavy models such as the "pro" tiers are a poor fit for synchronous OCR; select a non-pro vision model (e.g. gpt-6.2-sol).', $model, $status, null !== $reason ? ', reason='.$reason : ''), 'openai');
             }
 
-            return VisionReply::fromChatCompletion($text, OpenAIResponsesFormat::normalizeResponsesUsage($response->toArray()));
+            return VisionReply::fromChatCompletion($text, OpenAIResponsesFormat::normalizeResponsesUsage($response));
         } catch (ProviderException $e) {
             throw $e;
         } catch (\Exception $e) {

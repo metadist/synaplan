@@ -399,7 +399,7 @@ final readonly class CostCalculationService
                     'wrapper_model' => $tokens->wrapperModel,
                 ]);
             } else {
-                $wrapper = $this->calculateCost($tokens->wrapperIn, $tokens->wrapperOut, $tokens->wrapperCachedIn, 0, $wrapperId, $timestamp);
+                $wrapper = $this->calculateCost($tokens->wrapperIn, $tokens->wrapperOut, $tokens->wrapperCachedIn, $tokens->wrapperWrittenIn, $wrapperId, $timestamp);
                 $inputCost += (float) $wrapper->inputCost;
                 $outputCost += (float) $wrapper->outputCost;
                 $billedInput += $wrapper->billedInputTokens;

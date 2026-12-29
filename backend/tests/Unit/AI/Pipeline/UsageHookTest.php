@@ -692,7 +692,7 @@ final class UsageHookTest extends TestCase
         $meter = new AiPipelineMeter($limits, $costs, $userRepo, $modelRepo, $hookConfig, new TurnUsageLedger(), null, $mismatchLogger);
 
         $http = new ProviderHttpRecorder([], [self::SECRET]);
-        $openAi = new OpenAIProvider(new NullLogger(), $http->client(), self::SECRET, '/tmp', false, sdkFactory: $sdk->factory());
+        $openAi = new OpenAIProvider(new NullLogger(), $http->client(), self::SECRET, '/tmp', false, sdkHttp: $sdk->http());
         $locator = new ServiceLocator(['openai' => static fn (): OpenAIProvider => $openAi]);
         $registry = new ProviderRegistry($locator, $locator, $locator, $locator, $locator, $locator, $locator, $locator, $modelRepo, new NullLogger(), 'openai', 'test');
 

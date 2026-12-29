@@ -4,6 +4,9 @@ namespace App\AI\Provider\OpenAI;
 
 use App\AI\Credential\ProviderKeyStore;
 use OpenAI;
+use Psr\Http\Client\ClientInterface;
+use Psr\Http\Message\ResponseInterface as PsrResponse;
+use Symfony\Component\HttpClient\Psr18Client;
 use Symfony\Component\Mime\Part\DataPart;
 use Symfony\Component\Mime\Part\Multipart\FormDataPart;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -27,16 +30,19 @@ final class OpenAIApiClient
     /** Key the cached client was built with (rebuild on key change). */
     private ?string $clientKey = null;
 
+    private readonly OpenAIRawResponse $raw;
+
     /**
-     * @param (\Closure(string): OpenAI\Client)|null $sdkFactory builds the SDK client for a key; `\OpenAI::client()` when absent
+     * @param (\Closure(): ClientInterface)|null $sdkHttp what the SDK sends with; `$httpClient` when absent
      */
     public function __construct(
         private readonly HttpClientInterface $httpClient,
         private readonly OpenAICurlTransport $curl,
         private readonly ?string $apiKey = null,
         private readonly ?ProviderKeyStore $keyStore = null,
-        private readonly ?\Closure $sdkFactory = null,
+        ?\Closure $sdkHttp = null,
     ) {
+        $this->raw = new OpenAIRawResponse(null !== $sdkHttp ? $sdkHttp() : new Psr18Client($httpClient));
     }
 
     public function key(): ?string
@@ -63,13 +69,17 @@ final class OpenAIApiClient
         }
 
         if (null === $this->client || $this->clientKey !== $key) {
-            $this->client = null !== $this->sdkFactory
-                ? ($this->sdkFactory)($key)
-                : \OpenAI::factory()->withApiKey($key)->withHttpClient(new \Symfony\Component\HttpClient\Psr18Client($this->httpClient))->make();
+            $this->client = \OpenAI::factory()->withApiKey($key)->withHttpClient($this->raw)->withStreamHandler($this->raw->sendRequest(...))->make();
             $this->clientKey = $key;
         }
 
         return $this->client;
+    }
+
+    /** The Responses answer the last call through {@see self::sdk()} received, as OpenAI sent it. */
+    public function rawResponse(): PsrResponse
+    {
+        return $this->raw->take();
     }
 
     /**
