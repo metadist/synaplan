@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import ChatInput from '@/components/ChatInput.vue'
 import { useAiConfigStore } from '@/stores/aiConfig'
+import { useChatsStore } from '@/stores/chats'
 import type { ComposerHandle } from '@/components/chat/composerHandle'
 import type { AIModel } from '@/types/ai-models'
 
@@ -193,5 +194,21 @@ describe('ChatInput reasoning level', () => {
 
     expect(wrapper.find('[data-testid="dropdown-reasoning-panel"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="reasoning-level-current"]').exists()).toBe(false)
+  })
+
+  it('gives a model picked while New chat opens to the new chat, not to the one before', async () => {
+    const store = useAiConfigStore()
+    store.models.CHAT = [chatModel(), chatModel({ id: 77, name: 'GPT-5.4 pro' })]
+    store.defaults.CHAT = 55
+    useChatsStore().activeChatId = 10
+    const wrapper = mountInput()
+    await wrapper.setProps({ chatHandover: true })
+
+    await wrapper.get('[data-testid="btn-model-toggle"]').trigger('click')
+    await wrapper.get('[data-testid="btn-model-77"]').trigger('click')
+    // The new chat could not be made: the chat before comes back as it was.
+    await wrapper.setProps({ chatHandover: false })
+
+    expect((wrapper.vm as unknown as ComposerHandle).standingChoice().modelId).toBeUndefined()
   })
 })
