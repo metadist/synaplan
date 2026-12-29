@@ -71,7 +71,9 @@ final class ChatReplyGeneratorConnectionReleaseTest extends TestCase
         $aiFacade = $this->createStub(AiFacade::class);
         $aiFacade->method('chatStream')->willReturnCallback(static function (array $messages, callable $callback): array {
             $callback(['type' => 'reasoning', 'content' => 'They greet me.']);
+            usleep(3_000);
             $callback(['type' => 'content', 'content' => 'Hello']);
+            usleep(200_000);
 
             return ['provider' => 'test', 'model' => 'test-model', 'usage' => []];
         });
@@ -83,6 +85,8 @@ final class ChatReplyGeneratorConnectionReleaseTest extends TestCase
             }, false, null);
 
         self::assertSame(['Hello', 'They greet me.'], [$reply->content, $reply->thought]);
+        self::assertGreaterThanOrEqual(3, $reply->thoughtMs);
+        self::assertLessThan(200, $reply->thoughtMs, 'the clock stops at the first word of the answer');
         self::assertSame(['reasoning', 'content'], array_column($heard, 'type'));
     }
 

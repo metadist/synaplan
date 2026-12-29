@@ -80,8 +80,9 @@ describe('run steps from events', () => {
       kind: 'thought',
       text: 'Check the date.',
     })
-    expect(stepFrom(1, 'thought', { ms: 4200, text: '' })).toMatchObject({
+    expect(stepFrom(1, 'thought', { step: 3, ms: 4200, text: '' })).toMatchObject({
       kind: 'thought',
+      step: 3,
       ms: 4200,
     })
   })
@@ -124,7 +125,7 @@ describe('run steps from events', () => {
 describe('run step rows', () => {
   it('folds tool calls in a row into one line and leaves a single one alone', () => {
     const rows = runRows([
-      { kind: 'thought', seq: 1, ms: 4000, text: '' },
+      { kind: 'thought', seq: 1, step: 1, ms: 4000, text: '' },
       tool(2, 'web_search'),
       tool(3, 'web_fetch'),
       { kind: 'said', seq: 4, text: 'Now the file.' },
@@ -320,7 +321,7 @@ describe('run step rows', () => {
 describe('the answer without what the run said between steps', () => {
   const said: RunStep[] = [
     { kind: 'said', seq: 2, text: 'I will search for it.' },
-    { kind: 'thought', seq: 3, ms: 2000, text: '' },
+    { kind: 'thought', seq: 3, step: 1, ms: 2000, text: '' },
     { kind: 'said', seq: 5, text: 'Now I read the page.' },
   ]
 

@@ -157,11 +157,11 @@ watch(
   { immediate: true }
 )
 
-// A run that took one step called nothing: there are no steps to read.
+// A run that took no step has none to read.
 watch(
   () => {
     const run = card.value
-    return run !== null && !isLive(run.status) && !run.trailComplete && run.steps > 1
+    return run !== null && !isLive(run.status) && !run.trailComplete && run.steps > 0
       ? run.id
       : null
   },

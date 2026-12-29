@@ -178,8 +178,13 @@ final class StreamChunkRelayTest extends TestCase
 
     public function testAContinuationKeepsTheDurationAlreadyStored(): void
     {
-        self::assertSame(7, StreamCompletion::measuredDuration(7, false));
-        self::assertNull(StreamCompletion::measuredDuration(2, true));
-        self::assertNull(StreamCompletion::measuredDuration(null, false));
+        self::assertSame(7, StreamCompletion::measuredDuration(7, false, false));
+        self::assertNull(StreamCompletion::measuredDuration(2, true, false));
+        self::assertNull(StreamCompletion::measuredDuration(null, false, false));
+    }
+
+    public function testARunKeepsTheTimeOfItsThoughtsItself(): void
+    {
+        self::assertNull(StreamCompletion::measuredDuration(225, false, true));
     }
 }

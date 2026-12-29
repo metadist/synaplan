@@ -437,7 +437,7 @@ describe('chat runs store', () => {
     await runs.keepGoing(RUN)
 
     expect(api.continueChatRun).toHaveBeenCalledWith(RUN)
-    expect(runs.forMessage('local-9', 42)?.id).toBe(NEXT)
+    expect(runs.forMessage('local-9', 42)).toMatchObject({ id: NEXT, tookOver: true })
     expect(runs.forMessage('local-1', null)?.id).toBe(NEXT)
     expect(runs.cards[RUN].continuable).toBe(false)
     expect(runs.working.has(7)).toBe(true)

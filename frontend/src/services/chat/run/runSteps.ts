@@ -9,6 +9,8 @@ import { planFrom } from './runCard'
 export interface RunThoughtStep {
   kind: 'thought'
   seq: number
+  /** Which model call of the run thought this; the first is the one that started the run. */
+  step: number
   ms: number
   text: string
 }
@@ -83,7 +85,7 @@ export function stepFrom(
       const ms = count(data.ms)
       const thought = text(data.text).trim()
       if (thought === '' && ms < SHORT_THOUGHT_MS) return null
-      return { kind: 'thought', seq, ms, text: thought }
+      return { kind: 'thought', seq, step: count(data.step), ms, text: thought }
     }
     case 'said': {
       const said = text(data.text).trim()

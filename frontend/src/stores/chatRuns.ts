@@ -158,7 +158,9 @@ function createRunBook() {
       if (id === from) runOfLocalMessage.value[local] = to.id
     }
     if (incognito.ids.has(from)) incognito.ids.add(to.id)
-    return adopt(to)
+    const card = adopt(to)
+    card.tookOver = true
+    return card
   }
 
   /** One `chat_run` frame of the chat stream, for the message that stream writes. */

@@ -1,7 +1,7 @@
 import { computed, type ComputedRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useNotification } from '@/composables/useNotification'
-import { isLive } from '@/services/chat/run/runCard'
+import { isLive, type RunCardState } from '@/services/chat/run/runCard'
 import { guestSession } from '@/services/chat/run/runSource'
 import { answerWithoutSaid } from '@/services/chat/run/runSteps'
 import { hasAnswerContent } from '@/services/chat/stoppedAnswer'
@@ -15,6 +15,19 @@ interface Shown {
   content: string | undefined
   key: string
   parts: Part[]
+}
+
+/**
+ * Whether the step list stands for this thought, which arrived with the
+ * stream before the run began. One without a word is only a clock, and that
+ * clock runs on through the run.
+ */
+function isListed(thought: Part, card: RunCardState): boolean {
+  return (
+    card.tookOver === true ||
+    !thought.content?.trim() ||
+    card.trail.some((step) => step.kind === 'thought' && step.step === 1 && step.text !== '')
+  )
 }
 
 /**
@@ -63,23 +76,19 @@ export function useChatRunView(): {
     if (message.role !== 'assistant') return message.parts
     const card = runs.forMessage(message.id, message.backendMessageId)
     if (card === null) return message.parts
-    // The first thought arrived with the stream; once the step list has it, it stands there.
-    const listed =
-      card.trail.some((step) => step.kind === 'thought') &&
-      message.parts.some((part) => part.type === 'thinking')
+    const own = message.parts.filter((part) => !(part.type === 'thinking' && isListed(part, card)))
     // The thoughts of the model stand before its first words.
     const first = message.parts.find((part) => part.type !== 'thinking')
     const said = first?.type === 'text' ? card.trail.filter((step) => step.kind === 'said') : []
-    if (!listed && said.length === 0) return message.parts
+    if (own.length === message.parts.length && said.length === 0) return message.parts
 
-    const key = JSON.stringify([listed, message.parts.length, said.map((step) => step.text)])
+    const key = JSON.stringify([own.length, message.parts.length, said.map((step) => step.text)])
     const known = shown.get(message.parts)
     if (known !== undefined && known.content === first?.content && known.key === key) {
       return known.parts
     }
     const rest = answerWithoutSaid(first?.content ?? '', said)
-    const parts = message.parts.flatMap((part) => {
-      if (part.type === 'thinking') return listed ? [] : [part]
+    const parts = own.flatMap((part) => {
       if (part !== first || said.length === 0 || rest === first.content) return [part]
       return rest === '' ? [] : [{ ...first, content: rest }]
     })
