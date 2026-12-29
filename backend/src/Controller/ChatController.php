@@ -761,7 +761,7 @@ class ChatController extends AbstractController
 
         // Issue #1070: serialization lives in MessageApiFormatter so this
         // endpoint and GET /api/v1/messages/{id} can never diverge.
-        $messageData = $this->messageApiFormatter->formatMany($messages);
+        $messageData = $this->messageApiFormatter->formatMany($messages, (int) $user->getId());
 
         $totalCount = $this->transcript->count((int) $chat->getId());
 

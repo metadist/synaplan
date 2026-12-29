@@ -397,7 +397,7 @@ class MessageController extends AbstractController
     #[OA\Get(
         path: '/api/v1/messages/{messageId}',
         summary: 'Get a single message in the same shape as the chat history endpoint',
-        description: 'Returns the persisted, finalized state of one message. Used by the frontend after SSE `complete` to reconcile the streamed state against the authoritative persisted version (files, media, metadata).',
+        description: 'Returns the persisted, finalized state of one message. Used by the frontend after SSE `complete` to reconcile the streamed state against the authoritative persisted version (files, media, metadata). Tokens and costs are there only for the person who asked for the answer.',
         security: [['Bearer' => []]],
         tags: ['Messages'],
         parameters: [
@@ -514,7 +514,7 @@ class MessageController extends AbstractController
 
         return $this->json([
             'success' => true,
-            'message' => $this->messageApiFormatter->formatOne($message),
+            'message' => $this->messageApiFormatter->formatOne($message, (int) $user->getId()),
         ]);
     }
 
