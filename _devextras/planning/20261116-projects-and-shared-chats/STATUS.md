@@ -6120,20 +6120,27 @@ The flag migration that turns projects and mails as files on is #3778.
     messages, in the history, the summary and the memory step, so it cannot
     answer them along with the next one. When an account is deleted while
     its answer is being written, nothing of that answer stays (§0
-    #226): not in a stream, not in a run in the background.
+    #226): not in a stream, not in a run in the background. An answer that
+    stood there before, and that "Keep going" was writing on, stays (#72).
   - **Not in the line.** "Continue response", "Keep going" and the old
-    `POST /messages/again` are refused while another answer is being
+    `POST /messages/again` (409) are refused while another answer is being
     written. `POST /messages/send` and the enqueue route do not wait, nor do
     the MCP chat tool, a live call, a saved task and the answer to a
     question card.
   - **Lost jobs.** `app:chat:reap-stuck` (scheduler, every 5 minutes) wakes
     a chat whose message has waited for 2 minutes while nobody is answered.
-    A stream that was killed blocks its chat for 5 minutes at most. Without
+    A stream that was killed blocks its chat for 5 minutes at most. The
+    next answer closes the question of the dead one (`unanswered`), so the
+    model does not answer both. A question that waited for longer than 30
+    minutes is not taken for a stuck one while it is answered. Without
     Redis nobody waits.
   - **Everybody learns of it.** `chat.activity` with `direction: IN` and
     `author_id`, without the text. `PublishChatActivity` goes on
     `async_ai_high` now, for every chat, and one job looks after a chat, so
     a single worker tells of an answer before it writes the next one.
+    Measured with one worker and twelve questions in four chats: the news of
+    an ordinary chat takes up to 14 seconds there, and up to 32 on
+    `async_index`, which gets its turn only when no answer waits any more.
   - **An answer finds its own question** by person and tracking number, also
     in a chat of one person with two messages at once. That, and no new run
     for an account that is gone, is all that differs there.
@@ -6150,16 +6157,34 @@ The flag migration that turns projects and mails as files on is #3778.
     time with somebody waiting behind; a worker killed in the middle; a
     lost job; another model, a file and a quote; a question card; what is
     refused; Stop; the live channel; a chat of one person; a waiting message
-    in today's app. A question whose worker dies gets no answer (`error`
-    after 30 minutes, as in any chat); the next one is answered after about
-    six minutes.
+    in today's app. A question whose worker dies gets no answer
+    (`unanswered` as soon as the next one starts); the next one is answered
+    after about five and a half minutes.
+  - **By hand again on the reviewed state:** all of the above, and: twenty
+    times three people in the same moment; two workers with five chats of
+    three people; an allowance that runs out, a suspension and the switch off
+    and on while a message waits; a question that waited for 40 minutes, with
+    the reaper running while it is answered; Redis stopped; Stop and "Keep
+    going" of a run while somebody waits, and an account deleted while its
+    "Keep going" runs; the answer to a question card while another answer is
+    written; a copy in the middle of an answer. A chat of one person: Stop,
+    Edit, "Again with", a file, a chat long enough for a summary, an incognito
+    turn, the widget, `POST /messages/send`, enqueue and the search.
+  - **The review of the pull request** found and fixed: a question that had
+    waited for long was marked `error` while it was being answered; the
+    question of a dead worker was answered along with the next one; an answer
+    that stood went with its account while "Keep going" wrote on it; a chat
+    that left its project while a turn waited for the lock was still treated
+    as shared; a refusal was lost for a model that does not stream; the old
+    "Again" said 500; a copy kept the question that was being answered as
+    `processing`; the search of a run found waiting messages.
+    `SharedTurnRaceTest` runs two requests inside each other.
   - **Second pass:** the pass of part 2 had this part as well. The old
     `POST /messages/again` did not wait; it is refused now. The pass did not
     see what came after it: one job for each chat, the queue of
     `PublishChatActivity`, and the rules for who is gone.
-  - **Not tested:** two requests at the very same moment by a test; an
-    allowance that runs out while a message waits (by test only); more of the
-    app than one waiting message.
+  - **Not tested:** what the app does not have yet (PJ13): it does not say
+    that a message waits or that it gets no answer.
   - **For PJ13:** today's app shows a waiting message and later its answer,
     but it does not know `message_waiting` and `waiting`: it logs a stream
     that ended without an end ("Connection interrupted") and does not say
