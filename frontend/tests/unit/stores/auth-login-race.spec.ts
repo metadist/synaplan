@@ -175,7 +175,11 @@ describe('useAuthStore — login cookie race', () => {
     vi.mocked(httpClient.getInFlightRefresh).mockReturnValue(null)
 
     const pick = useChatModelPickStore()
-    pick.selectedModelId = 240
+    pick.current = { place: 12, modelId: 240 }
+    localStorage.setItem(
+      'synaplan_chat_model_picks',
+      JSON.stringify({ userId: 2, byChat: { 12: 240 } })
+    )
 
     loginApiMock.mockImplementation(async () => {
       const { authService } = await import('@/services/authService')
@@ -186,7 +190,8 @@ describe('useAuthStore — login cookie race', () => {
     const ok = await useAuthStore().login('rs@example.com', 'secret')
 
     expect(ok).toBe(true)
-    expect(pick.selectedModelId).toBeNull()
+    expect(pick.current).toBeNull()
+    expect(pick.remembered(12)).toBeNull()
   })
 
   it("forgets the previous account's saved prompts when another account logs in", async () => {
