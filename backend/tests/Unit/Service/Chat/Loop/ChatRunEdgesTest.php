@@ -27,6 +27,7 @@ use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStore;
 use App\Service\Chat\Loop\FacadeChatRunModel;
 use App\Service\Chat\Loop\MessengerChatRunUnitBus;
+use App\Service\Http\ConnectionHeartbeat;
 use App\Service\ModelConfigService;
 use App\Tests\Support\ChatOfOnePerson;
 use App\Tests\Unit\Service\Run\MemoryRunKeys;
@@ -339,7 +340,9 @@ final class ChatRunEdgesTest extends TestCase
         $loopModels = $this->createStub(ChatLoopModels::class);
         $loopModels->method('sendsTools')->willReturn($tools);
 
-        return new FacadeChatRunModel($ai, $this->createStub(ModelConfigService::class), $loopModels, new ToolCallParser(), new NullLogger());
+        $clock = new MockClock('2026-11-20 09:00:00');
+
+        return new FacadeChatRunModel($ai, $this->createStub(ModelConfigService::class), $loopModels, new ToolCallParser(), new NullLogger(), new ConnectionHeartbeat($clock, new NullLogger()), new ChatRunStore(new MemoryRunKeys($clock), $clock));
     }
 
     private function state(string $provider): ChatRunState

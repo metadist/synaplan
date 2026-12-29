@@ -99,13 +99,18 @@ final readonly class AiChatUsageMeter
         $content = '' === $reasoning ? $answer : $reasoning."\n".$answer;
 
         try {
-            return $this->write($call->context->userId, [
+            $recorded = $this->write($call->context->userId, [
                 'provider' => $call->provider,
                 'model' => (string) $call->model,
                 'content' => $content,
                 'usage' => StoppedStreamUsage::named($reason->carriedUsage(), $content)
                     ?: StoppedStreamUsage::of($call, self::textOf($prompt), self::textOf(self::beforeTheCurrentTurn($call->payload->messages)), $content),
             ], $prompt, ['model_id' => $call->options->modelId], $context, ['status' => 'cancelled']);
+            if (null !== $recorded) {
+                $reason->carryBill($recorded);
+            }
+
+            return $recorded;
         } catch (\Throwable $e) {
             $this->logger->warning('AiChatUsageMeter: failed to record a stopped stream', [
                 'user_id' => $call->context->userId,

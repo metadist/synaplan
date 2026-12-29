@@ -10,11 +10,13 @@ use App\Service\Exception\StreamCancelledException;
  * Hands out what a provider named of its usage before the person stopped the
  * stream.
  *
- * A Stop is thrown from the chunk callback, so the provider's stream loop
- * never returns the counts it has read by then. Claude names the whole input
- * side with the first event and Gemini its counts with every chunk; a loop
- * that reads them wraps its callback here, and the Stop carries them to the
- * usage row ({@see \App\Service\Usage\AiChatUsageMeter::recordStopped()}).
+ * A Stop is thrown from the chunk callback, or from the open request while
+ * the model is silent ({@see \App\Service\Http\ConnectionHeartbeat::stoppable()}),
+ * so the provider's stream loop never returns the counts it has read by then.
+ * Claude names the whole input side with the first event and Gemini its counts
+ * with every chunk; the loop that reads them runs in here, and the Stop
+ * carries them to the usage row
+ * ({@see \App\Service\Usage\AiChatUsageMeter::recordStopped()}).
  */
 final class UsageAtStop
 {
@@ -23,21 +25,21 @@ final class UsageAtStop
     }
 
     /**
-     * @param callable(mixed): void          $callback the chunk callback of the stream
-     * @param \Closure(): array<string, int> $soFar    the counts read until now
+     * @template T
      *
-     * @return \Closure(mixed): void
+     * @param \Closure(): T                  $read  reads the stream to its end
+     * @param \Closure(): array<string, int> $soFar the counts read until now
+     *
+     * @return T
      */
-    public static function carriedBy(callable $callback, \Closure $soFar): \Closure
+    public static function carriedOutOf(\Closure $read, \Closure $soFar): mixed
     {
-        return static function (mixed $chunk) use ($callback, $soFar): void {
-            try {
-                $callback($chunk);
-            } catch (StreamCancelledException $stop) {
-                $stop->carryUsage($soFar());
+        try {
+            return $read();
+        } catch (\Throwable $error) {
+            StreamCancelledException::within($error)?->carryUsage($soFar());
 
-                throw $stop;
-            }
-        };
+            throw $error;
+        }
     }
 }

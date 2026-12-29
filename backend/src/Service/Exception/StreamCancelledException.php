@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service\Exception;
 
+use App\Service\Usage\RecordedUsage;
+
 /**
  * Raised inside the SSE stream callback when the running turn was EXPLICITLY
  * cancelled by the user (Stop button → /stop-stream or the guest counterpart
@@ -22,6 +24,9 @@ final class StreamCancelledException extends \RuntimeException
     /** @var array<string, int> */
     private array $usage = [];
 
+    /** The usage row of the stopped call; null when none was written. */
+    private ?RecordedUsage $billed = null;
+
     /**
      * Keeps what the provider had named of its usage when the stream was
      * stopped ({@see \App\AI\Stream\UsageAtStop}).
@@ -39,6 +44,16 @@ final class StreamCancelledException extends \RuntimeException
     public function carriedUsage(): array
     {
         return $this->usage;
+    }
+
+    public function carryBill(RecordedUsage $billed): void
+    {
+        $this->billed = $billed;
+    }
+
+    public function carriedBill(): ?RecordedUsage
+    {
+        return $this->billed;
     }
 
     /**

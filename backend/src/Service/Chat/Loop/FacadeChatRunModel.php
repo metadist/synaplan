@@ -9,6 +9,8 @@ use App\AI\Service\AiFacade;
 use App\AI\Stream\StreamChunk;
 use App\AI\Tool\TextToolProtocol;
 use App\AI\ToolCalling\ToolCallParser;
+use App\Service\Exception\StreamCancelledException;
+use App\Service\Http\ConnectionHeartbeat;
 use App\Service\ModelConfigService;
 use Psr\Log\LoggerInterface;
 
@@ -18,7 +20,10 @@ use Psr\Log\LoggerInterface;
  * without native tool calls gets the tools as text.
  *
  * With a listener or a thinking level the call streams, and the listener
- * gets only the answer's visible text.
+ * gets only the answer's visible text. Such a call ends when its person stops
+ * the run, whether the model writes or thinks in silence, and what it cost
+ * until then is billed. A call without a stream is short and runs to its end:
+ * nobody knows what a part of it costs.
  */
 final readonly class FacadeChatRunModel implements ChatRunModel
 {
@@ -30,6 +35,8 @@ final readonly class FacadeChatRunModel implements ChatRunModel
         private ChatLoopModels $loopModels,
         private ToolCallParser $parser,
         private LoggerInterface $logger,
+        private ConnectionHeartbeat $connections,
+        private ChatRunStore $store,
     ) {
     }
 
@@ -94,13 +101,17 @@ final readonly class FacadeChatRunModel implements ChatRunModel
         $thinking = new ChatRunThinking();
         try {
             $response = $stream
-                ? $this->ai->chatStream($messages, static function (mixed $chunk) use ($onText, $thinking): void {
-                    if (\is_string($chunk) || \is_array($chunk) || $chunk instanceof StreamChunk) {
-                        $thinking->saw(StreamChunk::fromProviderChunk($chunk));
-                        $onText(StreamChunk::visibleText($chunk));
-                    }
-                }, $state->userId, $options)
+                ? $this->stream($state, $messages, $options, $onText, $thinking)
                 : $this->ai->chat($messages, $state->userId, $options);
+        } catch (StreamCancelledException $stop) {
+            // The person keeps what was written, also a source number that was still held back.
+            if (null !== $flush) {
+                $flush();
+            }
+
+            $billed = $stop->carriedBill();
+
+            throw new ChatRunStopped(self::micro($billed?->chargedCost), $billed->totalTokens ?? 0, $stop);
         } catch (\Throwable $e) {
             $this->logger->warning('The model call of a chat run failed', ['run_id' => $state->runId, 'provider' => $provider, 'model' => $state->model, 'exception' => $e]);
 
@@ -119,6 +130,30 @@ final readonly class FacadeChatRunModel implements ChatRunModel
             $thinking->text(),
             $thinking->ms(),
             self::tokens($response['usage'] ?? null),
+        );
+    }
+
+    /**
+     * @param list<array<string, mixed>> $messages
+     * @param array<string, mixed>       $options
+     * @param callable(string): void     $onText
+     *
+     * @return array<string, mixed>
+     *
+     * @throws StreamCancelledException when the person stopped the run
+     */
+    private function stream(ChatRunState $state, array $messages, array $options, callable $onText, ChatRunThinking $thinking): array
+    {
+        return $this->connections->stoppable(
+            fn (): bool => $this->store->runs()->cancelRequested($state->runId),
+            fn (): array => $this->ai->chatStream($messages, function (mixed $chunk) use ($onText, $thinking): void {
+                if (\is_string($chunk) || \is_array($chunk) || $chunk instanceof StreamChunk) {
+                    $thinking->saw(StreamChunk::fromProviderChunk($chunk));
+                    $onText(StreamChunk::visibleText($chunk));
+                }
+                // Not every provider reports on its open request.
+                $this->connections->endIfStopped();
+            }, $state->userId, $options),
         );
     }
 

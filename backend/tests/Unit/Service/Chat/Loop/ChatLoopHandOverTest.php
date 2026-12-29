@@ -155,7 +155,7 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         });
         $loopModels = $this->createStub(ChatLoopModels::class);
         $loopModels->method('sendsTools')->willReturn($sendsTools);
-        $this->build(new FacadeChatRunModel($ai, $this->createStub(ModelConfigService::class), $loopModels, new ToolCallParser(), new NullLogger()));
+        $this->build(new FacadeChatRunModel($ai, $this->createStub(ModelConfigService::class), $loopModels, new ToolCallParser(), new NullLogger(), $this->connections, $this->store));
         $turn = $this->turn(sendsTools: $sendsTools);
         $chatTurn = $this->chatTurn();
         $choice = $this->choice(provider: $provider);
@@ -216,7 +216,7 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         });
         $loopModels = $this->createStub(ChatLoopModels::class);
         $loopModels->method('sendsTools')->willReturn(true);
-        $this->build(new FacadeChatRunModel($ai, $this->createStub(ModelConfigService::class), $loopModels, new ToolCallParser(), new NullLogger()));
+        $this->build(new FacadeChatRunModel($ai, $this->createStub(ModelConfigService::class), $loopModels, new ToolCallParser(), new NullLogger(), $this->connections, $this->store));
         $atStart = ProjectOverviewBlock::render('Kitchen', null, 3, [], ['offer.pdf'], []);
         $now = ProjectOverviewBlock::render('Kitchen', null, 4, [], ['plan.jpg'], []);
         $this->world->now = $this->scope(new ProjectTurnContext('grp_p1', 'Kitchen', 'Answer in metric units.', $now));
@@ -571,7 +571,7 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         });
         $loopModels = $this->createStub(ChatLoopModels::class);
         $loopModels->method('sendsTools')->willReturn(true);
-        $this->build(new FacadeChatRunModel($ai, $this->createStub(ModelConfigService::class), $loopModels, new ToolCallParser(), new NullLogger()));
+        $this->build(new FacadeChatRunModel($ai, $this->createStub(ModelConfigService::class), $loopModels, new ToolCallParser(), new NullLogger(), $this->connections, $this->store));
         $turn = $this->turn();
         $chatTurn = $this->chatTurn();
         $call = $turn->prepare($chatTurn, $this->choice(), $this->messages(), ['temperature' => 0.7, ...$level], $this->options());
