@@ -101,12 +101,15 @@ final readonly class ChatRunShareLink
         $link = $this->links->open($file, $days);
         $this->gate->ran($descriptor, $state, true, $began, $approvalId);
 
+        $until = date('Y-m-d H:i', (int) $link->getExpires());
+        $url = $this->links->url($link);
+
         return ChatToolResult::text(sprintf(
             'Public link to %s, valid for %d days (until %s UTC): %s Give the person this link exactly. Anyone with it can download the file; the person revokes it under Files with the file\'s Share action.',
             $file->getFileName(),
             $days,
-            date('Y-m-d H:i', (int) $link->getExpires()),
-            $this->links->url($link),
-        ))->named('Public link', 'skill');
+            $until,
+            $url,
+        ))->shownAs($url, ChatRunStepText::ValidUntil->in($state->locale, $until))->named('Public link', 'skill');
     }
 }

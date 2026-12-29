@@ -136,7 +136,7 @@ final readonly class ChatRunCode
         $ok = 'ok' === $result['outcome'];
         $this->gate->ran($descriptor, $state, $ok, $began, $approvalId);
 
-        return ($ok ? $this->done($state, $result) : self::failed($result))->named('Run code', 'skill');
+        return ($ok ? $this->done($state, $result) : self::failed($state, $result))->named('Run code', 'skill');
     }
 
     /**
@@ -221,7 +221,22 @@ final readonly class ChatRunCode
                 .([] === $gone ? '' : "\n".self::REPLACED.implode(', ', $gone).'.');
         }
 
-        return ChatToolResult::text([] === $parts ? self::NOTHING_KEPT : implode("\n\n", $parts));
+        return ChatToolResult::text([] === $parts ? self::NOTHING_KEPT : implode("\n\n", $parts))
+            ->shownAs(...self::kept($state, $printed, $made));
+    }
+
+    /**
+     * What the person reads: what the script printed and the files it made.
+     *
+     * @param list<File> $made
+     *
+     * @return list<string>
+     */
+    private static function kept(ChatRunState $state, string $printed, array $made): array
+    {
+        $names = array_map(static fn (File $file): string => $file->getFileName(), $made);
+
+        return '' === $printed && [] === $names ? [ChatRunStepText::Done->in($state->locale)] : [$printed, ...$names];
     }
 
     /**
@@ -253,19 +268,21 @@ final readonly class ChatRunCode
     }
 
     /** @param array<string, mixed> $result */
-    private static function failed(array $result): ChatToolResult
+    private static function failed(ChatRunState $state, array $result): ChatToolResult
     {
         $why = \is_string($result['error'] ?? null) && '' !== trim($result['error']) ? trim($result['error']) : 'The script did not finish.';
         $errors = \is_string($result['stderr'] ?? null) ? trim($result['stderr']) : '';
         // The end of the error output names the cause; the start is the stack above it.
         $tail = mb_strlen($errors) > self::ERROR_CHARS ? '…'.mb_substr($errors, -self::ERROR_CHARS) : $errors;
 
+        $shown = [ChatRunStepText::Failed->in($state->locale), $why, $tail];
+
         if ('' === $tail && null === ($result['exit_code'] ?? null)) {
             // The sandbox never started the script: a limit, a switch or a refusal, not a fault of the script.
-            return ChatToolResult::failed($why."\n\n".self::DID_NOT_RUN);
+            return ChatToolResult::failed($why."\n\n".self::DID_NOT_RUN)->shownAs(...$shown);
         }
 
-        return ChatToolResult::failed($why.('' === $tail ? '' : "\n\n".self::ERROR_HEAD."\n".$tail)."\n\n".self::FAILED_TAIL);
+        return ChatToolResult::failed($why.('' === $tail ? '' : "\n\n".self::ERROR_HEAD."\n".$tail)."\n\n".self::FAILED_TAIL)->shownAs(...$shown);
     }
 
     private static function clip(string $text, int $chars): string

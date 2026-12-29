@@ -95,6 +95,7 @@ final class ChatRunCalendarTest extends TestCase
 
         self::assertFalse($result->failed);
         self::assertSame('Added 1 event to My Calendar. The .ics file is attached as file_id 300.', $result->text);
+        self::assertSame('Done.', $result->shown);
     }
 
     public function testAFailedEntryKeepsTheFileAndSaysSo(): void
@@ -106,6 +107,7 @@ final class ChatRunCalendarTest extends TestCase
 
         self::assertTrue($result->failed);
         self::assertStringStartsWith('Not added to the calendar: the calendar refused the entry. The .ics file is attached as file_id 300', $result->text);
+        self::assertSame("That did not work.\nthe calendar refused the entry", $result->shown);
     }
 
     /** @return iterable<string, array{array<string, mixed>, string|null, string}> */

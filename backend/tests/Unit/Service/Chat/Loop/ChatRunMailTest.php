@@ -48,6 +48,7 @@ final class ChatRunMailTest extends TestCase
 
         self::assertFalse($result->failed);
         self::assertSame('Sent the mail "Plan" to me@example.com from Synaplan.', $result->text);
+        self::assertSame('Done.', $result->shown);
     }
 
     public function testAnotherPersonGetsNoMailWithoutTheOwnMailbox(): void
@@ -92,6 +93,7 @@ final class ChatRunMailTest extends TestCase
         $result = $this->tool(mailbox: $mailbox, internal: $internal)->run($this->scope($this->person()), $this->state(), ['to' => ['anna@example.org'], 'subject' => 'Plan', 'body' => 'x']);
 
         self::assertTrue($result->failed);
+        self::assertSame('That did not work.', $result->shown);
     }
 
     public function testTheFirstMailWaitsForTheApproval(): void

@@ -172,12 +172,14 @@ final readonly class ChatRunNotion
             $this->logger->warning('ChatRunNotion: the page was not created', ['user' => $userId, 'error' => $e->getMessage()]);
             $this->gate->ran($descriptor, $state, false, $began, $approvalId);
 
-            return ChatToolResult::failed('Notion did not create the page: '.mb_substr($e->getMessage(), 0, 200).'. Tell the person it did not work.')->named('Save to Notion', 'mcp');
+            $reason = mb_substr($e->getMessage(), 0, 200);
+
+            return ChatToolResult::failed('Notion did not create the page: '.$reason.'. Tell the person it did not work.')->shownAs(ChatRunStepText::Failed->in($state->locale), $reason)->named('Save to Notion', 'mcp');
         }
         $this->gate->ran($descriptor, $state, true, $began, $approvalId);
         $url = NotionGateway::createdUrl($answer) ?? NotionGateway::pageUrl($parentId);
 
-        return ChatToolResult::text(sprintf('Saved the new Notion page "%s"%s: %s', $title, [] === $send ? '' : ' with '.\count($send).' file(s)', $url))->named('Save to Notion', 'mcp');
+        return ChatToolResult::text(sprintf('Saved the new Notion page "%s"%s: %s', $title, [] === $send ? '' : ' with '.\count($send).' file(s)', $url))->shownAs(ChatRunStepText::Done->in($state->locale), $url)->named('Save to Notion', 'mcp');
     }
 
     /**

@@ -54,6 +54,7 @@ final class ChatRunPlatformTest extends TestCase
 
         self::assertFalse($result->failed);
         self::assertSame('Arrived in cloud.example.com: Concept.docx (/Synaplan/Concept.docx). On their way to cloud.example.com (the cloud takes them in a moment): Other.pdf. Say they are on their way, not that they arrived.', $result->text);
+        self::assertSame("Done.\nConcept.docx (/Synaplan/Concept.docx)\nOn the way: Other.pdf", $result->shown);
     }
 
     public function testWhenNothingArrivesTheSendFailed(): void
@@ -65,6 +66,7 @@ final class ChatRunPlatformTest extends TestCase
 
         self::assertTrue($result->failed);
         self::assertStringStartsWith('Not sent: Concept.docx.', $result->text);
+        self::assertSame('That did not work.', $result->shown);
     }
 
     /** @return iterable<string, array{array<string, mixed>, string}> */

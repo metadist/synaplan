@@ -139,7 +139,11 @@ final readonly class ChatRunFolders
             default => ChatToolResult::text($result['message']),
         };
 
-        return $named->named('Save to '.self::label($folder), 'skill');
+        $shown = $ok
+            ? [ChatRunStepText::Done->in($state->locale), ...$result['places'], ChatRunStepText::NotDone->naming($state->locale, $result['missed'])]
+            : [ChatRunStepText::Failed->in($state->locale), $result['message']];
+
+        return $named->shownAs(...$shown)->named('Save to '.self::label($folder), 'skill');
     }
 
     /** @return list<PlannerChannel> */

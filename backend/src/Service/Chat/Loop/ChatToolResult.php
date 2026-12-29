@@ -15,6 +15,9 @@ use App\Service\Tool\Execution\ToolLimits;
  * The text reaches the transcript cut at {@see $room}: the standard
  * {@see ToolLimits::RESULT_CHARS}, or the larger room a web result was
  * sized for ({@see within()}).
+ *
+ * The step list shows the same text, unless the result has words of its own
+ * for the person ({@see shownAs()}).
  */
 final readonly class ChatToolResult
 {
@@ -27,25 +30,35 @@ final readonly class ChatToolResult
         public bool $media = false,
         public int $room = ToolLimits::RESULT_CHARS,
         public bool $declined = false,
+        public ?string $shown = null,
     ) {
     }
 
     /** The same result, sized for this room: the transcript keeps it up to there, never less than the standard. */
     public function within(int $chars): self
     {
-        return new self($this->text, $this->approvalId, $this->failed, $this->title, $this->source, $this->media, max(ToolLimits::RESULT_CHARS, $chars), $this->declined);
+        return new self($this->text, $this->approvalId, $this->failed, $this->title, $this->source, $this->media, max(ToolLimits::RESULT_CHARS, $chars), $this->declined, $this->shown);
     }
 
     /** The same result, with the tool's own title and where it comes from, for the step list. */
     public function named(string $title, string $source): self
     {
-        return new self($this->text, $this->approvalId, $this->failed, '' === trim($title) ? null : mb_substr(trim($title), 0, 120), $source, $this->media, $this->room, $this->declined);
+        return new self($this->text, $this->approvalId, $this->failed, '' === trim($title) ? null : mb_substr(trim($title), 0, 120), $source, $this->media, $this->room, $this->declined, $this->shown);
     }
 
-    /** The same result, with a line for the model after its text. */
+    /** The same result, with a line for the model after its text. The person does not see it. */
     public function noting(string $note): self
     {
-        return new self($this->text."\n".$note, $this->approvalId, $this->failed, $this->title, $this->source, $this->media, $this->room, $this->declined);
+        return new self($this->text."\n".$note, $this->approvalId, $this->failed, $this->title, $this->source, $this->media, $this->room, $this->declined, $this->shown ?? $this->text);
+    }
+
+    /**
+     * The same result, with what its person reads when they open the step:
+     * the text tells the model what to do next, in English. Empty lines are left out.
+     */
+    public function shownAs(string ...$lines): self
+    {
+        return new self($this->text, $this->approvalId, $this->failed, $this->title, $this->source, $this->media, $this->room, $this->declined, implode("\n", array_filter($lines, static fn (string $line): bool => '' !== $line)));
     }
 
     public static function text(string $text): self

@@ -56,6 +56,7 @@ final class ChatRunShareLinkTest extends TestCase
 
         self::assertFalse($result->failed);
         self::assertStringContainsString('valid for 3 days', $result->text);
+        self::assertMatchesRegularExpression('#^https://app\.example\.com/api/v1/public/files/[0-9a-f]{64}\nValid until \d{4}-\d\d-\d\d \d\d:\d\d UTC$#', (string) $result->shown);
         self::assertMatchesRegularExpression('#https://app\.example\.com/api/v1/public/files/[0-9a-f]{64} #', $result->text);
     }
 

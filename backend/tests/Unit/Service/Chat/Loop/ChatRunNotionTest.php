@@ -74,6 +74,7 @@ final class ChatRunNotionTest extends TestCase
 
         self::assertFalse($result->failed);
         self::assertSame('Saved the new Notion page "Plan" with 1 file(s): https://www.notion.so/Plan-ffffffffffffffffffffffffffffffff', $result->text);
+        self::assertSame("Done.\nhttps://www.notion.so/Plan-ffffffffffffffffffffffffffffffff", $result->shown);
     }
 
     public function testANotionErrorIsReportedAsFailed(): void
@@ -87,6 +88,7 @@ final class ChatRunNotionTest extends TestCase
 
         self::assertTrue($result->failed);
         self::assertStringStartsWith('Notion did not create the page: no access to this page.', $result->text);
+        self::assertSame("That did not work.\nno access to this page", $result->shown);
     }
 
     public function testWithoutNotionNothingIsAsked(): void

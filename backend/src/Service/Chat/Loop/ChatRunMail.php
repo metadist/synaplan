@@ -155,8 +155,8 @@ final readonly class ChatRunMail
         $this->gate->ran($descriptor, $state, null !== $sent, $began, $approvalId);
 
         $told = null === $sent
-            ? ChatToolResult::failed('The mail could not be sent. Tell the person it did not work; do not say it was sent.')
-            : ChatToolResult::text(sprintf('Sent the mail "%s" to %s from %s%s.', $subject, implode(', ', $to), $sent, [] === $attachments ? '' : ' with '.\count($attachments).' file(s)'));
+            ? ChatToolResult::failed('The mail could not be sent. Tell the person it did not work; do not say it was sent.')->shownAs(ChatRunStepText::Failed->in($state->locale))
+            : ChatToolResult::text(sprintf('Sent the mail "%s" to %s from %s%s.', $subject, implode(', ', $to), $sent, [] === $attachments ? '' : ' with '.\count($attachments).' file(s)'))->shownAs(ChatRunStepText::Done->in($state->locale));
 
         return $told->named('Send mail', 'skill');
     }

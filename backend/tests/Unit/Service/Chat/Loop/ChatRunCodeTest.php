@@ -121,6 +121,7 @@ final class ChatRunCodeTest extends TestCase
 
         self::assertFalse($result->failed);
         self::assertSame(ChatRunCode::OUTPUT_HEAD."\n2\n\n".ChatRunCode::NUMBERS_RULE."\n\nCreated in this chat:\n- chart.png · file_id 70\n".ChatRunCode::NEXT_SCRIPT, $result->text);
+        self::assertSame("2\nchart.png", $result->shown);
         self::assertSame([70], $state->made);
         self::assertSame('Run code', $result->title);
     }
@@ -136,6 +137,7 @@ final class ChatRunCodeTest extends TestCase
         $result = $this->tool(runner: $runner, reply: $reply)->run($this->scope(), $state, ['language' => 'python', 'code' => self::SCRIPT]);
 
         self::assertSame(ChatRunCode::NOTHING_KEPT, $result->text);
+        self::assertSame('Done.', $result->shown);
         self::assertSame([], $state->made);
     }
 
@@ -333,6 +335,8 @@ final class ChatRunCodeTest extends TestCase
         self::assertStringStartsWith("The file work did not finish.\n\n".ChatRunCode::ERROR_HEAD."\n…", $result->text);
         self::assertStringContainsString("NameError: name 'pd' is not defined", $result->text);
         self::assertStringEndsWith(ChatRunCode::FAILED_TAIL, $result->text);
+        self::assertStringStartsWith("That did not work.\nThe file work did not finish.\n…", (string) $result->shown);
+        self::assertStringEndsWith("NameError: name 'pd' is not defined", (string) $result->shown);
         self::assertLessThan(2400, mb_strlen($result->text));
     }
 
@@ -348,6 +352,7 @@ final class ChatRunCodeTest extends TestCase
 
         self::assertTrue($result->failed);
         self::assertSame("You reached the limit for file work.\n\n".ChatRunCode::DID_NOT_RUN, $result->text);
+        self::assertSame("That did not work.\nYou reached the limit for file work.", $result->shown);
     }
 
     public function testALongOutputIsCut(): void

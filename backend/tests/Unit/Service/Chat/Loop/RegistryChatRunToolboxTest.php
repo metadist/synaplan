@@ -37,6 +37,7 @@ use App\Service\Chat\Loop\ChatRunRates;
 use App\Service\Chat\Loop\ChatRunScope;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStep;
+use App\Service\Chat\Loop\ChatRunStepText;
 use App\Service\Chat\Loop\ChatRunWebPages;
 use App\Service\Chat\Loop\ChatToolResult;
 use App\Service\Chat\Loop\ConnectedToolCatalog;
@@ -418,6 +419,7 @@ final class RegistryChatRunToolboxTest extends TestCase
         $result = $toolbox->run($this->scope(), $this->state(), ['id' => 'c1', 'name' => 'custom_order', 'args' => []], 77);
 
         self::assertSame(RegistryChatRunToolbox::ALREADY_RAN, $result->text);
+        self::assertSame(ChatRunStepText::ResultLost->in('en'), $result->shown);
         self::assertFalse($result->declined, 'the action happened');
     }
 
@@ -434,6 +436,7 @@ final class RegistryChatRunToolboxTest extends TestCase
         $result = $this->toolbox(registry: true, invoker: $invoker, approvals: $repo)->run($this->scope(), $this->state(), ['id' => 'c1', 'name' => 'custom_order', 'args' => []], 77);
 
         self::assertSame(RegistryChatRunToolbox::ALREADY_FAILED, $result->text);
+        self::assertSame(ChatRunStepText::ReasonLost->in('en'), $result->shown);
         self::assertTrue($result->failed);
         self::assertFalse($result->declined);
     }
@@ -452,6 +455,7 @@ final class RegistryChatRunToolboxTest extends TestCase
         $result = $this->toolbox(registry: true, invoker: $invoker, approvals: $repo)->run($this->scope(), $this->state(), ['id' => 'c1', 'name' => 'custom_order', 'args' => []], 77);
 
         self::assertSame(ChatRunApprovals::ARGS_LOST, $result->text);
+        self::assertSame(ChatRunStepText::DetailsLost->in('en'), $result->shown);
         self::assertTrue($result->failed);
         self::assertSame(Approval::STATUS_FAILED, $approval->getStatus());
     }
