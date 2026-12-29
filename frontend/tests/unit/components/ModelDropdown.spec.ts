@@ -81,6 +81,28 @@ describe('ModelDropdown', () => {
     expect(wrapper.vm.isCut()).toBe(cut)
   })
 
+  it('has its place on a phone from the moment it is in the page', async () => {
+    wrapper = mountPicker()
+    vi.stubGlobal('innerWidth', 390)
+    vi.spyOn(
+      wrapper.get('[data-testid="btn-model-toggle"]').element,
+      'getBoundingClientRect'
+    ).mockReturnValue(new DOMRect(180, 700, 85, 44))
+    const seen: string[] = []
+    const observer = new MutationObserver(() => {
+      const panel = document.querySelector<HTMLElement>('[data-testid="dropdown-model-panel"]')
+      if (panel) seen.push(panel.style.right)
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
+
+    await wrapper.get('[data-testid="btn-model-toggle"]').trigger('click')
+    await flushPromises()
+    observer.disconnect()
+    vi.unstubAllGlobals()
+
+    expect(seen[0]).toBe('-113px')
+  })
+
   it('shows the effective model name and the reasoning level as a brain on the chip', () => {
     wrapper = mountPicker()
 

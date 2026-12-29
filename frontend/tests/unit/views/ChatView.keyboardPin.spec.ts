@@ -12,27 +12,27 @@ import { useMemoriesStore } from '@/stores/userMemories'
  * The message area keeps the newest message above the composer while its own
  * height changes: the native shell shrinks the chat column by the keyboard's
  * overlap on every frame, a mobile browser shrinks the viewport, the composer
- * grows by a line. One ResizeObserver on the container covers all of them.
+ * grows by a line. A ResizeObserver on the container covers all of them.
  */
 
 const observers = vi.hoisted(() => ({
   callbacks: [] as ResizeObserverCallback[],
-  observed: [] as Element[],
-  disconnected: 0,
+  observed: new Set<Element>(),
 }))
 
 vi.stubGlobal(
   'ResizeObserver',
   class {
+    private targets: Element[] = []
     constructor(callback: ResizeObserverCallback) {
       observers.callbacks.push(callback)
     }
     observe(target: Element): void {
-      observers.observed.push(target)
+      this.targets.push(target)
+      observers.observed.add(target)
     }
-    unobserve(): void {}
     disconnect(): void {
-      observers.disconnected += 1
+      for (const target of this.targets.splice(0)) observers.observed.delete(target)
     }
   }
 )
@@ -93,8 +93,7 @@ describe('ChatView keyboard pin', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     observers.callbacks.length = 0
-    observers.observed.length = 0
-    observers.disconnected = 0
+    observers.observed.clear()
   })
 
   afterEach(() => {
@@ -125,6 +124,8 @@ describe('ChatView keyboard pin', () => {
     container.scrollTop = 0
     // A user scroll away from the bottom turns the auto-scroll off.
     Object.defineProperty(container, 'clientHeight', { configurable: true, value: 600 })
+    fireResize()
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 1000)
     container.scrollTop = 500
     container.dispatchEvent(new Event('scroll'))
     await flushPromises()
@@ -153,10 +154,11 @@ describe('ChatView keyboard pin', () => {
     expect(container.scrollTop).toBe(2400)
   })
 
-  it('disconnects the observer when the view unmounts', async () => {
+  it('observes nothing any more when the view unmounts', async () => {
     await mountChat()
+    expect(observers.observed.size).toBeGreaterThan(0)
     wrapper?.unmount()
     wrapper = null
-    expect(observers.disconnected).toBe(1)
+    expect(observers.observed.size).toBe(0)
   })
 })
