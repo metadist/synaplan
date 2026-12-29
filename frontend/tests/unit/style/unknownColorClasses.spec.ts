@@ -75,7 +75,7 @@ describe('CSS variables', () => {
     // `--x: …` in CSS and in a style object, `[--x:…]` as a class, setProperty('--x', …).
     const defined = new Set(
       texts.flatMap(({ text }) =>
-        [...text.matchAll(/(--[\w-]+)['"]?\s*:|setProperty\(\s*['"\x60](--[\w-]+)/g)].map(
+        [...text.matchAll(/(?<![\w-])(--[\w-]+)['"]?\s*:|setProperty\(\s*['"\x60](--[\w-]+)/g)].map(
           ([, written, set]) => written ?? set
         )
       )

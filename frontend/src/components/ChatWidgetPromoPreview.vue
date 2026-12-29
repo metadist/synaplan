@@ -95,7 +95,7 @@
                   }}</span>
                 </div>
                 <button
-                  class="text-on-brand/70 hover:text-on-brand transition-colors w-5 h-5 flex items-center justify-center"
+                  class="text-on-brand w-5 h-5 flex items-center justify-center"
                   @click.stop="chatOpen = false"
                 >
                   <Icon icon="heroicons:x-mark" class="w-3.5 h-3.5" />

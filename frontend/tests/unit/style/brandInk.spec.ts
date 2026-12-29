@@ -10,34 +10,44 @@ import { describe, expect, it } from 'vitest'
  * solid brand fill takes `text-on-brand`, which turns with the brand.
  *
  * This reads one class string at a time. It does not see ink on a child of the
- * fill, a gradient or a fill in a style attribute.
+ * fill, a gradient, or a color in a style attribute or a style block.
  */
 const src = fileURLToPath(new URL('../../../src/', import.meta.url))
 
-const VARIANTS = String.raw`(?<![\w\]:/-])((?:[^\s"'\x60:]+:)*)`
-const BRAND_FILL = new RegExp(
-  VARIANTS +
-    String.raw`!?bg-(?:brand(?:-hover|-light)?|\[var\(--brand(?:-hover|-light)?\)\])(?![\w/-])`,
-  'g'
-)
-const WHITE_INK = new RegExp(VARIANTS + String.raw`!?text-white(?![\w-])`, 'g')
+const COMMENT = /<!--[\s\S]*?-->|(?<=^|\s)\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/.*$/gm
+const CLASS = /^((?:[^\s:[\]]+(?:\[[^\]]*\])?:)*)!?((?:bg|text|txt)-.+?)!?$/
+const FILL = /^bg-(?!gradient|linear|clip|cover|center|no-repeat)/
+const INK = /^(?:txt-|text-(?!xs$|sm$|base$|lg$|\d?xl$|left$|center$|right$|\[\d))/
+const WHITE = /^text-(?:white|\[#fff(?:fff)?\])(?:\/\d+)?$/
+/** From 80 % on a fill counts as solid. */
+const BRAND =
+  /^bg-(?:brand(?:-hover|-light)?|\[var\(--brand(?:-hover|-light)?\)\]|\(--brand(?:-hover|-light)?\))(?:\/(?:[89]\d|100))?$/
 
-const before = (text: string, at: number) =>
-  Math.max(...[...`"'\``].map((quote) => text.lastIndexOf(quote, at)))
-const after = (text: string, at: number) =>
-  Math.min(...[...`"'\``].map((quote) => text.indexOf(quote, at)).filter((end) => end >= 0))
+type Use = { state: string; utility: string }
 
-/** Whether both hold at once: in the same state, or one of them in every state. */
-const meet = (fill: string, ink: string) => fill === ink || fill === '' || ink === ''
+/** What an element shows in a state such as `hover:`: its own class for it, else the plain one. */
+const shownIn = (state: string, uses: Use[]): string | undefined =>
+  (uses.find((use) => use.state === state) ?? uses.find((use) => use.state === ''))?.utility
+
+function isWhiteOnBrand(classes: string): boolean {
+  const uses = classes
+    .split(/\s+/)
+    .flatMap((name) => [...name.matchAll(new RegExp(CLASS, 'g'))])
+    .map(([, state, utility]) => ({ state, utility }))
+  const fills = uses.filter(({ utility }) => FILL.test(utility))
+  const inks = uses.filter(({ utility }) => INK.test(utility))
+  return ['', ...uses.map(({ state }) => state)].some(
+    (state) => BRAND.test(shownIn(state, fills) ?? '') && WHITE.test(shownIn(state, inks) ?? '')
+  )
+}
 
 /** Class strings that put white ink on a solid brand fill. */
-function whiteOnBrand(text: string): string[] {
-  return [...text.matchAll(BRAND_FILL)].flatMap((fill) => {
-    const classes = text.slice(before(text, fill.index) + 1, after(text, fill.index))
-    const inks = [...classes.matchAll(WHITE_INK)].filter((ink) => meet(fill[1], ink[1]))
-    return inks.length > 0 ? [classes.replace(/\s+/g, ' ')] : []
-  })
-}
+const whiteOnBrand = (text: string): string[] =>
+  text
+    .replace(COMMENT, ' ')
+    .split(/["'\x60]/)
+    .filter(isWhiteOnBrand)
+    .map((classes) => classes.replace(/\s+/g, ' ').trim())
 
 describe('ink on a brand fill', () => {
   it.each([
@@ -47,6 +57,8 @@ describe('ink on a brand fill', () => {
     'class="hover:bg-[var(--brand)] hover:text-white"',
     'class="text-white bg-red-500 hover:bg-brand"',
     'class="bg-brand-hover text-white"',
+    'class="bg-brand/90 text-white"',
+    'class="bg-(--brand) text-[#fff]"',
   ])('is found in %s', (markup) => {
     expect(whiteOnBrand(markup)).toHaveLength(1)
   })
@@ -55,6 +67,9 @@ describe('ink on a brand fill', () => {
     'class="bg-brand text-on-brand"',
     'class="bg-brand/10 text-white"',
     'class="hover:bg-brand focus:text-white"',
+    'class="text-white bg-red-500 hover:bg-brand hover:text-on-brand"',
+    'class="bg-brand text-on-brand hover:bg-red-500 hover:text-white"',
+    '<!-- no "text-white on bg-brand" here -->',
     `:class="on ? 'bg-brand text-on-brand' : 'bg-red-500 text-white'"`,
   ])('is left alone in %s', (markup) => {
     expect(whiteOnBrand(markup)).toEqual([])

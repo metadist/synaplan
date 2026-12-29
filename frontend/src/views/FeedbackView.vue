@@ -26,7 +26,7 @@
               >
                 <Icon :icon="ft.icon" class="w-3.5 h-3.5" />
                 {{ ft.label }}
-                <span class="text-[10px] opacity-70">({{ ft.count }})</span>
+                <span class="text-[10px]">({{ ft.count }})</span>
               </button>
             </div>
           </template>

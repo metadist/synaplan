@@ -1313,7 +1313,7 @@ watch(
 
 /* Demo-mode provider-setup CTA (see postProcessHtml). A <button>, not a
    markdown <a>, so a guest click can log in as admin then open setup.
-   White label is restated because markdown.css recolors nested text. */
+   Its ink is restated because markdown.css recolors nested text. */
 .markdown-content :deep(button.chat-setup-cta),
 .dark .markdown-content :deep(button.chat-setup-cta) {
   display: inline-flex;
@@ -1324,10 +1324,10 @@ watch(
   font-weight: 500;
   border: 0;
   cursor: pointer;
-  color: #fff;
+  color: var(--on-brand);
 }
 .markdown-content :deep(button.chat-setup-cta:hover),
 .dark .markdown-content :deep(button.chat-setup-cta:hover) {
-  color: #fff;
+  color: var(--on-brand);
 }
 </style>
