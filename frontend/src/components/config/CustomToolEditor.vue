@@ -69,16 +69,26 @@ const payload = computed(() => {
       parsedBody = body.value
     }
   }
+  // The server replaces the whole stored request with the one it gets. This form
+  // shows the method, the address and the body only, so everything else a tool
+  // from the API or from a bundle carries (headers, query, the response mapping)
+  // goes back as it was stored.
+  const spec: Record<string, unknown> = {
+    ...(props.tool?.spec ?? {}),
+    method: method.value,
+    url: url.value,
+  }
+  if (parsedBody === undefined) {
+    delete spec.body
+  } else {
+    spec.body = parsedBody
+  }
   return {
     name: name.value,
     title: title.value || name.value,
     description: description.value || null,
     sideEffect: sideEffect.value,
-    spec: {
-      method: method.value,
-      url: url.value,
-      ...(parsedBody === undefined ? {} : { body: parsedBody }),
-    },
+    spec,
   }
 })
 
@@ -142,13 +152,18 @@ const save = async () => {
     </fieldset>
     <label class="block text-sm txt-primary">
       {{ $t('customTools.method') }}
-      <select v-model="method" :class="fieldClass">
+      <select v-model="method" :class="fieldClass" data-testid="custom-tool-method">
         <option v-for="item in methods" :key="item" :value="item">{{ item }}</option>
       </select>
     </label>
     <label class="block text-sm txt-primary">
       {{ $t('customTools.url') }}
-      <input v-model="url" :class="fieldClass" placeholder="https://api.example.com/tickets" />
+      <input
+        v-model="url"
+        :class="fieldClass"
+        placeholder="https://api.example.com/tickets"
+        data-testid="custom-tool-url"
+      />
     </label>
     <label class="block text-sm txt-primary">
       {{ $t('customTools.body') }}
