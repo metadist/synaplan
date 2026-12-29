@@ -174,6 +174,32 @@ describe('the pages behind the links in a mail', () => {
     }
   )
 
+  it('goes on to the sign-in page by itself once a new password is saved', async () => {
+    const push = vi.spyOn((await STATES['new password: saved']()).vm.$router, 'push')
+
+    await vi.advanceTimersByTimeAsync(3000)
+
+    expect(push).toHaveBeenCalledExactlyOnceWith('/login')
+  })
+
+  it.each([
+    ['after the password was saved', true],
+    ['while the password is being saved', false],
+  ])('stays where a person went %s', async (_when, savedFirst) => {
+    let save = (): void => {}
+    resetPassword.mockReturnValue(new Promise((resolve) => (save = () => resolve({}))))
+    const page = await sendPassword('Correct1horse')
+    const push = vi.spyOn(page.vm.$router, 'push')
+
+    if (savedFirst) save()
+    await flushPromises()
+    page.unmount()
+    save()
+    await vi.advanceTimersByTimeAsync(3000)
+
+    expect(push).not.toHaveBeenCalled()
+  })
+
   it('names the reason a new password was not saved', async () => {
     const alert = async (state: string) =>
       (await STATES[state]()).get('[data-testid="alert-reset-error"]').text()

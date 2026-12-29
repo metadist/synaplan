@@ -109,6 +109,9 @@ class File
      * from {@see self::$status} which mixes the upload/extraction lifecycle
      * (03_file-management.md ?3.1, `BVECTORSTATE`).
      */
+    /** A working copy from a connected folder or a linked cloud: stored, nobody has read its text yet. */
+    public const STATUS_UNREAD = 'complete';
+
     public const VECTOR_STATE_NONE = 'none';
     public const VECTOR_STATE_PENDING = 'pending';
     public const VECTOR_STATE_VECTORIZED = 'vectorized';

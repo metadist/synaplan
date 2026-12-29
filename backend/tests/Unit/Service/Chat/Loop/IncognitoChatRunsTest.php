@@ -145,12 +145,14 @@ final class IncognitoChatRunsTest extends TestCase
         $this->clock->sleep(1);
         $second = $this->incognitoRun(static function (ChatRunState $run) use ($savedContext): void {
             $run->savedContext = $savedContext;
+            $run->thinking = ['reasoning' => true, 'reasoning_effort' => 'high'];
         });
         $second->finish(ChatRunEnd::StoppedByUser);
         $this->store->runs()->open($second);
         $this->starter->expects(self::once())->method('start')
             ->with(self::callback(fn (ChatRunRequest $request): bool => 0 === $request->chatId && $this->session === $request->prompt->incognito?->session
-                && $savedContext === $request->prompt->incognito->savedContext && $request->continues?->runId === $second->runId))
+                && $savedContext === $request->prompt->incognito->savedContext && $request->continues?->runId === $second->runId
+                && ['reasoning' => true, 'reasoning_effort' => 'high'] === $request->prompt->limits->thinking))
             ->willReturn(new RunStart('01JD6Q3Z8Y9X7W6V5T4S3R2Q1P', true));
 
         self::assertFalse($this->runs->show($first->runId, self::USER, $this->session)['continuable']);

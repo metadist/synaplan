@@ -38,8 +38,8 @@ final class HetznerReasoning
 
     /**
      * Model id prefixes (lowercase) whose upstream default is their most
-     * expensive level. A call without any signal, such as a chat loop step or
-     * a title, gets {@see THINKING_ON} for them instead.
+     * expensive level. A call without any signal, such as a title, gets
+     * {@see THINKING_ON} for them instead.
      *
      * @var list<string>
      */
@@ -85,8 +85,8 @@ final class HetznerReasoning
      * An explicit level wins (clamped onto the model's list). Then the
      * Thinking toggle: off is the cheapest level, on is the row's default or
      * `high`. No signal at all sends the row's default, or `high` for a model
-     * that would fall back to `max` (GLM), so a chat loop step does not think
-     * at the most expensive level.
+     * that would fall back to `max` (GLM), so a title does not think at the
+     * most expensive level.
      *
      * @param array<string, mixed> $options
      */

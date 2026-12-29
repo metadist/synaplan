@@ -522,6 +522,52 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         self::assertSame(64_000, $this->stored((string) $meta[ChatRunDelivery::META])->maxOutput);
     }
 
+    /**
+     * The level chosen in the chat holds for the whole run, not only for the
+     * call made in the request: Claude and Gemini key their prompt cache on it.
+     *
+     * @param array<string, mixed> $level the thinking options of the first call
+     */
+    #[DataProvider('thinkingLevels')]
+    public function testEveryStepOfTheRunThinksAsTheFirstCallDid(array $level): void
+    {
+        $keys = ['reasoning' => 1, 'reasoning_effort' => 1, 'disable_thinking' => 1, 'modelFeatures' => 1];
+        $sent = [];
+        $answers = [
+            ['content' => '', 'tool_calls' => [['id' => 'c1', 'type' => 'function', 'function' => ['name' => 'web_search', 'arguments' => '{"query":"login"}']]]],
+            ['content' => 'The release fixed the login.'],
+        ];
+        $ai = $this->createStub(AiFacade::class);
+        $ai->method('chatStream')->willReturnCallback(static function (array $messages, callable $onChunk, ?int $userId, array $options) use (&$sent, &$answers, $keys): array {
+            $sent[] = array_intersect_key($options, $keys);
+
+            return array_shift($answers) ?? throw new \LogicException('One call too many.');
+        });
+        $loopModels = $this->createStub(ChatLoopModels::class);
+        $loopModels->method('sendsTools')->willReturn(true);
+        $this->build(new FacadeChatRunModel($ai, $this->createStub(ModelConfigService::class), $loopModels, new ToolCallParser(), new NullLogger()));
+        $turn = $this->turn();
+        $chatTurn = $this->chatTurn();
+        $call = $turn->prepare($chatTurn, $this->choice(), $this->messages(), ['temperature' => 0.7, ...$level], $this->options());
+        self::assertNotNull($call);
+        self::assertEquals($level, array_intersect_key($call->aiOptions, $keys));
+
+        $turn->handOver($call, $chatTurn, $this->choice(), $this->firstAnswer('Let me look.', 'web_search'), $this->stream(...), $this->progress(...));
+
+        self::assertCount(2, $sent);
+        self::assertEquals([$level, $level], $sent);
+    }
+
+    /** @return iterable<string, array{array<string, mixed>}> */
+    public static function thinkingLevels(): iterable
+    {
+        yield 'a chosen level' => [['reasoning' => true, 'reasoning_effort' => 'high', 'modelFeatures' => ['reasoning', 'tool_use']]];
+        yield 'thinking on, no level' => [['reasoning' => true, 'modelFeatures' => ['reasoning']]];
+        yield 'thinking off' => [['reasoning' => false, 'modelFeatures' => ['tool_use']]];
+        yield 'a model that hides its answer behind thinking' => [['reasoning' => false, 'disable_thinking' => true, 'modelFeatures' => []]];
+        yield 'a call that says nothing about it' => [[]];
+    }
+
     #[TestWith([true])]
     #[TestWith([false])]
     public function testTheRunKeepsTheTurnsMemoryDecisionThroughAWait(bool $remembers): void

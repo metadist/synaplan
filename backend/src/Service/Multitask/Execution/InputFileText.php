@@ -135,7 +135,12 @@ final readonly class InputFileText
 
             return '';
         }
+        if (File::STATUS_UNREAD === $file->getStatus()) {
+            $file->setStatus('extracted');
+        }
         if ('' === trim($text)) {
+            $this->em->flush();
+
             return '';
         }
         $file->setFileText($text);

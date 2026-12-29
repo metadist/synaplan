@@ -672,10 +672,6 @@
   .surface-chip {
     background-color: var(--bg-chip);
     border-radius: 0.5rem;
-    box-shadow: inset 0 0 0 1px var(--border-light);
-  }
-  .dark .surface-chip {
-    box-shadow: inset 0 0 0 1px var(--brand-alpha-light);
   }
 
   .surface-elevated {

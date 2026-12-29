@@ -723,7 +723,7 @@ final readonly class PickupService
         $file->setFileSize($stored['size']);
         $file->setFileMime($mime);
         $file->setFileType(pathinfo($name, PATHINFO_EXTENSION) ?: 'bin');
-        $file->setStatus('complete');
+        $file->setStatus(File::STATUS_UNREAD);
         $file->setSource($this->sourceFor($instance));
         $file->setSourceId($remoteId);
         $file->setSourceEtag($version);

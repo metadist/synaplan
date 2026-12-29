@@ -27,6 +27,7 @@ import { recordThenShow } from '@/services/chat/laterVersions'
 import { userTextBefore } from '@/utils/chatTurns'
 import { isOwnTurn } from '@/utils/messagePeople'
 import { createSmoothStream, type SmoothStream } from '@/utils/smoothStream'
+import { stripThinkingBlocks } from '@/utils/stripThinkingBlocks'
 
 export type VersionLink = { kind: 'again' | 'edit'; previousId: number }
 
@@ -122,12 +123,13 @@ export function streamCanvasFor(
   signal: AbortSignal,
   fallbackModel: StreamModelFallback
 ): StreamCanvas {
-  if (paintedPrefix) {
-    ctx.history.updateStreamingMessage(messageId, paintedPrefix)
-  }
   const render = (text: string) =>
     ctx.hooks.renderContent(text.length >= paintedPrefix.length ? text : paintedPrefix, messageId)
-  const smoother = createSmoothStream({ onRender: render, initialShown: paintedPrefix })
+  // Only the answer is painted ahead. The model's thinking returns with the
+  // replay, which repaints the prefix from its first chunk on.
+  const answerSoFar = stripThinkingBlocks(paintedPrefix)
+  if (answerSoFar) ctx.hooks.renderContent(answerSoFar, messageId)
+  const smoother = createSmoothStream({ onRender: render })
   signal.addEventListener('abort', () => {
     smoother.flush()
     smoother.cancel()

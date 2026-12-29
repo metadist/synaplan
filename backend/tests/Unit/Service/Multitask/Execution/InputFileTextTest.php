@@ -13,6 +13,7 @@ use App\Service\File\FileProcessor;
 use App\Service\Multitask\Execution\InputFileText;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -70,6 +71,19 @@ final class InputFileTextTest extends TestCase
 
         self::assertSame('', $text);
         self::assertSame('', $file->getFileText());
+    }
+
+    #[TestWith([''])]
+    #[TestWith(['Two pallets of tiles'])]
+    public function testAWorkingCopyCountsAsReadAlsoWhenItGaveNoText(string $text): void
+    {
+        $file = $this->file(7, 1, 'scan.pdf');
+        $file->setStatus(File::STATUS_UNREAD);
+        $processor = $this->createStub(FileProcessor::class);
+        $processor->method('extractText')->willReturn([$text, []]);
+
+        self::assertSame($text, $this->service($file, $processor)->ensure($file));
+        self::assertSame('extracted', $file->getStatus());
     }
 
     public function testAnImageOnlyBundleKeepsTheVisionPath(): void

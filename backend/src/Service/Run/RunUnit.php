@@ -62,9 +62,9 @@ final readonly class RunUnit
     }
 
     /**
-     * Null when the run disappeared meanwhile; the claim is released. Any
-     * other failure keeps the claim until its lease runs out, so the reaper
-     * redispatches the unit once.
+     * Null when the run disappeared meanwhile; the claim is released. Null
+     * also when another worker took the unit over. Any other failure keeps the
+     * claim until its lease runs out, so the reaper redispatches the unit once.
      */
     private function runClaimed(RunState $state, string $unit, RunClaim $claim): ?RunUnitResult
     {
@@ -77,6 +77,8 @@ final readonly class RunUnit
         } catch (RunNotFound) {
             $this->store->release($claim->runId, $claim->seq, $claim->token);
 
+            return null;
+        } catch (RunClaimLost) {
             return null;
         }
     }

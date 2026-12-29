@@ -22,7 +22,7 @@ final readonly class ChatRunTail
 {
     public const STATUS = 'chat_run';
 
-    /** As long as one unit may hold its claim: after that the run goes on and posts its answer itself. */
+    /** As long as one lease: after that the run goes on and posts its answer itself. */
     public const FOLLOW_SECONDS = ChatRunUnitHandler::LEASE_MS / 1000;
 
     /** The longest a quiet run blocks the read before Stop and the deadline are checked again. */
