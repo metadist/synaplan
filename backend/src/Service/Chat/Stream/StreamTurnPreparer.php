@@ -116,6 +116,8 @@ final readonly class StreamTurnPreparer
             return null !== $state->incoming;
         }
         if ($this->turns->isFree($chat)) {
+            $this->turns->closeBrokenOff($chat);
+
             return true;
         }
         if ($turn->input->continueMessageId) {

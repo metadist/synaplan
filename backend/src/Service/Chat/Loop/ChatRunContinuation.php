@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Chat\Loop;
 
 use App\Entity\Message;
+use App\Entity\MessageMeta;
 use App\Entity\Run;
 use App\Repository\MessageRepository;
 use App\Repository\RunRepository;
@@ -121,6 +122,9 @@ final readonly class ChatRunContinuation
         if ($start->opened) {
             // The message names the run that works on it now; the old run's card is gone with that.
             $reply->setStatus('processing')->setMeta(ChatRunDelivery::META, $start->runId);
+            if ($old->shared) {
+                $reply->setMeta(MessageMeta::KEY_STOOD_BEFORE, '1');
+            }
             $this->messages->flush();
         }
 

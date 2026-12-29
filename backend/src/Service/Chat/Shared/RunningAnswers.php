@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Chat\Shared;
 
 use App\Entity\Chat;
+use App\Entity\Message;
 use App\Entity\Run;
 use App\Repository\RunRepository;
 use App\Repository\SharedChatRepository;
@@ -47,6 +48,12 @@ final readonly class RunningAnswers
         }
 
         return false;
+    }
+
+    /** The question whose answer broke off in the chat, because the process that wrote it is gone. */
+    public function brokenOffIn(Chat $chat): ?Message
+    {
+        return $this->turns->brokenOffIn((int) $chat->getId());
     }
 
     /** A run whose state is gone will never write again, whatever its row says. */

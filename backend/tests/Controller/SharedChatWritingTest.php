@@ -187,6 +187,17 @@ final class SharedChatWritingTest extends WebTestCase implements RouteAccessProb
         self::assertSame('complete', end($events)['status'] ?? null, (string) json_encode($events));
     }
 
+    /** The route has no place in the line. That is a "not now", not a failure of the server. */
+    public function testTheOlderWayToRepeatSaysThatTheChatIsAnswering(): void
+    {
+        $this->shareChat($this->chat, $this->ben);
+        $question = $this->said($this->chat, 'How wide is the niche?');
+        self::assertNotNull($this->rememberRunningAnswers()->begin('user:'.$this->ben->getId(), (int) $this->chat->getId(), '7'));
+
+        self::assertSame(409, $this->post($this->ana, '/api/v1/messages/again', ['originalMessageId' => $question->getId()]));
+        self::assertCount(1, $this->rows($this->chat));
+    }
+
     // --- who can be given the right ---
 
     public function testCanWriteIsForPeopleAndGroupsInAProjectChat(): void
@@ -618,7 +629,8 @@ final class SharedChatWritingTest extends WebTestCase implements RouteAccessProb
      */
     private function withoutIds(array $seen, Chat $chat): string
     {
-        $ids = [(int) $chat->getId(), $this->track, ...array_map(
+        // Her account too: its number can be that of a message in one of the two chats.
+        $ids = [(int) $chat->getId(), $this->track, (int) $this->ana->getId(), ...array_map(
             static fn (Message $message): int => (int) $message->getId(),
             $this->em->getRepository(Message::class)->findBy(['chatId' => $chat->getId()]),
         )];

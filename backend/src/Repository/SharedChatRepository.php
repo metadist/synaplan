@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Repository;
 
 use App\Entity\Message;
+use App\Entity\MessageMeta;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -73,6 +74,15 @@ final readonly class SharedChatRepository
         return 1 === (int) $statement->executeStatement();
     }
 
+    /** A question nobody works on any more gets no answer. One whose answer came after all keeps it. */
+    public function leaveUnanswered(int $messageId): void
+    {
+        $statement = $this->connection->prepare("UPDATE BMESSAGES SET BSTATUS = :unanswered WHERE BID = :id AND BDIRECT = 'IN' AND BSTATUS = 'processing'");
+        $statement->bindValue('unanswered', Message::STATUS_UNANSWERED);
+        $statement->bindValue('id', $messageId);
+        $statement->executeStatement();
+    }
+
     /**
      * The chats with a message that has waited since before this time.
      *
@@ -93,8 +103,8 @@ final readonly class SharedChatRepository
      * and the file of the message go, and so do the copies of the words:
      * where others quoted them, in what was searched for, and in what the
      * steps of the answer were given. What the AI answered stays. Of an
-     * answer that is still being written nothing stays, and a message that
-     * waited gets none.
+     * answer that is still being written nothing stays, unless it stood in the
+     * chat before and was only being continued. A message that waited gets none.
      *
      * @return list<int> the chats they wrote in
      */
@@ -115,6 +125,8 @@ final readonly class SharedChatRepository
         $this->connection->executeStatement('DELETE FROM BMESSAGEMETA WHERE BID IN (?)', [$quotes], [ArrayParameterType::INTEGER]);
 
         foreach ([
+            // First, so that the two after it leave these answers alone.
+            "UPDATE BMESSAGES m INNER JOIN BMESSAGEMETA stood ON stood.BMESSAGEID = m.BID AND stood.BMETAKEY = '".MessageMeta::KEY_STOOD_BEFORE."' SET m.BSTATUS = 'complete' WHERE $unfinished",
             "DELETE q FROM BMESSAGEMETA q INNER JOIN BMESSAGES m ON m.BID = q.BMESSAGEID WHERE $unfinished",
             "DELETE m FROM BMESSAGES m WHERE $unfinished",
             "DELETE q FROM BMESSAGEMETA q INNER JOIN BMESSAGES m ON m.BID = q.BMESSAGEID WHERE $theirs AND q.BMETAKEY IN ('quoted_text', 'waiting_turn')",

@@ -65,7 +65,8 @@ final readonly class SharedChatTurns
      * Nobody else starts an answer or stores a message in this chat until the
      * returned function is called. When the locks are down, two people who
      * write in the same moment may both be answered at once; that is better
-     * than no answer.
+     * than no answer. What the chat says about itself is read again: it may
+     * have left its project while this turn waited to get in.
      *
      * @return \Closure(): void
      */
@@ -77,6 +78,7 @@ final readonly class SharedChatTurns
         } catch (LockException $e) {
             $this->logger->warning('A shared chat could not be locked', ['chat_id' => $chat->getId(), 'exception' => $e]);
         }
+        $this->em->refresh($chat);
 
         return function () use ($lock, $chat): void {
             try {
@@ -96,6 +98,21 @@ final readonly class SharedChatTurns
     public function isFree(Chat $chat): bool
     {
         return null === $this->rows->oldestWaiting((int) $chat->getId()) && !$this->isBusy($chat);
+    }
+
+    /**
+     * The next answer starts. When the process of the one before died, its
+     * question will never be answered. Left as it is, the model would read it
+     * and answer it along with the next one. Ask only while the chat is
+     * locked and nobody is being answered.
+     */
+    public function closeBrokenOff(Chat $chat): void
+    {
+        $question = $this->running->brokenOffIn($chat);
+        if (null !== $question) {
+            $this->rows->leaveUnanswered((int) $question->getId());
+            $this->em->refresh($question);
+        }
     }
 
     /** Whether an answer that had ended may go on in this chat now. It is refused rather than put in the line. */
@@ -126,6 +143,7 @@ final readonly class SharedChatTurns
         if ($this->rows->oldestWaiting((int) $chat->getId()) !== $messageId || $this->isBusy($chat)) {
             return null;
         }
+        $this->closeBrokenOff($chat);
         $message = $this->em->find(Message::class, $messageId);
 
         return null !== $message && $this->endWaiting($message, 'processing') ? $message : null;

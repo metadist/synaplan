@@ -27,7 +27,7 @@ class Message
     /** Stored and seen, and not answered yet: another answer of its chat comes first. */
     public const STATUS_WAITING = 'waiting';
 
-    /** It waited, and gets no answer: its person may no longer write in the chat, or their account is gone. */
+    /** It gets no answer: its person may no longer write in the chat, their account is gone, or its answer broke off with the process that wrote it. */
     public const STATUS_UNANSWERED = 'unanswered';
 
     /** People read these messages in the chat. The model never does, so it cannot answer them along with another. */

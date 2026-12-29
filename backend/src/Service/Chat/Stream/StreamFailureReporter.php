@@ -289,7 +289,8 @@ final readonly class StreamFailureReporter
     }
 
     /**
-     * A non-streaming model threw; nothing is stored.
+     * A non-streaming model threw; nothing is stored. Nobody watches the turn
+     * of a message that waited, so there the reason becomes the reply.
      */
     public function reportBufferedException(SseWriter $sse, StreamTurnRequest $turn, StreamTurnState $state, \Exception $e): void
     {
@@ -305,6 +306,9 @@ final readonly class StreamFailureReporter
         $this->chatErrorNotifier->notify($errorView, 'system', $turn->caller->user->getId(), [
             'chat_id' => $state->chat?->getId(),
         ]);
+        if (null !== $turn->input->waitingMessageId) {
+            $this->storeRefusal($turn, $state->incoming(), $errorView->userText);
+        }
         $sse->send('error', [
             'error' => $errorView->userText,
             'topic' => Message::FAILED_TOPIC,

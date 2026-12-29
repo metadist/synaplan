@@ -669,11 +669,13 @@ final class SharedTurnQueueTest extends KernelTestCase
 
     public function testACopyOfTheChatWaitsForNothing(): void
     {
+        $this->said($this->chat, 'How wide is it?')->setStatus('processing');
+        $this->entityManager()->flush();
         $this->waits($this->ben, 'And how high?');
 
         $copy = static::getContainer()->get(ConversationCopyService::class)->copyForUser($this->chat, $this->ana);
 
-        self::assertSame(['complete'], array_column($this->rows($copy), 'BSTATUS'));
+        self::assertSame(['complete', 'complete'], array_column($this->rows($copy), 'BSTATUS'));
     }
 
     // --- nothing is forgotten ---

@@ -35,6 +35,9 @@ trait SharedChatFixturesTrait
     /** @var (\Closure(Message): void)|null runs while an answer is being written, for a test that says so after its set-up */
     private ?\Closure $meanwhile = null;
 
+    /** Runs in the moment in which an answer is noted as being written; nothing of its turn is stored yet. */
+    private ?\Closure $whenNoted = null;
+
     /** Sharing in the whole installation, and writing together in project chats. */
     private function switchSharing(bool $sharing = true, bool $writingTogether = true): void
     {
@@ -146,6 +149,8 @@ trait SharedChatFixturesTrait
                 'response' => ['content' => 'Two metres.', 'metadata' => ['provider' => 'test', 'model' => 'test-model']],
             ];
         });
+        // A model that cannot stream.
+        $processor->method('process')->willThrowException(new \RuntimeException('The provider is away'));
         static::getContainer()->set(MessageProcessor::class, $processor);
     }
 
@@ -174,8 +179,12 @@ trait SharedChatFixturesTrait
         $redis->method('get')->willReturnCallback(static function (string $key) use (&$values): ?string {
             return $values[$key] ?? null;
         });
-        $redis->method('set')->willReturnCallback(static function (string $key, string $value) use (&$values): bool {
+        $redis->method('set')->willReturnCallback(function (string $key, string $value) use (&$values): bool {
+            $isNew = !isset($values[$key]);
             $values[$key] = $value;
+            if ($isNew && str_starts_with($key, 'chatrun:chat:')) {
+                $this->whenNoted?->__invoke();
+            }
 
             return true;
         });

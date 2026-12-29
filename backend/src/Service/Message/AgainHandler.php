@@ -7,6 +7,7 @@ use App\Entity\Message;
 use App\Entity\MessageMeta;
 use App\Entity\User;
 use App\Service\Chat\Shared\SharedChatTurns;
+use App\Service\Exception\ChatIsAnsweringException;
 use App\Service\Exception\OriginalMessageNotFoundException;
 use App\Service\Project\ProjectMemoryWall;
 use Doctrine\ORM\EntityManagerInterface;
@@ -40,6 +41,7 @@ final readonly class AgainHandler
      * @return array Response data
      *
      * @throws OriginalMessageNotFoundException when it is gone or not the person's own
+     * @throws ChatIsAnsweringException         while another answer is being written in a chat several people write in
      * @throws \Exception                       On processing errors
      */
     public function processAgainRequest(User $user, array $data): array
@@ -61,7 +63,7 @@ final readonly class AgainHandler
         }
         if (!$this->turns->mayGoOn($originalMessage->getChat())) {
             // This route answers at once and has no place in the line.
-            throw new \RuntimeException('Another answer is being written in this chat');
+            throw new ChatIsAnsweringException();
         }
 
         $mediaPrompt = $originalMessage->getMeta('media_prompt');
