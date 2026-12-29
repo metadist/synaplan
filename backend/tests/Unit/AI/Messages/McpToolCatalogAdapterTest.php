@@ -42,12 +42,27 @@ final class McpToolCatalogAdapterTest extends TestCase
         self::assertSame('mcp__3__notes_list', $names['notes_list'], 'the tool really called that keeps the name');
         self::assertCount(5, array_unique($names));
         foreach ($names as $name) {
-            self::assertMatchesRegularExpression('/^mcp__3__[a-zA-Z0-9_-]{1,120}$/', $name);
+            self::assertMatchesRegularExpression('/^[a-zA-Z0-9_-]{1,64}$/', $name, 'a longer name is cut in the chat, and the mark with it');
         }
         $reversed = $adapter->callNames(3, array_reverse($tools));
         ksort($names);
         ksort($reversed);
         self::assertSame($names, $reversed, 'the order in which the server lists its tools does not matter');
+    }
+
+    public function testACallByEitherOfTwoLikeNamesReachesItsOwnTool(): void
+    {
+        $registry = $this->createStub(McpToolRegistry::class);
+        $tool = static fn (string $name): array => ['name' => $name, 'description' => $name, 'inputSchema' => ['type' => 'object'], 'annotations' => ['readOnlyHint' => true]];
+        $registry->method('catalogForUser')->willReturn([['server' => $this->server(3, 'Notes'), 'tools' => [$tool('notes.list'), $tool('notes_list')]]]);
+        $adapter = new McpToolCatalogAdapter($registry);
+
+        $snapshot = $adapter->toAnthropicTools(9);
+
+        self::assertCount(2, $snapshot['tools']);
+        foreach ($adapter->callNames(3, ['notes.list', 'notes_list']) as $tool => $callName) {
+            self::assertSame($tool, $snapshot['dispatch'][$callName]['tool']);
+        }
     }
 
     /**

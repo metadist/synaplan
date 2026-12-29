@@ -149,8 +149,12 @@ curl -H "X-API-Key: sk_…" https://your-synaplan-host/api/v1/hub/tools
 ```
 
 Tool names are `mcp__{connectionId}__{tool}` for an MCP connection and
-`custom__{toolId}__{name}` for a custom tool. They stay the same as long as
-the connection or the tool exists. `permission` is `auto` or `approve`; tools
+`custom__{toolId}__{name}` for a custom tool. Characters other than letters,
+digits, `_` and `-` become `_`. If two tools of one connection would then share
+a name (`notes.list` and `notes_list`), the tool really called that keeps it
+and the other one's name ends in a mark (`mcp__12__notes_list_1f8325b2`).
+Otherwise names stay the same as long as the connection or the tool exists.
+`permission` is `auto` or `approve`; tools
 set to Block are not listed.
 
 ### Call a tool

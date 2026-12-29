@@ -36,6 +36,8 @@ final readonly class McpToolCatalogAdapter
 {
     public const NAME_PREFIX = 'mcp__';
     private const MAX_NAME_LEN = 128;
+    /** The chat and some providers cut a name here, and the mark is at its end. */
+    private const MAX_MARKED_LEN = 64;
     private const MARK_LEN = 8;
 
     public function __construct(
@@ -155,7 +157,7 @@ final readonly class McpToolCatalogAdapter
             $toolName = (string) $toolName;
             if ($uses[$name] > 1 && $name !== self::NAME_PREFIX.$serverId.'__'.$toolName) {
                 $mark = '_'.substr(hash('sha256', $toolName), 0, self::MARK_LEN);
-                $names[$toolName] = substr($name, 0, self::MAX_NAME_LEN - strlen($mark)).$mark;
+                $names[$toolName] = substr($name, 0, self::MAX_MARKED_LEN - strlen($mark)).$mark;
             }
         }
 

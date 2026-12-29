@@ -95,6 +95,7 @@ final class McpClientToolSourceTest extends TestCase
 
         self::assertSame(['mcp:9:notes.list', 'mcp:9:notes_list'], array_map(static fn ($tool): string => $tool->name, $registry->forUser(7)));
         self::assertSame('mcp:9:notes_list', $registry->get(7, 'mcp__9__notes_list')?->name);
+        self::assertSame('mcp:9:notes.list', $registry->get(7, $registry->forUser(7)[0]->callName())?->name);
     }
 
     public function testWithConnectionIdsOnlyThoseAreAskedAndNoSharedOne(): void
