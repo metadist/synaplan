@@ -26,7 +26,7 @@ final class ApprovalOriginTest extends TestCase
 
         self::assertSame(ApprovalReference::KIND_CHAT, $reference->kind);
         self::assertSame(29, $reference->chatId);
-        self::assertNull($reference->messageId);
+        self::assertSame(self::RUN, $reference->toArray()['chatRunId'], 'the page finds the waiting answer by its run');
     }
 
     /**
@@ -46,6 +46,7 @@ final class ApprovalOriginTest extends TestCase
 
         self::assertSame('unknown', $reference->kind);
         self::assertNull($reference->chatId);
+        self::assertNull($reference->chatRunId);
     }
 
     public function testOtherOriginsAreReadAsBefore(): void
@@ -70,6 +71,7 @@ final class ApprovalOriginTest extends TestCase
         $run = $this->createStub(Run::class);
         $run->method('getKind')->willReturn($kind);
         $run->method('getChatId')->willReturn($chatId);
+        $run->method('getUuid')->willReturn(self::RUN);
 
         return $run;
     }

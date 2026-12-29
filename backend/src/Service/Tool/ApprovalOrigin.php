@@ -12,8 +12,8 @@ use App\Repository\SavedTaskRunRepository;
 /**
  * Where an approval was asked for, as the app shows it: the chat of a chat
  * message or of a chat run, or the saved task of a task run. An approval a
- * chat run asked for (`chat_run:<run>`) belongs to that run's chat, so its
- * card shows there under the waiting answer.
+ * chat run asked for (`chat_run:<run>`) belongs to that run's chat and names
+ * the run, so its card shows there under the answer that waits for it.
  */
 final readonly class ApprovalOrigin
 {
@@ -32,7 +32,7 @@ final readonly class ApprovalOrigin
             $run = $this->runs->findOneByUuid(substr($requestedBy, \strlen(self::CHAT_RUN_PREFIX)));
 
             return $run instanceof Run && Run::KIND_CHAT === $run->getKind() && null !== $run->getChatId()
-                ? new ApprovalReference(ApprovalReference::KIND_CHAT, $requestedBy, chatId: $run->getChatId())
+                ? new ApprovalReference(ApprovalReference::KIND_CHAT, $requestedBy, chatId: $run->getChatId(), chatRunId: $run->getUuid())
                 : ApprovalReference::parse($requestedBy);
         }
 

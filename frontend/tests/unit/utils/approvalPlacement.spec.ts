@@ -18,6 +18,20 @@ describe('placeApprovals', () => {
     expect(placed.get('a2')?.map((r) => r.id)).toEqual([2])
   })
 
+  it('puts an approval of a chat run in the answer of that run, also after the next answer', () => {
+    const runs: Record<string, string> = { a1: 'run-1', a2: 'run-2' }
+    const asks = (id: number, chatRunId: string) => ({ id, requestedBy: { chatRunId } })
+
+    const placed = placeApprovals(
+      thread,
+      [asks(1, 'run-1'), asks(2, 'run-2'), asks(3, 'gone')],
+      (message) => runs[message.id] ?? null
+    )
+
+    expect(placed.get('a1')?.map((r) => r.id)).toEqual([1])
+    expect(placed.get('a2')?.map((r) => r.id)).toEqual([2, 3])
+  })
+
   it('falls back to the last answer when the asking message is not loaded', () => {
     const placed = placeApprovals(thread, [row(3, 99), row(4, null)])
 
