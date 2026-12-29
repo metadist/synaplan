@@ -66,6 +66,31 @@ async function drawnBy(utilities: string[]): Promise<Set<string>> {
   return new Set([...names].map(([, name]) => name.replaceAll('\\', '')))
 }
 
+describe('CSS variables', () => {
+  it('are defined somewhere, or read with a fallback', () => {
+    const texts = files.map(({ name, text }) => ({
+      name,
+      text: text.replace(/\/\*[\s\S]*?\*\//g, ''),
+    }))
+    // `--x: …` in CSS and in a style object, `[--x:…]` as a class, setProperty('--x', …).
+    const defined = new Set(
+      texts.flatMap(({ text }) =>
+        [...text.matchAll(/(--[\w-]+)['"]?\s*:|setProperty\(\s*['"\x60](--[\w-]+)/g)].map(
+          ([, written, set]) => written ?? set
+        )
+      )
+    )
+    const unknown = texts.flatMap(({ name, text }) =>
+      [...text.matchAll(/var\((--[\w-]+)\s*\)/g)]
+        .filter(([, variable]) => !defined.has(variable))
+        .map(([, variable]) => `${name}: ${variable}`)
+    )
+
+    expect(defined, 'finds the tokens of the theme').toContain('--bg-card')
+    expect(unknown, 'A color from these draws nothing. Take a token from style.css.').toEqual([])
+  })
+})
+
 describe('color classes', () => {
   it.each([
     ['class="bg-nope/10"', 'bg-nope/10'],
