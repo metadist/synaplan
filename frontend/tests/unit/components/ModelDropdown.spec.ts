@@ -82,6 +82,23 @@ describe('ModelDropdown', () => {
     expect(wrapper.vm.isCut()).toBe(cut)
   })
 
+  it('does not call a picked model the default while the list has not loaded', async () => {
+    const store = useAiConfigStore()
+    const loaded = store.models.CHAT
+    store.models.CHAT = []
+    wrapper = mountPicker({ modelValue: 56 })
+    const name = () => wrapper!.get('[data-testid="model-chip-name"]').text()
+
+    expect(name()).toBe('…')
+
+    store.models.CHAT = loaded
+    await flushPromises()
+    expect(name()).toBe('Claude')
+
+    await wrapper.setProps({ modelValue: null })
+    expect(name()).toBe('GPT-5.4')
+  })
+
   it('has its place on a phone from the moment it is in the page', async () => {
     wrapper = mountPicker()
     vi.stubGlobal('innerWidth', 390)

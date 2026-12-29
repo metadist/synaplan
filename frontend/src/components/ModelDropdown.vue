@@ -327,14 +327,19 @@ const selectedModel = computed((): AIModel | null => {
   return chatModels.value.find((model) => model.id === props.modelValue) ?? null
 })
 
-const effectiveModel = computed(() => selectedModel.value ?? defaultModel.value)
+/** Null while the list does not have the picked model yet: that is not the default. */
+const effectiveModel = computed(() =>
+  props.modelValue === null ? defaultModel.value : selectedModel.value
+)
 
 const defaultModelName = computed(
   () => defaultModel.value?.name ?? t('chatInput.modelDropdown.default')
 )
 
 const triggerModelName = computed(
-  () => effectiveModel.value?.name ?? t('chatInput.modelDropdown.default')
+  () =>
+    effectiveModel.value?.name ??
+    (props.modelValue === null ? t('chatInput.modelDropdown.default') : '…')
 )
 
 /** Case- and accent-insensitive, so "gemini" finds "Gemini" and "über" finds "uber". */
