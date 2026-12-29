@@ -89,11 +89,13 @@
                 "
               >
                 <div class="flex items-center gap-1.5">
-                  <Icon icon="heroicons:chat-bubble-left-right" class="w-4 h-4 text-white" />
-                  <span class="text-white font-medium text-xs">{{ t('nav.toolsChatWidget') }}</span>
+                  <Icon icon="heroicons:chat-bubble-left-right" class="w-4 h-4 text-on-brand" />
+                  <span class="text-on-brand font-medium text-xs">{{
+                    t('nav.toolsChatWidget')
+                  }}</span>
                 </div>
                 <button
-                  class="text-white/70 hover:text-white transition-colors w-5 h-5 flex items-center justify-center"
+                  class="text-on-brand w-5 h-5 flex items-center justify-center"
                   @click.stop="chatOpen = false"
                 >
                   <Icon icon="heroicons:x-mark" class="w-3.5 h-3.5" />
@@ -115,7 +117,7 @@
                 >
                   <div v-if="showGreeting" class="flex gap-2 mb-2.5">
                     <div
-                      class="w-6 h-6 rounded-full flex-shrink-0 flex items-center justify-center text-white text-[8px] font-bold"
+                      class="w-6 h-6 rounded-full flex-shrink-0 flex items-center justify-center text-on-brand text-[8px] font-bold"
                       style="
                         background: linear-gradient(
                           135deg,
@@ -142,14 +144,8 @@
                 >
                   <div v-if="showUserMsg" class="flex gap-2 mb-2.5 justify-end">
                     <div
-                      class="rounded-lg rounded-tr-sm px-2.5 py-1.5 text-[11px] text-white shadow-sm max-w-[85%] leading-relaxed"
-                      style="
-                        background: linear-gradient(
-                          135deg,
-                          var(--brand),
-                          var(--brand-dark, var(--brand))
-                        );
-                      "
+                      class="rounded-lg rounded-tr-sm px-2.5 py-1.5 text-[11px] text-on-brand shadow-sm max-w-[85%] leading-relaxed"
+                      style="background: var(--brand)"
                     >
                       {{ $t('promoTips.widgetPreview.userMessage') }}
                     </div>
@@ -164,7 +160,7 @@
                 >
                   <div v-if="showTyping || showAiResponse" class="flex gap-2">
                     <div
-                      class="w-6 h-6 rounded-full flex-shrink-0 flex items-center justify-center text-white text-[8px] font-bold"
+                      class="w-6 h-6 rounded-full flex-shrink-0 flex items-center justify-center text-on-brand text-[8px] font-bold"
                       style="
                         background: linear-gradient(
                           135deg,
@@ -207,7 +203,7 @@
                       );
                     "
                   >
-                    <Icon icon="heroicons:paper-airplane" class="w-3.5 h-3.5 text-white" />
+                    <Icon icon="heroicons:paper-airplane" class="w-3.5 h-3.5 text-on-brand" />
                   </button>
                 </div>
               </div>
@@ -226,7 +222,7 @@
             <Icon
               :icon="chatOpen ? 'heroicons:x-mark' : 'heroicons:chat-bubble-left-right'"
               :class="compact ? 'w-5 h-5' : 'w-6 h-6'"
-              class="text-white transition-transform duration-200"
+              class="text-on-brand transition-transform duration-200"
             />
             <span
               v-if="!chatOpen"

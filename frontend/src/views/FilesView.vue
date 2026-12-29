@@ -389,7 +389,7 @@
                   <span class="hidden sm:inline">{{ $t('files.filterToggle') }}</span>
                   <span
                     v-if="activeFilterCount > 0"
-                    class="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[11px] font-bold bg-[var(--brand)] text-white"
+                    class="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[11px] font-bold bg-[var(--brand)] text-on-brand"
                   >
                     {{ activeFilterCount }}
                   </span>
@@ -411,7 +411,7 @@
                   <span class="hidden sm:inline">{{ $t('iam.sharedWithMe') }}</span>
                   <span
                     v-if="sharedFolders.length > 0"
-                    class="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[11px] font-bold bg-[var(--brand)] text-white"
+                    class="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[11px] font-bold bg-[var(--brand)] text-on-brand"
                   >
                     {{ sharedFolders.length }}
                   </span>
@@ -432,7 +432,7 @@
                   <span class="hidden sm:inline">{{ $t('files.tabIncoming') }}</span>
                   <span
                     v-if="incomingCount > 0"
-                    class="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[11px] font-bold bg-[var(--brand)] text-white"
+                    class="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[11px] font-bold bg-[var(--brand)] text-on-brand"
                   >
                     {{ incomingCount }}
                   </span>
@@ -739,8 +739,8 @@
                           class="absolute -top-1 -right-2.5 inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[11px] font-bold transition-all duration-200"
                           :class="
                             folderDropTarget === folder.name
-                              ? 'bg-[var(--brand)] text-white'
-                              : 'bg-[var(--brand)]/15 text-[var(--brand)] group-hover/f:bg-[var(--brand)] group-hover/f:text-white'
+                              ? 'bg-[var(--brand)] text-on-brand'
+                              : 'bg-[var(--brand)]/15 text-[var(--brand)] group-hover/f:bg-[var(--brand)] group-hover/f:text-on-brand'
                           "
                         >
                           {{ folder.count }}
@@ -824,7 +824,7 @@
                 <button
                   v-if="canCombineSelected"
                   type="button"
-                  class="px-4 py-2 rounded-xl bg-[var(--brand)] text-white hover:opacity-90 transition-colors flex items-center gap-2 text-sm"
+                  class="px-4 py-2 rounded-xl bg-[var(--brand)] text-on-brand hover:opacity-90 transition-colors flex items-center gap-2 text-sm"
                   data-testid="btn-combine-selected"
                   @click="combineSelected"
                 >
@@ -1055,7 +1055,7 @@
               <button
                 v-if="canCombineSelected && !openSharedFolder"
                 type="button"
-                class="px-4 py-2 rounded-xl bg-[var(--brand)] text-white hover:opacity-90 transition-colors flex items-center gap-2 text-sm"
+                class="px-4 py-2 rounded-xl bg-[var(--brand)] text-on-brand hover:opacity-90 transition-colors flex items-center gap-2 text-sm"
                 data-testid="btn-combine-selected"
                 @click="combineSelected"
               >

@@ -19,7 +19,7 @@
               class="px-3 py-2 rounded-full text-sm font-medium"
               :class="
                 filterShared
-                  ? 'bg-[var(--brand)] text-white'
+                  ? 'bg-[var(--brand)] text-on-brand'
                   : 'surface-chip txt-secondary hover:txt-primary'
               "
               data-testid="btn-shared-with-me"
@@ -352,7 +352,7 @@
                 :class="[
                   'px-3 md:px-4 py-1.5 rounded-xl text-xs md:text-sm font-medium transition-all',
                   overlayMode === 'internal'
-                    ? 'bg-[var(--brand)] text-white shadow-sm'
+                    ? 'bg-[var(--brand)] text-on-brand shadow-sm'
                     : 'txt-secondary hover:txt-primary',
                 ]"
                 @click="switchOverlayMode('internal')"
@@ -363,7 +363,7 @@
                 :class="[
                   'px-3 md:px-4 py-1.5 rounded-xl text-xs md:text-sm font-medium transition-all',
                   overlayMode === 'test'
-                    ? 'bg-[var(--brand)] text-white shadow-sm'
+                    ? 'bg-[var(--brand)] text-on-brand shadow-sm'
                     : 'txt-secondary hover:txt-primary',
                 ]"
                 @click="switchOverlayMode('test')"

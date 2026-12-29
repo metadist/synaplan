@@ -391,7 +391,7 @@
                 <Transition name="btn-content" mode="out-in">
                   <span v-if="busy" key="loading" class="flex items-center justify-center gap-2">
                     <span
-                      class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"
+                      class="w-4 h-4 border-2 border-current/30 border-t-current rounded-full animate-spin"
                     />
                     {{ $t('auth.signingUp') }}
                   </span>

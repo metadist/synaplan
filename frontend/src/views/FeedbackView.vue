@@ -16,16 +16,17 @@
                 :key="ft.value"
                 type="button"
                 class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-all"
+                :aria-pressed="selectedType === ft.value"
                 :class="
                   selectedType === ft.value
-                    ? 'mode-toggle-active'
+                    ? 'bg-brand text-on-brand shadow-sm'
                     : 'txt-secondary hover:txt-primary hover:bg-black/5 dark:hover:bg-white/10'
                 "
                 @click="selectType(ft.value)"
               >
                 <Icon :icon="ft.icon" class="w-3.5 h-3.5" />
                 {{ ft.label }}
-                <span class="text-[10px] opacity-70">({{ ft.count }})</span>
+                <span class="text-[10px]">({{ ft.count }})</span>
               </button>
             </div>
           </template>
@@ -295,7 +296,7 @@
                 class="w-8 h-8 rounded-xl text-xs font-medium transition-colors"
                 :class="
                   currentPage === page
-                    ? 'bg-brand text-white'
+                    ? 'bg-brand text-on-brand'
                     : 'surface-chip txt-secondary hover:txt-primary hover:bg-black/5 dark:hover:bg-white/5'
                 "
                 @click="currentPage = page as number"

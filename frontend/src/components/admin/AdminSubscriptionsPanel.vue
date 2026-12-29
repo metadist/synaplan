@@ -166,7 +166,7 @@
               <td class="py-3 px-4 text-center">
                 <div v-if="editingId === sub.id" class="flex items-center justify-center gap-2">
                   <button
-                    class="px-3 py-1 text-xs font-medium rounded bg-[var(--brand)] text-white hover:opacity-90 transition-opacity disabled:opacity-50"
+                    class="px-3 py-1 text-xs font-medium rounded bg-[var(--brand)] text-on-brand hover:opacity-90 transition-opacity disabled:opacity-50"
                     :disabled="saving"
                     data-testid="btn-save"
                     @click="saveEdit(sub.id)"

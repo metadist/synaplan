@@ -529,7 +529,7 @@ const isMemory = computed(() => props.classification === 'memory')
                 <Icon icon="mdi:chevron-right" class="w-3.5 h-3.5 txt-secondary/50" />
                 <div class="flex items-center gap-1.5">
                   <div
-                    class="w-5 h-5 rounded-full bg-brand text-white flex items-center justify-center text-[10px] font-bold"
+                    class="w-5 h-5 rounded-full bg-brand text-on-brand flex items-center justify-center text-[10px] font-bold"
                   >
                     2
                   </div>

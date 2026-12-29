@@ -181,7 +181,7 @@
                           v-if="
                             feature.models_available !== undefined && feature.models_available > 0
                           "
-                          class="px-2.5 py-1 rounded-md text-xs font-semibold bg-[var(--brand)] text-[var(--on-brand)] shadow-sm"
+                          class="px-2.5 py-1 rounded-md text-xs font-semibold bg-[var(--brand)] text-on-brand shadow-sm"
                         >
                           {{ feature.models_available }}
                           {{
