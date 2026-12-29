@@ -18,10 +18,12 @@ use App\Service\Chat\Loop\ChatRunCostGuard;
 use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunEnd;
 use App\Service\Chat\Loop\ChatRunEvents;
+use App\Service\Chat\Loop\ChatRunMediaBook;
 use App\Service\Chat\Loop\ChatRunModelFailed;
 use App\Service\Chat\Loop\ChatRunNotContinuable;
 use App\Service\Chat\Loop\ChatRunNotes;
 use App\Service\Chat\Loop\ChatRunRecords;
+use App\Service\Chat\Loop\ChatRunReply;
 use App\Service\Chat\Loop\ChatRunStarter;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStep;
@@ -240,7 +242,63 @@ final class ChatRunContinuationTest extends ChatLoopCase
         $this->refused($old->runId);
     }
 
-    public function testAStepWhoseToolCallsWereNotAllAnsweredIsLeftOut(): void
+    /** The mail went out, the calendar entry waited for its approval, the person pressed Stop: left out, the mail would be sent again. */
+    public function testAnActionThatRanIsStillKnownWhenTheNextOneOfItsStepWasOpen(): void
+    {
+        $model = $this->mailThenOrder();
+        $old = $this->working();
+        $this->drain();
+        $this->store->runs()->requestCancel($old->runId);
+        $this->bus->dispatch($old->runId, ChatRunStep::UNIT, $this->stored($old->runId)->expectedSeq(), 0);
+        $this->drain();
+        self::assertSame(ChatRunEnd::StoppedByUser, $this->stored($old->runId)->end);
+
+        $this->continuation()->open($old->runId, self::USER_ID);
+        $this->drain(40);
+
+        self::assertSame(['mail' => 'Sent to Ada.', 'order' => ChatRunContinuation::NOT_CARRIED_OUT], $this->results($model->calls[1]['messages']));
+    }
+
+    /** A worker that is gone leaves no trace of the calls of its unit: each may have run. */
+    public function testAfterALostWorkerNobodyKnowsWhichCallsRan(): void
+    {
+        $model = $this->model(new ScriptedChatRunModel(
+            new ChatRunReply('', [['id' => 'mail', 'name' => 'send_mail', 'args' => []], ['id' => 'entry', 'name' => 'create_event', 'args' => []]], 1_000),
+            ScriptedChatRunModel::says('Both are done.'),
+        ));
+        $old = $this->working();
+        $this->drain(1);
+        $next = array_shift($this->bus->queued);
+        self::assertNotNull($next);
+        // The worker that took the calls died, and the person stopped the run that hung.
+        $this->store->runs()->noteLostClaim($old->runId, $next['seq']);
+        $this->store->runs()->requestCancel($old->runId);
+        $this->bus->dispatch($next['runId'], $next['unit'], $next['seq'], 0);
+        $this->drain();
+        self::assertSame(ChatRunEnd::StoppedByUser, $this->stored($old->runId)->end);
+        self::assertSame([], $this->tools->runs);
+
+        $this->continuation()->open($old->runId, self::USER_ID);
+        $this->drain(40);
+
+        self::assertSame(['mail' => ChatRunContinuation::MAY_HAVE_RUN, 'entry' => ChatRunContinuation::MAY_HAVE_RUN], $this->results($model->calls[1]['messages']));
+    }
+
+    /** The transcript names them, so the new run waits for the ones still being made and says which were stopped. */
+    public function testTheNewRunKnowsTheMediaOfTheOldOne(): void
+    {
+        $old = $this->working();
+        $media = [['job' => 'job1', 'kind' => 'video', 'label' => 'a sailing boat']];
+        $old->media = $media;
+        $new = new ChatRunState('01JD6Q3Z8Y9X7W6V5T4S3R2Q1P', self::USER_ID, self::CHAT_ID, 5, 'test', 'test-model', 'de', 'Base', [], 1);
+
+        ChatRunContinuation::carry($new, $old);
+
+        self::assertSame($media, $new->media);
+        self::assertSame([0], ChatRunMediaBook::untold($new));
+    }
+
+    public function testEveryCallOfTheLastStepHasOneResultRightBehindIt(): void
     {
         $state = new ChatRunState('01JD6Q3Z8Y9X7W6V5T4S3R2Q1P', self::USER_ID, self::CHAT_ID, 5, 'test', 'test-model', 'de', 'Base', [
             ['role' => 'user', 'content' => 'What changed?'],
@@ -248,17 +306,19 @@ final class ChatRunContinuationTest extends ChatLoopCase
             ['role' => 'tool', 'tool_call_id' => 'a', 'name' => 'web_search', 'content' => 'Three links.'],
             ['role' => 'assistant', 'content' => 'Two more.', 'tool_calls' => [
                 ['id' => 'b', 'type' => 'function', 'function' => ['name' => 'web_search', 'arguments' => '{}']],
-                ['id' => 'c', 'type' => 'function', 'function' => ['name' => 'web_search', 'arguments' => '{}']],
+                ['id' => 'c', 'type' => 'function', 'function' => ['name' => 'web_fetch', 'arguments' => '{}']],
             ]],
             ['role' => 'tool', 'tool_call_id' => 'b', 'name' => 'web_search', 'content' => 'One link.'],
+            ['role' => 'user', 'content' => ChatRunCostGuard::NEARLY_USED],
         ], 1);
         $state->head = 1;
-        $state->finish(ChatRunEnd::StoppedByUser);
+        $state->finish(ChatRunEnd::WorkerLost);
 
-        $transcript = ChatRunContinuation::transcript($state);
+        $transcript = ChatRunContinuation::transcript($state, false);
 
-        self::assertSame(['user', 'assistant', 'tool', 'user'], array_column($transcript, 'role'));
-        self::assertSame(ChatRunContinuation::INSTRUCTION, $transcript[3]['content']);
+        self::assertSame(['user', 'assistant', 'tool', 'assistant', 'tool', 'tool', 'user'], array_column($transcript, 'role'));
+        self::assertSame(['role' => 'tool', 'tool_call_id' => 'c', 'name' => 'web_fetch', 'content' => ChatRunContinuation::MAY_HAVE_RUN], $transcript[5]);
+        self::assertSame(ChatRunContinuation::INSTRUCTION, $transcript[6]['content']);
     }
 
     /** The budget may be topped up by then, and the new run is told again when it is not. */
@@ -271,7 +331,7 @@ final class ChatRunContinuationTest extends ChatLoopCase
         $state->head = 1;
         $state->finish(ChatRunEnd::StoppedByUser);
 
-        self::assertSame(['What changed?', ChatRunContinuation::INSTRUCTION], array_column(ChatRunContinuation::transcript($state), 'content'));
+        self::assertSame(['What changed?', ChatRunContinuation::INSTRUCTION], array_column(ChatRunContinuation::transcript($state, false), 'content'));
     }
 
     public function testARunThatGaveUpIsToldToTryDifferentlyAndKeepsItsAnswer(): void
@@ -283,7 +343,7 @@ final class ChatRunContinuationTest extends ChatLoopCase
         $state->said = 'Looking.';
         $state->finish(ChatRunEnd::Circling, 'I was going in circles. So far: nothing.');
 
-        $transcript = ChatRunContinuation::transcript($state);
+        $transcript = ChatRunContinuation::transcript($state, false);
 
         self::assertSame(['role' => 'assistant', 'content' => 'I was going in circles. So far: nothing.'], $transcript[1]);
         self::assertSame(ChatRunContinuation::INSTRUCTION.ChatRunContinuation::DIFFERENTLY, $transcript[2]['content']);
@@ -312,6 +372,28 @@ final class ChatRunContinuationTest extends ChatLoopCase
         self::assertFalse(ChatRunContinuation::offered('stopped_by_user', $now - 60, false, $now), 'Without its message there is nothing to go on in.');
         self::assertFalse(ChatRunContinuation::offered('stopped_by_user', null, true, $now));
         self::assertFalse(ChatRunContinuation::offered('stopped_by_user', $now - RunCheckpointStore::DEFAULT_RETENTION_HOURS * 3600, true, $now), 'The checkpoint is gone.');
+    }
+
+    /** A run whose first step sends a mail and places an order that waits for its approval. */
+    private function mailThenOrder(): ScriptedChatRunModel
+    {
+        $model = $this->model(new ScriptedChatRunModel(
+            new ChatRunReply('', [['id' => 'mail', 'name' => 'send_mail', 'args' => []], ['id' => 'order', 'name' => 'custom:order', 'args' => []]], 1_000),
+            ScriptedChatRunModel::says('Both are done.'),
+        ));
+        $this->tools->results['send_mail'] = 'Sent to Ada.';
+
+        return $model;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $messages
+     *
+     * @return array<string, string> what the model is told of each call, by call id
+     */
+    private function results(array $messages): array
+    {
+        return array_column(array_filter($messages, static fn (array $message): bool => 'tool' === $message['role']), 'content', 'tool_call_id');
     }
 
     private function refused(string $runId): void
