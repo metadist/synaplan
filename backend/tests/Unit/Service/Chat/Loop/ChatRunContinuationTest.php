@@ -70,7 +70,7 @@ final class ChatRunContinuationTest extends ChatLoopCase
             new ChatRunModelFailed('down'),
             ScriptedChatRunModel::calls(ChatLoopTools::UPDATE_PLAN, ['items' => [['text' => 'Read the release notes', 'state' => 'done']]]),
             ScriptedChatRunModel::says('All done.'),
-            ScriptedChatRunModel::calls(ChatLoopTools::FINISH, ['result' => 'The login was fixed in 4.2.', 'outcome' => 'done']),
+            ScriptedChatRunModel::says('The login was fixed in 4.2.'),
         ));
         $old = $this->ended('I will read the release notes.');
         self::assertSame(ChatRunEnd::ModelFailed, $old->end);

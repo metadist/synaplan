@@ -529,9 +529,8 @@ Synaplan writes a Markdown link to each after the block, in the stream and
 in the stored answer (`AnthropicCitedText`): one per site, none for a page
 linked right before, and the model's own copy of a link just added is left
 out. Only a web address becomes a link. The check before delivery reads
-these links like any other. Claude's finish call, a JSON answer and a
-compaction offer no web tools: they read the pages as text and write their
-own links.
+these links like any other. A wrap-up and a compaction offer no tools: they
+read the pages as text and write their own links.
 
 Every other model, and a Claude model that gets its tools as text, reads
 the pages numbered (`ChatRunNumberedSources`): one number per page across
@@ -547,7 +546,7 @@ can start a hit or a `URL:` line of its own and pass its address off as a
 page of the run. One note in the system prompt asks the model
 to write `[n]` after a fact and no link of its own. Synaplan turns each
 `[n]` into a Markdown link to its page, in the stream and in the stored
-answer, and in the answer of a finish call (`ChatRunCitedNumbers`):
+answer (`ChatRunCitedNumbers`):
 a number right after a word (`in 2026[1]`) is a source only when it names a
 page of the run, so `items[7]` stays as written; the text of a Markdown link
 and code stay as written too, and inline code ends with its line, so a
@@ -556,7 +555,7 @@ run gave is dropped and the fact keeps its words. A site linked right
 before is not linked again, as in Claude's citations, and neither is a page
 whose address the model wrote itself on the same line; a link or address of
 the model's own right after a mark, to the page the mark just linked, is
-dropped. A JSON answer and a compaction are
+dropped. A wrap-up and a compaction are
 not numbered.
 
 A write or a destructive call that runs leaves one `tool.executed` row in

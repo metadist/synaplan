@@ -6,8 +6,8 @@ namespace App\Service\Chat\Loop;
 
 /**
  * How much the model of a run thinks: the options that say so, as the turn's
- * first call was sent with them. Every later step and the finish call get the
- * same ones, so a chosen level holds to the end, and a provider that keys its
+ * first call was sent with them. Every later step gets the same
+ * ones, so a chosen level holds to the end, and a provider that keys its
  * prompt cache on the thinking settings still finds the first call's prefix.
  *
  * `modelFeatures` belongs to them: some providers send a level only for a

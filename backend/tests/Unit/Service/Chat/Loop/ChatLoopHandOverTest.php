@@ -28,6 +28,7 @@ use App\Service\Chat\Loop\ChatLoopTools;
 use App\Service\Chat\Loop\ChatLoopTurn;
 use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunEvents;
+use App\Service\Chat\Loop\ChatRunFinish;
 use App\Service\Chat\Loop\ChatRunLoopLimits;
 use App\Service\Chat\Loop\ChatRunNumberedSources;
 use App\Service\Chat\Loop\ChatRunRecords;
@@ -492,10 +493,10 @@ final class ChatLoopHandOverTest extends ChatLoopCase
     }
 
     /** The first answer already wrote everything and ticked its plan: it is the answer, not a sentence of the step list. */
-    public function testAFirstAnswerThatIsCompleteIsOnlyFinished(): void
+    public function testAFirstAnswerThatIsCompleteIsOnlyAskedForTheRest(): void
     {
         $answer = trim(str_repeat('The release fixed the login for everyone. ', 5));
-        $model = $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::calls(ChatLoopTools::FINISH, ['result' => '', 'outcome' => 'done'])));
+        $model = $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::says(ChatRunFinish::COMPLETE)));
         $turn = $this->turn();
         $chatTurn = $this->chatTurn();
         $call = $turn->prepare($chatTurn, $this->choice(), $this->messages(), [], $this->options());
@@ -506,7 +507,8 @@ final class ChatLoopHandOverTest extends ChatLoopCase
 
         $runId = (string) $meta[ChatRunDelivery::META];
         self::assertCount(1, $model->calls);
-        self::assertSame([ChatLoopTools::FINISH], $model->offered(0));
+        self::assertSame('auto', $model->calls[0]['choice']);
+        self::assertStringContainsString('reply with only the word', (string) $model->calls[0]['messages'][\count($model->calls[0]['messages']) - 1]['content']);
         self::assertSame($answer, ChatRunDelivery::text($this->stored($runId)));
         self::assertSame('', trim(implode('', $this->streamed)));
         self::assertNotContains(ChatRunEvents::SAID, $this->eventNames($runId));

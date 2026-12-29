@@ -53,7 +53,7 @@ final readonly class FacadeChatRunModel implements ChatRunModel
         }
         // Without native tool calls the tools go as text, which the streamed call reads.
         $asText = !$this->loopModels->sendsTools($provider, $state->model);
-        // At the run's level a finish call may think for minutes. Unstreamed, that silence ends it at the client's idle limit.
+        // At the run's level a call nobody listens to may think for minutes. Unstreamed, that silence ends it at the client's idle limit.
         $stream = null !== $onText || $asText || isset($options['reasoning']);
         $onText ??= static function (string $text): void {
         };
@@ -61,14 +61,14 @@ final readonly class FacadeChatRunModel implements ChatRunModel
             $options[TextToolProtocol::OPTION] = true;
         }
         // Claude reads the pages as search results and cites them in a text answer; the transcript keeps the text.
-        // Every other model reads them numbered and writes [n], which becomes the link, also in a finish call's answer.
+        // Every other model reads them numbered and writes [n], which becomes the link.
         $pages = [];
         $flush = null;
         $citation = ChatRunCitationNote::for($provider, $asText);
         $offersWeb = ChatRunSearchResults::offersWeb($tools);
         if ($citation->claude && $offersWeb) {
             $messages = ChatRunSearchResults::forClaude($messages);
-        } elseif (!$citation->claude && ChatRunNumberedSources::answersWithSources($tools)) {
+        } elseif ($offersWeb) {
             $numbered = ChatRunNumberedSources::number($messages);
             $messages = $numbered->messages;
             $pages = $numbered->pages;
@@ -83,8 +83,8 @@ final readonly class FacadeChatRunModel implements ChatRunModel
                 };
             }
         }
-        // The note stands there from the turn's first call on, or once a finish call holds pages.
-        if ($offersWeb || [] !== $pages) {
+        // The note stands there from the turn's first call on.
+        if ($offersWeb) {
             $messages = $citation->onto($messages);
         }
         if ([] !== $tools) {
@@ -114,7 +114,7 @@ final readonly class FacadeChatRunModel implements ChatRunModel
 
         return new ChatRunReply(
             [] === $pages ? $content : ChatRunCitedNumbers::resolve($content, $pages),
-            [] === $pages ? $calls : ChatRunCitedNumbers::inFinish($calls, $pages),
+            $calls,
             self::micro($response['facade_charged_cost'] ?? null),
             $thinking->text(),
             $thinking->ms(),
