@@ -74,11 +74,14 @@ final readonly class WidgetAnswerStore
         $language = (string) ($classification['language'] ?? 'en');
         $language = 'auto' === $language ? 'en' : $language;
 
-        $stored->message->setTopic($topic);
-        $stored->message->setLanguage($language);
-        $stored->message->setStatus('complete');
+        $outgoing = $this->completed($turn, $stored, $answer, $metadata, $topic, $language);
+        if (null === $outgoing) {
+            // The chat, or the question in it, was deleted while the answer was written. Nothing is left that could hold it.
+            $this->keepGeneratedFile($turn, $metadata, null);
+            $this->recordUsage($turn, $stored, $answer, $metadata);
 
-        $outgoing = $this->answerMessage($turn, $stored, $answer, $metadata, $topic, $language);
+            return;
+        }
 
         $session = $this->sessions->getOrCreateSession($turn->widget->getWidgetId(), $turn->session->getSessionId());
         $session->setLastMessage(time());
@@ -100,6 +103,63 @@ final readonly class WidgetAnswerStore
         $this->sessions->generateTitleIfNeeded($session, $turn->owner->getId());
 
         $this->recordUsage($turn, $stored, $answer, $metadata);
+    }
+
+    /**
+     * The visitor's message is complete and its answer is stored, both or
+     * neither. A worker that stops in between leaves the message as it was,
+     * still waiting, so the reaper finds it later and takes it off the
+     * count. A message the reaper failed in the meantime stays failed; the
+     * answer is kept all the same.
+     *
+     * Only those two rows are in the transaction. A generated file is
+     * registered after it: the registrar gives a file its name under a lock
+     * and queues its preview, and both need the file row committed before
+     * they let go.
+     *
+     * The chat's row is held first, then the messages are written. Closing a
+     * widget test deletes the chat in that order too
+     * ({@see \App\Service\Widget\WidgetTestSessionCleanup}): taken the other
+     * way round here, an answer and the deletion of its chat could each wait
+     * for a lock the other holds. An answer that waited for a deletion finds
+     * the chat gone and is not stored. Deleting a chat in the chat list
+     * removes its messages before the chat: an answer that falls in between
+     * finds its question gone, and is not stored either. It would be left
+     * without a chat a moment later.
+     *
+     * @param array<string, mixed> $metadata
+     *
+     * @return Message|null the stored answer; null when its chat or its question is gone
+     */
+    private function completed(WidgetTurn $turn, StoredVisitorMessage $stored, string $answer, array $metadata, string $topic, string $language): ?Message
+    {
+        $connection = $this->em->getConnection();
+        $chatId = $stored->chat->getId();
+        $outgoing = null;
+        $connection->beginTransaction();
+        try {
+            if ((null === $chatId || $this->chats->lockForWrite($chatId)) && null !== $this->sessions->completeVisitorMessage($stored->message)) {
+                $stored->message->setTopic($topic);
+                $stored->message->setLanguage($language);
+                $outgoing = $this->answerMessage($turn, $stored, $answer, $metadata, $topic, $language);
+            }
+            $connection->commit();
+        } catch (\Throwable $e) {
+            $connection->rollBack();
+
+            throw $e;
+        }
+        if (null === $outgoing) {
+            return null;
+        }
+
+        $file = $this->keepGeneratedFile($turn, $metadata, $outgoing->getId());
+        if (null !== $file) {
+            $outgoing->addFile($file);
+            $this->em->flush();
+        }
+
+        return $outgoing;
     }
 
     /**
@@ -167,12 +227,6 @@ final readonly class WidgetAnswerStore
 
         $this->em->persist($outgoing);
         $this->em->flush();
-
-        $file = $this->keepGeneratedFile($turn, $metadata, $outgoing->getId());
-        if (null !== $file) {
-            $outgoing->addFile($file);
-            $this->em->flush();
-        }
 
         return $outgoing;
     }

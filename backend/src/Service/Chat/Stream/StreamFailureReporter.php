@@ -331,7 +331,7 @@ final readonly class StreamFailureReporter
 
         if ($turn->incognito) {
             $incoming->setTopic(Message::FAILED_TOPIC);
-            $incoming->setStatus('error');
+            $incoming->setStatus(Message::STATUS_FAILED);
 
             return null;
         }
@@ -350,7 +350,7 @@ final readonly class StreamFailureReporter
             $this->recordErrorModel($outgoing, $intended['provider'] ?? $provider, $intended['name'] ?? 'unknown', $intended['id'] ?? null, $view);
 
             $incoming->setTopic(Message::FAILED_TOPIC);
-            $incoming->setStatus('error');
+            $incoming->setStatus(Message::STATUS_FAILED);
             $this->em->flush();
 
             return $outgoing->getId();
@@ -418,7 +418,7 @@ final readonly class StreamFailureReporter
     {
         $incoming = $state->incoming();
         $incoming->setTopic(Message::FAILED_TOPIC);
-        $incoming->setStatus('error');
+        $incoming->setStatus(Message::STATUS_FAILED);
 
         if (!$turn->incognito) {
             $state->chat?->updateTimestamp();

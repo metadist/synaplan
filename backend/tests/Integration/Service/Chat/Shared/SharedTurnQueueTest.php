@@ -528,7 +528,7 @@ final class SharedTurnQueueTest extends KernelTestCase
         self::assertSame([], $this->asked, 'they may not spend more than anywhere else');
         $ben = (int) $this->ben->getId();
         self::assertSame([
-            ['IN', $ben, 'error', 'And how high?'],
+            ['IN', $ben, 'failed', 'And how high?'],
             ['OUT', $ben, 'complete', 'Ein Nutzungslimit ist erreicht, deshalb wurde keine Antwort erzeugt.'],
         ], $this->chatRows());
         self::assertNull($this->kept('And how high?'));

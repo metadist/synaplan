@@ -93,14 +93,14 @@ final readonly class TelegramConversation
         try {
             $notes = $this->attach($turn, $inbound, $media);
             if ([] !== $media && 0 === $inbound->getFiles()->count()) {
-                $this->finish($turn, $chat, $inbound, implode("\n", $notes), 'failed');
+                $this->finish($turn, $chat, $inbound, implode("\n", $notes), Message::STATUS_FAILED);
 
                 return;
             }
             if ($this->needsTranscript($media)) {
                 $this->preProcessor->process($inbound);
                 if ('' === trim($inbound->getText())) {
-                    $this->finish($turn, $chat, $inbound, $this->say($turn, 'transcript_empty'), 'failed');
+                    $this->finish($turn, $chat, $inbound, $this->say($turn, 'transcript_empty'), Message::STATUS_FAILED);
 
                     return;
                 }
@@ -153,7 +153,7 @@ final readonly class TelegramConversation
             if ($this->inboundNeedsTranscript($inbound)) {
                 $this->preProcessor->process($inbound);
                 if ('' === trim($inbound->getText())) {
-                    $this->finish($turn, $chat, $inbound, $this->say($turn, 'transcript_empty'), 'failed');
+                    $this->finish($turn, $chat, $inbound, $this->say($turn, 'transcript_empty'), Message::STATUS_FAILED);
 
                     return;
                 }
@@ -305,7 +305,7 @@ final readonly class TelegramConversation
 
         if (empty($result['success'])) {
             $sentence = $this->errors->presentFromResult($result, $turn->locale, false)->userText;
-            $this->finish($turn, $chat, $inbound, $sentence, 'failed', $previous, $replyTo);
+            $this->finish($turn, $chat, $inbound, $sentence, Message::STATUS_FAILED, $previous, $replyTo);
 
             return;
         }
@@ -416,7 +416,7 @@ final readonly class TelegramConversation
         ]);
         $sentence = $this->say($turn, 'failed');
         try {
-            $this->store->setStatus($inbound, 'failed');
+            $this->store->setStatus($inbound, Message::STATUS_FAILED);
             $this->store->store($turn, $chat, $sentence, 'OUT', 'complete', null, [], null, [
                 TelegramMessageStore::META_REPLY_TO => (string) $inbound->getId(),
             ]);

@@ -286,7 +286,7 @@ final class SharedTurnRaceTest extends KernelTestCase
         static::getContainer()->get(StuckChatReaper::class)->reap();
 
         self::assertSame(['unanswered'], array_column($this->rows($this->chat), 'BSTATUS'));
-        self::assertSame(['error'], array_column($this->rows($alone), 'BSTATUS'), 'in a chat of one person it stays as it was');
+        self::assertSame(['failed'], array_column($this->rows($alone), 'BSTATUS'), 'in a chat of one person it fails as every stuck turn does');
     }
 
     /** Nobody watches the turn of a message that waited, so the reason has to stand in the chat. */
@@ -306,7 +306,7 @@ final class SharedTurnRaceTest extends KernelTestCase
         $this->answerWhoWaits();
 
         $rows = $this->rows($this->chat);
-        self::assertSame(['complete', 'error', 'complete'], array_column($rows, 'BSTATUS'));
+        self::assertSame(['complete', 'failed', 'complete'], array_column($rows, 'BSTATUS'));
         self::assertSame(['OUT', $this->ben->getId()], [$rows[2]['BDIRECT'], $rows[2]['BAUTHORID']]);
         self::assertNotSame('', trim($rows[2]['BTEXT']));
         self::assertStringNotContainsString('provider is away', $rows[2]['BTEXT']);

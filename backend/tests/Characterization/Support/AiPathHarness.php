@@ -497,6 +497,7 @@ final class AiPathHarness
         $sessionResolver->method('resolve')->willReturn($session);
         $sessions = $this->createStub(WidgetSessionService::class);
         $sessions->method('getOrCreateSession')->willReturn($session);
+        $sessions->method('completeVisitorMessage')->willReturn(true);
         $sessions->method('checkSessionLimit')->willReturn(['allowed' => true, 'remaining' => 10, 'retry_after' => 0, 'reason' => null]);
 
         $turnGate = new WidgetTurnGate($widgetService, $this->createStub(WidgetDomainGuard::class), $sessionResolver, $sessions, $em, new WidgetVisitorIdentity('characterization', $em, new NullLogger()), new WidgetConnectionLimit(new LimitWindow($this->createStub(RateLimiterFactoryInterface::class), 0), new NullLogger()));
@@ -531,6 +532,9 @@ final class AiPathHarness
         $chat->method('getId')->willReturn(5);
         $stored = new StoredVisitorMessage($chat, $turn->message, []);
 
+        // The chat is there: the answer holds its row before it writes.
+        $chats = $this->createStub(ChatRepository::class);
+        $chats->method('lockForWrite')->willReturn(true);
         $answerStore = new WidgetAnswerStore(
             $sessions,
             $this->createStub(WidgetRealtimeBroadcaster::class),
@@ -539,7 +543,7 @@ final class AiPathHarness
             $this->createStub(ConversationSummaryRefreshDispatcher::class),
             $limits,
             $em,
-            $this->createStub(ChatRepository::class),
+            $chats,
         );
         $answerStore->store($widgetTurn, $stored, (string) $reply->content, [
             'classification' => ['topic' => 'tools:widget-default', 'language' => 'en'],

@@ -12,16 +12,25 @@ use Doctrine\ORM\Event\PostFlushEventArgs;
 use Doctrine\ORM\Events;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Messenger\Stamp\DelayStamp;
 
 /**
  * A finished assistant reply is one event, queued after the row is committed.
  * Streaming flushes (status still processing) and the inbound row of the same
  * turn stay quiet, so watchers reload once when the answer is saved.
+ *
+ * A flush inside a caller's transaction has committed nothing yet in
+ * postFlush. That event goes out delayed, so a watcher that reloads on it
+ * finds the answer. When the caller rolls back instead, the watcher reloads
+ * and finds nothing new.
  */
 #[AsDoctrineListener(event: Events::onFlush)]
 #[AsDoctrineListener(event: Events::postFlush)]
 final class ChatTurnCompletedListener
 {
+    /** How long an event waits for the transaction around its flush to commit. */
+    public const OPEN_TRANSACTION_DELAY_MS = 1000;
+
     /** @var list<int> */
     private array $pending = [];
 
@@ -50,9 +59,12 @@ final class ChatTurnCompletedListener
 
         $chatIds = array_values(array_unique($this->pending));
         $this->pending = [];
+        $stamps = $args->getObjectManager()->getConnection()->isTransactionActive()
+            ? [new DelayStamp(self::OPEN_TRANSACTION_DELAY_MS)]
+            : [];
         foreach ($chatIds as $chatId) {
             try {
-                $this->bus->dispatch(new PublishChatActivity($chatId));
+                $this->bus->dispatch(new PublishChatActivity($chatId), $stamps);
             } catch (\Throwable $e) {
                 $this->logger->warning('Chat turn activity dispatch failed (ignored)', [
                     'chat_id' => $chatId,

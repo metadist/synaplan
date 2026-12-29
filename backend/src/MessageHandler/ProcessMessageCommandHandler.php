@@ -103,7 +103,7 @@ class ProcessMessageCommandHandler
                 'error' => $e->getMessage(),
             ]);
 
-            $message->setStatus('failed');
+            $message->setStatus(Message::STATUS_FAILED);
             $this->em->flush();
 
             throw $e; // Rethrow for Messenger retry logic

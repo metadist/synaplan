@@ -2,9 +2,11 @@
 
 namespace App\Repository;
 
+use App\Entity\Message;
 use App\Entity\WidgetSession;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -18,6 +20,8 @@ class WidgetSessionRepository extends ServiceEntityRepository
      * a visitor's `testing…`: there `_` stands for any character.
      */
     private const NOT_A_TEST = 'SUBSTRING(ws.sessionId, 1, 5) <> :testPrefix';
+    /** The status of a visitor message that got its answer. */
+    private const ANSWERED = 'complete';
 
     public function __construct(ManagerRegistry $registry)
     {
@@ -51,6 +55,82 @@ class WidgetSessionRepository extends ServiceEntityRepository
             $this->getEntityManager()->remove($session);
         }
         $this->getEntityManager()->flush();
+    }
+
+    /**
+     * Fails a visitor message and takes it off its session's cached count,
+     * in one statement the database decides.
+     *
+     * The message changes only while it is not failed yet (and, with
+     * $onlyFromStatus, only while it still has that status), so of several
+     * workers that fail the same message exactly one is told it did. The
+     * count goes down by one from what the row holds at that moment, never
+     * from a number a worker read earlier, and never below zero.
+     *
+     * A session that was deleted since the caller read it has no count to
+     * take from, and neither has a message no session is known for (null).
+     * The message is failed all the same (the join is a left join), under
+     * the same condition, so the reaper does not leave it stuck for its
+     * next run and does not write over a message that moved on.
+     *
+     * @param int|null    $sessionId      the session that counted the message; null when it is not known
+     * @param string|null $onlyFromStatus the status the caller found the message in; a message
+     *                                    another worker moved on since then is left alone
+     *
+     * @return bool whether this call failed the message
+     */
+    public function refundFailedVisitorMessage(?int $sessionId, int $messageId, ?string $onlyFromStatus = null): bool
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            'UPDATE BMESSAGES m LEFT JOIN BWIDGET_SESSIONS s ON s.BID = :session'
+            .' SET m.BSTATUS = :failed, s.BMESSAGECOUNT = GREATEST(s.BMESSAGECOUNT, 1) - 1'
+            .' WHERE m.BID = :message AND m.BSTATUS <> :failed'
+            .(null !== $onlyFromStatus ? ' AND m.BSTATUS = :from' : '')
+        );
+        // No session has the id 0, so an unknown session joins nothing.
+        $statement->bindValue('session', $sessionId ?? 0, ParameterType::INTEGER);
+        $statement->bindValue('message', $messageId, ParameterType::INTEGER);
+        $statement->bindValue('failed', Message::STATUS_FAILED);
+        if (null !== $onlyFromStatus) {
+            $statement->bindValue('from', $onlyFromStatus);
+        }
+
+        return $statement->executeStatement() > 0;
+    }
+
+    /**
+     * Marks a visitor message answered, unless it has failed since it was
+     * read.
+     *
+     * A failed message is off its session's count
+     * ({@see refundFailedVisitorMessage()}) and stays failed. An answer that
+     * arrives after the turn was given up must not bring the message back:
+     * it would be answered and uncounted, and a failure after that would
+     * take it off the count a second time.
+     *
+     * A message whose row is gone was deleted with its chat while the answer
+     * was written. That is neither of the two: there is nothing left to
+     * answer.
+     *
+     * @return bool|null whether the message is answered; false when it had failed and stays failed; null when its row is gone
+     */
+    public function completeVisitorMessage(int $messageId): ?bool
+    {
+        $connection = $this->getEntityManager()->getConnection();
+        $write = $connection->prepare('UPDATE BMESSAGES SET BSTATUS = :complete WHERE BID = :message AND BSTATUS <> :failed');
+        $write->bindValue('complete', self::ANSWERED);
+        $write->bindValue('message', $messageId, ParameterType::INTEGER);
+        $write->bindValue('failed', Message::STATUS_FAILED);
+        $write->executeStatement();
+
+        // The driver reports changed rows, so a message that was answered already counts as none.
+        // The row is read instead; nothing leaves the failed status, and nobody else fails an answered message.
+        $read = $connection->prepare('SELECT BSTATUS FROM BMESSAGES WHERE BID = :message');
+        $read->bindValue('message', $messageId, ParameterType::INTEGER);
+
+        $status = $read->executeQuery()->fetchOne();
+
+        return false === $status ? null : Message::STATUS_FAILED !== $status;
     }
 
     /**
@@ -284,6 +364,27 @@ class WidgetSessionRepository extends ServiceEntityRepository
             ->setParameter('testPrefix', WidgetSession::TEST_PREFIX)
             ->getQuery()
             ->getSingleScalarResult() ?? 0;
+    }
+
+    /**
+     * These sessions by their id, in one query. A session that was deleted
+     * is not in the answer.
+     *
+     * @param list<int> $ids
+     *
+     * @return array<int, WidgetSession>
+     */
+    public function findByIds(array $ids): array
+    {
+        if ([] === $ids) {
+            return [];
+        }
+        $found = [];
+        foreach ($this->findBy(['id' => $ids]) as $session) {
+            $found[(int) $session->getId()] = $session;
+        }
+
+        return $found;
     }
 
     /**

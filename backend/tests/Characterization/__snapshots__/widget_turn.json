@@ -2248,7 +2248,7 @@
             "session": {
                 "chat": true,
                 "country": null,
-                "message_count": 1,
+                "message_count": 0,
                 "mode": "ai",
                 "preview": "Hello, I need help"
             }

@@ -393,7 +393,9 @@ class MessageRepository extends ServiceEntityRepository
      * @param int|null    $chatId         Chat ID; returns 0 when null (no chat attached yet)
      * @param string|null $direction      Filter by 'IN' or 'OUT' (null = all)
      * @param int|null    $sinceTimestamp Inclusive lower bound on `BUNIXTIMES` (null = no lower bound)
-     * @param bool        $excludeFailed  Exclude messages with `BSTATUS = 'failed'` (default true)
+     * @param bool        $excludeFailed  Exclude failed turns ({@see Message::STATUS_FAILED}, default true).
+     *                                    A row an earlier release stored as `error` stays counted: the
+     *                                    session counter beside this count was never stepped down for it.
      */
     public function countByChatId(
         ?int $chatId,
@@ -424,7 +426,7 @@ class MessageRepository extends ServiceEntityRepository
 
         if ($excludeFailed) {
             $qb->andWhere('m.status <> :failed')
-                ->setParameter('failed', 'failed');
+                ->setParameter('failed', Message::STATUS_FAILED);
         }
 
         return (int) $qb->getQuery()->getSingleScalarResult();
@@ -454,7 +456,7 @@ class MessageRepository extends ServiceEntityRepository
 
         if ($excludeFailed) {
             $qb->andWhere('m.status <> :failed')
-                ->setParameter('failed', 'failed');
+                ->setParameter('failed', Message::STATUS_FAILED);
         }
 
         $rows = $qb->getQuery()->getArrayResult();
