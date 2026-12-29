@@ -480,6 +480,21 @@ describe('chat runs store', () => {
     expect(runs.forMessage('local-1', null)?.continuable).toBe(true)
   })
 
+  it('asks again when it had read the run while that still worked', async () => {
+    signIn()
+    api.fetchChatRuns.mockResolvedValue([view({ status: 'running', continuable: false })])
+    api.fetchChatRun.mockResolvedValue(view({ status: 'stopped', continuable: true }))
+    const runs = useChatRunsStore()
+    await runs.openChat(7)
+
+    runs.ingestStream('local-1', 7, { run_id: RUN, event: 'run.ended', status: 'stopped' })
+    expect(runs.cards[RUN].continuable).toBeNull()
+
+    await runs.settle(RUN)
+
+    expect(runs.cards[RUN].continuable).toBe(true)
+  })
+
   it('shows what a waiting run asks and lets the question leave once it resumed', async () => {
     signIn()
     const questions = [

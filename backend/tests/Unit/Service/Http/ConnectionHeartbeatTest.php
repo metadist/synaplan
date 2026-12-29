@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Http;
 
+use App\Service\Exception\StreamCancelledException;
 use App\Service\Http\ConnectionHeartbeat;
 use App\Service\Http\HeartbeatHttpClient;
 use App\Tests\Support\UploadReceiver;
@@ -147,6 +148,37 @@ final class ConnectionHeartbeatTest extends TestCase
         });
 
         self::assertSame(['inner', 'outer'], $beats);
+    }
+
+    public function testAfterAStopNoFurtherRequestIsSent(): void
+    {
+        $sent = 0;
+        $silence = function (): \Generator {
+            $this->clock->sleep(1);
+            yield '.';
+        };
+        $heartbeat = new ConnectionHeartbeat($this->clock, new NullLogger());
+        $client = new HeartbeatHttpClient(new MockHttpClient(static function () use (&$sent, $silence): MockResponse {
+            ++$sent;
+
+            return new MockResponse($silence());
+        }), $heartbeat);
+
+        try {
+            $heartbeat->stoppable(static fn (): bool => true, static function () use ($client): string {
+                try {
+                    return $client->request('GET', 'https://model.test')->getContent();
+                } catch (\Throwable) {
+                    // A provider's own second try.
+                    return $client->request('GET', 'https://model.test')->getContent();
+                }
+            });
+            self::fail('The Stop must end the work.');
+        } catch (StreamCancelledException) {
+        }
+
+        self::assertSame(1, $sent);
+        self::assertNull($heartbeat->stop(), 'the next call starts without it');
     }
 
     /** @param \Closure(): bool $beat */

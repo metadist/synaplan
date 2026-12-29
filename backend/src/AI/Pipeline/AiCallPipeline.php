@@ -8,6 +8,7 @@ use App\AI\Exception\StructuredOutputViolationException;
 use App\AI\Stream\StreamChunk;
 use App\Observability\EventRingStore;
 use App\Service\Exception\StreamCancelledException;
+use App\Service\Http\ConnectionHeartbeat;
 use App\Service\Infrastructure\DatabaseConnectionRelease;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -42,6 +43,7 @@ final readonly class AiCallPipeline
         ?\Closure $clockNs = null,
         private ?\Closure $flagReader = null,
         private ?DatabaseConnectionRelease $connections = null,
+        private ?ConnectionHeartbeat $requests = null,
     ) {
         $this->clockNs = $clockNs ?? static fn (): int => hrtime(true);
         $this->hooks = self::sortHooks($hooks);
@@ -199,10 +201,15 @@ final readonly class AiCallPipeline
         try {
             try {
                 $value = $transport($call, $wrappedChunk);
+                $stop = $this->requests?->stop();
+                $stop?->carryUsage(\is_array($value) && \is_array($value['usage'] ?? null) ? array_filter($value['usage'], static fn (mixed $count): bool => \is_int($count) || \is_float($count)) : []);
             } catch (\Throwable $thrown) {
-                // A provider may wrap what the chunk callback threw into an
-                // error of its own. Stop is still Stop, not a provider failure.
-                throw StreamCancelledException::within($thrown) ?? $thrown;
+                // A provider may wrap the Stop into an error of its own, or
+                // lose it. Stop is still Stop, not a provider failure.
+                $stop = StreamCancelledException::within($thrown) ?? $this->requests?->stop() ?? throw $thrown;
+            }
+            if (null !== $stop) {
+                throw $stop;
             }
             $providerMs = (($this->clockNs)() - $providerStart) / 1_000_000.0;
         } catch (StreamCancelledException $cancelled) {

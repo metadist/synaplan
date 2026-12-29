@@ -27,6 +27,7 @@ use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStore;
 use App\Service\Chat\Loop\FacadeChatRunModel;
 use App\Service\Chat\Loop\MessengerChatRunUnitBus;
+use App\Service\Http\ConnectionHeartbeat;
 use App\Service\ModelConfigService;
 use App\Tests\Support\ChatOfOnePerson;
 use App\Tests\Unit\Service\Run\MemoryRunKeys;
@@ -44,8 +45,8 @@ final class ChatRunEdgesTest extends TestCase
     public function testTheModelCallIsBilledOnTheTurnsModelAndItsToolCallsAreRead(): void
     {
         $ai = $this->createMock(AiFacade::class);
-        $ai->expects(self::once())->method('chat')
-            ->with(self::anything(), 7, self::callback(static fn (array $o): bool => 'anthropic' === $o['provider'] && 'claude-sonnet-5-5' === $o['model']
+        $ai->expects(self::once())->method('chatStream')
+            ->with(self::anything(), self::isCallable(), 7, self::callback(static fn (array $o): bool => 'anthropic' === $o['provider'] && 'claude-sonnet-5-5' === $o['model']
                 && 'chat-run-'.self::RUN_ID === $o['usage_turn_id'] && 'auto' === $o['tool_choice'] && 1 === \count($o['tools'])))
             ->willReturn([
                 'content' => 'Looking.',
@@ -65,7 +66,6 @@ final class ChatRunEdgesTest extends TestCase
     {
         $ai = $this->createMock(AiFacade::class);
         // Only the streamed call reads the text protocol, listener or not.
-        $ai->expects(self::never())->method('chat');
         $ai->expects(self::once())->method('chatStream')
             ->with(self::anything(), self::isCallable(), 7, self::callback(static fn (array $o): bool => true === $o[TextToolProtocol::OPTION] && 'required' === $o['tool_choice'] && 1 === \count($o['tools'])))
             ->willReturnCallback(static function (array $messages, callable $chunk): array {
@@ -83,8 +83,8 @@ final class ChatRunEdgesTest extends TestCase
     public function testAModelWithToolCallsIsNotAskedForTheTextProtocol(): void
     {
         $ai = $this->createMock(AiFacade::class);
-        $ai->expects(self::once())->method('chat')
-            ->with(self::anything(), 7, self::callback(static fn (array $o): bool => !isset($o[TextToolProtocol::OPTION]) && 1 === \count($o['tools'])))
+        $ai->expects(self::once())->method('chatStream')
+            ->with(self::anything(), self::isCallable(), 7, self::callback(static fn (array $o): bool => !isset($o[TextToolProtocol::OPTION]) && 1 === \count($o['tools'])))
             ->willReturn(['content' => 'Plain answer.']);
 
         $this->model($ai, true)->call($this->state('anthropic'), [], [['type' => 'function', 'function' => ['name' => 'web_search']]], 'auto');
@@ -99,7 +99,7 @@ final class ChatRunEdgesTest extends TestCase
         ];
         $sent = [];
         $ai = $this->createMock(AiFacade::class);
-        $ai->expects(self::exactly(2))->method('chat')
+        $ai->expects(self::exactly(2))->method('chatStream')
             ->willReturnCallback(static function (array $m) use (&$sent): array {
                 $sent[] = $m[1]['content'];
 
@@ -152,7 +152,7 @@ final class ChatRunEdgesTest extends TestCase
         ];
         $sent = [];
         $ai = $this->createMock(AiFacade::class);
-        $ai->expects(self::exactly(2))->method('chat')
+        $ai->expects(self::exactly(2))->method('chatStream')
             ->willReturnCallback(static function (array $m) use (&$sent): array {
                 $sent[] = $m;
 
@@ -171,7 +171,6 @@ final class ChatRunEdgesTest extends TestCase
     public function testWithAListenerTheCallStreamsAndPassesOnlyTheVisibleText(): void
     {
         $ai = $this->createMock(AiFacade::class);
-        $ai->expects(self::never())->method('chat');
         $ai->expects(self::once())->method('chatStream')
             ->with(self::anything(), self::isCallable(), 7, self::callback(static fn (array $o): bool => 'auto' === $o['tool_choice'] && 1 === \count($o['tools'])))
             ->willReturnCallback(static function (array $messages, callable $chunk): array {
@@ -192,11 +191,9 @@ final class ChatRunEdgesTest extends TestCase
         self::assertSame(1_000, $reply->costMicro);
     }
 
-    /** At a high level a call can think longer than an unstreamed one may be silent. */
-    public function testACallNobodyListensToThinksAtTheRunsLevelAndStreams(): void
+    public function testACallNobodyListensToThinksAtTheRunsLevel(): void
     {
         $ai = $this->createMock(AiFacade::class);
-        $ai->expects(self::never())->method('chat');
         $ai->expects(self::once())->method('chatStream')
             ->with(self::anything(), self::isCallable(), 7, self::callback(static fn (array $o): bool => true === $o['reasoning'] && 'max' === $o['reasoning_effort'] && 'auto' === $o['tool_choice']))
             ->willReturn(['content' => 'COMPLETE']);
@@ -216,8 +213,7 @@ final class ChatRunEdgesTest extends TestCase
     {
         $sent = [];
         $ai = $this->createMock(AiFacade::class);
-        $ai->expects(self::never())->method('chatStream');
-        $ai->expects(self::once())->method('chat')->willReturnCallback(static function (array $messages, ?int $userId, array $options) use (&$sent): array {
+        $ai->expects(self::once())->method('chatStream')->willReturnCallback(static function (array $messages, callable $onChunk, ?int $userId, array $options) use (&$sent): array {
             $sent = $options;
 
             return ['content' => 'ok'];
@@ -236,7 +232,7 @@ final class ChatRunEdgesTest extends TestCase
     public function testAProviderFailureBecomesAModelFailure(): void
     {
         $ai = $this->createStub(AiFacade::class);
-        $ai->method('chat')->willThrowException(new ProviderException('boom', 'anthropic'));
+        $ai->method('chatStream')->willThrowException(new ProviderException('boom', 'anthropic'));
 
         $this->expectException(ChatRunModelFailed::class);
         $this->model($ai, true)->call($this->state('anthropic'), [], [], null);
@@ -339,7 +335,9 @@ final class ChatRunEdgesTest extends TestCase
         $loopModels = $this->createStub(ChatLoopModels::class);
         $loopModels->method('sendsTools')->willReturn($tools);
 
-        return new FacadeChatRunModel($ai, $this->createStub(ModelConfigService::class), $loopModels, new ToolCallParser(), new NullLogger());
+        $clock = new MockClock('2026-11-20 09:00:00');
+
+        return new FacadeChatRunModel($ai, $this->createStub(ModelConfigService::class), $loopModels, new ToolCallParser(), new NullLogger(), new ConnectionHeartbeat($clock, new NullLogger()), new ChatRunStore(new MemoryRunKeys($clock), $clock));
     }
 
     private function state(string $provider): ChatRunState

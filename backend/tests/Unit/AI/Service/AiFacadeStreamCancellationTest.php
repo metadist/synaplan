@@ -12,6 +12,7 @@ use App\AI\Interface\ChatProviderInterface;
 use App\AI\Provider\AnthropicProvider;
 use App\AI\Service\AiFacade;
 use App\AI\Service\ProviderRegistry;
+use App\AI\Tool\TextToolProtocol;
 use App\Entity\Model;
 use App\Entity\User;
 use App\Repository\ConfigRepository;
@@ -34,6 +35,7 @@ use App\Service\Usage\LegacyUsageWriter;
 use App\Service\Usage\TranscriptionUsageRecorder;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\NullLogger;
@@ -119,6 +121,48 @@ class AiFacadeStreamCancellationTest extends TestCase
         $this->assertGreaterThan(250, $stored['prompt_tokens'], 'the whole prompt counts, not the user line alone');
         $this->assertGreaterThan(50, $stored['completion_tokens'], 'streamed reasoning counts as output');
         $this->assertSame('cancelled', json_decode((string) $stored['metadata'], true)['status'] ?? null);
+    }
+
+    /**
+     * A document is written into the argument of a tool call. Nobody sees that
+     * text while it streams, but the provider bills it as output.
+     *
+     * @param array<string, mixed> $options
+     * @param list<mixed>          $chunks
+     */
+    #[DataProvider('toolCalls')]
+    public function testAStopWhileTheModelWritesAToolCallBillsWhatItWrote(array $options, array $chunks): void
+    {
+        $provider = $this->createStub(ChatProviderInterface::class);
+        $provider->method('getName')->willReturn('openrouter');
+        $provider->method('chatStream')->willReturnCallback(static function (array $messages, callable $onChunk) use ($chunks): array {
+            foreach ($chunks as $chunk) {
+                $onChunk($chunk);
+            }
+
+            throw new StreamCancelledException('Stream cancelled by user');
+        });
+        $stored = [];
+        $facade = $this->facade($provider);
+        $facade->setUsageMeter($this->usageMeter($stored));
+
+        try {
+            $facade->chatStream([['role' => 'user', 'content' => 'Write the report']], static function (): void {}, 7, ['model' => 'z-ai/glm-5.4', 'tools' => [['type' => 'function', 'function' => ['name' => 'create_document']]]] + $options);
+            $this->fail('The cancellation must reach the caller');
+        } catch (StreamCancelledException) {
+        }
+
+        $this->assertGreaterThanOrEqual(1_000, $stored['completion_tokens'] ?? 0, '4,000 bytes of the document were written');
+    }
+
+    /** @return iterable<string, array{array<string, mixed>, list<mixed>}> */
+    public static function toolCalls(): iterable
+    {
+        yield 'a native tool call' => [[], [
+            ['type' => 'tool_call_delta', 'index' => 0, 'id' => 'c1', 'name' => 'create_document', 'arguments' => ''],
+            ['type' => 'tool_call_delta', 'index' => 0, 'id' => null, 'name' => null, 'arguments' => str_repeat('text', 1_000)],
+        ]];
+        yield 'a tool call written as text' => [[TextToolProtocol::OPTION => true], [TextToolProtocol::OPEN, str_repeat('text', 1_000)]];
     }
 
     /**

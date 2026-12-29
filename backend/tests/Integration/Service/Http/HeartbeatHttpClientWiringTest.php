@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Service\Http;
 
+use App\AI\Pipeline\AiCallPipeline;
+use App\AI\Service\AiFacade;
 use App\Service\Http\ConnectionHeartbeat;
 use App\Tests\Support\UploadReceiver;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -35,5 +37,16 @@ final class HeartbeatHttpClientWiringTest extends KernelTestCase
 
         self::assertSame('done', $answer);
         self::assertGreaterThan(0, $beats);
+    }
+
+    /** Without it a Stop that a client library loses would count as a failure of the provider, unbilled. */
+    public function testThePipelineOfTheFacadeAsksTheSameHeartbeatForAStop(): void
+    {
+        $heartbeat = static::getContainer()->get(ConnectionHeartbeat::class);
+        self::assertInstanceOf(ConnectionHeartbeat::class, $heartbeat);
+        $facade = static::getContainer()->get(AiFacade::class);
+        self::assertInstanceOf(AiFacade::class, $facade);
+
+        self::assertSame($heartbeat, new \ReflectionProperty(AiCallPipeline::class, 'requests')->getValue($facade->pipeline()));
     }
 }

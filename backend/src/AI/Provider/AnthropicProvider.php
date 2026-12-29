@@ -1462,7 +1462,12 @@ class AnthropicProvider implements ChatProviderInterface, ToolCallingChatProvide
     private function parseSSEStream(ResponseInterface $response, callable $callback, ?ToolCallAccumulator $toolCalls = null): array
     {
         $decoder = $this->streamDecoder(null !== $toolCalls);
-        $callback = UsageAtStop::carriedBy($callback, $decoder->usage(...));
+
+        return UsageAtStop::carriedOutOf(fn (): array => $this->readEvents($decoder, $response, $callback, $toolCalls), $decoder->usage(...));
+    }
+
+    private function readEvents(AnthropicStreamDecoder $decoder, ResponseInterface $response, callable $callback, ?ToolCallAccumulator $toolCalls): array
+    {
         foreach ($this->httpClient->stream($response) as $chunk) {
             if ($chunk->isLast()) {
                 break;

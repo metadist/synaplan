@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Service\Chat\Loop;
 
 /**
- * The person's Stop of a run that has not ended. The run itself stops at
- * its next step: a unit that is underway sees the stop before its next
- * paid call. What the run started in the background does not wait for
- * that step: its pictures, films and speech are stopped here, so none of
+ * The person's Stop of a run that has not ended. The run itself stops
+ * within a second while its model writes or thinks, otherwise before its
+ * next paid call. What the run started in the background does not wait for
+ * that: its pictures, films and speech are stopped here, so none of
  * them lands in the chat once the run has ended, and a film is not
  * rendered on.
  */
