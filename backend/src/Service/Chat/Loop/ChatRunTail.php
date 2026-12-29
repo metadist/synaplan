@@ -7,6 +7,7 @@ namespace App\Service\Chat\Loop;
 use App\Service\Exception\StreamCancelledException;
 use App\Service\Media\MediaCancellationStore;
 use App\Service\Message\ProgressCallback;
+use App\Service\Run\RunStoreUnavailable;
 use Psr\Clock\ClockInterface;
 
 /**
@@ -43,7 +44,7 @@ final readonly class ChatRunTail
     /**
      * @param callable(string): void $onText
      *
-     * @return ChatRunState|null the run as it was when the stream stopped following it
+     * @return ChatRunState|null the run as it was when the stream stopped following it; null when the run is gone or its store did not answer
      *
      * @throws StreamCancelledException when the person pressed Stop
      */
@@ -54,8 +55,17 @@ final readonly class ChatRunTail
         $until = $now + (int) self::FOLLOW_SECONDS;
         $spoke = $now;
         while (true) {
-            $state = $this->store->load($runId);
-            foreach ($this->events->replay($runId, $after) as $event) {
+            try {
+                $state = $this->store->load($runId);
+                $events = $this->events->replay($runId, $after);
+            } catch (RunStoreUnavailable) {
+                // As at the deadline: the worker goes on with the run, which posts its answer itself.
+                // The page follows it from here; it may not have heard of the run yet.
+                self::stillWorking($progress, $runId);
+
+                return null;
+            }
+            foreach ($events as $event) {
                 $after = $event['seq'];
                 $spoke = $this->clock->now()->getTimestamp();
                 if (ChatRunEvents::TEXT === $event['event']) {
@@ -82,9 +92,14 @@ final readonly class ChatRunTail
             }
             if ($now - $spoke >= self::KEEPALIVE_SECONDS) {
                 $spoke = $now;
-                ProgressCallback::notify($progress, self::STATUS, 'working', ['run_id' => $runId, 'event' => 'working']);
+                self::stillWorking($progress, $runId);
             }
             $this->events->await($runId, $after, self::WAIT_MS);
         }
+    }
+
+    private static function stillWorking(?callable $progress, string $runId): void
+    {
+        ProgressCallback::notify($progress, self::STATUS, 'working', ['run_id' => $runId, 'event' => 'working']);
     }
 }

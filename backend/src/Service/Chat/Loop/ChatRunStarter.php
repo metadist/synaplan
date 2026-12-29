@@ -8,6 +8,7 @@ use App\Service\Chat\Incognito\IncognitoSessions;
 use App\Service\Run\RunKeys;
 use App\Service\Run\RunService;
 use App\Service\Run\RunStart;
+use App\Service\Run\RunStoreUnavailable;
 use Psr\Clock\ClockInterface;
 
 /**
@@ -55,8 +56,12 @@ final readonly class ChatRunStarter
             throw $e;
         }
         if ($start->opened) {
-            $this->events->append($start->runId, ChatRunEvents::STARTED, ['chat_id' => $request->chatId]);
-            $this->announce($start->runId, $seeded, null !== $request->continues);
+            try {
+                $this->events->append($start->runId, ChatRunEvents::STARTED, ['chat_id' => $request->chatId]);
+                $this->announce($start->runId, $seeded, null !== $request->continues);
+            } catch (RunStoreUnavailable) {
+                // The run is queued and will answer: only the first lines of its step list are missing.
+            }
         }
 
         return $start;
