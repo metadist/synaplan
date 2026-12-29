@@ -83,13 +83,16 @@ import type { useEmptyLanding } from '@/composables/useEmptyLanding'
 import type { useLiveStageChat } from '@/composables/useLiveStageChat'
 import type { usePinnedAssistantThread } from '@/composables/usePinnedAssistantThread'
 import { useDateFormat } from '@/composables/useDateFormat'
+import { useSharedChatLive } from '@/composables/useSharedChatLive'
 import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
 import { useGuestStore } from '@/stores/guest'
 import { useHistoryStore, type Message, type MessageFile } from '@/stores/history'
 import { useIncognitoStore } from '@/stores/incognito'
 import { useResearchStore } from '@/stores/research'
+import { useSharedChatStore } from '@/stores/sharedChat'
 import { groupMessagesByDay, lookDeeperInput } from '@/utils/chatTurns'
+import { withAnswerInTheMaking, withoutRepeatedQuestions } from '@/utils/readAlong'
 
 /** The messages of the active chat, or its empty state, inside the scroll area. */
 const props = defineProps<{
@@ -115,13 +118,27 @@ const guestStore = useGuestStore()
 const configStore = useConfigStore()
 const incognitoStore = useIncognitoStore()
 const researchStore = useResearchStore()
+const shared = useSharedChatStore()
 const { getDateLabel } = useDateFormat()
 
 const { rewrites, controls, timeline } = props.turns
 const { processingStatus, processingMetadata } = props.turns.session
 const { agentId: pinnedAgentId, starterPrompts: pinnedStarterPrompts } = props.pinned
 
-const groupedMessages = computed(() => groupMessagesByDay(historyStore.messages, getDateLabel))
+const shownMessages = computed(() =>
+  shared.active
+    ? withAnswerInTheMaking(
+        withoutRepeatedQuestions(historyStore.messages, shared.askedAgain, shared.readerId),
+        shared.answer
+      )
+    : historyStore.messages
+)
+const groupedMessages = computed(() => groupMessagesByDay(shownMessages.value, getDateLabel))
+
+useSharedChatLive({
+  isStreaming: () => props.turns.isStreaming.value,
+  resume: props.turns.run.resumeIfAny,
+})
 
 /** Look deeper under a direct answer: start the research the chat skipped. */
 function lookDeeper(message: Message): void {

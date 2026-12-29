@@ -33,7 +33,7 @@ final class WaitingTurnTest extends TestCase
             caller: new StreamCaller($person, 'fr', clientCountry: 'FR', clientTimezone: 'Europe/Paris'),
             chatId: '9',
             trackId: '4711',
-            input: new StreamUserInput('And how high?', [3], null, new StreamQuote('Two metres.', 8)),
+            input: new StreamUserInput('And how high?', [3], null, new StreamQuote('Two metres.', 8), editOf: 12),
             options: new StreamTurnOptions(
                 reasoning: true,
                 reasoningEffort: 'high',
@@ -57,7 +57,7 @@ final class WaitingTurnTest extends TestCase
         self::assertEquals($turn->input->quote, $back->input->quote);
         self::assertSame(['9', '4711', 'And how high?'], [$back->chatId, $back->trackId, $back->input->message]);
         self::assertSame([], $back->input->fileIds, 'its files already hang on the message');
-        self::assertSame(31, $back->input->waitingMessageId);
+        self::assertSame([31, 12], [$back->input->waitingMessageId, $back->input->editOf]);
         self::assertNotSame('', (string) $back->assignedRunId);
         self::assertNull($back->rateLimitError);
     }
@@ -77,7 +77,7 @@ final class WaitingTurnTest extends TestCase
 
         $kept = json_decode((string) $message->getMeta(WaitingTurn::META), true);
         self::assertIsArray($kept);
-        self::assertSame(['uiLanguage', 'clientCountry', 'clientTimezone', 'options'], array_keys($kept));
+        self::assertSame(['uiLanguage', 'clientCountry', 'clientTimezone', 'editOf', 'options'], array_keys($kept));
     }
 
     /**

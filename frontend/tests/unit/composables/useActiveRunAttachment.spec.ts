@@ -160,6 +160,21 @@ describe('useActiveRunAttachment', () => {
     expect(options.attach).toHaveBeenCalledTimes(1)
   })
 
+  it('does not bring back a turn the person stopped while the server still ends it', async () => {
+    history.messages = [{ id: 'a', backendMessageId: 11 }, { id: 'in-progress-turn' }]
+    history.activeRun = { runId: 'run-2', trackId: '42', replyMessageId: 11 }
+    const { run, options } = setup()
+    // Stopped before the server named the run.
+    run.noteStopped(42)
+    await run.resumeIfAny()
+    expect(options.attach).not.toHaveBeenCalled()
+    expect(history.messages.map((row) => row.id)).toEqual(['a'])
+
+    history.activeRun = { runId: 'run-3', trackId: '43' }
+    await run.resumeIfAny()
+    expect(options.attach).toHaveBeenCalledTimes(1)
+  })
+
   it('attaches again after forget, and reads the guest run for a guest', async () => {
     guest.activeRun = { runId: 'g-1', trackId: '5' }
     const { run, options } = setup({ guest: true })

@@ -104,6 +104,6 @@ onMounted(async () => {
 .marketing-news-cover {
   aspect-ratio: 16 / 9;
   overflow: hidden;
-  background-color: var(--bg-secondary);
+  background-color: var(--bg-chip);
 }
 </style>

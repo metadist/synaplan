@@ -61,7 +61,7 @@
             <input
               v-model="newTarget"
               type="text"
-              class="w-full pl-8 pr-2 py-2 text-sm rounded-xl bg-black/[0.04] dark:bg-white/[0.04] border border-black/[0.06] dark:border-white/[0.06] txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/30 transition-all"
+              class="w-full pl-8 pr-2 py-2 text-sm rounded-xl bg-black/[0.04] dark:bg-white/[0.04] border border-black/[0.06] dark:border-white/[0.06] txt-primary focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/30 transition-all"
               :placeholder="$t('files.folderPicker.newPlaceholder')"
               @keyup.enter="$emit('move', newTarget.trim())"
               @click.stop

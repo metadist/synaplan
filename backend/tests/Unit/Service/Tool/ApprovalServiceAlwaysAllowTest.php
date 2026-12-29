@@ -13,6 +13,7 @@ use App\Service\Tool\ApprovalRealtimeNotifier;
 use App\Service\Tool\ApprovalService;
 use App\Service\Tool\ToolsConfig;
 use App\Tests\Support\ApprovalArgsFactory;
+use App\Tests\Support\ApprovalRowFactory;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -55,7 +56,7 @@ final class ApprovalServiceAlwaysAllowTest extends TestCase
         $actor = $this->createStub(User::class);
         $actor->method('getId')->willReturn(self::OWNER);
 
-        $service = new ApprovalService($approvals, new ApprovalArgsRedactor(), ApprovalArgsFactory::create(), $config, $this->createStub(ApprovalRealtimeNotifier::class), $this->createStub(AuditLogWriter::class));
+        $service = new ApprovalService($approvals, new ApprovalArgsRedactor(), ApprovalArgsFactory::create(), $config, $this->createStub(ApprovalRealtimeNotifier::class), $this->createStub(AuditLogWriter::class), ApprovalRowFactory::create());
         $service->approve(1, $actor, true, $sentKey);
 
         self::assertSame(Approval::STATUS_APPROVED, $approval->getStatus());
@@ -85,12 +86,12 @@ final class ApprovalServiceAlwaysAllowTest extends TestCase
     public function testTheCardOffersItOnlyWhereItIsKept(string $requestedBy, string $tool, string $sideEffect, bool $offered): void
     {
         $approval = new Approval(self::OWNER, $requestedBy, $tool, $sideEffect, time() + 3600);
-        $service = new ApprovalService($this->createStub(ApprovalRepository::class), new ApprovalArgsRedactor(), ApprovalArgsFactory::create(), $this->createStub(ToolsConfig::class), $this->createStub(ApprovalRealtimeNotifier::class), $this->createStub(AuditLogWriter::class));
+        $service = new ApprovalService($this->createStub(ApprovalRepository::class), new ApprovalArgsRedactor(), ApprovalArgsFactory::create(), $this->createStub(ToolsConfig::class), $this->createStub(ApprovalRealtimeNotifier::class), $this->createStub(AuditLogWriter::class), ApprovalRowFactory::create());
 
-        self::assertSame($offered, $service->toArray($approval)['canAlwaysAllow']);
+        self::assertSame($offered, $service->toArray($approval, new User())['canAlwaysAllow']);
 
         $approval->markApproved(self::OWNER);
-        self::assertFalse($service->toArray($approval)['canAlwaysAllow'], 'decided already');
+        self::assertFalse($service->toArray($approval, new User())['canAlwaysAllow'], 'decided already');
     }
 
     public function testWithoutTheChoiceNothingIsKept(): void
@@ -103,6 +104,6 @@ final class ApprovalServiceAlwaysAllowTest extends TestCase
         $actor = $this->createStub(User::class);
         $actor->method('getId')->willReturn(self::OWNER);
 
-        (new ApprovalService($approvals, new ApprovalArgsRedactor(), ApprovalArgsFactory::create(), $config, $this->createStub(ApprovalRealtimeNotifier::class), $this->createStub(AuditLogWriter::class)))->approve(1, $actor);
+        (new ApprovalService($approvals, new ApprovalArgsRedactor(), ApprovalArgsFactory::create(), $config, $this->createStub(ApprovalRealtimeNotifier::class), $this->createStub(AuditLogWriter::class), ApprovalRowFactory::create()))->approve(1, $actor);
     }
 }

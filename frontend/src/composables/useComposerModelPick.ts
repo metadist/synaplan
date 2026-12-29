@@ -4,6 +4,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useChatModelPickStore, type PickPlace } from '@/stores/chatModelPick'
 import { useChatsStore } from '@/stores/chats'
 import { useIncognitoStore } from '@/stores/incognito'
+import { useIncomingStore } from '@/stores/incoming'
 import { useProjectChatsStore } from '@/stores/projectChats'
 
 /**
@@ -24,6 +25,7 @@ export function useComposerModelPick(held: Ref<boolean>): WritableComputedRef<nu
   const auth = useAuthStore()
   const incognito = useIncognitoStore()
   const projectChats = useProjectChatsStore()
+  const incoming = useIncomingStore()
   const aiConfig = useAiConfigStore()
 
   const place = computed<PickPlace>(() => {
@@ -35,7 +37,9 @@ export function useComposerModelPick(held: Ref<boolean>): WritableComputedRef<nu
   )
   const usable = computed(() => new Set((aiConfig.models.CHAT ?? []).map((model) => model.id)))
 
-  const isInProject = (chatId: number) => projectChats.projectIdOfChat.has(chatId)
+  // A chat of somebody else that takes messages lies in a project of theirs.
+  const isInProject = (chatId: number) =>
+    projectChats.projectIdOfChat.has(chatId) || incoming.chatIds.has(chatId)
 
   function choose(picked: number | null): void {
     const at = place.value

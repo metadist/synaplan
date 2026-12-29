@@ -55,11 +55,11 @@ final class SharedChatEveryRouteTest extends WebTestCase
     /** Stands in both. The searches ask for it, so that an answer that repeats the question shows neither. */
     private const SEARCHED_WORD = 'walnut';
 
-    /** What Ana's own answers cost, in tokens and in money: nobody else ever reads it, not in the shared chat either. */
-    private const HER_AMOUNTS = ['987654321', '0.424242'];
+    /** What Ana's own answers cost, in tokens and in money, and what the AI thought before them: nobody else ever reads it, not in the shared chat either. */
+    private const HER_AMOUNTS = ['987654321', '0.424242', 'zqthoughtofana'];
 
-    /** What Ben's answer in the shared chat cost: Ana does not read it, and it is her chat. */
-    private const HIS_AMOUNTS = ['876543219', '0.535353'];
+    /** The same of Ben's answer in the shared chat: Ana does not read it, and it is her chat. */
+    private const HIS_AMOUNTS = ['876543219', '0.535353', 'zqthoughtofben'];
 
     private const PLACES = [
         '/api/v1/approvals', '/api/v1/chats', '/api/v1/cloud/files', '/api/v1/desktop/jobs', '/api/v1/feedback', '/api/v1/files', '/api/v1/iam',
@@ -413,11 +413,12 @@ final class SharedChatEveryRouteTest extends WebTestCase
         return $number;
     }
 
-    /** @param list<string> $amounts tokens and money */
+    /** @param list<string> $amounts tokens, money and what the AI thought */
     private function cost(Message $answer, array $amounts): void
     {
-        [$tokens, $money] = $amounts;
-        $answer->setMeta('ai_chat_model', 'test-model')
+        [$tokens, $money, $thought] = $amounts;
+        $answer->setText('<think>'.$thought.'</think>'.$answer->getText())
+            ->setMeta('ai_chat_model', 'test-model')
             ->setMeta('ai_chat_usage', (string) json_encode(['total_tokens' => (int) $tokens]))
             ->setMeta('ai_chat_cost', $money)
             ->setMeta('ai_usage_extra', (string) json_encode([['kind' => 'SORT', 'totalTokens' => (int) $tokens, 'cost' => $money]]));

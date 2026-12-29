@@ -295,7 +295,7 @@
               </button>
               <button
                 type="button"
-                class="px-5 py-2.5 rounded-xl text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                class="px-5 py-2.5 rounded-xl text-sm font-semibold transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 :class="confirmButtonClass"
                 :disabled="!canSubmit"
                 data-testid="btn-confirm-switch"
@@ -303,7 +303,7 @@
               >
                 <span
                   v-if="submitting"
-                  class="inline-block w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"
+                  class="inline-block w-4 h-4 border-2 border-current/40 border-t-current rounded-full animate-spin"
                 ></span>
                 <ArrowPathIcon v-else class="w-4 h-4" />
                 {{ $t('config.embeddingSwitch.confirm') }}
@@ -420,11 +420,11 @@ const iconColorClass = computed(() => {
 const confirmButtonClass = computed(() => {
   switch (estimate.value?.severity) {
     case 'critical':
-      return 'bg-red-600 hover:bg-red-700'
+      return 'bg-red-600 hover:bg-red-700 text-white'
     case 'warning':
-      return 'bg-amber-600 hover:bg-amber-700'
+      return 'bg-amber-600 hover:bg-amber-700 text-white'
     default:
-      return 'bg-[var(--brand)] hover:bg-[var(--brand)]/90'
+      return 'bg-[var(--brand)] hover:bg-[var(--brand)]/90 text-on-brand'
   }
 })
 

@@ -26,8 +26,8 @@
                 name="new-password"
                 autocomplete="new-password"
                 required
-                class="w-full px-4 py-3 rounded-xl surface-chip txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-colors border-0"
-                :class="{ 'ring-2 ring-red-500': passwordErrors.length > 0 }"
+                class="w-full px-4 py-3 rounded-xl surface-chip txt-primary focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-colors border-0"
+                :aria-invalid="passwordErrors.length > 0"
                 :placeholder="$t('forcedPasswordChange.newPasswordPlaceholder')"
                 data-testid="input-new-password"
               />
@@ -53,7 +53,7 @@
                 name="confirm-password"
                 autocomplete="new-password"
                 required
-                class="w-full px-4 py-3 rounded-xl surface-chip txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-colors border-0"
+                class="w-full px-4 py-3 rounded-xl surface-chip txt-primary focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-colors border-0"
                 :placeholder="$t('forcedPasswordChange.confirmPasswordPlaceholder')"
                 data-testid="input-confirm-password"
               />
@@ -133,7 +133,7 @@ import { ArrowLeftIcon } from '@heroicons/vue/24/outline'
 import { useTheme } from '../composables/useTheme'
 import { useBrandLogo } from '@/composables/useBrandLogo'
 import { useConfigStore } from '@/stores/config'
-import { usePasswordValidation } from '../composables/usePasswordValidation'
+import { usePasswordErrors } from '../composables/usePasswordValidation'
 import { authApi } from '@/services/api'
 import { ApiError } from '@/services/api/httpClient'
 import { signupBlockedI18nKey } from '@/utils/signupBlockedMessage'
@@ -150,7 +150,7 @@ const confirmPassword = ref('')
 const loading = ref(false)
 const errorKey = ref('')
 const success = ref(false)
-const passwordErrors = ref<string[]>([])
+const { passwordErrors, checkPassword } = usePasswordErrors(password)
 const token = ref('')
 let left = false
 
@@ -174,13 +174,8 @@ const failureKey = (err: unknown): string => {
 
 const handleReset = async () => {
   errorKey.value = ''
-  passwordErrors.value = []
 
-  const validation = usePasswordValidation(password.value)
-  if (!validation.isValid) {
-    passwordErrors.value = validation.errors
-    return
-  }
+  if (!checkPassword()) return
 
   if (password.value !== confirmPassword.value) {
     return

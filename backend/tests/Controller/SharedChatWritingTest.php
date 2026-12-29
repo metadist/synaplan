@@ -283,6 +283,20 @@ final class SharedChatWritingTest extends WebTestCase implements RouteAccessProb
         self::assertStringNotContainsString('authorId', (string) $this->client->getResponse()->getContent(), 'a public link names nobody');
     }
 
+    /** Otherwise everybody's page takes it for their own and offers Again on it. */
+    public function testAnAnswerThatNamesNobodyIsForTheOwner(): void
+    {
+        $this->shareChat($this->chat, $this->ben);
+        $this->said($this->chat, 'Spoken question');
+        $this->said($this->chat, 'Spoken answer', direction: 'OUT', secondsAgo: 50);
+
+        $ana = (int) $this->ana->getId();
+        self::assertSame(
+            [[$ana, null], [null, $ana]],
+            array_map(static fn (array $message): array => [$message['authorId'], $message['replyTo']], $this->messages($this->ben, $this->chat)),
+        );
+    }
+
     /** The app reads the stored answer back when its stream has ended. */
     public function testAPersonReadsBackTheirOwnTurn(): void
     {

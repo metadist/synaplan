@@ -196,7 +196,7 @@ onMounted(() => {
       <ol class="grid gap-3 sm:grid-cols-3 text-sm" data-testid="url-watch-how">
         <li v-for="step in 3" :key="step" class="flex items-start gap-2.5">
           <span
-            class="flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold bg-[var(--brand)] text-white"
+            class="flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold bg-[var(--brand)] text-on-brand"
           >
             {{ step }}
           </span>

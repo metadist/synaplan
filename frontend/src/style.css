@@ -27,6 +27,9 @@
   --color-brand: var(--brand);
   --color-brand-light: var(--brand-light);
   --color-brand-hover: var(--brand-hover);
+  /* The ink on a solid brand fill: `bg-brand text-on-brand`. Never `text-white`
+   * there: the brand is a light blue in the dark theme and near white in OLED. */
+  --color-on-brand: var(--on-brand);
   /* Status colors as Tailwind tokens so `text-danger`, `border-danger`,
    * `text-warning`, `text-success` resolve and stay theme-aware (light/dark)
    * via the runtime --status-* custom properties — same pattern as brand. */
@@ -65,6 +68,26 @@
   line-height: 1rem;
   font-weight: 400;
 }
+
+/*
+ * The inks of the app. `@utility` so `hover:txt-primary` works: a plain class
+ * takes no variant and draws nothing with one, without a word. They take no
+ * opacity; the faded ink is txt-tertiary.
+ */
+@utility txt-primary {
+  color: var(--txt-primary);
+}
+@utility txt-secondary {
+  color: var(--txt-secondary);
+}
+@utility txt-brand {
+  color: var(--brand);
+  .dark & {
+    color: var(--brand-light);
+  }
+}
+/* A plugin brings its markup at run time, where Tailwind does not look for classes. */
+@source inline('txt-primary txt-secondary txt-brand');
 
 /*
  * Phone chrome vs desktop rail — keep in lockstep with
@@ -276,10 +299,10 @@
     /* #5e5e5e on #fafafa is 6.2:1 (+27% over the old #6b6b6b on #f5f5f5),
        giving secondary copy real headroom above AA. */
     --txt-secondary: #5e5e5e;
-    /* A model field with nothing chosen. Quieter than a real model name
-       (#000, ~19:1) and quieter than secondary ink (#5e5e5e, ~6.2:1),
-       still 4.6:1 on the light dropdown panel (#ededed / #f5f5f8). */
-    --txt-model-placeholder: #6b6b6b;
+    /* An empty field, and a model field with nothing chosen. Quieter than a
+       real value (#000, ~19:1) and quieter than secondary ink (#5e5e5e,
+       ~6.2:1), still 4.6:1 on the light dropdown panel (#ededed / #f5f5f8). */
+    --txt-placeholder: #6b6b6b;
 
     --border-light: rgba(0, 0, 0, 0.1);
     --brand-alpha-light: rgba(0, 63, 199, 0.1);
@@ -349,6 +372,25 @@
     --part-tools: #7c3aed;
     --part-outbound: #0f766e;
     --part-db: #be185d;
+
+    /* The people of a shared chat: circles with initials. Each ink is 7:1 or
+       more on its fill. */
+    --person-1-fill: #dbeafe;
+    --person-1-ink: #1e3a8a;
+    --person-2-fill: #dcfce7;
+    --person-2-ink: #14532d;
+    --person-3-fill: #fef3c7;
+    --person-3-ink: #78350f;
+    --person-4-fill: #fae8ff;
+    --person-4-ink: #701a75;
+    --person-5-fill: #ccfbf1;
+    --person-5-ink: #134e4a;
+    --person-6-fill: #fee2e2;
+    --person-6-ink: #7f1d1d;
+    --person-7-fill: #ede9fe;
+    --person-7-ink: #4c1d95;
+    --person-8-fill: #e2e8f0;
+    --person-8-ink: #1e293b;
   }
 
   /* OLED black sits on top of `.dark`: page and sidebar are pure black,
@@ -362,7 +404,7 @@
     --bg-chip: #141414;
     --txt-primary: #fff;
     --txt-secondary: #c8c8c8;
-    --txt-model-placeholder: #a3a3a3;
+    --txt-placeholder: #a3a3a3;
     --border-light: rgba(255, 255, 255, 0.16);
     --divider: rgba(255, 255, 255, 0.14);
     /* Silver, not the navy brand. A blue accent sits on a second hue next to
@@ -404,7 +446,7 @@
     --txt-secondary: #aaafb9;
     /* 4.6:1 on the dark dropdown panel (#202c46) and 6.0:1 on the glass panel
        (#0e1628). Quieter than near-white model names and than #bdc2cc. */
-    --txt-model-placeholder: #8b95a7;
+    --txt-placeholder: #8b95a7;
 
     --border-light: rgba(109, 154, 224, 0.22);
     --brand-alpha-light: rgba(109, 154, 224, 0.24);
@@ -440,6 +482,24 @@
     --part-outbound: #5eead4;
     --part-db: #f9a8d4;
 
+    /* The people of a shared chat — dark theme, the same pairs turned round. */
+    --person-1-fill: #1e3a8a;
+    --person-1-ink: #dbeafe;
+    --person-2-fill: #14532d;
+    --person-2-ink: #dcfce7;
+    --person-3-fill: #78350f;
+    --person-3-ink: #fef3c7;
+    --person-4-fill: #701a75;
+    --person-4-ink: #fae8ff;
+    --person-5-fill: #134e4a;
+    --person-5-ink: #ccfbf1;
+    --person-6-fill: #7f1d1d;
+    --person-6-ink: #fee2e2;
+    --person-7-fill: #4c1d95;
+    --person-7-ink: #ede9fe;
+    --person-8-fill: #1e293b;
+    --person-8-ink: #e2e8f0;
+
     /* Subscription tiers — dark theme. The accents lighten so they stay visible
        on the dark card, which flips `--plan-on-accent` to a dark ink. */
     --plan-on-accent: #0a0e1a;
@@ -469,6 +529,12 @@
 
     /* Telegram channel mark. Light ink on dark cards (10.3:1 on #121b2e). */
     --channel-telegram: #7fd4f5;
+  }
+
+  /* Every field. One on a surface of its own, such as the widget's, sets the
+     token itself. */
+  ::placeholder {
+    color: var(--txt-placeholder);
   }
 
   select {
@@ -866,27 +932,15 @@
     border-top-color: rgba(255, 255, 255, 0.35) !important;
   }
 
-  /* Textfarben */
-  .txt-primary {
-    color: var(--txt-primary);
-  }
-  .txt-secondary {
-    color: var(--txt-secondary);
-  }
+  /* Textfarben, neben den @utility-Klassen oben */
   .txt-model-placeholder {
-    color: var(--txt-model-placeholder);
+    color: var(--txt-placeholder);
     font-style: italic;
     font-weight: 400;
   }
   .txt-tertiary {
     color: var(--txt-secondary);
     opacity: 0.6;
-  }
-  .txt-brand {
-    color: var(--brand);
-  }
-  .dark .txt-brand {
-    color: var(--brand-light);
   }
 
   .border-light-border {

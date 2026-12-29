@@ -22,6 +22,8 @@ export interface SmoothStreamOptions {
   onRender: (text: string) => void
   /** Text already on screen. Later pushes never paint something shorter. */
   initialShown?: string
+  /** Drains a backlog in this time instead of {@link CATCH_UP_MS}. */
+  catchUpMs?: number
 }
 
 export interface SmoothStream {
@@ -98,7 +100,7 @@ export function createSmoothStream(options: SmoothStreamOptions): SmoothStream {
   const schedule = (time: number): void => {
     if (stopped || rafId !== 0) return
     if (shown.length >= target.length) return
-    if (catchUpDeadline <= time) catchUpDeadline = time + CATCH_UP_MS
+    if (catchUpDeadline <= time) catchUpDeadline = time + (options.catchUpMs ?? CATCH_UP_MS)
     ensureVisibility()
     rafId = requestAnimationFrame((frameTime) => {
       rafId = 0

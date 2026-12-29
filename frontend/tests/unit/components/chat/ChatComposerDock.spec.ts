@@ -7,6 +7,8 @@ import ChatComposerDock from '@/components/chat/ChatComposerDock.vue'
 import type { ChatGates } from '@/composables/useChatGates'
 import { openNewChat } from '@/composables/useNewChatOpening'
 import { useAuthStore } from '@/stores/auth'
+import { useChatsStore } from '@/stores/chats'
+import { useSharedChatStore } from '@/stores/sharedChat'
 
 vi.mock('@/services/api/httpClient', () => ({
   httpClient: vi.fn(),
@@ -131,5 +133,39 @@ describe('ChatComposerDock', () => {
     await opening
     await nextTick()
     expect(offered()).toEqual(all)
+  })
+
+  it('lets a person in a shared chat use again what lies in their own account', () => {
+    useAuthStore().user = { id: 1 } as never
+    useChatsStore().activeChatId = 5
+    useSharedChatStore().opened(5, 'm1')
+    const sent = mountDock(true)
+      .getComponent({ name: 'ConversationFilesBar' })
+      .props('sentByReader') as (file: { id: number; mine?: boolean }) => boolean
+    // The message a file came with may be further up than what is loaded.
+    expect(sent({ id: 3, mine: true })).toBe(true)
+    expect(sent({ id: 3, mine: false })).toBe(false)
+    expect(sent({ id: 3 })).toBe(false)
+  })
+
+  it('offers to use a file again from its preview only to the person who sent it', async () => {
+    useAuthStore().user = { id: 1 } as never
+    useChatsStore().activeChatId = 5
+    useSharedChatStore().opened(5, 'm1')
+    const wrapper = mountDock(true)
+    const files = wrapper.props('files') as unknown as {
+      files: { value: object[] }
+      conversationPreview: { value: object | null }
+    }
+    const offered = () => wrapper.get('chat-file-preview-stub').attributes('can-reattach')
+
+    files.files.value = [{ ...file, id: 3, mine: false }]
+    files.conversationPreview.value = { id: 3, filename: 'plan.txt', fileType: 'txt' }
+    await nextTick()
+    expect(offered()).toBe('false')
+
+    files.files.value = [{ ...file, id: 3, mine: true }]
+    await nextTick()
+    expect(offered()).toBe('true')
   })
 })

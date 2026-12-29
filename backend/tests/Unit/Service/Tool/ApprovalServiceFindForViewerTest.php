@@ -14,6 +14,7 @@ use App\Service\Tool\ApprovalRealtimeNotifier;
 use App\Service\Tool\ApprovalService;
 use App\Service\Tool\ToolsConfig;
 use App\Tests\Support\ApprovalArgsFactory;
+use App\Tests\Support\ApprovalRowFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -27,7 +28,7 @@ final class ApprovalServiceFindForViewerTest extends TestCase
         self::assertSame('secret-body', $row['resolvedRequest']['body']);
         self::assertTrue($row['canAlwaysAllow']);
         self::assertTrue($row['canDecide']);
-        self::assertStringNotContainsString('secret-argument', (string) json_encode($row));
+        self::assertSame([['name' => 'title', 'label' => 'title', 'values' => ['secret-argument']]], $row['fields']);
     }
 
     public function testAnAdminSeesTheOutcomeWithoutThePreviewOrTheRequest(): void
@@ -39,6 +40,8 @@ final class ApprovalServiceFindForViewerTest extends TestCase
         self::assertSame('pending', $row['status']);
         self::assertNull($row['preview']);
         self::assertNull($row['resolvedRequest']);
+        self::assertNull($row['title']);
+        self::assertNull($row['fields']);
         self::assertFalse($row['canAlwaysAllow']);
         self::assertFalse($row['canDecide']);
         self::assertStringNotContainsString('secret-preview', $encoded);
@@ -128,8 +131,16 @@ final class ApprovalServiceFindForViewerTest extends TestCase
         self::assertStringContainsString('"headers":{}', (string) json_encode($row));
     }
 
+    public function testABodyThatIsLongerThanTheCardShowsSaysSo(): void
+    {
+        self::assertFalse($this->service()->findForViewer($this->user(7, 'PRO'), 12)['resolvedRequest']['bodyCut']);
+
+        $request = $this->service(body: str_repeat('x', 9000))->findForViewer($this->user(7, 'PRO'), 12)['resolvedRequest'];
+        self::assertSame([8192, true], [mb_strlen($request['body']), $request['bodyCut']]);
+    }
+
     /** @param array<array-key, string> $headers */
-    private function service(array $headers = []): ApprovalService
+    private function service(array $headers = [], string $body = 'secret-body'): ApprovalService
     {
         $approval = new Approval(7, 'chat_run:01JD6Q3Z8Y9X7W6V5T4S3R2Q1P', 'create_ticket', 'write', time() + 3600);
         $approval->setArgs([
@@ -138,7 +149,7 @@ final class ApprovalServiceFindForViewerTest extends TestCase
                 'method' => 'POST',
                 'url' => 'https://example.test/tickets',
                 'headers' => $headers,
-                'body' => 'secret-body',
+                'body' => $body,
             ],
         ]);
         $approval->setPreview('Send secret-preview');
@@ -156,6 +167,7 @@ final class ApprovalServiceFindForViewerTest extends TestCase
             $this->createStub(ToolsConfig::class),
             $this->createStub(ApprovalRealtimeNotifier::class),
             $this->createStub(AuditLogWriter::class),
+            ApprovalRowFactory::create(),
         );
     }
 

@@ -354,6 +354,7 @@
       "aiModel": "Modèle IA",
       "aiModelHelp": "Sélectionnez le modèle IA à utiliser pour cette instruction. Les modèles sont groupés selon leurs fonctions.",
       "automated": "Automatique (meilleur modèle)",
+      "aiModelDefault": "Modèle par défaut",
       "availableTools": "Outils",
       "availableToolsHelp": "Activez les outils qui seront disponibles avec cette instruction",
       "internetSearch": {

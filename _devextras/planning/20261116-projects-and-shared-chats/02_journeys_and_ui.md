@@ -139,6 +139,11 @@ wrap-up.
    once, marked "Waiting for the current answer", and its answer starts when
    the current one finishes.
 
+- **Built (PJ13):** Ben reads Ana's answers word by word, and so does
+  somebody who may only read (owner, 2026-12-29). A waiting message has
+  "Cancel" for the person who wrote it; it stays, without an answer. The people stand in one line
+  above the message field, not at the top of the chat. "Shared with me" is
+  "Incoming chats".
 - **Found:** share dialog; "Shared with me".
 - **Undo:** Ana lowers Ben to "Can view" or removes him; Ben leaves the
   chat. Messages stay.

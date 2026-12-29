@@ -1,7 +1,13 @@
-export type ConversationAccess = 'owner' | 'read' | 'use' | null
+export type ConversationAccess = 'owner' | 'edit' | 'read' | 'use' | null
+
+/** The access as the server names it. A server that names none answers only the owner. */
+export function conversationAccessOf(value: unknown): ConversationAccess {
+  return value === 'read' || value === 'use' || value === 'edit' ? value : 'owner'
+}
 
 /**
- * A shared conversation with read or use access is view-only.
+ * A shared conversation with read or use access is view-only; with edit
+ * access the reader writes in it.
  * An incognito session replaces that surface, so the lock does not apply
  * until the session ends and the shared conversation comes back.
  */
@@ -29,6 +35,6 @@ export function canComposeChat(input: {
   if (input.guest || input.incognito) return true
   if (input.chatOpen === false) return true
   if (isSharedConversationLocked(input.access, false)) return false
-  if (input.access === 'owner') return true
+  if (input.access === 'owner' || input.access === 'edit') return true
   return !input.sharingEnabled
 }

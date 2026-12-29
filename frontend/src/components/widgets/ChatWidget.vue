@@ -542,6 +542,7 @@
               :style="{
                 backgroundColor: widgetInk('#2a2a2a', '#f3f4f6'),
                 color: widgetInk('#e5e5e5', '#1f2937'),
+                '--txt-placeholder': widgetInk('#a3a3a3', '#6b6b6b'),
                 borderColor: primaryColor,
                 maxHeight: '120px',
                 minHeight: '40px',

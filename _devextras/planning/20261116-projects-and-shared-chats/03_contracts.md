@@ -622,6 +622,15 @@ member's own budget; nobody pays for someone else.
 - Members' clients learn about new messages through the existing
   `chat.activity` event and fetch them. A run's event stream is readable by
   every member of the chat (PJ13; so far only by the person who asked).
+  - Built in PJ13 without opening that stream: `GET /chats/{id}/live` gives
+    a reader a mark that changes with every message, and the words of the
+    answer somebody else is getting. The page asks again and again
+    (0.8 s while words arrive, 2 s while an answer is due, 5 s otherwise,
+    never in a hidden tab), so a reader holds no connection and takes no
+    place from an answer. The right to read is asked at every look, in the
+    one place that decides about the stored answer
+    (`ChatWriters::levelOf()`). Steps, tools, questions, tokens, costs and
+    error texts are not in it. A public link does not read along.
 
 ### 6.2 What is switched off
 
@@ -899,6 +908,8 @@ regenerated in the same PR.
 | `POST /runs/{uuid}/seen` | PJ27 | |
 | `POST /shares` (exists) | PJ12, PJ20 | kind `conversation` with `edit`; kind `project` |
 | `GET /chats/{id}/members` | PJ12 | `{userId, name, initials, colorIndex, role}` |
+| `GET /chats/{id}/live?turn=&after=` | PJ13 | `{access, mark, answer: {turn, questionId, messageId, replyTo, mine, paused, from, seq, text} \| null}`; `text` is what came after `after`. 404 without the right to read, and for a chat one person writes in |
+| `GET /shares` (exists) | PJ13 | gains `writing: {possible, hasMessages}` for the owner of a chat: whether the dialog offers "Can write", and whether it warns |
 | `GET` · `PUT /chats/{id}/my-apps` | PJ16 | the caller's apps with `enabled`, `scope` |
 | `GET /projects/{uuid}/memories` · `DELETE …/{id}` | PJ21 | |
 | `GET /push/config` | PJ24 | `{enabled, relayUrl, keyId, publicKey}` |
@@ -934,7 +945,9 @@ regenerated in the same PR.
 
 In a chat several people write in, the message list and
 `GET /messages/{id}` gain `authorId` (`int | null`, `null` on answers) and
-`waiting` on every message and `replyTo` on answers (PJ12); `appsUsed` and
+`waiting` on every message and `replyTo` on answers (PJ12), and
+`unanswered`, `stopped` and `trackId` (PJ13). The list has `liveMark`, the
+mark of `/live` at that time, and `inProgressTurn.questionId`. `appsUsed` and
 `paidBy` follow. The stream does not repeat them: only the person who asked
 reads it. `usage`, `usageExtra` and every other amount are there on the
 reader's own turns only, in every chat and every download; everybody else

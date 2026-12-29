@@ -88,8 +88,8 @@ final readonly class SaveToFolderRunner implements TaskRunner
 
         $channelLabel = is_string($channel) || is_int($channel) ? (string) $channel : '';
         $gated = $this->approvalGate?->consult($context, $node, SkillToolSource::nameFor(Capability::SaveToFolder), [
+            'files' => implode(', ', array_column($files, 'name')),
             'channel' => $channelLabel,
-            'file_count' => count($files),
         ]);
         if (null !== $gated) {
             return $gated;

@@ -12,7 +12,7 @@
         >
           <div class="flex items-center gap-2 md:gap-3">
             <div
-              class="flex items-center justify-center w-8 h-8 rounded-full bg-brand text-white font-bold text-sm"
+              class="flex items-center justify-center w-8 h-8 rounded-full bg-brand text-on-brand font-bold text-sm"
             >
               {{ selectedChatIds.size }}
             </div>
@@ -134,7 +134,7 @@
           v-model="searchQuery"
           type="text"
           :placeholder="$t('chat.browser.searchPlaceholder')"
-          class="w-full pl-9 md:pl-10 pr-10 py-2.5 md:py-3 bg-app border border-light-border dark:border-dark-border rounded-xl txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-brand transition-all text-sm md:text-base"
+          class="w-full pl-9 md:pl-10 pr-10 py-2.5 md:py-3 bg-app border border-light-border dark:border-dark-border rounded-xl txt-primary focus:outline-none focus:ring-2 focus:ring-brand transition-all text-sm md:text-base"
           data-testid="input-search-chats"
         />
         <button
@@ -434,7 +434,7 @@
         :class="[
           'px-2 md:px-3 py-2 rounded-xl transition-all focus:outline-none focus:ring-2 focus:ring-brand min-w-[36px] md:min-w-[44px] text-sm md:text-base',
           page === currentPage
-            ? 'bg-brand text-[var(--on-brand)] font-medium'
+            ? 'bg-brand text-on-brand font-medium'
             : 'txt-secondary hover-surface',
         ]"
         :data-testid="`btn-page-${page}`"

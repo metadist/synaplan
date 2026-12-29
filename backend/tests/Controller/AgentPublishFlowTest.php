@@ -237,6 +237,7 @@ final class AgentPublishFlowTest extends WebTestCase
         self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
         self::assertFalse($this->tasksOfTheOwner()[0]['enabled']);
         self::assertSame('off', $this->scheduleRow($id)['status'], 'The list says "on" for a schedule whose task is turned off.');
+        self::assertSame(['Morning briefing'], $this->json()['startsOnRestore'], 'The page cannot say what a restore starts.');
 
         // The way the app restores an agent.
         $this->patchJson('/api/v1/agents/'.$id, ['status' => 'published']);
@@ -247,6 +248,39 @@ final class AgentPublishFlowTest extends WebTestCase
         self::assertTrue($tasks[0]['enabled'], 'The schedule of a restored agent stays off and never runs.');
         self::assertNotNull($tasks[0]['nextRunAt'] ?? null, 'The restored schedule has no next run.');
         self::assertSame('on', $this->scheduleRow($id)['status']);
+    }
+
+    /** The page names the tasks a publish turns on again before the person confirms it. */
+    public function testTheListSaysWhichTasksAPublishTurnsOnAgain(): void
+    {
+        $owner = $this->createUser('agent-starts-'.uniqid().'@synaplan.internal');
+        static::getContainer()->get(ConfigRepository::class)->setValue((int) $owner->getId(), SavedTaskConfig::CONFIG_GROUP, SavedTaskConfig::KEY_ENABLED, '1');
+        $this->em->flush();
+        $this->authenticateClient($this->client, $owner);
+        $this->postJson('/api/v1/agents', ['name' => 'Daily briefing', 'draft' => ['triggers' => $this->dailyAt('0 7 * * *')]]);
+        $id = (int) $this->json()['agent']['id'];
+        $this->postJson('/api/v1/agents/'.$id.'/publish', ['changelog' => 'First cut']);
+        $this->patchJson('/api/v1/saved-tasks/'.$this->tasksOfTheOwner()[0]['id'], ['enabled' => false]);
+        self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
+
+        self::assertTrue($this->scheduleRow($id)['live']);
+        self::assertFalse($this->json()['unpublishedChanges'], 'This publish is refused and turns nothing on.');
+
+        $this->patchJson('/api/v1/agents/'.$id, ['draft' => ['triggers' => $this->dailyAt('0 8 * * *')]]);
+        self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
+        self::assertSame('off', $this->scheduleRow($id)['status']);
+        self::assertTrue($this->json()['unpublishedChanges']);
+        self::assertSame(['Morning briefing'], $this->json()['startsOnPublish']);
+
+        $this->postJson('/api/v1/agents/'.$id.'/publish', ['changelog' => 'Later']);
+        self::assertTrue($this->tasksOfTheOwner()[0]['enabled']);
+
+        $off = $this->dailyAt('0 8 * * *');
+        $off['schedules'][0]['enabled'] = false;
+        $this->patchJson('/api/v1/agents/'.$id, ['draft' => ['triggers' => $off]]);
+        self::assertTrue($this->scheduleRow($id)['live'], 'Switched off in the draft only.');
+        $this->postJson('/api/v1/agents/'.$id.'/publish', ['changelog' => 'Off']);
+        self::assertFalse($this->scheduleRow($id)['live']);
     }
 
     /**

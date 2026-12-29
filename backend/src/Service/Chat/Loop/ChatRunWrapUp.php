@@ -46,6 +46,15 @@ final class ChatRunWrapUp
         ],
     ];
 
+    /** For the budget in a chat several people write in: the others read the answer, and whose budget is low is not for them. */
+    private const SHARED_LIMIT = [
+        'en' => 'A usage limit is almost reached, so here is what I have so far.',
+        'de' => 'Ein Nutzungslimit ist fast erreicht. Hier ist, was ich bisher habe.',
+        'es' => 'Un límite de uso está casi alcanzado. Esto es lo que tengo hasta ahora.',
+        'fr' => 'Une limite d\'utilisation est presque atteinte. Voici ce que j\'ai jusqu\'ici.',
+        'tr' => 'Bir kullanım sınırına neredeyse ulaşıldı. Şu ana kadar elimde olanlar şunlar.',
+    ];
+
     private const WHY = [
         'cost_limit' => 'the cost limit for this answer is reached',
         'payer_empty' => 'the monthly budget is almost used up',
@@ -71,18 +80,20 @@ final class ChatRunWrapUp
     }
 
     /** The instruction of the wrap-up call. It is sent once and not kept in the transcript. */
-    public static function instruction(ChatRunEnd $reason): string
+    public static function instruction(ChatRunEnd $reason, bool $shared = false): string
     {
-        return 'Stop working now: '.(self::WHY[$reason->value] ?? 'the run has to end').'. '
+        $why = $shared && $reason->isAboutTheBudget() ? 'a usage limit is almost reached' : (self::WHY[$reason->value] ?? 'the run has to end');
+
+        return 'Stop working now: '.$why.'. '
             .'Write the answer for the person from what this conversation already holds. You cannot use tools any more. '
             .'Do not explain why you stopped; that is said for you. '
             .'End with a short list of what is still open or unchecked.';
     }
 
     /** The fixed first line of the answer, in the person's language. */
-    public static function opening(ChatRunEnd $reason, string $locale): string
+    public static function opening(ChatRunEnd $reason, string $locale, bool $shared = false): string
     {
-        $texts = self::OPENINGS[$reason->value] ?? null;
+        $texts = $shared && $reason->isAboutTheBudget() ? self::SHARED_LIMIT : (self::OPENINGS[$reason->value] ?? null);
         if (null === $texts) {
             return '';
         }
@@ -98,6 +109,6 @@ final class ChatRunWrapUp
             return null;
         }
 
-        return self::opening($reason, $state->locale)."\n\n".trim($body);
+        return self::opening($reason, $state->locale, $state->shared)."\n\n".trim($body);
     }
 }

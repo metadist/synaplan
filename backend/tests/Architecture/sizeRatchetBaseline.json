@@ -31,7 +31,7 @@
         "src/Controller/FeedbackController.php": 837,
         "src/Controller/FileController.php": 1887,
         "src/Controller/InboundEmailHandlerController.php": 824,
-        "src/Controller/MessageController.php": 1125,
+        "src/Controller/MessageController.php": 1118,
         "src/Controller/PromptController.php": 1869,
         "src/Controller/SubscriptionController.php": 1176,
         "src/Controller/WidgetController.php": 1585,

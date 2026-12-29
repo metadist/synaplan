@@ -114,14 +114,14 @@ describe('AIModelsConfiguration defaults scope', () => {
     return wrapper
   }
 
-  const pickChatModel = async () => {
+  const pickChatModel = async (name = 'GPT OSS 120B') => {
     const row = wrapper!
       .findAll('[data-testid="item-capability"]')
       .find((item) => item.text().includes('Chat / general AI'))!
     await row.get('[data-testid="btn-model-dropdown"]').trigger('click')
     await row
       .findAll('[data-testid="btn-model-option"]')
-      .find((option) => option.text().includes('GPT OSS 120B'))!
+      .find((option) => option.text().includes(name))!
       .trigger('click')
     await flushPromises()
   }
@@ -213,5 +213,77 @@ describe('AIModelsConfiguration defaults scope', () => {
 
     await pickChatModel()
     expect(saveDefaultModels).toHaveBeenCalledWith({ defaults: { CHAT: 385 } })
+  })
+
+  describe('when a new model could not be saved', () => {
+    const saved: AIModel = { ...gptOss, id: 479, name: 'Opus', providerId: 'opus' }
+    const other: AIModel = { ...gptOss, id: 501, name: 'Sonnet', providerId: 'sonnet' }
+    const chatRow = () =>
+      wrapper!
+        .findAll('[data-testid="item-capability"]')
+        .find((item) => item.text().includes('Chat / general AI'))!
+    const shownModel = () => chatRow().get('[data-testid="btn-model-dropdown"]').text()
+
+    beforeEach(() => {
+      getModels.mockResolvedValue({
+        success: true,
+        models: { CHAT: [gptOss, saved, other] },
+        providers: [],
+      })
+      getDefaultModels.mockResolvedValue({
+        success: true,
+        defaults: { ...emptyDefaults, CHAT: 479 },
+      })
+    })
+
+    it('shows the saved one again', async () => {
+      saveDefaultModels.mockRejectedValue(new Error('offline'))
+      await mountAs('NEW')
+
+      await pickChatModel()
+
+      expect(notify.error).toHaveBeenCalledWith('offline')
+      expect(shownModel()).toContain('Opus')
+    })
+
+    describe('and another choice is still on its way', () => {
+      let answers: { ok: () => void; fail: () => void }[]
+
+      beforeEach(async () => {
+        answers = []
+        saveDefaultModels.mockImplementation(
+          () =>
+            new Promise((resolve, reject) => {
+              answers.push({
+                ok: () => resolve({ success: true, message: 'saved' }),
+                fail: () => reject(new Error('offline')),
+              })
+            })
+        )
+        await mountAs('NEW')
+        await pickChatModel()
+        await pickChatModel('Sonnet')
+      })
+
+      it('shows the one saved last', async () => {
+        answers[0].ok()
+        await flushPromises()
+        expect(shownModel()).toContain('Sonnet')
+
+        answers[1].fail()
+        await flushPromises()
+        expect(shownModel()).toContain('GPT OSS 120B')
+      })
+
+      it('shows the first one once that is saved after all', async () => {
+        answers[1].fail()
+        await flushPromises()
+        expect(shownModel()).toContain('Opus')
+
+        answers[0].ok()
+        await flushPromises()
+        expect(shownModel()).toContain('GPT OSS 120B')
+      })
+    })
   })
 })

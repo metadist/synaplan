@@ -97,7 +97,7 @@ function submit() {
         type="text"
         autocomplete="off"
         spellcheck="false"
-        class="auth-input pl-10 surface-chip txt-primary placeholder:txt-secondary w-full"
+        class="auth-input pl-10 surface-chip txt-primary w-full"
         :placeholder="t('auth.admission.codePlaceholder')"
         :aria-label="t('auth.admission.codeLabel')"
         data-testid="input-invitation-code"

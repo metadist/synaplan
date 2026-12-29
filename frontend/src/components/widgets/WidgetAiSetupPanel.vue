@@ -164,7 +164,7 @@
           type="submit"
           :disabled="!inputText.trim() || isTyping"
           :class="[
-            'rounded-xl bg-[var(--brand)] text-white hover:opacity-90 transition-opacity disabled:opacity-30 disabled:cursor-not-allowed flex-shrink-0',
+            'rounded-xl bg-[var(--brand)] text-on-brand hover:opacity-90 transition-opacity disabled:opacity-30 disabled:cursor-not-allowed flex-shrink-0',
             fullscreen ? 'px-4 py-3' : 'px-3 py-2',
           ]"
         >

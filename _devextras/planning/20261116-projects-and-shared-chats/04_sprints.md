@@ -601,7 +601,8 @@ writing into calendars (§0 #103).
 - **2026-12-29 (owner):** two pull requests (§0 #233). The first is the costs
   alone, for every chat and with the switch off as well (§0 #232). The second
   is the app, and in it the others read an answer along while it is written
-  (§0 #234).
+  (§0 #234), as long as
+  they may read the chat. `03` §6.1 has how.
 
 ### PJ14 — who pays in a shared chat (API)
 

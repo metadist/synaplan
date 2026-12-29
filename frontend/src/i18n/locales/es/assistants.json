@@ -189,6 +189,8 @@
     "routableHint": "Solo agentes publicados, y solo para quienes pueden usarlo.",
     "skillNotAllowed": "Este agente no puede {skill}.",
     "publishConfirmWithTriggers": "Esta versión la usarán:\n · {names}",
+    "tasksStart": "Estas tareas no se ejecutan ahora. Con esto se vuelven a activar:\n · {names}",
+    "tasksMayStart": "Si hay tareas de este agente desactivadas, con esto se vuelven a activar.",
     "triggers": {
       "title": "Activadores",
       "question": "¿Cuándo debe actuar {name}?",
@@ -240,6 +242,7 @@
       "taskOn": "Su tarea guardada está activada.",
       "taskOff": "Su tarea guardada está desactivada.",
       "taskPausedAuto": "Su tarea guardada se pausó automáticamente.",
+      "offAfterPublish": "Esto se aplicará cuando publiques el agente. Hasta entonces, la tarea sigue activada.",
       "remove": "Quitar",
       "runsAsLine": "Se ejecuta como tú.",
       "runsAsDepartmentMail": "Envía correo desde el buzón compartido.",

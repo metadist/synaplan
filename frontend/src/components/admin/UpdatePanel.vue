@@ -249,7 +249,7 @@ onMounted(() => {
         <button
           v-if="!isDismissed"
           type="button"
-          class="text-sm txt-secondary hover:txt-primary disabled:opacity-50"
+          class="text-sm txt-secondary enabled:hover:txt-primary disabled:opacity-50"
           :disabled="dismissing"
           data-testid="btn-admin-updates-dismiss"
           @click="handleDismiss"

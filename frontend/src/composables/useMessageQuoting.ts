@@ -41,6 +41,31 @@ export function formatQuoteAsBlockquote(text: string): string {
     .join('\n')
 }
 
+function positionFromRange(range: Range): FloatingButtonPosition | null {
+  const rect = range.getBoundingClientRect()
+  if (rect.width === 0 && rect.height === 0) return null
+  return {
+    top: rect.top,
+    bottom: rect.bottom,
+    left: rect.left + rect.width / 2,
+  }
+}
+
+/**
+ * The Enter that brought the focus here may still be down, and would send the
+ * message. A button takes Space on key-up, so nothing is held after that.
+ */
+function focusPastHeldKey(field: HTMLElement): void {
+  const ignoreHeldKey = (event: KeyboardEvent) => {
+    if (event.repeat && event.key === 'Enter') event.preventDefault()
+  }
+  field.addEventListener('keydown', ignoreHeldKey)
+  window.addEventListener('keyup', () => field.removeEventListener('keydown', ignoreHeldKey), {
+    once: true,
+  })
+  field.focus()
+}
+
 /**
  * Tracks text selections inside a chat scroll container and exposes the state
  * needed to render a floating "quote" button above the selection plus the
@@ -75,16 +100,6 @@ export function useMessageQuoting(rootRef: Ref<HTMLElement | null>) {
       current = current.parentNode
     }
     return null
-  }
-
-  const positionFromRange = (range: Range): FloatingButtonPosition | null => {
-    const rect = range.getBoundingClientRect()
-    if (rect.width === 0 && rect.height === 0) return null
-    return {
-      top: rect.top,
-      bottom: rect.bottom,
-      left: rect.left + rect.width / 2,
-    }
   }
 
   const evaluateSelection = () => {
@@ -172,6 +187,13 @@ export function useMessageQuoting(rootRef: Ref<HTMLElement | null>) {
     pendingQuote.value = null
   }
 
+  /** The chip goes with its quote, and the focus with the chip: the reply field takes it. */
+  const removePendingQuote = (byKeyboard: boolean, field: HTMLElement | null) => {
+    clearPendingQuote()
+    // After a click or a tap the field would open the on-screen keyboard of a phone.
+    if (byKeyboard && field) focusPastHeldKey(field)
+  }
+
   onMounted(() => {
     document.addEventListener('mouseup', onMouseUp)
     document.addEventListener('selectionchange', onSelectionChange)
@@ -192,6 +214,7 @@ export function useMessageQuoting(rootRef: Ref<HTMLElement | null>) {
     pendingQuote,
     confirmQuote,
     clearPendingQuote,
+    removePendingQuote,
     hideButton,
   }
 }

@@ -56,7 +56,7 @@
       <div v-else class="flex items-center gap-2 sm:gap-4">
         <!-- Play/Pause Button -->
         <button
-          class="flex-shrink-0 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-[var(--brand)] text-white flex items-center justify-center hover:bg-[var(--brand)]/90 transition-all shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
+          class="flex-shrink-0 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-[var(--brand)] text-on-brand flex items-center justify-center hover:bg-[var(--brand)]/90 transition-all shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
           :aria-label="isPlaying ? 'Pause' : 'Play'"
           :disabled="isRetrying || !audioSrc"
           data-testid="btn-audio-play"

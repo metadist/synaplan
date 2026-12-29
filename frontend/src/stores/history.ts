@@ -4,6 +4,7 @@ import type { AgainData } from '@/types/ai-models'
 import type { ApiActiveRun, ApiInProgressTurn, ApiLoadedMessageRow } from '@/utils/messageMapper'
 import type { MessageEffort } from '@/utils/messageEffort'
 import type { MessageNotes } from '@/utils/messageNotes'
+import type { PeopledMessage } from '@/utils/messagePeople'
 import {
   IN_PROGRESS_TURN_ID,
   mapApiMessageRow,
@@ -13,8 +14,17 @@ import {
 } from '@/utils/messageMapper'
 import { finalizeSettledInProgressTurn } from '@/utils/chatErrorDisplay'
 import { authService } from '@/services/authService'
+import { useAuthStore } from '@/stores/auth'
 import { useChatsStore } from '@/stores/chats'
+import { useSharedChatStore } from '@/stores/sharedChat'
 import { chatGoneStatus } from '@/utils/chatAccessError'
+import {
+  heldBeyond,
+  isLiveStream,
+  mergedTranscript,
+  protectedTurnIds,
+  withOlderRows,
+} from '@/utils/transcriptMerge'
 import { transcriptAfterSavedEdit } from '@/utils/editTranscript'
 import {
   claimSpokenMessageId,
@@ -33,6 +43,7 @@ import type { TaskCard } from './taskCard'
 // The implementation moved to utils/messageMapper.ts (issue #1070) so the
 // reload path and the post-stream reconciliation share one mapping.
 export { parseContentWithThinking }
+export { mergeHydrationWithStreamingTail } from '@/utils/transcriptMerge'
 
 // Helper function to check authentication and redirect if needed
 // Uses authService which holds user info in memory (not localStorage)
@@ -129,7 +140,7 @@ export interface MediaJobInfo {
   stallReason?: string
 }
 
-export interface Message extends MessageEffort, MessageNotes {
+export interface Message extends MessageEffort, MessageNotes, PeopledMessage {
   id: string
   role: 'user' | 'assistant'
   parts: Part[]
@@ -307,125 +318,6 @@ function messageHasRenderableContent(message: Message): boolean {
       Boolean(part.imageUrl) ||
       (Array.isArray(part.items) && part.items.length > 0)
   )
-}
-
-/**
- * Whether a message is a live, client-owned stream.
- *
- * The synthetic in-progress bubble carries `isStreaming` too, but it is not
- * live state the client owns — it is re-rendered from the server on every
- * in-progress poll. Treating it as a stream to preserve would keep the stale
- * copy and drop the fresh one, freezing the task cards it exists to update.
- */
-function isLiveStream(message: Message): boolean {
-  return true === message.isStreaming && message.id !== IN_PROGRESS_TURN_ID
-}
-
-/** Client-owned row (uuid). Server rows use `backend-<id>`; the synthetic in-progress bubble does not. */
-function isLocalTurnId(id: string): boolean {
-  return id !== IN_PROGRESS_TURN_ID && !id.startsWith('backend-')
-}
-
-/**
- * Turns this response must not overwrite.
- *
- * - Still streaming, or streaming when the request was sent (the answer can
- *   finish before a slow GET returns).
- * - Created while the request was in flight (local uuid), even if it already
- *   finished. Hydrated `backend-*` rows are not included, so a load-more that
- *   lands in the same window does not pin the whole list.
- */
-function protectedTurnIds(
-  current: Message[],
-  idsAtFetch: ReadonlySet<string>,
-  liveIdsAtFetch: ReadonlySet<string>
-): Set<string> {
-  const protectedIds = new Set<string>()
-  for (const message of current) {
-    if (liveIdsAtFetch.has(message.id)) {
-      protectedIds.add(message.id)
-      continue
-    }
-    if (!idsAtFetch.has(message.id) && isLocalTurnId(message.id)) {
-      protectedIds.add(message.id)
-    }
-  }
-  return protectedIds
-}
-
-/** Concatenated text content of a message, used for duplicate detection. */
-function messageTextContent(message: Message): string {
-  return message.parts
-    .filter((part) => part.type === 'text')
-    .map((part) => (part.content ?? '').trim())
-    .join('\n')
-}
-
-/**
- * Merge a freshly hydrated history snapshot with the live message list when a
- * load resolves while a streaming exchange is in flight (see `loadMessages`).
- * The snapshot replaces everything EXCEPT the in-flight tail: the streaming
- * message(s) plus the locally added user message(s) of that exchange directly
- * preceding them (added by `addMessage` with a local uuid and no backend id
- * yet).
- *
- * Trailing snapshot rows that duplicate the tail are dropped — the live copy
- * wins, because ChatView still references it by its local id (error status,
- * post-stream reconciliation) and it carries the newest streamed content:
- *  - same local id or same persisted backend id (turn row persisted mid-stream),
- *  - the synthetic in-progress bubble (the live stream already renders it),
- *  - a user row with the same NON-EMPTY text as a not-yet-acknowledged local
- *    user message (the send was persisted before the response was built).
- * Only the trailing overlap is scanned, so older history rows with
- * coincidentally identical text are never dropped. Empty text is excluded from
- * that last rule: a file-only send carries no text, and matching on "" would
- * make every attachment-only prompt look like a duplicate of every other one.
- */
-export function mergeHydrationWithStreamingTail(
-  snapshot: Message[],
-  current: Message[],
-  protectedIds?: ReadonlySet<string>
-): Message[] {
-  // A live stream anchors the tail. So does a turn that was live when this
-  // request started and has since finished: the snapshot was read before the
-  // answer was stored, and dropping it leaves the user prompt with no reply.
-  let tailStart = current.findIndex(isLiveStream)
-  if (tailStart === -1 && protectedIds && protectedIds.size > 0) {
-    tailStart = current.findIndex((message) => protectedIds.has(message.id))
-  }
-  if (tailStart === -1) return snapshot
-  while (
-    tailStart > 0 &&
-    current[tailStart - 1].role === 'user' &&
-    current[tailStart - 1].backendMessageId === undefined
-  ) {
-    tailStart--
-  }
-  const tail = current.slice(tailStart)
-
-  const tailIds = new Set(tail.map((message) => message.id))
-  const tailBackendIds = new Set(
-    tail.map((message) => message.backendMessageId).filter((id): id is number => id !== undefined)
-  )
-  const tailUserTexts = new Set(
-    tail
-      .filter((message) => message.role === 'user' && message.backendMessageId === undefined)
-      .map(messageTextContent)
-      .filter((text) => text !== '')
-  )
-
-  const duplicatesTail = (message: Message): boolean =>
-    tailIds.has(message.id) ||
-    message.id === IN_PROGRESS_TURN_ID ||
-    (message.backendMessageId !== undefined && tailBackendIds.has(message.backendMessageId)) ||
-    (message.role === 'user' && tailUserTexts.has(messageTextContent(message)))
-
-  let snapshotEnd = snapshot.length
-  while (snapshotEnd > 0 && duplicatesTail(snapshot[snapshotEnd - 1])) {
-    snapshotEnd--
-  }
-
-  return [...snapshot.slice(0, snapshotEnd), ...tail]
 }
 
 export const useHistoryStore = defineStore('history', () => {
@@ -795,23 +687,31 @@ export const useHistoryStore = defineStore('history', () => {
         pagination?: { hasMore?: boolean }
         inProgressTurn?: ApiInProgressTurn | null
         activeRun?: ApiActiveRun | null
+        liveMark?: string
       }
 
       if (myGeneration !== loadGeneration) return
 
       if (response.success && response.messages) {
         const loadedMessages: Message[] = response.messages.map(mapApiMessageRow)
+        const shared = useSharedChatStore()
+        let wasTogether = false
 
         // Only the first page carries it, and only while the turn runs.
         if (offset === 0) {
           activeRun.value = response.activeRun ?? null
+          wasTogether = shared.isOpen(chatId)
+          shared.opened(chatId, response.liveMark ?? null)
         }
 
         // Issue #1142: append a provisional assistant bubble for a still-running
         // multi-task turn (only sent on the first page) so returning mid-stream
         // shows the running/completed task cards, not just the user prompt.
         if (offset === 0 && response.inProgressTurn) {
-          const mapped = mapInProgressTurn(response.inProgressTurn)
+          const mapped = mapInProgressTurn(
+            response.inProgressTurn,
+            loadedMessages.find((m) => m.backendMessageId === response.inProgressTurn?.questionId)
+          )
           const { message: inProgress, stalled } = finalizeSettledInProgressTurn(
             mapped,
             response.activeRun != null
@@ -828,42 +728,19 @@ export const useHistoryStore = defineStore('history', () => {
 
         // If offset is 0, replace messages; otherwise, prepend (for infinite scroll)
         if (offset === 0) {
-          // A hydration may have started just before the user sent a message.
-          // The live stream is newer than that response and must not be replaced
-          // by its stale snapshot — but the snapshot still carries the chat's
-          // prior history, so merge it in front of the in-flight exchange
-          // instead of dropping it (and fall through to the pagination update,
-          // which was reset before the fetch).
-          //
-          // Silent loads need the same protection: the very response that
-          // triggers the merge also schedules the 2s in-progress poll above, and
-          // that poll is silent — guarding only the foreground path let it
-          // replace the streaming bubble two seconds later, so a multitask turn
-          // visibly stopped streaming mid-answer. Drop recovery is unaffected:
-          // ChatView calls finishStreamingMessage() before recoverInterruptedTurn(),
-          // so its silent reloads never see an active stream to preserve.
-          //
-          // A load that was already in flight does. Impersonation cold-starts
-          // the chat and waits for the model catalog before this GET, so the
-          // send overlaps it. The answer is stored after the snapshot was
-          // read; applying that snapshot once `isStreaming` has flipped off
-          // deletes the reply and leaves the prompt alone.
-          const protectedIds = protectedTurnIds(messages.value, idsAtFetch, liveIdsAtFetch)
-          if (messages.value.some(isLiveStream) || protectedIds.size > 0) {
-            messages.value = mergeHydrationWithStreamingTail(
-              loadedMessages,
-              messages.value,
-              protectedIds
-            )
-          } else {
-            messages.value = loadedMessages
-          }
+          messages.value = mergedTranscript(
+            loadedMessages,
+            messages.value,
+            protectedTurnIds(messages.value, idsAtFetch, liveIdsAtFetch),
+            silent && wasTogether && shared.isOpen(chatId) ? useAuthStore().user?.id : undefined
+          )
         } else {
-          messages.value = [...loadedMessages, ...messages.value]
+          messages.value = withOlderRows(loadedMessages, messages.value)
         }
 
-        currentOffset.value = offset + response.messages.length
-        hasMoreMessages.value = response.pagination?.hasMore || false
+        const held = heldBeyond(response.messages.length, messages.value, offset, loadedMessages)
+        currentOffset.value = held ?? offset + response.messages.length
+        if (held === null) hasMoreMessages.value = response.pagination?.hasMore || false
       }
     } catch (error) {
       if (myGeneration !== loadGeneration) return

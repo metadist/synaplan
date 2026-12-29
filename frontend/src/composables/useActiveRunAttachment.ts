@@ -51,28 +51,16 @@ export function useActiveRunAttachment(options: ActiveRunAttachmentOptions) {
   const incognito = useIncognitoStore()
 
   let attachedRunId: string | null = null
-  // Tracked apart from the stream session's chat even though it starts from it:
-  // navigating away clears that one while the turn deliberately keeps running,
-  // which is exactly when the mark has to stay.
-  let generatingChatId: number | null = null
-
-  function clearGeneratingMark(): void {
-    if (null !== generatingChatId) {
-      chats.markChatGenerating(generatingChatId, false)
-      generatingChatId = null
-    }
-  }
+  // The server takes a moment to end a stopped turn and still reports its run.
+  const stoppedTracks = new Set<string>()
+  const mark = generatingMark()
 
   /** The server opened a resumable run for the turn this view renders. */
   function noteStarted(runId: unknown): void {
     if (typeof runId !== 'string' || runId === '') return
     attachedRunId = runId
     // Guests have no chat list to mark.
-    if (options.isGuest()) return
-    generatingChatId = options.streamChatId() ?? chats.activeChatId ?? null
-    if (null !== generatingChatId) {
-      chats.markChatGenerating(generatingChatId, true)
-    }
+    if (!options.isGuest()) mark.show(options.streamChatId() ?? chats.activeChatId ?? null)
   }
 
   /**
@@ -83,13 +71,14 @@ export function useActiveRunAttachment(options: ActiveRunAttachmentOptions) {
   function noteTerminal(data: StreamUpdatePayload): void {
     attachedRunId = null
     if (isRecoverableStreamError(data)) return
-    clearGeneratingMark()
+    mark.clear()
   }
 
   /** An explicit Stop really does end the turn. */
-  function noteStopped(): void {
+  function noteStopped(trackId?: number): void {
     attachedRunId = null
-    clearGeneratingMark()
+    if (trackId !== undefined) stoppedTracks.add(String(trackId))
+    mark.clear()
   }
 
   /** A different chat means a different run: the previous attachment no longer applies. */
@@ -105,13 +94,13 @@ export function useActiveRunAttachment(options: ActiveRunAttachmentOptions) {
    */
   function detach(): void {
     const runId = attachedRunId
-    const chatId = generatingChatId
+    const chatId = mark.chatId()
     options.finishLocally()
     if (!options.isGuest() && !incognito.active && runId && chatId) {
       chats.watchDetachedRun(chatId, runId)
       // The quiet watch owns that chat's mark from here; a later Stop or turn
       // end in another chat must not clear it under a run that still answers.
-      generatingChatId = null
+      mark.keep(null)
     }
   }
 
@@ -122,6 +111,11 @@ export function useActiveRunAttachment(options: ActiveRunAttachmentOptions) {
    * itself instead of leaving the user on a bare prompt.
    */
   async function resumeIfAny(): Promise<void> {
+    const stopped = reportedRun(options.isGuest())?.trackId
+    if (stopped !== undefined && stoppedTracks.has(stopped)) {
+      history.removeMessage(IN_PROGRESS_TURN_ID)
+      return
+    }
     const reported = await takeReportedRun(options)
     if (!reported) return
     const { run, chatId } = reported
@@ -138,11 +132,37 @@ export function useActiveRunAttachment(options: ActiveRunAttachmentOptions) {
     attachedRunId = run.runId
     // This view streams the turn again, so its end clears the chat's mark even
     // when the replay does not repeat the run's start.
-    if (!options.isGuest()) generatingChatId = chatId
+    if (!options.isGuest()) mark.keep(chatId)
     await options.attach(attachFor(run))
   }
 
   return { noteStarted, noteTerminal, noteStopped, forget, detach, resumeIfAny }
+}
+
+/**
+ * The sidebar mark of the chat this view streams. Tracked apart from the stream
+ * session's chat even though it starts from it: navigating away clears that one
+ * while the turn deliberately keeps running, which is exactly when the mark has
+ * to stay.
+ */
+function generatingMark() {
+  const chats = useChatsStore()
+  let marked: number | null = null
+  return {
+    chatId: () => marked,
+    /** Whose mark a later end clears; the sidebar itself stays as it is. */
+    keep: (chatId: number | null) => {
+      marked = chatId
+    },
+    show: (chatId: number | null) => {
+      marked = chatId
+      if (chatId !== null) chats.markChatGenerating(chatId, true)
+    },
+    clear: () => {
+      if (marked !== null) chats.markChatGenerating(marked, false)
+      marked = null
+    },
+  }
 }
 
 /** What the stream needs to follow a reported run. */

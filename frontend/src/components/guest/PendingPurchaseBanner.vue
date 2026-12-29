@@ -18,7 +18,7 @@
         <router-link
           :to="isSelfSignupOpen(config.auth) ? '/register' : '/login'"
           data-testid="pending-purchase-banner-cta"
-          class="text-xs font-semibold text-white whitespace-nowrap px-2.5 py-1 rounded-full bg-brand shadow-sm transition-shadow duration-300 hover:shadow-md hover:shadow-brand/40 sm:px-3"
+          class="text-xs font-semibold text-on-brand whitespace-nowrap px-2.5 py-1 rounded-full bg-brand shadow-sm transition-shadow duration-300 hover:shadow-md hover:shadow-brand/40 sm:px-3"
         >
           {{ isSelfSignupOpen(config.auth) ? $t('iap.pendingBanner.cta') : $t('auth.signIn') }}
         </router-link>

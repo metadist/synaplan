@@ -4,7 +4,7 @@ import { reactive } from 'vue'
 const router = { push: vi.fn(async () => {}) }
 const chats = reactive({
   activeChatId: 4 as number | null,
-  conversationAccess: 'own' as string,
+  conversationAccess: 'owner' as string,
   conversationAccessFailed: false,
   loadConversationAccess: vi.fn(async () => {}),
 })
@@ -32,7 +32,7 @@ let current: ReturnType<typeof setup> | null = null
 beforeEach(() => {
   vi.clearAllMocks()
   chats.activeChatId = 4
-  chats.conversationAccess = 'own'
+  chats.conversationAccess = 'owner'
   chats.conversationAccessFailed = false
   visibility = 'visible'
   vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility)

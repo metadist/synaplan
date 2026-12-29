@@ -8,7 +8,7 @@
   },
   "files": {
     "src/components/ChatBrowser.vue": 7,
-    "src/components/ChatMessage.vue": 8,
+    "src/components/ChatMessage.vue": 7,
     "src/components/ChatShareModal.vue": 4,
     "src/components/ConfirmDialog.vue": 3,
     "src/components/DesktopJobCard.vue": 2,

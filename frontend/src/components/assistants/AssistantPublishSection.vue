@@ -48,7 +48,8 @@
       <button
         type="button"
         class="btn-primary px-4 py-2.5 rounded-xl text-sm font-medium"
-        :disabled="publishing || store.current?.status === 'archived'"
+        v-bind="waiting"
+        :disabled="store.current?.status === 'archived'"
         data-testid="btn-publish-assistant"
         @click="onPublish"
       >
@@ -58,7 +59,7 @@
         v-if="iamSharingEnabled"
         type="button"
         class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
-        :disabled="!store.current || store.current.status === 'archived'"
+        :disabled="publishing || !store.current || store.current.status === 'archived'"
         data-testid="btn-share-assistant"
         @click="onShare"
       >
@@ -68,6 +69,7 @@
         v-if="store.current?.status === 'published'"
         type="button"
         class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
+        :disabled="publishing"
         data-testid="btn-pause-assistant"
         @click="onPause"
       >
@@ -77,6 +79,7 @@
         v-if="store.current?.status === 'paused'"
         type="button"
         class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
+        :disabled="publishing"
         data-testid="btn-resume-assistant"
         @click="onResume"
       >
@@ -86,6 +89,7 @@
         v-if="store.current?.status === 'published' || store.current?.status === 'paused'"
         type="button"
         class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
+        :disabled="publishing"
         data-testid="btn-archive-assistant"
         @click="onArchive"
       >
@@ -95,6 +99,7 @@
         v-else-if="store.current?.status === 'archived'"
         type="button"
         class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
+        v-bind="waiting"
         data-testid="btn-unarchive-assistant"
         @click="onUnarchive"
       >
@@ -103,6 +108,7 @@
       <button
         type="button"
         class="btn-danger px-4 py-2.5 rounded-xl text-sm font-medium"
+        :disabled="publishing"
         data-testid="btn-delete-assistant"
         @click="emit('delete')"
       >
@@ -173,6 +179,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import {
+  onPublish as onPublishStarts,
+  onRestore,
+  useAgentPublishing,
+} from '@/composables/useAgentPublishing'
 import { useDialog } from '@/composables/useDialog'
 import { isIamSharingEnabled } from '@/composables/useIamFeature'
 import { useNotification } from '@/composables/useNotification'
@@ -200,7 +211,7 @@ const { success, error, warning } = useNotification()
 
 const iamSharingEnabled = computed(() => isIamSharingEnabled())
 const changelog = ref('')
-const publishing = ref(false)
+const { publishing, waiting, flushEdits, confirmTaskStarts } = useAgentPublishing()
 const shareOpen = ref(false)
 const descriptionAskOpen = ref(false)
 const descriptionDraft = ref('')
@@ -338,25 +349,21 @@ async function onShare(): Promise<void> {
 
 async function onPublish(): Promise<void> {
   const id = store.current?.id
-  if (id == null) return
-  if (!(await ensureDescription('publish'))) return
-  const names = triggerNames()
-  const ok = await confirm({
-    title: t('assistants.publish'),
-    message:
-      names.length > 0
-        ? t('assistants.publishConfirmWithTriggers', { names: names.join('\n · ') })
-        : t('assistants.publishConfirm'),
-  })
-  if (!ok) return
+  if (id == null || publishing.value) return
+  if (!(await ensureDescription('publish')) || publishing.value) return
   publishing.value = true
   try {
-    try {
-      await store.saveDraft()
-    } catch {
-      // saveDraft already toasts or marks the field — do not add a second "publish failed".
-      return
-    }
+    if (!(await saved(flushEdits))) return
+    const ok = await confirmTaskStarts(id, onPublishStarts, {
+      title: t('assistants.publish'),
+      message: () => {
+        const names = triggerNames()
+        return names.length > 0
+          ? t('assistants.publishConfirmWithTriggers', { names: names.join('\n · ') })
+          : t('assistants.publishConfirm')
+      },
+    })
+    if (!ok || !(await saved(store.saveDraft))) return
     await agentsApi.publish(id, changelog.value)
     await store.load(id)
     changelog.value = ''
@@ -383,6 +390,16 @@ async function onPublish(): Promise<void> {
     error(t('assistants.publishFailed'))
   } finally {
     publishing.value = false
+  }
+}
+
+/** False when the draft could not be saved. The store said so already: no second "publish failed". */
+async function saved(save: () => Promise<void>): Promise<boolean> {
+  try {
+    await save()
+    return true
+  } catch {
+    return false
   }
 }
 
@@ -435,12 +452,16 @@ async function onArchive(): Promise<void> {
 
 async function onUnarchive(): Promise<void> {
   const id = store.current?.id
-  if (id == null) return
+  if (id == null || publishing.value) return
+  publishing.value = true
   try {
+    if (!(await confirmTaskStarts(id, onRestore, { title: t('assistants.unarchive') }))) return
     await agentsApi.update(id, { status: 'published' })
     await store.load(id)
   } catch {
     error(t('assistants.archiveFailed'))
+  } finally {
+    publishing.value = false
   }
 }
 

@@ -24,6 +24,7 @@ export function useAgentTriggerState(): {
   savedTasksEnabled: Ref<boolean>
   availableKinds: Ref<string[]>
   taskStatus: (id: string | undefined) => TriggerTaskStatus | null
+  isLive: (id: string | undefined) => boolean
 } {
   const store = useAgentsStore()
   const savedTasksEnabled = ref(true)
@@ -69,9 +70,14 @@ export function useAgentTriggerState(): {
     return TASK_STATUSES.find((status) => status === row.status) ?? null
   }
 
+  /** Whether the published version has the trigger on. */
+  function isLive(id: string | undefined): boolean {
+    return rows.value.some((row) => row.id === id && row.live === true)
+  }
+
   onMounted(load)
   // Publishing, pausing, archiving and restoring turn the tasks on or off.
   watch(() => [store.current?.id, store.current?.status, store.current?.publishedVersionId], load)
 
-  return { savedTasksEnabled, availableKinds, taskStatus }
+  return { savedTasksEnabled, availableKinds, taskStatus, isLive }
 }

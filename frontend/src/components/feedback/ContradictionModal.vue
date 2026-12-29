@@ -204,7 +204,7 @@ function handleCancel() {
                   >
                     <Icon icon="mdi:alert-outline" class="w-3.5 h-3.5 text-amber-500" />
                     {{ t('feedback.contradiction.existingItems') }}
-                    <span class="text-[10px] font-normal txt-secondary/70">
+                    <span class="text-[10px] font-normal txt-secondary">
                       ({{ contradictions.length }})
                     </span>
                   </div>
@@ -347,7 +347,7 @@ function handleCancel() {
               <!-- Cancel -->
               <button
                 type="button"
-                class="w-full px-4 py-2 rounded-xl text-xs font-medium txt-secondary hover:txt-primary transition-colors text-center"
+                class="w-full px-4 py-2 rounded-xl text-xs font-medium txt-secondary enabled:hover:txt-primary transition-colors text-center"
                 :disabled="isSubmitting"
                 @click="handleCancel"
               >
