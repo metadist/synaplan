@@ -82,7 +82,9 @@ final readonly class ProjectExportItems
                 $spool->add($path, $table->stream());
             }
         }
-        $spool->add('dates.ics', $dates->stream());
+        if (!$dates->isEmpty()) {
+            $spool->add('dates.ics', $dates->stream());
+        }
         $spool->add('notes.md', $notes);
     }
 

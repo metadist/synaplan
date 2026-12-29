@@ -152,7 +152,7 @@ final class ProjectExportTest extends KernelTestCase
         $this->newProjectItems($this->project, [
             ['BKIND' => 'cost', 'BTITLE' => 'Oven', 'BSOURCEKIND' => 'file', 'BSOURCEID' => $hidden->getId()],
             // A newer version of an invitation asks for a change: the file that asks is named like a source.
-            ['BKIND' => 'date', 'BTITLE' => 'Handover', 'BPROPOSAL' => self::changeAskedBy($hidden)],
+            ['BKIND' => 'date', 'BTITLE' => 'Handover', 'BSTARTAT' => '2027-01-10 08:00:00', 'BPROPOSAL' => self::changeAskedBy($hidden)],
             ['BTITLE' => 'Bring the keys', 'BSOURCEKIND' => 'file', 'BSOURCEID' => $invitation->getId(), 'BPROPOSAL' => self::changeAskedBy($invitation)],
         ]);
         $this->em->getConnection()->update('BPROJECTFILES', ['BVISIBILITY' => 'private', 'BADDEDBY' => $member->getId()], ['BPROJECTID' => $this->project->getId()]);
@@ -221,7 +221,7 @@ final class ProjectExportTest extends KernelTestCase
 
         $zip = $this->open($this->export());
 
-        self::assertSame(['dates.ics', 'notes.md', 'project.json', 'tasks.csv'], $this->names($zip));
+        self::assertSame(['notes.md', 'project.json', 'tasks.csv'], $this->names($zip));
         self::assertTrue($this->projectJson($zip)['files'][0]['missing']);
     }
 
@@ -233,7 +233,7 @@ final class ProjectExportTest extends KernelTestCase
         $this->chat($this->owner, 'Tiles', ['How much?']);
 
         $zip = $this->open($this->export('offers'));
-        self::assertSame(['chats/Tiles.md', 'dates.ics', 'files/offers (2)/b.pdf', 'notes.md', 'project.json', 'tasks.csv'], $this->names($zip));
+        self::assertSame(['chats/Tiles.md', 'files/offers (2)/b.pdf', 'notes.md', 'project.json', 'tasks.csv'], $this->names($zip));
         self::assertSame('offers', $this->projectJson($zip)['onlyGroup']);
         self::assertContains('files/c.pdf', $this->names($this->open($this->export(''))));
         self::assertNotContains('files/Offers/a.pdf', $this->names($this->open($this->export(''))));

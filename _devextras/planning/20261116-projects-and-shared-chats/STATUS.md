@@ -6019,14 +6019,17 @@ The flag migration that turns projects and mails as files on is #3778.
     `ProjectCalendarWriter`; it can now write part by part, so the file is
     never held in memory. A task with a due day stays in `tasks.csv`: §0
     #151 puts it into the subscription only. A project without a date gets
-    a calendar without an event. With 5,000 series more in the test of G36:
-    a ZIP of 284 MB, memory grew by 19.5 MB. Read back by the parser that
-    takes calendar files in and by a second one. Walked: exported in the
+    no `dates.ics`, like `costs.csv`: RFC 5545 asks for at least one entry.
+    With 5,000 series more in the test of G36: a ZIP of 284 MB, memory
+    grew by 19.5 MB. Read back by the parser that takes calendar files in
+    and by a second one. Walked: exported in the
     browser, the ZIP looked through, `dates.ics` put into the same project
     (nothing new, nothing to confirm) and into a new one (every date that
     is not over as a proposal). Synaplan itself reads at most 500 events
     and 1 MB from one file (§0 #223), so it refuses the `dates.ics` of a
-    larger project. Not tested: real calendar programs (PJ58).
+    larger project. The calendar of iOS 27 reads it, a series keeps its
+    hour over the clock change there. Not tested: Outlook, Google and
+    Thunderbird (PJ58).
   - **G36, #4228: met.** Ten files of 25 MB and 3,000 small
     ones, 5,000 items, a chat of 400 long messages: a ZIP of 275 MB, memory
     grew by 19.5 MB (bar 64 MB), counts and hashes match, the CSV is read

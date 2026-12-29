@@ -87,13 +87,15 @@ final class ProjectExportDatesTest extends KernelTestCase
         self::assertStringContainsString("\r\nCONTACT:Mr Vogt\r\n", $file);
     }
 
-    public function testAProjectWithoutADateGetsACalendarWithoutAnEvent(): void
+    /** RFC 5545 asks for at least one entry; `costs.csv` is left out in the same way. */
+    public function testAProjectWithoutADateOnTheBoardHasNoCalendar(): void
     {
-        self::assertSame(
-            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Synaplan//Projects//EN\r\nCALSCALE:GREGORIAN\r\nEND:VCALENDAR\r\n",
-            $this->dates(),
-        );
-        self::assertSame([], self::events($this->dates()));
+        $this->newProjectItems($this->project, [
+            self::item('Only an idea', '2027-01-13 08:00:00', ['BSTATE' => 'proposed']),
+            ['BTITLE' => 'Task with a due day', 'BENDAT' => '2027-01-16 00:00:00', 'BALLDAY' => 1],
+        ]);
+
+        self::assertNull($this->calendar());
     }
 
     public function testDaysSeriesAndTheClockChangeSurvive(): void
@@ -181,13 +183,19 @@ final class ProjectExportDatesTest extends KernelTestCase
 
     private function dates(): string
     {
+        return $this->calendar() ?? self::fail('There is no dates.ics.');
+    }
+
+    private function calendar(): ?string
+    {
         $spool = static::getContainer()->get(ProjectExport::class)->collect($this->project, $this->owner, null, null);
         foreach ($spool->entries() as $entry) {
             if ('dates.ics' === $entry['path']) {
                 return (string) stream_get_contents($spool->open($entry));
             }
         }
-        self::fail('There is no dates.ics.');
+
+        return null;
     }
 
     /**

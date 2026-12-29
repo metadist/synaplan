@@ -103,6 +103,7 @@ final class ProjectExportAttackTest extends KernelTestCase
         $items = $this->newProjectItems($this->project, [
             ['BTITLE' => 'Measure', 'BSOURCEKIND' => 'message', 'BSOURCEID' => $question->getId(), 'BPROPOSAL' => json_encode($change, \JSON_THROW_ON_ERROR)],
             ['BKIND' => 'note', 'BTITLE' => 'Grey it is', 'BSOURCEKIND' => 'file', 'BSOURCEID' => $plan->getId()],
+            ['BKIND' => 'date', 'BTITLE' => 'Handover', 'BSTARTAT' => '2027-01-10 08:00:00', 'BSOURCEKIND' => 'message', 'BSOURCEID' => $question->getId()],
         ]);
         $files = [(int) $plan->getId(), (int) $link->getId()];
         $this->mark('BPROJECTS', 'BID', [(int) $this->project->getId()]);
@@ -140,7 +141,7 @@ final class ProjectExportAttackTest extends KernelTestCase
 
         $content = $this->export();
         $zip = $this->open($content);
-        self::assertSame(['dates.ics', 'files/Offers/plan.pdf', 'files/plan.pdf', 'notes.md', 'project.json', 'tasks.csv'], $this->names($zip), 'A number would tell of a file that is not shown.');
+        self::assertSame(['files/Offers/plan.pdf', 'files/plan.pdf', 'notes.md', 'project.json', 'tasks.csv'], $this->names($zip), 'A number would tell of a file that is not shown.');
         self::assertCount(2, $this->projectJson($zip)['files']);
         self::assertSame([], $this->marksIn($content));
     }
@@ -178,7 +179,7 @@ final class ProjectExportAttackTest extends KernelTestCase
         $content = $this->export();
         $zip = $this->open($content);
 
-        self::assertSame(['chats/Shared.md', 'dates.ics', 'notes.md', 'project.json', 'tasks.csv'], $this->names($zip));
+        self::assertSame(['chats/Shared.md', 'notes.md', 'project.json', 'tasks.csv'], $this->names($zip));
         $items = $this->projectJson($zip)['items'];
         self::assertCount(4, $items);
         self::assertSame([null, null, null], [...array_unique(array_column($items, 'parentId')), ...array_unique(array_column($items, 'sourceChat')), ...array_unique(array_column($items, 'sourceFile'))]);
@@ -215,7 +216,8 @@ final class ProjectExportAttackTest extends KernelTestCase
         self::assertCount(4, $this->projectJson($zip)['items']);
         $tasks = (string) $zip->getFromName('tasks.csv');
         self::assertStringContainsString('Order the cake', $tasks);
-        self::assertDoesNotMatchRegularExpression('/Turned down|Only an idea/', $tasks.$zip->getFromName('dates.ics'));
+        self::assertDoesNotMatchRegularExpression('/Turned down|Only an idea/', $tasks);
+        self::assertFalse($zip->locateName('dates.ics'), 'There is no date but the two.');
     }
 
     public function testANoteIsOneLineWhateverItsAuthorIsCalled(): void

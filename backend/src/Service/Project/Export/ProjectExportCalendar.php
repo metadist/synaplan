@@ -42,9 +42,14 @@ final class ProjectExportCalendar
         }
     }
 
+    /** Asked before {@see stream()}: RFC 5545 allows no calendar without an entry. */
+    public function isEmpty(): bool
+    {
+        return 0 === ftell($this->events);
+    }
+
     /**
-     * The whole file. A project without a date gets a calendar without an
-     * event, as `tasks.csv` is a table without a row.
+     * The whole file; nothing can be added after it.
      *
      * @return resource
      */

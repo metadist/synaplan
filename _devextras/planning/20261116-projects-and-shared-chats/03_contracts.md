@@ -1520,7 +1520,7 @@ no entry.
 | --------------- | ----- |
 | `files/{group}/{name}` | every project file the caller may see, as it was uploaded or made; a stored link or text as `.md` |
 | `tasks.csv` | the tasks: title, state, due, person, belongs to, source, created, changed. RFC 4180, UTF-8, one header row |
-| `dates.ics` | the dates in state open and done, as §21 writes them, in one calendar; without one, a calendar without an event. A task with a due day is in `tasks.csv` only: §0 #151 puts it into the subscription. It does not ask `PROJECTS.CALENDAR_FEED_ENABLED` |
+| `dates.ics` | the dates in state open and done, as §21 writes them, in one calendar; there when there are some, because RFC 5545 asks for at least one entry. A task with a due day is in `tasks.csv` only: §0 #151 puts it into the subscription. It does not ask `PROJECTS.CALENDAR_FEED_ENABLED` |
 | `costs.csv`, `decisions.csv` | when there are some |
 | `notes.md` | the notes, one per line, with who and when |
 | `chats/{title}.md` | the project's chats the caller may see, as the chat export writes them, with the name each other person stored (or "Another person") above their messages, and without the cost of an answer somebody else asked for; a chat without a message is left out |

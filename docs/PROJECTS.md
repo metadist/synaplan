@@ -115,7 +115,7 @@ Somebody who is removed, or set to **Can use**, no longer writes from that momen
 | ---------- | ---------- |
 | `files/<group>/…` | Every file under its own name, in the folder of its group. Files without a group lie directly in `files/`. A stored link or text comes as a Markdown file. |
 | `tasks.csv`, `costs.csv`, `decisions.csv` | The board as tables: comma-separated, UTF-8, English column names. `costs.csv` and `decisions.csv` are there when the project has some. |
-| `dates.ics` | The dates of the board, open and done, as one calendar file for Outlook, Google, Apple and others. A task with a due day is in `tasks.csv`. |
+| `dates.ics` | The dates of the board, open and done, as one calendar file for Outlook, Google, Apple and others. It is there when the project has some. A task with a due day is in `tasks.csv`. |
 | `notes.md` | What the AI remembers of the project, with who said it and when. |
 | `chats/…` | Your chats of the project as Markdown. |
 | `project.json` | Everything with all details, also what was only proposed or was removed. Its format: [`schemas/project-export.schema.json`](schemas/project-export.schema.json). |
