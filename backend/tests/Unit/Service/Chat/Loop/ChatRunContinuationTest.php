@@ -14,6 +14,7 @@ use App\Service\Chat\Incognito\IncognitoSessions;
 use App\Service\Chat\Loop\ChatLoopConfig;
 use App\Service\Chat\Loop\ChatLoopTools;
 use App\Service\Chat\Loop\ChatRunContinuation;
+use App\Service\Chat\Loop\ChatRunCostGuard;
 use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunEnd;
 use App\Service\Chat\Loop\ChatRunEvents;
@@ -258,6 +259,19 @@ final class ChatRunContinuationTest extends ChatLoopCase
 
         self::assertSame(['user', 'assistant', 'tool', 'user'], array_column($transcript, 'role'));
         self::assertSame(ChatRunContinuation::INSTRUCTION, $transcript[3]['content']);
+    }
+
+    /** The budget may be topped up by then, and the new run is told again when it is not. */
+    public function testTheNoteThatTheBudgetRunsOutStaysBehind(): void
+    {
+        $state = new ChatRunState('01JD6Q3Z8Y9X7W6V5T4S3R2Q1P', self::USER_ID, self::CHAT_ID, 5, 'test', 'test-model', 'de', 'Base', [
+            ['role' => 'user', 'content' => 'What changed?'],
+            ['role' => 'user', 'content' => ChatRunCostGuard::NEARLY_USED],
+        ], 1);
+        $state->head = 1;
+        $state->finish(ChatRunEnd::StoppedByUser);
+
+        self::assertSame(['What changed?', ChatRunContinuation::INSTRUCTION], array_column(ChatRunContinuation::transcript($state), 'content'));
     }
 
     public function testARunThatGaveUpIsToldToTryDifferentlyAndKeepsItsAnswer(): void

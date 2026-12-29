@@ -75,7 +75,7 @@ final class ChatRunWrapUp
     {
         return 'Stop working now: '.(self::WHY[$reason->value] ?? 'the run has to end').'. '
             .'Write the answer for the person from what this conversation already holds. You cannot use tools any more. '
-            .'Do not explain why you stopped; that is said for you. '
+            .'Do not explain why you stopped, also where an earlier note asked for it: the answer already begins with the reason. '
             .'End with a short list of what is still open or unchecked.';
     }
 
