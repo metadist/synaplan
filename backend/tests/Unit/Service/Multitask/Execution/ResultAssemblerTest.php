@@ -407,6 +407,32 @@ final class ResultAssemblerTest extends TestCase
         $this->assertTrue($this->assembler->assemble($plan, $ctx)['metadata']['multitask']['no_step_succeeded']);
     }
 
+    /**
+     * Every text step reads all steps before it. Each one is judged once:
+     * walked path by path, these 24 steps took 8 million visits.
+     */
+    public function testAStepManyOthersDependOnIsJudgedOnce(): void
+    {
+        $tasks = [['id' => 'step_1', 'capability' => 'tool_call', 'params' => ['tool' => 'crm_lookup']]];
+        for ($i = 2; $i <= 24; ++$i) {
+            $tasks[] = ['id' => 'step_'.$i, 'capability' => 'chat', 'depends_on' => array_column($tasks, 'id'), 'inputs' => ['text' => '$step_1.text']];
+        }
+        $plan = $this->steps($tasks);
+        $ctx = $this->context();
+        $ctx->setResult('step_1', NodeResult::reportableFailure('The tool answered HTTP 404'));
+        for ($i = 2; $i <= 24; ++$i) {
+            $ctx->setResult('step_'.$i, NodeResult::ok('The lookup did not work.'));
+        }
+
+        $started = hrtime(true);
+        $result = $this->assembler->assemble($plan, $ctx);
+        $seconds = (hrtime(true) - $started) / 1e9;
+
+        $this->assertTrue($result['metadata']['multitask']['no_step_succeeded']);
+        // Judged once per step this takes well under a millisecond; path by path it took seconds.
+        $this->assertLessThan(1.0, $seconds);
+    }
+
     /** A run in which a step did its work and another one failed stays a success, as #4096 decided. */
     public function testAnAnswerStepNextToAStepThatDidItsWorkIsNotNoStepSucceeded(): void
     {

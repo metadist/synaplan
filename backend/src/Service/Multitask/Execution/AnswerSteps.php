@@ -44,31 +44,37 @@ final class AnswerSteps
      */
     public static function onlyExplainsFailure(TaskPlan $plan, TaskNode $node, array $statuses): bool
     {
-        return self::explains($plan, $node, $statuses, []);
+        $settled = [];
+
+        return self::explains($plan, $node, $statuses, $settled);
     }
 
     /**
-     * @param array<string, string> $statuses
-     * @param array<string, true>   $above    the steps on the way here: a plan is acyclic, and a broken one must not loop
+     * @param array<string, string>    $statuses
+     * @param array<string, bool|null> $settled  the answer for each step looked at, so a step several others depend on
+     *                                           is judged once; null while a step is being judged, which only a plan
+     *                                           with a cycle reaches: a plan is acyclic, and a broken one must not loop
      */
-    private static function explains(TaskPlan $plan, TaskNode $node, array $statuses, array $above): bool
+    private static function explains(TaskPlan $plan, TaskNode $node, array $statuses, array &$settled): bool
     {
-        if (!self::has($node) || [] === $node->dependsOn || isset($above[$node->id])
-            || NodeStatus::Done !== NodeStatus::tryFrom($statuses[$node->id] ?? '')) {
-            return false;
+        if (\array_key_exists($node->id, $settled)) {
+            return $settled[$node->id] ?? false;
         }
-        $above[$node->id] = true;
+        if (!self::has($node) || [] === $node->dependsOn || NodeStatus::Done !== NodeStatus::tryFrom($statuses[$node->id] ?? '')) {
+            return $settled[$node->id] = false;
+        }
+        $settled[$node->id] = null;
         foreach ($node->dependsOn as $id) {
             $status = NodeStatus::tryFrom($statuses[$id] ?? '');
             if (NodeStatus::Failed === $status || NodeStatus::Skipped === $status) {
                 continue;
             }
             $dependency = $plan->nodeById($id);
-            if (null === $dependency || !self::explains($plan, $dependency, $statuses, $above)) {
-                return false;
+            if (null === $dependency || !self::explains($plan, $dependency, $statuses, $settled)) {
+                return $settled[$node->id] = false;
             }
         }
 
-        return true;
+        return $settled[$node->id] = true;
     }
 }
