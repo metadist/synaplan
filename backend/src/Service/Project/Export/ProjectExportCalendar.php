@@ -9,7 +9,7 @@ use App\Service\Project\Calendar\ProjectCalendarWriter;
 use App\Service\Project\Calendar\ProjectDateVersions;
 
 /**
- * `dates.ics` of one export. The dates come part by part, as they are read
+ * `dates.ics` of one export. The items come part by part, as they are read
  * from the database, and what is written of them is kept on disk.
  */
 final class ProjectExportCalendar
@@ -28,15 +28,15 @@ final class ProjectExportCalendar
     }
 
     /**
-     * @param list<ProjectItem> $dates items of the kind date
+     * @param list<ProjectItem> $items items of the kinds date and task
      */
-    public function add(array $dates): void
+    public function add(array $items): void
     {
-        if ([] === $dates) {
+        if ([] === $items) {
             return;
         }
-        ProjectExportSpool::put($this->events, $this->writer->events($dates, $this->versions->of($dates), $this->zone));
-        $first = ProjectCalendarWriter::firstOfASeries($dates);
+        ProjectExportSpool::put($this->events, $this->writer->events($items, $this->versions->of($items), $this->zone));
+        $first = ProjectCalendarWriter::firstOfASeries($items);
         if (null !== $first && (null === $this->firstOfASeries || $first < $this->firstOfASeries)) {
             $this->firstOfASeries = $first;
         }

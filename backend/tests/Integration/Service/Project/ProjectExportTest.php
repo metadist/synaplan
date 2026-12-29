@@ -284,7 +284,7 @@ final class ProjectExportTest extends KernelTestCase
         }
         $this->newProjectFiles($this->project, 3000);
         $this->newProjectItems($this->project, [
-            ...array_fill(0, 5000, ['BDETAIL' => str_repeat('d', 500)]),
+            ...array_fill(0, 5000, ['BDETAIL' => str_repeat('d', 500), 'BENDAT' => '2027-01-16 00:00:00', 'BALLDAY' => 1]),
             ...array_fill(0, 5000, ['BKIND' => 'date', 'BDETAIL' => str_repeat('d', 500), 'BSTARTAT' => '2027-01-10 08:00:00', 'BRRULE' => 'FREQ=WEEKLY']),
         ]);
         $this->chat($this->owner, 'Long', array_fill(0, 400, str_repeat('m', 50000)));
@@ -305,7 +305,7 @@ final class ProjectExportTest extends KernelTestCase
         self::assertGreaterThan(250 * self::MEGABYTE, filesize($path));
         self::assertCount(3010, $json['files']);
         self::assertCount(10000, $json['items']);
-        self::assertSame(5000, substr_count((string) $zip->getFromName('dates.ics'), "BEGIN:VEVENT\r\n"));
+        self::assertSame(10000, substr_count((string) $zip->getFromName('dates.ics'), "BEGIN:VEVENT\r\n"));
         self::assertCount(5001, explode("\r\n", trim((string) $zip->getFromName('tasks.csv'))));
         self::assertSame(400, substr_count((string) $zip->getFromName('chats/Long.md'), str_repeat('m', 50000)));
         self::assertSame(3010 + 1 + 4, $zip->numFiles);

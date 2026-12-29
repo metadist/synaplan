@@ -17,7 +17,8 @@ use Sabre\VObject\Component\VCalendar;
  * that gets it twice shows it once. SEQUENCE is the number of times its
  * time changed, LAST-MODIFIED its last change, so a later file replaces an
  * earlier one. A single time is written in UTC; a repeating one in the
- * project's zone, or it would move by an hour with the clock.
+ * project's zone, or it would move by an hour with the clock. A task, which
+ * {@see write()} leaves out, is an all-day event on the day it is due.
  */
 final readonly class ProjectCalendarWriter
 {
@@ -38,14 +39,16 @@ final readonly class ProjectCalendarWriter
      */
     public function write(array $dates, array $changes, \DateTimeZone $zone): string
     {
+        $dates = array_values(array_filter($dates, static fn (ProjectItem $date): bool => ProjectItem::KIND_DATE === $date->getKind()));
+
         return $this->head(self::firstOfASeries($dates), $zone).$this->events($dates, $changes, $zone).self::END;
     }
 
     /**
      * The file up to its first event. With {@see events()} and {@see END}
-     * it writes more dates than fit into memory, part by part.
+     * it writes more items than fit into memory, part by part.
      *
-     * @param \DateTimeImmutable|null $first what {@see firstOfASeries()} says of all dates that follow
+     * @param \DateTimeImmutable|null $first what {@see firstOfASeries()} says of all items that follow
      */
     public function head(?\DateTimeImmutable $first, \DateTimeZone $zone): string
     {
@@ -58,18 +61,23 @@ final readonly class ProjectCalendarWriter
     }
 
     /**
-     * The events alone, for a file that {@see head()} began.
+     * The events alone, for a file that {@see head()} began: dates, and
+     * tasks that have a due day.
      *
-     * @param list<ProjectItem> $dates   items of the kind date
+     * @param list<ProjectItem> $items   items of the kinds date and task
      * @param array<int, int>   $changes item id => how often its time changed ({@see ProjectDateVersions})
      */
-    public function events(array $dates, array $changes, \DateTimeZone $zone): string
+    public function events(array $items, array $changes, \DateTimeZone $zone): string
     {
         $calendar = self::calendar();
         $events = '';
-        foreach ($dates as $date) {
-            $start = $date->getStartAt();
-            if (ProjectItem::KIND_DATE === $date->getKind() && null !== $start) {
+        foreach ($items as $date) {
+            $start = match ($date->getKind()) {
+                ProjectItem::KIND_DATE => $date->getStartAt(),
+                ProjectItem::KIND_TASK => self::dueDay($date, $zone),
+                default => null,
+            };
+            if (null !== $start) {
                 $events .= $this->event($calendar, $date, $start, $changes[(int) $date->getId()] ?? 0, $zone)->serialize();
             }
         }
@@ -81,12 +89,12 @@ final readonly class ProjectCalendarWriter
      * From when on the file names the project's zone: the earliest start of
      * a date that repeats at a time of day, null when none does.
      *
-     * @param list<ProjectItem> $dates
+     * @param list<ProjectItem> $items
      */
-    public static function firstOfASeries(array $dates): ?\DateTimeImmutable
+    public static function firstOfASeries(array $items): ?\DateTimeImmutable
     {
         $first = null;
-        foreach ($dates as $date) {
+        foreach ($items as $date) {
             $start = $date->getStartAt();
             if (ProjectItem::KIND_DATE === $date->getKind() && null !== $start && null !== $date->getRrule() && !$date->isAllDay()) {
                 $first = null === $first ? $start : min($first, $start);
@@ -116,14 +124,19 @@ final readonly class ProjectCalendarWriter
             },
         ], false);
 
+        $isTask = ProjectItem::KIND_TASK === $date->getKind();
         $repeats = null !== $date->getRrule();
-        $at = static function (string $name, \DateTimeImmutable $time) use ($event, $date, $repeats, $zone): void {
-            $date->isAllDay()
+        $at = static function (string $name, \DateTimeImmutable $time) use ($event, $date, $isTask, $repeats, $zone): void {
+            $isTask || $date->isAllDay()
                 ? $event->add($name, $time->format(self::DAY), ['VALUE' => 'DATE'])
                 : $event->add($name, $repeats ? $time->setTimezone($zone) : $time);
         };
         $at('DTSTART', $start);
-        $end = $date->getEndAt();
+        // What is due on a day does not make the person busy on it.
+        if ($isTask) {
+            $event->add('TRANSP', 'TRANSPARENT');
+        }
+        $end = $isTask ? null : $date->getEndAt();
         if (null !== $end && $date->isAllDay()) {
             // The board names the last day, a calendar file the day after it.
             $at('DTEND', $end->modify('+1 day'));
@@ -163,10 +176,24 @@ final readonly class ProjectCalendarWriter
         }, $rule);
     }
 
-    /** No control character but a line break gets into the file, whoever wrote the text. */
+    /** The day a task is due on, where the project is; null without one. */
+    private static function dueDay(ProjectItem $task, \DateTimeZone $zone): ?\DateTimeImmutable
+    {
+        $due = $task->getEndAt();
+
+        return null === $due || $task->isAllDay() ? $due : $due->setTimezone($zone);
+    }
+
+    /**
+     * No control character but a line break gets into the file, whoever wrote
+     * the text. The two line breaks of Unicode are written as that one: some
+     * readers end a line of the file at them.
+     */
     private static function text(?string $text): string
     {
-        return trim((string) preg_replace('/[^\P{Cc}\n]/u', '', mb_scrub((string) $text, 'UTF-8')));
+        $text = (string) preg_replace('/[\x{2028}\x{2029}]/u', "\n", mb_scrub((string) $text, 'UTF-8'));
+
+        return trim((string) preg_replace('/[^\P{Cc}\n]/u', '', $text));
     }
 
     private static function isUtc(\DateTimeZone $zone): bool

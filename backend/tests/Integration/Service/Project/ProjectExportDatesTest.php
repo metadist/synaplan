@@ -22,8 +22,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\MockClock;
 
 /**
- * `dates.ics` of the export (`03` §22, G36): the dates of the board and
- * nothing else, read back by the parser that takes calendar files in and by
+ * `dates.ics` of the export (`03` §22, G36): the dates of the board, the
+ * open tasks with a due day and nothing else, read back by the parser that takes calendar files in and by
  * a second one that shares no code with the writer.
  */
 final class ProjectExportDatesTest extends KernelTestCase
@@ -56,7 +56,7 @@ final class ProjectExportDatesTest extends KernelTestCase
         return $this->em;
     }
 
-    public function testOnlyTheDatesOfTheBoardThatThePersonSeesAreInIt(): void
+    public function testOnlyWhatIsOnTheBoardAndThePersonSeesIsInIt(): void
     {
         $member = $this->newUser('project-export-dates-member');
         $member->setUserDetails(['full_name' => $member->getMail()]);
@@ -71,31 +71,65 @@ final class ProjectExportDatesTest extends KernelTestCase
             self::item('SECRET idea', '2027-01-13 08:00:00', ['BSTATE' => 'proposed']),
             self::item('SECRET dropped', '2027-01-14 08:00:00', ['BSTATE' => 'dropped']),
             self::item('SECRET private date', '2027-01-15 08:00:00', ['BVISIBILITY' => 'private', 'BCREATEDBY' => $member->getId()]),
-            ['BTITLE' => 'SECRET task with a due day', 'BENDAT' => '2027-01-16 00:00:00', 'BALLDAY' => 1],
+            self::task('SECRET done task', ['BSTATE' => 'done']),
+            self::task('SECRET proposed task', ['BSTATE' => 'proposed']),
+            self::task('SECRET dropped task', ['BSTATE' => 'dropped']),
+            self::task('SECRET task without a due day', ['BENDAT' => null]),
+            self::task('SECRET private task', ['BVISIBILITY' => 'private', 'BCREATEDBY' => $member->getId()]),
+            self::task('Task from a mail', ['BSOURCEKIND' => 'file', 'BSOURCEID' => $invitation->getId(), 'BPROPOSAL' => $asked, 'BCREATEDBY' => $member->getId()]),
+            self::task('My own private task', ['BVISIBILITY' => 'private']),
             ['BKIND' => 'cost', 'BTITLE' => 'SECRET cost', 'BAMOUNT' => '1'],
         ]);
-        $this->newProjectItems($this->newProject($this->owner, 'SECRET bath'), [self::item('SECRET bath', '2027-01-10 08:00:00')]);
+        $this->newProjectItems($this->newProject($this->owner, 'SECRET bath'), [self::item('SECRET bath', '2027-01-10 08:00:00'), self::task('SECRET bath task')]);
 
         $file = $this->dates();
 
         self::assertDoesNotMatchRegularExpression('/SECRET|@|\.ics|\.eml/', $file);
-        self::assertSame(['Handover', 'Kick-off', 'From a mail', 'My own private date'], array_map(static fn (CalendarEvent $event): string => $event->words->title, self::events($file)));
+        self::assertSame(['Handover', 'Kick-off', 'From a mail', 'My own private date', 'Task from a mail', 'My own private task'], array_map(static fn (CalendarEvent $event): string => $event->words->title, self::events($file)));
         // The UID is the id the item has in project.json, so both can be put together.
-        $uuids = $this->em->getConnection()->fetchFirstColumn('SELECT BUUID FROM BPROJECTITEMS WHERE BID IN (?, ?, ?, ?) ORDER BY BID', \array_slice($ids, 0, 4));
+        $uuids = $this->em->getConnection()->fetchFirstColumn('SELECT BUUID FROM BPROJECTITEMS WHERE BID IN (?, ?, ?, ?, ?, ?) ORDER BY BID', [...\array_slice($ids, 0, 4), $ids[12], $ids[13]]);
         self::assertSame($uuids, array_map(static fn (CalendarEvent $event): string => $event->uid, self::events($file)));
-        self::assertSame(4, substr_count($file, "\r\nSTATUS:CONFIRMED\r\n"));
+        self::assertSame(6, substr_count($file, "\r\nSTATUS:CONFIRMED\r\n"));
         self::assertStringContainsString("\r\nCONTACT:Mr Vogt\r\n", $file);
     }
 
     /** RFC 5545 asks for at least one entry; `costs.csv` is left out in the same way. */
-    public function testAProjectWithoutADateOnTheBoardHasNoCalendar(): void
+    public function testAProjectWithoutADateOrADueDayOnTheBoardHasNoCalendar(): void
     {
         $this->newProjectItems($this->project, [
             self::item('Only an idea', '2027-01-13 08:00:00', ['BSTATE' => 'proposed']),
-            ['BTITLE' => 'Task with a due day', 'BENDAT' => '2027-01-16 00:00:00', 'BALLDAY' => 1],
+            self::task('Some day', ['BENDAT' => null]),
+            self::task('Paid', ['BSTATE' => 'done']),
         ]);
 
         self::assertNull($this->calendar());
+    }
+
+    /** The same entry as in the subscription: a whole day, on which nobody is busy because of it. */
+    public function testAnOpenTaskIsAWholeDayOnTheDayItIsDueInTheProject(): void
+    {
+        $this->newProjectItems($this->project, [
+            self::task('Pay the deposit', ['BDETAIL' => 'By transfer', 'BCONTACT' => 'Mr Vogt']),
+            self::task('Call before midnight', ['BENDAT' => '2027-01-14 22:59:00', 'BALLDAY' => 0]),
+            self::task('Call after midnight', ['BENDAT' => '2027-01-14 23:00:00', 'BALLDAY' => 0]),
+        ]);
+
+        $file = $this->dates();
+
+        self::assertSame([
+            ['Pay the deposit', '2027-01-16', null, true],
+            ['Call before midnight', '2027-01-14', null, true],
+            ['Call after midnight', '2027-01-15', null, true],
+        ], array_map(static fn (CalendarEvent $event): array => [$event->words->title, $event->span->startAt?->format('Y-m-d'), $event->span->endAt?->format('Y-m-d'), $event->span->allDay], self::events($file)));
+        self::assertSame(3, substr_count($file, "\r\nTRANSP:TRANSPARENT\r\n"));
+        self::assertStringContainsString("\r\nDESCRIPTION:By transfer\r\nCONTACT:Mr Vogt\r\n", $file);
+        self::assertDoesNotMatchRegularExpression('/DTEND|VTIMEZONE|RRULE/', $file);
+        self::assertSame([], Reader::read($file)->validate());
+
+        $this->project->setTimezone('America/New_York');
+        $this->em->flush();
+        preg_match_all('/^DTSTART;VALUE=DATE:(\d+)\r$/m', $this->dates(), $days);
+        self::assertSame(['20270116', '20270114', '20270114'], $days[1], 'a day stays the day, a moment falls on the day it is there');
     }
 
     public function testDaysSeriesAndTheClockChangeSurvive(): void
@@ -206,6 +240,18 @@ final class ProjectExportDatesTest extends KernelTestCase
         $groups = (new CalendarFileReader(new MockClock('2026-10-01 12:00')))->read($file, new \DateTimeZone('Europe/Berlin'), 500);
 
         return array_map(static fn (CalendarEventGroup $group): CalendarEvent => $group->whole ?? self::fail('An event was not taken over as it is.'), $groups);
+    }
+
+    /**
+     * An open task that is due on a day.
+     *
+     * @param array<string, int|string|null> $more
+     *
+     * @return array<string, int|string|null>
+     */
+    private static function task(string $title, array $more = []): array
+    {
+        return ['BTITLE' => $title, 'BENDAT' => '2027-01-16 00:00:00', 'BALLDAY' => 1, ...$more];
     }
 
     /**

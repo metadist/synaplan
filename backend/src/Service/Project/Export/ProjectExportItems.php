@@ -49,7 +49,7 @@ final readonly class ProjectExportItems
                 array_map(static fn (ProjectItem $item): ?int => $item->getParentId(), $items),
             ))));
             $shapes = $this->shapes($scope, $items, $parents);
-            $dates->add(array_values(array_filter($items, self::isDate(...))));
+            $dates->add(array_values(array_filter($items, self::isInTheCalendar(...))));
             foreach ($items as $index => $item) {
                 // Asked for each item: the person is loaded once, and a missing name is an answer too.
                 $by = $this->people->inFile($item->getCreatedBy());
@@ -119,10 +119,14 @@ final readonly class ProjectExportItems
         }, $shapes, $items);
     }
 
-    /** Not a task with a due day: that one is in `tasks.csv`. */
-    private static function isDate(ProjectItem $item): bool
+    /** The dates of the board, and what is still to do by a day; the same rule as the subscription to the calendar. */
+    private static function isInTheCalendar(ProjectItem $item): bool
     {
-        return ProjectItem::KIND_DATE === $item->getKind() && self::isOnTheBoard($item->getState());
+        return match ($item->getKind()) {
+            ProjectItem::KIND_DATE => self::isOnTheBoard($item->getState()),
+            ProjectItem::KIND_TASK => ProjectItem::STATE_OPEN === $item->getState() && null !== $item->getEndAt(),
+            default => false,
+        };
     }
 
     private static function isOnTheBoard(string $state): bool

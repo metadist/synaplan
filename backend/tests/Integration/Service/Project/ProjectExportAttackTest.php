@@ -191,7 +191,7 @@ final class ProjectExportAttackTest extends KernelTestCase
         [$date] = $this->newProjectItems($this->project, [
             ['BKIND' => 'date', 'BTITLE' => 'SECRET date', 'BVISIBILITY' => 'private', 'BCREATEDBY' => $this->member->getId()],
         ]);
-        $this->newProjectItems($this->project, [['BTITLE' => 'Book the room', 'BPARENTID' => $date]]);
+        $this->newProjectItems($this->project, [['BTITLE' => 'Book the room', 'BPARENTID' => $date, 'BENDAT' => '2027-01-16 00:00:00', 'BALLDAY' => 1]]);
         $id = (string) $this->em->getConnection()->fetchOne('SELECT BUUID FROM BPROJECTITEMS WHERE BID = ?', [$date]);
 
         $content = $this->export();
@@ -208,7 +208,7 @@ final class ProjectExportAttackTest extends KernelTestCase
         ]);
         $this->newProjectItems($this->project, [
             ['BTITLE' => 'Book the room', 'BPARENTID' => $dropped],
-            ['BTITLE' => 'Order the cake', 'BPARENTID' => $proposed],
+            ['BTITLE' => 'Order the cake', 'BPARENTID' => $proposed, 'BENDAT' => '2027-01-16 00:00:00', 'BALLDAY' => 1],
         ]);
 
         $zip = $this->open($this->export());
@@ -217,7 +217,9 @@ final class ProjectExportAttackTest extends KernelTestCase
         $tasks = (string) $zip->getFromName('tasks.csv');
         self::assertStringContainsString('Order the cake', $tasks);
         self::assertDoesNotMatchRegularExpression('/Turned down|Only an idea/', $tasks);
-        self::assertFalse($zip->locateName('dates.ics'), 'There is no date but the two.');
+        $dates = (string) $zip->getFromName('dates.ics');
+        self::assertStringContainsString('Order the cake', $dates);
+        self::assertDoesNotMatchRegularExpression('/Turned down|Only an idea/', $dates);
     }
 
     public function testANoteIsOneLineWhateverItsAuthorIsCalled(): void

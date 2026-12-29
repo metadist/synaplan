@@ -146,6 +146,65 @@ final class ProjectCalendarWriterTest extends TestCase
         yield 'a moment for an all-day date is the day it falls on there' => [true, '20270404T220000Z', '20270405'];
     }
 
+    /** Whoever writes a title writes a title: no second event, no property, no line of its own. */
+    #[DataProvider('hostileTexts')]
+    public function testNoTextLeavesItsPlace(string $text): void
+    {
+        $date = self::date($text, '2027-01-14 17:00');
+        $date->setDetail($text);
+        $date->setPlace($text);
+        $date->setContact($text);
+
+        $file = self::write([$date], [], 'Europe/Berlin');
+
+        self::assertCount(1, self::readBack($file));
+        self::assertCount(1, Reader::read($file)->select('VEVENT'));
+        self::assertDoesNotMatchRegularExpression('/^(ATTENDEE|ORGANIZER|URL|ATTACH|X-EVIL|BEGIN:VALARM)/m', $file);
+        self::assertSame(1, preg_match_all('/^BEGIN:VEVENT\r$/m', $file));
+        self::assertDoesNotMatchRegularExpression('/[\x{2028}\x{2029}\x{85}]/u', $file, 'some readers end a line there');
+        foreach (explode("\r\n", $file) as $line) {
+            self::assertLessThanOrEqual(75, \strlen($line));
+            self::assertTrue(mb_check_encoding($line, 'UTF-8'), 'a character is not cut in two');
+        }
+    }
+
+    /**
+     * @return iterable<string, array{0: string}>
+     */
+    public static function hostileTexts(): iterable
+    {
+        $second = 'END:VEVENT%sBEGIN:VEVENT%sUID:evil%sDTSTART:20270101T000000Z%sATTENDEE:mailto:x@example.com%sURL:https://evil.example';
+        foreach (['CRLF' => "\r\n", 'LF' => "\n", 'CR' => "\r", 'NEL' => "\u{85}", 'LS' => "\u{2028}", 'PS' => "\u{2029}", 'an escaped one' => '\\n', 'a folded one' => "\r\n ", 'FF' => "\f"] as $name => $break) {
+            yield $name => ['Tasting'.$break.str_replace('%s', $break, $second)];
+        }
+        yield 'long with emoji' => [str_repeat('👩‍👩‍👧 Übergabe, Schlüssel; ', 7)];
+    }
+
+    /** Beside the dates of a project; a file of dates stays a file of dates. */
+    public function testATaskIsAWholeDayBesideTheDates(): void
+    {
+        $task = new ProjectItem(self::UUID, 1, ProjectItem::KIND_TASK, ProjectItem::STATE_OPEN, 'Pay the deposit', ProjectItem::SOURCE_MANUAL, 1);
+        $task->setEndAt(new \DateTimeImmutable('2027-01-14 23:30', new \DateTimeZone('UTC')));
+        $zone = new \DateTimeZone('Europe/Berlin');
+        $writer = new ProjectCalendarWriter(new MockClock('2026-12-29'));
+
+        self::assertStringNotContainsString('VEVENT', $writer->write([$task], [], $zone));
+
+        $file = $writer->head(ProjectCalendarWriter::firstOfASeries([$task]), $zone).$writer->events([$task], [], $zone).ProjectCalendarWriter::END;
+        self::assertStringContainsString("\r\nDTSTART;VALUE=DATE:20270115\r\n", $file, 'the day it is in the zone');
+        self::assertStringContainsString("\r\nTRANSP:TRANSPARENT\r\n", $file);
+        self::assertStringNotContainsString('DTEND', $file);
+        self::assertStringNotContainsString('VTIMEZONE', $file);
+        self::assertSame([], Reader::read($file)->validate());
+
+        $task->setEndAt(new \DateTimeImmutable('2027-01-14', new \DateTimeZone('UTC')));
+        $task->setAllDay(true);
+        self::assertStringContainsString("\r\nDTSTART;VALUE=DATE:20270114\r\n", $writer->events([$task], [], new \DateTimeZone('America/New_York')), 'a day stays the day');
+
+        $task->setEndAt(null);
+        self::assertSame('', $writer->events([$task], [], $zone));
+    }
+
     public function testTheStateAndTheNumberOfChangesAreInTheFile(): void
     {
         $date = self::date('Tasting', '2027-01-14 17:00', state: ProjectItem::STATE_PROPOSED);

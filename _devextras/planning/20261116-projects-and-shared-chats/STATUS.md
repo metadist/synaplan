@@ -6017,9 +6017,11 @@ The flag migration that turns projects and mails as files on is #3778.
     pull request of its own because the calendar writer (PJ56, #4207) came
     to `main` when #4228 was done. The dates in state open and done, by
     `ProjectCalendarWriter`; it can now write part by part, so the file is
-    never held in memory. A task with a due day stays in `tasks.csv`: §0
-    #151 puts it into the subscription only. A project without a date gets
-    no `dates.ics`, like `costs.csv`: RFC 5545 asks for at least one entry.
+    never held in memory. Since 2026-12-29 also the open tasks with a due
+    day, as all-day entries like in the subscription (§0 #152, answer 9).
+    A project with neither gets no `dates.ics`, like `costs.csv`: RFC 5545
+    asks for at least one entry. Read back into its own project, a task is
+    nothing new; in another project its day is proposed as a date.
     With 5,000 series more in the test of G36: a ZIP of 284 MB, memory
     grew by 19.5 MB. Read back by the parser that takes calendar files in
     and by a second one. Walked: exported in the
