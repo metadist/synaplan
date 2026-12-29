@@ -54,12 +54,52 @@ to them.
 | PJ31–PJ34, PJ22, PJ42, PJ43 | merged | in the section | The board of R2, flag off. See "2026-12-17 — R2 starts with the board" below. |
 | PJ55 | under way | #4111, #4114, #4183, #4199, #4201 | The board is still off. G14, G20, G34 and G37 are met. The fixed limits on items and files are gone (§0 #219). |
 | PJ56 | merged 2026-12-28, both parts | #4207, #4227 | Calendar files, flag off (`PROJECTS.CALENDAR_FEED_ENABLED`). Part 1: a date as an `.ics` file, and its place. Part 2: dates from a calendar file or an invitation in a mail, as proposals. The file part of G35 is met; the feed is PJ37. See "2026-12-28 — PJ56" below. |
-| PJ37, PJ58 | not started | — | The rest of R2, `06` §5 |
+| PJ37 | built, in review | this pull request | The project's dates as a calendar subscription, flag off (`PROJECTS.CALENDAR_FEED_ENABLED`). G22 and the feed part of G35 are met. The check by hand in Outlook, Thunderbird and Google Calendar is open. See "2026-12-29 — PJ37" below. |
+| PJ58 | not started | — | The rest of R2, `06` §5 |
 | PJ57 | under way | #4228 | Take a project with you as one ZIP, off by default, also in the phone app (§0 #152). G36 is met without `dates.ics`, which is a pull request of its own. See "PJ57: a project as one ZIP" at the end. |
 | PJ12 | parts 1 and 2 merged | #4208, #4250 | Part 1: every message knows who wrote it, and a turn runs for that person. Part 2: "Can write" on a chat of a project, behind `PROJECTS.SHARING_ENABLED`, off. Part 3 (the answers come one after the other) follows. See "PJ12, part 1" and "part 2" at the end. |
 | The rest of R3 and the final set | not started | — | `06` §5; every ☐ and Ask row of §0 waits for its step |
 
 ---
+
+## 2026-12-29 — PJ37: the calendar subscription
+
+**Built** (flag off; `1`, `paid`, `admins` or `0`)
+
+- "Add to my calendar" on the Calendar tab. A click makes the address; it is
+  copied or opened as `webcal://`, shown again later, renewed, switched off.
+- `GET /projects/feed/{token}.ics` gives the open and done dates from 90
+  days back on and the open tasks with a due day, through the writer of
+  PJ56. New table `BPROJECTMEMBERFEEDS`; the owner's four answers are §0
+  #226–#229.
+- The token is 32 random bytes, stored as SHA-256 and sealed. The path has
+  its own firewall without a sign-in and is masked in the application's
+  log. One address may be read 120 times per hour
+  (`PROJECTS_CALENDAR_FEED_LIMIT`).
+
+**Gates**
+
+| Gate | Result |
+| --- | --- |
+| G22 | met: another member's private item is absent, a renewed or switched off address answers 404 at once, nothing `proposed` or `dropped` is in the feed. The right is asked at every read: nine ways to lose it, each the same 404 (`ProjectCalendarFeedTest`) |
+| G35, the feed | met: read back by `johngrogg/ics-parser`; a series keeps its hour over the clock change, a moved date keeps its `UID` and counts up, nine kinds of line break in a title make no second event |
+| Load | 5,000 dates: 0.20 s, unchanged (304) 0.07 s, inside the test container |
+
+**Walked by hand** on the running stack: make, renew, switch off, open
+again, move a date and read the feed, another account (404 on all four
+routes), flag off; 320 px, dark, five languages. The token was in no line of
+the server's log, also after `POST` and `PROPFIND` on the address. Apple's
+Calendar on an iPhone simulator (iOS 27.3, no account) took the `webcal://`
+address and showed the name, the moved time and the all-day task in its
+preview.
+
+**Not tried:** Google Calendar, Outlook, Thunderbird, Calendar on a Mac, a
+refresh by a calendar app after a date moved, and `webcal://` out of the
+Synaplan phone app. The browser of the walk refused the clipboard, so the
+walk saw the message for that; copying itself is covered by a test.
+
+**For operators:** a proxy that writes an access log writes the whole path
+of a feed, and with it the key (`docs/PROJECTS.md`, "Switches").
 
 ## 2026-12-28 — PJ56: calendar files
 

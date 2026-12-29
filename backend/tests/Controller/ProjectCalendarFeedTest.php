@@ -123,7 +123,7 @@ final class ProjectCalendarFeedTest extends WebTestCase
         $this->assertNothingThere('/api/v1/projects/feed/'.$token.'.ics');
     }
 
-    /** @param \Closure(self, User, Project): void $change */
+    /** @param \Closure(self, User, Project): mixed $change */
     #[DataProvider('lostRights')]
     public function testTheRightIsAskedAtEveryRead(\Closure $change): void
     {
@@ -141,7 +141,7 @@ final class ProjectCalendarFeedTest extends WebTestCase
         $this->assertNothingThere($url);
     }
 
-    /** @return iterable<string, array{0: \Closure(self, User, Project): void}> */
+    /** @return iterable<string, array{0: \Closure(self, User, Project): mixed}> */
     public static function lostRights(): iterable
     {
         $status = static fn (string $status): \Closure => static fn (self $test, User $user) => $test->db()->executeStatement('UPDATE BUSER SET BACCOUNTSTATUS = ? WHERE BID = ?', [$status, $user->getId()]);
@@ -202,7 +202,7 @@ final class ProjectCalendarFeedTest extends WebTestCase
     {
         $project = $this->signedInProject();
         $date = $this->item($project, 'Tasting', ['start' => '+3 days']);
-        $date->setProposedChange(['title' => 'Moved tasting']);
+        $date->setProposedChange(['fields' => ['title' => 'Moved tasting'], 'stage' => 1, 'messageId' => 0]);
         $this->em->flush();
 
         $file = (string) $this->read((string) $this->address($project))->getContent();
@@ -231,7 +231,7 @@ final class ProjectCalendarFeedTest extends WebTestCase
         self::assertSame(['no-referrer', 'nosniff', 'noindex, nofollow'], array_map(static fn (string $name): ?string => $response->headers->get($name), ['Referrer-Policy', 'X-Content-Type-Options', 'X-Robots-Tag']));
         self::assertSame(['Tasting', 'Ask vogt@example.com', 'Gasthaus Krone'], [$event->summary, $event->description, $event->location]);
         self::assertStringContainsString('CONTACT:Mr Vogt <vogt@example.com>', $file);
-        self::assertSame('Wedding, Ana; Ben X-EVIL:1', (string) $calendar->{'NAME'});
+        self::assertSame('Wedding, Ana; Ben X-EVIL:1', (string) $calendar->select('NAME')[0]);
         self::assertStringNotContainsString("\r\nX-EVIL", $file);
         self::assertSame([], $calendar->validate());
     }
@@ -318,10 +318,10 @@ final class ProjectCalendarFeedTest extends WebTestCase
     {
         $url = (string) $this->address($this->signedInProject());
 
-        $this->client->request('GET', $url, server: ['HTTP_AUTHORIZATION' => 'Bearer nonsense']);
-        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
-        $this->client->request('GET', $url, server: ['HTTP_AUTHORIZATION' => 'Basic '.base64_encode('ana:pw')]);
-        self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        foreach (['Bearer nonsense', 'Basic '.base64_encode('ana:pw')] as $header) {
+            $this->client->request('GET', $url, server: ['HTTP_AUTHORIZATION' => $header]);
+            self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode(), $header);
+        }
     }
 
     public function testAnAddressReadTooOftenIsToldWhenToComeBack(): void

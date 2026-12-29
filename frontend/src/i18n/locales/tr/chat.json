@@ -1905,11 +1905,11 @@
       "renewMessage": "Eski adres hemen çalışmayı bırakır. Onu kullanan her takvimin yeni adresle yeniden bağlanması gerekir.",
       "renewed": "Yeni adres oluşturuldu. Eskisi artık çalışmıyor.",
       "renewFailed": "Adres yenilenemedi. Eskisi çalışmaya devam ediyor.",
-      "off": "Kapat",
-      "offTitle": "Adres kapatılsın mı?",
+      "off": "Devre dışı bırak",
+      "offTitle": "Adres devre dışı bırakılsın mı?",
       "offMessage": "Hemen çalışmayı bırakır ve geri gelmez. İstediğin zaman yenisini oluşturup takvimini yeniden bağlayabilirsin.",
-      "isOff": "Adres kapatıldı.",
-      "offFailed": "Adres kapatılamadı. Hâlâ çalışıyor."
+      "isOff": "Adres devre dışı bırakıldı.",
+      "offFailed": "Adres devre dışı bırakılamadı. Hâlâ çalışıyor."
     }
   },
   "promoTips": {
