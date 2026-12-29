@@ -6,6 +6,7 @@ namespace App\Service\Project\Export;
 
 use App\Entity\ProjectItem;
 use App\Repository\ProjectExportQuery;
+use App\Service\Chat\Shared\WriterNames;
 use App\Service\Project\Item\ProjectItemPresenter;
 
 /**
@@ -25,7 +26,7 @@ final readonly class ProjectExportItems
     public function __construct(
         private ProjectExportQuery $query,
         private ProjectItemPresenter $presenter,
-        private ProjectExportPeople $people,
+        private WriterNames $people,
     ) {
     }
 
@@ -44,7 +45,7 @@ final readonly class ProjectExportItems
             $shapes = $this->shapes($scope, $items, $parents);
             foreach ($items as $index => $item) {
                 // Asked for each item: the person is loaded once, and a missing name is an answer too.
-                $by = $this->people->name($item->getCreatedBy());
+                $by = $this->people->inFile($item->getCreatedBy());
                 $all->add([...$shapes[$index], 'createdBy' => $by]);
                 if (!self::isOnTheBoard($item->getState())) {
                     continue;

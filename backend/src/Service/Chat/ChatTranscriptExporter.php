@@ -19,6 +19,9 @@ final class ChatTranscriptExporter
     private const ASSISTANT = 'Assistant';
     private const SOMEBODY = 'Another person';
 
+    /** A line in a message that reads like the heading of a message in this file. */
+    private const LIKE_A_HEADING = '/^( {0,3})(?=##[ \t]+(?:(?:'.self::YOU.'|'.self::ASSISTANT.'|'.self::SOMEBODY.')[ \t]*(?:·.*)?|.*·[ \t]*\d{14}[ \t]*)\r?$)/miu';
+
     /**
      * The file for the owner of the chat.
      *
@@ -35,7 +38,8 @@ final class ChatTranscriptExporter
      *
      * A chat can hold questions of several people. Only the reader's own are
      * headed "You"; another person's are headed with what `$nameOf` says of
-     * them, or "Another person".
+     * them, or "Another person". With `$readerId`, the file has no cost of an
+     * answer that somebody else asked for: each person sees only their own.
      *
      * @param iterable<Message>             $messages oldest first
      * @param int|null                      $readerId who the file is written for; null for the account the chat lies in
@@ -69,7 +73,7 @@ final class ChatTranscriptExporter
         $isAnswer = 'IN' !== $message->getDirection();
         $when = $message->getDateTime();
         $model = trim((string) $message->getMeta('ai_chat_model'));
-        $cost = trim((string) ContinuedAnswerUsage::chatCost($message));
+        $cost = null === $readerId || Message::personOf($message) === $readerId ? trim((string) ContinuedAnswerUsage::chatCost($message)) : '';
         $lines = ['## '.($isAnswer ? self::ASSISTANT : self::asker($message, $readerId, $nameOf)).('' !== $when ? ' · '.$when : '')];
         if ($isAnswer && '' !== $model) {
             $lines[] = 'Model: '.$model.('' !== $cost ? ' · Cost: '.$cost : '');
@@ -79,7 +83,10 @@ final class ChatTranscriptExporter
             $lines[] = 'Steps: '.$steps;
         }
 
-        return implode("\n", [...$lines, '', trim($message->getText()), '', '']);
+        // Nobody writes a heading into their message that puts words into the mouth of somebody else.
+        $text = preg_replace(self::LIKE_A_HEADING, '$1\\\\', trim($message->getText())) ?? trim($message->getText());
+
+        return implode("\n", [...$lines, '', $text, '', '']);
     }
 
     /**

@@ -6,6 +6,7 @@ namespace App\Service\Project\Export;
 
 use App\Repository\ProjectExportQuery;
 use App\Service\Chat\ChatTranscriptExporter;
+use App\Service\Chat\Shared\WriterNames;
 
 /** The chats in the export, each as the Markdown file a single chat is downloaded as. */
 final readonly class ProjectExportChats
@@ -15,7 +16,7 @@ final readonly class ProjectExportChats
     public function __construct(
         private ProjectExportQuery $query,
         private ChatTranscriptExporter $transcripts,
-        private ProjectExportPeople $people,
+        private WriterNames $people,
     ) {
     }
 
@@ -25,7 +26,7 @@ final readonly class ProjectExportChats
         foreach ($this->query->chats($scope->projectId(), $scope->viewerId) as $chat) {
             $stream = ProjectExportSpool::temporary();
             $parts = 0;
-            foreach ($this->transcripts->markdownParts($chat['title'], $this->query->messages($chat['id']), $scope->viewerId, $this->people->name(...)) as $part) {
+            foreach ($this->transcripts->markdownParts($chat['title'], $this->query->messages($chat['id']), $scope->viewerId, $this->people->inFile(...)) as $part) {
                 ProjectExportSpool::put($stream, $part);
                 ++$parts;
             }

@@ -5946,7 +5946,8 @@ The flag migration that turns projects and mails as files on is #3778.
   - **New in the API:** `GET /chats/{id}/members`; `authorId` and `replyTo`
     in the message list of such a chat; `chat.access` can be `edit`. A
     report names the person who wrote the message, and a downloaded chat
-    says "Another person" above what others wrote.
+    says "Another person" above what others wrote (since PJ57 their stored
+    name, when they have one).
   - **Also with the flag off:** a file is taken out of a chat only by
     somebody who may write in it; a Stop counts for the person who sent it;
     a copy of somebody else's chat keeps their words out of the copier's
@@ -6075,6 +6076,16 @@ The flag migration that turns projects and mails as files on is #3778.
     mail goes by its mail, and the mail's name stays out when the reader
     does not see the mail. The schema names the two new fields, and a
     test fails when an item gains a field the schema does not know.
+    After "Can write" came to `main` (PJ12 part 2): a chat in the ZIP and
+    the download of that chat are the same text with the same names. Above
+    somebody else's message stands the name they stored, or "Another
+    person", also for a deleted account; nobody gets the heading "You" or
+    "Assistant" by their name or by a line in their message. The ZIP leaves
+    out the cost of an answer somebody else asked for (owner, 2026-12-29:
+    each person sees only their own tokens and costs); the download of one
+    chat and the app still name it and follow with PJ13. Their files are no
+    files of the project and stay out. Whoever may only write in a chat gets
+    404 on both export routes (`ProjectAccessMatrixTest`).
   - **Walked** in the browser: five languages, light and dark, phone width,
     one group, chats turned off, a second export while one runs. ZIPs
     unpacked and looked through.

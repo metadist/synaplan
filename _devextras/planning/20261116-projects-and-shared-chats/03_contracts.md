@@ -1523,7 +1523,7 @@ no entry.
 | `dates.ics` | the dates, as §21 writes them |
 | `costs.csv`, `decisions.csv` | when there are some |
 | `notes.md` | the notes, one per line, with who and when |
-| `chats/{title}.md` | the project's chats the caller may see, as today's chat export writes them; a chat without a message is left out |
+| `chats/{title}.md` | the project's chats the caller may see, as the chat export writes them, with the name each other person stored (or "Another person") above their messages, and without the cost of an answer somebody else asked for; a chat without a message is left out |
 | `project.json` | name, instructions, zone, currency, every item with every field, the list of files with group and line. Its schema is `docs/schemas/project-export.schema.json` |
 
 - Proposed and dropped items are in `project.json` only, marked as such.

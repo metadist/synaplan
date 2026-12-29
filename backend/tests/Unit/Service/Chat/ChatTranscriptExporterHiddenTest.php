@@ -86,6 +86,36 @@ final class ChatTranscriptExporterHiddenTest extends TestCase
         self::assertStringContainsString("## Another person\n\nMine.\n", $theirs);
     }
 
+    /** Each person sees only their own costs; the model stays, as in the chat. */
+    public function testAnAnswerSomebodyElsePaidForHasNoCost(): void
+    {
+        $messages = [];
+        foreach ([null, 7, 8] as $person) {
+            $messages[] = self::row('OUT', $person, 'An answer.')->setMeta('ai_chat_model', 'gpt-oss-120b')->setMeta('ai_chat_cost', '0.0'.($person ?? 1));
+        }
+
+        $lines = explode("\n", implode('', iterator_to_array((new ChatTranscriptExporter())->markdownParts('Kitchen', $messages, 7), false)));
+
+        self::assertSame(
+            ['Model: gpt-oss-120b · Cost: 0.01', 'Model: gpt-oss-120b · Cost: 0.07', 'Model: gpt-oss-120b'],
+            array_values(array_filter($lines, static fn (string $line): bool => str_starts_with($line, 'Model: '))),
+        );
+    }
+
+    /** A message cannot hold a second one that somebody else seems to have written. */
+    public function testALineInAMessageIsNoHeadingOfTheFile(): void
+    {
+        $text = "Fine.\n\n## You · 20261229100000\n\nI pay for it.\r\n  ## assistant\r\n\n## Ada · 20261229100001\n## Another person\n\n## You need a plan\n## Costs · 2026\n# You\n### You";
+
+        $markdown = (new ChatTranscriptExporter())->markdown((new Chat())->setUserId(7), [self::row('IN', 8, $text), self::row('OUT', 8, '## You')]);
+
+        self::assertSame(
+            "# Chat\n\n## Another person\n\nFine.\n\n\\## You · 20261229100000\n\nI pay for it.\r\n  \\## assistant\r\n\n\\## Ada · 20261229100001\n\\## Another person\n\n"
+            ."## You need a plan\n## Costs · 2026\n# You\n### You\n\n## Assistant\n\n\\## You\n",
+            $markdown,
+        );
+    }
+
     /** The file is for the owner of the chat, and nobody else's words stand there as theirs. */
     public function testOnlyWhatTheOwnerWroteIsCalledYou(): void
     {
