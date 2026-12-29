@@ -121,8 +121,8 @@ final readonly class ChatRunStarter
         if (null === $seeded) {
             return;
         }
-        // What a continued run took over is the answer so far, not a step of its own.
-        if ('' !== trim($seeded->said) && !$continued) {
+        // What a continued run took over is the answer so far, not a step of its own. So is a first text the run only has to finish.
+        if ('' !== trim($seeded->said) && !$continued && ChatRunState::MODE_FINISH !== $seeded->mode) {
             $this->events->append($runId, ChatRunEvents::SAID, ChatRunStepDetail::said(1, $seeded->said));
         }
         if ([] !== $seeded->plan) {

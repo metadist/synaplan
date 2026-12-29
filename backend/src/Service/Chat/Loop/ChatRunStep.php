@@ -132,6 +132,13 @@ final readonly class ChatRunStep
             }
         }
         if (null !== $reason) {
+            // Only the question what the answer lacks was left: it stands in the chat, so the run is done.
+            $answer = \in_array($state->mode, [ChatRunState::MODE_FINISH, ChatRunState::MODE_FINISH_JSON], true) ? ChatRunFinish::written($state) : null;
+            if (null !== $answer) {
+                $this->answers->end($state, ChatRunEnd::Finished, $answer);
+
+                return false;
+            }
             ChatRunWrapUp::begin($state, $reason, $this->events);
             // The last reply was already a written answer: deliver it, not a wrap-up call that repeats it.
             $written = ChatRunEnd::Circling !== $reason ? self::writtenAnswer($state) : null;
@@ -185,8 +192,8 @@ final readonly class ChatRunStep
             default => [[...$this->tools->declarations($scope, $state->opened), ChatLoopTools::updatePlan(), ChatRunQuestions::declaration()], 'auto'],
         };
         $request = match ($state->mode) {
-            ChatRunState::MODE_FINISH => ChatRunAnswer::FINISH_REQUEST,
-            ChatRunState::MODE_FINISH_JSON => ChatRunAnswer::JSON_REQUEST,
+            ChatRunState::MODE_FINISH => ChatRunFinish::request($state),
+            ChatRunState::MODE_FINISH_JSON => ChatRunFinish::jsonRequest($state),
             ChatRunState::MODE_WRAP_UP => ChatRunWrapUp::instruction($state->wrapUp ?? ChatRunEnd::PayerEmpty),
             default => null,
         };
@@ -221,7 +228,9 @@ final readonly class ChatRunStep
      * What the step list keeps of a model answer: the thought, and a sentence
      * written before a tool call. Text written while the run only waits for
      * its media is answer, not a sentence between steps: what it wrote while
-     * a film renders (a story, a plan) stays in the answer.
+     * a film renders (a story, a plan) stays in the answer. So does the answer
+     * written in the reply that ticks the last item of the plan: the chat
+     * takes the sentences of the list out of the answer.
      */
     private function narrate(ChatRunState $state, ChatRunReply $reply): void
     {
@@ -230,7 +239,7 @@ final readonly class ChatRunStep
             $this->events->append($state->runId, ChatRunEvents::THOUGHT, ChatRunStepDetail::thought($step, $reply->thoughtMs, $reply->thought));
         }
         $onlyWaits = [] === array_diff(array_column($reply->toolCalls, 'name'), [ChatRunMedia::WAIT]);
-        if (ChatRunState::MODE_FREE === $state->mode && [] !== $reply->toolCalls && !$onlyWaits && '' !== trim($reply->content)) {
+        if (ChatRunState::MODE_FREE === $state->mode && [] !== $reply->toolCalls && !$onlyWaits && '' !== trim($reply->content) && !ChatRunFinish::answersWith($reply)) {
             $this->events->append($state->runId, ChatRunEvents::SAID, ChatRunStepDetail::said($step, $reply->content));
         }
     }
