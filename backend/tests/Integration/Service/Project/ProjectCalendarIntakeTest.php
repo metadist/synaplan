@@ -9,6 +9,7 @@ use App\Entity\Project;
 use App\Entity\ProjectFile;
 use App\Entity\ProjectItem;
 use App\Entity\ProjectItemLog;
+use App\Entity\User;
 use App\Repository\ConfigRepository;
 use App\Repository\ProjectFileRepository;
 use App\Repository\ProjectItemRepository;
@@ -21,9 +22,11 @@ use App\Service\Project\Board\ProjectBoardFileWriter;
 use App\Service\Project\Board\ProjectBoardOp;
 use App\Service\Project\Calendar\CalendarFileNotStored;
 use App\Service\Project\Calendar\ProjectCalendarFiles;
+use App\Service\Project\Export\ProjectExport;
 use App\Service\Project\Item\ProjectItemAnswers;
 use App\Service\Project\Item\ProjectItemPresenter;
 use App\Service\Project\Item\ProjectItemService;
+use App\Service\Project\Item\ProjectItemSnapshot;
 use App\Tests\Trait\ProjectFixturesTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -140,6 +143,58 @@ final class ProjectCalendarIntakeTest extends KernelTestCase
         }
 
         self::assertSame($before, $this->dates($project));
+    }
+
+    /** In any state, and also when the day in the file was changed: it is still that task. */
+    public function testATaskThatWentOutWithTheExportComesBackAsNothingNew(): void
+    {
+        $project = $this->project();
+        $tasks = [];
+        foreach (['Pay the deposit' => ['dueAt' => '2027-01-16', 'allDay' => true], 'Call the caterer' => ['dueAt' => '2027-01-15T18:00'], 'Book the band' => ['dueAt' => '2027-01-17', 'allDay' => true]] as $title => $due) {
+            $tasks[] = $this->own($project, ['kind' => 'task', 'title' => $title, ...$due]);
+        }
+        $file = $this->exported($project);
+        self::assertSame(3, substr_count($file, "BEGIN:VEVENT\r\n"));
+        $service = static::getContainer()->get(ProjectItemService::class);
+        $service->update($project, $tasks[1]->getUuid(), $project->getUserId(), ['state' => 'done']);
+        $service->update($project, $tasks[2]->getUuid(), $project->getUserId(), ['state' => 'dropped']);
+        $before = array_map(ProjectItemSnapshot::of(...), $tasks);
+
+        $row = $this->read($project, $file);
+        $this->read($project, str_replace(['20270116', 'SEQUENCE:0', $tasks[0]->getUuid()], ['20270120', 'SEQUENCE:5', strtoupper($tasks[0]->getUuid())], $file));
+
+        self::assertSame(ProjectFile::CALENDAR_NOTHING_NEW, $row->getCalendarOutcome());
+        self::assertSame([], $this->dates($project));
+        self::assertSame($before, array_map(ProjectItemSnapshot::of(...), $tasks));
+    }
+
+    /** A calendar file has days and no tasks: elsewhere the day is proposed, and the person decides. */
+    public function testATaskOfAnotherProjectIsProposedAsTheDayItIsDue(): void
+    {
+        $project = $this->project();
+        $this->own($project, ['kind' => 'task', 'title' => 'Pay the deposit', 'dueAt' => '2027-01-16', 'allDay' => true]);
+        $this->own($project, ['kind' => 'task', 'title' => 'Long over', 'dueAt' => '2026-12-01', 'allDay' => true]);
+        $other = $this->project();
+
+        $file = $this->exported($project);
+        $this->read($other, $file);
+        $this->read($other, $file);
+
+        $dates = $this->dates($other);
+        self::assertCount(1, $dates);
+        self::assertSame(['Pay the deposit', '2027-01-16', null, true, 'proposed'], [$dates[0]['title'], $dates[0]['start'], $dates[0]['end'], $dates[0]['allDay'], $dates[0]['state']]);
+    }
+
+    /** What another member keeps private is not given away by an event that is left out. */
+    public function testATaskThePersonDoesNotSeeHoldsNothingBack(): void
+    {
+        $project = $this->project();
+        [$hidden] = $this->newProjectItems($project, [['BTITLE' => 'Surprise', 'BVISIBILITY' => 'private', 'BCREATEDBY' => $this->newUser('project-calendar-other')->getId()]]);
+        $uuid = (string) $this->em->getConnection()->fetchOne('SELECT BUUID FROM BPROJECTITEMS WHERE BID = ?', [$hidden]);
+
+        $this->read($project, self::calendar("UID:{$uuid}\nDTSTAMP:20261220T000000Z\nSUMMARY:Party\nDTSTART;VALUE=DATE:20270104"));
+
+        self::assertSame(['Party'], array_column($this->dates($project), 'title'));
     }
 
     public function testTheWrittenFileChangedByHandIsOneProposedChange(): void
@@ -530,6 +585,19 @@ final class ProjectCalendarIntakeTest extends KernelTestCase
     private function writtenOut(Project $project, ProjectItem $date): string
     {
         return static::getContainer()->get(ProjectCalendarFiles::class)->ofDate($project, $date->getUuid(), $project->getUserId(), null)->content;
+    }
+
+    /** `dates.ics` out of the ZIP of the project. */
+    private function exported(Project $project): string
+    {
+        $owner = $this->em->find(User::class, $project->getUserId()) ?? throw new \LogicException('The account is gone.');
+        $spool = static::getContainer()->get(ProjectExport::class)->collect($project, $owner, null, null);
+        foreach ($spool->entries() as $entry) {
+            if ('dates.ics' === $entry['path']) {
+                return (string) stream_get_contents($spool->open($entry));
+            }
+        }
+        self::fail('There is no dates.ics.');
     }
 
     /** @param array<string, mixed> $step */

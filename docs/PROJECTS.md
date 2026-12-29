@@ -117,6 +117,7 @@ Somebody who is removed, or set to **Can use**, no longer writes from that momen
 | ---------- | ---------- |
 | `files/<group>/…` | Every file under its own name, in the folder of its group. Files without a group lie directly in `files/`. A stored link or text comes as a Markdown file. |
 | `tasks.csv`, `costs.csv`, `decisions.csv` | The board as tables: comma-separated, UTF-8, English column names. `costs.csv` and `decisions.csv` are there when the project has some. |
+| `dates.ics` | The dates of the board, open and done, and the open tasks with a due day as all-day entries, in one calendar file for Outlook, Google, Apple and others. It is there when the project has some. |
 | `notes.md` | What the AI remembers of the project, with who said it and when. |
 | `chats/…` | Your chats of the project as Markdown. |
 | `project.json` | Everything with all details, also what was only proposed or was removed. Its format: [`schemas/project-export.schema.json`](schemas/project-export.schema.json). |
@@ -144,7 +145,7 @@ Projects are on for everyone. An operator turns them off, on for paid plans, or 
 | `PROJECTS / ENABLED` | `PROJECTS_ENABLED` | `1` on for everyone · `paid` on for paid plans · `admins` on for administrators only · `0` off. Empty follows the stored row. |
 | `PROJECTS / BOARD_ENABLED` | `PROJECTS_BOARD_ENABLED` | The project board (tasks, dates, decisions, costs, notes), off by default. `1` on for everyone who has projects · `paid` on for paid plans · `admins` on for administrators only · `0` off. It never reaches further than `PROJECTS_ENABLED`. |
 | `PROJECTS / CALENDAR_FEED_ENABLED` | `PROJECTS_CALENDAR_FEED_ENABLED` | Dates of the board as calendar files and as a calendar subscription, off by default. `1` on for everyone who has the board · `paid` on for paid plans · `admins` on for administrators only · `0` off. It never reaches further than `PROJECTS_BOARD_ENABLED`. |
-| `PROJECTS / EXPORT_ENABLED` | `PROJECTS_EXPORT_ENABLED` | Taking a project along as a ZIP, off by default. The same values, and it never reaches further than `PROJECTS_ENABLED`. It does not need the board: without it, the ZIP has no tables and notes. |
+| `PROJECTS / EXPORT_ENABLED` | `PROJECTS_EXPORT_ENABLED` | Taking a project along as a ZIP, off by default. The same values, and it never reaches further than `PROJECTS_ENABLED`. It does not need the board: without it, the ZIP has no tables, dates and notes. `dates.ics` does not need `CALENDAR_FEED_ENABLED`. |
 | `PROJECTS / SHARING_ENABLED` | `PROJECTS_SHARING_ENABLED` | Writing together in project chats, off by default. `1` on for everyone who has projects · `paid` on for paid plans · `admins` on for administrators only · `0` off. It is asked for the owner of the chat and never reaches further than `PROJECTS_ENABLED`. |
 | `FILES / MAIL_ENABLED` | `FEATURE_FILES_MAIL_ENABLED` | `1` (the default) lets projects take `.eml` and `.msg` files. Off, a mail is refused like any unknown file type. |
 
@@ -176,6 +177,7 @@ The same switch lets a project take dates **from a calendar file** (`.ics`). Dro
 - **A new version of an invitation** updates a date that still waits. For a date already on the board it is a proposed change, and a cancellation is a proposal to remove it. An older version that arrives late changes nothing, and the same file read twice changes nothing.
 - **A repeating date** comes in as one when its rule is daily, weekly, monthly or yearly with an interval, weekdays and an end. With exceptions, with a rule the board cannot hold, or from a time zone whose clocks change on other days, only its next date comes in, and the detail says that it repeats.
 - **A time zone** is taken by its name, a Windows name and an older one (`Europe/Kiev`, `Asia/Calcutta`) included. A zone under a name of its own, as Outlook writes one, is read from the description the file gives of it. Where the name is unknown and the description is missing or cannot be followed, the time is read in the project's time zone, and the detail asks to check it.
+- **A task** that Synaplan wrote into a calendar file stays that task: reading the file into the same project adds nothing. In another project its due day is proposed as an all-day date.
 - **People** invited to an event, and their addresses, are not taken over.
 - **A date that a mail names in its text and in its invitation** is proposed once.
 - A file of more than 1 MB or more than 500 dates (`PROJECTS / CALENDAR_FILE_MAX_EVENTS`) is refused as a whole, and the page says so. So is a file that takes too long to follow, such as a time zone described in thousands of parts. A single event that cannot be read is left out, and the rest of the file comes in.

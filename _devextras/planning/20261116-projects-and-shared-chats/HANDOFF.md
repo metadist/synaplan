@@ -142,7 +142,7 @@ each one starts)
 3. **After PJ55:** PJ56 (calendar files: built, two pull requests, flag
    off, see `STATUS.md` 2026-12-28), then PJ37 (calendar subscription, on
    the owner's word; its writer is `ProjectCalendarWriter`),
-   PJ57 (export as ZIP: built, `dates.ics` is still to come), PJ58 (turns
+   PJ57 (export as ZIP: built, `dates.ics` in a second pull request), PJ58 (turns
    them on), then R3 with shared projects. `06` §5 has the order; their
    Ask rows in `00` §0 come first.
 4. **R3 has started beside them, on 2026-12-28: PJ12**, writing together in

@@ -63,7 +63,7 @@
         "sourceFileGone", "proposedChange", "proposedChangeFile", "proposedChangeFileGone", "createdAt", "updatedAt", "createdBy"
       ],
       "properties": {
-        "id": { "type": "string", "format": "uuid" },
+        "id": { "type": "string", "format": "uuid", "description": "For a date or a task also its UID in dates.ics." },
         "kind": { "enum": ["task", "date", "decision", "cost", "note"] },
         "state": {
           "enum": ["proposed", "open", "done", "dropped"],

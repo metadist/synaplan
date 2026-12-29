@@ -1485,7 +1485,9 @@ behind `PROJECTS.CALENDAR_FEED_ENABLED`, like the subscription.
   its `UID` is the item's own. So a file the project wrote, read in
   again, meets its item and
   makes no second date, whether the date was made in the project or came
-  from a file.
+  from a file. An event whose `UID` is a task of the project that the
+  person may see is that task, in any state: it is left out and changes
+  nothing. In another project it is proposed as an all-day date.
 - **What counts as newer.** `SEQUENCE`, then `LAST-MODIFIED` or
   `DTSTAMP`. The writer sets `SEQUENCE` to the number of times the item's
   time changed and `LAST-MODIFIED` to the item's last change. An event
@@ -1542,7 +1544,7 @@ no entry.
 | --------------- | ----- |
 | `files/{group}/{name}` | every project file the caller may see, as it was uploaded or made; a stored link or text as `.md` |
 | `tasks.csv` | the tasks: title, state, due, person, belongs to, source, created, changed. RFC 4180, UTF-8, one header row |
-| `dates.ics` | the dates, as §21 writes them |
+| `dates.ics` | the dates in state open and done and the tasks in state open with a due day (§0 #152, answer 9), as §21 writes them, in one calendar; there when there are some, because RFC 5545 asks for at least one entry. `tasks.csv` holds every task all the same. It does not ask `PROJECTS.CALENDAR_FEED_ENABLED` |
 | `costs.csv`, `decisions.csv` | when there are some |
 | `notes.md` | the notes, one per line, with who and when |
 | `chats/{title}.md` | the project's chats the caller may see, as the chat export writes them, with the name each other person stored (or "Another person") above their messages, and without the cost of an answer somebody else asked for; a chat without a message is left out |

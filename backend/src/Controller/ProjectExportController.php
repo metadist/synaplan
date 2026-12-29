@@ -101,7 +101,7 @@ final class ProjectExportController extends AbstractController
     #[OA\Get(
         path: '/api/v1/projects/{uuid}/export',
         summary: 'Download a project as one ZIP in open formats',
-        description: 'The files in their groups, `tasks.csv`, `costs.csv`, `decisions.csv`, `notes.md`, the chats as Markdown, and `project.json` with every item and file (schema: docs/schemas/project-export.schema.json). Only what the signed-in person may see.',
+        description: 'The files in their groups, `tasks.csv`, `costs.csv`, `decisions.csv`, `dates.ics` (the dates and the open tasks with a due day as an iCalendar file), `notes.md`, the chats as Markdown, and `project.json` with every item and file (schema: docs/schemas/project-export.schema.json). Only what the signed-in person may see.',
         tags: ['Projects'],
         parameters: [
             new OA\Parameter(name: 'uuid', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid')),

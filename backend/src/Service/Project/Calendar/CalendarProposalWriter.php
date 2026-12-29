@@ -26,7 +26,9 @@ use Symfony\Component\Uid\Uuid;
  * (`03` §21, Gate G35). A new date waits for a yes. A date the project
  * holds already never gets a second one beside it: a proposal takes the
  * newer times, a confirmed date keeps its own and is asked about, and one
- * that was turned down comes back only when the event itself changed.
+ * that was turned down comes back only when the event itself changed. An
+ * event that is a task of the project, written out with its due day, stays
+ * that task and becomes no date.
  *
  * An event counts only when it is newer than what was last seen of it, so
  * an old invitation that arrives late changes nothing.
@@ -55,6 +57,8 @@ final readonly class CalendarProposalWriter
     public function propose(Project $project, int $userId, int $fileId, array $groups, ?int $mailId, \DateTimeZone $zone, string $locale): CalendarProposalResult
     {
         $projectId = (int) $project->getId();
+        $tasks = $this->items->tasksAmong($projectId, $userId, self::uids($groups, false));
+        $groups = array_values(array_filter($groups, static fn (CalendarEventGroup $group): bool => !\in_array(strtolower($group->uid), $tasks, true)));
         $room = $this->limit->room($projectId);
         $plan = new CalendarProposalPlan($this->clock->now(), $zone);
         $changes = [];
@@ -295,7 +299,7 @@ final readonly class CalendarProposalWriter
     /**
      * @param list<CalendarEventGroup> $groups
      *
-     * @return list<string> their UIDs hashed, or those that are written like the id of a date
+     * @return list<string> their UIDs hashed, or those that are written like the id of an item
      */
     private static function uids(array $groups, bool $hashed): array
     {
