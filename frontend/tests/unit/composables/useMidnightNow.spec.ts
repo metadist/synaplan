@@ -6,7 +6,7 @@ import { useMidnightNow } from '@/composables/useMidnightNow'
 const Harness = defineComponent({
   setup() {
     const now = useMidnightNow()
-    return () => h('span', { 'data-testid': 'now' }, now.value.toISOString())
+    return () => h('span', { 'data-testid': 'day' }, now.value.getDate())
   },
 })
 
@@ -22,11 +22,11 @@ describe('useMidnightNow', () => {
 
   it('refreshes when the clock passes local midnight', async () => {
     const wrapper = mount(Harness)
-    expect(wrapper.get('[data-testid="now"]').text()).toContain('2026-10-05')
+    expect(wrapper.get('[data-testid="day"]').text()).toBe('5')
 
     await vi.advanceTimersByTimeAsync(61 * 1000)
 
-    expect(wrapper.get('[data-testid="now"]').text()).toContain('2026-10-06')
+    expect(wrapper.get('[data-testid="day"]').text()).toBe('6')
     wrapper.unmount()
   })
 
