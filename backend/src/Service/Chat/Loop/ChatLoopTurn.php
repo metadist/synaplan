@@ -17,6 +17,7 @@ use App\Service\Message\WebSearchTopicPolicy;
 use App\Service\Project\Table\TableFileCounts;
 use App\Service\Prompt\ChatPromptBlocks;
 use App\Service\Prompt\TurnContextBlock;
+use App\Service\Run\RunStoreUnavailable;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -213,7 +214,11 @@ final readonly class ChatLoopTurn
             : null;
         if (null !== $state && $state->isTerminal()) {
             // Whoever comes first posts it; the stream must not wait for the worker.
-            $this->delivery->deliver($state);
+            try {
+                $this->delivery->deliver($state);
+            } catch (RunStoreUnavailable) {
+                // Its worker posts it.
+            }
             if (null !== $row) {
                 // The worker may have posted the answer: read it, so the turn's
                 // own end (the chat's title among it) sees the answer too.

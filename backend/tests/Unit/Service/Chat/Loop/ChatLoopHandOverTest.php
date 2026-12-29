@@ -54,6 +54,7 @@ use App\Service\Project\ProjectTurnContext;
 use App\Service\Prompt\ChatPromptBlocks;
 use App\Service\Prompt\TurnContextBlock;
 use App\Service\RateLimitService;
+use App\Service\Run\RunStoreUnavailable;
 use App\Tests\Support\ChatOfOnePerson;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -93,6 +94,7 @@ final class ChatLoopHandOverTest extends ChatLoopCase
     private array $delivered = [];
 
     private bool $cancelled = false;
+    private bool $markAway = false;
     private bool $accountGone = false;
 
     public function testATurnOffTheLoopKeepsItsCallAsItIs(): void
@@ -651,6 +653,66 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         self::assertSame($meta[ChatRunDelivery::META], $this->persisted[0]->getMeta(ChatRunDelivery::META), 'the answer row names its run before the run has ended');
     }
 
+    /** The run goes on in the worker. An error here would stand in the chat beside its answer, and "Try again" would pay twice. */
+    public function testAStoreThatIsAwayForAMomentEndsTheFollowingAndNotTheTurn(): void
+    {
+        $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::says('The release fixed the login.')));
+        $turn = $this->turn();
+        $chatTurn = $this->chatTurn();
+        $call = $turn->prepare($chatTurn, $this->choice(), $this->messages(), [], $this->options());
+        self::assertNotNull($call);
+        $this->keys->whileAwaiting = function (): void {
+            $this->keys->away = true;
+        };
+
+        $meta = $turn->handOver($call, $chatTurn, $this->choice(), $this->firstAnswer('Let me look.', 'web_search'), $this->stream(...), $this->progress(...));
+
+        self::assertSame(self::REPLY_ID, $meta[ChatLoopTurn::REPLY_ID]);
+        self::assertSame([], $this->delivered);
+        self::assertSame([], $this->removed);
+        self::assertSame('processing', $this->persisted[0]->getStatus(), 'the run closes its answer itself');
+        $this->keys->away = false;
+        $this->drain();
+        self::assertSame('The release fixed the login.', $this->stored((string) $meta[ChatRunDelivery::META])->answer);
+    }
+
+    /** The run is queued already: an error and no row would leave its answer as a second message. */
+    public function testAStoreThatGoesAwayRightAfterTheStartKeepsTheRunAndNamesItToThePage(): void
+    {
+        $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::says('The release fixed the login.')));
+        $turn = $this->turn(queued: function (): void {
+            $this->keys->away = true;
+        });
+        $chatTurn = $this->chatTurn();
+        $call = $turn->prepare($chatTurn, $this->choice(), $this->messages(), [], $this->options());
+        self::assertNotNull($call);
+
+        $meta = $turn->handOver($call, $chatTurn, $this->choice(), $this->firstAnswer('Let me look.', 'web_search'), $this->stream(...), $this->progress(...));
+
+        $runId = (string) $meta[ChatRunDelivery::META];
+        self::assertSame(self::REPLY_ID, $meta[ChatLoopTurn::REPLY_ID]);
+        self::assertSame([], $this->removed);
+        self::assertSame([$runId], array_map(static fn (array $s): mixed => $s['metadata']['run_id'], $this->statuses), 'the page follows the run it was told of');
+        $this->keys->away = false;
+        $this->drain();
+        self::assertSame('The release fixed the login.', $this->stored($runId)->answer);
+    }
+
+    public function testAnAnswerTheStreamCannotPostDoesNotFailTheTurn(): void
+    {
+        $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::says('The release fixed the login.')));
+        $this->markAway = true;
+        $turn = $this->turn();
+        $chatTurn = $this->chatTurn();
+        $call = $turn->prepare($chatTurn, $this->choice(), $this->messages(), [], $this->options());
+        self::assertNotNull($call);
+
+        $meta = $turn->handOver($call, $chatTurn, $this->choice(), $this->firstAnswer('Let me look.', 'web_search'), $this->stream(...), $this->progress(...));
+
+        self::assertSame(self::REPLY_ID, $meta[ChatLoopTurn::REPLY_ID]);
+        self::assertSame("\n\nThe release fixed the login.", implode('', $this->streamed), 'the person has read it all the same');
+    }
+
     public function testStopInTheChatStopsTheRun(): void
     {
         $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::says('late')));
@@ -748,7 +810,7 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         self::assertStringNotContainsString(ChatLoopPrompt::SEARCH_ASKED, (string) json_encode($call->messages));
     }
 
-    private function turn(string $env = '1', ?ProjectTurnContext $project = null, bool $queueDown = false, bool $sendsTools = true): ChatLoopTurn
+    private function turn(string $env = '1', ?ProjectTurnContext $project = null, bool $queueDown = false, bool $sendsTools = true, ?\Closure $queued = null): ChatLoopTurn
     {
         $config = new ChatLoopConfig($this->createStub(ConfigRepository::class), $env);
         $models = $this->createStub(ModelConfigService::class);
@@ -768,8 +830,9 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         if ($queueDown) {
             $bus->method('dispatch')->willThrowException(new \RuntimeException('queue down'));
         } else {
-            $bus->method('dispatch')->willReturnCallback(function (object $message): Envelope {
+            $bus->method('dispatch')->willReturnCallback(function (object $message) use ($queued): Envelope {
                 $this->bus->dispatch($message->runId(), $message->unit(), $message->seq(), 0);
+                null === $queued || $queued();
 
                 return new Envelope($message);
             });
@@ -782,6 +845,9 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         $cancellations->method('isCancelled')->willReturnCallback(fn (int $personId, string $trackId): bool => $this->cancelled && $personId === $this->user->getId() && self::TRACK_ID === $trackId);
         $delivery = $this->createStub(ChatRunDelivery::class);
         $delivery->method('deliver')->willReturnCallback(function (ChatRunState $state): bool {
+            if ($this->markAway) {
+                throw new RunStoreUnavailable();
+            }
             $this->delivered[] = $state->runId;
 
             return true;
