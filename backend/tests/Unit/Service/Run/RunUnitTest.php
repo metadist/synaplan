@@ -129,21 +129,17 @@ final class RunUnitTest extends RunKernelCase
         self::assertSame([], $this->bus->queued);
     }
 
-    /** @param list<bool|null> $answers what the store says to each renewal, null for no answer */
-    #[TestWith([[null, null, true], true], 'it comes back and the claim is still ours')]
-    #[TestWith([[null, false], false], 'it comes back and another worker holds the unit')]
-    #[TestWith([[], true], 'it stays silent, which says nothing about the claim')]
-    public function testAStoreThatDoesNotAnswerIsWaitedFor(array $answers, bool $held): void
+    #[TestWith([true, true], 'the claim is still ours')]
+    #[TestWith([false, false], 'another worker holds the unit')]
+    #[TestWith([null, true], 'a store that does not answer says nothing about the claim')]
+    public function testAClaimIsHeldUntilTheStoreSaysOtherwise(?bool $answer, bool $held): void
     {
         $keys = $this->createStub(RunKeys::class);
-        $keys->method('renew')->willReturnCallback(static function () use (&$answers): bool {
-            return array_shift($answers) ?? throw new RunStoreUnavailable();
-        });
-        $claim = new RunClaim(new RunCheckpointStore($keys, $this->keyspace, new TestRunState(), $this->clock), RunIds::newId($this->clock), 1, RunClaim::newToken(), 1_000, 0);
+        $keys->method('renew')->willReturnCallback(static fn (): bool => $answer ?? throw new RunStoreUnavailable());
+        $claim = new RunClaim(new RunCheckpointStore($keys, $this->keyspace, new TestRunState(), $this->clock), RunIds::newId($this->clock), 1, RunClaim::newToken(), 1_000);
 
         self::assertSame($held, $claim->held());
         self::assertSame(!$held, $claim->isLost());
-        self::assertSame([], $answers);
     }
 
     public function testAFailedUnitKeepsItsClaimForTheReaper(): void

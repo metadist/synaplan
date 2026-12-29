@@ -17,10 +17,6 @@ final class RunClaim
     /** Left after a call returns, so the unit can still checkpoint. */
     public const MARGIN_MS = 15_000;
 
-    /** How often, and how many seconds apart, a silent store is asked before a unit goes on without its answer. */
-    private const STORE_TRIES = 6;
-    private const STORE_PAUSE_SECONDS = 3;
-
     private bool $lost = false;
 
     public function __construct(
@@ -29,7 +25,6 @@ final class RunClaim
         public readonly int $seq,
         public readonly string $token,
         public readonly int $leaseMs,
-        private readonly int $storePauseSeconds = self::STORE_PAUSE_SECONDS,
     ) {
         self::assertToken($token);
     }
@@ -62,21 +57,15 @@ final class RunClaim
 
     /**
      * Whether the unit is still ours, asked before anything is written or
-     * paid. A store that does not answer is waited for, because what comes
-     * next needs it. When it stays silent the claim counts as held: silence
-     * says nothing about who holds the unit, and the checkpoint decides.
+     * paid. A store that does not answer says nothing about who holds the
+     * unit, so that counts as held; the checkpoint decides.
      */
     public function held(): bool
     {
-        for ($try = 1;; ++$try) {
-            try {
-                return $this->renew();
-            } catch (RunStoreUnavailable) {
-                if ($try >= self::STORE_TRIES) {
-                    return true;
-                }
-                sleep($this->storePauseSeconds);
-            }
+        try {
+            return $this->renew();
+        } catch (RunStoreUnavailable) {
+            return true;
         }
     }
 
