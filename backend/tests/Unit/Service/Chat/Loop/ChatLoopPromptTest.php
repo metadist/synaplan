@@ -48,6 +48,18 @@ final class ChatLoopPromptTest extends TestCase
         self::assertStringNotContainsString('A picture, a video, audio or a calendar invite is not made by a tool', $system, 'the run has tools for these now');
     }
 
+    /** The rule once sent every calendar invite to the capability block: a weaker model then asked instead of making the entry. */
+    public function testTheFileRuleSendsAnAppointmentToItsTool(): void
+    {
+        self::assertMatchesRegularExpression('/An appointment or a calendar invite: make it\s+yourself with add_to_calendar/', ChatLoopPrompt::FILE_RULE);
+        self::assertDoesNotMatchRegularExpression('/calendar\s+invite: check/', ChatLoopPrompt::FILE_RULE);
+    }
+
+    public function testCodeIsRunBeforeItIsSaidThatItCannotRun(): void
+    {
+        self::assertStringContainsString('compute something exactly, call run_code. Only when no run_code tool is listed, say', ChatLoopPrompt::rules());
+    }
+
     public function testAPromptWithoutTheClassicRuleIsLeftAsItIs(): void
     {
         $system = $this->system('You are the helpdesk of Acme.');

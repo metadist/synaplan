@@ -47,6 +47,16 @@ final class ChatRunCalendarTest extends TestCase
         self::assertStringStartsWith('Made the calendar file dentist.ics (file_id 300) with 2026-06-09 15:00–16:00 Dentist', $result->text);
     }
 
+    /** A day and an hour make an entry of an hour, so the model is told not to ask for more first. */
+    public function testTheModelIsToldThatALengthAndAPlaceAreNotNeeded(): void
+    {
+        $description = $this->description($this->tool(calendars: []), $this->scope($this->person()));
+
+        self::assertStringContainsString('without a length the entry takes one hour', $description);
+        self::assertStringContainsString('never ask for a length, a place or a note', $description);
+        self::assertStringContainsString('When the person named no hour, ask', $description);
+    }
+
     public function testAnEntryInACalendarWaitsForTheApprovalWithTheTimeWrittenOut(): void
     {
         $delivery = $this->createMock(RequestedCalendarDelivery::class);

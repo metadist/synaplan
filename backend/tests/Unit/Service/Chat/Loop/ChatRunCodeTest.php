@@ -61,6 +61,7 @@ final class ChatRunCodeTest extends TestCase
 
         self::assertSame(ChatRunCode::NAME, $declared['name']);
         self::assertStringContainsString('Only files written under /out are kept', $declared['description']);
+        self::assertStringContainsString('It needs no file', $declared['description']);
         self::assertStringContainsString('It has no internet', $declared['description']);
         self::assertStringContainsString('Every call starts in a new, empty sandbox', $declared['description']);
         self::assertSame(['language', 'code'], $declared['parameters']['required']);
