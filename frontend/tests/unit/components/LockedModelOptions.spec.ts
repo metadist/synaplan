@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import LockedModelOptions from '@/components/LockedModelOptions.vue'
 import type { LockedChatModel } from '@/services/api/configApi'
+import { cutModelNames } from './cutModelNames'
 
 const shop = vi.hoisted(() => ({ billing: true, purchase: true }))
 
@@ -77,6 +78,12 @@ describe('LockedModelOptions', () => {
   it('names each locked model with the plan that includes it', async () => {
     const { wrapper } = await mountLocked()
 
+    expect(
+      cutModelNames(
+        wrapper.element,
+        LOCKED.map((model) => model.name)
+      )
+    ).toEqual([])
     const rows = wrapper.findAll('[data-testid^="locked-model-1"]')
     expect(rows.map((row) => row.get('[data-testid="locked-model-plan"]').text())).toEqual([
       'PRO',
