@@ -648,7 +648,7 @@
           </span>
           <div class="flex items-center gap-1">
             <button
-              class="p-1.5 rounded-xl border border-light-border/30 dark:border-dark-border/20 txt-secondary hover:txt-primary transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+              class="p-1.5 rounded-xl border border-light-border/30 dark:border-dark-border/20 txt-secondary enabled:hover:txt-primary transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
               :disabled="modelsPage <= 1"
               @click="modelsPage--"
             >
@@ -658,7 +658,7 @@
               {{ modelsPage }} / {{ modelsTotalPages }}
             </span>
             <button
-              class="p-1.5 rounded-xl border border-light-border/30 dark:border-dark-border/20 txt-secondary hover:txt-primary transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+              class="p-1.5 rounded-xl border border-light-border/30 dark:border-dark-border/20 txt-secondary enabled:hover:txt-primary transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
               :disabled="modelsPage >= modelsTotalPages"
               @click="modelsPage++"
             >

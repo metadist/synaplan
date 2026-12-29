@@ -174,7 +174,7 @@
                     {{ $t('admin.subscriptions.save') }}
                   </button>
                   <button
-                    class="px-3 py-1 text-xs font-medium rounded border border-light-border dark:border-dark-border txt-secondary hover:txt-primary transition-colors"
+                    class="px-3 py-1 text-xs font-medium rounded border border-light-border dark:border-dark-border txt-secondary enabled:hover:txt-primary transition-colors"
                     :disabled="saving"
                     data-testid="btn-cancel"
                     @click="cancelEdit()"

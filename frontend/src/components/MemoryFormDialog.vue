@@ -110,7 +110,7 @@
                 "
                 rows="4"
                 required
-                class="w-full px-4 py-3 rounded-xl surface-chip txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-brand/50 resize-none transition-all text-sm sm:text-base"
+                class="w-full px-4 py-3 rounded-xl surface-chip txt-primary focus:outline-none focus:ring-2 focus:ring-brand/50 resize-none transition-all text-sm sm:text-base"
               ></textarea>
               <p class="mt-2 text-xs txt-secondary">
                 {{ memory ? $t('memories.form.easyEditHint') : $t('memories.form.easyHint') }}
@@ -158,7 +158,7 @@
                   v-model="customCategoryInput"
                   type="text"
                   :placeholder="$t('memories.form.customCategoryPlaceholder')"
-                  class="w-full px-4 py-2.5 rounded-xl surface-chip txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-brand/50 transition-all text-sm"
+                  class="w-full px-4 py-2.5 rounded-xl surface-chip txt-primary focus:outline-none focus:ring-2 focus:ring-brand/50 transition-all text-sm"
                   @input="easyCategory = customCategoryInput"
                 />
               </div>
@@ -336,7 +336,7 @@
                 required
                 list="category-suggestions"
                 data-testid="input-memory-category"
-                class="w-full px-4 py-2.5 rounded-xl surface-chip txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-brand/50 transition-all"
+                class="w-full px-4 py-2.5 rounded-xl surface-chip txt-primary focus:outline-none focus:ring-2 focus:ring-brand/50 transition-all"
               />
               <datalist id="category-suggestions">
                 <option v-for="category in availableCategories" :key="category" :value="category" />
@@ -356,7 +356,7 @@
                 required
                 :placeholder="$t('memories.create.keyPlaceholder')"
                 data-testid="input-memory-key"
-                class="w-full px-4 py-2.5 rounded-xl surface-chip txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-brand/50 transition-all"
+                class="w-full px-4 py-2.5 rounded-xl surface-chip txt-primary focus:outline-none focus:ring-2 focus:ring-brand/50 transition-all"
               />
             </div>
 
@@ -370,7 +370,7 @@
                 :placeholder="$t('memories.create.valuePlaceholder')"
                 rows="4"
                 data-testid="input-memory-value"
-                class="w-full px-4 py-2.5 rounded-xl surface-chip txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-brand/50 resize-none transition-all"
+                class="w-full px-4 py-2.5 rounded-xl surface-chip txt-primary focus:outline-none focus:ring-2 focus:ring-brand/50 resize-none transition-all"
               ></textarea>
             </div>
 

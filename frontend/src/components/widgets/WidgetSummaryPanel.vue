@@ -157,7 +157,7 @@
       <button
         v-else
         :disabled="generating"
-        class="w-full mb-4 px-4 py-2.5 rounded-xl surface-chip text-sm font-medium flex items-center justify-center gap-2 txt-secondary hover:txt-primary disabled:opacity-50 transition-colors"
+        class="w-full mb-4 px-4 py-2.5 rounded-xl surface-chip text-sm font-medium flex items-center justify-center gap-2 txt-secondary enabled:hover:txt-primary disabled:opacity-50 transition-colors"
         @click="() => generateAnalysis(true)"
       >
         <Icon

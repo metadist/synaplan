@@ -848,7 +848,7 @@
                     ref="messageInputRef"
                     v-model="messageText"
                     type="text"
-                    class="flex-1 px-5 py-3 rounded-xl bg-white/5 dark:bg-white/5 txt-primary text-sm placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/30 transition-all"
+                    class="flex-1 px-5 py-3 rounded-xl bg-white/5 dark:bg-white/5 txt-primary text-sm focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/30 transition-all"
                     :placeholder="$t('widgetSessions.typeMessage')"
                     :disabled="sendingMessage || uploadingFiles"
                   />

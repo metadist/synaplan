@@ -579,7 +579,7 @@
                             <button
                               type="submit"
                               :disabled="!newTriggerText.trim()"
-                              class="px-3 py-2 rounded-xl border border-light-border/30 dark:border-dark-border/20 txt-secondary hover:txt-primary hover:border-[var(--brand)]/40 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                              class="px-3 py-2 rounded-xl border border-light-border/30 dark:border-dark-border/20 txt-secondary enabled:hover:txt-primary hover:border-[var(--brand)]/40 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
                             >
                               <Icon icon="heroicons:plus" class="w-4 h-4" />
                             </button>
@@ -1014,7 +1014,7 @@
                             <button
                               type="submit"
                               :disabled="!newResponseText.trim()"
-                              class="px-3 py-2 rounded-xl border border-light-border/30 dark:border-dark-border/20 txt-secondary hover:txt-primary hover:border-[var(--brand)]/40 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                              class="px-3 py-2 rounded-xl border border-light-border/30 dark:border-dark-border/20 txt-secondary enabled:hover:txt-primary hover:border-[var(--brand)]/40 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
                             >
                               <Icon icon="heroicons:plus" class="w-4 h-4" />
                             </button>

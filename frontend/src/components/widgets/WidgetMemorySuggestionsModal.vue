@@ -121,9 +121,7 @@
                         />
                         {{ item.responseType }}
                       </span>
-                      <span
-                        class="text-[10px] txt-secondary/60 uppercase tracking-wider font-medium"
-                      >
+                      <span class="text-[10px] txt-secondary uppercase tracking-wider font-medium">
                         {{ item.category }}
                       </span>
                     </div>
@@ -177,7 +175,7 @@
                 >
                   {{ $t('widgets.detail.memorySuggestions.selectAll') }}
                 </button>
-                <span class="text-xs txt-secondary/40">·</span>
+                <span class="text-xs txt-tertiary">·</span>
                 <button
                   class="text-xs font-medium txt-secondary hover:txt-primary transition-colors"
                   @click="deselectAll"
