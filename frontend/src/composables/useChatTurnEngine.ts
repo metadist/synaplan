@@ -163,7 +163,7 @@ export function useChatTurnEngine(o: ChatTurnEngineOptions) {
     session,
     canRewrite: o.canRewrite,
     isGuest: o.isGuest,
-    noteStopped: () => run.noteStopped(),
+    noteStopped: (trackId) => run.noteStopped(trackId),
     noteRunStarted: (runId) => run.noteStarted(runId),
     noteRunEnded: (data) => run.noteTerminal(data),
     followContinuedAnswer: o.followContinuedAnswer,

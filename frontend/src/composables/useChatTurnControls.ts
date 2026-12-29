@@ -25,7 +25,7 @@ export interface ChatTurnControlsOptions {
   canRewrite: () => boolean
   isGuest: () => boolean
   /** An explicit Stop really ends the server-side run. */
-  noteStopped: () => void
+  noteStopped: (trackId?: number) => void
   /** The server opened a resumable run for a continued answer. */
   noteRunStarted: (runId: unknown) => void
   /** A continued answer ended on the wire. */
@@ -252,7 +252,7 @@ export function useChatTurnControls(options: ChatTurnControlsOptions) {
     if (!ctx.canRewrite()) return
     // Abort first so no further chunk is processed.
     ctx.session.abortController?.abort()
-    ctx.noteStopped()
+    ctx.noteStopped(ctx.session.trackId)
     await stopStreamingTurn(ctx.session, stopContext(ctx))
   }
 

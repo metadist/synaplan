@@ -51,6 +51,8 @@ export function useActiveRunAttachment(options: ActiveRunAttachmentOptions) {
   const incognito = useIncognitoStore()
 
   let attachedRunId: string | null = null
+  // The server takes a moment to end a stopped turn and still reports its run.
+  const stoppedTracks = new Set<string>()
   // Tracked apart from the stream session's chat even though it starts from it:
   // navigating away clears that one while the turn deliberately keeps running,
   // which is exactly when the mark has to stay.
@@ -87,8 +89,9 @@ export function useActiveRunAttachment(options: ActiveRunAttachmentOptions) {
   }
 
   /** An explicit Stop really does end the turn. */
-  function noteStopped(): void {
+  function noteStopped(trackId?: number): void {
     attachedRunId = null
+    if (trackId !== undefined) stoppedTracks.add(String(trackId))
     clearGeneratingMark()
   }
 
@@ -122,6 +125,11 @@ export function useActiveRunAttachment(options: ActiveRunAttachmentOptions) {
    * itself instead of leaving the user on a bare prompt.
    */
   async function resumeIfAny(): Promise<void> {
+    const stopped = reportedRun(options.isGuest())?.trackId
+    if (stopped !== undefined && stoppedTracks.has(stopped)) {
+      history.removeMessage(IN_PROGRESS_TURN_ID)
+      return
+    }
     const reported = await takeReportedRun(options)
     if (!reported) return
     const { run, chatId } = reported
