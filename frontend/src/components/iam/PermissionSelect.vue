@@ -21,7 +21,7 @@
       <li v-for="level in levels" :key="level">
         <button
           type="button"
-          class="dropdown-item w-full flex-col items-start gap-0.5"
+          class="dropdown-item w-full flex-col !items-start gap-0.5"
           :class="level === modelValue ? 'dropdown-item--active' : ''"
           :data-testid="`btn-iam-permission-${level}`"
           @click="pick(level)"
