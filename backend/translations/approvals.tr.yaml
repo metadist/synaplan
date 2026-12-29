@@ -88,6 +88,7 @@ approval:
     timeout_sec: 'Süre sınırı (saniye)'
     query: 'Arama'
     max_results: 'Sonuç sayısı'
+    freshness: 'Zaman aralığı'
     url: 'Adres'
     focus: 'Aranan'
   # Where one action needs another word than the rest.

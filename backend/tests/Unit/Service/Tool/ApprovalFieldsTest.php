@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Tool;
 
+use App\AI\Messages\Tools\WebFetchTool;
+use App\AI\Messages\Tools\WebSearchTool;
 use App\Entity\Approval;
 use App\Service\Tool\ApprovalArgsRedactor;
 use App\Tests\Support\ApprovalRowFactory;
@@ -22,8 +24,6 @@ final class ApprovalFieldsTest extends TestCase
         'skill:save_to_notion' => ['page', 'title', 'content', 'files', 'file_ids', 'file_count'],
         'skill:calendar_event' => ['summary', 'destination', 'timezone', 'events', 'title', 'start', 'end', 'channel', 'location', 'description', 'attendees', 'organizer_email', 'entries'],
         'code_run' => ['language', 'websites', 'code', 'input_file_ids', 'timeout_sec'],
-        'web_search' => ['query', 'max_results', 'language'],
-        'web_fetch' => ['url', 'focus'],
     ];
 
     #[DataProvider('languages')]
@@ -51,12 +51,24 @@ final class ApprovalFieldsTest extends TestCase
     {
         $translator = ApprovalRowFactory::translator();
         foreach (ApprovalRowFactory::LOCALES as $locale) {
-            foreach (self::BUILT_IN as $tool => $fields) {
+            foreach (self::BUILT_IN + self::webTools() as $tool => $fields) {
                 foreach ($fields as $field) {
                     self::assertTrue($translator->getCatalogue($locale)->defines('approval.field.'.$field, 'approvals'), sprintf('%s of %s has no name in approvals.%s.yaml', $field, $tool, $locale));
                 }
             }
         }
+    }
+
+    /** @return array<string, list<string>> what the tools say themselves that they take */
+    private static function webTools(): array
+    {
+        $fields = [];
+        foreach ([WebSearchTool::class, WebFetchTool::class] as $class) {
+            $declaration = (new \ReflectionClass($class))->newInstanceWithoutConstructor()->declaration();
+            $fields[$declaration['name']] = array_keys($declaration['input_schema']['properties']);
+        }
+
+        return $fields;
     }
 
     public function testAnEmptyFieldOfABuiltInActionIsLeftOut(): void
@@ -92,7 +104,16 @@ final class ApprovalFieldsTest extends TestCase
         );
     }
 
-    public function testEventsAreListedInsteadOfTheirOverview(): void
+    /** A row of a table: without its empty cell the last value would stand in another column. */
+    public function testAnEmptyItemOfAListKeepsItsPlace(): void
+    {
+        self::assertSame(
+            ['rows 1' => ['Ada', '', '42'], 'rows 2' => ['', ''], 'cells' => ['a', '', 'b']],
+            $this->shown($this->asked('mcp:4:append', 'append', ['rows' => [['Ada', '', '42'], [null, ' ']], 'cells' => ['a', null, 'b']]), 'de'),
+        );
+    }
+
+    public function testEventsAreListedAfterTheirOverview(): void
     {
         $approval = $this->asked('skill:calendar_event', 'calendar_event', [
             'summary' => '2026-12-30 09:00–10:00 Call; 2026-12-31 09:00–10:00 Lunch',
@@ -101,10 +122,10 @@ final class ApprovalFieldsTest extends TestCase
         ]);
 
         self::assertSame(
-            ['Ziel' => ['Work'], 'Termin 1 · Titel' => ['Call'], 'Termin 1 · Beginn' => ['2026-12-30T09:00:00+01:00'], 'Termin 2 · Titel' => ['Lunch'], 'Termin 2 · Beginn' => ['2026-12-31T09:00:00+01:00'], 'Termin 2 · Ort' => ['Cafe']],
+            ['Übersicht' => ['2026-12-30 09:00–10:00 Call; 2026-12-31 09:00–10:00 Lunch'], 'Ziel' => ['Work'], 'Termin 1 · Titel' => ['Call'], 'Termin 1 · Beginn' => ['2026-12-30T09:00:00+01:00'], 'Termin 2 · Titel' => ['Lunch'], 'Termin 2 · Beginn' => ['2026-12-31T09:00:00+01:00'], 'Termin 2 · Ort' => ['Cafe']],
             $this->shown($approval, 'de'),
         );
-        self::assertSame('In deinen Kalender eintragen — Übersicht: 2026-12-30 09:00–10:00 Call; 2026-12-31 09:00–10:00 Lunch, Ziel: Work', $this->line($approval, 'de'));
+        self::assertSame('In deinen Kalender eintragen — Übersicht: 2026-12-30 09:00–10:00 Call; 2026-12-31 09:00–10:00 Lunch, Ziel: Work, …', $this->line($approval, 'de'));
     }
 
     public function testTheLanguageOfAScriptIsNotTheLanguageOfASearch(): void
@@ -121,6 +142,27 @@ final class ApprovalFieldsTest extends TestCase
             ['headers 1 · name' => ['Authorization'], 'headers 1 · value' => [ApprovalArgsRedactor::MASK], 'headers 2 · name' => ['Accept'], 'headers 2 · value' => ['text/plain'], 'auth · password' => [ApprovalArgsRedactor::MASK], 'rows 1' => [ApprovalArgsRedactor::MASK]],
             $this->shown($approval, 'en'),
         );
+    }
+
+    /** What an earlier release stored without a mask, because it never showed it. */
+    public function testARowOfAnEarlierReleaseIsMaskedByTheRulesOfToday(): void
+    {
+        $approval = new Approval(7, 'chat_run:1', 'mcp:4:call', 'write', time() + 3600);
+        $approval->setArgs(['headers' => ['Cookie' => 'sid=abc'], 'title' => 'Printer']);
+
+        self::assertSame(['headers · Cookie' => [ApprovalArgsRedactor::MASK], 'title' => ['Printer']], $this->shown($approval, 'en'));
+    }
+
+    /** A chat saves to Notion under the name of the connection's tool, with fields of Synaplan. */
+    public function testSavingToNotionFromAChatReadsAsAnActionOfSynaplan(): void
+    {
+        $approval = $this->asked('mcp:4:notion-create-pages', 'notion-create-pages', ['page' => 'https://www.notion.so/1', 'title' => 'Report', 'content' => 'Text', 'files' => '', 'file_ids' => []]);
+
+        self::assertSame(['Seite' => ['https://www.notion.so/1'], 'Titel' => ['Report'], 'Text' => ['Text']], $this->shown($approval, 'de'));
+        self::assertStringStartsWith('In Notion speichern — Seite: ', $this->line($approval, 'de'));
+
+        $direct = $this->asked('mcp:4:notion-create-pages', 'notion-create-pages', ['parent' => ['page_id' => '1'], 'pages' => []]);
+        self::assertSame(['parent · page_id' => ['1'], 'pages' => []], $this->shown($direct, 'de'));
     }
 
     public function testTheStoredRequestAndTheSealedArgumentsAreNoFields(): void
@@ -155,6 +197,8 @@ final class ApprovalFieldsTest extends TestCase
         yield 'a title that holds the sign that ends it' => ['custom:crm', 'CRM — ticket', ['title' => 'Printer'], 'CRM — ticket — title: Printer'];
         yield 'more than fits in one line' => ['mcp:4:write', 'write', ['a' => 1, 'b' => 2, 'c' => 3, 'd' => 4, 'e' => 5, 'f' => 6, 'g' => 7], 'write — a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, …'];
         yield 'a nested value' => ['mcp:4:write', 'write', ['parent' => ['id' => 'p1']], 'write — …'];
+        yield 'a long text' => ['skill:email_me', 'email_me', ['body' => str_repeat('a', 201)], 'E-Mail senden — Text: '.str_repeat('a', 200).'…'];
+        yield 'an empty field of another tool' => ['mcp:4:update', 'update', ['id' => 7, 'body' => ''], 'update — id: 7, …'];
         yield 'a tool without a title' => ['custom:crm', ' ', ['title' => 'Printer'], 'Ein Tool — title: Printer'];
     }
 

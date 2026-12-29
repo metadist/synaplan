@@ -1281,7 +1281,8 @@
     "waitingForApproval": "Esperando aprobación",
     "decidedLine": "{status} por {name} el {time}",
     "requestHeading": "Esta es la solicitud que se enviará.",
-    "requestCut": "La solicitud es más larga de lo que se muestra aquí. Todos los datos con los que se rellena figuran debajo.",
+    "requestCut": "La solicitud es más larga de lo que se muestra aquí.",
+    "requestCutFields": "Todos los datos con los que se rellena figuran debajo.",
     "emptyField": "Vacío",
     "mailNotConfigured": "El correo no está configurado. Las solicitudes nuevas aparecen aquí en Aprobaciones.",
     "status": {

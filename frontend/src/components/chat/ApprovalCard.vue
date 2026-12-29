@@ -115,6 +115,14 @@ const onReject = async () => {
       <p class="txt-primary font-medium break-words">
         {{ approval.resolvedRequest.method }} {{ approval.resolvedRequest.url }}
       </p>
+      <p
+        v-for="(value, name) in approval.resolvedRequest.headers ?? {}"
+        :key="name"
+        class="text-xs txt-secondary break-words"
+        data-testid="approval-request-header"
+      >
+        {{ name }}: {{ value }}
+      </p>
       <pre
         v-if="approval.resolvedRequest.body"
         class="text-xs txt-primary whitespace-pre-wrap break-words surface-chip p-2 rounded-xl"
@@ -125,6 +133,7 @@ const onReject = async () => {
         data-testid="approval-request-cut"
       >
         {{ $t('approvals.requestCut') }}
+        <template v-if="approval.fields?.length">{{ $t('approvals.requestCutFields') }}</template>
       </p>
     </div>
     <ApprovalAction v-if="showAction" :action="approval" />

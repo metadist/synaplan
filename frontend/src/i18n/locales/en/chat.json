@@ -1340,7 +1340,8 @@
     "waitingForApproval": "Waiting for approval",
     "decidedLine": "{status} by {name} on {time}",
     "requestHeading": "This is the request that will be sent.",
-    "requestCut": "The request is longer than shown here. Every value it is filled with is listed below.",
+    "requestCut": "The request is longer than shown here.",
+    "requestCutFields": "Every value it is filled with is listed below.",
     "emptyField": "Empty",
     "mailNotConfigured": "Email is not set up. New requests show up here in Approvals.",
     "status": {

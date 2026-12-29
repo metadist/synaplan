@@ -88,6 +88,7 @@ approval:
     timeout_sec: 'Durée maximale (secondes)'
     query: 'Recherche'
     max_results: 'Nombre de résultats'
+    freshness: 'Période'
     url: 'Adresse'
     focus: 'Ce qui est cherché'
   # Where one action needs another word than the rest.

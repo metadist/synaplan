@@ -16,8 +16,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * of any age have it and nothing shows that the row hides. A built-in action
  * has its field names in the `approvals` catalog; a name the catalog misses,
  * and every field of any other tool, shows as it is. Nothing is left out but
- * the empty fields of a built-in action, the internal number of a file that is
- * named next to it, and the one-line overview of events that are all listed.
+ * the empty fields of a built-in action and the internal number of a file that
+ * is named next to it.
  */
 final readonly class ApprovalFields
 {
@@ -26,13 +26,13 @@ final readonly class ApprovalFields
     private const NAME_OF_ACTION_KEY = 'approval.field_of.%s.%s';
     /** "Event 2 · Title" */
     private const INSIDE = ' · ';
-    private const OVERVIEW = 'summary';
-    /** What the overview of a calendar action sums up. */
-    private const LISTED = ['events', 'entries'];
+    /** The longest value in one line; the card has all of it. */
+    private const LINE_CHARS = 200;
 
     public function __construct(
         private TranslatorInterface $translator,
         private ApprovalActionName $names,
+        private ApprovalArgsRedactor $redactor,
     ) {
     }
 
@@ -44,31 +44,28 @@ final readonly class ApprovalFields
      */
     public function of(Approval $approval, string $locale): ?array
     {
-        $args = self::args($approval);
-        if ([] !== array_filter(self::LISTED, static fn (string $list): bool => [] !== ($args[$list] ?? []))
-            && $this->names->isBuiltIn($approval->getTool())) {
-            unset($args[self::OVERVIEW]);
-        }
+        $args = $this->args($approval);
 
-        return [] === $args ? null : $this->read($args, $approval->getTool(), $locale);
+        return [] === $args ? null : $this->read($args, ApprovalActionName::action($approval), $locale);
     }
 
     /** The approval in one line: its action and the first things it was given. */
     public function line(Approval $approval, string $locale): string
     {
-        $args = self::args($approval);
+        $args = $this->args($approval);
         if ([] === $args) {
             [, $details] = ApprovalArgsRedactor::parts((string) $approval->getPreview());
         } else {
             $flat = array_filter($args, static fn (mixed $value): bool => !self::holdsMore($value));
+            $fields = $this->read($flat, ApprovalActionName::action($approval), $locale);
             $parts = [];
-            foreach ($this->read($flat, $approval->getTool(), $locale) as $field) {
-                if ([] !== $field['values']) {
-                    $parts[] = $field['label'].': '.implode(', ', $field['values']);
+            foreach ($fields as $field) {
+                $text = implode(', ', array_filter($field['values'], static fn (string $value): bool => '' !== $value));
+                if ('' !== $text) {
+                    $parts[] = $field['label'].': '.(mb_strlen($text) > self::LINE_CHARS ? mb_substr($text, 0, self::LINE_CHARS).ApprovalArgsRedactor::MORE : $text);
                 }
             }
-            $summedUp = isset($args[self::OVERVIEW]) && $this->names->isBuiltIn($approval->getTool());
-            if (count($parts) > ApprovalArgsRedactor::LINE_PARTS || (count($flat) < count($args) && !$summedUp)) {
+            if (count($parts) > ApprovalArgsRedactor::LINE_PARTS || count($parts) < count($fields) || count($flat) < count($args)) {
                 $parts = [...array_slice($parts, 0, ApprovalArgsRedactor::LINE_PARTS), ApprovalArgsRedactor::MORE];
             }
             $details = implode(', ', $parts);
@@ -78,8 +75,13 @@ final readonly class ApprovalFields
         return trim((string) preg_replace('/\s+/u', ' ', '' === $details ? $name : $name.ApprovalArgsRedactor::TITLE_END.$details));
     }
 
-    /** @return array<string, mixed> */
-    private static function args(Approval $approval): array
+    /**
+     * Masked once more: a row keeps what the rules of its day hid, and more of
+     * it shows now than then.
+     *
+     * @return array<string, mixed>
+     */
+    private function args(Approval $approval): array
     {
         if (AgentPublishReview::TOOL === $approval->getTool()) {
             return [];
@@ -87,7 +89,7 @@ final readonly class ApprovalFields
         $args = $approval->getArgs() ?? [];
         unset($args[Approval::ARGS_RESOLVED_REQUEST], $args[Approval::ARGS_SEALED]);
 
-        return $args;
+        return $this->redactor->redact($args);
     }
 
     /**
@@ -110,7 +112,15 @@ final readonly class ApprovalFields
             return $fields;
         }
 
-        return array_values(array_filter($fields, static fn (array $field): bool => [] !== $field['values']));
+        $filled = [];
+        foreach ($fields as $field) {
+            $values = array_values(array_filter($field['values'], static fn (string $value): bool => '' !== $value));
+            if ([] !== $values) {
+                $filled[] = ['values' => $values] + $field;
+            }
+        }
+
+        return $filled;
     }
 
     /**
@@ -124,7 +134,8 @@ final readonly class ApprovalFields
         if (!self::holdsMore($value)) {
             $texts = array_map(self::text(...), array_values((array) $value));
 
-            return [['name' => $name, 'label' => $shown, 'values' => array_values(array_filter($texts, static fn (string $text): bool => '' !== $text))]];
+            // One empty value is no value; in a list each has its place.
+            return [['name' => $name, 'label' => $shown, 'values' => [''] === $texts ? [] : $texts]];
         }
         $fields = [];
         $isList = array_is_list($value);

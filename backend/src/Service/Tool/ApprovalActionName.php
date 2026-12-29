@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Service\Tool;
 
 use App\Entity\Approval;
+use App\Service\Chat\Loop\ChatRunNotion;
+use App\Service\Multitask\Plan\Capability;
+use App\Service\Tool\Source\SkillToolSource;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
@@ -52,8 +55,16 @@ final readonly class ApprovalActionName
     {
         $title = self::storedTitle($approval);
 
-        return $this->ofBuiltIn($approval->getTool(), $locale)
+        return $this->ofBuiltIn(self::action($approval), $locale)
             ?? ('' === trim($title) || $title === $approval->getTool() ? $this->unnamed($locale) : $title);
+    }
+
+    /** The action a person approves: the tool, or the one of Synaplan that uses it. */
+    public static function action(Approval $approval): string
+    {
+        return ChatRunNotion::asksFor($approval->getTool(), $approval->getArgs() ?? [])
+            ? SkillToolSource::nameFor(Capability::SaveToNotion)
+            : $approval->getTool();
     }
 
     /** Whether Synaplan itself names the action and what it is given. */

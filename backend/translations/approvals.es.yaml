@@ -66,7 +66,7 @@ approval:
     input_file_ids: 'Números de archivo'
     attachment_count: 'Cantidad de adjuntos'
     file_count: 'Cantidad de archivos'
-    days: 'Válido (días)'
+    days: 'Validez (días)'
     destination: 'Destino'
     channel: 'Destino'
     page: 'Página'
@@ -80,7 +80,7 @@ approval:
     location: 'Lugar'
     description: 'Descripción'
     attendees: 'Participantes'
-    organizer_email: 'Organiza'
+    organizer_email: 'Organizador'
     summary: 'Resumen'
     language: 'Idioma'
     websites: 'Sitios web'
@@ -88,8 +88,9 @@ approval:
     timeout_sec: 'Límite de tiempo (segundos)'
     query: 'Búsqueda'
     max_results: 'Cantidad de resultados'
+    freshness: 'Periodo'
     url: 'Dirección'
-    focus: 'Se busca'
+    focus: 'Qué se busca'
   # Where one action needs another word than the rest.
   field_of:
     code_run:

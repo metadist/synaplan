@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Support;
 
 use App\Service\Tool\ApprovalActionName;
+use App\Service\Tool\ApprovalArgsRedactor;
 use App\Service\Tool\ApprovalFields;
 use App\Service\Tool\ApprovalRow;
 use Symfony\Component\Translation\Loader\YamlFileLoader;
@@ -22,7 +23,7 @@ final class ApprovalRowFactory
 
     public static function fields(): ApprovalFields
     {
-        return new ApprovalFields(self::translator(), new ApprovalActionName(self::translator()));
+        return new ApprovalFields(self::translator(), new ApprovalActionName(self::translator()), new ApprovalArgsRedactor());
     }
 
     public static function translator(): Translator

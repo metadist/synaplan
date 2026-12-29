@@ -88,6 +88,7 @@ approval:
     timeout_sec: 'Time limit (seconds)'
     query: 'Search for'
     max_results: 'Number of results'
+    freshness: 'Time range'
     url: 'Address'
     focus: 'Looking for'
   # Where one action needs another word than the rest.

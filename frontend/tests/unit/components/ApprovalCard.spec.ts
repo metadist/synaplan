@@ -113,6 +113,44 @@ describe('ApprovalCard', () => {
     expect(wrapper.get('[data-testid="approval-field-body"]').text()).toBe('bodyEmpty')
   })
 
+  it('keeps the place of an empty item and lets the keyboard reach a long text', () => {
+    const wrapper = mountCard(
+      approval({
+        title: 'append',
+        fields: [
+          { name: 'rows.0', label: 'rows 1', values: ['Ada', '', '42'] },
+          { name: 'body', label: 'body', values: ['x'.repeat(201)] },
+        ],
+      })
+    )
+    expect(
+      wrapper.findAll('[data-testid="approval-field-rows.0"] dd').map((v) => v.text())
+    ).toEqual(['Ada', 'Empty', '42'])
+    expect(wrapper.findAll('dd').map((v) => v.attributes('tabindex'))).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      '0',
+    ])
+  })
+
+  it('shows the headers of a request, which an argument may fill', () => {
+    const wrapper = mountCard(
+      approval({
+        tool: 'custom:crm',
+        resolvedRequest: {
+          method: 'GET',
+          url: 'https://example.test/tickets',
+          headers: { 'X-Customer': 'Acme', Authorization: '[redacted]' },
+          body: null,
+        },
+      })
+    )
+    expect(
+      wrapper.findAll('[data-testid="approval-request-header"]').map((line) => line.text())
+    ).toEqual(['X-Customer: Acme', 'Authorization: [redacted]'])
+  })
+
   it('lists the values of a request that is too long to show whole', () => {
     const resolvedRequest = {
       method: 'POST',
@@ -134,7 +172,9 @@ describe('ApprovalCard', () => {
         resolvedRequest: { ...resolvedRequest, bodyCut: true },
       })
     )
-    expect(cut.get('[data-testid="approval-request-cut"]').text()).toContain('longer than shown')
+    expect(cut.get('[data-testid="approval-request-cut"]').text()).toBe(
+      'The request is longer than shown here. Every value it is filled with is listed below.'
+    )
     expect(cut.get('[data-testid="approval-field-title"]').text()).toContain('Printer')
   })
 

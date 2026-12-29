@@ -1338,7 +1338,8 @@
     "waitingForApproval": "Wartet auf Freigabe",
     "decidedLine": "{status} von {name} am {time}",
     "requestHeading": "Das ist die Anfrage, die gesendet wird.",
-    "requestCut": "Die Anfrage ist länger als hier gezeigt. Alle Angaben, mit denen sie gefüllt wird, stehen darunter.",
+    "requestCut": "Die Anfrage ist länger als hier gezeigt.",
+    "requestCutFields": "Alle Angaben, mit denen sie gefüllt wird, stehen darunter.",
     "emptyField": "Leer",
     "mailNotConfigured": "E-Mail ist nicht eingerichtet. Neue Anfragen erscheinen hier unter Freigaben.",
     "status": {

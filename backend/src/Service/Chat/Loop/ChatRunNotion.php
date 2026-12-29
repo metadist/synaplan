@@ -95,6 +95,19 @@ final readonly class ChatRunNotion
         ];
     }
 
+    /**
+     * Whether an approval waits for this action. It asks under the name of the
+     * connection's tool, with arguments of its own ("page", not "parent" and
+     * "pages"), so the person reads it as an action of Synaplan.
+     *
+     * @param array<string, mixed> $args
+     */
+    public static function asksFor(string $tool, array $args): bool
+    {
+        return 1 === preg_match('/^mcp:\d+:(?:.*-)?'.self::CREATE_TOOL.'$/', $tool)
+            && isset($args['page'], $args['title']) && !isset($args['parent']) && !isset($args['pages']);
+    }
+
     /** @param array<string, mixed> $args */
     public function run(ChatRunScope $scope, ChatRunState $state, array $args, ?int $approvalId = null): ChatToolResult
     {

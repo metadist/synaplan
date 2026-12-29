@@ -31,6 +31,7 @@ final readonly class ApprovalArgsRedactor
     private const MIN_HIDDEN_CHARS = 8;
 
     private const SENSITIVE_KEY = '/token|secret|password|passwd|authorization|credential|api[_-]?key/i';
+    private const HEADERS_KEY = '/headers$/i';
     /** `{"name": "Authorization", "value": "…"}`: the fields that say what the value next to them is. */
     private const NAMING_KEYS = ['name', 'key', 'header', 'field'];
     /**
@@ -65,25 +66,31 @@ final readonly class ApprovalArgsRedactor
      */
     public function redact(array $args): array
     {
-        return $this->redactIn($args, '');
+        return $this->redactIn($args, '', false);
     }
 
     /**
      * @param array<array-key, mixed> $args
-     * @param string                  $field the field a list stands in; its items have no name of their own
+     * @param string                  $field   the field a list stands in; its items have no name of their own
+     * @param bool                    $headers whether these are the headers of a request, where more names stand for a secret
      *
      * @return array<string, mixed>
      */
-    private function redactIn(array $args, string $field): array
+    private function redactIn(array $args, string $field, bool $headers): array
     {
         $out = [];
-        $namesASecret = self::namesASecret($args);
+        $secret = $headers ? self::SECRET_HEADER : self::SENSITIVE_KEY;
+        $namesASecret = self::namesASecret($args, $secret);
         foreach ($args as $key => $value) {
             $name = is_int($key) ? $field : $key;
+            $inHeaders = $headers || 1 === preg_match(self::HEADERS_KEY, $name);
             $out[(string) $key] = match (true) {
-                1 === preg_match(self::SENSITIVE_KEY, $name), 'value' === $key && $namesASecret => self::MASK,
-                is_array($value) => $this->redactIn($value, $name),
-                is_object($value) => (object) $this->redactIn(get_object_vars($value), $name),
+                1 === preg_match(self::SENSITIVE_KEY, $name),
+                $headers && !is_int($key) && !self::isNaming($key, $args) && 1 === preg_match($secret, $name),
+                'value' === $key && $namesASecret => self::MASK,
+                is_array($value) => $this->redactIn($value, $name, $inHeaders),
+                is_object($value) => (object) $this->redactIn(get_object_vars($value), $name, $inHeaders),
+                is_string($value) && $inHeaders => self::headerLines($value) ?? ($this->looksLikeCredential($name, $value) ? self::MASK : $value),
                 is_string($value) && $this->looksLikeCredential($name, $value) => self::MASK,
                 default => $value,
             };
@@ -92,12 +99,40 @@ final readonly class ApprovalArgsRedactor
         return $out;
     }
 
-    /** @param array<array-key, mixed> $args */
-    private static function namesASecret(array $args): bool
+    /**
+     * `Cookie: sid=…`, one or more lines: the text with the value of a secret
+     * header masked. Null when no line names one.
+     */
+    private static function headerLines(string $text): ?string
+    {
+        $masked = preg_replace_callback(
+            '/^(\s*([\w-]+)\s*:\s*)\S.*$/mu',
+            static fn (array $line): string => 1 === preg_match(self::SECRET_HEADER, $line[2]) ? $line[1].self::MASK : $line[0],
+            $text,
+        );
+
+        return null === $masked || $masked === $text ? null : $masked;
+    }
+
+    /**
+     * `key` in `{"key": "Accept", "value": "…"}` is a name, not a key.
+     *
+     * @param array<array-key, mixed> $args
+     */
+    private static function isNaming(string $key, array $args): bool
+    {
+        return in_array($key, self::NAMING_KEYS, true) && array_key_exists('value', $args);
+    }
+
+    /**
+     * @param array<array-key, mixed> $args
+     * @param non-empty-string        $secret the names that stand for one
+     */
+    private static function namesASecret(array $args, string $secret): bool
     {
         foreach (self::NAMING_KEYS as $key) {
             $name = $args[$key] ?? null;
-            if (is_string($name) && 1 === preg_match('/^[\w-]+$/', $name) && 1 === preg_match(self::SENSITIVE_KEY, $name)) {
+            if (is_string($name) && 1 === preg_match('/^[\w-]+$/', $name) && 1 === preg_match($secret, $name)) {
                 return true;
             }
         }
@@ -215,16 +250,16 @@ final readonly class ApprovalArgsRedactor
         foreach (HeaderMap::of($request['headers'] ?? null) as $header => $text) {
             $headers[$header] = 1 === preg_match(self::SECRET_HEADER, (string) $header) ? self::MASK : $text;
         }
-        $body = is_string($request['body'] ?? null) ? mb_substr($request['body'], 0, self::MAX_BODY_CHARS) : null;
+        $body = is_string($request['body'] ?? null) ? $request['body'] : null;
 
         return [
             'method' => $method,
             'url' => $url,
             // An object, also when empty: an empty PHP array would become a JSON list.
             'headers' => (object) $headers,
-            'body' => $body,
-            // A stored body is cut already: its full length says so.
-            'bodyCut' => null !== $body && self::MAX_BODY_CHARS === mb_strlen($body),
+            'body' => null === $body ? null : mb_substr($body, 0, self::MAX_BODY_CHARS),
+            // An earlier release stored the cut body without a word about it: its full length says so.
+            'bodyCut' => (bool) ($request['bodyCut'] ?? (mb_strlen((string) $body) >= self::MAX_BODY_CHARS)),
         ];
     }
 
@@ -238,6 +273,12 @@ final readonly class ApprovalArgsRedactor
         $parts = explode(self::TITLE_END, $preview, 2);
 
         return [$parts[0], $parts[1] ?? ''];
+    }
+
+    /** A preview for a sentence about what was done, which goes on after it. */
+    public static function withoutMore(string $preview): string
+    {
+        return (string) preg_replace('/(?:, |'.self::TITLE_END.')'.self::MORE.'$/u', '', $preview);
     }
 
     /**
