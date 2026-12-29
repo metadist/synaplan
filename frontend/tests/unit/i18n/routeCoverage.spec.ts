@@ -139,6 +139,9 @@ function parseRoutes(): ParsedRoute[] {
       if (i18nMatch[1].includes('BUNDLE_PANEL_I18N_NAMESPACES')) {
         declared.push(...BUNDLE_PANEL_I18N_NAMESPACES)
       }
+      if (i18nMatch[1].includes('CHROME_I18N_NAMESPACES')) {
+        declared.push(...CHROME_I18N_NAMESPACES)
+      }
     }
     // Mirror of i18nNamespacesForRoute in router/index.ts.
     const isPublicNoAuth = /public:\s*true/.test(head) && /requiresAuth:\s*false/.test(head)
@@ -162,24 +165,42 @@ function loadedNamespacesFor(route: ParsedRoute): Set<I18nNamespace> {
   return loaded
 }
 
-// `import X from './X.vue'` and `import('./X.vue')`.
-const COMPONENT_IMPORT = /(?:\bfrom\s*|\bimport\(\s*)['"]([^'"]+\.vue)['"]/g
+// `import X from './X.vue'` and `import('./X.vue')`, not `import type`.
+const IMPORT = /(?:\bimport\s+(?!type\b)[^'"()]*?\bfrom\s*|\bimport\(\s*)['"]([^'"]+)['"]/g
 
-/** On every page; its texts are CHROME_I18N_NAMESPACES and not checked here. */
+/** Sidebar, phone menu and header around a page: CHROME_I18N_NAMESPACES. */
 const PAGE_FRAME = resolve(srcRoot, 'components/MainLayout.vue')
 
-/** The view and every component it can render, each with the file that imports it. */
-function componentsOf(view: string): Map<string, string | null> {
-  const importedBy = new Map<string, string | null>([[view, null]])
+/** The file and all it imports, as far as `follow` goes, each with its importer. */
+function importsOf(start: string, follow: (file: string) => boolean): Map<string, string | null> {
+  const importedBy = new Map<string, string | null>([[start, null]])
   for (const file of importedBy.keys()) {
-    for (const match of readFileSync(file, 'utf8').matchAll(COMPONENT_IMPORT)) {
-      const component = resolveToFile(file, match[1])
-      if (component && component !== PAGE_FRAME && !importedBy.has(component)) {
-        importedBy.set(component, file)
+    for (const match of readFileSync(file, 'utf8').matchAll(IMPORT)) {
+      const imported = resolveToFile(file, match[1])
+      if (imported && follow(imported) && !importedBy.has(imported)) {
+        importedBy.set(imported, file)
       }
     }
   }
   return importedBy
+}
+
+const isComponent = (file: string): boolean => file.endsWith('.vue')
+
+/** The view and every component it can render; the frame has a check of its own. */
+const componentsOf = (view: string): Map<string, string | null> =>
+  importsOf(view, (file) => isComponent(file) && file !== PAGE_FRAME)
+
+/** The frame names many of its texts in composables, such as the links under Library. */
+const frameFiles = (): Map<string, string | null> =>
+  importsOf(PAGE_FRAME, (file) => isComponent(file) || file.includes('/composables/'))
+
+function importChain(file: string, importedBy: Map<string, string | null>): string {
+  const chain: string[] = []
+  for (let at: string | null = file; at; at = importedBy.get(at) ?? null) {
+    chain.push(shortName(at))
+  }
+  return chain.join(' < ')
 }
 
 // A key that reaches t() by way of a variable: `label: 'config.usage.today'`.
@@ -222,6 +243,12 @@ const KNOWN_GAPS: Readonly<Record<string, string>> = {
   '/projects/:id needs assistants': 'open: the chat inside a project names these texts',
   '/projects/:id needs config': 'open: the chat inside a project names these texts',
   '/projects/:id needs knowledge': 'open: the chat inside a project names these texts',
+}
+
+/** The same for the frame: a text of a file it uses without showing that text. */
+const FRAME_GAPS: Readonly<Record<string, string>> = {
+  'src/composables/usePinnedAssistant.ts needs assistants':
+    'the phone menu takes only goToFreshChat from it, which shows no text',
 }
 
 /**
@@ -343,6 +370,38 @@ describe('i18n route coverage', () => {
     expect(missing, `route ${route.path} regressed (${expected.reason})`).toEqual([])
   })
 
+  it('loads the texts of the frame on every page that has it', () => {
+    const importedBy = frameFiles()
+    const needed = new Map<I18nNamespace, string>()
+    const settled = new Set(Object.keys(FRAME_GAPS))
+    for (const file of importedBy.keys()) {
+      for (const namespace of namespacesNamedIn(file)) {
+        const gap = `${shortName(file)} needs ${namespace}`
+        settled.delete(gap)
+        if (!(gap in FRAME_GAPS) && !needed.has(namespace)) {
+          needed.set(namespace, importChain(file, importedBy))
+        }
+      }
+    }
+    expect([...settled], 'no longer a gap: delete the row from FRAME_GAPS').toEqual([])
+
+    const framed = routes.filter(({ componentFile }) =>
+      importsOf(componentFile, isComponent).has(PAGE_FRAME)
+    )
+    expect(framed.length, 'found suspiciously few pages with the frame').toBeGreaterThan(40)
+
+    const missing = framed.flatMap((route) => {
+      const loaded = loadedNamespacesFor(route)
+      return [...needed]
+        .filter(([namespace]) => !loaded.has(namespace))
+        .map(([namespace, chain]) => `${route.path} needs ${namespace} (${chain})`)
+    })
+    expect(
+      missing,
+      'raw keys in the sidebar or the phone menu on a fresh load: add the namespace to CHROME_I18N_NAMESPACES, or that list to the meta.i18n of a public page'
+    ).toEqual([])
+  })
+
   it('loads the texts of every component a page can render', () => {
     const gaps = new Map<string, string>()
     for (const route of routes.filter(({ path }) => !NEVER_RENDERED.has(path))) {
@@ -358,11 +417,7 @@ describe('i18n route coverage', () => {
           if (gaps.has(gap)) {
             continue
           }
-          const chain: string[] = []
-          for (let at: string | null = file; at; at = importedBy.get(at) ?? null) {
-            chain.push(shortName(at))
-          }
-          gaps.set(gap, chain.join(' < '))
+          gaps.set(gap, importChain(file, importedBy))
         }
       }
     }

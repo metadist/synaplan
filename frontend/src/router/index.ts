@@ -724,7 +724,7 @@ const router = createRouter({
         requiresAuth: false,
         public: true,
         titleKey: 'pageTitles.adminPartners',
-        i18n: ['admin'],
+        i18n: [...CHROME_I18N_NAMESPACES],
       },
     },
     peopleRoute,
@@ -915,8 +915,8 @@ function targetPath(target: RouteLocationRaw): string {
 // With cookie-based auth, we wait for auth check then verify session
 function i18nNamespacesForRoute(to: RouteLocationNormalized): string[] {
   const declared = Array.isArray(to.meta.i18n) ? [...to.meta.i18n] : []
-  // Public marketing/auth screens have no sidebar. Authenticated (and guest)
-  // chrome always needs admin/settings/auth/chat for Incoming + Logout.
+  // A public screen has no sidebar, or declares CHROME_I18N_NAMESPACES itself.
+  // Every other page, for guests too, needs that list for the texts around it.
   if (to.meta.public === true && to.meta.requiresAuth === false) {
     return declared
   }
