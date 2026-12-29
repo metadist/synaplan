@@ -8,7 +8,7 @@ defineProps<Props>()
 </script>
 
 <template>
-  <span class="inline-flex flex-col -my-1" :class="active ? 'txt-primary' : 'txt-secondary/50'">
+  <span class="inline-flex flex-col -my-1" :class="active ? 'txt-primary' : 'txt-tertiary'">
     <svg
       class="w-3 h-3 -mb-1"
       :class="active && direction === 'asc' ? 'text-[var(--brand)]' : ''"

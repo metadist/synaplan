@@ -70,6 +70,26 @@
 }
 
 /*
+ * The inks of the app. `@utility` so `hover:txt-primary` works: a plain class
+ * takes no variant and draws nothing with one, without a word. They take no
+ * opacity; the faded ink is txt-tertiary.
+ */
+@utility txt-primary {
+  color: var(--txt-primary);
+}
+@utility txt-secondary {
+  color: var(--txt-secondary);
+}
+@utility txt-brand {
+  color: var(--brand);
+  .dark & {
+    color: var(--brand-light);
+  }
+}
+/* A plugin brings its markup at run time, where Tailwind does not look for classes. */
+@source inline('txt-primary txt-secondary txt-brand');
+
+/*
  * Phone chrome vs desktop rail — keep in lockstep with
  * `PHONE_CHROME_MQ` / `DESKTOP_CHROME_MQ` in usePhoneChrome.ts.
  *
@@ -279,10 +299,10 @@
     /* #5e5e5e on #fafafa is 6.2:1 (+27% over the old #6b6b6b on #f5f5f5),
        giving secondary copy real headroom above AA. */
     --txt-secondary: #5e5e5e;
-    /* A model field with nothing chosen. Quieter than a real model name
-       (#000, ~19:1) and quieter than secondary ink (#5e5e5e, ~6.2:1),
-       still 4.6:1 on the light dropdown panel (#ededed / #f5f5f8). */
-    --txt-model-placeholder: #6b6b6b;
+    /* An empty field, and a model field with nothing chosen. Quieter than a
+       real value (#000, ~19:1) and quieter than secondary ink (#5e5e5e,
+       ~6.2:1), still 4.6:1 on the light dropdown panel (#ededed / #f5f5f8). */
+    --txt-placeholder: #6b6b6b;
 
     --border-light: rgba(0, 0, 0, 0.1);
     --brand-alpha-light: rgba(0, 63, 199, 0.1);
@@ -365,7 +385,7 @@
     --bg-chip: #141414;
     --txt-primary: #fff;
     --txt-secondary: #c8c8c8;
-    --txt-model-placeholder: #a3a3a3;
+    --txt-placeholder: #a3a3a3;
     --border-light: rgba(255, 255, 255, 0.16);
     --divider: rgba(255, 255, 255, 0.14);
     /* Silver, not the navy brand. A blue accent sits on a second hue next to
@@ -407,7 +427,7 @@
     --txt-secondary: #aaafb9;
     /* 4.6:1 on the dark dropdown panel (#202c46) and 6.0:1 on the glass panel
        (#0e1628). Quieter than near-white model names and than #bdc2cc. */
-    --txt-model-placeholder: #8b95a7;
+    --txt-placeholder: #8b95a7;
 
     --border-light: rgba(109, 154, 224, 0.22);
     --brand-alpha-light: rgba(109, 154, 224, 0.24);
@@ -472,6 +492,12 @@
 
     /* Telegram channel mark. Light ink on dark cards (10.3:1 on #121b2e). */
     --channel-telegram: #7fd4f5;
+  }
+
+  /* Every field. One on a surface of its own, such as the widget's, sets the
+     token itself. */
+  ::placeholder {
+    color: var(--txt-placeholder);
   }
 
   select {
@@ -869,27 +895,15 @@
     border-top-color: rgba(255, 255, 255, 0.35) !important;
   }
 
-  /* Textfarben */
-  .txt-primary {
-    color: var(--txt-primary);
-  }
-  .txt-secondary {
-    color: var(--txt-secondary);
-  }
+  /* Textfarben, neben den @utility-Klassen oben */
   .txt-model-placeholder {
-    color: var(--txt-model-placeholder);
+    color: var(--txt-placeholder);
     font-style: italic;
     font-weight: 400;
   }
   .txt-tertiary {
     color: var(--txt-secondary);
     opacity: 0.6;
-  }
-  .txt-brand {
-    color: var(--brand);
-  }
-  .dark .txt-brand {
-    color: var(--brand-light);
   }
 
   .border-light-border {

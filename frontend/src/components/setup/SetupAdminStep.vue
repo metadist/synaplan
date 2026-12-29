@@ -15,7 +15,7 @@
         spellcheck="false"
         required
         :placeholder="fromEnvironment ? undefined : TOKEN_PLACEHOLDER"
-        class="w-full px-3 py-2.5 rounded-xl surface-chip txt-primary placeholder:txt-secondary text-sm font-mono"
+        class="w-full px-3 py-2.5 rounded-xl surface-chip txt-primary text-sm font-mono"
         data-testid="setup-admin-token"
       />
       <span class="text-xs txt-secondary" data-testid="setup-admin-token-hint">{{
@@ -34,7 +34,7 @@
         autocomplete="username"
         required
         :placeholder="$t('setup.admin.emailPlaceholder')"
-        class="w-full px-3 py-2.5 rounded-xl surface-chip txt-primary placeholder:txt-secondary text-sm"
+        class="w-full px-3 py-2.5 rounded-xl surface-chip txt-primary text-sm"
         data-testid="setup-admin-email"
       />
     </label>

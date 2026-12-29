@@ -134,7 +134,7 @@
           v-model="searchQuery"
           type="text"
           :placeholder="$t('chat.browser.searchPlaceholder')"
-          class="w-full pl-9 md:pl-10 pr-10 py-2.5 md:py-3 bg-app border border-light-border dark:border-dark-border rounded-xl txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-brand transition-all text-sm md:text-base"
+          class="w-full pl-9 md:pl-10 pr-10 py-2.5 md:py-3 bg-app border border-light-border dark:border-dark-border rounded-xl txt-primary focus:outline-none focus:ring-2 focus:ring-brand transition-all text-sm md:text-base"
           data-testid="input-search-chats"
         />
         <button

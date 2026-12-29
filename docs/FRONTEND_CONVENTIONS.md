@@ -45,7 +45,7 @@ A color class such as `bg-brand/10` takes its name from the `@theme` blocks at t
 | `surface-card` | Card with subtle shadow |
 | `surface-chip` | Pill with border |
 | `surface-elevated` | Elevated surface |
-| `txt-primary`, `txt-secondary`, `txt-brand` | Text colors |
+| `txt-primary`, `txt-secondary`, `txt-brand` | Text colors. They take a variant (`hover:txt-primary`), but no opacity: the faded ink is `txt-tertiary` |
 | `btn-primary` | Primary button |
 | `hover-surface` | Hover state |
 | `pill`, `pill--active` | Pill buttons |
@@ -56,7 +56,7 @@ A color class such as `bg-brand/10` takes its name from the `@theme` blocks at t
 ### House Classes for Buttons, Inputs & Errors
 
 - **Buttons:** Always use a house class plus explicit padding: `btn-primary px-4 py-2.5 text-sm font-medium` (or `btn-secondary` with the same padding; `btn-danger` with its own radius). Do **not** add `rounded-lg` to `.btn-primary` or `.btn-secondary`, and never render an unstyled raw `<button>`.
-- **Form controls (`input`, `textarea`, `select`):** Always apply `px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm` and the brand focus ring (`focus:outline-none focus:ring-2 focus:ring-[var(--brand)]`). Layout classes alone render an invisible field.
+- **Form controls (`input`, `textarea`, `select`):** Always apply `px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm` and the brand focus ring (`focus:outline-none focus:ring-2 focus:ring-[var(--brand)]`). Layout classes alone render an invisible field. The placeholder needs no class: `--txt-placeholder` colors it.
 - **Error copy:** `var(--danger)` is not defined; use `text-sm text-red-600 dark:text-red-400`.
 - **Contrast & inheritance:** Both light and dark themes must meet WCAG AA (4.5:1 for text, 3:1 for large text and icons). Never recolor `.pill`, `.txt-secondary`, or `.icon-ghost` from an ancestor selector—overlays and tooltips inside that subtree inherit the overridden ink.
 

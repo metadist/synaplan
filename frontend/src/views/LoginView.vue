@@ -271,7 +271,7 @@
                   name="email"
                   autocomplete="username"
                   required
-                  class="auth-input pl-10 surface-chip txt-primary placeholder:txt-secondary hover:ring-1 hover:ring-black/[0.06] dark:hover:ring-white/[0.06]"
+                  class="auth-input pl-10 surface-chip txt-primary hover:ring-1 hover:ring-black/[0.06] dark:hover:ring-white/[0.06]"
                   :placeholder="$t('auth.email')"
                   :aria-invalid="emailInvalid"
                   data-testid="input-email"
@@ -298,7 +298,7 @@
                   name="password"
                   autocomplete="current-password"
                   required
-                  class="auth-input pl-10 pr-10 surface-chip txt-primary placeholder:txt-secondary hover:ring-1 hover:ring-black/[0.06] dark:hover:ring-white/[0.06]"
+                  class="auth-input pl-10 pr-10 surface-chip txt-primary hover:ring-1 hover:ring-black/[0.06] dark:hover:ring-white/[0.06]"
                   :placeholder="$t('auth.password')"
                   data-testid="input-password"
                   @focus="focusedField = 'password'"

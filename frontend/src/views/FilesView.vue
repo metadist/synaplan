@@ -173,7 +173,7 @@
                     type="text"
                     maxlength="100"
                     :disabled="isUploading"
-                    class="flex-1 bg-transparent text-sm txt-primary placeholder:txt-secondary/60 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                    class="flex-1 bg-transparent text-sm txt-primary focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed"
                     :placeholder="$t('files.newFolderInputPlaceholder')"
                     data-testid="input-new-folder-toolbar"
                     @keyup.enter="createNewFolder"
@@ -318,7 +318,7 @@
                       <input
                         v-model="groupKeyword"
                         type="text"
-                        class="w-full pl-9 pr-3 py-2 text-sm rounded-xl bg-black/[0.03] dark:bg-white/[0.03] txt-primary placeholder:txt-secondary/50 focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
+                        class="w-full pl-9 pr-3 py-2 text-sm rounded-xl bg-black/[0.03] dark:bg-white/[0.03] txt-primary focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
                         :placeholder="$t('files.folderPicker.newPlaceholder')"
                         data-testid="input-new-folder"
                         @keyup.enter="(confirmNewFolder(), (folderPickerOpen = false))"
@@ -361,7 +361,7 @@
                   <input
                     v-model="searchQuery"
                     type="text"
-                    class="w-full pl-9 pr-8 py-2 text-sm rounded-xl bg-black/[0.04] dark:bg-white/[0.04] border border-black/[0.06] dark:border-white/[0.06] txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/30 transition-all"
+                    class="w-full pl-9 pr-8 py-2 text-sm rounded-xl bg-black/[0.04] dark:bg-white/[0.04] border border-black/[0.06] dark:border-white/[0.06] txt-primary focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/30 transition-all"
                     :placeholder="$t('files.searchPlaceholder')"
                     :aria-label="$t('files.searchPlaceholder')"
                     data-testid="input-search"
@@ -1013,7 +1013,7 @@
               >
                 {{ $t('files.yourFiles') }}
               </button>
-              <Icon icon="heroicons:chevron-right" class="w-3 h-3 txt-secondary/30 shrink-0" />
+              <Icon icon="heroicons:chevron-right" class="w-3 h-3 txt-tertiary shrink-0" />
               <Icon
                 icon="heroicons:folder-open-solid"
                 class="w-4 h-4 text-[var(--brand)] shrink-0"
