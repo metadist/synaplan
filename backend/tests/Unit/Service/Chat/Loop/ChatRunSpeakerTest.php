@@ -8,6 +8,9 @@ use App\Service\Chat\Loop\ChatRunEvents;
 use App\Service\Chat\Loop\ChatRunSpeaker;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStore;
+use App\Service\Run\RunClaim;
+use App\Service\Run\RunKeys;
+use App\Service\Run\RunStoreUnavailable;
 use App\Tests\Unit\Service\Run\MemoryRunKeys;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
@@ -29,7 +32,7 @@ final class ChatRunSpeakerTest extends TestCase
         $state = new ChatRunState(self::RUN_ID, 1, 2, 3, 'groq', 'gpt-oss-120b', 'en', '', [], 1);
         (new ChatRunStore($keys, $clock))->runs()->open($state);
         $state->said = $said;
-        $speaker = new ChatRunSpeaker($events, $state);
+        $speaker = new ChatRunSpeaker($events, $state, $this->claim($keys, $clock));
         foreach ($deltas as $delta) {
             $speaker($delta);
         }
@@ -42,6 +45,57 @@ final class ChatRunSpeakerTest extends TestCase
         }
 
         return ['said' => $state->said, 'streamed' => $streamed];
+    }
+
+    /** The call is being paid for: its text waits until the store answers again. */
+    public function testAShortOutageOfTheStoreLosesNoText(): void
+    {
+        $spoken = $this->speakThroughOutage(['First line.', "\n", 'Second line.', "\n", 'Third line.', "\n"], failing: [1, 2]);
+
+        self::assertSame("First line.\nSecond line.\nThird line.\n", $spoken['said']);
+        self::assertSame($spoken['said'], $spoken['streamed']);
+    }
+
+    public function testTheStoredAnswerKeepsALastPieceTheStoreDidNotTake(): void
+    {
+        $spoken = $this->speakThroughOutage(['First line.', "\n", 'Second line.'], failing: [2]);
+
+        self::assertSame("First line.\nSecond line.", $spoken['said']);
+        self::assertSame("First line.\n", $spoken['streamed']);
+    }
+
+    /**
+     * @param list<string> $deltas
+     * @param list<int>    $failing the writes, counted from one, that find no store
+     *
+     * @return array{said: string, streamed: string}
+     */
+    private function speakThroughOutage(array $deltas, array $failing): array
+    {
+        $write = 0;
+        $streamed = '';
+        $keys = $this->createStub(RunKeys::class);
+        $keys->method('appendEvent')->willReturnCallback(static function (string $seq, string $list, string $run, string $body) use (&$write, &$streamed, $failing): int {
+            if (\in_array(++$write, $failing, true)) {
+                throw new RunStoreUnavailable();
+            }
+            $streamed .= json_decode($body, true, 512, \JSON_THROW_ON_ERROR)['data']['text'];
+
+            return $write;
+        });
+        $state = new ChatRunState(self::RUN_ID, 1, 2, 3, 'groq', 'gpt-oss-120b', 'en', '', [], 1);
+        $speaker = new ChatRunSpeaker(new ChatRunEvents($keys), $state, $this->claim($keys, new MockClock()));
+        foreach ($deltas as $delta) {
+            $speaker($delta);
+        }
+        $speaker->close();
+
+        return ['said' => $state->said, 'streamed' => $streamed];
+    }
+
+    private function claim(RunKeys $keys, MockClock $clock): RunClaim
+    {
+        return new RunClaim((new ChatRunStore($keys, $clock))->runs(), self::RUN_ID, 1, RunClaim::newToken(), 240_000);
     }
 
     public function testAnEmptyThinkingBlockIsNeitherShownNorKept(): void

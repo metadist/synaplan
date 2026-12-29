@@ -17,6 +17,7 @@ use App\Service\Chat\Loop\ChatRunRecords;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStep;
 use App\Service\Chat\Loop\ChatRunUnitHandler;
+use App\Service\Http\ConnectionHeartbeat;
 use App\Tests\Support\ChatOfOnePerson;
 use Doctrine\DBAL\Driver\Exception as DriverException;
 use Doctrine\DBAL\Exception\DeadlockException;
@@ -145,6 +146,7 @@ final class ChatRunSettleTest extends TestCase
             new NullLogger(),
             $this->createStub(ChatRunMediaWait::class),
             $doctrine,
+            new ConnectionHeartbeat(new MockClock(), new NullLogger()),
         );
     }
 }

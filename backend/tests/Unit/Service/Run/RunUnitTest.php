@@ -4,10 +4,16 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Run;
 
+use App\Service\Run\RunCheckpointStore;
 use App\Service\Run\RunClaim;
+use App\Service\Run\RunClaimLost;
 use App\Service\Run\RunDelivery;
+use App\Service\Run\RunIds;
+use App\Service\Run\RunKeys;
 use App\Service\Run\RunNotFound;
+use App\Service\Run\RunStoreUnavailable;
 use App\Service\Run\RunUnit;
+use PHPUnit\Framework\Attributes\TestWith;
 
 final class RunUnitTest extends RunKernelCase
 {
@@ -107,6 +113,33 @@ final class RunUnitTest extends RunKernelCase
 
         self::assertFalse($this->store->isClaimed($run->id, 1));
         self::assertSame([], $this->bus->queued);
+    }
+
+    public function testAUnitThatAnotherWorkerTookOverStopsQuietly(): void
+    {
+        $handler = new TestRunUnitHandler();
+        $run = $this->openRun();
+        $handler->duringUnit = static function (TestRunState $state, RunClaim $claim): never {
+            throw new RunClaimLost($claim->runId);
+        };
+
+        (new RunUnit($this->store, $handler, $this->bus))->handle($run->id, 'step', 1);
+
+        self::assertTrue($this->store->isClaimed($run->id, 1), 'the claim is not this worker\'s to release');
+        self::assertSame([], $this->bus->queued);
+    }
+
+    #[TestWith([true, true], 'the claim is still ours')]
+    #[TestWith([false, false], 'another worker holds the unit')]
+    #[TestWith([null, true], 'a store that does not answer says nothing about the claim')]
+    public function testAClaimIsHeldUntilTheStoreSaysOtherwise(?bool $answer, bool $held): void
+    {
+        $keys = $this->createStub(RunKeys::class);
+        $keys->method('renew')->willReturnCallback(static fn (): bool => $answer ?? throw new RunStoreUnavailable());
+        $claim = new RunClaim(new RunCheckpointStore($keys, $this->keyspace, new TestRunState(), $this->clock), RunIds::newId($this->clock), 1, RunClaim::newToken(), 1_000);
+
+        self::assertSame($held, $claim->held());
+        self::assertSame(!$held, $claim->isLost());
     }
 
     public function testAFailedUnitKeepsItsClaimForTheReaper(): void
