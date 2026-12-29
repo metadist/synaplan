@@ -218,7 +218,7 @@ watch(highlightedTaskId, () => {
           class="px-3 py-1.5 rounded-full text-sm font-medium"
           :class="
             filterShared
-              ? 'bg-[var(--brand)] text-white'
+              ? 'bg-[var(--brand)] text-on-brand'
               : 'surface-chip txt-secondary hover:txt-primary'
           "
           data-testid="btn-shared-with-me"

@@ -1602,13 +1602,6 @@
   background: rgba(255, 255, 255, 0.08);
   box-shadow: none;
 }
-/* Fills that say "text-white" assume the deep blue brand. On the light OLED
-   accent that ink disappears, so it follows --on-brand instead. */
-.dark.theme-oled [class~='bg-[var(--brand)]'],
-.dark.theme-oled [class~='hover:bg-[var(--brand)]']:hover,
-.dark.theme-oled .mode-toggle-active {
-  color: var(--on-brand) !important;
-}
 
 /* User-bubble controls. The glass secondary button paints dark ink on the
    blue fill; these rules stay on the bubble and do not reach portaled menus. */

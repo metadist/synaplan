@@ -542,7 +542,7 @@
                         :class="[
                           'inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold flex-shrink-0 transition-all',
                           highlightedSource === index
-                            ? 'bg-[var(--brand)] text-white shadow-md'
+                            ? 'bg-[var(--brand)] text-on-brand shadow-md'
                             : 'bg-[var(--brand-alpha-light)] text-[var(--brand)]',
                         ]"
                       >
@@ -562,7 +562,7 @@
                       <!-- Open Link Icon (visible when highlighted) -->
                       <span
                         v-if="highlightedSource === index"
-                        class="flex items-center gap-1 px-2 py-1 rounded-md bg-[var(--brand)] text-white text-xs font-medium"
+                        class="flex items-center gap-1 px-2 py-1 rounded-md bg-[var(--brand)] text-on-brand text-xs font-medium"
                       >
                         <Icon icon="mdi:open-in-new" class="w-3.5 h-3.5" />
                         <span class="hidden sm:inline">{{ $t('common.open') }}</span>

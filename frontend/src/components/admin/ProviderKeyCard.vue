@@ -15,7 +15,7 @@
         />
         <span
           v-if="provider.recommended"
-          class="text-xs font-medium px-2 py-0.5 rounded-full bg-[var(--brand)] text-white whitespace-nowrap"
+          class="text-xs font-medium px-2 py-0.5 rounded-full bg-[var(--brand)] text-on-brand whitespace-nowrap"
         >
           {{ $t('adminSetup.recommended') }}
         </span>

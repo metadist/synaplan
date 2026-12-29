@@ -210,7 +210,7 @@
                   <div class="flex items-center gap-1.5">
                     <button
                       type="button"
-                      class="px-3 py-1 rounded-xl bg-[var(--brand)] text-white text-xs font-medium hover:opacity-90 transition"
+                      class="px-3 py-1 rounded-xl bg-[var(--brand)] text-on-brand text-xs font-medium hover:opacity-90 transition"
                       :disabled="rowSavingId === m.id"
                       @click="saveEditingModel(m.id)"
                     >

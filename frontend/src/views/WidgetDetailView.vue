@@ -506,7 +506,7 @@
                                 </button>
                                 <button
                                   :disabled="!wizardLabel.trim()"
-                                  class="px-4 py-1.5 rounded-xl text-xs font-medium bg-[var(--brand)] text-white hover:opacity-90 transition-opacity disabled:opacity-30"
+                                  class="px-4 py-1.5 rounded-xl text-xs font-medium bg-[var(--brand)] text-on-brand hover:opacity-90 transition-opacity disabled:opacity-30"
                                   @click="confirmWizard"
                                 >
                                   {{ $t('widgets.detail.wizard.create') }}
@@ -943,7 +943,7 @@
                                 </button>
                                 <button
                                   :disabled="!wizardLabel.trim()"
-                                  class="px-4 py-1.5 rounded-xl text-xs font-medium bg-[var(--brand)] text-white hover:opacity-90 transition-opacity disabled:opacity-30"
+                                  class="px-4 py-1.5 rounded-xl text-xs font-medium bg-[var(--brand)] text-on-brand hover:opacity-90 transition-opacity disabled:opacity-30"
                                   @click="confirmWizard"
                                 >
                                   {{ $t('widgets.detail.wizard.create') }}

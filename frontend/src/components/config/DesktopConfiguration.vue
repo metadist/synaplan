@@ -102,7 +102,7 @@
           <ol class="space-y-3 text-sm">
             <li v-for="step in 3" :key="step" class="flex items-start gap-3">
               <span
-                class="flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold bg-[var(--brand)] text-[var(--on-brand)]"
+                class="flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold bg-[var(--brand)] text-on-brand"
               >
                 {{ step }}
               </span>

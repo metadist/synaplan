@@ -376,7 +376,7 @@
             :class="[
               'px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-medium transition-all whitespace-nowrap',
               selectedPurpose === null
-                ? 'bg-[var(--brand)] text-white'
+                ? 'bg-[var(--brand)] text-on-brand'
                 : 'border border-light-border/30 dark:border-dark-border/20 txt-secondary hover:bg-black/5 dark:hover:bg-white/5',
             ]"
             data-testid="btn-filter-all"
@@ -390,7 +390,7 @@
             :class="[
               'px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-medium transition-all whitespace-nowrap',
               selectedPurpose === capability
-                ? 'bg-[var(--brand)] text-white'
+                ? 'bg-[var(--brand)] text-on-brand'
                 : 'border border-light-border/30 dark:border-dark-border/20 txt-secondary hover:bg-black/5 dark:hover:bg-white/5',
             ]"
             data-testid="btn-filter"
@@ -606,7 +606,7 @@
                       :class="[
                         'inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium transition-colors border',
                         isPurposeChipActive(chip)
-                          ? 'bg-[var(--brand)] text-white border-[var(--brand)] hover:bg-[var(--brand)]/90'
+                          ? 'bg-[var(--brand)] text-on-brand border-[var(--brand)] hover:bg-[var(--brand)]/90'
                           : 'border-light-border/40 dark:border-dark-border/30 txt-secondary hover:border-[var(--brand)] hover:text-[var(--brand)]',
                         isPurposeDisabled(chip.purpose) &&
                           'opacity-50 cursor-not-allowed hover:border-light-border/40 hover:text-inherit',

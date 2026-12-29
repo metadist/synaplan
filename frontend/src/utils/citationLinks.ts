@@ -1,5 +1,5 @@
 const SOURCE_REF_CLASSES =
-  'source-ref inline-flex items-center justify-center w-5 h-5 rounded-full bg-[var(--brand-alpha-light)] text-[var(--brand)] text-xs font-bold hover:bg-[var(--brand)] hover:text-white transition-all mx-0.5 no-underline'
+  'source-ref inline-flex items-center justify-center w-5 h-5 rounded-full bg-[var(--brand-alpha-light)] text-[var(--brand)] text-xs font-bold hover:bg-[var(--brand)] hover:text-on-brand transition-all mx-0.5 no-underline'
 
 /**
  * Replaces citation markers like [1], [1†source], [1↑source], [1‡source] in

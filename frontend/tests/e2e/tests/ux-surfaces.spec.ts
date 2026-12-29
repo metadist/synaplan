@@ -206,7 +206,7 @@ test.describe('@ci UX surfaces', () => {
 
         const advanced = page.locator(MEM.btnModeAdvanced)
         await advanced.click()
-        await expect(advanced).toHaveClass(/mode-toggle-active/)
+        await expect(advanced).toHaveAttribute('aria-pressed', 'true')
         const selected = await settledPaint(advanced)
         expect(contrast(selected.color, selected.background)).toBeGreaterThan(MIN_TEXT_CONTRAST)
       })
@@ -216,7 +216,7 @@ test.describe('@ci UX surfaces', () => {
         await page.locator(MEM.btnCreate).click()
         const advanced = page.locator(MEM.btnModeAdvanced)
         await advanced.click()
-        await expect(advanced).toHaveClass(/mode-toggle-active/)
+        await expect(advanced).toHaveAttribute('aria-pressed', 'true')
         const selected = await settledPaint(advanced)
         const [r, , b] = channels(selected.background)
         expect(b, selected.background).toBeGreaterThan(r)

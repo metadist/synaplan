@@ -32,9 +32,10 @@
               <button
                 type="button"
                 class="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all"
+                :aria-pressed="mode === 'easy'"
                 :class="
                   mode === 'easy'
-                    ? 'mode-toggle-active'
+                    ? 'bg-brand text-on-brand shadow-sm'
                     : 'txt-secondary hover:txt-primary hover:bg-black/5 dark:hover:bg-white/10'
                 "
                 @click="switchToEasyMode"
@@ -45,9 +46,10 @@
               <button
                 type="button"
                 class="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all"
+                :aria-pressed="mode === 'advanced'"
                 :class="
                   mode === 'advanced'
-                    ? 'mode-toggle-active'
+                    ? 'bg-brand text-on-brand shadow-sm'
                     : 'txt-secondary hover:txt-primary hover:bg-black/5 dark:hover:bg-white/10'
                 "
                 data-testid="btn-memory-mode-advanced"
@@ -130,7 +132,7 @@
                   class="px-3 py-1.5 rounded-full text-xs font-medium transition-all"
                   :class="
                     easyCategory === cat
-                      ? 'bg-brand text-white'
+                      ? 'bg-brand text-on-brand'
                       : 'surface-chip txt-secondary hover:txt-primary'
                   "
                   @click="easyCategory = easyCategory === cat ? '' : cat"
@@ -143,7 +145,7 @@
                   class="px-3 py-1.5 rounded-full text-xs font-medium transition-all flex items-center gap-1"
                   :class="
                     showCustomCategory
-                      ? 'bg-brand text-white'
+                      ? 'bg-brand text-on-brand'
                       : 'surface-chip txt-secondary hover:txt-primary border border-dashed border-current'
                   "
                   @click="toggleCustomCategory"
@@ -737,11 +739,5 @@ function handleAdvancedSubmit() {
 
 .animate-pulse-slow {
   animation: pulse-slow 3s ease-in-out infinite;
-}
-
-.mode-toggle-active {
-  background-color: var(--brand);
-  color: var(--on-brand);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
 }
 </style>

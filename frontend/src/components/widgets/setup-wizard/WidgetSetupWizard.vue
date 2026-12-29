@@ -40,7 +40,7 @@
                   :class="[
                     'w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 transition-colors',
                     index < currentStep
-                      ? 'bg-[var(--brand)] text-white'
+                      ? 'bg-[var(--brand)] text-on-brand'
                       : index === currentStep
                         ? 'bg-[var(--brand-alpha-light)] txt-brand ring-2 ring-[var(--brand)]'
                         : 'surface-chip txt-secondary',

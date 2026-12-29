@@ -223,7 +223,7 @@
               class="bg-black/5 dark:bg-white/5 p-4 rounded-lg overflow-x-auto text-sm font-mono txt-primary"
               >{{ embedCode }}</pre>
             <button
-              class="absolute top-2 right-2 px-3 py-1 rounded-xl bg-[var(--brand)] text-white text-xs hover:bg-[var(--brand-hover)] transition-colors"
+              class="absolute top-2 right-2 px-3 py-1 rounded-xl bg-[var(--brand)] text-on-brand text-xs hover:bg-[var(--brand-hover)] transition-colors"
               data-testid="btn-copy"
               @click="copyCode"
             >

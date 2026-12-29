@@ -14,7 +14,7 @@
           :class="[
             'px-3 py-1.5 rounded-xl text-xs font-medium transition-all',
             chartType === 'line'
-              ? 'bg-[var(--brand)] text-white'
+              ? 'bg-[var(--brand)] text-on-brand'
               : 'txt-secondary hover:txt-primary',
           ]"
           data-testid="btn-chart-type-line"
@@ -26,7 +26,7 @@
           :class="[
             'px-3 py-1.5 rounded-xl text-xs font-medium transition-all',
             chartType === 'bar'
-              ? 'bg-[var(--brand)] text-white'
+              ? 'bg-[var(--brand)] text-on-brand'
               : 'txt-secondary hover:txt-primary',
           ]"
           data-testid="btn-chart-type-bar"

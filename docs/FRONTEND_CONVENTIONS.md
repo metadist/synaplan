@@ -33,7 +33,7 @@ Always use CSS variables from `frontend/src/style.css`. **NEVER** use Tailwind c
 |----------|-----------|
 | Background | `var(--bg-app)`, `var(--bg-sidebar)`, `var(--bg-chat)`, `var(--bg-card)`, `var(--bg-chip)` |
 | Text | `var(--txt-primary)`, `var(--txt-secondary)`, `var(--brand)`, `var(--brand-light)` |
-| Ink on a brand fill | `var(--on-brand)` (white in light, near-black on the light blue of dark) |
+| Ink on a brand fill | `text-on-brand`, in CSS `var(--on-brand)` (white in light, near-black on the light blue of dark and on the near white of OLED) |
 | Status | `var(--status-{success,warning,error,neutral,info})`, each with `-muted` and `-text` (see [Status colours](#status-colours)) |
 
 A color class such as `bg-brand/10` takes its name from the `@theme` blocks at the top of `style.css`. Tailwind silently drops a name it does not know, and the element stays without the color; `tests/unit/style/unknownColorClasses.spec.ts` finds these. Write a token that has no such name as `bg-[var(--bg-card)]`.
@@ -76,7 +76,7 @@ the dark ones. The chip and the text-only ink meet AA in all three themes.
 
 - A chip, badge or counter that names a state is a `.status-pill` with one modifier: the `-text` ink on the `-muted` tint. Add `uppercase tracking-wide` or `font-mono` where the content needs it; leave its colours alone.
 - Text on a filled bar uses the `-text` token on the `-muted` background. Never put white on a solid status colour or a 500 shade; it misses AA in at least one theme.
-- Ink on a brand fill is `var(--on-brand)`, not `text-white`: in dark the brand is a light blue.
+- Ink on a brand fill is `text-on-brand`, not `text-white`: in dark the brand is a light blue, in OLED it is near white. `tests/unit/style/brandInk.spec.ts` finds white ink in the class string of the fill; ink on a child, such as an icon, is up to you.
 - Error copy keeps the house style above, `text-sm text-red-600 dark:text-red-400`.
 - Raw Tailwind status ink (`text-green-600`, `dark:text-amber-400`, …) is frozen per file in `frontend/tests/unit/style/rawColorLedger.json`. A file may lose uses, never gain them. The house error copy is not counted when it is written as the pair `text-red-600 dark:text-red-400`; either class alone is.
 - The `@ci` spec `frontend/tests/e2e/tests/contrast.spec.ts` audits the text on Chat, Library, AI settings, Apps, Chat widgets and Statistics in light, dark and OLED, and fails on anything below AA.
