@@ -124,8 +124,8 @@ Steps:
    | Removed | What an adapter that still uses it does |
    | ------- | --------------------------------------- |
    | `answer:` in `new WebSearchCapabilities(...)` | Passed by name, `capabilities()` throws. The adapter keeps searching; the admin page lists it without capabilities and the log names it. A sixth flag passed by position is ignored. |
-   | `WebSearchQuery::$wantAnswer`, `SearchResultSet::$answer` | Reading one gives nothing and a PHP warning. |
-   | `answer:` in `SearchResultSet::fromResults(...)` | Passed by name, `search()` throws. A fourth argument passed by position is ignored. |
+   | `WebSearchQuery::$wantAnswer`, `SearchResultSet::$answer` | Reading one gives nothing and a PHP warning. Where warnings throw (`framework.php_errors.throw`: every debug stack and the test environment), the read throws an `ErrorException` and `search()` fails with it. |
+   | `answer:` in `new SearchResultSet(...)` or `SearchResultSet::fromResults(...)` | Passed by name, `search()` throws. Passed by position (a fifth argument to the constructor, a fourth to `fromResults()`), it is ignored. |
    | `ProviderAnswer`, `SearchResult::KIND_ANSWER_CITATION` | `search()` throws: the class and the constant do not exist. |
 
    A `search()` that throws is caught like any other failure: the registry
