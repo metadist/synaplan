@@ -12,6 +12,8 @@ use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStore;
 use App\Service\Chat\StuckChatReaper;
+use App\Tests\Support\ChatOfOnePerson;
+use App\Tests\Support\ChatRunServiceFactory;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -59,7 +61,7 @@ final class StuckChatReaperTest extends TestCase
         $translator = $this->createStub(TranslatorInterface::class);
         $translator->method('trans')->willReturn('The selected model took too long to answer. Please try again or switch to a different model.');
 
-        $reaper = new StuckChatReaper($messages, $files, $em, $translator, $this->runs());
+        $reaper = new StuckChatReaper($messages, $files, $em, $translator, $this->runs(), ChatRunServiceFactory::withoutRedis($messages), ChatOfOnePerson::shared());
         $result = $reaper->reap(1_700_000_000);
 
         self::assertSame(2, $result['messages']);
@@ -105,6 +107,8 @@ final class StuckChatReaperTest extends TestCase
             $em,
             $this->createStub(TranslatorInterface::class),
             $this->runs(),
+            ChatRunServiceFactory::withoutRedis($messages),
+            ChatOfOnePerson::shared(),
         );
 
         self::assertSame(['messages' => 0, 'files' => 0], $reaper->reap(1_700_000_000));
@@ -132,7 +136,7 @@ final class StuckChatReaperTest extends TestCase
         $translator = $this->createMock(TranslatorInterface::class);
         $translator->expects(self::never())->method('trans');
 
-        $reaper = new StuckChatReaper($messages, $files, $em, $translator, $this->runs());
+        $reaper = new StuckChatReaper($messages, $files, $em, $translator, $this->runs(), ChatRunServiceFactory::withoutRedis($messages), ChatOfOnePerson::shared());
         $result = $reaper->reap(1_700_000_000);
 
         self::assertSame(1, $result['messages']);
@@ -155,6 +159,8 @@ final class StuckChatReaperTest extends TestCase
             $em,
             $this->createStub(TranslatorInterface::class),
             $this->runs(),
+            ChatRunServiceFactory::withoutRedis($messages),
+            ChatOfOnePerson::shared(),
         );
 
         self::assertSame(['messages' => 0, 'files' => 0], $reaper->reap());
@@ -182,7 +188,7 @@ final class StuckChatReaperTest extends TestCase
         $runs = $this->createStub(ChatRunStore::class);
         $runs->method('load')->willReturnMap([['run-waiting', $live], ['run-gone', null], ['run-ended', $over]]);
 
-        $result = (new StuckChatReaper($messages, $files, $em, $translator, $runs))->reap(1_700_000_000);
+        $result = (new StuckChatReaper($messages, $files, $em, $translator, $runs, ChatRunServiceFactory::withoutRedis($messages), ChatOfOnePerson::shared()))->reap(1_700_000_000);
 
         self::assertSame(2, $result['messages']);
         self::assertSame('processing', $waiting->getStatus(), 'A run that waits for its person has no deadline.');

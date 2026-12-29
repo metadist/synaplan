@@ -23,6 +23,9 @@ class MessageMeta
     /** Set on an answer that stopped at the model's output limit, until a continuation finishes it. */
     public const KEY_TRUNCATED = 'truncated';
 
+    /** Set on an answer in a chat several people write in that a new run writes on in ("Keep going"): it stood there before, so it stays when that run is dropped. */
+    public const KEY_STOOD_BEFORE = 'stood_before';
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column(name: 'BID', type: 'bigint')]

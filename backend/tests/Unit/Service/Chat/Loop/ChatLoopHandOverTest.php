@@ -91,6 +91,7 @@ final class ChatLoopHandOverTest extends ChatLoopCase
     private array $delivered = [];
 
     private bool $cancelled = false;
+    private bool $accountGone = false;
 
     public function testATurnOffTheLoopKeepsItsCallAsItIs(): void
     {
@@ -489,6 +490,25 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         self::assertSame($runId, $this->row?->getUuid());
     }
 
+    /** A worker answers a message that waited. If it watched the run, the run and all other work would wait for the worker. */
+    public function testATurnInAWorkerLeavesItsRunAlone(): void
+    {
+        $model = $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::says('The release fixed the login.')));
+        $turn = $this->turn();
+        $chatTurn = $this->chatTurn(options: [ChatLoopTurn::UNFOLLOWED => true]);
+        $call = $turn->prepare($chatTurn, $this->choice(), $this->messages(), [], $this->options());
+        self::assertNotNull($call);
+
+        $meta = $turn->handOver($call, $chatTurn, $this->choice(), $this->firstAnswer('Let me look.', 'web_search'), $this->stream(...), $this->progress(...));
+
+        self::assertSame([], $model->calls, 'no step of the run happens inside the turn');
+        self::assertSame([], $this->streamed);
+        self::assertSame([], $this->delivered);
+        self::assertSame(self::REPLY_ID, $meta[ChatLoopTurn::REPLY_ID]);
+        self::assertFalse($this->stored((string) $meta[ChatRunDelivery::META])->isTerminal());
+        self::assertSame('processing', $this->persisted[0]->getStatus(), 'the run closes its answer itself');
+    }
+
     public function testTheRunKeepsTheOutputCeilingOfTheFirstCall(): void
     {
         $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::says('Done.')));
@@ -596,6 +616,26 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         }
 
         self::assertSame($this->persisted, $this->removed);
+    }
+
+    /** The run would keep the words of somebody who took them back. */
+    public function testNothingIsHandedOverForADeletedAccount(): void
+    {
+        $this->model(new ScriptedChatRunModel());
+        $turn = $this->turn();
+        $chatTurn = $this->chatTurn();
+        $call = $turn->prepare($chatTurn, $this->choice(), $this->messages(), [], $this->options());
+        self::assertNotNull($call);
+        $this->accountGone = true;
+
+        $refused = null;
+        try {
+            $turn->handOver($call, $chatTurn, $this->choice(), $this->firstAnswer('', 'web_search'), $this->stream(...), null);
+        } catch (\RuntimeException $e) {
+            $refused = $e->getMessage();
+        }
+
+        self::assertSame(['The account of this turn is gone', [], null], [$refused, $this->persisted, $this->row]);
     }
 
     /**
@@ -709,11 +749,17 @@ final class ChatLoopHandOverTest extends ChatLoopCase
                 $this->removed[] = $entity;
             }
         });
+        $users = $this->createStub(UserRepository::class);
+        $users->method('exists')->willReturnCallback(fn (): bool => !$this->accountGone);
+        $em->method('getRepository')->willReturn($users);
 
         return $em;
     }
 
-    private function chatTurn(ChatKnowledge $knowledge = new ChatKnowledge()): ChatTurn
+    /**
+     * @param array<string, mixed> $options
+     */
+    private function chatTurn(ChatKnowledge $knowledge = new ChatKnowledge(), array $options = []): ChatTurn
     {
         $chat = $this->createStub(Chat::class);
         $chat->method('getId')->willReturn(self::CHAT_ID);
@@ -727,7 +773,7 @@ final class ChatLoopHandOverTest extends ChatLoopCase
             ->setDirection('IN');
         (new \ReflectionProperty(Message::class, 'id'))->setValue($message, 5);
 
-        return new ChatTurn($message, [], ['topic' => 'general', 'language' => 'de'], ['track_id' => self::TRACK_ID], null, null, new PerfTimer(), $knowledge, new ChatPersonalContext($this->user));
+        return new ChatTurn($message, [], ['topic' => 'general', 'language' => 'de'], ['track_id' => self::TRACK_ID, ...$options], null, null, new PerfTimer(), $knowledge, new ChatPersonalContext($this->user));
     }
 
     /** A turn of an incognito tab: no chat, and the message has no row. */

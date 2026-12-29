@@ -29,6 +29,7 @@ use App\Service\Chat\Loop\ChatRunWorld;
 use App\Service\Chat\Loop\ConnectedToolCatalog;
 use App\Service\Chat\Loop\RegistryChatRunToolbox;
 use App\Service\Chat\Shared\SharedChats;
+use App\Service\Iam\UserDeletionService;
 use App\Service\RAG\VectorSearchService;
 use App\Service\RAG\VectorStorage\DTO\RagScope;
 use App\Service\Run\RedisRunKeys;
@@ -218,6 +219,28 @@ final class SharedChatRunTest extends KernelTestCase
         static::getContainer()->get(ChatDeletionService::class)->deleteOwnedChat((int) $this->ana->getId(), $this->chat);
 
         self::assertSame(ChatRunEnd::ChatGone, $this->resolve($run));
+    }
+
+    /** What the AI already answered stays when an account goes. An answer it was still writing does not. */
+    public function testARunOfADeletedAccountPostsNothing(): void
+    {
+        $question = $this->said($this->chat, 'My number is 555. Compare the offers.', $this->ben)->setStatus('processing');
+        $reply = $this->said($this->chat, 'I will compare them.', $this->ben, 'OUT')->setStatus('processing');
+        $reply->setMeta(ChatRunDelivery::META, 'run');
+        $this->entityManager()->flush();
+        $run = $this->runOf($this->ben, $question);
+        $run->replyMessageId = (int) $reply->getId();
+
+        static::getContainer()->get(UserDeletionService::class)->deleteUser($this->ben);
+        $end = $this->resolve($run);
+        self::assertSame(ChatRunEnd::AccountGone, $end);
+        $run->finish($end);
+        static::getContainer()->get(ChatRunDelivery::class)->deliver($run);
+
+        self::assertSame([['IN', 'unanswered', 'Message deleted']], array_map(
+            static fn (array $row): array => [$row['BDIRECT'], $row['BSTATUS'], $row['BTEXT']],
+            $this->rows($this->chat),
+        ));
     }
 
     public function testASharedChatGetsNoAppOfAnyone(): void

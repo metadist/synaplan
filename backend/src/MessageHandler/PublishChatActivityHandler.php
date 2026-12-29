@@ -30,6 +30,6 @@ final readonly class PublishChatActivityHandler
             return;
         }
 
-        $this->audience->publish($chat, 'OUT');
+        $this->audience->publish($chat, $message->getDirection(), $message->getAuthorId());
     }
 }

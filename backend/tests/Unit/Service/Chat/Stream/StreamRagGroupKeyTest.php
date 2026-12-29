@@ -135,7 +135,7 @@ final class StreamRagGroupKeyTest extends TestCase
             $this->createStub(ProjectFileIntake::class),
             $this->createStub(ChatRunMessageAnswer::class),
             new StreamGuestTrial($this->createStub(GuestSessionService::class)),
-            ChatOfOnePerson::writers(),
+            ChatOfOnePerson::turns(),
         );
 
         $state = new StreamTurnState($turn, new PerfTimer(), ['id' => null, 'name' => null, 'provider' => null]);

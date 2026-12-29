@@ -6,7 +6,8 @@ namespace App\Service\Chat\Run;
 
 /**
  * Turns the bytes {@see \App\Service\Realtime\SseWriter} would echo into
- * run-stream entries. A complete or error event is the terminal entry.
+ * run-stream entries. A complete or error event is the terminal entry, and
+ * so is the news that the message waits: its answer has a stream of its own.
  */
 final class RunStreamFrameSink implements StreamFrameSink
 {
@@ -32,6 +33,6 @@ final class RunStreamFrameSink implements StreamFrameSink
         }
         $status = $json['status'] ?? null;
 
-        return 'complete' === $status || 'error' === $status ? 'terminal' : 'frame';
+        return \in_array($status, ['complete', 'error', 'message_waiting'], true) ? 'terminal' : 'frame';
     }
 }

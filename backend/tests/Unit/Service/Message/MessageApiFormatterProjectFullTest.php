@@ -6,7 +6,6 @@ namespace App\Tests\Unit\Service\Message;
 
 use App\Entity\Message;
 use App\Entity\MessageMeta;
-use App\Repository\MessageRepository;
 use App\Repository\SearchResultRepository;
 use App\Service\Auth\ProviderDiagnosticsAccess;
 use App\Service\File\DataUrlFixer;
@@ -25,7 +24,6 @@ final class MessageApiFormatterProjectFullTest extends TestCase
     protected function setUp(): void
     {
         $this->formatter = new MessageApiFormatter(
-            $this->createMock(MessageRepository::class),
             $this->createMock(SearchResultRepository::class),
             $this->createMock(DataUrlFixer::class),
             $this->createStub(ProviderDiagnosticsAccess::class),

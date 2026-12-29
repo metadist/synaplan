@@ -270,6 +270,23 @@ class MessageRepositoryTest extends KernelTestCase
         $this->assertSame([$answer->getId()], array_map(static fn (Message $m): ?int => $m->getId(), $history));
     }
 
+    /** Read along, one that waits would be answered before its turn, and one that gets no answer would get one. */
+    public function testTheModelReadsNoMessageThatWaitsOrGetsNoAnswer(): void
+    {
+        $question = $this->createTestMessage('How wide is the niche?', 100);
+        $this->createCustomTestMessage('And how high?', 200, 'IN', 'waiting');
+        $this->createCustomTestMessage('And how deep?', 300, 'IN', 'unanswered');
+        $answer = $this->createCustomTestMessage('Two metres.', 400, 'OUT', 'complete');
+        [$user, $chat] = [(int) $this->testUser->getId(), (int) $this->testChat->getId()];
+
+        foreach ([
+            $this->repository->findChatHistory($user, $chat),
+            $this->repository->findMessagesBetween($user, $chat, 0, (int) $answer->getId()),
+        ] as $read) {
+            $this->assertSame([$question->getId(), $answer->getId()], array_map(static fn (Message $m): ?int => $m->getId(), $read));
+        }
+    }
+
     public function testFindChatHistoryAlwaysReturnsAtLeastOneMessage(): void
     {
         // Create one huge message (exceeds char limit)
