@@ -227,14 +227,15 @@ watch(highlightedTaskId, () => {
           <span class="ml-1 text-xs">{{ sharedItems.length }}</span>
         </button>
 
+        <!-- Also above a task made after the load failed: the list is not complete. -->
         <EmptyState
-          v-if="!filterShared && tasks.length === 0 && loadFailed"
+          v-if="!filterShared && loadFailed"
           :title="$t('config.savedTasks.loadFailed')"
           test-id="saved-tasks-load-failed"
         />
 
         <EmptyState
-          v-else-if="!filterShared && tasks.length === 0"
+          v-if="!filterShared && tasks.length === 0 && !loadFailed"
           :title="$t('config.savedTasks.overviewEmpty')"
           :hint="$t('config.savedTasks.overviewEmptyHint')"
           :action-label="$t('config.savedTasks.newTask.open')"
@@ -256,7 +257,7 @@ watch(highlightedTaskId, () => {
           </li>
         </ul>
 
-        <ul v-else class="space-y-4">
+        <ul v-else-if="tasks.length > 0" class="space-y-4">
           <li
             v-for="task in tasks"
             :key="task.id"

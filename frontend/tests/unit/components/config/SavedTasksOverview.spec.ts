@@ -191,6 +191,12 @@ describe('SavedTasksOverview', () => {
     expect(wrapper.get('[data-testid="saved-tasks-load-failed"]').text()).toBe(
       'Could not load saved tasks.'
     )
+
+    // One new task does not make the list complete.
+    wrapper.findComponent({ name: 'NewTaskDialog' }).vm.$emit('created', task)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="saved-tasks-load-failed"]').exists()).toBe(true)
+    expect(wrapper.findAll('[data-task-id]')).toHaveLength(1)
   })
 
   it('hides Shared with me when sharing is off', async () => {
