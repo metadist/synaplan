@@ -232,11 +232,12 @@ final class ChatLoopHandOverTest extends ChatLoopCase
         self::assertStringNotContainsString(ProjectOverviewBlock::OPEN, (string) $next[0]['content'], 'what the project holds is not in the system prompt');
         $last = $next[array_key_last($next)];
         self::assertSame('user', $last['role']);
-        self::assertStringStartsWith(ChatLoopPrompt::PROJECT_NOW, (string) $last['content']);
+        self::assertStringStartsWith(ChatPromptBlocks::PROJECT_NOW, (string) $last['content']);
         self::assertStringContainsString('Files: 4', (string) $last['content'], 'the project as it is at this call');
         self::assertStringNotContainsString('offer.pdf', (string) json_encode($next), 'the overview of the first call is not frozen into the run');
         self::assertSame('tool', $next[\count($next) - 2]['role'], 'the note stands behind the last stored message');
-        self::assertStringNotContainsString(ChatLoopPrompt::PROJECT_NOW, (string) json_encode($this->stored((string) $meta[ChatRunDelivery::META])->messages), 'and is not stored');
+        self::assertStringContainsString('that begins with "'.ChatPromptBlocks::PROJECT_NOW.'"', (string) $next[0]['content'], 'the system prompt names the note by its first words, whatever follows it');
+        self::assertStringNotContainsString(ChatPromptBlocks::PROJECT_NOW, (string) json_encode($this->stored((string) $meta[ChatRunDelivery::META])->messages), 'and is not stored');
     }
 
     public function testAUnitPutsTheProjectsInstructionsBackWhereTheFirstCallHadThem(): void
