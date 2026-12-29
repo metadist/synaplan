@@ -34,6 +34,29 @@ final class ChatRunStepDetailTest extends TestCase
         self::assertArrayNotHasKey('title', $data);
     }
 
+    /** What the model has to do next is not for the person. */
+    public function testAResultWithWordsForThePersonShowsOnlyThose(): void
+    {
+        $call = ['id' => 'c', 'name' => 'share_link', 'args' => ['token' => 'abcdefgh12345678']];
+        $result = ChatToolResult::text('Public link: https://a.example/f. Give the person this link exactly.')
+            ->shownAs('https://a.example/f', '', 'abcdefgh12345678')
+            ->within(20)->named('Public link', 'skill')->noting('Work on the copy.');
+
+        $data = ChatRunStepDetail::tool($call, $result, 0);
+
+        self::assertStringEndsWith('Work on the copy.', $result->text);
+        self::assertStringStartsWith("https://a.example/f\n", $data['result']);
+        self::assertStringNotContainsString('abcdefgh12345678', $data['result'], 'a secret of the call stays hidden here too');
+        self::assertSame(mb_strlen("https://a.example/f\nabcdefgh12345678"), $data['chars']);
+    }
+
+    public function testANoteForTheModelIsNotShown(): void
+    {
+        $data = ChatRunStepDetail::tool(['id' => 'c', 'name' => 'export_pdf', 'args' => []], ChatToolResult::text('Made it.')->noting('Work on the copy.'), 0);
+
+        self::assertSame('Made it.', $data['result']);
+    }
+
     public function testADeclinedCallIsNeitherDoneNorFailed(): void
     {
         $call = ['id' => 'c', 'name' => 'send_mail', 'args' => ['subject' => 'Summary']];

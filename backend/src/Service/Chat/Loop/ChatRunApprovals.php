@@ -78,7 +78,7 @@ final readonly class ChatRunApprovals
         if (null !== $this->approved($approvalId, $state, $tool)) {
             $this->executed($approvalId, false);
 
-            return ChatToolResult::failed(self::ARGS_LOST);
+            return ChatToolResult::failed(self::ARGS_LOST)->shownAs(ChatRunStepText::DetailsLost->in($state->locale));
         }
 
         return ChatToolResult::declined(ChatRunStep::DECLINED);
@@ -108,8 +108,8 @@ final readonly class ChatRunApprovals
         }
 
         return match ($approval->getStatus()) {
-            Approval::STATUS_EXECUTED => ChatToolResult::text(RegistryChatRunToolbox::ALREADY_RAN),
-            Approval::STATUS_FAILED => ChatToolResult::failed(RegistryChatRunToolbox::ALREADY_FAILED),
+            Approval::STATUS_EXECUTED => ChatToolResult::text(RegistryChatRunToolbox::ALREADY_RAN)->shownAs(ChatRunStepText::ResultLost->in($state->locale)),
+            Approval::STATUS_FAILED => ChatToolResult::failed(RegistryChatRunToolbox::ALREADY_FAILED)->shownAs(ChatRunStepText::ReasonLost->in($state->locale)),
             default => null,
         };
     }

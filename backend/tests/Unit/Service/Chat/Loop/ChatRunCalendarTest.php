@@ -21,6 +21,7 @@ use App\Service\Tool\Execution\ToolInvocation;
 use App\Service\Tool\Execution\ToolInvoker;
 use App\Service\Tool\Execution\ToolOutcome;
 use App\Service\Tool\Execution\ToolOutcomeKind;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -95,6 +96,25 @@ final class ChatRunCalendarTest extends TestCase
 
         self::assertFalse($result->failed);
         self::assertSame('Added 1 event to My Calendar. The .ics file is attached as file_id 300.', $result->text);
+        self::assertSame("Added to the calendar.\nDestination: My Calendar", $result->shown);
+    }
+
+    /** @return iterable<string, array{int, int, ?string, string}> */
+    public static function entriesInGerman(): iterable
+    {
+        yield 'new, with a link' => [1, 0, 'https://calendar.example/1', "In den Kalender eingetragen.\nZiel: My Calendar\nhttps://calendar.example/1"];
+        yield 'already there' => [0, 2, null, "Das stand schon im Kalender.\nZiel: My Calendar"];
+    }
+
+    #[DataProvider('entriesInGerman')]
+    public function testTheStepSaysInTheLanguageOfTheRunWhatHappened(int $created, int $skipped, ?string $link, string $shown): void
+    {
+        $delivery = $this->createStub(RequestedCalendarDelivery::class);
+        $delivery->method('send')->willReturn(['ok' => true, 'message' => 'Said to the model.', 'connection' => 'My Calendar', 'channel' => 'caldav', 'created' => $created, 'skipped' => $skipped, 'webLink' => $link]);
+
+        $result = $this->tool(delivery: $delivery)->run($this->scope($this->person()), $this->state('de'), ['events' => [['title' => 'Dentist', 'start' => '2026-06-09T15:00']], 'destination' => 'caldav']);
+
+        self::assertSame($shown, $result->shown);
     }
 
     public function testAFailedEntryKeepsTheFileAndSaysSo(): void
@@ -106,6 +126,7 @@ final class ChatRunCalendarTest extends TestCase
 
         self::assertTrue($result->failed);
         self::assertStringStartsWith('Not added to the calendar: the calendar refused the entry. The .ics file is attached as file_id 300', $result->text);
+        self::assertSame("That did not work.\nDestination: My Calendar\nReason: “the calendar refused the entry”\nThe calendar file is attached to the answer. You can import it yourself.", $result->shown);
     }
 
     /** @return iterable<string, array{array<string, mixed>, string|null, string}> */
@@ -118,7 +139,7 @@ final class ChatRunCalendarTest extends TestCase
     }
 
     /** @param array<string, mixed> $args */
-    #[\PHPUnit\Framework\Attributes\DataProvider('refused')]
+    #[DataProvider('refused')]
     public function testABadCallMakesNothing(array $args, ?string $profileZone, string $expected): void
     {
         $raw = $this->createMock(ChatRunRawFiles::class);
