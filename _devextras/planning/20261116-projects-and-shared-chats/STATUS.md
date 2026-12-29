@@ -6357,7 +6357,7 @@ The flag migration that turns projects and mails as files on is #3778.
   - **For part 2:** a spoken answer in a chat several people write in has no
     `replyTo`, because the voice turn stores no author.
   - **Not tested by hand:** a real phone, and speech with a microphone.
-- **PJ13, the app** (branch `feat/shared-chat-app`, the same flag, off).
+- **PJ13, the app** (#4315, branch `feat/shared-chat-app`, the same flag, off).
   - **Who wrote what.** `UserAvatar.vue` (eight colours, tokens, AA in both
     themes), the name on messages of others, "Reply to {name}" on answers,
     one line with the people above the message field. No mail address.
@@ -6378,5 +6378,8 @@ The flag migration that turns projects and mails as files on is #3778.
   - **A server that dies** in the middle: the words stay on the screen, and
     after about five minutes the question reads "did not get an answer" and
     the next one is answered, on every open page.
+  - **Left by part 1, done.** The usage counter counts the reader's own
+    prompts only. An answer that names nobody (spoken, or older than the
+    stored author) has the account it runs on as `replyTo` in the API.
   - **For PJ20:** a project itself cannot be shared yet, so "the chat leaves
     its project" has a test and no walk with a member of the project.

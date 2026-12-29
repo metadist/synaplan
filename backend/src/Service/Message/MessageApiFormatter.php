@@ -92,7 +92,8 @@ final readonly class MessageApiFormatter
     {
         return [
             'authorId' => $message->authorId(),
-            'replyTo' => $message->replyTo(),
+            // An answer that does not name its person, like a spoken or an old one, is for the account it runs on.
+            'replyTo' => 'IN' === $message->getDirection() ? null : Message::personOf($message),
             'trackId' => $message->getTrackingId(),
             'waiting' => Message::STATUS_WAITING === $message->getStatus(),
             'unanswered' => Message::STATUS_UNANSWERED === $message->getStatus(),
