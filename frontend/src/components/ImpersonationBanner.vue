@@ -46,17 +46,17 @@
       <Icon icon="mdi:incognito" class="h-4 w-4 shrink-0" aria-hidden="true" />
       <div class="min-w-0 text-xs leading-tight">
         <div class="truncate font-semibold" data-testid="banner-impersonation-target">
-          {{ $t('admin.impersonate.banner.viewing', { email: user?.email ?? '—' }) }}
+          {{ $t('impersonation.viewing', { email: user?.email ?? '—' }) }}
         </div>
         <div class="truncate text-[10px] opacity-80" data-testid="banner-impersonation-admin">
-          {{ $t('admin.impersonate.banner.adminLabel', { email: impersonator?.email ?? '—' }) }}
+          {{ $t('impersonation.adminLabel', { email: impersonator?.email ?? '—' }) }}
         </div>
       </div>
       <button
         type="button"
         class="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-amber-950/15 px-2.5 py-1 text-xs font-semibold transition hover:bg-amber-950/25 focus:outline-none focus:ring-2 focus:ring-amber-950/40 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-white/15 dark:hover:bg-white/25 dark:focus:ring-white/40"
         :disabled="exiting"
-        :title="$t('admin.impersonate.banner.exitButtonTitle')"
+        :title="$t('impersonation.exitButtonTitle')"
         data-testid="btn-impersonation-exit"
         @click="onExit"
       >
@@ -65,7 +65,7 @@
           :class="['h-3.5 w-3.5', exiting && 'animate-spin']"
           aria-hidden="true"
         />
-        {{ $t('admin.impersonate.banner.exitButton') }}
+        {{ $t('impersonation.exitButton') }}
       </button>
     </div>
   </Transition>
@@ -124,7 +124,7 @@ async function onExit(): Promise<void> {
   try {
     const result = await stopImpersonation()
     if (result.success) {
-      success(t('admin.impersonate.stopped'))
+      success(t('impersonation.stopped'))
       // stopImpersonation() kicks off config reload without awaiting it and
       // that reload nulls the runtime-config cache first. Wait so People
       // sees the real IAM flags when it decides whether to show the tab bar.
@@ -133,7 +133,7 @@ async function onExit(): Promise<void> {
       // failures — a silent `.catch` left CI on `/` after the banner hid.
       await router.push({ name: 'admin-people' })
     } else {
-      error(result.error ?? t('admin.impersonate.stopFailed'))
+      error(result.error ?? t('impersonation.stopFailed'))
     }
   } finally {
     exiting.value = false

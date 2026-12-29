@@ -599,5 +599,24 @@
   },
   "appearance": {
     "cycle": "Darstellung wechseln"
+  },
+  "impersonation": {
+    "viewing": "Angemeldet als {email}",
+    "adminLabel": "Eigentlich angemeldet als {email}",
+    "exitButton": "Beenden",
+    "exitButtonTitle": "Admin-Sitzung wiederherstellen",
+    "stopped": "Admin-Sitzung wiederhergestellt.",
+    "stopFailed": "Impersonation konnte nicht beendet werden"
+  },
+  "aiLiteracyCard": {
+    "ask": "Deine Organisation bittet dich, „KI gut nutzen“ zu lesen (8 Minuten).",
+    "read": "Jetzt lesen",
+    "remind": "Morgen erinnern"
+  },
+  "biometricLock": {
+    "title": "Gesperrt",
+    "subtitle": "Entsperre Synaplan, um fortzufahren.",
+    "unlock": "Entsperren",
+    "reason": "{brand} entsperren"
   }
 }
