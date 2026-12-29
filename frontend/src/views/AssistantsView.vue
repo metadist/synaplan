@@ -35,14 +35,14 @@
           @start-empty="startEmpty"
           @installed="openInstalled"
         />
-        <AssistantBuilder v-else-if="builderMode && store.current" @deleted="onDeleted" />
+        <AssistantBuilder v-else-if="builderMode && store.current" @delete="deleteOpenAssistant" />
         <AssistantGallery
           v-else-if="!builderMode"
           @create="createAssistant"
           @start-chat="startChat"
           @clone="cloneAssistant"
           @edit="editAssistant"
-          @delete="deleteAssistant"
+          @delete="deleteFromGallery"
         />
       </div>
     </div>
@@ -178,32 +178,46 @@ async function startChat(id: number): Promise<void> {
   await router.push({ name: 'chat', query: { agentId: String(id) } })
 }
 
-async function onDeleted(): Promise<void> {
-  store.clear()
-  await router.push({ name: 'ai-assistants' })
+async function deleteFromGallery(id: number): Promise<void> {
+  await deleteAssistant(id, store.gallery.find((row) => row.id === id)?.status)
 }
 
-async function deleteAssistant(id: number): Promise<void> {
-  const card = store.gallery.find((row) => row.id === id)
-  const published = card?.status === 'published'
+/**
+ * The view deletes, not the builder: the builder is gone as soon as its agent
+ * is, and an event it sends after that reaches nobody.
+ */
+async function deleteOpenAssistant(): Promise<void> {
+  const agent = store.current
+  if (agent?.id == null) return
+  // The delete can take a while; whoever has moved on by then stays there.
+  const wasOpen = await deleteAssistant(agent.id, agent.status)
+  if (wasOpen) await router.replace({ name: 'ai-assistants' })
+}
+
+/** Answers whether the deleted agent was still open in the editor. */
+async function deleteAssistant(id: number, status: Agent['status']): Promise<boolean> {
+  const published = status === 'published'
   const ok = await confirm({
     title: t('assistants.delete'),
     message: published
       ? t('assistants.deletePublishedConfirm')
-      : card?.status === 'archived'
+      : status === 'archived'
         ? t('assistants.deleteArchivedConfirm')
         : t('assistants.deleteConfirm'),
     danger: true,
   })
-  if (!ok) return
+  if (!ok) return false
+  if (untouchedDraft.value?.id === id) untouchedDraft.value = null
   try {
     if (published) {
       await agentsApi.update(id, { status: 'archived' })
     }
-    await store.remove(id)
+    const wasOpen = await store.remove(id)
     success(t('assistants.deleteSuccess'))
+    return wasOpen
   } catch {
     error(t('assistants.deleteFailed'))
+    return false
   }
 }
 

@@ -6,6 +6,7 @@ import { ApiError } from '@/services/api/httpClient'
 import { useAgentsStore } from '@/stores/agents'
 
 const updateMock = vi.fn()
+const removeMock = vi.fn()
 const errorMock = vi.fn()
 
 vi.mock('@/services/api/agentsApi', async (importOriginal) => {
@@ -15,6 +16,7 @@ vi.mock('@/services/api/agentsApi', async (importOriginal) => {
     agentsApi: {
       ...actual.agentsApi,
       update: (...args: unknown[]) => updateMock(...args),
+      remove: (...args: unknown[]) => removeMock(...args),
     },
   }
 })
@@ -55,6 +57,7 @@ describe('agents store autosave', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     updateMock.mockReset()
+    removeMock.mockReset()
     errorMock.mockReset()
     vi.useFakeTimers()
   })
@@ -230,5 +233,41 @@ describe('agents store autosave', () => {
     await vi.advanceTimersByTimeAsync(600)
     expect(updateMock).toHaveBeenCalledTimes(2)
     expect(updateMock.mock.calls[1][0]).toBe(8)
+  })
+
+  it('lets a running save finish before the delete, and leaves no unsaved work', async () => {
+    const store = useAgentsStore()
+    store.current = agent()
+    let finishSave: (value: Agent) => void = () => {}
+    updateMock.mockReturnValue(new Promise<Agent>((resolve) => (finishSave = resolve)))
+    store.markDirty()
+    await vi.advanceTimersByTimeAsync(600)
+    store.markDirty()
+
+    const removed = store.remove(7)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(removeMock).not.toHaveBeenCalled()
+
+    finishSave(agent())
+    await removed
+    await vi.advanceTimersByTimeAsync(600)
+
+    expect(removeMock).toHaveBeenCalledWith(7)
+    expect(updateMock).toHaveBeenCalledTimes(1)
+    expect(store.hasUnsavedWork).toBe(false)
+  })
+
+  it('still saves an edit when the delete fails', async () => {
+    const store = useAgentsStore()
+    store.current = agent()
+    updateMock.mockResolvedValue(agent())
+    removeMock.mockRejectedValue(new Error('offline'))
+    store.markDirty()
+
+    await expect(store.remove(7)).rejects.toThrow('offline')
+    expect(updateMock).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(600)
+
+    expect(updateMock).toHaveBeenCalledTimes(1)
   })
 })

@@ -46,6 +46,16 @@ function messageForPath(path: string, fallback: string): string {
   return fallback
 }
 
+function createSaveTimer(save: () => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const stop = () => clearTimeout(timer)
+  const restart = () => {
+    stop()
+    timer = setTimeout(save, SAVE_DEBOUNCE_MS)
+  }
+  return { stop, restart }
+}
+
 export const useAgentsStore = defineStore('agents', () => {
   const gallery = ref<GalleryCard[]>([])
   const current = ref<Agent | null>(null)
@@ -54,18 +64,13 @@ export const useAgentsStore = defineStore('agents', () => {
   const saving = ref(false)
   const loading = ref(false)
   const fieldErrors = ref<Record<string, string>>({})
-  let debounceTimer: ReturnType<typeof setTimeout> | null = null
+  // A failed background save leaves `dirty` set and fieldErrors filled;
+  // nameless failures also toast so the builder is never silent.
+  const saveTimer = createSaveTimer(() => void saveDraft().catch(() => undefined))
   let inFlightSave: Promise<void> | null = null
 
   const currentId = computed(() => current.value?.id ?? null)
   const hasUnsavedWork = computed(() => dirty.value || saving.value)
-
-  function clearDebounce(): void {
-    if (debounceTimer) {
-      clearTimeout(debounceTimer)
-      debounceTimer = null
-    }
-  }
 
   function resetCurrent(agent: Agent | null): void {
     current.value = agent
@@ -119,27 +124,25 @@ export const useAgentsStore = defineStore('agents', () => {
     return agent
   }
 
-  async function remove(id: number): Promise<void> {
-    await agentsApi.remove(id)
-    if (current.value?.id === id) {
-      clearDebounce()
-      resetCurrent(null)
+  /** Answers whether the deleted agent was still the open one. */
+  async function remove(id: number): Promise<boolean> {
+    // A save that is pending or running must not reach the server after the delete.
+    if (current.value?.id === id) await settleSave()
+    try {
+      await agentsApi.remove(id)
+    } catch (error) {
+      if (current.value?.id === id && dirty.value) saveTimer.restart()
+      throw error
     }
+    const wasOpen = current.value?.id === id
+    if (wasOpen) clear()
     gallery.value = gallery.value.filter((card) => card.id !== id)
+    return wasOpen
   }
 
   function markDirty(): void {
     dirty.value = true
-    scheduleSave()
-  }
-
-  function scheduleSave(): void {
-    clearDebounce()
-    debounceTimer = setTimeout(() => {
-      // A failed background save leaves `dirty` set and fieldErrors filled;
-      // nameless failures also toast so the builder is never silent.
-      saveDraft().catch(() => undefined)
-    }, SAVE_DEBOUNCE_MS)
+    saveTimer.restart()
   }
 
   async function saveDraft(): Promise<void> {
@@ -165,7 +168,7 @@ export const useAgentsStore = defineStore('agents', () => {
         const saved = await agentsApi.update(agent.id!, payload)
         const local = current.value
         if (!local || local.id !== saved.id) {
-          if (local?.id != null && dirty.value) scheduleSave()
+          if (local?.id != null && dirty.value) saveTimer.restart()
           return
         }
         if (dirty.value) {
@@ -176,7 +179,7 @@ export const useAgentsStore = defineStore('agents', () => {
             icon: local.icon,
             draft: local.draft,
           }
-          scheduleSave()
+          saveTimer.restart()
           return
         }
         if (nameError) {
@@ -205,19 +208,22 @@ export const useAgentsStore = defineStore('agents', () => {
     await run
   }
 
+  /** Stops the pending save and waits for the one that is running. */
+  async function settleSave(): Promise<void> {
+    saveTimer.stop()
+    await inFlightSave?.catch(() => undefined)
+    saveTimer.stop()
+  }
+
   async function flushSave(): Promise<void> {
-    clearDebounce()
-    if (inFlightSave) {
-      await inFlightSave.catch(() => undefined)
-      clearDebounce()
-    }
+    await settleSave()
     if (dirty.value) {
       await saveDraft()
     }
   }
 
   function clear(): void {
-    clearDebounce()
+    saveTimer.stop()
     resetCurrent(null)
   }
 
