@@ -433,7 +433,8 @@ const router = createRouter({
       meta: {
         requiresAuth: true,
         titleKey: 'pageTitles.assistants',
-        i18n: ['assistants'],
+        // The schedule form reuses the delivery choice of saved tasks (config).
+        i18n: ['assistants', 'config'],
         tour: 'assistants',
       },
       beforeEnter: assistantsRouteGuard,
@@ -442,7 +443,11 @@ const router = createRouter({
       path: '/ai/agents/:id',
       name: 'ai-assistant-builder',
       component: () => import('@/views/AssistantsView.vue'),
-      meta: { requiresAuth: true, titleKey: 'pageTitles.assistantBuilder', i18n: ['assistants'] },
+      meta: {
+        requiresAuth: true,
+        titleKey: 'pageTitles.assistantBuilder',
+        i18n: ['assistants', 'config'],
+      },
       beforeEnter: assistantsRouteGuard,
     },
     // Assistants were renamed to Agents (2026-11); keep old bookmarks working.
