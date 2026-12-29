@@ -35,6 +35,8 @@ class ProjectFile
     /** What came of a calendar file that was read; a refused one carries why. */
     public const CALENDAR_READ = 'read';
     public const CALENDAR_NOTHING_NEW = 'nothing';
+    /** It says something else than a date of the project, in an older version than the date holds. */
+    public const CALENDAR_OLDER = 'older';
     public const CALENDAR_FULL = 'full';
 
     public const META_READ_QUEUED = 'readQueuedAt';

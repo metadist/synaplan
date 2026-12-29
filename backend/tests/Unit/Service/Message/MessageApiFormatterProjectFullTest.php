@@ -35,7 +35,7 @@ final class MessageApiFormatterProjectFullTest extends TestCase
         $message = $this->message('IN');
         $message->setMeta(MessageMeta::KEY_PROJECT_FULL, ProjectChatFullNotice::SAID);
 
-        self::assertTrue($this->formatter->format($message)['projectFull']);
+        self::assertTrue($this->formatter->format($message, null)['projectFull']);
     }
 
     public function testTheMarkedAnswerSaysItForAFileTheAiMade(): void
@@ -43,12 +43,12 @@ final class MessageApiFormatterProjectFullTest extends TestCase
         $message = $this->message('OUT');
         $message->setMeta(MessageMeta::KEY_PROJECT_FULL, ProjectChatFullNotice::SAID);
 
-        self::assertTrue($this->formatter->format($message)['projectFull']);
+        self::assertTrue($this->formatter->format($message, null)['projectFull']);
     }
 
     public function testAMessageWithoutTheMarkStaysSilent(): void
     {
-        self::assertFalse($this->formatter->format($this->message('IN'))['projectFull']);
+        self::assertFalse($this->formatter->format($this->message('IN'), null)['projectFull']);
     }
 
     public function testOnlyTheServersOwnValueCounts(): void
@@ -56,7 +56,7 @@ final class MessageApiFormatterProjectFullTest extends TestCase
         $message = $this->message('IN');
         $message->setMeta(MessageMeta::KEY_PROJECT_FULL, '0');
 
-        self::assertFalse($this->formatter->format($message)['projectFull']);
+        self::assertFalse($this->formatter->format($message, null)['projectFull']);
     }
 
     public function testTheVoiceNoteNextToItKeepsItsShape(): void
@@ -64,7 +64,7 @@ final class MessageApiFormatterProjectFullTest extends TestCase
         $message = $this->message('OUT');
         $message->setMeta('voice_reply_failed', 'provider_error');
 
-        $row = $this->formatter->format($message);
+        $row = $this->formatter->format($message, null);
 
         self::assertSame('provider_error', $row['voiceReplyFailed']);
         self::assertFalse($row['projectFull']);

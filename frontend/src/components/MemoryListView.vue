@@ -76,10 +76,7 @@
 
       <!-- View Actions -->
       <div v-else class="flex items-center gap-2">
-        <button
-          class="px-4 py-2 rounded-xl surface-chip txt-primary hover:bg-opacity-80 transition-colors"
-          @click="selectAll"
-        >
+        <button class="px-4 py-2 rounded-xl surface-chip txt-primary" @click="selectAll">
           <Icon icon="mdi:checkbox-multiple-marked" class="w-4 h-4 inline mr-1" />
           {{ $t('memories.selectAll') }}
         </button>
@@ -97,7 +94,7 @@
     <!-- Memory Table (desktop) -->
     <div class="flex-1 md:overflow-auto md:scroll-thin">
       <table class="w-full hidden md:table">
-        <thead class="sticky top-0 bg-surface-card backdrop-blur-xl z-10">
+        <thead class="sticky top-0 bg-[var(--bg-card)] backdrop-blur-xl z-10">
           <tr class="border-b border-light-border/30 dark:border-dark-border/20">
             <th class="p-3 text-left w-12">
               <input
@@ -134,11 +131,13 @@
             :data-memory-id="memory.id"
             :data-memory-highlighted="isHighlighted(memory.id) ? 'true' : undefined"
             data-testid="item-memory"
-            class="border-b border-light-border/10 dark:border-dark-border/10 hover:bg-surface-soft transition-colors cursor-pointer"
-            :class="{
-              'bg-brand-500/10': isSelected(memory.id),
-              'ring-2 ring-brand bg-brand-alpha-light': isHighlighted(memory.id),
-            }"
+            class="border-b border-light-border/10 dark:border-dark-border/10 transition-colors cursor-pointer"
+            :class="[
+              isSelected(memory.id) || isHighlighted(memory.id)
+                ? 'bg-[var(--brand-alpha-light)]'
+                : 'hover:bg-black/5 dark:hover:bg-white/5',
+              { 'ring-2 ring-brand': isHighlighted(memory.id) },
+            ]"
             @click="toggleSelect(memory.id)"
           >
             <td class="p-3">
@@ -164,17 +163,17 @@
             <td class="p-3 txt-primary font-medium">{{ memory.key }}</td>
             <td class="p-3 txt-secondary text-sm max-w-xs truncate">{{ memory.value }}</td>
             <td class="p-3">
-              <span class="text-xs txt-tertiary">
+              <span class="text-xs txt-secondary">
                 {{ $t(`memories.source.${memory.source}`) }}
               </span>
             </td>
-            <td class="p-3 text-xs txt-tertiary">
+            <td class="p-3 text-xs txt-secondary">
               {{ formatTimestamp(memory.updated) }}
             </td>
             <td class="p-3" @click.stop>
               <div class="flex items-center justify-end gap-1">
                 <button
-                  class="p-2 rounded-xl hover:bg-brand-500/10 txt-brand transition-colors"
+                  class="p-2 rounded-xl hover:bg-brand/10 txt-brand transition-colors"
                   :title="$t('common.edit')"
                   data-testid="btn-memory-edit"
                   @click="$emit('edit', memory)"
@@ -182,7 +181,7 @@
                   <Icon icon="mdi:pencil" class="w-4 h-4" />
                 </button>
                 <button
-                  class="p-2 rounded-xl hover:bg-red-500/10 text-red-500 transition-colors"
+                  class="p-2 rounded-xl hover:bg-red-500/10 text-red-600 dark:text-red-400 transition-colors"
                   :title="$t('common.delete')"
                   data-testid="btn-memory-delete"
                   @click="$emit('delete', memory)"
@@ -205,11 +204,7 @@
           data-testid="item-memory"
           class="surface-card rounded-xl p-4 cursor-pointer"
           :class="
-            isHighlighted(memory.id)
-              ? 'ring-2 ring-inset ring-brand bg-brand-alpha-light'
-              : isSelected(memory.id)
-                ? 'ring-2 ring-inset ring-brand'
-                : ''
+            isHighlighted(memory.id) || isSelected(memory.id) ? 'ring-2 ring-inset ring-brand' : ''
           "
           @click="toggleSelect(memory.id)"
         >
@@ -245,7 +240,7 @@
                 </div>
                 <div class="flex items-center gap-1" @click.stop>
                   <button
-                    class="p-2 rounded-xl hover:bg-brand-500/10 txt-brand transition-colors"
+                    class="p-2 rounded-xl hover:bg-brand/10 txt-brand transition-colors"
                     :title="$t('common.edit')"
                     data-testid="btn-memory-edit"
                     @click="$emit('edit', memory)"

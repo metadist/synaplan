@@ -584,6 +584,8 @@
         "weekdays": "Jeden Werktag",
         "webhook": "Ein anderes System darf dies starten",
         "setByAgent": "Diesen Zeitplan hat der Agent gesetzt: {expression} ({tz}). Ändere ihn beim Agenten.",
+        "mailRuleByAgent": "Eine Mail-Regel des Agenten startet diese Aufgabe. Die Regel verwaltest du beim Agenten.",
+        "mailOption": "Neue E-Mails",
         "custom": "Eigener Zeitplan: {expression} ({tz})",
         "customOption": "Eigener Zeitplan",
         "watchedFolder": "Eine beobachtete Datei oder ein beobachteter Ordner in deiner Cloud startet diese Aufgabe. Um das zu ändern, beende dort die Beobachtung."

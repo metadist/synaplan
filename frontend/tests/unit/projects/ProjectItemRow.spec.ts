@@ -6,7 +6,13 @@ import { boardItem, englishI18n } from './fixtures'
 
 function row(
   item: BoardItem,
-  props: { busy?: boolean; late?: boolean; currency?: string | null; downloadable?: boolean } = {}
+  props: {
+    busy?: boolean
+    late?: boolean
+    currency?: string | null
+    downloadable?: boolean
+    underSource?: boolean
+  } = {}
 ) {
   return mount(ProjectItemRow, {
     props: { item, ...props },
@@ -118,6 +124,29 @@ describe('a row of the project board', () => {
     await w.get('[data-testid="btn-project-item-no"]').trigger('click')
 
     expect(w.emitted('answer')).toEqual([[true], [false]])
+  })
+
+  it('names the file that asks for a change, which need not be the one the date came from', async () => {
+    const date = boardItem({
+      kind: 'date',
+      sourceFile: { id: 7, name: 'invite.ics' },
+      proposedChange: { title: 'Dinner' },
+      proposedChangeFile: { id: 8, name: 'update.ics' },
+    })
+    const w = row(date)
+    const asks = w.get('[data-testid="btn-project-item-change-file"]')
+
+    expect(asks.text()).toBe('From “update.ics”')
+    await asks.trigger('click')
+    expect(w.emitted('openFile')).toEqual([[8]])
+
+    // Under the heading that names it, and for a change from a chat, there is nothing to say.
+    for (const other of [
+      row(date, { underSource: true }),
+      row({ ...date, proposedChangeFile: null }),
+    ]) {
+      expect(other.find('[data-testid="btn-project-item-change-file"]').exists()).toBe(false)
+    }
   })
 
   it('words a proposed "done" and a change it has no words for', () => {

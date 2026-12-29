@@ -1,14 +1,14 @@
 <template>
   <div
-    class="app-screen bg-light-bg dark:bg-dark-bg flex items-start justify-center px-4 py-12 relative"
+    class="app-screen flex items-start justify-center px-4 py-12 relative"
     data-testid="page-verify-email"
   >
     <div class="absolute inset-0 overflow-hidden pointer-events-none">
       <div
-        class="absolute top-0 left-1/4 w-96 h-96 bg-primary/5 dark:bg-primary/10 rounded-full blur-3xl animate-float"
+        class="absolute top-0 left-1/4 w-96 h-96 bg-brand/5 dark:bg-brand/10 rounded-full blur-3xl animate-float"
       ></div>
       <div
-        class="absolute bottom-0 right-1/4 w-96 h-96 bg-primary/5 dark:bg-primary/10 rounded-full blur-3xl animate-float-delayed"
+        class="absolute bottom-0 right-1/4 w-96 h-96 bg-brand/5 dark:bg-brand/10 rounded-full blur-3xl animate-float-delayed"
       ></div>
     </div>
     <div class="absolute top-6 right-6 flex items-center gap-4">

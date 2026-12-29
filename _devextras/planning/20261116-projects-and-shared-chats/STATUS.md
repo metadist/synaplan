@@ -54,14 +54,70 @@ to them.
 | PJ31–PJ34, PJ22, PJ42, PJ43 | merged | in the section | The board of R2, flag off. See "2026-12-17 — R2 starts with the board" below. |
 | PJ55 | under way | #4111, #4114, #4183, #4199, #4201 | The board is still off. G14, G20, G34 and G37 are met. The fixed limits on items and files are gone (§0 #219). |
 | PJ56 | merged 2026-12-28, both parts | #4207, #4227 | Calendar files, flag off (`PROJECTS.CALENDAR_FEED_ENABLED`). Part 1: a date as an `.ics` file, and its place. Part 2: dates from a calendar file or an invitation in a mail, as proposals. The file part of G35 is met; the feed is PJ37. See "2026-12-28 — PJ56" below. |
-| PJ37 | built, in review | this pull request | The project's dates as a calendar subscription, flag off (`PROJECTS.CALENDAR_FEED_ENABLED`). G22 and the feed part of G35 are met. The check by hand in Outlook, Thunderbird and Google Calendar is open. See "2026-12-29 — PJ37" below. |
+| PJ37 | merged 2026-12-29 | #4256 | The project's dates as a calendar subscription, flag off (`PROJECTS.CALENDAR_FEED_ENABLED`). G22 and the feed part of G35 are met. The check by hand in Outlook, Thunderbird and Google Calendar is open. See "2026-12-29 — PJ37" below. |
+| PJ89 | built, in review | this pull request | A forged calendar file no longer holds a date back (§0 #225), behind `PROJECTS.CALENDAR_FEED_ENABLED`, off. Two columns on `BPROJECTITEMS`. See "2026-12-29 — PJ89" below. |
 | PJ58 | not started | — | The rest of R2, `06` §5 |
 | PJ57 | under way | #4228 | Take a project with you as one ZIP, off by default, also in the phone app (§0 #152). G36 is met; `dates.ics` came in a second pull request. See "PJ57: a project as one ZIP" at the end. |
-| PJ12 | parts 1 and 2 merged, part 3 open | #4208, #4250, `feat/shared-chat-order` | Part 1: every message knows who wrote it, and a turn runs for that person. Part 2: "Can write" on a chat of a project, behind `PROJECTS.SHARING_ENABLED`, off. Part 3: the answers in such a chat come one after the other. See "PJ12, part 1" to "part 3" at the end. |
-| PJ13 | under way, two parts | #4279, `feat/shared-chat-app` | Costs of the reader's own turns only (#4279). Names, "Can write" in the share dialog, the waiting mark and reading along in the app, flag still off. See "PJ13, the app" at the end. |
+| PJ12 | merged | #4208, #4250, #4252 | Part 1: every message knows who wrote it, and a turn runs for that person. Part 2: "Can write" on a chat of a project, behind `PROJECTS.SHARING_ENABLED`, off. Part 3: the answers in such a chat come one after the other. See "PJ12, part 1" to "part 3" at the end. |
+| PJ13 | part 1 merged, part 2 in review | #4279, #4315 | Two pull requests (§0 #233). Part 1, on the server: each person sees only their own tokens and costs, in every chat and with the switch off as well (§0 #227, #232). Part 2, the app: names, "Can write" in the share dialog, the waiting mark and reading along, flag still off. See "PJ13, part 1" and "part 2" at the end. |
 | The rest of R3 and the final set | not started | — | `06` §5; every ☐ and Ask row of §0 waits for its step |
 
 ---
+
+## 2026-12-29 — PJ89: a forged calendar file no longer holds a date back
+
+**Built** (behind `PROJECTS.CALENDAR_FEED_ENABLED`, off)
+
+- A date holds a version of its event only when it was proposed with it,
+  updated by it while still a proposal, or got a yes to it. A question
+  carries its own version; a no is kept in `BSOURCEREFUSED`. So a file with
+  `SEQUENCE:999999` can ask, and the organizer's next version still counts.
+- `BSOURCEORGANIZER` keeps the SHA-256 of the organizer's address. An event
+  with the `UID` of a date and another organizer is a date of its own.
+- A new outcome of a file, `older`, with its sentence in five languages on
+  the Calendar tab and under Files. The rules are in `03` §21.
+
+**Tests:** `docker compose exec backend php -d memory_limit=-1
+vendor/bin/phpunit --filter "ProjectCalendar|Version20261229140000"`. The
+tests of the forged files were run against the code before the change first
+and failed there; those of the honest cases passed before and after.
+
+**Walked by hand** on the running stack
+
+- A forged change and a forged cancellation: no, yes, undo of both, the
+  same file again, then the organizer's next version. On an added date, on
+  a proposal, and on a date removed while the question waited.
+- Another organizer, no organizer, versions in the order 3, 1, 2, a forged
+  file that says what the date says already.
+- The project's own three files (one date, subscription, `dates.ics` of the
+  ZIP), read in again: nothing new.
+- The sentence in five languages, light and dark, 375 px.
+- In the review: three files at once and one by one, "Reject all", "Accept
+  all" and their undo, a mail with an invitation, its forwarded update and
+  its cancellation, a question from before this step, a waiting question
+  whose file was removed, the migration back and up again on a filled table.
+- The address is in no answer of the API, no log and no column.
+
+**What to know**
+
+- Questions of several files wait behind each other, the latest version
+  first; a no brings the next one, a yes answers the earlier ones. Added in
+  the review: before, a forged file pushed an honest question that nobody
+  had answered away for good, and two honest updates read in the wrong order
+  left the older one as the question.
+- The Calendar tab names the file that asks for a change, beside the
+  question; it named only the file the date came from.
+- `older` goes out as `calendar: nothing` with `calendarOlder: true`, so a
+  phone app from before this step still shows the list of files.
+- One refused version is remembered, the last. Two forged files in turn can
+  ask again and again; they still change nothing without a yes.
+- A yes to a forged file makes its version count, as the person said so.
+  Undo takes it back.
+- The organizer is not proof: whoever has the invitation can copy it.
+
+**Not tried, and why:** files that Outlook, Google and Apple write on the
+day (they need accounts; the corpus has their shape), and a second member
+(shared projects are R3).
 
 ## 2026-12-29 — PJ37: the calendar subscription
 
@@ -6156,7 +6212,7 @@ The flag migration that turns projects and mails as files on is #3778.
     "Assistant" by their name or by a line in their message. The ZIP leaves
     out the cost of an answer somebody else asked for (owner, 2026-12-29:
     each person sees only their own tokens and costs); the download of one
-    chat and the app still name it and follow with PJ13. Their files are no
+    chat follows the same rule since PJ13, part 1. Their files are no
     files of the project and stay out. Whoever may only write in a chat gets
     404 on both export routes (`ProjectAccessMatrixTest`).
   - **Walked** in the browser: five languages, light and dark, phone width,
@@ -6173,8 +6229,8 @@ The flag migration that turns projects and mails as files on is #3778.
     3) `FolderFileQuery` still counts a file
     that was deleted in its cloud. 4) `unzip` on the command line of macOS
     cannot read names with umlauts; the Finder can.
-- **PJ12, part 3: one answer after the other** (branch
-  `feat/shared-chat-order`, the same flag, off). API only.
+- **PJ12, part 3: one answer after the other** (#4252, the same
+  flag, off). API only.
   - **The order.** In a chat several people write in, a message that arrives
     while another answer is being written, or while others wait, gets the
     status `waiting`: stored, seen at once (`waiting: true`), its stream ends
@@ -6268,7 +6324,40 @@ The flag migration that turns projects and mails as files on is #3778.
     message only). With one worker, the news of a message that comes in
     while that worker writes an answer arrives after that answer. The costs
     of others: §0 #227.
-- **PJ13, the app** (branch `feat/shared-chat-app`, the same flag, off).
+- **PJ13, part 1: each person sees only their own tokens and costs**
+  (branch `feat/costs-own-only`, 2026-12-29). No switch: it holds for every
+  chat (§0 #232).
+  - **One rule in two places.** `MessageApiFormatter::format()` and
+    `ChatTranscriptExporter` take the person who reads, and nobody can leave
+    it out: `usage`, `usageExtra` and `cost` are there when
+    `Message::personOf()` is that person, else null. No person (a public
+    link) sees none. The model of an answer stays visible.
+  - **It covers** the message list, the single message, the public link, one
+    chat or all chats as a file (Markdown, JSON, PDF), and the ZIP of a
+    project. `SharedChatEveryRouteTest` puts amounts on the answers and calls
+    every route that can name a chat, a message, a file, a run or a project,
+    as seven people. A run, its events and its steps answer only the person
+    who asked; a copy of a chat takes no amounts along.
+  - **For part 2:** the usage counter of the app counts the questions of the
+    others as prompts, not their tokens. When the others read an answer
+    along (§0 #234), the event `complete` has `usage`, `usage_extra` and the
+    totals of the person: none of it is for them.
+  - **Walked** with three people at once and a real model: owner, writer and
+    reader of a project chat, a plain chat shared as "Can view" and "Can use",
+    a continued copy, the public page, the three downloads, all chats as one
+    file, the ZIP; the flag on and off; the details of an answer in the
+    browser at desktop and phone width; a new question and its amounts live.
+  - **Review, 2026-12-29.** The guest chat names the account of the guests as
+    its reader, instead of taking the person from each message. New tests: a
+    guest chat, the details of a spoken reply, a deleted account. Walked as
+    well: a guest chat, live, after a reload and taken over by an account; a
+    conversation over the voice gateway with typed text; a picture that is
+    finished later; "Again with" and "Continue response" in a chat of two; an
+    administrator in the account of a reader; five languages.
+  - **For part 2:** a spoken answer in a chat several people write in has no
+    `replyTo`, because the voice turn stores no author.
+  - **Not tested by hand:** a real phone, and speech with a microphone.
+- **PJ13, part 2: the app** (branch `feat/shared-chat-app`, the same flag, off).
   - **Who wrote what.** `UserAvatar.vue` (eight colours, tokens, AA in both
     themes), the name on messages of others, "Reply to {name}" on answers,
     one line with the people above the message field. No mail address.

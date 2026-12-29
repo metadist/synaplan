@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service\Project;
 
+use App\Entity\ProjectFile;
+
 /**
  * Where a source of a project is shown and where it came from (`03` §20.5):
  * its group, the one line of what was read, its origin, for an attachment
@@ -43,7 +45,9 @@ final readonly class ProjectSourcePlace
             'takenAt' => $this->takenAt,
             'thumbUrl' => $this->thumbUrl,
             'sorting' => $this->sorting,
-            'calendar' => $this->calendar,
+            // An app from before `older` refuses a value it does not know, and with it the whole list of files.
+            'calendar' => ProjectFile::CALENDAR_OLDER === $this->calendar ? ProjectFile::CALENDAR_NOTHING_NEW : $this->calendar,
+            'calendarOlder' => ProjectFile::CALENDAR_OLDER === $this->calendar,
         ];
     }
 }

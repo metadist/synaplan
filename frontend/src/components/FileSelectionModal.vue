@@ -33,7 +33,9 @@
           <!-- Upload Area -->
           <div
             class="px-3 py-2.5 sm:p-4 border-b border-light-border/20 dark:border-dark-border/15 transition-colors"
-            :class="isDragging ? 'bg-brand-alpha-light' : 'bg-gray-50 dark:bg-white/[0.03]'"
+            :class="
+              isDragging ? 'bg-[var(--brand-alpha-light)]' : 'bg-gray-50 dark:bg-white/[0.03]'
+            "
             data-testid="section-file-dropzone"
             @dragover.prevent="handleDragOver"
             @dragleave.prevent="handleDragLeave"

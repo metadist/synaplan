@@ -29,7 +29,7 @@
           :class="[
             'surface-chip rounded-lg p-2.5 transition-all cursor-pointer',
             highlightedMemory === index
-              ? 'ring-2 ring-brand bg-brand-alpha-light'
+              ? 'ring-2 ring-brand'
               : 'hover:bg-black/5 dark:hover:bg-white/5',
           ]"
           @click="navigateToMemory(memory)"

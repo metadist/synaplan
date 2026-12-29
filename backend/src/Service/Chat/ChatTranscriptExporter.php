@@ -23,14 +23,13 @@ final class ChatTranscriptExporter
     private const LIKE_A_HEADING = '/^( {0,3})(?=##[ \t]+(?:(?:'.self::YOU.'|'.self::ASSISTANT.'|'.self::SOMEBODY.')[ \t]*(?:·.*)?|.*·[ \t]*\d{14}[ \t]*)\r?$)/miu';
 
     /**
-     * The file for the owner of the chat.
-     *
      * @param list<Message>                 $messages oldest first
+     * @param int                           $readerId who the file is written for
      * @param (\Closure(int): ?string)|null $nameOf   see {@see self::markdownParts()}
      */
-    public function markdown(Chat $chat, array $messages, ?\Closure $nameOf = null): string
+    public function markdown(Chat $chat, array $messages, int $readerId, ?\Closure $nameOf = null): string
     {
-        return implode('', iterator_to_array($this->markdownParts($chat->getTitle(), $messages, null, $nameOf), false));
+        return implode('', iterator_to_array($this->markdownParts($chat->getTitle(), $messages, $readerId, $nameOf), false));
     }
 
     /**
@@ -38,16 +37,16 @@ final class ChatTranscriptExporter
      *
      * A chat can hold questions of several people. Only the reader's own are
      * headed "You"; another person's are headed with what `$nameOf` says of
-     * them, or "Another person". With `$readerId`, the file has no cost of an
-     * answer that somebody else asked for: each person sees only their own.
+     * them, or "Another person". The file has no cost of an answer that
+     * somebody else asked for: each person sees only their own.
      *
      * @param iterable<Message>             $messages oldest first
-     * @param int|null                      $readerId who the file is written for; null for the account the chat lies in
+     * @param int                           $readerId who the file is written for
      * @param (\Closure(int): ?string)|null $nameOf   the name of another person, on one line
      *
      * @return \Generator<int, string>
      */
-    public function markdownParts(?string $title, iterable $messages, ?int $readerId = null, ?\Closure $nameOf = null): \Generator
+    public function markdownParts(?string $title, iterable $messages, int $readerId, ?\Closure $nameOf = null): \Generator
     {
         // The file ends with one line break, so a piece's last blanks wait for the next one.
         $blank = '';
@@ -68,12 +67,12 @@ final class ChatTranscriptExporter
     /**
      * @param (\Closure(int): ?string)|null $nameOf
      */
-    private function markdownMessage(Message $message, ?int $readerId, ?\Closure $nameOf): string
+    private function markdownMessage(Message $message, int $readerId, ?\Closure $nameOf): string
     {
         $isAnswer = 'IN' !== $message->getDirection();
         $when = $message->getDateTime();
         $model = trim((string) $message->getMeta('ai_chat_model'));
-        $cost = null === $readerId || Message::personOf($message) === $readerId ? trim((string) ContinuedAnswerUsage::chatCost($message)) : '';
+        $cost = trim((string) self::costFor($readerId, $message));
         $lines = ['## '.($isAnswer ? self::ASSISTANT : self::asker($message, $readerId, $nameOf)).('' !== $when ? ' · '.$when : '')];
         if ($isAnswer && '' !== $model) {
             $lines[] = 'Model: '.$model.('' !== $cost ? ' · Cost: '.$cost : '');
@@ -92,10 +91,10 @@ final class ChatTranscriptExporter
     /**
      * @param (\Closure(int): ?string)|null $nameOf
      */
-    private static function asker(Message $message, ?int $readerId, ?\Closure $nameOf): string
+    private static function asker(Message $message, int $readerId, ?\Closure $nameOf): string
     {
         $author = Message::personOf($message);
-        if ($author === ($readerId ?? $message->getUserId())) {
+        if ($author === $readerId) {
             return self::YOU;
         }
         $name = (null === $nameOf ? null : $nameOf($author)) ?? '';
@@ -104,12 +103,19 @@ final class ChatTranscriptExporter
         return \in_array(mb_strtolower((string) preg_replace('/[^\p{L}]+/u', '', $name)), ['', mb_strtolower(self::YOU), mb_strtolower(self::ASSISTANT)], true) ? self::SOMEBODY : $name;
     }
 
+    /** What the reader spent on this answer; null when somebody else asked for it. */
+    private static function costFor(int $readerId, Message $message): ?string
+    {
+        return Message::personOf($message) === $readerId ? ContinuedAnswerUsage::chatCost($message) : null;
+    }
+
     /**
      * @param list<Message> $messages
+     * @param int           $readerId who the file is written for
      *
      * @return array<string, mixed>
      */
-    public function jsonDocument(Chat $chat, array $messages): array
+    public function jsonDocument(Chat $chat, array $messages, int $readerId): array
     {
         $rows = [];
         foreach ($messages as $message) {
@@ -119,7 +125,7 @@ final class ChatTranscriptExporter
                 'text' => $message->getText(),
                 'timestamp' => $message->getUnixTimestamp(),
                 'model' => $message->getMeta('ai_chat_model'),
-                'cost' => ContinuedAnswerUsage::chatCost($message),
+                'cost' => self::costFor($readerId, $message),
                 'active' => $this->include($message),
                 'versionGroup' => $message->getMeta(MessageVersionService::VERSION_GROUP),
                 'editGroup' => $message->getMeta(MessageVersionService::EDIT_GROUP),
@@ -136,11 +142,12 @@ final class ChatTranscriptExporter
 
     /**
      * @param list<Message>                 $messages
+     * @param int                           $readerId who the file is written for
      * @param (\Closure(int): ?string)|null $nameOf   see {@see self::markdownParts()}
      */
-    public function pdf(Chat $chat, array $messages, ?\Closure $nameOf = null): string
+    public function pdf(Chat $chat, array $messages, int $readerId, ?\Closure $nameOf = null): string
     {
-        return (new PlainTextPdf())->render($chat->getTitle() ?: 'Chat', $this->markdown($chat, $messages, $nameOf));
+        return (new PlainTextPdf())->render($chat->getTitle() ?: 'Chat', $this->markdown($chat, $messages, $readerId, $nameOf));
     }
 
     private function include(Message $message): bool

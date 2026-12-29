@@ -9,6 +9,7 @@ use App\Entity\File;
 use App\Entity\GuestSession;
 use App\Entity\Message;
 use App\Service\Chat\GuestChatConfig;
+use App\Service\Chat\GuestSessionService;
 use App\Service\Media\MediaCancellationStore;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Response;
@@ -54,6 +55,9 @@ class GuestChatControllerTest extends WebTestCase
                 }
                 $this->em->flush();
 
+                $this->em->createQuery('DELETE FROM App\Entity\MessageMeta meta WHERE meta.messageId IN (SELECT m.id FROM App\Entity\Message m WHERE m.chatId IN (:ids))')
+                    ->setParameter('ids', $this->createdChatIds)
+                    ->execute();
                 $this->em->createQuery('DELETE FROM App\Entity\Message m WHERE m.chatId IN (:ids)')
                     ->setParameter('ids', $this->createdChatIds)
                     ->execute();
@@ -435,6 +439,44 @@ class GuestChatControllerTest extends WebTestCase
         $this->assertSame($generated['fileId'], (int) $outMessages[0]['files'][0]['id']);
         $this->assertSame($generated['filename'], $outMessages[0]['files'][0]['filename']);
         $this->assertSame('txt', $outMessages[0]['files'][0]['fileType']);
+    }
+
+    /** A guest sees the tokens and costs of their own answers, and never those of an account. */
+    public function testGetMessagesNamesOnlyTheCostsOfTheGuest(): void
+    {
+        $created = $this->createGuestSession();
+        $turn = $this->attachChatWithIncomingMessage($created['sessionId']);
+        $guest = $this->client->getContainer()->get(GuestSessionService::class)->getProcessingUser();
+        $this->assertNotNull($guest);
+        foreach ([(int) $guest->getId() => '0.041000', (int) $guest->getId() + 1 => '0.082000'] as $accountId => $cost) {
+            $answer = new Message();
+            $answer->setUserId($accountId);
+            $answer->setChat($this->em->find(Chat::class, $turn['chatId']));
+            $answer->setTrackingId($turn['trackId']);
+            $answer->setDirection('OUT');
+            $answer->setUnixTimestamp(time() + 1);
+            $answer->setDateTime(date('YmdHis'));
+            $answer->setText('Guest answer');
+            $answer->setMeta('ai_chat_model', 'test-model');
+            $answer->setMeta('ai_chat_usage', (string) json_encode(['total_tokens' => 4711]));
+            $answer->setMeta('ai_chat_cost', $cost);
+            $answer->setMeta('ai_usage_extra', (string) json_encode([['kind' => 'SORT', 'totalTokens' => 9, 'cost' => '0.001100']]));
+            $this->em->persist($answer);
+            $this->em->flush();
+        }
+
+        $this->client->request('GET', "/api/v1/guest/messages/{$created['sessionId']}");
+
+        $this->assertResponseIsSuccessful();
+        $data = json_decode($this->client->getResponse()->getContent(), true);
+        $answers = array_values(array_filter($data['messages'], fn ($m) => 'OUT' === $m['direction']));
+        $this->assertCount(2, $answers);
+        $this->assertSame('0.041000', $answers[0]['usage']['cost']);
+        $this->assertSame(4711, $answers[0]['usage']['totalTokens']);
+        $this->assertSame('0.001100', $answers[0]['usageExtra'][0]['cost']);
+        $this->assertNull($answers[1]['usage']);
+        $this->assertNull($answers[1]['usageExtra']);
+        $this->assertSame('test-model', $answers[1]['aiModels']['chat']['model']);
     }
 
     public function testGetMessagesLeavesOutTheContinueRequest(): void

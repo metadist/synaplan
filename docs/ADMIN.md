@@ -253,11 +253,12 @@ files arrive. A watch can be set on a task that is turned off, and a copied or
 imported task starts turned off.
 
 A schedule or a mail rule of a published agent is a Saved Task of the agent's
-owner. It stays the agent's task when its owner changes on the tasks page when
-it runs: its runs still count for the agent, the next publish updates the same
-task and adds no second one, and archiving the agent turns the task off. A
-publish writes the agent's own schedule into the task again and turns it on,
-so a change made on the tasks page lasts until the next publish.
+owner. The tasks page turns it on and off; when it runs is set on the agent. It
+stays the agent's task when its trigger is changed through the API: its runs
+still count for the agent, the next publish updates the same task and adds no
+second one, and archiving the agent turns the task off. A publish writes the
+agent's own schedule or mail rule into the task again and turns it on, so
+another trigger, or a task turned off, lasts until the next publish.
 
 Unarchiving the agent does not turn its tasks on again. The owner does that on
 the tasks page; a publish of a changed draft does it too. The agent's page

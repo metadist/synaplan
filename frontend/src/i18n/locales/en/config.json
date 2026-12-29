@@ -586,6 +586,8 @@
         "weekdays": "Every weekday",
         "webhook": "Let another system start this",
         "setByAgent": "Its agent set this schedule: {expression} ({tz}). Change it on the agent.",
+        "mailRuleByAgent": "A mail rule of its agent starts this task. You manage the rule on the agent.",
+        "mailOption": "New mail",
         "custom": "Custom schedule: {expression} ({tz})",
         "customOption": "Custom schedule",
         "watchedFolder": "A watched file or folder in your cloud starts this task. To change that, stop watching it there."

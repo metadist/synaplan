@@ -86,6 +86,16 @@
           data-testid="text-project-item-proposal"
         >
           {{ proposal }}
+          <!-- Which file asks, before the yes: the date itself may come from another one. -->
+          <button
+            v-if="item.proposedChangeFile && !underSource"
+            type="button"
+            class="max-w-full rounded text-left text-xs [overflow-wrap:anywhere] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
+            data-testid="btn-project-item-change-file"
+            @click="emit('openFile', item.proposedChangeFile.id)"
+          >
+            {{ $t('projects.items.fromFile', { name: item.proposedChangeFile.name }) }}
+          </button>
           <span class="whitespace-nowrap">
             <button
               type="button"

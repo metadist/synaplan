@@ -72,7 +72,11 @@ final readonly class ProjectCalendarIntake
             return ProjectBoardFileReading::Full;
         }
 
-        return $this->finish($row, $hash, [] === $result->changes ? ProjectFile::CALENDAR_NOTHING_NEW : ProjectFile::CALENDAR_READ);
+        return $this->finish($row, $hash, match (true) {
+            [] !== $result->changes => ProjectFile::CALENDAR_READ,
+            $result->older => ProjectFile::CALENDAR_OLDER,
+            default => ProjectFile::CALENDAR_NOTHING_NEW,
+        });
     }
 
     private function finish(ProjectFile $row, string $hash, string $outcome): ProjectBoardFileReading

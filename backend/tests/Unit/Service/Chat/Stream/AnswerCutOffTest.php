@@ -84,7 +84,7 @@ final class AnswerCutOffTest extends TestCase
     /** @return array<string, mixed> */
     private function row(Message $message): array
     {
-        return $this->formatter()->format($message);
+        return $this->formatter()->format($message, null);
     }
 
     private function formatter(): MessageApiFormatter

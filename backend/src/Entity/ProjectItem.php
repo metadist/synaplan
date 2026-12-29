@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use App\Model\ProjectItemEvent;
 use App\Repository\ProjectItemRepository;
 use Doctrine\ORM\Mapping as ORM;
 
@@ -14,6 +15,9 @@ use Doctrine\ORM\Mapping as ORM;
  *
  * The entity holds state only. Which kind may carry which field, and which
  * state change is allowed, is checked by `App\Service\Project\Item`.
+ *
+ * @phpstan-type Question array{fields: array<string, mixed>, stage: int, messageId: int, fileId?: int, event?: array{uid: string, occurrence: string|null, version: string, organizer: string|null}}
+ * @phpstan-type ProposedChange array{fields: array<string, mixed>, stage: int, messageId: int, fileId?: int, event?: array{uid: string, occurrence: string|null, version: string, organizer: string|null}, behind?: list<Question>}
  */
 #[ORM\Entity(repositoryClass: ProjectItemRepository::class)]
 #[ORM\Table(name: 'BPROJECTITEMS')]
@@ -121,14 +125,22 @@ class ProjectItem
     #[ORM\Column(name: 'BSOURCEOCCURRENCE', type: 'datetime_immutable', nullable: true)]
     private ?\DateTimeImmutable $sourceOccurrence = null;
 
-    /** The version of that event last seen, written so that a later one sorts after it. */
+    /** The version of that event the date holds, written so that a later one sorts after it. */
     #[ORM\Column(name: 'BSOURCEVERSION', type: 'string', length: 32, nullable: true)]
     private ?string $sourceVersion = null;
+
+    /** The SHA-256 of the address of who organizes that event, in hex; null when it names nobody. */
+    #[ORM\Column(name: 'BSOURCEORGANIZER', type: 'string', length: 64, nullable: true, options: ['fixed' => true])]
+    private ?string $sourceOrganizer = null;
+
+    /** The version of that event the person said no to. */
+    #[ORM\Column(name: 'BSOURCEREFUSED', type: 'string', length: 32, nullable: true)]
+    private ?string $sourceRefused = null;
 
     #[ORM\Column(name: 'BCREATEDBY', type: 'bigint')]
     private int $createdBy;
 
-    /** @var array{fields: array<string, mixed>, stage: int, messageId: int, fileId?: int}|null */
+    /** @var ProposedChange|null */
     #[ORM\Column(name: 'BPROPOSAL', type: 'json', nullable: true)]
     private ?array $proposedChange = null;
 
@@ -375,20 +387,61 @@ class ProjectItem
         return $this->sourceVersion;
     }
 
-    /** Which calendar event the item stands for, and the version of it last seen. */
-    public function setSourceEvent(string $uid, ?\DateTimeImmutable $occurrence, string $version): void
+    public function getSourceOrganizer(): ?string
     {
-        $this->sourceUid = $uid;
+        return $this->sourceOrganizer;
+    }
+
+    public function getSourceRefused(): ?string
+    {
+        return $this->sourceRefused;
+    }
+
+    /** Which calendar event the item stands for, when it stands for none yet. Its version is not the item's by that. */
+    public function bindSourceEvent(ProjectItemEvent $event): void
+    {
+        if (null === $this->sourceUid) {
+            $this->sourceUid = $event->uid;
+            $this->sourceOccurrence = self::toUtc($event->occurrence);
+        }
+    }
+
+    /** The item says what this version of its event says. A version of another event is not its own and changes nothing. */
+    public function holdSourceEvent(ProjectItemEvent $event): void
+    {
+        $this->bindSourceEvent($event);
+        if ($this->sourceUid === $event->uid) {
+            $this->sourceOccurrence = self::toUtc($event->occurrence);
+            $this->sourceVersion = $event->version;
+            $this->sourceOrganizer ??= $event->organizer;
+        }
+    }
+
+    /** A no to this version: it is not asked again, and the item does not hold it. */
+    public function refuseSourceVersion(string $version): void
+    {
+        $this->sourceRefused = $version;
+        if ($this->sourceVersion === $version) {
+            $this->sourceVersion = null;
+        }
+    }
+
+    /** Puts back what was known of its event, for an undo. */
+    public function restoreSourceEvent(?\DateTimeImmutable $occurrence, ?string $version, ?string $organizer, ?string $refused): void
+    {
         $this->sourceOccurrence = self::toUtc($occurrence);
         $this->sourceVersion = $version;
+        $this->sourceOrganizer = $organizer;
+        $this->sourceRefused = $refused;
     }
 
     /**
      * A change to this item that waits for the person's yes or no: the
      * fields as the API takes them, the stage, and the answer it came from,
-     * or 0 and the calendar file.
+     * or 0, the calendar file and the version of its event. `behind` holds
+     * what other calendar files ask, for after a no.
      *
-     * @return array{fields: array<string, mixed>, stage: int, messageId: int, fileId?: int}|null
+     * @return ProposedChange|null
      */
     public function getProposedChange(): ?array
     {
@@ -396,7 +449,7 @@ class ProjectItem
     }
 
     /**
-     * @param array{fields: array<string, mixed>, stage: int, messageId: int, fileId?: int}|null $change
+     * @param ProposedChange|null $change
      */
     public function setProposedChange(?array $change): void
     {
