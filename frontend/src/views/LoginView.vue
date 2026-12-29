@@ -433,7 +433,7 @@ import { useTheme } from '../composables/useTheme'
 import { useAuth } from '../composables/useAuth'
 import { useSignupChallenge } from '../composables/useSignupChallenge'
 import { signupBlockedText } from '@/utils/signupBlockedMessage'
-import { validateEmail } from '../composables/usePasswordValidation'
+import { useEmailCheck } from '../composables/usePasswordValidation'
 import { useConfigStore } from '@/stores/config'
 import { isSelfSignupOpen } from '@/utils/selfSignup'
 import { useBrandLogo } from '@/composables/useBrandLogo'
@@ -488,7 +488,7 @@ const goBack = () => {
 const { login, error: authError, errorCode: authErrorCode, loading, clearError } = useAuth()
 const checkingHuman = ref(false)
 const busy = computed(() => loading.value || checkingHuman.value)
-const emailInvalid = ref(false)
+const { emailInvalid, checkEmail } = useEmailCheck(email)
 const {
   providers: socialProviders,
   partners: partnerProviders,
@@ -504,7 +504,7 @@ const emailNotVerified = computed(
 
 const onEmailBlur = () => {
   focusedField.value = null
-  emailInvalid.value = email.value !== '' && !validateEmail(email.value)
+  if (email.value !== '') checkEmail()
 }
 
 const enterpriseSsoLabel = computed(() => {
@@ -597,11 +597,7 @@ const continueAsDemoAdmin = async () => {
 const handleLogin = async () => {
   if (busy.value || loginSuccess.value) return
   clearError()
-  emailInvalid.value = false
-  if (!validateEmail(email.value)) {
-    emailInvalid.value = true
-    return
-  }
+  if (!checkEmail()) return
   if (!password.value) return
 
   checkingHuman.value = true

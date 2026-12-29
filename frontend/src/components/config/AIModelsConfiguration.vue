@@ -1860,6 +1860,10 @@ const saveConfiguration = async (capability: Capability, { scope, value }: Model
       const replaced = Object.entries(response.replaced ?? {}) as [Capability, number | null][]
       // The grid may already show the other scope; only its own values are touched.
       if (scope === defaultsScope.value) {
+        // A later choice that failed first put the row back to before this one.
+        if (defaultConfig.value[capability] === originalConfig.value[capability]) {
+          defaultConfig.value[capability] = value
+        }
         for (const [replacedCapability, effectiveId] of replaced) {
           warnReplacedChoice(
             replacedCapability,

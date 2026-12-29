@@ -246,28 +246,44 @@ describe('AIModelsConfiguration defaults scope', () => {
       expect(shownModel()).toContain('Opus')
     })
 
-    it('shows the one saved last, not one that was still on its way', async () => {
-      const answers: { ok: () => void; fail: () => void }[] = []
-      saveDefaultModels.mockImplementation(
-        () =>
-          new Promise((resolve, reject) => {
-            answers.push({
-              ok: () => resolve({ success: true, message: 'saved' }),
-              fail: () => reject(new Error('offline')),
+    describe('and another choice is still on its way', () => {
+      let answers: { ok: () => void; fail: () => void }[]
+
+      beforeEach(async () => {
+        answers = []
+        saveDefaultModels.mockImplementation(
+          () =>
+            new Promise((resolve, reject) => {
+              answers.push({
+                ok: () => resolve({ success: true, message: 'saved' }),
+                fail: () => reject(new Error('offline')),
+              })
             })
-          })
-      )
-      await mountAs('NEW')
+        )
+        await mountAs('NEW')
+        await pickChatModel()
+        await pickChatModel('Sonnet')
+      })
 
-      await pickChatModel()
-      await pickChatModel('Sonnet')
-      answers[0].ok()
-      await flushPromises()
-      expect(shownModel()).toContain('Sonnet')
+      it('shows the one saved last', async () => {
+        answers[0].ok()
+        await flushPromises()
+        expect(shownModel()).toContain('Sonnet')
 
-      answers[1].fail()
-      await flushPromises()
-      expect(shownModel()).toContain('GPT OSS 120B')
+        answers[1].fail()
+        await flushPromises()
+        expect(shownModel()).toContain('GPT OSS 120B')
+      })
+
+      it('shows the first one once that is saved after all', async () => {
+        answers[1].fail()
+        await flushPromises()
+        expect(shownModel()).toContain('Opus')
+
+        answers[0].ok()
+        await flushPromises()
+        expect(shownModel()).toContain('GPT OSS 120B')
+      })
     })
   })
 })

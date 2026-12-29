@@ -464,7 +464,7 @@ import { useTheme } from '../composables/useTheme'
 import { useAuth } from '../composables/useAuth'
 import { useSignupChallenge } from '../composables/useSignupChallenge'
 import { signupBlockedText } from '@/utils/signupBlockedMessage'
-import { usePasswordErrors, validateEmail } from '../composables/usePasswordValidation'
+import { useEmailCheck, usePasswordErrors } from '../composables/usePasswordValidation'
 import { useConfigStore } from '@/stores/config'
 import { isSelfSignupOpen } from '@/utils/selfSignup'
 import RegisterClosedPanel from '@/components/auth/RegisterClosedPanel.vue'
@@ -506,7 +506,7 @@ const { register, error: authError, errorCode: authErrorCode, loading, clearErro
 const checkingHuman = ref(false)
 const busy = computed(() => loading.value || checkingHuman.value)
 const { passwordErrors, checkPassword } = usePasswordErrors(password)
-const emailInvalid = ref(false)
+const { emailInvalid, checkEmail } = useEmailCheck(email)
 const registrationSuccess = ref(false)
 const registrationNeedsAdmin = ref(false)
 const {
@@ -533,7 +533,7 @@ const error = computed(
 
 const onEmailBlur = () => {
   focusedField.value = null
-  emailInvalid.value = email.value !== '' && !validateEmail(email.value)
+  if (email.value !== '') checkEmail()
 }
 
 onMounted(() => {
@@ -545,12 +545,8 @@ onMounted(() => {
 const handleRegister = async () => {
   if (busy.value) return
   clearError()
-  emailInvalid.value = false
 
-  if (!validateEmail(email.value)) {
-    emailInvalid.value = true
-    return
-  }
+  if (!checkEmail()) return
 
   if (!checkPassword()) return
 

@@ -1,4 +1,4 @@
-import { computed, ref, type ComputedRef, type Ref } from 'vue'
+import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
 
 export interface PasswordValidation {
   isValid: boolean
@@ -64,6 +64,22 @@ export function usePasswordErrors(password: Ref<string>): {
     return !refused.value
   }
   return { passwordErrors, checkPassword }
+}
+
+/** An address is checked when the field is left or sent, and right again as soon as it is typed right. */
+export function useEmailCheck(email: Ref<string>): {
+  emailInvalid: Ref<boolean>
+  checkEmail: () => boolean
+} {
+  const emailInvalid = ref(false)
+  const checkEmail = (): boolean => {
+    emailInvalid.value = !validateEmail(email.value)
+    return !emailInvalid.value
+  }
+  watch(email, (address) => {
+    if (address === '' || validateEmail(address)) emailInvalid.value = false
+  })
+  return { emailInvalid, checkEmail }
 }
 
 export function validateEmail(email: string): boolean {
