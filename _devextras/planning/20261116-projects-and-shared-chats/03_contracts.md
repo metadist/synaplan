@@ -1493,11 +1493,20 @@ behind `PROJECTS.CALENDAR_FEED_ENABLED`, like the subscription.
   - an event that says what the date says already.
 
   An event is news when its version is above the one the date holds and is
-  neither the one that waits for an answer nor the refused one. So the last
-  file read decides which question waits, also when its version is below
-  the one that waited: a forged question holds nothing back. Two files that
+  neither one that waits for an answer nor the refused one. No question
+  pushes another one away. The one with the latest version is shown, the
+  others wait behind it (`behind` in `BPROPOSAL`): a no brings the next
+  one, a yes answers the earlier ones too, and so does closing or removing
+  the date by hand. So two updates read in the wrong order ask for the later
+  one, and a forged question holds nothing back. Two files that
   ask the same leave one question, with the lower of their versions. An undo puts
-  the version, the organizer and the refused version back.
+  the questions, the version, the organizer and the refused version back.
+- **What this does not do** (§0 #225). Nothing here proves who sent a file.
+  Whoever has the invitation can name its organizer, or nobody, and ask for
+  a change; the person sees which file asks, and a yes to a forged file is a
+  yes. A date that still waits takes a newer version without a question of
+  its own, because it is one. A file that says what the date says, with a
+  later version, answers the questions of earlier versions.
 - **Who organizes it.** `BSOURCEORGANIZER`, char(64) null, is the SHA-256
   of the `ORGANIZER` in lower case and without `mailto:` (the `EMAIL`
   parameter where the value is no address). It is written with the version
@@ -1526,7 +1535,9 @@ behind `PROJECTS.CALENDAR_FEED_ENABLED`, like the subscription.
 - **A file that is older says so.** Nothing came of it, and at least one of
   its events says something else than a date on the board that holds a later
   version: the outcome of the file is `older`, on the Calendar tab and under
-  Files.
+  Files. The API says it as `calendar: nothing` with `calendarOlder: true`:
+  an app from before it refuses a value it does not know, and with it the
+  whole list of files.
 - **Series.** An item holds one rule and no exceptions (PJ30: `FREQ`,
   `INTERVAL`, `BYDAY`, `COUNT`, `UNTIL`). A series inside that set and
   without exceptions is taken over as one item. Any other series (a rule

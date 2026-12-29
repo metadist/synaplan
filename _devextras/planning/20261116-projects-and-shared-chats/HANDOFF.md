@@ -52,7 +52,12 @@ rules: `03` §21. What to know before you write there:
 - **Never keep or show the organizer's address.** Only its hash is stored,
   and the hash of an address can be guessed, so it stays out of every
   answer and log too.
-- **The outcome `older`** is a new value of a list the app checks.
+- **Several questions on one date** go through `ProjectItemQuestions`: the
+  latest version is shown, the others wait in `behind`. Never set the
+  question of a calendar file on the item directly, or one gets lost.
+- **A new outcome of a file is not a new value of `calendar`.** The app
+  checks that list and refuses the whole answer over an unknown value; so
+  `older` goes out as `calendarOlder` beside `nothing`.
 
 ### Update 2026-12-29 — PJ37, the calendar subscription
 

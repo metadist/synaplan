@@ -199,7 +199,8 @@ final readonly class ProjectItemService
 
     /**
      * Yes applies the proposed change under the rules of any other change
-     * and logs it as `accepted`; no only takes the proposal away.
+     * and logs it as `accepted`; no only takes the proposal away, and the
+     * next calendar file that asked something else has its turn.
      *
      * @param array<string, mixed> $body
      */
@@ -215,7 +216,9 @@ final readonly class ProjectItemService
         }
         if ('reject' === $answer) {
             $before = ProjectItemSnapshot::of($item);
+            $others = \array_slice(ProjectItemQuestions::of($item), 1);
             self::refuse($item);
+            ProjectItemQuestions::put($item, $others);
 
             return new ProjectItemChange($item, ProjectItemLog::ACTION_REJECTED, $before, $item->getStartAt(), $proposed['stage']);
         }

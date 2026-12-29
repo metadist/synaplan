@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Project\Calendar;
 
 use App\Entity\ProjectItem;
+use App\Service\Project\Item\ProjectItemQuestions;
 
 /**
  * Whether an event says something new about a date (`03` §21). Only the
@@ -25,23 +26,12 @@ final readonly class CalendarVersions
 
         return strcmp($version, $this->held($event, $item)) > 0
             && $version !== $item->getSourceRefused()
-            && $version !== self::asked($item);
+            && !\in_array($version, array_map(ProjectItemQuestions::versionOf(...), ProjectItemQuestions::of($item)), true);
     }
 
     public function isOlder(CalendarEvent $event, ProjectItem $item): bool
     {
         return strcmp($event->seenAs(), $this->held($event, $item)) < 0;
-    }
-
-    /** Whether the event is later than the change from a calendar file that waits on the date. */
-    public static function settles(CalendarEvent $event, ProjectItem $item): bool
-    {
-        return 0 === ($item->getProposedChange()['messageId'] ?? null) && strcmp($event->seenAs(), self::asked($item) ?? '') > 0;
-    }
-
-    private static function asked(ProjectItem $item): ?string
-    {
-        return $item->getProposedChange()['event']['version'] ?? null;
     }
 
     /** An event under the date's own id is a file the project wrote: it counts by how the date changed since. */

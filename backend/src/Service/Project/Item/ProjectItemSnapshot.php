@@ -10,6 +10,8 @@ use App\Model\ProjectItemEvent;
 /**
  * The changeable fields of an item as plain values, for the `before` of a
  * log row, and the way back from such a row. Times are ISO 8601 in UTC.
+ *
+ * @phpstan-import-type ProposedChange from ProjectItem
  */
 final class ProjectItemSnapshot
 {
@@ -77,7 +79,7 @@ final class ProjectItemSnapshot
     }
 
     /**
-     * @return array{fields: array<string, mixed>, stage: int, messageId: int, fileId?: int, event?: array{uid: string, occurrence: string|null, version: string, organizer: string|null}}|null
+     * @return ProposedChange|null
      */
     public static function change(mixed $value): ?array
     {
@@ -92,11 +94,13 @@ final class ProjectItemSnapshot
         $change = ['fields' => $fields, 'stage' => $value['stage'], 'messageId' => $value['messageId']];
 
         $event = ProjectItemEvent::fromArray($value['event'] ?? null);
+        $behind = array_values(array_filter(array_map(self::change(...), \is_array($value['behind'] ?? null) ? $value['behind'] : [])));
 
         return [
             ...$change,
             ...(\is_int($value['fileId'] ?? null) ? ['fileId' => $value['fileId']] : []),
             ...(null === $event ? [] : ['event' => $event->toArray()]),
+            ...([] === $behind ? [] : ['behind' => $behind]),
         ];
     }
 

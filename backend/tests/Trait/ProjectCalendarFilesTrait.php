@@ -64,14 +64,24 @@ trait ProjectCalendarFilesTrait
     /** `dates.ics` out of the ZIP of the project. */
     private function exported(Project $project): string
     {
+        return $this->exportedFile($project, 'dates.ics');
+    }
+
+    private function exportedJson(Project $project): string
+    {
+        return $this->exportedFile($project, 'project.json');
+    }
+
+    private function exportedFile(Project $project, string $name): string
+    {
         $owner = $this->entityManager()->find(User::class, $project->getUserId()) ?? throw new \LogicException('The account is gone.');
         $spool = static::getContainer()->get(ProjectExport::class)->collect($project, $owner, null, null);
         foreach ($spool->entries() as $entry) {
-            if ('dates.ics' === $entry['path']) {
+            if ($name === $entry['path']) {
                 return (string) stream_get_contents($spool->open($entry));
             }
         }
-        self::fail('There is no dates.ics.');
+        self::fail('There is no '.$name.'.');
     }
 
     /** @param array<string, mixed> $step */

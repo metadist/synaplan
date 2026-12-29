@@ -14,6 +14,7 @@ use App\Service\Project\Item\ProjectItemChange;
 use App\Service\Project\Item\ProjectItemChanger;
 use App\Service\Project\Item\ProjectItemInput;
 use App\Service\Project\Item\ProjectItemLimit;
+use App\Service\Project\Item\ProjectItemQuestions;
 use App\Service\Project\Item\ProjectItemService;
 use App\Service\Project\Item\ProjectItemSnapshot;
 use App\Service\Project\ProjectException;
@@ -206,9 +207,11 @@ final readonly class CalendarProposalWriter
         if ([] === $fields) {
             // A number alone is no news: the date keeps its version, its organizer and the file it came from.
             $item->bindSourceEvent($event->asSource());
-            if (CalendarVersions::settles($event, $item)) {
-                // The event is back to what the date says: the question about it is answered.
-                $item->setProposedChange(null);
+            $asked = ProjectItemQuestions::of($item);
+            $left = array_values(array_filter($asked, static fn (array $question): bool => strcmp(ProjectItemQuestions::versionOf($question), $event->seenAs()) >= 0));
+            if ($left !== $asked) {
+                // The event is back to what the date says: what an earlier version asked is answered.
+                ProjectItemQuestions::put($item, $left);
             }
 
             return null;
@@ -242,9 +245,9 @@ final readonly class CalendarProposalWriter
     }
 
     /**
-     * Keeps a change on a confirmed date until the person decides; the
-     * last one read replaces the one that waits, and brings its version
-     * along: the date takes it with a yes and remembers it with a no.
+     * Keeps a change on a confirmed date until the person decides, with its
+     * version: the date takes it with a yes and remembers it with a no. One
+     * that waits already is not pushed away ({@see ProjectItemQuestions}).
      *
      * @param array<string, mixed> $fields
      *
@@ -254,17 +257,21 @@ final readonly class CalendarProposalWriter
     {
         $this->tried($fields, $item, $write->zone);
         $item->bindSourceEvent($event->asSource());
-        $waits = $item->getProposedChange();
-        if (null !== $waits && $fields === $waits['fields']) {
-            if (strcmp($event->seenAs(), $waits['event']['version'] ?? '') < 0) {
+        $question = ['fields' => $fields, 'stage' => ProjectBoardStage::TO_CONFIRM, 'messageId' => 0, 'fileId' => $write->fileId, 'event' => $event->asSource()->toArray()];
+        $waiting = ProjectItemQuestions::of($item);
+        foreach ($waiting as $i => $other) {
+            if ($fields !== $other['fields']) {
+                continue;
+            }
+            if (strcmp($event->seenAs(), ProjectItemQuestions::versionOf($other)) < 0) {
                 // The same question with a lower version: a yes to it must not hold the higher one, which nobody has to have sent.
-                $item->setProposedChange([...$waits, 'fileId' => $write->fileId, 'event' => $event->asSource()->toArray()]);
+                ProjectItemQuestions::put($item, array_replace($waiting, [$i => $question]));
             }
 
             return null;
         }
         $before = ProjectItemSnapshot::of($item);
-        $item->setProposedChange(['fields' => $fields, 'stage' => ProjectBoardStage::TO_CONFIRM, 'messageId' => 0, 'fileId' => $write->fileId, 'event' => $event->asSource()->toArray()]);
+        ProjectItemQuestions::put($item, [...$waiting, $question]);
         $this->em->persist(new ProjectItemLog($write->projectId, (int) $item->getId(), ProjectItemLog::ACTION_SUGGESTED, $before, $write->userId, ProjectBoardStage::TO_CONFIRM));
 
         return self::done(ProjectBoardWriter::SUGGESTED, $item);

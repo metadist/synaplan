@@ -156,7 +156,6 @@ describe('ProjectFileRow', () => {
   })
 
   it.each([
-    ['older', 'Read. This file is older than the date in the project and was left out.'],
     ['unreadable', 'This calendar file could not be read'],
     ['tooMany', 'This calendar file has too many dates'],
     [
@@ -166,6 +165,15 @@ describe('ProjectFileRow', () => {
   ] as const)('says why a calendar file brought no dates: %s', (calendar, sentence) => {
     const wrapper = mountRow(projectFile({ name: 'dates.ics', calendar }))
     expect(find(wrapper, 'text-project-file-left-out').text()).toBe(sentence)
+  })
+
+  it('says that a calendar file is older than the date', () => {
+    const wrapper = mountRow(
+      projectFile({ name: 'dates.ics', calendar: 'nothing', calendarOlder: true })
+    )
+    expect(find(wrapper, 'text-project-file-left-out').text()).toBe(
+      'Read. This file is older than the date in the project and was left out.'
+    )
   })
 
   it.each(['read', 'nothing'] as const)(

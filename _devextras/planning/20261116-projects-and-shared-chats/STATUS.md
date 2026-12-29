@@ -91,14 +91,23 @@ and failed there; those of the honest cases passed before and after.
 - The project's own three files (one date, subscription, `dates.ics` of the
   ZIP), read in again: nothing new.
 - The sentence in five languages, light and dark, 375 px.
+- In the review: three files at once and one by one, "Reject all", "Accept
+  all" and their undo, a mail with an invitation, its forwarded update and
+  its cancellation, a question from before this step, a waiting question
+  whose file was removed, the migration back and up again on a filled table.
 - The address is in no answer of the API, no log and no column.
 
 **What to know**
 
-- The last file read decides which question waits. Two honest updates read
-  in the wrong order, with no answer between them, leave the older one as
-  the question; the newer file has to be read once more, or the date is
-  changed by hand.
+- Questions of several files wait behind each other, the latest version
+  first; a no brings the next one, a yes answers the earlier ones. Added in
+  the review: before, a forged file pushed an honest question that nobody
+  had answered away for good, and two honest updates read in the wrong order
+  left the older one as the question.
+- The Calendar tab names the file that asks for a change, beside the
+  question; it named only the file the date came from.
+- `older` goes out as `calendar: nothing` with `calendarOlder: true`, so a
+  phone app from before this step still shows the list of files.
 - One refused version is remembered, the last. Two forged files in turn can
   ask again and again; they still change nothing without a yes.
 - A yes to a forged file makes its version count, as the person said so.

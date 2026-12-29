@@ -72,7 +72,7 @@ final class ProjectCalendarForgedFileTest extends KernelTestCase
 
         self::assertSame(ProjectFile::CALENDAR_READ, $this->read($project, self::event(3, 15))->getCalendarOutcome());
         self::assertSame(15, $this->asked($project));
-        $this->read($project, $forged);
+        self::assertSame(ProjectFile::CALENDAR_NOTHING_NEW, $this->read($project, $forged)->getCalendarOutcome());
         self::assertSame(15, $this->asked($project), 'nor while another one waits');
 
         $this->answer($project, ['change' => 'yes']);
@@ -81,15 +81,156 @@ final class ProjectCalendarForgedFileTest extends KernelTestCase
         self::assertNull($this->asked($project), 'nor after the yes to that one');
     }
 
-    /** Nobody has to answer first: the forged question does not stand in the way either. */
-    public function testTheOrganizersVersionReplacesTheForgedQuestion(): void
+    /** A forged question pushes no honest one away, whichever file is read first. */
+    #[TestWith([[self::FORGED => 20, 3 => 15]])]
+    #[TestWith([[3 => 15, self::FORGED => 20]])]
+    public function testAfterANoToTheForgedQuestionTheOrganizersIsAsked(array $files): void
     {
         $project = $this->confirmed();
-        $this->read($project, self::event(self::FORGED, 20));
+        foreach ($files as $version => $day) {
+            self::assertSame(ProjectFile::CALENDAR_READ, $this->read($project, self::event($version, $day))->getCalendarOutcome());
+        }
+        self::assertSame(20, $this->asked($project));
 
+        $this->together($project, ProjectItemAnswers::REJECT);
+        self::assertSame([14, 15], [$this->day($project), $this->asked($project)]);
+
+        $this->together($project, ProjectItemAnswers::ACCEPT);
+        self::assertSame([15, null], [$this->day($project), $this->asked($project)]);
+        self::assertStringStartsWith('000000003-', (string) $this->date($project)->getSourceVersion());
+    }
+
+    public function testManyForgedQuestionsDoNotLoseTheOrganizers(): void
+    {
+        $project = $this->confirmed();
+        $this->read($project, self::event(3, 15));
+        foreach ([21, 22, 23] as $i => $day) {
+            $this->read($project, self::event(self::FORGED - $i, $day));
+        }
+
+        $asked = [];
+        while (null !== $day = $this->asked($project)) {
+            $asked[] = $day;
+            $this->answer($project, ['change' => 'no']);
+        }
+
+        self::assertSame([21, 22, 23, 15], $asked);
+    }
+
+    /** Two honest updates in the wrong order: the later one is asked, and one yes is enough. */
+    public function testTwoUpdatesInTheWrongOrderAskForTheLaterOne(): void
+    {
+        $project = $this->confirmed();
+        $this->read($project, self::event(4, 16));
+        $this->read($project, self::event(3, 15));
+        self::assertSame(16, $this->asked($project));
+
+        $this->answer($project, ['change' => 'yes']);
+
+        self::assertSame([16, null], [$this->day($project), $this->asked($project)]);
+        self::assertSame('older', $this->read($project, self::event(3, 15))->getCalendarOutcome());
+    }
+
+    public function testAnAnswerThatIsTakenBackPutsTheQuestionsBehindItBackToo(): void
+    {
+        $project = $this->confirmed();
+        $this->read($project, self::event(3, 15));
+        $this->read($project, self::event(self::FORGED, 20));
+        $before = $this->date($project)->getProposedChange();
+
+        foreach ([ProjectItemAnswers::REJECT, ProjectItemAnswers::ACCEPT] as $answer) {
+            $this->together($project, $answer);
+            $this->together($project, ProjectItemAnswers::UNDO);
+            self::assertEquals($before, $this->date($project)->getProposedChange());
+            self::assertSame(14, $this->day($project));
+        }
+        $this->together($project, ProjectItemAnswers::REJECT);
+        self::assertSame(15, $this->asked($project));
+    }
+
+    /** A file that came in between is not lost by an undo: the answer is no longer the last thing that happened. */
+    public function testAnAnswerIsNotTakenBackOverAFileThatCameSince(): void
+    {
+        $project = $this->confirmed();
+        $this->read($project, self::event(4, 16));
+        $this->read($project, self::event(self::FORGED, 20));
+        $this->together($project, ProjectItemAnswers::REJECT);
         $this->read($project, self::event(3, 15));
 
+        $undone = static::getContainer()->get(ProjectItemAnswers::class)->answer($project, $project->getUserId(), ['items' => [$this->date($project)->getUuid()], 'answer' => ProjectItemAnswers::UNDO]);
+
+        self::assertSame(1, $undone['kept']);
+        self::assertSame(16, $this->asked($project));
+        $this->answer($project, ['change' => 'no']);
         self::assertSame(15, $this->asked($project));
+    }
+
+    /**
+     * Every state of a date against every version and organizer (`03` §21).
+     * The date stands at 14 January and version 2, the question at the 16th
+     * and version 5, the file that is read at the 20th.
+     *
+     * @param array<int, array{string, int|null, int|null}> $expected by version: the outcome, the day of the date, the day asked for
+     */
+    #[TestWith(['none', [1 => ['read', 20, null], 2 => ['read', 20, null], 3 => ['read', 20, null], 5 => ['read', 20, null], self::FORGED => ['read', 20, null]]])]
+    #[TestWith(['proposed', [1 => ['older', 14, null], 2 => ['nothing', 14, null], 3 => ['read', 20, null], 5 => ['read', 20, null], self::FORGED => ['read', 20, null]]])]
+    #[TestWith(['held', [1 => ['older', 14, null], 2 => ['nothing', 14, null], 3 => ['read', 14, 20], 5 => ['read', 14, 20], self::FORGED => ['read', 14, 20]]])]
+    #[TestWith(['asked', [1 => ['older', 14, 16], 2 => ['nothing', 14, 16], 3 => ['read', 14, 16], 5 => ['nothing', 14, 16], self::FORGED => ['read', 14, 20]]])]
+    #[TestWith(['refused', [1 => ['older', 14, null], 2 => ['nothing', 14, null], 3 => ['read', 14, 20], 5 => ['nothing', 14, null], self::FORGED => ['read', 14, 20]]])]
+    #[TestWith(['turnedDown', [1 => ['read', 20, null], 2 => ['nothing', null, null], 3 => ['read', 20, null], 5 => ['read', 20, null], self::FORGED => ['read', 20, null]]])]
+    #[TestWith(['cancelled', [1 => ['nothing', null, null], 2 => ['nothing', null, null], 3 => ['read', 20, null], 5 => ['read', 20, null], self::FORGED => ['read', 20, null]]])]
+    #[TestWith(['removed', [1 => ['nothing', null, null], 2 => ['nothing', null, null], 3 => ['read', 20, null], 5 => ['read', 20, null], self::FORGED => ['read', 20, null]]])]
+    public function testEveryStateAgainstEveryVersionAndOrganizer(string $state, array $expected): void
+    {
+        foreach ($expected as $version => $result) {
+            foreach ([self::ANNA, '', self::EVE] as $organizer) {
+                $project = $this->inState($state);
+                $before = array_map(static fn (ProjectItem $item): array => [$item->getUuid(), $item->getStartAt()?->format('c'), $item->getProposedChange()], $this->items($project));
+
+                $outcome = $this->read($project, self::event($version, 20, $organizer))->getCalendarOutcome();
+
+                $cell = \sprintf('%s, version %d, %s', $state, $version, $organizer ?: 'nobody');
+                $items = $this->items($project);
+                if (self::EVE === $organizer) {
+                    // Another event: always a proposal of its own beside a date that nothing happened to.
+                    $own = array_pop($items);
+                    self::assertSame(['read', 'proposed', '20'], [$outcome, $own?->getState(), $own?->getStartAt()?->format('j')], $cell);
+                    self::assertSame($before, array_map(static fn (ProjectItem $item): array => [$item->getUuid(), $item->getStartAt()?->format('c'), $item->getProposedChange()], $items), $cell);
+                    continue;
+                }
+                self::assertLessThanOrEqual(1, \count($items), $cell);
+                self::assertSame($result, [$outcome, [] === $items ? null : $this->day($project), [] === $items ? null : $this->asked($project)], $cell);
+            }
+        }
+    }
+
+    private function inState(string $state): Project
+    {
+        if ('none' === $state) {
+            return $this->project();
+        }
+        if (\in_array($state, ['proposed', 'turnedDown', 'cancelled'], true)) {
+            $project = $this->project();
+            $this->read($project, self::event(2, 14));
+            if ('turnedDown' === $state) {
+                $this->answer($project, ['answer' => 'no']);
+            } elseif ('cancelled' === $state) {
+                $this->read($project, self::event(4, 14, more: 'STATUS:CANCELLED'));
+            }
+
+            return $project;
+        }
+        $project = $this->confirmed();
+        if ('removed' === $state) {
+            $this->update($project, ['state' => 'dropped']);
+        } elseif ('held' !== $state) {
+            $this->read($project, self::event(5, 16));
+            if ('refused' === $state) {
+                $this->answer($project, ['change' => 'no']);
+            }
+        }
+
+        return $project;
     }
 
     public function testAfterAYesTheDateHoldsTheHighVersionAndAnOlderFileSaysSo(): void
@@ -550,6 +691,10 @@ final class ProjectCalendarForgedFileTest extends KernelTestCase
         $this->read($project, self::event(4, 16));
         $this->together($project, ProjectItemAnswers::REJECT);
         $this->read($project, self::event(5, 17, self::EVE));
+        $this->read($project, self::event(6, 18));
+        $this->read($project, self::event(7, 19));
+        $shown[] = $this->shown($project);
+        self::assertCount(1, $this->date($project)->getProposedChange()['behind'] ?? []);
         $connection = $this->em->getConnection();
         $stored = json_encode([
             $connection->fetchAllAssociative('SELECT * FROM BPROJECTITEMS WHERE BPROJECTID = ?', [$project->getId()]),
@@ -561,7 +706,7 @@ final class ProjectCalendarForgedFileTest extends KernelTestCase
         foreach (['anna@', 'eve@', 'example.org', 'example.net', 'mailto'] as $part) {
             self::assertStringNotContainsStringIgnoringCase($part, $stored);
         }
-        $shown = json_encode($shown, \JSON_THROW_ON_ERROR);
+        $shown = json_encode($shown, \JSON_THROW_ON_ERROR).$this->exportedJson($project).$this->feed($project)[1].$this->writtenOut($project, $this->date($project));
         self::assertStringNotContainsStringIgnoringCase('anna@', $shown);
         self::assertStringNotContainsString(hash('sha256', 'anna@example.org'), $shown, 'nor is the hash in an answer of the API');
     }

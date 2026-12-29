@@ -4,7 +4,7 @@ import type { ProjectBoardFiles } from './useProjectBoardFiles'
 import type { ProjectFiles } from './useProjectFiles'
 import type { ProjectItems } from './useProjectItems'
 import type { ProjectSourceItem } from '@/services/api/projectsApi'
-import { isCalendarFile } from '@/utils/projectFiles'
+import { calendarOutcomeOf, isCalendarFile } from '@/utils/projectFiles'
 
 const POLL_MS = 2000
 /** After this the page says that the file takes longer, and asks less often. */
@@ -137,7 +137,7 @@ export function useProjectCalendarFiles(
   )
 
   function outcomeOf(file: ProjectSourceItem): CalendarFileLine['outcome'] | null {
-    return file.calendar ?? (file.state === 'failed' ? 'unreadable' : null)
+    return calendarOutcomeOf(file) ?? (file.state === 'failed' ? 'unreadable' : null)
   }
 
   /** Whether a date of this file still waits for a yes. */

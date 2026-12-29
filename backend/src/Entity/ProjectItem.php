@@ -15,6 +15,9 @@ use Doctrine\ORM\Mapping as ORM;
  *
  * The entity holds state only. Which kind may carry which field, and which
  * state change is allowed, is checked by `App\Service\Project\Item`.
+ *
+ * @phpstan-type Question array{fields: array<string, mixed>, stage: int, messageId: int, fileId?: int, event?: array{uid: string, occurrence: string|null, version: string, organizer: string|null}}
+ * @phpstan-type ProposedChange array{fields: array<string, mixed>, stage: int, messageId: int, fileId?: int, event?: array{uid: string, occurrence: string|null, version: string, organizer: string|null}, behind?: list<Question>}
  */
 #[ORM\Entity(repositoryClass: ProjectItemRepository::class)]
 #[ORM\Table(name: 'BPROJECTITEMS')]
@@ -137,7 +140,7 @@ class ProjectItem
     #[ORM\Column(name: 'BCREATEDBY', type: 'bigint')]
     private int $createdBy;
 
-    /** @var array{fields: array<string, mixed>, stage: int, messageId: int, fileId?: int, event?: array{uid: string, occurrence: string|null, version: string, organizer: string|null}}|null */
+    /** @var ProposedChange|null */
     #[ORM\Column(name: 'BPROPOSAL', type: 'json', nullable: true)]
     private ?array $proposedChange = null;
 
@@ -435,9 +438,10 @@ class ProjectItem
     /**
      * A change to this item that waits for the person's yes or no: the
      * fields as the API takes them, the stage, and the answer it came from,
-     * or 0, the calendar file and the version of its event.
+     * or 0, the calendar file and the version of its event. `behind` holds
+     * what other calendar files ask, for after a no.
      *
-     * @return array{fields: array<string, mixed>, stage: int, messageId: int, fileId?: int, event?: array{uid: string, occurrence: string|null, version: string, organizer: string|null}}|null
+     * @return ProposedChange|null
      */
     public function getProposedChange(): ?array
     {
@@ -445,7 +449,7 @@ class ProjectItem
     }
 
     /**
-     * @param array{fields: array<string, mixed>, stage: int, messageId: int, fileId?: int, event?: array{uid: string, occurrence: string|null, version: string, organizer: string|null}}|null $change
+     * @param ProposedChange|null $change
      */
     public function setProposedChange(?array $change): void
     {

@@ -56,7 +56,7 @@ nelmio_api_doc:
                         updatedAt: {type: string, format: date-time}
                 ProjectSource:
                     type: object
-                    # `calendar` is not required: an app can be newer than the server it talks to.
+                    # `calendar` and `calendarOlder` are not required: an app can be newer than the server it talks to.
                     required: [id, name, kind, state, reason, failure, sourceUrl, fetchedAt, size, createdAt, group, summary, origin, parentId, attachments, mail, takenAt, thumbUrl, sorting]
                     properties:
                         id: {type: integer, example: 42}
@@ -96,7 +96,8 @@ nelmio_api_doc:
                         takenAt: {type: string, format: date-time, nullable: true, description: "When a picture or film was taken"}
                         thumbUrl: {type: string, nullable: true, example: "/api/v1/files/42/thumb"}
                         sorting: {type: boolean, example: false, description: "True while the sorter still decides the group of a read file; the list keeps asking."}
-                        calendar: {type: string, nullable: true, enum: [read, nothing, older, unreadable, tooMany, full], description: "What came of reading the dates of a calendar file: read brought proposals, nothing had none that are new, older says something else than a date of the project that holds a later version, full waits for room on the board; null for any other file and before it was read"}
+                        calendar: {type: string, nullable: true, enum: [read, nothing, unreadable, tooMany, full], description: "What came of reading the dates of a calendar file: read brought proposals, nothing had none that are new, full waits for room on the board; null for any other file and before it was read"}
+                        calendarOlder: {type: boolean, example: false, description: "True for a calendar file that says something else than a date of the project that holds a later version; calendar is nothing then"}
                 ProjectBoardItem:
                     type: object
                     description: "One item of a project's board. An all-day time is a calendar day (2026-11-30), any other time ISO 8601 in UTC."
