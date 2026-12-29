@@ -42,7 +42,7 @@
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { consumeEmailSignInLink } from '@/services/api/emailLinkApi'
 import { authService } from '@/services/authService'
 import { resetPrincipalClientState } from '@/services/resetPrincipalClientState'
@@ -51,6 +51,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
 
 const route = useRoute()
+const router = useRouter()
 const phase = ref<'opening' | 'ready' | 'invalid'>('opening')
 
 onMounted(async () => {
@@ -61,13 +62,21 @@ onMounted(async () => {
   }
   try {
     await consumeEmailSignInLink(token)
+    // The link opened a session. Say so before asking who it is: a browser
+    // that has written down "nobody is signed in here" is not asked otherwise.
+    setSessionHint()
     await resetPrincipalClientState()
     const me = await authService.getCurrentUser()
     if (!me) {
+      // The link opened a session. A check that could not reach the server
+      // is not a refused link: the reconnect screen asks again.
+      if ('unreachable' === authService.getSessionCheck().value) {
+        await router.replace({ name: 'reconnect', query: { redirect: '/' } })
+        return
+      }
       phase.value = 'invalid'
       return
     }
-    setSessionHint()
     await useAuthStore().refreshUser()
     await useConfigStore().reload()
     phase.value = 'ready'

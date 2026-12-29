@@ -92,6 +92,7 @@
     "subscriptionSuccess": "Paiement réussi",
     "subscriptionCancel": "Paiement annulé",
     "loggedOut": "Déconnecté",
+    "reconnect": "Reconnexion",
     "notFound": "Page introuvable",
     "widgetSessions": "Sessions du widget",
     "widgetChats": "Chats du widget",

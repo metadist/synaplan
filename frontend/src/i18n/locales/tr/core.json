@@ -90,6 +90,7 @@
     "subscriptionSuccess": "Ödeme Başarılı",
     "subscriptionCancel": "Ödeme İptal Edildi",
     "loggedOut": "Oturum Kapatıldı",
+    "reconnect": "Yeniden bağlanılıyor",
     "notFound": "Sayfa Bulunamadı",
     "memories": "Anılar",
     "feedback": "Geri Bildirim",

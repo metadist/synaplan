@@ -21,6 +21,8 @@
                 id="password"
                 v-model="password"
                 type="password"
+                name="new-password"
+                autocomplete="new-password"
                 required
                 class="w-full px-4 py-3 rounded-xl surface-chip txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-colors border-0"
                 :class="{ 'ring-2 ring-red-500': passwordErrors.length > 0 }"
@@ -46,6 +48,8 @@
                 id="confirmPassword"
                 v-model="confirmPassword"
                 type="password"
+                name="confirm-password"
+                autocomplete="new-password"
                 required
                 class="w-full px-4 py-3 rounded-xl surface-chip txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-colors border-0"
                 :placeholder="$t('forcedPasswordChange.confirmPasswordPlaceholder')"

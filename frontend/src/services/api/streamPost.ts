@@ -1,6 +1,6 @@
 import type { StreamUpdatePayload } from '@/types/chatStream'
 import { reconnectDelayMs, resumeFrom } from '@/services/chat/stream/reconnect'
-import { hasSessionHint } from '@/services/sessionHint'
+import { mayHoldSession } from '@/services/storedSession'
 import { fetchWithBusyRetry, isBusyRefusal } from './busyRetry'
 import {
   readSseBody,
@@ -199,7 +199,7 @@ async function reportHttpError(
     return
   }
   onUpdate(
-    response.status === 401 && !hasSessionHint()
+    response.status === 401 && !mayHoldSession()
       ? {
           status: 'error',
           code: 'auth_required',

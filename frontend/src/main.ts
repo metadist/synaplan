@@ -21,6 +21,7 @@ import { installGlobalErrorHandlers } from './utils/installGlobalErrorHandlers'
 import { isNativeApp, getNativeApiBaseUrl } from './services/api/nativeRuntime'
 import { setApiBaseUrl } from './services/api/httpClient'
 import { loadNativeTokens } from './services/api/nativeAuth'
+import { authService } from './services/authService'
 import { applyBrandingTheme } from './utils/brandingTheme'
 import { installDropdownPlacement } from './utils/dropdownPlacement'
 import { installAppPinia } from './plugins/installAppPinia'
@@ -64,6 +65,7 @@ import { installAppPinia } from './plugins/installAppPinia'
     // first authenticated request so a restarted app keeps its session.
     await loadNativeTokens()
   }
+  authService.lookAheadForSession()
 
   const config = useConfigStore()
 

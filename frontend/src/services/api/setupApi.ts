@@ -55,7 +55,7 @@ export const createFirstAdmin = async (
   // Same order as a normal login: tokens first (the app needs them for the very
   // next request), then the hint that unlocks the refresh path, then the user
   // so Pinia is authenticated before /auth/me can run.
-  setNativeTokens(result.tokens)
+  await setNativeTokens(result.tokens)
   setSessionHint()
   authService.adoptSession({
     id: result.user.id,

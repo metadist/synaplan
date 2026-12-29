@@ -103,7 +103,7 @@ export async function startNativeAppleSignIn(admission?: {
         errorCode: typeof data?.code === 'string' ? data.code : undefined,
       }
     }
-    setNativeTokens(data?.tokens)
+    await setNativeTokens(data?.tokens)
     return { success: true }
   } catch {
     return { success: false, error: 'Network error during Apple sign-in' }
