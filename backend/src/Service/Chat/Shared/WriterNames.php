@@ -27,13 +27,25 @@ final readonly class WriterNames
     public static function of(User $user): string
     {
         foreach ([$user->getDisplayName(), $user->getMail()] as $name) {
-            $name = ProjectOverviewBlock::name(explode('@', $name, 2)[0]);
+            $name = self::readable($name);
             if ('' !== $name) {
                 return $name;
             }
         }
 
         return self::GONE;
+    }
+
+    /**
+     * The name for a file that people pass on: only what the person stored
+     * themselves, no part of the address of their account. Null for a person
+     * without a name and for an account that no longer exists.
+     */
+    public function inFile(int $userId): ?string
+    {
+        $name = self::readable($this->users->find($userId)?->getStoredName() ?? '');
+
+        return '' === $name ? null : $name;
     }
 
     /**
@@ -74,5 +86,10 @@ final readonly class WriterNames
         }
 
         return $messages;
+    }
+
+    private static function readable(string $name): string
+    {
+        return ProjectOverviewBlock::name(explode('@', $name, 2)[0]);
     }
 }

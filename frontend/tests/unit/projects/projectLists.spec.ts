@@ -35,9 +35,14 @@ describe('the lists of a project, asked for in parts', () => {
     expect(await projectsApi.listSources(KITCHEN)).toEqual({ sources: [], next: null })
   })
 
-  it('takes calendar files as off from a server that does not name them', async () => {
+  it('takes calendar files and the export as off from a server that does not name them', async () => {
     httpClient.mockResolvedValue({ success: true, projects: [], board: true })
-    expect(await projectsApi.list()).toEqual({ projects: [], board: true, calendarFiles: false })
+    expect(await projectsApi.list()).toEqual({
+      projects: [],
+      board: true,
+      calendarFiles: false,
+      export: false,
+    })
 
     httpClient.mockResolvedValue({ success: true, projects: [], board: true, calendarFiles: true })
     expect((await projectsApi.list()).calendarFiles).toBe(true)

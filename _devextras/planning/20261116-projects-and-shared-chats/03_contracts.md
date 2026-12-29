@@ -908,7 +908,8 @@ regenerated in the same PR.
 | `POST /projects/{uuid}/groups/rename` | PJ50 | `{from, to}`; onto an existing name the two merge |
 | `POST /projects/{uuid}/sources/read` | PJ50b | queues every file of the project that waits `unread` (§20.4) |
 | `GET /projects/{uuid}/items/{itemUuid}.ics` | PJ56 | one date as a calendar file (§21) |
-| `GET /projects/{uuid}/export` | PJ57 | the ZIP of §22; `?group=` for one group |
+| `GET /projects/{uuid}/export` | PJ57 | the ZIP of §22; `?group=` for one group, `?timezone=` for the times in it |
+| `GET /projects/{uuid}/export/plan` | PJ57 | what the ZIP will hold: groups, number of files, bytes, whether chats come along; asked before the download starts |
 | `GET` · `PUT` · `DELETE /projects/{uuid}/model` | PJ60 | the pinned model (§24.2); the owner only |
 
 In a chat several people write in, the message list and
@@ -956,7 +957,7 @@ existing installs ships as a migration `UPDATE`.
 | `PROJECTS` | `MAX_SOURCES` | not set | per project; a limit only where an operator sets one (§0 #219, #220). It was 50 until PJ50 and 500 until 2026-12-28, a code default; no row was ever seeded |
 | `PROJECTS` | `MAIL_MAX_ATTACHMENTS` / `MAIL_MAX_DEPTH` | 25 / 2 | §20.3 |
 | `PROJECTS` | `CALENDAR_FILE_MAX_EVENTS` | 500 | §21 |
-| `PROJECTS` | `EXPORT_MAX_MB` | 2048 | §22 |
+| `PROJECTS` | `EXPORT_MAX_MB` | none | §22; an operator may set a limit of their own (§0 #152) |
 | `PROJECTS` | `SHARING_ENABLED` | 0 | members, writing together, the People tab (R3). Takes the place of `SHARED_CHATS.ENABLED`, which is not built (§0 #124) |
 | `PROJECTS` | `CALDAV_ENABLED` / `OPENPROJECT_ENABLED` | 0 / 0 | the connectors of §25 |
 
@@ -1517,19 +1518,37 @@ no entry.
 
 | Path in the ZIP | Holds |
 | --------------- | ----- |
-| `files/{group}/{name}` | every project file the caller may see, as it was uploaded or made |
+| `files/{group}/{name}` | every project file the caller may see, as it was uploaded or made; a stored link or text as `.md` |
 | `tasks.csv` | the tasks: title, state, due, person, belongs to, source, created, changed. RFC 4180, UTF-8, one header row |
 | `dates.ics` | the dates, as §21 writes them |
 | `costs.csv`, `decisions.csv` | when there are some |
 | `notes.md` | the notes, one per line, with who and when |
-| `chats/{title}.md` | the project's chats the caller may see, as today's chat export writes them |
+| `chats/{title}.md` | the project's chats the caller may see, as the chat export writes them, with the name each other person stored (or "Another person") above their messages, and without the cost of an answer somebody else asked for; a chat without a message is left out |
 | `project.json` | name, instructions, zone, currency, every item with every field, the list of files with group and line. Its schema is `docs/schemas/project-export.schema.json` |
 
 - Proposed and dropped items are in `project.json` only, marked as such.
 - Nothing private of another member is inside (G36, G38).
-- The ZIP is written piece by piece and never held in memory. Above
-  `PROJECTS.EXPORT_MAX_MB` (2048) the answer is one sentence, and
-  `?group=` exports one group at a time.
+- The ZIP is written piece by piece and never held in memory. There is no
+  size limit by default. Where an operator sets `PROJECTS.EXPORT_MAX_MB`,
+  the answer above it is one sentence, and `?group=` exports one group at
+  a time (§0 #152).
+- `GET /projects/{uuid}/export/plan` says beforehand whether the project
+  is too large, which groups it has, whether an export of this person is
+  still running (`running`), whether the server sends as many exports of
+  other people as it may (`busy`), and whether chats are left out.
+- Where the administrator turned the export of chats off, there is no
+  `chats/`, and `project.json` says so in `leftOut`.
+- One export at a time per person (`429 export_running`). It runs in the
+  pool for long answers. All exports of one server together take at most a
+  quarter of that pool, `max(1, FRANKENPHP_STREAM_WORKER_NUM / 4)` rounded
+  down, 4 with the default of 16. Past it the answer comes at once:
+  `503 export_busy` with `Retry-After: 60`, and the app says that other
+  people's exports are running and to try again in a few minutes. There is
+  no setting for it; the number follows the pool.
+- The CSV files have English column names, a comma and a UTF-8 BOM; a cell
+  that a spreadsheet would run as a formula gets a `'` in front.
+- The phone app lets the system write the file: Android into Documents,
+  iOS through the share sheet. The token travels as a header only.
 - The export holds no secret: no feed address, no forwarding address.
 
 ## 23. Private things in a shared project (R3)

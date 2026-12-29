@@ -53,9 +53,10 @@ to them.
 | PJ53 (R1) | merged 2026-12-16 | #3778 | G33 walked locally on 2026-12-08, findings open (see "2026-12-08 — G33 walked locally"). There is no staging; the flag migration is ask-first; order and gates in `06` §5 and §6. The "Web page" entry is out of the menu until the chat makes that file (see "2026-12-08 — Web page entry"). |
 | PJ31–PJ34, PJ22, PJ42, PJ43 | merged | in the section | The board of R2, flag off. See "2026-12-17 — R2 starts with the board" below. |
 | PJ55 | under way | #4111, #4114, #4183, #4199, #4201 | The board is still off. G14, G20, G34 and G37 are met. The fixed limits on items and files are gone (§0 #219). |
-| PJ56 | part 1 merged 2026-12-28, part 2 open | #4207, #4227 | Calendar files, flag off (`PROJECTS.CALENDAR_FEED_ENABLED`). Part 1: a date as an `.ics` file, and its place. Part 2: dates from a calendar file or an invitation in a mail, as proposals. The file part of G35 is met; the feed is PJ37. See "2026-12-28 — PJ56" below. |
-| PJ37, PJ57, PJ58 | not started | — | The rest of R2, `06` §5 |
-| PJ12 | part 1 merged (#4208), part 2 open | `feat/projects-write-together` | Part 1: every message knows who wrote it, and a turn runs for that person. Part 2: "Can write" on a chat of a project, behind `PROJECTS.SHARING_ENABLED`, off. Part 3 (the answers come one after the other) follows. See "PJ12, part 1" and "part 2" at the end. |
+| PJ56 | merged 2026-12-28, both parts | #4207, #4227 | Calendar files, flag off (`PROJECTS.CALENDAR_FEED_ENABLED`). Part 1: a date as an `.ics` file, and its place. Part 2: dates from a calendar file or an invitation in a mail, as proposals. The file part of G35 is met; the feed is PJ37. See "2026-12-28 — PJ56" below. |
+| PJ37, PJ58 | not started | — | The rest of R2, `06` §5 |
+| PJ57 | under way | #4228 | Take a project with you as one ZIP, off by default, also in the phone app (§0 #152). G36 is met without `dates.ics`, which is a pull request of its own. See "PJ57: a project as one ZIP" at the end. |
+| PJ12 | parts 1 and 2 merged | #4208, #4250 | Part 1: every message knows who wrote it, and a turn runs for that person. Part 2: "Can write" on a chat of a project, behind `PROJECTS.SHARING_ENABLED`, off. Part 3 (the answers come one after the other) follows. See "PJ12, part 1" and "part 2" at the end. |
 | The rest of R3 and the final set | not started | — | `06` §5; every ☐ and Ask row of §0 waits for its step |
 
 ---
@@ -5945,7 +5946,8 @@ The flag migration that turns projects and mails as files on is #3778.
   - **New in the API:** `GET /chats/{id}/members`; `authorId` and `replyTo`
     in the message list of such a chat; `chat.access` can be `edit`. A
     report names the person who wrote the message, and a downloaded chat
-    says "Another person" above what others wrote.
+    says "Another person" above what others wrote (since PJ57 their stored
+    name, when they have one).
   - **Also with the flag off:** a file is taken out of a chat only by
     somebody who may write in it; a Stop counts for the person who sent it;
     a copy of somebody else's chat keeps their words out of the copier's
@@ -6007,3 +6009,94 @@ The flag migration that turns projects and mails as files on is #3778.
     accounts are in `authorId` but not in the members list. Other members
     cannot follow an answer while it is written. `GET /messages/{id}/status`
     and `/memories` answer the owner of the chat only.
+- **PJ57: a project as one ZIP** (branch `feat/projects-export`, #4228,
+  2026-12-28). "Export" in the project's menu and an icon on the project
+  page, off by default (`PROJECTS_EXPORT_ENABLED`). The owner's eight
+  answers are in §0 #152, the ZIP and the routes in `03` §10 and §22.
+  - **Without `dates.ics`.** The calendar writer (PJ56, #4207) came to
+    `main` when this was done. That part is a pull request of its own; PJ58
+    needs it. Until then the dates are in `project.json` only.
+  - **G36, without `dates.ics`: met.** Ten files of 25 MB and 3,000 small
+    ones, 5,000 items, a chat of 400 long messages: a ZIP of 275 MB, memory
+    grew by 19.5 MB (bar 64 MB), counts and hashes match, the CSV is read
+    back, `project.json` is checked against its schema.
+    `php -d memory_limit=-1 bin/phpunit --filter 'ProjectExport'`; the
+    number is printed. The test boots without debug mode, because there
+    Doctrine keeps every query.
+  - **Second pass.** 88 new tests, 22 of them red, 13 things to fix, all
+    fixed here. No contents of another person were in a ZIP. The worst: the
+    ID of another member's private item on a task that belongs to it, and a
+    link on the disk that was followed out of the upload folder. The tests
+    are the `ProjectExportAttack*Test` files; a new text column of the seven
+    tables they mark has to be put in their list only when a person may
+    have it.
+  - **Phone app.** The system writes the file, so the app's memory does not
+    grow with it: 210 MB in the iPhone simulator and in an Android emulator,
+    hash equal to the original. The app has to stay open, there is no
+    resume, and iOS needs up to twice the space for a moment.
+    `Filesystem.downloadFile` is deprecated; a later store release should
+    move to `@capacitor/file-transfer`.
+  - **One new row in `longWaitBaseline.json`**, allowed by the owner on
+    2026-12-28: the web server ends a request after 300 seconds of
+    wall-clock time, so the export renews its limit with every piece it
+    sends (600 seconds) and puts the old one back. A slow download holds one
+    of the 16 places for long answers until it is done.
+  - **A few exports per server** (§0 #152 answer 4, addition of
+    2026-12-28). All exports of one server together take at most a quarter
+    of the pool for long answers, and at least one place
+    (`ProjectExportPlaces`: numbered file locks, taken and given back with
+    the person's turn). Past it the answer is `503 export_busy` with
+    `Retry-After: 60`, and the app says that other people's exports are
+    running. No setting; the number follows `FRANKENPHP_STREAM_WORKER_NUM`.
+    Measured on the web server of the image with production's two pools and
+    Redis, four workers for long answers, readers of 100 KB/s from different
+    accounts. **Before:** four exports held all four workers; a chat answer,
+    a widget answer and an MCP call each got `503 server_busy` after
+    15.0 s, the fifth person's export after 15.2 s. **After:** one export
+    runs, the next persons are told within 0.1 to 0.3 s, chat, widget and
+    MCP are answered within 0.4 s, and the next person's export starts
+    0.8 s after the place is free. Places for a pool of 1, 2, 4, 8, 16 and
+    an unset number: 1, 1, 1, 2, 4, 4. `HEAD` and `plan` keep none, a
+    refused person keeps nothing, the same person never holds two. After
+    `kill -9` of the web server under four running exports the places are
+    free at once; a killed person's own turn runs out with the shared lock
+    (five minutes at most), and an empty lock file stays until its number
+    or person comes again.
+  - **Review pass** (in #4228). Fixed: one export per person held only as
+    long as the shared lock lived (now a file lock on the server beside
+    it); mail addresses and a wrong "You" in the ZIP; a refusal after the
+    click replaced the app with a page of JSON (now the ZIP is fetched in a
+    hidden frame and the app says why); a plan that never answered; the
+    keyboard in the dialog of the groups; names too long for Windows. The
+    web server's own busy answer (`server_busy`) now reads "The server is
+    busy right now" instead of "failed".
+    After the calendar files came to `main` (PJ56 part 2): an item also
+    names the file that asks for a change, so `project.json` blanks that
+    one too for a reader who does not see it; a calendar file out of a
+    mail goes by its mail, and the mail's name stays out when the reader
+    does not see the mail. The schema names the two new fields, and a
+    test fails when an item gains a field the schema does not know.
+    After "Can write" came to `main` (PJ12 part 2): a chat in the ZIP and
+    the download of that chat are the same text with the same names. Above
+    somebody else's message stands the name they stored, or "Another
+    person", also for a deleted account; nobody gets the heading "You" or
+    "Assistant" by their name or by a line in their message. The ZIP leaves
+    out the cost of an answer somebody else asked for (owner, 2026-12-29:
+    each person sees only their own tokens and costs); the download of one
+    chat and the app still name it and follow with PJ13. Their files are no
+    files of the project and stay out. Whoever may only write in a chat gets
+    404 on both export routes (`ProjectAccessMatrixTest`).
+  - **Walked** in the browser: five languages, light and dark, phone width,
+    one group, chats turned off, a second export while one runs. ZIPs
+    unpacked and looked through.
+  - **Not tested:** a real phone, the file name in Firefox and Safari, real
+    Excel, Windows, a connection that really breaks, a proxy in front of
+    the web server.
+  - **Found on the way, not fixed here:** 1) On a phone the menu had no
+    entry for projects (#4240 added it since).
+    2) The item API names an item's source file, the file that asks for a
+    change and the ID of its parent without asking who sees them
+    (`ProjectItemPresenter`); it matters once projects have members (R3).
+    3) `FolderFileQuery` still counts a file
+    that was deleted in its cloud. 4) `unzip` on the command line of macOS
+    cannot read names with umlauts; the Finder can.

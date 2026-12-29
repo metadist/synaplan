@@ -1859,6 +1859,23 @@
     "menu": {
       "label": "Menu du projet : {name}"
     },
+    "export": {
+      "action": "Exporter",
+      "label": "Exporter le projet",
+      "started": "L’export est en préparation. Le téléchargement démarre tout seul.",
+      "inApp": "L’export est en cours de téléchargement. Gardez l’application ouverte.",
+      "percent": "{percent} %",
+      "inDocuments": "Enregistré dans Documents : {name}",
+      "withoutChats": "Les chats ne sont pas inclus : votre administrateur a désactivé l’export des chats.",
+      "running": "Un export est encore en cours. Attendez qu’il soit terminé.",
+      "busy": "Des exports d’autres personnes sont en cours en ce moment. Réessayez dans quelques minutes.",
+      "serverBusy": "Le serveur est occupé en ce moment. Réessayez dans quelques minutes.",
+      "failed": "Le projet n’a pas pu être exporté. Veuillez réessayer.",
+      "title": "Exporter « {name} »",
+      "tooLarge": "Le projet est trop volumineux pour un seul export. Exportez ses fichiers groupe par groupe.",
+      "groupTooLarge": "trop volumineux pour l’export",
+      "groupOf": "Exporter le groupe {group}"
+    },
     "notes": {
       "intro": "Ce qui figure ici accompagne chaque réponse dans ce projet. S’il y en a un jour trop pour le modèle d’IA, les plus récentes sont prises en compte et l’IA peut consulter les autres. L’IA ajoute ce que vous dites dans le chat ; vous pouvez tout ajouter, corriger ou retirer.",
       "placeholder": "Ajouter une note …",

@@ -29,7 +29,7 @@
 		# makes Firefox refuse the handshake
 		# (NS_ERROR_WEBSOCKET_CONNECTION_REFUSED) while the chat page is
 		# still loading.
-		not path /api/v1/messages/stream* /api/v1/widget/*/message /v1/chat/completions /v1/messages /v1/audio/transcriptions/sessions/*/stream /api/v1/tts/stream /mcp /connection/*
+		not path /api/v1/messages/stream* /api/v1/widget/*/message /v1/chat/completions /v1/messages /v1/audio/transcriptions/sessions/*/stream /api/v1/tts/stream /api/v1/projects/*/export /mcp /connection/*
 	}
 	encode @not_streaming zstd gzip
 

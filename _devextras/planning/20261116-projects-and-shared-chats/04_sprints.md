@@ -1226,6 +1226,12 @@ PJ37 nor PJ57.
 - **Stop and ask:** writing the ZIP piece by piece needs a new library.
 - **Exit:** G36; the second pass looked for another person's data and
   for a secret in the ZIP.
+- **As built (2026-12-28):** without `dates.ics`, which follows in a pull
+  request of its own: the writer of PJ56 (#4207) came to `main` when this
+  was done. The phone app has the export too (§0 #152). The ZIP is written with
+  `maennchen/zipstream-php`, which the owner approved. `ProjectFiles`
+  stays as it is; the export has queries of its own
+  (`ProjectExportQuery`) that read in parts.
 
 ### PJ58 — calendar files and the export are on
 

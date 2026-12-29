@@ -280,6 +280,11 @@ final class ModuleOwnershipTest extends TestCase
         'ci_runtime' => [
             'CI',
         ],
+        // The size of the web server's pool for long answers, exported by the
+        // entrypoint; the project export reads it to keep to its share of that pool.
+        'web_server' => [
+            'FRANKENPHP_STREAM_WORKER_NUM',
+        ],
     ];
 
     /**

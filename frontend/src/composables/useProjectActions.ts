@@ -7,6 +7,7 @@ import { useChatsStore } from '@/stores/chats'
 import type { DeleteChatsMode, ProjectItem } from '@/services/api/projectsApi'
 import { useDialog } from '@/composables/useDialog'
 import { useNotification } from '@/composables/useNotification'
+import { useProjectExport } from '@/composables/useProjectExport'
 
 const NAME_MAX = 120
 
@@ -20,6 +21,7 @@ export function useProjectActions() {
   const allChats = useChatsStore()
   const { confirm, choose, prompt } = useDialog()
   const { error: showError } = useNotification()
+  const { exportProject } = useProjectExport()
 
   /** Everything that goes with the project, that it is for good, and what is left to decide. */
   function deleteMessage(chatCount: number): string {
@@ -108,5 +110,5 @@ export function useProjectActions() {
     }
   }
 
-  return { deleteProject, renameProject, newProjectChat, togglePin }
+  return { deleteProject, exportProject, renameProject, newProjectChat, togglePin }
 }

@@ -19,9 +19,10 @@ use App\Service\Config\PositiveIntSetting;
  * (`PROJECTS.BOARD_ENABLED`, `PROJECTS_BOARD_ENABLED`) has the same four
  * values, and so have the one for calendar files and the subscription
  * (`PROJECTS.CALENDAR_FEED_ENABLED`, `PROJECTS_CALENDAR_FEED_ENABLED`) and
+ * the export's (`PROJECTS.EXPORT_ENABLED`, `PROJECTS_EXPORT_ENABLED`) and
  * the one for writing together in a project chat
  * (`PROJECTS.SHARING_ENABLED`, `PROJECTS_SHARING_ENABLED`).
- * Whether one person has projects, the board or the calendar is
+ * Whether one person has projects, the board, the calendar or the export is
  * {@see ProjectsAccess}.
  */
 final readonly class ProjectsConfig
@@ -38,6 +39,8 @@ final readonly class ProjectsConfig
     public const BOARD_ITEMS_IN_PROMPT = 'BOARD_ITEMS_IN_PROMPT';
     public const BOARD_PROMPT_MAX_TOKENS = 'BOARD_PROMPT_MAX_TOKENS';
     public const NOTES_PROMPT_MAX_TOKENS = 'NOTES_PROMPT_MAX_TOKENS';
+    public const EXPORT_ENABLED = 'EXPORT_ENABLED';
+    public const EXPORT_MAX_MB = 'EXPORT_MAX_MB';
 
     public const DEFAULT_INSTRUCTIONS_MAX_CHARS = 4000;
     public const DEFAULT_BOARD_ITEMS_IN_PROMPT = 40;
@@ -54,6 +57,7 @@ final readonly class ProjectsConfig
         private string $envValue = '',
         private string $boardEnvValue = '',
         private string $calendarEnvValue = '',
+        private string $exportEnvValue = '',
         private string $sharingEnvValue = '',
     ) {
     }
@@ -136,6 +140,32 @@ final readonly class ProjectsConfig
     public function calendarFileMaxEvents(): int
     {
         return $this->positiveInt(self::CALENDAR_FILE_MAX_EVENTS, self::DEFAULT_CALENDAR_FILE_MAX_EVENTS);
+    }
+
+    /**
+     * Who can take a project along as one ZIP (`PROJECTS.EXPORT_ENABLED`).
+     * Like the board, it never reaches further than projects do.
+     */
+    public function exportAudience(): ProjectsAudience
+    {
+        return $this->withinProjects($this->exportEnvValue, self::EXPORT_ENABLED);
+    }
+
+    /** Whether the export exists on this install, for someone. */
+    public function isExportEnabled(): bool
+    {
+        return ProjectsAudience::Off !== $this->exportAudience();
+    }
+
+    /**
+     * The most bytes of files one export holds, when the operator sets a
+     * limit in megabytes. Null, the default: a project of any size (§0 #152).
+     */
+    public function exportMaxBytes(): ?int
+    {
+        $megabytes = PositiveIntSetting::read($this->configRepository, self::GROUP, self::EXPORT_MAX_MB);
+
+        return null === $megabytes ? null : $megabytes * 1024 * 1024;
     }
 
     /**

@@ -75,6 +75,8 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
         'api_projects_items_get' => ['GET', '/{uuid}/items/{itemId}', null, 200, 404],
         'api_projects_calendar_date' => ['GET', '/{uuid}/items/{dateId}.ics', null, 200, 404],
         'api_projects_items_update' => ['PATCH', '/{uuid}/items/{itemId}', ['title' => 'Measure twice'], 200, 404],
+        'api_projects_export_plan' => ['GET', '/{uuid}/export/plan', null, 200, 404],
+        'api_projects_export_download' => ['GET', '/{uuid}/export', null, 200, 404],
         'api_projects_search' => ['GET', '/{uuid}/search?q=tiles', null, 200, 404],
         'api_projects_board_board' => ['GET', '/{uuid}/board', null, 200, 404],
         'api_projects_board_opened' => ['POST', '/{uuid}/board/opened', null, 200, 404],
@@ -297,6 +299,6 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
     private function switchFeature(string $flag): void
     {
         static::getContainer()->set(BillingService::class, new BillingService('sk_live_test', new StripePriceMap(['PRO' => 'price_1RealPro'])));
-        static::getContainer()->set(ProjectsConfig::class, new ProjectsConfig(static::getContainer()->get(ConfigRepository::class), $flag, '0' === $flag ? '0' : '1', '0' === $flag ? '0' : '1'));
+        static::getContainer()->set(ProjectsConfig::class, new ProjectsConfig(static::getContainer()->get(ConfigRepository::class), $flag, '0' === $flag ? '0' : '1', '0' === $flag ? '0' : '1', '0' === $flag ? '0' : '1'));
     }
 }

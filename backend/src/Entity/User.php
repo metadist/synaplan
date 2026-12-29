@@ -325,22 +325,27 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
 
     /**
      * Name shown next to this account. Falls back to the email when no name is stored.
-     *
-     * Profile saves camelCase (`firstName`); directory login saves snake_case (`first_name`).
      */
     public function getDisplayName(): string
     {
-        $full = $this->detailString(['full_name', 'fullName', 'display_name']);
-        if ('' !== $full) {
-            return $full;
+        return $this->getStoredName() ?? $this->mail;
+    }
+
+    /**
+     * The name the person stored, or null: never the mail address. For
+     * everything that leaves Synaplan with other people's names in it.
+     *
+     * Profile saves camelCase (`firstName`); directory login saves snake_case (`first_name`).
+     */
+    public function getStoredName(): ?string
+    {
+        $name = $this->detailString(['full_name', 'fullName', 'display_name']);
+        if ('' === $name) {
+            $name = trim($this->detailString(['first_name', 'firstName']).' '.$this->detailString(['last_name', 'lastName']));
         }
 
-        $combined = trim($this->detailString(['first_name', 'firstName']).' '.$this->detailString(['last_name', 'lastName']));
-        if ('' !== $combined) {
-            return $combined;
-        }
-
-        return $this->mail;
+        // A directory can hand over the mail address as the name.
+        return '' === $name || 0 === strcasecmp($name, trim($this->mail)) ? null : $name;
     }
 
     /**

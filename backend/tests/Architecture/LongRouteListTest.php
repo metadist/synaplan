@@ -22,6 +22,7 @@ final class LongRouteListTest extends TestCase
         '/v1/messages',
         '/v1/audio/transcriptions/sessions/*/stream',
         '/api/v1/tts/stream',
+        '/api/v1/projects/*/export',
         '/mcp',
     ];
 

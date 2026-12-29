@@ -17,7 +17,8 @@ use App\Service\Billing\PremiumFeatureGate;
  * {@see PremiumFeatureGate}, the one place that decides it for every paid
  * feature. The board has its own switch with the same positions
  * ({@see ProjectsConfig::boardAudience()}), and so have calendar files
- * ({@see ProjectsConfig::calendarAudience()}) and writing together
+ * ({@see ProjectsConfig::calendarAudience()}), the export
+ * ({@see ProjectsConfig::exportAudience()}) and writing together
  * ({@see ProjectsConfig::sharingAudience()}).
  */
 final readonly class ProjectsAccess
@@ -74,6 +75,16 @@ final readonly class ProjectsAccess
     public function allowsCalendar(?User $user): bool
     {
         return $this->reaches($this->config->calendarAudience(), $user);
+    }
+
+    public function exportExists(): bool
+    {
+        return $this->config->isExportEnabled();
+    }
+
+    public function allowsExport(?User $user): bool
+    {
+        return $this->reaches($this->config->exportAudience(), $user);
     }
 
     /** Whether the person who added a file has calendar files, for the work in the background. */

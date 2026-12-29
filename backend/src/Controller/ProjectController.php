@@ -62,6 +62,8 @@ final class ProjectController extends AbstractController
                     new OA\Property(property: 'projects', type: 'array', items: new OA\Items(ref: '#/components/schemas/Project')),
                     new OA\Property(property: 'board', type: 'boolean', description: 'The project board is on for this account', example: false),
                     new OA\Property(property: 'calendarFiles', type: 'boolean', description: 'A date of the board can be downloaded as a calendar file by this account', example: false),
+                    // Not required: an app can be newer than the server it talks to.
+                    new OA\Property(property: 'export', type: 'boolean', description: 'This account can take a project along as one ZIP', example: false),
                 ]
             )),
             new OA\Response(response: 401, description: 'Not authenticated'),
@@ -80,6 +82,7 @@ final class ProjectController extends AbstractController
             'projects' => array_map($this->presenter->project(...), $this->projects->list((int) $user->getId())),
             'board' => $this->access->allowsBoard($user),
             'calendarFiles' => $this->access->allowsCalendar($user),
+            'export' => $this->access->allowsExport($user),
         ]);
     }
 

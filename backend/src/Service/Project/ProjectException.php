@@ -17,12 +17,17 @@ final class ProjectException extends \RuntimeException
     public const STORAGE_FULL = 'storage_full';
     public const TEXT_TOO_LONG = 'text_too_long';
     public const BUDGET_USED_UP = 'budget_used_up';
+    public const EXPORT_TOO_LARGE = 'export_too_large';
+    public const EXPORT_RUNNING = 'export_running';
+    public const EXPORT_BUSY = 'export_busy';
 
     public const NOT_FOUND = 404;
     public const INVALID = 422;
     public const LIMIT = 409;
+    public const TOO_LARGE = 413;
     public const RATE_LIMITED = 429;
     public const UPSTREAM = 502;
+    public const BUSY = 503;
 
     /**
      * @param ?int $resetAt the Unix time at which a used-up limit frees again
@@ -56,6 +61,23 @@ final class ProjectException extends \RuntimeException
     public static function limit(string $message, string $reason): self
     {
         return new self($message, self::LIMIT, $reason);
+    }
+
+    public static function exportTooLarge(): self
+    {
+        return new self('The project is too large for one export. Export one group at a time.', self::TOO_LARGE, self::EXPORT_TOO_LARGE);
+    }
+
+    /** One export at a time per person. */
+    public static function exportRunning(): self
+    {
+        return new self('Another export is still running. Wait until it is done.', self::RATE_LIMITED, self::EXPORT_RUNNING);
+    }
+
+    /** This server sends as many exports as it may; the person's own is not among them. */
+    public static function exportBusy(): self
+    {
+        return new self('Other exports are running right now. Try again in a few minutes.', self::BUSY, self::EXPORT_BUSY);
     }
 
     /**

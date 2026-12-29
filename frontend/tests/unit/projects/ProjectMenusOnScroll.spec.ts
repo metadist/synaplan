@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import ProjectMoveMenu from '@/components/projects/ProjectMoveMenu.vue'
 import ProjectNewMenu from '@/components/projects/ProjectNewMenu.vue'
 import ProjectRowMenu from '@/components/projects/ProjectRowMenu.vue'
@@ -23,6 +24,7 @@ describe('project menus while the page scrolls', () => {
   let buttonTop: number
 
   beforeEach(() => {
+    setActivePinia(createPinia())
     document.body.innerHTML =
       '<div id="app"><div id="around"><div id="host"></div></div><div id="beside"></div></div>'
     app = document.getElementById('app') as HTMLElement

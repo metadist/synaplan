@@ -10,6 +10,7 @@ use App\Repository\ChatRepository;
 use App\Repository\MessageRepository;
 use App\Service\Chat\ChatActionPolicy;
 use App\Service\Chat\ChatTranscriptExporter;
+use App\Service\Chat\Shared\WriterNames;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -27,6 +28,7 @@ final class ChatLibraryController extends AbstractController
         private MessageRepository $messages,
         private ChatTranscriptExporter $exporter,
         private ChatActionPolicy $actions,
+        private WriterNames $people,
     ) {
     }
 
@@ -190,11 +192,11 @@ final class ChatLibraryController extends AbstractController
             'json' => new JsonResponse($this->exporter->jsonDocument($chat, $messages), Response::HTTP_OK, [
                 'Content-Disposition' => 'attachment; filename="'.$slug.'.json"',
             ]),
-            'pdf' => new Response($this->exporter->pdf($chat, $messages), Response::HTTP_OK, [
+            'pdf' => new Response($this->exporter->pdf($chat, $messages, $this->people->inFile(...)), Response::HTTP_OK, [
                 'Content-Type' => 'application/pdf',
                 'Content-Disposition' => 'attachment; filename="'.$slug.'.pdf"',
             ]),
-            default => new Response($this->exporter->markdown($chat, $messages), Response::HTTP_OK, [
+            default => new Response($this->exporter->markdown($chat, $messages, $this->people->inFile(...)), Response::HTTP_OK, [
                 'Content-Type' => 'text/markdown; charset=utf-8',
                 'Content-Disposition' => 'attachment; filename="'.$slug.'.md"',
             ]),

@@ -107,6 +107,32 @@ Somebody who is removed, or set to **Can use**, no longer writes from that momen
 
 ---
 
+## Take a project along
+
+**Export** in the project's `⋯` menu, or the download icon beside its name, downloads the whole project as one ZIP in open formats. The export is off until an operator turns it on (see [Switches](#switches)).
+
+| In the ZIP | What it is |
+| ---------- | ---------- |
+| `files/<group>/…` | Every file under its own name, in the folder of its group. Files without a group lie directly in `files/`. A stored link or text comes as a Markdown file. |
+| `tasks.csv`, `costs.csv`, `decisions.csv` | The board as tables: comma-separated, UTF-8, English column names. `costs.csv` and `decisions.csv` are there when the project has some. |
+| `notes.md` | What the AI remembers of the project, with who said it and when. |
+| `chats/…` | Your chats of the project as Markdown. |
+| `project.json` | Everything with all details, also what was only proposed or was removed. Its format: [`schemas/project-export.schema.json`](schemas/project-export.schema.json). |
+
+- The ZIP holds what you see in the project, nothing another person keeps private.
+- Names are changed where a system could not unpack them: `/` and similar signs become `-`, and two names that differ only in upper and lower case get a number. A long name is cut, so that Windows can unpack the ZIP: a path inside it has at most 150 characters, the name of the ZIP at most 60. `project.json` keeps the original name.
+- People are written with the name they gave themselves, never with their mail address. A person without a name has none in the ZIP. In a chat, your own messages stand under **You**, those of somebody else under their name, or under **Another person**. The download of a single chat names them the same way.
+- A chat in which other people write comes along whole. What a deleted account wrote there reads "Message deleted". An answer that somebody else asked for has no cost in the ZIP. A file that they attached or had made there is theirs, not a file of the project, and is not in the ZIP.
+- A cell that a spreadsheet would run as a formula starts with an apostrophe.
+- A German Excel shows a comma-separated file in one column when it is opened with a double click. Use **Data → From Text/CSV** there.
+- One export runs at a time per person. A server sends only a few exports at the same time (a quarter of its workers for long answers, 4 by default), so that chat answers keep their places; when they are taken, the app says that other people's exports are running and to try again in a few minutes. There is no size limit unless the operator sets one with `PROJECTS / EXPORT_MAX_MB`; above it, the app offers the files group by group.
+- When the administrator has turned off exporting chats, the ZIP comes without them, and the app says so.
+- In the phone app, Android saves the ZIP under Documents, and iOS opens the share sheet with **Save to Files**. The app has to stay open until the download is done.
+
+The API is `GET /api/v1/projects/{uuid}/export`; `GET /api/v1/projects/{uuid}/export/plan` says beforehand how large it will be.
+
+---
+
 ## Switches
 
 Projects are on for everyone. An operator turns them off, on for paid plans, or on for administrators only, with `PROJECTS_ENABLED`, or with the stored `BCONFIG` row (`BOWNERID = 0`). The environment wins over the stored value. There is no admin page for these switches yet.
@@ -116,6 +142,7 @@ Projects are on for everyone. An operator turns them off, on for paid plans, or 
 | `PROJECTS / ENABLED` | `PROJECTS_ENABLED` | `1` on for everyone · `paid` on for paid plans · `admins` on for administrators only · `0` off. Empty follows the stored row. |
 | `PROJECTS / BOARD_ENABLED` | `PROJECTS_BOARD_ENABLED` | The project board (tasks, dates, decisions, costs, notes), off by default. `1` on for everyone who has projects · `paid` on for paid plans · `admins` on for administrators only · `0` off. It never reaches further than `PROJECTS_ENABLED`. |
 | `PROJECTS / CALENDAR_FEED_ENABLED` | `PROJECTS_CALENDAR_FEED_ENABLED` | Dates of the board as calendar files, off by default. `1` on for everyone who has the board · `paid` on for paid plans · `admins` on for administrators only · `0` off. It never reaches further than `PROJECTS_BOARD_ENABLED`. |
+| `PROJECTS / EXPORT_ENABLED` | `PROJECTS_EXPORT_ENABLED` | Taking a project along as a ZIP, off by default. The same values, and it never reaches further than `PROJECTS_ENABLED`. It does not need the board: without it, the ZIP has no tables and notes. |
 | `PROJECTS / SHARING_ENABLED` | `PROJECTS_SHARING_ENABLED` | Writing together in project chats, off by default. `1` on for everyone who has projects · `paid` on for paid plans · `admins` on for administrators only · `0` off. It is asked for the owner of the chat and never reaches further than `PROJECTS_ENABLED`. |
 | `FILES / MAIL_ENABLED` | `FEATURE_FILES_MAIL_ENABLED` | `1` (the default) lets projects take `.eml` and `.msg` files. Off, a mail is refused like any unknown file type. |
 
