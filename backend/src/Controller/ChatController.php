@@ -371,8 +371,9 @@ class ChatController extends AbstractController
                             property: 'files',
                             type: 'array',
                             items: new OA\Items(
-                                required: ['id', 'reference', 'name', 'category', 'origin', 'fileType', 'messageId', 'hasText', 'mime'],
+                                required: ['id', 'reference', 'name', 'category', 'origin', 'fileType', 'messageId', 'hasText', 'mime', 'mine'],
                                 properties: [
+                                    new OA\Property(property: 'mine', type: 'boolean', example: true, description: 'The file lies in the account of the person who asks: they can attach it again. False on what others sent in a chat several people write in.'),
                                     new OA\Property(property: 'id', type: 'integer', nullable: true, example: 77),
                                     new OA\Property(property: 'reference', type: 'string', example: 'file:77'),
                                     new OA\Property(property: 'name', type: 'string', example: 'contract.pdf'),
@@ -408,7 +409,8 @@ class ChatController extends AbstractController
 
         return $this->json([
             'success' => true,
-            'files' => $this->conversationFileHistory->forChat(
+            'files' => $this->conversationFileHistory->forReader(
+                (int) $user->getId(),
                 $chat->getUserId(),
                 (int) $chat->getId(),
             ),

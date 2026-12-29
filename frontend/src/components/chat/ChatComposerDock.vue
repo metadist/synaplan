@@ -219,6 +219,7 @@ const showPendingPurchaseBanner = computed(
  */
 function sentByReader(file: ConversationFileRow): boolean {
   if (!together.active) return true
+  if (file.mine !== undefined) return file.mine
   return historyStore.messages.some(
     (message) =>
       isOwnTurn(message, together.readerId) &&
