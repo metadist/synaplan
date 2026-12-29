@@ -368,7 +368,7 @@
           >
             <!-- Share Button -->
             <button
-              v-if="chat.type !== 'shared'"
+              v-if="chat.type !== 'shared' && offersShare(chat.id)"
               class="icon-ghost"
               :title="$t('chat.browser.share')"
               :aria-label="$t('chat.browser.share')"
@@ -520,6 +520,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { canShareChats } from '@/composables/useChatWelcome'
 import { goToFreshChat } from '@/composables/usePinnedAssistant'
 import {
   MagnifyingGlassIcon,
@@ -641,6 +642,12 @@ const getShareStatus = (chatId: number): boolean => {
   return chat?.isShared ?? false
 }
 
+/**
+ * With sharing switched off, a chat that still has a public link keeps the
+ * button: only its dialog takes the link back.
+ */
+const offersShare = (chatId: number): boolean => canShareChats() || getShareStatus(chatId)
+
 // Share modal
 const openPublicLinkFromIam = () => {
   iamShareOpen.value = false
@@ -650,7 +657,7 @@ const openPublicLinkFromIam = () => {
 const openShareModal = (chat: ChatItem) => {
   shareModalChatId.value = chat.id
   shareModalChatTitle.value = displaySessionTitle(chat.title)
-  if (isIamSharingEnabled()) {
+  if (isIamSharingEnabled() && canShareChats()) {
     iamShareResourceId.value = String(chat.id)
     iamShareOpen.value = true
     return
@@ -837,6 +844,9 @@ const allChats = computed((): ChatItem[] => {
   return [...owned, ...sharedChats.value.filter((chat) => !ownedIds.has(chat.id))]
 })
 
+const lastMessageSeconds = ({ lastMessage }: ChatItem): number =>
+  typeof lastMessage === 'number' ? lastMessage : new Date(lastMessage || 0).getTime() / 1000
+
 // Filter and sort chats
 const filteredChats = computed((): ChatItem[] => {
   let result = allChats.value
@@ -858,28 +868,10 @@ const filteredChats = computed((): ChatItem[] => {
   // Sort
   result = [...result].sort((a, b) => {
     switch (sortBy.value) {
-      case 'newest': {
-        const aTime =
-          typeof a.lastMessage === 'number'
-            ? a.lastMessage
-            : new Date(a.lastMessage || 0).getTime() / 1000
-        const bTime =
-          typeof b.lastMessage === 'number'
-            ? b.lastMessage
-            : new Date(b.lastMessage || 0).getTime() / 1000
-        return bTime - aTime
-      }
-      case 'oldest': {
-        const aTime =
-          typeof a.lastMessage === 'number'
-            ? a.lastMessage
-            : new Date(a.lastMessage || 0).getTime() / 1000
-        const bTime =
-          typeof b.lastMessage === 'number'
-            ? b.lastMessage
-            : new Date(b.lastMessage || 0).getTime() / 1000
-        return aTime - bTime
-      }
+      case 'newest':
+        return lastMessageSeconds(b) - lastMessageSeconds(a)
+      case 'oldest':
+        return lastMessageSeconds(a) - lastMessageSeconds(b)
       case 'mostMessages':
         return b.messageCount - a.messageCount
       default:
