@@ -1473,8 +1473,8 @@
           "document": "{who}, {tool} ile bir belgeyi düzenledi. {outcome}.",
           "mcp": "{who}, bağlı bir sunucuda {tool} çalıştırdı. {outcome}.",
           "custom": "{who}, {tool} aracını çağırdı. {outcome}.",
-          "compute": "{who}, {tool} ile kod çalıştırdı. {outcome}.",
-          "skill": "{who}, {tool} becerisini kullandı. {outcome}.",
+          "compute": "{who} kod çalıştırdı. {outcome}.",
+          "skill": "{who}, “{tool}” becerisini kullandı. {outcome}.",
           "plugin": "{who} bir uygulama aracı kullandı, {tool}. {outcome}.",
           "builtin": "{who} yerleşik bir araç kullandı, {tool}. {outcome}.",
           "unknown": "{who}, {tool} çalıştırdı. {outcome}."

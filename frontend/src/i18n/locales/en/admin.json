@@ -1477,8 +1477,8 @@
           "document": "{who} edited a document with {tool}. {outcome}.",
           "mcp": "{who} ran {tool} on a connected server. {outcome}.",
           "custom": "{who} called {tool}. {outcome}.",
-          "compute": "{who} ran code with {tool}. {outcome}.",
-          "skill": "{who} used the skill {tool}. {outcome}.",
+          "compute": "{who} ran code. {outcome}.",
+          "skill": "{who} used the skill “{tool}”. {outcome}.",
           "plugin": "{who} used an app tool, {tool}. {outcome}.",
           "builtin": "{who} used a built-in tool, {tool}. {outcome}.",
           "unknown": "{who} ran {tool}. {outcome}."

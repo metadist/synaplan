@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service\Tool;
 
+use App\Service\Tool\Custom\HeaderMap;
+
 /**
  * Masks secrets in what a person sees of a call: the approval card, its
  * preview and a step's details. The call itself never runs with this copy
@@ -20,10 +22,26 @@ final readonly class ApprovalArgsRedactor
     public const MASK = '[redacted]';
     /** Ends the title at the start of a preview. */
     public const TITLE_END = ' — ';
+    /** Ends a preview that does not say everything the call was given. */
+    public const MORE = '…';
+    /** How many details one line names. */
+    public const LINE_PARTS = 6;
+    private const MAX_BODY_CHARS = 8192;
     /** A shorter value could be part of any word, so a result keeps it. */
     private const MIN_HIDDEN_CHARS = 8;
 
     private const SENSITIVE_KEY = '/token|secret|password|passwd|authorization|credential|api[_-]?key/i';
+    /** `{"name": "Authorization", "value": "…"}`: the fields that say what the value next to them is. */
+    private const NAMING_KEYS = ['name', 'key', 'header', 'field'];
+    /**
+     * A header whose name says its value signs the caller in. The card shows
+     * the name and a mask: a shared tool is called by someone other than the
+     * person who wrote the value into it. Wide on purpose, a mask on a harmless
+     * `Idempotency-Key` costs nothing: `auth` covers Authorization,
+     * Proxy-Authorization and X-Auth-Key, `cookie` covers Cookie and
+     * Set-Cookie, `key` covers X-Api-Key and Ocp-Apim-Subscription-Key.
+     */
+    private const SECRET_HEADER = '/auth|cookie|token|secret|passw(?:or)?d|key|credential|session|signature/i';
     private const AUTH_SCHEME_VALUE = '/^\s*(?:bearer|basic|token|apikey)\s+\S+/i';
     /** "Token erneuern", "Basic Paket buchen": a subject, not a scheme with its token. */
     private const WORDS_AFTER_SCHEME = '/^\s*(?i:basic|token)\s+\p{Lu}?\p{Ll}+\p{P}?(?=\s|$)/u';
@@ -59,10 +77,11 @@ final readonly class ApprovalArgsRedactor
     private function redactIn(array $args, string $field): array
     {
         $out = [];
+        $namesASecret = self::namesASecret($args);
         foreach ($args as $key => $value) {
             $name = is_int($key) ? $field : $key;
             $out[(string) $key] = match (true) {
-                1 === preg_match(self::SENSITIVE_KEY, $name) => self::MASK,
+                1 === preg_match(self::SENSITIVE_KEY, $name), 'value' === $key && $namesASecret => self::MASK,
                 is_array($value) => $this->redactIn($value, $name),
                 is_object($value) => (object) $this->redactIn(get_object_vars($value), $name),
                 is_string($value) && $this->looksLikeCredential($name, $value) => self::MASK,
@@ -71,6 +90,19 @@ final readonly class ApprovalArgsRedactor
         }
 
         return $out;
+    }
+
+    /** @param array<array-key, mixed> $args */
+    private static function namesASecret(array $args): bool
+    {
+        foreach (self::NAMING_KEYS as $key) {
+            $name = $args[$key] ?? null;
+            if (is_string($name) && 1 === preg_match('/^[\w-]+$/', $name) && 1 === preg_match(self::SENSITIVE_KEY, $name)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -125,25 +157,75 @@ final readonly class ApprovalArgsRedactor
     public function preview(string $title, array $args): string
     {
         $parts = [];
+        $left = false;
         $redacted = $this->redact($args);
         foreach ($redacted as $key => $value) {
-            // A file the person sees by name needs no internal number next to it.
-            if (('file_id' === $key && self::shows($redacted['file'] ?? null)) || ('file_ids' === $key && self::shows($redacted['files'] ?? null))) {
+            if (self::isNamedNextToIt($key, $redacted)) {
                 continue;
             }
             if (is_scalar($value) || null === $value) {
                 $parts[] = $key.': '.(string) $value;
-            } elseif (is_array($value) && array_is_list($value) && [] !== $value && [] === array_filter($value, static fn (mixed $item): bool => !is_scalar($item))) {
+            } elseif (is_array($value) && array_is_list($value) && [] === array_filter($value, static fn (mixed $item): bool => !is_scalar($item))) {
                 // A list such as the recipients of a mail is what the person approves; it must show.
-                $parts[] = $key.': '.implode(', ', array_map(static fn (int|float|string|bool $item): string => (string) $item, $value));
+                $parts = [] === $value ? $parts : [...$parts, $key.': '.implode(', ', array_map(static fn (int|float|string|bool $item): string => (string) $item, $value))];
+            } elseif ([] !== (array) $value) {
+                $left = true;
             }
         }
-        $summary = implode(', ', array_slice($parts, 0, 6));
-        if ('' === $summary) {
-            return $title;
+        if ($left || count($parts) > self::LINE_PARTS) {
+            $parts = [...array_slice($parts, 0, self::LINE_PARTS), self::MORE];
         }
 
-        return $title.self::TITLE_END.$summary;
+        return [] === $parts ? $title : $title.self::TITLE_END.implode(', ', $parts);
+    }
+
+    /**
+     * A file the person sees by name needs no internal number next to it.
+     *
+     * @param array<string, mixed> $redacted
+     */
+    public static function isNamedNextToIt(string $key, array $redacted): bool
+    {
+        return ('file_id' === $key && self::shows($redacted['file'] ?? null))
+            || ('file_ids' === $key && self::shows($redacted['files'] ?? null));
+    }
+
+    /**
+     * The request a call sends, as the card shows it: without the values that
+     * sign the caller in, and with the beginning of a long body.
+     *
+     * @param array<string, mixed>|null $request
+     *
+     * @return array{method: string, url: string, headers: \stdClass, body: string|null, bodyCut: bool}|null
+     */
+    public static function request(?array $request): ?array
+    {
+        if (null === $request) {
+            return null;
+        }
+        $method = strtoupper(trim((string) ($request['method'] ?? '')));
+        $url = trim((string) ($request['url'] ?? ''));
+        if ('' === $method || '' === $url) {
+            return null;
+        }
+        $headers = [];
+        // Read as names and values also where the request was stored with
+        // lines (`["Authorization: Bearer …"]`), so a secret is masked by its
+        // header name and the card never gets a JSON list.
+        foreach (HeaderMap::of($request['headers'] ?? null) as $header => $text) {
+            $headers[$header] = 1 === preg_match(self::SECRET_HEADER, (string) $header) ? self::MASK : $text;
+        }
+        $body = is_string($request['body'] ?? null) ? mb_substr($request['body'], 0, self::MAX_BODY_CHARS) : null;
+
+        return [
+            'method' => $method,
+            'url' => $url,
+            // An object, also when empty: an empty PHP array would become a JSON list.
+            'headers' => (object) $headers,
+            'body' => $body,
+            // A stored body is cut already: its full length says so.
+            'bodyCut' => null !== $body && self::MAX_BODY_CHARS === mb_strlen($body),
+        ];
     }
 
     /**

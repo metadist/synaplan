@@ -108,7 +108,31 @@ final class ApprovalArgsRedactorTest extends TestCase
             'header' => ['Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig'],
         ]);
 
-        $this->assertSame('Send mail — to: anna@example.com, ben@example.org, subject: Offer, header: '.ApprovalArgsRedactor::MASK, $preview);
+        $this->assertSame('Send mail — to: anna@example.com, ben@example.org, subject: Offer, header: '.ApprovalArgsRedactor::MASK.', …', $preview);
+    }
+
+    /** The card and the mail of an older app show the preview alone: it must not look complete. */
+    public function testThePreviewSaysWhenTheCallWasGivenMore(): void
+    {
+        $redactor = new ApprovalArgsRedactor();
+
+        self::assertSame('t — a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, …', $redactor->preview('t', ['a' => 1, 'b' => 2, 'c' => 3, 'd' => 4, 'e' => 5, 'f' => 6, 'g' => 7]));
+        self::assertSame('t — …', $redactor->preview('t', ['parent' => ['id' => 'p1']]));
+        self::assertSame('t — a: 1, b: 2, c: 3, d: 4, e: 5, f: 6', $redactor->preview('t', ['a' => 1, 'b' => 2, 'c' => 3, 'd' => 4, 'e' => 5, 'f' => 6, 'none' => [], 'empty' => new \stdClass()]));
+        self::assertSame('t', $redactor->preview('t', []));
+    }
+
+    public function testMasksTheValueNextToTheNameOfASecret(): void
+    {
+        $args = [
+            'headers' => [['name' => 'X-Api-Key', 'value' => 'short'], ['key' => 'token', 'value' => ['a', 'b']], ['name' => 'Accept', 'value' => 'text/plain']],
+            'row' => ['name' => 'Token erneuern', 'value' => 'morgen'],
+        ];
+
+        self::assertSame([
+            'headers' => [['name' => 'X-Api-Key', 'value' => ApprovalArgsRedactor::MASK], ['key' => 'token', 'value' => ApprovalArgsRedactor::MASK], ['name' => 'Accept', 'value' => 'text/plain']],
+            'row' => ['name' => 'Token erneuern', 'value' => 'morgen'],
+        ], (new ApprovalArgsRedactor())->redact($args));
     }
 
     public function testThePreviewDropsFileNumbersNextToTheirNames(): void

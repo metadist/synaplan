@@ -5,6 +5,7 @@ import { toolCallSentence } from '@/utils/auditToolCall'
 const labels: Record<string, string> = {
   'people.audit.someone': 'Someone',
   'people.audit.tool.unnamed': 'a tool',
+  'approvals.skillTitle.email_me': 'Send a mail',
   'people.audit.tool.outcome.done': 'Done',
   'people.audit.tool.outcome.failed': 'It failed',
   'people.audit.tool.outcome.refused': 'It was refused',
@@ -55,6 +56,17 @@ describe('toolCallSentence', () => {
         translate
       )
     ).toBeNull()
+  })
+
+  it('names an action of Synaplan itself the way the approval card does', () => {
+    const row = entry({ tool: 'skill:email_me', source: 'skill', outcome: 'done' })
+    expect(toolCallSentence(row, translate)?.sentence).toBe(
+      'Ben Weber used the skill Send a mail. Done.'
+    )
+    const unknown = entry({ tool: 'skill:brand_new', source: 'skill', outcome: 'done' })
+    expect(toolCallSentence(unknown, translate)?.sentence).toBe(
+      'Ben Weber used the skill skill:brand_new. Done.'
+    )
   })
 
   it('says a document edit edited a document', () => {

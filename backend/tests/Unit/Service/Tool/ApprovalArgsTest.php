@@ -17,6 +17,7 @@ use App\Service\Tool\ToolDescriptor;
 use App\Service\Tool\ToolsConfig;
 use App\Service\Tool\ToolSource;
 use App\Tests\Support\ApprovalArgsFactory;
+use App\Tests\Support\ApprovalRowFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -44,12 +45,12 @@ final class ApprovalArgsTest extends TestCase
         $approval = $this->requested('chat_run:1', $published);
         $service = $this->service($published);
 
-        foreach ([$approval->getArgs(), $service->toArray($approval), $published] as $seen) {
+        foreach ([$approval->getArgs(), $service->toArray($approval, new User()), $published] as $seen) {
             $text = (string) json_encode($seen);
             self::assertStringNotContainsString(self::OPAQUE, $text);
             self::assertStringNotContainsString('not-a-real', $text);
         }
-        self::assertStringNotContainsString(Approval::ARGS_SEALED, (string) json_encode($service->toArray($approval)));
+        self::assertStringNotContainsString(Approval::ARGS_SEALED, (string) json_encode($service->toArray($approval, new User())));
         self::assertStringContainsString('api_token: '.ApprovalArgsRedactor::MASK, (string) $approval->getPreview());
     }
 
@@ -152,6 +153,7 @@ final class ApprovalArgsTest extends TestCase
             $this->createStub(ToolsConfig::class),
             new ApprovalRealtimeNotifier($publisher),
             $this->createStub(AuditLogWriter::class),
+            ApprovalRowFactory::create(),
         );
     }
 }

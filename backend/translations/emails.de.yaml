@@ -67,6 +67,8 @@ email:
       'skill:send_to_platform': 'An eine verbundene Plattform senden'
       'skill:mcp_action': 'Daten in einer verbundenen App ändern'
       'code_run': 'Dateien mit Code bearbeiten'
+      'web_search': 'Im Web suchen'
+      'web_fetch': 'Eine Webseite lesen'
     body: "%tool% wartet auf deine Freigabe.\n\nNoch wurde nichts gesendet. Öffne Freigaben, um freizugeben oder abzulehnen:\n%url%"
 
   approval_digest:

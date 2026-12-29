@@ -290,6 +290,8 @@ final class EmailMeRunnerTest extends TestCase
     {
         $ctx = $this->context();
         $ctx->setResult('n1', NodeResult::ok('THE POEM'));
+        file_put_contents($this->uploadDir.'/1/000/poem.png', 'image');
+        $ctx->setResult('n2', NodeResult::ok(null, [['path' => '/api/v1/files/uploads/1/000/poem.png', 'type' => 'image']]));
 
         $this->emailService->expects(self::never())->method('sendTaskResultEmail');
 
@@ -300,7 +302,7 @@ final class EmailMeRunnerTest extends TestCase
                 $ctx,
                 self::callback(static fn (TaskNode $node): bool => Capability::EmailMe === $node->capability),
                 'skill:email_me',
-                self::callback(static fn (array $args): bool => 'alice@example.com' === ($args['to'] ?? null)),
+                ['to' => 'alice@example.com', 'subject' => 'Your Synaplan results', 'body' => 'THE POEM', 'files' => 'poem.png'],
                 null,
                 true,
             )
