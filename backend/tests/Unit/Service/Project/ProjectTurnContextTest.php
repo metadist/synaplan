@@ -29,6 +29,14 @@ final class ProjectTurnContextTest extends TestCase
         self::assertSame($context->within(ProjectNotes::FALLBACK_WINDOW)->overview, $context->within(null)->overview, 'a model without a known size gets a careful share');
     }
 
+    public function testAContextFittedToAModelKeepsWhetherTheProjectHasABoard(): void
+    {
+        $context = new ProjectTurnContext('grp', 'Garden', null, '[project]', $this->context(3)->notes, '[board]', 5, true);
+
+        self::assertTrue($context->within(16_000)->boardOn);
+        self::assertFalse($this->context(3)->within(16_000)->boardOn);
+    }
+
     public function testATurnOutsideAProjectKeepsItsOptions(): void
     {
         self::assertSame(['a' => 1], ProjectTurnContext::fitted(['a' => 1], 128_000));
