@@ -234,6 +234,30 @@ class ShareRepository extends ServiceEntityRepository
         return $highest;
     }
 
+    /**
+     * Whether anybody at all holds this level or a higher one on the resource.
+     * Reads the column, as {@see self::highestPermission()} does: a process
+     * that runs for a while sees a level somebody changed in another request.
+     */
+    public function grantsAnyone(string $kind, string $resourceId, Permission $level): bool
+    {
+        $levels = $this->createQueryBuilder('s')
+            ->select('DISTINCT s.permission')
+            ->where('s.resourceKind = :kind')
+            ->andWhere('s.resourceId = :resourceId')
+            ->setParameter('kind', $kind)
+            ->setParameter('resourceId', $resourceId)
+            ->getQuery()
+            ->getSingleColumnResult();
+        foreach ($levels as $granted) {
+            if (true === Permission::tryFrom((string) $granted)?->implies($level)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function deleteByResource(string $kind, string $resourceId): void
     {
         $this->createQueryBuilder('s')

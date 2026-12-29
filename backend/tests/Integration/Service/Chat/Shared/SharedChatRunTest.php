@@ -162,6 +162,22 @@ final class SharedChatRunTest extends KernelTestCase
         self::assertInstanceOf(ChatRunScope::class, $this->resolve($this->runOf($this->ana)), 'the next one starts with the rules of a shared chat');
     }
 
+    /** The worker holds the share it read a minute ago; the owner raises it to "Can write" in a request of her own. */
+    public function testARunBegunAloneSeesARightThatWasRaisedElsewhere(): void
+    {
+        $this->chat = $this->newChat($this->ana, $this->kitchen);
+        $this->shareChat($this->chat, $this->ben, 'use');
+        $run = $this->runOf($this->ana);
+        self::assertInstanceOf(ChatRunScope::class, $this->resolve($run));
+
+        $this->entityManager()->getConnection()->executeStatement(
+            "UPDATE BSHARES SET BPERMISSION = 'edit' WHERE BRESOURCEKIND = 'conversation' AND BRESOURCEID = ?",
+            [(string) $this->chat->getId()],
+        );
+
+        self::assertSame(ChatRunEnd::ChatShared, $this->resolve($run));
+    }
+
     /** Until a run ends, only its person has seen what it said. */
     public function testARunBegunAloneLeavesNothingOfWhatItSaid(): void
     {

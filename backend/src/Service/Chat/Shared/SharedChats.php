@@ -45,7 +45,8 @@ final readonly class SharedChats
             return false;
         }
 
-        return (null !== $chat->getProjectId() && $this->isLent($chatId)) || $this->writers->hasOtherWriter($chatId);
+        return (null !== $chat->getProjectId() && $this->shares->grantsAnyone(ConversationKind::KEY, (string) $chatId, Permission::Edit))
+            || $this->writers->hasOtherWriter($chatId);
     }
 
     public function countsId(?int $chatId): bool
@@ -102,16 +103,5 @@ final readonly class SharedChats
     public function named(?int $chatId, array $messages): array
     {
         return [] !== $messages && $this->countsId($chatId) ? $this->names->inFront($messages) : $messages;
-    }
-
-    private function isLent(int $chatId): bool
-    {
-        foreach ($this->shares->findForResource(ConversationKind::KEY, (string) $chatId) as $share) {
-            if (true === Permission::tryFrom($share->getPermission())?->implies(Permission::Edit)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 }
