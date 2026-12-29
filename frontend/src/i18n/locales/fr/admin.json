@@ -1090,8 +1090,7 @@
         "country": "Pays",
         "language": "Langue",
         "siteFilter": "Filtre de site",
-        "fullContent": "Texte intégral",
-        "answer": "Réponse"
+        "fullContent": "Texte intégral"
       },
       "sovereignty": {
         "selfHosted": "auto-hébergé",

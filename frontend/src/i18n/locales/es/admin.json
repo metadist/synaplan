@@ -1086,8 +1086,7 @@
         "country": "País",
         "language": "Idioma",
         "siteFilter": "Filtro de sitio",
-        "fullContent": "Texto completo",
-        "answer": "Respuesta"
+        "fullContent": "Texto completo"
       },
       "sovereignty": {
         "selfHosted": "autohospedado",

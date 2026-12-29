@@ -49,7 +49,6 @@ final readonly class TestWebSearchAdapter implements WebSearchProviderInterface
             language: false,
             siteFilter: false,
             fullContent: false,
-            answer: false,
         );
     }
 

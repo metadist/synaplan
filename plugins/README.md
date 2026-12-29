@@ -113,7 +113,24 @@ Steps:
    to return; a transient upstream failure (timeout, HTTP 5xx/429) may throw
    — the registry catches it and falls back to another provider, so a down
    provider never breaks chat or an upload while a recoverable error still
-   triggers a retry.
+   triggers a retry. A web search adapter's `capabilities()` returns
+   `WebSearchCapabilities` with five flags: `freshness`, `country`,
+   `language`, `siteFilter`, `fullContent`.
+
+   **Written answers are gone after 6.4.2.** No search ever asked for one,
+   so the whole path was removed. An adapter written for 6.4.2 or earlier
+   has to drop what it used of it:
+
+   | Removed | What an adapter that still uses it does |
+   | ------- | --------------------------------------- |
+   | `answer:` in `new WebSearchCapabilities(...)` | Passed by name, `capabilities()` throws. The adapter keeps searching; the admin page lists it without capabilities and the log names it. A sixth flag passed by position is ignored. |
+   | `WebSearchQuery::$wantAnswer`, `SearchResultSet::$answer` | Reading one gives nothing and a PHP warning. Where warnings throw (`framework.php_errors.throw`: every debug stack and the test environment), the read throws an `ErrorException` and `search()` fails with it. |
+   | `answer:` in `new SearchResultSet(...)` or `SearchResultSet::fromResults(...)` | Passed by name, `search()` throws. Passed by position (a fifth argument to the constructor, a fourth to `fromResults()`), it is ignored. |
+   | `ProviderAnswer`, `SearchResult::KIND_ANSWER_CITATION` | `search()` throws: the class and the constant do not exist. |
+
+   A `search()` that throws is caught like any other failure: the registry
+   records it and falls back to the other provider, so the adapter answers
+   no search until it is updated.
 5. **Declare the adapter** in `manifest.json` under `provides.plugs` — the
    backend refuses to boot otherwise:
 

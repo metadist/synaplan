@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Plug;
 
 use App\AI\Credential\ProviderKeyStore;
-use App\AI\Service\AiFacade;
-use App\Entity\Model;
 use App\Plug\PlugConfigService;
 use App\Plug\PlugKeyStore;
 use App\Plug\WebSearch\Adapter\ExaAdapter;
@@ -25,11 +23,7 @@ use App\Plug\WebSearch\Client\TavilyClient;
 use App\Plug\WebSearch\Client\YouComClient;
 use App\Plug\WebSearch\WebSearchQuery;
 use App\Repository\ConfigRepository;
-use App\Repository\ModelRepository;
-use App\Tests\Support\CatalogKeyModels;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
@@ -74,121 +68,28 @@ final class WebSearchAdapterContractTest extends TestCase
         $this->assertTrue($adapter->capabilities()->fullContent);
     }
 
-    public function testPerplexityMapsFixtureAndSkipsAnswerWhenUnbound(): void
+    public function testPerplexityMapsFixtureTitles(): void
     {
-        $adapter = new PerplexityAdapter(
-            $this->perplexityClient(),
-            $this->emptyConfigRepo(),
-            $this->createStub(ModelRepository::class),
-            new NullLogger(),
-        );
-        $set = $adapter->search(new WebSearchQuery('synaplan', [], true));
+        $adapter = new PerplexityAdapter($this->perplexityClient());
+        $set = $adapter->search(new WebSearchQuery('synaplan'));
 
         $this->assertSame('Synaplan', $set->results[0]['title'] ?? null);
-        $this->assertNull($set->answer);
-        $this->assertTrue($adapter->capabilities()->answer);
     }
 
-    /**
-     * The WEBANSWER binding names the row on this install: an id as it is,
-     * a catalog key wherever that model sits. Here Sonar sits at 900 and
-     * another model holds the id the catalog gives Sonar.
-     */
-    #[DataProvider('webAnswerBindings')]
-    public function testPerplexityAnswersWithTheRowTheBindingNamesOnThisInstall(string $stored): void
-    {
-        $config = $this->createStub(ConfigRepository::class);
-        $config->method('getValue')->willReturnCallback(
-            static fn (int $owner, string $group, string $setting): ?string => 'WEBANSWER' === $setting ? $stored : null,
-        );
-        $models = $this->createStub(ModelRepository::class);
-        $models->method('findIdByCatalogKey')->willReturnCallback(
-            static fn (string $key): ?int => 'perplexity:sonar:chat' === $key ? 900 : null,
-        );
-        $models->method('find')->willReturnCallback(static fn (int $id): ?Model => match ($id) {
-            900 => (new Model())->setService('Perplexity')->setProviderId('sonar')->setTag('chat'),
-            342 => (new Model())->setService('Perplexity')->setProviderId('sonar-holder')->setTag('chat'),
-            default => null,
-        });
-        $ai = $this->createMock(AiFacade::class);
-        $ai->expects($this->once())->method('chat')
-            ->with($this->anything(), null, $this->callback(static fn (array $options): bool => 'sonar' === $options['model']))
-            ->willReturn(['content' => 'Synaplan is a platform.']);
-
-        $adapter = new PerplexityAdapter(
-            $this->perplexityClient(),
-            $config,
-            CatalogKeyModels::storedReferences($models),
-            new NullLogger(),
-            $ai,
-        );
-        $set = $adapter->search(new WebSearchQuery('synaplan', [], true));
-
-        $this->assertSame('Synaplan is a platform.', $set->answer?->text);
-    }
-
-    /**
-     * @return iterable<string, array{string}>
-     */
-    public static function webAnswerBindings(): iterable
-    {
-        yield 'the id on this install' => ['900'];
-        yield 'the catalog key' => ['perplexity:sonar:chat'];
-    }
-
-    /**
-     * A retired row is not asked: the search keeps its results and returns
-     * no written answer. Both Sonar rows are retired in the catalog, so this
-     * is what an install with a WEBANSWER binding gets after the retirement
-     * is applied to its row.
-     */
-    #[DataProvider('webAnswerBindings')]
-    public function testPerplexityGivesNoAnswerFromARetiredRow(string $stored): void
-    {
-        $config = $this->createStub(ConfigRepository::class);
-        $config->method('getValue')->willReturnCallback(
-            static fn (int $owner, string $group, string $setting): ?string => 'WEBANSWER' === $setting ? $stored : null,
-        );
-        $models = $this->createStub(ModelRepository::class);
-        $models->method('findIdByCatalogKey')->willReturnCallback(
-            static fn (string $key): ?int => 'perplexity:sonar:chat' === $key ? 900 : null,
-        );
-        $models->method('find')->willReturnCallback(static fn (int $id): ?Model => 900 === $id
-            ? (new Model())->setService('Perplexity')->setProviderId('sonar')->setTag('chat')
-                ->setRetiredOn(new \DateTimeImmutable('2026-09-27'))
-            : null);
-        $ai = $this->createMock(AiFacade::class);
-        $ai->expects($this->never())->method('chat');
-
-        $adapter = new PerplexityAdapter(
-            $this->perplexityClient(),
-            $config,
-            CatalogKeyModels::storedReferences($models),
-            new NullLogger(),
-            $ai,
-        );
-        $set = $adapter->search(new WebSearchQuery('synaplan', [], true));
-
-        $this->assertSame('Synaplan', $set->results[0]['title'] ?? null);
-        $this->assertNull($set->answer);
-    }
-
-    public function testSpecstreamMapsFixtureTitlesAndAnswer(): void
+    public function testSpecstreamMapsFixtureTitles(): void
     {
         $adapter = new SpecStreamAdapter($this->specstreamClient(), $this->plugConfig());
-        $set = $adapter->search(new WebSearchQuery('synaplan', [], true));
+        $set = $adapter->search(new WebSearchQuery('synaplan'));
 
         $this->assertSame('Synaplan', $set->results[0]['title'] ?? null);
         $this->assertSame('https://www.synaplan.com/', $set->results[0]['url'] ?? null);
         $this->assertSame('2026-09-01', $set->results[0]['age'] ?? null);
         $this->assertStringContainsString('open-source AI knowledge platform', (string) ($set->results[0]['content'] ?? ''));
-        $this->assertSame('Synaplan is an open-source AI knowledge platform.', $set->answer?->text);
         $this->assertTrue($adapter->capabilities()->freshness);
         $this->assertTrue($adapter->capabilities()->country);
         $this->assertTrue($adapter->capabilities()->language);
         $this->assertTrue($adapter->capabilities()->siteFilter);
         $this->assertTrue($adapter->capabilities()->fullContent);
-        $this->assertTrue($adapter->capabilities()->answer);
         $this->assertTrue($adapter->health()->available);
     }
 
@@ -200,7 +101,6 @@ final class WebSearchAdapterContractTest extends TestCase
         $this->assertSame('Synaplan', $set->results[0]['title'] ?? null);
         $this->assertSame('https://www.synaplan.com/', $set->results[0]['url'] ?? null);
         $this->assertTrue($adapter->health()->available);
-        $this->assertFalse($adapter->capabilities()->answer);
         $this->assertFalse($set->meta['keyed'] ?? true);
     }
 

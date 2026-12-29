@@ -9,12 +9,20 @@ use App\Plug\PlugConfigService;
 use App\Plug\PlugHealth;
 use App\Plug\PlugKeyStore;
 use App\Service\Search\BraveSearchService;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 
 /**
  * Status, selection and Test query for the admin Web search tab.
  */
 final readonly class WebSearchAdminService
 {
+    /**
+     * Left in both responses for app bundles that still require it. The
+     * capability is gone: the status says false, a test query says null.
+     */
+    private const RETIRED_ANSWER_FIELD = 'answer';
+
     public function __construct(
         private WebSearchRegistry $registry,
         private PlugConfigService $plugConfig,
@@ -22,6 +30,7 @@ final readonly class WebSearchAdminService
         private ProviderKeyStore $providerKeys,
         private BraveSearchService $braveSearch,
         private WebSearchAdminHealth $adminHealth,
+        private LoggerInterface $logger = new NullLogger(),
     ) {
     }
 
@@ -48,7 +57,7 @@ final readonly class WebSearchAdminService
                 'docsUrl' => $descriptor->docsUrl,
                 'sovereignty' => $descriptor->sovereignty,
                 'pluginId' => $descriptor->pluginId,
-                'capabilities' => $adapter->capabilities()->toArray(),
+                'capabilities' => $this->capabilitiesOf($adapter),
                 'health' => [
                     'available' => $health->available,
                     'reason' => $health->reason,
@@ -69,6 +78,29 @@ final readonly class WebSearchAdminService
     public function isEnabled(): bool
     {
         return $this->plugConfig->isWebSearchEnabled();
+    }
+
+    /**
+     * One adapter that cannot say what it supports must not take the whole
+     * tab down, so it is listed with every capability off. `answer` is
+     * always false: app bundles from before the capability was removed
+     * still require the field.
+     *
+     * @return array{freshness: bool, country: bool, language: bool, siteFilter: bool, fullContent: bool, answer: false}
+     */
+    private function capabilitiesOf(WebSearchProviderInterface $adapter): array
+    {
+        try {
+            $capabilities = $adapter->capabilities()->toArray();
+        } catch (\Throwable $e) {
+            $this->logger->warning('Web search adapter could not report its capabilities', [
+                'provider' => $adapter->key(),
+                'error' => $e->getMessage(),
+            ]);
+            $capabilities = WebSearchCapabilities::none()->toArray();
+        }
+
+        return [...$capabilities, self::RETIRED_ANSWER_FIELD => false];
     }
 
     /**
@@ -99,7 +131,7 @@ final readonly class WebSearchAdminService
     }
 
     /**
-     * @return array{results: list<array{title: string, url: string}>, answer: ?string, latencyMs: int, error: ?string, provider: string, fellBackFrom: ?string}
+     * @return array{results: list<array{title: string, url: string}>, answer: null, latencyMs: int, error: ?string, provider: string, fellBackFrom: ?string}
      */
     public function test(string $provider, string $query): array
     {
@@ -126,7 +158,7 @@ final readonly class WebSearchAdminService
 
             return [
                 'results' => $results,
-                'answer' => $set->answer?->text,
+                self::RETIRED_ANSWER_FIELD => null,
                 'latencyMs' => $latencyMs,
                 'error' => null,
                 'provider' => $this->metaString($set->meta['provider'] ?? null) ?: $key,
@@ -137,7 +169,7 @@ final readonly class WebSearchAdminService
 
             return [
                 'results' => [],
-                'answer' => null,
+                self::RETIRED_ANSWER_FIELD => null,
                 'latencyMs' => (int) ((hrtime(true) - $started) / 1_000_000),
                 'error' => $e->getMessage(),
                 'provider' => $key,

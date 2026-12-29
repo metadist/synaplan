@@ -54,9 +54,6 @@ use App\Plug\Rerank\Adapter\LlmReranker;
 use App\Plug\Rerank\RerankMetrics;
 use App\Plug\Rerank\RerankRegistry;
 use App\Plug\Rerank\RerankStage;
-use App\Plug\WebSearch\Adapter\PerplexityAdapter;
-use App\Plug\WebSearch\Client\PerplexitySearchClient;
-use App\Plug\WebSearch\WebSearchQuery;
 use App\Repository\ChatRepository;
 use App\Repository\ConfigRepository;
 use App\Repository\ModelPriceHistoryRepository;
@@ -271,7 +268,6 @@ final class AiPathHarness
             'memory_extraction' => $this->memoryExtraction(...),
             'vectorize' => $this->vectorize(...),
             'llm_rerank' => $this->llmRerank(...),
-            'perplexity_web_answer' => $this->perplexityWebAnswer(...),
             'media_image' => $this->mediaImage(...),
             'transcription' => $this->transcription(...),
             'synthesis' => $this->synthesis(...),
@@ -941,76 +937,6 @@ final class AiPathHarness
         unset($hit);
 
         return $this->pack($sdk, $http, $reordered);
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function perplexityWebAnswer(): array
-    {
-        $sdk = new OpenAISdkRecorder([
-            OpenAIFixtures::json([
-                'id' => 'cmpl-pplx-1',
-                'object' => 'chat.completion',
-                'created' => 1700000000,
-                'model' => 'sonar',
-                'choices' => [[
-                    'index' => 0,
-                    'message' => ['role' => 'assistant', 'content' => 'Synaplan uses one AI call pipeline.', 'tool_calls' => []],
-                    'logprobs' => null,
-                    'finish_reason' => 'stop',
-                ]],
-                'usage' => ['prompt_tokens' => 14, 'completion_tokens' => 9, 'total_tokens' => 23],
-            ]),
-        ], [self::SECRET], 'https://api.perplexity.ai');
-        $http = new ProviderHttpRecorder([
-            new MockResponse((string) json_encode([
-                'results' => [[
-                    'title' => 'Synaplan Architecture',
-                    'url' => 'https://docs.synaplan.com/architecture',
-                    'snippet' => 'One pipeline for all AI calls.',
-                    'date' => '2026-10-21',
-                ]],
-            ], \JSON_THROW_ON_ERROR), ['http_code' => 200, 'response_headers' => ['content-type' => 'application/json']]),
-        ], [self::SECRET]);
-
-        $keyStore = $this->createStub(ProviderKeyStore::class);
-        $keyStore->method('getKey')->willReturn(self::SECRET);
-
-        $plugConfig = $this->createStub(PlugConfigService::class);
-        $plugConfig->method('webSearchTimeoutMs')->willReturn(10000);
-
-        $sonarBid = (string) \App\Model\ModelCatalog::findBidByKey('perplexity:sonar:chat');
-        $configRepo = $this->createStub(ConfigRepository::class);
-        $configRepo->method('getValue')->willReturnCallback(static fn (int $owner, string $group, string $setting): ?string => 'DEFAULTMODEL' === $group && 'WEBANSWER' === $setting ? $sonarBid : null);
-
-        $sonar = $this->createStub(Model::class);
-        $sonar->method('getService')->willReturn('Perplexity');
-        $sonar->method('getProviderId')->willReturn('sonar');
-        $sonarModels = $this->createStub(ModelRepository::class);
-        $sonarModels->method('findIdByStoredReference')->willReturn((int) $sonarBid);
-        $sonarModels->method('find')->willReturn($sonar);
-
-        [$facade] = $this->buildSpine($sdk, $http);
-        $adapter = new PerplexityAdapter(
-            new PerplexitySearchClient($http->client(), $keyStore, $plugConfig),
-            $configRepo,
-            $sonarModels,
-            new NullLogger(),
-            $facade,
-        );
-
-        $resultSet = $adapter->search(new WebSearchQuery('Synaplan architecture', wantAnswer: true));
-
-        return $this->pack($sdk, $http, [
-            'query' => $resultSet->query,
-            'count' => \count($resultSet->results),
-            'first_url' => $resultSet->results[0]['url'] ?? null,
-            'answer' => null !== $resultSet->answer ? [
-                'text' => $resultSet->answer->text,
-                'citations' => \count($resultSet->answer->citations),
-            ] : null,
-        ]);
     }
 
     /**

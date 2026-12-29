@@ -8,7 +8,6 @@ use App\Plug\PlugConfigService;
 use App\Plug\PlugDescriptor;
 use App\Plug\PlugHealth;
 use App\Plug\WebSearch\Client\SpecStreamClient;
-use App\Plug\WebSearch\ProviderAnswer;
 use App\Plug\WebSearch\SearchResult;
 use App\Plug\WebSearch\SearchResultSet;
 use App\Plug\WebSearch\WebSearchCapabilities;
@@ -65,18 +64,10 @@ final readonly class SpecStreamAdapter implements WebSearchProviderInterface, We
             }
         }
 
-        $answer = null;
-        if ($query->wantAnswer) {
-            $answerValue = self::bounded($this->extractAnswerText($data['answer'] ?? null), $maxChars);
-            if (null !== $answerValue) {
-                $answer = new ProviderAnswer($answerValue);
-            }
-        }
-
         return SearchResultSet::fromResults($query->query, $results, [
             'provider' => $this->key(),
             'total' => count($results),
-        ], $answer);
+        ]);
     }
 
     public function health(): PlugHealth
@@ -113,10 +104,8 @@ final readonly class SpecStreamAdapter implements WebSearchProviderInterface, We
             'q' => $q,
             'num' => WebSearchOptionMapper::count($query->options),
             'passages' => 'true',
+            'speed' => 'fast',
         ];
-        if (!$query->wantAnswer) {
-            $params['speed'] = 'fast';
-        }
 
         $language = WebSearchOptionMapper::language($query->options);
         if (null !== $language && 1 === preg_match('/^[a-z]{2}$/', $language)) {
@@ -183,18 +172,6 @@ final readonly class SpecStreamAdapter implements WebSearchProviderInterface, We
             content: self::bounded(\is_string($excerpt) ? $excerpt : null, $maxChars),
             publishedAt: \is_string($published) ? $published : null,
         );
-    }
-
-    private function extractAnswerText(mixed $raw): ?string
-    {
-        if (\is_string($raw) && '' !== trim($raw)) {
-            return trim($raw);
-        }
-        if (\is_array($raw) && \is_string($raw['value'] ?? null) && '' !== trim($raw['value'])) {
-            return trim($raw['value']);
-        }
-
-        return null;
     }
 
     private static function bounded(?string $text, int $maxChars): ?string

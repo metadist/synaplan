@@ -119,7 +119,6 @@ final class SeatModelTakersTest extends TestCase
         'Plug/Rerank/Adapter/HttpRerankAdapter.php#row' => [1, self::RERANK],
         'Plug/Rerank/RerankAdminService.php#list' => [1, self::INSTALLATION],
         'Plug/Rerank/RerankAdminService.php#stores' => [1, self::INSTALLATION],
-        'Plug/WebSearch/Adapter/PerplexityAdapter.php#row' => [1, self::INSTALLATION],
         'Repository/ModelHealthRepository.php#named' => [1, 'Reads the ids of health records from a query result.'],
         'Repository/ModelRepository.php#list' => [2, 'Defines the lookups; these calls are parts of them.'],
         'Repository/ModelRepository.php#row' => [2, 'Defines the lookups; these calls are parts of them.'],

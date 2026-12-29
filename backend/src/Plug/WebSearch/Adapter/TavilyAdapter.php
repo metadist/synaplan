@@ -7,7 +7,6 @@ namespace App\Plug\WebSearch\Adapter;
 use App\Plug\PlugDescriptor;
 use App\Plug\PlugHealth;
 use App\Plug\WebSearch\Client\TavilyClient;
-use App\Plug\WebSearch\ProviderAnswer;
 use App\Plug\WebSearch\SearchResult;
 use App\Plug\WebSearch\SearchResultSet;
 use App\Plug\WebSearch\WebSearchCapabilities;
@@ -54,7 +53,7 @@ final readonly class TavilyAdapter implements WebSearchProviderInterface, WebSea
             'query' => $query->query,
             'max_results' => WebSearchOptionMapper::count($query->options),
             'search_depth' => 'basic',
-            'include_answer' => $query->wantAnswer,
+            'include_answer' => false,
             'topic' => 'general',
         ];
         $days = WebSearchOptionMapper::freshnessDays(WebSearchOptionMapper::freshness($query->options));
@@ -83,15 +82,10 @@ final readonly class TavilyAdapter implements WebSearchProviderInterface, WebSea
             );
         }
 
-        $answer = null;
-        if ($query->wantAnswer && \is_string($payload['answer'] ?? null) && '' !== trim($payload['answer'])) {
-            $answer = new ProviderAnswer($payload['answer']);
-        }
-
         return SearchResultSet::fromResults($query->query, $results, [
             'provider' => $this->key(),
             'total' => count($results),
-        ], $answer);
+        ]);
     }
 
     public function health(): PlugHealth

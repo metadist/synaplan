@@ -38,7 +38,6 @@ const noneCapabilities = {
   language: false,
   siteFilter: false,
   fullContent: false,
-  answer: false,
 }
 
 const keyStatus = {
@@ -79,7 +78,7 @@ describe('WebSearchPlugTab', () => {
           label: 'Tavily',
           docsUrl: 'https://tavily.com/',
           sovereignty: 'US cloud',
-          capabilities: { ...noneCapabilities, freshness: true, fullContent: true, answer: true },
+          capabilities: { ...noneCapabilities, freshness: true, fullContent: true },
           health: { available: false, reason: 'no key' },
           keyStatus,
         },
@@ -96,7 +95,6 @@ describe('WebSearchPlugTab', () => {
         { title: 'Synaplan', url: 'https://synaplan.com' },
         { title: 'Docs', url: 'https://docs.synaplan.com' },
       ],
-      answer: null,
       latencyMs: 12,
       error: null,
       provider: 'brave',
@@ -136,7 +134,6 @@ describe('WebSearchPlugTab', () => {
   it('does not show Answered by when the test query fails', async () => {
     testWebSearch.mockResolvedValue({
       results: [],
-      answer: null,
       latencyMs: 9,
       error: 'Brave search returned HTTP 401',
       provider: 'brave',
@@ -328,6 +325,46 @@ describe('WebSearchPlugTab', () => {
     expect(showError).not.toHaveBeenCalled()
   })
 
+  it('shows no chip for the retired answer field, whatever the API sends', async () => {
+    getWebSearchStatus.mockResolvedValueOnce({
+      providers: [
+        {
+          key: 'tavily',
+          label: 'Tavily',
+          docsUrl: 'https://tavily.com/',
+          sovereignty: 'US cloud',
+          capabilities: { ...noneCapabilities, freshness: true, fullContent: true, answer: true },
+          health: { available: false, reason: 'no key' },
+          keyStatus,
+        },
+        {
+          key: 'exa',
+          label: 'Exa',
+          docsUrl: 'https://exa.ai/',
+          sovereignty: 'US cloud',
+          capabilities: { ...noneCapabilities, siteFilter: true, answer: false },
+          health: { available: false, reason: 'no key' },
+          keyStatus,
+        },
+      ],
+      active: 'brave',
+      fallback: '',
+      userOverrideAllowed: false,
+    })
+
+    const wrapper = mount(WebSearchPlugTab, { global: { stubs: { Icon: true } } })
+    await flushPromises()
+
+    const chips = (key: string) =>
+      wrapper
+        .get(`[data-testid="web-search-card-${key}"]`)
+        .findAll('ul li')
+        .map((chip) => chip.text())
+    expect(chips('tavily')).toHaveLength(2)
+    expect(chips('exa')).toHaveLength(1)
+    expect(wrapper.text()).not.toContain('capability.answer')
+  })
+
   it('renders SpecStream with the EU badge and key input', async () => {
     getWebSearchStatus.mockResolvedValueOnce({
       providers: [
@@ -342,7 +379,6 @@ describe('WebSearchPlugTab', () => {
             language: true,
             siteFilter: true,
             fullContent: true,
-            answer: true,
           },
           health: { available: false, reason: 'SpecStream API key is not configured' },
           keyStatus,
