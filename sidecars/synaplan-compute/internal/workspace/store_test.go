@@ -158,7 +158,7 @@ func TestWorkspaceListsNestedFilesWithRelativePaths(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(sub) != 2 || !(sub[0].Path == "reports/january.csv" || sub[1].Path == "reports/january.csv") {
+	if len(sub) != 2 || (sub[0].Path != "reports/january.csv" && sub[1].Path != "reports/january.csv") {
 		t.Fatalf("%+v", sub)
 	}
 }
@@ -310,4 +310,49 @@ func testStore(t *testing.T) *Store {
 		t.Fatal(err)
 	}
 	return s
+}
+
+// A run that blew its quota loses what it wrote and nothing else: the files
+// from before the run stay, a link it planted goes as an entry, and what the
+// link points at outside the tree is not touched.
+func TestRemoveNewEntriesStaysInsideTheTree(t *testing.T) {
+	t.Parallel()
+	s := testStore(t)
+	meta, err := s.Create("user:1", 16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := s.HostPath(meta.ID)
+	if err := os.MkdirAll(filepath.Join(host, "reports"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(host, "reports", "kept.csv"), []byte("a,b"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	before := s.Snapshot(meta.ID)
+
+	outside := t.TempDir()
+	secret := filepath.Join(outside, "secret.txt")
+	if err := os.WriteFile(secret, []byte("host secret"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(host, "reports", "new.csv"), []byte("c,d"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(host, "way-out")); err != nil {
+		t.Fatal(err)
+	}
+
+	if removed := s.RemoveNewEntries(meta.ID, before); removed != 2 {
+		t.Fatalf("the new file and the link must go, removed %d", removed)
+	}
+	if _, err := os.Stat(filepath.Join(host, "reports", "kept.csv")); err != nil {
+		t.Fatalf("a file from before the run must stay: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(host, "way-out")); !os.IsNotExist(err) {
+		t.Fatalf("the planted link must be gone: %v", err)
+	}
+	if _, err := os.Stat(secret); err != nil {
+		t.Fatalf("a file outside the tree must not be touched: %v", err)
+	}
 }

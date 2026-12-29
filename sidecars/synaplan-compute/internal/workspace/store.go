@@ -241,10 +241,18 @@ func (s *Store) Snapshot(id string) map[string]struct{} {
 
 // RemoveNewEntries deletes every non-directory entry that is not in keep and
 // reports how many it removed. WalkDir never follows symlinks, so a symlink
-// the script planted is removed as an entry, not traversed. Called only
-// while no container has the tree mounted.
+// the script planted is removed as an entry, not traversed. It is called
+// once the container is gone. Should a container still run because its
+// teardown failed, it can swap a folder for a link while the walk is under
+// way; every removal therefore goes through an os.Root of the tree, which
+// refuses a name that leads out of it.
 func (s *Store) RemoveNewEntries(id string, keep map[string]struct{}) int {
 	base := s.hostPath(id)
+	root, err := os.OpenRoot(base)
+	if err != nil {
+		return 0
+	}
+	defer func() { _ = root.Close() }()
 	removed := 0
 	_ = filepath.WalkDir(base, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -257,7 +265,7 @@ func (s *Store) RemoveNewEntries(id string, keep map[string]struct{}) int {
 		if _, kept := keep[filepath.ToSlash(rel)]; kept {
 			return nil
 		}
-		if os.Remove(path) == nil {
+		if root.Remove(rel) == nil {
 			removed++
 		}
 		return nil
@@ -429,7 +437,9 @@ func (s *Store) writeMetaLocked(m *Meta) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(s.metaPath(m.ID), b, 0o640)
+	// 0640 is the service-private file mode here, as in perm.WriteFile
+	// without an owner.
+	return os.WriteFile(s.metaPath(m.ID), b, 0o640) //nolint:gosec // G306, see above
 }
 
 func sniffOpen(f *os.File, name string) string {

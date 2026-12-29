@@ -8,5 +8,36 @@ linters:
     - unused
     - gosec
     - revive
+  exclusions:
+    presets:
+      # A deferred Close on a handle that was only read, the Remove of a
+      # probe file, a print to stdout.
+      - std-error-handling
+      # Doc comments on packages and exported names are not a gate here.
+      - comments
+    rules:
+      # Tests write fixtures with the default modes and open paths they
+      # built themselves.
+      - path: '(_test\.go$|^tests/)'
+        linters:
+          - gosec
+      # perm shares scratch paths with the sandbox uid on purpose: 0770 and
+      # 0660, and world-accessible modes only where chown is not allowed.
+      # Its package comment says why.
+      - path: '^internal/perm/'
+        linters:
+          - gosec
+        text: "G30[16]"
+      # These errors start with the Docker field they are about
+      # (Privileged, Init, Tmpfs), spelled as Docker spells it.
+      - path: '^internal/runner/hostconfig\.go$'
+        linters:
+          - staticcheck
+        text: "ST1005"
+issues:
+  # Report every finding. The defaults stop at 50 per linter and at three of
+  # the same text, so a green run would say less than it seems to.
+  max-issues-per-linter: 0
+  max-same-issues: 0
 run:
   timeout: 5m

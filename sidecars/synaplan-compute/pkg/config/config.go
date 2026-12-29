@@ -14,7 +14,7 @@ const (
 	// devAuthToken is the token the development compose file ships. Everyone
 	// can read it in the repository, so it only counts where COMPUTE_ENV says
 	// this is a development stack.
-	devAuthToken = "synaplan-dev-compute-token-change-me-32b"
+	devAuthToken = "synaplan-dev-compute-token-change-me-32b" //nolint:gosec // G101, see above
 	devEnv       = "dev"
 	// DefaultSandboxUID is nobody:nogroup, the uid the sandbox images ship with.
 	DefaultSandboxUID = 65534

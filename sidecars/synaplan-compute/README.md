@@ -74,12 +74,18 @@ Either grant the service `CAP_CHOWN` (or run it as a uid that owns the scratch v
 ```bash
 make build
 make test    # go test -race ./...
-make lint    # no-shell-guard, go vet, gofmt, node --check on the corpus (+ golangci-lint when installed)
+make lint    # no-shell-guard, go vet, gofmt, node --check on the corpus, golangci-lint (CI fails without it; skipped locally when not installed)
 ```
 
 ## CI
 
-The sidecar is verified with `make test lint` (`go build ./... && go vet ./... && go test -race ./... && gofmt -l cmd internal pkg tests && ./scripts/no-shell-guard.sh && node --check tests/hostile/node/*.js`). All tests are hermetic — no dockerd is required; the live hostile corpus is gated on `COMPUTE_HOSTILE_DOCKER=1`. The repository-root `CI` workflow runs that gate as **Compute Sidecar (Go)** on every push and pull request. A workflow file inside `sidecars/` is not read by GitHub and is therefore not kept here.
+The sidecar is verified with `make test lint` (`go build ./... && go vet ./... && go test -race ./... && gofmt -l cmd internal pkg tests && ./scripts/no-shell-guard.sh && node --check tests/hostile/node/*.js && golangci-lint run ./...`). All tests are hermetic — no dockerd is required; the live hostile corpus is gated on `COMPUTE_HOSTILE_DOCKER=1`. The repository-root `CI` workflow runs that gate as **Compute Sidecar (Go)** when a pull request or a push changes this folder or the CI rules, and on every release tag.
+
+Three things hold in that job:
+
+- **The Go is the one the image is built with.** The job reads the release from the `FROM golang:` line of the `Dockerfile` (`scripts/dockerfile-go-version.sh`). `go.mod` names only the oldest Go the module accepts.
+- **golangci-lint runs.** The job installs a pinned release, and with `CI` set `make lint` fails when the binary is missing. `.golangci.yml` holds the rules and, with its reason, every exception. An exception for one line is a `//nolint:gosec` with the rule and the reason beside it.
+- **A reachable advisory fails the job.** `scripts/go-advisory-gate.mjs` runs `govulncheck` and fails when the code calls a vulnerable function of a required module. A finding in the Go standard library is a warning: its fix is a newer `golang` image. A workflow file inside `sidecars/` is not read by GitHub and is therefore not kept here.
 
 ## Contract
 

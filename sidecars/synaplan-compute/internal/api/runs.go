@@ -83,7 +83,9 @@ func (s *Server) handleCreateRun(w http.ResponseWriter, r *http.Request) {
 
 	s.audit.Log(audit.Event{Event: audit.RunAccepted, RunID: rec.ID, Owner: req.Owner, Image: req.Image, Tier: s.tier.Tier, Limits: req.Limits})
 	writeJSON(w, http.StatusAccepted, contract.RunAccepted{RunID: rec.ID})
-	go s.execute(rec, files)
+	// The run outlives this request: the caller has its 202. rec.ctx is the
+	// run's own context, and cancelling the run ends it.
+	go s.execute(rec, files) //nolint:gosec // G118, see above
 }
 
 func statusFor(code string) int {

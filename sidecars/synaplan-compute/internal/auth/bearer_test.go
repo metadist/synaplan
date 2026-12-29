@@ -57,7 +57,7 @@ func TestHealthBypassesAuth(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	inner := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"ok":true}`))
 	})

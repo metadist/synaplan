@@ -128,16 +128,29 @@ test('keeps a pre-release tag on the full publish path', () => {
   })
 })
 
-test('a docs-only diff tests no sidecar', () => {
-  assert.deepEqual(
-    sidecarsForChange({
-      eventName: 'pull_request',
-      ref: 'refs/pull/2651/merge',
-      files: ['_devextras/planning/AGENTS.md'],
-      mode: 'heavy',
-    }),
-    { compute: false, watchdog: false, egress: false, transcriber: false, voice: false }
-  )
+// The watchdog binary ships inside the backend image, which every heavy run
+// builds and main publishes. The other sidecars have images of their own.
+test('a heavy run outside the sidecars tests the watchdog and no other sidecar', () => {
+  for (const files of [['_devextras/planning/AGENTS.md'], ['backend/src/Kernel.php'], ['frontend/src/App.vue']]) {
+    for (const [eventName, ref] of [
+      ['pull_request', 'refs/pull/2651/merge'],
+      ['push', 'refs/heads/main'],
+    ]) {
+      assert.deepEqual(
+        sidecarsForChange({ eventName, ref, files, mode: 'heavy' }),
+        { compute: false, watchdog: true, egress: false, transcriber: false, voice: false },
+        `${eventName} ${files[0]}`
+      )
+    }
+  }
+})
+
+test('outside a heavy run the watchdog goes by its own paths', () => {
+  const base = { eventName: 'pull_request', ref: 'refs/pull/1/merge' }
+  assert.equal(sidecarsForChange({ ...base, files: ['docs/ADMIN.md'], mode: 'docs' }).watchdog, false)
+  assert.equal(sidecarsForChange({ ...base, files: ['docs/ADMIN.md'] }).watchdog, false)
+  assert.equal(sidecarsForChange({ ...base, files: ['sidecars/synaplan-watchdog/go.mod'] }).watchdog, true)
+  assert.equal(sidecarsForChange({ ...base, files: ['backend/src/Kernel.php'], mode: 'thin' }).watchdog, false)
 })
 
 test('each sidecar runs only for its own paths', () => {
@@ -177,6 +190,16 @@ test('each sidecar runs only for its own paths', () => {
   assert.equal(watchdog.watchdog, true)
   assert.equal(watchdog.compute, false)
   assert.equal(watchdog.egress, false)
+  // The watchdog binary is built in a stage of the backend image.
+  const backendImage = sidecarsForChange({
+    eventName: 'pull_request',
+    ref: 'refs/pull/1/merge',
+    files: ['_docker/backend/Dockerfile'],
+    mode: 'heavy',
+  })
+  assert.equal(backendImage.watchdog, true)
+  assert.equal(backendImage.compute, false)
+  assert.equal(backendImage.egress, false)
   const egress = sidecarsForChange({
     eventName: 'pull_request',
     ref: 'refs/pull/1/merge',
@@ -187,8 +210,15 @@ test('each sidecar runs only for its own paths', () => {
   assert.equal(egress.compute, false)
 })
 
-test('an unknown diff or a CI rule change tests every sidecar', () => {
-  for (const files of [[], ['__unknown__'], ['.github/workflows/ci.yml']]) {
+test('an unknown diff, a CI rule change or a changed sidecar gate script tests every sidecar', () => {
+  for (const files of [
+    [],
+    ['__unknown__'],
+    ['.github/workflows/ci.yml'],
+    ['scripts/dockerfile-go-version.sh'],
+    ['scripts/go-advisory-gate.mjs'],
+    ['scripts/npm-audit-gate.sh'],
+  ]) {
     assert.deepEqual(
       sidecarsForChange({ eventName: 'pull_request', ref: 'refs/pull/1/merge', files, mode: 'heavy' }),
       { compute: true, watchdog: true, egress: true, transcriber: true, voice: true },

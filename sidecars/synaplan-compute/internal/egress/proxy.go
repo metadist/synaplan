@@ -44,11 +44,11 @@ func CheckAllowList(cfg Config, eg contract.Egress) ([]string, error) {
 	if !cfg.Enabled {
 		return nil, &Refused{Code: contract.ErrEgressNotAllowed, Message: "egress is disabled"}
 	}
-	max := cfg.MaxHosts
-	if max <= 0 {
-		max = 8
+	limit := cfg.MaxHosts
+	if limit <= 0 {
+		limit = 8
 	}
-	if len(eg.Allow) > max {
+	if len(eg.Allow) > limit {
 		return nil, &Refused{Code: contract.ErrEgressNotAllowed, Message: "too many egress hosts"}
 	}
 	names := make([]string, 0, len(eg.Allow))

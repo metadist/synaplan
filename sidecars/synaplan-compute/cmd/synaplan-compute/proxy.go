@@ -34,7 +34,10 @@ func runProxy() {
 		Upstream:      os.Getenv("EGRESS_UPSTREAM"),
 		UpstreamToken: os.Getenv("EGRESS_UPSTREAM_TOKEN"),
 		OnRefused: func(host string, p int, reason string) {
-			log.Printf("proxy: run=%s refused %s:%d (%s)", runID, host, p, reason)
+			// The compute service sets EGRESS_RUN_ID when it starts this proxy.
+			// The host is the request's URL or Host header as net/http read it,
+			// and net/http takes no control character in either.
+			log.Printf("proxy: run=%s refused %s:%d (%s)", runID, host, p, reason) //nolint:gosec // G706, see above
 		},
 	})
 	httpSrv := &http.Server{
@@ -43,7 +46,8 @@ func runProxy() {
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	go func() {
-		log.Printf("proxy: listening on :%s for %d host(s)", port, len(allow))
+		// EGRESS_PORT is set by the compute service, not by the run.
+		log.Printf("proxy: listening on :%s for %d host(s)", port, len(allow)) //nolint:gosec // G706, see above
 		if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("proxy: %v", err)
 		}

@@ -225,7 +225,7 @@ func ValidateHardened(cfg container.Config, hc container.HostConfig, p Policy) e
 	if hc.MemorySwap != hc.Memory {
 		return fmt.Errorf("MemorySwap must equal Memory (no extra swap)")
 	}
-	if hc.NanoCPUs <= 0 && !(hc.CPUQuota > 0 && hc.CPUPeriod > 0) {
+	if hc.NanoCPUs <= 0 && (hc.CPUQuota <= 0 || hc.CPUPeriod <= 0) {
 		return fmt.Errorf("NanoCPUs or CPUQuota/CPUPeriod must be set")
 	}
 	if len(hc.Tmpfs) == 0 {
