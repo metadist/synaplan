@@ -75,6 +75,13 @@
               />
               {{ $t('assistants.triggers.on') }}
             </label>
+            <span
+              v-if="taskLine(event.id)"
+              class="txt-secondary text-sm"
+              :data-testid="`text-task-status-${event.id}`"
+            >
+              {{ taskLine(event.id) }}
+            </span>
             <button
               type="button"
               class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
@@ -118,6 +125,13 @@
                 />
                 {{ $t('assistants.triggers.on') }}
               </label>
+              <span
+                v-if="taskLine(item.id)"
+                class="txt-secondary text-sm"
+                :data-testid="`text-task-status-${item.id}`"
+              >
+                {{ taskLine(item.id) }}
+              </span>
               <button
                 type="button"
                 class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
@@ -207,9 +221,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { agentsApi, emptyAgentDraft, type AgentDraft } from '@/services/api/agentsApi'
+import { useAgentTriggerState } from '@/composables/useAgentTriggerState'
+import { emptyAgentDraft, type AgentDraft } from '@/services/api/agentsApi'
 import { listWidgets } from '@/services/api/widgetsApi'
 import { useAgentsStore } from '@/stores/agents'
 import { useAuthStore } from '@/stores/auth'
@@ -225,8 +240,20 @@ const auth = useAuthStore()
 const { t } = useI18n()
 const picker = ref('')
 const eventKind = ref('')
-const savedTasksEnabled = ref(true)
-const availableKinds = ref<string[]>(['mail', 'widget', 'whatsapp', 'api', 'mcp', 'desktop'])
+const { savedTasksEnabled, availableKinds, taskStatus } = useAgentTriggerState()
+
+const TASK_STATUS_KEYS = {
+  on: 'assistants.triggers.taskOn',
+  off: 'assistants.triggers.taskOff',
+  paused_auto: 'assistants.triggers.taskPausedAuto',
+} as const
+
+/** How the saved task behind a schedule or mail rule is right now, in words. */
+function taskLine(id: string | undefined): string {
+  const status = taskStatus(id)
+
+  return status ? t(TASK_STATUS_KEYS[status]) : ''
+}
 
 const events = computed((): TriggerEvent[] => store.current?.draft?.triggers.events ?? [])
 const schedules = computed((): TriggerSchedule[] => store.current?.draft?.triggers.schedules ?? [])
@@ -385,18 +412,4 @@ function sentenceForSchedule(item: TriggerSchedule): string {
 function isDepartmentMail(event: TriggerEvent): boolean {
   return event.kind === 'mail' && Boolean(event.department)
 }
-
-onMounted(async () => {
-  const id = store.current?.id
-  if (id == null) {
-    return
-  }
-  try {
-    const resolved = await agentsApi.triggers(id)
-    savedTasksEnabled.value = resolved.savedTasksEnabled
-    availableKinds.value = resolved.availableKinds
-  } catch {
-    savedTasksEnabled.value = true
-  }
-})
 </script>
