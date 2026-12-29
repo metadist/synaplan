@@ -279,26 +279,19 @@ final readonly class ApprovalService
     }
 
     /**
-     * Whether the card offers "Always allow": only where the click is kept and
-     * the next call like this one runs without asking. A skill keeps it for
-     * chats and tasks ({@see Policy\SkillSettings::decorate} says when). An MCP tool
-     * keeps it on its connection, but a task asks before it writes there all
-     * the same. Any other tool keeps it for the person's chats, so only when a
-     * chat run asked.
+     * Whether "Always allow" on this approval keeps anything. A skill keeps it
+     * as the person's choice and an MCP tool on its connection, both narrowed
+     * for the viewer ({@see Policy\SkillSettings::decorate},
+     * {@see \App\Service\Mcp\Permissions\McpApprovalConnection::decorate}).
+     * Any other tool keeps it for the person's chats, so only when a chat run
+     * asked: no other path reads that list.
      */
     private function offersAlwaysAllow(Approval $approval): bool
     {
-        if (!$this->canAlwaysAllow($approval)) {
-            return false;
-        }
-        if (null !== SkillChoices::capabilityOfName($approval->getTool())) {
-            return true;
-        }
-        if (str_starts_with($approval->getTool(), 'mcp:')) {
-            return ApprovalReference::KIND_TASK_RUN !== ApprovalReference::parse($approval->getRequestedBy())->kind;
-        }
-
-        return $this->askedByChatRun($approval);
+        return $this->canAlwaysAllow($approval)
+            && (null !== SkillChoices::capabilityOfName($approval->getTool())
+                || str_starts_with($approval->getTool(), 'mcp:')
+                || $this->askedByChatRun($approval));
     }
 
     private function askedByChatRun(Approval $approval): bool

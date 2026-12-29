@@ -75,7 +75,7 @@ final class ApprovalServiceAlwaysAllowTest extends TestCase
         yield 'an own tool in a step of a chat answer: nothing would be kept' => ['chat:12', 'custom:crm', 'write', false];
         yield 'a connected tool in a chat run' => [$run, 'mcp:3:create_issue', 'write', true];
         yield 'a connected tool a hub client calls' => ['hub:4', 'mcp:3:create_issue', 'write', true];
-        yield 'a connected tool in a saved task: the task asks again' => ['task_run:3:n2', 'mcp:3:create_issue', 'write', false];
+        yield 'a connected tool in a saved task: its connection keeps it' => ['task_run:3:n2', 'mcp:3:create_issue', 'write', true];
         yield 'a skill in a saved task: kept as the choice for the skill' => ['task_run:3:n2', 'skill:calendar_event', 'write', true];
         yield 'a tool that deletes' => [$run, 'custom:wipe', 'destructive', false];
         yield 'a public link, which asks every time' => [$run, 'skill:share_link', 'write', false];

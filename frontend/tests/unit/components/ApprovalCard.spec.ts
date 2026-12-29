@@ -103,16 +103,20 @@ describe('ApprovalCard', () => {
     )
   })
 
-  it('says always allow on any other tool covers all chats', () => {
+  it('says always allow on any other tool covers chats, and that agents still ask', () => {
     const wrapper = mountCard(approval({ tool: 'custom:crm' }))
     expect(wrapper.get('[data-testid="approval-always-allow"]').text()).toBe(
-      'Always allow in all chats'
+      'Always allow in chats'
+    )
+    expect(wrapper.get('[data-testid="approval-always-allow-hint"]').text()).toContain(
+      'Chats with an agent still ask'
     )
   })
 
-  it('has no always allow where the server says nothing would be kept', () => {
-    const wrapper = mountCard(approval({ tool: 'custom:crm', canAlwaysAllow: false }), false)
+  it('has no always allow where the server does not offer it', () => {
+    const wrapper = mountCard(approval({ tool: 'custom:crm', canAlwaysAllow: false }))
     expect(wrapper.find('[data-testid="approval-always-allow"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="approval-always-allow-hint"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="approval-approve"]').exists()).toBe(true)
   })
 
@@ -135,7 +139,7 @@ describe('ApprovalCard', () => {
     expect(kept.find('[data-testid="approval-always-allow"]').exists()).toBe(false)
     expect(kept.find('[data-testid="approval-always-allow-hint"]').exists()).toBe(false)
 
-    const other = mountCard(approval({ tool: 'email.send' }))
+    const other = mountCard(approval())
     expect(other.find('[data-testid="approval-always-allow-hint"]').exists()).toBe(false)
   })
 

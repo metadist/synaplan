@@ -344,8 +344,9 @@ you made; tools you had left untouched on such a server now ask.
 
 - **Always allow** on an approval card sets that tool to Auto on your
   connection. It is offered for write tools only, never for destructive ones,
-  and never lifts a Block. The approval of a saved task does not offer it,
-  because the task keeps asking.
+  and never lifts a Block. A tool that is on Auto already does not offer it:
+  something else asked, such as a saved task, and the click would change
+  nothing.
 - **Saved tasks and unattended runs** keep asking before they write, even for
   an Auto tool, unless the step explicitly allows it. Auto set in chat does
   not unlock them.
