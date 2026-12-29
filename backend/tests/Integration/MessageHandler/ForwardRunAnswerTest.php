@@ -35,6 +35,9 @@ final class ForwardRunAnswerTest extends KernelTestCase
     /** @var list<string> what the phone got */
     private array $sent = [];
 
+    /** @var list<array{run: string, note: string, locked: bool}> how things stood when each part went out */
+    private array $atSend = [];
+
     private bool $gatewayFails = false;
 
     protected function setUp(): void
@@ -116,12 +119,13 @@ final class ForwardRunAnswerTest extends KernelTestCase
         $channel = $this->createStub(MessageForwardingService::class);
         $channel->method('forwardIfNeeded')->willReturnCallback(function (Chat $chat, string $part) use ($runId): void {
             $connection = $this->em->getConnection();
-            self::assertFalse($connection->isTransactionActive(), 'Nothing waits for the gateway while the row is locked.');
-            self::assertStringStartsWith($runId.':', (string) $connection->fetchOne(
-                'SELECT BMETAVALUE FROM BMESSAGEMETA WHERE BMESSAGEID = ? AND BMETAKEY = ?',
-                [$this->messageId, MessageMeta::KEY_FORWARDED],
-            ), 'The message notes the run before anything is sent.');
             $this->sent[] = $part;
+            // Only noted here: the job catches what the gateway throws, a failed assertion too.
+            $this->atSend[] = [
+                'run' => $runId,
+                'note' => (string) $connection->fetchOne('SELECT BMETAVALUE FROM BMESSAGEMETA WHERE BMESSAGEID = ? AND BMETAKEY = ?', [$this->messageId, MessageMeta::KEY_FORWARDED]),
+                'locked' => $connection->isTransactionActive(),
+            ];
             if ($this->gatewayFails) {
                 throw new \RuntimeException('The gateway is away.');
             }
@@ -136,5 +140,10 @@ final class ForwardRunAnswerTest extends KernelTestCase
             $channel,
             new NullLogger(),
         ))(new ForwardRunAnswerCommand($runId, $this->messageId, $text, mb_strlen($text)));
+
+        foreach ($this->atSend as ['run' => $run, 'note' => $note, 'locked' => $locked]) {
+            self::assertStringStartsWith($run.':', $note, 'The message notes the run before anything is sent.');
+            self::assertFalse($locked, 'Nothing waits for the gateway while the row is locked.');
+        }
     }
 }

@@ -19,8 +19,9 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 /**
  * An answer goes out at most once. The message notes the run before anything
  * is sent, under a lock on its row, so a job that comes twice, or two workers
- * with the same answer, send it once. The price is that an answer whose
- * sending fails halfway is not sent again; the chat in the app has it.
+ * with the same answer, send it once. The price: an answer is not sent again
+ * when its sending fails, or when the worker dies between the note and the
+ * request. The chat in the app has it.
  *
  * A run that goes on where an ended one stopped writes below that run's text
  * in the same message. Only what the channel does not have yet goes out: the
