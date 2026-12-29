@@ -6,12 +6,14 @@ namespace App\Tests\Unit\Service\Memory;
 
 use App\Entity\Message;
 use App\Entity\User;
+use App\Repository\ChatBeginQuery;
 use App\Service\Digest\DigestSearchService;
 use App\Service\Digest\MessageDigestConfig;
 use App\Service\Feedback\FeedbackConfigService;
 use App\Service\Infrastructure\PerfTimer;
 use App\Service\Knowledge\KnowledgeContextFormatter;
 use App\Service\Memory\ChatMemoryContextLoader;
+use App\Service\Memory\ConversationTimes;
 use App\Service\Memory\UserMemoryService;
 use App\Service\Message\Chat\ConversationHistoryRenderer;
 use App\Service\ModelConfigService;
@@ -62,10 +64,95 @@ final class MemoryBlockKnowsTheConversationTest extends TestCase
         self::assertStringContainsString("| newer than everything said here before the user's last message] favorite_color:", $context);
     }
 
+    public function testAFailedTurnIsNotCountedBecauseThePromptLeavesItOut(): void
+    {
+        $failed = $this->said('IN', self::SAID + 300, 'Welche Farbe mag ich?');
+        $failed->setTopic(Message::FAILED_TOPIC);
+        $error = $this->said('OUT', self::SAID + 305, 'Das hat nicht geklappt.');
+        $error->setTopic(Message::FAILED_TOPIC);
+
+        $context = $this->contextFor(self::SAID + 60, [
+            $this->said('IN', self::SAID, 'Meine Lieblingsfarbe ist Teal.'),
+            $this->said('OUT', self::SAID + 5, 'Notiert.'),
+            $failed,
+            $error,
+        ]);
+
+        // The user's last message the model sees is the one about Teal, and it is older than the change.
+        self::assertStringContainsString('| newer than everything said here so far] favorite_color:', $context);
+    }
+
+    public function testAFailedTurnBeforeTheChangeDoesNotCountAsSaid(): void
+    {
+        $failed = $this->said('IN', self::SAID, 'Meine Lieblingsfarbe ist Teal.');
+        $failed->setTopic(Message::FAILED_TOPIC);
+
+        $context = $this->contextFor(self::SAID + 60, [
+            $failed,
+            $this->said('IN', self::SAID + 300, 'Ich mag inzwischen Blau.'),
+            $this->said('OUT', self::SAID + 305, 'Alles klar.'),
+        ]);
+
+        self::assertStringContainsString('[ID: 9 | updated 2027-01-15] favorite_color:', $context);
+    }
+
+    public function testAnIncognitoChatHasNoTimesToGoBy(): void
+    {
+        // The history comes with the request and gets made-up times just before "now".
+        $context = $this->contextFor(time() - 2, [
+            $this->said('IN', time() - 3, 'Meine Lieblingsfarbe ist Teal.'),
+            $this->said('OUT', time() - 2, 'Notiert.'),
+        ], ['incognito' => true]);
+
+        self::assertStringNotContainsString('newer than everything', self::memoryLines($context));
+    }
+
+    public function testAMemoryChangedSinceTheConversationBeganWinsOverItsSummary(): void
+    {
+        // The statement about Teal is only in the summary; every replayed message is newer than the change.
+        $context = $this->contextFor(self::SAID + 60, [
+            $this->said('IN', self::SAID + 300, 'Wie wird das Wetter?'),
+            $this->said('OUT', self::SAID + 305, 'Sonnig.'),
+            $this->said('IN', self::SAID + 400, 'Danke.'),
+            $this->said('OUT', self::SAID + 405, 'Gern.'),
+        ], ['conversation_summary' => 'The user said their favourite colour is teal.'], chatBegan: self::SAID);
+
+        self::assertStringContainsString("| newer than everything said here before the user's last 2 messages] favorite_color:", $context);
+        self::assertStringContainsString(KnowledgeContextFormatter::SUMMARY_IS_OLDER_RULE, $context);
+    }
+
+    public function testAMemoryOlderThanTheWholeConversationDoesNotWinOverItsSummary(): void
+    {
+        $context = $this->contextFor(self::SAID - 86400, [
+            $this->said('IN', self::SAID + 300, 'Wie wird das Wetter?'),
+            $this->said('OUT', self::SAID + 305, 'Sonnig.'),
+        ], ['conversation_summary' => 'The user said they moved to Hamburg.'], chatBegan: self::SAID);
+
+        self::assertStringContainsString('[ID: 9 | updated 2027-01-14] favorite_color:', $context);
+        self::assertStringNotContainsString(KnowledgeContextFormatter::SUMMARY_IS_OLDER_RULE, $context);
+    }
+
+    public function testWithoutASummaryTheChatsBeginningIsNotLookedUp(): void
+    {
+        $chatBegin = $this->createMock(ChatBeginQuery::class);
+        $chatBegin->expects(self::never())->method('firstMessageTime');
+
+        $this->contextFor(self::SAID + 300, [
+            $this->said('IN', self::SAID, 'Meine Lieblingsfarbe ist Teal.'),
+        ], [], $chatBegin);
+    }
+
+    /** The lines of the memory list, without the rule that names the marks. */
+    private static function memoryLines(string $context): string
+    {
+        return strstr($context, "\n\n".KnowledgeContextFormatter::MEMORIES_ARE_CURRENT_RULE, true) ?: $context;
+    }
+
     /**
      * @param array<int, Message|array{role: string, content: string}> $thread
+     * @param array<string, mixed>                                     $options
      */
-    private function contextFor(int $memoryChangedAt, array $thread): string
+    private function contextFor(int $memoryChangedAt, array $thread, array $options = [], ?ChatBeginQuery $chatBegin = null, ?int $chatBegan = null): string
     {
         $memories = $this->createStub(UserMemoryService::class);
         $memories->method('isAvailable')->willReturn(true);
@@ -86,6 +173,7 @@ final class MemoryBlockKnowsTheConversationTest extends TestCase
             $this->createStub(ConversationHistoryRenderer::class),
             new NullLogger(),
             ProjectWallStub::open(),
+            new ConversationTimes($this->failedTurnsKnown(), $chatBegin ?? $this->chatBegin($chatBegan)),
         );
 
         $question = new Message();
@@ -95,7 +183,24 @@ final class MemoryBlockKnowsTheConversationTest extends TestCase
         $user = $this->createStub(User::class);
         $user->method('isMemoriesEnabled')->willReturn(true);
 
-        return $loader->loadMemories($question, $user, [], ['intent' => 'chat'], null, static fn (): ?array => null, new PerfTimer(), $thread)['context'];
+        return $loader->loadMemories($question, $user, $options, ['intent' => 'chat'], null, static fn (): ?array => null, new PerfTimer(), $thread)['context'];
+    }
+
+    /** The one rule of the renderer this test needs: which turn the prompt leaves out. */
+    private function failedTurnsKnown(): ConversationHistoryRenderer
+    {
+        $history = $this->createStub(ConversationHistoryRenderer::class);
+        $history->method('isFailedTurn')->willReturnCallback(static fn (Message $said): bool => Message::FAILED_TOPIC === $said->getTopic());
+
+        return $history;
+    }
+
+    private function chatBegin(?int $began): ChatBeginQuery
+    {
+        $chatBegin = $this->createStub(ChatBeginQuery::class);
+        $chatBegin->method('firstMessageTime')->willReturn($began);
+
+        return $chatBegin;
     }
 
     private function said(string $direction, int $at, string $text): Message

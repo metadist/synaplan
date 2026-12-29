@@ -39,6 +39,7 @@ final readonly class ChatMemoryContextLoader
         private ConversationHistoryRenderer $history,
         private LoggerInterface $logger,
         private ProjectMemoryWall $wall,
+        private ConversationTimes $conversation,
     ) {
     }
 
@@ -253,10 +254,11 @@ final readonly class ChatMemoryContextLoader
 
         $memoriesContext = '';
         if (!empty($loadedMemories)) {
-            $memoriesContext = $this->knowledgeContextFormatter->formatMemoriesContext($loadedMemories, array_values(array_map(
-                static fn (Message $said): array => ['at' => $said->getUnixTimestamp(), 'user' => 'IN' === $said->getDirection()],
-                array_filter($thread, static fn (mixed $said): bool => $said instanceof Message),
-            )));
+            $memoriesContext = $this->knowledgeContextFormatter->formatMemoriesContext(
+                $loadedMemories,
+                $this->conversation->earlier($message, $thread, $options),
+                $this->conversation->summarizedSince($message, $options),
+            );
 
             $this->logger->info('ChatHandler: User memories loaded', [
                 'user_id' => Message::personOf($message),
