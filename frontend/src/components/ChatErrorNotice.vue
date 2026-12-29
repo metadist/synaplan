@@ -42,12 +42,7 @@ const title = computed(() =>
 )
 
 const suggestsOtherModel = computed(() => chatErrorSuggestsOtherModel(props.errorReason))
-const showRetry = computed(() => {
-  if (!suggestsOtherModel.value) {
-    return false
-  }
-  return props.canRetryModel !== false
-})
+const showRetry = computed(() => suggestsOtherModel.value && props.canRetryModel !== false)
 
 const explanation = computed(() => {
   const streamed = props.errorMessage?.trim() ?? ''
@@ -133,7 +128,11 @@ const retry = () => {
         <p v-if="onlySameModel" class="text-sm txt-secondary" data-testid="chat-error-same-model">
           {{ t('chatError.retrySameHint') }}
         </p>
-        <p v-else-if="!showRetry" class="text-sm txt-secondary" data-testid="chat-error-no-retry">
+        <p
+          v-else-if="!suggestsOtherModel"
+          class="text-sm txt-secondary"
+          data-testid="chat-error-no-retry"
+        >
           {{ t('chatError.noRetry') }}
         </p>
       </div>

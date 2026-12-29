@@ -173,7 +173,7 @@
                     type="text"
                     maxlength="100"
                     :disabled="isUploading"
-                    class="flex-1 bg-transparent text-sm txt-primary placeholder:txt-secondary/60 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                    class="flex-1 bg-transparent text-sm txt-primary focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed"
                     :placeholder="$t('files.newFolderInputPlaceholder')"
                     data-testid="input-new-folder-toolbar"
                     @keyup.enter="createNewFolder"
@@ -318,7 +318,7 @@
                       <input
                         v-model="groupKeyword"
                         type="text"
-                        class="w-full pl-9 pr-3 py-2 text-sm rounded-xl bg-black/[0.03] dark:bg-white/[0.03] txt-primary placeholder:txt-secondary/50 focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
+                        class="w-full pl-9 pr-3 py-2 text-sm rounded-xl bg-black/[0.03] dark:bg-white/[0.03] txt-primary focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
                         :placeholder="$t('files.folderPicker.newPlaceholder')"
                         data-testid="input-new-folder"
                         @keyup.enter="(confirmNewFolder(), (folderPickerOpen = false))"
@@ -361,7 +361,7 @@
                   <input
                     v-model="searchQuery"
                     type="text"
-                    class="w-full pl-9 pr-8 py-2 text-sm rounded-xl bg-black/[0.04] dark:bg-white/[0.04] border border-black/[0.06] dark:border-white/[0.06] txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/30 transition-all"
+                    class="w-full pl-9 pr-8 py-2 text-sm rounded-xl bg-black/[0.04] dark:bg-white/[0.04] border border-black/[0.06] dark:border-white/[0.06] txt-primary focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/30 transition-all"
                     :placeholder="$t('files.searchPlaceholder')"
                     :aria-label="$t('files.searchPlaceholder')"
                     data-testid="input-search"
@@ -389,7 +389,7 @@
                   <span class="hidden sm:inline">{{ $t('files.filterToggle') }}</span>
                   <span
                     v-if="activeFilterCount > 0"
-                    class="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[11px] font-bold bg-[var(--brand)] text-white"
+                    class="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[11px] font-bold bg-[var(--brand)] text-on-brand"
                   >
                     {{ activeFilterCount }}
                   </span>
@@ -411,7 +411,7 @@
                   <span class="hidden sm:inline">{{ $t('iam.sharedWithMe') }}</span>
                   <span
                     v-if="sharedFolders.length > 0"
-                    class="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[11px] font-bold bg-[var(--brand)] text-white"
+                    class="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[11px] font-bold bg-[var(--brand)] text-on-brand"
                   >
                     {{ sharedFolders.length }}
                   </span>
@@ -432,7 +432,7 @@
                   <span class="hidden sm:inline">{{ $t('files.tabIncoming') }}</span>
                   <span
                     v-if="incomingCount > 0"
-                    class="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[11px] font-bold bg-[var(--brand)] text-white"
+                    class="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[11px] font-bold bg-[var(--brand)] text-on-brand"
                   >
                     {{ incomingCount }}
                   </span>
@@ -739,8 +739,8 @@
                           class="absolute -top-1 -right-2.5 inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[11px] font-bold transition-all duration-200"
                           :class="
                             folderDropTarget === folder.name
-                              ? 'bg-[var(--brand)] text-white'
-                              : 'bg-[var(--brand)]/15 text-[var(--brand)] group-hover/f:bg-[var(--brand)] group-hover/f:text-white'
+                              ? 'bg-[var(--brand)] text-on-brand'
+                              : 'bg-[var(--brand)]/15 text-[var(--brand)] group-hover/f:bg-[var(--brand)] group-hover/f:text-on-brand'
                           "
                         >
                           {{ folder.count }}
@@ -824,7 +824,7 @@
                 <button
                   v-if="canCombineSelected"
                   type="button"
-                  class="px-4 py-2 rounded-xl bg-[var(--brand)] text-white hover:opacity-90 transition-colors flex items-center gap-2 text-sm"
+                  class="px-4 py-2 rounded-xl bg-[var(--brand)] text-on-brand hover:opacity-90 transition-colors flex items-center gap-2 text-sm"
                   data-testid="btn-combine-selected"
                   @click="combineSelected"
                 >
@@ -1013,7 +1013,7 @@
               >
                 {{ $t('files.yourFiles') }}
               </button>
-              <Icon icon="heroicons:chevron-right" class="w-3 h-3 txt-secondary/30 shrink-0" />
+              <Icon icon="heroicons:chevron-right" class="w-3 h-3 txt-tertiary shrink-0" />
               <Icon
                 icon="heroicons:folder-open-solid"
                 class="w-4 h-4 text-[var(--brand)] shrink-0"
@@ -1055,7 +1055,7 @@
               <button
                 v-if="canCombineSelected && !openSharedFolder"
                 type="button"
-                class="px-4 py-2 rounded-xl bg-[var(--brand)] text-white hover:opacity-90 transition-colors flex items-center gap-2 text-sm"
+                class="px-4 py-2 rounded-xl bg-[var(--brand)] text-on-brand hover:opacity-90 transition-colors flex items-center gap-2 text-sm"
                 data-testid="btn-combine-selected"
                 @click="combineSelected"
               >

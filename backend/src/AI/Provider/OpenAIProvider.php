@@ -37,7 +37,7 @@ use App\AI\StructuredOutput\StructuredOutputTranslator;
 use App\AI\Tool\CatalogToolUse;
 use App\AI\Vision\VisionReply;
 use App\Service\Chat\ProviderTranscriptCapture;
-use OpenAI;
+use Psr\Http\Client\ClientInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -58,11 +58,12 @@ class OpenAIProvider implements ChatProviderInterface, ToolCallingChatProviderIn
      * $apiKey is an explicit override (tests, custom wiring) that wins over
      * the ProviderKeyStore. Production wiring passes only the store, so keys
      * saved in the admin UI (or imported from env) apply without a restart.
-     * $sdkFactory builds the SDK client for a key (`\OpenAI::client()` when
-     * absent) and $curl sends the gpt-image request; tests pass doubles of
-     * both, so no request leaves the process.
+     * $sdkHttp builds what the SDK sends with ($httpClient when absent) and
+     * $curl sends the gpt-image request; tests pass doubles of both, so no
+     * request leaves the process. It is a closure because the container would
+     * fill a ClientInterface by itself.
      *
-     * @param (\Closure(string): OpenAI\Client)|null $sdkFactory
+     * @param (\Closure(): ClientInterface)|null $sdkHttp
      */
     public function __construct(
         LoggerInterface $logger,
@@ -73,10 +74,10 @@ class OpenAIProvider implements ChatProviderInterface, ToolCallingChatProviderIn
         ?ProviderKeyStore $keyStore = null,
         StructuredOutputTranslator $structuredOutputTranslator = new StructuredOutputTranslator(new StructuredOutputCapability()),
         ?ProviderTranscriptCapture $transcripts = null,
-        ?\Closure $sdkFactory = null,
+        ?\Closure $sdkHttp = null,
         ?OpenAICurlTransport $curl = null,
     ) {
-        $this->api = new OpenAIApiClient($httpClient, $curl ?? new OpenAICurlTransport($httpClient), $apiKey, $keyStore, $sdkFactory);
+        $this->api = new OpenAIApiClient($httpClient, $curl ?? new OpenAICurlTransport($httpClient), $apiKey, $keyStore, $sdkHttp);
         $this->responses = new OpenAIResponses($this->api, $logger, $transcripts);
         $this->chat = new OpenAIChat($this->api, $this->responses, $logger, $structuredOutputTranslator, $storeResponses);
         $this->embedding = new OpenAIEmbedding($this->api);

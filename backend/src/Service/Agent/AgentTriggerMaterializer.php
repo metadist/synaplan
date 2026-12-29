@@ -80,7 +80,7 @@ final readonly class AgentTriggerMaterializer
     /**
      * @return array{0: array<array-key, mixed>, 1: array<array-key, mixed>} the events and the schedules of the definition that is live
      */
-    private function triggers(Agent $agent): array
+    public function triggers(Agent $agent): array
     {
         $triggers = $this->definition($agent)->toArray()['triggers'] ?? ['events' => [], 'schedules' => []];
 
@@ -209,11 +209,10 @@ final readonly class AgentTriggerMaterializer
         $parts = explode(':', $mailbox, 2);
         $accountId = isset($parts[1]) ? (int) $parts[1] : 0;
         $rule = is_array($event['rule'] ?? null) ? $event['rule'] : [];
-        $name = 'Mail · '.$mailbox;
         $this->savedTasks->upsertAgentTrigger(
             $agent->getOwnerId(),
             $agent->getPromptId(),
-            $name,
+            AgentTriggerTasks::mailName($mailbox),
             $key,
             [
                 'enabled' => true,

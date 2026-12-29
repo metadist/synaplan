@@ -117,7 +117,7 @@ async function handleDelete(memory: UserMemory) {
         <input
           v-model="searchQuery"
           type="text"
-          class="w-full surface-card pl-10 pr-4 py-3 rounded-xl txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-brand"
+          class="w-full surface-card pl-10 pr-4 py-3 rounded-xl txt-primary focus:outline-none focus:ring-2 focus:ring-brand"
           :placeholder="t('memories.search.placeholder')"
         />
       </div>

@@ -187,17 +187,44 @@ final class OpenAIResponsesFormat
     public static function normalizeResponsesUsage(array $responseData): array
     {
         $usage = $responseData['usage'] ?? [];
+        $prompt = $usage['input_tokens'] ?? 0;
+        $read = $usage['input_tokens_details']['cached_tokens'] ?? 0;
 
         return [
-            'prompt_tokens' => $usage['input_tokens'] ?? 0,
+            'prompt_tokens' => $prompt,
             'completion_tokens' => $usage['output_tokens'] ?? 0,
             'total_tokens' => $usage['total_tokens'] ?? 0,
-            'cached_tokens' => $usage['input_tokens_details']['cached_tokens'] ?? 0,
+            'cached_tokens' => $read,
             // OpenAI reports cache writes as `cache_write_tokens`; the internal
-            // key keeps Anthropic's name. Reading the wrong key silently billed
-            // written tokens as ordinary input (1.0x instead of 1.25x).
-            'cache_creation_tokens' => $usage['input_tokens_details']['cache_write_tokens'] ?? 0,
+            // key keeps Anthropic's name. The SDK drops them; see withCacheWrites().
+            // Read and written tokens are parts of the prompt, so together they
+            // are never billed as more than it, whatever the answer says.
+            'cache_creation_tokens' => min($usage['input_tokens_details']['cache_write_tokens'] ?? 0, max(0, $prompt - $read)),
         ];
+    }
+
+    /**
+     * The answer as the SDK read it, with the tokens written to the cache as
+     * OpenAI sent them. The SDK keeps only `cached_tokens` of the input
+     * details (openai-php/client 0.22), so written tokens, which cost more
+     * than plain input, were billed as plain input. An answer that names no
+     * such count gets none.
+     *
+     * @param array<string, mixed> $read
+     * @param mixed                $sent the same answer, decoded from the response body
+     *
+     * @return array<string, mixed>
+     */
+    public static function withCacheWrites(array $read, mixed $sent): array
+    {
+        $usage = \is_array($sent) ? ($sent['usage'] ?? null) : null;
+        $details = \is_array($usage) ? ($usage['input_tokens_details'] ?? null) : null;
+        $written = \is_array($details) ? ($details['cache_write_tokens'] ?? null) : null;
+        if (\is_int($written) && \is_array($read['usage'] ?? null)) {
+            $read['usage']['input_tokens_details']['cache_write_tokens'] = $written;
+        }
+
+        return $read;
     }
 
     /**

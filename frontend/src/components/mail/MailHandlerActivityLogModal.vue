@@ -249,7 +249,7 @@ const detailsByEntryId = computed<Record<number, Array<{ key: string; value: str
 
             <!-- Empty state -->
             <div v-else-if="!hasLogs" class="py-12 text-center" data-testid="mail-activity-empty">
-              <ClockIcon class="w-10 h-10 txt-secondary/40 mx-auto mb-3" />
+              <ClockIcon class="w-10 h-10 txt-tertiary mx-auto mb-3" />
               <p class="text-sm font-medium txt-primary">{{ t('mail.activity.empty') }}</p>
               <p class="text-xs txt-secondary mt-1">{{ t('mail.activity.emptyDescription') }}</p>
             </div>

@@ -1462,8 +1462,8 @@
           "document": "{who}, {tool} ile bir belgeyi düzenledi. {outcome}.",
           "mcp": "{who}, bağlı bir sunucuda {tool} çalıştırdı. {outcome}.",
           "custom": "{who}, {tool} aracını çağırdı. {outcome}.",
-          "compute": "{who}, {tool} ile kod çalıştırdı. {outcome}.",
-          "skill": "{who}, {tool} becerisini kullandı. {outcome}.",
+          "compute": "{who} kod çalıştırdı. {outcome}.",
+          "skill": "{who}, “{tool}” becerisini kullandı. {outcome}.",
           "plugin": "{who} bir uygulama aracı kullandı, {tool}. {outcome}.",
           "builtin": "{who} yerleşik bir araç kullandı, {tool}. {outcome}.",
           "unknown": "{who}, {tool} çalıştırdı. {outcome}."
@@ -1617,7 +1617,8 @@
       "read": "Görüntüleyebilir",
       "use": "Kullanabilir",
       "edit": "Düzenleyebilir",
-      "manage": "Yönetebilir"
+      "manage": "Yönetebilir",
+      "write": "Yazabilir"
     },
     "share": "Paylaş",
     "sharedWithMe": "Benimle paylaşılan",
@@ -1735,7 +1736,8 @@
       "consequence": {
         "conversation": {
           "read": "Görebilir — bu sohbeti yalnızca okuyabilirler.",
-          "use": "Kullanabilir — bu sohbete kendi kopyaları olarak devam edebilirler."
+          "use": "Kullanabilir — bu sohbete kendi kopyaları olarak devam edebilirler.",
+          "edit": "Yazabilir — bu sohbete yazabilir. Anılarınız ve uygulamalarınız burada kullanılmaz."
         },
         "knowledge_folder": {
           "read": "Görebilir — klasörü görebilirler.",
@@ -1764,7 +1766,10 @@
         "assistant": "Ajanlar → Benimle paylaşılan altında bulacaklar.",
         "saved_task": "Otomasyonlar altında şablon olarak kullanabilirler.",
         "widget": "Sohbet Widgetları listesinde bulurlar."
-      }
+      },
+      "writerSeesAll": "Bu sohbette şimdiye kadar yazılan her şeyi görecek.",
+      "writeNotPossible": "Birlikte yazmak yalnızca bir projedeki sohbette mümkündür. Hiçbir şey değiştirilmedi.",
+      "removeConfirmWriter": "{name} kaldırılsın mı? Bu sohbeti kaybeder. Yazdıkları kalır."
     }
   },
   "modules": {

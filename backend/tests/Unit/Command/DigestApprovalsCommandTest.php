@@ -8,9 +8,9 @@ use App\Command\DigestApprovalsCommand;
 use App\Entity\Approval;
 use App\Entity\User;
 use App\Service\Email\InternalEmailService;
-use App\Service\Tool\ApprovalActionName;
 use App\Service\Tool\ApprovalExpiryService;
 use App\Service\Tool\ToolsConfig;
+use App\Tests\Support\ApprovalRowFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -19,8 +19,6 @@ use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\InMemoryStore;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mime\Email;
-use Symfony\Component\Translation\Loader\YamlFileLoader;
-use Symfony\Component\Translation\Translator;
 use Twig\Environment;
 
 /** The daily digest as it goes out, from rows as they are stored, with the real mail catalogs. */
@@ -82,12 +80,21 @@ final class DigestApprovalsCommandTest extends TestCase
         );
     }
 
-    /** @param list<array{string, string}> $rows tool and stored preview */
+    public function testAFieldHasItsNameInTheLanguageOfThePerson(): void
+    {
+        $this->digest($this->owner('fr'), [['skill:email_me', 'email_me — to: ada@example.com', ['to' => ['ada@example.com'], 'subject' => 'Offre', 'files' => '']]]);
+
+        self::assertStringContainsString("\n- Envoyer un e-mail — À: ada@example.com, Objet: Offre\n", (string) $this->sent[0]->getTextBody());
+    }
+
+    /** @param list<array{0: string, 1: string, 2?: array<string, mixed>}> $rows tool, stored preview and arguments; a row without them is one of an earlier release */
     private function digest(User $owner, array $rows): void
     {
         $approvals = [];
-        foreach ($rows as [$tool, $preview]) {
+        foreach ($rows as $row) {
+            [$tool, $preview] = $row;
             $approval = new Approval(7, 'chat_run:1', $tool, 'write', time() + 3600);
+            $approval->setArgs($row[2] ?? null);
             $approval->setPreview($preview);
             $approvals[] = $approval;
         }
@@ -100,19 +107,13 @@ final class DigestApprovalsCommandTest extends TestCase
             self::assertInstanceOf(Email::class, $email);
             $this->sent[] = $email;
         });
-        $translator = new Translator('en');
-        $translator->setFallbackLocales(['en']);
-        $translator->addLoader('yaml', new YamlFileLoader());
-        foreach (['en', 'de', 'fr'] as $locale) {
-            $translator->addResource('yaml', dirname(__DIR__, 3).'/translations/emails.'.$locale.'.yaml', $locale, 'emails');
-        }
 
         $exit = (new CommandTester(new DigestApprovalsCommand(
             $expiry,
             $config,
-            new InternalEmailService($mailer, $this->createStub(Environment::class), $translator, $this->createStub(LoggerInterface::class)),
+            new InternalEmailService($mailer, $this->createStub(Environment::class), ApprovalRowFactory::translator(), $this->createStub(LoggerInterface::class)),
             new LockFactory(new InMemoryStore()),
-            new ApprovalActionName($translator),
+            ApprovalRowFactory::fields(),
         )))->execute([]);
 
         self::assertSame(0, $exit);

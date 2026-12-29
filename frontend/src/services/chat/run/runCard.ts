@@ -220,6 +220,8 @@ export function applyRunEvent(
       break
     case 'run.ended':
       if (!alreadyCounted(card, seq)) card.calling = []
+      // What a working run said of "Keep going" does not hold for the ended one: ask again.
+      if (isLive(card.status)) card.continuable = null
       card.status = isRunStatus(data.status) ? data.status : 'completed'
       card.finishedAt ??= now
       card.stopping = false

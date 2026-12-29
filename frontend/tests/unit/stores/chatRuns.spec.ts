@@ -413,12 +413,13 @@ describe('chat runs store', () => {
     expect(runs.working.size).toBe(0)
   })
 
-  it('names the stored answers of runs that have not ended', async () => {
+  it('names the stored answers of runs that still write, not of one that waits', async () => {
     signIn()
     api.fetchChatRuns.mockResolvedValueOnce([
       view(),
       view({ id: '01M9CQHZ8TTZT4GDPKQEQMQR79', messageId: 40, status: 'completed' }),
-      view({ id: '01M9CQHZ8TTZT4GDPKQEQMQR7A', messageId: null, status: 'waiting_for_you' }),
+      view({ id: '01M9CQHZ8TTZT4GDPKQEQMQR7A', messageId: null, status: 'queued' }),
+      view({ id: '01M9CQHZ8TTZT4GDPKQEQMQR7B', messageId: 38, status: 'waiting_for_you' }),
     ])
 
     expect(await useChatRunsStore().unfinishedAnswers(7)).toEqual([42])
@@ -477,6 +478,21 @@ describe('chat runs store', () => {
     await runs.settle(RUN)
 
     expect(runs.forMessage('local-1', null)?.continuable).toBe(true)
+  })
+
+  it('asks again when it had read the run while that still worked', async () => {
+    signIn()
+    api.fetchChatRuns.mockResolvedValue([view({ status: 'running', continuable: false })])
+    api.fetchChatRun.mockResolvedValue(view({ status: 'stopped', continuable: true }))
+    const runs = useChatRunsStore()
+    await runs.openChat(7)
+
+    runs.ingestStream('local-1', 7, { run_id: RUN, event: 'run.ended', status: 'stopped' })
+    expect(runs.cards[RUN].continuable).toBeNull()
+
+    await runs.settle(RUN)
+
+    expect(runs.cards[RUN].continuable).toBe(true)
   })
 
   it('shows what a waiting run asks and lets the question leave once it resumed', async () => {

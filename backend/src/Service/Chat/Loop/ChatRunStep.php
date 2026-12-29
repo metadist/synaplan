@@ -16,6 +16,7 @@ use App\Service\Tool\Execution\ToolLimits;
  * Before the paid call it reads the stop flag, the cost limit and circle
  * detection; a limit turns the call into the wrap-up, and so does a circle
  * the run could not leave after its one fresh start ({@see ChatRunSecondTry}).
+ * A stop also ends the call while the model writes ({@see ChatRunStopped}).
  * A transcript near the model's window is folded into notes first, in a
  * unit of its own ({@see TranscriptCompactor}).
  * A write that needs approval parks the run; nothing here approves it.
@@ -64,6 +65,24 @@ final readonly class ChatRunStep
      * @throws RunClaimLost when another worker took the unit over
      */
     public function run(ChatRunState $state, RunClaim $claim): ?string
+    {
+        $said = mb_strlen($state->said);
+        try {
+            return $this->work($state, $claim);
+        } catch (ChatRunStopped $stop) {
+            // A unit that is no longer ours is not ours to end.
+            $claim->keep();
+            $this->answers->stopped($state, mb_substr($state->said, $said), $stop);
+
+            return null;
+        }
+    }
+
+    /**
+     * @throws ChatRunStopped when the person stopped the run during a model call
+     * @throws RunClaimLost
+     */
+    private function work(ChatRunState $state, RunClaim $claim): ?string
     {
         $scope = $this->world->resolve($state);
         if ($scope instanceof ChatRunEnd) {
@@ -122,7 +141,7 @@ final readonly class ChatRunStep
         }
         if (null === $reason && $check->nearlyUsed && !$state->budgetNudged) {
             $state->budgetNudged = true;
-            $state->messages[] = ['role' => 'user', 'content' => ChatRunCostGuard::NEARLY_USED];
+            $state->messages[] = ['role' => 'user', 'content' => ChatRunCostGuard::note($state->shared)];
         }
         if (null === $reason && ChatRunState::MODE_FREE === $state->mode && $this->stall->check($state, $this->events)) {
             if (ChatRunSecondTry::left($state)) {
@@ -187,6 +206,8 @@ final readonly class ChatRunStep
         if (null !== $project) {
             // Read for this call and never stored: the system prompt keeps the bytes of the turn's first call.
             $messages[] = ['role' => 'user', 'content' => $project];
+            // The next call has its new messages where this note stands.
+            $state->promptChanged();
         }
         // The same tools on every call but the wrap-up: others would lose the cached transcript.
         [$tools, $choice] = ChatRunState::MODE_WRAP_UP === $state->mode
@@ -194,7 +215,7 @@ final readonly class ChatRunStep
             : [[...$this->tools->declarations($scope, $state->opened), ChatLoopTools::updatePlan(), ChatRunQuestions::declaration()], 'auto'];
         $request = match ($state->mode) {
             ChatRunState::MODE_FINISH => ChatRunFinish::request($state),
-            ChatRunState::MODE_WRAP_UP => ChatRunWrapUp::instruction($state->wrapUp ?? ChatRunEnd::PayerEmpty),
+            ChatRunState::MODE_WRAP_UP => ChatRunWrapUp::instruction($state->wrapUp ?? ChatRunEnd::PayerEmpty, $state->shared),
             default => null,
         };
         if (null !== $request) {

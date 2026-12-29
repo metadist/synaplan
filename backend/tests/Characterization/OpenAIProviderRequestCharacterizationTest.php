@@ -111,7 +111,7 @@ final class OpenAIProviderRequestCharacterizationTest extends TestCase
             'none' === ($case['provider'] ?? null) ? null : self::KEY,
             $this->uploadDir,
             'stored' === ($case['provider'] ?? null),
-            sdkFactory: $sdk->factory(),
+            sdkHttp: $sdk->http(),
             curl: $curl,
         );
 

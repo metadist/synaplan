@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import ShareDialog from '@/components/iam/ShareDialog.vue'
 import { iamApi } from '@/services/api/iamApi'
 import { ApiError } from '@/services/api/httpClient'
@@ -12,7 +13,7 @@ const { showSuccess, showError } = vi.hoisted(() => ({
 
 vi.mock('@/services/api/iamApi', () => ({
   iamApi: {
-    listShares: vi.fn().mockResolvedValue({ shares: [], shareBlocked: false }),
+    listShares: vi.fn().mockResolvedValue({ shares: [], shareBlocked: false, writing: null }),
     searchSubjects: vi.fn().mockResolvedValue({ subjects: [], personScope: 'shared-group' }),
     grantShare: vi.fn(),
     revokeShare: vi.fn(),
@@ -58,9 +59,14 @@ const mountDialog = (
 
 describe('ShareDialog', () => {
   beforeEach(() => {
+    setActivePinia(createPinia())
     showSuccess.mockReset()
     showError.mockReset()
-    vi.mocked(iamApi.listShares).mockResolvedValue({ shares: [], shareBlocked: false })
+    vi.mocked(iamApi.listShares).mockResolvedValue({
+      shares: [],
+      shareBlocked: false,
+      writing: null,
+    })
     vi.mocked(iamApi.searchSubjects).mockResolvedValue({
       subjects: [],
       personScope: 'shared-group',
@@ -158,7 +164,11 @@ describe('ShareDialog', () => {
     expect(wrapper.find('[data-testid="iam-share-load-error"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="iam-share-empty"]').exists()).toBe(false)
 
-    vi.mocked(iamApi.listShares).mockResolvedValueOnce({ shares: [], shareBlocked: false })
+    vi.mocked(iamApi.listShares).mockResolvedValueOnce({
+      shares: [],
+      shareBlocked: false,
+      writing: null,
+    })
     await wrapper.get('[data-testid="btn-iam-share-retry"]').trigger('click')
     await flushPromises()
 
@@ -180,9 +190,10 @@ describe('ShareDialog', () => {
       name: 'Sales',
     })
     vi.mocked(iamApi.listShares)
-      .mockResolvedValueOnce({ shares: [], shareBlocked: false })
+      .mockResolvedValueOnce({ shares: [], shareBlocked: false, writing: null })
       .mockResolvedValueOnce({
         shareBlocked: false,
+        writing: null,
         shares: [
           {
             id: 9,
@@ -217,7 +228,11 @@ describe('ShareDialog', () => {
   })
 
   it('shows a removal from sharing as soon as it opens and keeps Share off', async () => {
-    vi.mocked(iamApi.listShares).mockResolvedValueOnce({ shares: [], shareBlocked: true })
+    vi.mocked(iamApi.listShares).mockResolvedValueOnce({
+      shares: [],
+      shareBlocked: true,
+      writing: null,
+    })
 
     const wrapper = mountDialog()
     await flushPromises()
@@ -262,6 +277,7 @@ describe('ShareDialog', () => {
   it('saves an in-list permission change and restores the previous value on failure', async () => {
     vi.mocked(iamApi.listShares).mockResolvedValue({
       shareBlocked: false,
+      writing: null,
       shares: [
         {
           id: 9,
@@ -309,6 +325,7 @@ describe('ShareDialog', () => {
   it('keeps an inert everyone share listed, explains it, and offers only Remove', async () => {
     vi.mocked(iamApi.listShares).mockResolvedValue({
       shareBlocked: false,
+      writing: null,
       shares: [
         {
           id: 12,

@@ -203,9 +203,19 @@ final class GoogleChat
     private function readStream(ResponseInterface $response, callable $callback, string $model): array
     {
         $usage = GoogleUsage::fromMetadata([]);
-        $callback = UsageAtStop::carriedBy($callback, static function () use (&$usage): array {
+
+        return UsageAtStop::carriedOutOf(function () use ($response, $callback, $model, &$usage): array {
+            $this->readChunks($response, $callback, $model, $usage);
+
+            return $usage;
+        }, static function () use (&$usage): array {
             return $usage;
         });
+    }
+
+    /** @param array<string, int> $usage the counts of the last chunk that named some */
+    private function readChunks(ResponseInterface $response, callable $callback, string $model, array &$usage): void
+    {
         $finishReason = null;
         $sawFunctionCall = false;
         $toolIndex = 0;
@@ -294,8 +304,6 @@ final class GoogleChat
         if (null !== $finishReason) {
             $callback(['type' => 'finish', 'finish_reason' => $finishReason]);
         }
-
-        return $usage;
     }
 
     private function streamFailure(HttpExceptionInterface $e, string $model): ProviderException

@@ -107,7 +107,8 @@ final readonly class EmailMeRunner implements TaskRunner
         $gated = $this->approvalGate?->consult($context, $node, SkillToolSource::nameFor(Capability::EmailMe), [
             'to' => $address,
             'subject' => $subject,
-            'attachment_count' => count($attachments),
+            'body' => $text,
+            'files' => implode(', ', array_map(static fn (array $attachment): string => basename($attachment['path']), $attachments)),
         ], deliversToOwner: true);
         if (null !== $gated) {
             return $gated;

@@ -11,8 +11,8 @@ import {
 import { useChatsStore } from '@/stores/chats'
 import type { RagSourceRef } from '@/stores/history'
 import { useIncognitoStore } from '@/stores/incognito'
+import { useSharedChatStore } from '@/stores/sharedChat'
 import { citedSourceNumbers } from '@/utils/citationLinks'
-import { isSharedConversationLocked } from '@/utils/sharedConversationLock'
 
 const props = withDefaults(
   defineProps<{
@@ -24,13 +24,15 @@ const props = withDefaults(
   { showLibraryLink: true, loadPassage: undefined, answer: '' }
 )
 
-// A chat shared with me: its passages come through the chat, not my library.
+// A chat shared with me, or one several people write in: its passages come through the chat, not my library.
 // An incognito session on top of it shows my own answers, from my knowledge.
 const chats = useChatsStore()
 const incognito = useIncognitoStore()
-const sharedChatId = computed(() =>
-  isSharedConversationLocked(chats.conversationAccess, incognito.active) ? chats.activeChatId : null
-)
+const shared = useSharedChatStore()
+const sharedChatId = computed(() => {
+  const foreign = chats.conversationAccess !== null && chats.conversationAccess !== 'owner'
+  return !incognito.active && (foreign || shared.active) ? chats.activeChatId : null
+})
 
 const { t } = useI18n()
 const openId = ref<string | null>(null)

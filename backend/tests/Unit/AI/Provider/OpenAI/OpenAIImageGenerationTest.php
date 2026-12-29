@@ -81,7 +81,7 @@ final class OpenAIImageGenerationTest extends TestCase
         file_put_contents($photo, base64_decode(self::PIXEL));
         $answer = [
             'output' => [['type' => 'image_generation_call', 'result' => self::PIXEL]],
-            'usage' => ['input_tokens' => 300, 'input_tokens_details' => ['cached_tokens' => 100], 'output_tokens' => 40],
+            'usage' => ['input_tokens' => 300, 'input_tokens_details' => ['cached_tokens' => 100, 'cache_write_tokens' => 150], 'output_tokens' => 40],
             'tool_usage' => ['image_gen' => [
                 'input_tokens' => 1080,
                 'input_tokens_details' => ['text_tokens' => 80, 'image_tokens' => 1000],
@@ -105,6 +105,7 @@ final class OpenAIImageGenerationTest extends TestCase
             'wrapper_model' => 'gpt-6.1-terra',
             'wrapper_in' => 300,
             'wrapper_cached_in' => 100,
+            'wrapper_written_in' => 150,
             'wrapper_out' => 40,
         ], $result[0]['token_usage']);
     }

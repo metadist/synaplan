@@ -13,14 +13,14 @@ namespace App\AI\Stream;
  * The Messages API emits its text deltas as event arrays, or as raw SSE bytes
  * that can split mid-line ({@see wrapEvents()}). All of them land in
  * {@see text()}, so a usage row can estimate tokens when the provider sent
- * none. Streamed reasoning is kept apart in {@see reasoning()}: it is never
- * part of the answer, but the provider bills it as output.
+ * none. Reasoning and the text of a tool call are never part of the answer,
+ * but the provider bills them as output: {@see output()} holds all of it.
  */
 final class StreamTextCapture
 {
     private string $text = '';
 
-    private string $reasoning = '';
+    private string $output = '';
 
     /** The start of an SSE line whose end has not come yet. */
     private string $pending = '';
@@ -55,9 +55,36 @@ final class StreamTextCapture
         return $this->text;
     }
 
-    public function reasoning(): string
+    /**
+     * The callback to hand to the provider when something between it and this
+     * capture keeps chunks to itself, such as the text of a tool call.
+     */
+    public function hearing(callable $onChunk): \Closure
     {
-        return $this->reasoning;
+        return function (mixed $chunk) use ($onChunk): void {
+            $this->output .= self::outputOf($chunk);
+            $onChunk($chunk);
+        };
+    }
+
+    /** Everything the provider streamed through {@see hearing()}: answer, reasoning and tool calls. */
+    public function output(): string
+    {
+        return $this->output;
+    }
+
+    private static function outputOf(mixed $chunk): string
+    {
+        $fields = match (\is_array($chunk) ? $chunk['type'] ?? null : null) {
+            'reasoning' => ['content'],
+            'tool_call_delta' => ['name', 'arguments'],
+            default => null,
+        };
+        if (null === $fields) {
+            return \is_string($chunk) || \is_array($chunk) ? StreamChunk::visibleText($chunk) : '';
+        }
+
+        return implode('', array_filter(array_map(static fn (string $field): mixed => $chunk[$field] ?? null, $fields), \is_string(...)));
     }
 
     private function absorb(mixed $chunk): void
@@ -74,11 +101,6 @@ final class StreamTextCapture
         $delta = is_array($data) ? ($data['delta'] ?? null) : ($chunk['delta'] ?? null);
         if (is_array($delta) && 'text_delta' === ($delta['type'] ?? null) && is_string($delta['text'] ?? null)) {
             $this->text .= $delta['text'];
-
-            return;
-        }
-        if ('reasoning' === ($chunk['type'] ?? null) && is_string($chunk['content'] ?? null)) {
-            $this->reasoning .= $chunk['content'];
 
             return;
         }

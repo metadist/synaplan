@@ -194,7 +194,6 @@ const emit = defineEmits<{
   'update:modelId': [id: number]
   'update:voice': [voice: string]
   menu: [open: boolean]
-  modelCommit: []
   voiceCommit: []
 }>()
 
@@ -364,7 +363,6 @@ function chooseModel(model: LiveVoiceModel) {
   if (model.id == null) return
   menu.value = null
   emit('update:modelId', model.id)
-  emit('modelCommit')
 }
 
 function chooseVoice(name: string) {

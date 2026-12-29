@@ -171,13 +171,29 @@ const IMPORT = /(?:\bimport\s+(?!type\b)[^'"()]*?\bfrom\s*|\bimport\(\s*)['"]([^
 /** Sidebar, phone menu and header around a page: CHROME_I18N_NAMESPACES. */
 const PAGE_FRAME = resolve(srcRoot, 'components/MainLayout.vue')
 
+/** Most pages share most of their files, so each file is read once and not once per page. */
+function oncePerFile<T>(read: (file: string) => T): (file: string) => T {
+  const known = new Map<string, T>()
+  return (file) => {
+    if (!known.has(file)) {
+      known.set(file, read(file))
+    }
+    return known.get(file) as T
+  }
+}
+
+const directImports = oncePerFile((file) =>
+  [...readFileSync(file, 'utf8').matchAll(IMPORT)]
+    .map((match) => resolveToFile(file, match[1]))
+    .filter((imported) => imported !== null)
+)
+
 /** The file and all it imports, as far as `follow` goes, each with its importer. */
 function importsOf(start: string, follow: (file: string) => boolean): Map<string, string | null> {
   const importedBy = new Map<string, string | null>([[start, null]])
   for (const file of importedBy.keys()) {
-    for (const match of readFileSync(file, 'utf8').matchAll(IMPORT)) {
-      const imported = resolveToFile(file, match[1])
-      if (imported && follow(imported) && !importedBy.has(imported)) {
+    for (const imported of directImports(file)) {
+      if (follow(imported) && !importedBy.has(imported)) {
         importedBy.set(imported, file)
       }
     }
@@ -219,7 +235,7 @@ function isEnglishText(key: string): boolean {
 }
 
 /** The namespaces of the texts a file names. */
-function namespacesNamedIn(file: string): Set<I18nNamespace> {
+const namespacesNamedIn = oncePerFile((file): Set<I18nNamespace> => {
   const src = readFileSync(file, 'utf8')
   const topLevels = [
     ...[...src.matchAll(T_CALL)].map((match) => match[1]),
@@ -228,7 +244,7 @@ function namespacesNamedIn(file: string): Set<I18nNamespace> {
       .map((match) => match[1].split('.')[0]),
   ]
   return new Set(topLevels.map(topLevelToNamespace).filter((namespace) => namespace !== null))
-}
+})
 
 /** Pages that always send the visitor on to another address, so nothing of them renders. */
 const NEVER_RENDERED = new Set(['/ai/routing', '/profile'])

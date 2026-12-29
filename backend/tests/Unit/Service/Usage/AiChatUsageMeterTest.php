@@ -19,6 +19,7 @@ use App\Repository\UserRepository;
 use App\Service\Exception\StreamCancelledException;
 use App\Service\RateLimitService;
 use App\Service\Usage\AiChatUsageMeter;
+use App\Service\Usage\PromptSoFar;
 use App\Service\Usage\RecordedUsage;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -188,16 +189,20 @@ final class AiChatUsageMeterTest extends TestCase
         )->willReturn(new RecordedUsage('0.000100', '0.000090', 4, 2, 6));
 
         $streamed = StreamTextCapture::wrap(static function (): void {});
-        $streamed('Here is');
+        $streamed->hearing($streamed)('Here is');
 
-        $this->assertNotNull($this->meter($limits, $users, $models)->recordStopped(
-            new StreamCancelledException('Stream cancelled by user'),
+        $stop = new StreamCancelledException('Stream cancelled by user');
+        $recorded = $this->meter($limits, $users, $models)->recordStopped(
+            $stop,
             $this->streamCall(['model_id' => 465, 'tools' => [
                 ['type' => 'function', 'function' => ['name' => 'search_files', 'parameters' => ['type' => 'object']]],
             ]]),
             $streamed,
             ['chat_id' => 15],
-        ));
+        );
+
+        $this->assertNotNull($recorded);
+        $this->assertSame($recorded, $stop->carriedBill(), 'whoever stopped the call learns what it cost');
     }
 
     public function testAStoppedGemini4StreamHoldsItsPromptAsWrittenToTheCache(): void
@@ -210,6 +215,18 @@ final class AiChatUsageMeterTest extends TestCase
         $this->assertSame(4_096, $usage['prompt_tokens']);
         $this->assertSame(4_096, $usage['cache_creation_tokens']);
         $this->assertTrue($usage['estimated']);
+    }
+
+    /** A step of a run that repeats its prompt says so with the call; the provider never sees it. */
+    public function testAStoppedStepOfARunIsBilledFromWhatTheStepBeforeSent(): void
+    {
+        $options = [PromptCacheKey::OPTION => 'chat-15', AiChatUsageMeter::PROMPT_SO_FAR => PromptSoFar::since(9_072, 320)];
+        $context = AiChatUsageMeter::claim($options);
+        self::assertSame([PromptCacheKey::OPTION => 'chat-15'], $options);
+
+        $usage = $this->usageOfAStoppedStream('openai', 'gpt-6-luna', $options, [['role' => 'user', 'content' => str_repeat('p', 43_552)]], 'Two.', context: $context);
+
+        self::assertSame([9_152, 1, 9_072], [$usage['prompt_tokens'], $usage['completion_tokens'], $usage['cached_tokens']]);
     }
 
     public function testAStoppedClaudeStreamHoldsTheThreadBeforeTheCurrentMessageAsWritten(): void
@@ -324,7 +341,7 @@ final class AiChatUsageMeterTest extends TestCase
      *
      * @return array<string, mixed>
      */
-    private function usageOfAStoppedStream(string $provider, string $model, array $options, array $messages, string $answer, array $carried = []): array
+    private function usageOfAStoppedStream(string $provider, string $model, array $options, array $messages, string $answer, array $carried = [], array $context = []): array
     {
         $stop = new StreamCancelledException('Stream cancelled by user');
         $stop->carryUsage($carried);
@@ -340,7 +357,7 @@ final class AiChatUsageMeterTest extends TestCase
 
         $streamed = StreamTextCapture::wrap(static function (): void {});
         if ('' !== $answer) {
-            $streamed($answer);
+            $streamed->hearing($streamed)($answer);
         }
 
         $this->meter($limits, $users, $this->createStub(ModelRepository::class))->recordStopped(
@@ -354,7 +371,7 @@ final class AiChatUsageMeterTest extends TestCase
                 options: AiCallOptions::fromArray(['model_id' => 465] + $options, stream: true),
             ),
             $streamed,
-            [],
+            $context,
         );
 
         $this->assertIsArray($handed);

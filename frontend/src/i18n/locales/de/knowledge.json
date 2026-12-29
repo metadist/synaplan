@@ -217,7 +217,7 @@
     "viewAll": "Alle anzeigen",
     "serviceDisabled": {
       "title": "Erinnerungen deaktiviert",
-      "message": "Die Qdrant-Vektordatenbank ist derzeit nicht verfügbar. Bitte kontaktieren Sie den Administrator.",
+      "message": "Die Qdrant-Vektordatenbank ist derzeit nicht verfügbar. Bitte kontaktiere den Administrator.",
       "badge": "Service nicht verfügbar",
       "tooltip": "Qdrant ist deaktiviert oder nicht erreichbar. Diese Erinnerung kann nicht angezeigt werden."
     },
@@ -233,7 +233,7 @@
     "memoryUsed": "Erinnerung verwendet",
     "foreign": {
       "badge": "Private Erinnerung",
-      "tooltip": "Diese Erinnerung gehört der Person, die den Chat geteilt hat. Sie ist für Sie nicht sichtbar."
+      "tooltip": "Diese Erinnerung gehört der Person, die den Chat geteilt hat. Sie ist für dich nicht sichtbar."
     },
     "toast": {
       "title": "Neue Erinnerung erkannt",

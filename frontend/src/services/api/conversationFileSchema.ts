@@ -10,6 +10,8 @@ export const ConversationFileRowSchema = z.object({
   messageId: z.number().int().nullable(),
   hasText: z.boolean(),
   mime: z.string().optional(),
+  /** The reader's own file. Missing on a row that comes from a loaded message. */
+  mine: z.boolean().optional(),
 })
 
 export type ConversationFileRow = z.infer<typeof ConversationFileRowSchema>

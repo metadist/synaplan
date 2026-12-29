@@ -73,7 +73,7 @@ const activeStateLabel = computed(() => `${enabledRules.value}/4`)
       <div class="space-y-1">
         <h4 class="text-sm font-semibold txt-primary flex items-center gap-2">
           <span
-            class="w-7 h-7 rounded-lg bg-[var(--brand)] text-white flex items-center justify-center shadow-sm"
+            class="w-7 h-7 rounded-lg bg-[var(--brand)] text-on-brand flex items-center justify-center shadow-sm"
           >
             <Icon icon="heroicons:squares-2x2" class="w-4 h-4" />
           </span>
@@ -92,7 +92,7 @@ const activeStateLabel = computed(() => `${enabledRules.value}/4`)
         </span>
         <button
           type="button"
-          class="text-xs px-3 py-1.5 rounded-xl border border-light-border/30 dark:border-dark-border/30 txt-secondary hover:txt-primary hover:bg-black/5 dark:hover:bg-white/5 transition-colors disabled:opacity-50"
+          class="text-xs px-3 py-1.5 rounded-xl border border-light-border/30 dark:border-dark-border/30 txt-secondary enabled:hover:txt-primary hover:bg-black/5 dark:hover:bg-white/5 transition-colors disabled:opacity-50"
           :disabled="disabled"
           @click="resetRules"
         >

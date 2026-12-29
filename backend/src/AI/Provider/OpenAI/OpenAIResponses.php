@@ -4,6 +4,7 @@ namespace App\AI\Provider\OpenAI;
 
 use App\AI\Provider\OpenAiReasoningEffort;
 use App\Service\Chat\ProviderTranscriptCapture;
+use OpenAI\Responses\StreamResponse;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -241,18 +242,43 @@ final class OpenAIResponses
      * When previous_response_id is present, the input is reduced to just the
      * last user message (the API already has prior context). On fallback the
      * full input is restored.
+     *
+     * @param array<string, mixed> $requestOptions
+     *
+     * @return array<string, mixed> the answer in the API's own names
      */
-    public function create(array $requestOptions): mixed
+    public function create(array $requestOptions): array
     {
-        return $this->executeResponsesRequest($requestOptions, false);
+        return $this->executeResponsesRequest($requestOptions, function (array $opts): array {
+            $answer = $this->api->sdk()->responses()->create($opts)->toArray();
+
+            return OpenAIResponsesFormat::withCacheWrites($answer, json_decode((string) $this->api->rawResponse()->getBody(), true));
+        });
     }
 
-    public function createStreamed(array $requestOptions): mixed
+    /**
+     * @param array<string, mixed> $requestOptions
+     *
+     * @return iterable<OpenAIStreamEvent>
+     */
+    public function createStreamed(array $requestOptions): iterable
     {
-        return $this->executeResponsesRequest($requestOptions, true);
+        return $this->executeResponsesRequest($requestOptions, function (array $opts): iterable {
+            $this->api->sdk()->responses()->createStreamed($opts);
+
+            return new StreamResponse(OpenAIStreamEvent::class, $this->api->rawResponse());
+        });
     }
 
-    private function executeResponsesRequest(array $requestOptions, bool $stream): mixed
+    /**
+     * @template T
+     *
+     * @param array<string, mixed>              $requestOptions
+     * @param \Closure(array<string, mixed>): T $send
+     *
+     * @return T
+     */
+    private function executeResponsesRequest(array $requestOptions, \Closure $send): mixed
     {
         $requestOptions = $this->applyReasoningRejectionCache($requestOptions);
 
@@ -266,10 +292,6 @@ final class OpenAIResponses
         }
         $this->transcripts?->recordResponsesRequest($requestOptions);
 
-        $send = fn (array $opts): mixed => $stream
-            ? $this->api->sdk()->responses()->createStreamed($opts)
-            : $this->api->sdk()->responses()->create($opts);
-
         try {
             return $send($requestOptions);
         } catch (\Exception $e) {
@@ -282,9 +304,7 @@ final class OpenAIResponses
 
             if ($hasPreviousResponse && $this->isPreviousResponseError($e)) {
                 $this->logger->warning(
-                    $stream
-                        ? 'OpenAI: previous_response_id invalid for stream, retrying with full context'
-                        : 'OpenAI: previous_response_id invalid, retrying with full context',
+                    'OpenAI: previous_response_id invalid, retrying with full context',
                     [
                         'previous_response_id' => $requestOptions['previous_response_id'],
                         'error' => $e->getMessage(),

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { citedSourceNumbers, replaceCitationMarkers } from '@/utils/citationLinks'
+import { breakPlaceholdersInAttributes } from '@/utils/placeholderGuard'
 
 describe('replaceCitationMarkers', () => {
   it('replaces a bare [1] marker with a source-ref anchor', () => {
@@ -7,6 +8,11 @@ describe('replaceCitationMarkers', () => {
     expect(result).toContain('class="source-ref')
     expect(result).toContain('data-source-index="0"')
     expect(result).toContain('>1<')
+  })
+
+  it('keeps its classes on the way through the markdown renderer', () => {
+    const badge = replaceCitationMarkers('[1]', 1)
+    expect(breakPlaceholdersInAttributes(badge)).toBe(badge)
   })
 
   it('replaces [1†source] (dagger suffix) with a source-ref anchor', () => {

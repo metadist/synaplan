@@ -14,7 +14,7 @@
       </div>
       <button
         type="button"
-        class="text-sm txt-secondary hover:txt-primary transition-colors flex items-center gap-1"
+        class="text-sm txt-secondary enabled:hover:txt-primary transition-colors flex items-center gap-1"
         :disabled="loading"
         data-testid="btn-refresh-runs"
         @click="loadRuns()"

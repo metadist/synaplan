@@ -11,7 +11,6 @@ use App\Entity\User;
 use App\Repository\AgentRepository;
 use App\Repository\PromptRepository;
 use App\Repository\SavedTaskRepository;
-use App\Repository\SavedTaskRunRepository;
 use App\Service\Iam\AccessGate;
 use App\Service\Iam\Exception\AssistantNotSharedException;
 use App\Service\Iam\Permission;
@@ -65,7 +64,6 @@ final class SavedTaskServiceCopyTest extends TestCase
 
         $service = new SavedTaskService(
             $tasks,
-            $this->createStub(SavedTaskRunRepository::class),
             $prompts,
             $this->createStub(SavedTaskGraphValidator::class),
             $this->createStub(ScheduleParser::class),
@@ -130,7 +128,6 @@ final class SavedTaskServiceCopyTest extends TestCase
 
         $service = new SavedTaskService(
             $tasks,
-            $this->createStub(SavedTaskRunRepository::class),
             $prompts,
             $this->createStub(SavedTaskGraphValidator::class),
             $this->createStub(ScheduleParser::class),
@@ -174,7 +171,6 @@ final class SavedTaskServiceCopyTest extends TestCase
 
         $service = new SavedTaskService(
             $this->createStub(SavedTaskRepository::class),
-            $this->createStub(SavedTaskRunRepository::class),
             $prompts,
             $this->createStub(SavedTaskGraphValidator::class),
             $this->createStub(ScheduleParser::class),
@@ -229,7 +225,6 @@ final class SavedTaskServiceCopyTest extends TestCase
 
         $service = new SavedTaskService(
             $tasks,
-            $this->createStub(SavedTaskRunRepository::class),
             $prompts,
             $this->createStub(SavedTaskGraphValidator::class),
             $this->createStub(ScheduleParser::class),
@@ -285,7 +280,6 @@ final class SavedTaskServiceCopyTest extends TestCase
 
         $service = new SavedTaskService(
             $this->createStub(SavedTaskRepository::class),
-            $this->createStub(SavedTaskRunRepository::class),
             $prompts,
             $this->createStub(SavedTaskGraphValidator::class),
             $this->createStub(ScheduleParser::class),
@@ -322,7 +316,6 @@ final class SavedTaskServiceCopyTest extends TestCase
 
         $service = new SavedTaskService(
             $this->createStub(SavedTaskRepository::class),
-            $this->createStub(SavedTaskRunRepository::class),
             $this->createStub(PromptRepository::class),
             $this->createStub(SavedTaskGraphValidator::class),
             $this->createStub(ScheduleParser::class),
@@ -366,7 +359,6 @@ final class SavedTaskServiceCopyTest extends TestCase
 
         $service = new SavedTaskService(
             $tasks,
-            $this->createStub(SavedTaskRunRepository::class),
             $prompts,
             $this->createStub(SavedTaskGraphValidator::class),
             $this->createStub(ScheduleParser::class),
@@ -409,7 +401,6 @@ final class SavedTaskServiceCopyTest extends TestCase
 
         $service = new SavedTaskService(
             $tasks,
-            $this->createStub(SavedTaskRunRepository::class),
             $prompts,
             $this->createStub(SavedTaskGraphValidator::class),
             $this->createStub(ScheduleParser::class),
@@ -479,7 +470,6 @@ final class SavedTaskServiceCopyTest extends TestCase
 
         $service = new SavedTaskService(
             $tasks,
-            $this->createStub(SavedTaskRunRepository::class),
             $prompts,
             $this->createStub(SavedTaskGraphValidator::class),
             $this->createStub(ScheduleParser::class),
@@ -582,7 +572,6 @@ final class SavedTaskServiceCopyTest extends TestCase
 
         $service = new SavedTaskService(
             $tasks,
-            $this->createStub(SavedTaskRunRepository::class),
             $prompts,
             $this->createStub(SavedTaskGraphValidator::class),
             $this->createStub(ScheduleParser::class),
@@ -676,7 +665,6 @@ final class SavedTaskServiceCopyTest extends TestCase
     ): SavedTaskService {
         return new SavedTaskService(
             $tasks,
-            $this->createStub(SavedTaskRunRepository::class),
             $prompts,
             $this->createStub(SavedTaskGraphValidator::class),
             $parser ?? $this->createStub(ScheduleParser::class),

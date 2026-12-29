@@ -271,13 +271,9 @@
                   name="email"
                   autocomplete="username"
                   required
-                  class="auth-input pl-10 surface-chip txt-primary placeholder:txt-secondary"
-                  :class="
-                    emailInvalid
-                      ? 'ring-2 ring-red-500/60'
-                      : 'hover:ring-1 hover:ring-black/[0.06] dark:hover:ring-white/[0.06]'
-                  "
+                  class="auth-input pl-10 surface-chip txt-primary hover:ring-1 hover:ring-black/[0.06] dark:hover:ring-white/[0.06]"
                   :placeholder="$t('auth.email')"
+                  :aria-invalid="emailInvalid"
                   data-testid="input-email"
                   @focus="focusedField = 'email'"
                   @blur="onEmailBlur"
@@ -302,7 +298,7 @@
                   name="password"
                   autocomplete="current-password"
                   required
-                  class="auth-input pl-10 pr-10 surface-chip txt-primary placeholder:txt-secondary hover:ring-1 hover:ring-black/[0.06] dark:hover:ring-white/[0.06]"
+                  class="auth-input pl-10 pr-10 surface-chip txt-primary hover:ring-1 hover:ring-black/[0.06] dark:hover:ring-white/[0.06]"
                   :placeholder="$t('auth.password')"
                   data-testid="input-password"
                   @focus="focusedField = 'password'"
@@ -358,7 +354,7 @@
                     class="flex items-center justify-center gap-2"
                   >
                     <span
-                      class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"
+                      class="w-4 h-4 border-2 border-current/30 border-t-current rounded-full animate-spin"
                     />
                     {{ $t('auth.signingIn') }}
                   </span>
@@ -437,7 +433,7 @@ import { useTheme } from '../composables/useTheme'
 import { useAuth } from '../composables/useAuth'
 import { useSignupChallenge } from '../composables/useSignupChallenge'
 import { signupBlockedText } from '@/utils/signupBlockedMessage'
-import { validateEmail } from '../composables/usePasswordValidation'
+import { useEmailCheck } from '../composables/usePasswordValidation'
 import { useConfigStore } from '@/stores/config'
 import { isSelfSignupOpen } from '@/utils/selfSignup'
 import { useBrandLogo } from '@/composables/useBrandLogo'
@@ -492,7 +488,7 @@ const goBack = () => {
 const { login, error: authError, errorCode: authErrorCode, loading, clearError } = useAuth()
 const checkingHuman = ref(false)
 const busy = computed(() => loading.value || checkingHuman.value)
-const emailInvalid = ref(false)
+const { emailInvalid, checkEmail } = useEmailCheck(email)
 const {
   providers: socialProviders,
   partners: partnerProviders,
@@ -508,7 +504,7 @@ const emailNotVerified = computed(
 
 const onEmailBlur = () => {
   focusedField.value = null
-  emailInvalid.value = email.value !== '' && !validateEmail(email.value)
+  if (email.value !== '') checkEmail()
 }
 
 const enterpriseSsoLabel = computed(() => {
@@ -601,11 +597,7 @@ const continueAsDemoAdmin = async () => {
 const handleLogin = async () => {
   if (busy.value || loginSuccess.value) return
   clearError()
-  emailInvalid.value = false
-  if (!validateEmail(email.value)) {
-    emailInvalid.value = true
-    return
-  }
+  if (!checkEmail()) return
   if (!password.value) return
 
   checkingHuman.value = true
@@ -655,7 +647,6 @@ const handleSocialLogin = async (provider: string) => {
 }
 .auth-input:focus {
   outline: none;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 40%, transparent);
 }
 
 /* Submit button states */

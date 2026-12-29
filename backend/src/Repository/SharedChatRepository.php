@@ -20,6 +20,9 @@ final readonly class SharedChatRepository
     /** What stands where a deleted account wrote (§0 #72). */
     public const DELETED = 'Message deleted';
 
+    /** How many messages from the end {@see mark()} looks at: the page an app loads first. */
+    private const MARKED = 50;
+
     private Connection $connection;
 
     public function __construct(EntityManagerInterface $em)
@@ -47,6 +50,23 @@ final readonly class SharedChatRepository
         $statement->bindValue('chatId', $chatId);
 
         return array_map(intval(...), $statement->executeQuery()->fetchFirstColumn());
+    }
+
+    /**
+     * Changes whenever the end of the chat does: with a new message, its
+     * status, its text, a file that joins it, and the version that is shown.
+     */
+    public function mark(int $chatId): string
+    {
+        $statement = $this->connection->prepare(
+            'SELECT m.BID, m.BSTATUS, CRC32(m.BTEXT) AS text,
+                    (SELECT COUNT(*) FROM BMESSAGE_FILE_ATTACHMENTS f WHERE f.BMESSAGEID = m.BID) AS files,
+                    (SELECT CONCAT(COUNT(*), \'-\', COALESCE(SUM(CRC32(CONCAT(q.BMETAKEY, q.BMETAVALUE))), 0)) FROM BMESSAGEMETA q WHERE q.BMESSAGEID = m.BID) AS more
+             FROM BMESSAGES m WHERE m.BCHATID = :chatId ORDER BY m.BID DESC LIMIT '.self::MARKED
+        );
+        $statement->bindValue('chatId', $chatId);
+
+        return hash('xxh128', json_encode($statement->executeQuery()->fetchAllNumeric(), \JSON_THROW_ON_ERROR));
     }
 
     /** The message that waits longest for its answer. */

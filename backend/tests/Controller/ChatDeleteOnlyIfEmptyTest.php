@@ -23,12 +23,14 @@ use App\Service\Research\Run\ResearchDepth;
 use App\Service\Research\Run\ResearchRunRef;
 use App\Service\Research\Run\ResearchRunState;
 use App\Service\Research\Run\ResearchStateStore;
+use App\Service\Run\RunIds;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use App\Tests\Trait\ProjectFixturesTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Clock\NativeClock;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -120,7 +122,7 @@ final class ChatDeleteOnlyIfEmptyTest extends WebTestCase
         $open = $this->chat($this->user);
         $finished = $this->chat($this->user);
         foreach ([$open => Run::STATUS_WAITING, $finished => Run::STATUS_STOPPED] as $chatId => $status) {
-            $run = new Run(substr(strtoupper(bin2hex(random_bytes(13))), 0, 26), Run::KIND_CHAT, (int) $person->getId(), 'chat', 'Compare the offers', time());
+            $run = new Run(RunIds::newId(new NativeClock()), Run::KIND_CHAT, (int) $person->getId(), 'chat', 'Compare the offers', time());
             $run->setChatId($chatId);
             $this->em->persist($run);
             $this->em->flush();

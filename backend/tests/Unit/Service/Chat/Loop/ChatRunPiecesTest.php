@@ -9,13 +9,16 @@ use App\Repository\ConfigRepository;
 use App\Repository\RunRepository;
 use App\Service\Chat\Incognito\IncognitoSessions;
 use App\Service\Chat\Loop\ChatLoopConfig;
+use App\Service\Chat\Loop\ChatLoopPrompt;
 use App\Service\Chat\Loop\ChatRunApprovals;
+use App\Service\Chat\Loop\ChatRunCostGuard;
 use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunEnd;
 use App\Service\Chat\Loop\ChatRunEvents;
 use App\Service\Chat\Loop\ChatRunReader;
 use App\Service\Chat\Loop\ChatRunRecords;
 use App\Service\Chat\Loop\ChatRunState;
+use App\Service\Chat\Loop\ChatRunWrapUp;
 use App\Service\Chat\Shared\ChatWriters;
 use App\Service\Run\RunNotFound;
 use App\Tests\Support\ChatOfOnePerson;
@@ -117,6 +120,29 @@ final class ChatRunPiecesTest extends TestCase
             }
         }
         self::assertSame(ChatRunEnd::BudgetUsed->sentence('en'), ChatRunEnd::BudgetUsed->sentence('xx'));
+    }
+
+    /** Everybody in the chat reads the answer, and the budget is a matter of the person who asked. */
+    public function testAChatOfSeveralPeopleIsNotToldAboutTheBudgetOfOne(): void
+    {
+        foreach (['en' => 'budget', 'de' => 'budget', 'es' => 'presupuesto', 'fr' => 'budget', 'tr' => 'bütçe'] as $locale => $budget) {
+            foreach ([ChatRunEnd::BudgetUsed, ChatRunEnd::PayerEmpty] as $end) {
+                self::assertStringContainsStringIgnoringCase($budget, $end->sentence($locale));
+                self::assertStringNotContainsStringIgnoringCase($budget, $end->sentence($locale, shared: true));
+            }
+            self::assertStringNotContainsStringIgnoringCase($budget, ChatRunWrapUp::opening(ChatRunEnd::PayerEmpty, $locale, shared: true));
+            self::assertNotSame('', ChatRunWrapUp::opening(ChatRunEnd::PayerEmpty, $locale, shared: true));
+            self::assertSame(ChatRunWrapUp::opening(ChatRunEnd::Circling, $locale), ChatRunWrapUp::opening(ChatRunEnd::Circling, $locale, shared: true));
+        }
+        foreach ([ChatRunCostGuard::note(true), ChatLoopPrompt::LOW_BUDGET_SHARED, ChatRunWrapUp::instruction(ChatRunEnd::PayerEmpty, true)] as $told) {
+            self::assertStringNotContainsStringIgnoringCase('budget', $told);
+        }
+        self::assertSame([], ChatRunCostGuard::withoutNote([['role' => 'user', 'content' => ChatRunCostGuard::note(true)], ['role' => 'user', 'content' => ChatRunCostGuard::note(false)]]));
+
+        $stopped = new ChatRunState(self::RUN_ID, 7, 11, null, null, null, 'de', '', [], 1);
+        $stopped->shared = true;
+        $stopped->finish(ChatRunEnd::BudgetUsed);
+        self::assertSame('Ich habe aufgehört, weil ein Nutzungslimit erreicht ist.', ChatRunDelivery::text($stopped));
     }
 
     public function testTheDeliveredTextIsTheAnswerOrTheSentenceForWhyTheRunEnded(): void

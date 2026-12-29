@@ -18,6 +18,8 @@ import {
   progressHandlers,
 } from './handlers/progress'
 import { taskHandlers } from './handlers/tasks'
+import { waitingHandlers } from './handlers/waiting'
+import { endsTurn } from './turnEnd'
 import type { ContinueTurn, GuestTurn, MemberTurn, StreamHandlers, StreamTurn } from './streamTurn'
 
 export type StreamUpdateListener = (data: StreamUpdatePayload) => void
@@ -36,6 +38,7 @@ const memberHandlers: StreamHandlers<MemberTurn> = {
   ...autoResearchHandlers,
   ...chatRunHandlers,
   ...memberCompletionHandlers,
+  ...waitingHandlers,
 }
 
 const guestTurnHandlers: StreamHandlers<GuestTurn> = {
@@ -88,7 +91,7 @@ function dispatcher<T extends StreamTurn>(
   return (data) => {
     if (turn.isAborted()) return
     turn.run.ingestTimeline(data)
-    if (data.status === 'complete' || data.status === 'error') {
+    if (endsTurn(data.status)) {
       turn.run.noteTerminal(data)
     }
     hooks.observe?.(data)

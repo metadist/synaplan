@@ -354,6 +354,7 @@
       "aiModel": "Modèle IA",
       "aiModelHelp": "Sélectionnez le modèle IA à utiliser pour cette instruction. Les modèles sont groupés selon leurs fonctions.",
       "automated": "Automatique (meilleur modèle)",
+      "aiModelDefault": "Modèle par défaut",
       "availableTools": "Outils",
       "availableToolsHelp": "Activez les outils qui seront disponibles avec cette instruction",
       "internetSearch": {
@@ -523,7 +524,7 @@
       "loadFailed": "Impossible de charger les tâches enregistrées.",
       "sharedLoadFailed": "Impossible de charger les tâches partagées avec vous.",
       "delete": "Supprimer",
-      "deleteConfirm": "Supprimer la tâche enregistrée « {name} » ? Les partages de cette tâche sont aussi retirés.",
+      "deleteConfirm": "Supprimer la tâche enregistrée « {name} » ? Les partages de cette tâche sont aussi retirés. Si vous l’avez enregistrée dans un chat avec « Relancer plus tard » et n’avez jamais modifié son sujet, le sujet est aussi supprimé.",
       "deleteSuccess": "Tâche enregistrée supprimée",
       "deleteFailed": "Impossible de supprimer la tâche enregistrée.",
       "watches": {

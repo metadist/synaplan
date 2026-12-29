@@ -6,6 +6,7 @@ namespace App\Service\Chat\Loop;
 
 use App\Entity\Approval;
 use App\Repository\ApprovalRepository;
+use App\Repository\ChatRepository;
 use App\Service\Run\RunReapPolicy;
 use App\Service\Run\RunState;
 
@@ -32,6 +33,7 @@ final readonly class ChatRunReapPolicy implements RunReapPolicy
         private ChatRunStep $step,
         private ChatRunUnitHandler $handler,
         private ChatRunMediaWake $media,
+        private ChatRepository $chats,
     ) {
     }
 
@@ -69,11 +71,13 @@ final readonly class ChatRunReapPolicy implements RunReapPolicy
 
     /**
      * A question has no deadline: the run waits until its person answers or
-     * stops it. Saving the checkpoint again keeps it from expiring.
+     * stops it. Saving the checkpoint again keeps it from expiring. Nobody can
+     * answer in a chat that is gone, so its run is left to expire. An
+     * incognito run has no chat.
      */
     private function keepAsking(ChatRunState $state, int $ageSeconds): bool
     {
-        if ($ageSeconds >= self::KEEP_ALIVE_SECONDS) {
+        if ($ageSeconds >= self::KEEP_ALIVE_SECONDS && (0 === $state->chatId || $this->chats->count(['id' => $state->chatId]) > 0)) {
             $this->store->runs()->underClaim($state, ChatRunUnitHandler::LEASE_MS, static fn (): bool => true);
         }
 

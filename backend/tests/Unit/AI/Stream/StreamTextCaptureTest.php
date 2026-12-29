@@ -44,7 +44,6 @@ final class StreamTextCaptureTest extends TestCase
         $capture(['type' => 'content', 'content' => 'Hi']);
 
         $this->assertSame('Hi', $capture->text());
-        $this->assertSame('secret', $capture->reasoning(), 'kept apart: it is billed as output');
     }
 
     public function testMessagesDeltasAndSplitSseLinesAreJoined(): void
@@ -77,5 +76,25 @@ final class StreamTextCaptureTest extends TestCase
         $capture('{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}');
 
         $this->assertSame('', $capture->text());
+    }
+
+    public function testTheOutputHoldsWhatTheAnswerDoesNot(): void
+    {
+        $capture = StreamTextCapture::wrap(static function (): void {});
+        $hears = $capture->hearing(static function (mixed $chunk) use ($capture): void {
+            // Something on the way keeps the tool call to itself.
+            if (!\is_array($chunk) || 'tool_call_delta' !== $chunk['type']) {
+                $capture($chunk);
+            }
+        });
+
+        $hears(['type' => 'reasoning', 'content' => 'Think. ']);
+        $hears('Here it is. ');
+        $hears(['type' => 'tool_call_delta', 'index' => 0, 'id' => 'c1', 'name' => 'create_document', 'arguments' => '{"content":']);
+        $hears(['type' => 'tool_call_delta', 'index' => 0, 'id' => null, 'name' => null, 'arguments' => '"Text"}']);
+        $hears(['type' => 'finish', 'finish_reason' => 'tool_calls']);
+
+        self::assertSame('Here it is. ', $capture->text());
+        self::assertSame('Think. Here it is. create_document{"content":"Text"}', $capture->output());
     }
 }

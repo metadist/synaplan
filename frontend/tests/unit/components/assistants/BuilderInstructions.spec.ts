@@ -3,7 +3,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createI18n } from 'vue-i18n'
 import BuilderInstructions from '@/components/assistants/BuilderInstructions.vue'
-import { emptyAgentDraft, type Agent } from '@/services/api/agentsApi'
+import { agentsApi, emptyAgentDraft, type Agent } from '@/services/api/agentsApi'
+import { useAgentPublishing } from '@/composables/useAgentPublishing'
 import { useAgentsStore } from '@/stores/agents'
 import { asI18nSchema, loadAllMessages } from '@/i18n/loadAllMessages'
 
@@ -140,5 +141,32 @@ describe('BuilderInstructions derived texts', () => {
     expect(store.current?.description).toBeNull()
     expect(store.current?.draft?.behaviour.greeting).toBe('')
     expect(store.dirty).toBe(false)
+  })
+
+  it('lets a publish wait for the instructions that are still being saved', async () => {
+    getPromptMock.mockResolvedValue({ prompt: 'Old.' })
+    let finish: () => void = () => {}
+    updatePromptMock.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)))
+    const { wrapper, store } = mountInstructions(agent())
+    await writeInstructions(wrapper, 'You plan removals.')
+
+    let publishing!: ReturnType<typeof useAgentPublishing>
+    mount(
+      { setup: () => ((publishing = useAgentPublishing()), () => null) },
+      { global: { plugins: [createI18n({ legacy: false, locale: 'en', messages: {} })] } }
+    )
+    let flushed = false
+    const flush = publishing.flushEdits().then(() => (flushed = true))
+    await flushPromises()
+    expect(flushed).toBe(false)
+
+    finish()
+    await flush
+    // The description taken from them went along.
+    expect(store.dirty).toBe(false)
+    expect(agentsApi.update).toHaveBeenCalledWith(
+      3,
+      expect.objectContaining({ description: 'You plan removals.' })
+    )
   })
 })

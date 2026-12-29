@@ -21,7 +21,8 @@ const approvals = reactive({
 })
 const realtime = reactive({ state: 'connected' })
 const chats = reactive({ activeChatId: 7 as number | null })
-const history = reactive({ messages: [], loadMessages: vi.fn() })
+const history = reactive({ messages: [] as unknown[], loadMessages: vi.fn() })
+const runOfMessage = reactive<Record<number, { id: string }>>({})
 const flag = { on: true }
 
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
@@ -31,6 +32,11 @@ vi.mock('@/stores/approvals', () => ({ useApprovalsStore: () => approvals }))
 vi.mock('@/stores/realtime', () => ({ useRealtimeStore: () => realtime }))
 vi.mock('@/stores/chats', () => ({ useChatsStore: () => chats }))
 vi.mock('@/stores/history', () => ({ useHistoryStore: () => history }))
+vi.mock('@/stores/chatRuns', () => ({
+  useChatRunsStore: () => ({
+    forMessage: (_local: string, stored?: number) => runOfMessage[stored ?? 0] ?? null,
+  }),
+}))
 
 function setup() {
   let api!: ReturnType<typeof useChatApprovals>
@@ -56,9 +62,29 @@ function waitingApproval(metadata: Record<string, unknown>): StreamUpdatePayload
 describe('useChatApprovals', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    history.messages = []
+    approvals.pending = []
+    for (const id of [11, 21]) delete runOfMessage[id]
     realtime.state = 'connected'
     chats.activeChatId = 7
     flag.on = true
+  })
+
+  it('puts the card under the answer that waits, also when its run is read after the approval', () => {
+    history.messages = [
+      { id: 'u1', role: 'user', backendMessageId: 10 },
+      { id: 'a1', role: 'assistant', backendMessageId: 11 },
+      { id: 'u2', role: 'user', backendMessageId: 20 },
+      { id: 'a2', role: 'assistant', backendMessageId: 21 },
+    ]
+    const row = { id: 5, requestedBy: { kind: 'chat', chatId: 7, chatRunId: 'run-1' } }
+    approvals.pending = [row]
+
+    const { byMessage } = setup().api
+    expect([...byMessage.value]).toEqual([['a2', [row]]])
+    runOfMessage[21] = { id: 'run-2' }
+    runOfMessage[11] = { id: 'run-1' }
+    expect([...byMessage.value]).toEqual([['a1', [row]]])
   })
 
   it('approves, confirms, and leaves the reload to the live event', async () => {

@@ -54,7 +54,7 @@
       "loadFailed": "Kayıtlı görevler yüklenemedi.",
       "sharedLoadFailed": "Sizinle paylaşılan görevler yüklenemedi.",
       "delete": "Sil",
-      "deleteConfirm": "\"{name}\" kayıtlı görevi silinsin mi? Bu görevin paylaşımları da kaldırılır.",
+      "deleteConfirm": "\"{name}\" kayıtlı görevi silinsin mi? Bu görevin paylaşımları da kaldırılır. Görevi bir sohbette “Bunu daha sonra tekrar çalıştır” ile kaydettiyseniz ve konusunu hiç değiştirmediyseniz, konu da silinir.",
       "deleteSuccess": "Kayıtlı görev silindi",
       "deleteFailed": "Kayıtlı görev silinemedi.",
       "watches": {
@@ -520,6 +520,7 @@
       "aiModel": "AI Modeli",
       "aiModelHelp": "Bu prompt için hangi AI modelini kullanacağınızı seçin. Modeller yeteneklerine göre gruplandırılmıştır.",
       "automated": "Otomatik (En İyi Model)",
+      "aiModelDefault": "Varsayılan model",
       "availableTools": "Araçlar",
       "availableToolsHelp": "Bu promptu kullanırken mevcut olacak araçları etkinleştirin",
       "internetSearch": {

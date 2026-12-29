@@ -140,7 +140,7 @@ function handleBackdropClick(event: MouseEvent) {
             <input
               v-model="key"
               type="text"
-              class="w-full surface-card px-4 py-2 rounded-xl txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-brand"
+              class="w-full surface-card px-4 py-2 rounded-xl txt-primary focus:outline-none focus:ring-2 focus:ring-brand"
               :placeholder="t('memories.create.keyPlaceholder')"
               :disabled="isEdit"
               required
@@ -156,7 +156,7 @@ function handleBackdropClick(event: MouseEvent) {
             <textarea
               v-model="value"
               rows="4"
-              class="w-full surface-card px-4 py-2 rounded-xl txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-brand resize-none"
+              class="w-full surface-card px-4 py-2 rounded-xl txt-primary focus:outline-none focus:ring-2 focus:ring-brand resize-none"
               :placeholder="t('memories.create.valuePlaceholder')"
               required
               minlength="5"

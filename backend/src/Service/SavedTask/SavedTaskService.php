@@ -11,7 +11,6 @@ use App\Entity\User;
 use App\Repository\AgentRepository;
 use App\Repository\PromptRepository;
 use App\Repository\SavedTaskRepository;
-use App\Repository\SavedTaskRunRepository;
 use App\Service\Iam\AccessGate;
 use App\Service\Iam\Exception\AssistantNotSharedException;
 use App\Service\Iam\Permission;
@@ -33,7 +32,6 @@ final readonly class SavedTaskService
 
     public function __construct(
         private SavedTaskRepository $tasks,
-        private SavedTaskRunRepository $runs,
         private PromptRepository $prompts,
         private SavedTaskGraphValidator $graphValidator,
         private ScheduleParser $scheduleParser,
@@ -433,15 +431,6 @@ final readonly class SavedTaskService
         $revealed = is_string($after) && '' !== $after && $after !== $before ? $after : null;
 
         return ['task' => $task, 'webhookSecret' => $revealed];
-    }
-
-    public function delete(SavedTask $task): void
-    {
-        $id = $task->getId();
-        if (null !== $id) {
-            $this->runs->deleteForTask($id);
-        }
-        $this->tasks->remove($task);
     }
 
     public function resume(SavedTask $task): SavedTask

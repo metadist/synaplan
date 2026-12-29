@@ -42,7 +42,7 @@
         </div>
 
         <button
-          class="px-4 py-2.5 rounded-xl bg-[var(--brand)] text-white hover:bg-[var(--brand)]/90 transition-colors font-medium text-sm flex items-center justify-center gap-2 whitespace-nowrap"
+          class="px-4 py-2.5 rounded-xl bg-[var(--brand)] text-on-brand hover:bg-[var(--brand)]/90 transition-colors font-medium text-sm flex items-center justify-center gap-2 whitespace-nowrap"
           data-testid="btn-create-prompt"
           @click="showCreateModal = true"
         >
@@ -130,7 +130,7 @@
               class="px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-colors flex items-center gap-1.5"
               :class="
                 promptListFilter === filter.value
-                  ? 'bg-[var(--brand)] text-white'
+                  ? 'bg-[var(--brand)] text-on-brand'
                   : 'surface-chip txt-secondary hover:txt-primary'
               "
               :data-testid="`filter-${filter.value}`"
@@ -589,7 +589,7 @@
                   :model-value="formData.aiModel ?? 'default'"
                   :groups="groupedModels"
                   :loading="loadingModels"
-                  default-option="Default Model (Auto-selected based on capability)"
+                  :default-option="$t('config.taskPrompts.aiModelDefault')"
                   data-testid="input-ai-model"
                   @update:model-value="
                     (v: string | number | null) => (formData.aiModel = String(v ?? 'default'))
@@ -974,7 +974,7 @@
               {{ $t('config.taskPrompts.selectPromptDescription') }}
             </p>
             <button
-              class="px-5 py-2.5 rounded-xl bg-[var(--brand)] text-white hover:bg-[var(--brand)]/90 transition-colors font-medium text-sm inline-flex items-center gap-2"
+              class="px-5 py-2.5 rounded-xl bg-[var(--brand)] text-on-brand hover:bg-[var(--brand)]/90 transition-colors font-medium text-sm inline-flex items-center gap-2"
               data-testid="btn-create-prompt-empty"
               @click="showCreateModal = true"
             >
@@ -1233,7 +1233,7 @@
             </button>
             <button
               :disabled="!canCreatePrompt"
-              class="w-full sm:flex-1 px-6 py-3 rounded-xl bg-[var(--brand)] text-white hover:bg-[var(--brand)]/90 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              class="w-full sm:flex-1 px-6 py-3 rounded-xl bg-[var(--brand)] text-on-brand hover:bg-[var(--brand)]/90 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
               data-testid="btn-confirm-create"
               @click="handleCreateNew"
             >
@@ -1372,8 +1372,11 @@ const onSavedTaskUpdated = (task: SavedTask) => {
   savedTasks.value = savedTasks.value.map((row) => (row.id === task.id ? task : row))
 }
 
-const onSavedTaskDeleted = (id: number) => {
+const onSavedTaskDeleted = async (id: number) => {
   savedTasks.value = savedTasks.value.filter((row) => row.id !== id)
+  // A topic that was only made for this task is gone with it.
+  await loadPrompts()
+  if (!prompts.value.some((prompt) => prompt.id === currentPrompt.value?.id)) backToListMobile()
 }
 
 const onSaveAsTask = async () => {

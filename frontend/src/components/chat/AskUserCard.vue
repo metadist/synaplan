@@ -168,13 +168,13 @@ const ROW =
 const LETTER =
   'flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full border border-light-border/30 ' +
   'dark:border-dark-border/20 text-xs font-medium txt-secondary group-has-[:checked]:border-transparent ' +
-  'group-has-[:checked]:bg-[var(--brand)] group-has-[:checked]:text-[var(--on-brand)]'
+  'group-has-[:checked]:bg-[var(--brand)] group-has-[:checked]:text-on-brand'
 
 /** The tick box of a question that takes several answers. */
 const BOX =
   'flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md border border-light-border/30 ' +
   'dark:border-dark-border/20 group-has-[:checked]:border-transparent ' +
-  'group-has-[:checked]:bg-[var(--brand)] group-has-[:checked]:text-[var(--on-brand)]'
+  'group-has-[:checked]:bg-[var(--brand)] group-has-[:checked]:text-on-brand'
 
 const { t } = useI18n()
 /** The picked rows: one at most, or any number where several are taken. */

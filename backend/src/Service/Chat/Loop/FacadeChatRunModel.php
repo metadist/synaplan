@@ -9,7 +9,11 @@ use App\AI\Service\AiFacade;
 use App\AI\Stream\StreamChunk;
 use App\AI\Tool\TextToolProtocol;
 use App\AI\ToolCalling\ToolCallParser;
+use App\Model\SpeechTokenUsage;
+use App\Service\Exception\StreamCancelledException;
+use App\Service\Http\ConnectionHeartbeat;
 use App\Service\ModelConfigService;
+use App\Service\Usage\AiChatUsageMeter;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -17,8 +21,10 @@ use Psr\Log\LoggerInterface;
  * model the turn chose, so usage is recorded and billed per call. A model
  * without native tool calls gets the tools as text.
  *
- * With a listener or a thinking level the call streams, and the listener
- * gets only the answer's visible text.
+ * Every call streams: a model may think for minutes, and unstreamed that
+ * silence ends the call at the client's idle limit. A listener gets only the
+ * answer's visible text. The call ends when its person stops the run, whether
+ * the model writes or thinks, and what it cost until then is billed.
  */
 final readonly class FacadeChatRunModel implements ChatRunModel
 {
@@ -30,13 +36,15 @@ final readonly class FacadeChatRunModel implements ChatRunModel
         private ChatLoopModels $loopModels,
         private ToolCallParser $parser,
         private LoggerInterface $logger,
+        private ConnectionHeartbeat $connections,
+        private ChatRunStore $store,
     ) {
     }
 
     public function call(ChatRunState $state, array $messages, array $tools, ?string $toolChoice, ?callable $onText = null, ?int $maxTokens = null): ChatRunReply
     {
         $provider = $state->provider ?? $this->models->getDefaultProvider($state->userId, 'chat');
-        $options = [...ChatRunThinkingLevel::onCall($state, $maxTokens), 'provider' => $provider, 'usage_turn_id' => 'chat-run-'.$state->runId];
+        $options = [...ChatRunThinkingLevel::onCall($state, $maxTokens), 'provider' => $provider, 'usage_turn_id' => 'chat-run-'.$state->runId, AiChatUsageMeter::PROMPT_SO_FAR => ChatRunCostEstimate::promptSoFar($state, $tools)];
         // The chat's key: each step resends the transcript and appends to it.
         if ($state->chatId > 0) {
             $options[PromptCacheKey::OPTION] = PromptCacheKey::forChat($state->chatId);
@@ -53,8 +61,6 @@ final readonly class FacadeChatRunModel implements ChatRunModel
         }
         // Without native tool calls the tools go as text, which the streamed call reads.
         $asText = !$this->loopModels->sendsTools($provider, $state->model);
-        // At the run's level a call nobody listens to may think for minutes. Unstreamed, that silence ends it at the client's idle limit.
-        $stream = null !== $onText || $asText || isset($options['reasoning']);
         $onText ??= static function (string $text): void {
         };
         if ($asText) {
@@ -93,20 +99,22 @@ final readonly class FacadeChatRunModel implements ChatRunModel
         }
         $thinking = new ChatRunThinking();
         try {
-            $response = $stream
-                ? $this->ai->chatStream($messages, static function (mixed $chunk) use ($onText, $thinking): void {
-                    if (\is_string($chunk) || \is_array($chunk) || $chunk instanceof StreamChunk) {
-                        $thinking->saw(StreamChunk::fromProviderChunk($chunk));
-                        $onText(StreamChunk::visibleText($chunk));
-                    }
-                }, $state->userId, $options)
-                : $this->ai->chat($messages, $state->userId, $options);
+            $response = $this->stream($state, $messages, $options, $onText, $thinking);
+        } catch (StreamCancelledException $stop) {
+            // The person keeps what was written, also a source number that was still held back.
+            if (null !== $flush) {
+                $flush();
+            }
+
+            $billed = $stop->carriedBill();
+
+            throw new ChatRunStopped(self::micro($billed?->chargedCost), $billed->totalTokens ?? 0, $stop);
         } catch (\Throwable $e) {
             $this->logger->warning('The model call of a chat run failed', ['run_id' => $state->runId, 'provider' => $provider, 'model' => $state->model, 'exception' => $e]);
 
             throw new ChatRunModelFailed('The model call of a chat run failed.', 0, $e);
         }
-        if ($stream && null !== $flush) {
+        if (null !== $flush) {
             $flush();
         }
         $content = \is_string($response['content'] ?? null) ? $response['content'] : '';
@@ -119,6 +127,36 @@ final readonly class FacadeChatRunModel implements ChatRunModel
             $thinking->text(),
             $thinking->ms(),
             self::tokens($response['usage'] ?? null),
+            // A call with tools as text may be two attempts, whose tokens come as one sum.
+            $asText ? 0 : self::promptTokens($response['usage'] ?? null),
+        );
+    }
+
+    /**
+     * @param list<array<string, mixed>> $messages
+     * @param array<string, mixed>       $options
+     * @param callable(string): void     $onText
+     *
+     * @return array<string, mixed>
+     *
+     * @throws StreamCancelledException when the person stopped the run
+     */
+    private function stream(ChatRunState $state, array $messages, array $options, callable $onText, ChatRunThinking $thinking): array
+    {
+        return $this->connections->stoppable(
+            fn (): bool => $this->store->runs()->cancelRequested($state->runId),
+            fn (): array => $this->ai->chatStream($messages, function (mixed $chunk) use ($onText, $thinking): void {
+                if (!\is_string($chunk) && !\is_array($chunk) && !$chunk instanceof StreamChunk) {
+                    return;
+                }
+                $typed = StreamChunk::fromProviderChunk($chunk);
+                $thinking->saw($typed);
+                $onText(StreamChunk::visibleText($chunk));
+                // Not every provider reports on its open request. A call that is complete keeps the counts it ends with.
+                if ('finish' !== $typed->type) {
+                    $this->connections->endIfStopped();
+                }
+            }, $state->userId, $options),
         );
     }
 
@@ -130,6 +168,12 @@ final readonly class FacadeChatRunModel implements ChatRunModel
         }
 
         return null === $state->maxOutput ? $named : min($named, $state->maxOutput);
+    }
+
+    /** The prompt tokens a call's usage names, 0 when the provider named none. */
+    public static function promptTokens(mixed $usage): int
+    {
+        return \is_array($usage) && true !== ($usage[SpeechTokenUsage::ESTIMATED_KEY] ?? false) ? max(0, (int) ($usage['prompt_tokens'] ?? 0)) : 0;
     }
 
     /** The tokens a call's usage names: its total, else prompt and completion together. */

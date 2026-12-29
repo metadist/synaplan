@@ -23,7 +23,7 @@ final class InProgressTurnResolverTest extends TestCase
 
     public function testReturnsNullForNoMessage(): void
     {
-        self::assertNull($this->resolver->resolve(null));
+        self::assertNull($this->resolver->resolve([]));
     }
 
     public function testReturnsNullWhenNewestMessageIsAssistantReply(): void
@@ -31,21 +31,21 @@ final class InProgressTurnResolverTest extends TestCase
         // An OUT tail means the turn already completed — nothing in progress.
         $this->store->expects(self::never())->method('loadCards');
 
-        self::assertNull($this->resolver->resolve($this->message('OUT', 'complete', 10)));
+        self::assertNull($this->resolver->resolve([$this->message('OUT', 'complete', 10)]));
     }
 
     public function testReturnsNullWhenInboundMessageIsNotProcessing(): void
     {
         $this->store->expects(self::never())->method('loadCards');
 
-        self::assertNull($this->resolver->resolve($this->message('IN', 'complete', 10)));
+        self::assertNull($this->resolver->resolve([$this->message('IN', 'complete', 10)]));
     }
 
     public function testReturnsNullWhenNoCardsPersistedYet(): void
     {
         $this->store->method('loadCards')->willReturn([]);
 
-        self::assertNull($this->resolver->resolve($this->message('IN', 'processing', 10)));
+        self::assertNull($this->resolver->resolve([$this->message('IN', 'processing', 10)]));
     }
 
     public function testBuildsPayloadPickingFirstTextCardAsReplyNode(): void
@@ -56,7 +56,7 @@ final class InProgressTurnResolverTest extends TestCase
         ];
         $this->store->method('loadCards')->with(10)->willReturn($cards);
 
-        $result = $this->resolver->resolve($this->message('IN', 'processing', 10));
+        $result = $this->resolver->resolve([$this->message('IN', 'processing', 10)]);
 
         self::assertNotNull($result);
         self::assertSame('n2', $result['reply_node']);
@@ -70,10 +70,33 @@ final class InProgressTurnResolverTest extends TestCase
         ];
         $this->store->method('loadCards')->willReturn($cards);
 
-        $result = $this->resolver->resolve($this->message('IN', 'processing', 10));
+        $result = $this->resolver->resolve([$this->message('IN', 'processing', 10)]);
 
         self::assertNotNull($result);
         self::assertSame('n1', $result['reply_node']);
+    }
+
+    /** A chat several people write in: whoever writes next waits, and may take that back or be removed. */
+    public function testFindsTheRunningTurnBehindMessagesThatAreNotAnswered(): void
+    {
+        $this->store->method('loadCards')->with(10)->willReturn([['nodeId' => 'n1', 'capability' => 'chat', 'kind' => 'text', 'state' => 'running']]);
+        $behind = array_map(
+            fn (string $status, int $id): Message => $this->message('IN', $status, $id)->setMeta('shared', '1'),
+            ['waiting', 'cancelled', 'unanswered'],
+            [11, 12, 13],
+        );
+
+        $result = $this->resolver->resolve([$this->message('IN', 'complete', 9), $this->message('IN', 'processing', 10), ...$behind]);
+
+        self::assertSame(10, $result['questionId'] ?? null);
+    }
+
+    /** An ordinary chat: a question that never ended does not come back once a later one was stopped. */
+    public function testAStoppedMessageOfAnOrdinaryChatIsTheEnd(): void
+    {
+        $this->store->expects(self::never())->method('loadCards');
+
+        self::assertNull($this->resolver->resolve([$this->message('IN', 'processing', 10), $this->message('IN', 'cancelled', 11)]));
     }
 
     private function message(string $direction, string $status, int $id): Message

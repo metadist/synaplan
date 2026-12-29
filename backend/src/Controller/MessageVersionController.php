@@ -9,6 +9,7 @@ use App\Entity\User;
 use App\Repository\MessageRepository;
 use App\Service\Chat\Shared\ChatWriters;
 use App\Service\Message\MessageVersionService;
+use App\Service\Message\TurnVersions;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -29,6 +30,7 @@ final class MessageVersionController extends AbstractController
     public function __construct(
         private MessageRepository $messages,
         private MessageVersionService $versions,
+        private TurnVersions $turns,
         private ChatWriters $writers,
     ) {
     }
@@ -73,7 +75,7 @@ final class MessageVersionController extends AbstractController
         }
         $kind = $payload['kind'] ?? '';
         $previousId = $payload['previousId'] ?? null;
-        if (!in_array($kind, ['again', 'edit'], true) || !is_numeric($previousId)) {
+        if (!in_array($kind, [TurnVersions::AGAIN, TurnVersions::EDIT], true) || !is_numeric($previousId)) {
             return $this->json(['error' => 'kind and previousId are required'], Response::HTTP_BAD_REQUEST);
         }
 
@@ -82,29 +84,12 @@ final class MessageVersionController extends AbstractController
         if (!$newer instanceof Message || !$older instanceof Message) {
             return $this->json(['error' => 'Message not found'], Response::HTTP_NOT_FOUND);
         }
-        if ($newer->getChatId() !== $older->getChatId() || null === $newer->getChatId()) {
-            return $this->json(['error' => 'Those messages are not in the same chat'], Response::HTTP_BAD_REQUEST);
-        }
 
         try {
-            if ('again' === $kind) {
-                $this->versions->linkAgain($newer, $older);
-                $question = $this->incomingFor($newer);
-                if ($question instanceof Message && $question->getId() !== $this->incomingFor($older)?->getId()) {
-                    $this->versions->hideAgainQuestion($question, $older);
-                }
-            } else {
-                $incoming = $this->incomingFor($newer);
-                if (!$incoming instanceof Message) {
-                    return $this->json(['error' => 'The edited question was not saved'], Response::HTTP_BAD_REQUEST);
-                }
-                $this->versions->linkEdit($incoming, $older, $newer, $this->between($older, $incoming));
-            }
+            $this->turns->link($kind, $newer, $older);
         } catch (\InvalidArgumentException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
         }
-
-        $this->messages->flush();
 
         return $this->json(['success' => true]);
     }
@@ -171,51 +156,5 @@ final class MessageVersionController extends AbstractController
         $message = $this->messages->find($id);
 
         return $message instanceof Message && $this->writers->ownsTurn($user, $message) ? $message : null;
-    }
-
-    private function incomingFor(Message $answer): ?Message
-    {
-        $chatId = $answer->getChatId();
-        if (null === $chatId) {
-            return null;
-        }
-        $candidates = $this->messages->findBy([
-            'chatId' => $chatId,
-            'trackingId' => $answer->getTrackingId(),
-            'direction' => 'IN',
-        ], ['id' => 'DESC']);
-        foreach ($candidates as $candidate) {
-            if ($candidate instanceof Message && $candidate->getId() !== $answer->getId() && Message::personOf($candidate) === Message::personOf($answer)) {
-                return $candidate;
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * What the edited question replaces: the turns this person had after the
-     * old one. What others wrote meanwhile stays.
-     *
-     * @return list<Message>
-     */
-    private function between(Message $oldUser, Message $newUser): array
-    {
-        $chatId = $oldUser->getChatId();
-        $oldId = $oldUser->getId();
-        $newId = $newUser->getId();
-        if (null === $chatId || null === $oldId || null === $newId) {
-            return [];
-        }
-        $hidden = [];
-        foreach ($this->messages->findBy(['chatId' => $chatId]) as $message) {
-            $id = $message->getId();
-            if (null === $id || $id <= $oldId || $id >= $newId || Message::personOf($message) !== Message::personOf($newUser)) {
-                continue;
-            }
-            $hidden[] = $message;
-        }
-
-        return $hidden;
     }
 }

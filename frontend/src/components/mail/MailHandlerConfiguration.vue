@@ -74,7 +74,7 @@
                 currentStep > index
                   ? 'bg-green-500 text-white'
                   : currentStep === index
-                    ? 'bg-[var(--brand)] text-white'
+                    ? 'bg-[var(--brand)] text-on-brand'
                     : 'bg-light-border/30 dark:bg-dark-border/20 txt-secondary',
               ]"
             >

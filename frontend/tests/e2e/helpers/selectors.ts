@@ -314,6 +314,14 @@ export const selectors = {
     iamShareModal: '[data-testid="modal-iam-share"]',
     iamShareClose: '[data-testid="btn-iam-share-close"]',
     iamPublicLink: '[data-testid="btn-iam-public-link"]',
+    iamPermission: '[data-testid="btn-iam-permission"]',
+    iamPermissionLevel: (level: string) => `[data-testid="btn-iam-permission-${level}"]`,
+    iamSubjectSearch: '[data-testid="input-iam-subject-search"]',
+    iamSubjectGroup: '[data-testid^="btn-iam-subject-group-"]',
+    iamShareConfirm: '[data-testid="btn-iam-share-confirm"]',
+    iamConsequence: '[data-testid="iam-share-consequence"]',
+    iamShareRow: '[data-testid^="iam-share-row-"]',
+    iamShareRemove: '[data-testid^="btn-iam-share-remove-"]',
     modalRoot: '[data-testid="modal-chat-share-root"]',
     shareCreate: '[data-testid="btn-chat-share-make-public"]',
     shareLinkInput: '[data-testid="share-link-input"]',
@@ -341,6 +349,13 @@ export const selectors = {
     browserShareBtn: '[data-testid="btn-chat-share"]',
     /** Share link URL (read-only text in modal) */
     shareLink: '[data-testid="share-link-input"]',
+  },
+  /** A project chat several people write in. */
+  writingTogether: {
+    author: '[data-testid="message-author"]',
+    replyTo: '[data-testid="message-reply-to"]',
+    line: '[data-testid="together-line"]',
+    editMessage: '[data-testid="btn-message-edit"]',
   },
   sharedChat: {
     sharedChatRoot: '[data-testid="shared-chat-root"]',

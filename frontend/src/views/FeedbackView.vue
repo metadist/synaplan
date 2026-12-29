@@ -16,16 +16,17 @@
                 :key="ft.value"
                 type="button"
                 class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-all"
+                :aria-pressed="selectedType === ft.value"
                 :class="
                   selectedType === ft.value
-                    ? 'mode-toggle-active'
+                    ? 'bg-brand text-on-brand shadow-sm'
                     : 'txt-secondary hover:txt-primary hover:bg-black/5 dark:hover:bg-white/10'
                 "
                 @click="selectType(ft.value)"
               >
                 <Icon :icon="ft.icon" class="w-3.5 h-3.5" />
                 {{ ft.label }}
-                <span class="text-[10px] opacity-70">({{ ft.count }})</span>
+                <span class="text-[10px]">({{ ft.count }})</span>
               </button>
             </div>
           </template>
@@ -42,7 +43,7 @@
             <input
               v-model="searchQuery"
               type="text"
-              class="w-full pl-10 pr-9 py-2.5 rounded-xl surface-chip txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-brand/40 text-sm"
+              class="w-full pl-10 pr-9 py-2.5 rounded-xl surface-chip txt-primary focus:outline-none focus:ring-2 focus:ring-brand/40 text-sm"
               :placeholder="$t('feedback.list.searchPlaceholder')"
             />
             <button
@@ -202,7 +203,7 @@
                     </span>
                     <span
                       v-if="feedback.updated !== feedback.created"
-                      class="text-[10px] txt-secondary/60"
+                      class="text-[10px] txt-secondary"
                     >
                       · {{ $t('feedback.list.edited') }}
                     </span>
@@ -214,7 +215,7 @@
                       ref="editTextarea"
                       v-model="editValue"
                       rows="3"
-                      class="w-full px-4 py-3 rounded-xl surface-chip txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-brand/50 resize-none text-sm"
+                      class="w-full px-4 py-3 rounded-xl surface-chip txt-primary focus:outline-none focus:ring-2 focus:ring-brand/50 resize-none text-sm"
                     />
                     <div class="flex justify-end gap-2 mt-2">
                       <button
@@ -295,7 +296,7 @@
                 class="w-8 h-8 rounded-xl text-xs font-medium transition-colors"
                 :class="
                   currentPage === page
-                    ? 'bg-brand text-white'
+                    ? 'bg-brand text-on-brand'
                     : 'surface-chip txt-secondary hover:txt-primary hover:bg-black/5 dark:hover:bg-white/5'
                 "
                 @click="currentPage = page as number"
@@ -358,7 +359,7 @@
             <div class="flex justify-end gap-2">
               <button
                 type="button"
-                class="px-4 py-2 rounded-xl text-sm font-medium surface-chip txt-secondary hover:txt-primary"
+                class="px-4 py-2 rounded-xl text-sm font-medium surface-chip txt-secondary enabled:hover:txt-primary"
                 :disabled="deleteLoading"
                 @click="closeDeleteConfirm"
               >

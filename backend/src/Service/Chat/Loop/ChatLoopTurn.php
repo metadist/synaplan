@@ -79,7 +79,7 @@ final readonly class ChatLoopTurn
         $held = $this->gate->holdsBack($scope->user, $model->model, $messages);
         if (null !== $held) {
             // No run that could only stop at once: an answer without tools that says why.
-            $messages[0]['content'] = rtrim($system['content'])."\n\n".ChatLoopPrompt::LOW_BUDGET;
+            $messages[0]['content'] = rtrim($system['content'])."\n\n".($scope->shared ? ChatLoopPrompt::LOW_BUDGET_SHARED : ChatLoopPrompt::LOW_BUDGET);
 
             return new ChatLoopCall($messages, $aiOptions, $basePrompt, $transcript, $scope);
         }
@@ -190,7 +190,7 @@ final readonly class ChatLoopTurn
                 new ChatRunPrompt($model->provider, $model->modelName, $turn->language(), $call->basePrompt, $call->transcript, $this->gate->rates($model->model), new ChatRunTokenLimits($model->model?->getContextWindowTokens(), self::maxOutput($call->aiOptions), ChatRunThinkingLevel::of($call->aiOptions)), $remembers && !$scope->isAccountFree(), self::incognito($scope), $scope->shared),
                 $scope->isIncognito() ? '' : mb_substr($message->getText(), 0, 500),
                 self::idempotencyKey($message, $turn, $scope),
-                new ChatRunReply($preamble, ChatRunCalls::read($this->parser, $reply->toolCalls), FacadeChatRunModel::micro($reply->metadata['facade_charged_cost'] ?? null), $reply->thought, $reply->thoughtMs, FacadeChatRunModel::tokens($reply->metadata['usage'] ?? null)),
+                new ChatRunReply($preamble, ChatRunCalls::read($this->parser, $reply->toolCalls), FacadeChatRunModel::micro($reply->metadata['facade_charged_cost'] ?? null), $reply->thought, $reply->thoughtMs, FacadeChatRunModel::tokens($reply->metadata['usage'] ?? null), FacadeChatRunModel::promptTokens($reply->metadata['usage'] ?? null)),
                 $row?->getId(),
             ));
         } catch (\Throwable $e) {

@@ -41,7 +41,7 @@ trait OpenAIApiDouble
             return array_shift($curlAnswers) ?? ['', 0, 'unexpected cURL request'];
         });
 
-        return new OpenAIApiClient($this->http->client(), $curl, $key, null, $this->sdk->factory());
+        return new OpenAIApiClient($this->http->client(), $curl, $key, null, $this->sdk->http());
     }
 
     /**

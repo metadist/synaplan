@@ -41,7 +41,7 @@
               v-if="isSelfSignupOpen(config.auth)"
               to="/register"
               data-testid="guest-hint-register"
-              class="block w-full py-2.5 rounded-xl bg-[var(--brand)] text-white text-center font-semibold text-sm hover:brightness-110 transition-all"
+              class="block w-full py-2.5 rounded-xl bg-[var(--brand)] text-on-brand text-center font-semibold text-sm hover:brightness-110 transition-all"
               @click="$emit('close')"
             >
               {{ $t('guest.featureGate.registerButton') }}

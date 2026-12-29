@@ -51,6 +51,7 @@ final class ChatRunNotesTest extends ChatLoopCase
         self::assertStringContainsString(self::FACT, $model->compactions[1]['messages'][1]['content']);
         self::assertSame(TranscriptCompactor::MAX_TOKENS, $model->compactions[0]['maxTokens']);
         $calls = $model->work->calls;
+        self::assertCount(1 + $stored->compactions, array_keys(array_column($calls, 'repeats'), 0, true), 'the first call and the one after each compaction send a new prompt');
         self::assertStringContainsString(self::FACT, $calls[\count($calls) - 1]['messages'][0]['content']);
         // The person's question is kept word for word, the older steps are gone.
         self::assertSame(['role' => 'user', 'content' => 'What changed in the release?'], $stored->messages[0]);
@@ -390,7 +391,7 @@ final class ChatRunNotesTest extends ChatLoopCase
     {
         $out = [];
         for ($i = 0; $i < $n; ++$i) {
-            $out[] = new ChatRunReply(str_repeat('Reading more. ', 60), [['id' => 'call_'.$prefix.$i, 'name' => 'web_search', 'args' => ['query' => $prefix.$i]]], 1_000);
+            $out[] = new ChatRunReply(str_repeat('Reading more. ', 60), [['id' => 'call_'.$prefix.$i, 'name' => 'web_search', 'args' => ['query' => $prefix.$i]]], 1_000, promptTokens: 2_000);
         }
 
         return $out;
