@@ -184,7 +184,7 @@ async function exchangeHandoff(handoff: string): Promise<NativeOAuthResult> {
       return { success: false, error: 'Token exchange failed' }
     }
     const data = await response.json()
-    setNativeTokens(data?.tokens)
+    await setNativeTokens(data?.tokens)
     return { success: true }
   } catch {
     return { success: false, error: 'Network error during token exchange' }

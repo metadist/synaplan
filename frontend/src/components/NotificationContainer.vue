@@ -6,6 +6,7 @@
         top: 'calc(env(safe-area-inset-top, 0px) + 1rem)',
         right: 'calc(env(safe-area-inset-right, 0px) + 1rem)',
       }"
+      aria-live="polite"
       data-testid="comp-notification-container"
     >
       <TransitionGroup
@@ -30,6 +31,11 @@
 import NotificationItem from '@/components/NotificationItem.vue'
 import { useNotification } from '@/composables/useNotification'
 
+/**
+ * The list is a live region that is on the page before any toast, so a screen
+ * reader announces each one as it arrives. A toast can be the only place a
+ * message is shown (a sign-out the server did not hear of).
+ */
 const { notifications, remove } = useNotification()
 </script>
 

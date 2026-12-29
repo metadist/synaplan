@@ -2,12 +2,21 @@
 // Cookie-based authentication store
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import { authService, type AuthUser, type ImpersonatorInfo } from '@/services/authService'
+import {
+  authService,
+  type AuthUser,
+  type ImpersonatorInfo,
+  type SignOut,
+} from '@/services/authService'
 import { useConfigStore } from '@/stores/config'
 import { isPaidLevel } from '@/utils/accountLevels'
 import { clearPendingRedirect } from '@/utils/pendingAuthRedirect'
 import { beginSessionTeardown, endSessionTeardown } from '@/services/sessionTeardown'
-import { disconnectRealtime, endIncognitoSession } from '@/services/signOutSteps'
+import {
+  disconnectRealtime,
+  endIncognitoSession,
+  warnOfUnconfirmedSignOut,
+} from '@/services/signOutSteps'
 import { redeemPendingIapPurchaseAfterAuth } from '@/services/iapPostAuthRedemption'
 import { syncAccountLanguage } from '@/services/accountLanguage'
 import { forgetGuestChatToKeep, keepGuestChatAfterSignIn } from '@/services/guestChatHandover'
@@ -385,12 +394,14 @@ export const useAuthStore = defineStore('auth', () => {
 
     await disconnectRealtime()
 
+    let signOut: SignOut
     try {
-      await authService.logout(silent)
+      signOut = await authService.logout(silent)
     } finally {
       loading.value = false
       error.value = null
     }
+    if ('unconfirmed' === signOut) await warnOfUnconfirmedSignOut()
   }
 
   /**
@@ -404,22 +415,20 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function refreshUser(): Promise<void> {
     loading.value = true
+    let found: boolean
     try {
-      const currentUser = await authService.getCurrentUser()
-      if (currentUser) {
-        await syncFromAuthService()
-      } else {
-        // Session invalid
-        user.value = null
-        impersonator.value = null
-      }
+      found = Boolean(await authService.getCurrentUser())
+      if (found) await syncFromAuthService()
     } catch (err) {
       console.error('Failed to refresh user:', err)
+      found = false
+    }
+    // Session invalid. "Cannot tell" keeps whoever this page already is.
+    if (!found && 'unreachable' !== authService.getSessionCheck().value) {
       user.value = null
       impersonator.value = null
-    } finally {
-      loading.value = false
     }
+    loading.value = false
   }
 
   async function checkAuth(): Promise<void> {

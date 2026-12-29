@@ -101,6 +101,20 @@ describe('LoginView registration closed', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ json: async () => ({ providers: [] }) }))
   })
 
+  it('tells a password manager which field is the account and which the password', async () => {
+    const wrapper = await mountView()
+    await flushPromises()
+
+    expect(wrapper.find('#email').attributes()).toMatchObject({
+      name: 'email',
+      autocomplete: 'username',
+    })
+    expect(wrapper.find('#password').attributes()).toMatchObject({
+      name: 'password',
+      autocomplete: 'current-password',
+    })
+  })
+
   it('offers sign-up while self-registration is on', async () => {
     const wrapper = await mountView()
     await flushPromises()

@@ -7,12 +7,14 @@ import {
   httpClient,
   getApiBaseUrl,
   awaitAuthMutation,
-  isDefinitiveAuthRejection,
+  refreshAccessToken as refreshTokenViaHttpClient,
 } from './httpClient'
 import { isNativeApp } from './nativeRuntime'
-import { getNativeAccessToken, hasNativeTokens } from './nativeAuth'
+import { getNativeAccessToken } from './nativeAuth'
+import { refusalCode } from './refreshVerdict'
 import { UserMemorySchema } from './userMemoriesApi'
-import { hasSessionHint, clearSessionHint } from '@/services/sessionHint'
+import { clearSessionHint, sessionRuledOut } from '@/services/sessionHint'
+import { mayHoldSession } from '@/services/storedSession'
 import { isSessionTerminating } from '@/services/sessionTeardown'
 import { GetApiChatsMessagesResponseSchema } from '@/generated/api-schemas'
 export {
@@ -73,11 +75,6 @@ export function sseTokenFetchInit(): RequestInit {
     }
   }
   return { credentials: 'include' }
-}
-
-/** Native has an SSE-capable session when a Bearer token is stored. */
-function hasSseSessionHint(): boolean {
-  return isNativeApp() ? hasNativeTokens() : hasSessionHint()
 }
 
 /**
@@ -143,7 +140,19 @@ export function getInFlightRefresh(): Promise<boolean> | null {
 }
 
 export async function refreshAccessToken(): Promise<boolean> {
-  if (!hasSessionHint()) {
+  // The app has no refresh cookie: its refresh token travels in the body and
+  // the answer carries the new Bearer token. Only the canonical refresh does
+  // that, so a stream that meets an expired access token after the app was in
+  // the background renews it here and does not wait for some other request.
+  if (isNativeApp()) {
+    const result = await refreshTokenViaHttpClient()
+    if (result.success) {
+      cachedSseToken = null
+    }
+    return result.success
+  }
+
+  if (sessionRuledOut()) {
     return false
   }
 
@@ -170,7 +179,7 @@ export async function refreshAccessToken(): Promise<boolean> {
         return true
       }
 
-      if (isDefinitiveAuthRejection(refreshResponse.status)) {
+      if (null !== (await refusalCode(refreshResponse))) {
         clearSessionHint()
       }
       return false
@@ -201,8 +210,8 @@ async function getSseToken(): Promise<string | null> {
     return cachedSseToken
   }
 
-  // Issue #204: never bootstrap auth for callers that have no session.
-  if (!hasSseSessionHint()) {
+  // Issue #204: no auth bootstrap for a caller without a session; a missing hint is not that.
+  if (!mayHoldSession()) {
     return null
   }
 
@@ -241,7 +250,7 @@ async function getSseToken(): Promise<string | null> {
             '🔒 Token refresh succeeded but SSE token fetch failed - authentication expired'
           )
           throw new Error('Authentication required')
-        } else if (!hasSessionHint()) {
+        } else if (!mayHoldSession()) {
           // Refresh failed and the hint was cleared — the cookie is dead.
           console.error('🔒 Token refresh failed - session expired')
           throw new Error('Authentication required')

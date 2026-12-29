@@ -15,18 +15,33 @@ describe('httpClient.refreshAccessToken — session hint guard (#204)', () => {
   let fetchSpy: ReturnType<typeof vi.spyOn>
 
   beforeEach(() => {
-    localStorage.clear()
+    clearSessionHint()
     fetchSpy = vi.spyOn(globalThis, 'fetch')
   })
 
   afterEach(() => {
     fetchSpy.mockRestore()
+    clearSessionHint()
   })
 
   function refreshCalls(): unknown[][] {
     return (fetchSpy.mock.calls as unknown as unknown[][]).filter((call) =>
       String(call[0]).includes('/api/v1/auth/refresh')
     )
+  }
+
+  function answerRefresh(status: number, body: unknown, contentType = 'application/json'): void {
+    fetchSpy.mockImplementation(((url: RequestInfo | URL) => {
+      if (String(url).includes('/api/v1/auth/refresh')) {
+        return Promise.resolve(
+          new Response('string' === typeof body ? body : JSON.stringify(body), {
+            status,
+            headers: { 'Content-Type': contentType },
+          })
+        )
+      }
+      return Promise.resolve(new Response('', { status: 404 }))
+    }) as typeof fetch)
   }
 
   it('short-circuits without a network call when no session hint is set', async () => {
@@ -36,6 +51,18 @@ describe('httpClient.refreshAccessToken — session hint guard (#204)', () => {
 
     expect(result).toEqual({ success: false })
     expect(refreshCalls()).toHaveLength(0)
+  })
+
+  it('asks the server when the hint is missing, because the cookie may still be there', async () => {
+    localStorage.removeItem('sh')
+    vi.resetModules()
+    const { refreshAccessToken: refreshUnknown } = await import('@/services/api/httpClient')
+    answerRefresh(200, { success: true })
+
+    const result = await refreshUnknown()
+
+    expect(result.success).toBe(true)
+    expect(refreshCalls()).toHaveLength(1)
   })
 
   it('does perform the refresh once a session hint is present', async () => {
@@ -61,18 +88,10 @@ describe('httpClient.refreshAccessToken — session hint guard (#204)', () => {
 
   it('clears the session hint when the server rejects the refresh', async () => {
     setSessionHint()
-
-    fetchSpy.mockImplementation(((url: RequestInfo | URL) => {
-      if (String(url).includes('/api/v1/auth/refresh')) {
-        return Promise.resolve(
-          new Response(JSON.stringify({ error: 'expired' }), {
-            status: 401,
-            headers: { 'Content-Type': 'application/json' },
-          })
-        )
-      }
-      return Promise.resolve(new Response('', { status: 404 }))
-    }) as typeof fetch)
+    answerRefresh(401, {
+      error: 'Invalid or expired refresh token',
+      code: 'INVALID_REFRESH_TOKEN',
+    })
 
     await refreshAccessToken()
 
@@ -104,25 +123,41 @@ describe('httpClient.refreshAccessToken — session hint guard (#204)', () => {
     expect(refreshCalls()).toHaveLength(1)
   })
 
-  it('clears the session hint on a definitive 400 from refresh', async () => {
+  it('clears the session hint when the account may no longer sign in (403 with a code)', async () => {
     setSessionHint()
-
-    fetchSpy.mockImplementation(((url: RequestInfo | URL) => {
-      if (String(url).includes('/api/v1/auth/refresh')) {
-        return Promise.resolve(
-          new Response(JSON.stringify({ error: 'bad_request' }), {
-            status: 400,
-            headers: { 'Content-Type': 'application/json' },
-          })
-        )
-      }
-      return Promise.resolve(new Response('', { status: 404 }))
-    }) as typeof fetch)
+    answerRefresh(403, { error: 'Account suspended', code: 'ACCOUNT_SUSPENDED' })
 
     const result = await refreshAccessToken()
 
     expect(result).toEqual({ success: false })
     expect(hasSessionHint()).toBe(false)
+  })
+
+  it('reports an ended sign-in at the partner as such', async () => {
+    setSessionHint()
+    answerRefresh(401, { error: 'Session expired', code: 'OIDC_SESSION_EXPIRED' })
+
+    const result = await refreshAccessToken()
+
+    expect(result).toEqual({ success: false, oidcSessionExpired: true })
+    expect(hasSessionHint()).toBe(false)
+  })
+
+  // A proxy, a captive portal or a bot filter answers in the server's place.
+  // Its 4xx says nothing about the session (F22 of the stay-signed-in plan).
+  it.each([
+    ['a 403 page of a filter in between', 403, '<html><body>Forbidden</body></html>', 'text/html'],
+    ["a 401 without Synaplan's code", 401, { error: 'expired' }, 'application/json'],
+    ['a 400 without a code', 400, { error: 'bad_request' }, 'application/json'],
+    ['a 401 whose JSON is broken', 401, '{"code": "INVALID_REFR', 'application/json'],
+  ])('keeps the session hint on %s', async (_label, status, body, contentType) => {
+    setSessionHint()
+    answerRefresh(status, body, contentType)
+
+    const result = await refreshAccessToken()
+
+    expect(result).toEqual({ success: false, transient: true })
+    expect(hasSessionHint()).toBe(true)
   })
 
   it('keeps the session hint when refresh returns 429', async () => {
@@ -156,7 +191,7 @@ describe('httpClient.refreshAccessToken — auth-mutation lock (impersonation sw
   let fetchSpy: ReturnType<typeof vi.spyOn>
 
   beforeEach(() => {
-    localStorage.clear()
+    clearSessionHint()
     fetchSpy = vi.spyOn(globalThis, 'fetch')
     setSessionHint()
   })

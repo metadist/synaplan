@@ -218,6 +218,8 @@ test('classifies the release-critical categories as store-required', () => {
     ],
     'authentication transport': [
       'frontend/src/services/authService.ts',
+      'frontend/src/services/storedSession.ts',
+      'frontend/src/services/api/refreshVerdict.ts',
       'frontend/src/utils/pendingAuthRedirect.ts',
       'frontend/src/components/auth/OAuthCallback.vue',
       'frontend/src/composables/useSocialAuth.ts'
