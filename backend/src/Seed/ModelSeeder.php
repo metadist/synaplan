@@ -154,7 +154,7 @@ final readonly class ModelSeeder implements SeederInterface
         foreach ($entries as $entry) {
             $id = $ids[ModelCatalog::key($entry)] ?? null;
             if (null !== $id) {
-                $action = $this->processRow(array_merge($entry, ['id' => $id, 'catalogId' => $entry['id']]), $rows[$id]);
+                $action = $this->processRow(array_merge($entry, ['id' => $id]), $rows[$id]);
                 ++$counters[$action];
                 $interval = self::ACTION_PRESERVE === $action ? null : $openIntervals[$id] ?? null;
                 // LiteLLM's price stays in the row; otherwise the row now holds the catalog's.
@@ -182,7 +182,7 @@ final readonly class ModelSeeder implements SeederInterface
         }
 
         foreach ($waiting as $entry) {
-            $id = ModelCatalog::insert($this->connection, array_merge($entry, ['id' => null, 'catalogId' => $entry['id']]));
+            $id = ModelCatalog::insert($this->connection, array_merge($entry, ['id' => null]));
             ++$counters[self::ACTION_INSERT];
             $notes[] = sprintf(
                 'Id %d holds %s, so %s was added under id %d.',
@@ -257,8 +257,7 @@ final readonly class ModelSeeder implements SeederInterface
      *      same model or was seeded (it has a fingerprint; an administrator
      *      may have renamed it since);
      *   2. a row marked as the entry ({@see ModelCatalog::ORIGIN_KEY}): it
-     *      was added under another id because the entry's own was taken. It
-     *      keeps the mark for the nodes of the release before;
+     *      was added under another id because the entry's own was taken;
      *   3. a seeded row of the same model without a mark that is at no
      *      entry's own id and no retired model's: added under another id
      *      before marks existed. A retired model the catalog dropped keeps

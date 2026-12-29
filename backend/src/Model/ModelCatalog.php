@@ -76,14 +76,12 @@ class ModelCatalog
     public const FINGERPRINT_KEY = '__catalog_fingerprint';
 
     /**
-     * BJSON key that releases before BMODELS.BCATALOGKEY wrote on a catalog
-     * row they put under another id than the catalog names: the id the
-     * catalog gives the entry. ModelSeeder reads it to give such a row its
-     * key ({@see \App\Seed\ModelSeeder}), and ModelRetirementSeeder to find
-     * the row of an entry the catalog dropped. Rows under another id still
-     * get it for one release: a node of the release before the key, running
-     * beside this one in a rolling update, finds such a row only by it. Not
-     * part of the fingerprint.
+     * BJSON key that the releases up to 6.4 wrote on a catalog row they put
+     * under another id than the catalog names: the id the catalog gives the
+     * entry. ModelSeeder reads it to give such a row its key
+     * ({@see \App\Seed\ModelSeeder}), and ModelRetirementSeeder to find the
+     * row of an entry the catalog dropped. Nothing writes it any more: the
+     * key names the row. Not part of the fingerprint.
      */
     public const ORIGIN_KEY = '__catalog_id';
 
@@ -1212,18 +1210,12 @@ class ModelCatalog
      * A row with `'id' => null` is inserted under the next free id. The
      * catalog key is not written here: migrations call this method on
      * databases older than BMODELS.BCATALOGKEY. A new catalog model is
-     * written through {@see insert()}, which adds it. `'catalogId'` names
-     * the catalog entry of a row under another id, and the row carries it
-     * as its mark ({@see ORIGIN_KEY}).
+     * written through {@see insert()}, which adds it.
      */
     public static function upsert(Connection $connection, array $model, bool $system = false): int
     {
         $json = is_array($model['json'] ?? null) ? $model['json'] : [];
         $json[self::FINGERPRINT_KEY] = self::fingerprint($model);
-        $origin = $model['catalogId'] ?? null;
-        if (null !== $origin && $origin !== $model['id']) {
-            $json[self::ORIGIN_KEY] = (int) $origin;
-        }
 
         return (int) $connection->executeStatement(
             'INSERT INTO BMODELS (BID, BSERVICE, BNAME, BTAG, BSELECTABLE, BACTIVE, BPROVID, BPRICEIN, BINUNIT, BPRICEOUT, BOUTUNIT, BQUALITY, BRATING, BISDEFAULT, BSHOWWHENFREE, BJSON)
@@ -1400,7 +1392,7 @@ class ModelCatalog
     {
         $taken = false !== $connection->fetchOne('SELECT BID FROM BMODELS WHERE BID = ?', [$model['id']]);
 
-        return self::insert($connection, $taken ? array_merge($model, ['id' => null, 'catalogId' => $model['id']]) : $model, $system);
+        return self::insert($connection, $taken ? array_merge($model, ['id' => null]) : $model, $system);
     }
 
     /**

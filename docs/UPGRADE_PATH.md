@@ -113,7 +113,7 @@ The conditions and the mails are in [Configuration](CONFIGURATION.md#seats-and-b
 
 - **Upgrades go forward.** A database that a newer release has migrated does not run under an older one. Going back means restoring the pre-update backup and the old version pin.
 - **The path starts at 2.6.4** (April 2026), the first release with migrations. An older installation is outside this promise.
-- **Several nodes.** From one release to the next, old and new nodes run side by side during the roll. That is what the [two-phase column drop](MIGRATIONS.md#production-notes) is for. Over a larger jump the old nodes can meet columns that are already gone. Stop them before the first new node starts, or go release by release.
+- **Several nodes.** From one release to the next, old and new nodes run side by side during the roll. That is what the [two-phase column drop](MIGRATIONS.md#production-notes) is for. Over a larger jump the old nodes can meet columns that are already gone. Stop them before the first new node starts, or go release by release. One case by name: a node older than 6.3.0 finds a catalog model under another id than the catalog names only by the `__catalog_id` mark in `BJSON`. The releases 6.3 and 6.4 wrote that mark next to `BMODELS.BCATALOGKEY` for such nodes; later releases write the key alone. An upgrade that stops the old nodes first is not affected, from any release.
 - **A migration stops when only a person can decide.** It does not delete or guess. One such stop exists. Since 5.0.6 a sign-in email is unique (`Version20260928120000`), and older releases could store the same address on two accounts. The migration stops on them and says so. Check before a jump from a release older than 5.0.6:
 
   ```sql

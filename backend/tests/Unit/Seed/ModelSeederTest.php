@@ -334,10 +334,10 @@ final class ModelSeederTest extends TestCase
         $this->assertSame(0, $result->preserved);
         $this->assertNull($writes[0][0], 'no id is named, so the database gives the next free one');
         $this->assertSame($target['providerId'], $writes[0][6]);
-        $this->assertSame(
-            (int) $target['id'],
-            json_decode((string) $writes[0][15], true, flags: \JSON_THROW_ON_ERROR)[ModelCatalog::ORIGIN_KEY] ?? null,
-            'a node of the release before finds the row only by its mark',
+        $this->assertArrayNotHasKey(
+            ModelCatalog::ORIGIN_KEY,
+            json_decode((string) $writes[0][15], true, flags: \JSON_THROW_ON_ERROR),
+            'the key names the row; no mark is written beside it',
         );
         $this->assertSame([ModelCatalog::key($target), 4711], $writes[1]);
         $this->assertSame([
@@ -510,8 +510,8 @@ final class ModelSeederTest extends TestCase
     /**
      * An earlier release put a catalog model under another id and marked it,
      * and an administrator renamed it since. The mark says which catalog
-     * model it is: the row gets the key, the mark goes, and no second copy
-     * is added.
+     * model it is: the row gets the key, nothing else of it is written, and
+     * no second copy is added.
      */
     public function testAMarkedRowGetsTheKeyOfItsCatalogModel(): void
     {
@@ -534,7 +534,7 @@ final class ModelSeederTest extends TestCase
 
         $this->assertSame(0, $result->inserted);
         $this->assertSame(1, $result->preserved);
-        $this->assertStringNotContainsString('BJSON', $statements[0][0], 'the row keeps its mark for the release before');
+        $this->assertStringNotContainsString('BJSON', $statements[0][0], 'giving the key does not rewrite the row');
         $this->assertStringContainsString('BCATALOGKEY IS NULL', $statements[0][0]);
         $this->assertSame([ModelCatalog::key($target), 4711], $statements[0][1]);
     }
