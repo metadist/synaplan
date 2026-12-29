@@ -5,8 +5,24 @@
 # Encrypt automatically, which needs the domain's A record to point at this
 # instance and port 80 and 443 reachable from the internet.
 
+# The path of a calendar subscription is its only key, so no log may hold it.
+# The site leaves these requests out of its access log (`log_skip`). This hides
+# the key where the address still turns up: in the referrer of another request,
+# and in Caddy's own log when the application does not answer.
+# The pattern is long because a letter or a slash can also be written as %66.
+(hide_calendar_key) {
+	format filter {
+		request>uri regexp "(?i)((?:/|%2F)(?:f|%[46]6)(?:e|%[46]5){2}(?:d|%[46]4)(?:/|%2F))[^?]+" "${1}***"
+		request>headers>Referer regexp "(?i)((?:/|%2F)(?:f|%[46]6)(?:e|%[46]5){2}(?:d|%[46]4)(?:/|%2F))[^?]+" "${1}***"
+	}
+}
+
 {
 	email {$SYNAPLAN_ACME_EMAIL}
+
+	log default {
+		import hide_calendar_key
+	}
 }
 
 {$SYNAPLAN_DOMAIN} {
@@ -27,10 +43,14 @@
 		-Server
 	}
 
+	@calendar_feed path /api/v1/projects/feed/*
+	log_skip @calendar_feed
+
 	log {
 		output file /var/log/caddy/synaplan.log {
 			roll_size 20MiB
 			roll_keep 5
 		}
+		import hide_calendar_key
 	}
 }
