@@ -79,19 +79,23 @@ final class RunClaim
         }
     }
 
+    /**
+     * Write the run as it stands now, in the middle of the unit.
+     *
+     * @throws RunClaimLost        when another worker holds the unit now, or the run is gone
+     * @throws RunStoreUnavailable when the store did not answer
+     */
+    public function save(RunState $state): void
+    {
+        if (!$this->store->save($state, $this->token)) {
+            throw new RunClaimLost($this->runId);
+        }
+    }
+
     /** What the last renewal said, without asking the store. */
     public function isLost(): bool
     {
         return $this->lost;
-    }
-
-    /**
-     * Whether another worker had this unit before and lost it. What that one
-     * did last may have happened without a trace.
-     */
-    public function wasLostBefore(): bool
-    {
-        return $this->store->lostClaims($this->runId, $this->seq) > 0;
     }
 
     /** How long a call may block before it renews again or returns. */

@@ -7,6 +7,7 @@ namespace App\Service\Chat\Loop;
 use App\Service\Project\Board\ProjectBoardDispatcher;
 use App\Service\Run\RunClaim;
 use App\Service\Run\RunClaimLost;
+use App\Service\Run\RunStoreUnavailable;
 use App\Service\Tool\Execution\ToolLimits;
 
 /**
@@ -20,6 +21,8 @@ use App\Service\Tool\Execution\ToolLimits;
  * A transcript near the model's window is folded into notes first, in a
  * unit of its own ({@see TranscriptCompactor}).
  * A write that needs approval parks the run; nothing here approves it.
+ * A call that acts is stored as begun before it runs and with its result
+ * after it, so a unit that takes over from a lost worker never repeats it.
  */
 final readonly class ChatRunStep
 {
@@ -67,6 +70,7 @@ final readonly class ChatRunStep
     public function run(ChatRunState $state, RunClaim $claim): ?string
     {
         $said = mb_strlen($state->said);
+        $this->takeOver($state);
         try {
             return $this->work($state, $claim);
         } catch (ChatRunStopped $stop) {
@@ -113,15 +117,31 @@ final readonly class ChatRunStep
         return $this->call($state, $scope, $claim);
     }
 
+    /**
+     * A worker that was lost right after it asked for an approval ran
+     * nothing: the call waits for the card that is already there, and a
+     * person who answered it meanwhile is not asked again.
+     */
+    private function takeOver(ChatRunState $state): void
+    {
+        $asked = null === $state->began || isset($state->pending[0]['approval']) ? null : $this->tools->asked($state);
+        if (null !== $asked && [] !== $state->pending) {
+            $state->pending[0]['approval'] = $state->lastApproval = $asked;
+            $state->began = null;
+        }
+    }
+
     /** The run was asked to stop before this unit began. */
     public function stop(ChatRunState $state): void
     {
+        $this->takeOver($state);
         $this->answers->end($state, ChatRunEnd::StoppedByUser);
     }
 
     /** The unit was lost twice: end the run as interrupted, keeping what it has. */
     public function interrupt(ChatRunState $state): void
     {
+        $this->takeOver($state);
         $this->answers->end($state, ChatRunEnd::WorkerLost);
     }
 
@@ -273,6 +293,9 @@ final readonly class ChatRunStep
      * Runs the calls the last model answer left, in order.
      *
      * @return bool false when the run now waits for an approval or media, or ended
+     *
+     * @throws RunClaimLost        when another worker took the unit over
+     * @throws RunStoreUnavailable when a call that acts cannot be stored as begun: it does not run
      */
     private function runPending(ChatRunState $state, ChatRunScope $scope, RunClaim $claim): bool
     {
@@ -292,19 +315,24 @@ final readonly class ChatRunStep
             $began = hrtime(true);
             $decision = $call['decision'] ?? null;
             if (null === $decision && isset($call['approval'])) {
-                $state->waitForApproval();
-
-                return false;
+                return $this->awaitApproval($state, $call['name']);
             }
-            if (ChatRunState::DECISION_APPROVED === $decision) {
+            $lost = $state->began === $call['id'];
+            $acts = !$lost && ChatRunState::DECISION_REJECTED !== $decision && $this->tools->acts($scope, $call['name']);
+            if (!$lost && ChatRunState::DECISION_APPROVED === $decision) {
                 // The call was named before it waited; its list cleared then. Name it again while it runs.
                 $this->events->append($state->runId, ChatRunEvents::TOOL_CALL, ['tool' => $call['name']]);
             }
-            $result = match ($decision) {
-                ChatRunState::DECISION_REJECTED => $this->tools->declined($scope, $call['name'], ChatRunRejectNote::told($call['note'] ?? null)),
-                ChatRunState::DECISION_APPROVED => $this->tools->run($scope, $state, $call, $call['approval'] ?? null),
+            if ($acts) {
+                self::storeBegun($state, $call['id'], $claim);
+            }
+            $result = match (true) {
+                $lost => $this->tools->lost($scope, $state, $call['name'], $call['approval'] ?? null),
+                ChatRunState::DECISION_REJECTED === $decision => $this->tools->declined($scope, $call['name'], ChatRunRejectNote::told($call['note'] ?? null)),
+                ChatRunState::DECISION_APPROVED === $decision => $this->tools->run($scope, $state, $call, $call['approval'] ?? null),
                 default => $this->fresh($state, $scope, $call),
             };
+            $state->began = null;
             if ($result->waitsOnMedia()) {
                 $state->waitForMedia();
                 $this->events->append($state->runId, ChatRunEvents::WAITING, ['reason' => ChatRunState::WAIT_MEDIA, 'tool' => $call['name']]);
@@ -312,20 +340,73 @@ final readonly class ChatRunStep
                 return false;
             }
             if ($result->waits()) {
-                $state->pending[0]['approval'] = (int) $result->approvalId;
-                $state->waitForApproval();
-                $this->events->append($state->runId, ChatRunEvents::WAITING, ['reason' => ChatRunState::WAIT_APPROVAL, 'tool' => $call['name']]);
+                $state->pending[0]['approval'] = $state->lastApproval = (int) $result->approvalId;
 
-                return false;
+                return $this->awaitApproval($state, $call['name']);
             }
-            $this->record($state, $call, $result, intdiv(hrtime(true) - $began, 1_000_000));
+            $this->record($state, $call, $result);
             $this->stall->record($state, $call, $result);
             array_shift($state->pending);
+            if (!$this->tools->isRead($call['name'])) {
+                self::storeDone($state, $claim);
+            }
+            $this->events->append($state->runId, ChatRunEvents::TOOL_RESULT, ChatRunStepDetail::tool($call, $result, intdiv(hrtime(true) - $began, 1_000_000)));
             $claim->keep();
         }
         $this->stall->endStep($state);
 
         return true;
+    }
+
+    /** @return false the unit ends here */
+    private function awaitApproval(ChatRunState $state, string $tool): false
+    {
+        $state->waitForApproval();
+        $this->events->append($state->runId, ChatRunEvents::WAITING, ['reason' => ChatRunState::WAIT_APPROVAL, 'tool' => $tool]);
+
+        return false;
+    }
+
+    /**
+     * Nothing may run between this and the call.
+     *
+     * @throws RunClaimLost        when another worker took the unit over
+     * @throws RunStoreUnavailable when the store does not confirm it: the call must not run
+     */
+    private static function storeBegun(ChatRunState $state, string $callId, RunClaim $claim): void
+    {
+        $state->began = $callId;
+        self::store($state, $claim);
+    }
+
+    /**
+     * What a call did is stored at once. A store that stays away gets it with
+     * the next write; until then the call stands there as begun.
+     *
+     * @throws RunClaimLost when another worker took the unit over
+     */
+    private static function storeDone(ChatRunState $state, RunClaim $claim): void
+    {
+        try {
+            self::store($state, $claim);
+        } catch (RunStoreUnavailable) {
+        }
+    }
+
+    /**
+     * A store that answered late may have written it all the same, so it is
+     * asked once more: a short stall costs neither an action nor its result.
+     *
+     * @throws RunClaimLost
+     * @throws RunStoreUnavailable
+     */
+    private static function store(ChatRunState $state, RunClaim $claim): void
+    {
+        try {
+            $claim->save($state);
+        } catch (RunStoreUnavailable) {
+            $claim->save($state);
+        }
     }
 
     /**
@@ -348,7 +429,7 @@ final readonly class ChatRunStep
     /**
      * @param array{id: string, name: string, args: array<string, mixed>} $call
      */
-    private function record(ChatRunState $state, array $call, ChatToolResult $result, int $ms): void
+    private function record(ChatRunState $state, array $call, ChatToolResult $result): void
     {
         $text = $result->text;
         $state->messages[] = ChatRunMedia::ownWait($call)
@@ -357,7 +438,6 @@ final readonly class ChatRunStep
         if ($this->tools->isRead($call['name'])) {
             $state->reads[self::hash($call)] = \count($state->messages) - 1;
         }
-        $this->events->append($state->runId, ChatRunEvents::TOOL_RESULT, ChatRunStepDetail::tool($call, $result, $ms));
     }
 
     /**

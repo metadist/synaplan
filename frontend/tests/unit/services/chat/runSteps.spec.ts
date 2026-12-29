@@ -52,6 +52,7 @@ describe('run steps from events', () => {
       result: 'Ada Lovelace',
       truncated: true,
       failed: false,
+      unknown: false,
       declined: false,
       note: '',
       ms: 1219,

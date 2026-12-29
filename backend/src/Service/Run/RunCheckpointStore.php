@@ -8,8 +8,8 @@ use Psr\Clock\ClockInterface;
 
 /**
  * Redis state of one kind of run: the checkpoint and the claim that fences it.
- * A unit writes through checkpoint() while it holds the claim; open() is for a
- * run no worker has claimed yet.
+ * A unit writes through checkpoint() while it holds the claim, and through
+ * save() before it is done; open() is for a run no worker has claimed yet.
  *
  * By default a checkpoint has no expiry while the run is not terminal, so a
  * run waiting for a person keeps its state until its own deadline ends it. A
@@ -113,27 +113,25 @@ final readonly class RunCheckpointStore
      */
     public function checkpoint(RunState $state, string $token): bool
     {
-        $runId = $state->runId();
         $seq = $state->expectedSeq();
-        $now = $this->now();
-        $ttl = $this->ttlFor($state);
-        $expiresAt = self::expiresAt($now, $ttl);
-        $written = $this->keys->compareAndSet(
-            $this->keyspace->claim($runId, $seq),
-            $token,
-            $this->keyspace->state($runId),
-            $state->stored($seq + 1, $seq, $now, $expiresAt),
-            $ttl,
-        );
-        if (!$written) {
+        if (!$this->write($state, $token, $seq + 1, $seq, true)) {
             return false;
         }
-
-        $state->checkpointed($seq + 1, $seq, $now, $expiresAt);
-        $this->keys->zRem($this->keyspace->claims(), $this->keyspace->claimMember($runId, $seq, $token));
+        $this->keys->zRem($this->keyspace->claims(), $this->keyspace->claimMember($state->runId(), $seq, $token));
         $this->syncActive($state);
 
         return true;
+    }
+
+    /**
+     * Write the run in the middle of its unit and keep the claim, so a worker
+     * that is lost later in the unit does not take with it what the unit did
+     * until now. The run still waits for the same unit. False as for
+     * checkpoint(): the unit is no longer this worker's, or the run is gone.
+     */
+    public function save(RunState $state, string $token): bool
+    {
+        return $this->write($state, $token, $state->expectedSeq(), $state->checkpointSeq(), false);
     }
 
     /**
@@ -327,6 +325,26 @@ final readonly class RunCheckpointStore
     public function cancelRequested(string $runId): bool
     {
         return null !== $this->keys->get($this->keyspace->cancel($runId));
+    }
+
+    private function write(RunState $state, string $token, int $expectedSeq, int $checkpointSeq, bool $release): bool
+    {
+        $now = $this->now();
+        $ttl = $this->ttlFor($state);
+        $expiresAt = self::expiresAt($now, $ttl);
+        $written = $this->keys->compareAndSet(
+            $this->keyspace->claim($state->runId(), $state->expectedSeq()),
+            $token,
+            $this->keyspace->state($state->runId()),
+            $state->stored($expectedSeq, $checkpointSeq, $now, $expiresAt),
+            $ttl,
+            $release,
+        );
+        if ($written) {
+            $state->checkpointed($expectedSeq, $checkpointSeq, $now, $expiresAt);
+        }
+
+        return $written;
     }
 
     private function syncActive(RunState $state): void

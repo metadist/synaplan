@@ -44,6 +44,9 @@ final readonly class ChatRunStepDetail
             'result' => mb_substr($text, 0, self::RESULT_CHARS),
             'truncated' => mb_strlen($text) > self::RESULT_CHARS,
         ];
+        if ($result->unknown) {
+            $data['unknown'] = true;
+        }
         if (null !== $result->title) {
             $data['title'] = $result->title;
         }

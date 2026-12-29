@@ -185,6 +185,7 @@
         "app": "{count} Tool | {count} Tools",
         "made": "{count} neue Datei | {count} neue Dateien",
         "failed": "{count} fehlgeschlagen",
+        "unknown": "{count} unklar",
         "declined": "{count} nicht freigegeben"
       },
       "table": {
@@ -209,6 +210,7 @@
       "noResult": "Es kam nichts zurück.",
       "truncated": "Gekürzt: Nur der Anfang wird gezeigt.",
       "failed": "fehlgeschlagen",
+      "unknown": "unklar, ob es geklappt hat",
       "declined": "nicht freigegeben",
       "notApproved": "Das wurde nicht freigegeben und deshalb nicht ausgeführt.",
       "yourNote": "Deine Notiz:"

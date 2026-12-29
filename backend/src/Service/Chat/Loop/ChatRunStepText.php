@@ -128,19 +128,12 @@ enum ChatRunStepText: string
             'fr' => 'Le script n\'a rien affiché et n\'a enregistré aucun fichier.',
             'tr' => 'Betik hiçbir çıktı vermedi ve dosya kaydetmedi.',
         ],
-        'result_lost' => [
-            'en' => 'This action ran, but its result was lost. Please check whether it worked.',
-            'de' => 'Diese Aktion wurde ausgeführt, aber ihr Ergebnis ging verloren. Bitte prüfe, ob sie geklappt hat.',
-            'es' => 'Esta acción se ejecutó, pero se perdió su resultado. Comprueba si funcionó.',
-            'fr' => 'Cette action a été exécutée, mais son résultat a été perdu. Vérifiez si elle a fonctionné.',
-            'tr' => 'Bu işlem çalıştı, ancak sonucu kayboldu. Lütfen başarılı olup olmadığını kontrol edin.',
-        ],
-        'reason_lost' => [
-            'en' => 'This action did not work, and the reason was lost. Please check what became of it before you ask for it again.',
-            'de' => 'Diese Aktion hat nicht geklappt, und der Grund ging verloren. Bitte prüfe, was davon geschehen ist, bevor du noch einmal darum bittest.',
-            'es' => 'Esta acción no funcionó y se perdió el motivo. Comprueba qué llegó a hacerse antes de volver a pedirla.',
-            'fr' => 'Cette action n\'a pas fonctionné et la raison a été perdue. Vérifiez ce qui a été fait avant de la redemander.',
-            'tr' => 'Bu işlem başarısız oldu ve nedeni kayboldu. Yeniden istemeden önce lütfen ne kadarının yapıldığını kontrol edin.',
+        'outcome_unknown' => [
+            'en' => 'The work broke off during this action, and nobody knows whether it was carried out. Please check before you ask for it again.',
+            'de' => 'Die Arbeit brach während dieser Aktion ab, und niemand weiß, ob sie ausgeführt wurde. Bitte prüfe das, bevor du noch einmal darum bittest.',
+            'es' => 'El trabajo se interrumpió durante esta acción y no se sabe si llegó a realizarse. Compruébalo antes de volver a pedirla.',
+            'fr' => 'Le travail s\'est interrompu pendant cette action et on ne sait pas si elle a été exécutée. Vérifiez-le avant de la redemander.',
+            'tr' => 'Çalışma bu işlem sırasında kesildi ve işlemin yapılıp yapılmadığı bilinmiyor. Yeniden istemeden önce lütfen kontrol edin.',
         ],
         'details_lost' => [
             'en' => 'This action did not run: the details you approved can no longer be read in full. Please ask for it again.',
@@ -167,8 +160,7 @@ enum ChatRunStepText: string
     case AlreadyInCalendar = 'already_in_calendar';
     case CalendarFile = 'calendar_file';
     case NoOutput = 'no_output';
-    case ResultLost = 'result_lost';
-    case ReasonLost = 'reason_lost';
+    case OutcomeUnknown = 'outcome_unknown';
     case DetailsLost = 'details_lost';
 
     /** The text in a language, with what it names. */

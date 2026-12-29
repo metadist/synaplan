@@ -59,6 +59,17 @@ final class ReplayedToolUseTest extends TestCase
         self::assertStringNotContainsString('Links', $search[2], 'a search that did not run gave no links');
     }
 
+    /** Named as failed, the model would send the mail again. */
+    public function testACallThatBrokeOffIsNotNamedAsFailed(): void
+    {
+        $notes = $this->toolUse([
+            $this->call('send_mail', ['subject' => 'Summary'], failed: true, unknown: true),
+        ])->notes($this->thread());
+
+        self::assertStringContainsString('send_mail 1× (1 broke off, nobody knows whether it was carried out).', $notes[2]);
+        self::assertStringNotContainsString('failed', $notes[2]);
+    }
+
     public function testTheNoteOfCallsThatRanStaysAsItWas(): void
     {
         $notes = $this->toolUse([
@@ -138,7 +149,7 @@ final class ReplayedToolUseTest extends TestCase
     }
 
     /**
-     * @param list<array{message: int, tool: string, failed: bool, declined: bool, args: string}> $calls
+     * @param list<array{message: int, tool: string, failed: bool, declined: bool, unknown: bool, args: string}> $calls
      */
     private function toolUse(array $calls): ReplayedToolUse
     {
@@ -161,13 +172,13 @@ final class ReplayedToolUseTest extends TestCase
     /**
      * @param array<string, string> $args
      *
-     * @return array{message: int, tool: string, failed: bool, declined: bool, args: string}
+     * @return array{message: int, tool: string, failed: bool, declined: bool, unknown: bool, args: string}
      */
-    private function call(string $tool, array $args, bool $failed = false, bool $declined = false): array
+    private function call(string $tool, array $args, bool $failed = false, bool $declined = false, bool $unknown = false): array
     {
         $json = json_encode((object) $args, \JSON_PRETTY_PRINT | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES);
 
-        return ['message' => 2, 'tool' => $tool, 'failed' => $failed, 'declined' => $declined, 'args' => false === $json ? '{}' : $json];
+        return ['message' => 2, 'tool' => $tool, 'failed' => $failed, 'declined' => $declined, 'unknown' => $unknown, 'args' => false === $json ? '{}' : $json];
     }
 
     private function message(int $id, string $direction): Message

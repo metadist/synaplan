@@ -190,6 +190,7 @@
         "app": "{count} outil | {count} outils",
         "made": "{count} nouveau fichier | {count} nouveaux fichiers",
         "failed": "{count} en échec",
+        "unknown": "{count} incertain | {count} incertains",
         "declined": "{count} non approuvé | {count} non approuvés"
       },
       "table": {
@@ -214,6 +215,7 @@
       "noResult": "Rien n'a été renvoyé.",
       "truncated": "Raccourci : seul le début est affiché.",
       "failed": "échec",
+      "unknown": "on ignore si cela a fonctionné",
       "declined": "non approuvé",
       "notApproved": "Cela n’a pas été approuvé et n’a donc pas été exécuté.",
       "yourNote": "Votre note :"

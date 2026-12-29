@@ -40,7 +40,9 @@ if redis.call('GET', KEYS[1]) == ARGV[1] and redis.call('EXISTS', KEYS[2]) == 1 
   else
     redis.call('SET', KEYS[2], ARGV[2])
   end
-  redis.call('DEL', KEYS[1])
+  if ARGV[4] == '1' then
+    redis.call('DEL', KEYS[1])
+  end
   return 1
 end
 return 0
@@ -151,12 +153,12 @@ LUA;
         return 1 === $this->requiredInteger($result);
     }
 
-    public function compareAndSet(string $claimKey, string $token, string $stateKey, string $state, ?int $ttlSeconds): bool
+    public function compareAndSet(string $claimKey, string $token, string $stateKey, string $state, ?int $ttlSeconds, bool $release = true): bool
     {
         $result = $this->redis->eval(
             self::COMPARE_AND_SET,
             [$claimKey, $stateKey],
-            [$token, $state, (string) max(0, $ttlSeconds ?? 0)],
+            [$token, $state, (string) max(0, $ttlSeconds ?? 0), $release ? '1' : '0'],
         );
 
         return 1 === $this->requiredInteger($result);

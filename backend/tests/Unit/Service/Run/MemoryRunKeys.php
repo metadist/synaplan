@@ -45,6 +45,9 @@ final class MemoryRunKeys implements RunKeys
     /** Redis does the next write, but its answer comes too late for the caller. */
     public ?string $losesAnswerOf = null;
 
+    /** How many of those writes in a row. */
+    public int $lostAnswers = 1;
+
     public function __construct(private readonly ClockInterface $clock)
     {
     }
@@ -75,7 +78,9 @@ final class MemoryRunKeys implements RunKeys
     private function written(string $call): void
     {
         if ($call === $this->losesAnswerOf) {
-            $this->losesAnswerOf = null;
+            if (--$this->lostAnswers < 1) {
+                $this->losesAnswerOf = null;
+            }
 
             throw new RunStoreUnavailable();
         }
@@ -117,13 +122,15 @@ final class MemoryRunKeys implements RunKeys
         return true;
     }
 
-    public function compareAndSet(string $claimKey, string $token, string $stateKey, string $state, ?int $ttlSeconds): bool
+    public function compareAndSet(string $claimKey, string $token, string $stateKey, string $state, ?int $ttlSeconds, bool $release = true): bool
     {
         if ($this->get($claimKey) !== $token || null === $this->get($stateKey)) {
             return false;
         }
         $this->set($stateKey, $state, $ttlSeconds);
-        unset($this->strings[$claimKey]);
+        if ($release) {
+            unset($this->strings[$claimKey]);
+        }
 
         return true;
     }

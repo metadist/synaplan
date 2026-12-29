@@ -31,6 +31,7 @@ const search: RunStep = {
   result: 'Found 5 results',
   truncated: true,
   failed: false,
+  unknown: false,
   declined: false,
   note: '',
   ms: 1200,
@@ -169,6 +170,20 @@ describe('RunSteps', () => {
       'Sent a mail',
     ])
     expect(rows[0].html()).not.toContain('text-red-600')
+  })
+
+  it('says of a call that broke off that nobody knows, not that it failed', async () => {
+    const mail: RunStep = { ...search, tool: 'send_mail', args: '{}', failed: true, unknown: true }
+    const shown = async (trail: RunStep[], button: string): Promise<string> => {
+      const { wrapper } = mountSteps(done({ trail }))
+      await wrapper.get('[data-testid="btn-run-steps"]').trigger('click')
+      return words(wrapper.get(`[data-testid="${button}"]`).text())
+    }
+
+    expect(await shown([mail], 'btn-run-tool')).toBe('Sent a mail · unclear whether it worked')
+    expect(await shown([mail, { ...app, seq: 5 }], 'btn-run-group')).toBe(
+      'Worked on 2 tools · 1 failed · 1 unclear'
+    )
   })
 
   it('opens a declined call on a sentence and the note, not on a result', async () => {

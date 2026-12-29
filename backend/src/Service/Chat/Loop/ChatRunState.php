@@ -145,6 +145,16 @@ final class ChatRunState implements ShortLivedRunState
      */
     public array $pending = [];
 
+    /**
+     * The id of the call that acts and has no result yet, stored before it
+     * runs. A unit that finds it there took over from a lost worker: nobody
+     * knows whether that call was carried out. It stays when the run ends.
+     */
+    public ?string $began = null;
+
+    /** The last approval the run waited for: a newer one was asked for by a worker that was lost before it could say so. */
+    public int $lastApproval = 0;
+
     /** @var list<array{text: string, state: string}> */
     public array $plan = [];
 

@@ -92,13 +92,15 @@ final class MemoryResearchRunKeys implements ResearchRunKeys
         return true;
     }
 
-    public function compareAndSet(string $claimKey, string $token, string $stateKey, string $state, ?int $ttlSeconds): bool
+    public function compareAndSet(string $claimKey, string $token, string $stateKey, string $state, ?int $ttlSeconds, bool $release = true): bool
     {
         if ($this->get($claimKey) !== $token || null === $this->get($stateKey)) {
             return false;
         }
         $this->set($stateKey, $state, $ttlSeconds);
-        unset($this->strings[$claimKey]);
+        if ($release) {
+            unset($this->strings[$claimKey]);
+        }
 
         return true;
     }

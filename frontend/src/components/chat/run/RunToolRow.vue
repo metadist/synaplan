@@ -10,7 +10,10 @@
     >
       <span :class="step.declined ? 'min-w-0' : 'flex-shrink-0'">{{ verb }}</span>{{ ' ' }}
       <span v-if="subject" class="truncate txt-primary">{{ subject }}</span>{{ ' ' }}
-      <span v-if="step.failed" class="flex-shrink-0 text-red-600 dark:text-red-400">{{
+      <span v-if="step.unknown" class="min-w-0 text-red-600 dark:text-red-400"
+        >· {{ t('chat.run.unknown') }}</span
+      >
+      <span v-else-if="step.failed" class="flex-shrink-0 text-red-600 dark:text-red-400">{{
         t('chat.run.failed')
       }}</span>
       <span v-if="step.declined" class="flex-shrink-0">· {{ t('chat.run.declined') }}</span>

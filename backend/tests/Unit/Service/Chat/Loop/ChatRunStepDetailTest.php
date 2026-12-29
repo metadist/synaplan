@@ -72,6 +72,15 @@ final class ChatRunStepDetailTest extends TestCase
         self::assertTrue($declined->within(20)->named('Send mail', 'builtin')->noting('More.')->declined, 'the state stays with the result');
     }
 
+    public function testACallThatBrokeOffIsKeptAsUnknown(): void
+    {
+        $call = ['id' => 'c', 'name' => 'send_mail', 'args' => ['subject' => 'Summary']];
+        $unknown = ChatToolResult::unknown('en')->within(20)->named('Send mail', 'builtin')->noting('More.');
+
+        self::assertTrue(ChatRunStepDetail::tool($call, $unknown, 0)['unknown'] ?? null);
+        self::assertArrayNotHasKey('unknown', ChatRunStepDetail::tool($call, ChatToolResult::failed('No.'), 0));
+    }
+
     public function testADeclinedCallKeepsWhatItsPersonWrote(): void
     {
         $call = ['id' => 'c', 'name' => 'send_mail', 'args' => ['subject' => 'Summary']];

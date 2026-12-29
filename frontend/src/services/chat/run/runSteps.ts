@@ -32,6 +32,8 @@ export interface RunToolStep {
   result: string
   truncated: boolean
   failed: boolean
+  /** The work broke off in the call: it may have run. Such a call counts as failed too. */
+  unknown: boolean
   /** The person did not approve the call, or its approval ran out: it did not run. */
   declined: boolean
   /** What the person wrote when they declined the call. */
@@ -104,6 +106,7 @@ export function stepFrom(
         result: text(data.result),
         truncated: data.truncated === true,
         failed: data.failed === true,
+        unknown: data.unknown === true,
         declined: data.declined === true,
         note: text(data.note),
         ms: count(data.ms),

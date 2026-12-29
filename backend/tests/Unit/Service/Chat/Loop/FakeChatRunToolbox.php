@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Chat\Loop;
 
+use App\Service\Chat\Loop\ChatRunFolderFetch;
+use App\Service\Chat\Loop\ChatRunMedia;
 use App\Service\Chat\Loop\ChatRunScope;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunToolbox;
@@ -38,6 +40,9 @@ final class FakeChatRunToolbox implements ChatRunToolbox
 
     /** @var list<list<string>> the opened tools each declaration was asked with */
     public array $openedSeen = [];
+
+    /** The approval a lost worker had asked for before it died. */
+    public ?int $asked = null;
 
     public function declarations(ChatRunScope $scope, array $opened = []): array
     {
@@ -84,6 +89,21 @@ final class FakeChatRunToolbox implements ChatRunToolbox
     public function declined(ChatRunScope $scope, string $name, string $text): ChatToolResult
     {
         return ChatToolResult::declined($text);
+    }
+
+    public function asked(ChatRunState $state): ?int
+    {
+        return $this->asked;
+    }
+
+    public function lost(ChatRunScope $scope, ChatRunState $state, string $name, ?int $approvalId): ChatToolResult
+    {
+        return ChatToolResult::unknown($state->locale);
+    }
+
+    public function acts(ChatRunScope $scope, string $name): bool
+    {
+        return !$this->isRead($name) && !\in_array($name, [ConnectedToolCatalog::NAME, ChatRunMedia::WAIT, ChatRunFolderFetch::NAME], true);
     }
 
     public function isRead(string $name): bool

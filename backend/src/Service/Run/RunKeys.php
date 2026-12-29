@@ -39,9 +39,9 @@ interface RunKeys
     /**
      * Write the state and release the claim, only while the claim still holds
      * the token and the run still exists. A null TTL keeps the state until
-     * it is deleted.
+     * it is deleted. With $release false the claim stays: the unit goes on.
      */
-    public function compareAndSet(string $claimKey, string $token, string $stateKey, string $state, ?int $ttlSeconds): bool;
+    public function compareAndSet(string $claimKey, string $token, string $stateKey, string $state, ?int $ttlSeconds, bool $release = true): bool;
 
     public function deleteIfEquals(string $key, string $expected): bool;
 

@@ -13,8 +13,12 @@
       <span v-if="failed > 0" class="flex-shrink-0 text-red-600 dark:text-red-400"
         >{{ summary ? '· ' : '' }}{{ t('chat.run.count.failed', failed) }}</span
       >{{ ' ' }}
+      <span v-if="unknown > 0" class="flex-shrink-0 text-red-600 dark:text-red-400"
+        >{{ summary || failed > 0 ? '· ' : '' }}{{ t('chat.run.count.unknown', unknown) }}</span
+      >{{ ' ' }}
       <span v-if="declined > 0" class="min-w-0"
-        >{{ summary || failed > 0 ? '· ' : '' }}{{ t('chat.run.count.declined', declined) }}</span
+        >{{ summary || failed > 0 || unknown > 0 ? '· ' : ''
+        }}{{ t('chat.run.count.declined', declined) }}</span
       >
       <ChevronDownIcon
         class="w-3.5 h-3.5 flex-shrink-0 transition-all"
@@ -52,6 +56,7 @@ const summary = computed(() =>
     .map(({ kind, count }) => t(`chat.run.count.${kind}`, count))
     .join(', ')
 )
-const failed = computed(() => props.tools.filter((tool) => tool.failed).length)
+const failed = computed(() => props.tools.filter((tool) => tool.failed && !tool.unknown).length)
+const unknown = computed(() => props.tools.filter((tool) => tool.unknown).length)
 const declined = computed(() => props.tools.filter((tool) => tool.declined).length)
 </script>

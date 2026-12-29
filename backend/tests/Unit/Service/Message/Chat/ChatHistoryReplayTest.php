@@ -148,7 +148,7 @@ final class ChatHistoryReplayTest extends TestCase
 
         $steps = $this->createStub(RunStepRepository::class);
         $steps->method('toolCallsOfReplies')->willReturn([
-            ['message' => 2, 'tool' => 'web_search', 'failed' => false, 'declined' => false, 'args' => '{"query": "Zweiter Weltkrieg"}'],
+            ['message' => 2, 'tool' => 'web_search', 'failed' => false, 'declined' => false, 'unknown' => false, 'args' => '{"query": "Zweiter Weltkrieg"}'],
         ]);
         $assembler = $this->assembler(new ReplayedToolUse($steps));
 

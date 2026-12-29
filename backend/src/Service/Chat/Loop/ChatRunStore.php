@@ -51,10 +51,4 @@ final readonly class ChatRunStore
 
         return $state instanceof ChatRunState ? $state : null;
     }
-
-    /** Whether the unit that ended this run was lost before: what it did then may have happened without a trace. */
-    public function brokeOff(ChatRunState $ended): bool
-    {
-        return $this->runs->lostClaims($ended->runId, $ended->checkpointSeq()) > 0;
-    }
 }

@@ -42,7 +42,7 @@ final class LeadConformanceKeys implements ResearchRunKeys
         return false;
     }
 
-    public function compareAndSet(string $claimKey, string $token, string $stateKey, string $state, ?int $ttlSeconds): bool
+    public function compareAndSet(string $claimKey, string $token, string $stateKey, string $state, ?int $ttlSeconds, bool $release = true): bool
     {
         return false;
     }

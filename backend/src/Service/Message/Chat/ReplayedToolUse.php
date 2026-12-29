@@ -16,7 +16,8 @@ use App\Service\Chat\Loop\ChatRunEvents;
  * An earlier answer is replayed as its text only. Without this note a model
  * asked "why did you search the web?" sees links but no search, and denies
  * the search it made. A call the person did not approve is named as one that
- * did not run, or the model says the mail went out. The note is built from
+ * did not run, or the model says the mail went out; one that broke off is not
+ * named as failed, or the model sends the mail again. The note is built from
  * the run's kept steps, so it is the same on every turn and the prompt cache
  * still hits.
  */
@@ -64,7 +65,7 @@ final readonly class ReplayedToolUse
     }
 
     /**
-     * @param list<array{message: int, tool: string, failed: bool, declined: bool, args: string}> $calls
+     * @param list<array{message: int, tool: string, failed: bool, declined: bool, unknown: bool, args: string}> $calls
      */
     private static function note(array $calls): ?string
     {
@@ -78,6 +79,7 @@ final readonly class ReplayedToolUse
             }
             $outcome = match (true) {
                 $call['declined'] => 'declined',
+                $call['unknown'] => 'unknown',
                 $call['failed'] => 'failed',
                 default => 'ok',
             };
@@ -98,6 +100,9 @@ final readonly class ReplayedToolUse
             $apart = [];
             if (isset($counts['failed'])) {
                 $apart[] = $counts['failed'].' failed';
+            }
+            if (isset($counts['unknown'])) {
+                $apart[] = $counts['unknown'].' broke off, nobody knows whether it was carried out';
             }
             if (isset($counts['declined'])) {
                 $apart[] = $counts['declined'].' not approved by the person and not run';

@@ -23,10 +23,20 @@ final class RedisRunKeysTest extends TestCase
     {
         $redis = $this->createMock(RedisService::class);
         $redis->expects($this->once())->method('eval')
-            ->with(self::anything(), ['claim', 'state'], ['token', '{}', '0'])
+            ->with(self::anything(), ['claim', 'state'], ['token', '{}', '0', '1'])
             ->willReturn(1);
 
         self::assertTrue((new RedisRunKeys($redis))->compareAndSet('claim', 'token', 'state', '{}', null));
+    }
+
+    public function testAUnitThatGoesOnKeepsItsClaim(): void
+    {
+        $redis = $this->createMock(RedisService::class);
+        $redis->expects($this->once())->method('eval')
+            ->with(self::anything(), ['claim', 'state'], ['token', '{}', '60', '0'])
+            ->willReturn(1);
+
+        self::assertTrue((new RedisRunKeys($redis))->compareAndSet('claim', 'token', 'state', '{}', 60, false));
     }
 
     public function testRedisSilenceIsNotAHeldClaim(): void
