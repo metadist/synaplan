@@ -108,14 +108,22 @@ export const isPinPath = (path) => {
  */
 export const SIDECAR_PATHS = {
   compute: ['sidecars/synaplan-compute/'],
-  watchdog: ['sidecars/synaplan-watchdog/'],
+  // The watchdog is built in a stage of the backend image, and its job reads
+  // the Go release from that stage.
+  watchdog: ['sidecars/synaplan-watchdog/', '_docker/backend/Dockerfile'],
   egress: ['sidecars/synaplan-egress/'],
   transcriber: ['sidecars/synaplan-transcriber/'],
   voice: ['sidecars/synaplan-voice/'],
 }
 
-/** Changing the rule itself retests every sidecar. */
-const SIDECAR_RULE_PATHS = ['.github/workflows/ci.yml', 'scripts/ci-change-scope.mjs']
+/** Changing the rule itself, or a script the sidecar jobs run, retests every sidecar. */
+const SIDECAR_RULE_PATHS = [
+  '.github/workflows/ci.yml',
+  'scripts/ci-change-scope.mjs',
+  'scripts/dockerfile-go-version.sh',
+  'scripts/go-advisory-gate.mjs',
+  'scripts/npm-audit-gate.sh',
+]
 
 const normalizeFiles = (files) =>
   [...new Set((files ?? []).map((file) => String(file).trim()).filter(Boolean))]

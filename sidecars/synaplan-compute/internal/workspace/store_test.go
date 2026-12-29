@@ -158,7 +158,7 @@ func TestWorkspaceListsNestedFilesWithRelativePaths(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(sub) != 2 || !(sub[0].Path == "reports/january.csv" || sub[1].Path == "reports/january.csv") {
+	if len(sub) != 2 || (sub[0].Path != "reports/january.csv" && sub[1].Path != "reports/january.csv") {
 		t.Fatalf("%+v", sub)
 	}
 }

@@ -257,7 +257,9 @@ func (s *Store) RemoveNewEntries(id string, keep map[string]struct{}) int {
 		if _, kept := keep[filepath.ToSlash(rel)]; kept {
 			return nil
 		}
-		if os.Remove(path) == nil {
+		// No container has the tree mounted (see above), so nothing swaps a
+		// parent for a link under the walk, and Remove takes the entry itself.
+		if os.Remove(path) == nil { //nolint:gosec // G122, see above
 			removed++
 		}
 		return nil
@@ -429,7 +431,9 @@ func (s *Store) writeMetaLocked(m *Meta) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(s.metaPath(m.ID), b, 0o640)
+	// 0640 is the service-private file mode here, as in perm.WriteFile
+	// without an owner.
+	return os.WriteFile(s.metaPath(m.ID), b, 0o640) //nolint:gosec // G306, see above
 }
 
 func sniffOpen(f *os.File, name string) string {

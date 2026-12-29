@@ -232,7 +232,10 @@ func (s *Server) handleForward(w http.ResponseWriter, r *http.Request) {
 	if r.Body != nil {
 		body = http.MaxBytesReader(w, r.Body, s.maxBody)
 	}
-	out, err := http.NewRequestWithContext(r.Context(), r.Method, r.URL.String(), body)
+	// Sending the request on is what a forward proxy does. resolve let this
+	// host and port through the run's allow-list above, and roundTrip dials
+	// the pinned addresses only.
+	out, err := http.NewRequestWithContext(r.Context(), r.Method, r.URL.String(), body) //nolint:gosec // G704, see above
 	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
@@ -357,7 +360,7 @@ func (s *Server) relay(ctx context.Context, host string, port int, client net.Co
 		_ = client.Close()
 		_ = upstream.Close()
 	}()
-	done := make(chan error, 2)
+	done := make(chan struct{}, 2)
 	up := &cappedWriter{to: upstream, left: s.maxBody, capped: func() {
 		s.cut(host, port)
 	}}
@@ -365,12 +368,12 @@ func (s *Server) relay(ctx context.Context, host string, port int, client net.Co
 		s.cut(host, port)
 	}}
 	go func() {
-		_, err := io.Copy(up, buffered)
-		done <- err
+		_, _ = io.Copy(up, buffered)
+		done <- struct{}{}
 	}()
 	go func() {
-		_, err := io.Copy(down, upstream)
-		done <- err
+		_, _ = io.Copy(down, upstream)
+		done <- struct{}{}
 	}()
 	<-done
 	<-done

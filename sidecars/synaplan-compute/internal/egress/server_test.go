@@ -23,7 +23,7 @@ func allowList() []contract.EgressHost {
 func TestConnectUnknownHostRefused(t *testing.T) {
 	t.Parallel()
 	var refused []string
-	srv := NewServer(allowList(), Option{OnRefused: func(host string, port int, reason string) {
+	srv := NewServer(allowList(), Option{OnRefused: func(_ string, _ int, reason string) {
 		refused = append(refused, reason)
 	}})
 	req := httptest.NewRequest(http.MethodConnect, "evil.com:443", nil)
@@ -81,7 +81,7 @@ func TestUpstreamConnectKeepsThePin(t *testing.T) {
 func TestConnectIPLiteralRefused(t *testing.T) {
 	t.Parallel()
 	var refused []string
-	srv := NewServer(allowList(), Option{OnRefused: func(host string, port int, reason string) {
+	srv := NewServer(allowList(), Option{OnRefused: func(_ string, _ int, reason string) {
 		refused = append(refused, reason)
 	}})
 	// Even a pinned IP must be named by its host; literals never dial.
@@ -193,7 +193,7 @@ func TestRelayEnforcesBodyCap(t *testing.T) {
 	var cuts []string
 	srv := NewServer(nil, Option{
 		MaxBodyBytes: 8,
-		OnRefused: func(host string, port int, reason string) {
+		OnRefused: func(_ string, _ int, reason string) {
 			cuts = append(cuts, reason)
 		},
 	})

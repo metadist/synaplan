@@ -316,11 +316,6 @@ func multipartRun(t *testing.T, body contract.RunRequest, extra map[string][]byt
 	return &buf, mw.FormDataContentType()
 }
 
-func mustRead(resp *http.Response) []byte {
-	b, _ := io.ReadAll(resp.Body)
-	return b
-}
-
 func TestWorkspaceCreateAndUsage(t *testing.T) {
 	ts := testServer(t)
 	id := createWorkspace(t, ts, "user:123", 64)
