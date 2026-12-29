@@ -271,8 +271,12 @@
                   name="email"
                   autocomplete="username"
                   required
-                  class="auth-input pl-10 surface-chip txt-primary placeholder:txt-secondary hover:ring-1 hover:ring-black/[0.06] dark:hover:ring-white/[0.06]"
-                  :class="{ 'ring-2 ring-red-500/60': emailInvalid }"
+                  class="auth-input pl-10 surface-chip txt-primary placeholder:txt-secondary"
+                  :class="
+                    emailInvalid
+                      ? 'ring-2 ring-red-500/60'
+                      : 'hover:ring-1 hover:ring-black/[0.06] dark:hover:ring-white/[0.06]'
+                  "
                   :placeholder="$t('auth.email')"
                   data-testid="input-email"
                   @focus="focusedField = 'email'"

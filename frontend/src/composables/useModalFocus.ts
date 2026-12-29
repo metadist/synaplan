@@ -1,7 +1,7 @@
 import { nextTick, onBeforeUnmount, watch, type Ref } from 'vue'
 
 const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), video[controls], audio[controls], [tabindex]:not([tabindex="-1"])'
 
 export interface ModalFocusOptions {
   /** True while another modal sits on top of this one and owns the keyboard. */
@@ -69,7 +69,8 @@ export function useModalFocus(
       const restore = opener
       opener = null
       void nextTick(() => {
-        if (restore?.isConnected) restore.focus()
+        // The page behind has not moved for the reader, so it stays where it is.
+        if (restore?.isConnected) restore.focus({ preventScroll: true })
       })
     },
     { immediate: true }

@@ -79,6 +79,7 @@
     <Teleport to="body">
       <div
         v-if="open"
+        ref="lightbox"
         class="fixed inset-0 z-[9999] flex items-center justify-center bg-black/80 p-4"
         role="dialog"
         aria-modal="true"
@@ -86,16 +87,6 @@
         data-testid="modal-composer-media"
         @click="open = false"
       >
-        <button
-          ref="closeButton"
-          type="button"
-          class="absolute right-4 top-4 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full bg-black/70 text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
-          :aria-label="t('common.close')"
-          data-testid="btn-composer-media-close"
-          @click.stop="open = false"
-        >
-          <XMarkIcon class="h-6 w-6" />
-        </button>
         <div class="flex max-h-full max-w-full flex-col items-center gap-3" @click.stop>
           <img
             v-if="kind === 'image' && displaySrc"
@@ -115,15 +106,28 @@
           <p class="max-w-full break-all text-center text-sm text-white">{{ name }}</p>
           <slot name="lightbox" />
         </div>
+        <!-- Last in the order: Tab passes the controls of a video player before it
+             starts over, which it would not with the player at the end. -->
+        <button
+          ref="closeButton"
+          type="button"
+          class="absolute right-4 top-4 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full bg-black/70 text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          :aria-label="t('common.close')"
+          data-testid="btn-composer-media-close"
+          @click.stop="open = false"
+        >
+          <XMarkIcon class="h-6 w-6" />
+        </button>
       </div>
     </Teleport>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { FilmIcon, PhotoIcon, PlayIcon, XMarkIcon } from '@heroicons/vue/24/outline'
+import { useModalFocus } from '@/composables/useModalFocus'
 import { useMediaSrc } from '@/services/api/mediaAuth'
 
 const props = withDefaults(
@@ -151,6 +155,7 @@ const { mediaSrc } = useMediaSrc()
 
 const open = ref(false)
 const failed = ref(false)
+const lightbox = ref<HTMLElement | null>(null)
 const closeButton = ref<HTMLButtonElement | null>(null)
 
 const displaySrc = computed(() => mediaSrc(props.src))
@@ -177,22 +182,11 @@ const holdFrame = (event: Event) => {
   video.pause()
 }
 
-const onKeydown = (event: KeyboardEvent) => {
-  if (event.key !== 'Escape' || !open.value) return
-  event.preventDefault()
+useModalFocus(lightbox, open, () => {
   open.value = false
-}
-
-watch(open, (isOpen) => {
-  if (isOpen) {
-    document.addEventListener('keydown', onKeydown)
-    void nextTick(() => closeButton.value?.focus())
-    return
-  }
-  document.removeEventListener('keydown', onKeydown)
 })
 
-onUnmounted(() => {
-  document.removeEventListener('keydown', onKeydown)
+watch(open, (isOpen) => {
+  if (isOpen) void nextTick(() => closeButton.value?.focus())
 })
 </script>

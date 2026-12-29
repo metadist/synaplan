@@ -135,11 +135,13 @@
     0 0 1px var(--v2-glow);
 }
 
+/* No box-shadow here: it would delete the rings (focus, error, selected) that
+   an element on this surface asks for. They are box-shadows from the utilities
+   layer, and this file has no layer, so it wins. */
 .design-v2 .surface-chip {
   background: var(--bg-chip);
   border: 1px solid rgba(0, 0, 0, 0.06);
   border-radius: 0.625rem;
-  box-shadow: none;
 }
 .design-v2.dark .surface-chip {
   border: 1px solid rgba(255, 255, 255, 0.06);

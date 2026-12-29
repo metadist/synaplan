@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { loadAllMessages } from '@/i18n/loadAllMessages'
 import {
   BUNDLE_PANEL_I18N_NAMESPACES,
   CHROME_I18N_NAMESPACES,
@@ -161,13 +162,73 @@ function loadedNamespacesFor(route: ParsedRoute): Set<I18nNamespace> {
   return loaded
 }
 
+// `import X from './X.vue'` and `import('./X.vue')`.
+const COMPONENT_IMPORT = /(?:\bfrom\s*|\bimport\(\s*)['"]([^'"]+\.vue)['"]/g
+
+/** On every page; its texts are CHROME_I18N_NAMESPACES and not checked here. */
+const PAGE_FRAME = resolve(srcRoot, 'components/MainLayout.vue')
+
+/** The view and every component it can render, each with the file that imports it. */
+function componentsOf(view: string): Map<string, string | null> {
+  const importedBy = new Map<string, string | null>([[view, null]])
+  for (const file of importedBy.keys()) {
+    for (const match of readFileSync(file, 'utf8').matchAll(COMPONENT_IMPORT)) {
+      const component = resolveToFile(file, match[1])
+      if (component && component !== PAGE_FRAME && !importedBy.has(component)) {
+        importedBy.set(component, file)
+      }
+    }
+  }
+  return importedBy
+}
+
+// A key that reaches t() by way of a variable: `label: 'config.usage.today'`.
+const QUOTED_KEY = /['"`]([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+)['"`]/g
+
+const english = loadAllMessages('en')
+
+function isEnglishText(key: string): boolean {
+  let node: unknown = english
+  for (const part of key.split('.')) {
+    node = (node as Record<string, unknown> | undefined)?.[part]
+  }
+  return typeof node === 'string'
+}
+
+/** The namespaces of the texts a file names. */
+function namespacesNamedIn(file: string): Set<I18nNamespace> {
+  const src = readFileSync(file, 'utf8')
+  const topLevels = [
+    ...[...src.matchAll(T_CALL)].map((match) => match[1]),
+    ...[...src.matchAll(QUOTED_KEY)]
+      .filter((match) => isEnglishText(match[1]))
+      .map((match) => match[1].split('.')[0]),
+  ]
+  return new Set(topLevels.map(topLevelToNamespace).filter((namespace) => namespace !== null))
+}
+
+/** Pages that always send the visitor on to another address, so nothing of them renders. */
+const NEVER_RENDERED = new Set(['/ai/routing', '/profile'])
+
 /**
- * Minimum namespaces per route, triaged by hand (PR #2032 review). A fully
- * automatic "every statically reachable key must load" check is unsound here:
- * ConfigView statically imports 15 sections but renders one per route behind
- * v-if, the app detail page loads one panel per app, and shared components carry prop-gated branches (UnsavedChangesBar's
- * preview button has no passer). Each entry below names UI its route really
- * renders — shrinking any of them reintroduces raw keys on first paint.
+ * Texts a page does not load although one of its components names them, each
+ * checked by hand. A row is right for a text the page never shows: ConfigView,
+ * for example, imports many sections and renders one per route. Delete a row
+ * once the page loads the namespace or the text is gone.
+ */
+const KNOWN_GAPS: Readonly<Record<string, string>> = {
+  'src/components/UnsavedChangesBar.vue needs widgets':
+    'its preview button is behind a prop that no page sets',
+  '/projects/:id needs assistants': 'open: the chat inside a project names these texts',
+  '/projects/:id needs config': 'open: the chat inside a project names these texts',
+  '/projects/:id needs knowledge': 'open: the chat inside a project names these texts',
+}
+
+/**
+ * Minimum namespaces of the routes whose texts the check over components
+ * cannot see: a panel the page picks from a catalog, or a text named in a .ts
+ * file. Each entry names UI its route really renders — shrinking any of them
+ * reintroduces raw keys on first paint.
  */
 interface ExpectedMinimum {
   path: string
@@ -177,12 +238,6 @@ interface ExpectedMinimum {
 
 const EXPECTED_MINIMUM: readonly ExpectedMinimum[] = [
   {
-    path: '/',
-    namespaces: ['chat', 'files', 'knowledge', 'tools', 'assistants', 'config'],
-    reason:
-      'message badges (knowledge), media-job/plugin states (tools), assistant banner (assistants), model sorting + desktop-run (config)',
-  },
-  {
     path: '/shared/:lang([a-z]{2})/:token',
     namespaces: ['chat', 'files', 'knowledge', 'auth'],
     reason: 'memory/feedback badges via MessageText (knowledge), demo setup CTA (auth)',
@@ -191,31 +246,6 @@ const EXPECTED_MINIMUM: readonly ExpectedMinimum[] = [
     path: '/shared/:token',
     namespaces: ['chat', 'files', 'knowledge', 'auth'],
     reason: 'memory/feedback badges via MessageText (knowledge), demo setup CTA (auth)',
-  },
-  {
-    path: '/projects/:id',
-    namespaces: ['chat', 'files'],
-    reason: 'the file preview of a project file reuses the download and export labels (files)',
-  },
-  {
-    path: '/channels/widgets',
-    namespaces: ['widgets', 'config'],
-    reason: 'the widget editor reuses the model capability labels (config)',
-  },
-  {
-    path: '/channels/widgets/:widgetId/chats',
-    namespaces: ['widgets', 'knowledge', 'config'],
-    reason: 'session transcripts (knowledge), model capability labels (config)',
-  },
-  {
-    path: '/channels/widgets/:widgetId',
-    namespaces: ['widgets', 'config'],
-    reason: 'the widget editor reuses the model capability labels (config)',
-  },
-  {
-    path: '/statistics',
-    namespaces: ['admin', 'config'],
-    reason: 'usage tables reuse the action labels (config)',
   },
   {
     path: '/apps/:appId',
@@ -311,5 +341,38 @@ describe('i18n route coverage', () => {
     const loaded = loadedNamespacesFor(route)
     const missing = expected.namespaces.filter((namespace) => !loaded.has(namespace))
     expect(missing, `route ${route.path} regressed (${expected.reason})`).toEqual([])
+  })
+
+  it('loads the texts of every component a page can render', () => {
+    const gaps = new Map<string, string>()
+    for (const route of routes.filter(({ path }) => !NEVER_RENDERED.has(path))) {
+      const loaded = loadedNamespacesFor(route)
+      const importedBy = componentsOf(route.componentFile)
+      for (const file of importedBy.keys()) {
+        for (const namespace of namespacesNamedIn(file)) {
+          if (loaded.has(namespace)) {
+            continue
+          }
+          const ofComponent = `${shortName(file)} needs ${namespace}`
+          const gap = ofComponent in KNOWN_GAPS ? ofComponent : `${route.path} needs ${namespace}`
+          if (gaps.has(gap)) {
+            continue
+          }
+          const chain: string[] = []
+          for (let at: string | null = file; at; at = importedBy.get(at) ?? null) {
+            chain.push(shortName(at))
+          }
+          gaps.set(gap, chain.join(' < '))
+        }
+      }
+    }
+
+    const added = [...gaps].filter(([gap]) => !(gap in KNOWN_GAPS))
+    expect(
+      added.map(([gap, chain]) => `${gap} (${chain})`),
+      "raw keys on a fresh load: add the namespace to the route's meta.i18n, or a row to KNOWN_GAPS if the page never shows the text"
+    ).toEqual([])
+    const settled = Object.keys(KNOWN_GAPS).filter((gap) => !gaps.has(gap))
+    expect(settled, 'no longer a gap: delete the row from KNOWN_GAPS').toEqual([])
   })
 })

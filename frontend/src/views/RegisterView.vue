@@ -274,8 +274,12 @@
                   v-model="email"
                   type="email"
                   required
-                  class="auth-input pl-10 surface-chip txt-primary placeholder:txt-secondary hover:ring-1 hover:ring-black/[0.06] dark:hover:ring-white/[0.06]"
-                  :class="{ 'ring-2 ring-red-500/60': emailInvalid }"
+                  class="auth-input pl-10 surface-chip txt-primary placeholder:txt-secondary"
+                  :class="
+                    emailInvalid
+                      ? 'ring-2 ring-red-500/60'
+                      : 'hover:ring-1 hover:ring-black/[0.06] dark:hover:ring-white/[0.06]'
+                  "
                   :placeholder="$t('auth.email')"
                   data-testid="input-email"
                   @focus="focusedField = 'email'"
@@ -299,8 +303,12 @@
                   v-model="password"
                   :type="showPassword ? 'text' : 'password'"
                   required
-                  class="auth-input pl-10 pr-10 surface-chip txt-primary placeholder:txt-secondary hover:ring-1 hover:ring-black/[0.06] dark:hover:ring-white/[0.06]"
-                  :class="{ 'ring-2 ring-red-500/60': passwordErrors.length > 0 }"
+                  class="auth-input pl-10 pr-10 surface-chip txt-primary placeholder:txt-secondary"
+                  :class="
+                    passwordErrors.length > 0
+                      ? 'ring-2 ring-red-500/60'
+                      : 'hover:ring-1 hover:ring-black/[0.06] dark:hover:ring-white/[0.06]'
+                  "
                   :placeholder="$t('auth.password')"
                   data-testid="input-password"
                   @focus="focusedField = 'password'"

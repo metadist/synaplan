@@ -53,7 +53,8 @@ final readonly class ChatRunEvents
     /**
      * @param array<string, mixed> $data
      *
-     * @throws \App\Service\Run\RunNotFound when the run is gone
+     * @throws \App\Service\Run\RunNotFound         when the run is gone
+     * @throws \App\Service\Run\RunStoreUnavailable when the store did not answer
      */
     public function append(string $runId, string $event, array $data = []): int
     {

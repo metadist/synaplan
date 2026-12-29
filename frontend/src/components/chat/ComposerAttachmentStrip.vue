@@ -1,5 +1,8 @@
 <template>
-  <div class="mb-3 flex flex-wrap items-start gap-2 max-h-56 overflow-y-auto">
+  <!-- The padding is the room for the focus ring, which the scroll box would cut off. -->
+  <div
+    class="-mx-0.5 mb-3 flex max-h-56 flex-wrap items-start gap-2 overflow-y-auto p-0.5 scroll-p-0.5"
+  >
     <QuoteChip v-if="quote" :quote="quote" @remove="emit('clearQuote')" />
 
     <PastedTextCard

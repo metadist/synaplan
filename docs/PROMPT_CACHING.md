@@ -231,15 +231,6 @@ From the second message on, `BCACHED_TOKENS` should be most of
   one) the second call of the first message read nothing, and the second call
   of a later message read only what the calls of the message before had
   cached. What a call writes is not readable at once there.
-- **The second call of a chat run with a chosen thinking level, on Claude and
-  Gemini.** The first call carries the level chosen or preselected in the chat,
-  the calls of the run carry none, and both providers key their cache on the
-  thinking settings. On Haiku 5.5 and Gemini 3.8 Flash the second call reads
-  nothing. On Sonnet 5.6 and Opus 5.6 only the effort differs: in the first turn
-  of a chat the second call reads everything, in later turns it reads the tools
-  and the system prompt and writes the thread again. Level `low` is the one the
-  calls of the run get there, so nothing is lost with it. The third call hits
-  again on all of them.
 - **The call after the first web search or read page on Claude.** Both reach
   Claude as search results with citations on, so that call reads the tools and
   writes the system prompt and the thread again. In a test with half of the
@@ -273,6 +264,10 @@ From the second message on, `BCACHED_TOKENS` should be most of
   the project).
 - What a run needs in every call stands in its first call too, and one place
   decides on it. See `ChatRunCitationNote`.
+- The thinking settings count as part of the prefix on Claude and Gemini. A run
+  stores those of its first call and sends them with every later step
+  (`ChatRunThinkingLevel`). Its notes and its wrap-up name no level: they send
+  no tools, so they share no prefix with the steps.
 - Replay stored text, escaped with `TurnContextBlock::escape()`, never the
   block that went out with an earlier message.
 - A new model call that runs on every message gets

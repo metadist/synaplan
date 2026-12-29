@@ -59,7 +59,7 @@
               </button>
               <button
                 :disabled="isSaving"
-                class="flex-1 md:flex-none btn-primary px-8 py-3 rounded-xl font-semibold text-base min-h-[48px] shadow-lg hover:shadow-xl transition-shadow disabled:opacity-70 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--brand)] flex items-center justify-center gap-2"
+                class="flex-1 md:flex-none btn-primary px-8 py-3 rounded-xl font-semibold text-base min-h-[48px] shadow-lg hover:shadow-xl transition-shadow disabled:opacity-70 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)] flex items-center justify-center gap-2"
                 data-testid="btn-unsaved-save"
                 @click="handleSave"
               >

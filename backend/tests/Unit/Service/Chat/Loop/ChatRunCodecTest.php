@@ -12,6 +12,7 @@ use App\Service\Chat\Loop\ChatRunNotes;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStatus;
 use App\Service\Chat\Loop\ConnectedToolCatalog;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 final class ChatRunCodecTest extends TestCase
@@ -191,8 +192,8 @@ final class ChatRunCodecTest extends TestCase
         self::assertSame(IncognitoSessions::LIFETIME_SECONDS, $read->lifetimeSeconds());
     }
 
-    #[\PHPUnit\Framework\Attributes\TestWith([true])]
-    #[\PHPUnit\Framework\Attributes\TestWith([false])]
+    #[TestWith([true])]
+    #[TestWith([false])]
     public function testAnIncognitoRunKeepsItsUseSavedSwitch(bool $on): void
     {
         $state = new ChatRunState(self::RUN_ID, 7, 0, null, null, null, 'en', '', [], 1);
@@ -267,6 +268,7 @@ final class ChatRunCodecTest extends TestCase
         $state->head = 1;
         $state->window = 200_000;
         $state->maxOutput = 64_000;
+        $state->thinking = ['reasoning' => true, 'reasoning_effort' => 'high', 'modelFeatures' => ['reasoning']];
         $state->compactions = 2;
         $state->notes = new ChatRunNotes('Find the price.', facts: [['text' => 'The hob costs 749 euros.', 'ref' => 'message 10']], files: [['id' => 4711, 'name' => 'plan.pdf', 'what' => '']], messages: [10]);
 
@@ -276,8 +278,26 @@ final class ChatRunCodecTest extends TestCase
         self::assertSame(1, $read->head);
         self::assertSame(200_000, $read->window);
         self::assertSame(64_000, $read->maxOutput);
+        self::assertSame(['reasoning' => true, 'reasoning_effort' => 'high', 'modelFeatures' => ['reasoning']], $read->thinking);
         self::assertSame(2, $read->compactions);
         self::assertEquals($state->notes, $read->notes);
+    }
+
+    /**
+     * @param array<string, mixed> $kept
+     */
+    #[TestWith([null, []], 'a run stored before the level was kept')]
+    #[TestWith(['high', []], 'not a set of options')]
+    #[TestWith([['reasoning' => '1', 'reasoning_effort' => 3, 'disable_thinking' => 'no', 'modelFeatures' => 'reasoning', 'provider' => 'other'], []], 'forged options')]
+    #[TestWith([['reasoning' => false, 'modelFeatures' => ['tool_use', 7]], ['reasoning' => false, 'modelFeatures' => ['tool_use']]], 'thinking off')]
+    public function testAStoredThinkingLevelIsReadOnlyAsWhatItIs(mixed $stored, array $kept): void
+    {
+        $run = ['kind' => 'chat', 'runId' => self::RUN_ID, 'userId' => 7, 'chatId' => 11, 'status' => 'running', 'messages' => [], 'basePrompt' => '', 'locale' => 'en'];
+
+        $read = (new ChatRunCodec())->decode(json_encode(null === $stored ? $run : [...$run, 'thinking' => $stored], \JSON_THROW_ON_ERROR));
+
+        self::assertInstanceOf(ChatRunState::class, $read);
+        self::assertSame($kept, $read->thinking);
     }
 
     public function testAForgedHeadIsClampedAndForgedNotesAreChecked(): void
