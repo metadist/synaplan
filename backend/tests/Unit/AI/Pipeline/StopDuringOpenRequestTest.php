@@ -26,11 +26,13 @@ use Symfony\Component\HttpClient\Psr18Client;
 /** A Stop pressed while the provider is silent comes out of the call as a Stop, whichever client read the answer. */
 final class StopDuringOpenRequestTest extends TestCase
 {
-    /** One word, then nothing for half a minute. */
+    /** One word, a note that it had time to arrive, then nothing for half a minute. */
     private const FALLS_SILENT = <<<'PHP'
         fread($client, 8192);
         fwrite($client, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n");
         fwrite($client, 'data: {"id":"1","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{"role":"assistant","content":"Hello"},"finish_reason":null}]}'."\n\n");
+        usleep(200000);
+        touch(ARRIVED);
         sleep(30);
         PHP;
 
@@ -101,17 +103,21 @@ final class StopDuringOpenRequestTest extends TestCase
     }
 
     /**
+     * Stop is pressed once the word has arrived. Pressed from the start, it
+     * could end the request first: the heartbeat asks whenever a second turns over.
+     *
      * @param \Closure(HeartbeatHttpClient, string, callable(mixed): void): void $transport
      * @param \Closure(mixed): void                                              $onChunk
      */
     private function stream(\Closure $transport, \Closure $onChunk): void
     {
-        $server = UploadReceiver::start(self::FALLS_SILENT);
+        $arrived = sys_get_temp_dir().'/stop-test-'.bin2hex(random_bytes(8));
+        $server = UploadReceiver::start(str_replace('ARRIVED', var_export($arrived, true), self::FALLS_SILENT));
         $http = new HeartbeatHttpClient(HttpClient::create(), $this->requests);
         // In production PHP only logs the warning of a stream that broke.
         set_error_handler(static fn (): bool => true, \E_USER_WARNING | \E_WARNING);
         try {
-            $this->requests->stoppable(static fn (): bool => true, fn (): mixed => (new AiCallPipeline(requests: $this->requests))->stream(
+            $this->requests->stoppable(static fn (): bool => is_file($arrived), fn (): mixed => (new AiCallPipeline(requests: $this->requests))->stream(
                 self::call(),
                 static function (AiCall $call, callable $on) use ($transport, $http, $server): array {
                     $transport($http, $server->url, $on);
@@ -123,6 +129,7 @@ final class StopDuringOpenRequestTest extends TestCase
         } finally {
             restore_error_handler();
             $server->stop();
+            @unlink($arrived);
         }
     }
 
