@@ -189,6 +189,8 @@
     "routableHint": "Yalnızca yayımlanmış ajanlar ve yalnızca kullanabilen kullanıcılar için.",
     "skillNotAllowed": "Bu ajan {skill} yapamaz.",
     "publishConfirmWithTriggers": "Bu sürümü şunlar kullanacak:\n · {names}",
+    "tasksStart": "Bu görevler şu anda çalışmıyor. Bu işlem onları yeniden açar:\n · {names}",
+    "tasksMayStart": "Bu ajanın kapalı görevleri varsa bu işlem onları yeniden açar.",
     "triggers": {
       "title": "Tetikleyiciler",
       "question": "{name} ne zaman devreye girmeli?",
@@ -240,6 +242,7 @@
       "taskOn": "Kayıtlı görevi açık.",
       "taskOff": "Kayıtlı görevi kapalı.",
       "taskPausedAuto": "Kayıtlı görevi otomatik olarak duraklatıldı.",
+      "offAfterPublish": "Bu, ajanı yayımladığınızda geçerli olur. O zamana kadar görev açık kalır.",
       "remove": "Kaldır",
       "runsAsLine": "Senin adına çalışır.",
       "runsAsDepartmentMail": "Paylaşılan posta kutusundan mail gönderir.",

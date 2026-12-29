@@ -13,6 +13,7 @@ use App\Bundle\BundleRequestParser;
 use App\Bundle\BundleScope;
 use App\Bundle\BundleTooLargeException;
 use App\DTO\AgentDefinitionV1;
+use App\DTO\AgentTriggersResponse;
 use App\DTO\Bundle\BundleDocument;
 use App\DTO\Bundle\BundleError;
 use App\DTO\Bundle\BundleImportRequest;
@@ -655,33 +656,7 @@ final class AgentController extends AbstractController
             new OA\Response(
                 response: 200,
                 description: 'Trigger rows',
-                content: new OA\JsonContent(
-                    properties: [
-                        new OA\Property(property: 'success', type: 'boolean'),
-                        new OA\Property(property: 'savedTasksEnabled', type: 'boolean'),
-                        new OA\Property(property: 'availableKinds', type: 'array', items: new OA\Items(type: 'string')),
-                        new OA\Property(
-                            property: 'rows',
-                            type: 'array',
-                            items: new OA\Items(
-                                type: 'object',
-                                properties: [
-                                    new OA\Property(property: 'id', type: 'string'),
-                                    new OA\Property(property: 'kind', type: 'string'),
-                                    new OA\Property(property: 'group', type: 'string'),
-                                    new OA\Property(property: 'what', type: 'string'),
-                                    new OA\Property(property: 'when', type: 'string'),
-                                    new OA\Property(property: 'does', type: 'string'),
-                                    new OA\Property(property: 'runsAs', type: 'string'),
-                                    new OA\Property(property: 'status', type: 'string'),
-                                    new OA\Property(property: 'savedTaskId', type: 'integer', nullable: true),
-                                    new OA\Property(property: 'target', type: 'object', additionalProperties: true),
-                                    new OA\Property(property: 'lastRun', type: 'object', nullable: true, additionalProperties: true),
-                                ]
-                            )
-                        ),
-                    ]
-                )
+                content: new OA\JsonContent(ref: new Model(type: AgentTriggersResponse::class))
             ),
             new OA\Response(response: 401, description: 'Not authenticated'),
             new OA\Response(response: 404, description: 'Not found or feature disabled'),
