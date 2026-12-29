@@ -127,7 +127,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ArrowLeftIcon } from '@heroicons/vue/24/outline'
 import { useTheme } from '../composables/useTheme'
@@ -152,12 +152,17 @@ const errorKey = ref('')
 const success = ref(false)
 const passwordErrors = ref<string[]>([])
 const token = ref('')
+let left = false
 
 onMounted(() => {
   token.value = (route.query.token as string) || ''
   if (!token.value) {
     errorKey.value = 'auth.passwordResetLinkInvalid'
   }
+})
+
+onUnmounted(() => {
+  left = true
 })
 
 /** The server answers in English, so the page picks its own sentence. */
@@ -186,7 +191,10 @@ const handleReset = async () => {
   try {
     await authApi.resetPassword(token.value, password.value)
     success.value = true
-    setTimeout(() => router.push('/login'), 3000)
+    setTimeout(() => {
+      // Whoever already went somewhere else stays there.
+      if (!left) void router.push('/login')
+    }, 3000)
   } catch (err: unknown) {
     errorKey.value = failureKey(err)
   } finally {
