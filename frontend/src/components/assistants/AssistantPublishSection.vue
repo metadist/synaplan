@@ -171,7 +171,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDialog } from '@/composables/useDialog'
 import { isIamSharingEnabled } from '@/composables/useIamFeature'
@@ -287,6 +287,7 @@ async function ensureDescription(next: 'share' | 'publish'): Promise<boolean> {
     } catch {
       derived = ''
     }
+    if (store.current?.id !== agent.id) return false
   }
   if (!derived) {
     return true
@@ -439,4 +440,13 @@ async function onUnarchive(): Promise<void> {
 onMounted(() => {
   void reload()
 })
+
+// The question belongs to the agent it was asked for, not to the one opened next.
+watch(
+  () => store.current?.id,
+  () => {
+    descriptionAskOpen.value = false
+    afterDescription.value = null
+  }
+)
 </script>

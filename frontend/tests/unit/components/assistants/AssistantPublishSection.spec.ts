@@ -203,6 +203,33 @@ describe('AssistantPublishSection', () => {
     expect(wrapper.get('[data-testid="btn-share-description-save"]').text()).toBe('Save and share')
   })
 
+  it('closes the ask when another agent is opened', async () => {
+    getPromptMock.mockResolvedValue({ prompt: 'You are a contract reviewer for hotels.' })
+    const wrapper = mountSection()
+    await wrapper.get('[data-testid="btn-share-assistant"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="section-share-description"]').exists()).toBe(true)
+
+    useAgentsStore().current = agent({ id: 4 })
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="section-share-description"]').exists()).toBe(false)
+  })
+
+  it('asks nothing when another agent was opened while the sentence was being read', async () => {
+    let finishRead: (value: object) => void = () => {}
+    getPromptMock.mockReturnValue(new Promise((resolve) => (finishRead = resolve)))
+    const wrapper = mountSection()
+    await wrapper.get('[data-testid="btn-share-assistant"]').trigger('click')
+
+    useAgentsStore().current = agent({ id: 4 })
+    finishRead({ prompt: 'You are a contract reviewer for hotels.' })
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="section-share-description"]').exists()).toBe(false)
+    expect(wrapper.getComponent({ name: 'ShareDialog' }).props('isOpen')).toBe(false)
+  })
+
   it('shares straight away when a description already exists', async () => {
     useAgentsStore().current = agent({ description: 'Already described.' })
     const wrapper = mountSection()
