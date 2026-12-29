@@ -60,21 +60,19 @@
              send a suspended person back to the same door. -->
         <h2
           class="txt-primary"
-          :class="
-            knownBlock ? 'text-lg font-semibold leading-snug mb-6' : 'text-2xl font-bold mb-2'
-          "
+          :class="knownBlock ? 'text-lg font-semibold leading-snug' : 'text-2xl font-bold'"
         >
           {{ knownBlock ? $t(knownBlock) : $t('auth.socialLoginError') }}
         </h2>
         <p
           v-if="error && !knownBlock && error !== $t('auth.socialLoginError')"
-          class="txt-secondary text-sm mb-6"
+          class="txt-secondary text-sm mt-2"
         >
           {{ error }}
         </p>
 
         <!-- Back Button -->
-        <Button class="w-full btn-primary" @click="goToLogin">
+        <Button class="w-full btn-primary mt-6" @click="goToLogin">
           {{ $t('auth.backToLogin') }}
         </Button>
       </div>
