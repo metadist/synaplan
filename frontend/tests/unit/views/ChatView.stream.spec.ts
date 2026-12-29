@@ -430,6 +430,48 @@ describe('ChatView stream transcripts', () => {
     expect(transcript()).toMatchSnapshot()
   })
 
+  it.each([
+    ['sent apart', true],
+    ['written into the answer', false],
+  ])('re-attaching never shows the thinking (%s) as the answer', async (_how, apart) => {
+    const thought = 'The person wants the newest release.'
+    const block = `<think>${thought}</think>`
+    await mountChat('member', () => {
+      const history = useHistoryStore()
+      vi.spyOn(history, 'loadMessages').mockImplementation(async () => {
+        history.activeRun = {
+          runId: 'run-1',
+          partialText: `${block}Let me look.`,
+          trackId: '123',
+          lastSeq: 4,
+        }
+      })
+    })
+    const parts = () =>
+      useHistoryStore()
+        .messages.find((m) => m.role === 'assistant')
+        ?.parts.map((part) => [part.type, part.content])
+
+    expect(parts()).toEqual([['text', 'Let me look.']])
+
+    await replay([
+      { status: 'run_started', runId: 'run-1' },
+      ...(apart ? [{ status: 'reasoning', chunk: thought }] : []),
+      { status: 'data', chunk: block },
+      { status: 'data', chunk: 'Let me look.' },
+    ])
+    expect(parts()).toEqual([
+      ['thinking', thought],
+      ['text', 'Let me look.'],
+    ])
+
+    await replay([{ status: 'data', chunk: ' It is 6.4.2.' }, answerComplete])
+    expect(parts()).toEqual([
+      ['thinking', thought],
+      ['text', 'Let me look. It is 6.4.2.'],
+    ])
+  })
+
   it('re-attaching while the spoken reply is made shows the stored answer once', async () => {
     await mountChat('member', () => {
       const history = useHistoryStore()
