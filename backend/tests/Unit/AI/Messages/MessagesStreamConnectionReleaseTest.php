@@ -126,6 +126,33 @@ final class MessagesStreamConnectionReleaseTest extends TestCase
             ->executeStream($this->prepared(toolLoop: false), $this->user(), static function (): void {});
     }
 
+    /** Without token counts the row is estimated from this text: the bytes around it are no output of the model. */
+    public function testTheRowOfARawStreamHoldsTheAnswerAndNotTheBytes(): void
+    {
+        $sse = 'event: content_block_delta'."\n".'data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hello"}}'."\n\n";
+        $translator = $this->createStub(AnthropicPassthroughTranslator::class);
+        $translator->method('supports')->willReturn(true);
+        $translator->method('stream')->willReturnCallback(static function (array $body, array $context, callable $emit) use ($sse): MessagesUsage {
+            array_map($emit, str_split($sse, 30));
+
+            return new MessagesUsage(stopReason: 'end_turn');
+        });
+        $rows = [];
+        $rateLimits = $this->createStub(RateLimitService::class);
+        $rateLimits->method('recordUsage')->willReturnCallback(static function (User $user, string $action, array $metadata) use (&$rows): RecordedUsage {
+            $rows[] = $metadata;
+
+            return new RecordedUsage('0', '0', 0, 0, 0);
+        });
+        $sent = '';
+
+        $this->gateway($translator, $this->toolLoop($rateLimits), $rateLimits, $this->pipeline($this->connection(1)))
+            ->executeStream($this->prepared(toolLoop: false), $this->user(), static function (string $bytes) use (&$sent): void { $sent .= $bytes; });
+
+        self::assertSame(['Hello'], array_column($rows, 'response_text'));
+        self::assertSame($sse, $sent, 'the client gets every byte');
+    }
+
     public function testABufferedAnswerKeepsItsConnection(): void
     {
         $translator = $this->createMock(AnthropicPassthroughTranslator::class);
