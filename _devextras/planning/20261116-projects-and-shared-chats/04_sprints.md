@@ -128,6 +128,8 @@ their limits as profile input.
   erasure. End of a run (§0 #68): a turn without `update_plan` ends on a
   plain answer; a run with open plan items is ended by the required
   `finish`.
+  Added 2026-12-29: since #4301 there is no `finish` call any more; the
+  run ends as `03` §1.5.1 says.
 - **Do:** run profile `chat` (no steps, no minutes); the prompt
   `tools:chat_loop`; the hand-over; skipping the search classifier, the
   auto-research gate and the task planner when the loop is on; the check

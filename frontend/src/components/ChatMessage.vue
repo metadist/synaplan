@@ -253,9 +253,9 @@
             @reattach="emit('reattachFile', $event)"
           />
 
-          <!-- Combined Badges: Files + Web Search + Tool (NEW) -->
+          <!-- Combined Badges: Files + Web Search -->
           <div
-            v-if="(role !== 'user' && documentFiles.length > 0) || webSearchBadge || tool"
+            v-if="(role !== 'user' && documentFiles.length > 0) || webSearchBadge"
             class="space-y-2"
           >
             <!-- Show badges with smart collapsing -->
@@ -279,21 +279,9 @@
                 />
               </template>
 
-              <!-- Tool badge: small colored chip matching the composer badge. -->
-              <ToolBadge v-if="messageToolBadge" :tool="messageToolBadge" :removable="false" />
-
-              <!-- Fallback for legacy/unknown tools without a mapped badge. -->
+              <!-- Web Search Badge -->
               <div
-                v-else-if="tool"
-                class="message-badge flex items-center gap-2 px-3 py-2 rounded-lg text-sm"
-              >
-                <Icon :icon="tool.icon" class="w-4 h-4 flex-shrink-0" />
-                <span class="font-medium">{{ tool.label }}</span>
-              </div>
-
-              <!-- Web Search Badge (fallback for legacy messages without tool metadata) -->
-              <div
-                v-else-if="webSearchBadge"
+                v-if="webSearchBadge"
                 class="message-badge flex items-center gap-2 px-3 py-2 rounded-lg text-sm"
               >
                 <Icon icon="mdi:web" class="w-4 h-4 flex-shrink-0" />
@@ -330,7 +318,7 @@
                 @click="showAllBadges = !showAllBadges"
               >
                 <span v-if="!showAllBadges"
-                  >+{{ totalBadgesCount - (tool || webSearchBadge ? 3 : 2) }}</span
+                  >+{{ totalBadgesCount - (webSearchBadge ? 3 : 2) }}</span
                 >
                 <Icon
                   :icon="showAllBadges ? 'mdi:chevron-up' : 'mdi:chevron-down'"
@@ -1031,7 +1019,6 @@ import { Icon } from '@iconify/vue'
 import { useModelSelection, type ModelOption } from '@/composables/useModelSelection'
 import AgainModelMenu from '@/components/chat/AgainModelMenu.vue'
 import AnswerCutOffNotice from '@/components/chat/AnswerCutOffNotice.vue'
-import ToolBadge from '@/components/ToolBadge.vue'
 import { useAiConfigStore } from '@/stores/aiConfig'
 import type { AIModel } from '@/types/ai-models'
 import type { RagSourceRef } from '@/stores/history'
@@ -1258,11 +1245,6 @@ interface Props {
     resultsCount?: number
     pagesRead?: number
   } | null // Web search metadata
-  tool?: {
-    command?: string
-    icon: string
-    label: string
-  } | null // Tool metadata (e.g., web search, file generation)
   memoryIds?: number[] | null // IDs of memories used (resolved from memoriesStore)
   feedbackIds?: number[] | null // IDs of feedbacks used (resolved from feedbackStore)
   docs?: { slug: string; title: string; url: string }[] | null
@@ -1412,13 +1394,6 @@ const sourcesExpanded = ref(false)
 const carouselPage = ref(0) // Which "page" we're on (0-based)
 const highlightedSource = ref<number | null>(null)
 
-// Map the sent-message tool metadata to the small colored composer badge
-// (search/pic/vid). Unknown/legacy tools fall back to the generic tool badge.
-const messageToolBadge = computed<'search' | 'pic' | 'vid' | null>(() => {
-  const cmd = props.tool?.command
-  return cmd === 'search' || cmd === 'pic' || cmd === 'vid' ? cmd : null
-})
-
 // A research reply stores its cited sources like a web search so the numbers
 // link to them, but its fold already says what was read: no "Web Search" badge.
 const webSearchBadge = computed(() => (props.researchRunId ? null : (props.webSearch ?? null)))
@@ -1427,11 +1402,11 @@ const mediaFiles = computed(() => (props.files ?? []).filter((file) => isMessage
 
 const documentFiles = computed(() => (props.files ?? []).filter((file) => !isMessageMedia(file)))
 
-// Document chips and tool badges collapse together. Pictures stay in the
+// Document chips and the web search badge collapse together. Pictures stay in the
 // thumbnail strip, so they do not count toward that limit.
 const totalBadgesCount = computed(() => {
   let count = documentFiles.value.length
-  if (props.tool || webSearchBadge.value) count += 1
+  if (webSearchBadge.value) count += 1
   return count
 })
 
@@ -1802,7 +1777,6 @@ const showUserBubble = computed(
     editing.value ||
     Boolean(props.quotedText) ||
     props.status === 'rate_limited' ||
-    Boolean(props.tool) ||
     webSearchBadge.value != null ||
     visibleContentParts.value.length > 0
 )

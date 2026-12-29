@@ -13,6 +13,7 @@ use App\Repository\MessageRepository;
 use App\Service\Chat\Incognito\IncognitoSessions;
 use App\Service\Chat\Loop\ChatLoopModels;
 use App\Service\Chat\Loop\ChatRunDocumentEdits;
+use App\Service\Chat\Loop\ChatRunDrafts;
 use App\Service\Chat\Loop\ChatRunEditorModel;
 use App\Service\Chat\Loop\ChatRunReplyFiles;
 use App\Service\Chat\Loop\ChatRunScope;
@@ -252,7 +253,9 @@ final class ChatRunDocumentEditsTest extends TestCase
         $defaults->method('getProviderForModel')->willReturn('google');
         $defaults->method('getModelName')->willReturn('gemini-chat');
 
-        return new ChatRunDocumentEdits($files, $editor, $config, new ChatRunEditorModel($models, $defaults), new ChatRunReplyFiles($messages, $this->createStub(EntityManagerInterface::class), $this->createStub(IncognitoSessions::class), $this->createStub(ClockInterface::class)), $drafts ?? $this->createStub(FileGroupDeletionService::class));
+        $reply = new ChatRunReplyFiles($messages, $this->createStub(EntityManagerInterface::class), $this->createStub(IncognitoSessions::class), $this->createStub(ClockInterface::class));
+
+        return new ChatRunDocumentEdits($files, $editor, $config, new ChatRunEditorModel($models, $defaults), $reply, new ChatRunDrafts($reply, $drafts ?? $this->createStub(FileGroupDeletionService::class)));
     }
 
     private function file(int $id, string $name, string $type): File

@@ -121,6 +121,77 @@ describe('SavedTaskStepsEditor', () => {
     wrapper.unmount()
   })
 
+  describe('while the tools cannot be loaded', () => {
+    const FAILED = '[data-testid="steps-tools-failed"]'
+    const CRM = '[data-testid="btn-step-kind-tool:crm_lookup"]'
+
+    it('says so, and shows them once a second try works', async () => {
+      mockListTools.mockRejectedValueOnce(new Error('offline'))
+      const wrapper = mount(SavedTaskStepsEditor, {
+        props: { open: true, task: task() },
+        attachTo: document.body,
+      })
+      await flushPromises()
+      expect(document.body.querySelector(FAILED)?.textContent).toContain('could not be loaded')
+      expect(document.body.querySelector(CRM)).toBeNull()
+
+      mockListTools.mockResolvedValue([
+        { name: 'crm_lookup', title: 'CRM', description: '', sideEffect: 'read', source: 'custom' },
+      ])
+      document.body
+        .querySelector<HTMLButtonElement>('[data-testid="btn-steps-tools-retry"]')
+        ?.click()
+      await flushPromises()
+
+      expect(document.body.querySelector(FAILED)).toBeNull()
+      expect(document.body.querySelector(CRM)).toBeTruthy()
+      wrapper.unmount()
+    })
+
+    it('goes by the newest answer when an earlier opening answers later', async () => {
+      const tool = {
+        name: 'crm_lookup',
+        title: 'CRM',
+        description: '',
+        sideEffect: 'read',
+        source: 'custom',
+      }
+      let failFirst: (reason: Error) => void = () => {}
+      mockListTools.mockReturnValueOnce(new Promise((_, reject) => (failFirst = reject)))
+      mockListTools.mockResolvedValueOnce([tool])
+      const wrapper = mount(SavedTaskStepsEditor, {
+        props: { open: true, task: task() },
+        attachTo: document.body,
+      })
+      await wrapper.setProps({ open: false })
+      await wrapper.setProps({ open: true })
+      await flushPromises()
+      failFirst(new Error('offline'))
+      await flushPromises()
+
+      expect(document.body.querySelector(FAILED)).toBeNull()
+      expect(document.body.querySelector(CRM)).toBeTruthy()
+      wrapper.unmount()
+    })
+
+    it.each([
+      ['there are none', () => mockListTools.mockResolvedValue([])],
+      [
+        'they are turned off',
+        () => mockListTools.mockRejectedValue(new ApiError(404, 'Not found')),
+      ],
+    ])('stays quiet when %s', async (_case, answer) => {
+      answer()
+      const wrapper = mount(SavedTaskStepsEditor, {
+        props: { open: true, task: task() },
+        attachTo: document.body,
+      })
+      await flushPromises()
+      expect(document.body.querySelector(FAILED)).toBeNull()
+      wrapper.unmount()
+    })
+  })
+
   describe('Save to Notion', () => {
     const KIND = '[data-testid="btn-step-kind-save_to_notion"]'
     const REASON = '[data-testid="text-step-notion-blocked"]'
