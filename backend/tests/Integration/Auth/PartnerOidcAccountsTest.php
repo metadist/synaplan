@@ -101,7 +101,7 @@ final class PartnerOidcAccountsTest extends KernelTestCase
         $local = self::getContainer()->get(UserLifecycleService::class)->createUser($claims['email']);
         $details = $local->getUserDetails();
 
-        $this->assertRefused(OidcAccessDenialReason::EmailInUse, fn () => $this->accounts()->signIn($this->acme(), $claims));
+        $this->assertRefused(OidcAccessDenialReason::EmailInUse, fn (): User => $this->accounts()->signIn($this->acme(), $claims));
 
         self::assertNull($this->identities()->findOneByTriple('oidc:'.self::ACME, '', $claims['sub']));
         self::assertCount(1, $this->users()->findBy(['mail' => $claims['email']]));
@@ -116,7 +116,7 @@ final class PartnerOidcAccountsTest extends KernelTestCase
 
         $this->assertRefused(
             OidcAccessDenialReason::EmailInUse,
-            fn () => $this->accounts()->signIn($this->beta(), ['sub' => 'beta-'.$claims['sub']] + $claims),
+            fn (): User => $this->accounts()->signIn($this->beta(), ['sub' => 'beta-'.$claims['sub']] + $claims),
         );
     }
 
@@ -209,7 +209,7 @@ final class PartnerOidcAccountsTest extends KernelTestCase
         self::assertSame($existing->getId(), $this->accounts()->signIn($closed, $existingClaims)->getId());
 
         $newcomer = $this->claims('newcomer');
-        $this->assertRefused(OidcAccessDenialReason::ProvisioningDisabled, fn () => $this->accounts()->signIn($closed, $newcomer));
+        $this->assertRefused(OidcAccessDenialReason::ProvisioningDisabled, fn (): User => $this->accounts()->signIn($closed, $newcomer));
         self::assertNull($this->identities()->findOneByTriple('oidc:'.self::ACME, '', $newcomer['sub']));
         self::assertNull($this->users()->findOneBy(['mail' => $newcomer['email']]));
     }
@@ -222,7 +222,7 @@ final class PartnerOidcAccountsTest extends KernelTestCase
         self::assertSame($existing->getId(), $paused->signIn($this->acme(), $existingClaims)->getId());
 
         $newcomer = $this->claims('during-pause');
-        $this->assertRefused(OidcAccessDenialReason::SignupPaused, fn () => $paused->signIn($this->acme(), $newcomer));
+        $this->assertRefused(OidcAccessDenialReason::SignupPaused, fn (): User => $paused->signIn($this->acme(), $newcomer));
         self::assertNull($this->users()->findOneBy(['mail' => $newcomer['email']]));
     }
 
@@ -252,7 +252,7 @@ final class PartnerOidcAccountsTest extends KernelTestCase
         $before = self::getContainer()->get(OidcUserService::class)->findOrCreateFromClaims(['iss' => self::ACME] + $claims);
 
         self::assertNull($this->sessions()->find($this->acme(), ['sub' => $claims['sub']]));
-        $this->assertRefused(OidcAccessDenialReason::EmailInUse, fn () => $this->accounts()->signIn($this->acme(), $claims));
+        $this->assertRefused(OidcAccessDenialReason::EmailInUse, fn (): User => $this->accounts()->signIn($this->acme(), $claims));
 
         $this->em->clear();
         self::assertNull($this->users()->find($before->getId())?->getOidcPartner());
@@ -281,7 +281,7 @@ final class PartnerOidcAccountsTest extends KernelTestCase
         $other = ['sub' => strtolower($claims['sub']), 'email' => 'lower-'.$claims['email'], 'email_verified' => true];
         self::assertNotSame($claims['sub'], $other['sub']);
 
-        $this->assertRefused(OidcAccessDenialReason::SubjectCollision, fn () => $this->accounts()->signIn($this->acme(), $other));
+        $this->assertRefused(OidcAccessDenialReason::SubjectCollision, fn (): User => $this->accounts()->signIn($this->acme(), $other));
 
         self::assertNull($this->sessions()->find($this->acme(), ['sub' => $other['sub']]), 'The identity key ignores case; the lookup does not.');
         self::assertSame($first->getId(), $this->sessions()->find($this->acme(), ['sub' => $claims['sub']])?->getId());
@@ -364,7 +364,7 @@ final class PartnerOidcAccountsTest extends KernelTestCase
     {
         $claims = ['sub' => str_repeat('s', 200)] + $this->claims('long-sub');
 
-        $this->assertRefused(OidcAccessDenialReason::SubjectCollision, fn () => $this->accounts()->signIn($this->acme(), $claims));
+        $this->assertRefused(OidcAccessDenialReason::SubjectCollision, fn (): User => $this->accounts()->signIn($this->acme(), $claims));
 
         self::assertSame(0, $this->accountsWithMail($claims['email']));
     }

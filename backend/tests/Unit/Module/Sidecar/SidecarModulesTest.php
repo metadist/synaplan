@@ -135,11 +135,11 @@ final class SidecarModulesTest extends TestCase
      */
     public static function healthEndpoints(): iterable
     {
-        yield 'docling' => [static fn (FakeSidecarHealthProbe $p) => new DoclingModule($p, 'http://docling:5001/'), 'http://docling:5001/health'];
-        yield 'office_convert' => [static fn (FakeSidecarHealthProbe $p) => new OfficeConvertModule($p, 'http://collabora:9980'), 'http://collabora:9980/hosting/capabilities'];
-        yield 'searxng' => [static fn (FakeSidecarHealthProbe $p) => new SearxngModule($p, 'http://searxng:8080'), 'http://searxng:8080/healthz'];
-        yield 'piper_tts' => [static fn (FakeSidecarHealthProbe $p) => new PiperTtsModule($p, 'http://synaplan-tts:10200'), 'http://synaplan-tts:10200/health'];
-        yield 'local_ai' => [static fn (FakeSidecarHealthProbe $p) => new LocalAiModule($p, 'http://ollama:11434'), 'http://ollama:11434/api/tags'];
+        yield 'docling' => [static fn (FakeSidecarHealthProbe $p): DoclingModule => new DoclingModule($p, 'http://docling:5001/'), 'http://docling:5001/health'];
+        yield 'office_convert' => [static fn (FakeSidecarHealthProbe $p): OfficeConvertModule => new OfficeConvertModule($p, 'http://collabora:9980'), 'http://collabora:9980/hosting/capabilities'];
+        yield 'searxng' => [static fn (FakeSidecarHealthProbe $p): SearxngModule => new SearxngModule($p, 'http://searxng:8080'), 'http://searxng:8080/healthz'];
+        yield 'piper_tts' => [static fn (FakeSidecarHealthProbe $p): PiperTtsModule => new PiperTtsModule($p, 'http://synaplan-tts:10200'), 'http://synaplan-tts:10200/health'];
+        yield 'local_ai' => [static fn (FakeSidecarHealthProbe $p): LocalAiModule => new LocalAiModule($p, 'http://ollama:11434'), 'http://ollama:11434/api/tags'];
     }
 
     #[DataProvider('healthEndpoints')]

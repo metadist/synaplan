@@ -87,7 +87,7 @@ class AnthropicProviderStreamingTest extends TestCase
             ['event' => 'message_stop', 'data' => ['type' => 'message_stop']],
         ]);
 
-        $client = new MockHttpClient(static fn () => new MockResponse($sse, [
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse($sse, [
             'response_headers' => ['content-type' => 'text/event-stream'],
         ]));
 
@@ -100,8 +100,8 @@ class AnthropicProviderStreamingTest extends TestCase
             ['model' => 'claude-fable-5', 'reasoning' => true],
         );
 
-        $reasoningChunks = array_values(array_filter($received, static fn ($c) => 'reasoning' === ($c['type'] ?? null)));
-        $contentChunks = array_values(array_filter($received, static fn ($c) => 'content' === ($c['type'] ?? null)));
+        $reasoningChunks = array_values(array_filter($received, static fn ($c): bool => 'reasoning' === ($c['type'] ?? null)));
+        $contentChunks = array_values(array_filter($received, static fn ($c): bool => 'content' === ($c['type'] ?? null)));
 
         $this->assertCount(2, $reasoningChunks, 'Both thinking_delta events must be forwarded as reasoning');
         $this->assertSame('Let me think...', $reasoningChunks[0]['content']);
@@ -149,7 +149,7 @@ class AnthropicProviderStreamingTest extends TestCase
             ['event' => 'message_stop', 'data' => ['type' => 'message_stop']],
         ]);
 
-        $client = new MockHttpClient(static fn () => new MockResponse($sse, [
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse($sse, [
             'response_headers' => ['content-type' => 'text/event-stream'],
         ]));
 
@@ -162,10 +162,10 @@ class AnthropicProviderStreamingTest extends TestCase
             ['model' => 'claude-opus-4-8', 'reasoning' => true],
         );
 
-        $signatureChunks = array_filter($received, static fn ($c) => 'signature' === ($c['type'] ?? null));
+        $signatureChunks = array_filter($received, static fn ($c): bool => 'signature' === ($c['type'] ?? null));
         $this->assertCount(0, $signatureChunks, 'signature_delta must not produce a callback');
 
-        $reasoningChunks = array_values(array_filter($received, static fn ($c) => 'reasoning' === ($c['type'] ?? null)));
+        $reasoningChunks = array_values(array_filter($received, static fn ($c): bool => 'reasoning' === ($c['type'] ?? null)));
         $this->assertCount(1, $reasoningChunks);
         $this->assertSame('Some thought.', $reasoningChunks[0]['content']);
     }
@@ -204,7 +204,7 @@ class AnthropicProviderStreamingTest extends TestCase
             ['event' => 'message_stop', 'data' => ['type' => 'message_stop']],
         ]);
 
-        $client = new MockHttpClient(static fn () => new MockResponse($sse, [
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse($sse, [
             'response_headers' => ['content-type' => 'text/event-stream'],
         ]));
 
@@ -217,12 +217,12 @@ class AnthropicProviderStreamingTest extends TestCase
             ['model' => 'claude-haiku-4-5'],
         );
 
-        $contentChunks = array_values(array_filter($received, static fn ($c) => 'content' === ($c['type'] ?? null)));
+        $contentChunks = array_values(array_filter($received, static fn ($c): bool => 'content' === ($c['type'] ?? null)));
         $this->assertCount(2, $contentChunks);
         $this->assertSame('Hello', $contentChunks[0]['content']);
         $this->assertSame(' world', $contentChunks[1]['content']);
 
-        $reasoningChunks = array_filter($received, static fn ($c) => 'reasoning' === ($c['type'] ?? null));
+        $reasoningChunks = array_filter($received, static fn ($c): bool => 'reasoning' === ($c['type'] ?? null));
         $this->assertCount(0, $reasoningChunks, 'No reasoning expected for text-only stream');
         $this->assertSame(20, $result['usage']['total_tokens']);
     }
@@ -252,7 +252,7 @@ class AnthropicProviderStreamingTest extends TestCase
                 ['role' => 'assistant', 'content' => '   '], // blank OUT row
                 ['role' => 'user', 'content' => 'second question'],
             ],
-            static fn () => null,
+            static fn (): null => null,
             ['model' => 'claude-haiku-4-5'],
         );
 
@@ -289,7 +289,7 @@ class AnthropicProviderStreamingTest extends TestCase
                 ['role' => 'assistant', 'content' => 'leftover reply from trimmed history'],
                 ['role' => 'user', 'content' => 'actual question'],
             ],
-            static fn () => null,
+            static fn (): null => null,
             ['model' => 'claude-haiku-4-5'],
         );
 
@@ -322,7 +322,7 @@ class AnthropicProviderStreamingTest extends TestCase
 
         $this->makeProvider(httpClient: $client)->chatStream(
             [['role' => 'user', 'content' => 'hi']],
-            static fn () => null,
+            static fn (): null => null,
             ['model' => 'claude-haiku-4-5'],
         );
     }

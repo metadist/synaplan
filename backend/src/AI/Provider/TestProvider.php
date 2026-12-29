@@ -706,7 +706,7 @@ class TestProvider implements ChatProviderInterface, ToolCallingChatProviderInte
 
             return array_values(array_filter(
                 $candidates,
-                fn (string $t) => !in_array($t, ['de', 'en', 'it', 'es', 'fr', 'nl', 'pt', 'ru', 'sv', 'tr', 'image', 'video', 'audio', 'text_only', 'reference_images', '720p', '1080p', '4K'], true)
+                fn (string $t): bool => !in_array($t, ['de', 'en', 'it', 'es', 'fr', 'nl', 'pt', 'ru', 'sv', 'tr', 'image', 'video', 'audio', 'text_only', 'reference_images', '720p', '1080p', '4K'], true)
                     && !str_starts_with($t, 'tools:')
             ));
         }

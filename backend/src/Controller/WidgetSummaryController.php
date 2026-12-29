@@ -92,7 +92,7 @@ class WidgetSummaryController extends AbstractController
 
         return $this->json([
             'success' => true,
-            'summaries' => array_map(fn ($s) => [
+            'summaries' => array_map(fn ($s): array => [
                 'id' => $s->getId(),
                 'date' => $s->getDate(),
                 'formattedDate' => $s->getFormattedDate(),

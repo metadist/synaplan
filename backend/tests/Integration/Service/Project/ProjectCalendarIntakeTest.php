@@ -353,7 +353,7 @@ final class ProjectCalendarIntakeTest extends KernelTestCase
         $reader = static::getContainer()->get(ProjectBoardFileReader::class);
 
         try {
-            $reader->read((int) $project->getId(), (int) $file->getId(), static fn () => null);
+            $reader->read((int) $project->getId(), (int) $file->getId(), static fn (): null => null);
             self::fail('a file that is not there was read');
         } catch (CalendarFileNotStored) {
         }
@@ -366,7 +366,7 @@ final class ProjectCalendarIntakeTest extends KernelTestCase
         $path = static::getContainer()->get(FileStorageService::class)->getAbsolutePath($file->getFilePath());
         file_put_contents($path, str_replace("\n", "\r\n", self::events(1)));
         $this->written[] = $path;
-        self::assertSame(ProjectBoardFileReading::Done, $reader->read((int) $project->getId(), (int) $file->getId(), static fn () => null));
+        self::assertSame(ProjectBoardFileReading::Done, $reader->read((int) $project->getId(), (int) $file->getId(), static fn (): null => null));
         self::assertCount(1, $this->dates($project));
     }
 
@@ -567,7 +567,7 @@ final class ProjectCalendarIntakeTest extends KernelTestCase
         $file->setFilePath($name);
         $this->em->flush();
 
-        $reading = static::getContainer()->get(ProjectBoardFileReader::class)->read((int) $project->getId(), (int) $file->getId(), static fn () => null);
+        $reading = static::getContainer()->get(ProjectBoardFileReader::class)->read((int) $project->getId(), (int) $file->getId(), static fn (): null => null);
 
         self::assertSame($expect, $reading);
         $row = static::getContainer()->get(ProjectFileRepository::class)->findInProject((int) $project->getId(), (int) $file->getId());

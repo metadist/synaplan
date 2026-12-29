@@ -239,8 +239,8 @@ final readonly class MessageSorter
 
         // Build dynamic list and key list for prompt
         $dynamicList = $this->buildDynamicList($topicsWithDesc);
-        $keyList = implode(' | ', array_map(fn ($t) => '"'.$t.'"', $topics));
-        $langList = implode(' | ', array_map(fn ($l) => '"'.$l.'"', self::SUPPORTED_LANGUAGES));
+        $keyList = implode(' | ', array_map(fn ($t): string => '"'.$t.'"', $topics));
+        $langList = implode(' | ', array_map(fn ($l): string => '"'.$l.'"', self::SUPPORTED_LANGUAGES));
 
         $this->logger->info('MessageSorter: Dynamic list built', [
             'user_id' => $userId,

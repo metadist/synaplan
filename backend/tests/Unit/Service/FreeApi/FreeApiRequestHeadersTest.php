@@ -121,7 +121,7 @@ final class FreeApiRequestHeadersTest extends TestCase
         if (null !== $path) {
             $context->capture(new ControllerEvent(
                 $this->createStub(HttpKernelInterface::class),
-                static fn () => null,
+                static fn (): null => null,
                 Request::create($path),
                 HttpKernelInterface::MAIN_REQUEST,
             ));

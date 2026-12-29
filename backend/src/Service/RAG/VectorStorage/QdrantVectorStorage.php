@@ -36,7 +36,7 @@ final readonly class QdrantVectorStorage implements VectorStorageInterface
             return 0;
         }
 
-        $points = array_map(fn (VectorChunk $chunk) => [
+        $points = array_map(fn (VectorChunk $chunk): array => [
             'point_id' => $chunk->getPointId(),
             'vector' => $chunk->vector,
             'payload' => $this->buildPayload($chunk),
@@ -193,7 +193,7 @@ final readonly class QdrantVectorStorage implements VectorStorageInterface
         // Filter out source and re-index so JSON serialization produces an array
         return array_values(array_filter(
             $results,
-            fn (SearchResult $r) => (string) $r->chunkId !== (string) $sourceChunkId
+            fn (SearchResult $r): bool => (string) $r->chunkId !== (string) $sourceChunkId
         ));
     }
 

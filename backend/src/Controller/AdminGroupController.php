@@ -85,7 +85,7 @@ final class AdminGroupController extends AbstractController
 
         return $this->json([
             'groups' => array_map(
-                fn ($group) => $this->groupService->serializeGroup($group, $counts[(int) $group->getId()] ?? 0),
+                fn ($group): array => $this->groupService->serializeGroup($group, $counts[(int) $group->getId()] ?? 0),
                 $groups,
             ),
         ]);

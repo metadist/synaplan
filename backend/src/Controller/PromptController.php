@@ -279,8 +279,8 @@ PROMPT;
         $topicsWithDesc = $this->promptRepository->getTopicsWithDescriptions(0, $language, $userId, excludeTools: true);
 
         $dynamicList = $this->buildDynamicList($topicsWithDesc);
-        $keyList = implode(' | ', array_map(fn ($topic) => '"'.$topic.'"', $topics));
-        $langList = implode(' | ', array_map(fn ($lang) => '"'.$lang.'"', self::SUPPORTED_LANGUAGES));
+        $keyList = implode(' | ', array_map(fn ($topic): string => '"'.$topic.'"', $topics));
+        $langList = implode(' | ', array_map(fn ($lang): string => '"'.$lang.'"', self::SUPPORTED_LANGUAGES));
 
         $renderedPrompt = $sortingPrompt->getPrompt();
         $renderedPrompt = str_replace('[DYNAMICLIST]', $dynamicList, $renderedPrompt);

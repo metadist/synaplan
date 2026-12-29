@@ -255,12 +255,12 @@ final readonly class WidgetExportService
                 'message_count' => $messageCount,
                 'file_count' => $fileCount,
                 'mode' => $session->getMode(),
-                'messages' => array_map(fn ($m) => [
+                'messages' => array_map(fn ($m): array => [
                     'direction' => $m['direction'],
                     'text' => $m['text'],
                     'timestamp' => $this->formatTimestamp($m['timestamp'], $tz, 'c'),
                     'sender' => $m['sender'],
-                    'files' => array_map(fn ($f) => [
+                    'files' => array_map(fn ($f): array => [
                         ...$f,
                         'download_url' => $baseUrl.$f['download_url'],
                     ], $m['files']),

@@ -961,7 +961,7 @@ final readonly class UserMemoryService
             }
 
             // Sort by count descending
-            usort($result, fn ($a, $b) => $b['count'] <=> $a['count']);
+            usort($result, fn ($a, $b): int => $b['count'] <=> $a['count']);
 
             return $result;
         } catch (\Exception $e) {

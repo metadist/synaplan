@@ -71,7 +71,7 @@ class TtsController extends AbstractController
             'voice' => $voice,
             'format' => $format,
             'speed' => $speed,
-        ], fn ($v) => null !== $v);
+        ], fn ($v): bool => null !== $v);
 
         try {
             $result = $this->readAloud->open($user, (string) $text, $language, $options);

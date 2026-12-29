@@ -49,7 +49,7 @@ final class UserMemoryServiceTest extends TestCase
 
         // Default: stale-filter pass-through so legacy tests behave as before.
         $this->embeddingMetadata->method('filterStaleHits')->willReturnCallback(
-            static fn (array $hits) => ['fresh' => $hits, 'stale_count' => 0]
+            static fn (array $hits): array => ['fresh' => $hits, 'stale_count' => 0]
         );
 
         // Default: resolver returns null model — the legacy tests don't

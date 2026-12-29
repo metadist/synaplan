@@ -1208,7 +1208,7 @@ final class QdrantClientDirect implements QdrantClientInterface
                 ];
             }
 
-            usort($topUsers, fn (array $a, array $b) => $b['chunks'] <=> $a['chunks']);
+            usort($topUsers, fn (array $a, array $b): int => $b['chunks'] <=> $a['chunks']);
 
             return [
                 'totalUsers' => count($byUser),

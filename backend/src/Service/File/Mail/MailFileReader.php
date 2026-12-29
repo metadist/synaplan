@@ -109,7 +109,7 @@ final readonly class MailFileReader
     {
         $max = FileStorageService::getMaxFileSize();
         if (null !== $part->text) {
-            return \strlen($part->text) > $max ? null : $this->tempWith(static fn ($out) => fwrite($out, (string) $part->text));
+            return \strlen($part->text) > $max ? null : $this->tempWith(static fn ($out): int|false => fwrite($out, (string) $part->text));
         }
         if (null === $zip || null === $part->zipIndex || $entries[$part->zipIndex]['size'] > $max) {
             return null;
@@ -119,7 +119,7 @@ final readonly class MailFileReader
         if (false === $in) {
             return null;
         }
-        $temp = $this->tempWith(static fn ($out) => stream_copy_to_stream($in, $out, $max + 1));
+        $temp = $this->tempWith(static fn ($out): int|false => stream_copy_to_stream($in, $out, $max + 1));
         fclose($in);
         if (null !== $temp && (int) filesize($temp) > $max) {
             @unlink($temp);

@@ -133,7 +133,7 @@ final class AnthropicProviderPromptCacheTest extends TestCase
             return new MockResponse(self::okStream(), ['response_headers' => ['content-type' => 'text/event-stream']]);
         });
 
-        $this->provider($client)->chatStream($this->thread(), static fn () => null, [
+        $this->provider($client)->chatStream($this->thread(), static fn (): null => null, [
             'model' => 'claude-sonnet-4-6',
             PromptCacheKey::OPTION => PromptCacheKey::forChat(7),
             'tools' => [['type' => 'function', 'function' => ['name' => 'web_search', 'parameters' => ['type' => 'object']]]],

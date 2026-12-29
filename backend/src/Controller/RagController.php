@@ -116,7 +116,7 @@ class RagController extends AbstractController
             return $this->json([
                 'success' => true,
                 'query' => $query,
-                'results' => array_map(fn ($r) => [
+                'results' => array_map(fn ($r): array => [
                     'chunk_id' => $r['chunk_id'],
                     'message_id' => $r['message_id'],
                     'text' => $r['chunk_text'],
@@ -177,7 +177,7 @@ class RagController extends AbstractController
             return $this->json([
                 'success' => true,
                 'source_chunk_id' => $chunkId,
-                'results' => array_map(fn ($r) => [
+                'results' => array_map(fn ($r): array => [
                     'chunk_id' => $r['chunk_id'],
                     'message_id' => $r['message_id'],
                     'text' => $r['chunk_text'],

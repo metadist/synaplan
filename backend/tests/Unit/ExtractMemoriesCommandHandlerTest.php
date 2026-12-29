@@ -331,7 +331,7 @@ final class ExtractMemoriesCommandHandlerTest extends TestCase
         $this->memoryService
             ->expects($this->once())
             ->method('updateMemory')
-            ->willReturnCallback(fn (int $id) => new UserMemoryDTO(
+            ->willReturnCallback(fn (int $id): UserMemoryDTO => new UserMemoryDTO(
                 id: $id,
                 userId: 1,
                 category: 'personal',

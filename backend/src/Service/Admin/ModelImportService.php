@@ -46,7 +46,7 @@ final readonly class ModelImportService
 
         $payload = [
             'allowDelete' => $allowDelete,
-            'urls' => array_values(array_filter(array_map('trim', $urls), fn ($u) => '' !== $u)),
+            'urls' => array_values(array_filter(array_map('trim', $urls), fn ($u): bool => '' !== $u)),
             'textDump' => $textDump,
             'existingModels' => $existing,
         ];

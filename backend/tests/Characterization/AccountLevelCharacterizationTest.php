@@ -222,9 +222,9 @@ final class AccountLevelCharacterizationTest extends TestCase
                 'ADMIN' => sprintf($refused, 'ADMIN'),
                 'GOLD' => sprintf($refused, 'GOLD'),
             ],
-            $this->perLevel(fn (string $level): string => $this->outcome(static fn () => (new SignupCode())->setLevel($level))),
+            $this->perLevel(fn (string $level): string => $this->outcome(static fn (): SignupCode => (new SignupCode())->setLevel($level))),
         );
-        self::assertSame(sprintf($refused, 'pro'), $this->outcome(static fn () => (new SignupCode())->setLevel('pro')));
+        self::assertSame(sprintf($refused, 'pro'), $this->outcome(static fn (): SignupCode => (new SignupCode())->setLevel('pro')));
     }
 
     public function testWhichPlansASignupMayChoose(): void
@@ -328,7 +328,7 @@ final class AccountLevelCharacterizationTest extends TestCase
         self::assertSame(
             ['NEW' => $accepted, 'EDU' => $accepted, 'CORE' => $accepted, 'PRO' => $accepted, 'LPRO' => $accepted, 'TEAM' => $accepted, 'BUSINESS' => $accepted, 'ADMIN' => $refused, 'GOLD' => $refused],
             $this->perLevel(fn (string $level): string => $this->outcome(
-                fn () => $people->create($this->user('ADMIN'), 'ada@example.com', 'Ada', $level, 'short', '127.0.0.1'),
+                fn (): User => $people->create($this->user('ADMIN'), 'ada@example.com', 'Ada', $level, 'short', '127.0.0.1'),
             )),
         );
     }
@@ -340,7 +340,7 @@ final class AccountLevelCharacterizationTest extends TestCase
         self::assertSame(
             ['NEW' => 'accepted', 'EDU' => 'accepted', 'CORE' => 'accepted', 'PRO' => 'accepted', 'LPRO' => 'accepted', 'TEAM' => 'accepted', 'BUSINESS' => 'accepted', 'ADMIN' => 'accepted', 'GOLD' => 'Invalid level'],
             $this->perLevel(fn (string $level): string => $this->outcome(
-                fn () => $people->changeLevel($this->user('ADMIN'), $this->user('NEW'), $level, '127.0.0.1'),
+                fn (): array => $people->changeLevel($this->user('ADMIN'), $this->user('NEW'), $level, '127.0.0.1'),
             )),
         );
     }
@@ -363,7 +363,7 @@ final class AccountLevelCharacterizationTest extends TestCase
         self::assertSame(
             ['NEW' => $accepted, 'EDU' => $accepted, 'CORE' => $accepted, 'PRO' => $accepted, 'LPRO' => $accepted, 'TEAM' => $accepted, 'BUSINESS' => $accepted, 'ADMIN' => $refused, 'GOLD' => $refused],
             $this->perLevel(fn (string $level): string => $this->outcome(
-                static fn () => $provisioning->provision('nextcloud', 'ext-1', 'ada@example.com', 'Ada', $level, 'short'),
+                static fn (): array => $provisioning->provision('nextcloud', 'ext-1', 'ada@example.com', 'Ada', $level, 'short'),
             )),
         );
     }

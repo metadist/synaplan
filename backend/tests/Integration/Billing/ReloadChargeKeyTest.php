@@ -7,6 +7,7 @@ namespace App\Tests\Integration\Billing;
 use App\Entity\User;
 use App\Service\Billing\Reload\FakeReloadChargeGateway;
 use App\Service\Billing\Reload\ReloadCharger;
+use App\Service\Billing\Reload\ReloadOutcome;
 use App\Service\Billing\Reload\ReloadRefused;
 use App\Tests\Support\HookedReloadGateway;
 use App\Tests\Support\ReloadScene;
@@ -121,7 +122,7 @@ final class ReloadChargeKeyTest extends KernelTestCase
     {
         $this->fake->useCard(self::CUSTOMER, FakeReloadChargeGateway::CARD_PAYS);
         $this->fake->unavailableAt = 'pay';
-        self::assertSame(ReloadRefused::GATEWAY_UNAVAILABLE, $this->refusal(fn () => $this->charger->now($this->user, 10)));
+        self::assertSame(ReloadRefused::GATEWAY_UNAVAILABLE, $this->refusal(fn (): ReloadOutcome => $this->charger->now($this->user, 10)));
         $this->fake->unavailableAt = null;
         $this->clock->sleep(30);
 
@@ -137,7 +138,7 @@ final class ReloadChargeKeyTest extends KernelTestCase
     {
         $this->fake->useCard(self::CUSTOMER, FakeReloadChargeGateway::CARD_PAYS);
         $this->fake->unavailableAt = 'pay';
-        $this->refusal(fn () => $this->charger->now($this->user, 10));
+        $this->refusal(fn (): ReloadOutcome => $this->charger->now($this->user, 10));
         $this->fake->unavailableAt = null;
         $this->fake->useCard(self::CUSTOMER, FakeReloadChargeGateway::CARD_PAYS, 'pm_fake_second_card');
 
@@ -152,7 +153,7 @@ final class ReloadChargeKeyTest extends KernelTestCase
     {
         $this->fake->useCard(self::CUSTOMER, FakeReloadChargeGateway::CARD_PAYS);
         $this->fake->refusedAt = 'pay';
-        self::assertSame(ReloadRefused::GATEWAY_UNAVAILABLE, $this->refusal(fn () => $this->charger->now($this->user, 10)));
+        self::assertSame(ReloadRefused::GATEWAY_UNAVAILABLE, $this->refusal(fn (): ReloadOutcome => $this->charger->now($this->user, 10)));
         self::assertSame('pending', $this->reloadRows($this->user)[0]['BSTATUS'], 'the reload stays open with its invoice');
         $this->fake->refusedAt = null;
 

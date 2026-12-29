@@ -36,6 +36,7 @@ use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
@@ -1014,7 +1015,7 @@ final class AsyncMediaJobLifecycleIntegrationTest extends KernelTestCase
         $uploadDir ??= $this->uploadDir;
         $messageBus = $this->createMock(MessageBusInterface::class);
         $messageBus->method('dispatch')->willReturnCallback(
-            static fn (object $message) => new \Symfony\Component\Messenger\Envelope($message),
+            static fn (object $message): Envelope => new Envelope($message),
         );
         $dispatcher = new MediaJobDispatcher($messageBus, new NullLogger());
 

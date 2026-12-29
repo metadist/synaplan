@@ -180,7 +180,7 @@ class GoogleProviderBlockedContentTest extends TestCase
             ]],
         ]);
 
-        $e = $this->captureProviderException(fn () => $provider->generateImage(
+        $e = $this->captureProviderException(fn (): array => $provider->generateImage(
             'Wie viele Fenster hat dieses Haus?',
             ['model' => 'gemini-3.1-flash-image'],
         ));
@@ -206,7 +206,7 @@ class GoogleProviderBlockedContentTest extends TestCase
         ]);
 
         try {
-            $e = $this->captureProviderException(fn () => $provider->generateImage(
+            $e = $this->captureProviderException(fn (): array => $provider->generateImage(
                 'Wie viele Fenster hat dieses Haus? Antworte nur mit einer Zahl.',
                 ['model' => 'gemini-3.1-flash-image', 'images' => [$photo]],
             ));
@@ -227,7 +227,7 @@ class GoogleProviderBlockedContentTest extends TestCase
             ]],
         ]);
 
-        $e = $this->captureProviderException(fn () => $provider->generateImage('A lighthouse', ['model' => 'gemini-3.1-flash-image']));
+        $e = $this->captureProviderException(fn (): array => $provider->generateImage('A lighthouse', ['model' => 'gemini-3.1-flash-image']));
 
         $this->assertNull($e->getContext()['text_response'] ?? null);
         $this->assertSame('STOP', $e->getContext()['finish_reason'] ?? null);
@@ -240,7 +240,7 @@ class GoogleProviderBlockedContentTest extends TestCase
             'predictions' => [['raiFilteredReason' => 'The image was filtered.']],
         ]);
 
-        $e = $this->captureProviderException(fn () => $provider->generateImage(
+        $e = $this->captureProviderException(fn (): array => $provider->generateImage(
             'A lighthouse',
             ['model' => 'imagen-4.0-generate-001', 'modelConfig' => ['api' => 'imagen']],
         ));
@@ -255,7 +255,7 @@ class GoogleProviderBlockedContentTest extends TestCase
     {
         $provider = $this->createProviderWithMockResponse(['predictions' => []]);
 
-        $e = $this->captureProviderException(fn () => $provider->generateImage(
+        $e = $this->captureProviderException(fn (): array => $provider->generateImage(
             'A lighthouse',
             ['model' => 'imagen-4.0-generate-001', 'modelConfig' => ['api' => 'imagen']],
         ));

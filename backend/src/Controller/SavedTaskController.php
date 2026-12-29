@@ -98,7 +98,7 @@ final class SavedTaskController extends AbstractController
         \assert($user instanceof User);
 
         $tasks = array_map(
-            fn ($task) => $this->serializer->task($task),
+            fn ($task): array => $this->serializer->task($task),
             $this->service->listForOwner((int) $user->getId()),
         );
 
@@ -555,7 +555,7 @@ final class SavedTaskController extends AbstractController
         $limit = min(50, max(1, (int) $request->query->get('limit', 20)));
         $offset = max(0, (int) $request->query->get('offset', 0));
         $runs = array_map(
-            fn ($run) => $this->serializer->run($run),
+            fn ($run): array => $this->serializer->run($run),
             $this->runs->findRecentForTask($task->getId(), $limit, $offset),
         );
 

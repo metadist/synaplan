@@ -111,7 +111,7 @@ final class ApiSessionSummaryServiceTest extends TestCase
             ->with(
                 $this->isInstanceOf(User::class),
                 'SORTING',
-                $this->callback(fn (array $meta) => 'API_SUMMARY' === $meta['source']),
+                $this->callback(fn (array $meta): bool => 'API_SUMMARY' === $meta['source']),
             );
 
         // Chat + IN turn + OUT turn + summary are created and flushed. Mimic

@@ -1076,7 +1076,7 @@ class ChatHandlerTest extends TestCase
             ->method('chatStream')
             ->with(
                 $this->anything(),
-                $this->callback(static fn ($cb) => is_callable($cb)),
+                $this->callback(static fn ($cb): bool => is_callable($cb)),
                 1,
                 $this->anything()
             )

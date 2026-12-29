@@ -70,7 +70,7 @@ final class AdminModerationController extends AbstractController
         $result = $this->moderationService->listReports($status, $page, $perPage);
 
         return $this->json([
-            'reports' => array_map(fn (ContentReport $r) => $this->serializeReport($r), $result['reports']),
+            'reports' => array_map(fn (ContentReport $r): array => $this->serializeReport($r), $result['reports']),
             'total' => $result['total'],
         ]);
     }

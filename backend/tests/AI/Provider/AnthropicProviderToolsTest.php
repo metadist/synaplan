@@ -24,7 +24,7 @@ final class AnthropicProviderToolsTest extends TestCase
         $json = (string) file_get_contents(
             dirname(__DIR__, 2).'/Fixtures/ai/tools/anthropic/chat_tool_use.json'
         );
-        $client = new MockHttpClient(static fn () => new MockResponse($json, [
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse($json, [
             'response_headers' => ['content-type' => 'application/json'],
         ]));
 
@@ -162,7 +162,7 @@ final class AnthropicProviderToolsTest extends TestCase
             ['event' => 'message_stop', 'data' => ['type' => 'message_stop']],
         ]);
 
-        $client = new MockHttpClient(static fn () => new MockResponse($sse, [
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse($sse, [
             'http_code' => 200,
             'response_headers' => ['content-type' => 'text/event-stream'],
         ]));

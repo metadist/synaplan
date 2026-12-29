@@ -10,6 +10,7 @@ use App\Service\Agent\AgentRuntimeResolver;
 use App\Service\Agent\AgentService;
 use App\Service\Agent\Exception\AgentArchivedException;
 use App\Service\Agent\Exception\AgentNotAccessibleException;
+use App\Service\Chat\Stream\StreamAgentPin;
 use App\Service\Chat\Stream\StreamAgentPinResolver;
 use App\Service\Chat\Stream\StreamRequestRejected;
 use App\Service\Runtime\RuntimeProfile;
@@ -64,14 +65,14 @@ final class StreamAgentPinResolverTest extends TestCase
         $this->agentConfig->method('isEnabled')->willReturn(true);
         $this->agentService->method('requireOwned')->willThrowException(new AgentNotAccessibleException('Assistant 7 is not yours.'));
 
-        $this->expectRejection(403, fn () => $this->resolver()->resolve($this->user, 7, true, null));
+        $this->expectRejection(403, fn (): ?StreamAgentPin => $this->resolver()->resolve($this->user, 7, true, null));
     }
 
     public function testADraftWithoutAPinIsForbidden(): void
     {
         $this->agentConfig->method('isEnabled')->willReturn(false);
 
-        $this->expectRejection(403, fn () => $this->resolver()->resolve($this->user, 7, true, null));
+        $this->expectRejection(403, fn (): ?StreamAgentPin => $this->resolver()->resolve($this->user, 7, true, null));
     }
 
     public function testAnArchivedAssistantIsGone(): void
@@ -79,7 +80,7 @@ final class StreamAgentPinResolverTest extends TestCase
         $this->agentConfig->method('isEnabled')->willReturn(true);
         $this->runtime->method('resolve')->willThrowException(new AgentArchivedException('Assistant 7 is archived.'));
 
-        $this->expectRejection(410, fn () => $this->resolver()->resolve($this->user, 7, false, null));
+        $this->expectRejection(410, fn (): ?StreamAgentPin => $this->resolver()->resolve($this->user, 7, false, null));
     }
 
     private function resolver(): StreamAgentPinResolver

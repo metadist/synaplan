@@ -202,7 +202,7 @@ class GuestSessionServiceTest extends TestCase
             ->method('warning')
             ->with(
                 $this->stringContains('IP rate limit exceeded'),
-                $this->callback(fn (array $ctx) => '1.2.3.4' === $ctx['ip'] && 5 === $ctx['active_sessions'])
+                $this->callback(fn (array $ctx): bool => '1.2.3.4' === $ctx['ip'] && 5 === $ctx['active_sessions'])
             );
 
         $service = $this->createService(sessionRepo: $sessionRepo, logger: $logger);

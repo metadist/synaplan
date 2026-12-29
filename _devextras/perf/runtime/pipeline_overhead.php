@@ -140,7 +140,7 @@ $timelineRuns = min(200, $calls);
 for ($i = 0; $i < $timelineRuns; ++$i) {
     $tStart = hrtime(true);
     $recorder->onKernelRequest(new RequestEvent($kernel, $req, HttpKernelInterface::MAIN_REQUEST));
-    $recorder->onKernelController(new ControllerEvent($kernel, static fn () => null, $req, HttpKernelInterface::MAIN_REQUEST));
+    $recorder->onKernelController(new ControllerEvent($kernel, static fn (): null => null, $req, HttpKernelInterface::MAIN_REQUEST));
     $timelineContext->recordDbQuery(1.2);
     $recorder->onKernelTerminate(new TerminateEvent($kernel, $req, $resp));
     $timelineSamplesMs[] = (hrtime(true) - $tStart) / 1_000_000.0;

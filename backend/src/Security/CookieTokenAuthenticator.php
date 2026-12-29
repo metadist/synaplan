@@ -2,6 +2,7 @@
 
 namespace App\Security;
 
+use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Service\Auth\OidcAccessDeniedException;
 use App\Service\Auth\OidcTokenService;
@@ -166,7 +167,7 @@ class CookieTokenAuthenticator extends AbstractAuthenticator
                 $request->attributes->set(self::SESSION_ATTRIBUTE, 'cookie');
 
                 return new SelfValidatingPassport(
-                    new UserBadge((string) $user->getId(), fn () => $user)
+                    new UserBadge((string) $user->getId(), fn (): User => $user)
                 );
             }
 

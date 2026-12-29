@@ -129,7 +129,7 @@ final readonly class TaskPlanExecutor
 
         if (null === $plan) {
             return $this->runSingleNode(
-                fn () => $this->router->routeStream($message, $thread, $this->effectiveClassification($classification), $streamCallback, $progressCallback, $options),
+                fn (): array => $this->router->routeStream($message, $thread, $this->effectiveClassification($classification), $streamCallback, $progressCallback, $options),
                 $message,
                 $classification,
             );
@@ -137,7 +137,7 @@ final readonly class TaskPlanExecutor
         if ($this->shouldUseLegacyRouter($plan, $classification)) {
             return $this->withPlanningUsage(
                 $this->runSingleNode(
-                    fn () => $this->router->routeStream($message, $thread, $this->effectiveClassification($classification), $streamCallback, $progressCallback, PlanEligibility::routerOptions($plan->plan, $this->mapper->capabilityForClassification($classification), $options)),
+                    fn (): array => $this->router->routeStream($message, $thread, $this->effectiveClassification($classification), $streamCallback, $progressCallback, PlanEligibility::routerOptions($plan->plan, $this->mapper->capabilityForClassification($classification), $options)),
                     $message,
                     $classification,
                 ),
@@ -173,7 +173,7 @@ final readonly class TaskPlanExecutor
 
             return $this->withPlanningUsage(
                 $this->runSingleNode(
-                    fn () => $this->router->routeStream($message, $thread, $this->effectiveClassification($fallbackClassification), $streamCallback, $progressCallback, $options),
+                    fn (): array => $this->router->routeStream($message, $thread, $this->effectiveClassification($fallbackClassification), $streamCallback, $progressCallback, $options),
                     $message,
                     $fallbackClassification,
                 ),
@@ -208,7 +208,7 @@ final readonly class TaskPlanExecutor
 
         if (null === $plan) {
             return $this->runSingleNode(
-                fn () => $this->router->route($message, $thread, $this->effectiveClassification($classification), $progressCallback, $options),
+                fn (): array => $this->router->route($message, $thread, $this->effectiveClassification($classification), $progressCallback, $options),
                 $message,
                 $classification,
             );
@@ -216,7 +216,7 @@ final readonly class TaskPlanExecutor
         if ($this->shouldUseLegacyRouter($plan, $classification)) {
             return $this->withPlanningUsage(
                 $this->runSingleNode(
-                    fn () => $this->router->route($message, $thread, $this->effectiveClassification($classification), $progressCallback, PlanEligibility::routerOptions($plan->plan, $this->mapper->capabilityForClassification($classification), $options)),
+                    fn (): array => $this->router->route($message, $thread, $this->effectiveClassification($classification), $progressCallback, PlanEligibility::routerOptions($plan->plan, $this->mapper->capabilityForClassification($classification), $options)),
                     $message,
                     $classification,
                 ),
@@ -243,7 +243,7 @@ final readonly class TaskPlanExecutor
 
             return $this->withPlanningUsage(
                 $this->runSingleNode(
-                    fn () => $this->router->route($message, $thread, $this->effectiveClassification($fallbackClassification), $progressCallback, $options),
+                    fn (): array => $this->router->route($message, $thread, $this->effectiveClassification($fallbackClassification), $progressCallback, $options),
                     $message,
                     $fallbackClassification,
                 ),

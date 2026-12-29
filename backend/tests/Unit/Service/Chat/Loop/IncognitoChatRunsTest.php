@@ -107,13 +107,13 @@ final class IncognitoChatRunsTest extends TestCase
         $other = $this->hash('b');
         $this->sessions->keepAlive(self::USER, $other);
 
-        $this->assertNotFound(fn () => $this->runs->show($state->runId, 8, $this->session), 'another account');
-        $this->assertNotFound(fn () => $this->runs->show($state->runId, self::USER, $other), 'another session of the same account');
-        $this->assertNotFound(fn () => $this->runs->show($state->runId, self::USER, 'not-a-hash'), 'no session');
-        $this->assertNotFound(fn () => $this->runs->show('../../etc', self::USER, $this->session), 'no run id');
-        $this->assertNotFound(fn () => $this->runs->events($state->runId, 8, $this->session, 0), 'events of another account');
-        $this->assertNotFound(fn () => $this->runs->stop($state->runId, 8, $this->session), 'stop by another account');
-        $this->assertNotFound(fn () => $this->runs->continue($state->runId, 8, $this->session), 'keep going by another account');
+        $this->assertNotFound(fn (): array => $this->runs->show($state->runId, 8, $this->session), 'another account');
+        $this->assertNotFound(fn (): array => $this->runs->show($state->runId, self::USER, $other), 'another session of the same account');
+        $this->assertNotFound(fn (): array => $this->runs->show($state->runId, self::USER, 'not-a-hash'), 'no session');
+        $this->assertNotFound(fn (): array => $this->runs->show('../../etc', self::USER, $this->session), 'no run id');
+        $this->assertNotFound(fn (): array => $this->runs->events($state->runId, 8, $this->session, 0), 'events of another account');
+        $this->assertNotFound(fn (): array => $this->runs->stop($state->runId, 8, $this->session), 'stop by another account');
+        $this->assertNotFound(fn (): string => $this->runs->continue($state->runId, 8, $this->session), 'keep going by another account');
     }
 
     public function testAStoredChatRunIsNotReachedThroughASession(): void
@@ -123,7 +123,7 @@ final class IncognitoChatRunsTest extends TestCase
         $this->store->runs()->open($state);
         $this->sessions->addRun($this->session, $state->runId);
 
-        $this->assertNotFound(fn () => $this->runs->show($state->runId, self::USER, $this->session), 'a stored chat run');
+        $this->assertNotFound(fn (): array => $this->runs->show($state->runId, self::USER, $this->session), 'a stored chat run');
     }
 
     public function testARunGoneWithItsSessionIsNotFound(): void
@@ -131,7 +131,7 @@ final class IncognitoChatRunsTest extends TestCase
         $state = $this->incognitoRun();
         $this->sessions->drop($this->session);
 
-        $this->assertNotFound(fn () => $this->runs->show($state->runId, self::USER, $this->session), 'a dropped session');
+        $this->assertNotFound(fn (): array => $this->runs->show($state->runId, self::USER, $this->session), 'a dropped session');
     }
 
     /** The run that goes on keeps "Use saved memories and knowledge" as the chat had it. */

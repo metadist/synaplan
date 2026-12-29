@@ -2,6 +2,7 @@
 
 namespace App\Security;
 
+use App\Entity\User;
 use App\Service\Auth\OidcAccessDeniedException;
 use App\Service\Auth\OidcTokenService;
 use App\Service\OAuth\Server\AccessTokenValidator;
@@ -121,7 +122,7 @@ class OidcBearerAuthenticator extends AbstractAuthenticator
         ]);
 
         return new SelfValidatingPassport(
-            new UserBadge((string) $user->getId(), fn () => $user)
+            new UserBadge((string) $user->getId(), fn (): User => $user)
         );
     }
 

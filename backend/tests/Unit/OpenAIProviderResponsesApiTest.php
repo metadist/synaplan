@@ -58,7 +58,7 @@ class OpenAIProviderResponsesApiTest extends TestCase
 
         $provider->chatStream(
             [['role' => 'user', 'content' => 'Hello']],
-            static fn () => null,
+            static fn (): null => null,
             []
         );
     }
@@ -71,7 +71,7 @@ class OpenAIProviderResponsesApiTest extends TestCase
 
         $provider->chatStream(
             [['role' => 'user', 'content' => 'Hello']],
-            static fn () => null,
+            static fn (): null => null,
             ['model' => 'gpt-4o']
         );
     }

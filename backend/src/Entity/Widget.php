@@ -248,11 +248,11 @@ class Widget
         }
 
         $normalized = array_values(array_unique(array_map(
-            static fn ($domain) => is_string($domain) ? strtolower(trim($domain)) : null,
+            static fn ($domain): ?string => is_string($domain) ? strtolower(trim($domain)) : null,
             $this->config['allowedDomains']
         )));
 
-        $normalized = array_filter($normalized, static fn ($domain) => !empty($domain));
+        $normalized = array_filter($normalized, static fn ($domain): bool => !empty($domain));
 
         $this->allowedDomains = $normalized;
         $this->config['allowedDomains'] = $normalized;

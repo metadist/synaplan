@@ -52,7 +52,7 @@ final class VectorizationServiceTimeLimitTest extends TestCase
 
     public function testAFailedIndexingPutsTheTimeLimitBackToo(): void
     {
-        $service = $this->service(static fn () => throw new \RuntimeException('storage is down'));
+        $service = $this->service(static fn (): never => throw new \RuntimeException('storage is down'));
         set_time_limit(300);
 
         self::assertSame('storage is down', $service->vectorizeAndStore('some text', 1, 46)['error']);

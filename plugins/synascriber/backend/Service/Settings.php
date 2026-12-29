@@ -263,7 +263,7 @@ final readonly class Settings
         return match ($key) {
             'enabled', 'share_with_participants', 'captions', 'opentalk_enabled' => $value ? '1' : '0',
             'default_language' => $this->language((string) $value),
-            'languages' => implode(',', array_unique(array_map(fn ($l) => $this->language((string) $l), is_array($value) ? $value : explode(',', (string) $value)))),
+            'languages' => implode(',', array_unique(array_map(fn ($l): string => $this->language((string) $l), is_array($value) ? $value : explode(',', (string) $value)))),
             'default_folder' => $this->sanitizeFolder((string) $value),
             'stt_url', 'prosody_url', 'jitsi_url' => self::url((string) $value, $key),
             'stt_model' => SpeechOptions::model((string) $value),

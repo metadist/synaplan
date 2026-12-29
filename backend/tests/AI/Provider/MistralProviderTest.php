@@ -271,7 +271,7 @@ class MistralProviderTest extends TestCase
 
     public function testChatPassesStringContentThrough(): void
     {
-        $client = new MockHttpClient(static fn () => new MockResponse(json_encode([
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse(json_encode([
             'choices' => [[
                 'finish_reason' => 'stop',
                 'message' => ['role' => 'assistant', 'content' => 'hello'],
@@ -289,7 +289,7 @@ class MistralProviderTest extends TestCase
 
     public function testChatKeepsOnlyTheVisibleTextFromThinkingParts(): void
     {
-        $client = new MockHttpClient(static fn () => new MockResponse(json_encode([
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse(json_encode([
             'choices' => [[
                 'finish_reason' => 'stop',
                 'message' => [
@@ -314,7 +314,7 @@ class MistralProviderTest extends TestCase
 
     public function testChatHttpErrorKeepsTheUpstreamStatusForClassification(): void
     {
-        $client = new MockHttpClient(static fn () => new MockResponse(json_encode([
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse(json_encode([
             'object' => 'error',
             'message' => 'Rate limit exceeded',
             'type' => 'rate_limited',
@@ -342,7 +342,7 @@ class MistralProviderTest extends TestCase
         $chunks = [
             'data: {"object":"error","message":"Internal error","type":"internal_error","code":"3000","raw_status_code":500}'."\n",
         ];
-        $client = new MockHttpClient(static fn () => new MockResponse($chunks, [
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse($chunks, [
             'response_headers' => ['content-type' => 'text/event-stream'],
         ]));
 
@@ -370,7 +370,7 @@ class MistralProviderTest extends TestCase
             'data: {"choices":[{"delta":{"content":[{"type":"text","text":"ok"}]},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5}}'."\n"
                 .'data: [DONE]'."\n",
         ];
-        $client = new MockHttpClient(static fn () => new MockResponse($chunks, [
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse($chunks, [
             'response_headers' => ['content-type' => 'text/event-stream'],
         ]));
 
@@ -488,7 +488,7 @@ class MistralProviderTest extends TestCase
         $audioFile = $this->tempDir.'/sample.mp3';
         file_put_contents($audioFile, 'FAKEAUDIO');
 
-        $client = new MockHttpClient(static fn () => new MockResponse('nope', ['http_code' => 500]));
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse('nope', ['http_code' => 500]));
 
         try {
             $this->makeProvider(httpClient: $client)->transcribe($audioFile);
@@ -620,7 +620,7 @@ class MistralProviderTest extends TestCase
 
     public function testSynthesizeThrowsWhenNoAudioReturned(): void
     {
-        $client = new MockHttpClient(static fn () => new MockResponse(json_encode(['audio_data' => '']), [
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse(json_encode(['audio_data' => '']), [
             'response_headers' => ['content-type' => 'application/json'],
         ]));
 
@@ -637,7 +637,7 @@ class MistralProviderTest extends TestCase
                 .'data: [DONE]'."\n",
         ];
 
-        $client = new MockHttpClient(static fn () => new MockResponse($chunks, [
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse($chunks, [
             'response_headers' => ['content-type' => 'text/event-stream'],
         ]));
 
@@ -669,7 +669,7 @@ class MistralProviderTest extends TestCase
 
     public function testGetVoicesMapsApiResponse(): void
     {
-        $client = new MockHttpClient(static fn () => new MockResponse(json_encode([
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse(json_encode([
             'voices' => [
                 ['id' => 'aria', 'name' => 'Aria', 'description' => 'Warm'],
                 ['voice_id' => 'leo', 'name' => 'Leo'],
@@ -709,7 +709,7 @@ class MistralProviderTest extends TestCase
 
     public function testGetVoicesReturnsEmptyOnError(): void
     {
-        $client = new MockHttpClient(static fn () => new MockResponse('boom', ['http_code' => 500]));
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse('boom', ['http_code' => 500]));
 
         $this->assertSame([], $this->makeProvider(httpClient: $client)->getVoices());
     }

@@ -77,7 +77,7 @@ final class GoogleProviderStructuredOutputTest extends TestCase
         $provider = new GoogleProvider(new NullLogger(), $client, 'fake-api-key');
         $provider->chatStream(
             [['role' => 'user', 'content' => 'hi']],
-            static fn () => null,
+            static fn (): null => null,
             [
                 'model' => 'gemini-2.5-flash',
                 'structured_output' => new StructuredOutputSchema('sort_result', ['type' => 'object']),

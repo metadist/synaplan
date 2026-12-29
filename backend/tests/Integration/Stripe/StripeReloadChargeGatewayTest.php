@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Stripe;
 
 use App\Service\Billing\Reload\ReloadGatewayUnavailable;
+use App\Service\Billing\Reload\ReloadInvoice;
 use App\Service\Billing\Reload\ReloadPayment;
 use App\Service\Billing\Reload\StripeReloadChargeGateway;
 use App\Tests\Integration\Stripe\Mock\StripeMockHttpClient;
@@ -180,8 +181,8 @@ final class StripeReloadChargeGatewayTest extends TestCase
             ->expect('POST', '/v1/invoices', ['error' => ['type' => 'invalid_request_error', 'code' => 'resource_missing', 'message' => 'No such customer']], 400);
         $gateway = $this->gateway();
 
-        $charge = $this->failure(fn () => $gateway->pay('in_test_gw', ['off_session' => false], 'k1'));
-        $invoice = $this->failure(fn () => $gateway->createInvoice(['customer' => 'cus_test_gone'], 'k2'));
+        $charge = $this->failure(fn (): ReloadPayment => $gateway->pay('in_test_gw', ['off_session' => false], 'k1'));
+        $invoice = $this->failure(fn (): ReloadInvoice => $gateway->createInvoice(['customer' => 'cus_test_gone'], 'k2'));
 
         self::assertSame(ReloadGatewayUnavailable::REFUSED, $charge?->kind, 'a failed charge call is not an answer about the card, and Stripe keeps it under the key');
         self::assertSame(ReloadGatewayUnavailable::REFUSED, $invoice?->kind);
@@ -196,7 +197,7 @@ final class StripeReloadChargeGatewayTest extends TestCase
             }
         });
 
-        $charge = $this->failure(fn () => $this->gateway()->pay('in_test_gw', ['off_session' => false], 'k1'));
+        $charge = $this->failure(fn (): ReloadPayment => $this->gateway()->pay('in_test_gw', ['off_session' => false], 'k1'));
 
         self::assertSame(ReloadGatewayUnavailable::NO_ANSWER, $charge?->kind, 'whether the charge went through is not known');
     }
@@ -209,7 +210,7 @@ final class StripeReloadChargeGatewayTest extends TestCase
             ->expect('GET', '/v1/invoices/in_test_gone', $missing, 404);
         $gateway = $this->gateway();
 
-        $read = $this->failure(fn () => $gateway->invoice('in_test_gone'));
+        $read = $this->failure(fn (): ReloadInvoice => $gateway->invoice('in_test_gone'));
         $gateway->discard('in_test_gone');
 
         self::assertSame(ReloadGatewayUnavailable::NO_SUCH_INVOICE, $read?->kind);
@@ -225,8 +226,8 @@ final class StripeReloadChargeGatewayTest extends TestCase
             ->expect('POST', '/v1/invoiceitems', $unplaced, 400);
         $gateway = $this->gateway();
 
-        $finalize = $this->failure(fn () => $gateway->finalize('in_test_tax', 'k1'));
-        $create = $this->failure(fn () => $gateway->createInvoice(['customer' => 'cus_test_unplaced'], 'k2'));
+        $finalize = $this->failure(fn (): ReloadInvoice => $gateway->finalize('in_test_tax', 'k1'));
+        $create = $this->failure(fn (): ReloadInvoice => $gateway->createInvoice(['customer' => 'cus_test_unplaced'], 'k2'));
         $line = $this->failure(fn () => $gateway->addItem(['invoice' => 'in_test_tax', 'amount' => 1000], 'k3'));
 
         self::assertSame(ReloadGatewayUnavailable::TAX_LOCATION_MISSING, $finalize?->kind);
@@ -247,9 +248,9 @@ final class StripeReloadChargeGatewayTest extends TestCase
             ->expect('GET', '/v1/invoices/in_test_unread', ['error' => ['type' => 'api_error', 'message' => 'Something went wrong.']], 500);
         $gateway = $this->gateway();
 
-        $unplaced = $this->failure(fn () => $gateway->finalize('in_test_unplaced', 'k1'));
-        $placed = $this->failure(fn () => $gateway->finalize('in_test_placed', 'k2'));
-        $unread = $this->failure(fn () => $gateway->finalize('in_test_unread', 'k3'));
+        $unplaced = $this->failure(fn (): ReloadInvoice => $gateway->finalize('in_test_unplaced', 'k1'));
+        $placed = $this->failure(fn (): ReloadInvoice => $gateway->finalize('in_test_placed', 'k2'));
+        $unread = $this->failure(fn (): ReloadInvoice => $gateway->finalize('in_test_unread', 'k3'));
 
         self::assertSame(ReloadGatewayUnavailable::TAX_LOCATION_MISSING, $unplaced?->kind, 'Stripe says on the invoice that it needs a location');
         self::assertSame(ReloadGatewayUnavailable::REFUSED, $placed?->kind, 'another reason stays what it was');

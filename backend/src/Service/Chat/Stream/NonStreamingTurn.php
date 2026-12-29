@@ -282,7 +282,7 @@ final readonly class NonStreamingTurn
         if (isset($metadata['feedbacks']) && is_array($metadata['feedbacks'])) {
             $completeData['feedbackIds'] = array_filter(
                 array_map(fn ($feedback) => $feedback['id'] ?? null, $metadata['feedbacks']),
-                fn ($id) => null !== $id
+                fn ($id): bool => null !== $id
             );
         }
 

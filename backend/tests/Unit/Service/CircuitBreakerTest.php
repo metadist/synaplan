@@ -22,14 +22,14 @@ class CircuitBreakerTest extends TestCase
 
         for ($attempt = 0; $attempt < 2; ++$attempt) {
             try {
-                $breaker->execute(static fn () => throw new \RuntimeException('provider down'), 'ai_provider_test');
+                $breaker->execute(static fn (): never => throw new \RuntimeException('provider down'), 'ai_provider_test');
             } catch (\RuntimeException) {
                 // expected — the failures are what opens the circuit
             }
         }
 
         $this->expectException(ProviderException::class);
-        $breaker->execute(static fn () => 'never reached', 'ai_provider_test');
+        $breaker->execute(static fn (): string => 'never reached', 'ai_provider_test');
     }
 
     /**
@@ -44,7 +44,7 @@ class CircuitBreakerTest extends TestCase
         for ($attempt = 0; $attempt < 5; ++$attempt) {
             try {
                 $breaker->execute(
-                    static fn () => throw new ProviderException('Ollama could not be reached', 'ollama', null, 0, $refused),
+                    static fn (): never => throw new ProviderException('Ollama could not be reached', 'ollama', null, 0, $refused),
                     'ai_provider_ollama',
                 );
                 $this->fail('The refusal must reach the caller');
@@ -53,7 +53,7 @@ class CircuitBreakerTest extends TestCase
             }
         }
 
-        $this->assertSame('still closed', $breaker->execute(static fn () => 'still closed', 'ai_provider_ollama'));
+        $this->assertSame('still closed', $breaker->execute(static fn (): string => 'still closed', 'ai_provider_ollama'));
     }
 
     /**
@@ -67,7 +67,7 @@ class CircuitBreakerTest extends TestCase
         for ($attempt = 0; $attempt < 5; ++$attempt) {
             try {
                 $breaker->execute(
-                    static fn () => throw new StreamCancelledException('Stream cancelled by user'),
+                    static fn (): never => throw new StreamCancelledException('Stream cancelled by user'),
                     'ai_provider_test',
                 );
                 $this->fail('The cancellation must reach the caller unchanged');
@@ -76,7 +76,7 @@ class CircuitBreakerTest extends TestCase
             }
         }
 
-        $this->assertSame('still closed', $breaker->execute(static fn () => 'still closed', 'ai_provider_test'));
+        $this->assertSame('still closed', $breaker->execute(static fn (): string => 'still closed', 'ai_provider_test'));
     }
 
     /**
@@ -91,7 +91,7 @@ class CircuitBreakerTest extends TestCase
         for ($attempt = 0; $attempt < 5; ++$attempt) {
             try {
                 $breaker->execute(
-                    static fn () => throw new StructuredOutputViolationException('groq', 'additionalProperties not allowed', '{}', 'sort_classification'),
+                    static fn (): never => throw new StructuredOutputViolationException('groq', 'additionalProperties not allowed', '{}', 'sort_classification'),
                     'ai_provider_groq',
                 );
                 $this->fail('The violation must reach the caller unchanged');
@@ -100,7 +100,7 @@ class CircuitBreakerTest extends TestCase
             }
         }
 
-        $this->assertSame('still closed', $breaker->execute(static fn () => 'still closed', 'ai_provider_groq'));
+        $this->assertSame('still closed', $breaker->execute(static fn (): string => 'still closed', 'ai_provider_groq'));
     }
 
     /**
@@ -114,7 +114,7 @@ class CircuitBreakerTest extends TestCase
         for ($attempt = 0; $attempt < 5; ++$attempt) {
             try {
                 $breaker->execute(
-                    static fn () => throw ProviderException::noImage('google', 'gemini-3.1-flash-image', '10', 'STOP'),
+                    static fn (): never => throw ProviderException::noImage('google', 'gemini-3.1-flash-image', '10', 'STOP'),
                     'ai_provider_image_google',
                 );
                 $this->fail('The text-only reply must reach the caller unchanged');
@@ -123,6 +123,6 @@ class CircuitBreakerTest extends TestCase
             }
         }
 
-        $this->assertSame('still closed', $breaker->execute(static fn () => 'still closed', 'ai_provider_image_google'));
+        $this->assertSame('still closed', $breaker->execute(static fn (): string => 'still closed', 'ai_provider_image_google'));
     }
 }

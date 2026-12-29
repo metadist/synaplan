@@ -43,7 +43,7 @@ final class OAuthSignupGateTest extends TestCase
     public function testStateCarriesTheHumanFlagOnlyForAVerifiedToken(): void
     {
         $this->protection->method('challengeRequired')->willReturn(true);
-        $this->protection->method('verifyHuman')->willReturnCallback(fn (?string $token) => 'tok_ok' === $token);
+        $this->protection->method('verifyHuman')->willReturnCallback(fn (?string $token): bool => 'tok_ok' === $token);
 
         $gate = $this->gate();
         $this->assertSame([OAuthSignupGate::STATE_HUMAN => true], $gate->stateExtras(Request::create('/login', 'GET', ['challenge' => 'tok_ok']), 'google'));

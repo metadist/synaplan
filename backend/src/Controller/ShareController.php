@@ -399,7 +399,7 @@ final class ShareController extends AbstractController
 
         return $this->json([
             'items' => array_map(
-                fn (array $row) => $this->shareService->serializeSharedItem(
+                fn (array $row): array => $this->shareService->serializeSharedItem(
                     $row,
                     $this->sharedInbox->rowIsNew($row, $userId, $lastSeenAt, $opened),
                 ),

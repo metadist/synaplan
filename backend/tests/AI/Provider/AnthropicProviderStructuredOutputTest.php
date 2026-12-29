@@ -116,7 +116,7 @@ class AnthropicProviderStructuredOutputTest extends TestCase
 
         $this->makeProvider(httpClient: $client)->chatStream(
             [['role' => 'user', 'content' => 'Classify this']],
-            static fn () => null,
+            static fn (): null => null,
             [
                 'model' => 'claude-haiku-4-5',
                 'structured_output' => new StructuredOutputSchema('sort_classification', ['type' => 'object']),
@@ -162,7 +162,7 @@ class AnthropicProviderStructuredOutputTest extends TestCase
 
         $this->makeProvider(httpClient: $client)->chatStream(
             [['role' => 'user', 'content' => 'Classify this']],
-            static fn () => null,
+            static fn (): null => null,
             ['model' => 'claude-haiku-4-5', 'structured_output' => $schema],
         );
 
@@ -195,7 +195,7 @@ class AnthropicProviderStructuredOutputTest extends TestCase
             ['model' => 'claude-haiku-4-5', 'structured_output' => $schema],
         );
 
-        $contentChunks = array_values(array_filter($received, static fn ($c) => 'content' === ($c['type'] ?? null)));
+        $contentChunks = array_values(array_filter($received, static fn ($c): bool => 'content' === ($c['type'] ?? null)));
         $this->assertNotEmpty($contentChunks);
 
         $joined = implode('', array_column($contentChunks, 'content'));

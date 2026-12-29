@@ -89,7 +89,7 @@ final class SignupCodeRepositoryTest extends KernelTestCase
         $uses = $this->codes->usesOf($code);
         self::assertCount(2, $uses);
         self::assertSame('TEAM', $uses[0]->getLevel(), 'the tier at the moment of redemption is recorded');
-        self::assertEqualsCanonicalizing([1001, 1002], array_map(static fn (SignupCodeUse $u) => $u->getUserId(), $uses));
+        self::assertEqualsCanonicalizing([1001, 1002], array_map(static fn (SignupCodeUse $u): int => $u->getUserId(), $uses));
     }
 
     public function testRedeemRefusesAnExpiredOrRevokedCodeEvenWhenTheEntityLooksFresh(): void

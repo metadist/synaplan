@@ -212,7 +212,7 @@ class InternalEmailServiceTest extends TestCase
 
         $inline = array_values(array_filter(
             $captured->getAttachments(),
-            static fn ($part) => 'inline' === $part->getDisposition(),
+            static fn ($part): bool => 'inline' === $part->getDisposition(),
         ));
         self::assertCount(1, $inline, 'exactly the first image must be embedded inline');
         self::assertStringContainsString('cid:generated-image', (string) $captured->getHtmlBody());

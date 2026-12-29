@@ -544,7 +544,7 @@ final readonly class ChatMemoryContextLoader
     {
         return array_values(array_filter(
             $items,
-            static fn (array $item) => ($item['score'] ?? 0) >= $minScore
+            static fn (array $item): bool => ($item['score'] ?? 0) >= $minScore
         ));
     }
 
@@ -592,7 +592,7 @@ final readonly class ChatMemoryContextLoader
             $this->logger->debug('ChatHandler: Memories loaded from Qdrant', [
                 'count' => count($loadedMemories),
                 'filtered_out' => count($rawMemories) - count($loadedMemories),
-                'memories' => array_map(fn ($m) => [
+                'memories' => array_map(fn ($m): array => [
                     'id' => $m['id'] ?? null,
                     'key' => $m['key'] ?? null,
                     'score' => $m['score'] ?? 0,

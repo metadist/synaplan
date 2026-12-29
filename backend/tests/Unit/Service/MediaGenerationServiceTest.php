@@ -869,7 +869,7 @@ class MediaGenerationServiceTest extends TestCase
             ->with(
                 self::anything(),
                 'IMAGES',
-                self::callback(fn (array $meta) => 'openai' === $meta['provider'] && 42 === $meta['model_id']),
+                self::callback(fn (array $meta): bool => 'openai' === $meta['provider'] && 42 === $meta['model_id']),
             );
 
         $this->service->generate($this->createUser(), 'sunset', 'image', 42);
@@ -927,7 +927,7 @@ class MediaGenerationServiceTest extends TestCase
             ->with(
                 'put object from image 1 into scene of image 2',
                 self::anything(),
-                self::callback(fn (array $opts) => isset($opts['images']) && 2 === \count($opts['images'])),
+                self::callback(fn (array $opts): bool => isset($opts['images']) && 2 === \count($opts['images'])),
             )
             ->willReturn([
                 'images' => ['data:image/png;base64,'.base64_encode($pngData)],
@@ -995,7 +995,7 @@ class MediaGenerationServiceTest extends TestCase
             ->with(
                 'transform this into watercolor',
                 self::anything(),
-                self::callback(fn (array $opts) => isset($opts['images']) && 1 === \count($opts['images'])),
+                self::callback(fn (array $opts): bool => isset($opts['images']) && 1 === \count($opts['images'])),
             )
             ->willReturn([
                 'images' => ['data:image/png;base64,'.base64_encode($pngData)],

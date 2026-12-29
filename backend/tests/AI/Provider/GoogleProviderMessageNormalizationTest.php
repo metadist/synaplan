@@ -34,7 +34,7 @@ class GoogleProviderMessageNormalizationTest extends TestCase
                 ['role' => 'assistant', 'content' => '   '], // blank model row → dropped
                 ['role' => 'user', 'content' => 'q2'],
             ],
-            static fn () => null,
+            static fn (): null => null,
             ['model' => 'gemini-2.5-flash'],
         );
 
@@ -62,7 +62,7 @@ class GoogleProviderMessageNormalizationTest extends TestCase
                 ['role' => 'assistant', 'content' => 'leftover reply from trimmed history'],
                 ['role' => 'user', 'content' => 'actual question'],
             ],
-            static fn () => null,
+            static fn (): null => null,
             ['model' => 'gemini-2.5-flash'],
         );
 
@@ -89,7 +89,7 @@ class GoogleProviderMessageNormalizationTest extends TestCase
                 ['role' => 'system', 'content' => 'You are helpful.'],
                 ['role' => 'user', 'content' => 'hello'],
             ],
-            static fn () => null,
+            static fn (): null => null,
             ['model' => 'gemini-2.5-flash'],
         );
 

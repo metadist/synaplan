@@ -38,7 +38,7 @@ final class PartnerAdminTest extends KernelTestCase
         // The variable names it, and nothing has written its row yet.
         $fixture = new PartnerRegistryFixture(self::getContainer(), [['slug' => $slug, 'name' => 'From the variable']]);
 
-        $this->assertRefused(PartnerRefusal::FromEnvironment, fn () => $this->admin($fixture)->create(['slug' => $slug, 'name' => 'From a request', 'status' => 'paused'], 1));
+        $this->assertRefused(PartnerRefusal::FromEnvironment, fn (): Partner => $this->admin($fixture)->create(['slug' => $slug, 'name' => 'From a request', 'status' => 'paused'], 1));
 
         self::assertNull($this->partners()->findBySlug($slug));
     }
@@ -75,7 +75,7 @@ final class PartnerAdminTest extends KernelTestCase
         self::assertNull($this->partners()->find($id));
         self::assertSame($audited + 1, $this->auditRows('partner.delete'));
         // A request that read the partner before it was removed.
-        $this->assertRefused(PartnerRefusal::NotFound, static fn () => $fixture->customers->link($late, $partner, PartnerCustomer::VIA_ADMIN, 1));
+        $this->assertRefused(PartnerRefusal::NotFound, static fn (): bool => $fixture->customers->link($late, $partner, PartnerCustomer::VIA_ADMIN, 1));
         $this->assertRefused(PartnerRefusal::NotFound, static fn () => $fixture->customers->assign($moved, $partner, 1));
         self::assertNull($fixture->customers->of((int) $late->getId()), 'No link points at a partner that is gone.');
         self::assertSame((int) $other->getId(), $fixture->customers->of((int) $moved->getId())['partnerId'] ?? null);
@@ -87,7 +87,7 @@ final class PartnerAdminTest extends KernelTestCase
         $admin = $this->admin($fixture);
         $partner = $admin->create(['slug' => $this->slug(), 'name' => 'As it was'], 1);
 
-        $this->assertRefused(PartnerRefusal::Invalid, static fn () => $admin->update($partner, ['name' => 'Renamed', 'status' => 'closed'], 1));
+        $this->assertRefused(PartnerRefusal::Invalid, static fn (): Partner => $admin->update($partner, ['name' => 'Renamed', 'status' => 'closed'], 1));
 
         self::assertSame('As it was', $partner->getName(), 'The object says what the row says.');
         self::getContainer()->get(EntityManagerInterface::class)->flush();
@@ -109,8 +109,8 @@ final class PartnerAdminTest extends KernelTestCase
         );
         $slug = $this->slug();
 
-        self::assertFalse($this->happens(static fn () => $admin->create(['slug' => $slug, 'name' => 'Never'], 1)));
-        self::assertFalse($this->happens(static fn () => $admin->update($partner, ['name' => 'Renamed', 'status' => 'paused'], 1)));
+        self::assertFalse($this->happens(static fn (): Partner => $admin->create(['slug' => $slug, 'name' => 'Never'], 1)));
+        self::assertFalse($this->happens(static fn (): Partner => $admin->update($partner, ['name' => 'Renamed', 'status' => 'paused'], 1)));
 
         self::assertSame(0, (int) self::getContainer()->get(EntityManagerInterface::class)->getConnection()->fetchOne('SELECT COUNT(*) FROM BPARTNERS WHERE BSLUG = :slug', ['slug' => $slug]));
         self::assertSame('As it was', $this->nameInTheRow($partner));
@@ -143,7 +143,7 @@ final class PartnerAdminTest extends KernelTestCase
         $this->connection()->executeStatement('DELETE FROM BPARTNERS WHERE BID = :id', ['id' => $id]);
         $audited = $this->auditRows('partner.update');
 
-        $this->assertRefused(PartnerRefusal::NotFound, static fn () => $admin->update($partner, ['name' => 'Late'], 1));
+        $this->assertRefused(PartnerRefusal::NotFound, static fn (): Partner => $admin->update($partner, ['name' => 'Late'], 1));
 
         self::assertSame(0, (int) $this->connection()->fetchOne('SELECT COUNT(*) FROM BPARTNERS WHERE BID = :id', ['id' => $id]));
         self::assertSame($audited, $this->auditRows('partner.update'));
@@ -162,8 +162,8 @@ final class PartnerAdminTest extends KernelTestCase
         $fixture->customers->assign($elsewhere, $other, 1);
         $this->pauseBehindTheObject($partner);
 
-        $this->assertRefused(PartnerRefusal::Paused, static fn () => $admin->assign($partner, $new->getMail(), 'customer', 1));
-        $this->assertRefused(PartnerRefusal::Paused, static fn () => $admin->assign($partner, $elsewhere->getMail(), 'manager', 1));
+        $this->assertRefused(PartnerRefusal::Paused, static fn (): array => $admin->assign($partner, $new->getMail(), 'customer', 1));
+        $this->assertRefused(PartnerRefusal::Paused, static fn (): array => $admin->assign($partner, $elsewhere->getMail(), 'manager', 1));
 
         self::assertNull($fixture->customers->of((int) $new->getId()));
         self::assertSame((int) $other->getId(), $fixture->customers->of((int) $elsewhere->getId())['partnerId'] ?? null);
@@ -198,8 +198,8 @@ final class PartnerAdminTest extends KernelTestCase
         );
         $audited = [$this->auditRows('partner.link'), $this->auditRows('partner.move')];
 
-        self::assertFalse($this->happens(static fn () => $admin->assign($partner, $new->getMail(), 'manager', 1)));
-        self::assertFalse($this->happens(static fn () => $admin->assign($partner, $elsewhere->getMail(), 'manager', 1)));
+        self::assertFalse($this->happens(static fn (): array => $admin->assign($partner, $new->getMail(), 'manager', 1)));
+        self::assertFalse($this->happens(static fn (): array => $admin->assign($partner, $elsewhere->getMail(), 'manager', 1)));
 
         self::assertNull($fixture->customers->of((int) $new->getId()), 'Not linked as a plain customer.');
         $kept = $fixture->customers->of((int) $elsewhere->getId());
@@ -224,7 +224,7 @@ final class PartnerAdminTest extends KernelTestCase
         $this->connection()->executeStatement('DELETE FROM BUSER WHERE BID = :id', ['id' => $userId]);
         $audited = $this->auditRows('partner.link');
 
-        $this->assertRefused(PartnerRefusal::AccountNotFound, static fn () => $fixture->customers->link($account, $partner, PartnerCustomer::VIA_ADMIN, 1));
+        $this->assertRefused(PartnerRefusal::AccountNotFound, static fn (): bool => $fixture->customers->link($account, $partner, PartnerCustomer::VIA_ADMIN, 1));
         $this->assertRefused(PartnerRefusal::AccountNotFound, static fn () => $fixture->customers->assign($account, $partner, 1, '', true));
 
         self::assertNull($fixture->customers->of($userId));

@@ -397,7 +397,7 @@ final readonly class UsageStatsService
             'user_id' => $userId,
         ]);
 
-        return array_map(fn (array $row) => $this->activityItem($row), $results);
+        return array_map(fn (array $row): array => $this->activityItem($row), $results);
     }
 
     /**
@@ -857,7 +857,7 @@ final readonly class UsageStatsService
             $params,
         );
 
-        $items = array_map(fn (array $row) => $this->activityItem($row), $rows);
+        $items = array_map(fn (array $row): array => $this->activityItem($row), $rows);
 
         return [
             'items' => $items,

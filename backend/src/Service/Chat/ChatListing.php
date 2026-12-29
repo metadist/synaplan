@@ -53,7 +53,7 @@ final readonly class ChatListing
             $total = count($chats);
         }
 
-        $chatIds = array_map(static fn (Chat $chat) => $chat->getId(), $chats);
+        $chatIds = array_map(static fn (Chat $chat): ?int => $chat->getId(), $chats);
         $sessionMap = $this->widgetSessionService->getSessionMapForChats($chatIds);
         $shareSummaries = $this->iamConfig->isSharingEnabled((int) $user->getId())
             ? $this->shareService->summarizeConversations(array_values(array_filter(

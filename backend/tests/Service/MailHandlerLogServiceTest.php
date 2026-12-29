@@ -198,7 +198,7 @@ class MailHandlerLogServiceTest extends TestCase
             ->method('warning')
             ->with(
                 'MailHandlerLogService: failed to persist activity entry',
-                $this->callback(fn ($ctx) => isset($ctx['error']) && str_contains($ctx['error'], 'connection lost'))
+                $this->callback(fn ($ctx): bool => isset($ctx['error']) && str_contains($ctx['error'], 'connection lost'))
             );
 
         // Must not bubble — broken activity log cannot break the mail handler run.

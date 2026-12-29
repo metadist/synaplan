@@ -213,7 +213,7 @@ class SummaryControllerTest extends WebTestCase
         $this->aiFacade
             ->expects($this->once())
             ->method('chat')
-            ->with($this->callback(fn ($messages) => $this->userMessageContains($messages, $text)))
+            ->with($this->callback(fn ($messages): bool => $this->userMessageContains($messages, $text)))
             ->willReturn($this->mockChatResponse());
 
         $this->postSummary([
@@ -293,7 +293,7 @@ class SummaryControllerTest extends WebTestCase
         $this->aiFacade
             ->expects($this->once())
             ->method('chat')
-            ->with($this->callback(fn ($messages) => $this->userMessageContains($messages, 'quick brown fox')))
+            ->with($this->callback(fn ($messages): bool => $this->userMessageContains($messages, 'quick brown fox')))
             ->willReturn($this->mockChatResponse());
 
         $this->postSummary([

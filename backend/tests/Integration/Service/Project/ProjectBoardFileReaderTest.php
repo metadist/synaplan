@@ -327,7 +327,7 @@ final class ProjectBoardFileReaderTest extends KernelTestCase
             $part,
             $container->get(ProjectCalendarIntake::class),
             $this->em,
-        ))->read((int) $project->getId(), (int) $file->getId(), static fn () => null);
+        ))->read((int) $project->getId(), (int) $file->getId(), static fn (): null => null);
     }
 
     /**

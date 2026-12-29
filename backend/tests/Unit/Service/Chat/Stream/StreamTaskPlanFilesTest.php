@@ -98,7 +98,7 @@ class StreamTaskPlanFilesTest extends TestCase
 
         self::assertSame(
             ['7/2026/06/meeting.ics', '7/2026/06/readout.mp3'],
-            array_map(static fn (File $f) => $f->getFilePath(), $entities),
+            array_map(static fn (File $f): string => $f->getFilePath(), $entities),
         );
     }
 

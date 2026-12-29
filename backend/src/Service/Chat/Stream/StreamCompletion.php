@@ -202,7 +202,7 @@ final readonly class StreamCompletion
         if (isset($metadata['feedbacks']) && is_array($metadata['feedbacks'])) {
             $feedbackIds = array_filter(
                 array_map(fn ($f) => $f['id'] ?? null, $metadata['feedbacks']),
-                fn ($id) => null !== $id
+                fn ($id): bool => null !== $id
             );
             $event->set('feedbackIds', $feedbackIds);
             $this->logger->debug('StreamController: Including feedback IDs in complete event', [

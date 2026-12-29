@@ -122,7 +122,7 @@ final class SeatMatrixTest extends TestCase
                 'tier' => $this->accepts(fn () => $this->policy()->validateStoredValue('RATELIMITS', 'TIER', $level)),
                 // The password is too short on purpose: a level that passes is stopped by the next check.
                 'give' => $this->accepts(
-                    fn () => $this->people()->create($this->user('ADMIN'), 'ada@example.com', 'Ada', $level, 'short', '127.0.0.1'),
+                    fn (): User => $this->people()->create($this->user('ADMIN'), 'ada@example.com', 'Ada', $level, 'short', '127.0.0.1'),
                     'Password must be',
                 ),
                 'sold' => $plans->isPurchasable($level),

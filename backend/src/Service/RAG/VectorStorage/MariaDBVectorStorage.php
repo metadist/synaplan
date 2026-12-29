@@ -242,7 +242,7 @@ final readonly class MariaDBVectorStorage implements VectorStorageInterface
         // Filter out the source chunk itself and re-index so JSON serialization produces an array
         return array_values(array_filter(
             $results,
-            fn (SearchResult $r) => $r->chunkId !== $intChunkId
+            fn (SearchResult $r): bool => $r->chunkId !== $intChunkId
         ));
     }
 
@@ -339,7 +339,7 @@ final readonly class MariaDBVectorStorage implements VectorStorageInterface
         $stmt->bindValue('groupKey', $groupKey);
         $rows = $stmt->executeQuery()->fetchAllAssociative();
 
-        return array_map(fn (array $row) => (int) $row['file_id'], $rows);
+        return array_map(fn (array $row): int => (int) $row['file_id'], $rows);
     }
 
     /**
@@ -413,7 +413,7 @@ final readonly class MariaDBVectorStorage implements VectorStorageInterface
         $stmt->bindValue('limit', max(0, $topLimit), ParameterType::INTEGER);
         $rows = $stmt->executeQuery()->fetchAllAssociative();
 
-        $topUsers = array_map(fn (array $row) => [
+        $topUsers = array_map(fn (array $row): array => [
             'userId' => (int) $row['user_id'],
             'chunks' => (int) $row['chunks'],
             'files' => (int) $row['files'],

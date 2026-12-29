@@ -36,7 +36,7 @@ final class OpenAiGatewayModelsTest extends TestCase
         $config = $this->createStub(ModelConfigService::class);
         $config->method('getDefaultModel')->willReturn(5);
 
-        $error = $this->failure(fn () => $this->service($models, $config)->resolve('chat', 'CHAT', 'no-such-model', 7));
+        $error = $this->failure(fn (): Model => $this->service($models, $config)->resolve('chat', 'CHAT', 'no-such-model', 7));
 
         self::assertSame(404, $error->httpStatus);
         self::assertSame('model_not_found', $error->errorCode);
@@ -48,7 +48,7 @@ final class OpenAiGatewayModelsTest extends TestCase
         $models = $this->createStub(ModelRepository::class);
         $models->method('findActiveByTagAndIdentity')->willReturn($this->model(9, 'vectorize'));
 
-        $error = $this->failure(fn () => $this->service($models)->resolve('chat', 'CHAT', 'bge-m3', 7));
+        $error = $this->failure(fn (): Model => $this->service($models)->resolve('chat', 'CHAT', 'bge-m3', 7));
 
         self::assertSame(404, $error->httpStatus);
     }
@@ -58,7 +58,7 @@ final class OpenAiGatewayModelsTest extends TestCase
         $models = $this->createStub(ModelRepository::class);
         $models->method('findActiveByTagAndIdentity')->willReturn($this->model(5, 'chat'));
 
-        $error = $this->failure(fn () => $this->service($models, null, false)->resolve('chat', 'CHAT', 'gpt-test', 7));
+        $error = $this->failure(fn (): Model => $this->service($models, null, false)->resolve('chat', 'CHAT', 'gpt-test', 7));
 
         self::assertSame(403, $error->httpStatus);
         self::assertSame('model_not_allowed', $error->errorCode);
@@ -106,7 +106,7 @@ final class OpenAiGatewayModelsTest extends TestCase
         self::assertSame($openRow, $service->ofAssistant($openRow, 'assistant:helper', 7), 'an EDU caller runs an assistant on a model of a service that is not a frontier service');
         self::assertSame($proRow, $service->ofAssistant($proRow, 'assistant:helper', 9), 'a PRO caller runs the assistant');
 
-        $failure = $this->failure(static fn () => $service->ofAssistant($proRow, 'assistant:helper', 7));
+        $failure = $this->failure(static fn (): Model => $service->ofAssistant($proRow, 'assistant:helper', 7));
         self::assertSame(403, $failure->httpStatus);
         self::assertSame('model_not_in_plan', $failure->errorCode);
         self::assertSame('The model `assistant:helper` is not included in your plan. It is available on PRO.', $failure->getMessage());

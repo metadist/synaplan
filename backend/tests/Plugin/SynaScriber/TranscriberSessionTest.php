@@ -118,13 +118,13 @@ final class TranscriberSessionTest extends PluginTestCase
     public function testBindRefusesUnknownEndedAndForeignSessions(): void
     {
         $sessions = $this->service();
-        self::assertFails('unknown_session', 404, fn () => $sessions->bind(self::REF, 'meeting-1'));
+        self::assertFails('unknown_session', 404, fn (): array => $sessions->bind(self::REF, 'meeting-1'));
 
         $this->seedSession($this->store, ['state' => 'saved']);
-        self::assertFails('not_active', 409, fn () => $sessions->bind(self::REF, 'meeting-1'));
+        self::assertFails('not_active', 409, fn (): array => $sessions->bind(self::REF, 'meeting-1'));
 
         $this->seedSession($this->store, ['state' => 'running']);
-        self::assertFails('wrong_meeting', 409, fn () => $sessions->bind(self::REF, 'meeting-2'));
+        self::assertFails('wrong_meeting', 409, fn (): array => $sessions->bind(self::REF, 'meeting-2'));
     }
 
     public function testBindLearnsTheMeetingIdOnce(): void
@@ -135,7 +135,7 @@ final class TranscriberSessionTest extends PluginTestCase
         $sessions->bind(self::REF, 'meeting-7');
 
         self::assertSame('meeting-7', $this->store->find(self::REF)['meetingId'] ?? null);
-        self::assertFails('wrong_meeting', 409, fn () => $sessions->bind(self::REF, 'meeting-8'));
+        self::assertFails('wrong_meeting', 409, fn (): array => $sessions->bind(self::REF, 'meeting-8'));
     }
 
     public function testAWindowIsRecognisedAndStoredOnceAtItsMeetingTime(): void
@@ -171,10 +171,10 @@ final class TranscriberSessionTest extends PluginTestCase
         $sessions = $this->service([], $whisper);
         $this->seedSession($this->store);
 
-        self::assertFails('invalid_window', 422, fn () => $sessions->window(self::REF, self::window(cut: 'sideways')));
-        self::assertFails('invalid_window', 422, fn () => $sessions->window(self::REF, self::window(t0: 0, t1: 31_000)));
-        self::assertFails('invalid_window', 422, fn () => $sessions->window(self::REF, ['endpointId' => 'ep 1'] + self::window()));
-        self::assertFails('invalid_audio', 422, fn () => $sessions->window(self::REF, ['audio' => ''] + self::window()));
+        self::assertFails('invalid_window', 422, fn (): array => $sessions->window(self::REF, self::window(cut: 'sideways')));
+        self::assertFails('invalid_window', 422, fn (): array => $sessions->window(self::REF, self::window(t0: 0, t1: 31_000)));
+        self::assertFails('invalid_window', 422, fn (): array => $sessions->window(self::REF, ['endpointId' => 'ep 1'] + self::window()));
+        self::assertFails('invalid_audio', 422, fn (): array => $sessions->window(self::REF, ['audio' => ''] + self::window()));
     }
 
     public function testEndedSessionsAcceptNoAudio(): void
@@ -182,8 +182,8 @@ final class TranscriberSessionTest extends PluginTestCase
         $sessions = $this->service();
         $this->seedSession($this->store, ['state' => 'saved']);
 
-        self::assertFails('not_accepting', 409, fn () => $sessions->window(self::REF, self::window()));
-        self::assertFails('not_accepting', 409, fn () => $sessions->preview(self::REF, self::window()));
+        self::assertFails('not_accepting', 409, fn (): array => $sessions->window(self::REF, self::window()));
+        self::assertFails('not_accepting', 409, fn (): array => $sessions->preview(self::REF, self::window()));
     }
 
     public function testAPreviewIsRecognisedButNeverStored(): void
@@ -201,11 +201,11 @@ final class TranscriberSessionTest extends PluginTestCase
     {
         $sessions = $this->service(['captions' => '0']);
         $this->seedSession($this->store);
-        self::assertFails('captions_off', 403, fn () => $sessions->preview(self::REF, self::window()));
+        self::assertFails('captions_off', 403, fn (): array => $sessions->preview(self::REF, self::window()));
 
         $sessions = $this->service();
         $this->seedSession($this->store, ['state' => 'stopping']);
-        self::assertFails('not_accepting', 409, fn () => $sessions->preview(self::REF, self::window()));
+        self::assertFails('not_accepting', 409, fn (): array => $sessions->preview(self::REF, self::window()));
     }
 
     public function testConnectedSetsTheTimeOriginOnlyOnce(): void
@@ -440,7 +440,7 @@ final class TranscriberSessionTest extends PluginTestCase
     {
         $sessions = $this->service();
 
-        self::assertFails('not_enabled', 403, fn () => $sessions->beginOpenTalk('room-1', 'de'));
+        self::assertFails('not_enabled', 403, fn (): array => $sessions->beginOpenTalk('room-1', 'de'));
     }
 
     public function testUnknownEventsAreRefused(): void

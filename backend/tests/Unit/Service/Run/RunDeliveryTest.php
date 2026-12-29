@@ -30,7 +30,7 @@ final class RunDeliveryTest extends RunKernelCase
         $run = $this->openRun();
 
         try {
-            $delivery->once($run->id, static fn () => throw new \RuntimeException('chat down'));
+            $delivery->once($run->id, static fn (): never => throw new \RuntimeException('chat down'));
             self::fail('The failure must surface.');
         } catch (\RuntimeException) {
         }

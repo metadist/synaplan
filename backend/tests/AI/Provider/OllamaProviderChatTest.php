@@ -53,7 +53,7 @@ final class OllamaProviderChatTest extends TestCase
         $provider = $this->providerWithModel($client, 'llama3.2');
         $provider->chatStream(
             [['role' => 'user', 'content' => 'hi']],
-            static fn () => null,
+            static fn (): null => null,
             ['model' => 'llama3.2', 'structured_output' => new StructuredOutputSchema('sort_result', ['type' => 'object'])],
         );
 
@@ -70,7 +70,7 @@ final class OllamaProviderChatTest extends TestCase
         });
 
         $provider = $this->providerWithModel($client, 'llama3.2');
-        $provider->chatStream([['role' => 'user', 'content' => 'hi']], static fn () => null, ['model' => 'llama3.2']);
+        $provider->chatStream([['role' => 'user', 'content' => 'hi']], static fn (): null => null, ['model' => 'llama3.2']);
 
         $this->assertArrayNotHasKey('format', $captured);
     }
@@ -152,7 +152,7 @@ final class OllamaProviderChatTest extends TestCase
 
         $this->providerWithModel($client, 'llama3.2')->chatStream(
             [['role' => 'user', 'content' => 'hi']],
-            static fn () => null,
+            static fn (): null => null,
             ['model' => 'llama3.2', 'timeout' => 225],
         );
 
@@ -171,7 +171,7 @@ final class OllamaProviderChatTest extends TestCase
 
         $this->providerWithModel($client, 'llama3.2')->chatStream(
             [['role' => 'user', 'content' => 'hi']],
-            static fn () => null,
+            static fn (): null => null,
             ['model' => 'llama3.2'],
         );
 

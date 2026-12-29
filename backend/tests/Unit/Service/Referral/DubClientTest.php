@@ -146,7 +146,7 @@ final class DubClientTest extends TestCase
 
     public function testANetworkFailureIsRetryable(): void
     {
-        $client = new DubClient(new MockHttpClient(static fn () => throw new TransportException('connection reset')), self::KEY);
+        $client = new DubClient(new MockHttpClient(static fn (): never => throw new TransportException('connection reset')), self::KEY);
 
         try {
             $client->trackLead('Rk4jQnU2tV9xLb1A', 7, null);

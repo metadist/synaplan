@@ -93,7 +93,7 @@ class ChatHandlerDigestAcceptanceTest extends TestCase
 
         $messageRepository = $this->createMock(MessageRepository::class);
         $messageRepository->method('find')->willReturnCallback(
-            static fn (mixed $id) => self::RENT_MESSAGE_ID === $id ? $rentMessage : null
+            static fn (mixed $id): ?Message => self::RENT_MESSAGE_ID === $id ? $rentMessage : null
         );
 
         // Real config on defaults (no BCONFIG rows).
@@ -212,7 +212,7 @@ class ChatHandlerDigestAcceptanceTest extends TestCase
 
         $messageRepository = $this->createMock(MessageRepository::class);
         $messageRepository->method('find')->willReturnCallback(
-            static fn (mixed $id) => $oldId === $id ? $oldMessage : null
+            static fn (mixed $id): ?Message => $oldId === $id ? $oldMessage : null
         );
 
         $configRepository = $this->createMock(ConfigRepository::class);
@@ -294,7 +294,7 @@ class ChatHandlerDigestAcceptanceTest extends TestCase
 
         $messageRepository = $this->createMock(MessageRepository::class);
         $messageRepository->method('find')->willReturnCallback(
-            static fn (mixed $id) => $fileTurnId === $id ? $fileTurn : null
+            static fn (mixed $id): ?Message => $fileTurnId === $id ? $fileTurn : null
         );
 
         $configRepository = $this->createMock(ConfigRepository::class);

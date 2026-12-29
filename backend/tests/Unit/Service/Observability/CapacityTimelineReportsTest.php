@@ -121,8 +121,8 @@ final class CapacityTimelineReportsTest extends TestCase
         $store = new RequestTimelineStore($redis);
 
         foreach ([
-            fn () => (new CapacityToolsReport($store, new ServerIdentity('web1')))->report(),
-            fn () => $this->outbound($store)->report(),
+            fn (): array => (new CapacityToolsReport($store, new ServerIdentity('web1')))->report(),
+            fn (): array => $this->outbound($store)->report(),
         ] as $read) {
             try {
                 $read();

@@ -77,14 +77,14 @@ final class QdrantClientDirectTest extends TestCase
         $calls = [];
         $client = $this->buildClient([
             // ensureMemoriesCollection: GET collection exists
-            '/collections/user_memories' => fn () => new MockResponse(
+            '/collections/user_memories' => fn (): MockResponse => new MockResponse(
                 json_encode(['result' => ['status' => 'green']]),
                 ['http_code' => 200]
             ),
             // idempotent payload-index creation (any number of calls)
-            '/collections/user_memories/index' => fn () => $this->okEmpty(),
+            '/collections/user_memories/index' => fn (): MockResponse => $this->okEmpty(),
             // the batch endpoint — the heart of upsertMemory
-            '/collections/user_memories/points/batch' => fn () => new MockResponse(
+            '/collections/user_memories/points/batch' => fn (): MockResponse => new MockResponse(
                 json_encode(['result' => [['status' => 'completed'], ['status' => 'completed']], 'status' => 'ok']),
                 ['http_code' => 200]
             ),
@@ -124,7 +124,7 @@ final class QdrantClientDirectTest extends TestCase
     {
         $calls = [];
         $client = $this->buildClient([
-            '/collections/user_memories/points/scroll' => fn () => new MockResponse(
+            '/collections/user_memories/points/scroll' => fn (): MockResponse => new MockResponse(
                 json_encode(['result' => ['points' => [], 'next_page_offset' => null]]),
                 ['http_code' => 200],
             ),
@@ -148,7 +148,7 @@ final class QdrantClientDirectTest extends TestCase
     public function testGetMemoryReturnsPayloadWhenFound(): void
     {
         $client = $this->buildClient([
-            '/collections/user_memories/points/scroll' => fn () => new MockResponse(
+            '/collections/user_memories/points/scroll' => fn (): MockResponse => new MockResponse(
                 json_encode([
                     'result' => [
                         'points' => [[
@@ -178,7 +178,7 @@ final class QdrantClientDirectTest extends TestCase
     public function testGetMemoryReturnsNullWhenNotFound(): void
     {
         $client = $this->buildClient([
-            '/collections/user_memories/points/scroll' => fn () => new MockResponse(
+            '/collections/user_memories/points/scroll' => fn (): MockResponse => new MockResponse(
                 json_encode(['result' => ['points' => [], 'next_page_offset' => null]]),
                 ['http_code' => 200],
             ),
@@ -191,7 +191,7 @@ final class QdrantClientDirectTest extends TestCase
     {
         $calls = [];
         $client = $this->buildClient([
-            '/collections/user_memories/points/delete' => fn () => $this->okEmpty(),
+            '/collections/user_memories/points/delete' => fn (): MockResponse => $this->okEmpty(),
         ], $calls);
 
         $client->deleteMemory('mem_1_123');
@@ -218,7 +218,7 @@ final class QdrantClientDirectTest extends TestCase
     public function testScrollMemoriesDedupesDuplicateLogicalPoints(): void
     {
         $client = $this->buildClient([
-            '/collections/user_memories/points/scroll' => fn () => new MockResponse(
+            '/collections/user_memories/points/scroll' => fn (): MockResponse => new MockResponse(
                 json_encode([
                     'result' => [
                         'points' => [
@@ -273,7 +273,7 @@ final class QdrantClientDirectTest extends TestCase
     public function testSearchMemoriesDedupesAndKeepsHigherScoringCopy(): void
     {
         $client = $this->buildClient([
-            '/collections/user_memories/points/query' => fn () => new MockResponse(
+            '/collections/user_memories/points/query' => fn (): MockResponse => new MockResponse(
                 json_encode([
                     'result' => [
                         'points' => [
@@ -505,12 +505,12 @@ final class QdrantClientDirectTest extends TestCase
     {
         $calls = [];
         $client = $this->buildClient([
-            '/collections/user_documents' => fn () => new MockResponse(
+            '/collections/user_documents' => fn (): MockResponse => new MockResponse(
                 json_encode(['result' => ['status' => 'green']]),
                 ['http_code' => 200]
             ),
-            '/collections/user_documents/index' => fn () => $this->okEmpty(),
-            '/collections/user_documents/points/batch' => fn () => new MockResponse(
+            '/collections/user_documents/index' => fn (): MockResponse => $this->okEmpty(),
+            '/collections/user_documents/points/batch' => fn (): MockResponse => new MockResponse(
                 json_encode(['result' => [['status' => 'completed'], ['status' => 'completed']], 'status' => 'ok']),
                 ['http_code' => 200]
             ),
@@ -568,12 +568,12 @@ final class QdrantClientDirectTest extends TestCase
     {
         $client = $this->buildClient([
             // Authoritative total — the "sum of all vectors of all users".
-            '/collections/user_documents/points/count' => fn () => new MockResponse(
+            '/collections/user_documents/points/count' => fn (): MockResponse => new MockResponse(
                 json_encode(['result' => ['count' => 7]]),
                 ['http_code' => 200],
             ),
             // Per-user breakdown scroll (single page).
-            '/collections/user_documents/points/scroll' => fn () => new MockResponse(
+            '/collections/user_documents/points/scroll' => fn (): MockResponse => new MockResponse(
                 json_encode(['result' => [
                     'points' => [
                         ['id' => 'a', 'payload' => ['user_id' => 1, 'file_id' => 10]],
@@ -601,7 +601,7 @@ final class QdrantClientDirectTest extends TestCase
         // Only the count endpoint is routed; the scroll hits the default 599
         // responder and throws, exercising the graceful-degradation path.
         $client = $this->buildClient([
-            '/collections/user_documents/points/count' => fn () => new MockResponse(
+            '/collections/user_documents/points/count' => fn (): MockResponse => new MockResponse(
                 json_encode(['result' => ['count' => 5]]),
                 ['http_code' => 200],
             ),
@@ -618,8 +618,8 @@ final class QdrantClientDirectTest extends TestCase
     public function testHealthCheckReturnsTrueOn200(): void
     {
         $client = $this->buildClient([
-            '/healthz' => fn () => new MockResponse('', ['http_code' => 200]),
-            '/collections' => fn () => new MockResponse('{"result":{"collections":[]}}', ['http_code' => 200]),
+            '/healthz' => fn (): MockResponse => new MockResponse('', ['http_code' => 200]),
+            '/collections' => fn (): MockResponse => new MockResponse('{"result":{"collections":[]}}', ['http_code' => 200]),
         ]);
 
         $this->assertTrue($client->healthCheck());
@@ -628,7 +628,7 @@ final class QdrantClientDirectTest extends TestCase
     public function testHealthCheckReturnsFalseOn503(): void
     {
         $client = $this->buildClient([
-            '/healthz' => fn () => new MockResponse('Service Unavailable', ['http_code' => 503]),
+            '/healthz' => fn (): MockResponse => new MockResponse('Service Unavailable', ['http_code' => 503]),
         ]);
 
         $this->assertFalse($client->healthCheck());
@@ -801,7 +801,7 @@ final class QdrantClientDirectTest extends TestCase
     public function testScrollDigestsReturnsEmptyWhenTheCollectionIsMissing(): void
     {
         $client = $this->buildClient([
-            '/collections/user_message_digests/points/scroll' => fn () => new MockResponse(
+            '/collections/user_message_digests/points/scroll' => fn (): MockResponse => new MockResponse(
                 (string) json_encode(['status' => ['error' => "Collection `user_message_digests` doesn't exist"]]),
                 ['http_code' => 404],
             ),
@@ -814,7 +814,7 @@ final class QdrantClientDirectTest extends TestCase
     {
         $calls = [];
         $client = $this->buildClient([
-            '/collections/user_message_digests/points/delete' => fn () => $this->okEmpty(),
+            '/collections/user_message_digests/points/delete' => fn (): MockResponse => $this->okEmpty(),
         ], $calls);
 
         $pointIds = [];
@@ -856,7 +856,7 @@ final class QdrantClientDirectTest extends TestCase
     public function testDeleteDigestsTreatsAMissingCollectionAsSuccess(): void
     {
         $client = $this->buildClient([
-            '/collections/user_message_digests/points/delete' => fn () => new MockResponse(
+            '/collections/user_message_digests/points/delete' => fn (): MockResponse => new MockResponse(
                 (string) json_encode(['status' => ['error' => "Collection `user_message_digests` doesn't exist"]]),
                 ['http_code' => 404],
             ),
@@ -869,7 +869,7 @@ final class QdrantClientDirectTest extends TestCase
     public function testDeleteDigestsThrowsWhenQdrantRejectsTheBatch(): void
     {
         $client = $this->buildClient([
-            '/collections/user_message_digests/points/delete' => fn () => new MockResponse('nope', ['http_code' => 500]),
+            '/collections/user_message_digests/points/delete' => fn (): MockResponse => new MockResponse('nope', ['http_code' => 500]),
         ]);
 
         $this->expectException(\RuntimeException::class);
@@ -881,7 +881,7 @@ final class QdrantClientDirectTest extends TestCase
     {
         $logger = new RecordingLogger();
         $client = $this->buildClient([
-            '/collections/user_memories/points/scroll' => fn () => new MockResponse(
+            '/collections/user_memories/points/scroll' => fn (): MockResponse => new MockResponse(
                 (string) json_encode(['status' => ['error' => "Not found: Collection `user_memories` doesn't exist!"]]),
                 ['http_code' => 404],
             ),
@@ -895,7 +895,7 @@ final class QdrantClientDirectTest extends TestCase
     {
         $logger = new RecordingLogger();
         $client = $this->buildClient([
-            '/collections/user_memories/points/scroll' => fn () => new MockResponse('nope', ['http_code' => 500]),
+            '/collections/user_memories/points/scroll' => fn (): MockResponse => new MockResponse('nope', ['http_code' => 500]),
         ], logger: $logger);
 
         $this->assertSame([], $client->scrollAllMemoriesForReindex());
@@ -906,7 +906,7 @@ final class QdrantClientDirectTest extends TestCase
     {
         $logger = new RecordingLogger();
         $client = $this->buildClient([
-            '/collections/user_memories/points/scroll' => fn () => new MockResponse(
+            '/collections/user_memories/points/scroll' => fn (): MockResponse => new MockResponse(
                 (string) json_encode(['status' => ['error' => "Not found: Collection `user_memories` doesn't exist!"]]),
                 ['http_code' => 404],
             ),

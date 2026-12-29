@@ -108,8 +108,8 @@ final class PartnerRegistryTest extends KernelTestCase
         $other = $this->partners()->findOrCreate($this->slug('other'), 'Other');
 
         $this->assertRefused(PartnerRefusal::SetBySignIn, fn () => $fixture->customers->assign($user, $other, 1));
-        $this->assertRefused(PartnerRefusal::SetBySignIn, fn () => $fixture->customers->unlink($user, 1));
-        $this->assertRefused(PartnerRefusal::SetBySignIn, fn () => $fixture->customers->link($user, $other, PartnerCustomer::VIA_AFFILIATE));
+        $this->assertRefused(PartnerRefusal::SetBySignIn, fn (): bool => $fixture->customers->unlink($user, 1));
+        $this->assertRefused(PartnerRefusal::SetBySignIn, fn (): bool => $fixture->customers->link($user, $other, PartnerCustomer::VIA_AFFILIATE));
 
         // Also while its link is missing: the account says whose it is.
         $this->links()->delete((int) $user->getId());
@@ -187,7 +187,7 @@ final class PartnerRegistryTest extends KernelTestCase
         self::assertInstanceOf(Partner::class, $partner);
         self::assertTrue($partner->isPaused());
         $local = $paused->account($this->mail('late'));
-        $this->assertRefused(PartnerRefusal::Paused, fn () => $paused->customers->link($local, $partner, PartnerCustomer::VIA_AFFILIATE));
+        $this->assertRefused(PartnerRefusal::Paused, fn (): bool => $paused->customers->link($local, $partner, PartnerCustomer::VIA_AFFILIATE));
         $this->assertRefused(PartnerRefusal::Paused, fn () => $paused->customers->assign($local, $partner, 1));
     }
 
@@ -419,9 +419,9 @@ final class PartnerRegistryTest extends KernelTestCase
         self::assertNull($fixture->customers->of((int) $user->getId()), 'A link without its audit row is rolled back.');
         self::assertTrue($fixture->customers->link($user, $partner, PartnerCustomer::VIA_ADMIN, 1), 'The next try writes both.');
         $fixture->customers->setManager((int) $user->getId(), $partner, true, PartnerCustomer::ROLE_VIA_ADMIN, 1);
-        self::assertFalse($this->changesWithoutAnAuditLog(static fn () => $customers->setManager((int) $user->getId(), $partner, false, PartnerCustomer::ROLE_VIA_ADMIN, 1)));
+        self::assertFalse($this->changesWithoutAnAuditLog(static fn (): bool => $customers->setManager((int) $user->getId(), $partner, false, PartnerCustomer::ROLE_VIA_ADMIN, 1)));
         self::assertSame([PartnerCustomer::ROLE_MANAGER, PartnerCustomer::ROLE_VIA_ADMIN], $this->role($fixture, (int) $user->getId()), 'The role is as it was.');
-        self::assertFalse($this->changesWithoutAnAuditLog(static fn () => $customers->unlink($user, 1)));
+        self::assertFalse($this->changesWithoutAnAuditLog(static fn (): bool => $customers->unlink($user, 1)));
         self::assertNotNull($fixture->customers->of((int) $user->getId()), 'The link is as it was.');
     }
 

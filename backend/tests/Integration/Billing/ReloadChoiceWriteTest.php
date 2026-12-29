@@ -6,6 +6,7 @@ namespace App\Tests\Integration\Billing;
 
 use App\Entity\User;
 use App\Repository\UserRepository;
+use App\Service\Billing\Reload\ReloadChoice;
 use App\Service\Billing\Reload\ReloadSettingsChange;
 use App\Service\Billing\Reload\ReloadSettingsRejected;
 use Doctrine\DBAL\Connection;
@@ -117,7 +118,7 @@ final class ReloadChoiceWriteTest extends KernelTestCase
             'reload' => ['amount_eur' => 30, 'auto' => false],
         ]);
 
-        $refusal = $this->refusalOf(static fn (ReloadSettingsChange $change) => $change->apply($user, 40, null));
+        $refusal = $this->refusalOf(static fn (ReloadSettingsChange $change): ReloadChoice => $change->apply($user, 40, null));
 
         self::assertSame(ReloadSettingsRejected::PAYER_NOT_STRIPE, $refusal->errorCode);
         self::assertSame(409, $refusal->httpStatus);
@@ -138,7 +139,7 @@ final class ReloadChoiceWriteTest extends KernelTestCase
         ]);
         self::assertArrayNotHasKey('settled', $user->getPaymentDetails()['subscription'], 'the request still holds its older copy');
 
-        $refusal = $this->refusalOf(static fn (ReloadSettingsChange $change) => $change->apply($user, null, true));
+        $refusal = $this->refusalOf(static fn (ReloadSettingsChange $change): ReloadChoice => $change->apply($user, null, true));
 
         self::assertSame(ReloadSettingsRejected::NEEDS_SAVED_CARD, $refusal->errorCode);
         self::assertSame(['amount_eur' => 30, 'auto' => false], $this->stored($user)['reload'], 'no consent is stored');

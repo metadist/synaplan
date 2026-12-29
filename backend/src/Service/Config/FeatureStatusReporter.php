@@ -317,7 +317,7 @@ final class FeatureStatusReporter
 
         // Count ready services
         $totalServices = count($features);
-        $healthyServices = count(array_filter($features, fn ($f) => in_array($f['status'], ['active', 'healthy'])
+        $healthyServices = count(array_filter($features, fn ($f): bool => in_array($f['status'], ['active', 'healthy'])
         ));
 
         return [

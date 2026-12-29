@@ -345,7 +345,7 @@ final class SavedTaskResumeServiceTest extends TestCase
         [$run, $task, $approval] = self::waitingRun();
         $task->setChatId(31);
         $posted = [];
-        $broken = static fn () => throw new \RuntimeException('The database went away');
+        $broken = static fn (): never => throw new \RuntimeException('The database went away');
 
         $this->resumeService($run, $task, $approval, $this->chatReply((new Chat())->setUserId(9), $posted, onPost: $broken), $this->verifiedOwner())->resume(8, 'n2', 1);
 

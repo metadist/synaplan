@@ -153,7 +153,7 @@ final readonly class ChatRunner implements TaskRunner
             'provider' => $provider,
             'model' => $modelName,
             'temperature' => 0.3, AiChatUsageMeter::USAGE_SOURCE => 'MULTITASK', AiChatUsageMeter::USAGE_CHAT_ID => $context->message->getChatId(), AiChatUsageMeter::USAGE_AGENT_ID => $context->options['agentId'] ?? null,
-        ], static fn ($v) => null !== $v);
+        ], static fn ($v): bool => null !== $v);
         if (is_string($provider) && 'openaicompatible' === strtolower($provider)
             && is_string($modelName) && VisibleAnswer::modelHidesAnswerBehindThinking($modelName)) {
             $streamOptions['disable_thinking'] = true;

@@ -1383,7 +1383,7 @@ class SynaformController extends AbstractController
 
         $body = json_decode($request->getContent(), true) ?? [];
         $requestedKeys = is_array($body['field_keys'] ?? null)
-            ? array_values(array_filter(array_map('strval', $body['field_keys']), static fn ($k) => '' !== $k))
+            ? array_values(array_filter(array_map('strval', $body['field_keys']), static fn ($k): bool => '' !== $k))
             : [];
         $sampleCandidateId = (string) ($body['sample_candidate_id'] ?? '');
 
@@ -1392,7 +1392,7 @@ class SynaformController extends AbstractController
         if (!empty($requestedKeys)) {
             $targetFields = array_values(array_filter(
                 $fields,
-                static fn ($f) => in_array((string) ($f['key'] ?? ''), $requestedKeys, true)
+                static fn ($f): bool => in_array((string) ($f['key'] ?? ''), $requestedKeys, true)
             ));
             if (empty($targetFields)) {
                 return $this->json(['success' => false, 'error' => 'None of the requested field_keys exist in the form'], Response::HTTP_BAD_REQUEST);
@@ -1471,7 +1471,7 @@ class SynaformController extends AbstractController
                 ], Response::HTTP_UNPROCESSABLE_ENTITY);
             }
 
-            $targetKeys = array_map(static fn ($f) => (string) ($f['key'] ?? ''), $targetFields);
+            $targetKeys = array_map(static fn ($f): string => (string) ($f['key'] ?? ''), $targetFields);
             $byKey = [];
             foreach ($fields as $f) {
                 $k = (string) ($f['key'] ?? '');
@@ -1573,11 +1573,11 @@ class SynaformController extends AbstractController
             $all = $this->pluginData->list($userId, self::PLUGIN_NAME, self::DATA_TYPE_CANDIDATE) ?? [];
             $matches = array_values(array_filter(
                 $all,
-                static fn ($c) => is_array($c)
+                static fn ($c): bool => is_array($c)
                     && ($c['form_id'] ?? null) === $formId
                     && !empty($c['files']['cv'])
             ));
-            usort($matches, static fn ($a, $b) => strcmp((string) ($b['updated_at'] ?? ''), (string) ($a['updated_at'] ?? '')));
+            usort($matches, static fn ($a, $b): int => strcmp((string) ($b['updated_at'] ?? ''), (string) ($a['updated_at'] ?? '')));
             $candidate = $matches[0] ?? null;
         }
 
@@ -1669,7 +1669,7 @@ class SynaformController extends AbstractController
         };
 
         $fullFormBlock = implode("\n", array_map($fmtCurrent, $allFields));
-        $targetKeysBlock = implode(', ', array_map(static fn ($f) => '"'.($f['key'] ?? '').'"', $targetFields));
+        $targetKeysBlock = implode(', ', array_map(static fn ($f): string => '"'.($f['key'] ?? '').'"', $targetFields));
 
         $sampleBlock = '';
         if (null !== $sampleText && '' !== $sampleText) {
@@ -2765,10 +2765,10 @@ class SynaformController extends AbstractController
         // autoExtractProfileImages() below instead.
         $allowedKeys = array_values(array_filter(
             array_map(
-                static fn ($f) => ($f['type'] ?? '') === 'image' ? '' : (string) ($f['key'] ?? ''),
+                static fn ($f): string => ($f['type'] ?? '') === 'image' ? '' : (string) ($f['key'] ?? ''),
                 $fields
             ),
-            static fn ($k) => '' !== $k
+            static fn ($k): bool => '' !== $k
         ));
         $fieldsByKey = [];
         foreach ($fields as $f) {
@@ -2858,7 +2858,7 @@ class SynaformController extends AbstractController
         if (!$onlyMissing && !empty($allowedKeys)) {
             $allFieldsSubset = array_values(array_filter(
                 $fields,
-                static fn ($f) => in_array((string) ($f['key'] ?? ''), $allowedKeys, true)
+                static fn ($f): bool => in_array((string) ($f['key'] ?? ''), $allowedKeys, true)
             ));
 
             $prompt = $this->buildGroupedExtractionPrompt(
@@ -3111,7 +3111,7 @@ class SynaformController extends AbstractController
 
             $subset = array_values(array_filter(
                 $fields,
-                static fn ($f) => in_array((string) ($f['key'] ?? ''), $groupFieldKeys, true)
+                static fn ($f): bool => in_array((string) ($f['key'] ?? ''), $groupFieldKeys, true)
             ));
             $prompt = $this->buildGroupedExtractionPrompt(
                 $userId,
@@ -3243,9 +3243,9 @@ class SynaformController extends AbstractController
         }
 
         $totalElapsedMs = (int) ((microtime(true) - $startedAll) * 1000);
-        $groupsRun = array_values(array_filter($groupTelemetry, static fn ($g) => empty($g['skipped'])));
-        $groupsSucceeded = array_values(array_filter($groupsRun, static fn ($g) => !empty($g['succeeded'])));
-        $groupsSkipped = array_values(array_filter($groupTelemetry, static fn ($g) => !empty($g['skipped'])));
+        $groupsRun = array_values(array_filter($groupTelemetry, static fn ($g): bool => empty($g['skipped'])));
+        $groupsSucceeded = array_values(array_filter($groupsRun, static fn ($g): bool => !empty($g['succeeded'])));
+        $groupsSkipped = array_values(array_filter($groupTelemetry, static fn ($g): bool => !empty($g['skipped'])));
 
         // Overall failure: nothing ran (no groups had work to do, all
         // skipped) OR all run-groups failed AND we have no merged fields.
@@ -3291,7 +3291,7 @@ class SynaformController extends AbstractController
         if ($onlyMissing) {
             $allMerged = array_filter(
                 $allMerged,
-                fn ($v, $k) => !$this->fieldValueIsFilled($existingValues[$k] ?? null),
+                fn ($v, $k): bool => !$this->fieldValueIsFilled($existingValues[$k] ?? null),
                 ARRAY_FILTER_USE_BOTH
             );
         }
@@ -3916,7 +3916,7 @@ class SynaformController extends AbstractController
 
         $subset = array_values(array_filter(
             $fields,
-            static fn ($f) => in_array((string) ($f['key'] ?? ''), $missing, true)
+            static fn ($f): bool => in_array((string) ($f['key'] ?? ''), $missing, true)
         ));
         if (empty($subset)) {
             return $current;
@@ -4003,7 +4003,7 @@ class SynaformController extends AbstractController
                 $lines[] = '  Instructions: '.trim((string) $field['hint']);
             }
             if (!empty($field['examples']) && is_array($field['examples'])) {
-                $exQuoted = array_map(static fn ($e) => '"'.trim((string) $e).'"', $field['examples']);
+                $exQuoted = array_map(static fn ($e): string => '"'.trim((string) $e).'"', $field['examples']);
                 $lines[] = '  Examples: '.implode(', ', $exQuoted);
             }
             if (!empty($field['negative_hint'])) {
@@ -4055,7 +4055,7 @@ class SynaformController extends AbstractController
             $fieldDescriptions[] = implode("\n", $lines);
         }
 
-        $fieldsBlock = implode("\n", array_map(fn ($d) => '- '.$d, $fieldDescriptions));
+        $fieldsBlock = implode("\n", array_map(fn ($d): string => '- '.$d, $fieldDescriptions));
         $contextLine = null !== $groupContext && '' !== $groupContext
             ? "Field group: {$groupContext}\n\n"
             : '';
@@ -4153,8 +4153,8 @@ class SynaformController extends AbstractController
                 'key' => 'all',
                 'label' => 'All fields',
                 'field_keys' => array_values(array_filter(
-                    array_map(static fn ($f) => (string) ($f['key'] ?? ''), $fields),
-                    static fn ($k) => '' !== $k
+                    array_map(static fn ($f): string => (string) ($f['key'] ?? ''), $fields),
+                    static fn ($k): bool => '' !== $k
                 )),
             ]];
         }
@@ -4223,7 +4223,7 @@ class SynaformController extends AbstractController
             return [];
         }
 
-        $fieldsBlock = implode("\n", array_map(fn ($s) => '- '.$s, $list));
+        $fieldsBlock = implode("\n", array_map(fn ($s): string => '- '.$s, $list));
         $prompt = <<<PROMPT
         You are organising a form definition into logical extraction groups.
 
@@ -4294,8 +4294,8 @@ class SynaformController extends AbstractController
             }
 
             $allowedKeys = array_values(array_filter(
-                array_map(static fn ($f) => (string) ($f['key'] ?? ''), $fields),
-                static fn ($k) => '' !== $k
+                array_map(static fn ($f): string => (string) ($f['key'] ?? ''), $fields),
+                static fn ($k): bool => '' !== $k
             ));
             $seen = [];
             $clean = [];
@@ -4307,7 +4307,7 @@ class SynaformController extends AbstractController
                 $glabel = (string) ($g['label'] ?? $gkey);
                 $gfieldKeys = array_values(array_filter(
                     array_map('strval', (array) ($g['field_keys'] ?? [])),
-                    static fn ($k) => '' !== $k
+                    static fn ($k): bool => '' !== $k
                 ));
                 $gfieldKeys = array_values(array_intersect($gfieldKeys, $allowedKeys));
                 $gfieldKeys = array_values(array_filter(
@@ -5901,7 +5901,7 @@ class SynaformController extends AbstractController
                     'message' => sprintf(
                         'Row-group placeholders (%s) sit in bare <w:tr> rows. Synaplan auto-patches this at generation time, '
                             .'but the source template will be more robust if you re-edit the row in Word.',
-                        implode(', ', array_map(static fn ($k) => '{{'.$k.'}}', $bareRows)),
+                        implode(', ', array_map(static fn ($k): string => '{{'.$k.'}}', $bareRows)),
                     ),
                     'hint' => 'In Word: click anywhere in the row → right-click → Table Properties → OK. Saving re-emits the row '
                             .'with attribute-bearing markup that PhpWord identifies unambiguously.',
@@ -5945,7 +5945,7 @@ class SynaformController extends AbstractController
                     'severity' => 'warning',
                     'message' => sprintf(
                         'Placeholders nested inside a Word content control: %s. They will not be substituted.',
-                        implode(', ', array_map(static fn ($k) => '{{'.$k.'}}', $sdtKeys)),
+                        implode(', ', array_map(static fn ($k): string => '{{'.$k.'}}', $sdtKeys)),
                     ),
                     'hint' => 'In Word: select the content control → Developer tab → Properties → "Contents cannot be edited" off, '
                             .'or replace the SDT with plain text containing the placeholder.',
@@ -6563,7 +6563,7 @@ class SynaformController extends AbstractController
                     if (preg_match('#<w:tab\b#', $paraInner)) {
                         $paraText = preg_replace_callback(
                             '#<w:tab\b[^>]*/?>#',
-                            static fn () => "\t",
+                            static fn (): string => "\t",
                             $paraText,
                         ) ?? $paraText;
                     }
@@ -7768,15 +7768,15 @@ class SynaformController extends AbstractController
             }
             if (!empty($raw['examples']) && is_array($raw['examples'])) {
                 $field['examples'] = array_values(array_filter(
-                    array_map(static fn ($e) => is_string($e) ? trim($e) : (string) $e, $raw['examples']),
-                    static fn ($e) => '' !== $e
+                    array_map(static fn ($e): string => is_string($e) ? trim($e) : (string) $e, $raw['examples']),
+                    static fn ($e): bool => '' !== $e
                 ));
                 if (count($field['examples']) > 6) {
                     $field['examples'] = array_slice($field['examples'], 0, 6);
                 }
             }
             if ('select' === $type && !empty($raw['options']) && is_array($raw['options'])) {
-                $field['options'] = array_values(array_filter(array_map(static fn ($o) => is_string($o) ? $o : (string) $o, $raw['options'])));
+                $field['options'] = array_values(array_filter(array_map(static fn ($o): string => is_string($o) ? $o : (string) $o, $raw['options'])));
             }
             if ('table' === $type && !empty($raw['columns']) && is_array($raw['columns'])) {
                 $cols = [];
@@ -8731,7 +8731,7 @@ class SynaformController extends AbstractController
             // Stand-alone flat list variable (e.g. languages, other_skills).
             if (isset($topLevelListKeys[$key]) && !is_array($value[0] ?? null)) {
                 $arrays[$key] = $this->dedupeListStrings(
-                    array_map(static fn ($v) => (string) $v, $value)
+                    array_map(static fn ($v): string => (string) $v, $value)
                 );
                 continue;
             }
@@ -8744,7 +8744,7 @@ class SynaformController extends AbstractController
                     foreach ($listColumns[$key] as $colKey) {
                         if (isset($row[$colKey]) && is_array($row[$colKey])) {
                             $arrays[$key][$ri][$colKey] = $this->dedupeListStrings(
-                                array_map(static fn ($v) => (string) $v, $row[$colKey])
+                                array_map(static fn ($v): string => (string) $v, $row[$colKey])
                             );
                         }
                     }
@@ -10014,7 +10014,7 @@ class SynaformController extends AbstractController
                 continue;
             }
             $tableFields[$key] = [
-                'columns' => array_values(array_filter($cols, fn ($c) => is_array($c) && !empty($c['key']))),
+                'columns' => array_values(array_filter($cols, fn ($c): bool => is_array($c) && !empty($c['key']))),
                 'data' => $data,
             ];
         }
@@ -10450,7 +10450,7 @@ class SynaformController extends AbstractController
             $siblingValues[] = $clean;
         }
         if (empty($siblingValues)) {
-            return array_values(array_map(static fn ($b) => is_string($b) ? $b : (string) $b, $bullets));
+            return array_values(array_map(static fn ($b): string => is_string($b) ? $b : (string) $b, $bullets));
         }
 
         $labels = ['Position', 'Tätigkeit', 'Rolle', 'Job', 'Aufgaben', 'Verantwortung', 'Firma', 'Arbeitgeber', 'Zeitraum'];
@@ -10612,7 +10612,7 @@ class SynaformController extends AbstractController
 
                     $isEmpty = null === $raw
                         || '' === $raw
-                        || (is_array($raw) && empty(array_filter($raw, static fn ($v) => '' !== trim((string) $v))));
+                        || (is_array($raw) && empty(array_filter($raw, static fn ($v): bool => '' !== trim((string) $v))));
                     if ($isEmpty) {
                         $xml = str_replace($placeholder, '', $xml);
                         continue;
@@ -10700,7 +10700,7 @@ class SynaformController extends AbstractController
         array $rowContext = [],
     ): string {
         if (is_array($raw)) {
-            $items = array_map(static fn ($v) => trim((string) $v), $raw);
+            $items = array_map(static fn ($v): string => trim((string) $v), $raw);
 
             if ($structured) {
                 $blocks = $this->classifyListItems($items);
@@ -10712,7 +10712,7 @@ class SynaformController extends AbstractController
                 return $this->renderStationBlocksXml($blocks, $basePPr, $bulletNumId, $baseRPr, $bulletStyle, $rowContext);
             }
 
-            $items = array_values(array_filter($items, static fn ($v) => '' !== $v));
+            $items = array_values(array_filter($items, static fn ($v): bool => '' !== $v));
             if (empty($items)) {
                 return '';
             }

@@ -121,7 +121,7 @@ final class ConfigControllerSaveDefaultModelsTest extends TestCase
 
         $this->modelRepository
             ->method('find')
-            ->willReturnCallback(fn (int $id) => $this->makeActiveModel($id));
+            ->willReturnCallback(fn (int $id): Model => $this->makeActiveModel($id));
 
         // CRITICAL: must NEVER be called for an unchanged VECTORIZE
         // echo, even if the caller is a NEW/anonymous user.
@@ -166,7 +166,7 @@ final class ConfigControllerSaveDefaultModelsTest extends TestCase
 
         $this->configRepository
             ->method('findOneBy')
-            ->willReturnCallback(fn (array $criteria) => 'VECTORIZE' === ($criteria['setting'] ?? null)
+            ->willReturnCallback(fn (array $criteria): ?Config => 'VECTORIZE' === ($criteria['setting'] ?? null)
                 && 0 === ($criteria['ownerId'] ?? null) ? $existingVectorize : null);
 
         $this->embeddingChangeGuard
@@ -206,12 +206,12 @@ final class ConfigControllerSaveDefaultModelsTest extends TestCase
 
         $this->configRepository
             ->method('findOneBy')
-            ->willReturnCallback(fn (array $criteria) => 'VECTORIZE' === ($criteria['setting'] ?? null)
+            ->willReturnCallback(fn (array $criteria): ?Config => 'VECTORIZE' === ($criteria['setting'] ?? null)
                 && 0 === ($criteria['ownerId'] ?? null) ? $existingVectorize : null);
 
         $this->modelRepository
             ->method('find')
-            ->willReturnCallback(fn (int $id) => $this->makeActiveModel($id));
+            ->willReturnCallback(fn (int $id): Model => $this->makeActiveModel($id));
 
         $this->embeddingChangeGuard->expects($this->once())->method('assertCanChange');
 
@@ -307,7 +307,7 @@ final class ConfigControllerSaveDefaultModelsTest extends TestCase
     {
         $this->modelRepository
             ->method('find')
-            ->willReturnCallback(fn (int $id) => $this->makeActiveModel($id));
+            ->willReturnCallback(fn (int $id): Model => $this->makeActiveModel($id));
 
         $resolver = $this->createMock(LayeredConfigResolver::class);
         $resolver->method('isLocked')->willReturn(false);
@@ -339,7 +339,7 @@ final class ConfigControllerSaveDefaultModelsTest extends TestCase
     {
         $this->modelRepository
             ->method('find')
-            ->willReturnCallback(fn (int $id) => $this->makeActiveModel($id));
+            ->willReturnCallback(fn (int $id): Model => $this->makeActiveModel($id));
 
         $resolver = $this->createStub(LayeredConfigResolver::class);
         $resolver->method('isLocked')->willReturn(false);
@@ -364,7 +364,7 @@ final class ConfigControllerSaveDefaultModelsTest extends TestCase
     {
         $this->modelRepository
             ->method('find')
-            ->willReturnCallback(fn (int $id) => $this->makeActiveModel($id));
+            ->willReturnCallback(fn (int $id): Model => $this->makeActiveModel($id));
 
         $modelConfig = $this->createStub(ModelConfigService::class);
         $modelConfig->method('reportedDefault')->willReturnCallback(
@@ -392,7 +392,7 @@ final class ConfigControllerSaveDefaultModelsTest extends TestCase
     {
         $this->modelRepository
             ->method('find')
-            ->willReturnCallback(fn (int $id) => $this->makeActiveModel($id));
+            ->willReturnCallback(fn (int $id): Model => $this->makeActiveModel($id));
 
         $modelConfig = $this->createStub(ModelConfigService::class);
         $modelConfig->method('reportedDefault')->willReturn([

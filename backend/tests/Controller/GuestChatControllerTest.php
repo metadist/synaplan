@@ -429,7 +429,7 @@ class GuestChatControllerTest extends WebTestCase
         $this->assertResponseIsSuccessful();
         $data = json_decode($this->client->getResponse()->getContent(), true);
 
-        $outMessages = array_values(array_filter($data['messages'], fn ($m) => 'OUT' === $m['direction']));
+        $outMessages = array_values(array_filter($data['messages'], fn ($m): bool => 'OUT' === $m['direction']));
         $this->assertCount(1, $outMessages);
         $this->assertCount(1, $outMessages[0]['files']);
         $this->assertSame($generated['fileId'], (int) $outMessages[0]['files'][0]['id']);

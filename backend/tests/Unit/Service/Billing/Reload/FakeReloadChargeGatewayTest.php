@@ -27,10 +27,10 @@ final class FakeReloadChargeGatewayTest extends TestCase
 
         $gateway->discard($draft->id);
 
-        self::assertTrue($this->refuses(fn () => $gateway->invoice($draft->id)), 'Stripe deletes a draft');
+        self::assertTrue($this->refuses(fn (): ReloadInvoice => $gateway->invoice($draft->id)), 'Stripe deletes a draft');
         self::assertTrue($this->refuses(fn () => $gateway->addItem(['invoice' => $draft->id, 'amount' => 1000], self::KEY.'-item')));
-        self::assertTrue($this->refuses(fn () => $gateway->finalize($draft->id, self::KEY.'-finalize')));
-        self::assertTrue($this->refuses(fn () => $gateway->pay($draft->id, [], self::KEY.'-pay')));
+        self::assertTrue($this->refuses(fn (): ReloadInvoice => $gateway->finalize($draft->id, self::KEY.'-finalize')));
+        self::assertTrue($this->refuses(fn (): ReloadPayment => $gateway->pay($draft->id, [], self::KEY.'-pay')));
     }
 
     public function testAnInvoiceThatWasVoidedTakesNoLineIsNotOpenedAgainAndIsNotCharged(): void
@@ -42,8 +42,8 @@ final class FakeReloadChargeGatewayTest extends TestCase
 
         self::assertSame(ReloadInvoice::STATUS_VOID, $gateway->invoice($open->id)->status);
         self::assertTrue($this->refuses(fn () => $gateway->addItem(['invoice' => $open->id, 'amount' => 1000], self::KEY.'-item-2')));
-        self::assertTrue($this->refuses(fn () => $gateway->finalize($open->id, self::KEY.'-finalize-2')));
-        self::assertTrue($this->refuses(fn () => $gateway->pay($open->id, [], self::KEY.'-pay')));
+        self::assertTrue($this->refuses(fn (): ReloadInvoice => $gateway->finalize($open->id, self::KEY.'-finalize-2')));
+        self::assertTrue($this->refuses(fn (): ReloadPayment => $gateway->pay($open->id, [], self::KEY.'-pay')));
         self::assertSame(ReloadInvoice::STATUS_VOID, $gateway->invoice($open->id)->status, 'finalizing did not open it again');
     }
 
@@ -62,7 +62,7 @@ final class FakeReloadChargeGatewayTest extends TestCase
         }
 
         self::assertSame(ReloadInvoice::STATUS_DRAFT, $gateway->invoice($draft->id)->status);
-        self::assertTrue($this->refuses(fn () => $gateway->pay($draft->id, [], self::KEY.'-pay')), 'nothing to charge');
+        self::assertTrue($this->refuses(fn (): ReloadPayment => $gateway->pay($draft->id, [], self::KEY.'-pay')), 'nothing to charge');
     }
 
     public function testADraftIsNotChargedAndAnOpenInvoiceTakesNoLine(): void
@@ -70,13 +70,13 @@ final class FakeReloadChargeGatewayTest extends TestCase
         $gateway = new FakeReloadChargeGateway();
         $draft = $this->draft($gateway);
 
-        self::assertTrue($this->refuses(fn () => $gateway->pay($draft->id, [], self::KEY.'-pay')), 'a draft has nothing to charge');
+        self::assertTrue($this->refuses(fn (): ReloadPayment => $gateway->pay($draft->id, [], self::KEY.'-pay')), 'a draft has nothing to charge');
 
         $gateway->addItem(['invoice' => $draft->id, 'amount' => 1000], self::KEY.'-item');
         $gateway->finalize($draft->id, self::KEY.'-finalize');
 
         self::assertTrue($this->refuses(fn () => $gateway->addItem(['invoice' => $draft->id, 'amount' => 500], self::KEY.'-item-2')));
-        self::assertTrue($this->refuses(fn () => $gateway->finalize($draft->id, self::KEY.'-finalize-2')), 'it is finalized already');
+        self::assertTrue($this->refuses(fn (): ReloadInvoice => $gateway->finalize($draft->id, self::KEY.'-finalize-2')), 'it is finalized already');
         self::assertSame(1000, $gateway->invoice($draft->id)->netCents);
     }
 
@@ -88,7 +88,7 @@ final class FakeReloadChargeGatewayTest extends TestCase
         $first = $gateway->pay($open->id, [], self::KEY.'-pay-1');
 
         self::assertSame(ReloadPayment::PAID, $first->kind);
-        self::assertTrue($this->refuses(fn () => $gateway->pay($open->id, [], self::KEY.'-pay-2')), 'a new request for a paid invoice');
+        self::assertTrue($this->refuses(fn (): ReloadPayment => $gateway->pay($open->id, [], self::KEY.'-pay-2')), 'a new request for a paid invoice');
         self::assertTrue($this->refuses(fn () => $gateway->addItem(['invoice' => $open->id, 'amount' => 1000], self::KEY.'-item-2')));
         $gateway->discard($open->id);
         self::assertTrue($gateway->invoice($open->id)->isPaid(), 'a paid invoice cannot be voided');
@@ -104,13 +104,13 @@ final class FakeReloadChargeGatewayTest extends TestCase
 
         self::assertSame(ReloadInvoice::STATUS_UNCOLLECTIBLE, $gateway->invoice($paidLater->id)->status);
         self::assertFalse($gateway->invoice($paidLater->id)->isOpen());
-        self::assertTrue($this->refuses(fn () => $gateway->pay($paidLater->id, [], self::KEY.'-pay')), 'no card is charged for it');
+        self::assertTrue($this->refuses(fn (): ReloadPayment => $gateway->pay($paidLater->id, [], self::KEY.'-pay')), 'no card is charged for it');
         self::assertTrue($gateway->payOnItsPage($paidLater->id)->isPaid(), 'its page still takes a payment');
 
         $gateway->discard($takenBack->id);
 
         self::assertSame(ReloadInvoice::STATUS_VOID, $gateway->invoice($takenBack->id)->status, 'taking it back voids it');
-        self::assertTrue($this->refuses(fn () => $gateway->payOnItsPage($takenBack->id)), 'and then nobody can pay it');
+        self::assertTrue($this->refuses(fn (): ReloadInvoice => $gateway->payOnItsPage($takenBack->id)), 'and then nobody can pay it');
         self::assertTrue($this->refuses(fn () => $gateway->writeOff($takenBack->id)), 'only an open invoice is written off');
     }
 
@@ -145,12 +145,12 @@ final class FakeReloadChargeGatewayTest extends TestCase
         self::assertSame(3, $rebuilt->reloadId);
         self::assertSame(7, $rebuilt->userId);
         self::assertSame(0, $rebuilt->netCents, 'its amount is not known here');
-        self::assertTrue($this->refuses(fn () => $gateway->pay($rebuilt->id, [], self::KEY.'-pay')), 'so a card that pays is refused');
+        self::assertTrue($this->refuses(fn (): ReloadPayment => $gateway->pay($rebuilt->id, [], self::KEY.'-pay')), 'so a card that pays is refused');
         self::assertTrue($gateway->invoice($rebuilt->id)->isOpen());
 
         // A card that does not pay needs no amount.
         self::assertSame(ReloadPayment::DECLINED, $gateway->pay('in_fake_4_7_cus_test_decline', [], 'reload-7-4-pay')->kind);
-        self::assertTrue($this->refuses(fn () => $gateway->invoice('in_test_not_a_fake')), 'an id of another kind is unknown');
+        self::assertTrue($this->refuses(fn (): ReloadInvoice => $gateway->invoice('in_test_not_a_fake')), 'an id of another kind is unknown');
     }
 
     private function draft(FakeReloadChargeGateway $gateway, string $customer = 'cus_test_fake', int $reload = 3): ReloadInvoice

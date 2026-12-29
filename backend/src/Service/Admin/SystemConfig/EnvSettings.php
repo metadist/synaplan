@@ -176,7 +176,7 @@ final readonly class EnvSettings
     private function replace(string $envFile, string $content): array
     {
         $tempFile = $envFile.'.tmp';
-        if (false !== $this->attempt(static fn () => file_put_contents($tempFile, $content))
+        if (false !== $this->attempt(static fn (): int|false => file_put_contents($tempFile, $content))
             && true === $this->attempt(static fn () => rename($tempFile, $envFile))) {
             return ['success' => true, 'requiresRestart' => true];
         }
@@ -189,7 +189,7 @@ final readonly class EnvSettings
         // the new content into the existing file instead — the mounted
         // file, its inode and its permissions stay as they are.
         $this->logger->info('EnvSettings: rename route unavailable for .env, writing in place');
-        if (false === $this->attempt(static fn () => file_put_contents($envFile, $content))) {
+        if (false === $this->attempt(static fn (): int|false => file_put_contents($envFile, $content))) {
             return ['success' => false, 'requiresRestart' => false, 'message' => 'Failed to save .env file'];
         }
 
@@ -204,7 +204,7 @@ final readonly class EnvSettings
      */
     private function attempt(callable $operation): mixed
     {
-        set_error_handler(static fn () => true);
+        set_error_handler(static fn (): true => true);
         try {
             return $operation();
         } catch (\Throwable) {

@@ -228,7 +228,7 @@ final class WebDavClientTest extends TestCase
     public function testAServerTheInstallationDoesNotAllowIsNamedAsSuch(): void
     {
         $destination = new EgressDestination('https', '93.184.216.34', 443);
-        $http = new MockHttpClient(static fn () => throw new EgressRefusedException($destination));
+        $http = new MockHttpClient(static fn (): never => throw new EgressRefusedException($destination));
 
         $this->expectException(DavException::class);
         $this->expectExceptionMessage('This installation does not allow connections to 93.184.216.34.');

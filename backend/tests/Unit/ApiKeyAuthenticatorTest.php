@@ -36,7 +36,7 @@ class ApiKeyAuthenticatorTest extends TestCase
         $this->apiKeyRepository = $this->createMock(ApiKeyRepository::class);
         $this->users = $this->createMock(UserRepository::class);
         $this->logger = $this->createMock(LoggerInterface::class);
-        $this->users->method('find')->willReturnCallback(fn () => $this->owner ?? new User());
+        $this->users->method('find')->willReturnCallback(fn (): User => $this->owner ?? new User());
 
         $this->authenticator = new ApiKeyAuthenticator(
             $this->apiKeyRepository,

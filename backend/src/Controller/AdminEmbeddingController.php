@@ -190,7 +190,7 @@ final class AdminEmbeddingController extends AbstractController
 
         return $this->json([
             'success' => true,
-            'runs' => array_map(fn (RevectorizeRun $r) => $this->serializeRun($r), $runs),
+            'runs' => array_map(fn (RevectorizeRun $r): array => $this->serializeRun($r), $runs),
         ]);
     }
 

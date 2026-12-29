@@ -33,7 +33,7 @@ final class FrankenPhpRunner implements RunnerInterface
 
         $xdebugConnectToClient = function_exists('xdebug_connect_to_client');
 
-        $server = array_filter($_SERVER, static fn (string $key) => !str_starts_with($key, 'HTTP_'), ARRAY_FILTER_USE_KEY);
+        $server = array_filter($_SERVER, static fn (string $key): bool => !str_starts_with($key, 'HTTP_'), ARRAY_FILTER_USE_KEY);
         $server['APP_RUNTIME_MODE'] = 'web=1&worker=1';
 
         $sfRequest = null;

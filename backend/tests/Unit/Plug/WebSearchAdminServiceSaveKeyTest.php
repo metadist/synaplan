@@ -140,7 +140,7 @@ final class WebSearchAdminServiceSaveKeyTest extends TestCase
         $status = $service->saveKey('exa', 'real-key');
 
         self::assertTrue($status['configured']);
-        $remembered = $cache->remember('exa', static fn () => PlugHealth::unavailable('cache miss'));
+        $remembered = $cache->remember('exa', static fn (): PlugHealth => PlugHealth::unavailable('cache miss'));
         self::assertTrue($remembered->available);
     }
 

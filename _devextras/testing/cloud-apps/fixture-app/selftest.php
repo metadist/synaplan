@@ -53,10 +53,10 @@ $refused = static function (callable $call): bool {
 
     return false;
 };
-$check('a path may not leave the person\'s files', $refused(static fn () => Store::cleanPath('Invoices/../../etc/passwd')));
-$check('a person id may not carry a path', $refused(static fn () => Store::person('../ada')));
-$check('a person id may not be ".."', $refused(static fn () => Store::person('..')));
-$check('a person id may not be "."', $refused(static fn () => Store::person('.')));
+$check('a path may not leave the person\'s files', $refused(static fn (): string => Store::cleanPath('Invoices/../../etc/passwd')));
+$check('a person id may not carry a path', $refused(static fn (): string => Store::person('../ada')));
+$check('a person id may not be ".."', $refused(static fn (): string => Store::person('..')));
+$check('a person id may not be "."', $refused(static fn (): string => Store::person('.')));
 
 $root = sys_get_temp_dir().'/cloud-fixture-selftest-'.bin2hex(random_bytes(4));
 $store = new Store($root);

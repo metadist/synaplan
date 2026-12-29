@@ -72,7 +72,7 @@ final class UrlWatchController extends AbstractController
         \assert($user instanceof User);
 
         $watches = array_map(
-            fn ($watch) => $this->service->toListItem($watch),
+            fn ($watch): array => $this->service->toListItem($watch),
             $this->service->list((int) $user->getId()),
         );
 

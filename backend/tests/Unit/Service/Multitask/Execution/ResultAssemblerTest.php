@@ -146,11 +146,11 @@ final class ResultAssemblerTest extends TestCase
 
         $cards = $this->assembler->assemble($plan, $ctx)['metadata']['task_plan_render']['cards'];
 
-        $n1 = array_values(array_filter($cards, fn ($c) => 'n1' === $c['nodeId']))[0];
+        $n1 = array_values(array_filter($cards, fn ($c): bool => 'n1' === $c['nodeId']))[0];
         $this->assertTrue($n1['redundant'] ?? false, 'pass-through prose must be flagged redundant');
         $this->assertSame($poem, $n1['text'], 'the text itself stays on the card');
 
-        $n2 = array_values(array_filter($cards, fn ($c) => 'n2' === $c['nodeId']))[0];
+        $n2 = array_values(array_filter($cards, fn ($c): bool => 'n2' === $c['nodeId']))[0];
         $this->assertArrayNotHasKey('redundant', $n2, 'unique prose must stay unflagged');
     }
 
@@ -166,14 +166,14 @@ final class ResultAssemblerTest extends TestCase
         $result = $this->assembler->assemble($plan, $ctx);
         $cards = $result['metadata']['task_plan_render']['cards'];
 
-        $n1 = array_values(array_filter($cards, fn ($c) => 'n1' === $c['nodeId']))[0];
+        $n1 = array_values(array_filter($cards, fn ($c): bool => 'n1' === $c['nodeId']))[0];
         $this->assertSame('summarize', $n1['capability']);
         $this->assertSame('text', $n1['kind']);
         $this->assertSame('done', $n1['state']);
         $this->assertSame('Summary text', $n1['text']);
         $this->assertArrayNotHasKey('url', $n1); // no files on n1
 
-        $n2 = array_values(array_filter($cards, fn ($c) => 'n2' === $c['nodeId']))[0];
+        $n2 = array_values(array_filter($cards, fn ($c): bool => 'n2' === $c['nodeId']))[0];
         $this->assertSame('text2sound', $n2['capability']);
         $this->assertSame('audio', $n2['kind']);
         $this->assertSame('done', $n2['state']);
@@ -218,7 +218,7 @@ final class ResultAssemblerTest extends TestCase
         $result = $this->assembler->assemble($plan, $ctx);
         $cards = $result['metadata']['task_plan_render']['cards'];
 
-        $n2 = array_values(array_filter($cards, fn ($c) => 'n2' === $c['nodeId']))[0];
+        $n2 = array_values(array_filter($cards, fn ($c): bool => 'n2' === $c['nodeId']))[0];
         $this->assertSame('failed', $n2['state']);
         $this->assertSame('TTS provider unavailable', $n2['error']);
     }
@@ -236,7 +236,7 @@ final class ResultAssemblerTest extends TestCase
         $result = $this->assembler->assemble($plan, $ctx);
         $cards = $result['metadata']['task_plan_render']['cards'];
 
-        $n2 = array_values(array_filter($cards, fn ($c) => 'n2' === $c['nodeId']))[0];
+        $n2 = array_values(array_filter($cards, fn ($c): bool => 'n2' === $c['nodeId']))[0];
         $this->assertSame('skipped', $n2['state']);
     }
 
@@ -665,7 +665,7 @@ final class ResultAssemblerTest extends TestCase
         $result = $this->assembler->assemble($plan, $ctx);
         $cards = $result['metadata']['task_plan_render']['cards'];
 
-        $n1Card = array_values(array_filter($cards, fn ($c) => 'n1' === $c['nodeId']))[0];
+        $n1Card = array_values(array_filter($cards, fn ($c): bool => 'n1' === $c['nodeId']))[0];
         $this->assertSame('search', $n1Card['kind']);
         $this->assertSame('latest AI news', $n1Card['query']);
         $this->assertSame(3, $n1Card['resultsCount']);

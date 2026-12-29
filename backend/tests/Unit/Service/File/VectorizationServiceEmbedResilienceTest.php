@@ -127,7 +127,7 @@ final class VectorizationServiceEmbedResilienceTest extends TestCase
             ->willThrowException(new \RuntimeException('HTTP 500'));
 
         $this->aiFacade->method('embed')
-            ->willReturnCallback(fn (string $text) => [
+            ->willReturnCallback(fn (string $text): array => [
                 'embedding' => [1.0, 2.0],
                 'usage' => ['prompt_tokens' => 5, 'total_tokens' => 5],
             ]);
@@ -154,7 +154,7 @@ final class VectorizationServiceEmbedResilienceTest extends TestCase
             ]);
 
         $this->aiFacade->method('embed')
-            ->willReturnCallback(fn (string $text) => [
+            ->willReturnCallback(fn (string $text): array => [
                 'embedding' => [1.0, 2.0],
                 'usage' => ['prompt_tokens' => 4, 'total_tokens' => 4],
             ]);
@@ -237,7 +237,7 @@ final class VectorizationServiceEmbedResilienceTest extends TestCase
             ->willThrowException(new \RuntimeException('batch down'));
 
         $this->aiFacade->method('embed')
-            ->willReturnCallback(fn (string $text) => 'nan-chunk' === $text
+            ->willReturnCallback(fn (string $text): array => 'nan-chunk' === $text
                 ? ['embedding' => [NAN], 'usage' => ['prompt_tokens' => 1, 'total_tokens' => 1]]
                 : ['embedding' => [1.0], 'usage' => ['prompt_tokens' => 1, 'total_tokens' => 1]]
             );

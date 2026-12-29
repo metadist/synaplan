@@ -336,7 +336,7 @@ class ModelCatalogTest extends TestCase
             ->method('executeStatement')
             ->with(
                 $this->stringContains('INSERT INTO BMODELS'),
-                $this->callback(fn (array $params) => $params[0] === $model['id'] && $params[1] === $model['service'])
+                $this->callback(fn (array $params): bool => $params[0] === $model['id'] && $params[1] === $model['service'])
             );
 
         ModelCatalog::upsert($connection, $model);

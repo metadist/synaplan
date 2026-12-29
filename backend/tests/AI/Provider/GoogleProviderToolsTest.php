@@ -24,7 +24,7 @@ final class GoogleProviderToolsTest extends TestCase
         $json = (string) file_get_contents(
             dirname(__DIR__, 2).'/Fixtures/ai/tools/google/chat_function_call.json'
         );
-        $client = new MockHttpClient(static fn () => new MockResponse($json, [
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse($json, [
             'response_headers' => ['content-type' => 'application/json'],
         ]));
 
@@ -108,7 +108,7 @@ final class GoogleProviderToolsTest extends TestCase
         $sse = (string) file_get_contents(
             dirname(__DIR__, 2).'/Fixtures/ai/tools/google/stream_function_call.sse'
         );
-        $client = new MockHttpClient(static fn () => new MockResponse($sse, [
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse($sse, [
             'response_headers' => ['content-type' => 'text/event-stream'],
         ]));
 

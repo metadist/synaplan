@@ -111,7 +111,7 @@ class HuggingFaceProviderTest extends TestCase
     public function testChatStreamThrowsExceptionWithEmptyMessages(): void
     {
         $this->expectExceptionMessageContains('must not be empty');
-        $this->makeProvider()->chatStream([], static fn () => null, ['model' => 'm']);
+        $this->makeProvider()->chatStream([], static fn (): null => null, ['model' => 'm']);
     }
 
     public function testEmbedThrowsExceptionWithoutApiKey(): void
@@ -480,7 +480,7 @@ class HuggingFaceProviderTest extends TestCase
 
     public function testChatWrapsHttpErrorsAsProviderException(): void
     {
-        $client = new MockHttpClient(static fn () => new MockResponse('err', ['http_code' => 500]));
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse('err', ['http_code' => 500]));
 
         $this->expectException(ProviderException::class);
         $this->expectExceptionMessageContains('HuggingFace chat error');
@@ -493,7 +493,7 @@ class HuggingFaceProviderTest extends TestCase
 
     public function testChatPropagates402AsBillingProviderException(): void
     {
-        $client = new MockHttpClient(static fn () => new MockResponse('payment required', ['http_code' => 402]));
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse('payment required', ['http_code' => 402]));
 
         try {
             $this->makeProvider(httpClient: $client)->chat(
@@ -519,7 +519,7 @@ class HuggingFaceProviderTest extends TestCase
                 .'data: [DONE]'."\n",
         ];
 
-        $client = new MockHttpClient(static fn () => new MockResponse($chunks, [
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse($chunks, [
             'response_headers' => ['content-type' => 'text/event-stream'],
         ]));
 
@@ -561,7 +561,7 @@ class HuggingFaceProviderTest extends TestCase
                 .'data: [DONE]'."\n",
         ];
 
-        $client = new MockHttpClient(static fn () => new MockResponse($chunks, [
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse($chunks, [
             'response_headers' => ['content-type' => 'text/event-stream'],
         ]));
 
@@ -594,7 +594,7 @@ class HuggingFaceProviderTest extends TestCase
      */
     public function testChatStream402PreservesBillingMessageAndDoesNotEmitFinish(): void
     {
-        $client = new MockHttpClient(static fn () => new MockResponse('payment required', ['http_code' => 402]));
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse('payment required', ['http_code' => 402]));
 
         $invocations = [];
         $callback = static function (mixed $chunk) use (&$invocations): void {
@@ -623,7 +623,7 @@ class HuggingFaceProviderTest extends TestCase
      */
     public function testChatStream500PreservesHttpStatusAndDoesNotEmitFinish(): void
     {
-        $client = new MockHttpClient(static fn () => new MockResponse('upstream exploded', ['http_code' => 500]));
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse('upstream exploded', ['http_code' => 500]));
 
         $invocations = [];
         $callback = static function (mixed $chunk) use (&$invocations): void {
@@ -729,7 +729,7 @@ class HuggingFaceProviderTest extends TestCase
 
     public function testGenerateImage402PreservesBillingMessage(): void
     {
-        $client = new MockHttpClient(static fn () => new MockResponse('payment required', ['http_code' => 402]));
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse('payment required', ['http_code' => 402]));
 
         try {
             $this->makeProvider(httpClient: $client)->generateImage('cat', ['model' => 'm']);
@@ -745,7 +745,7 @@ class HuggingFaceProviderTest extends TestCase
         $json = (string) file_get_contents(
             dirname(__DIR__, 2).'/Fixtures/ai/tools/huggingface/chat_tool_calls.json'
         );
-        $client = new MockHttpClient(static fn () => new MockResponse($json, [
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse($json, [
             'response_headers' => ['content-type' => 'application/json'],
         ]));
 
@@ -771,7 +771,7 @@ class HuggingFaceProviderTest extends TestCase
         $sse = (string) file_get_contents(
             dirname(__DIR__, 2).'/Fixtures/ai/tools/huggingface/stream_tool_calls.sse'
         );
-        $client = new MockHttpClient(static fn () => new MockResponse($sse, [
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse($sse, [
             'response_headers' => ['content-type' => 'text/event-stream'],
         ]));
 

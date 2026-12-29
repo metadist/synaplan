@@ -6,6 +6,7 @@ namespace App\Tests\Unit\AI\Provider\OpenAI;
 
 use App\AI\Provider\OpenAI\OpenAIEmbedding;
 use App\Tests\Characterization\Support\OpenAIFixtures;
+use GuzzleHttp\Psr7\Response;
 use OpenAI\Responses\Embeddings\CreateResponse;
 use OpenAI\Testing\Enums\OverrideStrategy;
 use PHPUnit\Framework\TestCase;
@@ -16,7 +17,7 @@ final class OpenAIEmbeddingTest extends TestCase
 
     public function testTheWidthIsTruncatedOnlyWhereTheCallerAsksOnAVersionThreeModel(): void
     {
-        $vectors = static fn (int $count) => OpenAIFixtures::json(CreateResponse::fake(['data' => array_map(static fn (int $i): array => ['object' => 'embedding', 'index' => $i, 'embedding' => [0.5, $i]], range(0, $count - 1)), 'usage' => ['prompt_tokens' => 3, 'total_tokens' => 3]], null, OverrideStrategy::Replace)->toArray());
+        $vectors = static fn (int $count): Response => OpenAIFixtures::json(CreateResponse::fake(['data' => array_map(static fn (int $i): array => ['object' => 'embedding', 'index' => $i, 'embedding' => [0.5, $i]], range(0, $count - 1)), 'usage' => ['prompt_tokens' => 3, 'total_tokens' => 3]], null, OverrideStrategy::Replace)->toArray());
         $embedding = new OpenAIEmbedding($this->api([$vectors(1), $vectors(2)]));
 
         $one = $embedding->embed('Hello', ['model' => 'text-embedding-3-large', 'dimensions' => 1024]);

@@ -43,14 +43,14 @@ final class UpstreamRefusalTest extends TestCase
 
         for ($attempt = 0; $attempt < 5; ++$attempt) {
             try {
-                $breaker->execute(static fn () => throw $refusal, 'ai_provider_openaicompatible');
+                $breaker->execute(static fn (): never => throw $refusal, 'ai_provider_openaicompatible');
                 $this->fail('the refusal must reach the caller');
             } catch (ProviderException $e) {
                 $this->assertSame($refusal, $e);
             }
         }
 
-        $this->assertSame('still closed', $breaker->execute(static fn () => 'still closed', 'ai_provider_openaicompatible'));
+        $this->assertSame('still closed', $breaker->execute(static fn (): string => 'still closed', 'ai_provider_openaicompatible'));
     }
 
     public function testRefusalsDoNotCountAgainstTheModel(): void

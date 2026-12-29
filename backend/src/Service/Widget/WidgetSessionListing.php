@@ -35,7 +35,7 @@ final readonly class WidgetSessionListing
         $modeStats = $this->sessionRepository->countSessionsByMode($widgetId);
 
         // The last message of each chat, for the preview.
-        $chatIds = array_filter(array_map(static fn (WidgetSession $s) => $s->getChatId(), $result['sessions']));
+        $chatIds = array_filter(array_map(static fn (WidgetSession $s): ?int => $s->getChatId(), $result['sessions']));
         $lastMessages = [] !== $chatIds ? $this->messageRepository->getLastMessageTextForChats($chatIds) : [];
 
         return [

@@ -13,6 +13,7 @@ use App\Repository\UserRepository;
 use App\Service\Auth\ProviderDiagnosticsAccess;
 use App\Service\Chat\GuestChatConfig;
 use App\Service\Chat\GuestSessionService;
+use App\Service\Chat\Stream\StreamCaller;
 use App\Service\Chat\Stream\StreamCallerResolver;
 use App\Service\Chat\Stream\StreamRequestRejected;
 use App\Service\Http\LimitWindow;
@@ -44,7 +45,7 @@ final class StreamCallerResolverTest extends TestCase
 
         $resolver->resolve(self::widgetRequest('sess-1'), new InputBag(), null);
         $resolver->resolve(self::widgetRequest('sess-2'), new InputBag(), null);
-        $refused = $this->rejection(fn () => $resolver->resolve(self::widgetRequest('sess-3'), new InputBag(), null));
+        $refused = $this->rejection(fn (): StreamCaller => $resolver->resolve(self::widgetRequest('sess-3'), new InputBag(), null));
 
         self::assertSame(429, $refused->httpStatus);
         self::assertSame(WidgetConnectionLimit::REASON, $refused->payload['reason']);
@@ -59,7 +60,7 @@ final class StreamCallerResolverTest extends TestCase
         // What the widget's own message route does for a message from the same connection.
         self::assertNull($connections->refusal('wdg_1', self::widgetRequest('sess-1')));
 
-        $refused = $this->rejection(fn () => $this->resolver($connections)->resolve(self::widgetRequest('sess-1'), new InputBag(), null));
+        $refused = $this->rejection(fn (): StreamCaller => $this->resolver($connections)->resolve(self::widgetRequest('sess-1'), new InputBag(), null));
 
         self::assertSame(429, $refused->httpStatus);
         self::assertSame([], $this->sessionsLookedUp);
@@ -83,7 +84,7 @@ final class StreamCallerResolverTest extends TestCase
         $logger->expects(self::once())->method('warning')->with(self::stringContains('installation-wide limit'), ['setting' => 'GUEST_MESSAGE_GLOBAL_LIMIT']);
         $resolver = $this->resolver(guests: $this->guests($ceiling, $logger));
 
-        $refused = $this->rejection(fn () => $resolver->resolve(Request::create('/api/v1/messages/stream', 'POST'), new InputBag(['guestSession' => 'guest-1']), null));
+        $refused = $this->rejection(fn (): StreamCaller => $resolver->resolve(Request::create('/api/v1/messages/stream', 'POST'), new InputBag(['guestSession' => 'guest-1']), null));
 
         self::assertSame('guest_limit_reached', $refused->sseEvent, 'The guest sees the end of the trial, not an error');
         self::assertSame('signup_required', $refused->payload['action']);
@@ -105,7 +106,7 @@ final class StreamCallerResolverTest extends TestCase
         $request = self::widgetRequest('sess-1');
         $request->headers->set('X-Widget-Test-Mode', 'true');
 
-        $refused = $this->rejection(fn () => $this->resolver()->resolve($request, new InputBag(), null));
+        $refused = $this->rejection(fn (): StreamCaller => $this->resolver()->resolve($request, new InputBag(), null));
 
         self::assertSame(401, $refused->httpStatus);
         self::assertSame([], $this->sessionsLookedUp);

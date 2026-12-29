@@ -32,7 +32,7 @@ final class OpenAIResponsesFormat
     {
         return array_values(array_filter(
             $messages,
-            static fn (array $msg) => 'system' !== ($msg['role'] ?? '')
+            static fn (array $msg): bool => 'system' !== ($msg['role'] ?? '')
         ));
     }
 

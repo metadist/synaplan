@@ -177,7 +177,7 @@ class AnthropicProviderToolCallingTest extends TestCase
             ['model' => 'claude-haiku-4-5'] + $this->toolOptions(),
         );
 
-        $contentChunks = array_filter($received, static fn ($c) => is_array($c) && 'content' === ($c['type'] ?? null));
+        $contentChunks = array_filter($received, static fn ($c): bool => is_array($c) && 'content' === ($c['type'] ?? null));
         $this->assertSame([], $contentChunks);
 
         $calls = $result['tool_calls'];

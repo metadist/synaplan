@@ -328,7 +328,7 @@ class ModelRepository extends ServiceEntityRepository implements ResetInterface
         // This is necessary because Doctrine DQL doesn't support JSON_CONTAINS natively
         $models = $this->findByTag($tag, $activeOnly);
 
-        return array_filter($models, fn (Model $model) => $model->hasFeature($feature));
+        return array_filter($models, fn (Model $model): bool => $model->hasFeature($feature));
     }
 
     /**

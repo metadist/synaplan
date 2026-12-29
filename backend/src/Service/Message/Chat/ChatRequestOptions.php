@@ -136,7 +136,7 @@ final readonly class ChatRequestOptions
      */
     private static function withTokenCeiling(array $aiOptions, array $limits): array
     {
-        $limits = array_filter($limits, static fn ($v) => is_int($v) && $v > 0);
+        $limits = array_filter($limits, static fn ($v): bool => is_int($v) && $v > 0);
         if ([] !== $limits) {
             $aiOptions['max_tokens'] = min($limits);
         }

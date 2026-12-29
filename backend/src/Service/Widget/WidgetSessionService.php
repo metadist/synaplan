@@ -234,7 +234,7 @@ final class WidgetSessionService
 
         // Count actual user messages from DB (not messageCount, which isn't updated in human mode)
         $messages = $this->messageRepository->findChatHistory($ownerId, $chatId, 20, 50000);
-        $userMessages = array_filter($messages, fn ($m) => 'IN' === $m->getDirection());
+        $userMessages = array_filter($messages, fn ($m): bool => 'IN' === $m->getDirection());
         $userMessageCount = count($userMessages);
 
         $this->logger->info('Title generation check', [

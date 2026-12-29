@@ -480,7 +480,7 @@ class GuestChatController extends AbstractController
         // vanished on reload). AI-generated files are public-serve
         // (StaticUploadController) so the card media URLs load without auth.
         $messageData = array_map(
-            fn ($m) => $this->messageApiFormatter->format($m),
+            fn ($m): array => $this->messageApiFormatter->format($m),
             $messages
         );
 

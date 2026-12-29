@@ -203,7 +203,7 @@ final readonly class ChatApprovalAnswer
             'temperature' => 0.3,
             AiChatUsageMeter::USAGE_SOURCE => 'MULTITASK',
             AiChatUsageMeter::USAGE_CHAT_ID => $trigger->getChatId(),
-        ], static fn ($v) => null !== $v);
+        ], static fn ($v): bool => null !== $v);
 
         try {
             $response = $this->ai->chat([

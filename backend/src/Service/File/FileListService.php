@@ -278,7 +278,7 @@ final readonly class FileListService
     private function resolveVectorGroupKeys(array $files, array $allChunks): array
     {
         $legacyFileIds = array_filter(
-            array_map(fn (File $mf) => null === $mf->getGroupKey() ? $mf->getId() : null, $files)
+            array_map(fn (File $mf): ?int => null === $mf->getGroupKey() ? $mf->getId() : null, $files)
         );
 
         if (empty($legacyFileIds)) {

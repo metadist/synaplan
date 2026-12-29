@@ -58,7 +58,7 @@ final class RequestTimelineRecorderTest extends \PHPUnit\Framework\TestCase
         $chatReq->attributes->set('_route', 'api_messages_stream');
         $chatReq->attributes->set(RequestIdGenerator::ATTRIBUTE, 'req-chat-1');
         $recorder->onKernelRequest(new RequestEvent($kernel, $chatReq, HttpKernelInterface::MAIN_REQUEST));
-        $recorder->onKernelController(new ControllerEvent($kernel, static fn () => null, $chatReq, HttpKernelInterface::MAIN_REQUEST));
+        $recorder->onKernelController(new ControllerEvent($kernel, static fn (): null => null, $chatReq, HttpKernelInterface::MAIN_REQUEST));
         $context->setUserId(7);
         $context->recordDbQuery(4.2);
         $context->recordDbQuery(7.8);
@@ -87,7 +87,7 @@ final class RequestTimelineRecorderTest extends \PHPUnit\Framework\TestCase
         $gwReq->attributes->set('_route', 'messages_api_create');
         $gwReq->attributes->set(RequestIdGenerator::ATTRIBUTE, 'req-gw-2');
         $recorder->onKernelRequest(new RequestEvent($kernel, $gwReq, HttpKernelInterface::MAIN_REQUEST));
-        $recorder->onKernelController(new ControllerEvent($kernel, static fn () => null, $gwReq, HttpKernelInterface::MAIN_REQUEST));
+        $recorder->onKernelController(new ControllerEvent($kernel, static fn (): null => null, $gwReq, HttpKernelInterface::MAIN_REQUEST));
         $hook->after(
             new AiCall(
                 capability: AiCapability::Chat,
@@ -111,7 +111,7 @@ final class RequestTimelineRecorderTest extends \PHPUnit\Framework\TestCase
         $uploadReq->attributes->set('_route', 'api_files_upload');
         $uploadReq->attributes->set(RequestIdGenerator::ATTRIBUTE, 'req-upload-3');
         $recorder->onKernelRequest(new RequestEvent($kernel, $uploadReq, HttpKernelInterface::MAIN_REQUEST));
-        $recorder->onKernelController(new ControllerEvent($kernel, static fn () => null, $uploadReq, HttpKernelInterface::MAIN_REQUEST));
+        $recorder->onKernelController(new ControllerEvent($kernel, static fn (): null => null, $uploadReq, HttpKernelInterface::MAIN_REQUEST));
         $context->recordDbQuery(3.0);
         $recorder->onKernelTerminate(new TerminateEvent($kernel, $uploadReq, new Response('{"error":"server_busy"}', 503)));
 
@@ -243,7 +243,7 @@ final class RequestTimelineRecorderTest extends \PHPUnit\Framework\TestCase
         $request->attributes->set('_route', 'api_messages_stream');
 
         $recorder->onKernelRequest(new RequestEvent($kernel, $request, HttpKernelInterface::MAIN_REQUEST));
-        $recorder->onKernelController(new ControllerEvent($kernel, static fn () => null, $request, HttpKernelInterface::MAIN_REQUEST));
+        $recorder->onKernelController(new ControllerEvent($kernel, static fn (): null => null, $request, HttpKernelInterface::MAIN_REQUEST));
 
         $hook->after(
             new AiCall(

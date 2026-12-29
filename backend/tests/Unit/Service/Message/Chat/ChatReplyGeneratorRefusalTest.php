@@ -64,7 +64,7 @@ final class ChatReplyGeneratorRefusalTest extends TestCase
         $generator = $this->generator(static fn (): array => []);
         $reply = new ChatReply('', ['provider' => 'anthropic', 'model' => 'claude-fable-5-2'], finishReason: 'refusal');
 
-        $error = $this->rejection(fn () => $generator->settle($reply, $this->turn()));
+        $error = $this->rejection(fn (): array => $generator->settle($reply, $this->turn()));
 
         self::assertSame(ChatFailureReason::ContentFiltered, (new ChatFailureClassifier())->classify($error));
     }
@@ -74,7 +74,7 @@ final class ChatReplyGeneratorRefusalTest extends TestCase
         $generator = $this->generator(static fn (): array => []);
         $reply = new ChatReply('Here is the first half', ['provider' => 'openai', 'model' => 'gpt-5'], finishReason: 'content_filter');
 
-        $error = $this->rejection(fn () => $generator->settle($reply, $this->turn()));
+        $error = $this->rejection(fn (): array => $generator->settle($reply, $this->turn()));
 
         self::assertSame('content_filter', $error->getContext()['block_reason'] ?? null);
     }

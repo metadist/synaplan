@@ -79,8 +79,8 @@ final readonly class FeedbackExampleService
             }
 
             // Filter out empty values and sort by created desc
-            $feedbacks = array_filter($feedbacks, fn ($f) => !empty($f['value']));
-            usort($feedbacks, fn ($a, $b) => $b['created'] <=> $a['created']);
+            $feedbacks = array_filter($feedbacks, fn ($f): bool => !empty($f['value']));
+            usort($feedbacks, fn ($a, $b): int => $b['created'] <=> $a['created']);
         } catch (\Throwable $e) {
             $this->logger->warning('FeedbackExampleService: Failed to load feedbacks', [
                 'user_id' => $user->getId(),
@@ -334,11 +334,11 @@ PROMPT;
                 return [
                     'classification' => $parsed['classification'],
                     'summaryOptions' => array_map(
-                        fn (string $opt) => $this->normalizeSummary($opt, $text),
+                        fn (string $opt): string => $this->normalizeSummary($opt, $text),
                         $parsed['summaryOptions']
                     ),
                     'correctionOptions' => array_map(
-                        fn (string $opt) => $this->normalizeSummary($opt, $text),
+                        fn (string $opt): string => $this->normalizeSummary($opt, $text),
                         $parsed['correctionOptions']
                     ),
                     'relatedMemoryIds' => $memoryData['ids'],
@@ -388,7 +388,7 @@ PROMPT;
 
         $filterOptions = fn (array $opts): array => array_values(
             array_slice(
-                array_filter(array_map('trim', $opts), fn (string $o) => '' !== $o),
+                array_filter(array_map('trim', $opts), fn (string $o): bool => '' !== $o),
                 0,
                 5
             )
@@ -884,7 +884,7 @@ PROMPT;
         // Post-filter: remove sources below minimum score (Qdrant may return low-score results)
         $rawSources = array_values(array_filter(
             $rawSources,
-            fn (array $src) => $src['score'] >= $minResearch
+            fn (array $src): bool => $src['score'] >= $minResearch
         ));
 
         if ([] === $rawSources) {
@@ -894,7 +894,7 @@ PROMPT;
         }
 
         // Sort by score descending, limit to MAX_RESEARCH_SOURCES
-        usort($rawSources, fn ($a, $b) => $b['score'] <=> $a['score']);
+        usort($rawSources, fn ($a, $b): int => $b['score'] <=> $a['score']);
         $rawSources = array_slice($rawSources, 0, self::MAX_RESEARCH_SOURCES);
 
         // Reassign sequential IDs after sorting

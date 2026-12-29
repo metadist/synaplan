@@ -273,7 +273,7 @@ final class SortEvalCommand extends Command
             'invalid_topic_rate_pct' => $invalidTopicRate,
             'parse_failure_rate_pct' => $parseFailureRate,
             'per_topic' => array_map(
-                static fn (array $v) => $v['total'] > 0 ? round(($v['hits'] ?? 0) / $v['total'] * 100, 1) : 0.0,
+                static fn (array $v): float => $v['total'] > 0 ? round(($v['hits'] ?? 0) / $v['total'] * 100, 1) : 0.0,
                 $perTopic
             ),
             'confusion' => $confusion,

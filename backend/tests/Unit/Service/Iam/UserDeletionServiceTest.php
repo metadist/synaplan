@@ -50,7 +50,7 @@ final class UserDeletionServiceTest extends TestCase
     {
         $user = $this->user(42, 'ada@example.test');
         $eraser = $this->eraser('first', function (UserErasure $erasure): void {
-            $erasure->afterCommit(static fn () => throw new \RuntimeException('sidecar unreachable'));
+            $erasure->afterCommit(static fn (): never => throw new \RuntimeException('sidecar unreachable'));
             $erasure->afterCommit(function (): void {
                 $this->events[] = 'cleanup:second';
             });
@@ -72,7 +72,7 @@ final class UserDeletionServiceTest extends TestCase
     public function testAFailingEraserRollsBackLogsAndRethrows(): void
     {
         $user = $this->user(42, 'ada@example.test');
-        $failing = $this->eraser('failing', static fn () => throw new \RuntimeException('lock wait timeout'));
+        $failing = $this->eraser('failing', static fn (): never => throw new \RuntimeException('lock wait timeout'));
         $logger = $this->createMock(LoggerInterface::class);
         $logger->expects(self::once())->method('error')->with('Failed to delete user', self::anything());
 

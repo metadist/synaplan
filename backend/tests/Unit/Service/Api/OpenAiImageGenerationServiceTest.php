@@ -68,7 +68,7 @@ final class OpenAiImageGenerationServiceTest extends TestCase
             $facade,
             $this->gatewayModels($models, $this->createStub(ModelConfigService::class)),
             $rateLimit,
-            $http ?? new MockHttpClient(static fn () => throw new \LogicException('no HTTP expected')),
+            $http ?? new MockHttpClient(static fn (): never => throw new \LogicException('no HTTP expected')),
             new NullLogger(),
         );
     }

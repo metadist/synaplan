@@ -60,7 +60,7 @@ final class VectorStatsController extends AbstractController
             foreach ($stats->chunksByGroup as $name => $count) {
                 $groups[] = ['name' => (string) $name, 'chunks' => (int) $count];
             }
-            usort($groups, fn (array $a, array $b) => $b['chunks'] <=> $a['chunks']);
+            usort($groups, fn (array $a, array $b): int => $b['chunks'] <=> $a['chunks']);
 
             return $this->json([
                 'success' => true,
@@ -130,7 +130,7 @@ final class VectorStatsController extends AbstractController
             }
         }
 
-        $enrichedTopUsers = array_map(static fn (array $row) => [
+        $enrichedTopUsers = array_map(static fn (array $row): array => [
             'userId' => $row['userId'],
             'email' => $emailById[$row['userId']] ?? null,
             'level' => $levelById[$row['userId']] ?? null,

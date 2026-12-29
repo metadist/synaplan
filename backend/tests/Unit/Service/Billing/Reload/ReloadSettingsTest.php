@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Service\Billing\Reload;
 
 use App\Entity\User;
 use App\Repository\UserRepository;
+use App\Service\Billing\Reload\ReloadChoice;
 use App\Service\Billing\Reload\ReloadLimits;
 use App\Service\Billing\Reload\ReloadPayer;
 use App\Service\Billing\Reload\ReloadSettings;
@@ -88,7 +89,7 @@ final class ReloadSettingsTest extends TestCase
         $env = ['CONFIG_BILLING_RELOAD_MIN_EUR' => '5'];
 
         self::assertSame(5, $this->change($env)->apply($user, 5, null)->amountEur);
-        $this->expectRefusal(ReloadSettingsRejected::AMOUNT_TOO_LOW, 422, fn () => $this->change($env)->apply($user, 4, null));
+        $this->expectRefusal(ReloadSettingsRejected::AMOUNT_TOO_LOW, 422, fn (): ReloadChoice => $this->change($env)->apply($user, 4, null));
     }
 
     /** @return iterable<string, array{array<string, mixed>}> */
@@ -108,9 +109,9 @@ final class ReloadSettingsTest extends TestCase
         $user = $this->account(['subscription' => $subscription]);
 
         self::assertSame(ReloadPayer::Other, ReloadPayer::of($user));
-        $this->expectRefusal(ReloadSettingsRejected::PAYER_NOT_STRIPE, 409, fn () => $this->change()->apply($user, 30, null));
-        $this->expectRefusal(ReloadSettingsRejected::PAYER_NOT_STRIPE, 409, fn () => $this->change()->apply($user, null, true));
-        $this->expectRefusal(ReloadSettingsRejected::PAYER_NOT_STRIPE, 409, fn () => $this->change()->apply($user, 30, false));
+        $this->expectRefusal(ReloadSettingsRejected::PAYER_NOT_STRIPE, 409, fn (): ReloadChoice => $this->change()->apply($user, 30, null));
+        $this->expectRefusal(ReloadSettingsRejected::PAYER_NOT_STRIPE, 409, fn (): ReloadChoice => $this->change()->apply($user, null, true));
+        $this->expectRefusal(ReloadSettingsRejected::PAYER_NOT_STRIPE, 409, fn (): ReloadChoice => $this->change()->apply($user, 30, false));
         self::assertSame(0, $this->saves);
     }
 
@@ -156,7 +157,7 @@ final class ReloadSettingsTest extends TestCase
         self::assertSame(20, $choice->amountEur);
         self::assertFalse($choice->auto);
 
-        $this->expectRefusal(ReloadSettingsRejected::NEEDS_SAVED_CARD, 409, fn () => $this->change()->apply($user, null, true));
+        $this->expectRefusal(ReloadSettingsRejected::NEEDS_SAVED_CARD, 409, fn (): ReloadChoice => $this->change()->apply($user, null, true));
         self::assertSame(1, $this->saves);
     }
 
@@ -164,7 +165,7 @@ final class ReloadSettingsTest extends TestCase
     {
         $user = $this->account([]);
 
-        $this->expectRefusal(ReloadSettingsRejected::NEEDS_SAVED_CARD, 409, fn () => $this->change()->apply($user, 40, true));
+        $this->expectRefusal(ReloadSettingsRejected::NEEDS_SAVED_CARD, 409, fn (): ReloadChoice => $this->change()->apply($user, 40, true));
 
         self::assertSame(0, $this->saves);
         self::assertArrayNotHasKey('reload', $user->getPaymentDetails(), 'the amount of the same request is not stored either');
@@ -202,7 +203,7 @@ final class ReloadSettingsTest extends TestCase
         $user = $this->account(['subscription' => self::STRIPE], 'TEAM');
 
         // No amount was shown to this person, so there is none they could agree to.
-        $this->expectRefusal(ReloadSettingsRejected::AMOUNT_NOT_SET, 409, fn () => $this->change()->apply($user, null, true));
+        $this->expectRefusal(ReloadSettingsRejected::AMOUNT_NOT_SET, 409, fn (): ReloadChoice => $this->change()->apply($user, null, true));
         self::assertArrayNotHasKey('reload', $user->getPaymentDetails(), 'nothing was stored');
 
         $choice = $this->change()->apply($user, 40, true);
@@ -337,7 +338,7 @@ final class ReloadSettingsTest extends TestCase
 
         self::assertSame(ReloadPayer::None, ReloadPayer::of($user));
         self::assertFalse($this->settings()->of($user)->auto, 'a consent does not count while the subscription does not run');
-        $this->expectRefusal(ReloadSettingsRejected::NEEDS_SAVED_CARD, 409, fn () => $this->change()->apply($user, null, true));
+        $this->expectRefusal(ReloadSettingsRejected::NEEDS_SAVED_CARD, 409, fn (): ReloadChoice => $this->change()->apply($user, null, true));
         self::assertSame(40, $this->change()->apply($user, 40, null)->amountEur, 'the amount for a reload by hand can still be stored');
     }
 
@@ -365,7 +366,7 @@ final class ReloadSettingsTest extends TestCase
         self::assertNull(ReloadPayer::automaticSubscriptionId($user), 'a reload without a click may not');
         self::assertFalse($this->settings()->of($user)->auto);
         self::assertNull($this->settings()->of($user)->consentAt);
-        $this->expectRefusal(ReloadSettingsRejected::NEEDS_SAVED_CARD, 409, fn () => $this->change()->apply($user, null, true));
+        $this->expectRefusal(ReloadSettingsRejected::NEEDS_SAVED_CARD, 409, fn (): ReloadChoice => $this->change()->apply($user, null, true));
 
         $paid = $this->account(['subscription' => [...self::STRIPE, 'settled' => true], 'reload' => $user->getPaymentDetails()['reload']]);
         self::assertSame('sub_test_pro', ReloadPayer::automaticSubscriptionId($paid));
@@ -450,7 +451,7 @@ final class ReloadSettingsTest extends TestCase
         $unpaid = [...self::STRIPE, 'settled' => false];
         $user = $this->account(['subscription' => $unpaid, 'reload' => self::CONSENTED]);
 
-        $this->expectRefusal(ReloadSettingsRejected::AMOUNT_INVALID, 422, fn () => $this->change()->apply($user, 201, null));
+        $this->expectRefusal(ReloadSettingsRejected::AMOUNT_INVALID, 422, fn (): ReloadChoice => $this->change()->apply($user, 201, null));
 
         self::assertSame(self::CONSENTED, $user->getPaymentDetails()['reload']);
     }
@@ -505,7 +506,7 @@ final class ReloadSettingsTest extends TestCase
         self::assertSame(11, $after->amountEur, 'the amount shown is the minimum, not the 50 of the level');
         self::assertFalse($after->auto, 'the person agreed to 10; 11 is not charged without a click');
         self::assertSame(self::NOW - 60, $after->consentAt, 'the consent itself still stands');
-        $this->expectRefusal(ReloadSettingsRejected::AMOUNT_TOO_LOW, 422, fn () => $this->change($raised)->apply($user, null, true));
+        $this->expectRefusal(ReloadSettingsRejected::AMOUNT_TOO_LOW, 422, fn (): ReloadChoice => $this->change($raised)->apply($user, null, true));
 
         // The person stores an amount while the page shows the switch as off: it stays off.
         $chosenAgain = $this->change($raised)->apply($user, 11, null);
@@ -583,7 +584,7 @@ final class ReloadSettingsTest extends TestCase
     {
         $user = $this->account(['subscription' => self::STRIPE, 'reload' => ['amount_eur' => 30]]);
 
-        $this->expectRefusal(ReloadSettingsRejected::PER_PERIOD_INVALID, 422, fn () => $this->change()->apply($user, 40, null, $maxPerPeriod));
+        $this->expectRefusal(ReloadSettingsRejected::PER_PERIOD_INVALID, 422, fn (): ReloadChoice => $this->change()->apply($user, 40, null, $maxPerPeriod));
 
         self::assertSame(['amount_eur' => 30], $user->getPaymentDetails()['reload'], 'nothing is stored when one part is refused');
         self::assertSame(0, $this->saves);
@@ -593,7 +594,7 @@ final class ReloadSettingsTest extends TestCase
     {
         $user = $this->account(['subscription' => self::STRIPE]);
 
-        $this->expectRefusal(ReloadSettingsRejected::PER_PERIOD_INVALID, 422, fn () => $this->change(['CONFIG_BILLING_RELOAD_MAX_PER_PERIOD' => '0'])->apply($user, null, null, 1));
+        $this->expectRefusal(ReloadSettingsRejected::PER_PERIOD_INVALID, 422, fn (): ReloadChoice => $this->change(['CONFIG_BILLING_RELOAD_MAX_PER_PERIOD' => '0'])->apply($user, null, null, 1));
     }
 
     public function testTheBudgetLeftAtWhichAReloadStartsStaysUnderTheAmount(): void
@@ -601,14 +602,14 @@ final class ReloadSettingsTest extends TestCase
         $user = $this->account(['subscription' => self::STRIPE, 'reload' => ['amount_eur' => 20]]);
 
         self::assertSame(19.0, $this->change()->apply($user, null, null, null, 19)->triggerEur, 'one under the amount is the most');
-        $this->expectRefusal(ReloadSettingsRejected::TRIGGER_INVALID, 422, fn () => $this->change()->apply($user, null, null, null, 20));
-        $this->expectRefusal(ReloadSettingsRejected::TRIGGER_INVALID, 422, fn () => $this->change()->apply($user, null, null, null, 0));
-        $this->expectRefusal(ReloadSettingsRejected::TRIGGER_INVALID, 422, fn () => $this->change()->apply($user, null, null, null, 2.5));
-        $this->expectRefusal(ReloadSettingsRejected::TRIGGER_INVALID, 422, fn () => $this->change()->apply($user, null, null, null, '5'));
+        $this->expectRefusal(ReloadSettingsRejected::TRIGGER_INVALID, 422, fn (): ReloadChoice => $this->change()->apply($user, null, null, null, 20));
+        $this->expectRefusal(ReloadSettingsRejected::TRIGGER_INVALID, 422, fn (): ReloadChoice => $this->change()->apply($user, null, null, null, 0));
+        $this->expectRefusal(ReloadSettingsRejected::TRIGGER_INVALID, 422, fn (): ReloadChoice => $this->change()->apply($user, null, null, null, 2.5));
+        $this->expectRefusal(ReloadSettingsRejected::TRIGGER_INVALID, 422, fn (): ReloadChoice => $this->change()->apply($user, null, null, null, '5'));
 
         // It is read against the amount of the same change, not the one stored before it.
         self::assertSame(40.0, $this->change()->apply($user, 50, null, null, 40)->triggerEur);
-        $this->expectRefusal(ReloadSettingsRejected::TRIGGER_INVALID, 422, fn () => $this->change()->apply($user, 10, null, null, 10));
+        $this->expectRefusal(ReloadSettingsRejected::TRIGGER_INVALID, 422, fn (): ReloadChoice => $this->change()->apply($user, 10, null, null, 10));
         self::assertSame(['amount_eur' => 50, 'trigger_eur' => 40], $user->getPaymentDetails()['reload']);
     }
 
@@ -704,8 +705,8 @@ final class ReloadSettingsTest extends TestCase
     {
         $user = $this->account(['subscription' => ['source' => 'apple', 'status' => 'active']]);
 
-        $this->expectRefusal(ReloadSettingsRejected::PAYER_NOT_STRIPE, 409, fn () => $this->change()->apply($user, null, null, 2));
-        $this->expectRefusal(ReloadSettingsRejected::PAYER_NOT_STRIPE, 409, fn () => $this->change()->apply($user, null, null, null, 5));
+        $this->expectRefusal(ReloadSettingsRejected::PAYER_NOT_STRIPE, 409, fn (): ReloadChoice => $this->change()->apply($user, null, null, 2));
+        $this->expectRefusal(ReloadSettingsRejected::PAYER_NOT_STRIPE, 409, fn (): ReloadChoice => $this->change()->apply($user, null, null, null, 5));
     }
 
     /**

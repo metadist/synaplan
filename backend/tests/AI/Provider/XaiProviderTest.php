@@ -498,7 +498,7 @@ class XaiProviderTest extends TestCase
 
     public function testGenerateImageFailsLoudlyOnEmptyPayload(): void
     {
-        $client = new MockHttpClient(fn () => $this->jsonResponse(['data' => []]));
+        $client = new MockHttpClient(fn (): MockResponse => $this->jsonResponse(['data' => []]));
 
         $this->expectExceptionMessageContains('returned no images');
         $this->makeProvider(httpClient: $client)->generateImage('a red cube');
@@ -510,11 +510,11 @@ class XaiProviderTest extends TestCase
      */
     public function testGenerateImageReportsAModerationBlock(): void
     {
-        $topLevel = new MockHttpClient(fn () => $this->jsonResponse([
+        $topLevel = new MockHttpClient(fn (): MockResponse => $this->jsonResponse([
             'respect_moderation' => false,
             'data' => [],
         ]));
-        $perItem = new MockHttpClient(fn () => $this->jsonResponse([
+        $perItem = new MockHttpClient(fn (): MockResponse => $this->jsonResponse([
             'data' => [['respect_moderation' => false]],
         ]));
 
@@ -530,7 +530,7 @@ class XaiProviderTest extends TestCase
 
     public function testGenerateImageSurfacesOutOfCreditsClearly(): void
     {
-        $client = new MockHttpClient(fn () => $this->jsonResponse(['error' => ['message' => 'no funds']], 402));
+        $client = new MockHttpClient(fn (): MockResponse => $this->jsonResponse(['error' => ['message' => 'no funds']], 402));
 
         $this->expectExceptionMessageContains('out of credits');
         $this->makeProvider(httpClient: $client)->generateImage('a red cube');
@@ -775,7 +775,7 @@ class XaiProviderTest extends TestCase
 
     public function testStartVideoOperationFailsWhenRequestIdIsMissing(): void
     {
-        $client = new MockHttpClient(fn () => $this->jsonResponse(['status' => 'queued']));
+        $client = new MockHttpClient(fn (): MockResponse => $this->jsonResponse(['status' => 'queued']));
 
         $this->expectExceptionMessageContains('missing request_id');
         $this->makeProvider(httpClient: $client)->startVideoOperation('a red cube');
@@ -802,7 +802,7 @@ class XaiProviderTest extends TestCase
 
     public function testPollReturnsMediaUrlWhenDone(): void
     {
-        $client = new MockHttpClient(fn () => $this->jsonResponse([
+        $client = new MockHttpClient(fn (): MockResponse => $this->jsonResponse([
             'status' => 'done',
             'progress' => 100,
             'video' => ['url' => 'https://bucket.x.ai/req-123.mp4', 'respect_moderation' => true],
@@ -818,7 +818,7 @@ class XaiProviderTest extends TestCase
 
     public function testPollTreatsFailureAsTerminalWithMessage(): void
     {
-        $client = new MockHttpClient(fn () => $this->jsonResponse([
+        $client = new MockHttpClient(fn (): MockResponse => $this->jsonResponse([
             'status' => 'failed',
             'error' => ['message' => 'render crashed'],
         ]));
@@ -832,7 +832,7 @@ class XaiProviderTest extends TestCase
 
     public function testPollTreatsExpiredAsTerminal(): void
     {
-        $client = new MockHttpClient(fn () => $this->jsonResponse(['status' => 'expired']));
+        $client = new MockHttpClient(fn (): MockResponse => $this->jsonResponse(['status' => 'expired']));
 
         $result = $this->makeProvider(httpClient: $client)->pollVideoOperationOnce($this->videoHandle());
 
@@ -842,7 +842,7 @@ class XaiProviderTest extends TestCase
 
     public function testPollReportsModerationBlockInsteadOfMissingUrl(): void
     {
-        $client = new MockHttpClient(fn () => $this->jsonResponse([
+        $client = new MockHttpClient(fn (): MockResponse => $this->jsonResponse([
             'status' => 'done',
             'video' => ['url' => '', 'respect_moderation' => false],
         ]));
@@ -991,7 +991,7 @@ class XaiProviderTest extends TestCase
      */
     public function testSynthesizeDecodesABase64JsonEnvelope(): void
     {
-        $client = new MockHttpClient(fn () => $this->jsonResponse([
+        $client = new MockHttpClient(fn (): MockResponse => $this->jsonResponse([
             'audio' => base64_encode('DECODEDAUDIO'),
             'content_type' => 'audio/mpeg',
             'duration' => 1.5,
@@ -1016,7 +1016,7 @@ class XaiProviderTest extends TestCase
 
     public function testCodecDrivesFileExtensionAndStreamContentType(): void
     {
-        $client = new MockHttpClient(fn () => new MockResponse('WAVBYTES'));
+        $client = new MockHttpClient(fn (): MockResponse => new MockResponse('WAVBYTES'));
         $provider = $this->makeProvider(httpClient: $client);
 
         $filename = $provider->synthesize('hello', ['format' => 'wav']);
@@ -1034,7 +1034,7 @@ class XaiProviderTest extends TestCase
      */
     public function testHeaderlessCodecsKeepTheirOwnExtensionAndMimeType(): void
     {
-        $client = new MockHttpClient(fn () => new MockResponse('RAWPCM'));
+        $client = new MockHttpClient(fn (): MockResponse => new MockResponse('RAWPCM'));
         $provider = $this->makeProvider(httpClient: $client);
 
         $this->assertStringEndsWith('.pcm', $provider->synthesize('hello', ['format' => 'pcm']));
@@ -1070,7 +1070,7 @@ class XaiProviderTest extends TestCase
      */
     public function testSynthesizeStreamReplaysTheUnaryResultAndCleansUp(): void
     {
-        $client = new MockHttpClient(fn () => new MockResponse('STREAMED'));
+        $client = new MockHttpClient(fn (): MockResponse => new MockResponse('STREAMED'));
         $provider = $this->makeProvider(httpClient: $client);
 
         $this->assertFalse($provider->supportsStreaming());
@@ -1104,7 +1104,7 @@ class XaiProviderTest extends TestCase
 
     public function testGetVoicesFallsBackToTheBuiltInRoster(): void
     {
-        $client = new MockHttpClient(fn () => $this->jsonResponse(['error' => ['message' => 'boom']], 500));
+        $client = new MockHttpClient(fn (): MockResponse => $this->jsonResponse(['error' => ['message' => 'boom']], 500));
 
         $voices = $this->makeProvider(httpClient: $client)->getVoices();
 
@@ -1240,7 +1240,7 @@ class XaiProviderTest extends TestCase
     {
         file_put_contents($this->tempDir.'/clip.mp3', 'AUDIO');
 
-        $client = new MockHttpClient(fn () => $this->jsonResponse(['error' => ['message' => 'unsupported codec']], 400));
+        $client = new MockHttpClient(fn (): MockResponse => $this->jsonResponse(['error' => ['message' => 'unsupported codec']], 400));
 
         $this->expectExceptionMessageContains('unsupported codec');
         $this->makeProvider(httpClient: $client)->transcribe('clip.mp3');

@@ -87,7 +87,7 @@ final class OpenAIGatewayMediaController extends AbstractController
     #[OA\Response(response: 502, description: 'The embedding provider did not return a result')]
     public function embeddings(Request $request, #[CurrentUser] ?User $user): JsonResponse
     {
-        return $this->handle($request, $user, fn (User $caller, array $body, bool $gated) => $this->embeddings->create(
+        return $this->handle($request, $user, fn (User $caller, array $body, bool $gated): array => $this->embeddings->create(
             $caller,
             OpenAiEmbeddingsRequest::fromBody($body),
             $gated,
@@ -138,7 +138,7 @@ final class OpenAIGatewayMediaController extends AbstractController
     #[OA\Response(response: 502, description: 'The image provider did not return a result')]
     public function imageGenerations(Request $request, #[CurrentUser] ?User $user): JsonResponse
     {
-        return $this->handle($request, $user, fn (User $caller, array $body, bool $gated) => $this->images->create(
+        return $this->handle($request, $user, fn (User $caller, array $body, bool $gated): array => $this->images->create(
             $caller,
             OpenAiImageGenerationRequest::fromBody($body),
             $gated,

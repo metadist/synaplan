@@ -103,7 +103,7 @@ final class AgentController extends AbstractController
         \assert($user instanceof User);
 
         $agents = array_map(
-            fn ($agent) => $this->serializer->summary($agent),
+            fn ($agent): array => $this->serializer->summary($agent),
             $this->service->listOwned((int) $user->getId()),
         );
 

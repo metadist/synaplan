@@ -544,7 +544,7 @@ final class SharedTurnQueueTest extends KernelTestCase
     public static function whatStopSends(): iterable
     {
         yield 'stop-stream' => [static fn (CancelledTurns $turns, User $who, array $data) => $turns->stop($who, $data)];
-        yield 'save-cancelled' => [static fn (CancelledTurns $turns, User $who, array $data) => $turns->saveReply($who, $data)];
+        yield 'save-cancelled' => [static fn (CancelledTurns $turns, User $who, array $data): array => $turns->saveReply($who, $data)];
     }
 
     /**

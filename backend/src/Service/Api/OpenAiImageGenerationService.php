@@ -201,7 +201,7 @@ final readonly class OpenAiImageGenerationService
                     'images' => (float) \count($images),
                     'quality' => $options['quality'] ?? null,
                     'size' => $this->billedSize($images, $options['size'] ?? null),
-                ], static fn ($value) => null !== $value) + ImageTokenUsage::mediaUsageOf($images),
+                ], static fn ($value): bool => null !== $value) + ImageTokenUsage::mediaUsageOf($images),
                 'source' => 'OPENAI_API',
             ]);
         } catch (\Throwable $e) {
