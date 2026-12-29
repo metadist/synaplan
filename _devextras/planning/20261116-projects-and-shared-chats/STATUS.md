@@ -54,12 +54,68 @@ to them.
 | PJ31–PJ34, PJ22, PJ42, PJ43 | merged | in the section | The board of R2, flag off. See "2026-12-17 — R2 starts with the board" below. |
 | PJ55 | under way | #4111, #4114, #4183, #4199, #4201 | The board is still off. G14, G20, G34 and G37 are met. The fixed limits on items and files are gone (§0 #219). |
 | PJ56 | merged 2026-12-28, both parts | #4207, #4227 | Calendar files, flag off (`PROJECTS.CALENDAR_FEED_ENABLED`). Part 1: a date as an `.ics` file, and its place. Part 2: dates from a calendar file or an invitation in a mail, as proposals. The file part of G35 is met; the feed is PJ37. See "2026-12-28 — PJ56" below. |
-| PJ37, PJ58 | not started | — | The rest of R2, `06` §5 |
+| PJ37 | built, in review | this pull request | The project's dates as a calendar subscription, flag off (`PROJECTS.CALENDAR_FEED_ENABLED`). G22 and the feed part of G35 are met. The check by hand in Outlook, Thunderbird and Google Calendar is open. See "2026-12-29 — PJ37" below. |
+| PJ58 | not started | — | The rest of R2, `06` §5 |
 | PJ57 | under way | #4228 | Take a project with you as one ZIP, off by default, also in the phone app (§0 #152). G36 is met; `dates.ics` came in a second pull request. See "PJ57: a project as one ZIP" at the end. |
 | PJ12 | parts 1 and 2 merged, part 3 open | #4208, #4250, `feat/shared-chat-order` | Part 1: every message knows who wrote it, and a turn runs for that person. Part 2: "Can write" on a chat of a project, behind `PROJECTS.SHARING_ENABLED`, off. Part 3: the answers in such a chat come one after the other. See "PJ12, part 1" to "part 3" at the end. |
 | The rest of R3 and the final set | not started | — | `06` §5; every ☐ and Ask row of §0 waits for its step |
 
 ---
+
+## 2026-12-29 — PJ37: the calendar subscription
+
+**Built** (flag off; `1`, `paid`, `admins` or `0`)
+
+- "Add to my calendar" on the Calendar tab. A click makes the address; it is
+  copied or opened as `webcal://`, shown again later, renewed, switched off.
+- `GET /projects/feed/{token}.ics` gives the open and done dates from 90
+  days back on and the open tasks with a due day, through the writer of
+  PJ56. New table `BPROJECTMEMBERFEEDS`; the owner's four answers are §0
+  #228–#231.
+- The token is 32 random bytes, stored as SHA-256 and sealed. The path has
+  its own firewall without a sign-in and is masked in the application's
+  log. One address may be read 120 times per hour
+  (`PROJECTS_CALENDAR_FEED_LIMIT`); a renewed one starts from zero.
+- The answer may be kept but is asked for again at every read (`no-cache`
+  and an `ETag`), so a moved date and a renewed address count at once.
+
+**Gates**
+
+| Gate | Result |
+| --- | --- |
+| G22 | met: another member's private item is absent, a renewed or switched off address answers 404 at once, nothing `proposed` or `dropped` is in the feed. The right is asked at every read: nine ways to lose it, each the same 404 (`ProjectCalendarFeedTest`) |
+| G35, the feed | met: read back by `johngrogg/ics-parser`; a series keeps its hour over the clock change, a moved date keeps its `UID` and counts up, nine kinds of line break in a title make no second event |
+| Load | 5,000 dates: 0.20 s, unchanged (304) 0.07 s, inside the test container |
+
+**Walked by hand** on the running stack
+
+- Address: made, made twice, copied, shown again, renewed, switched off;
+  wrong, short, renewed and switched off ones give the same 404.
+- Right: account suspended or waiting for payment, project deleted or no
+  longer one's own, each of the three switches on `0` and `admins`, another
+  account and no sign-in on the four routes.
+- Contents: dropped, proposed, done and moved dates, another person's
+  private one; the zone of the project, the screen, the profile, and none.
+- A sealed value that cannot be opened, 5,000 dates (0.6 s, unchanged
+  0.13 s), 125 reads in a row (429 with `Retry-After`), a server error on
+  each button of the dialog. 320 px, dark, five languages.
+- No token in the server's log, also after `POST` and `PROPFIND`.
+- Safari and Calendar on an iPhone simulator (iOS 27.3, no account): copied,
+  opened with the button, subscribed. Times, series over the clock change,
+  all-day dates and the task were right; after a refresh the moved date
+  stood at its new time once and the removed one was gone. Calendar's own
+  screens of its first start (welcome, contacts, notifications, location)
+  swallow the subscription sheet; once they were answered, 7 of 7 openings
+  showed it. After the address was switched off, the dates already loaded
+  stayed in Calendar, and the dialog says so.
+
+**Not tried, and why:** Google Calendar, Outlook and Thunderbird (they need
+an account, a server the internet reaches, or are not installed), Calendar
+on a Mac (it holds real accounts), and `webcal://` out of the Synaplan phone
+app (needs a build of the app).
+
+**For operators:** a proxy that writes an access log writes the whole path
+of a feed, and with it the key (`docs/PROJECTS.md`, "Switches").
 
 ## 2026-12-28 — PJ56: calendar files
 

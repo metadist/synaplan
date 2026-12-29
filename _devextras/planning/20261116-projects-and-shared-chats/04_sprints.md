@@ -503,6 +503,9 @@ Later.
   part of G35: what the feed serves is read back by the parser. Checked
   once by hand in Outlook, Thunderbird, Apple Calendar and Google
   Calendar.
+- **2026-12-29:** built. An address is made with a click, shown again,
+  renewed and switched off (§0 #228–#231). The check by hand in the four
+  programs is still to be done, before PJ58.
 
 ### PJ38 — mail preview to decline, move and follow up
 

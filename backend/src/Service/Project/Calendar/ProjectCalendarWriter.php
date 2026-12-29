@@ -28,6 +28,8 @@ final readonly class ProjectCalendarWriter
     private const PRODID = '-//Synaplan//Projects//EN';
     private const DAY = 'Ymd';
     private const UTC_TIME = 'Ymd\THis\Z';
+    /** How often a subscribed calendar is asked to look again; each program decides for itself. */
+    private const REFRESH = 'PT1H';
 
     public function __construct(private ClockInterface $clock)
     {
@@ -45,14 +47,34 @@ final readonly class ProjectCalendarWriter
     }
 
     /**
+     * The calendar a person subscribed to: named after the project, with its
+     * tasks that have a due day beside its dates.
+     *
+     * @param list<ProjectItem> $items   items of the kinds date and task
+     * @param array<int, int>   $changes item id => how often its time changed ({@see ProjectDateVersions})
+     */
+    public function feed(string $name, array $items, array $changes, \DateTimeZone $zone): string
+    {
+        return $this->head(self::firstOfASeries($items), $zone, $name).$this->events($items, $changes, $zone).self::END;
+    }
+
+    /**
      * The file up to its first event. With {@see events()} and {@see END}
      * it writes more items than fit into memory, part by part.
      *
      * @param \DateTimeImmutable|null $first what {@see firstOfASeries()} says of all items that follow
+     * @param string|null             $name  the name of a calendar to subscribe to; null for a plain file
      */
-    public function head(?\DateTimeImmutable $first, \DateTimeZone $zone): string
+    public function head(?\DateTimeImmutable $first, \DateTimeZone $zone, ?string $name = null): string
     {
         $calendar = self::calendar();
+        if (null !== $name) {
+            $name = str_replace("\n", ' ', self::text($name));
+            $calendar->add('NAME', $name);
+            $calendar->add('X-WR-CALNAME', $name);
+            $calendar->add('X-PUBLISHED-TTL', self::REFRESH);
+            $calendar->add('REFRESH-INTERVAL', self::REFRESH, ['VALUE' => 'DURATION']);
+        }
         if (null !== $first && !self::isUtc($zone)) {
             CalendarZone::describe($calendar, $zone, $first, $this->clock->now());
         }

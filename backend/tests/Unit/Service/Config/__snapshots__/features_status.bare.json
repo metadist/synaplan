@@ -613,6 +613,7 @@
                     "PROJECTS_ENABLED",
                     "PROJECTS_BOARD_ENABLED",
                     "PROJECTS_CALENDAR_FEED_ENABLED",
+                    "PROJECTS_CALENDAR_FEED_LIMIT",
                     "PROJECTS_EXPORT_ENABLED",
                     "PROJECTS_SHARING_ENABLED"
                 ],

@@ -276,6 +276,7 @@ parameters:
     env(PROJECTS_ENABLED): ''
     env(PROJECTS_BOARD_ENABLED): ''
     env(PROJECTS_CALENDAR_FEED_ENABLED): ''
+    env(PROJECTS_CALENDAR_FEED_LIMIT): '120'
     env(PROJECTS_EXPORT_ENABLED): ''
     # Writing together in a project chat. Empty = the stored row decides, off by default.
     env(PROJECTS_SHARING_ENABLED): ''
@@ -1442,6 +1443,12 @@ services:
             $limiter: '@limiter.verification_resend_ip'
             $limit: '%env(int:VERIFICATION_RESEND_IP_LIMIT)%'
 
+    app.limit_window.project_calendar_feed:
+        class: App\Service\Http\LimitWindow
+        arguments:
+            $limiter: '@limiter.project_calendar_feed'
+            $limit: '%env(int:PROJECTS_CALENDAR_FEED_LIMIT)%'
+
     # File Processing Services
     App\Service\File\TikaClient:
         arguments:
@@ -1603,6 +1610,11 @@ services:
             $calendarEnvValue: '%env(PROJECTS_CALENDAR_FEED_ENABLED)%'
             $exportEnvValue: '%env(PROJECTS_EXPORT_ENABLED)%'
             $sharingEnvValue: '%env(PROJECTS_SHARING_ENABLED)%'
+
+    App\Service\Project\Calendar\ProjectFeedAddresses:
+        arguments:
+            $frontendUrl: '%env(FRONTEND_URL)%'
+            $appUrl: '%env(APP_URL)%'
 
     App\Service\Project\Export\ProjectExportFiles:
         arguments:
@@ -1904,6 +1916,11 @@ services:
 
     # Stamps the request correlation id onto every log record (see RequestIdSubscriber).
     App\Monolog\RequestIdProcessor:
+        tags:
+            - { name: monolog.processor }
+
+    # Keeps calendar subscription addresses out of every log (see ProjectCalendarFeed).
+    App\Monolog\CalendarFeedAddressMask:
         tags:
             - { name: monolog.processor }
 

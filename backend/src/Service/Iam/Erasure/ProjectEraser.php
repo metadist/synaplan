@@ -10,11 +10,11 @@ use App\Entity\ProjectBrief;
 use App\Entity\ProjectFile;
 use App\Entity\ProjectItem;
 use App\Entity\ProjectItemLog;
-use App\Repository\ProjectBoardOpensRepository;
-use App\Repository\ProjectBriefRepository;
-use App\Repository\ProjectFileRepository;
+use App\Entity\ProjectMemberFeed;
 use App\Repository\ProjectItemRepository;
+use App\Repository\ProjectMemberFeedRepository;
 use App\Repository\ProjectRepository;
+use App\Service\Project\ProjectSideRows;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AsTaggedItem;
 
@@ -30,9 +30,8 @@ final readonly class ProjectEraser implements UserDataEraserInterface
         private EntityManagerInterface $em,
         private ProjectRepository $projects,
         private ProjectItemRepository $items,
-        private ProjectFileRepository $files,
-        private ProjectBriefRepository $briefs,
-        private ProjectBoardOpensRepository $opens,
+        private ProjectSideRows $sideRows,
+        private ProjectMemberFeedRepository $feeds,
     ) {
     }
 
@@ -40,15 +39,15 @@ final readonly class ProjectEraser implements UserDataEraserInterface
     {
         foreach ($this->projects->findBy(['userId' => $erasure->userId]) as $project) {
             $this->items->deleteByProject((int) $project->getId());
-            $this->files->deleteByProject((int) $project->getId());
-            $this->briefs->deleteByProject((int) $project->getId());
-            $this->opens->deleteByProject((int) $project->getId());
+            $this->sideRows->deleteByProject((int) $project->getId());
             $this->em->remove($project);
         }
+        // The addresses of this person for projects of others.
+        $this->feeds->deleteByUser($erasure->userId);
     }
 
     public static function covers(): array
     {
-        return [Project::class, ProjectItem::class, ProjectItemLog::class, ProjectFile::class, ProjectBrief::class, ProjectBoardOpens::class];
+        return [Project::class, ProjectItem::class, ProjectItemLog::class, ProjectFile::class, ProjectBrief::class, ProjectBoardOpens::class, ProjectMemberFeed::class];
     }
 }

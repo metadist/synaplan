@@ -496,6 +496,37 @@ final class ProjectItemRepository extends ServiceEntityRepository
     }
 
     /**
+     * What a calendar subscription shows the person: the open and done dates
+     * that ended after `$since` or repeat, and the open tasks with a due day.
+     *
+     * @return list<ProjectItem> the oldest first
+     */
+    public function forFeed(int $projectId, int $viewerId, \DateTimeImmutable $since): array
+    {
+        /** @var list<ProjectItem> $rows */
+        $rows = $this->inFeed($projectId, $viewerId, $since)->getQuery()->getResult();
+
+        return $rows;
+    }
+
+    /**
+     * Everything of those items that a calendar file says, as plain columns:
+     * equal while nothing changed, and far cheaper than the items.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function feedState(int $projectId, int $viewerId, \DateTimeImmutable $since): array
+    {
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->inFeed($projectId, $viewerId, $since)
+            ->select('i.id, i.kind, i.state, i.title, i.detail, i.place, i.contact, i.startAt, i.endAt, i.allDay, i.rrule, i.updated')
+            ->getQuery()
+            ->getArrayResult();
+
+        return $rows;
+    }
+
+    /**
      * What the written status is about: the open tasks and dates everyone
      * in the project sees, in board order, cut in the database. An item
      * only its author sees is never part of a text all members read.
@@ -590,6 +621,19 @@ final class ProjectItemRepository extends ServiceEntityRepository
             ->andWhere('i.state = :open')
             ->setParameter('note', ProjectItem::KIND_NOTE)
             ->setParameter('open', ProjectItem::STATE_OPEN);
+    }
+
+    private function inFeed(int $projectId, int $viewerId, \DateTimeImmutable $since): QueryBuilder
+    {
+        return $this->visible($projectId, $viewerId)
+            ->andWhere('(i.kind = :date AND i.state IN (:shown) AND i.startAt IS NOT NULL AND (i.rrule IS NOT NULL OR COALESCE(i.endAt, i.startAt) >= :since))'
+                .' OR (i.kind = :task AND i.state = :open AND i.endAt IS NOT NULL)')
+            ->setParameter('date', ProjectItem::KIND_DATE)
+            ->setParameter('shown', [ProjectItem::STATE_OPEN, ProjectItem::STATE_DONE])
+            ->setParameter('since', $since)
+            ->setParameter('task', ProjectItem::KIND_TASK)
+            ->setParameter('open', ProjectItem::STATE_OPEN)
+            ->orderBy('i.id', 'ASC');
     }
 
     /** The plan order first, then by time, then the oldest first. */

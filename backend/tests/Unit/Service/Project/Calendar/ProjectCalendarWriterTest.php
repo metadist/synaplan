@@ -155,16 +155,16 @@ final class ProjectCalendarWriterTest extends TestCase
         $date->setPlace($text);
         $date->setContact($text);
 
-        $file = self::write([$date], [], 'Europe/Berlin');
-
-        self::assertCount(1, self::readBack($file));
-        self::assertCount(1, Reader::read($file)->select('VEVENT'));
-        self::assertDoesNotMatchRegularExpression('/^(ATTENDEE|ORGANIZER|URL|ATTACH|X-EVIL|BEGIN:VALARM)/m', $file);
-        self::assertSame(1, preg_match_all('/^BEGIN:VEVENT\r$/m', $file));
-        self::assertDoesNotMatchRegularExpression('/[\x{2028}\x{2029}\x{85}]/u', $file, 'some readers end a line there');
-        foreach (explode("\r\n", $file) as $line) {
-            self::assertLessThanOrEqual(75, \strlen($line));
-            self::assertTrue(mb_check_encoding($line, 'UTF-8'), 'a character is not cut in two');
+        foreach ([self::write([$date], [], 'Europe/Berlin'), (new ProjectCalendarWriter(new MockClock('2026-12-29')))->feed($text, [$date], [], new \DateTimeZone('Europe/Berlin'))] as $file) {
+            self::assertCount(1, self::readBack($file));
+            self::assertCount(1, Reader::read($file)->select('VEVENT'));
+            self::assertDoesNotMatchRegularExpression('/^(ATTENDEE|ORGANIZER|URL|ATTACH|X-EVIL|BEGIN:VALARM)/m', $file);
+            self::assertSame(1, preg_match_all('/^BEGIN:VEVENT\r$/m', $file));
+            self::assertDoesNotMatchRegularExpression('/[\x{2028}\x{2029}\x{85}]/u', $file, 'some readers end a line there');
+            foreach (explode("\r\n", $file) as $line) {
+                self::assertLessThanOrEqual(75, \strlen($line));
+                self::assertTrue(mb_check_encoding($line, 'UTF-8'), 'a character is not cut in two');
+            }
         }
     }
 
@@ -180,7 +180,7 @@ final class ProjectCalendarWriterTest extends TestCase
         yield 'long with emoji' => [str_repeat('👩‍👩‍👧 Übergabe, Schlüssel; ', 7)];
     }
 
-    /** Beside the dates of a project; a file of dates stays a file of dates. */
+    /** Beside the dates of a project, in the export and in the subscription; a file of dates stays a file of dates. */
     public function testATaskIsAWholeDayBesideTheDates(): void
     {
         $task = new ProjectItem(self::UUID, 1, ProjectItem::KIND_TASK, ProjectItem::STATE_OPEN, 'Pay the deposit', ProjectItem::SOURCE_MANUAL, 1);
@@ -190,19 +190,47 @@ final class ProjectCalendarWriterTest extends TestCase
 
         self::assertStringNotContainsString('VEVENT', $writer->write([$task], [], $zone));
 
-        $file = $writer->head(ProjectCalendarWriter::firstOfASeries([$task]), $zone).$writer->events([$task], [], $zone).ProjectCalendarWriter::END;
-        self::assertStringContainsString("\r\nDTSTART;VALUE=DATE:20270115\r\n", $file, 'the day it is in the zone');
-        self::assertStringContainsString("\r\nTRANSP:TRANSPARENT\r\n", $file);
-        self::assertStringNotContainsString('DTEND', $file);
-        self::assertStringNotContainsString('VTIMEZONE', $file);
-        self::assertSame([], Reader::read($file)->validate());
+        $parts = $writer->head(ProjectCalendarWriter::firstOfASeries([$task]), $zone).$writer->events([$task], [], $zone).ProjectCalendarWriter::END;
+        foreach ([$parts, $writer->feed('Kitchen', [$task], [], $zone)] as $file) {
+            self::assertStringContainsString("\r\nDTSTART;VALUE=DATE:20270115\r\n", $file, 'the day it is in the zone');
+            self::assertStringContainsString("\r\nTRANSP:TRANSPARENT\r\n", $file);
+            self::assertStringNotContainsString('DTEND', $file);
+            self::assertStringNotContainsString('VTIMEZONE', $file);
+            self::assertSame([], Reader::read($file)->validate());
+        }
 
         $task->setEndAt(new \DateTimeImmutable('2027-01-14', new \DateTimeZone('UTC')));
         $task->setAllDay(true);
-        self::assertStringContainsString("\r\nDTSTART;VALUE=DATE:20270114\r\n", $writer->events([$task], [], new \DateTimeZone('America/New_York')), 'a day stays the day');
+        foreach ([$writer->events([$task], [], new \DateTimeZone('America/New_York')), $writer->feed('Kitchen', [$task], [], new \DateTimeZone('America/New_York'))] as $file) {
+            self::assertStringContainsString("\r\nDTSTART;VALUE=DATE:20270114\r\n", $file, 'a day stays the day');
+        }
 
         $task->setEndAt(null);
         self::assertSame('', $writer->events([$task], [], $zone));
+        self::assertStringNotContainsString('VEVENT', $writer->feed('Kitchen', [$task], [], $zone));
+    }
+
+    /** One way to write an entry: the subscription and the export differ only in what the calendar says of itself. */
+    public function testTheSubscriptionHoldsWhatTheExportHolds(): void
+    {
+        $task = new ProjectItem('0b8f0e0a-52a5-4b52-9d0c-1f2f3a4b5c6e', 1, ProjectItem::KIND_TASK, ProjectItem::STATE_OPEN, 'Pay the deposit', ProjectItem::SOURCE_MANUAL, 1);
+        $task->setEndAt(new \DateTimeImmutable('2027-01-14 23:30', new \DateTimeZone('UTC')));
+        $series = new ProjectItem('0b8f0e0a-52a5-4b52-9d0c-1f2f3a4b5c6f', 1, ProjectItem::KIND_DATE, ProjectItem::STATE_OPEN, 'Site meeting', ProjectItem::SOURCE_MANUAL, 1);
+        $series->setStartAt(new \DateTimeImmutable('2027-03-15 17:00', new \DateTimeZone('UTC')));
+        $series->setRrule('FREQ=WEEKLY;COUNT=4');
+        $items = [self::date('Tasting', '2027-01-14 17:00'), $task, $series];
+        $zone = new \DateTimeZone('Europe/Berlin');
+        $writer = new ProjectCalendarWriter(new MockClock('2026-12-29'));
+
+        $feed = $writer->feed("Kitchen,\nnew", $items, [], $zone);
+        $file = $writer->head(ProjectCalendarWriter::firstOfASeries($items), $zone).$writer->events($items, [], $zone).ProjectCalendarWriter::END;
+
+        $own = '/^(NAME|X-WR-CALNAME|X-PUBLISHED-TTL|REFRESH-INTERVAL).*\r\n/m';
+        self::assertSame(4, preg_match_all($own, $feed));
+        self::assertSame(0, preg_match_all($own, $file));
+        self::assertSame($file, preg_replace($own, '', $feed));
+        self::assertStringContainsString("\r\nX-WR-CALNAME:Kitchen\\, new\r\n", $feed);
+        self::assertSame([], Reader::read($feed)->validate());
     }
 
     public function testTheStateAndTheNumberOfChangesAreInTheFile(): void
