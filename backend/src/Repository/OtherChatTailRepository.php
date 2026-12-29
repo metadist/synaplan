@@ -27,7 +27,8 @@ final readonly class OtherChatTailRepository
     /**
      * Verbatim tail of the user's most recently updated other chat. Widget
      * and guest chats are never the source, and neither is a chat in a
-     * project or a message that was written in one.
+     * project or a message that was written in one. A message whose memory
+     * was changed or deleted since is left out: it states the old value.
      *
      * @return list<Message> chronological (oldest first)
      */
@@ -59,7 +60,8 @@ final readonly class OtherChatTailRepository
 
         return array_values(array_filter(
             $this->messages->findChatHistory($userId, $chatId, $maxMessages, $maxTotalChars),
-            static fn (Message $message): bool => null === $message->getMeta(MessageMeta::KEY_PROJECT),
+            static fn (Message $message): bool => null === $message->getMeta(MessageMeta::KEY_PROJECT)
+                && null === $message->getMeta(MessageMeta::KEY_MEMORY_SUPERSEDED),
         ));
     }
 
@@ -98,5 +100,41 @@ final readonly class OtherChatTailRepository
             ->getResult();
 
         return $messages;
+    }
+
+    /**
+     * The stored text of those messages of the person that cite a memory
+     * (`[Memory:ID]`). Most messages cite none, so only the few that do are
+     * read.
+     *
+     * @param list<int> $messageIds
+     *
+     * @return array<int, string> message id => text
+     */
+    public function findTextsCitingAMemory(int $userId, array $messageIds): array
+    {
+        if ([] === $messageIds) {
+            return [];
+        }
+
+        /** @var list<array{id: int|string, text: string}> $rows */
+        $rows = $this->em->createQueryBuilder()
+            ->select('m.id AS id', 'm.text AS text')
+            ->from(Message::class, 'm')
+            ->where('m.id IN (:messageIds)')
+            ->andWhere('m.userId = :userId')
+            ->andWhere('m.text LIKE :citation')
+            ->setParameter('messageIds', $messageIds)
+            ->setParameter('userId', $userId)
+            ->setParameter('citation', '%[Memory%')
+            ->getQuery()
+            ->getArrayResult();
+
+        $texts = [];
+        foreach ($rows as $row) {
+            $texts[(int) $row['id']] = $row['text'];
+        }
+
+        return $texts;
     }
 }

@@ -106,13 +106,13 @@ final class KnowledgeContextFormatterTest extends TestCase
         ];
 
         // Budget fits both lines + rules but only one excerpt.
-        $block = $fmt->formatDigestContext($digests, 1000);
+        $block = $fmt->formatDigestContext($digests, 1200);
 
         $this->assertStringContainsString('first title', $block);
         $this->assertStringContainsString('second title', $block);
         $this->assertStringContainsString(str_repeat('x', 500), $block);
         $this->assertStringNotContainsString(str_repeat('y', 500), $block);
-        $this->assertLessThanOrEqual(1000, mb_strlen($block));
+        $this->assertLessThanOrEqual(1200, mb_strlen($block));
     }
 
     public function testFormatDigestContextReturnsEmptyWhenNoLineFits(): void
@@ -135,6 +135,69 @@ final class KnowledgeContextFormatterTest extends TestCase
         $this->assertStringContainsString('I prefer teal', $block);
         $this->assertStringContainsString('[Message:ID]', $block);
         $this->assertSame('', (new KnowledgeContextFormatter())->formatOtherChatTail([]));
+    }
+
+    /**
+     * #3527: the memory list is the current state, and each line says when
+     * the person last changed it.
+     */
+    public function testMemoriesCarryTheirDateAndTheRuleThatTheyAreCurrent(): void
+    {
+        $block = (new KnowledgeContextFormatter())->formatMemoriesContext([
+            ['id' => 9, 'key' => 'favorite_color', 'value' => 'Lieblingsfarbe ist grün', 'updated' => 1_777_636_800],
+            ['id' => 4, 'key' => 'city', 'value' => 'Berlin'],
+        ]);
+
+        $this->assertStringContainsString("[ID: 4] city: Berlin\n[ID: 9 | updated 2026-05-01] favorite_color: Lieblingsfarbe ist grün\n", $block);
+        $this->assertStringContainsString(KnowledgeContextFormatter::MEMORIES_ARE_CURRENT_RULE, $block);
+        $this->assertLessThan(
+            strpos($block, 'Only use memories'),
+            strpos($block, KnowledgeContextFormatter::MEMORIES_ARE_CURRENT_RULE),
+            'the rule that settles a contradiction stands before the rule about relevance',
+        );
+    }
+
+    public function testOlderMessagesSayThatTheMemoriesAreCurrent(): void
+    {
+        $fmt = new KnowledgeContextFormatter();
+
+        $this->assertStringContainsString(
+            KnowledgeContextFormatter::OLDER_MESSAGES_RULE,
+            $fmt->formatDigestContext([$this->digest(1, 'favorite colour teal')]),
+        );
+        $this->assertStringContainsString(
+            KnowledgeContextFormatter::OLDER_MESSAGES_RULE,
+            $fmt->formatOtherChatTail([$this->digest(1, 'favorite colour teal')]),
+        );
+    }
+
+    /**
+     * #3527: an older answer is quoted without its citations, so the model
+     * has no id of a memory that may be gone to copy.
+     */
+    public function testQuotedOlderMessagesReachThePromptWithoutTheirCitations(): void
+    {
+        $fmt = new KnowledgeContextFormatter();
+        $items = [
+            $this->digest(
+                77,
+                'Deine Lieblingsfarbe ist Teal. [Memory:1796649562357527]',
+                "Deine Lieblingsfarbe ist Teal. [Memory:1796649562357527]\nSiehe [Message:55] dazu.",
+            ),
+            $this->digest(78, 'only a citation as the excerpt', '[Memory:123]'),
+        ];
+
+        foreach ([$fmt->formatOtherChatTail($items), $fmt->formatDigestContext($items)] as $block) {
+            $this->assertStringContainsString("[Msg: 77 | 2026-05-01 | web] Deine Lieblingsfarbe ist Teal.\n", $block);
+            $this->assertStringContainsString("> Deine Lieblingsfarbe ist Teal.\n> Siehe dazu.\n", $block);
+            $this->assertStringContainsString("[Msg: 78 | 2026-05-01 | web] only a citation as the excerpt\n", $block);
+            $this->assertStringNotContainsString('1796649562357527', $block);
+            $this->assertStringNotContainsString('[Memory:', $block);
+            $this->assertStringNotContainsString('[Message:55]', $block);
+            $this->assertStringNotContainsString(">\n", $block, 'an excerpt that was only a citation leaves no empty quote');
+            // The rule how to cite stays: it is the block's own text.
+            $this->assertStringContainsString('cite as [Message:ID]', $block);
+        }
     }
 
     /**

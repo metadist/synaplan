@@ -19,6 +19,20 @@ import {
 // Use global i18n instance for translations outside Vue setup context
 const t = (key: string) => i18n.global.t(key)
 
+/** The stored memory for an id, also for one the model cut short (it drops trailing digits). */
+function findStored(list: UserMemory[], id: number): UserMemory | undefined {
+  const exact = list.find((m) => m.id === id)
+  const idStr = String(id)
+  if (exact || idStr.length < 10) {
+    return exact
+  }
+
+  return list.find((m) => {
+    const memIdStr = String(m.id)
+    return memIdStr.startsWith(idStr) || idStr.startsWith(memIdStr.slice(0, -1))
+  })
+}
+
 export const useMemoriesStore = defineStore('memories', () => {
   // Lazy-load composables to avoid calling them outside setup context
   const getNotifications = () => {
@@ -213,6 +227,7 @@ export const useMemoriesStore = defineStore('memories', () => {
 
       // Remove from local state
       memories.value = memories.value.filter((m) => m.id !== id)
+      goneIds.value.add(id)
 
       if (!options.silent) {
         const { success } = getNotifications()
@@ -272,26 +287,15 @@ export const useMemoriesStore = defineStore('memories', () => {
   // Track IDs we've already tried to fetch individually (to avoid repeated requests)
   const fetchedIndividualIds = new Set<number>()
 
-  // Fetch a single memory by ID and add to store if not present
-  // Also supports fuzzy matching for truncated IDs (AI sometimes drops trailing digits)
-  async function fetchMemoryById(id: number): Promise<UserMemory | null> {
-    const idStr = String(id)
+  // Ids the server says do not exist, and ids deleted here. A `[Memory:ID]`
+  // citation of one shows no badge and is not looked up again (#3527).
+  const goneIds = ref(new Set<number>())
 
-    // Skip if already in store (exact match)
-    let existing = memories.value.find((m) => m.id === id)
+  // Fetch a single memory by ID and add to store if not present
+  async function fetchMemoryById(id: number): Promise<UserMemory | null> {
+    const existing = findStored(memories.value, id)
     if (existing) {
       return existing
-    }
-
-    // Try fuzzy match (for truncated IDs)
-    if (idStr.length >= 10) {
-      existing = memories.value.find((m) => {
-        const memIdStr = String(m.id)
-        return memIdStr.startsWith(idStr) || idStr.startsWith(memIdStr.slice(0, -1))
-      })
-      if (existing) {
-        return existing
-      }
     }
 
     // Skip if we already tried and failed
@@ -304,12 +308,12 @@ export const useMemoriesStore = defineStore('memories', () => {
     try {
       const memory = await getMemoryById(id)
       if (memory) {
-        // Add to store
         memories.value.push(memory)
         return memory
       }
+      goneIds.value.add(id)
     } catch {
-      // Silently fail - memory doesn't exist or service unavailable
+      // The service could not be asked: the memory may still exist.
     }
 
     return null
@@ -329,6 +333,8 @@ export const useMemoriesStore = defineStore('memories', () => {
     totalCount,
     categoryCount,
 
+    goneIds,
+
     // Actions
     fetchMemories,
     fetchMemoryById,
@@ -342,6 +348,7 @@ export const useMemoriesStore = defineStore('memories', () => {
     init,
     $reset() {
       memories.value = []
+      goneIds.value = new Set()
       categoriesData.value = []
       loading.value = false
       error.value = null

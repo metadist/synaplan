@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Digest;
 
 use App\Entity\Message;
+use App\Service\Knowledge\CitationTags;
 use App\Service\Message\AiResponseSanitizer;
 
 /**
@@ -24,15 +25,18 @@ final class QuotedMessageText
      * Chat text plus extracted file text — file-only messages have an empty
      * `text` but still carry a digestable body in `fileText`. An AI answer
      * loses its stored `<think>` block: the reasoning is not what the user
-     * was told, and it must not become a reference title or excerpt.
+     * was told, and it must not become a reference title or excerpt. It
+     * also loses its `[Memory:ID]` and `[Message:ID]` citations: quoted in
+     * another chat they are ids the model copies, of memories that may be
+     * gone by then (#3527).
      */
     public static function body(Message $message): string
     {
-        $text = trim(AiResponseSanitizer::transcriptText(
+        $text = trim(CitationTags::strip(AiResponseSanitizer::transcriptText(
             $message->getText(),
             $message->getDirection(),
             $message->getProviderIndex(),
-        ));
+        )));
         $fileText = trim($message->getFileText());
         if ('' === $fileText) {
             return $text;

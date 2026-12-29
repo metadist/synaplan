@@ -134,6 +134,25 @@ final class UserMemoryRepository extends ServiceEntityRepository
         return array_map(static fn (array $row): int => (int) $row['id'], $rows);
     }
 
+    /**
+     * The ids of the user's active memories.
+     *
+     * @return list<int>
+     */
+    public function findActiveIds(int $userId): array
+    {
+        /** @var list<array{id: int|string}> $rows */
+        $rows = $this->createQueryBuilder('m')
+            ->select('m.id AS id')
+            ->where('m.userId = :userId')
+            ->andWhere('m.active = true')
+            ->setParameter('userId', $userId)
+            ->getQuery()
+            ->getArrayResult();
+
+        return array_map(static fn (array $row): int => (int) $row['id'], $rows);
+    }
+
     public function countActiveForUser(int $userId): int
     {
         return (int) $this->createQueryBuilder('m')

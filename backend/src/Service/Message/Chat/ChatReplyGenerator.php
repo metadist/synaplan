@@ -14,6 +14,7 @@ use App\Entity\Message;
 use App\Service\Chat\ProviderTranscriptCapture;
 use App\Service\Document\ChatDocumentOutput;
 use App\Service\Infrastructure\DatabaseConnectionRelease;
+use App\Service\Memory\MemoryCitationFilter;
 use App\Service\Message\ProgressCallback;
 use App\Service\Usage\FacadeMeteredChat;
 use Psr\Log\LoggerInterface;
@@ -49,6 +50,7 @@ final readonly class ChatReplyGenerator
         private ProviderTranscriptCapture $transcripts,
         private DatabaseConnectionRelease $connections,
         private StructuredOutputCapability $structuredOutput = new StructuredOutputCapability(),
+        private ?MemoryCitationFilter $memoryCitations = null,
     ) {
     }
 
@@ -110,8 +112,9 @@ final readonly class ChatReplyGenerator
     }
 
     /**
-     * Applies a document edit, refuses an answer the model cut off, and
-     * removes an echoed history stamp.
+     * Applies a document edit, refuses an answer the model cut off, removes
+     * an echoed history stamp, and takes out the citation of a memory the
+     * account no longer has.
      *
      * @return array{0: mixed, 1: array<string, mixed>} the answer and its metadata
      */
@@ -130,8 +133,12 @@ final readonly class ChatReplyGenerator
         $this->rejectCutOffAnswer($content, $reply->finishReason, (string) ($metadata['provider'] ?? 'unknown'), (string) ($metadata['model'] ?? 'unknown'));
 
         $unstamped = preg_replace(self::ECHOED_HISTORY_STAMP, '', $content, 1);
+        $content = is_string($unstamped) ? $unstamped : $content;
 
-        return [is_string($unstamped) ? $unstamped : $content, $metadata];
+        return [
+            $this->memoryCitations?->dropGone($content, $turn->message, $turn->personal->loadedMemories()) ?? $content,
+            $metadata,
+        ];
     }
 
     /**

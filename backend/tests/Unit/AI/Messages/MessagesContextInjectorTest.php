@@ -102,6 +102,7 @@ Cite a source as [1], [2], matching the Source numbers above. Only cite numbers 
 ## User Memories (relevant to this conversation):
 [ID: 1] pref: dark
 
+These memories are the user's current, confirmed state. Where an earlier message of this conversation or a quoted older conversation says something else, it is outdated: answer from the memory.
 Only use memories that are directly relevant to the user's current question. Ignore memories that are not clearly related.
 REFERENCES: Use [Memory:ID] (clickable). Rules:
 - ONE ID per bracket. Good: [Memory:42] and [Memory:15]. Bad: [Memory:42, 15].

@@ -11,6 +11,7 @@ use App\AI\StructuredOutput\StructuredOutputConfig;
 use App\AI\StructuredOutput\StructuredOutputSchema;
 use App\Entity\Message;
 use App\Entity\MessageDigest;
+use App\Entity\MessageMeta;
 use App\Entity\User;
 use App\Repository\MessageDigestRepository;
 use App\Repository\PromptRepository;
@@ -163,6 +164,24 @@ final class MessageDigestServiceTest extends TestCase
         $this->aiFacade->expects(self::never())->method('chat');
 
         $result = $this->service->digestBatch($this->user, $messages);
+
+        self::assertSame(1, $result['scanned']);
+        self::assertSame(0, $result['created']);
+    }
+
+    /**
+     * #3527: the message a changed memory was taken from states the old
+     * value. It is passed by like a digested one.
+     */
+    public function testAMessageWhoseMemoryChangedNeverReachesTheModel(): void
+    {
+        $superseded = $this->makeMessage(101, 'Merk dir: meine Lieblingsfarbe ist Teal.');
+        $superseded->setMeta(MessageMeta::KEY_MEMORY_SUPERSEDED, '1');
+
+        $this->digestRepository->method('findDigestedMessageIds')->willReturn([]);
+        $this->aiFacade->expects(self::never())->method('chat');
+
+        $result = $this->service->digestBatch($this->user, [$superseded]);
 
         self::assertSame(1, $result['scanned']);
         self::assertSame(0, $result['created']);

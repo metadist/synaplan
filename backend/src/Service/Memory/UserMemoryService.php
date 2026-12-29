@@ -27,7 +27,7 @@ use Psr\Log\LoggerInterface;
 final readonly class UserMemoryService
 {
     private const MAX_MEMORIES_PER_USER = 500;
-    private const HIDDEN_CATEGORIES = [
+    public const HIDDEN_CATEGORIES = [
         'feedback_negative',
         'feedback_positive',
         'feedback_false_positive',
@@ -43,6 +43,7 @@ final readonly class UserMemoryService
         private EmbeddingMetadataService $embeddingMetadata,
         private MemoryEmbeddingModelResolver $memoryEmbeddingResolver,
         private LoggerInterface $logger,
+        private MemorySourceRetirement $sourceRetirement,
     ) {
     }
 
@@ -186,6 +187,7 @@ final readonly class UserMemoryService
             throw new \InvalidArgumentException('Key must be at least 3 characters');
         }
 
+        $staleSource = $this->sourceRetirement->staleSource($memory, $value, $messageId);
         $memory->update(
             category: $category ?? $memory->getCategory(),
             key: $finalKey,
@@ -196,6 +198,7 @@ final readonly class UserMemoryService
         );
         $this->memoryRepository->save($memory);
         $this->indexMemoryBestEffort($memory, $user);
+        $this->sourceRetirement->retire($user->getId(), $staleSource);
 
         $this->logger->info('Memory updated', ['memory_id' => $memoryId]);
 
@@ -213,10 +216,8 @@ final readonly class UserMemoryService
         }
 
         $this->memoryRepository->remove($memory);
-        $this->deleteIndexEntryBestEffort(
-            "mem_{$user->getId()}_{$memoryId}",
-            $namespace ?? $memory->getNamespace(),
-        );
+        $this->deleteIndexEntryBestEffort("mem_{$user->getId()}_{$memoryId}", $namespace ?? $memory->getNamespace());
+        $this->sourceRetirement->retire($user->getId(), $this->sourceRetirement->staleSource($memory));
         $this->logger->info('Memory deleted', ['memory_id' => $memoryId]);
     }
 
@@ -989,7 +990,6 @@ final readonly class UserMemoryService
             return $text;
         }
 
-        // Extract all unique memory IDs to avoid repeated Qdrant lookups
         preg_match_all('/\[Memory\s*:\s*(\d+)\.{0,3}\]/i', $text, $allMatches);
         $uniqueIds = array_unique(array_map('intval', $allMatches[1]));
 

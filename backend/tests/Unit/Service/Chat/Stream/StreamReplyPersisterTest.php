@@ -11,6 +11,7 @@ use App\Entity\MessageMeta;
 use App\Entity\User;
 use App\Repository\ChatRepository;
 use App\Repository\FileRepository;
+use App\Repository\UserMemoryRepository;
 use App\Service\Chat\Loop\ChatLoopTurn;
 use App\Service\Chat\Stream\ContinuationSeam;
 use App\Service\Chat\Stream\StreamCaller;
@@ -26,6 +27,7 @@ use App\Service\Chat\Stream\StreamUserInput;
 use App\Service\Infrastructure\PerfTimer;
 use App\Service\Media\MediaCancellationStore;
 use App\Service\Media\MediaJobRebinder;
+use App\Service\Memory\MemoryCitationFilter;
 use App\Service\Project\ProjectMemoryWall;
 use App\Service\Realtime\SseWriter;
 use App\Service\Usage\TurnUsageRows;
@@ -35,6 +37,7 @@ use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 
 /**
  * The stored text of a streamed reply never shows a raw document envelope.
@@ -254,6 +257,39 @@ final class StreamReplyPersisterTest extends TestCase
         $this->persister()->keepUnfinishedContinuation($this->state(), $relay);
     }
 
+    /**
+     * #3527: the stored answer does not cite a memory the account no longer
+     * has. One the turn loaded, and one that still exists, keep their badge.
+     */
+    public function testTheStoredAnswerDoesNotCiteAMemoryThatIsGone(): void
+    {
+        $memories = $this->createMock(UserMemoryRepository::class);
+        $memories->expects(self::once())->method('filterActiveIds')->with(7, [1796649562357527])->willReturn([]);
+
+        [$reply] = $this->persist(
+            'Deine Lieblingsfarbe ist Teal. [Memory:1796649562357527] Du wohnst in Münster. [Memory:42]',
+            'chat',
+            ['memories' => [['id' => 42, 'key' => 'city', 'value' => 'Münster']]],
+            $this->chat(),
+            memories: $memories,
+        );
+
+        self::assertSame('Deine Lieblingsfarbe ist Teal. Du wohnst in Münster. [Memory:42]', $reply->text);
+        self::assertSame($reply->text, $reply->outgoing->getText());
+    }
+
+    public function testInAChatSeveralPeopleWriteInNoMemoryIsLookedUp(): void
+    {
+        $memories = $this->createMock(UserMemoryRepository::class);
+        $memories->expects(self::never())->method('filterActiveIds');
+
+        $question = (new Message())->setUserId(7)->setChatId(3)->setProviderIndex('WEB')->setText('Welche Farbe mag ich?');
+
+        [$reply] = $this->persist('Teal. [Memory:42]', 'chat', [], $this->chat(), question: $question, shared: true, memories: $memories);
+
+        self::assertSame('Teal. [Memory:42]', $reply->text);
+    }
+
     private function chat(): Chat
     {
         $chat = (new Chat())->setUserId(7);
@@ -272,7 +308,7 @@ final class StreamReplyPersisterTest extends TestCase
      *
      * @return array{0: StreamReply, 1: list<array<string, mixed>>, 2: Message}
      */
-    private function persist(string $responseText, string $topic, array $metadata = [], ?Chat $chat = null, ?Message $continued = null, ?Message $question = null, bool $shared = false): array
+    private function persist(string $responseText, string $topic, array $metadata = [], ?Chat $chat = null, ?Message $continued = null, ?Message $question = null, bool $shared = false, ?UserMemoryRepository $memories = null): array
     {
         $turn = $this->turn();
         $state = $this->state($turn);
@@ -289,7 +325,7 @@ final class StreamReplyPersisterTest extends TestCase
 
         ob_start();
         try {
-            $reply = $this->persister($shared)->persist($sse, $turn, $state, [
+            $reply = $this->persister($shared, $memories)->persist($sse, $turn, $state, [
                 'success' => true,
                 'classification' => ['topic' => $topic, 'language' => 'en'],
                 'response' => ['content' => $responseText, 'metadata' => $metadata],
@@ -330,10 +366,11 @@ final class StreamReplyPersisterTest extends TestCase
         return $state;
     }
 
-    private function persister(bool $shared = false): StreamReplyPersister
+    private function persister(bool $shared = false, ?UserMemoryRepository $memories = null): StreamReplyPersister
     {
         $chats = $this->createStub(ChatRepository::class);
         $chats->method('find')->willReturn($this->chat());
+        $wall = new ProjectMemoryWall($chats, $shared ? ChatOfOnePerson::joinedByOthers() : ChatOfOnePerson::shared());
 
         return new StreamReplyPersister(
             $this->em,
@@ -341,7 +378,8 @@ final class StreamReplyPersisterTest extends TestCase
             new StreamMessageMeta($this->logger),
             $this->createStub(MediaJobRebinder::class),
             $this->logger,
-            new ProjectMemoryWall($chats, $shared ? ChatOfOnePerson::joinedByOthers() : ChatOfOnePerson::shared()),
+            $wall,
+            memoryCitations: null !== $memories ? new MemoryCitationFilter($memories, $wall, new NullLogger()) : null,
         );
     }
 }

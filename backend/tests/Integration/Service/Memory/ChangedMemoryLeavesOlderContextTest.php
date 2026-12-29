@@ -1,0 +1,221 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Integration\Service\Memory;
+
+use App\Entity\Chat;
+use App\Entity\Message;
+use App\Entity\MessageDigest;
+use App\Entity\MessageMeta;
+use App\Entity\User;
+use App\Entity\UserMemory;
+use App\Repository\MessageDigestRepository;
+use App\Repository\MessageRepository;
+use App\Repository\OtherChatTailRepository;
+use App\Repository\UserMemoryRepository;
+use App\Service\Digest\DigestSearchService;
+use App\Service\Memory\UserMemoryService;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+
+/**
+ * #3527 against the real database: once a memory is changed or deleted, the
+ * message it was taken from stops coming back as older context. Its digest
+ * is inactive, it is marked so it gets no new one, and another chat does
+ * not quote it. The messages around it stay.
+ */
+final class ChangedMemoryLeavesOlderContextTest extends KernelTestCase
+{
+    private const OWNER_ID = 987_655_301;
+    private const MEMORY_ID = 1_987_655_301_000;
+    private const DIGEST_ID = 1_987_655_301_500;
+
+    private EntityManagerInterface $em;
+    private MessageRepository $messages;
+    private MessageDigestRepository $digests;
+    private OtherChatTailRepository $tail;
+    private UserMemoryRepository $memories;
+    private UserMemoryService $service;
+
+    protected function setUp(): void
+    {
+        self::bootKernel();
+        $container = static::getContainer();
+        $this->em = $container->get(EntityManagerInterface::class);
+        $this->messages = $container->get(MessageRepository::class);
+        $this->digests = $container->get(MessageDigestRepository::class);
+        $this->tail = $container->get(OtherChatTailRepository::class);
+        $this->memories = $container->get(UserMemoryRepository::class);
+        $this->service = $container->get(UserMemoryService::class);
+    }
+
+    public function testAnEditedMemoryTakesTheMessageItCameFromOutOfTheOlderContext(): void
+    {
+        [$source, $current] = $this->aMemoryWithItsSourceMessage();
+
+        $this->service->updateMemory(self::MEMORY_ID, $this->owner(), 'Lieblingsfarbe ist grün');
+        $this->em->clear();
+
+        $this->assertLeftTheOlderContext($source, $current);
+        self::assertSame('Lieblingsfarbe ist grün', $this->memories->findForUser(self::MEMORY_ID, self::OWNER_ID)?->getValue());
+    }
+
+    public function testADeletedMemoryTakesTheMessageItCameFromOutOfTheOlderContext(): void
+    {
+        [$source, $current] = $this->aMemoryWithItsSourceMessage();
+
+        $this->service->deleteMemory(self::MEMORY_ID, $this->owner());
+        $this->em->clear();
+
+        $this->assertLeftTheOlderContext($source, $current);
+        self::assertNull($this->memories->findForUser(self::MEMORY_ID, self::OWNER_ID));
+    }
+
+    /**
+     * The answers that were written from the memory cite it. While the
+     * memory is there, another chat may quote them: the memory's line in
+     * the prompt is the current state. Once it is deleted nothing corrects
+     * them, so they are quoted no longer.
+     */
+    public function testADeletedMemoryTakesTheAnswersWrittenFromItOutOfTheOlderContext(): void
+    {
+        $other = $this->chat(time() - 600);
+        $this->message($other, 'Welche Farbe mag ich?');
+        $this->message($other, 'Deine Lieblingsfarbe ist Teal [Memory:'.self::MEMORY_ID.'].', 'OUT');
+        $this->message($other, 'Und ich wohne in Münster.');
+        $current = (int) $this->chat(time())->getId();
+        $this->memories->save(new UserMemory(
+            id: self::MEMORY_ID,
+            userId: self::OWNER_ID,
+            category: 'preferences',
+            key: 'favorite_color',
+            value: 'Lieblingsfarbe ist Teal',
+            source: UserMemory::SOURCE_AUTO_DETECTED,
+        ));
+        $search = static::getContainer()->get(DigestSearchService::class);
+
+        self::assertSame(
+            ['Welche Farbe mag ich?', 'Deine Lieblingsfarbe ist Teal.', 'Und ich wohne in Münster.'],
+            array_column($search->recentOtherChatTail(self::OWNER_ID, $current), 'excerpt'),
+            'quoted without its citation while the memory is there',
+        );
+
+        $this->service->deleteMemory(self::MEMORY_ID, $this->owner());
+        $this->em->clear();
+
+        self::assertSame(
+            ['Welche Farbe mag ich?', 'Und ich wohne in Münster.'],
+            array_column($search->recentOtherChatTail(self::OWNER_ID, $current), 'excerpt'),
+        );
+    }
+
+    public function testARenamedMemoryKeepsItsMessage(): void
+    {
+        [$source, $current] = $this->aMemoryWithItsSourceMessage();
+
+        $this->service->updateMemory(self::MEMORY_ID, $this->owner(), 'Lieblingsfarbe ist Teal', key: 'colour');
+        $this->em->clear();
+
+        self::assertCount(1, $this->digests->findActiveByUserAndMessageIds(self::OWNER_ID, [$source]));
+        self::assertNull($this->messages->find($source)?->getMeta(MessageMeta::KEY_MEMORY_SUPERSEDED));
+        self::assertSame(
+            ['Merk dir: meine Lieblingsfarbe ist Teal.', 'Und ich wohne in Münster.'],
+            $this->tailOf($current),
+        );
+    }
+
+    /**
+     * @return array{0: int, 1: int} the id of the source message and of the chat the person writes in now
+     */
+    private function aMemoryWithItsSourceMessage(): array
+    {
+        $other = $this->chat(time() - 600);
+        $source = $this->message($other, 'Merk dir: meine Lieblingsfarbe ist Teal.');
+        $this->message($other, 'Und ich wohne in Münster.');
+        $current = $this->chat(time());
+
+        $digest = (new MessageDigest())
+            ->setUserId(self::OWNER_ID)
+            ->setChatId((int) $other->getId())
+            ->setMessageId((int) $source->getId())
+            ->setTitle('Lieblingsfarbe ist Teal')
+            ->setChannel('web')
+            ->setSourceDate($source->getUnixTimestamp())
+            ->setActive(true)
+            ->setCreated(time());
+        self::assertNotNull($this->digests->upsert($digest, static fn (): int => self::DIGEST_ID));
+
+        $this->memories->save(new UserMemory(
+            id: self::MEMORY_ID,
+            userId: self::OWNER_ID,
+            category: 'preferences',
+            key: 'favorite_color',
+            value: 'Lieblingsfarbe ist Teal',
+            source: UserMemory::SOURCE_AUTO_DETECTED,
+            messageId: (int) $source->getId(),
+        ));
+        self::assertCount(1, $this->digests->findActiveByUserAndMessageIds(self::OWNER_ID, [(int) $source->getId()]));
+
+        return [(int) $source->getId(), (int) $current->getId()];
+    }
+
+    private function assertLeftTheOlderContext(int $source, int $current): void
+    {
+        self::assertSame([], $this->digests->findActiveByUserAndMessageIds(self::OWNER_ID, [$source]), 'its digest is inactive');
+        self::assertSame(
+            [$source],
+            $this->digests->findDigestedMessageIds(self::OWNER_ID, [$source]),
+            'the row stays, so the digest job does not write it again',
+        );
+        self::assertSame('1', $this->messages->find($source)?->getMeta(MessageMeta::KEY_MEMORY_SUPERSEDED));
+        self::assertSame(['Und ich wohne in Münster.'], $this->tailOf($current), 'another chat quotes the rest of that chat only');
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function tailOf(int $currentChatId): array
+    {
+        return array_map(
+            static fn (Message $message): string => $message->getText(),
+            $this->tail->findRecentOtherChatTail(self::OWNER_ID, $currentChatId),
+        );
+    }
+
+    private function owner(): User
+    {
+        $owner = $this->createStub(User::class);
+        $owner->method('getId')->willReturn(self::OWNER_ID);
+
+        return $owner;
+    }
+
+    private function chat(int $updatedAt): Chat
+    {
+        $chat = (new Chat())->setUserId(self::OWNER_ID)->setTitle('Memory chat')->setSource(Chat::SOURCE_WEB);
+        $chat->setUpdatedAt(new \DateTime('@'.$updatedAt));
+        $this->em->persist($chat);
+        $this->em->flush();
+
+        return $chat;
+    }
+
+    private function message(Chat $chat, string $text, string $direction = 'IN'): Message
+    {
+        $message = (new Message())
+            ->setUserId($chat->getUserId())
+            ->setChat($chat)
+            ->setText($text)
+            ->setDirection($direction)
+            ->setTrackingId(time())
+            ->setProviderIndex('WEB')
+            ->setTopic('CHAT')
+            ->setDateTime(date('YmdHis'))
+            ->setUnixTimestamp(time());
+        $this->em->persist($message);
+        $this->em->flush();
+
+        return $message;
+    }
+}

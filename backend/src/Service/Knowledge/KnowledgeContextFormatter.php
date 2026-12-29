@@ -25,6 +25,17 @@ final class KnowledgeContextFormatter
     public const FILE_PART_RULE = 'A source marked "a part of the file" is not the whole file. Do not count, add up or list everything in that file from its parts: say that you only see parts of it, and give what the parts show.';
 
     /**
+     * The memory list is what the person holds now. An earlier answer in the
+     * thread, another chat or a digest may still carry the value from before
+     * an edit, and without this rule the model cannot tell which is current
+     * (#3527).
+     */
+    public const MEMORIES_ARE_CURRENT_RULE = 'These memories are the user\'s current, confirmed state. Where an earlier message of this conversation or a quoted older conversation says something else, it is outdated: answer from the memory.';
+
+    /** The same rule, seen from a block of older messages. */
+    public const OLDER_MESSAGES_RULE = 'They show what was said on that date, not what holds now. Where they differ from the user\'s memories, the memories are current.';
+
+    /**
      * @param list<array<string, mixed>> $ragResults
      */
     public function formatRagContext(array $ragResults): string
@@ -149,14 +160,17 @@ final class KnowledgeContextFormatter
 
         $memoriesContext = "\n\n## User Memories (relevant to this conversation):\n";
         foreach ($memories as $memory) {
+            $updated = (int) ($memory['updated'] ?? 0);
             $memoriesContext .= sprintf(
-                "[ID: %d] %s: %s\n",
+                "[ID: %d%s] %s: %s\n",
                 (int) $memory['id'],
+                $updated > 0 ? ' | updated '.gmdate('Y-m-d', $updated) : '',
                 (string) $memory['key'],
                 (string) $memory['value'],
             );
         }
-        $memoriesContext .= "\nOnly use memories that are directly relevant to the user's current question. Ignore memories that are not clearly related.\n";
+        $memoriesContext .= "\n".self::MEMORIES_ARE_CURRENT_RULE."\n";
+        $memoriesContext .= "Only use memories that are directly relevant to the user's current question. Ignore memories that are not clearly related.\n";
         $memoriesContext .= "REFERENCES: Use [Memory:ID] (clickable). Rules:\n";
         $memoriesContext .= "- ONE ID per bracket. Good: [Memory:42] and [Memory:15]. Bad: [Memory:42, 15].\n";
         $memoriesContext .= "- Only use IDs from the list above. Never invent IDs.\n";
@@ -203,6 +217,7 @@ final class KnowledgeContextFormatter
 
         $header = "\n\n## Older conversations (references to past messages):\n";
         $footer = "\nThese are the user's own past messages, found by relevance. Use them when the current question refers to something from an earlier conversation.\n";
+        $footer .= self::OLDER_MESSAGES_RULE."\n";
         $footer .= "REFERENCES: cite as [Message:ID] (clickable). Rules:\n";
         $footer .= "- ONE ID per bracket. Good: [Message:1234]. Bad: [Message:1234, 1235].\n";
         $footer .= "- Only use IDs from the list above. Never invent IDs.\n";
@@ -223,6 +238,7 @@ final class KnowledgeContextFormatter
 
         $header = "\n\n## Recent messages from another conversation:\n";
         $footer = "\nThese are the user's most recent messages from another chat. Use them when the current question continues that conversation.\n";
+        $footer .= self::OLDER_MESSAGES_RULE."\n";
         $footer .= "REFERENCES: cite as [Message:ID] (clickable). Rules:\n";
         $footer .= "- ONE ID per bracket. Good: [Message:1234]. Bad: [Message:1234, 1235].\n";
         $footer .= "- Only use IDs from the list above. Never invent IDs.\n";
@@ -231,6 +247,10 @@ final class KnowledgeContextFormatter
     }
 
     /**
+     * The line header is the only id a quoted message carries into the
+     * prompt: citations inside its title or excerpt are left out, so the
+     * model has no id of an older answer to copy.
+     *
      * @param list<array{message_id: int, chat_id: int, title: string, channel: string, source_date: int, excerpt: string|null}> $items
      */
     private function formatMessageReferenceBlock(array $items, string $header, string $footer, int $maxChars): string
@@ -244,7 +264,7 @@ final class KnowledgeContextFormatter
                 $item['message_id'],
                 $item['source_date'] > 0 ? gmdate('Y-m-d', $item['source_date']) : 'unknown date',
                 '' !== $item['channel'] ? $item['channel'] : 'chat',
-                $item['title'],
+                CitationTags::strip($item['title']),
             );
 
             if (mb_strlen($line) > $budget) {
@@ -264,7 +284,12 @@ final class KnowledgeContextFormatter
                 continue;
             }
 
-            $quoted = '> '.str_replace("\n", "\n> ", trim($excerpt))."\n";
+            $excerpt = trim(CitationTags::strip($excerpt));
+            if ('' === $excerpt) {
+                continue;
+            }
+
+            $quoted = '> '.str_replace("\n", "\n> ", $excerpt)."\n";
             if (mb_strlen($quoted) > $budget) {
                 continue;
             }

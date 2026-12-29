@@ -95,6 +95,35 @@ showed: the start of its own text. Only the person's own messages resolve.
   vectors; account deletion purges rows and vectors. A digest the job
   finishes after its message is gone (the chat was deleted while the model
   answered) is not kept, and recall ignores a digest whose message is gone.
+- **Memories come first:** the memory list in a prompt is the person's
+  current state. Each line carries the date of its last change
+  (`[ID: 42 | updated 2026-12-29]`), and the block says that an earlier
+  message of the thread or a quoted older conversation that says something
+  else is outdated. The digest block and the other-chat tail say the same
+  from their side.
+- **A changed memory retires its source:** when the value of a memory is
+  changed, or the memory is deleted, the message it was taken from states
+  what no longer holds. That message gets the mark `memory_superseded`: its
+  digest is deactivated and its vector dropped, the digest job passes it by
+  (also when it had no digest yet), and the other-chat tail leaves it out.
+  A change of the key or the category alone keeps the message, and so does
+  a new value taken from that same message. Feedback entries are not
+  affected. Other messages that repeat the old value stay; the rule above
+  covers them while the memory is there.
+- **A deleted memory takes its answers along:** an answer cites the memories
+  it was written from. Once one of them is deleted, the answer states a
+  value that nothing in the prompt corrects any more. Such an answer is not
+  quoted into another chat: its digest is no search hit, on the search page
+  either, and the other-chat tail leaves it out. This is checked when the
+  older messages are read, so it also holds for memories that were deleted
+  before this rule existed. The answer stays in its own chat. An answer that
+  cites only memories that still exist is quoted as before.
+- **Citations:** an older message is quoted without its `[Memory:ID]` and
+  `[Message:ID]` citations, so the model has no id of an older answer to
+  copy. Before an answer is stored, a `[Memory:ID]` the turn did not load is
+  checked against the stored memories, and the citation of a memory that no
+  longer exists is taken out. The web chat shows no badge for a memory the
+  server answers with 404.
 - **User view:** Memories → *Long-term memory* lists the active entries
   (title, date, channel, source chat) with *Open in chat*, a single delete
   and *Delete all* (`GET /api/v1/user/message-digests/entries`,

@@ -12,6 +12,7 @@ use App\AI\StructuredOutput\Schema\MessageDigestSchema;
 use App\AI\StructuredOutput\StructuredOutputConfig;
 use App\Entity\Message;
 use App\Entity\MessageDigest;
+use App\Entity\MessageMeta;
 use App\Entity\User;
 use App\Repository\MessageDigestRepository;
 use App\Repository\PromptRepository;
@@ -103,9 +104,12 @@ final readonly class MessageDigestService
 
         $messageIds = array_map(static fn (Message $m): int => (int) $m->getId(), $messages);
         $alreadyDigested = $this->digestRepository->findDigestedMessageIds($user->getId(), $messageIds);
+        // A message whose memory was changed or deleted since states the old
+        // value; it counts as scanned and gets no digest (#3527).
         $pending = array_values(array_filter(
             $messages,
             static fn (Message $m): bool => !in_array((int) $m->getId(), $alreadyDigested, true)
+                && null === $m->getMeta(MessageMeta::KEY_MEMORY_SUPERSEDED)
         ));
 
         if ([] === $pending) {

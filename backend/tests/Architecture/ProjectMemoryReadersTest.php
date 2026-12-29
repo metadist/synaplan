@@ -79,6 +79,10 @@ final class ProjectMemoryReadersTest extends TestCase
         'src/Service/Chat/ConversationSummaryRefreshDispatcher.php' => 'src/Repository/MessageRepository.php',
         'src/Command/DigestRunCommand.php' => 'src/Repository/MessageRepository.php',
         'src/Command/DigestBackfillCommand.php' => 'src/Repository/MessageRepository.php',
+        // Answers written from a deleted memory: looked up for the hits and the tail of the digest search only.
+        'src/Service/Digest/GoneMemoryQuotes.php' => 'src/Service/Digest/DigestSearchService.php',
+        // Citations of an answer: asks the wall before it looks whether a cited memory exists.
+        'src/Service/Memory/MemoryCitationFilter.php' => 'src/Service/Memory/MemoryCitationFilter.php',
         // Feedback on a message.
         'src/Controller/FeedbackController.php' => 'src/Service/Feedback/FeedbackMessageGate.php',
     ];
@@ -120,6 +124,7 @@ final class ProjectMemoryReadersTest extends TestCase
         'src/Repository/MessageDigestRepository.php' => 'the digest table itself; rows are written by the digest run only',
         'src/Service/Memory/UserMemoryService.php' => 'the store itself; every caller is on one of the two lists',
         'src/Service/Memory/MemoryInputParser.php' => 'parses the memory page input',
+        'src/Service/Memory/MemorySourceRetirement.php' => 'runs when a stored memory is changed or deleted; reads no chat and writes no memory',
         'src/Service/Memory/MemoryServiceStatus.php' => 'reports whether the memory service is up',
         'src/Command/BackfillUserMemoriesCommand.php' => 'operator tool that copies stored memories between the vector store and the table; reads no chat',
         'src/Service/Embedding/EmbeddingReindexService.php' => 're-embeds memories that are already stored; reads no chat',

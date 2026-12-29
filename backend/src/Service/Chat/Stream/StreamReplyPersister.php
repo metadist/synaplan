@@ -11,6 +11,7 @@ use App\Service\File\FileGenerationEnvelope;
 use App\Service\File\GeneratedDocumentBundle;
 use App\Service\File\UnreadSourceGuard;
 use App\Service\Media\MediaJobRebinder;
+use App\Service\Memory\MemoryCitationFilter;
 use App\Service\Message\ChatModelId;
 use App\Service\Project\ProjectMemoryWall;
 use App\Service\Realtime\SseWriter;
@@ -40,6 +41,7 @@ final readonly class StreamReplyPersister
         private LoggerInterface $logger,
         private ProjectMemoryWall $wall,
         private ?UnreadSourceGuard $unreadSourceGuard = null,
+        private ?MemoryCitationFilter $memoryCitations = null,
     ) {
     }
 
@@ -214,6 +216,8 @@ final readonly class StreamReplyPersister
 
         [$text, $generatedFile, $bundle] = $this->replyText($sse, $turn, $state, $classification, $relay);
         [$text, $generatedFile] = $this->settleReplyText($sse, $turn, $classification, $metadata, $relay, $text, $generatedFile);
+        // The stream showed the citation; the client drops one whose memory is gone, and so does the stored text.
+        $text = $this->memoryCitations?->dropGone($text, $state->incoming(), is_array($metadata['memories'] ?? null) ? $metadata['memories'] : []) ?? $text;
 
         $outgoing->setText($text);
         $outgoing->setDirection('OUT');

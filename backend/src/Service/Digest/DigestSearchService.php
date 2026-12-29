@@ -32,6 +32,7 @@ final readonly class DigestSearchService
         private MessageDigestConfig $config,
         private LoggerInterface $logger,
         private OtherChatTailRepository $otherChatTail,
+        private ?GoneMemoryQuotes $goneMemoryQuotes = null,
     ) {
     }
 
@@ -41,7 +42,8 @@ final readonly class DigestSearchService
      * Hits are confirmed against BMESSAGEDIGESTS (active row, same user, its
      * message still there) before they can reach a prompt. A Qdrant point
      * whose row was deactivated or deleted, or whose chat was deleted, is
-     * dropped even when its payload still says active.
+     * dropped even when its payload still says active. So is the digest of
+     * an answer that was written from a memory the account no longer has.
      *
      * @param float[]   $queryVector       Embedding of the current user prompt (memory embedding model)
      * @param list<int> $excludeMessageIds Message ids already in the prompt verbatim. Digests of
@@ -74,10 +76,7 @@ final readonly class DigestSearchService
             return [];
         }
 
-        $exclude = [];
-        foreach ($excludeMessageIds as $messageId) {
-            $exclude[(int) $messageId] = true;
-        }
+        $exclude = array_fill_keys(array_map(intval(...), $excludeMessageIds), true);
 
         /** @var list<array{payload: array<string, mixed>, message_id: int, digest_id: int|null, score: float}> $candidates */
         $candidates = [];
@@ -102,6 +101,8 @@ final readonly class DigestSearchService
         if ([] === $candidates) {
             return [];
         }
+        // A message written from a memory that was deleted since is not quoted either.
+        $exclude += $this->goneMemoryQuotes?->amongMessages($userId, array_column($candidates, 'message_id')) ?? [];
 
         $digestIds = [];
         foreach ($candidates as $candidate) {
@@ -192,6 +193,7 @@ final readonly class DigestSearchService
     /**
      * Immediate cross-chat recall: the verbatim tail of the user's most
      * recently updated other chat. No embedding or digest index required.
+     * An answer written from a memory that was deleted since is left out.
      *
      * @return list<array{message_id: int, chat_id: int, title: string, channel: string, source_date: int, score: float, effective_score: float, excerpt: string|null}>
      */
@@ -202,10 +204,16 @@ final readonly class DigestSearchService
         }
 
         $messages = $this->otherChatTail->findRecentOtherChatTail($userId, $excludeChatId);
+        $texts = [];
+        foreach ($messages as $msg) {
+            $texts[(int) $msg->getId()] = $msg->getText();
+        }
+        $gone = $this->goneMemoryQuotes?->among($userId, $texts) ?? [];
+
         $out = [];
         foreach ($messages as $msg) {
             $id = $msg->getId();
-            if (null === $id) {
+            if (null === $id || isset($gone[$id])) {
                 continue;
             }
 

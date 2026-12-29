@@ -26,6 +26,9 @@ class MessageMeta
     /** Set on an answer in a chat several people write in that a new run writes on in ("Keep going"): it stood there before, so it stays when that run is dropped. */
     public const KEY_STOOD_BEFORE = 'stood_before';
 
+    /** Set on the message a memory was taken from, once that memory is changed or deleted: the message states what no longer holds, so it gets no digest and is not quoted in another chat. */
+    public const KEY_MEMORY_SUPERSEDED = 'memory_superseded';
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column(name: 'BID', type: 'bigint')]
