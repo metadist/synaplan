@@ -11,6 +11,7 @@ use App\Entity\PromptMeta;
 use App\Entity\SavedTask;
 use App\Entity\Share;
 use App\Entity\User;
+use App\Entity\Widget;
 use App\Repository\ConfigRepository;
 use App\Service\Iam\IamConfig;
 use App\Service\Iam\Permission;
@@ -68,6 +69,15 @@ final class SavedTaskControllerTest extends WebTestCase
         self::assertSame([], $this->em->getRepository(PromptMeta::class)->findBy(['promptId' => $promptId]));
     }
 
+    public function testTheLastCopyInAnotherAccountLeavesTheTopicToItsOwner(): void
+    {
+        [, $prompt] = $this->scheduledFromChat('task-topic-lender', 'saved-1766990000009');
+        $member = $this->createUser('task-topic-borrower@synaplan.internal');
+        $copy = $this->createTask((int) $member->getId(), (int) $prompt->getId(), 'My copy');
+
+        self::assertTrue($this->topicStaysAfterDeleting($member, $copy, $prompt));
+    }
+
     /** @param \Closure(self, User, Prompt): void $use */
     #[DataProvider('topicsInUse')]
     public function testATopicThatIsUsedOtherwiseStays(string $name, string $topic, \Closure $use): void
@@ -84,6 +94,24 @@ final class SavedTaskControllerTest extends WebTestCase
     public static function topicsInUse(): iterable
     {
         yield 'one the person made' => ['task-topic-own', 'saved-recipes', static function (): void {}];
+        yield 'one the person edited' => ['task-topic-edited', 'saved-1766990000005', static function (self $test, User $owner, Prompt $prompt): void {
+            $test->em->persist((new PromptMeta())->setPrompt($prompt)->setPromptId((int) $prompt->getId())->setMetaKey('aiModel')->setMetaValue('0'));
+        }];
+        yield 'one a step of another task names' => ['task-topic-step', 'saved-1766990000006', static function (self $test, User $owner, Prompt $prompt): void {
+            $other = $test->createPrompt((int) $owner->getId(), 'task-topic-step-other', 'Other');
+            $test->createTask((int) $owner->getId(), (int) $other->getId(), 'Other')->setGraph(['nodes' => [['id' => 'n1', 'capability' => 'chat', 'params' => ['topic_id' => $prompt->getTopic()]]]]);
+        }];
+        yield 'one an agent answers with' => ['task-topic-agent', 'saved-1766990000007', static function (self $test, User $owner, Prompt $prompt): void {
+            $test->em->persist(new Agent((int) $owner->getId(), (int) $prompt->getId(), 'weather-'.uniqid(), 'Weather', []));
+        }];
+        yield 'one a widget answers with' => ['task-topic-widget', 'saved-1766990000008', static function (self $test, User $owner, Prompt $prompt): void {
+            $widget = new Widget();
+            $widget->setOwnerId((int) $owner->getId());
+            $widget->setOwner($owner);
+            $widget->setName('Weather');
+            $widget->setTaskPromptTopic($prompt->getTopic());
+            $test->em->persist($widget);
+        }];
         yield 'one a task of another account runs on' => ['task-topic-copied', 'saved-1766990000002', static function (self $test, User $owner, Prompt $prompt): void {
             $member = $test->createUser('task-topic-copied-member@synaplan.internal');
             $test->createTask((int) $member->getId(), (int) $prompt->getId(), 'My copy');

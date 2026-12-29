@@ -1372,8 +1372,11 @@ const onSavedTaskUpdated = (task: SavedTask) => {
   savedTasks.value = savedTasks.value.map((row) => (row.id === task.id ? task : row))
 }
 
-const onSavedTaskDeleted = (id: number) => {
+const onSavedTaskDeleted = async (id: number) => {
   savedTasks.value = savedTasks.value.filter((row) => row.id !== id)
+  // A topic that was only made for this task is gone with it.
+  await loadPrompts()
+  if (!prompts.value.some((prompt) => prompt.id === currentPrompt.value?.id)) backToListMobile()
 }
 
 const onSaveAsTask = async () => {

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
-use App\Entity\Run;
 use App\Entity\RunStep;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\ArrayParameterType;
@@ -123,17 +122,5 @@ class RunStepRepository extends ServiceEntityRepository
             ['runs' => $runIds],
             ['runs' => ArrayParameterType::STRING],
         );
-    }
-
-    /** The steps of every chat run of one chat; they quote what the chat held. */
-    public function deleteForChat(int $chatId): int
-    {
-        $statement = $this->getEntityManager()->getConnection()->prepare(
-            'DELETE FROM BRUNSTEPS WHERE BRUNID IN (SELECT BUUID FROM BRUNS WHERE BCHATID = :chat AND BKIND = :kind)'
-        );
-        $statement->bindValue('chat', $chatId, ParameterType::INTEGER);
-        $statement->bindValue('kind', Run::KIND_CHAT);
-
-        return (int) $statement->executeStatement();
     }
 }

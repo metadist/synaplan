@@ -51,10 +51,16 @@ class SavedTaskRepository extends ServiceEntityRepository
         return $this->findBy(['promptId' => $promptId, 'ownerId' => $ownerId]);
     }
 
-    /** Whether a task of any account runs on this prompt. */
-    public function runsOnPrompt(int $promptId): bool
+    /** Whether a task of any account runs on this prompt, or has a step that names its topic. */
+    public function anyUses(int $promptId, string $topic): bool
     {
-        return $this->count(['promptId' => $promptId]) > 0;
+        return (int) $this->createQueryBuilder('t')
+            ->select('COUNT(t.id)')
+            ->where('t.promptId = :promptId OR t.graph LIKE :topic')
+            ->setParameter('promptId', $promptId)
+            ->setParameter('topic', '%"'.addcslashes($topic, '%_\\').'"%')
+            ->getQuery()
+            ->getSingleScalarResult() > 0;
     }
 
     public function findEnabledChatTaskForPrompt(int $promptId, int $ownerId): ?SavedTask
