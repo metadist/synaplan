@@ -39,7 +39,7 @@ export function useChatWindowEvents(options: ChatWindowEventsOptions) {
     const access = chats.conversationAccess
     if (chats.conversationAccessFailed) {
       options.retryConversationAccess()
-    } else if (chatId && (access === 'read' || access === 'use')) {
+    } else if (chatId && access !== null && access !== 'owner') {
       void chats.loadConversationAccess(chatId)
     }
   }

@@ -16,6 +16,7 @@ import { useIncognitoStore } from '@/stores/incognito'
 import { useMessageDigestsStore } from '@/stores/messageDigests'
 import { useModelsStore } from '@/stores/models'
 import { useResearchStore } from '@/stores/research'
+import { useSharedChatStore } from '@/stores/sharedChat'
 import { useUsageTaximeterStore } from '@/stores/usageTaximeter'
 import { useFeedbackStore } from '@/stores/userFeedback'
 import { useMemoriesStore } from '@/stores/userMemories'
@@ -30,6 +31,7 @@ import {
   guestTurnFor,
   memberStreamRequest,
   memberTurnFor,
+  notePeople,
   streamCanvasFor,
   type ChatStreamHooks,
   type StreamCanvas,
@@ -108,6 +110,11 @@ function startMemberTurn(
   session.trackId = trackId
   session.chatId = chatId ?? undefined
 
+  notePeople(ctx, canvas, trackId)
+  if (options?.linkVersion && ctx.shared.active) {
+    ctx.shared.versions.set(trackId, { ...options.linkVersion, waits: false })
+  }
+
   if (session.audio) {
     session.audio.stop()
     session.audio = null
@@ -133,7 +140,13 @@ function startMemberTurn(
 
   // One handler for both transports: a turn picked up after a reload renders through identical logic.
   const onUpdate = createMemberStreamHandler(
-    memberTurnFor(ctx, canvas, { chatId, incognito, linkVersion: options?.linkVersion, voice })
+    memberTurnFor(ctx, canvas, {
+      trackId,
+      chatId,
+      incognito,
+      linkVersion: options?.linkVersion,
+      voice,
+    })
   )
   const stopStreaming = attach
     ? chatApi.attachStream({ runId: attach.runId, onUpdate })
@@ -174,6 +187,7 @@ export function useChatStreamTurn(
     digests: useMessageDigestsStore(),
     usage: useUsageTaximeterStore(),
     research: useResearchStore(),
+    shared: useSharedChatStore(),
   }
   const aiConfig = useAiConfigStore()
   const models = useModelsStore()

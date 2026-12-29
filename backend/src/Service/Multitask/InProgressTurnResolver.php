@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace App\Service\Multitask;
 
 use App\Entity\Message;
+use App\Entity\MessageMeta;
 
 /**
- * Resolves the in-progress task cards for a chat whose newest message is a
- * still-running user turn (#1142).
+ * Resolves the in-progress task cards for a chat whose newest turn is still
+ * running (#1142).
  *
  * When a user sends a multi-task prompt and then reloads (or returns to the
  * chat) BEFORE the turn finishes, the assistant OUT message row does not exist
@@ -28,26 +29,30 @@ final readonly class InProgressTurnResolver
     }
 
     /**
-     * Build the in-progress turn payload from the chat's newest message, or
+     * Build the in-progress turn payload from the messages of the chat, or
      * null when there is no running turn to surface.
      *
      * A running turn is a newest message that is still an inbound (user)
      * message with status 'processing' — the OUT row is only written when the
      * turn completes, so an inbound-and-processing tail means the assistant is
-     * still working.
+     * still working. In a chat several people write in, messages that get
+     * their answer later or none may stand behind it.
      *
-     * @return array{reply_node: string, cards: list<array{nodeId: string, capability: string, kind: string, state: string, text?: string, url?: string, error?: string, query?: string, resultsCount?: int, type?: string}>}|null
+     * @param list<Message> $messages oldest first
+     *
+     * @return array{reply_node: string, questionId: int, cards: list<array{nodeId: string, capability: string, kind: string, state: string, text?: string, url?: string, error?: string, query?: string, resultsCount?: int, type?: string}>}|null
      */
-    public function resolve(?Message $newestMessage): ?array
+    public function resolve(array $messages): ?array
     {
-        if (null === $newestMessage) {
-            return null;
+        $question = array_pop($messages);
+        while (null !== $question && self::standsBehind($question)) {
+            $question = array_pop($messages);
         }
-        if ('IN' !== $newestMessage->getDirection() || 'processing' !== $newestMessage->getStatus()) {
+        if (null === $question || 'IN' !== $question->getDirection() || 'processing' !== $question->getStatus()) {
             return null;
         }
 
-        $messageId = $newestMessage->getId();
+        $messageId = $question->getId();
         if (null === $messageId) {
             return null;
         }
@@ -59,8 +64,17 @@ final readonly class InProgressTurnResolver
 
         return [
             'reply_node' => $this->pickReplyNode($cards),
+            'questionId' => $messageId,
             'cards' => $cards,
         ];
+    }
+
+    /** Written while another answer was under way, and not being answered itself. */
+    private static function standsBehind(Message $message): bool
+    {
+        return 'IN' === $message->getDirection()
+            && null !== $message->getMeta(MessageMeta::KEY_SHARED)
+            && \in_array($message->getStatus(), [Message::STATUS_WAITING, Message::STATUS_UNANSWERED, 'cancelled'], true);
     }
 
     /**

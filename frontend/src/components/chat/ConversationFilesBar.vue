@@ -70,14 +70,14 @@
             <button
               type="button"
               class="btn-secondary px-2 py-1.5 text-xs font-medium"
-              :disabled="!canAttach || file.id === null"
+              :disabled="!canAttach || file.id === null || !sentByReader(file)"
               data-testid="conversation-file-reattach"
               @click="onAttach(file)"
             >
               {{ $t('chatMessage.fileReattach') }}
             </button>
             <button
-              v-if="canDelete && file.id !== null"
+              v-if="canDelete && file.id !== null && (owner || sentByReader(file))"
               type="button"
               class="p-1.5 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 txt-secondary hover:txt-primary transition-colors shrink-0"
               :title="$t('chat.conversationFiles.delete', { name: file.name })"
@@ -102,11 +102,17 @@ import { useI18n } from 'vue-i18n'
 
 import type { ConversationFileRow } from '@/composables/useConversationFiles'
 
-const props = defineProps<{
-  files: ConversationFileRow[]
-  canAttach?: boolean
-  canDelete?: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    files: ConversationFileRow[]
+    canAttach?: boolean
+    canDelete?: boolean
+    /** Who writes in somebody else's chat takes out only the files they sent. */
+    owner?: boolean
+    sentByReader?: (file: ConversationFileRow) => boolean
+  }>(),
+  { owner: true, sentByReader: () => true }
+)
 
 const emit = defineEmits<{
   attach: [file: ConversationFileRow]
@@ -155,7 +161,7 @@ const attachTitle = (file: ConversationFileRow): string => {
 }
 
 const onAttach = (file: ConversationFileRow) => {
-  if (!canAttach.value || file.id === null) {
+  if (!canAttach.value || file.id === null || !props.sentByReader(file)) {
     return
   }
   emit('attach', file)

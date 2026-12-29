@@ -13,6 +13,7 @@ import {
   shouldReloadTranscriptAfterVersionLink,
 } from '@/utils/editTranscript'
 import { IN_PROGRESS_TURN_ID } from '@/utils/messageMapper'
+import { isOwnTurn, questionBefore } from '@/utils/messagePeople'
 
 export interface TurnRewriteOptions {
   /** False while the transcript is read-only (a shared conversation, a live call). */
@@ -21,13 +22,6 @@ export interface TurnRewriteOptions {
   stream: (text: string, options?: StreamTurnOptions) => Promise<void>
   /** Stops the spoken reply that is still playing. */
   stopAudio: () => void
-}
-
-function precedingQuestion(messages: Message[], fromIndex: number): Message | null {
-  for (let i = fromIndex - 1; i >= 0; i--) {
-    if (messages[i].role === 'user') return messages[i]
-  }
-  return null
 }
 
 function questionText(message: Message): string {
@@ -46,14 +40,15 @@ function savedFileIds(message: Message | null): number[] {
  * never got a saved id (`backendMessageId` 0) is the in-progress bubble or the
  * last answer that shows an error.
  */
-function againTarget(messages: Message[], backendMessageId: number) {
+function againTarget(messages: Message[], backendMessageId: number, readerId: number | null) {
+  const own = messages.filter((m) => isOwnTurn(m, readerId))
   const answer =
     backendMessageId > 0
       ? messages.find((m) => m.backendMessageId === backendMessageId && m.role === 'assistant')
-      : (messages.find((m) => m.id === IN_PROGRESS_TURN_ID) ??
-        [...messages].reverse().find((m) => m.role === 'assistant' && !!m.errorReason))
+      : (own.find((m) => m.id === IN_PROGRESS_TURN_ID) ??
+        [...own].reverse().find((m) => m.role === 'assistant' && !!m.errorReason))
   if (!answer) return null
-  const question = precedingQuestion(messages, messages.indexOf(answer))
+  const question = questionBefore(messages, messages.indexOf(answer))
   const text = question ? questionText(question) : ''
   if (!question || !text) return null
   return { answer, text, fileIds: savedFileIds(question) }
@@ -90,9 +85,9 @@ export function useVersionLinks() {
     link: { kind: 'again' | 'edit'; previousId: number } | undefined,
     createdId: number | undefined,
     editedChatId: number | undefined
-  ): void {
-    if (!link || !createdId || createdId === link.previousId) return
-    void (async () => {
+  ): Promise<void> {
+    if (!link || !createdId || createdId === link.previousId) return Promise.resolve()
+    return (async () => {
       try {
         // Again must not reload: a reload while the next Again is opening
         // replaces that bubble and closes its model list. An edit reloads after
@@ -129,7 +124,7 @@ export function useTurnRewrites(options: TurnRewriteOptions) {
       await router.push({ name: 'login', query: { reason: 'session_expired' } })
       return
     }
-    const target = againTarget(history.messages, backendMessageId)
+    const target = againTarget(history.messages, backendMessageId, auth.user?.id ?? null)
     if (!target) return
     options.stopAudio()
     history.markSuperseded(target.answer.id)
@@ -148,7 +143,7 @@ export function useTurnRewrites(options: TurnRewriteOptions) {
     if (!options.canRewrite()) return
     const index = history.messages.findIndex((m) => m.id === message.id)
     if (index <= 0) return
-    const question = precedingQuestion(history.messages, index)
+    const question = questionBefore(history.messages, index)
     const text = question ? questionText(question) : ''
     if (!text) return
     options.stopAudio()
@@ -169,9 +164,9 @@ export function useTurnRewrites(options: TurnRewriteOptions) {
     if (!prompt.trim()) return
     const plan =
       history.messages.find((m) => m.isStreaming && m.taskPlan) ??
-      [...history.messages].reverse().find((m) => m.taskPlan)
+      [...history.messages].reverse().find((m) => m.taskPlan && isOwnTurn(m, auth.user?.id ?? null))
     const index = plan ? history.messages.indexOf(plan) : -1
-    const question = index >= 0 ? precedingQuestion(history.messages, index) : null
+    const question = index >= 0 ? questionBefore(history.messages, index) : null
     await options.stream(prompt.trim(), { fileIds: savedFileIds(question) })
   }
 

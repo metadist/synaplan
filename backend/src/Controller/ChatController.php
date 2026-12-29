@@ -6,13 +6,14 @@ use App\Entity\Chat;
 use App\Entity\User;
 use App\Repository\ChatRepository;
 use App\Repository\ChatTranscriptQuery;
-use App\Repository\UserRepository;
 use App\Service\Chat\ChatActionPolicy;
 use App\Service\Chat\ChatDeletionService;
 use App\Service\Chat\ChatListing;
 use App\Service\Chat\EmptyChatTidying;
 use App\Service\Chat\Run\ChatRunService;
 use App\Service\Chat\Shared\ChatWriters;
+use App\Service\Chat\Shared\ConversationOwner;
+use App\Service\Chat\Shared\LiveChat;
 use App\Service\File\ConversationFileHistory;
 use App\Service\File\OgImageService;
 use App\Service\Iam\ConversationCopyService;
@@ -49,7 +50,6 @@ class ChatController extends AbstractController
         private ChatWriters $writers,
         private ConversationCopyService $conversationCopyService,
         private ShareService $shareService,
-        private UserRepository $userRepository,
         private ConversationFileHistory $conversationFileHistory,
         private ChatActionPolicy $chatActionPolicy,
         private VectorSearchService $vectorSearchService,
@@ -305,6 +305,7 @@ class ChatController extends AbstractController
     public function get(
         int $id,
         #[CurrentUser] ?User $user,
+        ConversationOwner $owner,
     ): JsonResponse {
         if (!$user) {
             return $this->json(['error' => 'Not authenticated'], Response::HTTP_UNAUTHORIZED);
@@ -335,7 +336,7 @@ class ChatController extends AbstractController
                 'shareBlocked' => $isOwner && $this->chatActionPolicy->isShareBlocked($chat),
                 'widgetSession' => $isOwner ? ($sessionInfo[$chat->getId()] ?? null) : null,
                 'access' => $isOwner ? 'owner' : $level?->value,
-                'owner' => $this->conversationOwner($chat),
+                'owner' => $owner->of($chat),
                 'sharedVia' => $isOwner ? null : $this->shareService->sharedViaFor(
                     (int) $user->getId(),
                     ConversationKind::KEY,
@@ -675,6 +676,9 @@ class ChatController extends AbstractController
                                     new OA\Property(property: 'authorId', type: 'integer', nullable: true, example: 12, description: 'Who wrote this message; null on an answer. Only in a chat several people write in. GET /api/v1/chats/{id}/members has the names.'),
                                     new OA\Property(property: 'replyTo', type: 'integer', nullable: true, example: null, description: 'The person this answer is for; null on a message of a person. Only in a chat several people write in.'),
                                     new OA\Property(property: 'waiting', type: 'boolean', example: false, description: 'True on a message whose answer has not started yet, because another answer in the chat comes first. Only in a chat several people write in.'),
+                                    new OA\Property(property: 'unanswered', type: 'boolean', example: false, description: 'True on a message that gets no answer, because its person may no longer write here or the answer broke off. Only in a chat several people write in.'),
+                                    new OA\Property(property: 'stopped', type: 'boolean', example: false, description: 'True on a message its person took back or whose answer they stopped. Only in a chat several people write in.'),
+                                    new OA\Property(property: 'trackId', type: 'integer', example: 1767000000000, description: 'The turn of its person: a message and its answer have the same number. Only in a chat several people write in.'),
                                 ]
                             )
                         ),
@@ -688,6 +692,7 @@ class ChatController extends AbstractController
                                 new OA\Property(property: 'hasMore', type: 'boolean'),
                             ]
                         ),
+                        new OA\Property(property: 'liveMark', type: 'string', example: '6f1ed002ab5595859014ebf0951522d9', description: 'Present when several people write in this chat: the `mark` of GET /api/v1/chats/{id}/live at the time of this response.'),
                         new OA\Property(
                             property: 'inProgressTurn',
                             description: 'Present only on the first page (offset 0) when the newest message is a still-running multi-task turn: the per-node task cards rebuilt from persisted plan state so a mid-stream reload shows running/completed cards before the assistant reply row exists (#1142). Settled cards include text/url/error so content survives reload (#1343).',
@@ -695,6 +700,7 @@ class ChatController extends AbstractController
                             nullable: true,
                             properties: [
                                 new OA\Property(property: 'reply_node', type: 'string'),
+                                new OA\Property(property: 'questionId', type: 'integer', example: 811, description: 'The message this turn answers. In a chat several people write in, others may have written after it.'),
                                 new OA\Property(
                                     property: 'cards',
                                     type: 'array',
@@ -740,6 +746,7 @@ class ChatController extends AbstractController
         int $id,
         Request $request,
         #[CurrentUser] ?User $user,
+        LiveChat $live,
     ): JsonResponse {
         if (!$user) {
             return $this->json(['error' => 'Not authenticated'], Response::HTTP_UNAUTHORIZED);
@@ -756,6 +763,8 @@ class ChatController extends AbstractController
         $offset = (int) $request->query->get('offset', 0);
         $limit = min($limit, 100);
 
+        // Before the messages: what comes in between makes the page look once more, and is never missed.
+        $liveMark = $live->markOf($chat);
         $messages = $this->transcript->page((int) $chat->getId(), $limit, $offset);
         $messages = array_reverse($messages);
 
@@ -775,14 +784,17 @@ class ChatController extends AbstractController
                 'hasMore' => ($offset + count($messages)) < $totalCount,
             ],
         ];
+        if (null !== $liveMark) {
+            $payload['liveMark'] = $liveMark;
+        }
 
         // Issue #1142: on a fresh load, surface a still-running multi-task turn
         // (user prompt sent, assistant OUT row not written yet) as in-progress
         // task cards rebuilt from BMESSAGE_TASKS, so returning mid-stream shows
         // running/completed cards instead of only the bare prompt. Only for the
-        // first page — the newest message is at the tail of the ascending list.
+        // first page.
         if (0 === $offset && [] !== $messages) {
-            $inProgress = $this->inProgressTurnResolver->resolve($messages[array_key_last($messages)]);
+            $inProgress = $this->inProgressTurnResolver->resolve($messages);
             if (null !== $inProgress) {
                 $payload['inProgressTurn'] = $inProgress;
             }
@@ -1027,7 +1039,7 @@ class ChatController extends AbstractController
             new OA\Response(response: 404, description: 'Chat not found'),
         ]
     )]
-    public function continueAsCopy(int $id, #[CurrentUser] ?User $user): JsonResponse
+    public function continueAsCopy(int $id, #[CurrentUser] ?User $user, ConversationOwner $owner): JsonResponse
     {
         if (!$user instanceof User) {
             return $this->json(['error' => 'Not authenticated'], Response::HTTP_UNAUTHORIZED);
@@ -1049,7 +1061,7 @@ class ChatController extends AbstractController
                 'createdAt' => $copy->getCreatedAt()->format('c'),
                 'updatedAt' => $copy->getUpdatedAt()->format('c'),
                 'access' => 'owner',
-                'owner' => $this->conversationOwner($copy),
+                'owner' => $owner->of($copy),
             ],
         ], Response::HTTP_CREATED);
     }
@@ -1066,26 +1078,5 @@ class ChatController extends AbstractController
             !$level->implies($needed) => $this->json(['error' => 'Access denied'], Response::HTTP_FORBIDDEN),
             default => null,
         };
-    }
-
-    /**
-     * @return array{id: int, name: string}
-     */
-    private function conversationOwner(Chat $chat): array
-    {
-        $owner = $this->userRepository->find($chat->getUserId());
-        $name = $owner instanceof User ? (string) $owner->getMail() : '';
-        if ($owner instanceof User) {
-            $details = $owner->getUserDetails();
-            foreach (['full_name', 'first_name'] as $key) {
-                $value = $details[$key] ?? null;
-                if (is_string($value) && '' !== trim($value)) {
-                    $name = trim($value);
-                    break;
-                }
-            }
-        }
-
-        return ['id' => $chat->getUserId(), 'name' => $name];
     }
 }

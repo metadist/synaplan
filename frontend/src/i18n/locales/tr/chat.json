@@ -354,7 +354,20 @@
     "continueFailed": "Yanıt sürdürülemedi. Tekrar deneyin.",
     "guestChatKept": "Misafir sohbetin artık sohbetlerinde.",
     "guestChatPending": "Misafir sohbetin hâlâ yanıt veriyor. Tamamlanınca sohbetlerinde görünecek.",
-    "guestChatOpen": "Sohbeti aç"
+    "guestChatOpen": "Sohbeti aç",
+    "together": {
+      "replyTo": "{name} için yanıt",
+      "formerMember": "Eski üye",
+      "waiting": "Süren yanıt bekleniyor",
+      "takeBack": "Geri al",
+      "takeBackFailed": "Mesaj geri alınamadı. Lütfen tekrar deneyin.",
+      "unanswered": "Bu mesaj yanıt almadı.",
+      "stopped": "Yanıt gelmeden durduruldu.",
+      "onlyCanAnswer": "Bunu yalnızca {name} yanıtlayabilir.",
+      "andMore": "{names} ve {count} kişi daha",
+      "writers": "{names} burada yazıyor.",
+      "notUsed": "Anılar ve bağlı uygulamalar burada kullanılmaz."
+    }
   },
   "moderation": {
     "report": {

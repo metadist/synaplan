@@ -16,6 +16,7 @@ import { useHistoryStore, type Message } from '@/stores/history'
 import { useIncognitoStore } from '@/stores/incognito'
 import { useUsageTaximeterStore } from '@/stores/usageTaximeter'
 import type { StreamUpdatePayload } from '@/types/chatStream'
+import { isOwnTurn } from '@/utils/messagePeople'
 import { isRecoverableStreamError } from '@/utils/streamError'
 
 export interface ChatTurnControlsOptions {
@@ -85,9 +86,9 @@ async function cancelTask(ctx: Ctx, nodeId: string): Promise<void> {
   // Node ids repeat across turns ("n1", "n2", …), so the streaming message is
   // the unambiguous current plan; fall back to any active plan only when none
   // is streaming.
+  const own = ctx.history.messages.filter((m) => isOwnTurn(m, ctx.auth.user?.id ?? null))
   const message =
-    ctx.history.messages.find((m) => m.isStreaming && m.taskPlan?.active) ??
-    ctx.history.messages.find((m) => m.taskPlan?.active)
+    own.find((m) => m.isStreaming && m.taskPlan?.active) ?? own.find((m) => m.taskPlan?.active)
   const card = message?.taskPlan?.cards.find((c) => c.nodeId === nodeId)
   if (card) card.state = 'cancelled'
 
@@ -179,7 +180,9 @@ function followContinuation(
 function continueResponse(ctx: Ctx, message: Message): void {
   const continues = message.backendMessageId
   if (!ctx.canRewrite() || !continues) return
-  if (ctx.history.messages.some((m) => m.isStreaming)) return
+  if (ctx.history.messages.some((m) => m.isStreaming && isOwnTurn(m, ctx.auth.user?.id ?? null))) {
+    return
+  }
   const chatId = ctx.chats.activeChatId
   const userId = ctx.auth.user?.id
   if (!chatId || !userId) return

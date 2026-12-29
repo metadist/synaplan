@@ -12,7 +12,8 @@ import type { Message, useHistoryStore } from '@/stores/history'
 
 const SaveCancelledMessageResponseSchema = z
   .object({
-    messageId: z.number().optional(),
+    /** Null when nothing was written, or when the stopped turn stores it itself a moment later. */
+    messageId: z.number().nullish(),
     topic: z.string().optional(),
     provider: z.string().optional(),
     model: z.string().optional(),

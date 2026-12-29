@@ -886,6 +886,7 @@ describe('Chats Store', () => {
 
       expect(store.conversationAccess).toBe('use')
       expect(store.conversationSource).toEqual({
+        chatId: 13,
         owner: { id: 2, name: 'Alice' },
         sharedVia: { type: 'group', name: 'Sales' },
       })

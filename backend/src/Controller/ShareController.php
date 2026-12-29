@@ -6,6 +6,7 @@ namespace App\Controller;
 
 use App\Entity\ModerationBlock;
 use App\Entity\User;
+use App\Service\Chat\Shared\WritingOffer;
 use App\Service\Iam\AccessGate;
 use App\Service\Iam\Exception\ShareNotAllowedException;
 use App\Service\Iam\Exception\UnknownResourceKindException;
@@ -35,6 +36,7 @@ final class ShareController extends AbstractController
         private readonly SharedInbox $sharedInbox,
         private readonly RateLimiterFactoryInterface $iamSubjectSearchLimiter,
         private readonly ModerationBlocks $moderationBlocks,
+        private readonly WritingOffer $writing,
     ) {
     }
 
@@ -53,9 +55,20 @@ final class ShareController extends AbstractController
                 response: 200,
                 description: 'Shares',
                 content: new OA\JsonContent(
-                    required: ['shares', 'shareBlocked'],
+                    required: ['shares', 'shareBlocked', 'writing'],
                     properties: [
                         new OA\Property(property: 'shareBlocked', type: 'boolean', example: false, description: 'True when an operator removed this chat from sharing after a report. New grants are refused.'),
+                        new OA\Property(
+                            property: 'writing',
+                            type: 'object',
+                            nullable: true,
+                            description: 'Whether other people can be let write in this chat ("Can write"). Null for anything but a chat, and while writing together is off.',
+                            required: ['possible', 'hasMessages'],
+                            properties: [
+                                new OA\Property(property: 'possible', type: 'boolean', example: true, description: 'False for a chat that is in no project'),
+                                new OA\Property(property: 'hasMessages', type: 'boolean', example: true, description: 'True when a new person will find messages in the chat'),
+                            ]
+                        ),
                         new OA\Property(
                             property: 'shares',
                             type: 'array',
@@ -106,6 +119,7 @@ final class ShareController extends AbstractController
             ),
             'shareBlocked' => ConversationKind::KEY === $kind && ctype_digit($resource)
                 && null !== $this->moderationBlocks->find(ModerationBlock::CONTENT_TYPE_CHAT, (int) $resource),
+            'writing' => $this->writing->forResource($kind, $resource),
         ]);
     }
 

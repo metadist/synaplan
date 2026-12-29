@@ -10,12 +10,14 @@ import { GetApiChatsListResponseSchema } from '@/generated/api-schemas'
 import { useIncognitoStore } from '@/stores/incognito'
 import { useHistoryStore } from '@/stores/history'
 import { useIncomingStore } from '@/stores/incoming'
+import { useSharedChatStore } from '@/stores/sharedChat'
 import { useProjectChatsStore } from '@/stores/projectChats'
 import { isIamSharingEnabled } from '@/composables/useIamFeature'
 import { authService } from '@/services/authService'
 import { hasSessionHint } from '@/services/sessionHint'
 import { isSessionTerminating } from '@/services/sessionTeardown'
 import { chatGoneStatus } from '@/utils/chatAccessError'
+import { conversationAccessOf, type ConversationAccess } from '@/utils/sharedConversationLock'
 import { getErrorMessage } from '@/utils/errorMessage'
 import { buildChatShareUrl } from '@/utils/urlHelper'
 import { CHAT_HISTORY_PAGE } from '@/components/sidebar/chatHistoryPaging'
@@ -107,6 +109,7 @@ export function isDefaultChatTitle(title: string, localizedNewChat?: string): bo
 export type ConversationSharedVia = { type: 'user' | 'group' | 'everyone'; name: string }
 
 export type ConversationSource = {
+  chatId: number
   owner: { id: number; name: string } | null
   sharedVia: ConversationSharedVia | null
 }
@@ -114,7 +117,7 @@ export type ConversationSource = {
 export const useChatsStore = defineStore('chats', () => {
   const chats = ref<Chat[]>([])
   const activeChatId = ref<number | null>(readActiveChatId())
-  const conversationAccess = ref<'owner' | 'read' | 'use' | null>(null)
+  const conversationAccess = ref<ConversationAccess>(null)
   const conversationSource = ref<ConversationSource | null>(null)
   // The access probe failed for a reason other than "gone": access stays
   // null (no composer), so the view must say so and offer a retry.
@@ -1175,8 +1178,13 @@ export const useChatsStore = defineStore('chats', () => {
       return
     }
     const seq = ++conversationAccessSeq
-    conversationAccess.value = null
-    conversationSource.value = null
+    // Somebody who writes here keeps the composer, and what they typed, while
+    // the same chat is asked again.
+    const keeps = conversationAccess.value === 'edit' && conversationSource.value?.chatId === chatId
+    if (!keeps) {
+      conversationAccess.value = null
+      conversationSource.value = null
+    }
     conversationAccessFailed.value = false
     try {
       const data = await httpClient<{
@@ -1189,9 +1197,9 @@ export const useChatsStore = defineStore('chats', () => {
       if (seq !== conversationAccessSeq) {
         return
       }
-      const access = data.chat.access
-      conversationAccess.value = access === 'read' || access === 'use' ? access : 'owner'
+      conversationAccess.value = conversationAccessOf(data.chat.access)
       conversationSource.value = {
+        chatId,
         owner: parseOwner(data.chat.owner),
         sharedVia: parseSharedVia(data.chat.sharedVia),
       }
@@ -1204,6 +1212,7 @@ export const useChatsStore = defineStore('chats', () => {
         void releaseUnavailableChat(chatId, gone)
         return
       }
+      if (keeps) return
       conversationAccess.value = null
       conversationSource.value = null
       conversationAccessFailed.value = true
@@ -1352,6 +1361,7 @@ export const useChatsStore = defineStore('chats', () => {
     // Another tab, or a person this chat is shared with, just received a
     // finished turn. Reload the open thread unless this tab is still streaming
     // it itself, or just finished that stream (#2057).
+    if (useSharedChatStore().poke(chatId)) return
     if (!ownTurn && activeChatId.value === chatId && !useHistoryStore().hasLiveStream()) {
       void useHistoryStore().loadMessages(chatId, 0, 50, true)
     }

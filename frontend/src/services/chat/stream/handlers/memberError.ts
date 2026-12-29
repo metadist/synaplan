@@ -4,6 +4,7 @@
  * notice, and every other error stores the backend's classified sentence on
  * the answer. Only that sentence is shown; transport strings never are.
  */
+import { questionOfTurn } from '@/utils/messagePeople'
 import { useChatRunsStore } from '@/stores/chatRuns'
 import type { Message } from '@/stores/history'
 import type { StreamUpdatePayload } from '@/types/chatStream'
@@ -107,8 +108,7 @@ function endAsChatGone(turn: MemberTurn): void {
 function endAsRateLimited(data: StreamUpdatePayload, turn: MemberTurn): void {
   turn.history.removeMessage(turn.messageId)
   const userLevel = data.user_level || turn.outcome.userLevel()
-  const prompts = turn.history.messages.filter((message) => message.role === 'user')
-  const prompt = prompts[prompts.length - 1]
+  const prompt = questionOfTurn(turn.history.messages, turn.run.trackId())
   if (prompt) {
     turn.history.setMessageStatus(prompt.id, 'rate_limited', 'rate_limit', {
       limitType: limitTypeOf(data),
@@ -137,8 +137,7 @@ function endAsBudgetExceeded(data: StreamUpdatePayload, turn: MemberTurn): void 
  * A stored prompt, or a send with files or a tool, keeps its row instead.
  */
 function endAsBusy(turn: MemberTurn): void {
-  const prompts = turn.history.messages.filter((message) => message.role === 'user')
-  const prompt = prompts[prompts.length - 1]
+  const prompt = questionOfTurn(turn.history.messages, turn.run.trackId())
   // A stored prompt (Again, a task retry) was already taken once: its row
   // stays, and resending it is never offered.
   if (!prompt || prompt.backendMessageId != null) {

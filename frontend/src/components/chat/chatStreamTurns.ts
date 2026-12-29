@@ -16,13 +16,16 @@ import type { useHistoryStore } from '@/stores/history'
 import type { useIncognitoStore } from '@/stores/incognito'
 import type { useMessageDigestsStore } from '@/stores/messageDigests'
 import type { useResearchStore } from '@/stores/research'
+import type { useSharedChatStore } from '@/stores/sharedChat'
 import type { useUsageTaximeterStore } from '@/stores/usageTaximeter'
 import type { useFeedbackStore } from '@/stores/userFeedback'
 import type { useMemoriesStore } from '@/stores/userMemories'
 import type { StreamUpdatePayload } from '@/types/chatStream'
 import type { UserMemory } from '@/services/api/userMemoriesApi'
 import { incognitoHistory } from '@/utils/incognitoHistory'
+import { recordThenShow } from '@/services/chat/laterVersions'
 import { userTextBefore } from '@/utils/chatTurns'
+import { isOwnTurn } from '@/utils/messagePeople'
 import { createSmoothStream, type SmoothStream } from '@/utils/smoothStream'
 
 export type VersionLink = { kind: 'again' | 'edit'; previousId: number }
@@ -73,7 +76,11 @@ export interface ChatStreamHooks {
   offerGuestSignup(): void
   suggestMemory(memory: UserMemory): void
   offerMemoryDelete: MemoryBadges['offerDelete']
-  recordVersion(link: VersionLink | undefined, backendMessageId: number, chatId?: number): void
+  recordVersion(
+    link: VersionLink | undefined,
+    backendMessageId: number,
+    chatId?: number
+  ): Promise<void>
   reloadEditedTranscript(chatId: number | undefined): Promise<void>
   chatInput(): Parameters<typeof refuseBusyTurn>[2]
   startDictation(): void
@@ -99,6 +106,7 @@ export interface TurnContext {
   digests: ReturnType<typeof useMessageDigestsStore>
   usage: ReturnType<typeof useUsageTaximeterStore>
   research: ReturnType<typeof useResearchStore>
+  shared: ReturnType<typeof useSharedChatStore>
 }
 
 /**
@@ -170,6 +178,7 @@ export function memberTurnFor(
   ctx: TurnContext,
   canvas: StreamCanvas,
   turn: {
+    trackId: number
     chatId: number | undefined
     incognito: boolean
     linkVersion: VersionLink | undefined
@@ -198,13 +207,26 @@ export function memberTurnFor(
       streamingChatId: () => session.chatId,
     },
     outcome: {
-      recordVersion: (backendMessageId) =>
-        hooks.recordVersion(linkVersion, backendMessageId, chatId),
+      recordVersion: (backendMessageId) => {
+        void recordThenShow(ctx, { trackId: turn.trackId, chatId }, () =>
+          hooks.recordVersion(linkVersion, backendMessageId, chatId)
+        )
+      },
       restoreUnpersistedEdit: () => {
+        ctx.shared.versions.delete(turn.trackId)
         if (linkVersion?.kind === 'edit') void hooks.reloadEditedTranscript(chatId)
       },
+      answerLater: () => {
+        if (linkVersion) ctx.shared.versions.set(turn.trackId, { ...linkVersion, waits: true })
+        // The wording that was edited stands again, and the new one waits below.
+        if (linkVersion?.kind === 'edit') void hooks.reloadEditedTranscript(chatId)
+        else ctx.shared.lookNow()
+      },
       busyRefused: (text) => refuseBusyTurn(text, ctx.t, hooks.chatInput(), busyCurrent),
-      scheduleMemoryPoll: hooks.scheduleMemoryPoll,
+      scheduleMemoryPoll: (messageId) => {
+        // Nothing is remembered from a chat several people write in.
+        if (!ctx.shared.active) hooks.scheduleMemoryPoll(messageId)
+      },
       showError: (message, durationMs) => hooks.showError(message, durationMs),
       showLimit: (notice) => hooks.showLimit(notice),
       userLevel: () => ctx.auth.user?.level || 'NEW',
@@ -217,6 +239,23 @@ export function memberTurnFor(
       },
     },
     registerIncognitoFile: (fileId) => ctx.incognito.registerFile(fileId),
+  }
+}
+
+/**
+ * Notes whose turn this is on the question and on the answer that is written,
+ * in a chat several people write in. A question that was stored before, or is
+ * asked again, keeps the turn it has.
+ */
+export function notePeople(ctx: TurnContext, canvas: StreamCanvas, trackId: number): void {
+  const { messages } = ctx.history
+  const answer = messages.find((message) => message.id === canvas.messageId)
+  if (!answer || !ctx.shared.active) return
+  answer.people = ctx.shared.peopleOfNewTurn('assistant', trackId)
+  const own = messages.filter((row) => row !== answer && isOwnTurn(row, ctx.shared.readerId))
+  const question = own.at(-1)
+  if (question?.role === 'user' && question.backendMessageId === undefined) {
+    question.people = ctx.shared.peopleOfNewTurn('user', trackId)
   }
 }
 

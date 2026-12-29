@@ -2,6 +2,7 @@
  * Chat API - Message & Conversation Management
  */
 
+import { endsTurn } from '@/services/chat/stream/turnEnd'
 import { z } from 'zod'
 import {
   httpClient,
@@ -439,9 +440,8 @@ export interface IncognitoHistoryEntry {
  * handler as a live one, otherwise the two paths drift.
  *
  * Returns whether a terminal event was seen; the caller decides what a stream
- * without one means. `complete` AND `error` both end a turn — every
- * `sendSSE('error', …)` in the backend returns right after it, and the run log
- * marks both as terminal. Counting only `complete` would make a genuine backend
+ * without one means. Which events end a turn: {@link endsTurn}. Every
+ * `sendSSE('error', …)` in the backend returns right after it. Counting only `complete` would make a genuine backend
  * failure (rate limit, cost budget, missing model) look like a dropped
  * connection, so the caller would retry the turn and then append a bogus
  * "Connection interrupted" on top of the real error the user needs to read.
@@ -475,7 +475,7 @@ export async function readSseBody(
 
     try {
       const data = JSON.parse(jsonStr) as StreamUpdatePayload
-      terminalReceived = terminalReceived || data.status === 'complete' || data.status === 'error'
+      terminalReceived = terminalReceived || endsTurn(data.status)
       onUpdate(data)
     } catch (error) {
       console.error('Failed to parse SSE data:', error, 'Raw data:', jsonStr)

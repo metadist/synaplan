@@ -2,7 +2,7 @@
   <div
     :class="[
       'flex gap-0 md:gap-4 p-3 md:p-4 text-[16px] leading-6',
-      role === 'user' ? 'justify-end' : '',
+      role === 'user' && !fromOther ? 'justify-end' : '',
       isSuperseded && 'opacity-50',
       modelDropdownOpen && 'relative z-20',
     ]"
@@ -18,15 +18,19 @@
     >
       <ServiceIcon :service="displayProvider" :size="24" />
     </div>
+    <slot v-else-if="fromOther" name="avatar" />
 
     <!-- Wrapper for thinking blocks + bubble. The assistant bubble grows
          with its text, up to the column width. -->
     <div
       :class="[
         'flex flex-col flex-1 min-w-0 max-w-[min(100%,60rem)] gap-2',
-        role === 'user' ? 'items-end md:flex-initial md:w-fit' : 'md:flex-initial md:w-max',
+        role === 'user'
+          ? [fromOther ? 'items-start' : 'items-end', 'md:flex-initial md:w-fit']
+          : 'md:flex-initial md:w-max',
       ]"
     >
+      <slot name="head" />
       <!-- Thinking blocks (ABOVE bubble, only for assistant) -->
       <template v-if="role === 'assistant'">
         <MessagePart
@@ -991,55 +995,20 @@
         </div>
 
         <!-- Rate Limit Error Banner for User Messages -->
-        <div
+        <MessageLimitBanner
           v-if="role === 'user' && status === 'rate_limited'"
-          class="mt-2 surface-card border border-amber-500/30 rounded-xl p-4 fade-in"
-        >
-          <div class="flex items-start gap-3">
-            <div
-              class="w-10 h-10 rounded-full bg-amber-500/10 flex items-center justify-center flex-shrink-0"
-            >
-              <Icon icon="mdi:clock-alert-outline" class="w-5 h-5 text-amber-500" />
-            </div>
-            <div class="flex-1 min-w-0">
-              <div class="font-semibold txt-primary text-sm mb-1">
-                {{ $t('limitReached.messageBlocked') }}
-              </div>
-              <div class="text-xs txt-secondary mb-3">
-                {{
-                  $t('limitReached.messageBlockedDesc', {
-                    action: errorData?.actionType || 'MESSAGES',
-                  })
-                }}
-              </div>
-              <div class="flex flex-wrap gap-2">
-                <button
-                  v-if="purchaseAllowed && config.billing.enabled"
-                  class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold bg-gradient-to-r from-amber-500 to-orange-500 text-white hover:shadow-lg transition-all"
-                  @click="$router.push('/subscription')"
-                >
-                  <Icon icon="mdi:crown" class="w-4 h-4" />
-                  {{ $t('limitReached.upgradeNow') }}
-                </button>
-                <button
-                  v-if="canRewrite !== false"
-                  type="button"
-                  class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium surface-chip txt-primary hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
-                  @click="handleRetry"
-                >
-                  <Icon icon="mdi:refresh" class="w-4 h-4" />
-                  {{ $t('limitReached.retryLater') }}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+          :action="errorData?.actionType || 'MESSAGES'"
+          :can-upgrade="purchaseAllowed && config.billing.enabled"
+          :can-retry="canRewrite !== false"
+          @retry="handleRetry"
+        />
       </div>
+      <slot name="foot" />
     </div>
 
     <!-- Avatar on right for user -->
     <div
-      v-if="role === 'user'"
+      v-if="role === 'user' && !fromOther"
       class="hidden md:flex print:hidden w-10 h-10 rounded-full surface-chip items-center justify-center flex-shrink-0"
     >
       <UserIcon class="w-5 h-5 txt-secondary" />
@@ -1092,6 +1061,7 @@ import MessageDocumentChip from '@/components/chat/MessageDocumentChip.vue'
 import MessageUsageBadge from '@/components/chat/MessageUsageBadge.vue'
 import MessageVersionPager from '@/components/chat/MessageVersionPager.vue'
 import StreamReconnectNote from '@/components/chat/StreamReconnectNote.vue'
+import MessageLimitBanner from '@/components/chat/MessageLimitBanner.vue'
 import MessageFileGroup from '@/components/chat/MessageFileGroup.vue'
 import MessageMediaStrip from '@/components/chat/MessageMediaStrip.vue'
 import {
@@ -1348,6 +1318,8 @@ interface Props {
    * MessageText renders a terminal badge and never looks the id up.
    */
   foreignMemory?: boolean
+  /** Somebody else wrote this message: it stands on the left, with their name. */
+  fromOther?: boolean
   /** User text that produced this plan — used to save it as a scheduled task. */
   scheduleSource?: string
   status?: 'sent' | 'failed' | 'rate_limited'

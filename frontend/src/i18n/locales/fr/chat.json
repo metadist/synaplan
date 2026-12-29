@@ -354,7 +354,20 @@
     "continueFailed": "Impossible de continuer la réponse. Réessayez.",
     "guestChatKept": "Votre chat invité est maintenant dans vos chats.",
     "guestChatPending": "Votre chat invité est encore en train de répondre. Il apparaîtra dans vos chats dès qu'il aura terminé.",
-    "guestChatOpen": "Ouvrir le chat"
+    "guestChatOpen": "Ouvrir le chat",
+    "together": {
+      "replyTo": "Réponse à {name}",
+      "formerMember": "Ancien membre",
+      "waiting": "En attente de la réponse en cours",
+      "takeBack": "Retirer",
+      "takeBackFailed": "Impossible de retirer le message. Veuillez réessayer.",
+      "unanswered": "Ce message n’a pas reçu de réponse.",
+      "stopped": "Arrêté avant qu’il y ait une réponse.",
+      "onlyCanAnswer": "Seul le compte de {name} peut répondre.",
+      "andMore": "{names} et {count} de plus",
+      "writers": "{names} écrivent ici.",
+      "notUsed": "Les souvenirs et les applications connectées ne sont pas utilisés ici."
+    }
   },
   "moderation": {
     "report": {

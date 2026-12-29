@@ -129,9 +129,27 @@ final readonly class ChatRunService
      */
     public function isAnsweringInChat(int $chatId): bool
     {
+        return null !== $this->writingIn($chatId);
+    }
+
+    /** The turn that writes an answer in this chat right now, whoever started it. */
+    public function writingIn(int $chatId): ?ChatRun
+    {
         $run = $this->buffer->findActiveForChat($chatId);
 
-        return null !== $run && !$this->isStale($run);
+        return null !== $run && !$this->isStale($run) ? $run : null;
+    }
+
+    /** The message this turn answers. */
+    public function questionOf(ChatRun $run): ?Message
+    {
+        return $this->messageOf($run, 'IN');
+    }
+
+    /** The answer of this turn, once its row is stored. */
+    public function replyOf(ChatRun $run): ?Message
+    {
+        return $this->messageOf($run, 'OUT');
     }
 
     /** Whether the answer to this question is being written by a turn of its chat right now. */
@@ -149,7 +167,7 @@ final readonly class ChatRunService
     public function brokenOffIn(int $chatId): ?Message
     {
         $run = $this->buffer->findActiveForChat($chatId);
-        if (null === $run || !$this->isStale($run) || null !== $this->storedReply($chatId, $run)) {
+        if (null === $run || !$this->isStale($run) || null !== $this->replyOf($run)) {
             return null;
         }
         foreach ($this->messages->findBy(['chatId' => $chatId, 'trackingId' => (int) $run->getTrackId(), 'direction' => 'IN', 'status' => 'processing']) as $question) {
@@ -210,7 +228,7 @@ final readonly class ChatRunService
             'trackId' => $run->getTrackId(),
             'lastSeq' => $lastSeq,
             'partialText' => $partialText,
-            'replyMessageId' => $this->storedReply($chatId, $run),
+            'replyMessageId' => $this->replyOf($run)?->getId(),
             // As the client asked for it: the turn checks it, a page only
             // matches it against a message it has loaded.
             'continuesMessageId' => $run->getContinuesMessageId(),
@@ -218,14 +236,14 @@ final readonly class ChatRunService
     }
 
     /** The app of each person numbers their turns, so two people in one chat can have the same number. */
-    private function storedReply(int $chatId, ChatRun $run): ?int
+    private function messageOf(ChatRun $run, string $direction): ?Message
     {
-        if (!ctype_digit($run->getTrackId())) {
+        if (null === $run->getChatId() || !ctype_digit($run->getTrackId())) {
             return null;
         }
-        foreach ($this->messages->findBy(['chatId' => $chatId, 'trackingId' => (int) $run->getTrackId(), 'direction' => 'OUT']) as $reply) {
-            if (self::isTurnOf($run, $reply)) {
-                return $reply->getId();
+        foreach ($this->messages->findBy(['chatId' => $run->getChatId(), 'trackingId' => (int) $run->getTrackId(), 'direction' => $direction]) as $message) {
+            if (self::isTurnOf($run, $message)) {
+                return $message;
             }
         }
 

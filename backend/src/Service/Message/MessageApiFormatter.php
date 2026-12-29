@@ -85,14 +85,17 @@ final readonly class MessageApiFormatter
     }
 
     /**
-     * @return array{authorId: ?int, replyTo: ?int, waiting: bool}
+     * @return array{authorId: ?int, replyTo: ?int, trackId: int, waiting: bool, unanswered: bool, stopped: bool}
      */
     private static function people(Message $message): array
     {
         return [
             'authorId' => $message->authorId(),
             'replyTo' => $message->replyTo(),
+            'trackId' => $message->getTrackingId(),
             'waiting' => Message::STATUS_WAITING === $message->getStatus(),
+            'unanswered' => Message::STATUS_UNANSWERED === $message->getStatus(),
+            'stopped' => 'cancelled' === $message->getStatus(),
         ];
     }
 

@@ -1,3 +1,4 @@
+import { questionBefore, type PeopledMessage } from '@/utils/messagePeople'
 import { isVoiceReplyFailedReason, type VoiceReplyFailedReason } from '@/utils/voiceReply'
 
 /**
@@ -57,14 +58,12 @@ export function adoptNotes(local: MessageNotes, persisted: MessageNotes): void {
  * person the answer replies to, the one that carries the file.
  */
 export function markProjectFull(
-  messages: Array<MessageNotes & { id: string; role: string }>,
+  messages: Array<MessageNotes & PeopledMessage & { id: string; role: string }>,
   answerId: string
 ): void {
-  const answerAt = messages.findIndex((message) => message.id === answerId)
-  for (let at = answerAt - 1; at >= 0; at--) {
-    if (messages[at].role === 'user') {
-      messages[at].projectFull = true
-      return
-    }
-  }
+  const question = questionBefore(
+    messages,
+    messages.findIndex((message) => message.id === answerId)
+  )
+  if (question) question.projectFull = true
 }

@@ -1633,7 +1633,8 @@
       "read": "Darf ansehen",
       "use": "Darf nutzen",
       "edit": "Darf bearbeiten",
-      "manage": "Darf verwalten"
+      "manage": "Darf verwalten",
+      "write": "Darf schreiben"
     },
     "share": "Teilen",
     "sharedWithMe": "Mit mir geteilt",
@@ -1751,7 +1752,8 @@
       "consequence": {
         "conversation": {
           "read": "Darf ansehen — sie können diesen Chat nur lesen.",
-          "use": "Darf nutzen — sie können diesen Chat als eigene Kopie fortsetzen."
+          "use": "Darf nutzen — sie können diesen Chat als eigene Kopie fortsetzen.",
+          "edit": "Darf schreiben — sie können in diesem Chat schreiben. Deine Erinnerungen und Apps werden hier nicht benutzt."
         },
         "knowledge_folder": {
           "read": "Darf ansehen — sie können den Ordner sehen.",
@@ -1780,7 +1782,10 @@
         "assistant": "Sie finden ihn unter Agenten → Mit mir geteilt.",
         "saved_task": "Sie können sie unter Automatisierungen als Vorlage nutzen.",
         "widget": "Sie finden es unter Chat-Widgets."
-      }
+      },
+      "writerSeesAll": "Sie sehen dann alles, was bisher in diesem Chat steht.",
+      "writeNotPossible": "Gemeinsam schreiben geht nur in einem Chat eines Projekts. Es wurde nichts geändert.",
+      "removeConfirmWriter": "{name} entfernen? Der Chat ist für diese Person dann weg. Was sie geschrieben hat, bleibt stehen."
     }
   },
   "modules": {
