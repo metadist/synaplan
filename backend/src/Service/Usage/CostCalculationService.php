@@ -77,8 +77,8 @@ final readonly class CostCalculationService
             ));
         }
 
-        // Per-search rows (Cohere rerank) must never go through convertToPerToken —
-        // a $2.00/1K-searches price would be read as $0.002/token (#1778).
+        // Per-search rows (Cohere rerank) are never priced per token: a
+        // $2.00/1K-searches price would be read as $0.002/token (#1778).
         if ('per_request' === ($model->getJson()['pricing_mode'] ?? 'per_token')) {
             return $this->calculateMediaCost($modelId, 1.0, 0.0, $timestamp);
         }
@@ -91,8 +91,8 @@ final readonly class CostCalculationService
         $priceOut = (float) $priceSnapshot['price_out'];
         $cachePriceIn = $priceSnapshot['cache_price_in'];
 
-        $pricePerInputToken = $this->convertToPerToken($priceIn, $priceSnapshot['in_unit']);
-        $pricePerOutputToken = $this->convertToPerToken($priceOut, $priceSnapshot['out_unit']);
+        $rates = TokenRates::of($priceIn, $priceSnapshot['in_unit'], $priceOut, $priceSnapshot['out_unit'], $promptTokens > 0 || $cachedTokens > 0 || $cacheCreationTokens > 0, $completionTokens > 0);
+        $priceSnapshot = [...$priceSnapshot, ...$this->refusedUnits($model, $rates, $priceSnapshot['in_unit'], $priceSnapshot['out_unit'])];
 
         // Determine cache discount based on provider. Normalized via
         // ModelCatalog::normalizeProvider so a CamelCase catalog name
@@ -106,8 +106,8 @@ final readonly class CostCalculationService
 
         // Override with explicit cache price if available
         $cacheReadPricePerToken = null !== $cachePriceIn
-            ? $this->convertToPerToken((float) $cachePriceIn, $priceSnapshot['in_unit'])
-            : $pricePerInputToken * $cacheReadDiscount;
+            ? TokenRates::perToken((float) $cachePriceIn, $priceSnapshot['in_unit']) ?? 0.0
+            : $rates->input * $cacheReadDiscount;
 
         // Regular (non-cached) input tokens
         $regularInputTokens = $promptTokens - $cachedTokens - $cacheCreationTokens;
@@ -121,17 +121,17 @@ final readonly class CostCalculationService
         $cacheCreation1h = min(max($cacheCreation1hTokens, 0), $cacheCreationTokens);
         $cacheCreation5m = $cacheCreationTokens - $cacheCreation1h;
 
-        $regularInputCost = $regularInputTokens * $pricePerInputToken;
+        $regularInputCost = $regularInputTokens * $rates->input;
         $cachedInputCost = $cachedTokens * $cacheReadPricePerToken;
-        $cacheCreationCost = ($cacheCreation5m * $pricePerInputToken * $cacheWriteMultiplier)
-            + ($cacheCreation1h * $pricePerInputToken * $cacheWriteMultiplier1h);
-        $outputCost = $completionTokens * $pricePerOutputToken;
+        $cacheCreationCost = ($cacheCreation5m * $rates->input * $cacheWriteMultiplier)
+            + ($cacheCreation1h * $rates->input * $cacheWriteMultiplier1h);
+        $outputCost = $completionTokens * $rates->output;
 
         $totalInputCost = $regularInputCost + $cachedInputCost + $cacheCreationCost;
         $totalCost = $totalInputCost + $outputCost;
 
         // Cache savings = what we would have paid at full input price minus what we actually paid for cached tokens
-        $cacheSavings = ($cachedTokens * $pricePerInputToken) - $cachedInputCost;
+        $cacheSavings = ($cachedTokens * $rates->input) - $cachedInputCost;
         if ($cacheSavings < 0) {
             $cacheSavings = 0;
         }
@@ -631,14 +631,25 @@ final readonly class CostCalculationService
         return null !== $model ? SpeechTokenUsage::usageFor($model->getJson(), \is_array($metadata['media_usage'] ?? null) ? $metadata['media_usage'] : []) : [];
     }
 
-    private function convertToPerToken(float $price, string $unit): float
+    /**
+     * Tokens on a side priced per character, image, second or request are
+     * not billed: the row says its price is unknown, and the log names it.
+     *
+     * @return array{}|array{price_known: false, unit_refused: list<string>}
+     */
+    private function refusedUnits(Model $model, TokenRates $rates, string $inUnit, string $outUnit): array
     {
-        return match ($unit) {
-            'per1M' => $price / 1_000_000,
-            'per1K' => $price / 1_000,
-            'per1' => $price,
-            default => $price / 1_000_000,
-        };
+        if ([] === $rates->refused) {
+            return [];
+        }
+        $this->logger->warning('CostCalculation: tokens not billed, the price unit counts no tokens', [
+            'model_id' => $model->getId(),
+            'in_unit' => $inUnit,
+            'out_unit' => $outUnit,
+            'refused' => $rates->refused,
+        ]);
+
+        return ['price_known' => false, 'unit_refused' => $rates->refused];
     }
 
     /**
