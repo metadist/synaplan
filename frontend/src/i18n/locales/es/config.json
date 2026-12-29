@@ -517,9 +517,9 @@
       "rulesForSelection": "Reglas de Selección",
       "rulesHelp": "¿Cuándo se debe usar este prompt? Define las reglas para selección automática",
       "aiModel": "Modelo de IA",
-      "aiModelDefault": "Modelo predeterminado",
       "aiModelHelp": "Selecciona qué modelo de IA usar para este prompt. Los modelos están agrupados por sus capacidades.",
       "automated": "Automático (Mejor Modelo)",
+      "aiModelDefault": "Modelo predeterminado",
       "availableTools": "Herramientas",
       "availableToolsHelp": "Habilita herramientas que estarán disponibles al usar este prompt",
       "internetSearch": {

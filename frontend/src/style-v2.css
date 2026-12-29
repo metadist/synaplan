@@ -1487,7 +1487,7 @@
 .design-v2 input[type='week']:not(:disabled, :focus):hover,
 .design-v2 .dropdown-trigger:not(:disabled):hover {
   cursor: pointer;
-  border-color: color-mix(in srgb, var(--brand) 50%, transparent);
+  border-color: var(--field-line, color-mix(in srgb, var(--brand) 50%, transparent));
   color: var(--brand);
   background: color-mix(in srgb, var(--brand) 8%, transparent);
 }
@@ -1499,7 +1499,7 @@
 .design-v2.dark input[type='month']:not(:disabled, :focus):hover,
 .design-v2.dark input[type='week']:not(:disabled, :focus):hover,
 .design-v2.dark .dropdown-trigger:not(:disabled):hover {
-  border-color: color-mix(in srgb, var(--brand) 55%, transparent);
+  border-color: var(--field-line, color-mix(in srgb, var(--brand) 55%, transparent));
   color: var(--brand);
   background: color-mix(in srgb, var(--brand) 16%, transparent);
 }

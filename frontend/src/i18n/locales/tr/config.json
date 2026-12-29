@@ -517,9 +517,9 @@
       "rulesForSelection": "Seçim Kuralları",
       "rulesHelp": "Bu prompt ne zaman kullanılmalı? Otomatik seçim için kuralları tanımlayın",
       "aiModel": "AI Modeli",
-      "aiModelDefault": "Varsayılan model",
       "aiModelHelp": "Bu prompt için hangi AI modelini kullanacağınızı seçin. Modeller yeteneklerine göre gruplandırılmıştır.",
       "automated": "Otomatik (En İyi Model)",
+      "aiModelDefault": "Varsayılan model",
       "availableTools": "Araçlar",
       "availableToolsHelp": "Bu promptu kullanırken mevcut olacak araçları etkinleştirin",
       "internetSearch": {

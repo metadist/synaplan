@@ -355,9 +355,9 @@
       "rulesPlaceholder": "Hard if/then rules. Example: 'when message contains the word \"invoice\"' — this overrides AI sorting.",
       "rulesHelp": "Hard wins-over-everything matchers. Use for unambiguous keyword cases. Leave empty to rely on AI sorting.",
       "aiModel": "AI model",
-      "aiModelDefault": "Default model",
       "aiModelHelp": "Select which AI model to use for this prompt. Models are grouped by their capabilities.",
       "automated": "Automated (best model)",
+      "aiModelDefault": "Default model",
       "availableTools": "Tools",
       "availableToolsHelp": "Enable tools that will be available when using this prompt",
       "internetSearch": {

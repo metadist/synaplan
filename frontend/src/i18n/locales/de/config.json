@@ -353,9 +353,9 @@
       "rulesPlaceholder": "Harte Wenn-Dann-Regeln. Beispiel: 'wenn Nachricht das Wort \"rechnung\" enthält' — überschreibt die AI-Sortierung.",
       "rulesHelp": "Höchste Priorität (übersteuert die AI-Sortierung). Nutzen Sie dies nur für eindeutige Schlüsselwort-Fälle. Leer lassen, um die AI-Sortierung zu verwenden.",
       "aiModel": "KI-Modell",
-      "aiModelDefault": "Standardmodell",
       "aiModelHelp": "Wählen Sie aus, welches KI-Modell für diesen Prompt verwendet werden soll. Modelle sind nach Fähigkeiten gruppiert.",
       "automated": "Automatisch (bestes Modell)",
+      "aiModelDefault": "Standardmodell",
       "availableTools": "Werkzeuge",
       "availableToolsHelp": "Aktivieren Sie Werkzeuge, die für diesen Prompt verfügbar sein sollen.",
       "internetSearch": {
