@@ -54,6 +54,30 @@ class MessageDigestRepository extends ServiceEntityRepository
     }
 
     /**
+     * Those of these messages that state what no longer holds: the memory
+     * taken from them was changed or deleted since, or they lost the citation
+     * of a deleted memory ({@see MessageMeta::KEY_MEMORY_SUPERSEDED}).
+     *
+     * @param list<int> $messageIds
+     *
+     * @return list<int>
+     */
+    public function findSupersededMessageIds(array $messageIds): array
+    {
+        if ([] === $messageIds) {
+            return [];
+        }
+
+        $rows = $this->getEntityManager()->getConnection()->executeQuery(
+            'SELECT DISTINCT BMESSAGEID FROM BMESSAGEMETA WHERE BMETAKEY = :retired AND BMESSAGEID IN (:messageIds)',
+            ['retired' => MessageMeta::KEY_MEMORY_SUPERSEDED, 'messageIds' => $messageIds],
+            ['messageIds' => ArrayParameterType::INTEGER],
+        )->fetchFirstColumn();
+
+        return array_map(intval(...), $rows);
+    }
+
+    /**
      * Existing digest titles for a set of chats — dedup context handed to the
      * digest model so it does not create near-duplicate titles for follow-up
      * messages in the same thread.
@@ -264,6 +288,12 @@ class MessageDigestRepository extends ServiceEntityRepository
      * held, so the delete never waits for this job. {@see findActiveMatches()}
      * drops a digest whose message is gone in any case.
      *
+     * The same two reads see the mark of a message whose memory was changed
+     * or deleted while the job ran (#3527). That change sets the mark first
+     * and deactivates the message's digests after it
+     * ({@see \App\Service\Digest\MessageDigestMaintenance::retireSupersededMessage()}),
+     * so a digest of the old value is deactivated there or removed here.
+     *
      * Call it outside a transaction. Inside one, the second read would see
      * the snapshot of the first and miss the delete.
      *
@@ -276,12 +306,12 @@ class MessageDigestRepository extends ServiceEntityRepository
      */
     public function upsert(MessageDigest $digest, callable $nextId): ?int
     {
-        if (!$this->sourceMessageExists($digest)) {
+        if (!$this->sourceMessageIsThere($digest)) {
             return null;
         }
 
         $id = $this->write($digest, $nextId);
-        if ($this->sourceMessageExists($digest)) {
+        if ($this->sourceMessageIsThere($digest)) {
             return $id;
         }
 
@@ -295,14 +325,20 @@ class MessageDigestRepository extends ServiceEntityRepository
         return null;
     }
 
-    /** @phpstan-impure the message can be deleted between two calls */
-    private function sourceMessageExists(MessageDigest $digest): bool
+    /**
+     * The message exists and still states what holds.
+     *
+     * @phpstan-impure the message can be deleted or retired between two calls
+     */
+    private function sourceMessageIsThere(MessageDigest $digest): bool
     {
         $stmt = $this->getEntityManager()->getConnection()->prepare(
-            'SELECT 1 FROM BMESSAGES WHERE BID = :messageId AND BUSERID = :userId',
+            'SELECT 1 FROM BMESSAGES m WHERE m.BID = :messageId AND m.BUSERID = :userId'
+            .' AND NOT EXISTS (SELECT 1 FROM BMESSAGEMETA x WHERE x.BMESSAGEID = m.BID AND x.BMETAKEY = :retired)',
         );
         $stmt->bindValue('messageId', $digest->getMessageId(), ParameterType::INTEGER);
         $stmt->bindValue('userId', $digest->getUserId(), ParameterType::INTEGER);
+        $stmt->bindValue('retired', MessageMeta::KEY_MEMORY_SUPERSEDED);
 
         return false !== $stmt->executeQuery()->fetchOne();
     }

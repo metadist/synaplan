@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Memory;
 
 use App\Entity\Message;
+use App\Entity\MessageMeta;
 use App\Message\ExtractMemoriesCommand;
 use App\Service\Memory\MemoryExtractionDispatcher;
 use App\Service\Memory\PendingMemoryExtraction;
@@ -66,6 +67,27 @@ final class PendingMemoryExtractionTest extends TestCase
         $bus->expects(self::once())->method('dispatch')->willReturn(new Envelope(new \stdClass()));
 
         $this->extraction($bus)->afterTurn($this->message(1001), 'Answer', [], [], []);
+    }
+
+    /**
+     * #3527: the person changed or deleted a memory, so the message it was
+     * taken from is retired. The job reads the thread, and from that message
+     * it would write the old value back as a new memory.
+     */
+    public function testAMessageWhoseMemoryWasChangedOrDeletedIsNotReadAgain(): void
+    {
+        $retired = (new Message())->setUserId(7)->setDirection('IN')->setText('Meine Lieblingsfarbe ist Teal.');
+        $retired->setMeta(MessageMeta::KEY_MEMORY_SUPERSEDED, '1');
+        $answer = (new Message())->setUserId(7)->setDirection('OUT')->setText('Notiert.');
+        $later = (new Message())->setUserId(7)->setDirection('IN')->setText('Ich wohne in Münster.');
+
+        $command = $this->extraction()->build($this->message(1001), 'Answer', [$retired, $answer, $later], [], false, false);
+
+        self::assertInstanceOf(ExtractMemoriesCommand::class, $command);
+        self::assertSame([
+            ['role' => 'assistant', 'content' => 'Notiert.'],
+            ['role' => 'user', 'content' => 'Ich wohne in Münster.'],
+        ], $command->getThreadSnapshot());
     }
 
     private function extraction(?MessageBusInterface $bus = null): PendingMemoryExtraction

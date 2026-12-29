@@ -184,8 +184,9 @@ final readonly class ChatMemoryContextLoader
      * when one is supplied so the Web UI can render the memory badge.
      * Email/webhook callers pass `null` and simply discard the event.
      *
-     * @param array<string, mixed> $options
-     * @param array<string, mixed> $classification
+     * @param array<string, mixed>    $options
+     * @param array<string, mixed>    $classification
+     * @param array<array-key, mixed> $thread         the earlier messages of this conversation the turn has; they tell where a memory's last change falls
      *
      * @return array{
      *     context: string,
@@ -215,6 +216,7 @@ final readonly class ChatMemoryContextLoader
         ?callable $progressCallback,
         \Closure $resolveMemoryVector,
         PerfTimer $perfTimer,
+        array $thread = [],
     ): array {
         $disabledByRequest = $this->disabledByRequest($message, $options, $classification);
 
@@ -251,7 +253,10 @@ final readonly class ChatMemoryContextLoader
 
         $memoriesContext = '';
         if (!empty($loadedMemories)) {
-            $memoriesContext = $this->knowledgeContextFormatter->formatMemoriesContext($loadedMemories);
+            $memoriesContext = $this->knowledgeContextFormatter->formatMemoriesContext($loadedMemories, array_values(array_map(
+                static fn (Message $said): array => ['at' => $said->getUnixTimestamp(), 'user' => 'IN' === $said->getDirection()],
+                array_filter($thread, static fn (mixed $said): bool => $said instanceof Message),
+            )));
 
             $this->logger->info('ChatHandler: User memories loaded', [
                 'user_id' => Message::personOf($message),

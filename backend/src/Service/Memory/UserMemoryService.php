@@ -27,7 +27,7 @@ use Psr\Log\LoggerInterface;
 final readonly class UserMemoryService
 {
     private const MAX_MEMORIES_PER_USER = 500;
-    private const HIDDEN_CATEGORIES = [
+    public const HIDDEN_CATEGORIES = [
         'feedback_negative',
         'feedback_positive',
         'feedback_false_positive',
@@ -43,6 +43,7 @@ final readonly class UserMemoryService
         private EmbeddingMetadataService $embeddingMetadata,
         private MemoryEmbeddingModelResolver $memoryEmbeddingResolver,
         private LoggerInterface $logger,
+        private MemorySourceRetirement $sourceRetirement,
     ) {
     }
 
@@ -186,6 +187,7 @@ final readonly class UserMemoryService
             throw new \InvalidArgumentException('Key must be at least 3 characters');
         }
 
+        $this->sourceRetirement->retire($user->getId(), $this->sourceRetirement->staleSource($memory, $value, $messageId));
         $memory->update(
             category: $category ?? $memory->getCategory(),
             key: $finalKey,
@@ -212,11 +214,9 @@ final readonly class UserMemoryService
             throw new \InvalidArgumentException('Memory not found');
         }
 
+        $this->sourceRetirement->retire($user->getId(), $this->sourceRetirement->staleSource($memory));
         $this->memoryRepository->remove($memory);
-        $this->deleteIndexEntryBestEffort(
-            "mem_{$user->getId()}_{$memoryId}",
-            $namespace ?? $memory->getNamespace(),
-        );
+        $this->deleteIndexEntryBestEffort("mem_{$user->getId()}_{$memoryId}", $namespace ?? $memory->getNamespace());
         $this->logger->info('Memory deleted', ['memory_id' => $memoryId]);
     }
 
@@ -675,7 +675,8 @@ final readonly class UserMemoryService
      * never showed them, so they were invisible and unmanageable. SQL is the
      * source of truth for what the user can see and manage, so a hit that is
      * not an active SQL row must not be used in a reply either. This keeps the
-     * "X memories used" line consistent with the Memories UI.
+     * "X memories used" line consistent with the Memories UI. A hit carries
+     * what its SQL row says: a failed index update leaves the old value there.
      *
      * Only applied to the user-facing memory load; hidden feedback namespaces
      * (searched with includeHidden=true) are internal and intentionally not
@@ -707,13 +708,13 @@ final readonly class UserMemoryService
             }
         }
 
-        $activeIds = array_flip($this->memoryRepository->filterActiveIds($userId, $ids));
+        $stored = $this->memoryRepository->findActiveByIds($userId, $ids);
 
         $reconciled = [];
         foreach ($memories as $memory) {
             $id = $memory['id'] ?? null;
-            if (is_int($id) && isset($activeIds[$id])) {
-                $reconciled[] = $memory;
+            if (is_int($id) && isset($stored[$id])) {
+                $reconciled[] = [...$stored[$id]->toDTO()->toArray(), 'score' => $memory['score'] ?? 0.0];
             }
         }
 
@@ -989,7 +990,6 @@ final readonly class UserMemoryService
             return $text;
         }
 
-        // Extract all unique memory IDs to avoid repeated Qdrant lookups
         preg_match_all('/\[Memory\s*:\s*(\d+)\.{0,3}\]/i', $text, $allMatches);
         $uniqueIds = array_unique(array_map('intval', $allMatches[1]));
 

@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Digest;
 
+use App\Entity\Message;
 use App\Entity\MessageDigest;
+use App\Entity\MessageMeta;
 use App\Repository\MessageDigestRepository;
+use App\Repository\MessageRepository;
 use App\Service\Digest\MessageDigestConfig;
 use App\Service\Digest\MessageDigestMaintenance;
 use App\Service\VectorSearch\QdrantClientInterface;
@@ -29,12 +32,7 @@ final class MessageDigestMaintenanceTest extends TestCase
         $this->config = $this->createStub(MessageDigestConfig::class);
         $this->qdrantClient = $this->createMock(QdrantClientInterface::class);
 
-        $this->maintenance = new MessageDigestMaintenance(
-            $this->digestRepository,
-            $this->config,
-            $this->qdrantClient,
-            new NullLogger(),
-        );
+        $this->maintenance = $this->maintenanceWith($this->createStub(MessageRepository::class));
     }
 
     public function testUnderCapUserIsNotPruned(): void
@@ -197,6 +195,85 @@ final class MessageDigestMaintenanceTest extends TestCase
         $this->qdrantClient->expects(self::never())->method('deleteDigests');
 
         self::assertSame(0, $this->maintenance->deactivateAllActive(self::USER_ID));
+    }
+
+    public function testAMessageWhoseMemoryChangedIsMarkedAndLosesItsDigest(): void
+    {
+        $message = $this->message(self::USER_ID);
+        $messages = $this->createMock(MessageRepository::class);
+        $messages->expects(self::once())->method('find')->with(900)->willReturn($message);
+        $messages->expects(self::once())->method('save')->with($message);
+        $this->digestRepository->expects(self::once())->method('findActiveByUserAndMessageIds')
+            ->with(self::USER_ID, [900])
+            ->willReturn([$this->digest(90)]);
+        $this->digestRepository->expects(self::once())->method('deactivateByIds')->with([90])->willReturn(1);
+        $this->qdrantClient->expects(self::once())->method('deleteDigests')->with(['dig_7_90']);
+
+        self::assertTrue($this->maintenanceWith($messages)->retireSupersededMessage(self::USER_ID, 900));
+        self::assertSame('1', $message->getMeta(MessageMeta::KEY_MEMORY_SUPERSEDED));
+    }
+
+    public function testAMessageWithoutADigestIsStillMarkedSoItGetsNone(): void
+    {
+        $message = $this->message(self::USER_ID);
+        $messages = $this->createMock(MessageRepository::class);
+        $messages->method('find')->willReturn($message);
+        $messages->expects(self::once())->method('save')->with($message);
+        $this->digestRepository->method('findActiveByUserAndMessageIds')->willReturn([]);
+        $this->digestRepository->expects(self::never())->method('deactivateByIds');
+        $this->qdrantClient->expects(self::never())->method('deleteDigests');
+
+        self::assertTrue($this->maintenanceWith($messages)->retireSupersededMessage(self::USER_ID, 900));
+        self::assertSame('1', $message->getMeta(MessageMeta::KEY_MEMORY_SUPERSEDED));
+    }
+
+    public function testAMarkedMessageIsNotWrittenAgain(): void
+    {
+        $message = $this->message(self::USER_ID);
+        $message->setMeta(MessageMeta::KEY_MEMORY_SUPERSEDED, '1');
+        $messages = $this->createMock(MessageRepository::class);
+        $messages->method('find')->willReturn($message);
+        $messages->expects(self::never())->method('save');
+        $this->digestRepository->expects(self::once())->method('findActiveByUserAndMessageIds')->willReturn([]);
+        $this->qdrantClient->expects(self::never())->method('deleteDigests');
+
+        self::assertTrue($this->maintenanceWith($messages)->retireSupersededMessage(self::USER_ID, 900));
+    }
+
+    public function testAMessageOfAnotherAccountOrAMissingOneIsLeftAlone(): void
+    {
+        $foreign = $this->message(self::USER_ID + 1);
+        $messages = $this->createMock(MessageRepository::class);
+        $messages->method('find')->willReturnOnConsecutiveCalls($foreign, null);
+        $messages->expects(self::never())->method('save');
+        $this->digestRepository->expects(self::never())->method('findActiveByUserAndMessageIds');
+        $this->digestRepository->expects(self::never())->method('deactivateByIds');
+        $this->qdrantClient->expects(self::never())->method('deleteDigests');
+
+        $maintenance = $this->maintenanceWith($messages);
+
+        self::assertFalse($maintenance->retireSupersededMessage(self::USER_ID, 900));
+        self::assertNull($foreign->getMeta(MessageMeta::KEY_MEMORY_SUPERSEDED));
+        self::assertFalse($maintenance->retireSupersededMessage(self::USER_ID, 901));
+    }
+
+    private function maintenanceWith(MessageRepository $messages): MessageDigestMaintenance
+    {
+        return new MessageDigestMaintenance(
+            $this->digestRepository,
+            $this->config,
+            $this->qdrantClient,
+            new NullLogger(),
+            $messages,
+        );
+    }
+
+    private function message(int $userId): Message
+    {
+        $message = new Message();
+        $message->setUserId($userId);
+
+        return $message;
     }
 
     private function digest(int $id): MessageDigest

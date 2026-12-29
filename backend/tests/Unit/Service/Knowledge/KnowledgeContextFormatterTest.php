@@ -106,13 +106,13 @@ final class KnowledgeContextFormatterTest extends TestCase
         ];
 
         // Budget fits both lines + rules but only one excerpt.
-        $block = $fmt->formatDigestContext($digests, 1000);
+        $block = $fmt->formatDigestContext($digests, 1200);
 
         $this->assertStringContainsString('first title', $block);
         $this->assertStringContainsString('second title', $block);
         $this->assertStringContainsString(str_repeat('x', 500), $block);
         $this->assertStringNotContainsString(str_repeat('y', 500), $block);
-        $this->assertLessThanOrEqual(1000, mb_strlen($block));
+        $this->assertLessThanOrEqual(1200, mb_strlen($block));
     }
 
     public function testFormatDigestContextReturnsEmptyWhenNoLineFits(): void
@@ -135,6 +135,116 @@ final class KnowledgeContextFormatterTest extends TestCase
         $this->assertStringContainsString('I prefer teal', $block);
         $this->assertStringContainsString('[Message:ID]', $block);
         $this->assertSame('', (new KnowledgeContextFormatter())->formatOtherChatTail([]));
+    }
+
+    /**
+     * #3527: the memory list is the current state, and each line says when
+     * the person last changed it.
+     */
+    public function testMemoriesCarryTheirDateAndTheRuleThatTheyAreCurrent(): void
+    {
+        $block = (new KnowledgeContextFormatter())->formatMemoriesContext([
+            ['id' => 9, 'key' => 'favorite_color', 'value' => 'Lieblingsfarbe ist grün', 'updated' => 1_777_636_800],
+            ['id' => 4, 'key' => 'city', 'value' => 'Berlin'],
+        ]);
+
+        $this->assertStringContainsString("[ID: 4] city: Berlin\n[ID: 9 | updated 2026-05-01] favorite_color: Lieblingsfarbe ist grün\n", $block);
+        $this->assertStringContainsString(KnowledgeContextFormatter::MEMORIES_ARE_CURRENT_RULE, $block);
+        $this->assertLessThan(
+            strpos($block, 'Only use memories'),
+            strpos($block, KnowledgeContextFormatter::MEMORIES_ARE_CURRENT_RULE),
+            'the rule that settles a contradiction stands before the rule about relevance',
+        );
+    }
+
+    /**
+     * Inside a conversation the newer of a memory and a statement counts,
+     * and the model cannot see when a message was written. So a memory that
+     * changed since the conversation began says where the change falls:
+     * after everything said so far, or before the user's last messages. A
+     * memory older than the whole conversation carries no mark, and what the
+     * user says here is newer than it.
+     */
+    public function testAMemoryChangedDuringTheConversationSaysWhereItsChangeFalls(): void
+    {
+        $earlier = [
+            ['at' => 1_000, 'user' => true],
+            ['at' => 1_010, 'user' => false],
+            ['at' => 2_000, 'user' => true],
+            ['at' => 2_010, 'user' => false],
+            ['at' => 3_000, 'user' => true],
+            ['at' => 3_010, 'user' => false],
+        ];
+
+        $block = (new KnowledgeContextFormatter())->formatMemoriesContext([
+            ['id' => 1, 'key' => 'older', 'value' => 'than the conversation', 'updated' => 900],
+            ['id' => 2, 'key' => 'after', 'value' => 'everything', 'updated' => 3_500],
+            ['id' => 3, 'key' => 'before', 'value' => 'the last message', 'updated' => 2_500],
+            ['id' => 4, 'key' => 'before', 'value' => 'the last two', 'updated' => 1_500],
+            ['id' => 5, 'key' => 'between', 'value' => 'the last question and its answer', 'updated' => 3_005],
+            ['id' => 6, 'key' => 'same', 'value' => 'second as the last question', 'updated' => 3_000],
+            ['id' => 7, 'key' => 'no', 'value' => 'date'],
+        ], $earlier);
+
+        $this->assertStringContainsString("[ID: 1 | updated 1970-01-01] older: than the conversation\n", $block);
+        $this->assertStringContainsString('[ID: 2 | updated 1970-01-01 | newer than everything said here so far] after: everything', $block);
+        $this->assertStringContainsString("[ID: 3 | updated 1970-01-01 | newer than everything said here before the user's last message] before: the last message", $block);
+        $this->assertStringContainsString("[ID: 4 | updated 1970-01-01 | newer than everything said here before the user's last 2 messages] before: the last two", $block);
+        $this->assertStringContainsString('[ID: 5 | updated 1970-01-01 | newer than everything said here so far] between:', $block);
+        $this->assertStringContainsString('[ID: 6 | updated 1970-01-01 | newer than everything said here so far] same:', $block);
+        $this->assertStringContainsString("[ID: 7] no: date\n", $block);
+    }
+
+    public function testWithoutEarlierMessagesNoMemoryIsMarked(): void
+    {
+        $block = (new KnowledgeContextFormatter())->formatMemoriesContext([
+            ['id' => 2, 'key' => 'city', 'value' => 'Berlin', 'updated' => 3_500],
+        ]);
+
+        $this->assertStringContainsString("[ID: 2 | updated 1970-01-01] city: Berlin\n", $block);
+    }
+
+    public function testOlderMessagesSayThatTheMemoriesAreCurrent(): void
+    {
+        $fmt = new KnowledgeContextFormatter();
+
+        $this->assertStringContainsString(
+            KnowledgeContextFormatter::OLDER_MESSAGES_RULE,
+            $fmt->formatDigestContext([$this->digest(1, 'favorite colour teal')]),
+        );
+        $this->assertStringContainsString(
+            KnowledgeContextFormatter::OLDER_MESSAGES_RULE,
+            $fmt->formatOtherChatTail([$this->digest(1, 'favorite colour teal')]),
+        );
+    }
+
+    /**
+     * #3527: an older answer is quoted without its citations, so the model
+     * has no id of a memory that may be gone to copy.
+     */
+    public function testQuotedOlderMessagesReachThePromptWithoutTheirCitations(): void
+    {
+        $fmt = new KnowledgeContextFormatter();
+        $items = [
+            $this->digest(
+                77,
+                'Deine Lieblingsfarbe ist Teal. [Memory:1796649562357527]',
+                "Deine Lieblingsfarbe ist Teal. [Memory:1796649562357527]\nSiehe [Message:55] dazu.",
+            ),
+            $this->digest(78, 'only a citation as the excerpt', '[Memory:123]'),
+        ];
+
+        foreach ([$fmt->formatOtherChatTail($items), $fmt->formatDigestContext($items)] as $block) {
+            $this->assertStringContainsString("[Msg: 77 | 2026-05-01 | web] Deine Lieblingsfarbe ist Teal.\n", $block);
+            $this->assertStringContainsString("> Deine Lieblingsfarbe ist Teal.\n> Siehe dazu.\n", $block);
+            $this->assertStringContainsString("[Msg: 78 | 2026-05-01 | web] only a citation as the excerpt\n", $block);
+            $this->assertStringNotContainsString('1796649562357527', $block);
+            $this->assertStringNotContainsString('[Memory:', $block);
+            $this->assertStringNotContainsString('[Message:55]', $block);
+            $this->assertStringNotContainsString(">\n", $block, 'an excerpt that was only a citation leaves no empty quote');
+            // The rule how to cite stays: it is the block's own text.
+            $this->assertStringContainsString('cite as [Message:ID]', $block);
+        }
     }
 
     /**

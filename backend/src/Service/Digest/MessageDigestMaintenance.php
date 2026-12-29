@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Service\Digest;
 
 use App\Entity\MessageDigest;
+use App\Entity\MessageMeta;
 use App\Repository\MessageDigestRepository;
+use App\Repository\MessageRepository;
 use App\Service\VectorSearch\QdrantClientInterface;
 use Psr\Log\LoggerInterface;
 
@@ -17,7 +19,8 @@ use Psr\Log\LoggerInterface;
  *    (oldest-by-source-date entries are deactivated first), and
  *  - deleting a chat, or a long-term memory entry, deactivates its digests
  *    so `[Message:ID]` references into it stop resolving and its vectors
- *    leave the search index.
+ *    leave the search index. The same holds for the message a memory was
+ *    taken from, once that memory is changed or deleted.
  *
  * MariaDB is authoritative: the DB soft-delete always happens; the Qdrant
  * point deletes are best-effort. Search drops a hit unless BMESSAGEDIGESTS
@@ -33,6 +36,7 @@ final readonly class MessageDigestMaintenance
         private MessageDigestConfig $config,
         private QdrantClientInterface $qdrantClient,
         private LoggerInterface $logger,
+        private MessageRepository $messageRepository,
     ) {
     }
 
@@ -114,6 +118,43 @@ final readonly class MessageDigestMaintenance
 
         $this->digestRepository->deactivateByIds([$ownedId]);
         $this->deletePoints($userId, [$ownedId]);
+
+        return true;
+    }
+
+    /**
+     * A memory taken from this message was changed or deleted, so the message
+     * states what no longer holds (#3527). It is marked: the digest job and
+     * the other-chat tail pass a marked message by, also one that has no
+     * digest yet. The digest it has leaves the index. A message that is gone
+     * or belongs to another account is a miss.
+     */
+    public function retireSupersededMessage(int $userId, int $messageId): bool
+    {
+        $message = $this->messageRepository->find($messageId);
+        if (null === $message || $message->getUserId() !== $userId) {
+            return false;
+        }
+
+        if (null === $message->getMeta(MessageMeta::KEY_MEMORY_SUPERSEDED)) {
+            $message->setMeta(MessageMeta::KEY_MEMORY_SUPERSEDED, '1');
+            $this->messageRepository->save($message);
+        }
+
+        $ids = array_map(
+            static fn (MessageDigest $digest): int => $digest->getId(),
+            $this->digestRepository->findActiveByUserAndMessageIds($userId, [$messageId]),
+        );
+        if ([] !== $ids) {
+            $this->digestRepository->deactivateByIds($ids);
+            $this->deletePoints($userId, $ids);
+        }
+
+        $this->logger->info('Message of a changed memory retired from older context', [
+            'user_id' => $userId,
+            'message_id' => $messageId,
+            'digests' => count($ids),
+        ]);
 
         return true;
     }

@@ -56,6 +56,7 @@ final class MessageAccountReadersTest extends TestCase
             'Service/Chat/Loop/ChatRunMemory.php' => 1,
             'Service/Chat/Stream/StreamTurnPreparer.php' => 1,
             'Service/Digest/DigestSearchService.php' => 1,
+            'Service/Digest/MessageDigestMaintenance.php' => 1,
             'Service/Document/Tool/DocumentFileAccess.php' => 3,
             'Service/File/ConversationFileCatalog.php' => 1,
             'Service/File/DocumentImageReferenceResolver.php' => 1,

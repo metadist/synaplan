@@ -26,6 +26,12 @@ class MessageMeta
     /** Set on an answer in a chat several people write in that a new run writes on in ("Keep going"): it stood there before, so it stays when that run is dropped. */
     public const KEY_STOOD_BEFORE = 'stood_before';
 
+    /** Set on the message a memory was taken from, once that memory is changed or deleted, and on a reply that lost the citation of a deleted memory: the message states what no longer holds, so it gets no digest, is not quoted in another chat and is not read for new memories. */
+    public const KEY_MEMORY_SUPERSEDED = 'memory_superseded';
+
+    /** Set on a web chat reply whose turn had memories in its prompt: their ids, comma separated. The reply may state what they said without citing them, so it is not quoted in another chat once one of them is deleted. */
+    public const KEY_MEMORIES_LOADED = 'memories_loaded';
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column(name: 'BID', type: 'bigint')]
