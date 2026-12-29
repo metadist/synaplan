@@ -124,7 +124,7 @@ describe('AssistantTestPanel', () => {
     let answerTop = 0
 
     /** A list 300 px high; the newest line starts `answerTop` px below the list's content top. */
-    async function askWithLayout() {
+    async function askWithLayout(heightWithQuestion = 500) {
       vi.stubGlobal('matchMedia', () => ({ matches: true }))
       vi.mocked(chatApi.streamMessage).mockImplementationOnce((options) => {
         onUpdate = options.onUpdate as (data: Update) => void
@@ -139,7 +139,7 @@ describe('AssistantTestPanel', () => {
       ) {
         return { top: this === list ? 0 : answerTop - list.scrollTop } as DOMRect
       })
-      height = 500
+      height = heightWithQuestion
       answerTop = 470
       await wrapper.get('[data-testid="input-test-message"]').setValue('hello draft')
       await wrapper.get('form').trigger('submit')
@@ -166,20 +166,45 @@ describe('AssistantTestPanel', () => {
       expect(list.scrollTop).toBe(350)
       await receive(' and many more', 1200)
       expect(list.scrollTop).toBe(500)
+
+      // The reader reads on while the answer still grows.
+      list.scrollTop = 700
       await receive(' to the end', 2000)
-      expect(list.scrollTop).toBe(500)
+      expect(list.scrollTop).toBe(700)
     })
 
-    it.each(['wheel', 'touchmove', 'pointerdown', 'keydown'])(
-      'leaves the list to the reader after %s',
-      async (event) => {
-        const { wrapper, list } = await askWithLayout()
-        await wrapper.get('[data-testid="list-test-messages"]').trigger(event)
-        list.scrollTop = 40
+    it('goes on to the answer after a question longer than the list', async () => {
+      const { list } = await askWithLayout(900)
+      expect(list.scrollTop).toBe(470)
 
-        await receive('A few lines', 650)
-        expect(list.scrollTop).toBe(40)
-      }
-    )
+      answerTop = 900
+      await receive('A few lines', 1000)
+      expect(list.scrollTop).toBe(700)
+    })
+
+    it.each([
+      ['wheel up', 'wheel', { deltaY: -8 }],
+      ['a finger', 'touchmove', {}],
+      ['the pointer', 'pointerdown', {}],
+      ['the Home key', 'keydown', { key: 'Home' }],
+    ])('leaves the list to the reader after %s', async (_name, event, options) => {
+      const { wrapper, list } = await askWithLayout()
+      await wrapper.get('[data-testid="list-test-messages"]').trigger(event, options)
+      list.scrollTop = 40
+
+      await receive('A few lines', 650)
+      expect(list.scrollTop).toBe(40)
+    })
+
+    it.each([
+      ['wheel down', 'wheel', { deltaY: 8 }],
+      ['the Tab key', 'keydown', { key: 'Tab' }],
+    ])('goes on following after %s', async (_name, event, options) => {
+      const { wrapper, list } = await askWithLayout()
+      await wrapper.get('[data-testid="list-test-messages"]').trigger(event, options)
+
+      await receive('A few lines', 650)
+      expect(list.scrollTop).toBe(350)
+    })
   })
 })

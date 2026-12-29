@@ -1,6 +1,6 @@
 <template>
   <div class="@container space-y-4" data-testid="form-add-schedule">
-    <div class="grid gap-3 @sm:grid-cols-2 @lg:grid-cols-3">
+    <div class="grid gap-3 @sm:grid-cols-2 @xl:grid-cols-3">
       <label class="block">
         <span class="txt-secondary text-sm">{{ $t('assistants.triggers.scheduleRun') }}</span>
         <select

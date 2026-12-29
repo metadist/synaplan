@@ -1,7 +1,10 @@
 <template>
-  <!-- 12rem: the page header above it, so the input is in the window before anything is scrolled. -->
+  <!--
+    Beside the form it has the height of a chat window. 12rem is the page header
+    above it, so the input is in the window before anything is scrolled.
+  -->
   <aside
-    class="surface-card rounded-xl p-5 flex flex-col h-[calc(100dvh-12rem-var(--keyboard-inset-height,0px))] min-h-[20rem] max-h-[40rem] lg:sticky lg:top-4 lg:self-start"
+    class="surface-card rounded-xl p-5 flex flex-col min-h-[20rem] lg:h-[calc(100dvh-12rem-var(--keyboard-inset-height,0px))] lg:max-h-[40rem] lg:sticky lg:top-4 lg:self-start"
     data-testid="section-test-panel"
   >
     <h2 class="txt-primary font-medium">{{ $t('assistants.tryDraft') }}</h2>
@@ -11,15 +14,17 @@
     </p>
     <div
       ref="listRef"
-      class="flex-1 min-h-0 space-y-2 overflow-y-auto scroll-thin mb-3 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
+      class="flex-1 min-h-0 -mx-2 px-2 space-y-2 overflow-y-auto wrap-anywhere scroll-thin mb-3 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
       role="group"
       tabindex="0"
       :aria-label="$t('assistants.tryDraft')"
       data-testid="list-test-messages"
-      @wheel.passive="leaveToReader"
+      @wheel.passive="$event.deltaY < 0 && leaveToReader()"
       @touchmove.passive="leaveToReader"
       @pointerdown="leaveToReader"
-      @keydown="leaveToReader"
+      @keydown.up="leaveToReader"
+      @keydown.page-up="leaveToReader"
+      @keydown.home="leaveToReader"
     >
       <p
         v-for="(line, index) in lines"
@@ -80,6 +85,7 @@ onUnmounted(() => {
   replySmoother?.cancel()
 })
 
+/** The reader moves the list: up, by touch, or with the pointer on text or scrollbar. */
 function leaveToReader(): void {
   followsAnswer = false
 }
