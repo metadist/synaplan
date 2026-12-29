@@ -127,6 +127,25 @@ describe('the calendar subscription of a project', () => {
     expect(messages()).toEqual(['The address could not be renewed. The old one still works.'])
   })
 
+  it('says when creating or switching off did not work, and leaves things as they were', async () => {
+    api.get.mockResolvedValueOnce(null)
+    api.create.mockRejectedValueOnce(new Error()).mockResolvedValueOnce(feed())
+    api.remove.mockRejectedValue(new Error())
+    await openDialog()
+
+    await press('create')
+    expect(address().exists()).toBe(false)
+    await press('create')
+    expect(address().exists()).toBe(true)
+    await press('off')
+    await answer(true)
+    expect(address().exists()).toBe(true)
+    expect(messages()).toEqual([
+      'The address could not be created. Please try again.',
+      'The address could not be switched off. It still works.',
+    ])
+  })
+
   it('offers a new address where the one there is cannot be shown', async () => {
     api.get.mockResolvedValue(feed(null))
     await openDialog()

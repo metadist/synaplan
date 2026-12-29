@@ -18,7 +18,7 @@ final readonly class ProjectCalendarFeed
 {
     /** A date that ended longer ago is left out. */
     private const BACK = '-90 days';
-    private const READ_NOTED_EVERY = 3600;
+    private const READ_NOTED_EVERY = 60;
     /** Goes up when the same items are written another way, so a calendar reads them again. */
     private const FORMAT = 1;
 

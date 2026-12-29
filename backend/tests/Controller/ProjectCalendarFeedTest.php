@@ -123,6 +123,39 @@ final class ProjectCalendarFeedTest extends WebTestCase
         $this->assertNothingThere('/api/v1/projects/feed/'.$token.'.ics');
     }
 
+    public function testWithoutAnyZoneASeriesIsWrittenInUtc(): void
+    {
+        $user = $this->signIn();
+        $details = $user->getUserDetails();
+        unset($details['timezone']);
+        $user->setUserDetails($details);
+        $project = $this->newProject($user);
+        $this->item($project, 'Yoga', ['start' => '2030-03-18 17:00', 'rrule' => 'FREQ=WEEKLY;BYDAY=MO;COUNT=3']);
+        $this->db()->executeStatement('UPDATE BPROJECTS SET BTIMEZONE = NULL WHERE BID = ?', [$project->getId()]);
+
+        $file = (string) $this->read((string) $this->address($project))->getContent();
+
+        self::assertStringContainsString("DTSTART:20300318T170000Z\r\n", $file);
+        self::assertStringNotContainsString('TZID', $file);
+    }
+
+    /** What is removed leaves the calendar, and its undo brings the same event back. */
+    public function testARemovedDateGoesAndComesBackWithItsUid(): void
+    {
+        $project = $this->signedInProject();
+        $date = $this->item($project, 'Tasting', ['start' => '+3 days']);
+        $url = (string) $this->address($project);
+        $uid = 'UID:'.$date->getUuid();
+        self::assertStringContainsString($uid, (string) $this->read($url)->getContent());
+
+        $path = $this->path($project, '/items/'.$date->getUuid());
+        foreach (['dropped' => false, 'open' => true, 'done' => true] as $state => $shown) {
+            $this->client->request('PATCH', $path, server: ['CONTENT_TYPE' => 'application/json'], content: json_encode(['state' => $state], \JSON_THROW_ON_ERROR));
+            self::assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode(), $state);
+            self::assertSame($shown, str_contains((string) $this->read($url)->getContent(), $uid), $state);
+        }
+    }
+
     /** @param \Closure(self, User, Project): mixed $change */
     #[DataProvider('lostRights')]
     public function testTheRightIsAskedAtEveryRead(\Closure $change): void
@@ -311,6 +344,14 @@ final class ProjectCalendarFeedTest extends WebTestCase
         $this->address($project, 'GET');
 
         self::assertEqualsWithDelta(time(), strtotime((string) $this->json()['feed']['lastReadAt']), 60);
+
+        // Within a minute the row is left alone, after it the time moves on.
+        foreach (['-20 seconds' => 20, '-2 minutes' => 0] as $last => $age) {
+            $this->db()->executeStatement('UPDATE BPROJECTMEMBERFEEDS SET BLASTREADAT = ? WHERE BPROJECTID = ?', [(new \DateTimeImmutable($last, new \DateTimeZone('UTC')))->format('Y-m-d H:i:s'), $project->getId()]);
+            $this->read($url);
+            $this->address($project, 'GET');
+            self::assertEqualsWithDelta(time() - $age, strtotime((string) $this->json()['feed']['lastReadAt']), 10, $last);
+        }
     }
 
     /** A cookie, a bearer token or a password a program sends along is not looked at. */

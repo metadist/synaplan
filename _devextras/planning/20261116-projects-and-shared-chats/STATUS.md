@@ -85,18 +85,30 @@ to them.
 | G35, the feed | met: read back by `johngrogg/ics-parser`; a series keeps its hour over the clock change, a moved date keeps its `UID` and counts up, nine kinds of line break in a title make no second event |
 | Load | 5,000 dates: 0.20 s, unchanged (304) 0.07 s, inside the test container |
 
-**Walked by hand** on the running stack: make, renew, switch off, open
-again, move a date and read the feed, another account (404 on all four
-routes), flag off; 320 px, dark, five languages. The token was in no line of
-the server's log, also after `POST` and `PROPFIND` on the address. Apple's
-Calendar on an iPhone simulator (iOS 27.3, no account) took the `webcal://`
-address and showed the name, the moved time and the all-day task in its
-preview.
+**Walked by hand** on the running stack
 
-**Not tried:** Google Calendar, Outlook, Thunderbird, Calendar on a Mac, a
-refresh by a calendar app after a date moved, and `webcal://` out of the
-Synaplan phone app. The browser of the walk refused the clipboard, so the
-walk saw the message for that; copying itself is covered by a test.
+- Address: made, made twice, copied, shown again, renewed, switched off;
+  wrong, short, renewed and switched off ones give the same 404.
+- Right: account suspended or waiting for payment, project deleted or no
+  longer one's own, each of the three switches on `0` and `admins`, another
+  account and no sign-in on the four routes.
+- Contents: dropped, proposed, done and moved dates, another person's
+  private one; the zone of the project, the screen, the profile, and none.
+- A sealed value that cannot be opened, 5,000 dates (0.6 s, unchanged
+  0.13 s), 125 reads in a row (429 with `Retry-After`), a server error on
+  each button of the dialog. 320 px, dark, five languages.
+- No token in the server's log, also after `POST` and `PROPFIND`.
+- Safari and Calendar on an iPhone simulator (iOS 27.3, no account): copied,
+  opened with the button, subscribed. Times, series over the clock change,
+  all-day dates and the task were right; after a refresh the moved date
+  stood at its new time once and the removed one was gone. One of two
+  presses opened Calendar without its subscription sheet, although it had
+  received the address; the second one showed it.
+
+**Not tried, and why:** Google Calendar, Outlook and Thunderbird (they need
+an account, a server the internet reaches, or are not installed), Calendar
+on a Mac (it holds real accounts), and `webcal://` out of the Synaplan phone
+app (needs a build of the app).
 
 **For operators:** a proxy that writes an access log writes the whole path
 of a feed, and with it the key (`docs/PROJECTS.md`, "Switches").

@@ -47,7 +47,7 @@ class ProjectMemberFeed
     #[ORM\Column(name: 'BCREATED', type: 'datetime_immutable')]
     private \DateTimeImmutable $created;
 
-    /** When a calendar last read it, to the hour. */
+    /** When a calendar last read it, to the minute. */
     #[ORM\Column(name: 'BLASTREADAT', type: 'datetime_immutable', nullable: true)]
     private ?\DateTimeImmutable $lastReadAt = null;
 
