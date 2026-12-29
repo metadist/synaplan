@@ -51,7 +51,7 @@ const app: RunStep = {
   failed: true,
 }
 const TRAIL: RunStep[] = [
-  { kind: 'thought', seq: 2, ms: 4000, text: 'The person wants the newest version.' },
+  { kind: 'thought', seq: 2, step: 1, ms: 4000, text: 'The person wants the newest version.' },
   { kind: 'said', seq: 3, text: 'I will look that up.' },
   search,
   fetched,
@@ -368,7 +368,7 @@ describe('RunSteps', () => {
   })
 
   it('is a plain line when the run has no steps to show', () => {
-    const { wrapper } = mountSteps(done({ steps: 1, trail: [], finishedAt: STARTED + 3000 }))
+    const { wrapper } = mountSteps(done({ steps: 0, trail: [], finishedAt: STARTED + 3000 }))
 
     const line = wrapper.get('[data-testid="btn-run-steps"]')
     expect(line.element.tagName).toBe('DIV')
@@ -407,6 +407,19 @@ describe('RunSteps', () => {
     expect(api.fetchChatRunSteps).toHaveBeenCalledWith(RUN)
     await wrapper.get('[data-testid="btn-run-steps"]').trigger('click')
     expect(wrapper.get('[data-testid="btn-run-tool"]').text()).toBe('Searched the web')
+  })
+
+  it('reads the steps of a run that was stopped after its first one', async () => {
+    api.fetchChatRunSteps.mockResolvedValueOnce({
+      status: 'stopped',
+      steps: [{ seq: 2, event: 'thought', data: { step: 1, ms: 4000, text: 'Look.' }, at: 1 }],
+    })
+    const { wrapper } = mountSteps(
+      done({ status: 'stopped', steps: 1, trail: [], trailComplete: false })
+    )
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="btn-run-steps"]').element.tagName).toBe('BUTTON')
   })
 
   it('keeps its line when the steps cannot be read', async () => {

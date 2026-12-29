@@ -100,6 +100,64 @@ describe('an answer whose thoughts stand before its words', () => {
   })
 })
 
+describe('the first thought of a run', () => {
+  const thought: Part = { type: 'thinking', content: 'They did not name a budget.' }
+  const message = (): Message =>
+    ({ ...answer(''), parts: [thought, { type: 'text', content: 'Two offers fit.' }] }) as Message
+  const firstThought = { kind: 'thought' as const, seq: 2, step: 1, ms: 4000, text: 'No budget.' }
+
+  it('stands in the step list only, once the run lists it', () => {
+    run('running').trail = [firstThought]
+    const { answerParts } = useChatRunView()
+    const shown = message()
+
+    const parts = answerParts(shown)
+
+    expect(parts).toEqual([{ type: 'text', content: 'Two offers fit.' }])
+    expect(answerParts(shown)).toBe(parts)
+  })
+
+  it.each([
+    ['only a plan', { kind: 'plan' as const, seq: 2, items: [] }],
+    ['only a later thought', { ...firstThought, step: 2 }],
+    ['the first thought without its words', { ...firstThought, text: '' }],
+  ])('stays above the answer while the list has %s', (_name, step) => {
+    run('running').trail = [step]
+    const shown = message()
+
+    expect(useChatRunView().answerParts(shown)).toBe(shown.parts)
+  })
+
+  it('is no field of its own when it has no word: its clock runs on through the run', () => {
+    run('running')
+    const shown = message()
+    shown.parts[0] = { ...thought, content: '' }
+
+    expect(useChatRunView().answerParts(shown)).toEqual([
+      { type: 'text', content: 'Two offers fit.' },
+    ])
+  })
+
+  it('leaves with the steps of its run when another run goes on', () => {
+    run('running').tookOver = true
+
+    expect(useChatRunView().answerParts(message())).toEqual([
+      { type: 'text', content: 'Two offers fit.' },
+    ])
+  })
+
+  it('shows a part that joins the answer later', () => {
+    run('running').trail = [firstThought]
+    const { answerParts } = useChatRunView()
+    const shown = message()
+    answerParts(shown)
+
+    shown.parts.push({ type: 'code', content: 'echo 1' })
+
+    expect(answerParts(shown)).toHaveLength(2)
+  })
+})
+
 describe('a run its person stopped', () => {
   it('shows no bubble when it had not answered yet', () => {
     run('stopped')

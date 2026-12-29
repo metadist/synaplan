@@ -21,6 +21,8 @@ final readonly class ChatReply
     /**
      * @param array<string, mixed> $metadata
      * @param array<int, mixed>    $toolCalls
+     * @param string               $thought   what a streamed answer thought before it wrote or called something
+     * @param int                  $thoughtMs how long that took
      */
     public function __construct(
         public mixed $content,
@@ -30,6 +32,8 @@ final readonly class ChatReply
         public ?DocumentEditResult $documentEdit = null,
         public bool $sawVisibleText = true,
         public ?string $webSearchQuery = null,
+        public string $thought = '',
+        public int $thoughtMs = 0,
     ) {
     }
 

@@ -65,6 +65,8 @@ export interface RunCardState {
   questions: RunQuestion[] | null
   /** "Keep going" can be asked of this run; null until the server said so. */
   continuable: boolean | null
+  /** The run goes on for one that ended, whose steps left the page with it. */
+  tookOver?: boolean
   /** Tools the run called whose result has not come yet, in the order they run. */
   calling?: string[]
   /** Sequence number of the last call or result counted in `calling`: the same event read twice counts once. */

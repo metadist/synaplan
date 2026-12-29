@@ -11,6 +11,7 @@ use App\AI\Stream\StreamChunk;
 use App\AI\Stream\VisibleAnswer;
 use App\AI\StructuredOutput\StructuredOutputCapability;
 use App\Entity\Message;
+use App\Service\Chat\Loop\ChatRunThinking;
 use App\Service\Chat\ProviderTranscriptCapture;
 use App\Service\Document\ChatDocumentOutput;
 use App\Service\Infrastructure\DatabaseConnectionRelease;
@@ -177,6 +178,7 @@ final readonly class ChatReplyGenerator
         }
         $documentEdit = $this->documents->tryToolsEdit($turn->topic(), $model->modelId, $messages, $message, $this->withDocumentBody($aiOptions, $turn), $progressCallback, $incognito);
         $stoppedAs = null;
+        $thinking = null;
         if (null !== $documentEdit) {
             $metadata = self::chosenModelMetadata($model, $documentEdit->usage, $documentEdit->facadeMetered, $documentEdit->facadeChargedCost, $documentEdit->facadePriceKnown);
             $this->documents->applyEditResult($documentEdit, $message, $metadata);
@@ -189,8 +191,13 @@ final readonly class ChatReplyGenerator
             // The worker now waits on the provider for the whole answer; the
             // reply is stored afterwards on a fresh connection.
             $this->connections->release('chat stream');
+            $thinking = new ChatRunThinking();
+            $watched = static function (string|array $chunk, array $metadata = []) use ($thinking, $answer): void {
+                $thinking->saw(StreamChunk::fromProviderChunk($chunk));
+                $answer($chunk, $metadata);
+            };
             try {
-                $metadata = $this->aiFacade->chatStream($messages, $this->blankRunStop($aiOptions, $model, $this->connections->releaseOnFirstCall($answer, 'chat stream')), Message::personOf($message), $aiOptions);
+                $metadata = $this->aiFacade->chatStream($messages, $this->blankRunStop($aiOptions, $model, $this->connections->releaseOnFirstCall($watched, 'chat stream')), Message::personOf($message), $aiOptions);
             } catch (ProviderException $e) {
                 $stoppedAs = $this->stoppedOnBlankRun($e, $answer->text, $model);
                 $metadata = ['provider' => $model->provider, 'model' => $model->modelName];
@@ -208,6 +215,8 @@ final readonly class ChatReplyGenerator
             documentEdit: $documentEdit,
             sawVisibleText: $answer->sawVisibleToken,
             webSearchQuery: $guard?->requestedQuery(),
+            thought: $thinking?->text() ?? '',
+            thoughtMs: $thinking?->ms() ?? 0,
         );
     }
 

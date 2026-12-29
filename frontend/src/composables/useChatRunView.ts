@@ -1,7 +1,7 @@
 import { computed, type ComputedRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useNotification } from '@/composables/useNotification'
-import { isLive } from '@/services/chat/run/runCard'
+import { isLive, type RunCardState } from '@/services/chat/run/runCard'
 import { guestSession } from '@/services/chat/run/runSource'
 import { answerWithoutSaid } from '@/services/chat/run/runSteps'
 import { hasAnswerContent } from '@/services/chat/stoppedAnswer'
@@ -13,14 +13,27 @@ import type { Message, Part } from '@/stores/history'
 
 interface Shown {
   content: string | undefined
-  said: string
+  key: string
   parts: Part[]
 }
 
 /**
- * What the chat view needs from the runs of its chat: the answer without the
- * sentences its run wrote between steps (the step list above the answer shows
- * those), and Stop for a run that works. Stopping the run itself, with or
+ * Whether the step list stands for this thought, which arrived with the
+ * stream before the run began. One without a word is only a clock, and that
+ * clock runs on through the run.
+ */
+function isListed(thought: Part, card: RunCardState): boolean {
+  return (
+    card.tookOver === true ||
+    !thought.content?.trim() ||
+    card.trail.some((step) => step.kind === 'thought' && step.step === 1 && step.text !== '')
+  )
+}
+
+/**
+ * What the chat view needs from the runs of its chat: the answer without its
+ * first thought and the sentences its run wrote between steps (the step list
+ * above the answer shows those), and Stop for a run that works. Stopping the run itself, with or
  * without a stream, keeps its answer the one answer of the turn. A stopped run
  * adds no sentence of its own: one that had not answered yet shows no bubble,
  * and neither does a run that has not written a word of its answer yet.
@@ -61,28 +74,28 @@ export function useChatRunView(): {
 
   function answerParts(message: Message): Part[] {
     if (message.role !== 'assistant') return message.parts
-    // The thoughts of the model stand before its first words.
-    const at = message.parts.findIndex((part) => part.type !== 'thinking')
-    const first = message.parts[at]
     const card = runs.forMessage(message.id, message.backendMessageId)
-    if (card === null || first === undefined || first.type !== 'text') return message.parts
-    const said = card.trail.filter((step) => step.kind === 'said')
-    if (said.length === 0) return message.parts
+    if (card === null) return message.parts
+    const own = message.parts.filter((part) => !(part.type === 'thinking' && isListed(part, card)))
+    // The thoughts of the model stand before its first words.
+    const first = message.parts.find((part) => part.type !== 'thinking')
+    const said = first?.type === 'text' ? card.trail.filter((step) => step.kind === 'said') : []
+    if (own.length === message.parts.length && said.length === 0) return message.parts
 
-    const key = said.map((step) => step.text).join('\n')
+    const key = JSON.stringify([own.length, message.parts.length, said.map((step) => step.text)])
     const known = shown.get(message.parts)
-    if (known !== undefined && known.content === first.content && known.said === key) {
+    if (known !== undefined && known.content === first?.content && known.key === key) {
       return known.parts
     }
-    const rest = answerWithoutSaid(first.content ?? '', said)
-    const parts =
-      rest === first.content
-        ? message.parts
-        : rest === ''
-          ? message.parts.filter((_, index) => index !== at)
-          : message.parts.map((part, index) => (index === at ? { ...first, content: rest } : part))
-    shown.set(message.parts, { content: first.content, said: key, parts })
-    return parts
+    const rest = answerWithoutSaid(first?.content ?? '', said)
+    const parts = own.flatMap((part) => {
+      if (part !== first || said.length === 0 || rest === first.content) return [part]
+      return rest === '' ? [] : [{ ...first, content: rest }]
+    })
+    const changed = parts.some((part, index) => part !== message.parts[index])
+    const result = changed || parts.length !== message.parts.length ? parts : message.parts
+    shown.set(message.parts, { content: first?.content, key, parts: result })
+    return result
   }
 
   /**
