@@ -1680,9 +1680,9 @@
   background: var(--bg-card) !important;
   color: var(--txt-primary) !important;
 }
-/* The brand line of a focused field would have the blue of the bubble. */
+/* The brand line of a focused field has the blue of the bubble: a white one
+   around it stands out from the bubble, the brand border from a white field. */
 .design-v2 .bubble-user textarea:focus {
-  border-color: #fff !important;
   box-shadow: 0 0 0 2px #fff;
 }
 
