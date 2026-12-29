@@ -163,14 +163,14 @@ The same switch puts **Add to my calendar** on the Calendar tab: a private addre
 - **Ending it.** **Renew address** makes a new one and **Switch off** leaves none; the old address answers 404 at once. Dates a calendar has already loaded can stay in it until the subscription is removed there. The right is asked at every read: an address also ends with the switch, the board, the project, or an account that is deleted or suspended.
 - **Time zone.** A repeating date is written in the project's time zone. A project without one takes the zone of the screen the address was made on, then the one in the person's profile, then UTC.
 - **For operators.** The address is `GET /api/v1/projects/feed/{token}.ics` below `FRONTEND_URL` (`APP_URL` where that is empty). The secret in it is stored as a hash and sealed with the key of the installation, and the application masks it in its own log. An unchanged calendar is answered with 304 (`ETag`), and one address may be read 120 times per hour (`PROJECTS_CALENDAR_FEED_LIMIT`). When the encryption key changes, subscriptions go on, but an address can no longer be shown and has to be renewed to be copied again.
-- **Access logs, before you turn the switch on.** The path is the key, and a reverse proxy, load balancer or CDN that writes an access log writes the whole path. Whoever reads that log can then read the calendars. Leave out every path below `/api/v1/projects/feed/`. The Caddy files in `deploy/aws/caddy/` write such a log and do not leave it out yet. In Caddy, two lines in the site block do it:
+- **Access logs, before you turn the switch on.** The path is the key, and a reverse proxy, load balancer or CDN that writes an access log writes the whole path. Whoever reads that log can then read the calendars. Leave out every path below `/api/v1/projects/feed/`. The Caddy files of the AWS image (`deploy/aws/caddy/`) do that already; an instance made from an image before this change needs the lines below. In Caddy, two lines in the site block do it:
 
   ```
   @calendar_feed path /api/v1/projects/feed/*
   log_skip @calendar_feed
   ```
 
-  Caddy still names the path in its error log when it cannot reach the application. **Renew address** ends an address that a log already holds.
+  Caddy still names the path in its error log when it cannot reach the application, and in the referrer of another request. The AWS files hide it there too, with a `format filter`; copy `hide_calendar_key` from them. **Renew address** ends an address that a log already holds.
 
 The same switch lets a project take dates **from a calendar file** (`.ics`). Drop one on the Calendar tab or choose it there, add it under Files, or add a mail with an invitation: its running and coming dates wait under **To confirm**, with the file or the mail they came from. Nothing reaches the calendar without a yes, and past dates are left out. The file is read by the server itself, without a model call and at no cost. A few rules:
 
