@@ -34,7 +34,8 @@ trait ProjectCalendarFilesTrait
         $file = null === $mail
             ? $this->newProjectFile($project, 'dates.ics', type: 'ics')
             : $this->newProjectFile($project, 'invite.ics', MailFileIntake::SOURCE, (string) $mail->getId(), 'ics');
-        $name = 'project-calendar-test-'.$file->getId().'.ics';
+        // Not by the file's id: every test process has a database of its own, so ids repeat, and all share this folder.
+        $name = 'project-calendar-test-'.bin2hex(random_bytes(8)).'.ics';
         $path = static::getContainer()->get(FileStorageService::class)->getAbsolutePath($name);
         file_put_contents($path, str_contains($content, "\r\n") ? $content : str_replace("\n", "\r\n", $content));
         $this->written[] = $path;
