@@ -9,10 +9,12 @@ use App\Controller\MessageController;
 use App\Entity\User;
 use App\Repository\MessageRepository;
 use App\Repository\SearchResultRepository;
+use App\Repository\StagedChatFileQuery;
 use App\Service\Auth\ProviderDiagnosticsAccess;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PremiumFeatureGate;
 use App\Service\Billing\StripePriceMap;
+use App\Service\File\ChatUploadAdmission;
 use App\Service\File\DataUrlFixer;
 use App\Service\File\FileProcessor;
 use App\Service\File\FileStorageService;
@@ -25,6 +27,7 @@ use App\Service\Message\MessageEnqueueService;
 use App\Service\ModelConfigService;
 use App\Service\RateLimitService;
 use App\Service\Usage\TranscriptionUsageRecorder;
+use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -45,6 +48,7 @@ final class MessageControllerDictationUploadTest extends TestCase
     private FileStorageService&MockObject $storage;
     private FileProcessor&MockObject $processor;
     private MessageController $controller;
+    private ChatUploadAdmission $admission;
 
     protected function setUp(): void
     {
@@ -79,6 +83,7 @@ final class MessageControllerDictationUploadTest extends TestCase
             new NullLogger(),
         );
         $this->controller->setContainer(new Container());
+        $this->admission = new ChatUploadAdmission($this->rateLimits, new StagedChatFileQuery($this->createStub(Connection::class)));
     }
 
     public function testDictationOmitsFileIdAndDeletesTheBlob(): void
@@ -103,7 +108,7 @@ final class MessageControllerDictationUploadTest extends TestCase
         $this->em->method('contains')->willReturn(true);
         $this->em->expects(self::once())->method('remove');
 
-        $response = $this->controller->uploadFileForChat($this->dictationRequest(), $user);
+        $response = $this->controller->uploadFileForChat($this->dictationRequest(), $user, $this->admission);
 
         self::assertSame(Response::HTTP_CREATED, $response->getStatusCode());
         $body = json_decode((string) $response->getContent(), true);
@@ -141,7 +146,7 @@ final class MessageControllerDictationUploadTest extends TestCase
             'file' => new UploadedFile($tmp, 'notes.txt', 'text/plain', null, true),
         ]);
 
-        $response = $this->controller->uploadFileForChat($request, $user);
+        $response = $this->controller->uploadFileForChat($request, $user, $this->admission);
 
         self::assertSame(Response::HTTP_CREATED, $response->getStatusCode());
         $body = json_decode((string) $response->getContent(), true);
@@ -162,7 +167,7 @@ final class MessageControllerDictationUploadTest extends TestCase
             'file' => new UploadedFile($tmp, 'recording.txt', 'text/plain', null, true),
         ]);
 
-        $response = $this->controller->uploadFileForChat($request, $user);
+        $response = $this->controller->uploadFileForChat($request, $user, $this->admission);
 
         self::assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
         $body = json_decode((string) $response->getContent(), true);
@@ -177,7 +182,7 @@ final class MessageControllerDictationUploadTest extends TestCase
             ->willReturn(['allowed' => false, 'used' => 5, 'limit' => 5, 'reset_at' => 1767225600]);
         $this->storage->expects(self::never())->method('storeUploadedFile');
 
-        $response = $this->controller->uploadFileForChat($this->dictationRequest(), $user);
+        $response = $this->controller->uploadFileForChat($this->dictationRequest(), $user, $this->admission);
 
         self::assertSame(Response::HTTP_TOO_MANY_REQUESTS, $response->getStatusCode());
         self::assertSame([

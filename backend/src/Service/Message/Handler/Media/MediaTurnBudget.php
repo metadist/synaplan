@@ -8,6 +8,7 @@ use App\Service\Billing\PremiumFeatureGate;
 use App\Service\Media\MediaJob;
 use App\Service\Media\MediaJobService;
 use App\Service\RateLimitService;
+use App\Service\Usage\PlanLimitRoom;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 
@@ -97,25 +98,9 @@ final readonly class MediaTurnBudget
      */
     private function withJobsBeingMade(User $user, string $kind, array $check): array
     {
-        $monthlyLeft = \is_int($check['remaining'] ?? null) ? $check['remaining'] : \PHP_INT_MAX;
-        $hourly = \is_array($check['hourly'] ?? null) ? $check['hourly'] : [];
-        $hourlyLeft = \is_int($hourly['remaining'] ?? null) ? $hourly['remaining'] : \PHP_INT_MAX;
-        $left = min($monthlyLeft, $hourlyLeft);
-        if (!($check['allowed'] ?? false) || \PHP_INT_MAX === $left) {
-            return $check;
-        }
-
-        $beingMade = \count(array_filter(
+        return PlanLimitRoom::hold($check, fn (): int => \count(array_filter(
             $this->jobs->findActiveForUser((int) $user->getId(), \PHP_INT_MAX),
             static fn (MediaJob $job): bool => $kind === $job->getType(),
-        ));
-        if ($beingMade < $left) {
-            return $check;
-        }
-
-        // The refusal names the limit that is used up: the hour's when it is the tighter one.
-        $reached = $hourlyLeft < $monthlyLeft ? $hourly + $check : $check;
-
-        return ['allowed' => false, 'used' => (int) ($reached['used'] ?? 0) + $beingMade, 'remaining' => 0] + $reached;
+        )));
     }
 }
