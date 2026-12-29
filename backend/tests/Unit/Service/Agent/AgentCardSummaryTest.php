@@ -31,7 +31,7 @@ final class AgentCardSummaryTest extends TestCase
                     'instruction' => 'Read the mailbox',
                 ]],
             ],
-        ]);
+        ], []);
 
         self::assertSame(AgentCardSummary::KEY_DRAFT, $result['key']);
         self::assertSame([], $result['params']);
@@ -49,7 +49,7 @@ final class AgentCardSummaryTest extends TestCase
                     'tz' => 'Europe/Berlin',
                 ]],
             ],
-        ]);
+        ], ['briefing' => 'on']);
 
         self::assertSame(['key' => $key, 'params' => []], $result);
     }
@@ -66,7 +66,7 @@ final class AgentCardSummaryTest extends TestCase
         $result = $this->summary->describe(Agent::STATUS_PUBLISHED, [
             'knowledge' => ['ownFolder' => true, 'folders' => [], 'fileIds' => []],
             'triggers' => ['events' => [], 'schedules' => []],
-        ]);
+        ], []);
 
         self::assertSame(AgentCardSummary::KEY_SENTENCE, $result['key']);
         self::assertSame('chat', $result['params']['when']);
@@ -89,7 +89,7 @@ final class AgentCardSummaryTest extends TestCase
                     'instruction' => 'Summarise the mailbox',
                 ]],
             ],
-        ]);
+        ], ['brief' => 'on']);
 
         self::assertSame('daily', $result['params']['when']);
         self::assertSame('07:00', $result['params']['at']);
@@ -117,9 +117,65 @@ final class AgentCardSummaryTest extends TestCase
                     'instruction' => 'Write the briefing',
                 ]],
             ],
-        ]);
+        ], ['inbox' => 'on', 'daily' => 'on']);
 
         self::assertSame('several', $result['params']['when']);
         self::assertSame('mailbox', $result['params']['reads']);
+    }
+
+    /**
+     * @param array<string, string> $taskStatus
+     */
+    #[DataProvider('taskStates')]
+    public function testTheSavedTaskDecidesWhetherAScheduleRuns(bool $asked, array $taskStatus, string $when, ?string $task): void
+    {
+        $result = $this->summary->describe(Agent::STATUS_PUBLISHED, [
+            'triggers' => ['events' => [], 'schedules' => [self::briefing($asked)]],
+        ], $taskStatus);
+
+        self::assertSame($when, $result['params']['when']);
+        self::assertSame($task, $result['params']['task'] ?? null);
+        self::assertSame('weekly' === $when ? 'email' : 'reply', $result['params']['saves']);
+    }
+
+    /** @return iterable<string, array{bool, array<string, string>, string, ?string}> */
+    public static function taskStates(): iterable
+    {
+        yield 'task on' => [true, ['briefing' => 'on'], 'weekly', null];
+        yield 'task off' => [true, ['briefing' => 'off'], 'chat', 'off'];
+        yield 'task paused by the app' => [true, ['briefing' => 'paused_auto'], 'chat', 'paused_auto'];
+        yield 'no task: deleted, or not published yet' => [true, ['another' => 'off'], 'chat', null];
+        yield 'turned off on the agent itself' => [false, ['briefing' => 'off'], 'chat', null];
+        yield 'turned off in a draft that is not published yet' => [false, ['briefing' => 'on'], 'weekly', null];
+    }
+
+    public function testAMailRuleWhoseTaskIsOffLeavesTheScheduleThatRuns(): void
+    {
+        $definition = ['triggers' => [
+            'events' => [['id' => 'inbox', 'kind' => 'mail', 'enabled' => true, 'rule' => ['from' => []]]],
+            'schedules' => [self::briefing(true)],
+        ]];
+
+        $one = $this->summary->describe(Agent::STATUS_PUBLISHED, $definition, ['inbox' => 'off', 'briefing' => 'on']);
+        self::assertSame('weekly', $one['params']['when']);
+        self::assertSame('knowledge', $one['params']['reads']);
+        self::assertArrayNotHasKey('task', $one['params']);
+
+        $none = $this->summary->describe(Agent::STATUS_PUBLISHED, $definition, ['inbox' => 'paused_auto', 'briefing' => 'off']);
+        self::assertSame('chat', $none['params']['when']);
+        self::assertSame('paused_auto', $none['params']['task']);
+    }
+
+    /** @return array<string, mixed> */
+    private static function briefing(bool $enabled): array
+    {
+        return [
+            'id' => 'briefing',
+            'enabled' => $enabled,
+            'every' => ['unit' => 'weekday', 'at' => '07:30'],
+            'tz' => 'Europe/Berlin',
+            'delivery' => 'email',
+            'instruction' => 'Write the briefing',
+        ];
     }
 }

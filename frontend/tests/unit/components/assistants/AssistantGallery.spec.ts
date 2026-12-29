@@ -113,6 +113,28 @@ describe('AssistantGallery', () => {
     )
   })
 
+  it.each([
+    ['off', 'Its saved task is off.'],
+    ['paused_auto', 'Its saved task was paused automatically.'],
+  ])('says it when its saved task is %s', async (task, reason) => {
+    const { wrapper, store } = mountGallery()
+    store.gallery = [
+      {
+        ...card,
+        status: 'published',
+        summary: {
+          key: 'assistants.cardSummary.sentence',
+          params: { when: 'chat', reads: 'knowledge', saves: 'reply', task },
+        },
+      },
+    ]
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.get('[data-testid="text-assistant-card-summary"]').text()).toBe(
+      `Runs when you start a chat. Reads its knowledge and delivers a reply in the chat. ${reason}`
+    )
+  })
+
   it('emits start-chat with the card id', async () => {
     const { wrapper, store } = mountGallery()
     store.gallery = [card]

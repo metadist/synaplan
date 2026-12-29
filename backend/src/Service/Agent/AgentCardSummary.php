@@ -12,7 +12,9 @@ use App\Service\SavedTask\SavedTaskDelivery;
  *
  * Same contract as SavedTaskSummary: codes, never English prose. The
  * frontend translates every fragment. A draft, a paused and an archived
- * agent run nothing, so they say that instead of a schedule.
+ * agent run nothing, so they say that instead of a schedule. A published
+ * agent names a schedule or mail rule only while its saved task is on, for
+ * the task does the work; when none is, `task` says how it was stopped.
  */
 final readonly class AgentCardSummary
 {
@@ -22,11 +24,12 @@ final readonly class AgentCardSummary
     public const KEY_SENTENCE = 'assistants.cardSummary.sentence';
 
     /**
-     * @param array<string, mixed> $definition
+     * @param array<string, mixed>  $definition
+     * @param array<string, string> $taskStatus the saved tasks behind the triggers ({@see AgentTriggerTasks::statuses()})
      *
      * @return array{key: string, params: array<string, string>}
      */
-    public function describe(string $status, array $definition): array
+    public function describe(string $status, array $definition, array $taskStatus): array
     {
         $notLive = match ($status) {
             Agent::STATUS_DRAFT => self::KEY_DRAFT,
@@ -42,13 +45,19 @@ final readonly class AgentCardSummary
         $events = is_array($triggers['events'] ?? null) ? $triggers['events'] : [];
         $schedules = is_array($triggers['schedules'] ?? null) ? $triggers['schedules'] : [];
 
-        $mail = $this->enabledMailRules($events);
-        $liveSchedules = $this->enabledSchedules($schedules);
+        $mailRules = $this->mailRules($events);
+        $schedules = array_values(array_filter($schedules, is_array(...)));
+        $mail = $this->running($mailRules, $taskStatus);
+        $liveSchedules = $this->running($schedules, $taskStatus);
         $channels = $this->enabledChannels($events);
 
         $params = $this->whenParams($mail, $liveSchedules, $channels);
         $params['reads'] = $this->reads($definition, $mail, $liveSchedules);
         $params['saves'] = $this->saves($liveSchedules);
+        $stopped = [] === $mail && [] === $liveSchedules ? $this->stopped([...$mailRules, ...$schedules], $taskStatus) : null;
+        if (null !== $stopped) {
+            $params['task'] = $stopped;
+        }
 
         return ['key' => self::KEY_SENTENCE, 'params' => $params];
     }
@@ -146,18 +155,15 @@ final readonly class AgentCardSummary
     }
 
     /**
-     * @param list<mixed> $events
+     * @param array<array-key, mixed> $events
      *
      * @return list<array<string, mixed>>
      */
-    private function enabledMailRules(array $events): array
+    private function mailRules(array $events): array
     {
         $out = [];
         foreach ($events as $event) {
-            if (!is_array($event) || 'mail' !== ($event['kind'] ?? '') || !isset($event['rule'])) {
-                continue;
-            }
-            if ($this->isEnabled($event)) {
+            if (is_array($event) && 'mail' === ($event['kind'] ?? '') && isset($event['rule'])) {
                 $out[] = $event;
             }
         }
@@ -166,20 +172,49 @@ final readonly class AgentCardSummary
     }
 
     /**
-     * @param list<mixed> $schedules
+     * @param list<array<string, mixed>> $triggers
+     * @param array<string, string>      $taskStatus
      *
      * @return list<array<string, mixed>>
      */
-    private function enabledSchedules(array $schedules): array
+    private function running(array $triggers, array $taskStatus): array
     {
-        $out = [];
-        foreach ($schedules as $schedule) {
-            if (is_array($schedule) && $this->isEnabled($schedule)) {
-                $out[] = $schedule;
+        return array_values(array_filter(
+            $triggers,
+            static fn (array $trigger): bool => AgentTriggerTasks::ON === self::taskOf($trigger, $taskStatus),
+        ));
+    }
+
+    /**
+     * How the saved task of a trigger that should run is stopped, or null
+     * when none is. An automatic pause comes first: nobody chose it.
+     *
+     * @param list<array<string, mixed>> $triggers
+     * @param array<string, string>      $taskStatus
+     */
+    private function stopped(array $triggers, array $taskStatus): ?string
+    {
+        $found = null;
+        foreach ($triggers as $trigger) {
+            $task = $this->isEnabled($trigger) ? self::taskOf($trigger, $taskStatus) : null;
+            if (AgentTriggerTasks::PAUSED_AUTO === $task) {
+                return $task;
             }
+            $found = $task ?? $found;
         }
 
-        return $out;
+        return $found;
+    }
+
+    /**
+     * @param array<string, mixed>  $trigger
+     * @param array<string, string> $taskStatus
+     */
+    private static function taskOf(array $trigger, array $taskStatus): ?string
+    {
+        $id = $trigger['id'] ?? null;
+
+        return is_string($id) ? $taskStatus[$id] ?? null : null;
     }
 
     /**

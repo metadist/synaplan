@@ -15,6 +15,7 @@ final class AgentSerializer
 {
     public function __construct(
         private readonly AgentDefinitionValidator $definitions,
+        private readonly AgentTriggerTasks $triggerTasks,
         private readonly AgentCardSummary $cardSummary = new AgentCardSummary(),
     ) {
     }
@@ -79,7 +80,7 @@ final class AgentSerializer
             'canStartChat' => $canStartChat,
             'canClone' => true,
             'templateId' => AgentTemplateRef::idFromSource($agent->getSource()),
-            'summary' => $this->gallerySummary($agent->getStatus(), $visibleDefinition),
+            'summary' => $this->gallerySummary($agent, $visibleDefinition, $canEdit),
         ];
     }
 
@@ -222,15 +223,23 @@ final class AgentSerializer
     }
 
     /**
+     * Why a saved task stopped is for those who may see the agent's triggers;
+     * everybody else only learns what runs.
+     *
      * Empty params must be a JSON object: the gallery schema rejects [].
      *
      * @param array<string, mixed> $definition
      *
      * @return array{key: string, params: object}
      */
-    private function gallerySummary(string $status, array $definition): array
+    private function gallerySummary(Agent $agent, array $definition, bool $canEdit): array
     {
-        $summary = $this->cardSummary->describe($status, $definition);
+        $hasTriggers = [] !== ($definition['triggers']['schedules'] ?? []) || [] !== ($definition['triggers']['events'] ?? []);
+        $tasks = $hasTriggers && $agent->isPublished() ? $this->triggerTasks->statuses($agent) : [];
+        $summary = $this->cardSummary->describe($agent->getStatus(), $definition, $tasks);
+        if (!$canEdit) {
+            unset($summary['params']['task']);
+        }
 
         return [
             'key' => $summary['key'],

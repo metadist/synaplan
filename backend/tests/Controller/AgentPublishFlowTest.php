@@ -338,11 +338,64 @@ final class AgentPublishFlowTest extends WebTestCase
         self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
         self::assertTrue($this->tasksOfTheOwner()[0]['enabled']);
         self::assertSame('on', $this->scheduleRow($id)['status'], 'The list says "off" for a schedule that still runs.');
+        self::assertSame('schedule', $this->cardParams($id)['when'], 'The card hides a schedule that still runs.');
 
         $this->postJson('/api/v1/agents/'.$id.'/publish', ['changelog' => 'Without the morning run']);
         self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
         self::assertFalse($this->tasksOfTheOwner()[0]['enabled']);
         self::assertSame('off', $this->scheduleRow($id)['status']);
+        self::assertSame(['when' => 'chat', 'reads' => 'knowledge', 'saves' => 'reply'], $this->cardParams($id));
+    }
+
+    /** The card and the agent's page read the same task: turned off on the tasks page, neither says that it runs. */
+    public function testTheGalleryCardSaysWhenOnlyTheTaskIsOff(): void
+    {
+        $owner = $this->createUser('agent-card-task-'.uniqid().'@synaplan.internal');
+        static::getContainer()->get(ConfigRepository::class)->setValue((int) $owner->getId(), SavedTaskConfig::CONFIG_GROUP, SavedTaskConfig::KEY_ENABLED, '1');
+        $this->em->flush();
+        $this->authenticateClient($this->client, $owner);
+        $this->postJson('/api/v1/agents', ['name' => 'Daily briefing', 'draft' => ['triggers' => $this->dailyAt('0 7 * * *')]]);
+        $id = (int) $this->json()['agent']['id'];
+        $this->postJson('/api/v1/agents/'.$id.'/publish', ['changelog' => 'First cut']);
+        self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
+        self::assertSame(['when' => 'schedule', 'reads' => 'knowledge', 'saves' => 'reply'], $this->cardParams($id));
+
+        $this->patchJson('/api/v1/saved-tasks/'.$this->tasksOfTheOwner()[0]['id'], ['enabled' => false]);
+        self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
+
+        self::assertSame('off', $this->scheduleRow($id)['status']);
+        self::assertSame(['when' => 'chat', 'reads' => 'knowledge', 'saves' => 'reply', 'task' => 'off'], $this->cardParams($id));
+
+        // A colleague who may only use the agent learns what runs, not how the owner's task is.
+        $colleague = $this->createUser('agent-card-colleague-'.uniqid().'@synaplan.internal');
+        $this->postJson('/api/v1/shares', [
+            'kind' => 'agent',
+            'resource' => (string) $id,
+            'subjectType' => 'user',
+            'subjectId' => (int) $colleague->getId(),
+            'permission' => 'use',
+        ]);
+        self::assertResponseStatusCodeSame(Response::HTTP_CREATED, (string) $this->client->getResponse()->getContent());
+        $this->authenticateClient($this->client, $colleague);
+        self::assertSame(['when' => 'chat', 'reads' => 'knowledge', 'saves' => 'reply'], $this->cardParams($id));
+    }
+
+    public function testTheGalleryCardNamesNoScheduleWhileSavedTasksAreSwitchedOff(): void
+    {
+        $owner = $this->createUser('agent-card-switch-'.uniqid().'@synaplan.internal');
+        $config = static::getContainer()->get(ConfigRepository::class);
+        $config->setValue((int) $owner->getId(), SavedTaskConfig::CONFIG_GROUP, SavedTaskConfig::KEY_ENABLED, '1');
+        $this->em->flush();
+        $this->authenticateClient($this->client, $owner);
+        $this->postJson('/api/v1/agents', ['name' => 'Daily briefing', 'draft' => ['triggers' => $this->dailyAt('0 7 * * *')]]);
+        $id = (int) $this->json()['agent']['id'];
+        $this->postJson('/api/v1/agents/'.$id.'/publish', ['changelog' => 'First cut']);
+        self::assertSame('schedule', $this->cardParams($id)['when']);
+
+        static::getContainer()->get(ConfigRepository::class)->setValue((int) $owner->getId(), SavedTaskConfig::CONFIG_GROUP, SavedTaskConfig::KEY_ENABLED, '0');
+        static::getContainer()->get('doctrine')->getManager()->flush();
+
+        self::assertSame(['when' => 'chat', 'reads' => 'knowledge', 'saves' => 'reply'], $this->cardParams($id));
     }
 
     /**
@@ -378,6 +431,19 @@ final class AgentPublishFlowTest extends WebTestCase
             ['kind' => 'whatsapp', 'status' => 'on', 'lastRun' => null, 'savedTaskId' => null],
             array_intersect_key($rows['inbox'], ['kind' => 0, 'status' => 0, 'lastRun' => 0, 'savedTaskId' => 0]),
         );
+    }
+
+    /** @return array<string, string> what the gallery card of the agent says */
+    private function cardParams(int $agentId): array
+    {
+        $this->client->request('GET', '/api/v1/agents/gallery');
+        self::assertResponseStatusCodeSame(Response::HTTP_OK, (string) $this->client->getResponse()->getContent());
+        foreach ($this->json()['cards'] as $card) {
+            if ($agentId === $card['id']) {
+                return $card['summary']['params'];
+            }
+        }
+        self::fail('The gallery holds no card of the agent.');
     }
 
     /** @return array<string, mixed> */

@@ -13,7 +13,6 @@ use App\Repository\SavedTaskRunRepository;
 use App\Repository\WidgetRepository;
 use App\Service\Agent\Definition\AgentDefinitionValidator;
 use App\Service\SavedTask\SavedTaskConfig;
-use App\Service\SavedTask\SavedTaskService;
 
 /**
  * Resolved trigger rows for GET /api/v1/agents/{id}/triggers.
@@ -37,7 +36,7 @@ final readonly class AgentTriggerResolver
 {
     public function __construct(
         private AgentDefinitionValidator $validator,
-        private SavedTaskService $savedTasks,
+        private AgentTriggerTasks $tasks,
         private SavedTaskConfig $savedTaskConfig,
         private WidgetRepository $widgets,
         private SavedTaskRunRepository $runs,
@@ -137,7 +136,7 @@ final readonly class AgentTriggerResolver
         // and the task of the old rule is turned off but still stored: it
         // says nothing about the channel.
         $task = 'mail' === $kind && isset($event['rule'])
-            ? $this->savedTasks->findAgentTrigger($agent->getOwnerId(), $agent->getPromptId(), $agent->getSlug().':'.$id)
+            ? $this->tasks->find($agent, $id)
             : null;
         $status = $this->status($event, $task);
 
@@ -166,7 +165,7 @@ final readonly class AgentTriggerResolver
     private function scheduleRow(Agent $agent, array $schedule): array
     {
         $id = (string) ($schedule['id'] ?? '');
-        $task = $this->savedTasks->findAgentTrigger($agent->getOwnerId(), $agent->getPromptId(), $agent->getSlug().':'.$id);
+        $task = $this->tasks->find($agent, $id);
         $status = $this->status($schedule, $task);
 
         return [
@@ -198,14 +197,11 @@ final readonly class AgentTriggerResolver
      */
     private function status(array $trigger, ?SavedTask $task): string
     {
-        if (!$task instanceof SavedTask) {
-            return false === ($trigger['enabled'] ?? true) ? 'off' : 'on';
-        }
-        if ($task->isAutoPaused()) {
-            return 'paused_auto';
+        if ($task instanceof SavedTask) {
+            return AgentTriggerTasks::status($task);
         }
 
-        return $task->isEnabled() ? 'on' : 'off';
+        return false === ($trigger['enabled'] ?? true) ? AgentTriggerTasks::OFF : AgentTriggerTasks::ON;
     }
 
     /**
