@@ -138,7 +138,7 @@
         <Icon icon="mdi:refresh" class="w-4 h-4 md:w-5 md:h-5" />
       </button>
       <button
-        class="p-2 md:p-2.5 rounded-xl transition-colors backdrop-blur-sm"
+        class="p-2 md:p-2.5 rounded-xl border border-transparent transition-colors backdrop-blur-sm"
         :class="physicsEnabled ? 'btn-primary' : 'bg-white/10 text-white hover:bg-white/20'"
         :title="$t('memories.graph.togglePhysics')"
         @click="togglePhysics"
