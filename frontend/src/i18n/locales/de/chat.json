@@ -209,7 +209,9 @@
       "noResult": "Es kam nichts zurück.",
       "truncated": "Gekürzt: Nur der Anfang wird gezeigt.",
       "failed": "fehlgeschlagen",
-      "declined": "nicht freigegeben"
+      "declined": "nicht freigegeben",
+      "notApproved": "Das wurde nicht freigegeben und deshalb nicht ausgeführt.",
+      "yourNote": "Deine Notiz:"
     },
     "listOrigin": {
       "web": "Chat",

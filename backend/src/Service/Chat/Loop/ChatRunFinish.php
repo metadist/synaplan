@@ -7,30 +7,40 @@ namespace App\Service\Chat\Loop;
 use App\AI\Stream\VisibleAnswer;
 
 /**
- * The last call of a run that worked off its plan: what it asks for, and
- * which text its reply makes the answer. The request stands behind the
- * transcript: several Claude models refuse a call that ends on their own
- * words.
+ * How a run with a plan ends once every item of it is done.
  *
- * Many models write the answer as soon as the plan is done, and the person
- * reads it as it comes. Asked for the complete answer again, they wrote it a
- * second time below the first. So a run that wrote enough after its last
- * tool is asked only for what that text lacks, and an empty result means
- * that nothing does. A short sentence is no answer: then the complete one is
- * asked for, and an empty result is none.
+ * Most models write the answer then and stop: the person read it as it came,
+ * and the run ends with it, like a run without a plan. Only when that is not
+ * clear is the model asked once more. A short sentence ("I will sum this up
+ * now.") is no answer, so the complete one is asked for. A long text beside
+ * the last plan update is the answer or a remark on the work, so the model is
+ * asked for what it still lacks, and says when that is nothing.
+ *
+ * That call is one like all before it, with the same tools and no forced
+ * choice: other tools or a forced one would have the provider read the whole
+ * transcript again at the full price instead of from its cache. The request
+ * stands behind the transcript, is sent once and not kept.
  */
 final class ChatRunFinish
 {
-    public const REQUEST = 'Every item of the plan is done. Call finish now with the complete final answer for the person.';
-    public const JSON_REQUEST = 'Reply with only a JSON object {"result": "<the complete final answer>", "outcome": "done" or "partial"} and nothing else.';
+    public const REQUEST = 'Every item of the plan is done. Write the complete final answer for the person now.';
+
+    /** The one word that says nothing is missing. It is not shown. */
+    public const COMPLETE = 'COMPLETE';
 
     /** Said when the person already reads an answer; %s is how it begins. */
-    private const REST_REQUEST = 'Every item of the plan is done. '.self::READ.' Call finish now. result is shown below that answer, so it holds only what the answer still lacks. Leave result empty when nothing is missing. Never repeat, reword or sum up the answer. '.self::OPEN_WORK;
-    private const JSON_REST_REQUEST = 'Reply with only a JSON object {"result": "<only what is missing>", "outcome": "done" or "partial"} and nothing else. '.self::READ.' result is shown below that answer: leave it empty ("") when nothing is missing, and never repeat, reword or sum up the answer. '.self::OPEN_WORK;
+    private const REST_REQUEST = 'Every item of the plan is done. The person already reads your answer: everything you wrote from "%s" on. A text before that which you wrote beside a tool call does not stand in it. '
+        .'When the answer lacks nothing, reply with only the word '.self::COMPLETE.'. When it lacks something, write only that: it is shown below the answer. Never repeat, reword or sum up the answer. '
+        .'Only when a step the person asked for is not done yet, go on with it and call the tool for it. Do not try an action again that the person declined.';
 
-    private const READ = 'The person already reads your answer: everything you wrote from "%s" on. A text before that which you wrote beside a tool call does not stand in it.';
+    /**
+     * Stands in the transcript once the model works on after an answer: it
+     * goes on from there and does not write that answer again.
+     */
+    public const GO_ON = 'A step was still open: go on with it. The person already reads the answer you wrote, so write only what is new and never repeat that answer.';
 
-    private const OPEN_WORK = 'Only when a step the person asked for is not done yet and needs a tool: leave result empty and set outcome to "partial", and you go on with your tools.';
+    /** Up to here a reply that names the one word somewhere says only that, and is no text for the person. */
+    private const REMARK_CHARS = 100;
 
     /** How much of the answer names it to the model. */
     private const BEGINNING_CHARS = 80;
@@ -49,9 +59,6 @@ final class ChatRunFinish
         ...ChatRunSends::NAMES,
     ];
 
-    /** Said once when the model asks for its tools back ({@see goesOn()}). */
-    public const GO_ON = 'Go on with the step that is still open and call the tool for it. Do not try an action again that the person declined. When no tool can do the step, say so in one sentence. The person already reads your answer, so never repeat it.';
-
     /**
      * One reply shorter than this only announces the answer ("I have both
      * numbers and will sum them up now."). Several short ones do not add up
@@ -60,59 +67,60 @@ final class ChatRunFinish
      */
     private const MIN_WRITTEN_CHARS = 150;
 
-    /** What the finish call says behind the transcript. It is sent once and not kept. */
+    /** What the call says behind the transcript. */
     public static function request(ChatRunState $state): string
-    {
-        return self::ask($state, self::REQUEST, self::REST_REQUEST);
-    }
-
-    /** The same for a model that takes no required tool call. */
-    public static function jsonRequest(ChatRunState $state): string
-    {
-        return self::ask($state, self::JSON_REQUEST, self::JSON_REST_REQUEST);
-    }
-
-    private static function ask(ChatRunState $state, string $complete, string $rest): string
     {
         $written = self::written($state);
         if (null === $written) {
-            return $complete;
+            return self::REQUEST;
         }
         $beginning = trim((string) preg_replace('/\s+/u', ' ', mb_substr($written, 0, self::BEGINNING_CHARS)));
 
-        return \sprintf($rest, $beginning);
+        return \sprintf(self::REST_REQUEST, $beginning);
     }
 
     /**
-     * The answer a finish call or its JSON gives: its result, or the text
-     * the person already reads when the result is empty. Null when there is
-     * no answer in either.
-     *
-     * @param array<string, mixed> $args
+     * Whether the reply to the request works on instead of ending the run: it
+     * calls a tool, or opens an item of the plan again. The second counts only
+     * once: circle detection does not see a plan that is opened and ticked.
      */
-    public static function answer(ChatRunState $state, array $args): ?string
+    public static function worksOn(ChatRunState $state, ChatRunReply $reply): bool
     {
-        $result = ChatLoopTools::finishResult($args);
-        if (null !== $result || !\is_string($args['result'] ?? null)) {
-            return $result;
+        $calls = self::callsOfReply($reply);
+        if ([] !== array_diff(array_column($calls, 'name'), [ChatLoopTools::UPDATE_PLAN])) {
+            return true;
+        }
+        if ([] === $calls || null === self::written($state) || \in_array(self::GO_ON, array_column($state->messages, 'content'), true)) {
+            return false;
+        }
+        $after = clone $state;
+        foreach ($reply->toolCalls as $call) {
+            ChatLoopTools::applyPlan($after, $call['args']);
         }
 
-        return self::written($state);
+        return [] !== $after->openItems();
     }
 
     /**
-     * Whether the model asks for its tools back: it ticked every item and
-     * wrote a long text, but a step is still open. Not again while the
-     * transcript holds the note, so a model that says so every time ends.
-     *
-     * @param array<string, mixed> $args
+     * The answer the run ends with after the reply to the request: its text,
+     * or the one that stands there when that lacks nothing. Null when there
+     * is none in either.
      */
-    public static function goesOn(ChatRunState $state, array $args): bool
+    public static function answer(ChatRunState $state, ChatRunReply $reply): ?string
     {
-        return 'partial' === ($args['outcome'] ?? null)
-            && null === ChatLoopTools::finishResult($args)
-            && null !== self::written($state)
-            && !\in_array(self::GO_ON, array_column($state->messages, 'content'), true);
+        $text = VisibleAnswer::withoutReasoning($reply->content);
+        $written = self::written($state);
+
+        return null !== $written && self::addsNothing($text) ? $written : ('' === $text ? null : $text);
+    }
+
+    /** Whether the reply says that nothing is missing, in the one word asked for or around it. */
+    private static function addsNothing(string $text): bool
+    {
+        return '' === $text
+            || 1 === preg_match('/^\W*complete\W*$/i', $text)
+            || 1 === preg_match('/^\W*'.self::COMPLETE.'\W*\n/', $text)
+            || (mb_strlen($text) <= self::REMARK_CHARS && 1 === preg_match('/\b'.self::COMPLETE.'\b/', $text));
     }
 
     /**
@@ -122,16 +130,13 @@ final class ChatRunFinish
      */
     public static function answersWith(ChatRunReply $reply): bool
     {
-        return self::isAnswer($reply->content, array_map(
-            static fn (array $call): array => ['name' => $call['name'], 'args' => $call['args']],
-            $reply->toolCalls,
-        ));
+        return self::isAnswer($reply->content, self::callsOfReply($reply));
     }
 
     /**
-     * Whether the run can go straight to its finish call after this reply:
-     * it only updated the plan, every item is done, the answer stands there
-     * and no media is on its way. Asked freely once more, models wrote the
+     * Whether the run asks for the rest right after this reply: it only
+     * updated the plan, every item is done, the answer stands there and no
+     * media is on its way. Left to go on by themselves, models wrote the
      * answer a second time.
      */
     public static function dueAfter(ChatRunState $state, ChatRunReply $reply): bool
@@ -147,12 +152,14 @@ final class ChatRunFinish
      * long reply after the last tool result on, or null without one. Only a
      * reply that is answer counts, by the same rule as for the step list
      * ({@see answersWith()}). Making a file of the answer or sending it
-     * leaves it standing. What an earlier run wrote before the person asked to keep
-     * going is not this run's answer.
+     * leaves it standing, and so does work that the model went on with when it
+     * was asked what the answer lacks ({@see GO_ON}). What an earlier run
+     * wrote before the person asked to keep going is not this run's answer.
      */
     public static function written(ChatRunState $state): ?string
     {
         $first = null;
+        $stands = true;
         for ($i = \count($state->messages) - 1; $i >= $state->head; --$i) {
             $message = $state->messages[$i];
             $content = \is_string($message['content'] ?? null) ? $message['content'] : '';
@@ -160,13 +167,12 @@ final class ChatRunFinish
                 break;
             }
             if ('assistant' !== ($message['role'] ?? null)) {
+                $stands = $stands || self::GO_ON === $content;
                 continue;
             }
             $calls = self::callsOf($message);
-            if ([] !== array_diff(array_column($calls, 'name'), self::KEEP_THE_ANSWER)) {
-                break;
-            }
-            $first = self::isAnswer($content, $calls) ? VisibleAnswer::withoutReasoning($content) : $first;
+            $stands = $stands && [] === array_diff(array_column($calls, 'name'), self::KEEP_THE_ANSWER);
+            $first = $stands && self::isAnswer($content, $calls) ? VisibleAnswer::withoutReasoning($content) : $first;
         }
         // Read from what was said: a text that never reached the person cannot stand for the answer.
         $at = null === $first ? false : strrpos($state->said, $first);
@@ -185,16 +191,29 @@ final class ChatRunFinish
         if (mb_strlen(VisibleAnswer::withoutReasoning($content)) < self::MIN_WRITTEN_CHARS) {
             return false;
         }
-        $names = array_values(array_unique(array_column($calls, 'name')));
-        if ([] === array_diff($names, [ChatRunMedia::WAIT])) {
-            return true;
-        }
-        $last = $calls[\count($calls) - 1]['args'];
+
+        return [] === array_diff(array_column($calls, 'name'), [ChatRunMedia::WAIT]) || self::ticksEveryItem($calls);
+    }
+
+    /**
+     * Whether the calls only update the plan, and the last one leaves every item done.
+     *
+     * @param list<array{name: string, args: mixed}> $calls
+     */
+    private static function ticksEveryItem(array $calls): bool
+    {
+        $last = [] === $calls ? null : $calls[\count($calls) - 1]['args'];
         $items = \is_array($last) ? ($last['items'] ?? null) : null;
 
-        return [ChatLoopTools::UPDATE_PLAN] === $names
+        return [ChatLoopTools::UPDATE_PLAN] === array_values(array_unique(array_column($calls, 'name')))
             && \is_array($items) && [] !== $items
             && array_all($items, static fn (mixed $item): bool => \is_array($item) && ChatRunState::PLAN_DONE === ($item['state'] ?? null));
+    }
+
+    /** @return list<array{name: string, args: mixed}> */
+    private static function callsOfReply(ChatRunReply $reply): array
+    {
+        return array_map(static fn (array $call): array => ['name' => $call['name'], 'args' => $call['args']], $reply->toolCalls);
     }
 
     /**

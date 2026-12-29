@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Chat\Loop;
 
+use App\Entity\RunStep;
 use App\Repository\RunStepRepository;
 use App\Service\Chat\Loop\ChatRunEvents;
+use App\Service\Chat\Loop\ChatRunRejectNote;
 use App\Service\Chat\Loop\ChatRunReply;
 use App\Service\Chat\Loop\ChatRunStepLog;
 use Psr\Log\NullLogger;
@@ -69,6 +71,21 @@ final class ChatRunStepsKeptTest extends ChatLoopCase
             self::assertSame((int) $this->clock->now()->format('Uv'), $row['at']);
         }
         self::assertSame('Found.', $rows[0]['data']['result']);
+    }
+
+    public function testADeclinedStepOfAnOlderRunIsReadWithoutWhatTheModelWasTold(): void
+    {
+        $row = static fn (int $seq, string $event, array $data): RunStep => new RunStep('01JD6Q3Z8Y9X7W6V5T4S3R2Q1P', $seq, $event, $data, 5);
+        $steps = $this->createStub(RunStepRepository::class);
+        $steps->method('ofRun')->willReturn([
+            $row(1, ChatRunEvents::SAID, ['text' => 'I send the mail.']),
+            $row(2, ChatRunEvents::TOOL_RESULT, ['tool' => 'send_mail', 'declined' => true, 'result' => ChatRunRejectNote::told('Later.')]),
+        ]);
+
+        $kept = (new ChatRunStepLog($steps, $this->clock, new NullLogger()))->ofRun('01JD6Q3Z8Y9X7W6V5T4S3R2Q1P');
+
+        self::assertSame(['text' => 'I send the mail.'], $kept[0]['data']);
+        self::assertSame(['', 'Later.'], [$kept[1]['data']['result'], $kept[1]['data']['note'] ?? null]);
     }
 
     public function testAStepThatCannotBeKeptDoesNotStopTheRun(): void

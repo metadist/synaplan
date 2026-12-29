@@ -133,7 +133,7 @@ final readonly class ChatRunStep
         }
         if (null !== $reason) {
             // Only the question what the answer lacks was left: it stands in the chat, so the run is done.
-            $answer = \in_array($state->mode, [ChatRunState::MODE_FINISH, ChatRunState::MODE_FINISH_JSON], true) ? ChatRunFinish::written($state) : null;
+            $answer = ChatRunState::MODE_FINISH === $state->mode ? ChatRunFinish::written($state) : null;
             if (null !== $answer) {
                 $this->answers->end($state, ChatRunEnd::Finished, $answer);
 
@@ -186,14 +186,12 @@ final readonly class ChatRunStep
             // Read for this call and never stored: the system prompt keeps the bytes of the turn's first call.
             $messages[] = ['role' => 'user', 'content' => $project];
         }
-        [$tools, $choice] = match ($state->mode) {
-            ChatRunState::MODE_FINISH => [[ChatLoopTools::finish()], 'required'],
-            ChatRunState::MODE_FINISH_JSON, ChatRunState::MODE_WRAP_UP => [[], null],
-            default => [[...$this->tools->declarations($scope, $state->opened), ChatLoopTools::updatePlan(), ChatRunQuestions::declaration()], 'auto'],
-        };
+        // The same tools on every call but the wrap-up: others would lose the cached transcript.
+        [$tools, $choice] = ChatRunState::MODE_WRAP_UP === $state->mode
+            ? [[], null]
+            : [[...$this->tools->declarations($scope, $state->opened), ChatLoopTools::updatePlan(), ChatRunQuestions::declaration()], 'auto'];
         $request = match ($state->mode) {
             ChatRunState::MODE_FINISH => ChatRunFinish::request($state),
-            ChatRunState::MODE_FINISH_JSON => ChatRunFinish::jsonRequest($state),
             ChatRunState::MODE_WRAP_UP => ChatRunWrapUp::instruction($state->wrapUp ?? ChatRunEnd::PayerEmpty),
             default => null,
         };
@@ -201,8 +199,10 @@ final readonly class ChatRunStep
             $messages[] = ['role' => 'user', 'content' => $request];
         }
         $this->events->append($state->runId, ChatRunEvents::STEP, ['step' => $state->steps + 1]);
-        // The finish call writes its answer into a tool call or a JSON object: neither is shown as it comes.
-        $speaker = ChatRunState::MODE_FREE === $state->mode ? new ChatRunSpeaker($this->events, $state, $claim) : null;
+        // A reply that may only say that nothing is missing is not shown as it comes, and neither is the wrap-up.
+        $shown = ChatRunState::MODE_FREE === $state->mode
+            || (ChatRunState::MODE_FINISH === $state->mode && null === ChatRunFinish::written($state));
+        $speaker = $shown ? new ChatRunSpeaker($this->events, $state, $claim) : null;
         $reply = null;
         try {
             $reply = $this->model->call($state, $messages, $tools, $choice, $speaker);
@@ -219,7 +219,7 @@ final readonly class ChatRunStep
         if (null === $reply) {
             return $this->answers->failed($state);
         }
-        $this->narrate($state, $reply);
+        $this->narrate($state, $reply, $shown);
 
         return $this->answers->apply($state, $reply);
     }
@@ -229,17 +229,19 @@ final readonly class ChatRunStep
      * written before a tool call. Text written while the run only waits for
      * its media is answer, not a sentence between steps: what it wrote while
      * a film renders (a story, a plan) stays in the answer. So does the answer
-     * written in the reply that ticks the last item of the plan: the chat
-     * takes the sentences of the list out of the answer.
+     * written in the reply that ticks the last item of the plan, and every
+     * text that ends the run: the chat takes the sentences of the list out of
+     * the answer.
      */
-    private function narrate(ChatRunState $state, ChatRunReply $reply): void
+    private function narrate(ChatRunState $state, ChatRunReply $reply, bool $shown): void
     {
         $step = $state->steps + 1;
         if ($reply->thoughtMs > 0 || '' !== trim($reply->thought)) {
             $this->events->append($state->runId, ChatRunEvents::THOUGHT, ChatRunStepDetail::thought($step, $reply->thoughtMs, $reply->thought));
         }
         $onlyWaits = [] === array_diff(array_column($reply->toolCalls, 'name'), [ChatRunMedia::WAIT]);
-        if (ChatRunState::MODE_FREE === $state->mode && [] !== $reply->toolCalls && !$onlyWaits && '' !== trim($reply->content) && !ChatRunFinish::answersWith($reply)) {
+        $isAnswer = ChatRunState::MODE_FINISH === $state->mode ? !ChatRunFinish::worksOn($state, $reply) : ChatRunFinish::answersWith($reply);
+        if ($shown && [] !== $reply->toolCalls && !$onlyWaits && '' !== trim($reply->content) && !$isAnswer) {
             $this->events->append($state->runId, ChatRunEvents::SAID, ChatRunStepDetail::said($step, $reply->content));
         }
     }

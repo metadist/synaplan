@@ -264,6 +264,12 @@ From the second message on, `BCACHED_TOKENS` should be most of
   the project).
 - What a run needs in every call stands in its first call too, and one place
   decides on it. See `ChatRunCitationNote`.
+- Every call of a run that goes on from its transcript sends the tools of the
+  call before and no forced tool choice. Other tools change the prefix from
+  its first byte, and on Claude another `tool_choice` loses the messages. To
+  get a last answer, ask for it behind the last message (`ChatRunFinish`).
+  Only a tool the run opens, such as a connected one, is added and costs the
+  cache once.
 - The thinking settings count as part of the prefix on Claude and Gemini. A run
   stores those of its first call and sends them with every later step
   (`ChatRunThinkingLevel`). Its notes and its wrap-up name no level: they send

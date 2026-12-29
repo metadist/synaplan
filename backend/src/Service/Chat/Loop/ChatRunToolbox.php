@@ -6,7 +6,7 @@ namespace App\Service\Chat\Loop;
 
 /**
  * The tools a chat run may offer and run, beside the loop's own
- * `update_plan` and `finish`.
+ * `update_plan`.
  */
 interface ChatRunToolbox
 {

@@ -23,8 +23,17 @@ export type WidgetI18nNamespace = (typeof WIDGET_I18N_NAMESPACES)[number]
  * never render as raw keys. `core` is already implied by the loader.
  * `tools` covers the chrome-resident jobs tray + guided tours (and the media-job
  * store toasts, which can fire on any route and cannot be gated).
+ * `files` covers the links under Library. A public page inside MainLayout
+ * declares this list itself. `routeCoverage.spec.ts` checks both.
  */
-export const CHROME_I18N_NAMESPACES = ['chat', 'auth', 'admin', 'settings', 'tools'] as const
+export const CHROME_I18N_NAMESPACES = [
+  'chat',
+  'auth',
+  'admin',
+  'settings',
+  'tools',
+  'files',
+] as const
 
 /**
  * ExportImportPanel (`bundle.*`). The panel is shared by Preferences and

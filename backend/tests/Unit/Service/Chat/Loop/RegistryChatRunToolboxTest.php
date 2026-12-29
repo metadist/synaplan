@@ -421,6 +421,23 @@ final class RegistryChatRunToolboxTest extends TestCase
         self::assertFalse($result->declined, 'the action happened');
     }
 
+    public function testAnApprovedCallThatAlreadyFailedIsNotCalledDone(): void
+    {
+        $approval = new Approval(7, 'chat_run:'.self::RUN_ID, 'custom:order', 'write', time() + 3600);
+        $approval->markApproved(7);
+        $approval->markFailed('chat_run');
+        $repo = $this->createStub(ApprovalRepository::class);
+        $repo->method('find')->willReturn($approval);
+        $invoker = $this->createMock(ToolInvoker::class);
+        $invoker->expects(self::never())->method('invoke');
+
+        $result = $this->toolbox(registry: true, invoker: $invoker, approvals: $repo)->run($this->scope(), $this->state(), ['id' => 'c1', 'name' => 'custom_order', 'args' => []], 77);
+
+        self::assertSame(RegistryChatRunToolbox::ALREADY_FAILED, $result->text);
+        self::assertTrue($result->failed);
+        self::assertFalse($result->declined);
+    }
+
     /** Asked for before the update, when the row kept only the masked copy. */
     public function testAnApprovedCallWhoseArgumentsAreLostDoesNotRunAndSaysSo(): void
     {
@@ -441,9 +458,9 @@ final class RegistryChatRunToolboxTest extends TestCase
 
     public function testAToolNamedLikeALoopToolIsNotOffered(): void
     {
-        $toolbox = $this->toolbox(registry: true, extra: [self::descriptor('finish', ToolSource::Custom), self::descriptor('update_plan', ToolSource::Mcp)]);
+        $toolbox = $this->toolbox(registry: true, extra: [self::descriptor('update_plan', ToolSource::Mcp)]);
 
-        $names = array_map(static fn (array $d): string => (string) $d['function']['name'], $toolbox->declarations($this->scope(), ['finish', 'update_plan', 'custom_order']));
+        $names = array_map(static fn (array $d): string => (string) $d['function']['name'], $toolbox->declarations($this->scope(), ['update_plan', 'custom_order']));
 
         self::assertSame(['web_search', 'custom_order', ConnectedToolCatalog::NAME, ...self::PERSONAL], $names);
     }

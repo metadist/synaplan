@@ -266,6 +266,8 @@
     "shareDescriptionHint": "Les personnes avec qui vous le partagez voient d'abord cette phrase. Nous l'avons rédigée à partir de vos instructions — modifiez-la si vous le souhaitez.",
     "shareDescriptionSave": "Enregistrer et partager",
     "shareDescriptionFailed": "La description n'a pas pu être enregistrée.",
+    "publishDescriptionHint": "Cette phrase décrit l'agent dans les listes et dans la recherche. Nous l'avons rédigée à partir de vos instructions — modifiez-la si vous le souhaitez.",
+    "publishDescriptionSave": "Enregistrer et publier",
     "intro": "Un agent est une IA avec ses propres instructions, fichiers et outils. Discutez avec l’un d’eux ou créez le vôtre.",
     "noResults": "Aucun agent ne correspond à « {query} ».",
     "filterHint": {

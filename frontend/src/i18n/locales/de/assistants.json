@@ -266,6 +266,8 @@
     "shareDescriptionHint": "Wer ihn von dir bekommt, sieht diesen Satz zuerst. Wir haben ihn aus deinen Anweisungen entworfen — passe ihn gern an.",
     "shareDescriptionSave": "Speichern und teilen",
     "shareDescriptionFailed": "Die Beschreibung konnte nicht gespeichert werden.",
+    "publishDescriptionHint": "Dieser Satz beschreibt den Agenten in Listen und in der Suche. Wir haben ihn aus deinen Anweisungen entworfen — passe ihn gern an.",
+    "publishDescriptionSave": "Speichern und veröffentlichen",
     "intro": "Ein Agent ist eine KI mit eigenen Anweisungen, Dateien und Werkzeugen. Chatte mit einem oder baue deinen eigenen.",
     "noResults": "Kein Agent passt zu „{query}“.",
     "filterHint": {

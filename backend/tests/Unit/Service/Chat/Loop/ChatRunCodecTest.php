@@ -113,6 +113,19 @@ final class ChatRunCodecTest extends TestCase
         self::assertSame([[], [], 0], [$read->stall['calls'], $read->stall['seen'], $read->stall['stale']]);
     }
 
+    /** Its last call was waiting for a worker while the server was updated. */
+    public function testARunThatWasToFinishAsJsonAsksInTheFormThereIsNow(): void
+    {
+        $state = new ChatRunState(self::RUN_ID, 7, 11, null, null, null, 'en', '', [], 1);
+        $stored = json_decode($state->stored(1, 0, 5, null), true);
+        $stored['mode'] = 'finish_json';
+
+        $read = (new ChatRunCodec())->decode((string) json_encode($stored));
+
+        self::assertInstanceOf(ChatRunState::class, $read);
+        self::assertSame(ChatRunState::MODE_FINISH, $read->mode);
+    }
+
     public function testDeeplyNestedToolArgumentsDoNotLoseTheRun(): void
     {
         $args = ['leaf' => true];

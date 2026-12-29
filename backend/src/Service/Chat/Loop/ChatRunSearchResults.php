@@ -40,9 +40,9 @@ final class ChatRunSearchResults
 
     /**
      * Whether a call offers the web tools, the only calls whose text answer
-     * may cite the pages. The finish call answers in a tool argument, the
-     * JSON answer and the notes of a compaction are no text to add links to:
-     * they read the pages as text and keep the rules for links of their own.
+     * may cite the pages. The wrap-up and the notes of a compaction offer no
+     * tools: they read the pages as text and keep the rules for links of
+     * their own.
      *
      * @param list<array<string, mixed>> $tools the call's tool declarations
      */

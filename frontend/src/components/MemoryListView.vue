@@ -206,9 +206,9 @@
           class="surface-card rounded-xl p-4 cursor-pointer"
           :class="
             isHighlighted(memory.id)
-              ? 'ring-2 ring-brand bg-brand-alpha-light'
+              ? 'ring-2 ring-inset ring-brand bg-brand-alpha-light'
               : isSelected(memory.id)
-                ? 'ring-2 ring-brand'
+                ? 'ring-2 ring-inset ring-brand'
                 : ''
           "
           @click="toggleSelect(memory.id)"

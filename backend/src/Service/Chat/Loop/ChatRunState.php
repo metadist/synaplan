@@ -20,12 +20,13 @@ use App\Service\Run\ShortLivedRunState;
 final class ChatRunState implements ShortLivedRunState
 {
     public const MODE_FREE = 'free';
+
+    /** One more call once the plan is done and no clear answer stands there ({@see ChatRunFinish}). */
     public const MODE_FINISH = 'finish';
-    public const MODE_FINISH_JSON = 'finish_json';
 
     /** One last call without tools that writes the result from what the run has (03 §1.3). */
     public const MODE_WRAP_UP = 'wrap_up';
-    public const MODES = [self::MODE_FREE, self::MODE_FINISH, self::MODE_FINISH_JSON, self::MODE_WRAP_UP];
+    public const MODES = [self::MODE_FREE, self::MODE_FINISH, self::MODE_WRAP_UP];
 
     public const PLAN_PENDING = 'pending';
     public const PLAN_ACTIVE = 'in_progress';

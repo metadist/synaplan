@@ -45,13 +45,14 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
 {
     public const NOT_AVAILABLE = 'This tool is not available in this chat.';
     public const ALREADY_RAN = 'This action already ran earlier in this run, but its result was lost. Do not run it again; tell the person to check the outcome.';
+    public const ALREADY_FAILED = 'This approved action did not succeed earlier in this run, and the reason was lost: it may have run in part or not at all. Do not run it again in this run; tell the person that it did not work, to check the outcome, and that they can ask for it again in the chat.';
     public const SOURCES_DESCRIPTION = 'Search the sources of this chat\'s project. Returns the file name, file id, chunk id, score and text.';
     public const LIBRARY_DESCRIPTION = 'Search the person\'s own library: files they uploaded and texts they added to their knowledge, and folders shared with them; not their project folders. Use it when they ask about their documents, notes or knowledge. Returns the file name, file id, chunk id, score and text.';
 
     private const BUILTINS = [WebSearchTool::NAME, WebFetchTool::NAME];
     private const MAX_NAME_LENGTH = 64;
     /** The loop answers these itself; a registry tool of the same name would be declared twice. */
-    private const RESERVED = [KnowledgeSearchTool::NAME, ConnectedToolCatalog::NAME, ChatLoopTools::UPDATE_PLAN, ChatLoopTools::FINISH, ChatRunQuestions::NAME, ...ChatRunLookups::NAMES, ...ChatRunActions::NAMES, ...ChatRunAccount::NAMES];
+    private const RESERVED = [KnowledgeSearchTool::NAME, ConnectedToolCatalog::NAME, ChatLoopTools::UPDATE_PLAN, ChatRunQuestions::NAME, ...ChatRunLookups::NAMES, ...ChatRunActions::NAMES, ...ChatRunAccount::NAMES];
     private const READS = [WebSearchTool::NAME, WebFetchTool::NAME, KnowledgeSearchTool::NAME, ConnectedToolCatalog::NAME, ...ChatRunLookups::NAMES, ...ChatRunAccount::READS];
 
     public function __construct(

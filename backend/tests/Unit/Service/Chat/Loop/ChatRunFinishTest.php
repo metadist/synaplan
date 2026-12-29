@@ -13,102 +13,149 @@ use App\Service\Chat\Loop\ChatRunFinish;
 use App\Service\Chat\Loop\ChatRunModelFailed;
 use App\Service\Chat\Loop\ChatRunReply;
 use App\Service\Chat\Loop\ChatRunState;
+use PHPUnit\Framework\Attributes\TestWith;
 
 /**
- * A run that worked off its plan ends in a finish call. The person read what
- * the model wrote before it: the answer stands in the chat once, and never
- * goes missing.
+ * How a run that worked off its plan ends: the answer stands in the chat
+ * once, never goes missing, and costs no call it does not need.
  */
 final class ChatRunFinishTest extends ChatLoopCase
 {
     private const ANSWER = 'Release 4.2 fixed the login for everyone and changed how sessions expire after a password reset. Release 4.1 did neither ([changelog](https://example.com/changelog)).';
 
-    public function testAnAnswerAlreadyWrittenStandsOnceWhenFinishHasNothingToAdd(): void
+    /** The usual case: the last item is ticked, then the model writes the answer and stops. */
+    public function testAnAnswerWrittenAfterThePlanEndsTheRunWithoutAnotherCall(): void
     {
-        [$stored, $model] = $this->finishing([ScriptedChatRunModel::says(self::ANSWER)], $this->finish(''));
+        [$stored, $model] = $this->finishing('', [ScriptedChatRunModel::says(self::ANSWER)]);
 
-        self::assertAsksForTheRest('Release 4.2 fixed the login', $this->lastMessage($model, 3));
+        self::assertCount(3, $model->calls);
         self::assertSame(ChatRunEnd::Finished, $stored->end);
         self::assertSame(self::ANSWER, $stored->answer);
         self::assertSame("I look at both.\n\n".self::ANSWER, ChatRunDelivery::text($stored));
         self::assertSame('', ChatRunDelivery::rest($stored));
-        self::assertCount(4, $model->calls);
     }
 
-    public function testWhatFinishAddsStandsBelowTheAnswer(): void
+    public function testAModelThatDoesNotStreamEndsWithItsAnswerToo(): void
     {
-        [$stored, $model] = $this->finishing([ScriptedChatRunModel::says(self::ANSWER)], $this->finish('Source for 4.1: [notes](https://example.com/4.1).'));
-
-        self::assertAsksForTheRest('Release 4.2 fixed the login', $this->lastMessage($model, 3));
-        self::assertSame("I look at both.\n\n".self::ANSWER."\n\nSource for 4.1: [notes](https://example.com/4.1).", ChatRunDelivery::text($stored));
-        self::assertSame("\n\nSource for 4.1: [notes](https://example.com/4.1).", ChatRunDelivery::rest($stored));
-    }
-
-    /** Asked freely once more, models wrote the answer a second time. */
-    public function testAnAnswerWrittenWithTheLastPlanUpdateGoesStraightToFinish(): void
-    {
-        [$stored, $model] = $this->finishing([], $this->finish(''), self::ANSWER);
+        [$stored, $model] = $this->finishing('', [ScriptedChatRunModel::says(self::ANSWER)], streams: false);
 
         self::assertCount(3, $model->calls);
-        self::assertSame([ChatLoopTools::FINISH], $model->offered(2));
+        self::assertSame(self::ANSWER, ChatRunDelivery::text($stored));
+    }
+
+    /** The text beside the last tick can be a remark on the work, so the model says whether it is the answer. */
+    public function testAnAnswerWrittenWithTheLastPlanUpdateIsAskedForTheRest(): void
+    {
+        [$stored, $model] = $this->finishing(self::ANSWER, [ScriptedChatRunModel::says(ChatRunFinish::COMPLETE)]);
+
         self::assertAsksForTheRest('Release 4.2 fixed the login', $this->lastMessage($model, 2));
+        self::assertSame($model->calls[1]['tools'], $model->calls[2]['tools']);
+        self::assertSame('auto', $model->calls[2]['choice']);
+        self::assertFalse($model->listened[2], 'the word that says nothing is missing is never shown');
+        self::assertCount(3, $model->calls);
+        self::assertSame(ChatRunEnd::Finished, $stored->end);
         self::assertSame(self::ANSWER, $stored->answer);
         self::assertSame("I look at both.\n\n".self::ANSWER, ChatRunDelivery::text($stored));
         // The chat takes the sentences of the step list out of the answer: there the bubble would be empty.
         self::assertSame(['I look at both.'], $this->sentences($stored->runId));
     }
 
-    /** Media is on its way: the run waits for it before it may end. */
-    public function testAnAnswerWrittenWhileMediaIsMadeDoesNotGoToFinish(): void
+    #[TestWith([''])]
+    #[TestWith(['COMPLETE.'])]
+    #[TestWith(['Complete'])]
+    #[TestWith(['The answer is COMPLETE as it stands.'])]
+    #[TestWith(['**COMPLETE**'])]
+    #[TestWith(['<think>Is anything missing?</think>COMPLETE'])]
+    #[TestWith(['The answer is COMPLETE.'])]
+    #[TestWith(["COMPLETE\n\nBoth releases are covered."])]
+    public function testNothingIsAddedWhenTheModelSaysThatNothingIsMissing(string $reply): void
     {
-        $state = $this->open();
-        $state->head = 1;
-        $state->said = self::ANSWER;
-        $state->messages[] = ['role' => 'assistant', 'content' => self::ANSWER];
-        $state->plan = [['text' => 'Compare', 'state' => 'done']];
-        $reply = ScriptedChatRunModel::calls(ChatLoopTools::UPDATE_PLAN, ['items' => $state->plan]);
-        self::assertTrue(ChatRunFinish::dueAfter($state, $reply));
+        [$stored] = $this->finishing(self::ANSWER, [ScriptedChatRunModel::says($reply)]);
 
-        $state->media[] = ['job' => 'job-1', 'kind' => 'video', 'label' => 'The sea'];
-        self::assertFalse(ChatRunFinish::dueAfter($state, $reply));
-        $state->media[0]['told'] = true;
-        self::assertTrue(ChatRunFinish::dueAfter($state, $reply));
-        self::assertFalse(ChatRunFinish::dueAfter($state, ScriptedChatRunModel::calls('web_search', ['query' => 'x'])));
+        self::assertSame(ChatRunEnd::Finished, $stored->end);
+        self::assertSame("I look at both.\n\n".self::ANSWER, ChatRunDelivery::text($stored));
     }
 
-    /** Every item was ticked too early: the model gets its tools back, once. */
-    public function testAFinishThatSaysWorkIsOpenGivesTheToolsBackOnce(): void
+    public function testWhatTheAnswerLackedStandsBelowIt(): void
     {
-        $partial = ScriptedChatRunModel::calls(ChatLoopTools::FINISH, ['result' => '', 'outcome' => 'partial']);
-        $plan = ['items' => [['text' => 'Compare', 'state' => 'done']]];
-        $model = $this->model(new ScriptedChatRunModel(
-            new ChatRunReply(self::ANSWER, [['id' => 'plan_1', 'name' => ChatLoopTools::UPDATE_PLAN, 'args' => $plan]], 1_000),
-            $partial,
+        [$stored] = $this->finishing(self::ANSWER, [ScriptedChatRunModel::says('Source for 4.1: [notes](https://example.com/4.1).')]);
+
+        self::assertSame("I look at both.\n\n".self::ANSWER."\n\nSource for 4.1: [notes](https://example.com/4.1).", ChatRunDelivery::text($stored));
+        self::assertSame("\n\nSource for 4.1: [notes](https://example.com/4.1).", ChatRunDelivery::rest($stored));
+    }
+
+    /** The one word inside a real addition is no sign that nothing is missing. */
+    public function testAnAdditionThatNamesTheWordStays(): void
+    {
+        $more = 'Both releases carry a state in the changelog. For 4.1 it says that the rollout to every region has the status COMPLETE.';
+        [$stored] = $this->finishing(self::ANSWER, [ScriptedChatRunModel::says($more)]);
+
+        self::assertStringEndsWith("\n\n".$more, ChatRunDelivery::text($stored));
+    }
+
+    /** Every item was ticked too early: the model has its tools and goes on. */
+    public function testAStepThatIsStillOpenIsDoneBeforeTheRunEnds(): void
+    {
+        [$stored, $model] = $this->finishing(self::ANSWER, [
             ScriptedChatRunModel::calls('web_search', ['query' => 'x'], 'call_x'),
-            new ChatRunReply(self::ANSWER.' And one more.', [['id' => 'plan_2', 'name' => ChatLoopTools::UPDATE_PLAN, 'args' => $plan]], 1_000),
-            $partial,
-        ));
-        $state = $this->open();
+            ScriptedChatRunModel::says('Release 4.0 did neither.'),
+        ]);
 
-        $this->drain();
+        // Nobody asks for the complete answer again: the one above still stands.
+        self::assertCount(4, $model->calls);
+        self::assertCount(2, $this->tools->runs);
+        self::assertContains(ChatRunFinish::GO_ON, array_column($model->calls[3]['messages'], 'content'));
+        self::assertSame(ChatRunEnd::Finished, $stored->end);
+        self::assertSame("I look at both.\n\n".self::ANSWER."\n\nRelease 4.0 did neither.", ChatRunDelivery::text($stored));
+    }
 
-        $stored = $this->stored($state->runId);
-        self::assertSame(ChatRunFinish::GO_ON, $this->lastMessage($model, 2));
-        self::assertContains('web_search', $model->offered(2));
+    /**
+     * Only the plan again is no work: a model that does that still ends.
+     *
+     * @param array<string, mixed> $plan
+     */
+    #[TestWith([['items' => [['text' => 'Compare', 'state' => 'done']]]], 'ticked again')]
+    #[TestWith([['items' => []]], 'nothing left on it')]
+    #[TestWith([['items' => 'done']], 'no list')]
+    public function testAPlanUpdateAloneEndsTheRun(array $plan): void
+    {
+        [$stored, $model] = $this->finishing(self::ANSWER, [ScriptedChatRunModel::calls(ChatLoopTools::UPDATE_PLAN, $plan)]);
+
+        self::assertCount(3, $model->calls);
+        self::assertSame(ChatRunEnd::Finished, $stored->end);
+        self::assertSame("I look at both.\n\n".self::ANSWER, ChatRunDelivery::text($stored));
+    }
+
+    public function testAnItemIsOpenedAgainOnlyOnce(): void
+    {
+        $plan = static fn (string $state): ChatRunReply => ScriptedChatRunModel::calls(ChatLoopTools::UPDATE_PLAN, ['items' => [['text' => 'Compare', 'state' => $state]]]);
+        [$stored, $model] = $this->finishing(self::ANSWER, [$plan('in_progress'), $plan('done'), $plan('in_progress')]);
+
         self::assertCount(5, $model->calls);
         self::assertSame(ChatRunEnd::Finished, $stored->end);
-        self::assertSame(self::ANSWER.' And one more.', $stored->answer);
+        self::assertSame("I look at both.\n\n".self::ANSWER, ChatRunDelivery::text($stored));
+    }
+
+    /** The chat takes the sentences of the step list out of the answer: this one would leave the bubble empty. */
+    public function testAShortAnswerBesideAnotherTickIsNoSentenceBetweenSteps(): void
+    {
+        $tick = ['id' => 'plan_x', 'name' => ChatLoopTools::UPDATE_PLAN, 'args' => ['items' => [['text' => 'Compare', 'state' => 'done']]]];
+        [$stored] = $this->finishing('', [ScriptedChatRunModel::says('One moment.'), new ChatRunReply('It costs 42 euros.', [$tick], 1_000)]);
+
+        self::assertSame(ChatRunEnd::Finished, $stored->end);
+        self::assertSame('It costs 42 euros.', $stored->answer);
+        self::assertSame(['I look at both.'], $this->sentences($stored->runId));
     }
 
     /** The answer came while an item was still open: the model was told to go on, and only ticked it. */
-    public function testAnAnswerWrittenBeforeTheLastTickGoesStraightToFinishToo(): void
+    public function testAnAnswerWrittenBeforeTheLastTickIsAskedForTheRestToo(): void
     {
         $plan = static fn (string $state): array => ['id' => 'plan_'.$state, 'name' => ChatLoopTools::UPDATE_PLAN, 'args' => ['items' => [['text' => 'Compare', 'state' => $state]]]];
         $model = $this->model(new ScriptedChatRunModel(
             new ChatRunReply('', [$plan('in_progress'), ['id' => 'call_a', 'name' => 'web_search', 'args' => ['query' => 'a']]], 1_000),
             ScriptedChatRunModel::says(self::ANSWER),
             new ChatRunReply('The comparison is done.', [$plan('done')], 1_000),
-            $this->finish(''),
+            ScriptedChatRunModel::says(ChatRunFinish::COMPLETE),
         ));
         $state = $this->open();
 
@@ -118,37 +165,42 @@ final class ChatRunFinishTest extends ChatLoopCase
         self::assertSame(self::ANSWER."\n\nThe comparison is done.", ChatRunDelivery::text($this->stored($state->runId)));
     }
 
-    public function testAShortSentenceBeforeFinishIsNoAnswer(): void
+    public function testAShortSentenceIsNoAnswer(): void
     {
-        [$stored, $model] = $this->finishing([ScriptedChatRunModel::says('I will sum this up now.')], $this->finish(self::ANSWER));
+        [$stored, $model] = $this->finishing('', [ScriptedChatRunModel::says('I will sum this up now.'), ScriptedChatRunModel::says(self::ANSWER)]);
 
         self::assertSame(ChatRunFinish::REQUEST, $this->lastMessage($model, 3));
+        self::assertTrue($model->listened[3], 'the answer is read as it comes');
         self::assertSame(self::ANSWER, $stored->answer);
         self::assertSame("I look at both.\n\nI will sum this up now.\n\n".self::ANSWER, ChatRunDelivery::text($stored));
+        self::assertSame('', ChatRunDelivery::rest($stored));
     }
 
-    public function testAnEmptyFinishAfterAShortSentenceIsAskedForOnceMore(): void
+    public function testAnEmptyReplyIsAskedForOnceMore(): void
     {
-        [$stored, $model] = $this->finishing(
-            [ScriptedChatRunModel::says('I will sum this up now.')],
-            $this->finish(''),
-            '',
-            new ChatRunReply((string) json_encode(['result' => self::ANSWER, 'outcome' => 'done'])),
-        );
+        [$stored, $model] = $this->finishing('', [ScriptedChatRunModel::says('I will sum this up now.'), ScriptedChatRunModel::says(''), ScriptedChatRunModel::says(self::ANSWER)]);
 
-        self::assertSame(ChatRunFinish::JSON_REQUEST, $this->lastMessage($model, 4));
+        self::assertSame(ChatRunFinish::REQUEST, $this->lastMessage($model, 4));
         self::assertSame(ChatRunEnd::Finished, $stored->end);
         self::assertSame(self::ANSWER, $stored->answer);
+    }
+
+    public function testARunThatNeverGetsItsAnswerEnds(): void
+    {
+        [$stored, $model] = $this->finishing('', [ScriptedChatRunModel::says('I will sum this up now.'), ScriptedChatRunModel::says(''), ScriptedChatRunModel::says('')]);
+
+        self::assertCount(5, $model->calls);
+        self::assertSame(ChatRunEnd::FinishFallback, $stored->end);
+        self::assertSame("I look at both.\n\nI will sum this up now.", ChatRunDelivery::text($stored));
     }
 
     /** Three sentences about the work are longer than an answer, and still none. */
     public function testShortSentencesDoNotAddUpToAnAnswer(): void
     {
-        [$stored, $model] = $this->finishing(
-            [ScriptedChatRunModel::says('All steps are complete, so I will now put the result together for you.')],
-            $this->finish(self::ANSWER),
-            'I have the changelog of 4.2 and the notes of 4.1, and both are compared. I mark the plan as done.',
-        );
+        [$stored, $model] = $this->finishing('I have the changelog of 4.2 and the notes of 4.1, and both are compared. I mark the plan as done.', [
+            ScriptedChatRunModel::says('All steps are complete, so I will now put the result together for you.'),
+            ScriptedChatRunModel::says(self::ANSWER),
+        ]);
 
         self::assertCount(4, $model->calls);
         self::assertSame(ChatRunFinish::REQUEST, $this->lastMessage($model, 3));
@@ -157,7 +209,7 @@ final class ChatRunFinishTest extends ChatLoopCase
 
     public function testTextBeforeTheLastSearchIsNotTheAnswer(): void
     {
-        [$stored, $model] = $this->finishing([ScriptedChatRunModel::says('Done.')], $this->finish('The complete answer.'), '', null, self::ANSWER);
+        [$stored, $model] = $this->finishing('', [ScriptedChatRunModel::says('Done.'), ScriptedChatRunModel::says('The complete answer.')], withSearch: self::ANSWER);
 
         self::assertSame(ChatRunFinish::REQUEST, $this->lastMessage($model, 3));
         self::assertSame('The complete answer.', $stored->answer);
@@ -171,7 +223,7 @@ final class ChatRunFinishTest extends ChatLoopCase
             new ChatRunReply(self::ANSWER, [$plan('in_progress')], 1_000),
             new ChatRunReply('', [$plan('done')], 1_000),
             ScriptedChatRunModel::says('Done.'),
-            $this->finish('The complete answer.'),
+            ScriptedChatRunModel::says('The complete answer.'),
         ));
         $state = $this->open();
 
@@ -186,10 +238,37 @@ final class ChatRunFinishTest extends ChatLoopCase
     public function testTheRequestNamesWhereTheAnswerBegins(): void
     {
         $second = 'The second release, 4.1, did not touch the login at all, and nobody who runs it has to sign in again after a password reset, as the notes of that release say.';
-        [$stored, $model] = $this->finishing([ScriptedChatRunModel::says($second)], $this->finish('Release 4.2 fixed the login.'), '', null, self::ANSWER);
+        [$stored, $model] = $this->finishing($second, [ScriptedChatRunModel::says('Release 4.2 fixed the login.')], withSearch: self::ANSWER);
 
-        self::assertAsksForTheRest('The second release, 4.1, did not touch the login', $this->lastMessage($model, 3));
+        self::assertAsksForTheRest('The second release, 4.1, did not touch the login', $this->lastMessage($model, 2));
         self::assertSame($second."\n\nRelease 4.2 fixed the login.", substr(ChatRunDelivery::text($stored), \strlen(self::ANSWER) + 2));
+    }
+
+    public function testTheAnswerStandsWhenTheModelCannotBeAsked(): void
+    {
+        [$stored, $model] = $this->finishing(self::ANSWER, [new ChatRunModelFailed('refused'), new ChatRunModelFailed('down')]);
+
+        self::assertCount(4, $model->calls);
+        self::assertSame(ChatRunEnd::FinishFallback, $stored->end);
+        self::assertSame("I look at both.\n\n".self::ANSWER, ChatRunDelivery::text($stored));
+    }
+
+    /** Media is on its way: the run waits for it before it may end. */
+    public function testAnAnswerWrittenWhileMediaIsMadeIsNotAskedForTheRest(): void
+    {
+        $state = $this->open();
+        $state->head = 1;
+        $state->said = self::ANSWER;
+        $state->messages[] = ['role' => 'assistant', 'content' => self::ANSWER];
+        $state->plan = [['text' => 'Compare', 'state' => 'done']];
+        $reply = ScriptedChatRunModel::calls(ChatLoopTools::UPDATE_PLAN, ['items' => $state->plan]);
+        self::assertTrue(ChatRunFinish::dueAfter($state, $reply));
+
+        $state->media[] = ['job' => 'job-1', 'kind' => 'video', 'label' => 'The sea'];
+        self::assertFalse(ChatRunFinish::dueAfter($state, $reply));
+        $state->media[0]['told'] = true;
+        self::assertTrue(ChatRunFinish::dueAfter($state, $reply));
+        self::assertFalse(ChatRunFinish::dueAfter($state, ScriptedChatRunModel::calls('web_search', ['query' => 'x'])));
     }
 
     /** Making a file of the answer or sending it brings nothing new; a search does. */
@@ -230,55 +309,6 @@ final class ChatRunFinishTest extends ChatLoopCase
         self::assertSame(self::ANSWER, ChatRunFinish::written($state));
     }
 
-    /** A model that takes no required tool call is asked for JSON, with the same choice. */
-    public function testTheJsonFallbackMayLeaveTheResultEmptyToo(): void
-    {
-        [$stored, $model] = $this->finishing(
-            [ScriptedChatRunModel::says(self::ANSWER)],
-            new ChatRunModelFailed('tool_choice required is not supported'),
-            '',
-            new ChatRunReply('{"result": "", "outcome": "done"}'),
-        );
-
-        self::assertAsksForTheRest('Release 4.2 fixed the login', $this->lastMessage($model, 4), 'Reply with only a JSON object');
-        self::assertSame(ChatRunEnd::Finished, $stored->end);
-        self::assertSame("I look at both.\n\n".self::ANSWER, ChatRunDelivery::text($stored));
-    }
-
-    /** "Nothing is missing" in words, instead of the JSON, is nothing for the person. */
-    public function testProseInsteadOfTheJsonIsNotShownBelowTheAnswer(): void
-    {
-        [$stored] = $this->finishing(
-            [ScriptedChatRunModel::says(self::ANSWER)],
-            new ChatRunModelFailed('tool_choice required is not supported'),
-            '',
-            new ChatRunReply('The text above already answers the question.'),
-        );
-
-        self::assertSame(ChatRunEnd::FinishFallback, $stored->end);
-        self::assertSame("I look at both.\n\n".self::ANSWER, ChatRunDelivery::text($stored));
-    }
-
-    public function testTheAnswerStandsWhenBothFinishCallsFail(): void
-    {
-        $plan = static fn (string $state): array => ['id' => 'plan_'.$state, 'name' => ChatLoopTools::UPDATE_PLAN, 'args' => ['items' => [['text' => 'Compare', 'state' => $state]]]];
-        $this->model(new ScriptedChatRunModel(
-            new ChatRunReply('', [$plan('in_progress'), ['id' => 'call_a', 'name' => 'web_search', 'args' => ['query' => 'a']]], 1_000),
-            ScriptedChatRunModel::says(self::ANSWER),
-            new ChatRunReply('The comparison is done.', [$plan('done')], 1_000),
-            new ChatRunModelFailed('refused'),
-            new ChatRunModelFailed('down'),
-        ));
-        $state = $this->open();
-
-        $this->drain();
-
-        $stored = $this->stored($state->runId);
-        self::assertSame(ChatRunEnd::FinishFallback, $stored->end);
-        self::assertSame(self::ANSWER."\n\nThe comparison is done.", $stored->answer);
-        self::assertSame($stored->answer, ChatRunDelivery::text($stored));
-    }
-
     /** The person asked to keep going: what the earlier run wrote is not the answer of this one. */
     public function testWhatAnEarlierRunWroteIsNotTheAnswer(): void
     {
@@ -304,32 +334,29 @@ final class ChatRunFinishTest extends ChatLoopCase
         $state->messages[] = ['role' => 'assistant', 'content' => self::ANSWER];
 
         self::assertSame(ChatRunFinish::REQUEST, ChatRunFinish::request($state));
-        self::assertNull(ChatRunFinish::answer($state, ['result' => '', 'outcome' => 'done']));
-        self::assertNull(ChatRunFinish::answer($state, ['outcome' => 'done']));
+        self::assertNull(ChatRunFinish::answer($state, ScriptedChatRunModel::says('')));
 
         $state->said = 'A plan.'."\n\n".self::ANSWER;
-        self::assertSame(self::ANSWER, ChatRunFinish::answer($state, ['result' => ' ', 'outcome' => 'done']));
-        self::assertNull(ChatRunFinish::answer($state, ['outcome' => 'done']), 'a call without a result is broken, not empty');
+        self::assertSame(self::ANSWER, ChatRunFinish::answer($state, ScriptedChatRunModel::says('')));
     }
 
     /**
-     * A run with a plan of two items: a search, the plan done, what the model
-     * says then, and the finish call.
+     * A run with a plan of two items: a search, the tick of both items with
+     * the text beside it, and what the model replies then.
      *
-     * @param list<ChatRunReply> $says
+     * @param list<ChatRunReply|ChatRunModelFailed> $then
      *
      * @return array{0: ChatRunState, 1: ScriptedChatRunModel}
      */
-    private function finishing(array $says, ChatRunReply|ChatRunModelFailed $finish, string $withPlanDone = '', ChatRunReply|ChatRunModelFailed|null $json = null, string $withSearch = 'I look at both.'): array
+    private function finishing(string $withPlanDone, array $then, string $withSearch = 'I look at both.', bool $streams = true): array
     {
         $plan = static fn (string $state): array => ['id' => 'plan_'.$state, 'name' => ChatLoopTools::UPDATE_PLAN, 'args' => ['items' => [['text' => 'Search', 'state' => $state], ['text' => 'Compare', 'state' => $state]]]];
-        $script = [
+        $model = $this->model(new ScriptedChatRunModel(
             new ChatRunReply($withSearch, [$plan('in_progress'), ['id' => 'call_a', 'name' => 'web_search', 'args' => ['query' => 'a']]], 1_000),
             new ChatRunReply($withPlanDone, [$plan('done')], 1_000),
-            ...$says,
-            $finish,
-        ];
-        $model = $this->model(new ScriptedChatRunModel(...[...$script, ...(null === $json ? [] : [$json])]));
+            ...$then,
+        ));
+        $model->streams = $streams;
         $state = $this->open();
 
         $this->drain();
@@ -346,17 +373,11 @@ final class ChatRunFinishTest extends ChatLoopCase
         ));
     }
 
-    private function finish(string $result): ChatRunReply
-    {
-        return ScriptedChatRunModel::calls(ChatLoopTools::FINISH, ['result' => $result, 'outcome' => 'done']);
-    }
-
-    private static function assertAsksForTheRest(string $beginning, mixed $message, string $form = 'Call finish now.'): void
+    private static function assertAsksForTheRest(string $beginning, mixed $message): void
     {
         self::assertIsString($message);
-        self::assertStringContainsString($form, $message);
         self::assertStringContainsString('everything you wrote from "'.$beginning, $message);
-        self::assertStringContainsString('when nothing is missing', $message);
+        self::assertStringContainsString('reply with only the word '.ChatRunFinish::COMPLETE, $message);
     }
 
     private function lastMessage(ScriptedChatRunModel $model, int $call): mixed

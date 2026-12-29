@@ -156,7 +156,7 @@ final class ChatRunController extends AbstractController
     }
 
     #[Route('/{id}/steps', name: 'chat_run_steps', requirements: ['id' => self::ID], methods: ['GET'])]
-    #[OA\Get(path: '/api/v1/runs/{id}/steps', summary: 'The steps a chat run keeps in the chat', description: 'What the run thought, said and called, oldest first. Unlike the events, the steps stay after the run ended. Arguments and results are cut to a fixed length and carry no credentials.', security: [['Bearer' => []]], tags: ['Chat'])]
+    #[OA\Get(path: '/api/v1/runs/{id}/steps', summary: 'The steps a chat run keeps in the chat', description: 'What the run thought, said and called, oldest first. Unlike the events, the steps stay after the run ended. Arguments and results are cut to a fixed length and carry no credentials. A call its person declined has an empty result; `note` holds what they wrote about it.', security: [['Bearer' => []]], tags: ['Chat'])]
     #[OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', pattern: '^[0-9A-HJKMNP-TV-Z]{26}$'), example: '01JD6Q3Z8Y9X7W6V5T4S3R2Q1P')]
     #[OA\Response(response: 200, description: 'The status and the kept steps', content: new OA\JsonContent(
         required: ['status', 'steps'],

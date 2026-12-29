@@ -6,7 +6,7 @@
           :href="url"
           target="_blank"
           rel="noopener noreferrer"
-          class="inline-flex items-center gap-1.5 px-2.5 py-1.5 surface-card backdrop-blur-sm text-xs font-medium txt-primary hover:ring-1 hover:ring-primary/30 transition-all"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1.5 surface-card backdrop-blur-sm text-xs font-medium txt-primary hover:ring-1 hover:ring-brand/30 transition-all"
           data-testid="link-screenshot-source"
         >
           <GlobeAltIcon class="w-3.5 h-3.5" />

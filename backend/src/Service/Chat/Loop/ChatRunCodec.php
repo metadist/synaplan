@@ -136,7 +136,8 @@ final readonly class ChatRunCodec implements RunStateCodec
         $state->answer = self::optionalString($data['answer'] ?? null);
         $state->said = \is_string($data['said'] ?? null) ? ChatRunSpeaker::cap($data['said']) : '';
         $state->note = \is_string($data['note'] ?? null) ? ChatRunSpeaker::cap($data['note']) : null;
-        $mode = $data['mode'] ?? ChatRunState::MODE_FREE;
+        // A run stored before the last call lost its JSON form asks again in the form it has now.
+        $mode = 'finish_json' === ($data['mode'] ?? null) ? ChatRunState::MODE_FINISH : ($data['mode'] ?? ChatRunState::MODE_FREE);
         $state->mode = \in_array($mode, ChatRunState::MODES, true) ? $mode : ChatRunState::MODE_FREE;
         $state->steps = max(0, (int) ($data['steps'] ?? 0));
         $state->costMicro = max(0, (int) ($data['costMicro'] ?? 0));

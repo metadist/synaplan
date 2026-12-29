@@ -7,7 +7,7 @@
     <button
       v-if="!isGuestMode"
       type="button"
-      class="w-full flex items-center gap-2 min-h-11 px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-secondary text-[15px] text-left focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
+      class="w-full flex items-center gap-2 min-h-11 px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-secondary text-[15px] text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
       :title="searchHint"
       :aria-label="searchHint"
       aria-keyshortcuts="Control+K Meta+K"

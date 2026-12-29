@@ -217,7 +217,7 @@ final class ChatRunGuardsTest extends ChatLoopCase
         self::assertCount(2, $model->calls);
     }
 
-    /** Only the finish call was left. The answer stands there already, so no sentence and no second copy goes below it. */
+    /** Only the question what the answer lacks was left. The answer stands there already, so no sentence and no second copy goes below it. */
     public function testAnAnswerThatWorkedOffThePlanAtTheLimitEndsTheRunAsItStands(): void
     {
         $plan = static fn (string $state): array => ['id' => 'plan_'.$state, 'name' => ChatLoopTools::UPDATE_PLAN, 'args' => ['items' => [['text' => 'Compare', 'state' => $state]]]];
