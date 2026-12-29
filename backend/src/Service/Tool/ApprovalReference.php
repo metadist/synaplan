@@ -24,6 +24,7 @@ final readonly class ApprovalReference
         public ?int $chatId = null,
         public ?int $taskId = null,
         public ?int $agentId = null,
+        public ?string $chatRunId = null,
     ) {
     }
 
@@ -69,7 +70,7 @@ final readonly class ApprovalReference
     }
 
     /**
-     * @return array{kind: string, chatId: int|null, messageId: int|null, taskId: int|null, runId: int|null, nodeId: string|null, agentId: int|null}
+     * @return array{kind: string, chatId: int|null, messageId: int|null, taskId: int|null, runId: int|null, nodeId: string|null, agentId: int|null, chatRunId: string|null}
      */
     public function toArray(): array
     {
@@ -81,16 +82,17 @@ final readonly class ApprovalReference
             'runId' => $this->runId,
             'nodeId' => $this->nodeId,
             'agentId' => $this->agentId,
+            'chatRunId' => $this->chatRunId,
         ];
     }
 
     public function withChatId(?int $chatId): self
     {
-        return new self($this->kind, $this->raw, $this->messageId, $this->runId, $this->nodeId, $chatId, $this->taskId, $this->agentId);
+        return new self($this->kind, $this->raw, $this->messageId, $this->runId, $this->nodeId, $chatId, $this->taskId, $this->agentId, $this->chatRunId);
     }
 
     public function withTaskId(?int $taskId): self
     {
-        return new self($this->kind, $this->raw, $this->messageId, $this->runId, $this->nodeId, $this->chatId, $taskId, $this->agentId);
+        return new self($this->kind, $this->raw, $this->messageId, $this->runId, $this->nodeId, $this->chatId, $taskId, $this->agentId, $this->chatRunId);
     }
 }

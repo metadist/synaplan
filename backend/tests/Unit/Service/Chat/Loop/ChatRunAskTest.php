@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Service\Chat\Loop;
 use App\Entity\Run;
 use App\Message\RunChatUnit;
 use App\Repository\ApprovalRepository;
+use App\Repository\ChatRepository;
 use App\Repository\RunRepository;
 use App\Service\Chat\Incognito\IncognitoSecret;
 use App\Service\Chat\Incognito\IncognitoSessions;
@@ -329,6 +330,20 @@ final class ChatRunAskTest extends ChatLoopCase
         self::assertSame(ChatRunEnd::Answered, $this->stored($state->runId)->end);
     }
 
+    public function testAQuestionInADeletedChatIsNotKeptAlive(): void
+    {
+        $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::calls(ChatRunQuestions::NAME, self::TWO)));
+        $state = $this->open();
+        $this->drain();
+
+        for ($day = 0; $day < 4; ++$day) {
+            $this->clock->modify('+'.ChatRunReapPolicy::KEEP_ALIVE_SECONDS.' seconds');
+            $this->reaper(chatExists: false)->reap();
+        }
+
+        self::assertNull($this->store->load($state->runId));
+    }
+
     public function testAStoppedRunThatAsksEndsAsStopped(): void
     {
         $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::calls(ChatRunQuestions::NAME, self::TWO)));
@@ -517,11 +532,13 @@ final class ChatRunAskTest extends ChatLoopCase
         return new ChatRunAsking($records, $this->store, $this->handler, new MessengerChatRunUnitBus($this->messenger()), $this->events);
     }
 
-    private function reaper(): RunReaper
+    private function reaper(bool $chatExists = true): RunReaper
     {
+        $chats = $this->createStub(ChatRepository::class);
+        $chats->method('count')->willReturn($chatExists ? 1 : 0);
         $rows = $this->createStub(ApprovalRepository::class);
         $resume = new ChatRunResume($rows, new ChatRunApprovals($rows, $this->clock, ApprovalArgsFactory::create()), $this->store, $this->handler, new MessengerChatRunUnitBus($this->messenger()), $this->events);
-        $policy = new ChatRunReapPolicy($this->store, $rows, new ChatRunApprovals($rows, $this->clock, ApprovalArgsFactory::create()), $resume, $this->step, $this->handler, $this->createStub(ChatRunMediaWake::class));
+        $policy = new ChatRunReapPolicy($this->store, $rows, new ChatRunApprovals($rows, $this->clock, ApprovalArgsFactory::create()), $resume, $this->step, $this->handler, $this->createStub(ChatRunMediaWake::class), $chats);
 
         return new RunReaper($this->store->runs(), $policy, $this->bus, $this->clock, new NullLogger(), ChatRunUnitHandler::LEASE_MS);
     }

@@ -103,7 +103,7 @@
         "src/Service/Runtime/RuntimeProfile.php::RuntimeProfile": 16,
         "src/Service/SavedTask/SavedTaskResumeService.php::SavedTaskResumeService": 14,
         "src/Service/SavedTask/SavedTaskRunner.php::SavedTaskRunner": 14,
-        "src/Service/SavedTask/SavedTaskService.php::SavedTaskService": 12,
+        "src/Service/SavedTask/SavedTaskService.php::SavedTaskService": 11,
         "src/Service/SelfAware/PlatformCapabilityInventory.php::PlatformCapabilityInventory": 21,
         "src/Service/Stt/SttSession.php::SttSession": 24,
         "src/Service/Telegram/TelegramCallbackService.php::TelegramCallbackService": 12,

@@ -649,11 +649,12 @@ export const useChatRunsStore = defineStore('chatRuns', () => {
     return pending
   }
 
-  /** The stored answers of a chat that one of its runs still writes. */
+  /** The stored answers of a chat that one of its runs still writes. A run that waits has ended its stream. */
   async function unfinishedAnswers(chatId: number): Promise<number[]> {
     await openChat(chatId)
     return Object.values(book.cards.value)
-      .filter((card) => card.chatId === chatId && isLive(card.status) && card.messageId !== null)
+      .filter((card) => card.chatId === chatId && card.messageId !== null)
+      .filter((card) => isLive(card.status) && card.status !== 'waiting_for_you')
       .map((card) => card.messageId as number)
   }
 

@@ -8,7 +8,6 @@ use App\Entity\Prompt;
 use App\Entity\SavedTask;
 use App\Repository\PromptRepository;
 use App\Repository\SavedTaskRepository;
-use App\Repository\SavedTaskRunRepository;
 use App\Service\Iam\AccessGate;
 use App\Service\SavedTask\Graph\SavedTaskGraphCapture;
 use App\Service\SavedTask\Graph\SavedTaskGraphValidator;
@@ -194,7 +193,6 @@ final class SavedTaskServiceGraphTest extends TestCase
 
         return new SavedTaskService(
             $tasks,
-            $this->createStub(SavedTaskRunRepository::class),
             $prompts,
             new SavedTaskGraphValidator(),
             $parser ?? $this->createStub(ScheduleParser::class),

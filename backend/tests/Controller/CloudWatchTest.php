@@ -25,6 +25,7 @@ use App\Service\Iam\Erasure\CloudWatchEraser;
 use App\Service\Iam\Erasure\UserErasure;
 use App\Service\SavedTask\Graph\SavedTaskPlanFactory;
 use App\Service\SavedTask\SavedTaskConfig;
+use App\Service\SavedTask\SavedTaskDeletion;
 use App\Service\SavedTask\SavedTaskDelivery;
 use App\Service\SavedTask\SavedTaskService;
 use App\Tests\Trait\AuthenticatedTestTrait;
@@ -719,7 +720,7 @@ final class CloudWatchTest extends WebTestCase
         $cloud = $this->cloud('taskgone');
         $task = $this->taskOf($cloud['user']);
         $watchId = $this->watchFor($task, $cloud['server']);
-        static::getContainer()->get(SavedTaskService::class)->delete($task);
+        static::getContainer()->get(SavedTaskDeletion::class)->delete($task);
         $this->sendWatchFile($watchId, $cloud['server'], 'doc-1', 'v1', $this->notes());
         $this->sendWatchFile($watchId, $cloud['server'], 'doc-2', 'v1', $this->notes());
 

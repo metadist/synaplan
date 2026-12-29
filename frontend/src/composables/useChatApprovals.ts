@@ -4,8 +4,9 @@ import { isApprovalsEnabled } from '@/composables/useApprovalsFeature'
 import { useNotification } from '@/composables/useNotification'
 import type { Approval } from '@/services/api/approvalsApi'
 import { useApprovalsStore } from '@/stores/approvals'
+import { useChatRunsStore } from '@/stores/chatRuns'
 import { useChatsStore } from '@/stores/chats'
-import { useHistoryStore } from '@/stores/history'
+import { useHistoryStore, type Message } from '@/stores/history'
 import { useRealtimeStore } from '@/stores/realtime'
 import type { StreamUpdatePayload } from '@/types/chatStream'
 import { placeApprovals } from '@/utils/approvalPlacement'
@@ -41,6 +42,11 @@ function approvalFromStream(data: StreamUpdatePayload, chatId: number | null): A
   }
 }
 
+/** The chat run whose answer this message is, or null. */
+function runOf(message: Message): string | null {
+  return useChatRunsStore().forMessage(message.id, message.backendMessageId)?.id ?? null
+}
+
 /**
  * Approvals of the open chat: the pending cards placed in their answer
  * bubbles, the approve / reject / always-allow actions, and the approval
@@ -62,7 +68,7 @@ export function useChatApprovals() {
   )
 
   /** Each pending approval of this chat, keyed by the answer bubble it sits in. */
-  const byMessage = computed(() => placeApprovals(historyStore.messages, pending.value))
+  const byMessage = computed(() => placeApprovals(historyStore.messages, pending.value, runOf))
 
   /**
    * Q1: the decided approval continues this thread. Only a healthy socket can

@@ -413,12 +413,13 @@ describe('chat runs store', () => {
     expect(runs.working.size).toBe(0)
   })
 
-  it('names the stored answers of runs that have not ended', async () => {
+  it('names the stored answers of runs that still write, not of one that waits', async () => {
     signIn()
     api.fetchChatRuns.mockResolvedValueOnce([
       view(),
       view({ id: '01M9CQHZ8TTZT4GDPKQEQMQR79', messageId: 40, status: 'completed' }),
-      view({ id: '01M9CQHZ8TTZT4GDPKQEQMQR7A', messageId: null, status: 'waiting_for_you' }),
+      view({ id: '01M9CQHZ8TTZT4GDPKQEQMQR7A', messageId: null, status: 'queued' }),
+      view({ id: '01M9CQHZ8TTZT4GDPKQEQMQR7B', messageId: 38, status: 'waiting_for_you' }),
     ])
 
     expect(await useChatRunsStore().unfinishedAnswers(7)).toEqual([42])

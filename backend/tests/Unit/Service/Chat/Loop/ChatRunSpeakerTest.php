@@ -8,6 +8,7 @@ use App\Service\Chat\Loop\ChatRunEvents;
 use App\Service\Chat\Loop\ChatRunSpeaker;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStore;
+use App\Service\Exception\StreamCancelledException;
 use App\Service\Run\RunClaim;
 use App\Service\Run\RunKeys;
 use App\Service\Run\RunStoreUnavailable;
@@ -54,6 +55,23 @@ final class ChatRunSpeakerTest extends TestCase
 
         self::assertSame("First line.\nSecond line.\nThird line.\n", $spoken['said']);
         self::assertSame($spoken['said'], $spoken['streamed']);
+    }
+
+    /** Its chat was deleted: a stop, so the call is billed and not counted as a failure of the provider. */
+    public function testARunDeletedDuringItsCallStopsTheCall(): void
+    {
+        $clock = new MockClock('2026-12-16 09:00:00');
+        $keys = new MemoryRunKeys($clock);
+        $state = new ChatRunState(self::RUN_ID, 1, 2, 3, 'groq', 'gpt-oss-120b', 'en', '', [], 1);
+        $runs = (new ChatRunStore($keys, $clock))->runs();
+        $runs->open($state);
+        $speaker = new ChatRunSpeaker(new ChatRunEvents($keys), $state, $this->claim($keys, $clock));
+        $speaker("First line.\n");
+        $runs->forget(self::RUN_ID);
+
+        $this->expectException(StreamCancelledException::class);
+
+        $speaker("Second line.\n");
     }
 
     public function testTheStoredAnswerKeepsALastPieceTheStoreDidNotTake(): void
