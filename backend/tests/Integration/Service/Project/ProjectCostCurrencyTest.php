@@ -272,6 +272,74 @@ final class ProjectCostCurrencyTest extends KernelTestCase
         self::assertNull($this->stored());
     }
 
+    /**
+     * The cost on the board names USD in its detail, from the time the
+     * project had another currency. The project has none now, so the cost
+     * the file brings is not marked, and the currency the file named is
+     * what the two are compared by.
+     */
+    public function testBeforeTheProjectHasACurrencyACostThatNamesTheSameCurrencyIsNotProposedTwice(): void
+    {
+        $this->cost('Licence', '500', 'USD · Offer of 12 March');
+
+        self::assertSame([], $this->read('offer.pdf', [self::found('Licence', 500, 'USD')]));
+        self::assertCount(1, $this->read('offer-eur.pdf', [self::found('Licence', 500, 'EUR')]), 'the same in euros is another cost');
+    }
+
+    /**
+     * This writer loaded the project with USD. Somebody cleared the
+     * currency while the model was asked, and a cost that is on the board
+     * already names USD again. The project is read again with its row
+     * held, so setting USD is a change and is written: compared with what
+     * the writer loaded it would be none.
+     */
+    public function testACurrencyClearedWhileTheModelWasAskedIsLearnedAgain(): void
+    {
+        $this->pick('USD');
+        $cost = $this->cost('Planning software', '500', null);
+        $this->em->getConnection()->executeStatement('UPDATE BPROJECTS SET BCURRENCY = NULL WHERE BID = ?', [$this->project->getId()]);
+        self::assertSame('USD', $this->project->getCurrency());
+
+        $changes = $this->say('The planning software costs 650 USD now.', [self::news(1, 650, 'USD', 'The planning software costs 650 USD now')], [$cost]);
+
+        self::assertSame(['updated'], array_column($changes, 'action'));
+        self::assertSame('USD', $this->stored());
+        self::assertNull($this->costs()['Planning software']->getDetail(), 'in the project\'s currency, so without a mark');
+    }
+
+    /**
+     * The writer was handed a project the entity manager does not manage
+     * any more. What it learns goes to the project the entity manager has
+     * now, so it is stored.
+     */
+    public function testAWriterHandedAProjectThatIsNoLongerManagedStillStoresTheCurrency(): void
+    {
+        $this->em->clear();
+        self::assertFalse($this->em->contains($this->project));
+
+        $this->say('The lamp from Zurich costs 90 CHF.', [self::said('Lamp from Zurich', 90, 'CHF', 'The lamp from Zurich costs 90 CHF')]);
+
+        self::assertSame('CHF', $this->stored());
+    }
+
+    /**
+     * Holding the project is no edit of it: an answer or a file that
+     * leaves the currency as it is does not move the project up the list.
+     */
+    public function testAWriteThatLeavesTheCurrencyDoesNotTouchTheProject(): void
+    {
+        $this->pick('EUR');
+        $this->em->getConnection()->executeStatement('UPDATE BPROJECTS SET BUPDATED = ? WHERE BID = ?', ['2026-01-02 03:04:05', $this->project->getId()]);
+        $this->em->refresh($this->project);
+
+        $this->say('The lamp costs 90.', [self::said('Lamp', 90, null, 'The lamp costs 90')]);
+        $this->read('offer.pdf', [self::found('Kitchen from Steinwerk', 8400, 'USD')]);
+        $this->read('empty.pdf', []);
+
+        self::assertCount(2, $this->costs());
+        self::assertSame('2026-01-02 03:04:05', $this->em->getConnection()->fetchOne('SELECT BUPDATED FROM BPROJECTS WHERE BID = ?', [$this->project->getId()]));
+    }
+
     private function shown(): string
     {
         return (string) static::getContainer()->get(ProjectPresenter::class)->project($this->project)['currency'];

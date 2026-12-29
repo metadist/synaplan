@@ -101,7 +101,7 @@ final readonly class ProjectBoardWriter
         $titles = [];
         $changes = [];
         $this->em->wrapInTransaction(function () use ($project, $ops, $listed, $turn, $room, &$titles, &$changes): void {
-            $this->currency->hold($project);
+            $project = $this->currency->hold($project);
             $locked = $this->lock($ops, $listed, $turn->projectId);
             foreach ($ops as $op) {
                 $item = $locked[self::idOf($op, $listed)] ?? null;

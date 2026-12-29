@@ -52,7 +52,7 @@ final readonly class ProjectBoardFileWriter
         $room = $this->limit->room($projectId);
         $changes = [];
         $this->em->wrapInTransaction(function () use ($project, $ops, $projectId, $userId, $fileId, $turnedDownShown, $zone, $room, &$changes): void {
-            $this->currency->hold($project);
+            $project = $this->currency->hold($project);
             $known = [];
             $invited = $this->items->startsFromCalendarFilesOf($projectId, $fileId);
             foreach ($ops as $op) {
@@ -72,7 +72,8 @@ final readonly class ProjectBoardFileWriter
                 $title = ProjectBoardWriter::plain($item->getTitle());
                 $facts = ['amount' => $item->getAmount(), 'startAt' => $item->getStartAt(), 'endAt' => $item->getEndAt(), 'mark' => $item->getDetail()];
                 $known[$kind] ??= $this->known($projectId, $kind);
-                if (self::isKnown($facts, $known[$kind][$title] ?? [], $project->getCurrency()) || (ProjectItem::KIND_DATE === $kind && \in_array($item->getStartAt(), $invited))) {
+                // Before the project has a currency the cost is not marked, so the currency the file named is handed along.
+                if (self::isKnown($facts, $known[$kind][$title] ?? [], $project->getCurrency(), $op->currency) || (ProjectItem::KIND_DATE === $kind && \in_array($item->getStartAt(), $invited))) {
                     continue;
                 }
                 $this->em->persist($item);
@@ -142,20 +143,23 @@ final readonly class ProjectBoardFileWriter
      * Whether an item with the same title says the same: no other day or
      * amount, and the amount in the same currency. `mark` is the start of
      * the item's detail, where a cost in another currency than the
-     * project's names it.
+     * project's names it. A cost whose currency nobody named (no mark, and
+     * the project has none of its own) says nothing about it and agrees
+     * with any.
      *
      * @param array{amount: string|null, startAt: \DateTimeImmutable|null, endAt: \DateTimeImmutable|null, mark: string|null}       $new
      * @param list<array{amount: string|null, startAt: \DateTimeImmutable|null, endAt: \DateTimeImmutable|null, mark: string|null}> $sameTitle
      * @param string|null                                                                                                           $currency  the project's own currency, null while it has none
+     * @param string|null                                                                                                           $named     the currency the file named for the new cost
      */
-    private static function isKnown(array $new, array $sameTitle, ?string $currency): bool
+    private static function isKnown(array $new, array $sameTitle, ?string $currency, ?string $named): bool
     {
-        $in = ProjectCurrencyCode::ofDetail($new['mark']) ?? $currency;
+        $in = ProjectCurrencyCode::ofDetail($new['mark']) ?? $named ?? $currency;
         foreach ($sameTitle as $facts) {
             if (self::agree($facts['amount'], $new['amount'])
                 && self::agree($facts['startAt'], $new['startAt'])
                 && self::agree($facts['endAt'], $new['endAt'])
-                && (null === $facts['amount'] || null === $new['amount'] || $in === (ProjectCurrencyCode::ofDetail($facts['mark']) ?? $currency))
+                && (null === $facts['amount'] || null === $new['amount'] || self::agree($in, ProjectCurrencyCode::ofDetail($facts['mark']) ?? $currency))
             ) {
                 return true;
             }

@@ -6,7 +6,9 @@ namespace App\Service\Project;
 
 use App\Entity\Project;
 use App\Entity\ProjectItem;
+use App\Entity\ProjectItemLog;
 use App\Entity\User;
+use App\Repository\ProjectItemLogRepository;
 use App\Repository\ProjectRepository;
 use App\Repository\UserRepository;
 use App\Service\Project\Board\ProjectBoardOp;
@@ -30,19 +32,45 @@ final readonly class ProjectCurrency
      */
     public const LEARNED = 'currencyLearned';
 
-    public function __construct(private UserRepository $users, private ProjectRepository $projects)
-    {
+    public function __construct(
+        private UserRepository $users,
+        private ProjectRepository $projects,
+        private ProjectItemLogRepository $logs,
+    ) {
     }
 
     /**
-     * Holds the project's row until the transaction ends and reads its
-     * currency as stored now. The project a writer was handed is as old
-     * as the model call before it: the person or another answer may have
-     * set the currency since.
+     * Holds the project's row until the transaction ends and gives the
+     * project as stored now. The project a writer was handed is as old as
+     * the model call before it: the person or another answer may have set
+     * the currency since. The writer goes on with the project it gets
+     * back: the same object where the entity manager still manages it,
+     * else the one it manages now, so what the writer sets is stored.
      */
-    public function hold(Project $project): void
+    public function hold(Project $project): Project
     {
-        $project->setCurrency($this->projects->lockedCurrency((int) $project->getId()));
+        return $this->projects->held((int) $project->getId()) ?? $project;
+    }
+
+    /**
+     * The person picks the project's currency, or takes it away. It is
+     * theirs from then on: the log no longer says that the project took a
+     * currency from a cost, so undoing that cost leaves the pick alone,
+     * also where the person picked the same currency again.
+     *
+     * Called inside a transaction, before anything else is changed on the
+     * project: the row is held first, as the board's writers and undo hold
+     * it, so a pick and an undo of the same moment do not cross.
+     *
+     * @return Project the held project, to go on with
+     */
+    public function pick(Project $project, ?string $code): Project
+    {
+        $project = $this->hold($project);
+        $this->logs->withoutNote((int) $project->getId(), self::LEARNED);
+        $project->setCurrency($code);
+
+        return $project;
     }
 
     /** The currency the project's costs are shown in. */
@@ -141,16 +169,36 @@ final readonly class ProjectCurrency
     }
 
     /**
-     * Takes back the currency the project took with a change that is
-     * undone. A currency that was set since stays.
+     * The currency the project took with a change, from the `before` of
+     * the change's log row; null when it took none with it.
      *
-     * @param array<string, mixed>|null $before the `before` of the undone change's log row
+     * @param array<string, mixed>|null $before
      */
-    public function forget(Project $project, ?array $before): void
+    public static function learnedWith(?array $before): ?string
     {
         $learned = $before[self::LEARNED] ?? null;
-        if (\is_string($learned) && $learned === $project->getCurrency()) {
-            $project->setCurrency(null);
+
+        return \is_string($learned) ? $learned : null;
+    }
+
+    /**
+     * Takes back the currency the project took with a change that is
+     * undone. The currency stays when it is another one by now, and when
+     * anything else was written in the project after that change: what
+     * came later may have been written in that currency. A currency the
+     * person picked is not in the log any more ({@see self::pick()}).
+     *
+     * @param ProjectItemLog $row the log row of the undone change
+     */
+    public function forget(Project $project, ProjectItemLog $row, int $userId, int $messageId): void
+    {
+        $learned = self::learnedWith($row->getBefore());
+        if (null === $learned || $learned !== $project->getCurrency()) {
+            return;
         }
+        if ($this->logs->othersWroteAfter((int) $project->getId(), (int) $row->getId(), $userId, $messageId)) {
+            return;
+        }
+        $project->setCurrency(null);
     }
 }

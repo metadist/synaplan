@@ -96,6 +96,99 @@ final class ProjectCurrencyUndoTest extends KernelTestCase
         self::assertSame('CHF', $this->stored(), 'the lamp was written in francs');
     }
 
+    /**
+     * More can be written under one answer after another answer wrote: a
+     * reply to a question card brings the next entry. The last row of the
+     * project is this answer's then, and the lamp of the other answer was
+     * still written in francs.
+     */
+    public function testACurrencyAnotherAnswerWroteInStaysWhenThisAnswerWroteAgainAfterIt(): void
+    {
+        $this->say('The kitchen from Steinwerk costs 8400 CHF.', [self::said('Kitchen from Steinwerk', 8400, 'CHF', 'The kitchen from Steinwerk costs 8400 CHF')]);
+        $this->say('The lamp costs 90.', [self::said('Lamp', 90, null, 'The lamp costs 90')], [], self::LATER_ANSWER);
+        $this->say('And the tiles cost 1200.', [self::said('Tiles', 1200, null, 'the tiles cost 1200')]);
+
+        self::assertSame(['restored' => 2, 'kept' => 0], $this->undo());
+
+        self::assertSame('CHF', $this->stored());
+    }
+
+    public function testACurrencyStaysWhenACostWasChangedByHandSince(): void
+    {
+        $this->say('The kitchen from Steinwerk costs 8400 CHF.', [self::said('Kitchen from Steinwerk', 8400, 'CHF', 'The kitchen from Steinwerk costs 8400 CHF')]);
+        $this->cost('Lamp', '90');
+
+        self::assertSame(['restored' => 1, 'kept' => 0], $this->undo());
+
+        self::assertSame('CHF', $this->stored(), 'the lamp was entered in francs');
+    }
+
+    /**
+     * One answer wrote the same cost twice: first a note on it, then its
+     * amount in dollars. The currency came with the second change. Undo
+     * puts the cost back as it was before the first one and takes the
+     * currency back with it.
+     */
+    public function testTheCurrencyIsTakenBackAlsoWhenItCameWithALaterChangeOfTheSameAnswer(): void
+    {
+        $cost = $this->cost('Planning software', '500');
+        $renamed = $this->say('The planning software is due on delivery.', [
+            new ProjectBoardOp(ProjectBoardOp::UPDATE, ProjectItem::KIND_COST, 1, ProjectBoardOp::SAID_STATED, ProjectBoardOp::FROM_MESSAGE, 'The planning software is due on delivery', ['detail' => 'Due on delivery']),
+        ], [$cost]);
+        $priced = $this->say('The planning software costs 650 USD now.', [
+            new ProjectBoardOp(ProjectBoardOp::UPDATE, ProjectItem::KIND_COST, 1, ProjectBoardOp::SAID_STATED, ProjectBoardOp::FROM_MESSAGE, 'The planning software costs 650 USD now', ['amount' => 650], null, 'USD'),
+        ], [$cost]);
+        self::assertSame(['updated', 'updated'], [...array_column($renamed, 'action'), ...array_column($priced, 'action')]);
+        self::assertSame('USD', $this->stored());
+
+        self::assertSame(['restored' => 1, 'kept' => 0], $this->undo());
+
+        $this->em->refresh($cost);
+        self::assertSame([null, '500.00'], [$cost->getDetail(), $cost->getAmount()]);
+        self::assertNull($this->stored());
+    }
+
+    /**
+     * The person picked another currency and then the first one again. The
+     * project holds what the cost taught it, but it is the person's choice
+     * now: the log no longer says the currency was learned.
+     */
+    public function testTheSameCurrencyPickedAgainByThePersonStays(): void
+    {
+        $this->say('The kitchen from Steinwerk costs 8400 CHF.', [self::said('Kitchen from Steinwerk', 8400, 'CHF', 'The kitchen from Steinwerk costs 8400 CHF')]);
+        $projects = static::getContainer()->get(ProjectService::class);
+        $projects->update($this->project, ['currency' => 'USD']);
+        $projects->update($this->project, ['currency' => 'CHF']);
+        self::assertSame(0, (int) $this->em->getConnection()->fetchOne('SELECT COUNT(*) FROM BPROJECTITEMLOG WHERE BPROJECTID = ? AND BBEFORE IS NOT NULL', [$this->project->getId()]), 'the row that added the cost has no before again');
+        $this->inANewRequest();
+
+        self::assertSame(['restored' => 1, 'kept' => 0], $this->undo());
+
+        self::assertSame('CHF', $this->stored());
+    }
+
+    /**
+     * A pick takes only its own note out of the log: what a changed item
+     * was before stays, and undo still puts it back.
+     */
+    public function testAPickLeavesTheRestOfTheLogAsItIs(): void
+    {
+        $cost = $this->cost('Planning software', '500');
+        $this->say('The planning software costs 650 USD now.', [
+            new ProjectBoardOp(ProjectBoardOp::UPDATE, ProjectItem::KIND_COST, 1, ProjectBoardOp::SAID_STATED, ProjectBoardOp::FROM_MESSAGE, 'The planning software costs 650 USD now', ['amount' => 650], null, 'USD'),
+        ], [$cost]);
+
+        static::getContainer()->get(ProjectService::class)->update($this->project, ['currency' => 'USD', 'name' => 'Kitchen 2027']);
+
+        $this->em->clear();
+        $row = static::getContainer()->get(ProjectItemLogRepository::class)->latestOfItem((int) $cost->getId());
+        self::assertNotNull($row);
+        $before = $row->getBefore() ?? [];
+        self::assertSame('500.00', $before['amount'] ?? null);
+        self::assertArrayNotHasKey(ProjectCurrency::LEARNED, $before);
+        self::assertSame(['USD', 'Kitchen 2027'], $this->em->getConnection()->fetchNumeric('SELECT BCURRENCY, BNAME FROM BPROJECTS WHERE BID = ?', [$this->project->getId()]));
+    }
+
     public function testACurrencyThePersonPickedSinceStays(): void
     {
         $this->say('The kitchen from Steinwerk costs 8400 CHF.', [self::said('Kitchen from Steinwerk', 8400, 'CHF', 'The kitchen from Steinwerk costs 8400 CHF')]);
@@ -125,6 +218,14 @@ final class ProjectCurrencyUndoTest extends KernelTestCase
         self::assertSame(['restored' => 1, 'kept' => 0], $this->undo());
 
         self::assertSame('CHF', $this->stored());
+    }
+
+    /** Undo is a request of its own: it has loaded nothing of what the answer and the pick wrote. */
+    private function inANewRequest(): void
+    {
+        $projectId = $this->project->getId();
+        $this->em->clear();
+        $this->project = $this->em->find(Project::class, $projectId) ?? throw new \LogicException('The project is gone.');
     }
 
     /**

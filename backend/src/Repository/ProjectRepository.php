@@ -72,21 +72,22 @@ final class ProjectRepository extends ServiceEntityRepository
     }
 
     /**
-     * The currency stored for a project now, its row held until the
-     * transaction ends.
+     * The project as it is stored now, its row held until the transaction
+     * ends. It is the object this entity manager manages: the one the
+     * caller has when that is managed, read again; else a new one.
+     *
+     * What Doctrine remembers as stored is read again with it. A writer
+     * that loaded the project before a long model call would otherwise
+     * compare a value it sets with the one it loaded: set back to that
+     * value after somebody cleared it in between, it would not be written.
+     * What this process changed on the project and has not flushed is read
+     * over, and no setter runs, so the project is not touched as edited.
      */
-    public function lockedCurrency(int $id): ?string
+    public function held(int $id): ?Project
     {
-        /** @var array{currency: string|null}|null $row */
-        $row = $this->createQueryBuilder('p')
-            ->select('p.currency')
-            ->where('p.id = :id')
-            ->setParameter('id', $id)
-            ->getQuery()
-            ->setLockMode(LockMode::PESSIMISTIC_WRITE)
-            ->getOneOrNullResult();
+        $project = $this->find($id, LockMode::PESSIMISTIC_WRITE);
 
-        return $row['currency'] ?? null;
+        return $project instanceof Project ? $project : null;
     }
 
     public function countByOwner(int $userId): int

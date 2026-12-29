@@ -1,11 +1,13 @@
 import { watch, type Ref } from 'vue'
 import type { ProjectItems } from '@/composables/useProjectItems'
+import type { BoardItem } from '@/services/api/projectBoardApi'
 import { projectsApi } from '@/services/api/projectsApi'
+import { useProjectBoardStore } from '@/stores/projectBoard'
 import { useProjectsStore } from '@/stores/projects'
 
-/** What the costs of a board say: which ones, how much and in which currency. */
-function costsOf(board: ProjectItems): string {
-  return board.items.value
+/** What a list's costs say: which ones, how much and in which currency. */
+function costsOf(items: BoardItem[]): string {
+  return items
     .filter((item) => item.kind === 'cost')
     .map((item) => `${item.id}:${item.amount ?? ''}:${item.currency ?? ''}`)
     .join('|')
@@ -15,12 +17,18 @@ function costsOf(board: ProjectItems): string {
  * Keeps the currency of a project's costs as the server has it. The first
  * cost that names a currency gives the project its currency, and undoing
  * that cost takes it back: the server changes the project then, and the
- * board only brings the items. So the project is read again whenever its
- * costs changed. A project that left the list meanwhile stays out, and a
- * read that fails keeps what is there: the next read of the list brings it.
+ * board only brings the items. So the project is read again when the list
+ * is replaced and its costs read differently, and also when an answer, a
+ * file or an undo wrote on the board since the list was last read and it
+ * holds a cost: a cost that says "500 USD" where it said "500" looks the
+ * same in a project whose costs read in USD already. A project that left
+ * the list meanwhile stays out, and a read that fails keeps what is there:
+ * the next read of the list brings it.
  */
 export function useProjectCostCurrency(projectId: Ref<string>, board: ProjectItems): void {
   const store = useProjectsStore()
+  const written = useProjectBoardStore()
+  let seen = written.revision
 
   async function readAgain(): Promise<void> {
     try {
@@ -33,7 +41,12 @@ export function useProjectCostCurrency(projectId: Ref<string>, board: ProjectIte
   }
 
   watch(
-    () => costsOf(board),
-    () => void readAgain()
+    () => board.items.value,
+    (now, before) => {
+      const wroteSince = seen !== written.revision
+      seen = written.revision
+      const costs = costsOf(now)
+      if (costs !== costsOf(before) || (wroteSince && costs !== '')) void readAgain()
+    }
   )
 }

@@ -34,6 +34,7 @@ final readonly class ProjectService
         private ProjectsConfig $config,
         private EntityManagerInterface $em,
         private ProjectSideRows $sideRows,
+        private ProjectCurrency $currency,
     ) {
     }
 
@@ -77,6 +78,35 @@ final readonly class ProjectService
      */
     public function update(Project $project, array $changes): Project
     {
+        if (!\array_key_exists('currency', $changes)) {
+            $this->change($project, $changes);
+            $this->em->flush();
+
+            return $project;
+        }
+        $code = $this->currencyCode($changes['currency']);
+        $connection = $this->em->getConnection();
+        $connection->beginTransaction();
+        try {
+            // The pick holds the project's row before anything is changed on it, as the board's writers do.
+            $project = $this->currency->pick($project, $code);
+            $this->change($project, $changes);
+            $this->em->flush();
+            $connection->commit();
+        } catch (\Throwable $e) {
+            $connection->rollBack();
+
+            throw $e;
+        }
+
+        return $project;
+    }
+
+    /**
+     * @param array<string, mixed> $changes
+     */
+    private function change(Project $project, array $changes): void
+    {
         if (\array_key_exists('name', $changes)) {
             $project->rename($this->cleanName(\is_string($changes['name']) ? $changes['name'] : ''));
         }
@@ -96,12 +126,6 @@ final readonly class ProjectService
         if (\array_key_exists('timezone', $changes)) {
             $project->setTimezone($this->zone($changes['timezone']));
         }
-        if (\array_key_exists('currency', $changes)) {
-            $project->setCurrency($this->currency($changes['currency']));
-        }
-        $this->em->flush();
-
-        return $project;
     }
 
     /**
@@ -146,7 +170,7 @@ final readonly class ProjectService
         return $value;
     }
 
-    private function currency(mixed $value): ?string
+    private function currencyCode(mixed $value): ?string
     {
         if (null === $value) {
             return null;

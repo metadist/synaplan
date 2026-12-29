@@ -6,6 +6,7 @@ import { useProjectCostCurrency } from '@/composables/useProjectCostCurrency'
 import type { ProjectItems } from '@/composables/useProjectItems'
 import type { BoardItem } from '@/services/api/projectBoardApi'
 import { projectsApi } from '@/services/api/projectsApi'
+import { useProjectBoardStore } from '@/stores/projectBoard'
 import { useProjectsStore } from '@/stores/projects'
 import { boardItem, projectItem } from './fixtures'
 
@@ -75,6 +76,32 @@ describe('the currency of a project, read again with its costs', () => {
     list.value = [cost(1, '500.00'), boardItem({ kind: 'task', title: 'Order tiles' })]
     await nextTick()
     list.value = [{ ...cost(1, '500.00'), title: 'Tiles' }]
+    await nextTick()
+
+    expect(get).not.toHaveBeenCalled()
+  })
+
+  it('reads the project again when an answer, a file or an undo wrote on a board with costs, even where the costs look the same', async () => {
+    const list = watching([cost(1, '500.00', 'USD')])
+    const board = useProjectBoardStore()
+
+    // "500" became "500 USD" in a project whose costs read in USD already: the project has a currency now.
+    board.revision++
+    list.value = [cost(1, '500.00', 'USD')]
+    await nextTick()
+    expect(get).toHaveBeenCalledTimes(1)
+
+    // The same list once more, and nothing was written since.
+    list.value = [cost(1, '500.00', 'USD')]
+    await nextTick()
+    expect(get).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not read the project for a board without costs', async () => {
+    const list = watching([boardItem({ kind: 'task', title: 'Order tiles' })])
+
+    useProjectBoardStore().revision++
+    list.value = [boardItem({ kind: 'task', title: 'Order tiles' })]
     await nextTick()
 
     expect(get).not.toHaveBeenCalled()
