@@ -199,7 +199,7 @@ final class ChatRunAccessTest extends WebTestCase implements RouteAccessProbe
         self::assertLessThan($body['steps'][2]['seq'], $body['steps'][1]['seq']);
     }
 
-    public function testTheStepsGoWithTheirChat(): void
+    public function testTheRunsAndTheirStepsGoWithTheirChat(): void
     {
         $owner = $this->createUser('chat-run-steps-gone');
         $chat = $this->chat($owner);
@@ -213,6 +213,9 @@ final class ChatRunAccessTest extends WebTestCase implements RouteAccessProbe
 
         self::assertSame([], $steps->ofRun($runId, 10), 'The steps quote the chat; they must not outlive it.');
         self::assertCount(1, $steps->ofRun($other, 10), 'Another chat keeps its steps.');
+        $runs = static::getContainer()->get(RunRepository::class);
+        self::assertNull($runs->findOneByUuid($runId), 'The run holds the question; it must not outlive the chat.');
+        self::assertInstanceOf(Run::class, $runs->findOneByUuid($other), 'Another chat keeps its run.');
     }
 
     public function testStopAsksARunningRunToStopAndLeavesAFinishedOneAlone(): void

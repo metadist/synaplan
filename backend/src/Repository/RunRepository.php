@@ -139,6 +139,19 @@ class RunRepository extends ServiceEntityRepository
             ->execute();
     }
 
+    /** Every chat run of one chat, whoever asked for it. */
+    public function deleteChatRunsOf(int $chatId): int
+    {
+        return (int) $this->createQueryBuilder('r')
+            ->delete()
+            ->where('r.chatId = :chatId')
+            ->andWhere('r.kind = :kind')
+            ->setParameter('chatId', $chatId)
+            ->setParameter('kind', Run::KIND_CHAT)
+            ->getQuery()
+            ->execute();
+    }
+
     /** Runs in other accounts that $userId started keep running, without the starter's id. */
     public function clearStartedBy(int $userId): int
     {
