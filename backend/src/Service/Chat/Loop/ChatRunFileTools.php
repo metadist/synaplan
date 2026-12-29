@@ -10,6 +10,7 @@ use App\Entity\File;
 use App\Repository\ChatFileRepository;
 use App\Service\File\ConversationFile;
 use App\Service\File\ConversationFileCatalog;
+use App\Service\Multitask\Execution\InputFileText;
 use App\Service\Project\Table\TableDates;
 use App\Service\Project\Table\TableFileCounts;
 use App\Service\Project\Table\TableQuery;
@@ -78,6 +79,7 @@ final readonly class ChatRunFileTools
         private ?ChatRunPicturesTogether $together = null,
         private ?TableFileCounts $tables = null,
         private ?TableQuery $query = null,
+        private ?InputFileText $texts = null,
     ) {
     }
 
@@ -373,12 +375,18 @@ final readonly class ChatRunFileTools
 
     /**
      * The extracted text, or for a plain text file without one, its first megabyte from disk.
+     * A document from a folder comes without its text: it is extracted here on first use and kept.
+     * A recording is not: transcribing one can outlast the lease of the unit ({@see ChatRunUnitHandler::LEASE_MS}).
      *
      * @return array{string, bool} the text, and whether it is the whole file
      */
     private function text(File $file): array
     {
         $text = $file->getFileText();
+        if ('' === trim($text) && null !== $this->texts && File::STATUS_UNREAD === $file->getStatus()
+            && ConversationFile::CATEGORY_DOCUMENT === ConversationFile::categoryForPath($file->getFilePath())) {
+            $text = $this->texts->ensure($file);
+        }
         if ('' !== trim($text) || !\in_array(strtolower(pathinfo($file->getFilePath(), \PATHINFO_EXTENSION)), self::PLAIN, true)) {
             return [$text, true];
         }
