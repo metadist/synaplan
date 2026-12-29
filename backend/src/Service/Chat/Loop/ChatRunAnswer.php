@@ -108,7 +108,8 @@ final readonly class ChatRunAnswer
      *
      * A run that already wrote to the person may end on an empty reply, but
      * not straight after a tool brought work back: what it wrote then was
-     * about the step, and the results are still unanswered.
+     * about the step, and the results are still unanswered. A run that only
+     * made media is done without a word: its files show under the answer.
      */
     private static function saidNothing(ChatRunState $state, ChatRunReply $reply): bool
     {
@@ -116,7 +117,34 @@ final readonly class ChatRunAnswer
             return false;
         }
 
-        return '' === trim(self::visible($reply->content)) && ('' === trim($state->said) || self::workWaits($state));
+        return '' === trim(self::visible($reply->content))
+            && ('' === trim($state->said) || self::workWaits($state))
+            && !self::mediaAnswers($state);
+    }
+
+    /**
+     * Whether the media the run made is its answer: it did nothing else, and
+     * each call for a picture, film or speech has its file. A result of
+     * another tool, a call that started nothing, and one that failed still
+     * need words.
+     */
+    private static function mediaAnswers(ChatRunState $state): bool
+    {
+        if (!ChatRunMediaBook::allMade($state)) {
+            return false;
+        }
+        $asked = 0;
+        foreach (\array_slice($state->messages, $state->head) as $message) {
+            foreach (\is_array($message['tool_calls'] ?? null) ? $message['tool_calls'] : [] as $call) {
+                $name = $call['function']['name'] ?? null;
+                if (!\in_array($name, ChatRunMedia::NAMES, true)) {
+                    return false;
+                }
+                $asked += ChatRunMedia::WAIT === $name ? 0 : 1;
+            }
+        }
+
+        return $asked === \count($state->media);
     }
 
     /** Whether the transcript ends on the results of a tool other than the plan's own. */

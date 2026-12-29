@@ -19,6 +19,7 @@ use App\Service\Chat\Loop\ChatRunStatus;
 use App\Service\Chat\Loop\ChatRunStep;
 use App\Service\Chat\Loop\ChatToolResult;
 use App\Service\Chat\Loop\MessengerChatRunUnitBus;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
 
@@ -169,6 +170,89 @@ final class ChatRunMediaLoopTest extends ChatLoopCase
         self::assertSame(ChatRunEnd::Answered, $stored->end);
         self::assertNull($stored->answer);
         self::assertSame('A fox.', trim(ChatRunDelivery::text($stored)));
+    }
+
+    /** The picture is the whole answer: no second paid call, no failure, nothing above it. */
+    public function testAModelWithoutAWordBesideItsPictureEndsWithThePictureAlone(): void
+    {
+        $this->done = true;
+        $model = $this->model(new ScriptedChatRunModel(
+            ScriptedChatRunModel::calls(ChatRunMedia::IMAGE, ['prompt' => 'a fox']),
+            new ChatRunReply(''),
+            new ChatRunReply(''),
+        ));
+        $state = $this->open('Make a picture of a fox.');
+
+        $this->drain();
+
+        $stored = $this->stored($state->runId);
+        self::assertSame(ChatRunEnd::Answered, $stored->end);
+        self::assertSame('', ChatRunDelivery::text($stored));
+        self::assertCount(3, $model->calls);
+    }
+
+    public function testAPictureTheModelWaitedForItselfIsItsAnswerToo(): void
+    {
+        $this->done = true;
+        $model = $this->model(new ScriptedChatRunModel(
+            new ChatRunReply('I start the fox.', [['id' => 'call_1', 'name' => ChatRunMedia::IMAGE, 'args' => ['prompt' => 'a fox']]], 1_000),
+            ScriptedChatRunModel::calls(ChatRunMedia::WAIT, []),
+            new ChatRunReply(''),
+        ));
+        $state = $this->open('Make a picture of a fox.');
+
+        $this->drain();
+
+        $stored = $this->stored($state->runId);
+        self::assertSame(ChatRunEnd::Answered, $stored->end);
+        self::assertSame('I start the fox.', trim(ChatRunDelivery::text($stored)));
+        self::assertCount(3, $model->calls);
+    }
+
+    /**
+     * @param list<ChatRunReply> $steps
+     */
+    #[DataProvider('workThatNeedsWords')]
+    public function testAPictureAloneIsNoAnswerWhenSomethingElseIsOpen(array $steps, ?int $fails = null, ?int $refuses = null): void
+    {
+        $this->tools->played[ChatRunMedia::IMAGE] = static function (ChatRunState $state) use ($refuses): ChatToolResult {
+            if (\count($state->media) === $refuses) {
+                return ChatToolResult::failed('Limit reached. Nothing was started.');
+            }
+            $state->media[] = ['job' => 'job'.\count($state->media), 'kind' => 'image', 'label' => 'a picture'];
+
+            return ChatToolResult::text('Started a picture as m'.\count($state->media).'.');
+        };
+        $this->tools->played[ChatRunMedia::WAIT] = static function (ChatRunState $state) use ($fails): ChatToolResult {
+            foreach ($state->media as $i => $entry) {
+                $state->media[$i] = [...$entry, ...($i === $fails ? ['error' => 'Refused.'] : ['file' => 90 + $i]), 'told' => true];
+            }
+
+            return ChatToolResult::text('The list of the files.');
+        };
+        $this->model(new ScriptedChatRunModel(
+            ...[...$steps, new ChatRunReply(''), new ChatRunReply(''), ScriptedChatRunModel::says('This is what else there is to say.')],
+        ));
+        $state = $this->open('Make a picture of a fox, and one thing more.');
+
+        $this->drain();
+
+        $stored = $this->stored($state->runId);
+        self::assertSame(ChatRunEnd::Answered, $stored->end);
+        self::assertSame('This is what else there is to say.', $stored->answer);
+    }
+
+    /** @return iterable<string, array{0: list<ChatRunReply>, fails?: int, refuses?: int}> */
+    public static function workThatNeedsWords(): iterable
+    {
+        $fox = ['id' => 'fox', 'name' => ChatRunMedia::IMAGE, 'args' => ['prompt' => 'a fox']];
+        $owl = ['id' => 'owl', 'name' => ChatRunMedia::IMAGE, 'args' => ['prompt' => 'an owl']];
+        $search = ['id' => 'search', 'name' => 'web_search', 'args' => ['query' => 'fox']];
+
+        yield 'a search in the same step' => [[new ChatRunReply('', [$search, $fox], 1_000)]];
+        yield 'a search in the step before' => [[new ChatRunReply('', [$search], 1_000), new ChatRunReply('', [$fox], 1_000)]];
+        yield 'one of two pictures failed' => [[new ChatRunReply('', [$fox, $owl], 1_000)], 'fails' => 1];
+        yield 'the second picture was never started' => [[new ChatRunReply('', [$fox, $owl], 1_000)], 'refuses' => 1];
     }
 
     public function testAJobOfAnotherAccountNeverWakesTheRun(): void
