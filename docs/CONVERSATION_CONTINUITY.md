@@ -109,8 +109,10 @@ showed: the start of its own text. Only the person's own messages resolve.
   changed since the conversation began, and a memory is updated only after
   a turn (and never in an incognito chat). The message being answered is
   always newer. The marks count what the prompt replays: a failed turn is
-  left out of them as it is left out of the prompt. Older turns that the
-  prompt holds only as a summary count as said when the chat began: a
+  left out of them as it is left out of the prompt, and the question a
+  "Continue response" goes on with counts like any other message. Older turns that the
+  prompt holds only as a summary count as said when that part began (the
+  earliest time of a message the summary reads): a
   memory that changed since then is marked, and the block adds that a
   marked memory also replaces what the summary says. (The other way round
   is not covered: a correction that survives only in the summary loses to

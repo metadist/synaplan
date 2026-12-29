@@ -38,13 +38,43 @@ final class ChatBeginQueryTest extends KernelTestCase
         self::assertSame(self::BEGAN, $this->chatBegin->firstMessageTime((int) $chat->getId()));
     }
 
-    public function testAFailedFirstTurnIsPassedOver(): void
+    public function testTheEarliestTimeCountsNotTheLowestId(): void
+    {
+        // A messenger keeps the sender's time: the message stored first can be the later one.
+        $chat = $this->chat();
+        $this->message($chat, self::BEGAN + 300, 'CHAT');
+        $this->message($chat, self::BEGAN + 100, 'CHAT');
+
+        self::assertSame(self::BEGAN + 100, $this->chatBegin->firstMessageTime((int) $chat->getId()));
+    }
+
+    public function testAFailedFirstTurnCountsBecauseTheSummaryKeepsIt(): void
     {
         $chat = $this->chat();
         $this->message($chat, self::BEGAN, Message::FAILED_TOPIC);
         $this->message($chat, self::BEGAN + 60, 'CHAT');
 
+        self::assertSame(self::BEGAN, $this->chatBegin->firstMessageTime((int) $chat->getId()));
+    }
+
+    public function testWhatTheSummaryNeverReadsIsPassedOver(): void
+    {
+        $chat = $this->chat();
+        $this->message($chat, self::BEGAN, 'CHAT', Message::STATUS_UNANSWERED);
+        $this->message($chat, self::BEGAN + 10, 'CHAT', Message::STATUS_WAITING);
+        $this->message($chat, self::BEGAN + 20, Message::CONTINUE_TOPIC, Message::STATUS_HIDDEN);
+        $this->message($chat, self::BEGAN + 30, Message::CONTINUE_TOPIC);
+        $this->message($chat, self::BEGAN + 60, 'CHAT');
+
         self::assertSame(self::BEGAN + 60, $this->chatBegin->firstMessageTime((int) $chat->getId()));
+    }
+
+    public function testAChatWithOnlySuchMessagesHasNoBeginning(): void
+    {
+        $chat = $this->chat();
+        $this->message($chat, self::BEGAN, 'CHAT', Message::STATUS_UNANSWERED);
+
+        self::assertNull($this->chatBegin->firstMessageTime((int) $chat->getId()));
     }
 
     public function testAChatWithoutMessagesHasNoBeginning(): void
@@ -70,7 +100,7 @@ final class ChatBeginQueryTest extends KernelTestCase
         return $chat;
     }
 
-    private function message(Chat $chat, int $written, string $topic): void
+    private function message(Chat $chat, int $written, string $topic, string $status = 'complete'): void
     {
         $message = (new Message())
             ->setUserId($chat->getUserId())
@@ -80,6 +110,7 @@ final class ChatBeginQueryTest extends KernelTestCase
             ->setTrackingId($written)
             ->setProviderIndex('WEB')
             ->setTopic($topic)
+            ->setStatus($status)
             ->setDateTime(date('YmdHis', $written))
             ->setUnixTimestamp($written);
         $this->em->persist($message);

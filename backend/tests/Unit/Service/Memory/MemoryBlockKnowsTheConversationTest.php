@@ -96,6 +96,27 @@ final class MemoryBlockKnowsTheConversationTest extends TestCase
         self::assertStringContainsString('[ID: 9 | updated 2027-01-15] favorite_color:', $context);
     }
 
+    /**
+     * "Continue response": the memories are searched with the question the
+     * answer goes on with. That question is in the thread and the prompt
+     * replays it, so a correction in it stays newer than the memory.
+     */
+    public function testTheQuestionOfAContinuedAnswerCountsAsAnEarlierMessage(): void
+    {
+        $question = $this->said('IN', self::SAID + 300, 'Korrektur: inzwischen ist es Blau. Schreib mir ein langes Gedicht darüber.');
+        $question->setUserId(1);
+        $question->setChatId(12);
+
+        $context = $this->contextFor(self::SAID + 60, [
+            $this->said('IN', self::SAID, 'Meine Lieblingsfarbe ist Teal.'),
+            $this->said('OUT', self::SAID + 5, 'Notiert.'),
+            $question,
+            $this->said('OUT', self::SAID + 305, 'Blau, so weit das Auge'),
+        ], asked: $question);
+
+        self::assertStringContainsString("| newer than everything said here before the user's last message] favorite_color:", $context);
+    }
+
     public function testAnIncognitoChatHasNoTimesToGoBy(): void
     {
         // The history comes with the request and gets made-up times just before "now".
@@ -152,7 +173,7 @@ final class MemoryBlockKnowsTheConversationTest extends TestCase
      * @param array<int, Message|array{role: string, content: string}> $thread
      * @param array<string, mixed>                                     $options
      */
-    private function contextFor(int $memoryChangedAt, array $thread, array $options = [], ?ChatBeginQuery $chatBegin = null, ?int $chatBegan = null): string
+    private function contextFor(int $memoryChangedAt, array $thread, array $options = [], ?ChatBeginQuery $chatBegin = null, ?int $chatBegan = null, ?Message $asked = null): string
     {
         $memories = $this->createStub(UserMemoryService::class);
         $memories->method('isAvailable')->willReturn(true);
@@ -176,10 +197,13 @@ final class MemoryBlockKnowsTheConversationTest extends TestCase
             new ConversationTimes($this->failedTurnsKnown(), $chatBegin ?? $this->chatBegin($chatBegan)),
         );
 
-        $question = new Message();
-        $question->setUserId(1);
-        $question->setChatId(12);
-        $question->setText('Was ist meine Lieblingsfarbe?');
+        $question = $asked;
+        if (null === $question) {
+            $question = new Message();
+            $question->setUserId(1);
+            $question->setChatId(12);
+            $question->setText('Was ist meine Lieblingsfarbe?');
+        }
         $user = $this->createStub(User::class);
         $user->method('isMemoriesEnabled')->willReturn(true);
 

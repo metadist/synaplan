@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Repository;
 
 use App\Entity\Message;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 
 /**
- * When a chat's first message was written.
+ * When the part of a chat began that a summary of its older turns can
+ * retell.
  */
 final readonly class ChatBeginQuery
 {
@@ -18,16 +20,27 @@ final readonly class ChatBeginQuery
     }
 
     /**
-     * Unix time of the first message of the chat. A failed turn is passed
-     * over: it is never replayed and never summarized.
+     * The earliest time of a message the rolling summary reads
+     * ({@see \App\Service\Message\ConversationSummaryService}): not the
+     * hidden request of a "Continue response", and not a message that
+     * waits for its answer or gets none. A failed turn counts: the summary
+     * keeps it. The earliest time is not always the lowest id, because a
+     * messenger keeps the sender's time and can deliver out of order.
      */
     public function firstMessageTime(int $chatId): ?int
     {
         $time = $this->connection->fetchOne(
-            'SELECT BUNIXTIMES FROM BMESSAGES WHERE BCHATID = :chat AND BTOPIC <> :failed ORDER BY BID ASC LIMIT 1',
-            ['chat' => $chatId, 'failed' => Message::FAILED_TOPIC],
+            'SELECT MIN(BUNIXTIMES) FROM BMESSAGES'
+            .' WHERE BCHATID = :chat AND BSTATUS NOT IN (:leftOut) AND NOT (BDIRECT = :in AND BTOPIC = :continue)',
+            [
+                'chat' => $chatId,
+                'leftOut' => [Message::STATUS_HIDDEN, ...Message::NOT_FOR_THE_MODEL],
+                'in' => 'IN',
+                'continue' => Message::CONTINUE_TOPIC,
+            ],
+            ['leftOut' => ArrayParameterType::STRING],
         );
 
-        return false === $time ? null : (int) $time;
+        return null === $time || false === $time ? null : (int) $time;
     }
 }

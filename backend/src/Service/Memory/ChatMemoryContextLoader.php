@@ -256,7 +256,7 @@ final readonly class ChatMemoryContextLoader
         if (!empty($loadedMemories)) {
             $memoriesContext = $this->knowledgeContextFormatter->formatMemoriesContext(
                 $loadedMemories,
-                $this->conversation->earlier($message, $thread, $options),
+                $this->conversation->earlier($thread, $options),
                 $this->conversation->summarizedSince($message, $options),
             );
 

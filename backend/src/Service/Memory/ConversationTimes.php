@@ -26,16 +26,19 @@ final readonly class ConversationTimes
     /**
      * The earlier messages the prompt replays, oldest first.
      *
-     * A failed turn is left out as the prompt leaves it out, and so is the
-     * message being answered. An incognito chat brings its history in the
-     * request, and those messages get made-up times: it has none to give.
+     * A failed turn is left out as the prompt leaves it out. The message of
+     * the turn itself is not in the thread: the history is loaded without
+     * it. The question a "Continue response" goes on with is in the thread
+     * and is replayed, so it counts like any other message. An incognito
+     * chat brings its history in the request, and those messages get
+     * made-up times: it has none to give.
      *
      * @param array<int, mixed>    $thread
      * @param array<string, mixed> $options
      *
      * @return list<array{at: int, user: bool}>
      */
-    public function earlier(Message $asked, array $thread, array $options): array
+    public function earlier(array $thread, array $options): array
     {
         if (!empty($options['incognito'])) {
             return [];
@@ -43,10 +46,7 @@ final readonly class ConversationTimes
 
         $earlier = [];
         foreach ($thread as $said) {
-            if (!$said instanceof Message || $said === $asked || (null !== $said->getId() && $said->getId() === $asked->getId())) {
-                continue;
-            }
-            if ($this->history->isFailedTurn($said)) {
+            if (!$said instanceof Message || $this->history->isFailedTurn($said)) {
                 continue;
             }
             $earlier[] = ['at' => $said->getUnixTimestamp(), 'user' => 'IN' === $said->getDirection()];
@@ -57,8 +57,8 @@ final readonly class ConversationTimes
 
     /**
      * When the part of the conversation began that the prompt holds as a
-     * summary, or 0 when it holds none. The summary stands for every
-     * message before the replayed ones, from the chat's first on.
+     * summary, or 0 when it holds none. The summary stands for the messages
+     * before the replayed ones, from the earliest it can retell.
      *
      * @param array<string, mixed> $options
      */
