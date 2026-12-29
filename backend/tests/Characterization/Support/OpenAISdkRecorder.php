@@ -44,13 +44,23 @@ final class OpenAISdkRecorder
     }
 
     /**
+     * What the SDK sends with, for a provider that builds its own SDK client.
+     *
+     * @return \Closure(): GuzzleClient
+     */
+    public function http(): \Closure
+    {
+        return $this->guzzle(...);
+    }
+
+    /**
+     * A finished SDK client per key.
+     *
      * @return \Closure(string): Client
      */
     public function factory(): \Closure
     {
-        $stack = HandlerStack::create($this->mock);
-        $stack->push(Middleware::history($this->history));
-        $guzzle = new GuzzleClient(['handler' => $stack]);
+        $guzzle = $this->guzzle();
         $baseUri = $this->baseUri;
 
         return static function (string $key) use ($guzzle, $baseUri): Client {
@@ -61,6 +71,14 @@ final class OpenAISdkRecorder
 
             return $factory->make();
         };
+    }
+
+    private function guzzle(): GuzzleClient
+    {
+        $stack = HandlerStack::create($this->mock);
+        $stack->push(Middleware::history($this->history));
+
+        return new GuzzleClient(['handler' => $stack]);
     }
 
     /**

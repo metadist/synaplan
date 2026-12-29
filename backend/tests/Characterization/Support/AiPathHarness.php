@@ -1210,7 +1210,7 @@ final class AiPathHarness
             self::SECRET,
             $this->uploadDir,
             false,
-            sdkFactory: $sdk->factory(),
+            sdkHttp: $sdk->http(),
         );
         $perplexity = new PerplexityProvider(new NullLogger(), self::SECRET, null, $sdk->factory());
 

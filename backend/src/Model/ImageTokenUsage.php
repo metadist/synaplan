@@ -11,7 +11,8 @@ namespace App\Model;
  * The Images API returns them as `usage`. The Responses API reports the image
  * tool as `tool_usage.image_gen` and the mainline model that called the tool as
  * `usage`; that model is billed at its own chat rates (the wrapper fields).
- * Cached input counts are part of the input counts, as in OpenAI's usage.
+ * Input read from the cache and written to it is part of the input counts, as
+ * in OpenAI's usage.
  */
 final readonly class ImageTokenUsage
 {
@@ -25,6 +26,7 @@ final readonly class ImageTokenUsage
         public int $wrapperIn = 0,
         public int $wrapperCachedIn = 0,
         public int $wrapperOut = 0,
+        public int $wrapperWrittenIn = 0,
     ) {
     }
 
@@ -64,6 +66,8 @@ final readonly class ImageTokenUsage
         $cached = $response['tool_usage']['image_gen']['cached_tokens_details'] ?? [];
         $cached = \is_array($cached) ? $cached : [];
         $usage = \is_array($response['usage'] ?? null) ? $response['usage'] : [];
+        $wrapperIn = self::count($usage['input_tokens'] ?? 0);
+        $wrapperCachedIn = self::count($usage['input_tokens_details']['cached_tokens'] ?? 0);
 
         return new self(
             textIn: $image->textIn,
@@ -72,9 +76,10 @@ final readonly class ImageTokenUsage
             cachedImageIn: min($image->imageIn, self::count($cached['cached_image_tokens'] ?? 0)),
             out: $image->out,
             wrapperModel: $wrapperModel,
-            wrapperIn: self::count($usage['input_tokens'] ?? 0),
-            wrapperCachedIn: self::count($usage['input_tokens_details']['cached_tokens'] ?? 0),
+            wrapperIn: $wrapperIn,
+            wrapperCachedIn: $wrapperCachedIn,
             wrapperOut: self::count($usage['output_tokens'] ?? 0),
+            wrapperWrittenIn: min(max(0, $wrapperIn - $wrapperCachedIn), self::count($usage['input_tokens_details']['cache_write_tokens'] ?? 0)),
         );
     }
 
@@ -94,6 +99,7 @@ final readonly class ImageTokenUsage
             'wrapper_model' => $this->wrapperModel,
             'wrapper_in' => $this->wrapperIn,
             'wrapper_cached_in' => $this->wrapperCachedIn,
+            'wrapper_written_in' => $this->wrapperWrittenIn,
             'wrapper_out' => $this->wrapperOut,
         ], static fn (int|string|null $value): bool => null !== $value && 0 !== $value);
     }
@@ -133,6 +139,7 @@ final readonly class ImageTokenUsage
             wrapperIn: self::count($data['wrapper_in'] ?? 0),
             wrapperCachedIn: self::count($data['wrapper_cached_in'] ?? 0),
             wrapperOut: self::count($data['wrapper_out'] ?? 0),
+            wrapperWrittenIn: self::count($data['wrapper_written_in'] ?? 0),
         );
     }
 

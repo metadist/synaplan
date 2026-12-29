@@ -47,20 +47,19 @@ final class OpenAIChat
             $requestOptions = $this->buildResponsesRequest($messages, $model, $isReasoningModel, $options);
 
             $response = $this->responses->create($requestOptions);
-            $responseArray = $response->toArray();
 
-            $usage = OpenAIResponsesFormat::normalizeResponsesUsage($responseArray);
-            $toolCalls = OpenAIResponsesFormat::extractResponsesToolCalls($responseArray);
+            $usage = OpenAIResponsesFormat::normalizeResponsesUsage($response);
+            $toolCalls = OpenAIResponsesFormat::extractResponsesToolCalls($response);
 
             $this->logger->info('OpenAI: Chat completed via Responses API', [
                 'model' => $model,
-                'response_id' => $response->id,
+                'response_id' => $response['id'],
                 'usage' => $usage,
             ]);
 
             $result = [
-                'content' => $response->outputText ?? '',
-                'response_id' => $this->storeResponses ? $response->id : null,
+                'content' => $response['output_text'] ?? '',
+                'response_id' => $this->storeResponses ? $response['id'] : null,
                 'usage' => $usage,
             ];
             if ([] !== $toolCalls) {
@@ -135,7 +134,7 @@ final class OpenAIChat
 
         foreach ($stream as $event) {
             $eventType = $event->event;
-            $eventData = $event->response->toArray();
+            $eventData = $event->data;
 
             switch ($eventType) {
                 case 'response.created':

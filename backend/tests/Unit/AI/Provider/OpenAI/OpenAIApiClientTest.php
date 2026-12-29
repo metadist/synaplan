@@ -7,7 +7,6 @@ namespace App\Tests\Unit\AI\Provider\OpenAI;
 use App\AI\Credential\ProviderKeyStore;
 use App\AI\Provider\OpenAI\OpenAIApiClient;
 use App\AI\Provider\OpenAI\OpenAICurlTransport;
-use OpenAI\Client;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -30,19 +29,24 @@ final class OpenAIApiClientTest extends TestCase
     {
         $store = $this->createStub(ProviderKeyStore::class);
         $store->method('getKey')->willReturnOnConsecutiveCalls('key-a', 'key-a', 'key-b');
-        $built = [];
-        $factory = static function (string $key) use (&$built): Client {
-            $built[] = $key;
+        $sent = [];
+        $http = new MockHttpClient(static function (string $method, string $url, array $options) use (&$sent): MockResponse {
+            $sent[] = $options['normalized_headers']['authorization'][0];
 
-            return \OpenAI::client($key);
-        };
-        $api = new OpenAIApiClient(new MockHttpClient(), new OpenAICurlTransport(new MockHttpClient()), null, $store, $factory);
+            return new MockResponse('{"object":"list","data":[]}');
+        });
+        $api = new OpenAIApiClient($http, new OpenAICurlTransport($http), null, $store);
 
         $first = $api->sdk();
+        $first?->models()->list();
 
         self::assertSame($first, $api->sdk());
-        self::assertNotSame($first, $api->sdk());
-        self::assertSame(['key-a', 'key-b'], $built);
+
+        $second = $api->sdk();
+        $second?->models()->list();
+
+        self::assertNotSame($first, $second);
+        self::assertSame(['Authorization: Bearer key-a', 'Authorization: Bearer key-b'], $sent);
     }
 
     public function testAJsonPostCarriesTheBearerKeyTheBodyAndItsOptions(): void
