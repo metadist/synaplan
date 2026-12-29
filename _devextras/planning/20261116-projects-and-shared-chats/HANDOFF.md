@@ -38,6 +38,26 @@ This section is newer than everything below and wins where they differ. It
 is in English because text that leaves the chat is English from now on
 (owner's rule); the older sections stay as they are.
 
+### Update 2026-12-29 — PJ37, the calendar subscription
+
+Built, behind the same `PROJECTS_CALENDAR_FEED_ENABLED`, off. Detail and
+numbers: `STATUS.md`, 2026-12-29. What to know before you write there:
+
+- **The path is the key.** `GET /projects/feed/{token}.ics` has a firewall
+  of its own without a sign-in. Never log, trace or link that path;
+  `CalendarFeedAddressMask` cleans the application's log, not a proxy's.
+- **One 404 for every reason**, from one place (`ProjectCalendarFeed::open()` and
+  `ProjectFeedGate`),
+  asked at every read. The right to the project goes through
+  `ProjectService::get()`, so the roles of R3 (PJ20) reach the feed by
+  themselves. When a member is removed, delete their row as well.
+- **A new column that the file shows** goes into
+  `ProjectItemRepository::feedState()` too, or a calendar gets 304 for a
+  date that changed. When the writer writes the same item another way,
+  raise `ProjectCalendarFeed::FORMAT`.
+- **One writer.** `ProjectCalendarWriter::feed()` and `write()` share the
+  event.
+
 ### Update 2026-12-28 — PJ56, calendar files
 
 Two pull requests, #4207 (a date as a calendar file, merged) and #4227
@@ -54,8 +74,7 @@ Two pull requests, #4207 (a date as a calendar file, merged) and #4227
   order as the board writer.
 - **The corpus is the gate.** `backend/tests/Fixtures/calendar`: a file and
   its gold dates per case. A gold file is never changed to make a test pass.
-- **PJ37** can use `ProjectCalendarWriter`. Its routes are in `03`, the
-  table of routes.
+- **PJ37** uses `ProjectCalendarWriter`, see the update above.
 
 ### Update 2026-12-24 — where the track stands, the track as a whole
 

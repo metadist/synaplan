@@ -1940,6 +1940,35 @@
       "tooMany": "Ce fichier d’agenda contient trop de rendez-vous",
       "full": "Ce projet est plein. Retirez les entrées dont vous n’avez plus besoin et le fichier sera relu.",
       "later": "Pas encore lu. Cela prend plus de temps que d’habitude. Ses rendez-vous apparaissent dès qu’il est lu."
+    },
+    "calendarFeed": {
+      "title": "Ajouter à mon calendrier",
+      "loading": "Chargement…",
+      "loadFailed": "Impossible de charger ceci. Réessaie.",
+      "what": "Ton application de calendrier affiche les dates de ce projet et ses tâches ouvertes avec une échéance.",
+      "warning": "Toute personne qui a l’adresse peut lire toutes les dates avec leurs détails et contacts, et ton service de calendrier les enregistre.",
+      "create": "Créer l’adresse",
+      "createFailed": "L’adresse n’a pas pu être créée. Réessaie.",
+      "address": "Ton adresse privée",
+      "copy": "Copier l’adresse",
+      "copied": "Copiée",
+      "copyFailed": "La copie a échoué. Sélectionne l’adresse et copie-la toi-même.",
+      "openApp": "Ouvrir dans l’app de calendrier",
+      "how": "Rien ne s’ouvre ? Copie l’adresse et ajoute-la dans ton application de calendrier comme abonnement ou « À partir de l’URL ».",
+      "delay": "Ton application de calendrier reprend d’elle-même les dates nouvelles ou déplacées. Cela peut prendre jusqu’à un jour.",
+      "hidden": "Ton adresse fonctionne encore, mais elle ne peut plus être affichée. Renouvelle-la pour en obtenir une que tu peux copier.",
+      "notRead": "Aucun calendrier n’a encore lu cette adresse.",
+      "lastRead": "Dernière lecture par un calendrier : {time}",
+      "renew": "Renouveler l’adresse",
+      "renewTitle": "Renouveler l’adresse ?",
+      "renewMessage": "L’ancienne adresse cesse aussitôt de fonctionner. Chaque calendrier qui l’utilise doit être reconnecté avec la nouvelle.",
+      "renewed": "Nouvelle adresse créée. L’ancienne ne fonctionne plus.",
+      "renewFailed": "L’adresse n’a pas pu être renouvelée. L’ancienne fonctionne toujours.",
+      "off": "Désactiver",
+      "offTitle": "Désactiver l’adresse ?",
+      "offMessage": "Elle cesse aussitôt de fonctionner et ne revient pas. Tu peux en créer une nouvelle à tout moment, puis reconnecter ton calendrier.",
+      "isOff": "Adresse désactivée.",
+      "offFailed": "L’adresse n’a pas pu être désactivée. Elle fonctionne toujours."
     }
   }
 }

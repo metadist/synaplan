@@ -1938,6 +1938,35 @@
       "tooMany": "Diese Kalenderdatei hat zu viele Termine",
       "full": "Dieses Projekt ist voll. Entferne Einträge, die du nicht mehr brauchst, dann wird die Datei noch einmal gelesen.",
       "later": "Noch nicht gelesen. Das dauert länger als sonst. Die Termine erscheinen, sobald die Datei gelesen ist."
+    },
+    "calendarFeed": {
+      "title": "In meinen Kalender",
+      "loading": "Wird geladen…",
+      "loadFailed": "Das konnte nicht geladen werden. Bitte versuche es noch einmal.",
+      "what": "Deine Kalender-App zeigt die Termine dieses Projekts und seine offenen Aufgaben mit Fälligkeitstag.",
+      "warning": "Wer die Adresse hat, kann alle Termine mit Details und Kontakten lesen, und dein Kalenderdienst speichert sie.",
+      "create": "Adresse erstellen",
+      "createFailed": "Die Adresse konnte nicht erstellt werden. Bitte versuche es noch einmal.",
+      "address": "Deine private Adresse",
+      "copy": "Adresse kopieren",
+      "copied": "Kopiert",
+      "copyFailed": "Kopieren hat nicht geklappt. Markiere die Adresse und kopiere sie selbst.",
+      "openApp": "In Kalender-App öffnen",
+      "how": "Es öffnet sich nichts? Kopiere die Adresse und füge sie in deiner Kalender-App als Kalenderabo oder „Per URL“ hinzu.",
+      "delay": "Deine Kalender-App übernimmt neue und verschobene Termine von selbst. Das kann bis zu einem Tag dauern.",
+      "hidden": "Deine Adresse funktioniert noch, kann aber nicht mehr angezeigt werden. Erneuere sie, um eine zum Kopieren zu bekommen.",
+      "notRead": "Noch kein Kalender hat diese Adresse gelesen.",
+      "lastRead": "Zuletzt von einem Kalender gelesen: {time}",
+      "renew": "Adresse erneuern",
+      "renewTitle": "Adresse erneuern?",
+      "renewMessage": "Die alte Adresse funktioniert sofort nicht mehr. Jeder Kalender, der sie nutzt, muss mit der neuen Adresse neu verbunden werden.",
+      "renewed": "Neue Adresse erstellt. Die alte funktioniert nicht mehr.",
+      "renewFailed": "Die Adresse konnte nicht erneuert werden. Die alte funktioniert weiter.",
+      "off": "Abschalten",
+      "offTitle": "Adresse abschalten?",
+      "offMessage": "Sie funktioniert sofort nicht mehr und kommt nicht zurück. Du kannst jederzeit eine neue erstellen und deinen Kalender damit neu verbinden.",
+      "isOff": "Adresse abgeschaltet.",
+      "offFailed": "Die Adresse konnte nicht abgeschaltet werden. Sie funktioniert weiter."
     }
   }
 }

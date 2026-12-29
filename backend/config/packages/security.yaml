@@ -50,6 +50,13 @@ security:
             pattern: ^/api/v1/wopi/
             security: false
 
+        # Calendar apps read a project's dates here. The token in the path is
+        # the only key and the controller checks it, so a session or a header
+        # the app sends along is neither read nor refused.
+        project_calendar_feed:
+            pattern: ^/api/v1/projects/feed/
+            security: false
+
         api:
             pattern: ^/api
             stateless: true

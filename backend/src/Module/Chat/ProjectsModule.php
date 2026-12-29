@@ -68,7 +68,7 @@ final class ProjectsModule implements FeatureModuleInterface
     public function configuredBy(): ConfiguredBy
     {
         return new ConfiguredBy(
-            envKeys: ['PROJECTS_ENABLED', 'PROJECTS_BOARD_ENABLED', 'PROJECTS_CALENDAR_FEED_ENABLED', 'PROJECTS_EXPORT_ENABLED', 'PROJECTS_SHARING_ENABLED'],
+            envKeys: ['PROJECTS_ENABLED', 'PROJECTS_BOARD_ENABLED', 'PROJECTS_CALENDAR_FEED_ENABLED', 'PROJECTS_CALENDAR_FEED_LIMIT', 'PROJECTS_EXPORT_ENABLED', 'PROJECTS_SHARING_ENABLED'],
             bconfigKeys: [
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::ENABLED,
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::BOARD_ENABLED,
@@ -125,6 +125,10 @@ final class ProjectsModule implements FeatureModuleInterface
             'api_projects_items_get',
             'api_projects_items_update',
             'api_projects_calendar_date',
+            'api_projects_calendar_feed_get',
+            'api_projects_calendar_feed_create',
+            'api_projects_calendar_feed_renew',
+            'api_projects_calendar_feed_remove',
             'api_projects_export_plan',
             'api_projects_export_download',
         ];

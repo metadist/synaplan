@@ -56,6 +56,7 @@ Which variables arrive depends on the install. The Compose stack in `deploy/` pa
 | `GUEST_IP_MESSAGE_LIMIT`, `GUEST_MESSAGE_GLOBAL_LIMIT` | `5`, `1000` | Guest trial messages: per connection in 24 hours over all of its sessions (an IPv6 /64 counts as one), and for the whole installation per hour. A guest at either limit sees the end of the trial and the way to an account. `0` switches one off ([details](ADMIN.md#public-chats-guest-trial-and-widgets)) |
 | `WIDGET_MESSAGE_IP_LIMIT` | `120` | Visitor messages to embedded chat widgets per connection per minute, over all widgets and sessions. A full window answers 429 with `connection_limit_exceeded`. `0` switches it off ([details](ADMIN.md#public-chats-guest-trial-and-widgets)) |
 | `VERIFICATION_RESEND_IP_LIMIT` | `20` | "Send the verification email again" per connection per hour, on top of the cool-down each address has. `0` switches it off |
+| `PROJECTS_CALENDAR_FEED_LIMIT` | `120` | How often a calendar app may read one calendar subscription address of a project per hour. Counted per address, not per connection, because a calendar service reads for many people from the same one. A full window answers 429 with `Retry-After`. `0` switches it off ([details](PROJECTS.md#switches)) |
 | `FEATURE_<GROUP>_<SETTING>` | *unset* | Pins one wave feature flag (`FEATURE_IAM_SHARING_ENABLED=false`, `FEATURE_DESKTOP_AGENT_ENABLED=false`, …); **overrides** the toggle on Admin → System Configuration → Features. All flags default **on**. Full list: [FEATURE_FLAGS.md](FEATURE_FLAGS.md) |
 | `WEB_SPEECH_ENABLED` | `true` | Fallback for chat dictation when the server cannot transcribe: the browser's Web Speech API (cloud-backed, interface language only). Whenever the server can transcribe, the microphone records for the server, which detects the spoken language. Set `false` on air-gapped instances so the browser engine is never used; without a server path the microphone is then hidden |
 
@@ -1958,7 +1959,7 @@ never replaces a limit that is stored.
 
 The projects switches keep their own names: `PROJECTS_ENABLED`,
 `PROJECTS_BOARD_ENABLED`, `PROJECTS_CALENDAR_FEED_ENABLED` (dates of the
-board as calendar files, off by default), `PROJECTS_EXPORT_ENABLED` (a
+board as calendar files and as a calendar subscription, off by default), `PROJECTS_EXPORT_ENABLED` (a
 project as a ZIP, off by default) and `PROJECTS_SHARING_ENABLED` (several
 people write in one chat of a project, off by default), each `1`, `paid`,
 `admins` or `0`. `admins` turns
@@ -1970,7 +1971,7 @@ any `STRIPE_PRICE_*` slot), every paid feature is open and `paid` is
 everyone; that also holds for an install that sells only through the app
 stores. The board and the export never reach further than projects: with
 `PROJECTS_ENABLED=admins` they are for admins at most, with
-`PROJECTS_ENABLED=paid` for paid plans at most. Calendar files never reach
+`PROJECTS_ENABLED=paid` for paid plans at most. Calendar files and subscriptions never reach
 further than the board in the same way, and writing together never further
 than projects. `PROJECTS_SHARING_ENABLED` is asked for the owner of the
 chat; the people they let in need no plan of their own for it.

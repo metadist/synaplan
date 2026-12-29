@@ -97,6 +97,7 @@
             :board="board"
             :quick="quick"
             :calendar="calendarFiles"
+            :project-id="projectId"
             @open-file="showFile"
           />
           <ProjectFilesTab v-if="tab === 'files'" :project="project" :files="files" />

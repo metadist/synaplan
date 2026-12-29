@@ -1940,6 +1940,35 @@
       "tooMany": "This calendar file has too many dates",
       "full": "This project is full. Remove entries you no longer need, then the file is read again.",
       "later": "Not read yet. This takes longer than usual. Its dates appear as soon as it is read."
+    },
+    "calendarFeed": {
+      "title": "Add to my calendar",
+      "loading": "Loading…",
+      "loadFailed": "Could not load this. Please try again.",
+      "what": "Your calendar app shows the dates of this project and its open tasks with a due day.",
+      "warning": "Whoever has the address can read all dates with their details and contacts, and your calendar service stores them.",
+      "create": "Create address",
+      "createFailed": "The address could not be created. Please try again.",
+      "address": "Your private address",
+      "copy": "Copy address",
+      "copied": "Copied",
+      "copyFailed": "Could not copy. Select the address and copy it yourself.",
+      "openApp": "Open in calendar app",
+      "how": "Nothing opens? Copy the address and add it in your calendar app as a calendar subscription or “From URL”.",
+      "delay": "Your calendar app picks up new and moved dates by itself. That can take up to a day.",
+      "hidden": "Your address still works, but it cannot be shown any more. Renew it to get one you can copy.",
+      "notRead": "No calendar has read this address yet.",
+      "lastRead": "Last read by a calendar: {time}",
+      "renew": "Renew address",
+      "renewTitle": "Renew the address?",
+      "renewMessage": "The old address stops working at once. Every calendar that uses it must be connected again with the new one.",
+      "renewed": "New address created. The old one no longer works.",
+      "renewFailed": "The address could not be renewed. The old one still works.",
+      "off": "Switch off",
+      "offTitle": "Switch off the address?",
+      "offMessage": "It stops working at once and does not come back. You can create a new one at any time, then connect your calendar again.",
+      "isOff": "Address switched off.",
+      "offFailed": "The address could not be switched off. It still works."
     }
   }
 }

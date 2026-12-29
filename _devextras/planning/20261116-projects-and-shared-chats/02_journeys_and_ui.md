@@ -386,7 +386,11 @@ sentence; inside a run the answer wraps up with what it has.
 
 ### J-PJ-19 — The project in my calendar
 
-1. Dates tab → "Add to my calendar". A dialog shows the private address
+1. Calendar tab → "Add to my calendar". A dialog says what the calendar
+   will show, and that whoever has the address can read all dates with
+   their details and contacts, and that the calendar service stores them
+   (§0 #229). "Create address" makes it (§0 #227). Then the dialog shows
+   the private address, also the next time it is opened (§0 #226),
    with "Copy" and "Open in calendar app" (`webcal://`), and one line: "Your
    calendar app picks up new and moved dates by itself. That can take up
    to a day." (Google refreshes a subscribed feed every 12 to 24 hours and
@@ -396,9 +400,10 @@ sentence; inside a run the answer wraps up with what it has.
 3. Ben moves the measuring to Tuesday in the chat. Ana's calendar shows
    Tuesday after its next refresh.
 
-- **Found:** Dates tab; the date card's menu.
+- **Found:** the Calendar tab.
 - **Undo:** remove the subscription in the calendar app; "Renew address"
-  in the same dialog makes the old one stop working at once.
+  in the same dialog makes the old one stop working at once, "Switch off"
+  leaves none.
 - **Must survive:** a proposed date (not in the calendar until added); a
   private item of Ben's (not in Ana's feed); a repeating date; Google's
   slow refresh (the dialog says it).
@@ -505,7 +510,7 @@ sentence; inside a run the answer wraps up with what it has.
 
 - **Found:** "To confirm" on Overview; the Calendar tab.
 - **Undo:** ✕ on a proposal; an added item like any item; "Renew
-  address" for the subscription.
+  address" and "Switch off" for the subscription.
 - **Must survive:** an invitation from another time zone; an invitation
   that is changed and sent again before she added it (the proposal is
   updated, not doubled) and after (the date stays, and the change waits
@@ -952,7 +957,7 @@ files, groups, read, keep in step, one model for everyone.
 | Mail preview | — | "Writing the mail…" | "Not sent" + reason (mailbox expired, address missing) + the copy path | buttons absent |
 | Watching for you | card absent | — | the row says "Could not check" + reason | absent |
 | Quick-add line | placeholder "Add a task …" / "Add a date …" | the line shows "Adding…" | the text stays in the line + "Could not add" + retry | absent |
-| Calendar subscription | — | — | "Could not create the address" + retry | "Add to my calendar" absent |
+| Calendar subscription | — | — | "The address could not be created" + retry | "Add to my calendar" absent |
 | "Added · Undo" line | absent when nothing was added | — (arrives after the answer) | nothing shown; the board is unchanged | absent |
 | Notifications (settings) | — | — | "Notifications are off for Synaplan on this phone" + how to turn on | section absent; in the browser always absent |
 | Files tab | "Drop files anywhere on this page, or press New. Every chat in this project can use them." + "New" | row "Reading…" | row "Could not be read" + reason + "Try again" | the page is absent |

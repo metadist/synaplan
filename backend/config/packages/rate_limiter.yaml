@@ -303,3 +303,14 @@ framework:
             limit: '%env(int:CONTENT_REPORT_IP_LIMIT)%'
             interval: '1 hour'
             cache_pool: 'cache.rate_limiter'
+        # Reads of one calendar subscription address
+        # (PROJECTS_CALENDAR_FEED_LIMIT, default 120 per hour), read through
+        # App\Service\Http\LimitWindow: 0 switches it off. Keyed per address
+        # and not per connection: Google and Microsoft read the calendars of
+        # many people from the same few addresses. A program that asks every
+        # five minutes needs 12 an hour, so several devices share one address.
+        project_calendar_feed:
+            policy: 'sliding_window'
+            limit: '%env(int:PROJECTS_CALENDAR_FEED_LIMIT)%'
+            interval: '1 hour'
+            cache_pool: 'cache.rate_limiter'
