@@ -28,7 +28,7 @@
     >
       <ServiceIcon :service="model.service" :size="18" class="flex-shrink-0" />
       <span class="min-w-0 flex-1">
-        <span class="locked-option__name block truncate font-medium txt-secondary">{{
+        <span class="locked-option__name block break-words font-medium txt-secondary">{{
           model.name
         }}</span>
         <span class="locked-option__meta block truncate txt-secondary">{{

@@ -205,21 +205,17 @@
                 data-testid="btn-model-dropdown"
                 @click="toggleDropdown(capability as Capability)"
               >
-                <span class="flex items-center gap-2 truncate">
-                  <span
-                    class="truncate"
-                    :class="{
-                      'txt-model-placeholder': !getSelectedModelObj(capability as Capability),
-                    }"
-                    >{{ getSelectedModelLabel(capability as Capability) }}</span
-                  >
-                  <ModelCostBadge
-                    v-if="getSelectedModelObj(capability as Capability)"
-                    :model="getSelectedModelObj(capability as Capability)!"
-                    :peers="getModelsByPurpose(capability as Capability)"
-                    :capability="capability"
-                  />
-                </span>
+                <ModelNameWithCost
+                  :name="getSelectedModelLabel(capability as Capability)"
+                  :name-class="
+                    getSelectedModelObj(capability as Capability)
+                      ? undefined
+                      : 'txt-model-placeholder'
+                  "
+                  :model="getSelectedModelObj(capability as Capability)"
+                  :peers="getModelsByPurpose(capability as Capability)"
+                  :capability="capability"
+                />
               </button>
               <div class="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">
                 <ServiceIcon
@@ -291,14 +287,13 @@
                   >
                     <ServiceIcon :service="model.service" :size="20" />
                     <div class="flex-1 min-w-0 text-left">
-                      <div class="flex items-center gap-2">
-                        <span class="font-medium truncate">{{ model.name }}</span>
-                        <ModelCostBadge
-                          :model="model"
-                          :peers="getModelsByPurpose(capability as Capability)"
-                          :capability="capability"
-                        />
-                      </div>
+                      <ModelNameWithCost
+                        :name="model.name"
+                        name-class="font-medium"
+                        :model="model"
+                        :peers="getModelsByPurpose(capability as Capability)"
+                        :capability="capability"
+                      />
                       <div class="text-xs txt-secondary truncate">
                         {{ withReleaseMonth(model.service, model.released, locale) }}
                       </div>
@@ -769,7 +764,7 @@ import SortIndicator from '@/components/config/SortIndicator.vue'
 import TabNav, { type TabNavItem } from '@/components/TabNav.vue'
 import ServiceIcon from '@/components/icons/ServiceIcon.vue'
 import DefaultModelChangeOffer from '@/components/DefaultModelChangeOffer.vue'
-import ModelCostBadge from '@/components/ModelCostBadge.vue'
+import ModelNameWithCost from '@/components/ModelNameWithCost.vue'
 import { useNotification } from '@/composables/useNotification'
 import { serviceColors } from '@/mocks/aiModels'
 import {

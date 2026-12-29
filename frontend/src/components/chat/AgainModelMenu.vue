@@ -13,20 +13,19 @@
   >
     <ServiceIcon class="shrink-0" :service="option.provider" :size="20" />
     <span class="min-w-0 flex-1">
-      <span class="block truncate text-[13px] font-medium">{{ option.label }}</span>
+      <ModelNameWithCost
+        :name="option.label"
+        name-class="text-[13px] font-medium"
+        :model="modelFor(option)"
+        :peers="peers"
+      />
       <span class="block truncate text-xs txt-secondary">{{ option.provider }}</span>
     </span>
-    <ModelCostBadge
-      v-if="modelFor(option)"
-      class="shrink-0 whitespace-nowrap"
-      :model="modelFor(option)!"
-      :peers="peers"
-    />
   </button>
 </template>
 
 <script setup lang="ts">
-import ModelCostBadge from '@/components/ModelCostBadge.vue'
+import ModelNameWithCost from '@/components/ModelNameWithCost.vue'
 import ServiceIcon from '@/components/icons/ServiceIcon.vue'
 import type { ModelOption } from '@/composables/useModelSelection'
 import type { AIModel } from '@/types/ai-models'

@@ -148,7 +148,7 @@
           >
             <ServiceIcon :service="model.service" :size="18" class="flex-shrink-0" />
             <span class="min-w-0 flex-1">
-              <span class="model-option__name block truncate text-[13px] font-medium">{{
+              <span class="model-option__name block break-words text-[13px] font-medium">{{
                 model.name
               }}</span>
               <span class="model-option__meta block truncate text-xs txt-secondary">{{

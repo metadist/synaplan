@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import ModelDropdown from '@/components/ModelDropdown.vue'
 import { useAiConfigStore } from '@/stores/aiConfig'
 import type { AIModel } from '@/types/ai-models'
+import { cutModelNames } from './cutModelNames'
 
 vi.mock('vue-i18n', () => ({
   useI18n: () => ({
@@ -402,6 +403,14 @@ describe('ModelDropdown', () => {
         expect(wrapper!.emitted('update:modelValue')).toBeUndefined()
       })
     })
+  })
+
+  it('shows whole model names in the list', async () => {
+    wrapper = mountPicker()
+    await wrapper.get('[data-testid="btn-model-toggle"]').trigger('click')
+    await flushPromises()
+
+    expect(cutModelNames(wrapper.get('[role="listbox"]').element, ['Claude'])).toEqual([])
   })
 
   it('asks a guest to sign in instead of opening the list', async () => {

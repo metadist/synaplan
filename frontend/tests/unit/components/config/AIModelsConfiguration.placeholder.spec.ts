@@ -5,6 +5,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import AIModelsConfiguration from '@/components/config/AIModelsConfiguration.vue'
 import { useAuthStore } from '@/stores/auth'
 import type { AIModel } from '@/types/ai-models'
+import { cutModelNames } from '../cutModelNames'
 
 const { getModels, getDefaultModels, saveDefaultModels, checkModelAvailability } = vi.hoisted(
   () => ({
@@ -125,8 +126,7 @@ describe('AIModelsConfiguration empty model row', () => {
       .findAll('[data-testid="item-capability"]')
       .find((item) => item.text().includes('Chat / general AI'))
     expect(row).toBeTruthy()
-    const spans = row!.get('[data-testid="btn-model-dropdown"]').findAll('span.truncate')
-    return spans[spans.length - 1]
+    return row!.get('[data-testid="btn-model-dropdown"] [data-testid="text-model-name"]')
   }
 
   it('has no planner card: the chat model runs the turn', async () => {
@@ -331,6 +331,7 @@ describe('AIModelsConfiguration empty model row', () => {
     const names = row.findAll('[data-testid="btn-model-option"]').map((option) => option.text())
     expect(names).toHaveLength(1)
     expect(names[0]).toContain('Claude Sonnet')
+    expect(cutModelNames(row.element, ['Claude Sonnet'])).toEqual([])
     expect(names[0]).not.toContain('Gemini')
 
     await filter.setValue('no-such-model')

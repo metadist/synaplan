@@ -12,15 +12,12 @@
       ]"
       @click="toggle"
     >
-      <span class="flex items-center gap-2 truncate">
-        <span class="truncate">{{ selectedLabel }}</span>
-        <ModelCostBadge
-          v-if="selectedModel && selectedGroup"
-          :model="selectedModel"
-          :peers="selectedGroup.models"
-          :capability="selectedGroup.capability"
-        />
-      </span>
+      <ModelNameWithCost
+        :name="selectedLabel"
+        :model="selectedModel"
+        :peers="selectedGroup?.models"
+        :capability="selectedGroup?.capability"
+      />
     </button>
 
     <div class="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">
@@ -66,14 +63,13 @@
           >
             <ServiceIcon :service="model.service" :size="20" />
             <div class="flex-1 min-w-0 text-left">
-              <div class="flex items-center gap-2">
-                <span class="font-medium truncate">{{ model.name }}</span>
-                <ModelCostBadge
-                  :model="model"
-                  :peers="group.models"
-                  :capability="group.capability"
-                />
-              </div>
+              <ModelNameWithCost
+                :name="model.name"
+                name-class="font-medium"
+                :model="model"
+                :peers="group.models"
+                :capability="group.capability"
+              />
               <div class="text-xs txt-secondary truncate">
                 {{ withReleaseMonth(model.service, model.released, locale) }}
               </div>
@@ -95,7 +91,7 @@ import { computed, ref, nextTick, onMounted, onUnmounted } from 'vue'
 import { Icon } from '@iconify/vue'
 import { ChevronDownIcon } from '@heroicons/vue/20/solid'
 import ServiceIcon from '@/components/icons/ServiceIcon.vue'
-import ModelCostBadge from '@/components/ModelCostBadge.vue'
+import ModelNameWithCost from '@/components/ModelNameWithCost.vue'
 import { triggerHapticImpact } from '@/services/api/nativeHaptics'
 import type { AIModel, Capability } from '@/types/ai-models'
 import { sortByProvider } from '@/utils/modelOrder'
