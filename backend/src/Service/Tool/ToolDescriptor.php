@@ -55,7 +55,8 @@ final readonly class ToolDescriptor
      *     source: string,
      *     policy: string|null,
      *     policyException: string|null,
-     *     shared: bool
+     *     shared: bool,
+     *     inputSchema: non-empty-array<string, mixed>
      * }
      */
     public function toListItem(?string $policy = null): array
@@ -69,7 +70,8 @@ final readonly class ToolDescriptor
             'policy' => $policy,
             'policyException' => $this->policyException,
             'shared' => true === ($this->meta['shared'] ?? false),
-            'inputSchema' => $this->inputSchema,
+            // A tool without a schema holds an empty array, which JSON writes as a list.
+            'inputSchema' => [] === $this->inputSchema ? ['type' => 'object'] : $this->inputSchema,
         ];
     }
 }

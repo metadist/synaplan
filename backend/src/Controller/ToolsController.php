@@ -7,6 +7,7 @@ namespace App\Controller;
 use App\Entity\User;
 use App\Service\Tool\ToolRegistry;
 use App\Service\Tool\ToolsConfig;
+use App\Service\Tool\ToolSource;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -49,7 +50,7 @@ final class ToolsController extends AbstractController
                                 new OA\Property(property: 'title', type: 'string', example: 'Web search'),
                                 new OA\Property(property: 'description', type: 'string'),
                                 new OA\Property(property: 'sideEffect', type: 'string', enum: ['read', 'write', 'destructive']),
-                                new OA\Property(property: 'source', type: 'string', enum: ['builtin', 'mcp', 'document', 'skill', 'plugin', 'custom']),
+                                new OA\Property(property: 'source', type: 'string', enum: ToolSource::class),
                                 new OA\Property(property: 'policy', type: 'string', nullable: true, example: null),
                                 new OA\Property(property: 'policyException', type: 'string', nullable: true, example: 'own_artefact'),
                                 new OA\Property(property: 'shared', type: 'boolean', example: false),
