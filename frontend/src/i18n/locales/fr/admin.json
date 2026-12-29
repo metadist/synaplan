@@ -349,15 +349,7 @@
       "startFailed": "Impossible de démarrer l’usurpation d’identité",
       "disabled": "Voir l’application en tant qu’un autre utilisateur est désactivé sur cette instance.",
       "disabledTitle": "Voir en tant qu’un autre utilisateur est désactivé",
-      "cannotImpersonateSelf": "Vous ne pouvez pas usurper votre propre identité.",
-      "banner": {
-        "viewing": "Consultation en tant que {email}",
-        "adminLabel": "Connecté en tant que {email}",
-        "exitButton": "Quitter",
-        "exitButtonTitle": "Restaurer votre session administrateur"
-      },
-      "stopped": "Session administrateur restaurée.",
-      "stopFailed": "Impossible de quitter l’usurpation d’identité"
+      "cannotImpersonateSelf": "Vous ne pouvez pas usurper votre propre identité."
     },
     "prompts": {
       "shortDesc": "Description courte",
@@ -1297,10 +1289,7 @@
     "title": "Utilisateurs",
     "subtitle": "Comptes, groupes, règles et contenus signalés sur ce serveur.",
     "literacy": {
-      "ask": "Votre organisation vous demande de lire « Bien utiliser l'IA » (8 minutes).",
-      "read": "Lire maintenant",
       "done": "J'ai lu ceci",
-      "remind": "Me le rappeler demain",
       "switch": "Demander à tout le monde de lire « Bien utiliser l'IA »",
       "consequence": "L'activer demande à chaque personne de votre organisation de lire « Bien utiliser l'IA » une fois. Personne n'est bloqué.",
       "count": "{confirmed} sur {total} confirmés",
@@ -1477,8 +1466,8 @@
           "document": "{who} a modifié un document avec {tool}. {outcome}.",
           "mcp": "{who} a exécuté {tool} sur un serveur connecté. {outcome}.",
           "custom": "{who} a appelé {tool}. {outcome}.",
-          "compute": "{who} a exécuté du code avec {tool}. {outcome}.",
-          "skill": "{who} a utilisé la compétence {tool}. {outcome}.",
+          "compute": "{who} a exécuté du code. {outcome}.",
+          "skill": "{who} a utilisé la compétence « {tool} ». {outcome}.",
           "plugin": "{who} a utilisé un outil d'application, {tool}. {outcome}.",
           "builtin": "{who} a utilisé un outil intégré, {tool}. {outcome}.",
           "unknown": "{who} a exécuté {tool}. {outcome}."
@@ -1632,7 +1621,8 @@
       "read": "Peut voir",
       "use": "Peut utiliser",
       "edit": "Peut modifier",
-      "manage": "Peut gérer"
+      "manage": "Peut gérer",
+      "write": "Peut écrire"
     },
     "share": "Partager",
     "sharedWithMe": "Partagé avec moi",
@@ -1750,7 +1740,8 @@
       "consequence": {
         "conversation": {
           "read": "Peut voir — ils peuvent ouvrir ce chat en lecture seule.",
-          "use": "Peut utiliser — ils peuvent continuer ce chat comme leur propre copie."
+          "use": "Peut utiliser — ils peuvent continuer ce chat comme leur propre copie.",
+          "edit": "Peut écrire : cette personne peut écrire dans ce chat. Vos souvenirs et vos applications ne sont pas utilisés ici."
         },
         "knowledge_folder": {
           "read": "Peut voir — ils peuvent voir le dossier.",
@@ -1779,7 +1770,10 @@
         "assistant": "Ils le trouveront sous Agents → Partagé avec moi.",
         "saved_task": "Ils peuvent l'utiliser comme modèle sous Automatisations.",
         "widget": "Ils le trouveront sous Widgets de chat."
-      }
+      },
+      "writerSeesAll": "Elle verra tout ce qui a été écrit dans ce chat jusqu’ici.",
+      "writeNotPossible": "On ne peut écrire à plusieurs que dans un chat d’un projet. Rien n’a été modifié.",
+      "removeConfirmWriter": "Retirer {name} ? Cette personne perd ce chat. Ce qu’elle a écrit reste."
     }
   },
   "modules": {

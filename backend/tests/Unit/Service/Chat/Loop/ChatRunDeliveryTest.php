@@ -6,27 +6,37 @@ namespace App\Tests\Unit\Service\Chat\Loop;
 
 use App\Entity\Chat;
 use App\Entity\Message;
+use App\Message\ForwardRunAnswerCommand;
 use App\Repository\ChatRepository;
 use App\Repository\MessageMetaRepository;
 use App\Repository\MessageRepository;
 use App\Repository\UserRepository;
+use App\Service\Chat\Loop\ChatRunContinuation;
 use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunEnd;
+use App\Service\Chat\Loop\ChatRunFollowUp;
+use App\Service\Chat\Loop\ChatRunForwarding;
 use App\Service\Chat\Loop\ChatRunMemory;
 use App\Service\Chat\Loop\ChatRunQuestions;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunTitle;
+use App\Service\Message\MessageForwardingService;
 use App\Service\Project\Board\ProjectBoardDispatcher;
 use App\Service\Project\Brief\ProjectBriefDispatcher;
 use App\Tests\Unit\Service\Run\MemoryRunKeys;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 use Symfony\Component\Clock\MockClock;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\Exception\TransportException;
+use Symfony\Component\Messenger\MessageBusInterface;
 
 final class ChatRunDeliveryTest extends TestCase
 {
     private const RUN_ID = '01JD6Q3Z8Y9X7W6V5T4S3R2Q1P';
+    private const NEXT_RUN_ID = '01JD6Q3Z8Y9X7W6V5T4S3R2Q1Q';
     private const OWNER = 7;
     private const CHAT_ID = 11;
     private const REPLY_ID = 31;
@@ -43,6 +53,13 @@ final class ChatRunDeliveryTest extends TestCase
     /** @var list<string> the text each memory step was handed */
     private array $memorySteps = [];
 
+    private bool $linked = false;
+
+    /** @var list<ForwardRunAnswerCommand> */
+    private array $forwarded = [];
+
+    private bool $queueFails = false;
+
     public function testTheAnswerGoesIntoTheMessageTheTurnWrote(): void
     {
         $row = $this->row(self::CHAT_ID, self::OWNER);
@@ -53,6 +70,40 @@ final class ChatRunDeliveryTest extends TestCase
         self::assertSame('The answer.', $row->getText());
         self::assertSame('complete', $row->getStatus());
         self::assertSame(self::RUN_ID, $row->getMeta(ChatRunDelivery::META));
+    }
+
+    /** A delivery may come late and a second time, when the first one never said that it was done. */
+    public function testALateDeliveryLeavesTheAnswerOfTheRunThatWentOnAlone(): void
+    {
+        $row = $this->row(self::CHAT_ID, self::OWNER);
+        $row->setText('The answer of the next run.')->setMeta(ChatRunDelivery::META, self::startedAt('7'));
+
+        $this->delivery($row)->deliver($this->finished());
+
+        self::assertSame('The answer of the next run.', $row->getText());
+        self::assertSame([], $this->persisted);
+    }
+
+    /** "Keep going" opens the new run before the message names it; the answer must not wait for that name. */
+    public function testARunThatGoesOnPostsWhileTheMessageStillNamesTheOneBefore(): void
+    {
+        $row = $this->row(self::CHAT_ID, self::OWNER);
+        $row->setMeta(ChatRunDelivery::META, self::startedAt('0'));
+
+        $this->delivery($row)->deliver($this->finished());
+
+        self::assertSame('The answer.', $row->getText());
+        self::assertSame(self::RUN_ID, $row->getMeta(ChatRunDelivery::META));
+    }
+
+    public function testNothingIsLeftToPostOnceTheAnswerIsThere(): void
+    {
+        $delivery = $this->delivery($this->row(self::CHAT_ID, self::OWNER));
+        $state = $this->finished();
+
+        self::assertFalse($delivery->isDone($state));
+        $delivery->deliver($state);
+        self::assertTrue($delivery->isDone($state));
     }
 
     public function testAMessageOfAnotherChatOrPersonIsNeverWritten(): void
@@ -240,6 +291,74 @@ final class ChatRunDeliveryTest extends TestCase
         self::assertSame([], $this->memorySteps);
     }
 
+    /** Sending takes seconds, and the page waits for the run to be settled: the delivery only queues it. */
+    public function testTheWholeAnswerIsQueuedForTheLinkedChannelOnce(): void
+    {
+        $this->linked = true;
+        $state = $this->finished();
+        $state->said = 'Let me look.';
+        $delivery = $this->delivery($this->row(self::CHAT_ID, self::OWNER));
+
+        $delivery->deliver($state);
+        $delivery->deliver($state);
+
+        $text = "Let me look.\n\nThe answer.";
+        self::assertEquals([new ForwardRunAnswerCommand(self::RUN_ID, self::REPLY_ID, $text, mb_strlen($text))], $this->forwarded);
+    }
+
+    /** What a run that goes on starts with is what the channel had: the next run sends the rest. */
+    public function testTheJobSaysWhereARunThatGoesOnStarts(): void
+    {
+        $this->linked = true;
+        $row = $this->row(self::CHAT_ID, self::OWNER);
+        $ended = $this->withoutClosingText(ChatRunEnd::NoProgress, []);
+        $ended->said = 'Zürich costs 3 €.';
+        $this->delivery($row)->deliver($ended);
+        $next = new ChatRunState(self::NEXT_RUN_ID, self::OWNER, self::CHAT_ID, null, 'anthropic', 'm', 'en', '', [], 1);
+        $next->replyMessageId = self::REPLY_ID;
+        ChatRunContinuation::carry($next, $ended);
+        $next->finish(ChatRunEnd::Finished, 'Bern costs 2 €.');
+        $this->delivery($row)->deliver($next);
+
+        [$first, $second] = $this->forwarded;
+        self::assertSame("Zürich costs 3 €.\n\n".ChatRunEnd::NoProgress->sentence('en'), $first->text);
+        self::assertSame("\n\nBern costs 2 €.", mb_substr($second->text, $first->goesOn));
+    }
+
+    public function testWhatAStoppedRunHadSaidIsNotForwarded(): void
+    {
+        $this->linked = true;
+
+        $this->delivery($this->row(self::CHAT_ID, self::OWNER))->deliver($this->withoutClosingText(ChatRunEnd::StoppedByUser, []));
+
+        self::assertSame([], $this->forwarded);
+    }
+
+    public function testAnAnswerThatCannotBeQueuedIsStillPosted(): void
+    {
+        $this->linked = true;
+        $this->queueFails = true;
+        $row = $this->row(self::CHAT_ID, self::OWNER);
+        $delivery = $this->delivery($row);
+
+        self::assertTrue($delivery->deliver($this->finished()));
+        self::assertFalse($delivery->deliver($this->finished()));
+        self::assertSame('The answer.', $row->getText());
+    }
+
+    public function testAChatWithoutAChannelForwardsNothing(): void
+    {
+        $this->delivery($this->row(self::CHAT_ID, self::OWNER))->deliver($this->finished());
+
+        self::assertSame([], $this->forwarded);
+    }
+
+    /** The id of a run started long before ('0') or long after ('7') the one under test. */
+    private static function startedAt(string $first): string
+    {
+        return $first.str_repeat('0', 25);
+    }
+
     private function finished(int $person = self::OWNER, ?int $incoming = null): ChatRunState
     {
         $state = new ChatRunState(self::RUN_ID, $person, self::CHAT_ID, $incoming, 'anthropic', 'm', 'en', '', [], 1);
@@ -316,6 +435,19 @@ final class ChatRunDeliveryTest extends TestCase
             ++$this->titled;
         });
 
-        return new ChatRunDelivery(new MemoryRunKeys($clock), $chats, $messages, $this->createStub(MessageMetaRepository::class), $em, $clock, $brief, $memory, $board ?? $this->createStub(ProjectBoardDispatcher::class), $title);
+        $channel = $this->createStub(MessageForwardingService::class);
+        $channel->method('isLinked')->willReturn($this->linked);
+        $bus = $this->createStub(MessageBusInterface::class);
+        $bus->method('dispatch')->willReturnCallback(function (ForwardRunAnswerCommand $command): Envelope {
+            if ($this->queueFails) {
+                throw new TransportException('The queue is away.');
+            }
+            $this->forwarded[] = $command;
+
+            return new Envelope($command);
+        });
+        $followUp = new ChatRunFollowUp(new ChatRunForwarding($channel, $bus, new NullLogger()), $brief, $board ?? $this->createStub(ProjectBoardDispatcher::class), $memory, $title);
+
+        return new ChatRunDelivery(new MemoryRunKeys($clock), $chats, $messages, $this->createStub(MessageMetaRepository::class), $em, $clock, $followUp);
     }
 }

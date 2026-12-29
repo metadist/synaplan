@@ -112,7 +112,8 @@ trait SharedChatFixturesTrait
         $message = (new Message())
             ->setUserId($chat->getUserId())
             ->setAuthorId(null === $author ? null : (int) $author->getId())
-            ->setChat($chat)
+            // A second request leaves the entities of the test behind.
+            ->setChat($this->entityManager()->contains($chat) ? $chat : $this->entityManager()->getReference(Chat::class, (int) $chat->getId()))
             ->setTrackingId($track ?? random_int(1, 2_000_000_000))
             ->setProviderIndex('WEB')
             ->setUnixTimestamp($time)

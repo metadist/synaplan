@@ -2,6 +2,7 @@
  * Chat API - Message & Conversation Management
  */
 
+import { endsTurn } from '@/services/chat/stream/turnEnd'
 import { z } from 'zod'
 import {
   httpClient,
@@ -439,9 +440,8 @@ export interface IncognitoHistoryEntry {
  * handler as a live one, otherwise the two paths drift.
  *
  * Returns whether a terminal event was seen; the caller decides what a stream
- * without one means. `complete` AND `error` both end a turn — every
- * `sendSSE('error', …)` in the backend returns right after it, and the run log
- * marks both as terminal. Counting only `complete` would make a genuine backend
+ * without one means. Which events end a turn: {@link endsTurn}. Every
+ * `sendSSE('error', …)` in the backend returns right after it. Counting only `complete` would make a genuine backend
  * failure (rate limit, cost budget, missing model) look like a dropped
  * connection, so the caller would retry the turn and then append a bogus
  * "Connection interrupted" on top of the real error the user needs to read.
@@ -475,7 +475,7 @@ export async function readSseBody(
 
     try {
       const data = JSON.parse(jsonStr) as StreamUpdatePayload
-      terminalReceived = terminalReceived || data.status === 'complete' || data.status === 'error'
+      terminalReceived = terminalReceived || endsTurn(data.status)
       onUpdate(data)
     } catch (error) {
       console.error('Failed to parse SSE data:', error, 'Raw data:', jsonStr)
@@ -678,8 +678,9 @@ export const chatApi = {
     fileIds?: number[]
     voiceReply?: boolean
     isAgain?: boolean
-    /** Again: the saved answer this one replaces, left out of the turn's history. */
+    /** The saved message this turn replaces: the answer (Again) or the question (Edit). */
     againOf?: number
+    editOf?: number
     continueMessageId?: number
     ragGroupKey?: string
     quotedText?: string
@@ -718,15 +719,14 @@ export const chatApi = {
     if (opts.language) paramsObj.language = opts.language
     // A project chat reads "Friday at 10" for its board on this screen's clock.
     if (!opts.incognito) paramsObj.timezone = browserTimezone()
-    if (opts.modelId) paramsObj.modelId = opts.modelId.toString()
+    for (const id of ['modelId', 'againOf', 'editOf', 'continueMessageId', 'agentId'] as const) {
+      if (opts[id]) paramsObj[id] = opts[id].toString()
+    }
     if (opts.voiceReply) paramsObj.voiceReply = '1'
     if (opts.isAgain) paramsObj.isAgain = '1'
-    if (opts.againOf) paramsObj.againOf = opts.againOf.toString()
-    if (opts.continueMessageId) paramsObj.continueMessageId = opts.continueMessageId.toString()
     if (opts.ragGroupKey) paramsObj.ragGroupKey = opts.ragGroupKey
     if (opts.quotedText) paramsObj.quotedText = opts.quotedText
     if (opts.quotedMessageId) paramsObj.quotedMessageId = opts.quotedMessageId.toString()
-    if (opts.agentId) paramsObj.agentId = opts.agentId.toString()
     if (opts.draft) paramsObj.draft = '1'
 
     if (opts.fileIds && opts.fileIds.length > 0) {

@@ -16,6 +16,8 @@ function mountTranscript() {
     rewrites: { regenerate: vi.fn(), again: vi.fn(), retry: vi.fn() },
     controls: { cancelTask: vi.fn(), continueResponse: vi.fn() },
     timeline: ref({ steps: [], model: null, nextId: 0 }),
+    isStreaming: ref(false),
+    run: { resumeIfAny: vi.fn() },
     session: { processingStatus: ref(''), processingMetadata: ref({}) },
   }
   const answers = {

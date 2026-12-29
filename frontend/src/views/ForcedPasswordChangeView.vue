@@ -33,7 +33,7 @@
               type="password"
               required
               autocomplete="current-password"
-              class="w-full px-4 py-3 rounded-xl surface-chip txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-colors border-0"
+              class="w-full px-4 py-3 rounded-xl surface-chip txt-primary focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-colors border-0"
               :placeholder="$t('forcedPasswordChange.currentPasswordPlaceholder')"
               data-testid="input-current-password"
             />
@@ -49,8 +49,8 @@
               type="password"
               required
               autocomplete="new-password"
-              class="w-full px-4 py-3 rounded-xl surface-chip txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-colors border-0"
-              :class="{ 'ring-2 ring-red-500': passwordErrors.length > 0 }"
+              class="w-full px-4 py-3 rounded-xl surface-chip txt-primary focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-colors border-0"
+              :aria-invalid="passwordErrors.length > 0"
               :placeholder="$t('forcedPasswordChange.newPasswordPlaceholder')"
               data-testid="input-new-password"
             />
@@ -75,7 +75,7 @@
               type="password"
               required
               autocomplete="new-password"
-              class="w-full px-4 py-3 rounded-xl surface-chip txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-colors border-0"
+              class="w-full px-4 py-3 rounded-xl surface-chip txt-primary focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-colors border-0"
               :placeholder="$t('forcedPasswordChange.confirmPasswordPlaceholder')"
               data-testid="input-confirm-password"
             />
@@ -125,7 +125,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
 import { useTheme } from '@/composables/useTheme'
 import { useBrandLogo } from '@/composables/useBrandLogo'
-import { usePasswordValidation } from '@/composables/usePasswordValidation'
+import { usePasswordErrors } from '@/composables/usePasswordValidation'
 import { useNotification } from '@/composables/useNotification'
 import { profileApi } from '@/services/api'
 import { ApiError } from '@/services/api/httpClient'
@@ -152,7 +152,7 @@ const userEmail = computed(() => authStore.user?.email ?? '')
 const currentPassword = ref('')
 const newPassword = ref('')
 const confirmPassword = ref('')
-const passwordErrors = ref<string[]>([])
+const { passwordErrors, checkPassword } = usePasswordErrors(newPassword)
 const errorKey = ref('')
 const loading = ref(false)
 
@@ -173,13 +173,8 @@ const failureKey = (err: unknown): string => {
 
 const handleSubmit = async () => {
   errorKey.value = ''
-  passwordErrors.value = []
 
-  const validation = usePasswordValidation(newPassword.value)
-  if (!validation.isValid) {
-    passwordErrors.value = validation.errors
-    return
-  }
+  if (!checkPassword()) return
 
   loading.value = true
   try {

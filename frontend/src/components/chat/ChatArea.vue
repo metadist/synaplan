@@ -115,7 +115,7 @@
     :memories="answers.memories"
     :feedback="answers.feedback"
     :report="answers.report"
-    :report-kind="sharedConversationAccess ? 'shared_content' : 'ai_output'"
+    :report-kind="sharedConversation.foreign.value ? 'shared_content' : 'ai_output'"
   />
 </template>
 
@@ -195,7 +195,7 @@ const isGuestMode = computed(() => !authStore.isAuthenticated && guestStore.isGu
 const runChatId = computed(() => (isGuestMode.value ? guestStore.chatId : chatsStore.activeChatId))
 
 const sharedConversation = useSharedConversation(() => isGuestMode.value)
-const { locked: sharedConversationLocked, access: sharedConversationAccess } = sharedConversation
+const { locked: sharedConversationLocked } = sharedConversation
 // Owner-only writes follow the composer's rule (see useSharedConversation).
 const canRewriteConversation = sharedConversation.canCompose
 

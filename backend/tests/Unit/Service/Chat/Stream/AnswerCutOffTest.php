@@ -44,7 +44,7 @@ final class AnswerCutOffTest extends TestCase
 
     public function testAPubliclySharedChatDoesNotOfferItToItsReader(): void
     {
-        $answer = $this->message('OUT')->setStatus('complete');
+        $answer = $this->message('OUT')->setUserId(7)->setStatus('complete');
         AnswerCutOff::record($answer, 'length');
 
         self::assertFalse($this->formatter()->formatManyForPublicShare([$answer])[0]['truncated']);

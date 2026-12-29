@@ -356,7 +356,20 @@
     "continueFailed": "No se pudo continuar la respuesta. Inténtalo de nuevo.",
     "guestChatKept": "Tu chat de invitado ya está en tus chats.",
     "guestChatPending": "Tu chat de invitado todavía está respondiendo. Aparecerá en tus chats cuando termine.",
-    "guestChatOpen": "Abrir chat"
+    "guestChatOpen": "Abrir chat",
+    "together": {
+      "replyTo": "Respuesta a {name}",
+      "formerMember": "Antiguo miembro",
+      "waiting": "Esperando la respuesta en curso",
+      "takeBack": "Cancelar",
+      "takeBackFailed": "No se pudo cancelar. Inténtalo de nuevo.",
+      "unanswered": "Este mensaje no recibió respuesta.",
+      "stopped": "Detenido antes de que hubiera una respuesta.",
+      "onlyCanAnswer": "Solo {name} puede responder.",
+      "andMore": "{names} y {count} más",
+      "writers": "{names} escriben aquí.",
+      "notUsed": "Aquí no se usan recuerdos ni aplicaciones conectadas."
+    }
   },
   "moderation": {
     "report": {
@@ -1279,8 +1292,13 @@
     "notifySaved": "Preferencia de avisos guardada.",
     "blocked": "No puedo hacer eso. Un administrador lo ha desactivado.",
     "waitingForApproval": "Esperando aprobación",
-    "decidedLine": "{status} por {name} a las {time}",
+    "decidedLine": "{status} por {name} el {time}",
     "requestHeading": "Esta es la solicitud que se enviará.",
+    "requestCut": "La solicitud es más larga de lo que se muestra aquí.",
+    "requestCutFields": "Todos los datos con los que se rellena figuran debajo.",
+    "showWhole": "Mostrar todo el texto",
+    "showLess": "Mostrar menos",
+    "emptyField": "Vacío",
     "mailNotConfigured": "El correo no está configurado. Las solicitudes nuevas aparecen aquí en Aprobaciones.",
     "status": {
       "pending": "En espera",

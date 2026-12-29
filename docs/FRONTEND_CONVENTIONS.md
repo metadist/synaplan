@@ -33,7 +33,7 @@ Always use CSS variables from `frontend/src/style.css`. **NEVER** use Tailwind c
 |----------|-----------|
 | Background | `var(--bg-app)`, `var(--bg-sidebar)`, `var(--bg-chat)`, `var(--bg-card)`, `var(--bg-chip)` |
 | Text | `var(--txt-primary)`, `var(--txt-secondary)`, `var(--brand)`, `var(--brand-light)` |
-| Ink on a brand fill | `var(--on-brand)` (white in light, near-black on the light blue of dark) |
+| Ink on a brand fill | `text-on-brand`, in CSS `var(--on-brand)` (white in light, near-black on the light blue of dark and on the near white of OLED) |
 | Status | `var(--status-{success,warning,error,neutral,info})`, each with `-muted` and `-text` (see [Status colours](#status-colours)) |
 
 A color class such as `bg-brand/10` takes its name from the `@theme` blocks at the top of `style.css`. Tailwind silently drops a name it does not know, and the element stays without the color; `tests/unit/style/unknownColorClasses.spec.ts` finds these. Write a token that has no such name as `bg-[var(--bg-card)]`.
@@ -45,7 +45,7 @@ A color class such as `bg-brand/10` takes its name from the `@theme` blocks at t
 | `surface-card` | Card with subtle shadow |
 | `surface-chip` | Pill with border |
 | `surface-elevated` | Elevated surface |
-| `txt-primary`, `txt-secondary`, `txt-brand` | Text colors |
+| `txt-primary`, `txt-secondary`, `txt-brand` | Text colors. They take a variant (`hover:txt-primary`), but no opacity: the faded ink is `txt-tertiary` |
 | `btn-primary` | Primary button |
 | `hover-surface` | Hover state |
 | `pill`, `pill--active` | Pill buttons |
@@ -56,7 +56,7 @@ A color class such as `bg-brand/10` takes its name from the `@theme` blocks at t
 ### House Classes for Buttons, Inputs & Errors
 
 - **Buttons:** Always use a house class plus explicit padding: `btn-primary px-4 py-2.5 text-sm font-medium` (or `btn-secondary` with the same padding; `btn-danger` with its own radius). Do **not** add `rounded-lg` to `.btn-primary` or `.btn-secondary`, and never render an unstyled raw `<button>`.
-- **Form controls (`input`, `textarea`, `select`):** Always apply `px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm` and the brand focus ring (`focus:outline-none focus:ring-2 focus:ring-[var(--brand)]`). Layout classes alone render an invisible field.
+- **Form controls (`input`, `textarea`, `select`):** Always apply `px-3 py-2 rounded-xl surface-card border border-light-border/30 dark:border-dark-border/20 txt-primary text-sm` and the brand focus ring (`focus:outline-none focus:ring-2 focus:ring-[var(--brand)]`). Layout classes alone render an invisible field. The placeholder needs no class: `--txt-placeholder` colors it.
 - **Error copy:** `var(--danger)` is not defined; use `text-sm text-red-600 dark:text-red-400`.
 - **Contrast & inheritance:** Both light and dark themes must meet WCAG AA (4.5:1 for text, 3:1 for large text and icons). Never recolor `.pill`, `.txt-secondary`, or `.icon-ghost` from an ancestor selector—overlays and tooltips inside that subtree inherit the overridden ink.
 
@@ -76,7 +76,7 @@ the dark ones. The chip and the text-only ink meet AA in all three themes.
 
 - A chip, badge or counter that names a state is a `.status-pill` with one modifier: the `-text` ink on the `-muted` tint. Add `uppercase tracking-wide` or `font-mono` where the content needs it; leave its colours alone.
 - Text on a filled bar uses the `-text` token on the `-muted` background. Never put white on a solid status colour or a 500 shade; it misses AA in at least one theme.
-- Ink on a brand fill is `var(--on-brand)`, not `text-white`: in dark the brand is a light blue.
+- Ink on a brand fill is `text-on-brand`, not `text-white`: in dark the brand is a light blue, in OLED it is near white. `tests/unit/style/brandInk.spec.ts` finds white ink in the class string of the fill; ink on a child, such as an icon, is up to you.
 - Error copy keeps the house style above, `text-sm text-red-600 dark:text-red-400`.
 - Raw Tailwind status ink (`text-green-600`, `dark:text-amber-400`, …) is frozen per file in `frontend/tests/unit/style/rawColorLedger.json`. A file may lose uses, never gain them. The house error copy is not counted when it is written as the pair `text-red-600 dark:text-red-400`; either class alone is.
 - The `@ci` spec `frontend/tests/e2e/tests/contrast.spec.ts` audits the text on Chat, Library, AI settings, Apps, Chat widgets and Statistics in light, dark and OLED, and fails on anything below AA.
@@ -163,8 +163,8 @@ Put a new top-level key in the namespace that already owns its siblings. The map
 
 | File | Top-level keys |
 | ---- | -------------- |
-| `core.json` | announcements, branding, common, cookies, error, forceUpdate, header, iap, loading, models, native, nav, network, notFound, pageTitles, realtime, search, shared, sidebar, system, unsavedChanges, updates, welcome, welcomeUser |
-| `auth.json` | accountDeletion, adminSetup, auth, biometricLock, forcedPasswordChange, guest, localAiDownload, nativeServer, onboarding, setup, setupBanner |
+| `core.json` | aiLiteracyCard, announcements, biometricLock, branding, common, cookies, error, forceUpdate, header, iap, impersonation, loading, models, native, nav, network, notFound, pageTitles, realtime, search, shared, sidebar, system, unsavedChanges, updates, welcome, welcomeUser |
+| `auth.json` | accountDeletion, adminSetup, auth, forcedPasswordChange, guest, localAiDownload, nativeServer, onboarding, setup, setupBanner |
 | `chat.json` | approvals, chat, chatError, chatInput, chatMessage, chatShare, chats, commands, companionLinks, incognito, message, messageRefs, modelMix, moderation, processing, promoTips, selfAware, summary, taskPlan |
 | `files.json` | fileMention, fileSelection, files, rag, storage, vectorStorage |
 | `knowledge.json` | feedback, memories |
@@ -175,7 +175,7 @@ Put a new top-level key in the namespace that already owns its siblings. The map
 | `settings.json` | export, externalLink, limitReached, marketingNews, paywall, profile, settings, subscription, usageTaximeter |
 | `tools.json` | aiAccounts, aiProvider, channels, compute, customTools, jobs, linkedPlatforms, mail, mcpServers, messagesGateway, plugins, tools, tours, workflows |
 
-Do not rename existing dotted keys when adding a file — `$t('config.savedTasks.saveAsTask')` must keep working. The embeddable widget only ships `core` + `chat` + `widgets`; never put widget-visible copy in `admin` / `config` / `tools`. Authenticated chrome (sidebar / mobile nav) always loads `CHROME_I18N_NAMESPACES`, so the links under Library, Incoming and Logout never render as raw keys; a public page inside `MainLayout` puts that list into its own `meta.i18n`. Every route declares its namespaces in `meta.i18n`; `tests/unit/i18n/routeCoverage.spec.ts` follows the component imports of every route and fails when one of them names a text the route does not load, does the same for the chrome and the composables it uses, locks a hand-triaged minimum for what it cannot see (panels from a catalog, texts in composables), and fails on keys absent from the EN catalog.
+Do not rename existing dotted keys when adding a file — `$t('config.savedTasks.saveAsTask')` must keep working. The embeddable widget only ships `core` + `chat` + `widgets`; never put widget-visible copy in `admin` / `config` / `tools`. Authenticated chrome (sidebar / mobile nav) always loads `CHROME_I18N_NAMESPACES`, so the links under Library, Incoming and Logout never render as raw keys; a public page inside `MainLayout` puts that list into its own `meta.i18n`. Every route declares its namespaces in `meta.i18n`; `tests/unit/i18n/routeCoverage.spec.ts` follows the component imports of every route and fails when one of them names a text the route does not load, does the same for the chrome and the composables it uses, keeps what `App.vue` lays over every page on `core` texts, locks a hand-triaged minimum for what it cannot see (panels from a catalog, texts in composables), and fails on keys absent from the EN catalog.
 
 `tests/unit/i18n/localeParity.spec.ts` still gates full-tree key parity against `localeParityBaseline.json`, a frozen ledger of pre-existing drift. Add an English-only key and the suite fails, naming the key. When you translate a key that is listed in the ledger, remove it from the ledger in the same change — the comparison is exact, so the debt can only shrink.
 

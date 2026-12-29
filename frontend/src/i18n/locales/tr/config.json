@@ -52,6 +52,7 @@
       "overviewLoading": "Kayıtlı görevler yükleniyor…",
       "overviewEmpty": "Henüz görev yok. Bir tane oluşturun ve örneğin her sabah çalışmasını sağlayın.",
       "loadFailed": "Kayıtlı görevler yüklenemedi.",
+      "sharedLoadFailed": "Sizinle paylaşılan görevler yüklenemedi.",
       "delete": "Sil",
       "deleteConfirm": "\"{name}\" kayıtlı görevi silinsin mi? Bu görevin paylaşımları da kaldırılır.",
       "deleteSuccess": "Kayıtlı görev silindi",
@@ -519,6 +520,7 @@
       "aiModel": "AI Modeli",
       "aiModelHelp": "Bu prompt için hangi AI modelini kullanacağınızı seçin. Modeller yeteneklerine göre gruplandırılmıştır.",
       "automated": "Otomatik (En İyi Model)",
+      "aiModelDefault": "Varsayılan model",
       "availableTools": "Araçlar",
       "availableToolsHelp": "Bu promptu kullanırken mevcut olacak araçları etkinleştirin",
       "internetSearch": {

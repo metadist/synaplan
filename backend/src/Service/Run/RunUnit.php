@@ -13,9 +13,6 @@ namespace App\Service\Run;
  */
 final readonly class RunUnit
 {
-    /** Gap before the next unit, so one run cannot fill the queue. */
-    public const GAP_MS = 3_000;
-
     public function __construct(
         private RunCheckpointStore $store,
         private RunUnitHandler $handler,
@@ -51,7 +48,7 @@ final readonly class RunUnit
         }
         $this->handler->after($state, $unit, $result);
         if (!$state->isTerminal() && null !== $result->next) {
-            $this->bus->dispatch($runId, $result->next, $state->expectedSeq(), self::GAP_MS);
+            $this->bus->dispatch($runId, $result->next, $state->expectedSeq(), $this->handler->gapMs($state));
         }
     }
 

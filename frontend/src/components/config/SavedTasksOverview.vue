@@ -31,6 +31,7 @@ const tasks = ref<SavedTask[]>([])
 const sharedItems = ref<IamSharedItem[]>([])
 const filterShared = ref(false)
 const loading = ref(true)
+const loadFailed = ref(false)
 const activeTab = ref<OverviewTab>('tasks')
 const watchesAvailable = ref(true)
 const watchCount = ref(0)
@@ -87,19 +88,17 @@ const load = async () => {
     return
   }
   loading.value = true
-  try {
-    tasks.value = await savedTasksApi.list()
-    if (isIamSharingEnabled()) {
-      sharedItems.value = await iamApi.listSharedWithMe('saved_task')
-    } else {
-      sharedItems.value = []
-    }
-  } catch {
-    showError(t('config.savedTasks.loadFailed'))
-    tasks.value = []
-  } finally {
-    loading.value = false
+  const [own, shared] = await Promise.allSettled([
+    savedTasksApi.list(),
+    isIamSharingEnabled() ? iamApi.listSharedWithMe('saved_task') : [],
+  ])
+  tasks.value = own.status === 'fulfilled' ? own.value : []
+  loadFailed.value = own.status === 'rejected'
+  sharedItems.value = shared.status === 'fulfilled' ? shared.value : []
+  if (shared.status === 'rejected') {
+    showError(t('config.savedTasks.sharedLoadFailed'))
   }
+  loading.value = false
   await revealHighlightedTask()
 }
 
@@ -218,7 +217,7 @@ watch(highlightedTaskId, () => {
           class="px-3 py-1.5 rounded-full text-sm font-medium"
           :class="
             filterShared
-              ? 'bg-[var(--brand)] text-white'
+              ? 'bg-[var(--brand)] text-on-brand'
               : 'surface-chip txt-secondary hover:txt-primary'
           "
           data-testid="btn-shared-with-me"
@@ -228,8 +227,15 @@ watch(highlightedTaskId, () => {
           <span class="ml-1 text-xs">{{ sharedItems.length }}</span>
         </button>
 
+        <!-- Also above a task made after the load failed: the list is not complete. -->
         <EmptyState
-          v-if="!filterShared && tasks.length === 0"
+          v-if="!filterShared && loadFailed"
+          :title="$t('config.savedTasks.loadFailed')"
+          test-id="saved-tasks-load-failed"
+        />
+
+        <EmptyState
+          v-if="!filterShared && tasks.length === 0 && !loadFailed"
           :title="$t('config.savedTasks.overviewEmpty')"
           :hint="$t('config.savedTasks.overviewEmptyHint')"
           :action-label="$t('config.savedTasks.newTask.open')"
@@ -251,7 +257,7 @@ watch(highlightedTaskId, () => {
           </li>
         </ul>
 
-        <ul v-else class="space-y-4">
+        <ul v-else-if="tasks.length > 0" class="space-y-4">
           <li
             v-for="task in tasks"
             :key="task.id"

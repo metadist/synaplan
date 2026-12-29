@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "5caa5c2f6752589014a7c169722aced2",
+    "content-hash": "5054a6c718262dfec76e73f0e6e38104",
     "packages": [
         {
             "name": "api-platform/doctrine-common",
@@ -14710,26 +14710,24 @@
         },
         {
             "name": "web-token/jwt-library",
-            "version": "4.4.0",
+            "version": "5.0.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/web-token/jwt-library.git",
-                "reference": "72aa2ebbd6ff7e53d411346e7a27dfcd53e4ccf4"
+                "reference": "186a9a434225757c339546d6e0ef4fffbf6f789c"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/web-token/jwt-library/zipball/72aa2ebbd6ff7e53d411346e7a27dfcd53e4ccf4",
-                "reference": "72aa2ebbd6ff7e53d411346e7a27dfcd53e4ccf4",
+                "url": "https://api.github.com/repos/web-token/jwt-library/zipball/186a9a434225757c339546d6e0ef4fffbf6f789c",
+                "reference": "186a9a434225757c339546d6e0ef4fffbf6f789c",
                 "shasum": ""
             },
             "require": {
-                "brick/math": "^0.12 || ^0.13 || ^0.14 || ^0.15 || ^0.16 || ^0.17 || ^0.18 || ^0.19 || ^0.20 || ^1.0",
-                "php": ">=8.2",
+                "brick/math": "^0.18 || ^0.19 || ^0.20 || ^1.0",
+                "php": ">=8.4",
                 "psr/clock": "^1.0",
                 "spomky-labs/pki-framework": "^1.2.1",
-                "symfony/deprecation-contracts": "^2.5 || ^3.0",
-                "web-token/jwt-rsa15": "^4.3",
-                "web-token/jwt-unsecured": "^4.3"
+                "symfony/deprecation-contracts": "^2.5 || ^3.0"
             },
             "conflict": {
                 "spomky-labs/jose": "*"
@@ -14738,11 +14736,13 @@
                 "ext-bcmath": "GMP or BCMath is highly recommended to improve the library performance",
                 "ext-gmp": "GMP or BCMath is highly recommended to improve the library performance",
                 "ext-openssl": "For key management (creation, optimization, etc.) and some algorithms (AES, RSA, ECDSA, etc.)",
-                "ext-sodium": "Sodium is required for OKP key creation, EdDSA signature algorithm and ECDH-ES key encryption with OKP keys",
-                "paragonie/sodium_compat": "Sodium is required for OKP key creation, EdDSA signature algorithm and ECDH-ES key encryption with OKP keys",
+                "ext-sodium": "Preferred backend of the Ed25519 and X25519 OKP keys; ext-openssl serves the four OKP curves otherwise",
+                "paragonie/sodium_compat": "Derives the public key of an Ed25519 private key that has no \"x\" parameter when it is signed with sodium",
                 "spomky-labs/aes-key-wrap": "For all Key Wrapping algorithms (AxxxKW, AxxxGCMKW, PBES2-HSxxx+AyyyKW...)",
                 "symfony/console": "Needed to use console commands",
-                "symfony/http-client": "To enable JKU/X5U support."
+                "symfony/http-client": "To enable JKU/X5U support.",
+                "web-token/jwt-rsa15": "For the RSA1_5 key encryption algorithm, which only legacy systems should need",
+                "web-token/jwt-unsecured": "For the \"none\" algorithm of unsecured JWS"
             },
             "type": "library",
             "autoload": {
@@ -14785,7 +14785,7 @@
                 "symfony"
             ],
             "support": {
-                "source": "https://github.com/web-token/jwt-library/tree/4.4.0"
+                "source": "https://github.com/web-token/jwt-library/tree/5.0.0"
             },
             "funding": [
                 {
@@ -14797,136 +14797,8 @@
                     "type": "patreon"
                 }
             ],
-            "time": "2026-12-24T17:38:06+00:00",
-            "published-time": "2026-12-24T17:58:34+00:00"
-        },
-        {
-            "name": "web-token/jwt-rsa15",
-            "version": "4.3.1",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/web-token/jwt-rsa15.git",
-                "reference": "a5b6ab912f9d9d775a09612e504a9d97c98bb644"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/web-token/jwt-rsa15/zipball/a5b6ab912f9d9d775a09612e504a9d97c98bb644",
-                "reference": "a5b6ab912f9d9d775a09612e504a9d97c98bb644",
-                "shasum": ""
-            },
-            "require": {
-                "php": ">=8.2",
-                "web-token/jwt-library": "^4.3"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "Jose\\Rsa15\\": ""
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Florent Morselli",
-                    "homepage": "https://github.com/Spomky"
-                },
-                {
-                    "name": "All contributors",
-                    "homepage": "https://github.com/web-token/jwt-framework/contributors"
-                }
-            ],
-            "description": "The RSA1_5 key encryption algorithm for the JWT Framework.",
-            "homepage": "https://github.com/web-token",
-            "keywords": [
-                "JOSE",
-                "JWE",
-                "JWK",
-                "JWKSet",
-                "JWS",
-                "Jot",
-                "RFC7515",
-                "RFC7516",
-                "RFC7517",
-                "RFC7518",
-                "RFC7519",
-                "RFC7520",
-                "bundle",
-                "jwa",
-                "jwt",
-                "symfony"
-            ],
-            "support": {
-                "source": "https://github.com/web-token/jwt-rsa15/tree/4.3.1"
-            },
-            "time": "2026-08-29T19:33:34+00:00",
-            "published-time": "2026-12-04T09:05:13+00:00"
-        },
-        {
-            "name": "web-token/jwt-unsecured",
-            "version": "4.3.1",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/web-token/jwt-unsecured.git",
-                "reference": "0e092afc284993f80d57f7645385c212bb04f929"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/web-token/jwt-unsecured/zipball/0e092afc284993f80d57f7645385c212bb04f929",
-                "reference": "0e092afc284993f80d57f7645385c212bb04f929",
-                "shasum": ""
-            },
-            "require": {
-                "php": ">=8.2",
-                "web-token/jwt-library": "^4.3"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "Jose\\Unsecured\\": ""
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Florent Morselli",
-                    "homepage": "https://github.com/Spomky"
-                },
-                {
-                    "name": "All contributors",
-                    "homepage": "https://github.com/web-token/jwt-framework/contributors"
-                }
-            ],
-            "description": "Unsecured JWS (the \"none\" algorithm) for the JWT Framework.",
-            "homepage": "https://github.com/web-token",
-            "keywords": [
-                "JOSE",
-                "JWE",
-                "JWK",
-                "JWKSet",
-                "JWS",
-                "Jot",
-                "RFC7515",
-                "RFC7516",
-                "RFC7517",
-                "RFC7518",
-                "RFC7519",
-                "RFC7520",
-                "bundle",
-                "jwa",
-                "jwt",
-                "symfony"
-            ],
-            "support": {
-                "source": "https://github.com/web-token/jwt-unsecured/tree/4.3.1"
-            },
-            "time": "2026-11-08T12:30:03+00:00",
-            "published-time": "2026-12-04T09:05:13+00:00"
+            "time": "2026-12-25T14:09:31+00:00",
+            "published-time": "2026-12-25T14:48:12+00:00"
         },
         {
             "name": "webklex/php-imap",

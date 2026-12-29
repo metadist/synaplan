@@ -266,7 +266,7 @@
                 </button>
                 <button
                   type="button"
-                  class="px-3 py-1 rounded-xl border border-light-border/30 dark:border-dark-border/20 txt-secondary text-xs font-medium hover:txt-primary transition"
+                  class="px-3 py-1 rounded-xl border border-light-border/30 dark:border-dark-border/20 txt-secondary text-xs font-medium enabled:hover:txt-primary transition"
                   :disabled="rowTestingName === ep.name"
                   @click="testExisting(ep)"
                 >

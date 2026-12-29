@@ -6,7 +6,7 @@
         {{ t('admin.systemInfo.title') }}
       </h2>
       <button
-        class="p-2 rounded-xl txt-secondary hover:txt-primary hover:bg-black/5 dark:hover:bg-white/5 transition-colors disabled:opacity-50"
+        class="p-2 rounded-xl txt-secondary enabled:hover:txt-primary hover:bg-black/5 dark:hover:bg-white/5 transition-colors disabled:opacity-50"
         :disabled="loading"
         :title="t('admin.systemInfo.refresh')"
         data-testid="btn-refresh"
@@ -18,7 +18,7 @@
 
     <div v-if="loading && !info" class="flex justify-center py-10" data-testid="loading">
       <div
-        class="w-8 h-8 border-4 border-gray-300 dark:border-gray-600 border-t-[var(--brand)] rounded-full animate-spin"
+        class="w-8 h-8 border-4 border-gray-300 dark:border-gray-600 border-t-[var(--brand)] dark:border-t-[var(--brand)] rounded-full animate-spin"
       />
     </div>
 

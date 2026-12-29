@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { getUsageSummary } from '@/api/usageApi'
 import { useConfigStore } from '@/stores/config'
 import { useAuthStore } from '@/stores/auth'
+import { isOwnTurn, type PeopledMessage } from '@/utils/messagePeople'
 
 /**
  * Per-message usage payload, shared shape between the SSE `complete` event and
@@ -28,7 +29,7 @@ export interface UsageTotals {
 }
 
 /** A minimal structural view of a chat message for session reconstruction. */
-export interface UsageSessionMessage {
+export interface UsageSessionMessage extends PeopledMessage {
   role: 'user' | 'assistant'
   usage?: MessageUsage | null
   /** Auxiliary usage of the turn (sorting/routing call, media renders, TTS). */
@@ -341,7 +342,7 @@ export const useUsageTaximeterStore = defineStore('usageTaximeter', () => {
   /**
    * Rebuild the session from the loaded chat history (chat switch / reload).
    * Resets the session first, then folds in every assistant `usage` and counts
-   * user prompts. Day totals are NOT touched (they come from the server).
+   * the reader's own prompts. Day totals are NOT touched (server truth).
    */
   function seedFromHistory(messages: UsageSessionMessage[]): void {
     resetSession()
@@ -349,7 +350,7 @@ export const useUsageTaximeterStore = defineStore('usageTaximeter', () => {
     for (const message of messages) {
       order += 1
       if (message.role === 'user') {
-        promptCount.value += 1
+        if (isOwnTurn(message, authStore.user?.id ?? null)) promptCount.value += 1
       } else if (message.role === 'assistant') {
         const atMs = toEpochMs(message.timestamp, order)
         if (message.usage) {

@@ -214,7 +214,7 @@
             v-if="quoting.pendingQuote.value"
             :quote="quoting.pendingQuote.value"
             class="mb-2"
-            @remove="quoting.clearPendingQuote"
+            @remove="quoting.removePendingQuote($event, replyInputRef)"
           />
           <div class="flex gap-2">
             <textarea

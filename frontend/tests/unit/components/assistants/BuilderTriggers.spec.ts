@@ -198,6 +198,35 @@ describe('BuilderTriggers', () => {
     )
   })
 
+  it('says that switching off counts from the next publish while the task is still on', async () => {
+    answerRows([
+      { id: 'sch-1', kind: 'schedule', status: 'on', savedTaskId: 12, live: true },
+      { id: 'sch-2', kind: 'schedule', status: 'off', savedTaskId: 13, live: true },
+      { id: 'sch-3', kind: 'schedule', status: 'on', savedTaskId: 15, live: false },
+      { id: 'mail-1', kind: 'mail', status: 'on', savedTaskId: 14, live: true },
+    ])
+    const { wrapper } = mountTriggers({
+      events: [{ id: 'mail-1', kind: 'mail', mailbox: '4:7', rule: {}, enabled: false }],
+      schedules: [
+        { id: 'sch-1', name: 'Morning news', enabled: true },
+        { id: 'sch-2', name: 'Evening news', enabled: false },
+        { id: 'sch-3', name: 'Turned on by its owner', enabled: false },
+      ],
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="hint-off-after-publish-sch-1"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="hint-off-after-publish-sch-2"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="hint-off-after-publish-sch-3"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="hint-off-after-publish-mail-1"]').text()).toContain(
+      'Until then its task stays on.'
+    )
+
+    await wrapper.get('[data-testid="row-schedule-sch-1"] input[type="checkbox"]').setValue(false)
+    expect(wrapper.get('[data-testid="hint-off-after-publish-sch-1"]').text()).toBe(
+      'This takes effect when you publish the agent. Until then its task stays on.'
+    )
+  })
+
   it('shows only the checkbox for a trigger the server answers no row for', async () => {
     answerRows([{ id: 'sch-other', kind: 'schedule', status: 'off', savedTaskId: 12 }])
     const { wrapper } = mountTriggers({

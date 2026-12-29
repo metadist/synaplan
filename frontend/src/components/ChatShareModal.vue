@@ -233,6 +233,7 @@ import { ref, computed, watch, toRef } from 'vue'
 import { useChatsStore } from '@/stores/chats'
 import { useEscapeKey } from '@/composables/useEscapeKey'
 import { useNotification } from '@/composables/useNotification'
+import { canShareChats } from '@/composables/useChatWelcome'
 import { buildChatShareUrl } from '@/utils/urlHelper'
 import { ApiError } from '@/services/api/httpClient'
 import { CONTENT_BLOCKED } from '@/services/api/moderationApi'
@@ -346,6 +347,8 @@ const revoke = async () => {
     }
     showSuccess('Public access revoked')
     emit('unshared')
+    // With sharing switched off there is nothing left to do here.
+    if (!canShareChats()) close()
   } catch (error) {
     console.error('Failed to revoke share:', error)
     showError('Failed to revoke access')

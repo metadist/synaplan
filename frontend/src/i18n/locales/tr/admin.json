@@ -348,15 +348,7 @@
       "startFailed": "Kimliğe bürünme başlatılamadı",
       "disabled": "Bu kuruluşta başka bir kullanıcı olarak görüntüleme kapalı.",
       "disabledTitle": "Başka bir kullanıcı olarak görüntüleme kapalı",
-      "cannotImpersonateSelf": "Kendi kimliğine bürünemezsin.",
-      "banner": {
-        "viewing": "{email} olarak görüntüleniyor",
-        "adminLabel": "Yönetici oturumu: {email}",
-        "exitButton": "Çık",
-        "exitButtonTitle": "Yönetici oturumunu geri yükle"
-      },
-      "stopped": "Yönetici oturumu geri yüklendi.",
-      "stopFailed": "Kimliğe bürünme sonlandırılamadı"
+      "cannotImpersonateSelf": "Kendi kimliğine bürünemezsin."
     },
     "prompts": {
       "shortDesc": "Kısa Açıklama",
@@ -1293,10 +1285,7 @@
     "title": "Kullanıcılar",
     "subtitle": "Bu sunucudaki hesaplar, gruplar, kurallar ve bildirilen içerikler.",
     "literacy": {
-      "ask": "Kuruluşunuz «Yapay zekayı iyi kullanmak» metnini okumanızı istiyor (8 dakika).",
-      "read": "Şimdi oku",
       "done": "Bunu okudum",
-      "remind": "Yarın hatırlat",
       "switch": "Herkesten «Yapay zekayı iyi kullanmak» metnini okumasını iste",
       "consequence": "Bunu açmak, kuruluşunuzdaki herkesten «Yapay zekayı iyi kullanmak» metnini bir kez okumasını ister. Kimse engellenmez.",
       "count": "{total} kişiden {confirmed} onayladı",
@@ -1473,8 +1462,8 @@
           "document": "{who}, {tool} ile bir belgeyi düzenledi. {outcome}.",
           "mcp": "{who}, bağlı bir sunucuda {tool} çalıştırdı. {outcome}.",
           "custom": "{who}, {tool} aracını çağırdı. {outcome}.",
-          "compute": "{who}, {tool} ile kod çalıştırdı. {outcome}.",
-          "skill": "{who}, {tool} becerisini kullandı. {outcome}.",
+          "compute": "{who} kod çalıştırdı. {outcome}.",
+          "skill": "{who}, “{tool}” becerisini kullandı. {outcome}.",
           "plugin": "{who} bir uygulama aracı kullandı, {tool}. {outcome}.",
           "builtin": "{who} yerleşik bir araç kullandı, {tool}. {outcome}.",
           "unknown": "{who}, {tool} çalıştırdı. {outcome}."
@@ -1628,7 +1617,8 @@
       "read": "Görüntüleyebilir",
       "use": "Kullanabilir",
       "edit": "Düzenleyebilir",
-      "manage": "Yönetebilir"
+      "manage": "Yönetebilir",
+      "write": "Yazabilir"
     },
     "share": "Paylaş",
     "sharedWithMe": "Benimle paylaşılan",
@@ -1746,7 +1736,8 @@
       "consequence": {
         "conversation": {
           "read": "Görebilir — bu sohbeti yalnızca okuyabilirler.",
-          "use": "Kullanabilir — bu sohbete kendi kopyaları olarak devam edebilirler."
+          "use": "Kullanabilir — bu sohbete kendi kopyaları olarak devam edebilirler.",
+          "edit": "Yazabilir — bu sohbete yazabilir. Anılarınız ve uygulamalarınız burada kullanılmaz."
         },
         "knowledge_folder": {
           "read": "Görebilir — klasörü görebilirler.",
@@ -1775,7 +1766,10 @@
         "assistant": "Ajanlar → Benimle paylaşılan altında bulacaklar.",
         "saved_task": "Otomasyonlar altında şablon olarak kullanabilirler.",
         "widget": "Sohbet Widgetları listesinde bulurlar."
-      }
+      },
+      "writerSeesAll": "Bu sohbette şimdiye kadar yazılan her şeyi görecek.",
+      "writeNotPossible": "Birlikte yazmak yalnızca bir projedeki sohbette mümkündür. Hiçbir şey değiştirilmedi.",
+      "removeConfirmWriter": "{name} kaldırılsın mı? Bu sohbeti kaybeder. Yazdıkları kalır."
     }
   },
   "modules": {

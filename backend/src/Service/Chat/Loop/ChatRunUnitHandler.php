@@ -40,6 +40,15 @@ final readonly class ChatRunUnitHandler implements RunUnitHandler
     private const MAX_CALL_SECONDS = 1_800;
 
     /**
+     * The person waits for the answer, so the gap between two steps is only
+     * as long as a worker needs to ask its other queues.
+     */
+    public const GAP_MS = 100;
+
+    /** Before a failed model call is tried once more: a short fault of the provider has passed by then. */
+    public const RETRY_GAP_MS = 3_000;
+
+    /**
      * A lost lock (the person's next message writes the same chat) ends a
      * try, not the answer: the manager is opened again and the run settled
      * again. Posting and the row are safe to repeat.
@@ -69,13 +78,20 @@ final readonly class ChatRunUnitHandler implements RunUnitHandler
         return self::LEASE_MS;
     }
 
+    public function gapMs(RunState $state): int
+    {
+        return 0 < self::chat($state)->modelFailures ? self::RETRY_GAP_MS : self::GAP_MS;
+    }
+
     public function run(RunState $state, string $unit, RunClaim $claim): RunUnitResult
     {
         $chat = self::chat($state);
         try {
             return $this->connections->during($claim->renew(...), self::RENEW_SECONDS, self::MAX_CALL_SECONDS, function () use ($chat, $claim): RunUnitResult {
+                $approved = $chat->approvedCall();
                 $next = $this->step->run($chat, $claim);
                 if (null === $next) {
+                    $this->noteNotRun($chat, $approved, $claim);
                     $this->checkBeforeDelivery($chat);
                 }
 
@@ -103,8 +119,8 @@ final readonly class ChatRunUnitHandler implements RunUnitHandler
     /**
      * Deliver a finished run, then bring the row up to date. A page with no
      * stream open reads the chat again once the row says the run ended, so
-     * the answer is posted first. A run that ended while it waited leaves no
-     * approval card open. Never throws: the checkpoint is already written.
+     * the answer is posted first. A run that ended leaves no approval open.
+     * Never throws: the checkpoint is already written.
      *
      * @return bool true when nothing is left to do: the answer is in its chat
      *              (or the run has none to post) and the row is up to date
@@ -128,9 +144,8 @@ final readonly class ChatRunUnitHandler implements RunUnitHandler
     /** One try; a lost lock or a closed manager goes to {@see settle()} to try again. */
     private function settleOnce(ChatRunState $state): bool
     {
-        $delivered = true;
         try {
-            $this->delivery->deliver($state);
+            $delivered = $this->delivery->deliver($state) || $this->delivery->isDone($state);
         } catch (RetryableException|EntityManagerClosed $e) {
             throw $e;
         } catch (\Throwable $e) {
@@ -140,7 +155,7 @@ final readonly class ChatRunUnitHandler implements RunUnitHandler
         try {
             $this->records->sync($state);
             if ($state->isTerminal()) {
-                $this->approvals->expireOpen($state->runId);
+                $this->approvals->closeOpen($state->runId);
             }
             if (ChatRunEnd::StoppedByUser === $state->end) {
                 // Stop means stop: a film still being made is not made, and not charged.
@@ -155,6 +170,21 @@ final readonly class ChatRunUnitHandler implements RunUnitHandler
         }
 
         return $delivered;
+    }
+
+    /**
+     * The run ended before the action its person had approved, for example
+     * because long runs were switched off meanwhile. The sentence for why it
+     * ended does not tell what became of that action. A person who stopped
+     * the run is told nothing more. After a lost unit nobody knows whether
+     * the action ran, so nothing is said about it.
+     */
+    private function noteNotRun(ChatRunState $state, ?int $approvalId, RunClaim $claim): void
+    {
+        if (null !== $approvalId && $state->isTerminal() && null === $state->answer
+            && ChatRunEnd::StoppedByUser !== $state->end && $this->approvals->isUnused($approvalId) && !$claim->wasLostBefore()) {
+            $state->note = ChatRunNotRun::sentence($state->locale);
+        }
     }
 
     /** The check never keeps an answer from its chat: when it breaks, the answer goes as the model wrote it. */

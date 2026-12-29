@@ -58,7 +58,7 @@ final class ApprovalRequestHeadersTest extends WebTestCase
     public function testARequestWithoutHeadersCarriesAnEmptyObject(string $method, string $path): void
     {
         self::assertStringContainsString(
-            '"resolvedRequest":{"method":"POST","url":"https:\/\/tools.example.com\/notes","headers":{},"body":null}',
+            '"resolvedRequest":{"method":"POST","url":"https:\/\/tools.example.com\/notes","headers":{},"body":null,"bodyCut":false}',
             $this->responseForStoredHeaders([], $method, $path),
         );
     }
@@ -71,7 +71,7 @@ final class ApprovalRequestHeadersTest extends WebTestCase
     public function testHeadersStoredAsAListCarryAnObjectOfNamesAndValues(string $method, string $path): void
     {
         self::assertStringContainsString(
-            '"resolvedRequest":{"method":"POST","url":"https:\/\/tools.example.com\/notes","headers":{"X-Tenant":"acme"},"body":null}',
+            '"resolvedRequest":{"method":"POST","url":"https:\/\/tools.example.com\/notes","headers":{"X-Tenant":"acme"},"body":null,"bodyCut":false}',
             $this->responseForStoredHeaders(['X-Tenant: acme'], $method, $path),
         );
     }

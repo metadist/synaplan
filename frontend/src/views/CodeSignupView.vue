@@ -74,7 +74,7 @@
               type="email"
               required
               autocomplete="email"
-              class="w-full px-4 py-3 rounded-xl surface-chip txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-colors border-0"
+              class="w-full px-4 py-3 rounded-xl surface-chip txt-primary focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-colors border-0"
               data-testid="input-email"
             />
           </div>
@@ -89,7 +89,7 @@
               required
               autocapitalize="characters"
               autocomplete="off"
-              class="w-full px-4 py-3 rounded-xl surface-chip txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-colors border-0"
+              class="w-full px-4 py-3 rounded-xl surface-chip txt-primary focus:outline-none focus:ring-2 focus:ring-[var(--brand)] transition-colors border-0"
               data-testid="input-code"
             />
           </div>

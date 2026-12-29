@@ -9,7 +9,7 @@
     role="dialog"
     aria-labelledby="ai-literacy-ask"
   >
-    <p id="ai-literacy-ask" class="text-sm txt-primary">{{ t('people.literacy.ask') }}</p>
+    <p id="ai-literacy-ask" class="text-sm txt-primary">{{ t('aiLiteracyCard.ask') }}</p>
     <div class="flex flex-wrap gap-2">
       <button
         type="button"
@@ -17,7 +17,7 @@
         data-testid="btn-literacy-read"
         @click="readNow"
       >
-        {{ t('people.literacy.read') }}
+        {{ t('aiLiteracyCard.read') }}
       </button>
       <button
         type="button"
@@ -25,7 +25,7 @@
         data-testid="btn-literacy-remind"
         @click="remind"
       >
-        {{ t('people.literacy.remind') }}
+        {{ t('aiLiteracyCard.remind') }}
       </button>
     </div>
   </div>

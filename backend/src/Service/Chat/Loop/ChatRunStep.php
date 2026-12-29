@@ -141,7 +141,7 @@ final readonly class ChatRunStep
         }
         if (null === $reason && $check->nearlyUsed && !$state->budgetNudged) {
             $state->budgetNudged = true;
-            $state->messages[] = ['role' => 'user', 'content' => ChatRunCostGuard::NEARLY_USED];
+            $state->messages[] = ['role' => 'user', 'content' => ChatRunCostGuard::note($state->shared)];
         }
         if (null === $reason && ChatRunState::MODE_FREE === $state->mode && $this->stall->check($state, $this->events)) {
             if (ChatRunSecondTry::left($state)) {
@@ -215,7 +215,7 @@ final readonly class ChatRunStep
             : [[...$this->tools->declarations($scope, $state->opened), ChatLoopTools::updatePlan(), ChatRunQuestions::declaration()], 'auto'];
         $request = match ($state->mode) {
             ChatRunState::MODE_FINISH => ChatRunFinish::request($state),
-            ChatRunState::MODE_WRAP_UP => ChatRunWrapUp::instruction($state->wrapUp ?? ChatRunEnd::PayerEmpty),
+            ChatRunState::MODE_WRAP_UP => ChatRunWrapUp::instruction($state->wrapUp ?? ChatRunEnd::PayerEmpty, $state->shared),
             default => null,
         };
         if (null !== $request) {

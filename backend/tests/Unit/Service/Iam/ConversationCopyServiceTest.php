@@ -12,6 +12,7 @@ use App\Repository\FileRepository;
 use App\Repository\MessageRepository;
 use App\Service\Iam\ConversationCopyService;
 use App\Service\RAG\RagScopeResolver;
+use App\Tests\Support\ChatOfOnePerson;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 
@@ -43,7 +44,7 @@ final class ConversationCopyServiceTest extends TestCase
         });
         $em->method('flush');
 
-        $service = new ConversationCopyService($em, $messages, $files);
+        $service = new ConversationCopyService($em, $messages, $files, ChatOfOnePerson::shared());
         $member = $this->createMock(User::class);
         $member->method('getId')->willReturn(7);
 
@@ -80,7 +81,7 @@ final class ConversationCopyServiceTest extends TestCase
 
         $member = $this->createStub(User::class);
         $member->method('getId')->willReturn(7);
-        (new ConversationCopyService($em, $messages, $files))->copyForUser($source, $member);
+        (new ConversationCopyService($em, $messages, $files, ChatOfOnePerson::shared()))->copyForUser($source, $member);
 
         $copied = array_values(array_filter($persisted, static fn (object $e): bool => $e instanceof Message));
         self::assertCount(1, $copied);
@@ -107,7 +108,7 @@ final class ConversationCopyServiceTest extends TestCase
 
         $member = $this->createStub(User::class);
         $member->method('getId')->willReturn(7);
-        (new ConversationCopyService($em, $messages, $files))->copyForUser((new Chat())->setUserId(1)->setTitle('Written together'), $member);
+        (new ConversationCopyService($em, $messages, $files, ChatOfOnePerson::shared()))->copyForUser((new Chat())->setUserId(1)->setTitle('Written together'), $member);
 
         $copied = array_values(array_filter($persisted, static fn (object $e): bool => $e instanceof Message));
         self::assertSame(['0', '0', '0', null, null], array_map(static fn (Message $m): ?string => $m->getMeta(MessageMeta::KEY_PROJECT), $copied));
@@ -138,7 +139,7 @@ final class ConversationCopyServiceTest extends TestCase
         });
         $em->method('flush');
 
-        $service = new ConversationCopyService($em, $messages, $files);
+        $service = new ConversationCopyService($em, $messages, $files, ChatOfOnePerson::shared());
         $member = $this->createMock(User::class);
         $member->method('getId')->willReturn(7);
 

@@ -96,13 +96,17 @@ describe('ConversationFilesBar', () => {
     expect(toggle.attributes('aria-expanded')).toBe('false')
   })
 
-  it('does not emit attach when the surface is read-only', async () => {
+  it('only opens files for somebody who may not write, and says so on the button', async () => {
     const wrapper = mountBar([contract], false)
 
-    await wrapper.get('[data-testid="conversation-files-toggle"]').trigger('click')
+    const toggle = wrapper.get('[data-testid="conversation-files-toggle"]')
+    expect(toggle.text()).toBe('1 file')
+    await toggle.trigger('click')
     await wrapper.get('[data-testid="conversation-file-chip"]').trigger('click')
 
-    expect(wrapper.emitted('attach')).toBeUndefined()
+    expect(wrapper.emitted('preview')?.[0]).toEqual([contract])
+    expect(wrapper.find('[data-testid="conversation-file-reattach"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Questions you ask')
   })
 
   it('removes a file from the open list without closing it', async () => {

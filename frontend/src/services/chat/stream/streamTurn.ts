@@ -144,6 +144,8 @@ export interface ChatActivity {
 export interface TurnOutcome {
   recordVersion(backendMessageId: number): void
   restoreUnpersistedEdit(): void
+  /** The answer comes from a worker, once the ones before it are written. */
+  answerLater(): void
   /** A busy refusal: text back into the composer, with a Try again that resends it. */
   busyRefused(text: string): void
   scheduleMemoryPoll(backendMessageId: number): void

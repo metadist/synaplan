@@ -356,7 +356,20 @@
     "continueFailed": "Yanıt sürdürülemedi. Tekrar deneyin.",
     "guestChatKept": "Misafir sohbetin artık sohbetlerinde.",
     "guestChatPending": "Misafir sohbetin hâlâ yanıt veriyor. Tamamlanınca sohbetlerinde görünecek.",
-    "guestChatOpen": "Sohbeti aç"
+    "guestChatOpen": "Sohbeti aç",
+    "together": {
+      "replyTo": "{name} için yanıt",
+      "formerMember": "Eski üye",
+      "waiting": "Süren yanıt bekleniyor",
+      "takeBack": "İptal et",
+      "takeBackFailed": "İptal edilemedi. Lütfen tekrar deneyin.",
+      "unanswered": "Bu mesaj yanıt almadı.",
+      "stopped": "Yanıt gelmeden durduruldu.",
+      "onlyCanAnswer": "Bunu yalnızca {name} yanıtlayabilir.",
+      "andMore": "{names} ve {count} kişi daha",
+      "writers": "{names} burada yazıyor.",
+      "notUsed": "Anılar ve bağlı uygulamalar burada kullanılmaz."
+    }
   },
   "moderation": {
     "report": {
@@ -1281,6 +1294,11 @@
     "waitingForApproval": "Onay bekleniyor",
     "decidedLine": "{status}, {name} tarafından {time}",
     "requestHeading": "Gönderilecek istek budur.",
+    "requestCut": "İstek burada gösterilenden daha uzun.",
+    "requestCutFields": "İçine yazılan tüm değerler aşağıda listeleniyor.",
+    "showWhole": "Metnin tamamını göster",
+    "showLess": "Daha az göster",
+    "emptyField": "Boş",
     "mailNotConfigured": "E-posta ayarlı değil. Yeni istekler burada Onaylar bölümünde görünür.",
     "status": {
       "pending": "Bekliyor",

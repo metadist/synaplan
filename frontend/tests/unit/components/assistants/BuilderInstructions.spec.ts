@@ -3,7 +3,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createI18n } from 'vue-i18n'
 import BuilderInstructions from '@/components/assistants/BuilderInstructions.vue'
-import { emptyAgentDraft, type Agent } from '@/services/api/agentsApi'
+import { agentsApi, emptyAgentDraft, type Agent } from '@/services/api/agentsApi'
+import { useAgentPublishing } from '@/composables/useAgentPublishing'
 import { useAgentsStore } from '@/stores/agents'
 import { asI18nSchema, loadAllMessages } from '@/i18n/loadAllMessages'
 
@@ -60,6 +61,17 @@ function mountInstructions(current: Agent) {
   return { wrapper, store }
 }
 
+async function writeInstructions(
+  wrapper: ReturnType<typeof mountInstructions>['wrapper'],
+  text: string
+) {
+  await flushPromises()
+  const field = wrapper.get('[data-testid="input-assistant-instructions"]')
+  await field.setValue(text)
+  await field.trigger('change')
+  await flushPromises()
+}
+
 describe('BuilderInstructions derived texts', () => {
   beforeEach(() => {
     getPromptMock.mockReset()
@@ -67,12 +79,23 @@ describe('BuilderInstructions derived texts', () => {
     updatePromptMock.mockResolvedValue({})
   })
 
-  it('fills an empty description and greeting from the loaded instructions', async () => {
-    getPromptMock.mockResolvedValue({
-      prompt: 'Write an offer from the price list and cite every price. Use the current list only.',
-    })
+  it('changes nothing when an agent is only opened', async () => {
+    getPromptMock.mockResolvedValue({ prompt: 'You are a helpful AI assistant.' })
     const { store } = mountInstructions(agent())
     await flushPromises()
+
+    expect(store.current?.description).toBeNull()
+    expect(store.current?.draft?.behaviour.greeting).toBe('')
+    expect(store.dirty).toBe(false)
+  })
+
+  it('fills an empty description and greeting from the instructions just written', async () => {
+    getPromptMock.mockResolvedValue({ prompt: 'You are a helpful AI assistant.' })
+    const { wrapper, store } = mountInstructions(agent())
+    await writeInstructions(
+      wrapper,
+      'Write an offer from the price list and cite every price. Use the current list only.'
+    )
 
     expect(store.current?.description).toBe(
       'Write an offer from the price list and cite every price.'
@@ -82,24 +105,68 @@ describe('BuilderInstructions derived texts', () => {
   })
 
   it('never overwrites texts the user typed', async () => {
-    getPromptMock.mockResolvedValue({ prompt: 'Write an offer from the price list.' })
+    getPromptMock.mockResolvedValue({ prompt: '' })
     const draft = emptyAgentDraft()
     draft.behaviour.greeting = 'Hey there.'
-    const { store } = mountInstructions(agent({ description: 'My own words.', draft }))
-    await flushPromises()
+    const { wrapper, store } = mountInstructions(agent({ description: 'My own words.', draft }))
+    await writeInstructions(wrapper, 'Write an offer from the price list.')
 
     expect(store.current?.description).toBe('My own words.')
     expect(store.current?.draft?.behaviour.greeting).toBe('Hey there.')
     expect(store.dirty).toBe(false)
   })
 
-  it('derives nothing when the instructions are empty', async () => {
-    getPromptMock.mockResolvedValue({ prompt: '' })
-    const { store } = mountInstructions(agent())
+  it('leaves the next agent alone when saving outlasts the switch', async () => {
+    getPromptMock.mockResolvedValue({ prompt: 'You are a helpful AI assistant.' })
+    let finishSave: (value: object) => void = () => {}
+    updatePromptMock.mockReturnValue(new Promise((resolve) => (finishSave = resolve)))
+    const { wrapper, store } = mountInstructions(agent())
+    await writeInstructions(wrapper, 'Write an offer from the price list.')
+
+    store.current = agent({ id: 4, promptId: 10 })
+    await flushPromises()
+    finishSave({})
     await flushPromises()
 
     expect(store.current?.description).toBeNull()
     expect(store.current?.draft?.behaviour.greeting).toBe('')
     expect(store.dirty).toBe(false)
+  })
+
+  it('derives nothing when the instructions are empty', async () => {
+    getPromptMock.mockResolvedValue({ prompt: 'You are a helpful AI assistant.' })
+    const { wrapper, store } = mountInstructions(agent())
+    await writeInstructions(wrapper, '')
+
+    expect(store.current?.description).toBeNull()
+    expect(store.current?.draft?.behaviour.greeting).toBe('')
+    expect(store.dirty).toBe(false)
+  })
+
+  it('lets a publish wait for the instructions that are still being saved', async () => {
+    getPromptMock.mockResolvedValue({ prompt: 'Old.' })
+    let finish: () => void = () => {}
+    updatePromptMock.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)))
+    const { wrapper, store } = mountInstructions(agent())
+    await writeInstructions(wrapper, 'You plan removals.')
+
+    let publishing!: ReturnType<typeof useAgentPublishing>
+    mount(
+      { setup: () => ((publishing = useAgentPublishing()), () => null) },
+      { global: { plugins: [createI18n({ legacy: false, locale: 'en', messages: {} })] } }
+    )
+    let flushed = false
+    const flush = publishing.flushEdits().then(() => (flushed = true))
+    await flushPromises()
+    expect(flushed).toBe(false)
+
+    finish()
+    await flush
+    // The description taken from them went along.
+    expect(store.dirty).toBe(false)
+    expect(agentsApi.update).toHaveBeenCalledWith(
+      3,
+      expect.objectContaining({ description: 'You plan removals.' })
+    )
   })
 })

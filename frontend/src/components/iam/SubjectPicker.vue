@@ -6,7 +6,7 @@
       v-model="query"
       type="search"
       autocomplete="off"
-      class="w-full px-3 py-2 text-sm rounded-xl border border-light-border/30 dark:border-dark-border/8 bg-[var(--bg-card)] txt-primary placeholder:txt-secondary min-h-[42px]"
+      class="w-full px-3 py-2 text-sm rounded-xl border border-light-border/30 dark:border-dark-border/8 bg-[var(--bg-card)] txt-primary min-h-[42px]"
       :placeholder="
         personScope === 'everyone'
           ? $t('iam.dialog.searchPlaceholder')

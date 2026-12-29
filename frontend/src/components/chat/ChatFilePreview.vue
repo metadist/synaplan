@@ -84,6 +84,7 @@
             {{ t('chatMessage.fileReattach') }}
           </button>
           <router-link
+            v-if="inLibrary"
             to="/files"
             class="btn-secondary inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium"
             data-testid="btn-chat-file-library"
@@ -104,6 +105,8 @@ import { isOfficeConvertEnabled } from '@/composables/useOfficeConvertFeature'
 import { useMediaSrc } from '@/services/api/mediaAuth'
 import { extensionOf, kindFromExtension } from '@/services/filePreview'
 import * as filesService from '@/services/filesService'
+import { useChatsStore } from '@/stores/chats'
+import { useSharedChatStore } from '@/stores/sharedChat'
 
 const props = defineProps<{
   open: boolean
@@ -116,6 +119,16 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; download: []; reattach: [] }>()
 const { t } = useI18n()
 const { mediaSrc } = useMediaSrc()
+const chats = useChatsStore()
+const together = useSharedChatStore()
+
+/** The file of somebody else is not in the reader's own library. */
+const inLibrary = computed(
+  () =>
+    props.canReattach ||
+    (!together.active &&
+      (chats.conversationAccess === null || chats.conversationAccess === 'owner'))
+)
 const panelRef = ref<HTMLElement | null>(null)
 const textBody = ref('')
 const loading = ref(false)

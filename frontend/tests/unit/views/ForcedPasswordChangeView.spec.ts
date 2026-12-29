@@ -45,6 +45,17 @@ describe('ForcedPasswordChangeView', () => {
     expect(changePassword).not.toHaveBeenCalled()
   })
 
+  it('takes a broken rule back as soon as the password follows it', async () => {
+    const wrapper = await save('ALLUPPERCASE1')
+    const field = wrapper.get('#new-password')
+    expect(field.attributes('aria-invalid')).toBe('true')
+
+    await field.setValue('ALLUPPERCASE1a')
+
+    expect(field.attributes('aria-invalid')).toBe('false')
+    expect(wrapper.text()).not.toContain('At least one lowercase letter required')
+  })
+
   it.each([
     [
       'a wrong initial password',

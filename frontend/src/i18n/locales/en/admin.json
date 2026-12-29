@@ -349,15 +349,7 @@
       "startFailed": "Could not start impersonation",
       "disabled": "Viewing as another user is turned off on this instance.",
       "disabledTitle": "Viewing as another user is turned off",
-      "cannotImpersonateSelf": "You cannot impersonate yourself.",
-      "banner": {
-        "viewing": "Viewing as {email}",
-        "adminLabel": "Signed in as {email}",
-        "exitButton": "Exit",
-        "exitButtonTitle": "Restore your admin session"
-      },
-      "stopped": "Admin session restored.",
-      "stopFailed": "Could not exit impersonation"
+      "cannotImpersonateSelf": "You cannot impersonate yourself."
     },
     "prompts": {
       "shortDesc": "Short description",
@@ -1297,10 +1289,7 @@
     "title": "Users",
     "subtitle": "Accounts, groups, policies and reported content on this server.",
     "literacy": {
-      "ask": "Your organisation asks you to read 'Using AI well' (8 minutes).",
-      "read": "Read now",
       "done": "I've read this",
-      "remind": "Remind me tomorrow",
       "switch": "Ask everyone to read 'Using AI well'",
       "consequence": "Turning this on asks everyone in your organisation to read 'Using AI well' once. Nobody is blocked.",
       "count": "{confirmed} of {total} confirmed",
@@ -1477,8 +1466,8 @@
           "document": "{who} edited a document with {tool}. {outcome}.",
           "mcp": "{who} ran {tool} on a connected server. {outcome}.",
           "custom": "{who} called {tool}. {outcome}.",
-          "compute": "{who} ran code with {tool}. {outcome}.",
-          "skill": "{who} used the skill {tool}. {outcome}.",
+          "compute": "{who} ran code. {outcome}.",
+          "skill": "{who} used the skill “{tool}”. {outcome}.",
           "plugin": "{who} used an app tool, {tool}. {outcome}.",
           "builtin": "{who} used a built-in tool, {tool}. {outcome}.",
           "unknown": "{who} ran {tool}. {outcome}."
@@ -1632,7 +1621,8 @@
       "read": "Can view",
       "use": "Can use",
       "edit": "Can edit",
-      "manage": "Can manage"
+      "manage": "Can manage",
+      "write": "Can write"
     },
     "share": "Share",
     "sharedWithMe": "Shared with me",
@@ -1750,7 +1740,8 @@
       "consequence": {
         "conversation": {
           "read": "Can view — they can open this chat read-only.",
-          "use": "Can use — they can continue this chat as their own copy."
+          "use": "Can use — they can continue this chat as their own copy.",
+          "edit": "Can write — they can write in this chat. Your memories and apps are not used here."
         },
         "knowledge_folder": {
           "read": "Can view — they can see the folder.",
@@ -1779,7 +1770,10 @@
         "assistant": "They will find it under Agents → Shared with me.",
         "saved_task": "They can use it as a template under Automations.",
         "widget": "They will find it under Chat widgets."
-      }
+      },
+      "writerSeesAll": "They will see everything written in this chat so far.",
+      "writeNotPossible": "Only a chat in a project can be written in together. Nothing was changed.",
+      "removeConfirmWriter": "Remove {name}? They lose this chat. What they wrote stays in it."
     }
   },
   "modules": {

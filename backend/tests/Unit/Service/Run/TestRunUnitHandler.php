@@ -18,6 +18,7 @@ use App\Service\Run\RunUnitResult;
 final class TestRunUnitHandler implements RunUnitHandler
 {
     public const LEASE_MS = 240_000;
+    public const GAP_MS = 1_500;
 
     public int $paidCalls = 0;
 
@@ -39,6 +40,11 @@ final class TestRunUnitHandler implements RunUnitHandler
     public function leaseMs(RunState $state, string $unit): int
     {
         return self::LEASE_MS;
+    }
+
+    public function gapMs(RunState $state): int
+    {
+        return self::GAP_MS;
     }
 
     public function run(RunState $state, string $unit, RunClaim $claim): RunUnitResult

@@ -14,7 +14,23 @@ use OpenApi\Attributes as OA;
         new OA\Property(property: 'id', type: 'integer', example: 1),
         new OA\Property(property: 'tool', type: 'string', example: 'mcp:1:create_ticket'),
         new OA\Property(property: 'sideEffect', type: 'string', enum: ['read', 'write', 'destructive']),
-        new OA\Property(property: 'preview', type: 'string', nullable: true),
+        new OA\Property(property: 'preview', type: 'string', nullable: true, description: 'Title and first details in one line. An ellipsis at its end says that the call was given more: fields has all of it.'),
+        new OA\Property(property: 'title', type: 'string', nullable: true, description: 'What the action is called, in the language of the account. Null where fields is null.', example: 'Send a mail'),
+        new OA\Property(
+            property: 'fields',
+            type: 'array',
+            nullable: true,
+            description: 'Everything the call was given, one entry per value, with secrets masked. Null when there is nothing to name; preview then says it all. Plain text: show it as it stands.',
+            items: new OA\Items(
+                type: 'object',
+                required: ['name', 'label', 'values'],
+                properties: [
+                    new OA\Property(property: 'name', type: 'string', description: 'The name of the argument, with its path inside a nested one.', example: 'to'),
+                    new OA\Property(property: 'label', type: 'string', description: 'The same in the language of the account for an action of Synaplan itself, else the name.', example: 'To'),
+                    new OA\Property(property: 'values', type: 'array', items: new OA\Items(type: 'string'), description: 'One value, or each of a list. Empty when the call passes an empty value.', example: ['ada@example.com']),
+                ]
+            )
+        ),
         new OA\Property(property: 'status', type: 'string', example: 'pending'),
         new OA\Property(property: 'expiresAt', type: 'integer'),
         new OA\Property(property: 'created', type: 'integer'),
@@ -30,6 +46,7 @@ use OpenApi\Attributes as OA;
                 new OA\Property(property: 'url', type: 'string'),
                 new OA\Property(property: 'headers', type: 'object', additionalProperties: new OA\AdditionalProperties(type: 'string')),
                 new OA\Property(property: 'body', type: 'string', nullable: true),
+                new OA\Property(property: 'bodyCut', type: 'boolean', description: 'True when body is only the beginning of what is sent.', example: false),
             ]
         ),
         new OA\Property(property: 'canAlwaysAllow', type: 'boolean', description: 'Whether the card offers "Always allow". False where the click would keep or change nothing, such as a tool of your own in a saved task, or an MCP tool that is set to Auto on its connection already.'),

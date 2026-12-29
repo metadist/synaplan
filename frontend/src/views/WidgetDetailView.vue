@@ -506,7 +506,7 @@
                                 </button>
                                 <button
                                   :disabled="!wizardLabel.trim()"
-                                  class="px-4 py-1.5 rounded-xl text-xs font-medium bg-[var(--brand)] text-white hover:opacity-90 transition-opacity disabled:opacity-30"
+                                  class="px-4 py-1.5 rounded-xl text-xs font-medium bg-[var(--brand)] text-on-brand hover:opacity-90 transition-opacity disabled:opacity-30"
                                   @click="confirmWizard"
                                 >
                                   {{ $t('widgets.detail.wizard.create') }}
@@ -579,7 +579,7 @@
                             <button
                               type="submit"
                               :disabled="!newTriggerText.trim()"
-                              class="px-3 py-2 rounded-xl border border-light-border/30 dark:border-dark-border/20 txt-secondary hover:txt-primary hover:border-[var(--brand)]/40 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                              class="px-3 py-2 rounded-xl border border-light-border/30 dark:border-dark-border/20 txt-secondary enabled:hover:txt-primary hover:border-[var(--brand)]/40 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
                             >
                               <Icon icon="heroicons:plus" class="w-4 h-4" />
                             </button>
@@ -943,7 +943,7 @@
                                 </button>
                                 <button
                                   :disabled="!wizardLabel.trim()"
-                                  class="px-4 py-1.5 rounded-xl text-xs font-medium bg-[var(--brand)] text-white hover:opacity-90 transition-opacity disabled:opacity-30"
+                                  class="px-4 py-1.5 rounded-xl text-xs font-medium bg-[var(--brand)] text-on-brand hover:opacity-90 transition-opacity disabled:opacity-30"
                                   @click="confirmWizard"
                                 >
                                   {{ $t('widgets.detail.wizard.create') }}
@@ -1014,7 +1014,7 @@
                             <button
                               type="submit"
                               :disabled="!newResponseText.trim()"
-                              class="px-3 py-2 rounded-xl border border-light-border/30 dark:border-dark-border/20 txt-secondary hover:txt-primary hover:border-[var(--brand)]/40 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                              class="px-3 py-2 rounded-xl border border-light-border/30 dark:border-dark-border/20 txt-secondary enabled:hover:txt-primary hover:border-[var(--brand)]/40 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
                             >
                               <Icon icon="heroicons:plus" class="w-4 h-4" />
                             </button>

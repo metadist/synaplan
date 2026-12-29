@@ -66,6 +66,8 @@ email:
       'skill:send_to_platform': 'Bağlı bir platforma gönder'
       'skill:mcp_action': 'Bağlı bir uygulamadaki verileri değiştir'
       'code_run': 'Dosyaları kodla işle'
+      'web_search': 'Web''de ara'
+      'web_fetch': 'Bir web sayfasını oku'
     body: "%tool% onayınızı bekliyor.\n\nHenüz hiçbir şey gönderilmedi. Onaylamak veya reddetmek için Onaylar'ı açın:\n%url%"
 
   approval_digest:

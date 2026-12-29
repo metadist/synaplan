@@ -110,8 +110,8 @@ trait ChatRunSendHarness
         return new ChatRunScope($user, $chat, null);
     }
 
-    private function state(): ChatRunState
+    private function state(string $locale = 'en'): ChatRunState
     {
-        return new ChatRunState(self::RUN_ID, self::USER, self::CHAT, 400, null, null, 'en', '', [], 1);
+        return new ChatRunState(self::RUN_ID, self::USER, self::CHAT, 400, null, null, $locale, '', [], 1);
     }
 }

@@ -5,9 +5,9 @@ import { useRouter } from 'vue-router'
 import PageHeader from '@/components/PageHeader.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import { isSavedTasksEnabled } from '@/composables/useSavedTasksFeature'
+import ApprovalAction from '@/components/chat/ApprovalAction.vue'
 import ApprovalCard from '@/components/chat/ApprovalCard.vue'
 import { useApprovalsStore } from '@/stores/approvals'
-import { useApprovalAction } from '@/composables/useApprovalAction'
 import { useNotification } from '@/composables/useNotification'
 import { approvalsApi, type Approval } from '@/services/api/approvalsApi'
 import { ApiError } from '@/services/api/httpClient'
@@ -16,7 +16,6 @@ import { isApprovalsEnabled } from '@/composables/useApprovalsFeature'
 import { useFocusedApproval } from '@/composables/useFocusedApproval'
 
 const { t, te } = useI18n()
-const { actionLine } = useApprovalAction()
 const { formatDateTime } = useDateFormat()
 const router = useRouter()
 const store = useApprovalsStore()
@@ -251,9 +250,7 @@ const decidedLine = (row: Approval): string => {
           @open-context="openContext(row)"
         />
         <div v-else class="surface-card p-4 space-y-2">
-          <p class="txt-primary font-medium break-words" data-testid="approval-decided-action">
-            {{ actionLine(row) }}
-          </p>
+          <ApprovalAction :action="row" data-testid="approval-decided-action" />
           <p class="text-xs txt-secondary" data-testid="approval-decided-line">
             {{ decidedLine(row) || statusLabel(row.status) }}
           </p>

@@ -171,13 +171,29 @@ const IMPORT = /(?:\bimport\s+(?!type\b)[^'"()]*?\bfrom\s*|\bimport\(\s*)['"]([^
 /** Sidebar, phone menu and header around a page: CHROME_I18N_NAMESPACES. */
 const PAGE_FRAME = resolve(srcRoot, 'components/MainLayout.vue')
 
+/** Most pages share most of their files, so each file is read once and not once per page. */
+function oncePerFile<T>(read: (file: string) => T): (file: string) => T {
+  const known = new Map<string, T>()
+  return (file) => {
+    if (!known.has(file)) {
+      known.set(file, read(file))
+    }
+    return known.get(file) as T
+  }
+}
+
+const directImports = oncePerFile((file) =>
+  [...readFileSync(file, 'utf8').matchAll(IMPORT)]
+    .map((match) => resolveToFile(file, match[1]))
+    .filter((imported) => imported !== null)
+)
+
 /** The file and all it imports, as far as `follow` goes, each with its importer. */
 function importsOf(start: string, follow: (file: string) => boolean): Map<string, string | null> {
   const importedBy = new Map<string, string | null>([[start, null]])
   for (const file of importedBy.keys()) {
-    for (const match of readFileSync(file, 'utf8').matchAll(IMPORT)) {
-      const imported = resolveToFile(file, match[1])
-      if (imported && follow(imported) && !importedBy.has(imported)) {
+    for (const imported of directImports(file)) {
+      if (follow(imported) && !importedBy.has(imported)) {
         importedBy.set(imported, file)
       }
     }
@@ -194,6 +210,8 @@ const componentsOf = (view: string): Map<string, string | null> =>
 /** The frame names many of its texts in composables, such as the links under Library. */
 const frameFiles = (): Map<string, string | null> =>
   importsOf(PAGE_FRAME, (file) => isComponent(file) || file.includes('/composables/'))
+
+const APP_SHELL = resolve(srcRoot, 'App.vue')
 
 function importChain(file: string, importedBy: Map<string, string | null>): string {
   const chain: string[] = []
@@ -217,7 +235,7 @@ function isEnglishText(key: string): boolean {
 }
 
 /** The namespaces of the texts a file names. */
-function namespacesNamedIn(file: string): Set<I18nNamespace> {
+const namespacesNamedIn = oncePerFile((file): Set<I18nNamespace> => {
   const src = readFileSync(file, 'utf8')
   const topLevels = [
     ...[...src.matchAll(T_CALL)].map((match) => match[1]),
@@ -226,7 +244,7 @@ function namespacesNamedIn(file: string): Set<I18nNamespace> {
       .map((match) => match[1].split('.')[0]),
   ]
   return new Set(topLevels.map(topLevelToNamespace).filter((namespace) => namespace !== null))
-}
+})
 
 /** Pages that always send the visitor on to another address, so nothing of them renders. */
 const NEVER_RENDERED = new Set(['/ai/routing', '/profile'])
@@ -249,6 +267,12 @@ const KNOWN_GAPS: Readonly<Record<string, string>> = {
 const FRAME_GAPS: Readonly<Record<string, string>> = {
   'src/composables/usePinnedAssistant.ts needs assistants':
     'the phone menu takes only goToFreshChat from it, which shows no text',
+}
+
+/** The same for the notices App.vue lays over every page. */
+const SHELL_GAPS: Readonly<Record<string, string>> = {
+  'src/components/projects/ProjectExportDialog.vue needs chat':
+    'opens only from a project, and that page has loaded these texts',
 }
 
 /**
@@ -400,6 +424,28 @@ describe('i18n route coverage', () => {
       missing,
       'raw keys in the sidebar or the phone menu on a fresh load: add the namespace to CHROME_I18N_NAMESPACES, or that list to the meta.i18n of a public page'
     ).toEqual([])
+  })
+
+  it('names only core texts in what App.vue lays over every page', () => {
+    const importedBy = importsOf(APP_SHELL, isComponent)
+    expect(importedBy.size, 'found suspiciously few parts of App.vue').toBeGreaterThan(10)
+
+    const gaps = new Map<string, string>()
+    for (const file of importedBy.keys()) {
+      for (const namespace of namespacesNamedIn(file)) {
+        if (namespace !== 'core') {
+          gaps.set(`${shortName(file)} needs ${namespace}`, importChain(file, importedBy))
+        }
+      }
+    }
+
+    const added = [...gaps].filter(([gap]) => !(gap in SHELL_GAPS))
+    expect(
+      added.map(([gap, chain]) => `${gap} (${chain})`),
+      'raw keys on a public page, which loads only its own texts: move these texts to core.json'
+    ).toEqual([])
+    const settled = Object.keys(SHELL_GAPS).filter((gap) => !gaps.has(gap))
+    expect(settled, 'no longer a gap: delete the row from SHELL_GAPS').toEqual([])
   })
 
   it('loads the texts of every component a page can render', () => {

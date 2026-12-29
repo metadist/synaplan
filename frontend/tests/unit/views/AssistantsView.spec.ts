@@ -5,6 +5,7 @@ import { createI18n } from 'vue-i18n'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import AssistantsView from '@/views/AssistantsView.vue'
 import AssistantGallery from '@/components/assistants/AssistantGallery.vue'
+import TemplateGallery from '@/components/assistants/TemplateGallery.vue'
 import { agentsApi, emptyAgentDraft, type Agent, type GalleryCard } from '@/services/api/agentsApi'
 import { asI18nSchema, loadAllMessages } from '@/i18n/loadAllMessages'
 
@@ -19,6 +20,7 @@ vi.mock('@/services/api/agentsApi', async (importOriginal) => {
     agentsApi: {
       gallery: vi.fn(),
       get: vi.fn(),
+      create: vi.fn(),
       update: vi.fn(),
       remove: vi.fn(),
       versions: vi.fn().mockResolvedValue([]),
@@ -101,17 +103,42 @@ async function openPage(
   return { router, wrapper }
 }
 
-describe('AssistantsView, deleting an agent', () => {
+function resetMocks(): void {
+  setActivePinia(createPinia())
+  vi.clearAllMocks()
+  confirmMock.mockResolvedValue(true)
+  vi.mocked(agentsApi.gallery).mockResolvedValue([])
+  vi.mocked(agentsApi.get).mockResolvedValue(agent())
+  vi.mocked(agentsApi.versions).mockResolvedValue([])
+  vi.mocked(agentsApi.usage).mockResolvedValue({ byVersion: [], byDay: [] })
+  vi.mocked(agentsApi.remove).mockResolvedValue(undefined)
+}
+
+describe('AssistantsView, a new agent', () => {
   beforeEach(() => {
-    setActivePinia(createPinia())
-    vi.clearAllMocks()
-    confirmMock.mockResolvedValue(true)
-    vi.mocked(agentsApi.gallery).mockResolvedValue([])
-    vi.mocked(agentsApi.get).mockResolvedValue(agent())
-    vi.mocked(agentsApi.versions).mockResolvedValue([])
-    vi.mocked(agentsApi.usage).mockResolvedValue({ byVersion: [], byDay: [] })
-    vi.mocked(agentsApi.remove).mockResolvedValue(undefined)
+    resetMocks()
+    vi.mocked(agentsApi.create).mockResolvedValue(agent({ id: 8 }))
   })
+
+  // It may hold work this page does not know of: a file, instructions, another tab.
+  it('stays when the person leaves, and is not loaded a second time', async () => {
+    const { router, wrapper } = await openPage('/ai/agents/new')
+    wrapper.getComponent(TemplateGallery).vm.$emit('start-empty')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/ai/agents/8')
+    expect(wrapper.find('[data-testid="section-assistant-builder"]').exists()).toBe(true)
+
+    await router.push('/ai/agents')
+    await flushPromises()
+
+    expect(agentsApi.get).not.toHaveBeenCalled()
+    expect(agentsApi.remove).not.toHaveBeenCalled()
+    expect(router.currentRoute.value.name).toBe('ai-assistants')
+  })
+})
+
+describe('AssistantsView, deleting an agent', () => {
+  beforeEach(resetMocks)
 
   it('goes back to the list', async () => {
     const { router, wrapper } = await openPage()

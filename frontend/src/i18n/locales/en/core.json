@@ -598,5 +598,24 @@
   },
   "appearance": {
     "cycle": "Switch appearance"
+  },
+  "impersonation": {
+    "viewing": "Viewing as {email}",
+    "adminLabel": "Signed in as {email}",
+    "exitButton": "Exit",
+    "exitButtonTitle": "Restore your admin session",
+    "stopped": "Admin session restored.",
+    "stopFailed": "Could not exit impersonation"
+  },
+  "aiLiteracyCard": {
+    "ask": "Your organisation asks you to read 'Using AI well' (8 minutes).",
+    "read": "Read now",
+    "remind": "Remind me tomorrow"
+  },
+  "biometricLock": {
+    "title": "Locked",
+    "subtitle": "Unlock Synaplan to continue.",
+    "unlock": "Unlock",
+    "reason": "Unlock {brand}"
   }
 }

@@ -15,7 +15,7 @@
         />
         <span
           v-if="provider.recommended"
-          class="text-xs font-medium px-2 py-0.5 rounded-full bg-[var(--brand)] text-white whitespace-nowrap"
+          class="text-xs font-medium px-2 py-0.5 rounded-full bg-[var(--brand)] text-on-brand whitespace-nowrap"
         >
           {{ $t('adminSetup.recommended') }}
         </span>
@@ -152,7 +152,7 @@
         <button
           v-if="provider.testable"
           type="button"
-          class="txt-secondary hover:txt-primary inline-flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
+          class="txt-secondary enabled:hover:txt-primary inline-flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
           :disabled="testing"
           :data-testid="`provider-key-test-${provider.name}`"
           @click="test"
@@ -167,7 +167,7 @@
         <button
           v-if="!isDefaultChat && hasChatDefaults"
           type="button"
-          class="txt-secondary hover:txt-primary inline-flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
+          class="txt-secondary enabled:hover:txt-primary inline-flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
           :disabled="applying"
           :data-testid="`provider-key-make-default-${provider.name}`"
           @click="makeDefault"

@@ -267,7 +267,7 @@
                 <PlusIcon v-else class="w-5 h-5" />
                 <span
                   v-if="hideToolsSummary && !isGuestMode"
-                  class="absolute -top-1 -right-1 min-w-[1rem] h-4 px-1 rounded-full bg-[var(--brand)] text-[color:var(--on-brand)] text-[10px] font-semibold inline-flex items-center justify-center"
+                  class="absolute -top-1 -right-1 min-w-[1rem] h-4 px-1 rounded-full bg-[var(--brand)] text-on-brand text-[10px] font-semibold inline-flex items-center justify-center"
                   data-testid="badge-plus-tools-count"
                 >
                   {{ toolsCount }}
@@ -513,7 +513,6 @@ import {
   type ComputedRef,
   type Ref,
 } from 'vue'
-import { storeToRefs } from 'pinia'
 import { SparklesIcon, MicrophoneIcon, PlusIcon } from '@heroicons/vue/24/outline'
 import { Icon } from '@iconify/vue'
 import Textarea from './Textarea.vue'
@@ -569,10 +568,10 @@ import { useConfigStore } from '@/stores/config'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { useComposerDrafts } from '@/composables/useComposerDrafts'
+import { useComposerModelPick } from '@/composables/useComposerModelPick'
 import { bindComposerTyping } from '@/composables/useComposerTyping'
 import { useChatsStore } from '@/stores/chats'
 import { useAuthStore } from '@/stores/auth'
-import { useChatModelPickStore } from '@/stores/chatModelPick'
 import { useIncognitoStore } from '@/stores/incognito'
 import { useDialog } from '@/composables/useDialog'
 import { desktopApi } from '@/services/api/desktopApi'
@@ -787,8 +786,8 @@ const PARTIAL_READ_NOTICE_MS = 10000
 
 const aiConfigStore = useAiConfigStore()
 const chatsStore = useChatsStore()
-const chatModelPick = useChatModelPickStore()
-const { selectedModelId } = storeToRefs(chatModelPick)
+const isChatHandover = computed(() => props.chatHandover === true)
+const selectedModelId = useComposerModelPick(isChatHandover)
 const configStore = useConfigStore()
 const authStore = useAuthStore()
 const commandsStore = useCommandsStore()
@@ -1074,7 +1073,7 @@ const { clearDrafts: clearPersistedDrafts } = useComposerDrafts(
   {
     chatId: computed(() => chatsStore.activeChatId),
     disabled: computed(() => incognitoStore.active),
-    held: computed(() => props.chatHandover === true),
+    held: isChatHandover,
   }
 )
 
@@ -1186,15 +1185,6 @@ watch(
     }
   },
   { immediate: true }
-)
-
-// Reset model dropdown when switching chats. The same clear runs after a
-// successful model-mix apply, so both paths drop the explicit pick.
-watch(
-  () => chatsStore.activeChatId,
-  () => {
-    chatModelPick.clear()
-  }
 )
 
 watch(

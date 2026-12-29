@@ -526,10 +526,10 @@ const isMemory = computed(() => props.classification === 'memory')
                   </div>
                   <span class="txt-secondary">{{ t('feedback.falsePositive.stepSelect') }}</span>
                 </div>
-                <Icon icon="mdi:chevron-right" class="w-3.5 h-3.5 txt-secondary/50" />
+                <Icon icon="mdi:chevron-right" class="w-3.5 h-3.5 txt-tertiary" />
                 <div class="flex items-center gap-1.5">
                   <div
-                    class="w-5 h-5 rounded-full bg-brand text-white flex items-center justify-center text-[10px] font-bold"
+                    class="w-5 h-5 rounded-full bg-brand text-on-brand flex items-center justify-center text-[10px] font-bold"
                   >
                     2
                   </div>
@@ -615,7 +615,7 @@ const isMemory = computed(() => props.classification === 'memory')
                           <textarea
                             v-model="customSummary"
                             rows="2"
-                            class="w-full px-3 py-2 pr-24 rounded-xl surface-chip txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-red-500/30 resize-none text-sm"
+                            class="w-full px-3 py-2 pr-24 rounded-xl surface-chip txt-primary focus:outline-none focus:ring-2 focus:ring-red-500/30 resize-none text-sm"
                             :placeholder="t('feedback.falsePositive.summaryPlaceholder')"
                             @input="onCustomSummaryInput"
                           />
@@ -627,7 +627,7 @@ const isMemory = computed(() => props.classification === 'memory')
                                 ? 'bg-brand/20 text-brand cursor-wait'
                                 : customSummary.trim()
                                   ? 'bg-brand/10 text-brand hover:bg-brand/20'
-                                  : 'bg-gray-500/5 txt-secondary/40 cursor-not-allowed'
+                                  : 'bg-gray-500/5 txt-tertiary cursor-not-allowed'
                             "
                             :disabled="!customSummary.trim() || enhancingSummary"
                             @click.stop="enhanceSummary"
@@ -642,7 +642,7 @@ const isMemory = computed(() => props.classification === 'memory')
                         <Transition name="fade">
                           <p
                             v-if="summaryEnhanceHintShown && !enhancingSummary"
-                            class="text-[10px] txt-secondary/60 mt-1 pl-1 flex items-center gap-1"
+                            class="text-[10px] txt-secondary mt-1 pl-1 flex items-center gap-1"
                           >
                             <Icon icon="mdi:auto-fix" class="w-3 h-3 text-brand/50" />
                             {{ t('feedback.falsePositive.enhanceHint') }}
@@ -824,12 +824,12 @@ const isMemory = computed(() => props.classification === 'memory')
                             <div v-if="kbSources.length === 0" class="text-center py-4">
                               <Icon
                                 icon="mdi:file-search-outline"
-                                class="w-8 h-8 txt-secondary/40 mx-auto mb-2"
+                                class="w-8 h-8 txt-tertiary mx-auto mb-2"
                               />
                               <p class="text-sm txt-secondary">
                                 {{ t('feedback.falsePositive.researchNoResultsKb') }}
                               </p>
-                              <p class="text-[11px] txt-secondary/70 mt-1">
+                              <p class="text-[11px] txt-secondary mt-1">
                                 {{ t('feedback.falsePositive.researchNoResultsHintKb') }}
                               </p>
                             </div>
@@ -893,7 +893,7 @@ const isMemory = computed(() => props.classification === 'memory')
                                     </p>
                                     <p
                                       v-if="source.excerpt !== source.summary"
-                                      class="text-[11px] txt-secondary/70 leading-relaxed pl-6 line-clamp-2"
+                                      class="text-[11px] txt-secondary leading-relaxed pl-6 line-clamp-2"
                                     >
                                       {{ source.excerpt }}
                                     </p>
@@ -934,14 +934,11 @@ const isMemory = computed(() => props.classification === 'memory')
                           </button>
                           <template v-if="webDone">
                             <div v-if="webSources.length === 0" class="text-center py-4">
-                              <Icon
-                                icon="mdi:web-off"
-                                class="w-8 h-8 txt-secondary/40 mx-auto mb-2"
-                              />
+                              <Icon icon="mdi:web-off" class="w-8 h-8 txt-tertiary mx-auto mb-2" />
                               <p class="text-sm txt-secondary">
                                 {{ t('feedback.falsePositive.researchNoResultsWeb') }}
                               </p>
-                              <p class="text-[11px] txt-secondary/70 mt-1">
+                              <p class="text-[11px] txt-secondary mt-1">
                                 {{ t('feedback.falsePositive.researchNoResultsHintWeb') }}
                               </p>
                             </div>
@@ -1044,7 +1041,7 @@ const isMemory = computed(() => props.classification === 'memory')
                           <textarea
                             v-model="customCorrection"
                             rows="2"
-                            class="w-full px-3 py-2 pr-24 rounded-xl surface-chip txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-green-500/30 resize-none text-sm"
+                            class="w-full px-3 py-2 pr-24 rounded-xl surface-chip txt-primary focus:outline-none focus:ring-2 focus:ring-green-500/30 resize-none text-sm"
                             :placeholder="t('feedback.falsePositive.correctionPlaceholder')"
                             @input="onCustomCorrectionInput"
                           />
@@ -1056,7 +1053,7 @@ const isMemory = computed(() => props.classification === 'memory')
                                 ? 'bg-brand/20 text-brand cursor-wait'
                                 : customCorrection.trim()
                                   ? 'bg-brand/10 text-brand hover:bg-brand/20'
-                                  : 'bg-gray-500/5 txt-secondary/40 cursor-not-allowed'
+                                  : 'bg-gray-500/5 txt-tertiary cursor-not-allowed'
                             "
                             :disabled="!customCorrection.trim() || enhancingCorrection"
                             @click.stop="enhanceCorrection"
@@ -1071,7 +1068,7 @@ const isMemory = computed(() => props.classification === 'memory')
                         <Transition name="fade">
                           <p
                             v-if="correctionEnhanceHintShown && !enhancingCorrection"
-                            class="text-[10px] txt-secondary/60 mt-1 pl-1 flex items-center gap-1"
+                            class="text-[10px] txt-secondary mt-1 pl-1 flex items-center gap-1"
                           >
                             <Icon icon="mdi:auto-fix" class="w-3 h-3 text-brand/50" />
                             {{ t('feedback.falsePositive.enhanceHint') }}
@@ -1153,7 +1150,7 @@ const isMemory = computed(() => props.classification === 'memory')
 
                 <button
                   type="button"
-                  class="px-3 py-2 rounded-xl text-xs font-medium surface-chip txt-secondary hover:txt-primary transition-colors flex items-center gap-1.5"
+                  class="px-3 py-2 rounded-xl text-xs font-medium surface-chip txt-secondary enabled:hover:txt-primary transition-colors flex items-center gap-1.5"
                   :disabled="activeSummary.length === 0 || isSubmitting || isPreviewLoading"
                   :title="t('feedback.falsePositive.againTooltip')"
                   @click="handleRegenerate"

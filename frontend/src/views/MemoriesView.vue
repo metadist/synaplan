@@ -397,8 +397,10 @@ watch([() => memoriesStore.memories, highlightedMemoryId], async ([list, memoryI
     return
   }
   await nextTick()
-  const memoryElement = document.querySelector(`[data-memory-id="${memoryId}"]`)
-  memoryElement?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  // The list holds each memory twice, as a table row and as a card. One of them is hidden.
+  const memoryElements = document.querySelectorAll(`[data-memory-id="${memoryId}"]`)
+  const shown = [...memoryElements].find((element) => element.getClientRects().length > 0)
+  shown?.scrollIntoView({ behavior: 'smooth', block: 'center' })
 })
 
 const retryingConnection = ref(false)

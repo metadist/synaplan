@@ -17,6 +17,7 @@ use App\Service\Chat\Loop\ChatRunSecondTry;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStatus;
 use App\Service\Chat\Loop\ChatRunStep;
+use App\Service\Chat\Loop\ChatRunUnitHandler;
 use App\Service\Chat\Loop\ChatRunWrapUp;
 use App\Service\Chat\Loop\ConnectedToolCatalog;
 use App\Service\Project\ProjectTurnContext;
@@ -118,6 +119,31 @@ final class ChatRunStepTest extends ChatLoopCase
         self::assertSame('call_1', $tool['tool_call_id']);
         self::assertSame('result of web_search', $tool['content']);
         self::assertSame(['web_search', 'custom:order', ChatLoopTools::UPDATE_PLAN, ChatRunQuestions::NAME], $model->offered(0));
+    }
+
+    /**
+     * The person waits for the answer, so a step follows the one before it at
+     * once, but never without a gap: in it the worker asks its other queues.
+     * A failed model call is given time to pass.
+     */
+    public function testTheNextStepFollowsAtOnceAndAFailedCallIsTriedAgainLater(): void
+    {
+        $this->model(new ScriptedChatRunModel(
+            ScriptedChatRunModel::calls('web_search', ['query' => 'a']),
+            new ChatRunModelFailed('529'),
+            ScriptedChatRunModel::says('Done.'),
+        ));
+        $this->open();
+
+        $this->drain(1);
+        $gap = array_column($this->bus->queued, 'delayMs');
+        $this->drain(1);
+        $retry = array_column($this->bus->queued, 'delayMs');
+
+        self::assertCount(1, $gap);
+        self::assertGreaterThan(0, $gap[0]);
+        self::assertLessThan(500, $gap[0]);
+        self::assertSame([ChatRunUnitHandler::RETRY_GAP_MS], $retry);
     }
 
     public function testTheSameReadTwiceIsAnsweredFromTheTranscript(): void
@@ -288,6 +314,23 @@ final class ChatRunStepTest extends ChatLoopCase
         self::assertCount(2, $model->calls);
         self::assertSame([], $model->calls[1]['tools']);
         self::assertSame(ChatRunWrapUp::opening(ChatRunEnd::PayerEmpty, 'de')."\n\nWhat I found so far.", $stored->answer);
+    }
+
+    public function testInAChatOfSeveralPeopleTheWrapUpNamesNoBudget(): void
+    {
+        $model = $this->model(new ScriptedChatRunModel(
+            ScriptedChatRunModel::calls('web_search', ['query' => 'x']),
+            ScriptedChatRunModel::says('What I found so far.'),
+        ));
+        $state = $this->open(shared: true);
+        $unit = new \App\Service\Run\RunUnit($this->store->runs(), $this->handler, $this->bus);
+        $first = array_shift($this->bus->queued);
+        $unit->handle($first['runId'], $first['unit'], $first['seq']);
+        $this->budget->leftMicro = 0;
+        $this->drain();
+
+        self::assertSame("Ein Nutzungslimit ist fast erreicht. Hier ist, was ich bisher habe.\n\nWhat I found so far.", $this->stored($state->runId)->answer);
+        self::assertStringNotContainsString('monthly budget', (string) json_encode($model->calls[1]['messages']));
     }
 
     public function testAStopEndsTheRunWithoutAnotherCall(): void

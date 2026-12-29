@@ -109,6 +109,7 @@ export function fakeMemberTurn(
     outcome: {
       recordVersion: vi.fn(),
       restoreUnpersistedEdit: vi.fn(),
+      answerLater: vi.fn(),
       busyRefused: vi.fn(),
       scheduleMemoryPoll: vi.fn(),
       showError: vi.fn(),

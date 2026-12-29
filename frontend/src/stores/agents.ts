@@ -56,6 +56,20 @@ function createSaveTimer(save: () => void) {
   return { stop, restart }
 }
 
+/** What a save sends. A name that is not valid stays out, so the other fields still save. */
+function writePayload(agent: Agent, nameIsValid: boolean): AgentWritePayload {
+  const payload: AgentWritePayload = {
+    description: agent.description ?? null,
+    icon: agent.icon,
+    draft: agent.draft,
+    routable: agent.routable,
+  }
+  if (nameIsValid) {
+    payload.name = (agent.name ?? '').trim()
+  }
+  return payload
+}
+
 export const useAgentsStore = defineStore('agents', () => {
   const gallery = ref<GalleryCard[]>([])
   const current = ref<Agent | null>(null)
@@ -150,19 +164,14 @@ export const useAgentsStore = defineStore('agents', () => {
     if (!agent || agent.id == null || !dirty.value || saving.value) {
       return
     }
+    // This save takes the pending edits along. Were it to fail, the one still
+    // waiting would fail right after it and say so a second time.
+    saveTimer.stop()
     const nameError = nameValidationError(agent.name ?? '')
     saving.value = true
     dirty.value = false
     fieldErrors.value = nameError ? { name: nameError } : {}
-    const payload: AgentWritePayload = {
-      description: agent.description ?? null,
-      icon: agent.icon,
-      draft: agent.draft,
-      routable: agent.routable,
-    }
-    if (!nameError) {
-      payload.name = (agent.name ?? '').trim()
-    }
+    const payload = writePayload(agent, !nameError)
     const run = (async () => {
       try {
         const saved = await agentsApi.update(agent.id!, payload)

@@ -12,6 +12,13 @@ const history = vi.hoisted(() => ({
   },
 }))
 vi.mock('@/stores/history', () => ({ useHistoryStore: () => history.store }))
+const shared = vi.hoisted(() => ({
+  store: null as null | {
+    active?: boolean
+    answer: null | { parts: { type: string; content: string }[] }
+  },
+}))
+vi.mock('@/stores/sharedChat', () => ({ useSharedChatStore: () => shared.store }))
 vi.mock('@/stores/chats', () => ({ useChatsStore: () => ({ activeChatId: 5 }) }))
 
 /** A scroll area whose height the test sets: jsdom lays nothing out. */
@@ -85,6 +92,7 @@ async function addMessage() {
 }
 
 beforeEach(() => {
+  shared.store = reactive({ answer: null })
   observers.length = 0
   vi.stubGlobal('ResizeObserver', FakeResizeObserver)
   history.store = reactive({
@@ -230,6 +238,79 @@ describe('useChatScroll', () => {
     api.afterFocusScroll()
     await addMessage()
     expect(box.top).toBe(20)
+  })
+
+  it('follows the answer somebody else is getting, word by word', async () => {
+    const { el, box } = scrollArea(1000)
+    useScroll(el)
+    await addMessage()
+    expect(box.top).toBe(600)
+    box.height = 1200
+    shared.store!.answer = { parts: [{ type: 'text', content: 'Two' }] }
+    await nextTick()
+    await nextTick()
+    expect(box.top).toBe(800)
+    box.height = 1300
+    shared.store!.answer = { parts: [{ type: 'text', content: 'Two metres' }] }
+    await nextTick()
+    await nextTick()
+    expect(box.top).toBe(900)
+  })
+
+  it('keeps a reader at the start of a long answer read along when the area gets smaller', async () => {
+    const { el, box } = scrollArea(1000)
+    useScroll(el)
+    await addMessage()
+    const answer = document.createElement('div')
+    answer.dataset.testid = 'message-container'
+    answer.getBoundingClientRect = () => ({ top: 500 - box.top }) as DOMRect
+    el.append(answer)
+    box.height = 2000
+    shared.store!.answer = { parts: [{ type: 'text', content: 'Two metres' }] }
+    await nextTick()
+    await nextTick()
+    const start = box.top
+    expect(start).toBeLessThan(500)
+
+    box.client = 300
+    resized(el)
+    await nextTick()
+    expect(box.top).toBe(start)
+  })
+
+  it('shows the end of an answer once the finished message replaces it', async () => {
+    const { el, box } = scrollArea(1000)
+    const api = useScroll(el)
+    await addMessage()
+    const replaced = async (height: number) => {
+      shared.store!.answer = { parts: [{ type: 'text', content: 'Two' }] }
+      await nextTick()
+      await nextTick()
+      box.height = height
+      shared.store!.answer = null
+      await addMessage()
+    }
+    await replaced(1080)
+    expect(box.top).toBe(680)
+
+    await userScrollsTo(api, box, 200)
+    await replaced(1200)
+    expect(box.top).toBe(200)
+  })
+
+  it('shows the footer of the own answer that had to wait', async () => {
+    const { el, box } = scrollArea(1000)
+    shared.store!.active = true
+    useScroll(el)
+    await addMessage()
+    history.store!.messages[0].isStreaming = true
+    await nextTick()
+    await nextTick()
+    box.height = 1074
+    history.store!.messages[0].isStreaming = false
+    await nextTick()
+    await nextTick()
+    expect(box.top).toBe(674)
   })
 
   /** A chat with one message, opened at its end; `grow` lets its content grow. */

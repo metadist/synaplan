@@ -12,9 +12,12 @@ use App\Repository\SharedChatRepository;
 use App\Service\Chat\Run\SilentFrameSink;
 use App\Service\Chat\Stream\ChatStreamOrchestrator;
 use App\Service\Chat\Stream\StreamFailureReporter;
+use App\Service\Chat\Stream\StreamTurnRequest;
 use App\Service\Chat\Stream\TurnLimits;
+use App\Service\Message\TurnVersions;
 use App\Service\Realtime\SseWriter;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -41,6 +44,8 @@ final readonly class WaitingAnswers
         private EntityManagerInterface $em,
         private MessageBusInterface $bus,
         private TranslatorInterface $translator,
+        private TurnVersions $versions,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -77,14 +82,35 @@ final readonly class WaitingAnswers
         if (null !== $this->limits->errorFor($turn->caller->user)) {
             if ($this->turns->endWaiting($message, 'processing')) {
                 $this->failures->storeRefusal($turn, $message, $this->translator->trans('plan.limit_reached', [], 'ai_errors', $turn->caller->uiLanguage));
+                $this->recordVersion($messageId, $turn);
             }
 
             return 0;
         }
 
         $this->orchestrator->run($turn, new SseWriter(captureMode: true, sink: new SilentFrameSink()));
+        if ($this->rows->oldestWaiting($chatId) === $messageId) {
+            return $later;
+        }
+        $this->recordVersion($messageId, $turn);
 
-        return $this->rows->oldestWaiting($chatId) === $messageId ? $later : 0;
+        return 0;
+    }
+
+    /** An answer that was asked for again, or after an edit, takes the place of the one before. The answer stands either way. */
+    private function recordVersion(int $messageId, StreamTurnRequest $turn): void
+    {
+        $againOf = $turn->options->again?->replaces;
+        $editOf = $turn->input->editOf;
+        $question = null === $againOf && null === $editOf ? null : $this->em->find(Message::class, $messageId);
+        if (null === $question) {
+            return;
+        }
+        try {
+            $this->versions->linkWaited($question, $againOf, $editOf);
+        } catch (\InvalidArgumentException $e) {
+            $this->logger->warning('The answer to a message that waited was not recorded as a version', ['message_id' => $messageId, 'exception' => $e]);
+        }
     }
 
     /** A job can be lost with its worker. Then the chat looks as if it would still answer, and never does. */

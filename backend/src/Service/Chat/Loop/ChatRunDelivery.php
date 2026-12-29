@@ -10,8 +10,6 @@ use App\Entity\User;
 use App\Repository\ChatRepository;
 use App\Repository\MessageMetaRepository;
 use App\Repository\MessageRepository;
-use App\Service\Project\Board\ProjectBoardDispatcher;
-use App\Service\Project\Brief\ProjectBriefDispatcher;
 use App\Service\Run\RunDelivery;
 use App\Service\Run\RunKeys;
 use App\Service\Run\RunKeyspace;
@@ -24,15 +22,13 @@ use Psr\Clock\ClockInterface;
  * not said as it came; a run that ended without one gets the one true
  * sentence for why it ended, except where nothing is left to explain
  * ({@see last()}).
- * Once posted, the run queues the project brief and the memory step and
- * names a chat that has no title yet.
+ * What starts once it is posted is in {@see ChatRunFollowUp}.
  *
  * A run in somebody else's chat posts under the question its person asked
  * there, also when they were removed while it worked: the result stays. When
- * their account is deleted meanwhile, nothing is posted. A project learns
- * from the exchanges of its owner only. A run that ended because others came
- * into the chat posts the reason alone: what it said was for one person, and
- * nobody else has read it yet.
+ * their account is deleted meanwhile, nothing is posted. A run that ended
+ * because others came into the chat posts the reason alone: what it said was
+ * for one person, and nobody else has read it yet.
  */
 final readonly class ChatRunDelivery
 {
@@ -47,10 +43,7 @@ final readonly class ChatRunDelivery
         private MessageMetaRepository $metas,
         private EntityManagerInterface $em,
         private ClockInterface $clock,
-        private ProjectBriefDispatcher $projectBrief,
-        private ChatRunMemory $memory,
-        private ProjectBoardDispatcher $projectBoard,
-        private ChatRunTitle $title,
+        private ChatRunFollowUp $followUp,
     ) {
         $this->once = new RunDelivery($keys, RunKeyspace::runs());
     }
@@ -63,20 +56,30 @@ final readonly class ChatRunDelivery
             return false;
         }
 
-        return $this->once->once($state->runId, function () use ($state): void {
+        $answered = null;
+        $delivered = $this->once->once($state->runId, function () use ($state, &$answered): void {
             $chat = $this->chats->find($state->chatId);
             $question = $this->question($state);
             if (!$chat instanceof Chat || ($chat->getUserId() !== $state->userId && (null === $question || !$this->em->getRepository(User::class)->exists($state->userId)))) {
                 return;
             }
-            $this->post($state, $chat, $question);
-            if ($chat->getUserId() === $state->userId) {
-                $this->projectBrief->afterAnswer($chat);
-                $this->projectBoard->afterAnswer($chat, ChatRunQuestions::answeredIn($state->messages));
+            if ($this->continued($state)) {
+                return;
             }
-            $this->memory->afterAnswer($state, self::text($state));
-            $this->title->afterAnswer($state, $chat);
+            $this->followUp->afterAnswer($state, $chat, $this->post($state, $chat, $question));
+            $answered = $chat;
         });
+        if ($answered instanceof Chat) {
+            $this->followUp->afterDelivery($state, $answered);
+        }
+
+        return $delivered;
+    }
+
+    /** Whether nothing is left to post: the answer is in its chat, or this run has none to post into. */
+    public function isDone(ChatRunState $state): bool
+    {
+        return !$state->isTerminal() || null !== $state->incognito || $this->once->wasDelivered($state->runId);
     }
 
     public static function text(ChatRunState $state): string
@@ -153,12 +156,12 @@ final readonly class ChatRunDelivery
         if (ChatRunEnd::Answered === $end && ChatRunMediaBook::hasFile($state)) {
             return '';
         }
-        $sentence = $end->sentence($state->locale);
+        $sentence = $end->sentence($state->locale, $state->shared);
 
         return '' !== $sentence ? $sentence : ChatRunEnd::NoProgress->sentence($state->locale);
     }
 
-    private function post(ChatRunState $state, Chat $chat, ?Message $question): void
+    private function post(ChatRunState $state, Chat $chat, ?Message $question): Message
     {
         $now = $this->clock->now()->getTimestamp();
         $reply = $this->replyRow($state)
@@ -184,6 +187,8 @@ final readonly class ChatRunDelivery
         $question?->setStatus('complete');
         $chat->updateTimestamp();
         $this->em->flush();
+
+        return $reply;
     }
 
     /** The message the person asked in, when it is theirs and in this run's chat. */
@@ -196,6 +201,16 @@ final readonly class ChatRunDelivery
     private function replyRow(ChatRunState $state): ?Message
     {
         return $this->ownRow($state, $state->replyMessageId, 'OUT');
+    }
+
+    /**
+     * Whether the message belongs to a run that went on from this one: a late
+     * delivery leaves its answer alone. An earlier run named there is the one
+     * this run went on from. Ids sort by the time a run started.
+     */
+    private function continued(ChatRunState $state): bool
+    {
+        return strcmp($this->replyRow($state)?->getMeta(self::META) ?? '', $state->runId) > 0;
     }
 
     private function ownRow(ChatRunState $state, ?int $id, string $direction): ?Message

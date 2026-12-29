@@ -52,7 +52,10 @@
           </div>
 
           <!-- Message -->
-          <p id="modal-dialog-message" class="break-words txt-secondary text-sm leading-relaxed">
+          <p
+            id="modal-dialog-message"
+            class="break-words whitespace-pre-line txt-secondary text-sm leading-relaxed"
+          >
             {{ dialog.message }}
           </p>
 

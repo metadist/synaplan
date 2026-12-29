@@ -120,9 +120,12 @@ final readonly class SaveToNotionRunner implements TaskRunner
             return NodeResult::failed('nothing to save: the previous steps produced no text and no file');
         }
 
+        $title = $this->title($node);
         $gated = $this->approvalGate?->consult($context, $node, SkillToolSource::nameFor(Capability::SaveToNotion), [
             'page' => $page,
-            'file_count' => count($files),
+            'title' => $title,
+            'content' => $text,
+            'files' => implode(', ', array_column($files, 'name')),
         ], $askRefusal);
         if (null !== $gated) {
             return $gated;
@@ -137,7 +140,6 @@ final readonly class SaveToNotionRunner implements TaskRunner
             }
         }
 
-        $title = $this->title($node);
         $content = mb_substr($text, 0, self::MAX_CONTENT_CHARS);
         if ([] !== $blocks) {
             $content = trim($content."\n\n".implode("\n", $blocks));

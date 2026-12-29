@@ -55,11 +55,11 @@ to them.
 | PJ55 | under way | #4111, #4114, #4183, #4199, #4201 | The board is still off. G14, G20, G34 and G37 are met. The fixed limits on items and files are gone (§0 #219). |
 | PJ56 | merged 2026-12-28, both parts | #4207, #4227 | Calendar files, flag off (`PROJECTS.CALENDAR_FEED_ENABLED`). Part 1: a date as an `.ics` file, and its place. Part 2: dates from a calendar file or an invitation in a mail, as proposals. The file part of G35 is met; the feed is PJ37. See "2026-12-28 — PJ56" below. |
 | PJ37 | merged 2026-12-29 | #4256 | The project's dates as a calendar subscription, flag off (`PROJECTS.CALENDAR_FEED_ENABLED`). G22 and the feed part of G35 are met. The check by hand in Outlook, Thunderbird and Google Calendar is open. See "2026-12-29 — PJ37" below. |
-| PJ89 | built, in review | this pull request | A forged calendar file no longer holds a date back (§0 #225), behind `PROJECTS.CALENDAR_FEED_ENABLED`, off. Two columns on `BPROJECTITEMS`. See "2026-12-29 — PJ89" below. |
+| PJ89 | merged 2026-12-29 | #4281 | A forged calendar file no longer holds a date back (§0 #225), behind `PROJECTS.CALENDAR_FEED_ENABLED`, off. Two columns on `BPROJECTITEMS`. See "2026-12-29 — PJ89" below. |
 | PJ58 | not started | — | The rest of R2, `06` §5 |
 | PJ57 | under way | #4228 | Take a project with you as one ZIP, off by default, also in the phone app (§0 #152). G36 is met; `dates.ics` came in a second pull request. See "PJ57: a project as one ZIP" at the end. |
 | PJ12 | merged | #4208, #4250, #4252 | Part 1: every message knows who wrote it, and a turn runs for that person. Part 2: "Can write" on a chat of a project, behind `PROJECTS.SHARING_ENABLED`, off. Part 3: the answers in such a chat come one after the other. See "PJ12, part 1" to "part 3" at the end. |
-| PJ13 | part 1 built, in review | this pull request | Two pull requests (§0 #233). Part 1, on the server: each person sees only their own tokens and costs, in every chat and with the switch off as well (§0 #227, #232). Part 2 is the app. See "PJ13, part 1" at the end. |
+| PJ13 | part 1 merged 2026-12-29, part 2 in review | #4279, #4315 | Two pull requests (§0 #233). Part 1, on the server: each person sees only their own tokens and costs, in every chat and with the switch off as well (§0 #227, #232). Part 2, the app: names, "Can write" in the share dialog, the waiting mark and reading along, flag still off. See "PJ13, part 1" and "PJ13, the app" at the end. |
 | The rest of R3 and the final set | not started | — | `06` §5; every ☐ and Ask row of §0 waits for its step |
 
 ---
@@ -6325,7 +6325,7 @@ The flag migration that turns projects and mails as files on is #3778.
     while that worker writes an answer arrives after that answer. The costs
     of others: §0 #227.
 - **PJ13, part 1: each person sees only their own tokens and costs**
-  (branch `feat/costs-own-only`, 2026-12-29). No switch: it holds for every
+  (#4279, merged 2026-12-29). No switch: it holds for every
   chat (§0 #232).
   - **One rule in two places.** `MessageApiFormatter::format()` and
     `ChatTranscriptExporter` take the person who reads, and nobody can leave
@@ -6357,3 +6357,38 @@ The flag migration that turns projects and mails as files on is #3778.
   - **For part 2:** a spoken answer in a chat several people write in has no
     `replyTo`, because the voice turn stores no author.
   - **Not tested by hand:** a real phone, and speech with a microphone.
+- **PJ13, the app** (#4315, branch `feat/shared-chat-app`, the same flag, off).
+  - **Who wrote what.** `UserAvatar.vue` (eight colours, tokens, AA in both
+    themes), the name on messages of others, "Reply to {name}" on answers,
+    one line with the people above the message field. No mail address.
+  - **The share dialog.** "Can write" for a chat of a project, for people and
+    groups; `GET /shares` says whether it is offered (`writing`).
+  - **Waiting.** The mark for everybody, "Cancel" for its person, a line
+    under a message that gets no answer or was stopped. "Again" and an edit
+    that waited are recorded as a version by the server once their answer is
+    there, also when the page that asked was closed meanwhile.
+  - **The buttons.** Edit, Again, Continue, versions and Stop on the own
+    turns only; files can be attached again by the person who sent them.
+  - **Live.** `GET /chats/{id}/live` (`03` §6.1) and `useSharedChatLive`:
+    messages, answers word by word, rights that change, after sleep and a
+    lost connection too. An ordinary chat and a hidden tab ask nothing.
+  - **Load.** Measured on a development stack with a real model, every
+    reader looking every 0.8 s: with 100 readers of one answer the median
+    look took 0.9 s, none was refused, and an answer in another chat took
+    3.2 s instead of 2.3 s. With 25 readers: 0.3 s and 2.5 s.
+  - **A server that dies** in the middle: the words stay on the screen, and
+    after about five minutes the question reads "did not get an answer" and
+    the next one is answered, on every open page.
+  - **Left by part 1, done.** The usage counter counts the reader's own
+    prompts only. An answer that names nobody (spoken, or older than the
+    stored author) has the account it runs on as `replyTo` in the API.
+  - **Review.** The steps of a running answer go to the person who asked.
+    Somebody who only reads opens and downloads the files of the chat and is
+    offered nothing else on them. Load measured again: one look costs what a
+    list request costs, takes no lock and writes nothing, so the 3.2 s above
+    are the number of requests on a development stack; no cache was added.
+    Walked: "Everyone" (no "Can write"), "Continue response" on a cut-off
+    answer, an answer that fails, a chat that leaves its project while a
+    writer has it open, difficult names, five languages at 320 px.
+  - **For PJ20:** a project itself cannot be shared yet, so "the chat leaves
+    its project" has a test and no walk with a member of the project.

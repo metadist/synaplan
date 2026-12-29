@@ -6,10 +6,13 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import MobileNav from '@/components/MobileNav.vue'
 import { useChatsStore } from '@/stores/chats'
 
+const runtimeConfig = vi.hoisted(() => ({ chatActions: { share: true } }))
+
 vi.mock('@/services/api/httpClient', () => ({
   httpClient: vi.fn().mockResolvedValue({ chats: [], total: 0 }),
   getApiBaseUrl: () => '',
   getConfigSync: () => ({
+    ...runtimeConfig,
     billing: { enabled: false },
     auth: { registrationEnabled: true },
     features: { memoryService: false },
@@ -93,6 +96,7 @@ describe('MobileNav', () => {
     setActivePinia(createPinia())
     stubIntersectionObserver()
     Element.prototype.scrollIntoView = vi.fn()
+    runtimeConfig.chatActions.share = true
   })
 
   it('lists chats under the primary buttons without a separate History control', async () => {
@@ -130,5 +134,19 @@ describe('MobileNav', () => {
     release(null)
     await flushPromises()
     expect(button.attributes('disabled')).toBeUndefined()
+  })
+
+  it.each([true, false])('offers Share in the menu of a chat: %s', async (share) => {
+    runtimeConfig.chatActions.share = share
+    const wrapper = await mountNav()
+    useChatsStore().historyChats = [
+      { id: 7, title: 'Offer', createdAt: '2026-01-01', updatedAt: '2026-01-01' },
+    ]
+    await flushPromises()
+
+    await wrapper.get('[data-testid="btn-mobile-history-row-menu"]').trigger('click')
+
+    expect(wrapper.text()).toContain('Rename')
+    expect(wrapper.find('[data-testid="btn-mobile-history-share"]').exists()).toBe(share)
   })
 })

@@ -357,6 +357,7 @@
       "aiModel": "AI model",
       "aiModelHelp": "Select which AI model to use for this prompt. Models are grouped by their capabilities.",
       "automated": "Automated (best model)",
+      "aiModelDefault": "Default model",
       "availableTools": "Tools",
       "availableToolsHelp": "Enable tools that will be available when using this prompt",
       "internetSearch": {
@@ -524,6 +525,7 @@
       "overviewLoading": "Loading saved tasks…",
       "overviewEmpty": "No tasks yet. Create one and let it run every morning, for example.",
       "loadFailed": "Could not load saved tasks.",
+      "sharedLoadFailed": "Could not load the tasks shared with you.",
       "delete": "Delete",
       "deleteConfirm": "Delete the saved task \"{name}\"? Shares of this task are removed too.",
       "deleteSuccess": "Saved task deleted",

@@ -29,6 +29,12 @@ final readonly class MessageForwardingService
     ) {
     }
 
+    /** Whether what is said in this chat also goes to an external channel. */
+    public function isLinked(Chat $chat): bool
+    {
+        return 'whatsapp' === $chat->getSource();
+    }
+
     /**
      * Forward a message to the external channel if the chat originated from one.
      *
@@ -37,7 +43,7 @@ final readonly class MessageForwardingService
      */
     public function forwardIfNeeded(Chat $chat, string $text): void
     {
-        if ('whatsapp' !== $chat->getSource()) {
+        if (!$this->isLinked($chat)) {
             return;
         }
 
@@ -73,7 +79,7 @@ final readonly class MessageForwardingService
      */
     public function forwardUserPromptIfNeeded(Chat $chat, string $text): void
     {
-        if ('whatsapp' !== $chat->getSource()) {
+        if (!$this->isLinked($chat)) {
             return;
         }
 

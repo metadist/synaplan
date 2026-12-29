@@ -42,16 +42,20 @@
         :backend-message-id="message.backendMessageId"
         :quoted-text="message.quotedText"
         :quoted-message-id="message.quotedMessageId"
-        :processing-status="message.isStreaming && !runOwns(message) ? processingStatus : undefined"
-        :processing-metadata="message.isStreaming ? processingMetadata : undefined"
+        :processing-status="
+          streamsHere(message) && !runOwns(message) ? processingStatus : undefined
+        "
+        :processing-metadata="streamsHere(message) ? processingMetadata : undefined"
         :processing-steps="
           runOwns(message)
             ? NO_STEPS
-            : message.isStreaming
+            : streamsHere(message)
               ? processingTimeline.steps
               : message.processingSteps
         "
-        :processing-model="message.isStreaming ? processingTimeline.model : message.processingModel"
+        :processing-model="
+          streamsHere(message) ? processingTimeline.model : message.processingModel
+        "
         :files="message.files"
         :document-changes="message.documentChanges"
         :document-fidelity-lossy="message.documentFidelityLossy"
@@ -83,9 +87,10 @@
         :edits="message.edits"
         :usage-taximeter-active="usageTaximeterStore.active"
         :is-guest-mode="isGuestMode"
-        :can-rewrite="canRewrite && !callActive"
-        :call-paused="canRewrite && callActive"
-        :foreign-memory="foreignMemory"
+        :can-rewrite="canRewrite && !callActive && isOwn(message) && !message.people?.waiting"
+        :call-paused="canRewrite && callActive && isOwn(message)"
+        :foreign-memory="foreignMemory || !isOwn(message)"
+        :from-other="message.role === 'user' && !isOwn(message)"
         @regenerate="emit('regenerate', message, $event)"
         @again="(id, modelId) => emit('again', id, modelId)"
         @select-version="(id, kind) => emit('select-version', id, kind)"
@@ -105,6 +110,17 @@
         @media-job-completed="emit('media-job-completed', message, $event)"
         @media-job-cancel="mediaJobsStore.cancel($event)"
       >
+        <template v-if="message.people" #head>
+          <MessagePeopleHead :message="message" />
+        </template>
+        <template v-if="message.people && !isOwn(message)" #avatar>
+          <span class="hidden md:block print:hidden">
+            <UserAvatar :person="shared.member(personOf(message.people))" />
+          </span>
+        </template>
+        <template v-if="message.people" #foot>
+          <MessagePeopleFoot :message="message" />
+        </template>
         <template v-if="isApprovalsEnabled() && approvals.has(message.id)" #approvals>
           <ApprovalCard
             v-for="row in approvals.get(message.id)"
@@ -144,6 +160,9 @@
 <script setup lang="ts">
 import ChatMessage from '@/components/ChatMessage.vue'
 import ApprovalCard from '@/components/chat/ApprovalCard.vue'
+import MessagePeopleFoot from '@/components/chat/together/MessagePeopleFoot.vue'
+import MessagePeopleHead from '@/components/chat/together/MessagePeopleHead.vue'
+import UserAvatar from '@/components/common/UserAvatar.vue'
 import RunKeepGoing from '@/components/chat/run/RunKeepGoing.vue'
 import RunSteps from '@/components/chat/run/RunSteps.vue'
 import RunStoppedRow from '@/components/chat/run/RunStoppedRow.vue'
@@ -162,8 +181,10 @@ import {
   type MessageFile,
 } from '@/stores/history'
 import { useMediaJobsStore } from '@/stores/mediaJobs'
+import { useSharedChatStore } from '@/stores/sharedChat'
 import { useUsageTaximeterStore } from '@/stores/usageTaximeter'
 import { userTextBefore, type MessageGroup } from '@/utils/chatTurns'
+import { isOwnTurn, personOf } from '@/utils/messagePeople'
 import type { TimelineState, TimelineStep } from '@/utils/processingTimeline'
 
 /**
@@ -221,7 +242,13 @@ const NO_STEPS: TimelineStep[] = []
 const historyStore = useHistoryStore()
 const mediaJobsStore = useMediaJobsStore()
 const usageTaximeterStore = useUsageTaximeterStore()
+const shared = useSharedChatStore()
 const { answerParts, stepsOnly, owns: runOwns } = useChatRunView()
+
+/** Somebody else's turn in a chat several people write in: only that person can change it. */
+const isOwn = (message: Message): boolean => isOwnTurn(message, shared.readerId)
+/** The status line of the page belongs to the reader's own turn. */
+const streamsHere = (message: Message): boolean => message.isStreaming === true && isOwn(message)
 
 /**
  * Only the last answer can be continued: the model picks up the end of the
@@ -232,6 +259,7 @@ const { answerParts, stepsOnly, owns: runOwns } = useChatRunView()
 function canContinue(message: Message): boolean {
   return (
     message.truncated === true &&
+    isOwn(message) &&
     !props.busy &&
     !props.isGuestMode &&
     historyStore.messages.at(-1)?.id === message.id

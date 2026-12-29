@@ -10,7 +10,7 @@
       data-testid="btn-iam-permission"
       @click="open = !open"
     >
-      <span>{{ $t(`iam.permission.${modelValue}`) }}</span>
+      <span>{{ $t(permissionLabelKey(kind, modelValue)) }}</span>
       <Icon icon="heroicons:chevron-down" class="w-4 h-4 txt-secondary shrink-0" />
     </button>
     <ul
@@ -21,12 +21,12 @@
       <li v-for="level in levels" :key="level">
         <button
           type="button"
-          class="dropdown-item w-full flex-col items-start gap-0.5"
+          class="dropdown-item w-full flex-col !items-start gap-0.5"
           :class="level === modelValue ? 'dropdown-item--active' : ''"
           :data-testid="`btn-iam-permission-${level}`"
           @click="pick(level)"
         >
-          <span class="font-medium">{{ $t(`iam.permission.${level}`) }}</span>
+          <span class="font-medium">{{ $t(permissionLabelKey(kind, level)) }}</span>
           <span class="text-xs txt-secondary font-normal">{{ consequence(level) }}</span>
         </button>
       </li>
@@ -38,7 +38,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useI18n } from 'vue-i18n'
-import { type ShareKind, shareConsequenceKey } from '@/utils/shareCopy'
+import { permissionLabelKey, type ShareKind, shareConsequenceKey } from '@/utils/shareCopy'
 
 const props = withDefaults(
   defineProps<{

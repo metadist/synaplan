@@ -14,7 +14,7 @@
 
       <div v-if="loading" class="flex justify-center py-12" data-testid="loading">
         <div
-          class="w-8 h-8 border-4 border-gray-300 dark:border-gray-600 border-t-[var(--brand)] rounded-full animate-spin"
+          class="w-8 h-8 border-4 border-gray-300 dark:border-gray-600 border-t-[var(--brand)] dark:border-t-[var(--brand)] rounded-full animate-spin"
         />
       </div>
 
@@ -166,7 +166,7 @@
               <td class="py-3 px-4 text-center">
                 <div v-if="editingId === sub.id" class="flex items-center justify-center gap-2">
                   <button
-                    class="px-3 py-1 text-xs font-medium rounded bg-[var(--brand)] text-white hover:opacity-90 transition-opacity disabled:opacity-50"
+                    class="px-3 py-1 text-xs font-medium rounded bg-[var(--brand)] text-on-brand hover:opacity-90 transition-opacity disabled:opacity-50"
                     :disabled="saving"
                     data-testid="btn-save"
                     @click="saveEdit(sub.id)"
@@ -174,7 +174,7 @@
                     {{ $t('admin.subscriptions.save') }}
                   </button>
                   <button
-                    class="px-3 py-1 text-xs font-medium rounded border border-light-border dark:border-dark-border txt-secondary hover:txt-primary transition-colors"
+                    class="px-3 py-1 text-xs font-medium rounded border border-light-border dark:border-dark-border txt-secondary enabled:hover:txt-primary transition-colors"
                     :disabled="saving"
                     data-testid="btn-cancel"
                     @click="cancelEdit()"

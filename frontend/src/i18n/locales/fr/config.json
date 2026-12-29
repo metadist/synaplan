@@ -354,6 +354,7 @@
       "aiModel": "Modèle IA",
       "aiModelHelp": "Sélectionnez le modèle IA à utiliser pour cette instruction. Les modèles sont groupés selon leurs fonctions.",
       "automated": "Automatique (meilleur modèle)",
+      "aiModelDefault": "Modèle par défaut",
       "availableTools": "Outils",
       "availableToolsHelp": "Activez les outils qui seront disponibles avec cette instruction",
       "internetSearch": {
@@ -521,6 +522,7 @@
       "overviewLoading": "Chargement des tâches enregistrées…",
       "overviewEmpty": "Pas encore de tâches. Créez-en une et laissez-la tourner chaque matin, par exemple.",
       "loadFailed": "Impossible de charger les tâches enregistrées.",
+      "sharedLoadFailed": "Impossible de charger les tâches partagées avec vous.",
       "delete": "Supprimer",
       "deleteConfirm": "Supprimer la tâche enregistrée « {name} » ? Les partages de cette tâche sont aussi retirés.",
       "deleteSuccess": "Tâche enregistrée supprimée",

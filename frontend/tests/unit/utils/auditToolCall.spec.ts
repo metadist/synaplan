@@ -5,6 +5,7 @@ import { toolCallSentence } from '@/utils/auditToolCall'
 const labels: Record<string, string> = {
   'people.audit.someone': 'Someone',
   'people.audit.tool.unnamed': 'a tool',
+  'approvals.skillTitle.email_me': 'Send a mail',
   'people.audit.tool.outcome.done': 'Done',
   'people.audit.tool.outcome.failed': 'It failed',
   'people.audit.tool.outcome.refused': 'It was refused',
@@ -14,8 +15,8 @@ const labels: Record<string, string> = {
   'people.audit.tool.source.document': '{who} edited a document with {tool}. {outcome}.',
   'people.audit.tool.source.mcp': '{who} ran {tool} on a connected server. {outcome}.',
   'people.audit.tool.source.custom': '{who} called {tool}. {outcome}.',
-  'people.audit.tool.source.compute': '{who} ran code with {tool}. {outcome}.',
-  'people.audit.tool.source.skill': '{who} used the skill {tool}. {outcome}.',
+  'people.audit.tool.source.compute': '{who} ran code. {outcome}.',
+  'people.audit.tool.source.skill': '{who} used the skill “{tool}”. {outcome}.',
   'people.audit.tool.source.plugin': '{who} used an app tool, {tool}. {outcome}.',
   'people.audit.tool.source.builtin': '{who} used a built-in tool, {tool}. {outcome}.',
   'people.audit.tool.source.unknown': '{who} ran {tool}. {outcome}.',
@@ -55,6 +56,17 @@ describe('toolCallSentence', () => {
         translate
       )
     ).toBeNull()
+  })
+
+  it('names an action of Synaplan itself the way the approval card does', () => {
+    const row = entry({ tool: 'skill:email_me', source: 'skill', outcome: 'done' })
+    expect(toolCallSentence(row, translate)?.sentence).toBe(
+      'Ben Weber used the skill “Send a mail”. Done.'
+    )
+    const unknown = entry({ tool: 'skill:brand_new', source: 'skill', outcome: 'done' })
+    expect(toolCallSentence(unknown, translate)?.sentence).toBe(
+      'Ben Weber used the skill “skill:brand_new”. Done.'
+    )
   })
 
   it('says a document edit edited a document', () => {
@@ -103,8 +115,8 @@ describe('toolCallSentence', () => {
   it('uses one sentence per source', () => {
     const cases: Array<[string, string]> = [
       ['custom', 'Ben Weber called create_ticket. Done.'],
-      ['compute', 'Ben Weber ran code with code_run. Done.'],
-      ['skill', 'Ben Weber used the skill summarize. Done.'],
+      ['compute', 'Ben Weber ran code. Done.'],
+      ['skill', 'Ben Weber used the skill “summarize”. Done.'],
       ['plugin', 'Ben Weber used an app tool, memory_add. Done.'],
       ['builtin', 'Ben Weber used a built-in tool, web_search. Done.'],
       ['other', 'Ben Weber ran lookup. Done.'],
