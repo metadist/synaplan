@@ -33,7 +33,7 @@
   --txt-secondary: #3a3f48;
   /* Same placeholder ink as the base theme: #6b6b6b is 4.9:1 on the glass
      dropdown (#f3f4f7). Do not point this at --txt-secondary (#3a3f48, ~10:1);
-     that is why the empty row shouted as loud as a real model. */
+     that is why the empty field shouted as loud as a real model. */
   --txt-model-placeholder: #6b6b6b;
   /* Same hover ink as the base theme: 5.0:1 on the glass hover wash. */
   --txt-model-placeholder-hover: #5e5e5e;
