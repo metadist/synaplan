@@ -58,15 +58,21 @@ final readonly class ChatRunFileTools
     public const PARTS_RULE = 'This is a part of the file, not the whole file. Do not count, add up or list everything in this file from its parts: say that you only see parts of it, and give what the parts show. For a table, query_table computes a count, a sum or a filter over the whole file.';
     public const NO_TABLE = 'The server finds no table in this file, so it cannot compute over it. Read it with read_document and say that you counted yourself.';
     public const ONLY_PART = 'The server holds only part of this file, so it cannot compute over all of it. Nothing was computed. Tell the person that the file is too long or was read only in part.';
+    public const NOT_FOUND = '"%s" does not stand in the text like this. That does not mean the file says nothing about it: try one word of it or another word for it, or read the parts with offset.';
+    public const FIND_IS_TEXT = 'Pass "find" as one text. Call read_document once for each thing you look for.';
+    public const FOUND_IN_PART = 'The server holds only part of this file, so the rest was not searched.';
     public const WHICH_SHEET = 'This file holds several tables. Pass "sheet" with one of these names: %s. Nothing was computed.';
     public const NO_SUCH_SHEET = 'This file has no table in a sheet named "%s". Pass "sheet" with one of these names: %s. Nothing was computed.';
     public const NO_QUERY = 'Computing over a table is not available here. Nothing was computed.';
     public const COUNTED_FIRST = 'The server counted this table: its numbers come with the first part (offset 0).';
 
+    private const READ_DESCRIPTION = 'Read the text of one file of this chat by its file_id from list_files. Long files come in parts; pass offset to read on. '
+        .'To look something up in a long file (a number, a name, a clause), pass find: it searches the whole file and returns the text around each place. Read every part only when the whole text matters, for example for a summary.';
     private const QUERY_DESCRIPTION = 'Compute a question about a table file of this chat over every row of the whole file: how many rows match filters; grouped by up to two columns (a date column by day, week, month, quarter, year or weekday) and ordered by the result to find the most or the fewest; or the number of different values, the sum, average, median, smallest or largest value of a column (on a date column: the earliest, latest or middle date). Use it for every count, sum or filter over a table, instead of counting rows from read_document. Text is compared without case. Dates are read however the file writes them; pass dates as YYYY-MM-DD, a year as 2026, a month as 2026-06. <, <=, >, >= compare numbers, dates, or a text column whose cells are one text and then a number ("Customer 0900") or plain words. For what it cannot compute, use run_code when it is listed.';
 
     private const PAGE = 20;
     private const SLICE = 8_000;
+    private const FIND_CHARS = 200;
     private const DESCRIPTION_CHARS = 120;
     /** Text files a run reads from disk when no text was extracted (a generated report, say). */
     private const PLAIN = ['md', 'txt', 'csv', 'json'];
@@ -90,9 +96,10 @@ final readonly class ChatRunFileTools
             ChatLoopTools::fn(self::LIST_FILES, 'List the files of this chat and of its project: file_id, name, kind, where it came from, date and a short description. Newest first, 20 per page.', [
                 'page' => ['type' => 'integer', 'minimum' => 1, 'description' => 'Page to show, from 1.'],
             ], []),
-            ChatLoopTools::fn(self::READ_DOCUMENT, 'Read the text of one file of this chat by its file_id from list_files. Long files come in parts; pass offset to read on.', [
+            ChatLoopTools::fn(self::READ_DOCUMENT, self::READ_DESCRIPTION, [
                 'file_id' => ['type' => 'integer', 'description' => 'file_id from list_files.'],
                 'offset' => ['type' => 'integer', 'minimum' => 0, 'description' => 'Character to start at. Omit to read from the start.'],
+                'find' => ['type' => 'string', 'description' => 'Words to look for as they stand in the text, short: one word or two finds more than a sentence. Upper and lower case are the same.'],
             ], ['file_id']),
         ];
         if (null !== $this->tables && null !== $this->query) {
@@ -176,15 +183,53 @@ final readonly class ChatRunFileTools
             return ChatToolResult::text(self::NO_TEXT);
         }
         $offset = min(max(0, self::int($args['offset'] ?? null) ?? 0), $length);
+        $find = $args['find'] ?? '';
+        if (!\is_scalar($find)) {
+            return ChatToolResult::failed(self::FIND_IS_TEXT);
+        }
+        $find = mb_substr(trim((string) $find), 0, self::FIND_CHARS);
+        if ('' !== $find) {
+            return $this->find($file, $text, $find, $offset, $whole);
+        }
         $end = min($length, $offset + self::SLICE);
         $head = 'File: '.$this->name($file)."\nfile_id: ".$file->getId()."\nCharacters {$offset}–{$end} of {$length}.";
         if ($end < $length) {
-            $head .= " Pass offset {$end} to read on.";
+            $head .= " Pass offset {$end} to read on, or find to look for words in the whole file.";
         }
 
         $slice = self::fileText(mb_substr($text, $offset, $end - $offset));
 
         return ChatToolResult::text($head."\n\n".$slice.$this->counts($file, $text, $offset, $offset > 0 || $end < $length, $whole));
+    }
+
+    /** The places of the file that hold the words, instead of all its parts. */
+    private function find(File $file, string $text, string $words, int $offset, bool $whole): ChatToolResult
+    {
+        $text = mb_scrub($text, 'UTF-8');
+        $length = mb_strlen($text);
+        $places = TextPlaces::of($text, $words, $offset);
+        $shown = TableQuery::shown($words);
+        $head = 'File: '.$this->name($file)."\nfile_id: ".$file->getId()."\n".($offset > 0 ? "Searched from character {$offset} to {$length}." : "Searched all {$length} characters.");
+        $partly = !$whole || TableFileCounts::partly($text);
+        if ($partly) {
+            $head .= ' '.self::FOUND_IN_PART;
+        }
+        if ([] === $places->spans) {
+            return ChatToolResult::text($head."\n".sprintf(self::NOT_FOUND, $shown));
+        }
+        $parts = array_map(
+            static fn (array $span): string => "Characters {$span[0]}–{$span[1]}:\n".($span[0] > 0 ? '… ' : '').self::fileText(mb_substr($text, $span[0], $span[1] - $span[0])).($span[1] < $length ? ' …' : ''),
+            $places->spans,
+        );
+        if (null !== $places->next) {
+            $parts[] = "There are more places. Pass the same find with offset {$places->next} to see them.";
+        }
+
+        if ($partly || [[0, $length]] !== $places->spans) {
+            $parts[] = self::PARTS_RULE;
+        }
+
+        return ChatToolResult::text($head." Places with \"{$shown}\":\n\n".implode("\n\n", $parts));
     }
 
     /** @param array<string, mixed> $args */

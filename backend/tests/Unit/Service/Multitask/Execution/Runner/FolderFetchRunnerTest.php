@@ -368,7 +368,7 @@ final class FolderFetchRunnerTest extends TestCase
         $pickups->method('watchedFolders')->willReturnCallback(static fn (int $identity): array => 4 === $identity ? $watched : ['Wrong account']);
 
         self::assertSame(
-            [['channel' => 'nextcloud', 'what' => 'linked nextcloud at files.example.org. Synaplan may read: '.$mayRead]],
+            [['channel' => 'nextcloud', 'what' => 'linked nextcloud at files.example.org. Synaplan may read: '.$mayRead, 'label' => '']],
             $this->cloudRunner($pickups)->readable(1),
         );
     }
