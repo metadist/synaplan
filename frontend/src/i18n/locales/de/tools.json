@@ -815,6 +815,8 @@
     "secretSet": "Ein Geheimnis ist gespeichert",
     "secretSetHint": "Es bleibt unverändert. Hier tippen, um es zu ersetzen, oder das Feld leeren, um es zu entfernen.",
     "pickTool": "Werkzeug wählen",
+    "toolsLoadFailed": "Deine Werkzeuge konnten nicht geladen werden und fehlen deshalb hier. Schritte, die du schon hast, bleiben, wie sie sind.",
+    "toolsRetry": "Erneut versuchen",
     "arguments": "Was an das Werkzeug geht",
     "noArguments": "Dieses Werkzeug braucht keine Eingabe.",
     "required": "erforderlich",

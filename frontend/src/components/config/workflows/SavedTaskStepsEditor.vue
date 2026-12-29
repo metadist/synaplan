@@ -45,6 +45,22 @@
         </div>
 
         <StepPicker v-model="picked" :tools="tools" :notion="notionStep === 'ready'" />
+        <div
+          v-if="toolsFailed"
+          class="flex flex-wrap items-center gap-3"
+          role="status"
+          data-testid="steps-tools-failed"
+        >
+          <p class="text-sm txt-secondary">{{ $t('workflows.toolsLoadFailed') }}</p>
+          <button
+            type="button"
+            class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
+            data-testid="btn-steps-tools-retry"
+            @click="loadTools"
+          >
+            {{ $t('workflows.toolsRetry') }}
+          </button>
+        </div>
         <button
           type="button"
           class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
@@ -78,6 +94,7 @@ import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDialog } from '@/composables/useDialog'
 import { useNotification } from '@/composables/useNotification'
+import { ApiError } from '@/services/api/httpClient'
 import { savedTasksApi, type SavedTask } from '@/services/api/savedTasksApi'
 import { toolsApi, type RegistryTool } from '@/services/api/toolsApi'
 import StepPicker from './StepPicker.vue'
@@ -110,14 +127,26 @@ const dialog = useDialog()
 const { success, error: showError } = useNotification()
 const steps = ref<AuthoredStep[]>([])
 const tools = ref<RegistryTool[]>([])
+const toolsFailed = ref(false)
 const notionStep = ref<NotionStepState>('unknown')
 const picked = ref('chat')
 const saving = ref(false)
 const error = ref('')
 
+/** 404 means tools are turned off for this account: then none are missing. */
+const loadTools = async () => {
+  toolsFailed.value = false
+  try {
+    tools.value = (await toolsApi.list()).filter((tool) => STEP_TOOL_SOURCES.includes(tool.source))
+  } catch (err) {
+    tools.value = []
+    toolsFailed.value = !(err instanceof ApiError && err.status === 404)
+  }
+}
+
 watch(
   () => [props.open, props.task.id] as const,
-  async ([open]) => {
+  ([open]) => {
     if (!open) return
     steps.value = stepsFromGraph(props.task.graph)
     error.value = ''
@@ -127,13 +156,7 @@ watch(
     void loadNotionStepState().then((state) => {
       notionStep.value = state
     })
-    try {
-      tools.value = (await toolsApi.list()).filter((tool) =>
-        STEP_TOOL_SOURCES.includes(tool.source)
-      )
-    } catch {
-      tools.value = []
-    }
+    void loadTools()
   },
   { immediate: true }
 )
