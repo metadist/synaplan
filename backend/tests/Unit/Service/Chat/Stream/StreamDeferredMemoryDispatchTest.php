@@ -156,6 +156,24 @@ final class StreamDeferredMemoryDispatchTest extends TestCase
         $this->briefFinisher($brief)->afterReply($this->turn(false), $this->chatOf(self::CALLER), [ChatRunDelivery::META => '01RUN'], 'reply text');
     }
 
+    /** The stream may have stopped following the run, so what it has is not the answer. */
+    public function testATurnHandedToAChatRunLeavesTheLinkedChannelToTheRun(): void
+    {
+        $channel = $this->createMock(MessageForwardingService::class);
+        $channel->expects(self::never())->method('forwardIfNeeded');
+
+        $this->channelFinisher($channel)->afterReply($this->turn(false), $this->chatOf(self::CALLER), [ChatRunDelivery::META => '01RUN'], 'Let me look.');
+    }
+
+    public function testAnAnswerOfTheStreamGoesToTheLinkedChannel(): void
+    {
+        $chat = $this->chatOf(self::CALLER);
+        $channel = $this->createMock(MessageForwardingService::class);
+        $channel->expects(self::once())->method('forwardIfNeeded')->with($chat, 'reply text');
+
+        $this->channelFinisher($channel)->afterReply($this->turn(false), $chat, [], 'reply text');
+    }
+
     public function testAnIncognitoTurnNeverQueuesTheProjectBrief(): void
     {
         $brief = $this->createMock(ProjectBriefDispatcher::class);
@@ -199,16 +217,26 @@ final class StreamDeferredMemoryDispatchTest extends TestCase
         );
     }
 
+    private function channelFinisher(MessageForwardingService $channel): StreamTurnFinisher
+    {
+        return $this->finisher(
+            $this->createStub(MemoryExtractionDispatcher::class),
+            $this->createStub(ProjectBriefDispatcher::class),
+            channel: $channel,
+        );
+    }
+
     private function finisher(
         MemoryExtractionDispatcher $memory,
         ProjectBriefDispatcher $brief,
         ?ConversationSummaryRefreshDispatcher $summaries = null,
+        ?MessageForwardingService $channel = null,
     ): StreamTurnFinisher {
         return new StreamTurnFinisher(
             $this->createStub(EntityManagerInterface::class),
             $memory,
             $summaries ?? $this->createStub(ConversationSummaryRefreshDispatcher::class),
-            $this->createStub(MessageForwardingService::class),
+            $channel ?? $this->createStub(MessageForwardingService::class),
             $this->createStub(ChatTitleService::class),
             $brief,
             $this->createStub(ProjectBoardDispatcher::class),
