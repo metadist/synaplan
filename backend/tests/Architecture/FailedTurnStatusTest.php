@@ -35,6 +35,12 @@ final class FailedTurnStatusTest extends TestCase
     private const ANY_CALL = '/\b\w+(?<arguments>\((?:[^()]++|(?&arguments))*\))/';
     private const MESSAGE_ARGUMENT = '/^\$(?:\w+->)*(?:message|incoming|outgoing|inbound|outbound|msg)$/i';
     private const SPELLED_OUT = '/[\'"](?:error|failed)[\'"](?!\s*=>)/';
+    /** What an argument holds that is not its own value: a call it makes, an array, the body of a closure. Brackets that only group stay. */
+    private const NOT_THE_VALUE = [
+        '/\w+\s*(?<list>\((?:[^()]++|(?&list))*\))/',
+        '/(?<list>\[(?:[^\[\]]++|(?&list))*\])/',
+        '/(?<list>\{(?:[^{}]++|(?&list))*\})/',
+    ];
 
     public function testNoWriterSpellsAFailedTurnItself(): void
     {
@@ -74,6 +80,9 @@ final class FailedTurnStatusTest extends TestCase
     #[TestWith(['$this->finish($turn, $chat, $inbound, $this->say($turn, \'transcript_empty\'), \'error\');'])]
     #[TestWith(['$this->recorder->record($turn->user, \'WHATSAPP\', $stored->chat, $stored->message, $reply, $sent ? \'sent\' : \'failed\', $meta);'])]
     #[TestWith(["\$this->finish(\n    \$turn,\n    \$inbound,\n    'failed',\n);"])]
+    #[TestWith(['$this->finish($turn, $chat, $inbound, $sentence, ($ok ? \'complete\' : \'failed\'));'])]
+    #[TestWith(['$this->finish($turn, $inbound, ((\'failed\')));'])]
+    #[TestWith(['$this->finish($turn, $inbound, $this->ok($turn) ? \'complete\' : \'error\');'])]
     public function testAFailureHandedOverWithAMessageIsFound(string $code): void
     {
         self::assertSame([1], self::spelledOut($code));
@@ -105,6 +114,9 @@ final class FailedTurnStatusTest extends TestCase
     #[TestWith(['$this->logger->error(\'Turn failed\', [\'error\' => $e->getMessage(), \'message\' => $message]);'])]
     #[TestWith(['$sse->send($message, [\'error\' => $text]);'])]
     #[TestWith(['$this->record($state, \'failed\', $outcome);'])]
+    #[TestWith(['$this->finish($turn, $chat, $inbound, ($this->say($turn, \'failed\')), Message::STATUS_FAILED);'])]
+    #[TestWith(['$this->run($inbound, static function () use ($log): void { $log->note(\'failed\'); });'])]
+    #[TestWith(['$this->tell($inbound, [\'failed\', \'error\']);'])]
     public function testEverythingElseIsLeftAlone(string $code): void
     {
         self::assertSame([], self::spelledOut($code));
@@ -166,8 +178,10 @@ final class FailedTurnStatusTest extends TestCase
         $failure = false;
         foreach ($arguments as $argument) {
             $message = $message || 1 === preg_match(self::MESSAGE_ARGUMENT, $argument);
-            // A status is a plain value or a choice between two; an array or a nested call is not one.
-            $failure = $failure || (1 === preg_match(self::SPELLED_OUT, $argument) && 1 !== preg_match('/[\[(]/', $argument));
+            // A status is a plain value or a choice between two, grouped or not. A string
+            // handed to a call inside the argument, or held in an array, is not one.
+            $value = preg_replace(self::NOT_THE_VALUE, '', $argument) ?? $argument;
+            $failure = $failure || 1 === preg_match(self::SPELLED_OUT, $value);
         }
 
         return $message && $failure;
@@ -185,9 +199,9 @@ final class FailedTurnStatusTest extends TestCase
         $depth = 0;
         $current = '';
         foreach (str_split($list) as $character) {
-            if ('(' === $character || '[' === $character) {
+            if ('(' === $character || '[' === $character || '{' === $character) {
                 ++$depth;
-            } elseif (')' === $character || ']' === $character) {
+            } elseif (')' === $character || ']' === $character || '}' === $character) {
                 --$depth;
             } elseif (',' === $character && 0 === $depth) {
                 $arguments[] = trim($current);
