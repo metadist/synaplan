@@ -30,3 +30,6 @@ None yet.
 - 2026-12-29: seven review comments on the pull request checked against
   the code; all seven held. The plan's change log lists what moved.
   SC2 now carries the audit tab's part.
+- 2026-12-29: one more review comment, on D9: the audit log holds no
+  content. The entry now names the changed fields and no value; old and
+  new values stay in the form stored with the run.

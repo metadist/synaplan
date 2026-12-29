@@ -35,8 +35,8 @@ D1, D5, D6 and D7 answer the four open questions of the issue.
 | D6 | Order of the areas (issue, question 3) | Widgets, then memories, then default models, then agents, then task prompts. The mail handler and API keys stay on their pages; the chat explains and links (D8). The order follows three things: the checks already live in a service, no secret is among the fields, and how often people ask. |
 | D7 | WhatsApp, e-mail and live voice (issue, question 4) | No changes from these channels in the first version. Their turns never run the chat loop (F8), so the tools are not there. The answer says where the setting is and links to it. A "reply YES to confirm" flow is not planned. |
 | D8 | Secrets | A field that holds a secret is never read to the model, never filled by it and never written to the trace. In the first version it cannot be set from the chat; the card links to the page. For widgets these are the two credential keys of the config, `slackWebhookUrl` and `externalApiToken` (`WidgetEditorConfig::SECRET_KEYS`). The address the token is sent to (`externalApiUrl`) is no secret, but it stays on the page too: a stored token is only safe together with its address. Later the mailbox password and API keys. |
-| D9 | Trace ("who, what, when, from which chat") | One entry per change in the existing audit log (`BAUDITLOG`, no new table): the person, the kind and id of the item, the run and the chat, and old → new for each changed field. Administrators read it on the audit tab. The tab draws a sentence only for the actions it knows and shows no field values today (F10), so it learns the new action in SC2: a filter chip and a sentence with the item and old → new. The person has the result card in the chat. It is kept as long as the audit log (365 days by default). |
-| D10 | Undo | The result line of a change has "Undo". It writes the old values back, as long as nobody changed the item in between. A created widget is removed on its page, or by asking once SC4 is on. |
+| D9 | Trace ("who, what, when, from which chat") | One entry per change in the existing audit log (`BAUDITLOG`, no new table): the person, the kind and id of the item, the run and the chat, and the names of the fields that changed. No value, old or new: the audit log's rule is that a row never holds content (F10), and a first message or a memory is text the person wrote. Administrators read the entry on the audit tab, which learns the new action in SC2: a filter chip and a sentence with the item and the changed fields. The values stay with the person: the result card in their own chat shows old → new. The entry is kept as long as the audit log (365 days by default). Should administrators read the values too, that changes the audit log's rule, what an administrator may read of a person's items and what is kept for a year. It is then a decision of its own and not part of this plan. |
+| D10 | Undo | The result line of a change has "Undo". It writes the old values back, as long as nobody changed the item in between. The old values come from the form the server stored for the run, in the person's own chat, not from the audit log (D9). A created widget is removed on its page, or by asking once SC4 is on. |
 | D11 | Switches | A module `settings_chat`, off until the owner switches it on (SC5). Three settings in a new group `SETTINGS_CHAT`: `ENABLED`, `AREAS` (a list; default: every area that has shipped) and `DELETES` (default off). Each has its variable: `FEATURE_SETTINGS_CHAT_ENABLED`, `CONFIG_SETTINGS_CHAT_AREAS`, `FEATURE_SETTINGS_CHAT_DELETES`. The environment reads `CONFIG_*` only for the groups in `ConfigEnvOverride::OVERRIDABLE_GROUPS`, so SC1 adds `SETTINGS_CHAT` there, with a test in which the variable wins. Instance-wide; a switch per group is a later ask. |
 | D12 | Who gets it, and for what | Every signed-in person, in their own chat, for the items they own. Not in incognito, guest or shared chats, not for a widget's visitors, not in agent or saved-task turns: the loop already withholds account tools there (F8). A widget somebody shared with the person is changed on its page in the first version. |
 | D13 | Does this wait for MCP views (row 51)? | No. Views render nothing yet and stay off until their own walk (F12). Synaplan's own settings get a native card. Views stay the way a connected service brings its own form. |
@@ -57,7 +57,7 @@ the code; nothing was run.
 | F7 | M | A widget without a website answers on every site: an empty domain list means "allowed everywhere". The setup wizard asks for a name of two characters and a website, but only in the browser; the API takes a name alone. | `backend/src/Service/Widget/WidgetOriginValidator.php:40`, `WidgetDomainGuard.php:45`, `frontend/src/components/widgets/setup-wizard/WidgetSetupWizard.vue:244` |
 | F8 | M | The loop, and with it every tool, runs only for a person's own web chat: one place sets the option the loop needs. Widget, agent, saved-task and "Continue" turns are excluded, and so is a model that cannot call tools. An incognito, guest or shared chat gets a fixed list of tools; a new account tool is not on it. Production still runs the loop for administrators only (roadmap row 46). | `backend/src/Service/Chat/Stream/ChatStreamOrchestrator.php:119`, `Loop/ChatLoopGate.php:39,132-149`, `Loop/ChatRunIncognitoTools.php:37-50` |
 | F9 | M | The public MCP server has read tools and three that write (`synaplan_chat`, `memory_add`, `file_ingest`). No settings tool. A key gets them with full access or the `desktop:mcp` scope, and then all of them: no scope limits a key to some of the public tools. A key that reaches `/mcp` through `hub:read` or `hub:write` alone gets the hub's tools and none of the public ones. | `backend/src/Mcp/McpPublicTools.php:74-150`, `McpServerFactory.php:151-162`, `backend/src/Security/ApiKeyScope.php:715-731` |
-| F10 | M | A tool run leaves an audit entry with the tool, the outcome, the duration, the request and the approval. It does not hold the values, before or after. The widget code writes no audit entry at all. Only administrators can read the audit log. Its tab has a text for each action it knows and one general sentence for the rest; it shows no values from an entry's detail. | `backend/src/Service/Tool/Execution/ToolInvoker.php:214-247`, `backend/src/Service/Iam/AuditLogWriter.php`, `frontend/src/components/people/AuditTab.vue:114-200` |
+| F10 | M | A tool run leaves an audit entry with the tool, the outcome, the duration, the request and the approval. It does not hold the values, before or after. The widget code writes no audit entry at all. Only administrators can read the audit log. Its tab has a text for each action it knows and one general sentence for the rest; it shows no values from an entry's detail. The log's rule is written down: "Rows never include content", and its API answers "metadata only — never content". | `backend/src/Service/Tool/Execution/ToolInvoker.php:214-247`, `backend/src/Service/Iam/AuditLogWriter.php`, `frontend/src/components/people/AuditTab.vue:114-200`, `docs/ADMIN.md` ("Audit"), `backend/src/Controller/AdminAuditController.php:48` |
 | F11 | M | The other areas are not equally ready. Memories and default models have services (`UserMemoryService`, `ModelDefaultsService`). Agents have a service, with part of the checks in the controller. Task prompts are checked in `PromptController` only. The mail handler lives in its controller and takes a mailbox password. An API key is shown once, on its page. | `backend/src/Controller/PromptController.php`, `InboundEmailHandlerController.php`, `backend/src/Service/ApiKey/ManualApiKeyService.php` |
 | F12 | L | MCP views (row 51) plan forms in a sandboxed frame, written as HTML by a connected server or by the model. The backend part is merged; nothing renders in the frontend yet, and the switch stays off until that plan's S4.7. | `_devextras/planning/20261202-mcp-tool-calls/` |
 | F13 | L | The frontend has `Select.vue`, `Textarea.vue` and `Button.vue`, but no shared text field and no colour field; the wizard uses the browser's own colour input. | `frontend/src/components/`, `frontend/src/components/widgets/setup-wizard/StepAppearance.vue` |
@@ -224,8 +224,15 @@ yet.
 - A person who types a message instead ends the wait and nothing is
   written, as for questions.
 - The audit entry (D9): action, kind and id of the item, run and chat,
-  old → new for the changed fields. Fields marked secret never get there.
-  The audit tab draws it from SC2 on; until then no real area writes one.
+  and the names of the changed fields. It holds no value, old or new, so
+  the log stays free of content. A test writes a change with a marker
+  text in a field and finds the marker nowhere in the entry. The name of
+  a field marked secret may appear; its value never does. The audit tab
+  draws the entry from SC2 on; until then no real area writes one.
+- The old values the card showed stay in the form stored with the run.
+  The result card and "Undo" (D10) read them there. A run row outlives
+  its chat today; this step says what happens to a stored form when its
+  chat is deleted, and tests it.
 - The module `settings_chat` with the three settings of D11, their
   variables, the group `SETTINGS_CHAT` in
   `ConfigEnvOverride::OVERRIDABLE_GROUPS` (without it
@@ -261,9 +268,10 @@ reviewed before the component is written.
   interview, custom fields and the crawl. A test compares the stored
   config with the one the page's create call stores for the same input.
 - The audit tab learns the action (D9, F10): its entry in the tab's
-  action list, a sentence that names the item and each changed field
-  old → new, the texts in all five locales, and a Vitest case. Without it
-  the tab shows the bare action name and no value.
+  action list, a sentence that names the item and the fields that
+  changed, the texts in all five locales, and a Vitest case. Without it
+  the tab shows the bare action name. It shows no value: the entry has
+  none.
 - The card component, built from the house inputs: a text field, a URL
   field, `Select.vue`, a colour field, an on/off field, a domain list
   (F13). Each stays under 300 lines. Keyboard: tab order top to bottom,
@@ -297,7 +305,8 @@ Goal: J-SC-3 passes.
 - `widget_save` with an id builds the change card: only the fields the
   model named, each with old → new. Confirm writes only those fields.
 - "Undo" on the result line (D10), through the same service and with its
-  own audit entry.
+  own audit entry. It takes the old values from the form stored with the
+  run.
 - Tests: change writes one field and leaves the others; undo after a
   change in between is refused with a sentence; a widget of another
   account is not listed and not changed.
@@ -386,7 +395,8 @@ the longer tool list hurts tool choice. If it does, the areas share one
 7. **Own chat, own items.**
 8. **Flag off hides everything** (U11): no tool, no card, 404 on the two
    calls.
-9. **Every write leaves its audit entry**, with the run and the chat.
+9. **Every write leaves its audit entry**, with the run, the chat and the
+   names of the changed fields. No value goes into the audit log.
 10. **Settled once.** A double click or a retry writes once.
 
 ## 6. Gates
@@ -419,8 +429,11 @@ the longer tool list hurts tool choice. If it does, the areas share one
   rolled in production, only administrators see the feature there.
 - **An app with an older bundle** gets a run it cannot draw. SC2's rule
   (no card for a client that cannot draw it) covers it, and needs a test.
-- **Values in the audit log.** A first message or a memory text is kept
-  there for a year. Secrets are excluded by rule 5; ordinary text is not.
+- **Old values kept with the run.** The form stored for a run holds what
+  the card showed, also the old values, for the result card and "Undo".
+  It belongs to the person's own chat, and only they read it. The audit
+  log gets none of it (D9, rule 9). How long a stored form lives, and
+  that it goes with its chat, is settled in SC1.
 - **More tools, worse tool choice.** Measured before the third area
   (SC6).
 
@@ -434,6 +447,7 @@ the longer tool list hurts tool choice. If it does, the areas share one
 - Forms a connected service brings (MCP views, row 51).
 - A confirmation by text on WhatsApp, e-mail or voice.
 - A new table. The trace uses the audit log.
+- Field values in the audit log. It stays free of content (D9).
 
 ## 9. Change log
 
@@ -450,3 +464,8 @@ the longer tool list hurts tool choice. If it does, the areas share one
   the strict check next to it; D2, SC2 and rule 3 say what a create
   stores beyond the card; D3, SC1 and SC4 say why the approval card is
   not on the path of a settings write.
+- 2026-12-29, second review round: the audit entry holds no value any
+  more. The first version of D9 put old → new into `BAUDITLOG`, against
+  the log's own rule that a row never holds content. Now the entry names
+  the changed fields, and the values stay in the form stored with the
+  run (D9, D10, F10, SC1, SC2, SC3, rule 9, the risk list).
