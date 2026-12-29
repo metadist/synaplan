@@ -114,6 +114,8 @@
         "weekdays": "Her iş günü",
         "webhook": "Başka bir sistem başlatsın",
         "setByAgent": "Bu zamanlamayı ajanı belirledi: {expression} ({tz}). Ajan üzerinden değiştir.",
+        "mailRuleByAgent": "Ajanının bir e-posta kuralı bu görevi başlatır. Kuralı ajan üzerinden yönetirsin.",
+        "mailOption": "Yeni e-posta",
         "custom": "Özel zamanlama: {expression} ({tz})",
         "customOption": "Özel zamanlama",
         "watchedFolder": "Bulutundaki izlenen bir dosya veya klasör bu görevi başlatır. Bunu değiştirmek için orada izlemeyi bırak."

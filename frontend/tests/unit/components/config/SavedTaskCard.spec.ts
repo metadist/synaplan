@@ -388,6 +388,45 @@ describe('SavedTaskCard', () => {
     expect(wrapper.text()).toContain('Runs when a watched file or folder in your cloud changes.')
   })
 
+  // The select read "No schedule" here, and any choice in it replaced the rule.
+  it('says that a mail rule of the agent starts the task, and offers no schedule for it', () => {
+    const wrapper = mountCard(
+      task({
+        triggerType: 'inbound_email',
+        triggerConfig: { accountId: 1, agentId: 7, agentTrigger: 'offers:inbox' },
+        summary: { key: 'config.savedTasks.summary.simple', params: { when: 'inboundEmail' } },
+      })
+    )
+
+    expect(wrapper.get('[data-testid="saved-task-fixed-trigger"]').text()).toBe(
+      'A mail rule of its agent starts this task. You manage the rule on the agent.'
+    )
+    expect(wrapper.find('[data-testid="saved-task-schedule"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Runs when new mail arrives.')
+  })
+
+  // A copied mail task may have no mailbox: its new owner can only give it another trigger here.
+  it('names mail in the select of a mail task that no agent set, and can replace it', async () => {
+    const wrapper = mountCard(
+      task({
+        triggerType: 'inbound_email',
+        triggerConfig: null,
+        summary: { key: 'config.savedTasks.summary.simple', params: { when: 'inboundEmail' } },
+      })
+    )
+    const select = wrapper.get('[data-testid="saved-task-schedule"]')
+
+    expect((select.element as HTMLSelectElement).value).toBe('inbound_email')
+    expect(select.get('option[value="inbound_email"]').text()).toBe('New mail')
+    expect(select.get('option[value="inbound_email"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="saved-task-fixed-trigger"]').exists()).toBe(false)
+
+    await select.setValue('off')
+    await flushPromises()
+
+    expect(mockUpdate).toHaveBeenCalledWith(7, { triggerType: 'manual', triggerConfig: null })
+  })
+
   it('keeps the select for a schedule it can offer', () => {
     const wrapper = mountCard(
       task({ triggerType: 'schedule', triggerConfig: { kind: 'daily', at: '08:00', tz: 'UTC' } })

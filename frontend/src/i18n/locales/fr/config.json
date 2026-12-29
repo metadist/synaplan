@@ -583,6 +583,8 @@
         "weekdays": "Tous les jours ouvrés",
         "webhook": "Laisser un autre système le lancer",
         "setByAgent": "Son agent a fixé ce planning : {expression} ({tz}). Modifiez-le dans l’agent.",
+        "mailRuleByAgent": "Une règle e-mail de son agent lance cette tâche. La règle se gère dans l’agent.",
+        "mailOption": "Nouveaux e-mails",
         "custom": "Planning personnalisé : {expression} ({tz})",
         "customOption": "Planning personnalisé",
         "watchedFolder": "Un fichier ou un dossier surveillé de votre cloud lance cette tâche. Pour changer cela, arrêtez sa surveillance là-bas."
