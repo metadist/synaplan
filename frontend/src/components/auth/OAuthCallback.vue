@@ -60,21 +60,19 @@
              send a suspended person back to the same door. -->
         <h2
           class="txt-primary"
-          :class="
-            knownBlock ? 'text-lg font-semibold leading-snug mb-6' : 'text-2xl font-bold mb-2'
-          "
+          :class="knownBlock ? 'text-lg font-semibold leading-snug' : 'text-2xl font-bold'"
         >
           {{ knownBlock ? $t(knownBlock) : $t('auth.socialLoginError') }}
         </h2>
         <p
           v-if="error && !knownBlock && error !== $t('auth.socialLoginError')"
-          class="txt-secondary text-sm mb-6"
+          class="txt-secondary text-sm mt-2"
         >
           {{ error }}
         </p>
 
         <!-- Back Button -->
-        <Button class="w-full btn-primary" @click="goToLogin">
+        <Button class="w-full btn-primary mt-6" @click="goToLogin">
           {{ $t('auth.backToLogin') }}
         </Button>
       </div>
@@ -83,7 +81,7 @@
 </template>
 
 <script setup lang="ts">
-import { getErrorMessage } from '@/utils/errorMessage'
+import { oauthErrorText } from '@/utils/oauthErrorMessage'
 import { signupBlockedI18nKey } from '@/utils/signupBlockedMessage'
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
@@ -125,18 +123,8 @@ const oauthErrorMessage = (
   scope: string | null,
   errorParam: string | null
 ): string => {
-  if (errorCode === 'oidc_invalid_scope') {
-    return scope ? t('auth.oidcInvalidScope', { scope }) : t('auth.oidcInvalidScopeUnknown')
-  }
-  if (errorCode === 'oidc_access_denied') return t('auth.oidcAccessDenied')
-  if (errorCode === 'oidc_auth_failed') return t('auth.oidcAuthFailed')
-  if (errorCode === 'oidc_not_authorized') return t('auth.oidcNotAuthorized')
-  if (errorCode === 'oidc_partner_unavailable') return t('auth.oidcPartnerUnavailable')
-  if (errorCode === 'login_restart') return t('auth.loginRestart')
-  const blockedKey = signupBlockedI18nKey(errorCode)
-  if (blockedKey) return t(blockedKey)
-  if (errorParam) return decodeURIComponent(errorParam)
-  return t('auth.socialLoginError')
+  console.error('OAuth sign-in failed:', errorCode, errorParam)
+  return oauthErrorText(t, { errorCode, scope }) ?? t('auth.socialLoginError')
 }
 
 onMounted(async () => {
@@ -193,7 +181,8 @@ onMounted(async () => {
     }
   } catch (e: unknown) {
     clearPendingRedirect()
-    error.value = getErrorMessage(e) || t('auth.socialLoginError')
+    console.error('OAuth callback failed:', e)
+    error.value = t('auth.socialLoginError')
   }
 })
 </script>

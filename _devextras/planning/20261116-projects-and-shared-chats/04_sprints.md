@@ -503,6 +503,9 @@ Later.
   part of G35: what the feed serves is read back by the parser. Checked
   once by hand in Outlook, Thunderbird, Apple Calendar and Google
   Calendar.
+- **2026-12-29:** built. An address is made with a click, shown again,
+  renewed and switched off (§0 #228–#231). The check by hand in the four
+  programs is still to be done, before PJ58.
 
 ### PJ38 — mail preview to decline, move and follow up
 
@@ -1240,9 +1243,9 @@ PJ37 nor PJ57.
 - **Stop and ask:** writing the ZIP piece by piece needs a new library.
 - **Exit:** G36; the second pass looked for another person's data and
   for a secret in the ZIP.
-- **As built (2026-12-28):** without `dates.ics`, which follows in a pull
-  request of its own: the writer of PJ56 (#4207) came to `main` when this
-  was done. The phone app has the export too (§0 #152). The ZIP is written with
+- **As built (2026-12-28):** #4228 without `dates.ics`, which came in a pull
+  request of its own on 2026-12-29: the writer of PJ56 (#4207) came to
+  `main` when the first part was done. The phone app has the export too (§0 #152). The ZIP is written with
   `maennchen/zipstream-php`, which the owner approved. `ProjectFiles`
   stays as it is; the export has queries of its own
   (`ProjectExportQuery`) that read in parts.

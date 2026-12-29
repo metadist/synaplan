@@ -461,4 +461,23 @@ describe('a board tab left open over midnight', () => {
     expect(at?.closest('[data-testid="item-project-board-rent"]')).not.toBeNull()
     w.unmount()
   })
+
+  it('offers the calendar subscription on the Calendar tab, and only with the switch', () => {
+    const offered = (kind: 'task' | 'date', on: boolean) =>
+      mount(ProjectBoardTab, {
+        props: {
+          kind,
+          board: { ...boardOf([]), savesDates: computed(() => on) },
+          quick: quickOf(),
+          projectId: 'p1',
+        },
+        global: { plugins: [englishI18n()] },
+      })
+        .find('[data-testid="btn-project-calendar-feed"]')
+        .exists()
+
+    expect(offered('date', true)).toBe(true)
+    expect(offered('date', false)).toBe(false)
+    expect(offered('task', true)).toBe(false)
+  })
 })

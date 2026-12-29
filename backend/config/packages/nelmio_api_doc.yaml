@@ -250,6 +250,24 @@ nelmio_api_doc:
                     properties:
                         id: {type: integer, example: 42}
                         name: {type: array, items: {$ref: '#/components/schemas/ProjectSearchPart'}}
+                # The caller's own calendar subscription address of a project (ProjectCalendarFeedController).
+                ProjectCalendarFeed:
+                    type: object
+                    required: [url, createdAt, lastReadAt]
+                    properties:
+                        url: {type: string, nullable: true, example: "https://web.example.com/api/v1/projects/feed/….ics", description: "The secret address. Null when it was stored under another key of the installation: it still works, but only a renewed one can be shown"}
+                        createdAt: {type: string, format: date-time, example: "2026-12-29T09:00:00+00:00"}
+                        lastReadAt: {type: string, format: date-time, nullable: true, example: "2026-12-29T10:00:00+00:00", description: "When a calendar last read it, to the minute; null before the first time"}
+                ProjectCalendarFeedAnswer:
+                    type: object
+                    required: [success, feed]
+                    properties:
+                        success: {type: boolean, example: true}
+                        feed:
+                            type: object
+                            nullable: true
+                            description: Null while the caller has no address for this project
+                            allOf: [{$ref: '#/components/schemas/ProjectCalendarFeed'}]
                 ProjectChat:
                     type: object
                     required: [id, title, updatedAt]

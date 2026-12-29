@@ -338,8 +338,12 @@ adds `push_reminders`.
 | `BMAILKEY` | varchar(32) null, unique | the keyword of the forwarding address (§0 #91) |
 
 `BPROJECTMEMBERFEEDS` (§0 #103): `BID`, `BPROJECTID`, `BUSERID`, `BTOKEN`
-(char(43), unique, random, stored as a SHA-256 hash), `BCREATED`,
-`BLASTREADAT`. One row per member and project; "renew" replaces the token.
+(char(43), unique: the SHA-256 of the random token, base64url),
+`BTOKENSEALED` (text null: the token sealed with the key of the
+installation, only to show the address again, §0 #228), `BTIMEZONE`
+(varchar(64) null: the zone of the screen that made it, §0 #230),
+`BCREATED`, `BLASTREADAT`. One row per member and project; "renew"
+replaces the token, "switch off" deletes the row.
 
 `BPROJECTSENDERS` (§0 #105): `BID`, `BUSERID`, `BADDRESS` (varchar(254)),
 `BCONFIRMEDAT` (datetime null), `BTOKEN` (hash of the confirmation link).
@@ -905,8 +909,8 @@ regenerated in the same PR.
 | `POST /projects/{uuid}/mails` | PJ38 | `{itemUuid, purpose}` → a draft with variants |
 | `PATCH /projects/{uuid}/mails/{mailUuid}` · `POST …/send` · `POST …/copied` · `POST …/cancel` | PJ38 | `send` is idempotent |
 | `GET` · `PUT /projects/{uuid}/reminders/settings` | PJ36 | the three switches, per person |
-| `GET /projects/{uuid}/calendar-feed` · `POST …/renew` | PJ37 | the caller's subscription address · a new one, the old answers 404 |
-| `GET /projects/feed/{token}.ics` | PJ37 | no session; the token is the only key; `text/calendar`, the open and done dates the token's member may see, `Cache-Control: private, max-age=900` |
+| `GET` · `POST` · `DELETE /projects/{uuid}/calendar-feed` · `POST …/renew` | PJ37 | the caller's own subscription, `{feed: {url, createdAt, lastReadAt}}`: read (`feed` null without one; `url` null when it cannot be opened) · make one, or give the one there is · switch it off · a new one, the old answers 404. `POST` takes `{timezone?}` |
+| `GET /projects/feed/{token}.ics` | PJ37 | no session; the token is the only key; `text/calendar`, what §16 and §21 say, `Cache-Control: private, no-cache`, `ETag` and 304. Every reason to refuse is the same 404. 429 above `PROJECTS_CALENDAR_FEED_LIMIT` |
 | `GET` · `POST /me/sender-addresses` · `DELETE …/{id}` | PJ40 | further own addresses for forwarding; `POST` mails a confirmation link |
 | `GET /projects/{uuid}/search?q=&offset=` | PJ34 | messages (paged by `next`) and names of the chats the caller can see, plus board items and files by name with the first page |
 | `GET` · `POST /projects/{uuid}/watches` · `PATCH` · `DELETE …/{watchUuid}` | PJ44 | |
@@ -949,7 +953,7 @@ existing installs ships as a migration `UPDATE`.
 | `PROJECTS` | `BOARD_ENABLED` | 0 | items, board, status, the extraction, `project_plan` |
 | `PROJECTS` | `BOARD_ITEMS_IN_PROMPT` / `BOARD_PROMPT_MAX_TOKENS` | 40 / 2000 | the open items an answer sees (§0 #108) |
 | `PROJECTS` | `NOTES_PROMPT_MAX_TOKENS` | not set | an operator's own limit for the notes an answer sees; not set, only the model's window limits them (§0 #216) |
-| `PROJECTS` | `CALENDAR_FEED_ENABLED` | 0 | the calendar subscription, and calendar files in and out (§16, §21), after G22 and G35 |
+| `PROJECTS` | `CALENDAR_FEED_ENABLED` | 0 | the calendar subscription, and calendar files in and out (§16, §21), after G22 and G35. How often one address may be read is the variable `PROJECTS_CALENDAR_FEED_LIMIT` (120 per hour, `0` no limit), like the other limits of public addresses |
 | `PROJECTS` | `EXPORT_ENABLED` | 0 | the export of a project as one ZIP (§22), after G36 |
 | `PROJECTS` | `MAX_ITEMS` | not set | per project; a limit only where an operator sets one (§0 #219, #220) |
 | `PROJECTS` | `REMINDERS_ENABLED` | 0 | reminders and the weekly overview |
@@ -988,7 +992,8 @@ if one turns out to be, it is an ask-first item.
 `push.device.added`, `push.device.removed`, `project.item.undone`,
 `project.mail.sent`, `project.mail.failed`, `project.inbox.accepted`,
 `project.inbox.refused`, `project.watch.created`, `project.watch.reported`,
-`project.feed.renewed`, `project.sender.confirmed`, `project.item.shared`,
+`project.feed.created`, `project.feed.renewed`, `project.feed.removed`,
+`project.sender.confirmed`, `project.item.shared`,
 `project.exported`, `project.model.pinned`, `project.budget.set`,
 `project.link.created`, `project.link.removed`.
 Tool calls keep
@@ -1149,10 +1154,16 @@ owner.
   project, `GET /projects/feed/{token}.ics`. The feed holds the project's
   `date` items in state `open` or `done` that the member may see (private
   ones only for their author), from 90 days back on, as `VEVENT` with
-  `UID` = the item's `BUUID`, `RRULE` from `BRRULE`, `TZID` from the
-  project. A moved date changes in the person's calendar when the calendar
+  `UID` = the item's `BUUID` and `RRULE` from `BRRULE`. A single time is
+  written in UTC, a repeating one in a zone: the project's, then the one
+  kept with the address, then the profile's, then UTC (§0 #230). An event
+  says everything the date says (§0 #231). A moved date changes in the person's calendar when the calendar
   app polls next (Google: hours; Apple and Outlook: as set). The token is
-  stored hashed; "Renew" replaces it, the old address answers 404 at once.
+  stored as a hash, which finds it, and sealed, which shows it again
+  (§0 #228); it is in no log. "Renew" replaces it and "Switch off" deletes
+  it, and the old address answers 404 at once. The person's account, the
+  switch and the right to the project are asked at every read, through the
+  one check the project page uses.
   Nothing writes into a calendar; nothing reads one. Writing and reading
   for clashes are §9 of the master plan.
 
@@ -1433,7 +1444,8 @@ behind `PROJECTS.CALENDAR_FEED_ENABLED`, like the subscription.
 
 - **Out, the feed.** The subscription of §16, plus every `task` in state
   `open` with a due day that the member may see, as an all-day `VEVENT`
-  on that day. Its `UID` is the item's `BUUID`.
+  on that day that does not block it (`TRANSP:TRANSPARENT`). Its `UID` is
+  the item's `BUUID`.
 - **Out, a file.** `GET /projects/{uuid}/items/{itemUuid}.ics` gives one
   date as an iCalendar file with the same `UID` as in the feed, so a
   calendar that has both shows it once. A dropped date answers 404.
@@ -1473,7 +1485,9 @@ behind `PROJECTS.CALENDAR_FEED_ENABLED`, like the subscription.
   its `UID` is the item's own. So a file the project wrote, read in
   again, meets its item and
   makes no second date, whether the date was made in the project or came
-  from a file.
+  from a file. An event whose `UID` is a task of the project that the
+  person may see is that task, in any state: it is left out and changes
+  nothing. In another project it is proposed as an all-day date.
 - **What counts as newer.** `SEQUENCE`, then `LAST-MODIFIED` or
   `DTSTAMP`. The writer sets `SEQUENCE` to the number of times the item's
   time changed and `LAST-MODIFIED` to the item's last change. An event
@@ -1530,7 +1544,7 @@ no entry.
 | --------------- | ----- |
 | `files/{group}/{name}` | every project file the caller may see, as it was uploaded or made; a stored link or text as `.md` |
 | `tasks.csv` | the tasks: title, state, due, person, belongs to, source, created, changed. RFC 4180, UTF-8, one header row |
-| `dates.ics` | the dates, as §21 writes them |
+| `dates.ics` | the dates in state open and done and the tasks in state open with a due day (§0 #152, answer 9), as §21 writes them, in one calendar; there when there are some, because RFC 5545 asks for at least one entry. `tasks.csv` holds every task all the same. It does not ask `PROJECTS.CALENDAR_FEED_ENABLED` |
 | `costs.csv`, `decisions.csv` | when there are some |
 | `notes.md` | the notes, one per line, with who and when |
 | `chats/{title}.md` | the project's chats the caller may see, as the chat export writes them, with the name each other person stored (or "Another person") above their messages, and without the cost of an answer somebody else asked for; a chat without a message is left out |

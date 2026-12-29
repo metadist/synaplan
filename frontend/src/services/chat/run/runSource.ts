@@ -153,17 +153,19 @@ export async function showIncognitoAnswer(
 
   // The words of an answer a stream still writes are left to that stream; its files are not in it.
   const answer = typeof view.answer === 'string' ? view.answer : ''
-  if (message.isStreaming !== true && answer.trim() !== '') {
+  const files = Array.isArray(view.files) ? view.files : []
+  // A run that only made a picture ends with no words: null is a run that has not ended.
+  const answered = answer.trim() !== '' || (view.answer === '' && files.length > 0)
+  if (message.isStreaming !== true && answered) {
     const text = message.parts.find((part) => part.type === 'text')
     if (text !== undefined) text.content = answer
-    else message.parts.push({ type: 'text', content: answer })
+    else if (answer !== '') message.parts.push({ type: 'text', content: answer })
     // The run answered: a failure the page noted when its stream was cut is gone.
     message.errorReason = null
     message.errorMessage = null
     message.errorDebug = null
     message.canRetryModel = false
   }
-  const files = Array.isArray(view.files) ? view.files : []
   if (files.length === 0) return
   message.files ??= []
   const incognitoStore = useIncognitoStore()

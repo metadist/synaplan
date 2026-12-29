@@ -24,11 +24,10 @@ import { i18n } from '@/i18n'
 import { Browser } from '@capacitor/browser'
 import { getNativeApiBaseUrl } from '@/services/api/nativeRuntime'
 import { setNativeTokens } from '@/services/api/nativeAuth'
+import type { OAuthFailure } from '@/utils/oauthErrorMessage'
 
-export interface NativeOAuthResult {
+export interface NativeOAuthResult extends OAuthFailure {
   success: boolean
-  error?: string
-  errorCode?: string
   /** True when the user dismissed the browser without completing OAuth. */
   cancelled?: boolean
 }
@@ -75,8 +74,9 @@ function parseCallbackUrl(url: string): {
     return {
       errorResult: {
         success: false,
-        error: providerError || undefined,
-        errorCode: errorCode || undefined,
+        error: providerError,
+        errorCode,
+        scope: params.get('scope'),
       },
     }
   }
@@ -187,6 +187,6 @@ async function exchangeHandoff(handoff: string): Promise<NativeOAuthResult> {
     await setNativeTokens(data?.tokens)
     return { success: true }
   } catch {
-    return { success: false, error: 'Network error during token exchange' }
+    return { success: false, error: 'Network error' }
   }
 }

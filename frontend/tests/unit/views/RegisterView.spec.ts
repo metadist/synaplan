@@ -72,6 +72,7 @@ vi.mock('@/composables/useBrandLogo', () => ({
 }))
 
 import RegisterView from '@/views/RegisterView.vue'
+import { i18n } from '@/i18n'
 
 async function mountView() {
   const router = createRouter({
@@ -101,6 +102,30 @@ describe('RegisterView address', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('Enter a valid email address.')
+  })
+})
+
+describe('RegisterView terms', () => {
+  it.each([
+    ['en', 'By signing up, you agree to our Terms of service and Privacy policy.'],
+    [
+      'de',
+      'Mit der Registrierung stimmst du unseren Nutzungsbedingungen und Datenschutzrichtlinien zu.',
+    ],
+  ])('names both documents in one whole sentence in %s', async (locale, sentence) => {
+    setActivePinia(createPinia())
+    i18n.global.locale.value = locale as typeof i18n.global.locale.value
+    try {
+      const terms = (await mountView()).get('[data-testid="text-terms-agree"]')
+
+      expect(terms.text().replace(/\s+/g, ' ')).toBe(sentence)
+      expect(terms.findAll('a').map((link) => link.attributes('href'))).toEqual([
+        config.branding.termsUrl,
+        config.branding.privacyUrl,
+      ])
+    } finally {
+      i18n.global.locale.value = 'en'
+    }
   })
 })
 

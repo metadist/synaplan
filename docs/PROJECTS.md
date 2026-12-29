@@ -117,6 +117,7 @@ Somebody who is removed, or set to **Can use**, no longer writes from that momen
 | ---------- | ---------- |
 | `files/<group>/…` | Every file under its own name, in the folder of its group. Files without a group lie directly in `files/`. A stored link or text comes as a Markdown file. |
 | `tasks.csv`, `costs.csv`, `decisions.csv` | The board as tables: comma-separated, UTF-8, English column names. `costs.csv` and `decisions.csv` are there when the project has some. |
+| `dates.ics` | The dates of the board, open and done, and the open tasks with a due day as all-day entries, in one calendar file for Outlook, Google, Apple and others. It is there when the project has some. |
 | `notes.md` | What the AI remembers of the project, with who said it and when. |
 | `chats/…` | Your chats of the project as Markdown. |
 | `project.json` | Everything with all details, also what was only proposed or was removed. Its format: [`schemas/project-export.schema.json`](schemas/project-export.schema.json). |
@@ -143,8 +144,8 @@ Projects are on for everyone. An operator turns them off, on for paid plans, or 
 | ------- | ----------- | ------ |
 | `PROJECTS / ENABLED` | `PROJECTS_ENABLED` | `1` on for everyone · `paid` on for paid plans · `admins` on for administrators only · `0` off. Empty follows the stored row. |
 | `PROJECTS / BOARD_ENABLED` | `PROJECTS_BOARD_ENABLED` | The project board (tasks, dates, decisions, costs, notes), off by default. `1` on for everyone who has projects · `paid` on for paid plans · `admins` on for administrators only · `0` off. It never reaches further than `PROJECTS_ENABLED`. |
-| `PROJECTS / CALENDAR_FEED_ENABLED` | `PROJECTS_CALENDAR_FEED_ENABLED` | Dates of the board as calendar files, off by default. `1` on for everyone who has the board · `paid` on for paid plans · `admins` on for administrators only · `0` off. It never reaches further than `PROJECTS_BOARD_ENABLED`. |
-| `PROJECTS / EXPORT_ENABLED` | `PROJECTS_EXPORT_ENABLED` | Taking a project along as a ZIP, off by default. The same values, and it never reaches further than `PROJECTS_ENABLED`. It does not need the board: without it, the ZIP has no tables and notes. |
+| `PROJECTS / CALENDAR_FEED_ENABLED` | `PROJECTS_CALENDAR_FEED_ENABLED` | Dates of the board as calendar files and as a calendar subscription, off by default. `1` on for everyone who has the board · `paid` on for paid plans · `admins` on for administrators only · `0` off. It never reaches further than `PROJECTS_BOARD_ENABLED`. |
+| `PROJECTS / EXPORT_ENABLED` | `PROJECTS_EXPORT_ENABLED` | Taking a project along as a ZIP, off by default. The same values, and it never reaches further than `PROJECTS_ENABLED`. It does not need the board: without it, the ZIP has no tables, dates and notes. `dates.ics` does not need `CALENDAR_FEED_ENABLED`. |
 | `PROJECTS / SHARING_ENABLED` | `PROJECTS_SHARING_ENABLED` | Writing together in project chats, off by default. `1` on for everyone who has projects · `paid` on for paid plans · `admins` on for administrators only · `0` off. It is asked for the owner of the chat and never reaches further than `PROJECTS_ENABLED`. |
 | `FILES / MAIL_ENABLED` | `FEATURE_FILES_MAIL_ENABLED` | `1` (the default) lets projects take `.eml` and `.msg` files. Off, a mail is refused like any unknown file type. |
 
@@ -154,11 +155,29 @@ The **Tasks** and **Calendar** tabs have a line on top to add an item by hand. T
 
 With `PROJECTS / CALENDAR_FEED_ENABLED` on, a date has **Download as calendar file** in its `⋯` menu, for a calendar outside Synaplan (`GET /api/v1/projects/{uuid}/items/{itemId}.ics`, iCalendar). The file holds the title, the time, the repetition, the place, the detail and the contact. A date keeps the same id in every file, so a calendar that gets a later file of it replaces the earlier one. A repeating date is written in the project's time zone and keeps its hour when the clocks change.
 
+The same switch puts **Add to my calendar** on the Calendar tab: a private address that a calendar app subscribes to, so the project's dates show up there and stay current. Each person has one address per project, and nobody else sees or renews it.
+
+- **Making it.** The address comes into being with a click on **Create address**, never by opening the dialog. **Open in calendar app** hands it over as `webcal://`; a calendar in the browser takes the copied address as a subscription or “From URL”. The calendar service has to reach the address from outside, so a service on the internet cannot read an instance that is only reachable inside a network.
+- **What it holds.** The open and done dates from 90 days back on, with everything they say (time, repetition, place, details, contact), and every open task with a due day as an all-day entry. Proposed and removed items are not in it. Whoever has the address can read all of that without signing in, and the calendar service stores it.
+- **How soon.** The calendar app decides when it reads again, from minutes to a day. A date that was moved keeps its id, so it moves there as well.
+- **Ending it.** **Renew address** makes a new one and **Switch off** leaves none; the old address answers 404 at once. Dates a calendar has already loaded can stay in it until the subscription is removed there. The right is asked at every read: an address also ends with the switch, the board, the project, or an account that is deleted or suspended.
+- **Time zone.** A repeating date is written in the project's time zone. A project without one takes the zone of the screen the address was made on, then the one in the person's profile, then UTC.
+- **For operators.** The address is `GET /api/v1/projects/feed/{token}.ics` below `FRONTEND_URL` (`APP_URL` where that is empty). The secret in it is stored as a hash and sealed with the key of the installation, and the application masks it in its own log. An unchanged calendar is answered with 304 (`ETag`), and one address may be read 120 times per hour (`PROJECTS_CALENDAR_FEED_LIMIT`). When the encryption key changes, subscriptions go on, but an address can no longer be shown and has to be renewed to be copied again.
+- **Access logs, before you turn the switch on.** The path is the key, and a reverse proxy, load balancer or CDN that writes an access log writes the whole path. Whoever reads that log can then read the calendars. Leave out every path below `/api/v1/projects/feed/`. The Caddy files in `deploy/aws/caddy/` write such a log and do not leave it out yet. In Caddy, two lines in the site block do it:
+
+  ```
+  @calendar_feed path /api/v1/projects/feed/*
+  log_skip @calendar_feed
+  ```
+
+  Caddy still names the path in its error log when it cannot reach the application. **Renew address** ends an address that a log already holds.
+
 The same switch lets a project take dates **from a calendar file** (`.ics`). Drop one on the Calendar tab or choose it there, add it under Files, or add a mail with an invitation: its running and coming dates wait under **To confirm**, with the file or the mail they came from. Nothing reaches the calendar without a yes, and past dates are left out. The file is read by the server itself, without a model call and at no cost. A few rules:
 
 - **A new version of an invitation** updates a date that still waits. For a date already on the board it is a proposed change, and a cancellation is a proposal to remove it. An older version that arrives late changes nothing, and the same file read twice changes nothing.
 - **A repeating date** comes in as one when its rule is daily, weekly, monthly or yearly with an interval, weekdays and an end. With exceptions, with a rule the board cannot hold, or from a time zone whose clocks change on other days, only its next date comes in, and the detail says that it repeats.
 - **A time zone** is taken by its name, a Windows name and an older one (`Europe/Kiev`, `Asia/Calcutta`) included. A zone under a name of its own, as Outlook writes one, is read from the description the file gives of it. Where the name is unknown and the description is missing or cannot be followed, the time is read in the project's time zone, and the detail asks to check it.
+- **A task** that Synaplan wrote into a calendar file stays that task: reading the file into the same project adds nothing. In another project its due day is proposed as an all-day date.
 - **People** invited to an event, and their addresses, are not taken over.
 - **A date that a mail names in its text and in its invitation** is proposed once.
 - A file of more than 1 MB or more than 500 dates (`PROJECTS / CALENDAR_FILE_MAX_EVENTS`) is refused as a whole, and the page says so. So is a file that takes too long to follow, such as a time zone described in thousands of parts. A single event that cannot be read is left out, and the rest of the file comes in.

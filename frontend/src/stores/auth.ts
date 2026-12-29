@@ -485,11 +485,11 @@ export const useAuthStore = defineStore('auth', () => {
         void redeemPendingIapPurchaseAfterAuth()
         return true
       } else {
-        error.value = result.error || 'OAuth login failed'
+        error.value = 'Login failed'
         return false
       }
     } catch {
-      error.value = 'OAuth callback failed'
+      error.value = 'Login failed'
       return false
     } finally {
       loading.value = false

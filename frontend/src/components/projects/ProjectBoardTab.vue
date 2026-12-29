@@ -5,6 +5,10 @@
       v-if="kind === 'date' && calendar && !board.failed.value"
       :calendar="calendar"
     />
+    <ProjectCalendarFeed
+      v-if="kind === 'date' && projectId && board.savesDates.value && !board.failed.value"
+      :project-id="projectId"
+    />
 
     <p v-if="board.loading.value" class="text-sm txt-secondary" role="status">
       {{ $t('projects.items.loading') }}
@@ -100,6 +104,7 @@ import { useI18n } from 'vue-i18n'
 import { CalendarDaysIcon, ClipboardDocumentCheckIcon } from '@heroicons/vue/24/outline'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ProjectCalendarDrop from './ProjectCalendarDrop.vue'
+import ProjectCalendarFeed from './ProjectCalendarFeed.vue'
 import ProjectItemRow from './ProjectItemRow.vue'
 import ProjectItemsRest from './ProjectItemsRest.vue'
 import ProjectQuickAdd from './ProjectQuickAdd.vue'
@@ -128,6 +133,7 @@ const props = defineProps<{
   board: ProjectItems
   quick: QuickAdd
   calendar?: ProjectCalendarFiles
+  projectId?: string
 }>()
 const emit = defineEmits<{ openFile: [fileId: number] }>()
 

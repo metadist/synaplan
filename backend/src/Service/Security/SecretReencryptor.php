@@ -11,6 +11,7 @@ use App\AI\Credential\UserProviderKeyResolver;
 use App\Entity\Credential;
 use App\Entity\InboundEmailHandler;
 use App\Entity\McpServerConfig;
+use App\Entity\ProjectMemberFeed;
 use App\Model\SecretColumn;
 use App\Model\SecretPlace;
 use App\Plug\PlugKeyStore;
@@ -181,6 +182,7 @@ final readonly class SecretReencryptor
             SecretColumn::McpAuthToken => McpServerConfig::authTokenPlace($ownerId),
             SecretColumn::McpOAuthState => McpServerConfig::oauthPlace($ownerId),
             SecretColumn::CredentialSecret => Credential::secretPlace($ownerId),
+            SecretColumn::ProjectFeedToken => ProjectMemberFeed::tokenPlace($ownerId),
         };
     }
 

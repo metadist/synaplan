@@ -10,10 +10,12 @@ use App\Entity\ProjectItem;
 use App\Entity\ProjectItemLog;
 use App\Entity\User;
 use App\Repository\ProjectBoardOpensRepository;
+use App\Repository\ProjectMemberFeedRepository;
 use App\Service\File\FileStorageService;
 use App\Service\File\Mail\MailFileIntake;
 use App\Service\Iam\Erasure\ProjectEraser;
 use App\Service\Iam\UserDeletionService;
+use App\Service\Project\Calendar\ProjectFeedToken;
 use App\Service\Project\ProjectService;
 use App\Tests\Trait\ProjectFixturesTrait;
 use Doctrine\DBAL\ArrayParameterType;
@@ -110,6 +112,7 @@ final class ProjectErasureCoverageTest extends KernelTestCase
         $this->em->persist(new ProjectItemLog((int) $project->getId(), (int) $item->getId(), ProjectItemLog::ACTION_CREATED, null, (int) $user->getId()));
         $this->em->flush();
         static::getContainer()->get(ProjectBoardOpensRepository::class)->record((int) $project->getId(), new \DateTimeImmutable());
+        static::getContainer()->get(ProjectMemberFeedRepository::class)->put((int) $project->getId(), (int) $user->getId(), ProjectFeedToken::hash(ProjectFeedToken::create()), '', null, new \DateTimeImmutable(), true);
 
         return $project;
     }

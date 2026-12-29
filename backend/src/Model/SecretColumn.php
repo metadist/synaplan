@@ -15,6 +15,7 @@ enum SecretColumn: string
     case McpAuthToken = 'BMCPSERVERS.BAUTHTOKEN';
     case McpOAuthState = 'BMCPSERVERS.BOAUTH';
     case CredentialSecret = 'BCREDENTIALS.BSECRET';
+    case ProjectFeedToken = 'BPROJECTMEMBERFEEDS.BTOKENSEALED';
 
     public function table(): string
     {

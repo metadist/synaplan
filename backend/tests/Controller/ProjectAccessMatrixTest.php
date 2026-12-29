@@ -12,8 +12,10 @@ use App\Entity\User;
 use App\Model\AccountLevel;
 use App\Repository\ConfigRepository;
 use App\Repository\ProjectFileRepository;
+use App\Repository\ProjectMemberFeedRepository;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\StripePriceMap;
+use App\Service\Project\Calendar\ProjectFeedToken;
 use App\Service\Project\ProjectsConfig;
 use App\Service\Project\ProjectSourceService;
 use App\Tests\Support\RouteAccessProbe;
@@ -74,6 +76,11 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
         'api_projects_items_answer' => ['POST', '/{uuid}/items/answer', ['items' => ['{itemId}'], 'answer' => 'accept'], 200, 404],
         'api_projects_items_get' => ['GET', '/{uuid}/items/{itemId}', null, 200, 404],
         'api_projects_calendar_date' => ['GET', '/{uuid}/items/{dateId}.ics', null, 200, 404],
+        'api_projects_calendar_feed_get' => ['GET', '/{uuid}/calendar-feed', null, 200, 404],
+        'api_projects_calendar_feed_create' => ['POST', '/{uuid}/calendar-feed', null, 200, 404],
+        'api_projects_calendar_feed_renew' => ['POST', '/{uuid}/calendar-feed/renew', null, 200, 404],
+        'api_projects_calendar_feed_remove' => ['DELETE', '/{uuid}/calendar-feed', null, 200, 404],
+        'api_projects_feed_read' => ['GET', '/feed/{feedToken}.ics', null, 200, 200],
         'api_projects_items_update' => ['PATCH', '/{uuid}/items/{itemId}', ['title' => 'Measure twice'], 200, 404],
         'api_projects_export_plan' => ['GET', '/{uuid}/export/plan', null, 200, 404],
         'api_projects_export_download' => ['GET', '/{uuid}/export', null, 200, 404],
@@ -85,6 +92,13 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
         'api_projects_board_changes' => ['GET', '/{uuid}/changes?messageIds=1', null, 200, 404],
         'api_projects_board_undo' => ['POST', '/{uuid}/undo', ['messageId' => 1], 200, 404],
     ];
+
+    /**
+     * The secret in the address is the key, not who asks: whoever has it
+     * reads, signed in or not, and where the feature is off for its owner
+     * the answer says no more than for a wrong address.
+     */
+    private const KEY_IN_THE_ADDRESS = ['api_projects_feed_read'];
 
     private KernelBrowser $client;
     private EntityManagerInterface $em;
@@ -165,7 +179,7 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
             'owner', 'admins only: admin', 'paid plans: paid account' => $ownerStatus,
             // Writing in one chat of the project opens nothing else of it (G38).
             'stranger', 'writes in a chat', 'wrote in a chat' => $strangerStatus,
-            'signed out' => 401,
+            'signed out' => \in_array($route, self::KEY_IN_THE_ADDRESS, true) ? $ownerStatus : 401,
             default => 404,
         };
         if ('stranger' === $who) {
@@ -179,7 +193,9 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
         $this->send($route, $url);
 
         self::assertSame($expected, $this->client->getResponse()->getStatusCode(), $method.' '.$url.' as '.$who.': '.$this->client->getResponse()->getContent());
-        if (\in_array($who, ['feature off', 'admins only: member', 'paid plans: free account'], true)) {
+        if (404 === $expected && \in_array($route, self::KEY_IN_THE_ADDRESS, true)) {
+            self::assertSame('{"error":"Not found"}', $this->client->getResponse()->getContent());
+        } elseif (\in_array($who, ['feature off', 'admins only: member', 'paid plans: free account'], true)) {
             // The body the app reads to hide projects: the module gate's own.
             self::assertSame(
                 ['error' => 'feature_not_configured', 'module' => 'projects', 'docs' => 'modules/projects'],
@@ -195,7 +211,7 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
     public static function rowsWithARecordInsideTheProject(): iterable
     {
         foreach (self::MATRIX as $route => [, $path]) {
-            if (1 === preg_match('/\{(?!uuid\})\w+\}/', $path)) {
+            if (!\in_array($route, self::KEY_IN_THE_ADDRESS, true) && 1 === preg_match('/\{(?!uuid\})\w+\}/', $path)) {
                 yield $route => [$route];
             }
         }
@@ -265,6 +281,8 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
         $date->setStartAt(new \DateTimeImmutable('2027-01-14 17:00', new \DateTimeZone('UTC')));
         $this->em->persist($date);
         $this->em->flush();
+        $token = ProjectFeedToken::create();
+        static::getContainer()->get(ProjectMemberFeedRepository::class)->put((int) $project->getId(), (int) $owner->getId(), ProjectFeedToken::hash($token), '', null, new \DateTimeImmutable(), true);
 
         return [
             '{uuid}' => $project->getUuid(),
@@ -274,6 +292,7 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
             '{freeChatId}' => (string) $free->getId(),
             '{itemId}' => $item->getUuid(),
             '{dateId}' => $date->getUuid(),
+            '{feedToken}' => $token,
         ];
     }
 

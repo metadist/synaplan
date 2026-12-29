@@ -449,6 +449,29 @@ final class ProjectItemRepository extends ServiceEntityRepository
     }
 
     /**
+     * @param list<string> $uuids
+     *
+     * @return list<string> those that are a task the viewer may see, in any state
+     */
+    public function tasksAmong(int $projectId, int $viewerId, array $uuids): array
+    {
+        if ([] === $uuids) {
+            return [];
+        }
+        /** @var list<string> $found */
+        $found = $this->visible($projectId, $viewerId)
+            ->select('i.uuid')
+            ->andWhere('i.kind = :task')
+            ->andWhere('i.uuid IN (:uuids)')
+            ->setParameter('task', ProjectItem::KIND_TASK)
+            ->setParameter('uuids', $uuids)
+            ->getQuery()
+            ->getSingleColumnResult();
+
+        return $found;
+    }
+
+    /**
      * When the dates start that came with the calendar files of one mail,
      * in any state.
      *
@@ -470,6 +493,37 @@ final class ProjectItemRepository extends ServiceEntityRepository
             ->getResult();
 
         return array_values(array_filter(array_map(static fn (ProjectItem $date): ?\DateTimeImmutable => $date->getStartAt(), $dates)));
+    }
+
+    /**
+     * What a calendar subscription shows the person: the open and done dates
+     * that ended after `$since` or repeat, and the open tasks with a due day.
+     *
+     * @return list<ProjectItem> the oldest first
+     */
+    public function forFeed(int $projectId, int $viewerId, \DateTimeImmutable $since): array
+    {
+        /** @var list<ProjectItem> $rows */
+        $rows = $this->inFeed($projectId, $viewerId, $since)->getQuery()->getResult();
+
+        return $rows;
+    }
+
+    /**
+     * Everything of those items that a calendar file says, as plain columns:
+     * equal while nothing changed, and far cheaper than the items.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function feedState(int $projectId, int $viewerId, \DateTimeImmutable $since): array
+    {
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->inFeed($projectId, $viewerId, $since)
+            ->select('i.id, i.kind, i.state, i.title, i.detail, i.place, i.contact, i.startAt, i.endAt, i.allDay, i.rrule, i.updated')
+            ->getQuery()
+            ->getArrayResult();
+
+        return $rows;
     }
 
     /**
@@ -567,6 +621,19 @@ final class ProjectItemRepository extends ServiceEntityRepository
             ->andWhere('i.state = :open')
             ->setParameter('note', ProjectItem::KIND_NOTE)
             ->setParameter('open', ProjectItem::STATE_OPEN);
+    }
+
+    private function inFeed(int $projectId, int $viewerId, \DateTimeImmutable $since): QueryBuilder
+    {
+        return $this->visible($projectId, $viewerId)
+            ->andWhere('(i.kind = :date AND i.state IN (:shown) AND i.startAt IS NOT NULL AND (i.rrule IS NOT NULL OR COALESCE(i.endAt, i.startAt) >= :since))'
+                .' OR (i.kind = :task AND i.state = :open AND i.endAt IS NOT NULL)')
+            ->setParameter('date', ProjectItem::KIND_DATE)
+            ->setParameter('shown', [ProjectItem::STATE_OPEN, ProjectItem::STATE_DONE])
+            ->setParameter('since', $since)
+            ->setParameter('task', ProjectItem::KIND_TASK)
+            ->setParameter('open', ProjectItem::STATE_OPEN)
+            ->orderBy('i.id', 'ASC');
     }
 
     /** The plan order first, then by time, then the oldest first. */

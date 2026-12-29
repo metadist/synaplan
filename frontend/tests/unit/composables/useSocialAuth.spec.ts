@@ -89,6 +89,26 @@ describe('useSocialAuth native human check', () => {
     expect(auth.error.value).toBe('auth.signupBlocked.loginFailed')
   })
 
+  it.each([
+    ['Failed to authenticate with Google', undefined, 'auth.signupBlocked.loginFailed'],
+    ['Could not open the browser', undefined, 'auth.signupBlocked.loginFailed'],
+    ['Network error', undefined, 'auth.signupBlocked.network'],
+    ['server_busy', undefined, 'auth.signupBlocked.busy'],
+    ['This account is suspended.', 'account_suspended', 'auth.signupBlocked.suspended'],
+    ['Sign-in was refused.', 'oidc_not_authorized', 'auth.oidcNotAuthorized'],
+    ['Sign-in failed.', 'something_new', 'auth.signupBlocked.loginFailed'],
+  ])('never shows the English reason "%s" (code %s)', async (error, errorCode, sentence) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    startNativeOAuth.mockResolvedValue({ success: false, error, errorCode })
+    const auth = useSocialAuth()
+
+    await expect(auth.signInWith('google')).resolves.toBe(false)
+
+    expect(auth.error.value).toBe(sentence)
+    expect(log).toHaveBeenCalledWith('Native sign-in failed:', errorCode, error)
+    log.mockRestore()
+  })
+
   it('leaves the iOS Apple sheet on its signed-token path', async () => {
     platform = 'ios'
     const auth = useSocialAuth()
