@@ -790,7 +790,7 @@
                   v-if="quoting.pendingQuote.value"
                   :quote="quoting.pendingQuote.value"
                   class="mb-3"
-                  @remove="quoting.clearPendingQuote"
+                  @remove="quoting.removePendingQuote($event, messageInputRef)"
                 />
                 <!-- File Preview -->
                 <div v-if="selectedFiles.length > 0" class="mb-3 flex flex-wrap gap-2">

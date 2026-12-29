@@ -355,6 +355,7 @@
       "aiModel": "KI-Modell",
       "aiModelHelp": "Wähle aus, welches KI-Modell für diesen Prompt verwendet werden soll. Modelle sind nach Fähigkeiten gruppiert.",
       "automated": "Automatisch (bestes Modell)",
+      "aiModelDefault": "Standardmodell",
       "availableTools": "Werkzeuge",
       "availableToolsHelp": "Aktiviere Werkzeuge, die für diesen Prompt verfügbar sein sollen.",
       "internetSearch": {

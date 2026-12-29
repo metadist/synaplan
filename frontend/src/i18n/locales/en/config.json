@@ -357,6 +357,7 @@
       "aiModel": "AI model",
       "aiModelHelp": "Select which AI model to use for this prompt. Models are grouped by their capabilities.",
       "automated": "Automated (best model)",
+      "aiModelDefault": "Default model",
       "availableTools": "Tools",
       "availableToolsHelp": "Enable tools that will be available when using this prompt",
       "internetSearch": {
