@@ -69,6 +69,9 @@ final readonly class ChatRunDelivery
             if (!$chat instanceof Chat || ($chat->getUserId() !== $state->userId && (null === $question || !$this->em->getRepository(User::class)->exists($state->userId)))) {
                 return;
             }
+            if ($this->continued($state)) {
+                return;
+            }
             $this->post($state, $chat, $question);
             if ($chat->getUserId() === $state->userId) {
                 $this->projectBrief->afterAnswer($chat);
@@ -77,6 +80,12 @@ final readonly class ChatRunDelivery
             $this->memory->afterAnswer($state, self::text($state));
             $this->title->afterAnswer($state, $chat);
         });
+    }
+
+    /** Whether nothing is left to post: the answer is in its chat, or this run has none to post into. */
+    public function isDone(ChatRunState $state): bool
+    {
+        return !$state->isTerminal() || null !== $state->incognito || $this->once->wasDelivered($state->runId);
     }
 
     public static function text(ChatRunState $state): string
@@ -196,6 +205,14 @@ final readonly class ChatRunDelivery
     private function replyRow(ChatRunState $state): ?Message
     {
         return $this->ownRow($state, $state->replyMessageId, 'OUT');
+    }
+
+    /** Whether the message holds the answer of the run that went on from this one: a late delivery leaves it alone. */
+    private function continued(ChatRunState $state): bool
+    {
+        $run = $this->replyRow($state)?->getMeta(self::META) ?? '';
+
+        return '' !== $run && $state->runId !== $run;
     }
 
     private function ownRow(ChatRunState $state, ?int $id, string $direction): ?Message

@@ -128,9 +128,8 @@ final readonly class ChatRunUnitHandler implements RunUnitHandler
     /** One try; a lost lock or a closed manager goes to {@see settle()} to try again. */
     private function settleOnce(ChatRunState $state): bool
     {
-        $delivered = true;
         try {
-            $this->delivery->deliver($state);
+            $delivered = $this->delivery->deliver($state) || $this->delivery->isDone($state);
         } catch (RetryableException|EntityManagerClosed $e) {
             throw $e;
         } catch (\Throwable $e) {

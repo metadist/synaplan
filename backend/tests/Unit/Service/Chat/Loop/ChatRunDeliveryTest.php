@@ -55,6 +55,28 @@ final class ChatRunDeliveryTest extends TestCase
         self::assertSame(self::RUN_ID, $row->getMeta(ChatRunDelivery::META));
     }
 
+    /** A delivery may come late and a second time, when the first one never said that it was done. */
+    public function testALateDeliveryLeavesTheAnswerOfTheRunThatWentOnAlone(): void
+    {
+        $row = $this->row(self::CHAT_ID, self::OWNER);
+        $row->setText('The answer of the next run.')->setMeta(ChatRunDelivery::META, '01JD6Q3Z8Y9X7W6V5T4S3R2Q9Z');
+
+        $this->delivery($row)->deliver($this->finished());
+
+        self::assertSame('The answer of the next run.', $row->getText());
+        self::assertSame([], $this->persisted);
+    }
+
+    public function testNothingIsLeftToPostOnceTheAnswerIsThere(): void
+    {
+        $delivery = $this->delivery($this->row(self::CHAT_ID, self::OWNER));
+        $state = $this->finished();
+
+        self::assertFalse($delivery->isDone($state));
+        $delivery->deliver($state);
+        self::assertTrue($delivery->isDone($state));
+    }
+
     public function testAMessageOfAnotherChatOrPersonIsNeverWritten(): void
     {
         foreach ([$this->row(self::CHAT_ID + 1, self::OWNER), $this->row(self::CHAT_ID, self::OWNER + 1)] as $foreign) {
