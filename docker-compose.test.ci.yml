@@ -21,7 +21,7 @@ services:
     volumes: !reset []
 
     # Warnings carry the degradations (e.g. "Qdrant health check timed out")
-    # that explain a failed E2E run; CI collects these logs on failure.
+    # that explain a failed or flaky E2E run; CI keeps these logs.
     #
     # The image is immutable here, so the kernel runs without debug and OPcache
     # never re-stats files, as in prod. Debug mode plus per-request revalidation
