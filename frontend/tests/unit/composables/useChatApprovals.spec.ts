@@ -131,6 +131,17 @@ describe('useChatApprovals', () => {
     expect(approvals.load).toHaveBeenCalledWith('pending')
   })
 
+  it('leaves it to the server whether a streamed approval offers always allow', () => {
+    const { api } = setup()
+    api.ingestRequired(
+      waitingApproval({ approval_id: 6, tool: 'custom:crm', side_effect: 'write' })
+    )
+    expect(approvals.addFromStream).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 6, sideEffect: 'write', canAlwaysAllow: false })
+    )
+    expect(approvals.load).toHaveBeenCalledWith('pending')
+  })
+
   it('ignores stream approvals when the feature is off or the id is bad', () => {
     const { api } = setup()
     api.ingestRequired(waitingApproval({ approval_id: 0 }))

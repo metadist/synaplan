@@ -56,15 +56,19 @@ const showAlwaysAllow = computed(
     props.approval.sideEffect !== 'destructive'
 )
 
-// A skill its owner decides on: always allow becomes their choice on the Skills
-// page, for chats and tasks alike, so the button and the line under it say so.
-const keepsSkillChoice = computed(() => props.approval.alwaysAllowScope === 'skill')
-
-// For an MCP tool, always allow sets the tool to Auto on its connection, for
-// every chat and agent, not just this one.
-const alwaysAllowLabel = computed(() => {
-  if (keepsSkillChoice.value) return 'approvals.alwaysAllowSkill'
-  return isMcpTool.value ? 'approvals.alwaysAllowConnection' : 'approvals.alwaysAllow'
+// The button says what the click covers, and the line under it what it leaves
+// out or where to take it back. The server offers it only where it is kept.
+const alwaysAllowText = computed((): { label: string; hint: string | null } => {
+  // A skill its owner decides on: their choice on the Skills page.
+  if (props.approval.alwaysAllowScope === 'skill') {
+    return { label: 'approvals.alwaysAllowSkill', hint: 'approvals.alwaysAllowSkillHint' }
+  }
+  // An MCP tool: Auto on its connection, for every chat and agent.
+  if (isMcpTool.value) {
+    return { label: 'approvals.alwaysAllowConnection', hint: null }
+  }
+  // Any other tool: the person's chats, except where an agent answers.
+  return { label: 'approvals.alwaysAllowChats', hint: 'approvals.alwaysAllowChatsHint' }
 })
 
 // A connection's destructive tool set to Approve asks here; the person decides
@@ -166,7 +170,7 @@ const onReject = async () => {
         data-testid="approval-always-allow"
         @click="onAlwaysAllow"
       >
-        {{ $t(alwaysAllowLabel) }}
+        {{ $t(alwaysAllowText.label) }}
       </button>
       <button
         v-if="connection"
@@ -188,11 +192,11 @@ const onReject = async () => {
       </button>
     </div>
     <p
-      v-if="showAlwaysAllow && keepsSkillChoice"
+      v-if="showAlwaysAllow && alwaysAllowText.hint"
       class="text-xs txt-secondary"
       data-testid="approval-always-allow-hint"
     >
-      {{ $t('approvals.alwaysAllowSkillHint') }}
+      {{ $t(alwaysAllowText.hint) }}
     </p>
   </section>
 </template>

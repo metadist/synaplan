@@ -32,9 +32,9 @@ use OpenApi\Attributes as OA;
                 new OA\Property(property: 'body', type: 'string', nullable: true),
             ]
         ),
-        new OA\Property(property: 'canAlwaysAllow', type: 'boolean'),
+        new OA\Property(property: 'canAlwaysAllow', type: 'boolean', description: 'Whether the card offers "Always allow". False where the click would keep or change nothing, such as a tool of your own in a saved task, or an MCP tool that is set to Auto on its connection already.'),
         new OA\Property(property: 'canDecide', type: 'boolean', description: 'False for agent.publish (another administrator decides), and when an administrator is reading another person\'s approval.'),
-        new OA\Property(property: 'alwaysAllowScope', type: 'string', enum: ['skill'], nullable: true, description: 'Set to "skill" when "Always allow" on this approval becomes the person\'s own choice for the skill: it then runs without asking in chats and in tasks, and is changed on the Skills page. Absent for every other tool.', example: 'skill'),
+        new OA\Property(property: 'alwaysAllowScope', type: 'string', enum: ['skill'], nullable: true, description: 'Set to "skill" when "Always allow" on this approval becomes the person\'s own choice for the skill: it then runs without asking in chats and in tasks, and is changed on the Skills page. Absent for every other tool: "Always allow" then sets an MCP tool to Auto on its connection, and lets any other tool run without asking in the person\'s chats, except where an agent answers.', example: 'skill'),
         new OA\Property(
             property: 'connection',
             type: 'object',

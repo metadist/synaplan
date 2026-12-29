@@ -131,7 +131,7 @@ final class ApprovalServiceFindForViewerTest extends TestCase
     /** @param array<array-key, string> $headers */
     private function service(array $headers = []): ApprovalService
     {
-        $approval = new Approval(7, 'chat:15', 'create_ticket', 'write', time() + 3600);
+        $approval = new Approval(7, 'chat_run:01JD6Q3Z8Y9X7W6V5T4S3R2Q1P', 'create_ticket', 'write', time() + 3600);
         $approval->setArgs([
             'title' => 'secret-argument',
             'resolvedRequest' => [
