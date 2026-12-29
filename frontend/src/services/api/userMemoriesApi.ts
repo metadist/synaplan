@@ -1,4 +1,4 @@
-import { httpClient } from './httpClient'
+import { ApiError, httpClient } from './httpClient'
 import { z } from 'zod'
 
 // Zod Schemas (will be auto-generated from OpenAPI later)
@@ -88,16 +88,19 @@ export async function getMemories(category?: string): Promise<UserMemory[]> {
 }
 
 /**
- * Get a single memory by ID.
+ * Get a single memory by ID. `null` means the server says there is no such
+ * memory. Any other failure throws: the memory may still exist.
  */
 export async function getMemoryById(id: number): Promise<UserMemory | null> {
   try {
-    const data = await httpClient(`/api/v1/user/memories/${id}`, {
+    return await httpClient(`/api/v1/user/memories/${id}`, {
       schema: UserMemorySchema,
     })
-    return data
-  } catch {
-    return null
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) {
+      return null
+    }
+    throw error
   }
 }
 

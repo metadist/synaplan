@@ -214,6 +214,8 @@ final readonly class StreamReplyPersister
 
         [$text, $generatedFile, $bundle] = $this->replyText($sse, $turn, $state, $classification, $relay);
         [$text, $generatedFile] = $this->settleReplyText($sse, $turn, $classification, $metadata, $relay, $text, $generatedFile);
+        // The stream showed the citation; the client drops one whose memory is gone, and so does the stored text.
+        $text = $this->meta->settleMemoryCitations($outgoing, $text, $turn, $state->incoming(), $metadata);
 
         $outgoing->setText($text);
         $outgoing->setDirection('OUT');

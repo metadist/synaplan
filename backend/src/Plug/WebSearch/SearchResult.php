@@ -11,7 +11,6 @@ namespace App\Plug\WebSearch;
 final readonly class SearchResult
 {
     public const KIND_WEB = 'web';
-    public const KIND_ANSWER_CITATION = 'answer_citation';
 
     public function __construct(
         public string $title,

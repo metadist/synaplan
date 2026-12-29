@@ -220,6 +220,11 @@ describe('a row of the project board', () => {
       currency: 'EUR',
     })
     expect(cost.get('[data-testid="text-project-item-amount"]').text()).toBe('€80.00')
+    const other = row(
+      boardItem({ kind: 'cost', title: 'Licence', amount: '500.00' as never, currency: 'USD' }),
+      { currency: 'EUR' }
+    )
+    expect(other.get('[data-testid="text-project-item-amount"]').text()).toBe('$500.00')
     expect(cost.find(TICK).exists()).toBe(false)
     expect(cost.text()).not.toContain('Paid')
 

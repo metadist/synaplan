@@ -189,7 +189,7 @@ function normalizeMemoryLine(value: string): string {
 function extractReferencedMemoryIds(content: string): number[] {
   const ids: number[] = []
   // Match [Memory:123] or [Memory:123...] (AI sometimes adds trailing dots)
-  const regex = /\[Memory\s*:\s*(\d+)\.{0,3}\]/gi
+  const regex = /\[Memory\s*:\s*(\d+)\.{0,3}\s*\]/gi
   let match
   while ((match = regex.exec(content)) !== null) {
     const id = parseInt(match[1] || '', 10)
@@ -222,10 +222,12 @@ function resolveMessageReferencesBestEffort(): void {
   void messageDigestsStore.resolveMissing(referencedMessageIds.value)
 }
 
+// A memory the server says is gone is not looked up again and shows no badge.
 const missingReferencedMemoryIds = computed(() => {
   if (referencedMemoryIds.value.length === 0) return []
   const available = new Set(memoriesStore.memories.map((m) => m.id))
-  return referencedMemoryIds.value.filter((id) => !available.has(id))
+  const gone = memoriesStore.goneIds
+  return referencedMemoryIds.value.filter((id) => !available.has(id) && !gone.has(id))
 })
 
 const isMemoryServiceDefinitelyUnavailable = computed(() => {
@@ -570,7 +572,7 @@ function processMemoryBadges(html: string): string {
 
   // Received chats: the ids belong to the owner — never fetch, never spin.
   if (props.foreignMemory) {
-    if (content.includes('[Memory')) {
+    if (/\[memory/i.test(content)) {
       content = content.replace(/\[Memory\s*:\s*([^\]]+)\]/gi, () => {
         return buildForeignMemoryBadgeHtml()
       })
@@ -580,7 +582,7 @@ function processMemoryBadges(html: string): string {
 
   // In readonly mode, render simplified badges that link to login
   if (props.readonly) {
-    if (content.includes('[Memory')) {
+    if (/\[memory/i.test(content)) {
       content = content.replace(/\[Memory\s*:\s*([^\]]+)\]/gi, () => {
         return buildReadonlyMemoryBadgeHtml()
       })
@@ -593,13 +595,12 @@ function processMemoryBadges(html: string): string {
     props.memories && props.memories.length > 0 ? props.memories : availableMemories
   const missingIds = missingReferencedMemoryIds.value
 
-  if (content.includes('[Memory')) {
+  if (/\[memory/i.test(content)) {
     content = content.replace(/\[Memory\s*:\s*([^\]]+)\]/gi, (_match, memoryToken) => {
       const token = String(memoryToken).trim()
       const numericMatch = token.match(/^(\d+)/)
-      const isNumeric = numericMatch !== null
 
-      if (!isNumeric) {
+      if (numericMatch === null) {
         const action = actions
           .slice()
           .reverse()
@@ -620,10 +621,9 @@ function processMemoryBadges(html: string): string {
         return `<span class="memory-badge-wrapper inline relative group"><button class="memory-ref memory-ref--disabled inline-flex items-center gap-1 px-2 py-0.5 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 text-xs font-medium border border-gray-200 dark:border-gray-700 cursor-not-allowed align-middle" data-disabled="true"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" class="flex-shrink-0"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2m1 15h-2v-2h2v2m0-4h-2V7h2v6z"/></svg><span class="font-medium">${escapeHtmlForBadge(t('memories.referencePending.badge'))}</span></button><span class="memory-tooltip absolute bottom-full left-1/2 -translate-x-1/2 mb-2 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 pointer-events-none z-[9999] whitespace-normal" style="display:block;max-width:280px"><span class="surface-elevated px-4 py-3 rounded-lg" style="display:block"><span class="text-xs font-bold txt-primary mb-1" style="display:block">${escapeHtmlForBadge(t('memories.referencePending.badge'))}</span><span class="text-xs txt-primary leading-relaxed" style="display:block">${escapeHtmlForBadge(t('memories.referencePending.tooltip'))}</span></span></span></span>`
       }
 
-      const memoryIdNum = numericMatch ? parseInt(numericMatch[1] || '0', 10) : -1
-      const memoryId = numericMatch ? numericMatch[1] || token : token
+      const memoryIdNum = parseInt(numericMatch[1] || '0', 10)
+      const memoryId = numericMatch[1] || token
 
-      // Exact match first
       let memory = availableMemories.find((m) => m.id === memoryIdNum)
 
       // If no exact match, try prefix matching (AI sometimes truncates long IDs)
@@ -635,6 +635,8 @@ function processMemoryBadges(html: string): string {
           return memIdStr.startsWith(memoryId)
         })
       }
+      // Gone wins over a list read at the delete; a cut id only where no memory was found
+      if (memoriesStore.goneIds.has(memory ? memory.id : memoryIdNum)) return ''
 
       if (memory) {
         return buildMemoryBadgeHtml(memory, memoryId)
@@ -1231,11 +1233,12 @@ watch(
   { deep: true }
 )
 
-// Re-render content when memory store changes (so badges resolve after SSE load)
+// Re-render content when memory store changes (so badges resolve after SSE load,
+// and the citation of a memory that is gone loses its badge)
 watch(
-  () => memoriesStore.memories,
+  () => [memoriesStore.memories, memoriesStore.goneIds],
   async () => {
-    if (props.content.includes('[Memory:') || props.content.includes('[memory:')) {
+    if (/\[memory\s*:/i.test(props.content)) {
       invalidateStreamingCache()
       const currentVersion = ++renderVersion
       const result = await processContent(props.content, currentVersion)

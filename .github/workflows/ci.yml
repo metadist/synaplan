@@ -418,29 +418,58 @@ jobs:
     runs-on: ubuntu-latest
     needs: [change-scope]
     if: needs.change-scope.outputs.compute == 'true'
-    # The suite is unchanged: go test -race, vet, and the no-shell guard.
-    # Those finish in about a minute. The extra time is only for Setup Go,
-    # which has used a whole 10 minute job and been cancelled before a test
-    # ran (runs 39931921178 and 39932073566). Fewer tests would not have
-    # helped: the tests had not started.
+    # The suite: go test -race, vet, the no-shell guard, golangci-lint and
+    # the advisory check. Those finish in a few minutes. The extra time is
+    # for Setup Go, which has used a whole 10 minute job and been cancelled
+    # before a test ran (runs 39931921178 and 39932073566). Fewer tests would
+    # not have helped: the tests had not started.
     timeout-minutes: 15
 
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      # go.mod names the oldest Go the module accepts. The image is built
+      # with a newer one, and that is the Go the tests have to pass on.
+      - name: Read the Go release the image is built with
+        id: go
+        run: |
+          set -euo pipefail
+          version="$(bash scripts/dockerfile-go-version.sh sidecars/synaplan-compute/Dockerfile)"
+          image="$(bash scripts/dockerfile-go-version.sh --image sidecars/synaplan-compute/Dockerfile)"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "image=${image}" >> "$GITHUB_OUTPUT"
+
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
-          go-version-file: sidecars/synaplan-compute/go.mod
+          go-version: ${{ steps.go.outputs.version }}
           cache-dependency-path: sidecars/synaplan-compute/go.sum
 
-      - name: Build, vet, and test
+      # Only installs it. `make lint` runs it with .golangci.yml, and with CI
+      # set it fails when the binary is missing. Without this step the lint
+      # target used to print "not installed" and pass.
+      - name: Install golangci-lint
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
+        with:
+          version: v2.16.0
+          install-only: true
+          working-directory: sidecars/synaplan-compute
+
+      - name: Build, vet, lint, and test
         working-directory: sidecars/synaplan-compute
         run: |
           set -euo pipefail
           go build ./...
           make lint test
+
+      # In the image the binary is built from, so the scan reads the Go
+      # patch that ships and not the newer one this job set up.
+      - name: Advisory check
+        working-directory: sidecars/synaplan-compute
+        env:
+          GO_IMAGE: ${{ steps.go.outputs.image }}
+        run: node "$GITHUB_WORKSPACE/scripts/go-advisory-gate.mjs" --image "$GO_IMAGE"
 
       - name: Stop the rest of this run
         if: failure()
@@ -448,6 +477,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci-cancel-on-failure.sh
 
+  # The watchdog binary ships inside the backend image, and every heavy run
+  # builds that image. So change-scope asks for this job on every heavy run,
+  # whatever changed: an advisory that came out since the watchdog's last
+  # change is seen before the image is published.
   watchdog-sidecar:
     name: Watchdog Sidecar (Go)
     runs-on: ubuntu-latest
@@ -459,10 +492,20 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      # The watchdog binary is built in a stage of the backend image.
+      - name: Read the Go release the image is built with
+        id: go
+        run: |
+          set -euo pipefail
+          version="$(bash scripts/dockerfile-go-version.sh _docker/backend/Dockerfile watchdog)"
+          image="$(bash scripts/dockerfile-go-version.sh --image _docker/backend/Dockerfile watchdog)"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "image=${image}" >> "$GITHUB_OUTPUT"
+
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
-          go-version-file: sidecars/synaplan-watchdog/go.mod
+          go-version: ${{ steps.go.outputs.version }}
           cache-dependency-path: sidecars/synaplan-watchdog/go.sum
 
       - name: Build, vet, and test
@@ -471,6 +514,14 @@ jobs:
           set -euo pipefail
           go build ./...
           make test
+
+      # In the image the binary is built from, so the scan reads the Go
+      # patch that ships and not the newer one this job set up.
+      - name: Advisory check
+        working-directory: sidecars/synaplan-watchdog
+        env:
+          GO_IMAGE: ${{ steps.go.outputs.image }}
+        run: node "$GITHUB_WORKSPACE/scripts/go-advisory-gate.mjs" --image "$GO_IMAGE"
 
       - name: Stop the rest of this run
         if: failure()
@@ -489,10 +540,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      - name: Read the Go release the image is built with
+        id: go
+        run: |
+          set -euo pipefail
+          version="$(bash scripts/dockerfile-go-version.sh sidecars/synaplan-egress/Dockerfile)"
+          image="$(bash scripts/dockerfile-go-version.sh --image sidecars/synaplan-egress/Dockerfile)"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "image=${image}" >> "$GITHUB_OUTPUT"
+
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
-          go-version-file: sidecars/synaplan-egress/go.mod
+          go-version: ${{ steps.go.outputs.version }}
 
       - name: Build and test
         working-directory: sidecars/synaplan-egress
@@ -500,6 +560,14 @@ jobs:
           set -euo pipefail
           go build ./...
           make test
+
+      # In the image the binary is built from, so the scan reads the Go
+      # patch that ships and not the newer one this job set up.
+      - name: Advisory check
+        working-directory: sidecars/synaplan-egress
+        env:
+          GO_IMAGE: ${{ steps.go.outputs.image }}
+        run: node "$GITHUB_WORKSPACE/scripts/go-advisory-gate.mjs" --image "$GO_IMAGE"
 
       - name: Stop the rest of this run
         if: failure()
@@ -517,6 +585,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # The lockfile is what the image installs from. Same rule as the
+      # frontend's audit: high and critical, production dependencies.
+      - name: Security audit
+        working-directory: sidecars/synaplan-transcriber
+        run: bash "$GITHUB_WORKSPACE/scripts/npm-audit-gate.sh"
 
       # The tests run inside the built image, not on the runner's .nvmrc Node,
       # so a base-image bump in the Dockerfile is what they exercise. The tar
@@ -803,6 +877,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Security audit
+        working-directory: sidecars/synaplan-voice
+        run: bash "$GITHUB_WORKSPACE/scripts/npm-audit-gate.sh"
 
       - name: Build the image and run the tests in it
         working-directory: sidecars/synaplan-voice
@@ -1554,45 +1632,10 @@ jobs:
 
       - name: Security audit
         working-directory: frontend
-        # Blocking gate: fail on high/critical advisories in production
-        # dependencies only (--omit=dev). Dev tooling and lower severities do
-        # not ship to users and would otherwise block PRs without fixes.
-        # The npm audit API 503s / times out often enough to fail this job
-        # before lint or tests run (run 33849302560 exhausted 3 retries on
-        # registry 503). Retry that transport failure only; after the last
-        # attempt still cannot reach the advisory API, warn and continue so
-        # an upstream outage does not fail the required gate. Real findings
-        # still fail immediately.
-        env:
-          npm_config_fetch_retries: "1"
-          npm_config_fetch_retry_maxtimeout: "10000"
-        run: |
-          set +e
-          is_registry_outage() {
-            printf '%s\n' "$1" | grep -Eq 'audit endpoint returned an error|503 Service Unavailable|network timeout|ECONNRESET|ETIMEDOUT'
-          }
-          attempt=1
-          max_attempts=3
-          while [ "$attempt" -le "$max_attempts" ]; do
-            output="$(npm audit --omit=dev --audit-level=high 2>&1)"
-            status=$?
-            printf '%s\n' "$output"
-            if [ "$status" -eq 0 ]; then
-              exit 0
-            fi
-            if is_registry_outage "$output"; then
-              if [ "$attempt" -lt "$max_attempts" ]; then
-                echo "npm audit registry unavailable (attempt ${attempt}/${max_attempts}), retrying..."
-                sleep 15
-                attempt=$((attempt + 1))
-                continue
-              fi
-              echo "::warning::npm audit registry unavailable after ${max_attempts} attempts; skipping the advisory gate for this run"
-              exit 0
-            fi
-            exit "$status"
-          done
-          exit 1
+        # Blocking gate: high and critical advisories in production
+        # dependencies. The rule, and what it does when the npm advisory API
+        # is down, is in the script. The Node sidecars run the same one.
+        run: bash "$GITHUB_WORKSPACE/scripts/npm-audit-gate.sh"
 
       - name: Download OpenAPI spec artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8

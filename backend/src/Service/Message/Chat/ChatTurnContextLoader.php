@@ -271,7 +271,7 @@ final readonly class ChatTurnContextLoader
         $perfTimer = $turn->perfTimer;
         $resolveMemoryVector = $this->memory->memoryVectorResolver($asked, $resolveSharedVector, $perfTimer);
 
-        $memories = $this->memory->loadMemories($asked, $user, $turn->options, $turn->classification, $progressCallback, $resolveMemoryVector, $perfTimer);
+        $memories = $this->memory->loadMemories($asked, $user, $turn->options, $turn->classification, $progressCallback, $resolveMemoryVector, $perfTimer, $turn->thread);
         $feedback = $this->memory->loadFeedback($asked, $user, $turn->options, $turn->classification, $progressCallback, $resolveMemoryVector, $perfTimer);
         $digests = $this->memory->loadDigests($message, $turn->thread, $user, $turn->options, $turn->classification, $progressCallback, $resolveMemoryVector, $perfTimer, promptIncludesFileText: $promptIncludesFileText);
 

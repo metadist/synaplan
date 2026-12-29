@@ -168,6 +168,25 @@ final class MessageDigestServiceTest extends TestCase
         self::assertSame(0, $result['created']);
     }
 
+    /**
+     * #3527: the message a changed memory was taken from states the old
+     * value. It is passed by like a digested one.
+     */
+    public function testAMessageWhoseMemoryChangedNeverReachesTheModel(): void
+    {
+        $superseded = $this->makeMessage(101, 'Merk dir: meine Lieblingsfarbe ist Teal.');
+
+        $this->digestRepository->method('findDigestedMessageIds')->willReturn([]);
+        // One query names the retired messages of the batch; none is read by itself.
+        $this->digestRepository->expects(self::once())->method('findSupersededMessageIds')->with([101])->willReturn([101]);
+        $this->aiFacade->expects(self::never())->method('chat');
+
+        $result = $this->service->digestBatch($this->user, [$superseded]);
+
+        self::assertSame(1, $result['scanned']);
+        self::assertSame(0, $result['created']);
+    }
+
     public function testInvalidJsonYieldsNoDigestsWithoutThrowing(): void
     {
         $messages = [$this->makeMessage(101, 'Important letter about the rent.')];

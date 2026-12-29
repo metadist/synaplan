@@ -2144,8 +2144,8 @@ class ModelCatalogTest extends TestCase
     }
 
     /**
-     * #1778: a per1K catalog price on the implicit per_token mode is read by
-     * convertToPerToken as $price/1000 per token. Cohere's $2.00/1K searches
+     * #1778: a per1K catalog price on the implicit per_token mode is read on
+     * the token path as $price/1000 per token. Cohere's $2.00/1K searches
      * would then bill ~1000×. Any per1K/per1000 row must author pricing_mode.
      */
     public function testPer1kRowsAuthorAnExplicitPricingMode(): void

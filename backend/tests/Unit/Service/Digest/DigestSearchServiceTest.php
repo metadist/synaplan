@@ -8,7 +8,9 @@ use App\Entity\Message;
 use App\Repository\MessageDigestRepository;
 use App\Repository\MessageRepository;
 use App\Repository\OtherChatTailRepository;
+use App\Repository\UserMemoryRepository;
 use App\Service\Digest\DigestSearchService;
+use App\Service\Digest\GoneMemoryQuotes;
 use App\Service\Digest\MessageDigestConfig;
 use App\Service\VectorSearch\QdrantClientInterface;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -286,6 +288,62 @@ final class DigestSearchServiceTest extends TestCase
         self::assertSame('I just said this in the other window', $tail[0]['excerpt']);
     }
 
+    /**
+     * #3527: an older answer is quoted without its citations. The memory
+     * behind one may be gone, and its id is not for the model to copy.
+     */
+    public function testAQuotedAnswerLosesItsCitations(): void
+    {
+        $answer = $this->message(90, self::USER_ID, 'Deine Lieblingsfarbe ist Teal. [Memory:1796649562357527] Siehe [Message:55].');
+        $answer->setDirection('OUT');
+        $answer->setChatId(12);
+        $answer->setProviderIndex('WEB');
+        $answer->setUnixTimestamp(self::NOW);
+        $this->otherChatTail->method('findRecentOtherChatTail')->willReturn([$answer]);
+
+        $tail = $this->service->recentOtherChatTail(self::USER_ID, 55);
+
+        self::assertSame('Deine Lieblingsfarbe ist Teal. Siehe.', $tail[0]['title']);
+        self::assertSame('Deine Lieblingsfarbe ist Teal. Siehe.', $tail[0]['excerpt']);
+    }
+
+    /**
+     * #3527: an answer that was written from a memory the account deleted
+     * since still states its value, and no memory is left to correct it.
+     * Its digest is no hit any more.
+     */
+    public function testTheDigestOfAnAnswerWrittenFromADeletedMemoryIsNoHit(): void
+    {
+        $this->otherChatTail->method('findWrittenFromMemories')->willReturn([
+            $this->message(31, self::USER_ID, 'Deine Lieblingsfarbe ist Teal [Memory:1796649562357527].'),
+            $this->message(32, self::USER_ID, 'Du trinkst gern Tee [Memory:4242].'),
+        ]);
+        $this->qdrantClient->method('searchDigests')->willReturn([
+            $this->qdrantHit(31, 12, 'Lieblingsfarbe ist Teal', 0.9, self::NOW - 60),
+            $this->qdrantHit(32, 12, 'Trinkt gern Tee', 0.8, self::NOW - 60),
+            $this->qdrantHit(33, 12, 'Wohnt in Köln', 0.7, self::NOW - 60),
+        ]);
+
+        $hits = $this->serviceThatKnowsTheMemories([4242])->search(self::USER_ID, [0.1, 0.2], [], self::NOW);
+
+        self::assertSame([32, 33], array_column($hits, 'message_id'));
+    }
+
+    public function testTheTailLeavesOutAnAnswerWrittenFromADeletedMemory(): void
+    {
+        $question = $this->message(40, self::USER_ID, 'Welche Farbe mag ich?');
+        $answer = $this->message(41, self::USER_ID, 'Deine Lieblingsfarbe ist Grün [Memory:1796649562357527].');
+        $answer->setDirection('OUT');
+        $kept = $this->message(42, self::USER_ID, 'Du trinkst gern Tee [Memory:4242].');
+        $kept->setDirection('OUT');
+        $this->otherChatTail->method('findRecentOtherChatTail')->willReturn([$question, $answer, $kept]);
+
+        $tail = $this->serviceThatKnowsTheMemories([4242])->recentOtherChatTail(self::USER_ID, 55);
+
+        self::assertSame([40, 42], array_column($tail, 'message_id'));
+        self::assertSame('Du trinkst gern Tee.', $tail[1]['excerpt']);
+    }
+
     public function testRecentOtherChatTailUsesFileTextWhenChatTextIsEmpty(): void
     {
         $other = $this->message(89, self::USER_ID, '');
@@ -344,6 +402,25 @@ final class DigestSearchServiceTest extends TestCase
     }
 
     /**
+     * @param list<int> $memoryIds the memories the account still has
+     */
+    private function serviceThatKnowsTheMemories(array $memoryIds): DigestSearchService
+    {
+        $memories = $this->createStub(UserMemoryRepository::class);
+        $memories->method('findActiveChangeTimes')->willReturn(array_fill_keys($memoryIds, 0));
+
+        return new DigestSearchService(
+            $this->qdrantClient,
+            $this->messageRepository,
+            $this->digestRepository,
+            $this->config,
+            new NullLogger(),
+            $this->otherChatTail,
+            new GoneMemoryQuotes($memories, $this->otherChatTail, new NullLogger()),
+        );
+    }
+
+    /**
      * @return array{score: float, payload: array<string, mixed>}
      */
     private function qdrantHit(int $messageId, int $chatId, string $title, float $score, int $sourceDate): array
@@ -367,6 +444,7 @@ final class DigestSearchServiceTest extends TestCase
         $idProperty->setValue($message, $id);
         $message->setUserId($userId);
         $message->setText($text);
+        $message->setUnixTimestamp(self::NOW);
 
         return $message;
     }

@@ -23,7 +23,7 @@ func DaemonBindSource(mounts []container.MountPoint, source string) (string, err
 		return "", fmt.Errorf("bind source %q is not absolute", source)
 	}
 	source = path.Clean(source)
-	best := -1
+	var best *container.MountPoint
 	bestLen := -1
 	for i := range mounts {
 		m := &mounts[i]
@@ -36,17 +36,17 @@ func DaemonBindSource(mounts []container.MountPoint, source string) (string, err
 		}
 		if len(dest) > bestLen {
 			bestLen = len(dest)
-			best = i
+			best = m
 		}
 	}
-	if best < 0 {
+	if best == nil {
 		return "", fmt.Errorf("bind source %q is not backed by a host-path bind", source)
 	}
-	rel, err := underRel(mounts[best].Destination, source)
+	rel, err := underRel(best.Destination, source)
 	if err != nil {
 		return "", err
 	}
-	out := path.Join(mounts[best].Source, rel)
+	out := path.Join(best.Source, rel)
 	if !path.IsAbs(out) {
 		return "", fmt.Errorf("daemon bind source %q is not absolute", out)
 	}

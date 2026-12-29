@@ -7,6 +7,7 @@ namespace App\Repository;
 use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\MessageMeta;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
 
@@ -27,7 +28,8 @@ final readonly class OtherChatTailRepository
     /**
      * Verbatim tail of the user's most recently updated other chat. Widget
      * and guest chats are never the source, and neither is a chat in a
-     * project or a message that was written in one.
+     * project or a message that was written in one. A message whose memory
+     * was changed or deleted since is left out: it states the old value.
      *
      * @return list<Message> chronological (oldest first)
      */
@@ -59,7 +61,8 @@ final readonly class OtherChatTailRepository
 
         return array_values(array_filter(
             $this->messages->findChatHistory($userId, $chatId, $maxMessages, $maxTotalChars),
-            static fn (Message $message): bool => null === $message->getMeta(MessageMeta::KEY_PROJECT),
+            static fn (Message $message): bool => null === $message->getMeta(MessageMeta::KEY_PROJECT)
+                && null === $message->getMeta(MessageMeta::KEY_MEMORY_SUPERSEDED),
         ));
     }
 
@@ -98,5 +101,65 @@ final readonly class OtherChatTailRepository
             ->getResult();
 
         return $messages;
+    }
+
+    /**
+     * Those messages of the person that cite a memory (`[Memory:ID]`) or
+     * note the memories their turn had in the prompt. Most messages do
+     * neither, so only the few that do are read.
+     *
+     * @param list<int> $messageIds
+     *
+     * @return list<Message>
+     */
+    public function findWrittenFromMemories(int $userId, array $messageIds): array
+    {
+        if ([] === $messageIds) {
+            return [];
+        }
+
+        /** @var list<Message> $messages */
+        $messages = $this->em->createQueryBuilder()
+            ->select('m')
+            ->from(Message::class, 'm')
+            ->where('m.id IN (:messageIds)')
+            ->andWhere('m.userId = :userId')
+            ->andWhere('m.text LIKE :citation OR EXISTS (SELECT lm.id FROM '.MessageMeta::class.' lm WHERE lm.message = m AND lm.metaKey = :loaded)')
+            ->setParameter('messageIds', $messageIds)
+            ->setParameter('userId', $userId)
+            ->setParameter('citation', '%[Memory%')
+            ->setParameter('loaded', MessageMeta::KEY_MEMORIES_LOADED)
+            ->getQuery()
+            ->getResult();
+
+        return $messages;
+    }
+
+    /**
+     * What each of these messages notes about the memories its turn had in
+     * the prompt ({@see MessageMeta::KEY_MEMORIES_LOADED}), in one query.
+     *
+     * @param list<int> $messageIds
+     *
+     * @return array<int, string> message id → the note
+     */
+    public function findMemoriesLoadedNotes(array $messageIds): array
+    {
+        if ([] === $messageIds) {
+            return [];
+        }
+
+        $rows = $this->em->getConnection()->executeQuery(
+            'SELECT BMESSAGEID, BMETAVALUE FROM BMESSAGEMETA WHERE BMETAKEY = :loaded AND BMESSAGEID IN (:messageIds)',
+            ['loaded' => MessageMeta::KEY_MEMORIES_LOADED, 'messageIds' => $messageIds],
+            ['messageIds' => ArrayParameterType::INTEGER],
+        )->fetchAllKeyValue();
+
+        $notes = [];
+        foreach ($rows as $messageId => $note) {
+            $notes[(int) $messageId] = (string) $note;
+        }
+
+        return $notes;
     }
 }

@@ -309,6 +309,49 @@ array.
 | `WidgetConversation` | stores the message (`StoredVisitorMessage`): the session's chat or a new one with the welcome, the live dashboard event, the trigger-phrase page (`WidgetHandoff`), the session's own files, one flush for counter, preview and chat link; `awaitOperator()` when a person runs the session |
 | `WidgetReply` | streams the AI answer through `SseWriter`, detached from the connection and recorded as a resumable run; `WidgetAnswerChunks` turns chunks into frames, `WidgetAnswerStore` keeps the finished answer |
 
+A turn that got no answer has one status on every channel: `Message::STATUS_FAILED`
+(`failed`). The chat stream, the queue worker, a saved task run, the widget and
+the stuck-chat reaper all write it, and `FailedTurnStatusTest` fails when a
+writer spells a failure itself. That test reads the code as PHP tokens: every
+`setStatus()` with `'error'` or `'failed'` among its arguments, whatever the
+receiver is called (a file, a mail handler, a run and a job have a status of
+their own and are left out by name), and every call that hands over a Message
+together with such a string. The widget's visitor limit and its export skip
+failed messages, so a visitor message that fails also leaves the session's
+counter: `WidgetSessionService::failVisitorMessage()` is the one place that
+does both, once per message. The request that owns a message and the reaper
+are two processes, so the database decides it in one statement
+(`WidgetSessionRepository::refundFailedVisitorMessage()`): the status changes
+only while the message is not failed yet, and the count goes down by one from
+what the row holds then. A failed message stays failed. An answer that arrives
+after the reaper gave the turn up is kept, and
+`WidgetSessionService::completeVisitorMessage()` completes the visitor's
+message only while its row is not failed: completed again it would be answered
+and uncounted, and a failure after that would take it off the count twice.
+`WidgetAnswerStore` completes the message and stores the answer in one
+transaction, so a worker that stops in between leaves the message waiting and
+the reaper still finds it. Only those two rows are in it: a generated file is
+registered after the commit, because `GeneratedFileRegistrar` names the file
+under a lock and queues its preview, and both need the file row committed.
+`ChatTurnCompletedListener` queues its event with a delay when the flush ran
+inside a caller's transaction, so a watcher that reloads on it finds the
+answer. A session that was deleted after the reaper read
+its batch has no count to take from; its message is failed all the same. The
+reaper reads a message again after its refund and holds no status to write, so
+its one flush for the batch puts nothing over what the message's own request
+stored in between. The visitor's row, its count, the session's chat and a
+note on the message of which session counted it (meta `widget_session`,
+`WidgetSessionService::countVisitorMessage()`) are written in one flush, so a
+refund never takes back a count a message did not add. Counting a new message
+is still a write of the number the request holds, as it was before. The
+reaper refunds by that note and reads the sessions of a whole batch in one
+query. It does not go by the chat: an earlier release took the chat id from
+the browser, so the session a chat names today need not be the one that
+counted a message in it. A visitor message without the note (stored by an
+earlier release) or whose session is gone is failed under the same condition,
+only while it is still stuck, and no counter moves. Rows an earlier release
+stored as `error` are not rewritten and stay counted.
+
 `WidgetTurnCharacterizationTest` pins every way the turn's output leaves —
 frames, stored rows, realtime events, Slack, Discord, usage, generated
 media, the run and the flush count — over nineteen cases.

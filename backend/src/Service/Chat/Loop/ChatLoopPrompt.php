@@ -75,10 +75,11 @@ final class ChatLoopPrompt
    cannot attach a file.
    A picture, a film or speech: make it yourself with create_image,
    create_video or create_speech when this answer offers that tool, as many
-   as the user asked for. For one this answer offers no tool for, and for a
-   calendar invite: check the PLATFORM CAPABILITIES block, say in one
-   sentence whether it is available here and offer the listed alternative.
-   Never pretend to attach anything.
+   as the user asked for. An appointment or a calendar invite: make it
+   yourself with add_to_calendar when this answer offers that tool. For one
+   this answer offers no tool for: check the PLATFORM CAPABILITIES block, say
+   in one sentence whether it is available here and offer the listed
+   alternative. Never pretend to attach anything.
 RULE;
 
     /**

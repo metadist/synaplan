@@ -157,7 +157,8 @@ final readonly class NonStreamingTurn
         $outgoing->setFileType(StreamGeneratedFiles::safeMessageFileType($metadata['file'] ?? null));
         $outgoing->setTopic((string) ($classification['topic'] ?? $incoming->getTopic()));
         $outgoing->setLanguage((string) ($classification['language'] ?? $incoming->getLanguage()));
-        $outgoing->setText($text);
+        // The client drops the citation of a memory that is gone, and so does the stored text.
+        $outgoing->setText($this->meta->settleMemoryCitations($outgoing, $text, $turn, $incoming, $metadata));
         $outgoing->setDirection('OUT');
         $outgoing->setStatus('complete');
 

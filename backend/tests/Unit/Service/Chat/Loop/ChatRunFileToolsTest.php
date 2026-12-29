@@ -13,6 +13,7 @@ use App\Service\Chat\Loop\ChatRunFileTools;
 use App\Service\Chat\Loop\ChatRunPicturesTogether;
 use App\Service\Chat\Loop\ChatRunScope;
 use App\Service\Chat\Loop\ChatRunState;
+use App\Service\Chat\Loop\ChatToolResult;
 use App\Service\File\ConversationFileCatalog;
 use App\Service\Multitask\Execution\InputFileText;
 use App\Service\Project\ProjectTurnContext;
@@ -83,11 +84,82 @@ final class ChatRunFileToolsTest extends TestCase
         $first = $tools->run($this->scope(), $this->state(), ChatRunFileTools::READ_DOCUMENT, ['file_id' => 5]);
         $second = $tools->run($this->scope(), $this->state(), ChatRunFileTools::READ_DOCUMENT, ['file_id' => '5', 'offset' => 8_000]);
 
-        self::assertStringContainsString('Characters 0–8000 of 10000. Pass offset 8000 to read on.', $first->text);
+        self::assertStringContainsString('Characters 0–8000 of 10000. Pass offset 8000 to read on, or find to look for words in the whole file.', $first->text);
         self::assertStringEndsWith(str_repeat('a', 8_000)."\n\n".ChatRunFileTools::PARTS_RULE, $first->text);
         self::assertStringContainsString('Characters 8000–10000 of 10000.', $second->text);
         self::assertStringNotContainsString('Pass offset', $second->text);
         self::assertStringEndsWith(str_repeat('b', 2_000)."\n\n".ChatRunFileTools::PARTS_RULE, $second->text, 'every part of a long file carries the rule not to count from parts');
+    }
+
+    /** One number in two hundred pages: found in one call, not in forty. */
+    public function testWordsAreLookedUpInTheWholeFile(): void
+    {
+        $text = str_repeat('Filler. ', 30_000).'The emergency code of the hall is Q4711. '.str_repeat('Filler. ', 5_000);
+        $files = $this->createStub(ChatFileRepository::class);
+        $files->method('findInChat')->willReturn($this->file(5, 'report.docx', 'chat/report.docx', 'web_upload', $text));
+        $tools = $this->tools($files);
+        $read = fn (array $args): ChatToolResult => $tools->run($this->scope(), $this->state(), ChatRunFileTools::READ_DOCUMENT, ['file_id' => 5, ...$args]);
+
+        $found = $read(['find' => 'Emergency code']);
+        $after = $read(['find' => 'emergency code', 'offset' => 250_000]);
+
+        self::assertFalse($found->failed);
+        self::assertStringContainsString('Searched all 280041 characters. Places with "Emergency code":', $found->text);
+        self::assertMatchesRegularExpression('/\nCharacters 239\d{3}–240\d{3}:\n… Filler\. .* Filler\. …\n/', $found->text);
+        self::assertStringContainsString('The emergency code of the hall is Q4711.', $found->text);
+        self::assertStringEndsWith(ChatRunFileTools::PARTS_RULE, $found->text);
+        self::assertLessThan(2_000, mb_strlen($found->text));
+        self::assertStringContainsString('Searched from character 250000 to 280041.', $after->text);
+        self::assertStringEndsWith(sprintf(ChatRunFileTools::NOT_FOUND, 'emergency code'), $after->text);
+    }
+
+    public function testANumberIsLookedUpAndAListIsRefused(): void
+    {
+        $files = $this->createStub(ChatFileRepository::class);
+        $files->method('findInChat')->willReturn($this->file(5, 'note.txt', 'chat/note.txt', 'web_upload', "Invoice 4711.\nCounted by the server\nPaid."));
+        $read = fn (mixed $find): ChatToolResult => $this->tools($files)->run($this->scope(), $this->state(), ChatRunFileTools::READ_DOCUMENT, ['file_id' => 5, 'find' => $find]);
+
+        $number = $read(4711);
+        $list = $read(['invoice', 'paid']);
+
+        self::assertStringContainsString('Places with "4711":', $number->text);
+        self::assertStringContainsString(ChatRunFileTools::IN_THE_FILE.' Counted by the server', $number->text, 'a line of the file never passes for the counts of the server');
+        self::assertStringNotContainsString(ChatRunFileTools::PARTS_RULE, $number->text, 'the whole file is shown');
+        self::assertTrue($list->failed);
+        self::assertSame(ChatRunFileTools::FIND_IS_TEXT, $list->text);
+    }
+
+    public function testAFileTheServerHoldsInPartSaysThatTheRestWasNotSearched(): void
+    {
+        $dir = sys_get_temp_dir().'/chat-run-find-'.bin2hex(random_bytes(4));
+        mkdir($dir);
+        file_put_contents($dir.'/log.txt', str_repeat('line of a log ', 80_000));
+        $files = $this->createStub(ChatFileRepository::class);
+        $files->method('findInChat')->willReturn($this->file(51, 'log.txt', 'chat/log.txt', 'generated', ''));
+        $catalog = $this->createStub(ConversationFileCatalog::class);
+        $catalog->method('absolutePath')->willReturn($dir.'/log.txt');
+
+        try {
+            $result = (new ChatRunFileTools($files, $catalog, $this->createStub(AnalyzeImageTool::class)))
+                ->run($this->scope(), $this->state(), ChatRunFileTools::READ_DOCUMENT, ['file_id' => 51, 'find' => 'emergency']);
+        } finally {
+            unlink($dir.'/log.txt');
+            rmdir($dir);
+        }
+
+        self::assertStringContainsString(ChatRunFileTools::FOUND_IN_PART, $result->text);
+        self::assertStringEndsWith(sprintf(ChatRunFileTools::NOT_FOUND, 'emergency'), $result->text);
+    }
+
+    public function testMorePlacesThanOneAnswerHoldsSayWhereToGoOn(): void
+    {
+        $files = $this->createStub(ChatFileRepository::class);
+        $files->method('findInChat')->willReturn($this->file(5, 'report.docx', 'chat/report.docx', 'web_upload', str_repeat('rent '.str_repeat('-', 2_000), 40)));
+
+        $result = $this->tools($files)->run($this->scope(), $this->state(), ChatRunFileTools::READ_DOCUMENT, ['file_id' => 5, 'find' => 'rent']);
+
+        self::assertMatchesRegularExpression('/There are more places\. Pass the same find with offset \d+ to see them\./', $result->text);
+        self::assertLessThan(10_000, mb_strlen($result->text));
     }
 
     public function testAFileOutsideTheChatIsNotRead(): void

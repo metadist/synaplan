@@ -1086,8 +1086,7 @@
         "country": "Ülke",
         "language": "Dil",
         "siteFilter": "Site filtresi",
-        "fullContent": "Tam sayfa metni",
-        "answer": "Yanıt"
+        "fullContent": "Tam sayfa metni"
       },
       "sovereignty": {
         "selfHosted": "kendi barındırmanız",

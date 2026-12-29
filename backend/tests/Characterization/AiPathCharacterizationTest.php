@@ -50,7 +50,6 @@ final class AiPathCharacterizationTest extends TestCase
         'memory_extraction',
         'vectorize',
         'llm_rerank',
-        'perplexity_web_answer',
         'media_image',
         'transcription',
         'synthesis',

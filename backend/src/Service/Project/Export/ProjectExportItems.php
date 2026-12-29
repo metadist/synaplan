@@ -10,6 +10,7 @@ use App\Service\Chat\Shared\WriterNames;
 use App\Service\Project\Calendar\ProjectCalendarWriter;
 use App\Service\Project\Calendar\ProjectDateVersions;
 use App\Service\Project\Item\ProjectItemPresenter;
+use App\Service\Project\ProjectCurrency;
 
 /**
  * The board in the export: `tasks.csv`, `costs.csv`, `decisions.csv` and
@@ -32,6 +33,7 @@ final readonly class ProjectExportItems
         private WriterNames $people,
         private ProjectCalendarWriter $calendar,
         private ProjectDateVersions $versions,
+        private ProjectCurrency $currency,
     ) {
     }
 
@@ -43,6 +45,7 @@ final readonly class ProjectExportItems
         $dates = new ProjectExportCalendar($this->calendar, $this->versions, $scope->zone);
         $notes = ProjectExportSpool::temporary();
         ProjectExportSpool::put($notes, self::NOTES_HEAD);
+        $currency = $this->currency->of($scope->project);
 
         foreach ($this->query->items($scope->projectId(), $scope->viewerId) as $items) {
             $parents = $this->query->seenItems($scope->projectId(), $scope->viewerId, array_values(array_unique(array_filter(
@@ -66,7 +69,7 @@ final readonly class ProjectExportItems
                         null !== $parent && self::isOnTheBoard($parent['state']) ? $parent['title'] : null, $source, ...$written,
                     ]),
                     ProjectItem::KIND_COST => $costs->row([
-                        $item->getTitle(), $item->getAmount(), $scope->project->getCurrency(), $item->isEstimated() ? 'yes' : 'no',
+                        $item->getTitle(), $item->getAmount(), ProjectCurrency::ofItem($item, $currency), $item->isEstimated() ? 'yes' : 'no',
                         $item->getState(), $source, ...$written,
                     ]),
                     ProjectItem::KIND_DECISION => $decisions->row([$item->getTitle(), $item->getDetail(), $source, ...$written]),

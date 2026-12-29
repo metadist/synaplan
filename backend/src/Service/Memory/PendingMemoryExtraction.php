@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Memory;
 
 use App\Entity\Message;
+use App\Entity\MessageMeta;
 use App\Entity\User;
 use App\Message\ExtractMemoriesCommand;
 use App\Service\Message\PerfPipelineFlag;
@@ -222,6 +223,10 @@ final readonly class PendingMemoryExtraction
             if ($entry instanceof Message) {
                 if ($this->wall->holds($entry)) {
                     // Written in a project, before the chat left it: not input to personal memory.
+                    continue;
+                }
+                if (null !== $entry->getMeta(MessageMeta::KEY_MEMORY_SUPERSEDED)) {
+                    // States a memory the person changed or deleted since: read again, it would come back (#3527).
                     continue;
                 }
                 $out[] = [

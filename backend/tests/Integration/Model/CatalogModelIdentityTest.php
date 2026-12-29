@@ -189,7 +189,7 @@ final class CatalogModelIdentityTest extends KernelTestCase
         $this->putAHandAddedModelOnTheCatalogsId();
         $this->seed();
         $id = (int) $this->models->findIdByCatalogKey(self::KEY);
-        self::assertSame($this->markAt($id), (string) $this->catalogRow['id'], 'a node of the release before finds the row by its mark');
+        self::assertNull($this->markAt($id), 'the key names the row; no mark is written beside it');
         $this->connection->executeStatement(
             'UPDATE BMODELS SET BCATALOGKEY = NULL, BJSON = '.($marked ? 'JSON_SET(BJSON, ?, ?)' : 'JSON_REMOVE(BJSON, ?)').' WHERE BID = ?',
             $marked ? ['$.'.ModelCatalog::ORIGIN_KEY, $this->catalogRow['id'], $id] : ['$.'.ModelCatalog::ORIGIN_KEY, $id],

@@ -8,8 +8,10 @@ use App\AI\Service\AiFacade;
 use App\Entity\User;
 use App\Entity\UserMemory;
 use App\Repository\UserMemoryRepository;
+use App\Service\Digest\MessageDigestMaintenance;
 use App\Service\Embedding\EmbeddingMetadataService;
 use App\Service\Memory\MemoryEmbeddingModelResolver;
+use App\Service\Memory\MemorySourceRetirement;
 use App\Service\Memory\UserMemoryService;
 use App\Service\ModelConfigService;
 use App\Service\RateLimitService;
@@ -64,7 +66,12 @@ final class UserMemoryServiceTest extends TestCase
         ]);
         $this->memoryEmbeddingResolver->method('getModelId')->willReturn(null);
 
-        $this->service = new UserMemoryService(
+        $this->service = $this->serviceWith($this->createStub(MessageDigestMaintenance::class));
+    }
+
+    private function serviceWith(MessageDigestMaintenance $digests): UserMemoryService
+    {
+        return new UserMemoryService(
             $this->em,
             $this->memoryRepository,
             $this->qdrantClient,
@@ -73,7 +80,8 @@ final class UserMemoryServiceTest extends TestCase
             $this->rateLimitService,
             $this->embeddingMetadata,
             $this->memoryEmbeddingResolver,
-            $this->logger
+            $this->logger,
+            new MemorySourceRetirement($digests),
         );
     }
 
@@ -444,6 +452,7 @@ final class UserMemoryServiceTest extends TestCase
             $this->embeddingMetadata,
             $resolver,
             $this->logger,
+            new MemorySourceRetirement($this->createStub(MessageDigestMaintenance::class)),
         );
 
         $user = $this->createMock(User::class);
@@ -521,14 +530,41 @@ final class UserMemoryServiceTest extends TestCase
 
         // Only memory 10 still has an active SQL row; 20 is a Qdrant orphan.
         $this->memoryRepository->expects($this->once())
-            ->method('filterActiveIds')
+            ->method('findActiveByIds')
             ->with(1, [10, 20])
-            ->willReturn([10]);
+            ->willReturn([10 => $this->makeMemory(10, 1, '33', 'age')]);
 
         $result = $this->service->searchRelevantMemories(1, 'how old am I?');
 
         self::assertCount(1, $result);
         self::assertSame(10, $result[0]['id']);
+    }
+
+    /**
+     * #3527: the index is updated after the SQL row, best effort. When that
+     * update failed, the hit still carries the value from before the edit,
+     * and the prompt would call it the person's current state. The row is
+     * what the person sees on the memory page, so the row is what the turn
+     * gets; the score of the search stays.
+     */
+    public function testAHitWhoseIndexEntryIsOutdatedCarriesTheStoredValue(): void
+    {
+        $this->aiFacade->method('embed')->willReturn([
+            'embedding' => array_fill(0, 8, 0.1),
+            'usage' => ['total_tokens' => 3],
+        ]);
+        $this->em->method('getRepository')->willReturn($this->createMock(\Doctrine\ORM\EntityRepository::class));
+        $this->qdrantClient->method('searchMemories')->willReturn([
+            ['id' => 'mem_1_10', 'score' => 0.9, 'payload' => ['user_id' => 1, 'category' => 'personal', 'key' => 'favorite_color', 'value' => 'teal', 'updated' => 100]],
+        ]);
+        $stored = $this->makeMemory(10, 1, 'green', 'favorite_color');
+        $this->memoryRepository->method('findActiveByIds')->willReturn([10 => $stored]);
+
+        $result = $this->service->searchRelevantMemories(1, 'which colour do I like?');
+
+        self::assertSame('green', $result[0]['value']);
+        self::assertSame($stored->toDTO()->updated, $result[0]['updated']);
+        self::assertSame(0.9, $result[0]['score']);
     }
 
     public function testSearchFallsBackToRecentSqlMemoriesWhenReconcileDropsEveryHit(): void
@@ -542,7 +578,7 @@ final class UserMemoryServiceTest extends TestCase
         $this->qdrantClient->method('searchMemories')->willReturn([
             ['id' => 'mem_1_10', 'score' => 0.9, 'payload' => ['user_id' => 1, 'category' => 'personal', 'key' => 'age', 'value' => '33']],
         ]);
-        $this->memoryRepository->method('filterActiveIds')->willReturn([]);
+        $this->memoryRepository->method('findActiveByIds')->willReturn([]);
         $this->memoryRepository->method('findActiveForUser')->willReturn([
             $this->makeMemory(99, 1, 'teal', 'favorite_color'),
         ]);
@@ -580,7 +616,7 @@ final class UserMemoryServiceTest extends TestCase
         $this->qdrantClient->method('searchMemories')->willReturn([
             ['id' => 'mem_1_10', 'score' => 0.9, 'payload' => ['user_id' => 1, 'category' => 'work', 'key' => 'age', 'value' => '33']],
         ]);
-        $this->memoryRepository->method('filterActiveIds')->willReturn([]);
+        $this->memoryRepository->method('findActiveByIds')->willReturn([]);
         $this->memoryRepository->expects($this->once())
             ->method('findActiveForUser')
             ->with(1, 'work', null, self::greaterThan(0))
@@ -611,7 +647,7 @@ final class UserMemoryServiceTest extends TestCase
             ['id' => 'mem_1_10', 'score' => 0.9, 'payload' => ['user_id' => 1, 'category' => 'feedback_negative', 'key' => 'x', 'value' => 'y']],
         ]);
 
-        $this->memoryRepository->expects($this->never())->method('filterActiveIds');
+        $this->memoryRepository->expects($this->never())->method('findActiveByIds');
 
         $result = $this->service->searchRelevantMemories(
             1,
@@ -626,19 +662,160 @@ final class UserMemoryServiceTest extends TestCase
         self::assertCount(1, $result);
     }
 
+    /**
+     * #3527: the message a memory was taken from says the old value, so it
+     * leaves the older context once the person changes that value.
+     */
+    public function testANewValueRetiresTheMessageTheMemoryWasTakenFrom(): void
+    {
+        $this->memoryRepository->method('findForUser')->willReturn($this->makeMemory(1768900000, 123, messageId: 4711));
+
+        $this->serviceWith($this->retiring(123, 4711))->updateMemory(1768900000, $this->user(123), 'new value');
+    }
+
+    public function testANewValueFromANewMessageRetiresTheOldOneOnly(): void
+    {
+        $this->memoryRepository->method('findForUser')->willReturn($this->makeMemory(1768900000, 123, messageId: 4711));
+
+        $updated = $this->serviceWith($this->retiring(123, 4711))
+            ->updateMemory(1768900000, $this->user(123), 'new value', UserMemory::SOURCE_AI_EDITED, 4800);
+
+        self::assertSame(4800, $updated->messageId);
+    }
+
+    public function testTheSameValueKeepsItsMessage(): void
+    {
+        $this->memoryRepository->method('findForUser')->willReturn($this->makeMemory(1768900000, 123, messageId: 4711));
+
+        $this->serviceWith($this->retiringNothing())->updateMemory(1768900000, $this->user(123), 'old value', key: 'first_name');
+    }
+
+    /**
+     * The same value comes from another message, and the memory names that
+     * one from now on. The one it named would be followed no longer: a later
+     * change or delete would retire only the new one, and the earlier
+     * statement would stay quotable. So the earlier one is retired now.
+     */
+    public function testTheSameValueFromAnotherMessageRetiresTheOneTheMemoryNamed(): void
+    {
+        $this->memoryRepository->method('findForUser')->willReturn($this->makeMemory(1768900000, 123, messageId: 4711));
+
+        $updated = $this->serviceWith($this->retiring(123, 4711))
+            ->updateMemory(1768900000, $this->user(123), 'old value', UserMemory::SOURCE_AI_EDITED, 4800);
+
+        self::assertSame(4800, $updated->messageId);
+    }
+
+    public function testTheSameValueFromTheSameMessageRetiresNothing(): void
+    {
+        $this->memoryRepository->method('findForUser')->willReturn($this->makeMemory(1768900000, 123, messageId: 4711));
+
+        $this->serviceWith($this->retiringNothing())
+            ->updateMemory(1768900000, $this->user(123), 'old value', UserMemory::SOURCE_AI_EDITED, 4711);
+    }
+
+    public function testAValueTakenFromTheSameMessageKeepsThatMessage(): void
+    {
+        $this->memoryRepository->method('findForUser')->willReturn($this->makeMemory(1768900000, 123, messageId: 4711));
+
+        $this->serviceWith($this->retiringNothing())
+            ->updateMemory(1768900000, $this->user(123), 'new value', UserMemory::SOURCE_AI_EDITED, 4711);
+    }
+
+    public function testADeletedMemoryRetiresItsMessage(): void
+    {
+        $this->memoryRepository->method('findForUser')->willReturn($this->makeMemory(1768900000, 123, messageId: 4711));
+
+        $this->serviceWith($this->retiring(123, 4711))->deleteMemory(1768900000, $this->user(123));
+    }
+
+    public function testAMemoryWithoutAMessageRetiresNothing(): void
+    {
+        $this->memoryRepository->method('findForUser')->willReturn($this->makeMemory(1768900000, 123));
+        $service = $this->serviceWith($this->retiringNothing());
+
+        $service->updateMemory(1768900000, $this->user(123), 'new value');
+        $service->deleteMemory(1768900000, $this->user(123));
+    }
+
+    public function testAFeedbackEntryKeepsTheAnswerItRated(): void
+    {
+        $this->memoryRepository->method('findForUser')
+            ->willReturn($this->makeMemory(1768900000, 123, messageId: 4711, category: 'feedback_negative'));
+        $service = $this->serviceWith($this->retiringNothing());
+
+        $service->updateMemory(1768900000, $this->user(123), 'new value');
+        $service->deleteMemory(1768900000, $this->user(123));
+    }
+
+    /**
+     * The message is retired before the memory changes. A retirement that
+     * cannot be written fails the change, and the person repeats it:
+     * otherwise the memory would be new or gone while its old statement
+     * stays quotable, and nothing would ever retire it.
+     */
+    public function testAFailedRetirementFailsTheChangeBeforeItIsStored(): void
+    {
+        $memory = $this->makeMemory(1768900000, 123, messageId: 4711);
+        $this->memoryRepository->method('findForUser')->willReturn($memory);
+        $this->memoryRepository->expects($this->never())->method('save');
+        $this->memoryRepository->expects($this->never())->method('remove');
+        $digests = $this->createStub(MessageDigestMaintenance::class);
+        $digests->method('retireSupersededMessage')->willThrowException(new \RuntimeException('database gone'));
+        $service = $this->serviceWith($digests);
+
+        try {
+            $service->updateMemory(1768900000, $this->user(123), 'new value');
+            self::fail('The update went through although its source could not be retired.');
+        } catch (\RuntimeException $e) {
+            self::assertSame('database gone', $e->getMessage());
+        }
+        self::assertSame('old value', $memory->getValue());
+
+        $this->expectException(\RuntimeException::class);
+        $service->deleteMemory(1768900000, $this->user(123));
+    }
+
+    private function retiring(int $userId, int $messageId): MessageDigestMaintenance
+    {
+        $digests = $this->createMock(MessageDigestMaintenance::class);
+        $digests->expects($this->once())->method('retireSupersededMessage')->with($userId, $messageId);
+
+        return $digests;
+    }
+
+    private function retiringNothing(): MessageDigestMaintenance
+    {
+        $digests = $this->createMock(MessageDigestMaintenance::class);
+        $digests->expects($this->never())->method('retireSupersededMessage');
+
+        return $digests;
+    }
+
+    private function user(int $id): User
+    {
+        $user = $this->createStub(User::class);
+        $user->method('getId')->willReturn($id);
+
+        return $user;
+    }
+
     private function makeMemory(
         int $id,
         int $userId,
         string $value = 'old value',
         string $key = 'name',
+        ?int $messageId = null,
+        string $category = 'personal',
     ): UserMemory {
         return new UserMemory(
             id: $id,
             userId: $userId,
-            category: 'personal',
+            category: $category,
             key: $key,
             value: $value,
             source: UserMemory::SOURCE_USER_CREATED,
+            messageId: $messageId,
         );
     }
 }

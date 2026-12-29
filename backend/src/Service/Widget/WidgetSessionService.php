@@ -3,6 +3,7 @@
 namespace App\Service\Widget;
 
 use App\Entity\Chat;
+use App\Entity\Message;
 use App\Entity\WidgetSession;
 use App\Repository\MessageRepository;
 use App\Repository\WidgetSessionRepository;
@@ -33,6 +34,12 @@ final class WidgetSessionService
     public const DEFAULT_MAX_PER_MINUTE = 10;       // Messages per minute
     public const DEFAULT_MAX_FILES = 3;             // File uploads per session
     public const SESSION_EXPIRY_HOURS = 24;         // Session expires after 24h of inactivity
+
+    /** The message type of what the widget stores; with direction IN it is a visitor's message. */
+    private const VISITOR_MESSAGE_TYPE = 'WDGT';
+
+    /** Meta key of a visitor message: the id of the session that counted it. */
+    private const COUNTED_BY = 'widget_session';
 
     private int $maxMessages = self::DEFAULT_MAX_MESSAGES;
     private int $maxPerMinute = self::DEFAULT_MAX_PER_MINUTE;
@@ -165,11 +172,10 @@ final class WidgetSessionService
 
     /**
      * Count visitor IN messages within the current quota window (last
-     * {@see SESSION_EXPIRY_HOURS}). Failed messages are excluded so a stream error
-     * does not consume quota; the cached counter is kept consistent with this view
-     * by the streaming error handler in {@see \App\Controller\WidgetPublicController::message()},
-     * which calls {@see decrementMessageCount()} when the visitor message is marked
-     * status='failed'.
+     * {@see SESSION_EXPIRY_HOURS}). Failed messages are excluded so a turn that
+     * got no answer does not consume quota; the cached counter is kept consistent
+     * with this view by {@see failVisitorMessage()}, which every place that
+     * fails a counted visitor message goes through.
      */
     private function countVisitorMessagesInQuotaWindow(WidgetSession $session): int
     {
@@ -206,6 +212,37 @@ final class WidgetSessionService
         if ($flush) {
             $this->em->flush();
         }
+    }
+
+    /**
+     * Counts a new visitor message on its session and writes on the message
+     * which session that was. The caller flushes both with the message.
+     *
+     * A refund later goes by that note ({@see countedBy()}), not by the
+     * chat: earlier releases took the chat id from the browser, so a chat
+     * can be named by a session that never counted the message.
+     */
+    public function countVisitorMessage(WidgetSession $session, Message $message): void
+    {
+        $this->incrementMessageCount($session, false);
+        if (null !== $session->getId()) {
+            $message->setMeta(self::COUNTED_BY, (string) $session->getId());
+        }
+    }
+
+    /**
+     * The id of the session that counted this visitor message, or null: a
+     * message from before the note was written, or one that is no visitor
+     * message, is on no session's count that anybody can name.
+     */
+    public static function countedBy(Message $message): ?int
+    {
+        if (!self::isVisitorMessage($message)) {
+            return null;
+        }
+        $id = $message->getMeta(self::COUNTED_BY);
+
+        return null !== $id && ctype_digit($id) && (int) $id > 0 ? (int) $id : null;
     }
 
     /**
@@ -292,25 +329,127 @@ final class WidgetSessionService
     }
 
     /**
-     * Roll back the cached total when a previously-counted persisted message is
-     * marked as 'failed' downstream (currently the stream-error path in
-     * {@see \App\Controller\WidgetPublicController::message()}).
+     * A visitor message this session counted has failed. It gets the failed
+     * status and the cached total goes back down, once per message.
      *
-     * Required for cache consistency: the live quota window
-     * ({@see countVisitorMessagesInQuotaWindow()}) and the export's bulk count
-     * ({@see MessageRepository::countByChatIds()}) both exclude
-     * status='failed', so the cached BMESSAGECOUNT must do the same — otherwise
-     * dashboard and export drift apart again.
+     * The live quota window ({@see countVisitorMessagesInQuotaWindow()}) and
+     * the export's bulk count ({@see MessageRepository::countByChatIds()})
+     * both skip failed messages, so the cached BMESSAGECOUNT has to as well:
+     * otherwise dashboard and export drift apart.
      *
-     * @param bool $flush when false, the caller is responsible for flushing the
-     *                    EntityManager (used to consolidate writes on the hot path)
+     * The request that owns the message and the reaper can both get here for
+     * the same message, in two processes. The database decides it in one
+     * statement ({@see WidgetSessionRepository::refundFailedVisitorMessage()}),
+     * so the message is refunded once and from the count the row holds then.
+     * The session is read again afterwards and is not left changed in memory:
+     * a later flush writes no count of its own. A session that was deleted
+     * in the meantime has no count; its message is failed all the same. So
+     * is a message whose counting session is not known (null): it fails
+     * under the same condition, and no count moves.
+     *
+     * @param WidgetSession|null $session        the session that counted the message; null when it is not known
+     * @param string|null        $onlyFromStatus fail the message only while its row still has this status;
+     *                                           for a caller that does not own the message. Its copy of the
+     *                                           message is read again and has nothing left to write
+     *
+     * @return bool whether this call failed the message; false when it was failed already or another
+     *              worker moved it on first (the message is then read again)
      */
-    public function decrementMessageCount(WidgetSession $session, bool $flush = true): void
+    public function failVisitorMessage(?WidgetSession $session, Message $message, ?string $onlyFromStatus = null): bool
     {
-        $session->setMessageCount(max(0, $session->getMessageCount() - 1));
-        if ($flush) {
-            $this->em->flush();
+        if (Message::STATUS_FAILED === $message->getStatus()) {
+            return false;
         }
+        $sessionId = $session?->getId();
+        $messageId = $message->getId();
+        if (null === $messageId || (null !== $session && null === $sessionId)) {
+            // Nothing is stored yet, so nothing was counted.
+            $message->setStatus(Message::STATUS_FAILED);
+
+            return true;
+        }
+
+        $failed = $this->sessionRepository->refundFailedVisitorMessage($sessionId, $messageId, $onlyFromStatus);
+        if ($failed && null === $onlyFromStatus) {
+            // The turn that owns the message has more to write on the row; its flush carries the status.
+            $message->setStatus(Message::STATUS_FAILED);
+        } else {
+            // Read, not written a second time: a flush later must not put this status over what the
+            // owner of the message wrote in between.
+            $this->em->refresh($message);
+        }
+        if (null !== $session) {
+            $this->em->refresh($session);
+        }
+
+        return $failed;
+    }
+
+    /**
+     * A visitor message got its answer and is complete, unless it failed
+     * while the answer was written: the reaper gives a turn up after its
+     * time and takes the message off the session's count. Such a message
+     * stays failed. Completed again it would be answered and uncounted, and
+     * a failure after that ({@see failVisitorMessage()}) would take it off
+     * the count a second time.
+     *
+     * The database decides in one statement
+     * ({@see WidgetSessionRepository::completeVisitorMessage()}); the message
+     * in memory takes the status its row has then, and keeps whatever else
+     * the turn changed on it. The turn's flush writes that status once more.
+     * Nobody changes the row in between: the reaper fails a visitor message
+     * only while its row is still processing or queued.
+     *
+     * This is for the turn that waited for an answer. A message a person
+     * answers ({@see Turn\WidgetConversation::awaitOperator()})
+     * is completed in the request that stored it, long before the reaper
+     * looks at it.
+     *
+     * A message that was deleted with its chat in the meantime has no row
+     * to take a status from: it is left as it is, and the caller stores no
+     * answer to it.
+     *
+     * @return bool|null whether the message is complete; false when it had failed and stays failed; null when it is gone
+     */
+    public function completeVisitorMessage(Message $message): ?bool
+    {
+        $messageId = $message->getId();
+        $complete = null === $messageId ? true : $this->sessionRepository->completeVisitorMessage($messageId);
+        if (null !== $complete) {
+            $message->setStatus($complete ? 'complete' : Message::STATUS_FAILED);
+        }
+
+        return $complete;
+    }
+
+    /**
+     * The sessions that counted these messages when the widget stored them,
+     * by session id, read in one query: the session each visitor message
+     * names ({@see countedBy()}). Nothing for any other message (an answer,
+     * an operator's message, a chat outside the widget), for a visitor
+     * message without the note, or for a session that is gone.
+     *
+     * @param iterable<Message> $messages
+     *
+     * @return array<int, WidgetSession>
+     */
+    public function sessionsOfVisitorMessages(iterable $messages): array
+    {
+        $ids = [];
+        foreach ($messages as $message) {
+            $id = self::countedBy($message);
+            if (null !== $id) {
+                $ids[$id] = $id;
+            }
+        }
+
+        return [] === $ids ? [] : $this->sessionRepository->findByIds(array_values($ids));
+    }
+
+    /** Whether the widget counted this message on a session when it stored it. */
+    public static function isVisitorMessage(Message $message): bool
+    {
+        return null !== $message->getChatId() && self::VISITOR_MESSAGE_TYPE === $message->getMessageType() && 'IN' === $message->getDirection();
     }
 
     public function checkFileUploadLimit(WidgetSession $session, ?int $maxFiles = null): array

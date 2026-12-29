@@ -22,6 +22,7 @@ use App\Service\Project\File\ProjectFileRows;
 use App\Service\Project\Item\ProjectItemChanger;
 use App\Service\Project\Item\ProjectItemInput;
 use App\Service\Project\Item\ProjectItemLimit;
+use App\Service\Project\ProjectCurrency;
 use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectsConfig;
 use App\Service\RateLimitService;
@@ -170,7 +171,7 @@ final class ProjectBoardFileCatchUpTest extends KernelTestCase
             $container->get(ProjectFileRows::class),
             $access,
             $rates,
-            new ProjectBoardFileWriter($items, new ProjectItemInput(), new ProjectItemChanger($items), new ProjectItemLimit($items, new ProjectsConfig($config)), $this->em),
+            new ProjectBoardFileWriter($items, new ProjectItemInput(), new ProjectItemChanger($items), new ProjectItemLimit($items, new ProjectsConfig($config)), $this->em, $container->get(ProjectCurrency::class)),
             new ProjectBoardFileDispatcher($access, $this->rows, $bus, $this->em, new NullLogger()),
             new LockFactory(new InMemoryStore()),
         ))->opened($this->project, (int) $this->owner->getId());

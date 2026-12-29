@@ -617,9 +617,10 @@ final readonly class FolderFetchRunner implements TaskRunner
 
     /**
      * The folders this account can read from, by the name a call passes as
-     * params.channel.
+     * params.channel. "label" is the name the person gave a connected
+     * folder; a linked cloud has none.
      *
-     * @return list<array{channel: string, what: string}>
+     * @return list<array{channel: string, what: string, label: string}>
      */
     public function readable(int $userId): array
     {
@@ -629,10 +630,10 @@ final readonly class FolderFetchRunner implements TaskRunner
             if (!$connection instanceof Connection || 'webdav' !== $connection->getType()) {
                 continue;
             }
-            $out[] = ['channel' => $channel->key, 'what' => 'connected folder '.$channel->label];
+            $out[] = ['channel' => $channel->key, 'what' => 'connected folder '.$channel->label, 'label' => $channel->label];
         }
         foreach ($this->pickups->readableLinks($userId, $this->usedChannels($userId)) as $link) {
-            $out[] = ['channel' => $link['channel'], 'what' => sprintf('linked %s at %s. Synaplan may read: %s', $link['client'], $link['host'], $this->mayRead($link))];
+            $out[] = ['channel' => $link['channel'], 'what' => sprintf('linked %s at %s. Synaplan may read: %s', $link['client'], $link['host'], $this->mayRead($link)), 'label' => ''];
         }
 
         return $out;

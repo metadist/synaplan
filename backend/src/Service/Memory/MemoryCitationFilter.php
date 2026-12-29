@@ -1,0 +1,87 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\Memory;
+
+use App\Entity\Message;
+use App\Repository\UserMemoryRepository;
+use App\Service\Knowledge\CitationTags;
+use App\Service\Project\ProjectMemoryWall;
+use Psr\Log\LoggerInterface;
+
+/**
+ * Takes `[Memory:ID]` citations of memories the account no longer has out
+ * of an answer before it is stored (#3527).
+ *
+ * A model copies such an id from an earlier answer in the thread. The
+ * memory behind it was deleted since, so the badge has nothing to show
+ * and the citation claims a source that is not there. A citation of a
+ * memory the turn loaded is kept without a lookup. Any other id is checked
+ * against the stored memories in one query: a memory that still exists
+ * keeps its citation, also when this turn did not load it, and also when
+ * the model cut its id short.
+ *
+ * Behind the project wall no memory is read, not even to see whether one
+ * exists: there the answer stays as it is. The same holds for a turn that
+ * read no memories at all; {@see \App\Service\Chat\Stream\ReplyMemoryCitations}
+ * does not hand such a turn over.
+ */
+final readonly class MemoryCitationFilter
+{
+    public function __construct(
+        private UserMemoryRepository $memories,
+        private ProjectMemoryWall $wall,
+        private LoggerInterface $logger,
+    ) {
+    }
+
+    /**
+     * @param Message                          $question the message the answer replies to
+     * @param array<int, array<string, mixed>> $loaded   the memories the turn put into the prompt
+     */
+    public function dropGone(string $text, Message $question, array $loaded): string
+    {
+        $cited = CitationTags::memoryIds($text);
+        if ([] === $cited) {
+            return $text;
+        }
+
+        $loadedIds = [];
+        foreach ($loaded as $memory) {
+            if (is_scalar($memory['id'] ?? null)) {
+                $loadedIds[] = (string) $memory['id'];
+            }
+        }
+
+        $unknown = array_values(array_filter($cited, static fn (string $id): bool => !CitationTags::canMean($id, $loadedIds)));
+        if ([] === $unknown || $this->wall->holds($question)) {
+            return $text;
+        }
+
+        $userId = Message::personOf($question);
+        try {
+            $stored = array_map(strval(...), array_keys($this->memories->findActiveChangeTimes($userId)));
+        } catch (\Throwable $e) {
+            // The answer matters more than its citations.
+            $this->logger->warning('Could not check the memory citations of an answer, they stay', [
+                'user_id' => $userId,
+                'error' => $e->getMessage(),
+            ]);
+
+            return $text;
+        }
+
+        $gone = array_values(array_filter($unknown, static fn (string $id): bool => !CitationTags::canMean($id, $stored)));
+        if ([] === $gone) {
+            return $text;
+        }
+
+        $this->logger->info('Answer cited memories the account does not have, citations removed', [
+            'user_id' => $userId,
+            'count' => count($gone),
+        ]);
+
+        return CitationTags::withoutMemories($text, $gone);
+    }
+}

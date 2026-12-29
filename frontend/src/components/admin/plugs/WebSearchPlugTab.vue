@@ -262,7 +262,15 @@ import {
 } from '@/services/api/adminPlugsApi'
 
 type ProviderCard = WebSearchStatus['providers'][number]
-type CapabilityKey = 'freshness' | 'country' | 'language' | 'siteFilter' | 'fullContent' | 'answer'
+const CAPABILITY_ICONS = {
+  freshness: 'mdi:clock-outline',
+  country: 'mdi:flag-outline',
+  language: 'mdi:translate',
+  siteFilter: 'mdi:web',
+  fullContent: 'mdi:file-document-outline',
+} as const
+type CapabilityKey = keyof typeof CAPABILITY_ICONS
+const CAPABILITY_KEYS = Object.keys(CAPABILITY_ICONS) as CapabilityKey[]
 
 const KEY_PROVIDERS = new Set(['tavily', 'exa', 'firecrawl', 'specstream', 'perplexity', 'you'])
 
@@ -430,21 +438,14 @@ function hasKeyField(key: string): boolean {
   return KEY_PROVIDERS.has(key)
 }
 
+// Only the capabilities this page has a chip for: the API still sends the
+// retired `answer` field, and an API from an older release may set it.
 function enabledCapabilities(provider: ProviderCard): CapabilityKey[] {
-  const caps = provider.capabilities
-  return (Object.keys(caps) as CapabilityKey[]).filter((key) => caps[key])
+  return CAPABILITY_KEYS.filter((key) => provider.capabilities[key])
 }
 
 function capabilityIcon(cap: CapabilityKey): string {
-  const icons: Record<CapabilityKey, string> = {
-    freshness: 'mdi:clock-outline',
-    country: 'mdi:flag-outline',
-    language: 'mdi:translate',
-    siteFilter: 'mdi:web',
-    fullContent: 'mdi:file-document-outline',
-    answer: 'mdi:comment-quote-outline',
-  }
-  return icons[cap]
+  return CAPABILITY_ICONS[cap]
 }
 
 function sovereigntyClass(value: string): string {

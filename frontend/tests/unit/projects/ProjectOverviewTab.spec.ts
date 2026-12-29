@@ -40,13 +40,16 @@ function overview(
   return mount(ProjectOverviewTab, {
     props: {
       board,
-      currency,
+      project: { id: PROJECT, currency },
       status: status && { text: ref(status.text), at: ref(status.at) },
     },
-    global: { plugins: [englishI18n()] },
+    // The select saves through the store: it has a spec of its own.
+    global: { plugins: [englishI18n()], stubs: { ProjectCurrencySelect: true } },
     attachTo: document.body,
   })
 }
+
+const PROJECT = '00000000-0000-4000-8000-0000000000aa'
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const card = (key: string) => `[data-testid="card-project-overview-${key}"]`
@@ -255,6 +258,35 @@ describe('the Overview tab of a project', () => {
       'about €1,200.00'
     )
     expect(w.get(row(2)).find('[data-testid="input-project-item-done"]').exists()).toBe(false)
+  })
+
+  it('has the currency of the costs under whatever it shows, also before a cost is there or confirmed', () => {
+    const line = '[data-testid="line-project-currency"]'
+    const proposed = boardItem({ id: id(1), kind: 'cost', title: 'Offer', state: 'proposed' })
+
+    for (const items of [
+      [],
+      [proposed],
+      [boardItem({ id: id(2), kind: 'cost', title: 'Tiles' })],
+    ]) {
+      const w = overview(boardOf(items))
+
+      expect(w.get(line).text()).toContain('Currency of the costs')
+      expect(w.get(line).getComponent({ name: 'ProjectCurrencySelect' }).props()).toEqual({
+        projectId: PROJECT,
+        currency: 'EUR',
+      })
+      expect(w.find(`${card('costs')} ${line}`).exists()).toBe(false)
+      w.unmount()
+    }
+  })
+
+  it('has no currency to pick while the board is not there', () => {
+    for (const board of [boardOf([], { loading: true }), boardOf([], { failed: true })]) {
+      const w = overview(board)
+      expect(w.find('[data-testid="line-project-currency"]').exists()).toBe(false)
+      w.unmount()
+    }
   })
 
   it('shows a decision with its reason and nothing to tick', () => {

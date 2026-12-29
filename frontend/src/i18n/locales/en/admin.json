@@ -1090,8 +1090,7 @@
         "country": "Country",
         "language": "Language",
         "siteFilter": "Site filter",
-        "fullContent": "Full page text",
-        "answer": "Answer"
+        "fullContent": "Full page text"
       },
       "sovereignty": {
         "selfHosted": "self-hosted",

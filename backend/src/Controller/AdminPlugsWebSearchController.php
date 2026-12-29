@@ -49,14 +49,20 @@ final class AdminPlugsWebSearchController extends AbstractController
                             new OA\Property(property: 'pluginId', type: 'string', nullable: true, example: null),
                             new OA\Property(
                                 property: 'capabilities',
-                                required: ['freshness', 'country', 'language', 'siteFilter', 'fullContent', 'answer'],
+                                required: ['freshness', 'country', 'language', 'siteFilter', 'fullContent'],
                                 properties: [
                                     new OA\Property(property: 'freshness', type: 'boolean'),
                                     new OA\Property(property: 'country', type: 'boolean'),
                                     new OA\Property(property: 'language', type: 'boolean'),
                                     new OA\Property(property: 'siteFilter', type: 'boolean'),
                                     new OA\Property(property: 'fullContent', type: 'boolean'),
-                                    new OA\Property(property: 'answer', type: 'boolean'),
+                                    new OA\Property(
+                                        property: 'answer',
+                                        description: 'Always false. The capability was removed; the field stays for app bundles that still require it.',
+                                        type: 'boolean',
+                                        example: false,
+                                        deprecated: true
+                                    ),
                                 ],
                                 type: 'object'
                             ),
@@ -172,7 +178,7 @@ final class AdminPlugsWebSearchController extends AbstractController
         response: 200,
         description: 'Up to five result titles',
         content: new OA\JsonContent(
-            required: ['results', 'answer', 'latencyMs', 'error', 'provider', 'fellBackFrom'],
+            required: ['results', 'latencyMs', 'error', 'provider', 'fellBackFrom'],
             properties: [
                 new OA\Property(
                     property: 'results',
@@ -186,7 +192,14 @@ final class AdminPlugsWebSearchController extends AbstractController
                         type: 'object'
                     )
                 ),
-                new OA\Property(property: 'answer', type: 'string', nullable: true),
+                new OA\Property(
+                    property: 'answer',
+                    description: 'Always null. No provider writes an answer any more; the field stays for app bundles that still require it.',
+                    type: 'string',
+                    example: null,
+                    deprecated: true,
+                    nullable: true
+                ),
                 new OA\Property(property: 'latencyMs', type: 'integer', example: 120),
                 new OA\Property(property: 'error', type: 'string', nullable: true),
                 new OA\Property(property: 'provider', type: 'string', example: 'exa'),

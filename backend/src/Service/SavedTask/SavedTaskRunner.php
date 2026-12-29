@@ -150,7 +150,7 @@ final readonly class SavedTaskRunner
             if (is_string($classification['language'] ?? null) && '' !== $classification['language']) {
                 $message->setLanguage($classification['language']);
             }
-            $message->setStatus($ok ? 'complete' : 'failed');
+            $message->setStatus($ok ? 'complete' : Message::STATUS_FAILED);
             $this->em->flush();
 
             if (!$ok) {
@@ -298,7 +298,7 @@ final readonly class SavedTaskRunner
         if (null !== $messageId) {
             $message = $this->em->find(Message::class, $messageId);
             if ($message instanceof Message && in_array($message->getStatus(), ['processing', 'queued'], true)) {
-                $message->setStatus('error');
+                $message->setStatus(Message::STATUS_FAILED);
                 $this->em->flush();
             }
         }

@@ -2,12 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/metadist/synaplan/blob/main/docs/schemas/project-export.schema.json",
   "title": "Synaplan project export",
-  "description": "The project.json in the ZIP that GET /api/v1/projects/{uuid}/export answers. A reader must ignore fields it does not know; version goes up when a field changes its meaning or goes away.",
+  "description": "The project.json in the ZIP that GET /api/v1/projects/{uuid}/export answers. A reader must ignore fields it does not know; version goes up when a field changes its meaning or goes away. Version 2: the amount of a cost is in the cost's own currency when the item names one (`currency`); in version 1 every amount was in the project's currency.",
   "type": "object",
   "required": ["format", "version", "exportedAt", "onlyGroup", "leftOut", "project", "items", "files", "chats"],
   "properties": {
     "format": { "const": "synaplan-project" },
-    "version": { "const": 1 },
+    "version": { "const": 2 },
     "exportedAt": { "$ref": "#/$defs/moment" },
     "onlyGroup": {
       "type": ["string", "null"],
@@ -29,7 +29,7 @@
         "instructions": { "type": ["string", "null"], "description": "What the AI is told in every chat of the project." },
         "pinned": { "type": "boolean" },
         "timezone": { "type": "string", "examples": ["Europe/Berlin"] },
-        "currency": { "type": ["string", "null"], "description": "ISO 4217." },
+        "currency": { "type": ["string", "null"], "description": "ISO 4217: the currency of the costs. The project's own, else the one the owner's account language stands for." },
         "createdAt": { "$ref": "#/$defs/moment" },
         "updatedAt": { "$ref": "#/$defs/moment" }
       }
@@ -59,7 +59,7 @@
       "type": "object",
       "required": [
         "id", "kind", "state", "parentId", "sort", "visibility", "waitingSince", "title", "detail", "startAt", "endAt",
-        "dueAt", "allDay", "rrule", "place", "contact", "amount", "estimated", "sourceKind", "sourceChat", "sourceFile",
+        "dueAt", "allDay", "rrule", "place", "contact", "amount", "currency", "estimated", "sourceKind", "sourceChat", "sourceFile",
         "sourceFileGone", "proposedChange", "proposedChangeFile", "proposedChangeFileGone", "createdAt", "updatedAt", "createdBy"
       ],
       "properties": {
@@ -82,7 +82,8 @@
         "rrule": { "type": ["string", "null"], "description": "RFC 5545." },
         "place": { "type": ["string", "null"], "description": "Where a date takes place." },
         "contact": { "type": ["string", "null"] },
-        "amount": { "type": ["string", "null"], "description": "A decimal number in the project's currency." },
+        "amount": { "type": ["string", "null"], "description": "A decimal number in the cost's own currency (`currency`), else in the project's." },
+        "currency": { "type": ["string", "null"], "description": "ISO 4217, for a cost in another currency than the project's; its detail starts with this code. Null for the project's currency." },
         "estimated": { "type": "boolean" },
         "sourceKind": { "enum": ["message", "file", "manual"] },
         "sourceChat": {

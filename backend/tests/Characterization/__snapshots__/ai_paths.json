@@ -1474,65 +1474,6 @@
             ]
         }
     },
-    "perplexity_web_answer": {
-        "buselog": [],
-        "circuit_breaker": [],
-        "model_health": [],
-        "provider_requests": {
-            "http": [
-                {
-                    "body": {
-                        "max_results": 10,
-                        "query": "Synaplan architecture"
-                    },
-                    "body_sha1": "d89d28cfc66c92a397f27ef402be246439669654",
-                    "headers": [
-                        "Accept: application/json",
-                        "Authorization: Bearer <secret>",
-                        "Content-Length: 50",
-                        "Content-Type: application/json",
-                        "X-Pplx-Integration: synaplan"
-                    ],
-                    "method": "POST",
-                    "timeout": 10,
-                    "url": "https://api.perplexity.ai/search"
-                }
-            ],
-            "sdk": [
-                {
-                    "body": {
-                        "max_tokens": 4096,
-                        "messages": [
-                            {
-                                "content": "Synaplan architecture",
-                                "role": "user"
-                            }
-                        ],
-                        "model": "sonar"
-                    },
-                    "body_sha1": "7200436fe504a7f05946b519c474ffe20f7da3f3",
-                    "headers": [
-                        "Authorization: Bearer <secret>",
-                        "Content-Length: 98",
-                        "Content-Type: application/json",
-                        "Host: api.perplexity.ai"
-                    ],
-                    "method": "POST",
-                    "url": "https://api.perplexity.ai/chat/completions"
-                }
-            ]
-        },
-        "rate_limit_checks": [],
-        "result": {
-            "answer": {
-                "citations": 1,
-                "text": "Synaplan uses one AI call pipeline."
-            },
-            "count": 1,
-            "first_url": "https://docs.synaplan.com/architecture",
-            "query": "Synaplan architecture"
-        }
-    },
     "sorter": {
         "buselog": [
             {

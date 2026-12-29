@@ -6,6 +6,7 @@ namespace App\Service\Project\Board;
 
 use App\Entity\ProjectItem;
 use App\Service\Project\Item\ProjectItemInput;
+use App\Service\Project\ProjectCurrencyCode;
 
 /**
  * Reads the extraction's answer. The answer is written by a model from what
@@ -144,7 +145,10 @@ final class ProjectBoardReply
         // A number that names no entry says nothing: the title is still compared.
         $again = ProjectBoardOp::ADD === $op && \is_int($again) && $again > 0 ? $again : null;
 
-        return new ProjectBoardOp($op, $kind, $ref, $said, $from, \is_string($entry['quote'] ?? null) ? $entry['quote'] : '', $fields, $again);
+        // The currency is not a field of the item: the writer settles it against the project's ({@see \App\Service\Project\ProjectCurrency}).
+        $currency = ProjectItem::KIND_COST === $kind ? ProjectCurrencyCode::read($entry['currency'] ?? null) : null;
+
+        return new ProjectBoardOp($op, $kind, $ref, $said, $from, \is_string($entry['quote'] ?? null) ? $entry['quote'] : '', $fields, $again, $currency);
     }
 
     /**

@@ -149,7 +149,7 @@ func New(opt Options) (*Server, error) {
 	if aud == nil {
 		aud = audit.New(os.Stdout)
 	}
-	var d runner.Runner = opt.Docker
+	d := opt.Docker
 	if d == nil {
 		d = &runner.Docker{}
 	}

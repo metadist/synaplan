@@ -103,9 +103,12 @@ final readonly class MessageDigestService
 
         $messageIds = array_map(static fn (Message $m): int => (int) $m->getId(), $messages);
         $alreadyDigested = $this->digestRepository->findDigestedMessageIds($user->getId(), $messageIds);
+        // A message whose memory was changed or deleted since states the old
+        // value; it counts as scanned and gets no digest (#3527).
+        $skipped = array_fill_keys([...$alreadyDigested, ...$this->digestRepository->findSupersededMessageIds($messageIds)], true);
         $pending = array_values(array_filter(
             $messages,
-            static fn (Message $m): bool => !in_array((int) $m->getId(), $alreadyDigested, true)
+            static fn (Message $m): bool => !isset($skipped[(int) $m->getId()])
         ));
 
         if ([] === $pending) {
@@ -391,7 +394,7 @@ PROMPT;
 
         $storedId = $this->digestRepository->upsert($digest, self::nextDigestId(...));
         if (null === $storedId) {
-            $this->logger->info('Digest not stored: its message is gone', [
+            $this->logger->info('Digest not stored: its message is gone or states a memory that changed', [
                 'user_id' => $user->getId(),
                 'message_id' => $message->getId(),
             ]);

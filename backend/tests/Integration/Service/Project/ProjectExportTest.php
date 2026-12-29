@@ -114,7 +114,7 @@ final class ProjectExportTest extends KernelTestCase
             ."\"'=HYPERLINK(\"\"https://example.com\"\")\",done,\"2026-12-30 10:30\",,\"Order the \"\"big\"\" oven, soon\",\"by hand\",\"2026-12-01 10:00\",\"2026-12-01 10:00\"\r\n",
             $zip->getFromName('tasks.csv'),
         );
-        self::assertStringContainsString('Oven,1249.90,', (string) $zip->getFromName('costs.csv'));
+        self::assertStringContainsString('Oven,1249.90,EUR,', (string) $zip->getFromName('costs.csv'), 'the currency the costs read in, also before the project has its own');
         self::assertStringContainsString('"file: Angebot Müller 1/2.pdf"', (string) $zip->getFromName('costs.csv'));
         self::assertStringContainsString("\"Grey tiles\",\"Cheaper\nand here\",\"by hand\"", (string) $zip->getFromName('decisions.csv'));
         self::assertStringContainsString('- Two lines and more (', (string) $zip->getFromName('notes.md'));
@@ -122,6 +122,7 @@ final class ProjectExportTest extends KernelTestCase
 
         $json = $this->projectJson($zip);
         $this->assertKeepsToTheSchema((string) $zip->getFromName('project.json'));
+        self::assertSame(2, $json['version'], 'since a cost may be in another currency than the project\'s');
         // A field the app's shape gains is looked at here first: it may name what the person does not see.
         self::assertSame([], array_diff(array_keys($json['items'][0]), $this->itemFieldsOfTheSchema()));
         self::assertSame(['open', 'done', 'proposed', 'dropped', 'open', 'open', 'open', 'open'], array_column($json['items'], 'state'));

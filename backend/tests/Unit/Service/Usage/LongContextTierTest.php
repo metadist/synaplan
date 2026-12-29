@@ -100,6 +100,56 @@ final class LongContextTierTest extends TestCase
     public function testAModelWithoutLongContextRatesIsLeftAlone(): void
     {
         self::assertSame([], LongContextTier::rates('no-such-model', 5_000_000));
+        self::assertSame([], LongContextTier::ratesOf(['in_unit' => 'per1000', 'out_unit' => 'per1000'], 'no-such-model', 5_000_000));
+        self::assertSame(['per1M', 'per1M', 'per1M', 'persec', '-'], array_map(LongContextTier::unitOf(...), ['per1M', 'per1k', 'per1', 'persec', '-']));
+        self::assertSame([], LongContextTier::ratesOf(['in_unit' => 'per1000', 'out_unit' => 'per1000'], self::MODEL, self::LIMIT), 'below the limit a row keeps its own unit');
+    }
+
+    /**
+     * The long-context rates of the catalog are per million tokens. A row an
+     * operator priced per thousand or per token is billed at those rates
+     * above the limit, not a thousand or a million times over.
+     */
+    #[DataProvider('tokenUnits')]
+    public function testTheLongContextRatesArePerMillionWhateverTheUnitOfTheRow(string $unit, float $priceIn, float $priceOut): void
+    {
+        //   input  300000 *  4/1M = 1.200000
+        //   output  10000 * 15/1M = 0.150000
+        $above = $this->costs($unit, $priceIn, $priceOut)->calculateCost(300_000, 10_000, 0, 0, 1);
+        //   input  100000 *  2/1M = 0.200000, in the unit of the row
+        //   output  10000 * 10/1M = 0.100000
+        $below = $this->costs($unit, $priceIn, $priceOut)->calculateCost(100_000, 10_000, 0, 0, 1);
+
+        self::assertSame(['1.200000', '0.150000'], [$above->inputCost, $above->outputCost]);
+        self::assertSame(['4.00000000', LongContextTier::RATE_UNIT, '15.00000000', LongContextTier::RATE_UNIT], [
+            $above->priceSnapshot['price_in'], $above->priceSnapshot['in_unit'], $above->priceSnapshot['price_out'], $above->priceSnapshot['out_unit'],
+        ], 'the stored row names the unit its rates are in');
+        self::assertSame(['0.200000', '0.100000'], [$below->inputCost, $below->outputCost]);
+        self::assertSame([$unit, $unit], [$below->priceSnapshot['in_unit'], $below->priceSnapshot['out_unit']]);
+    }
+
+    /**
+     * @return iterable<string, array{string, float, float}>
+     */
+    public static function tokenUnits(): iterable
+    {
+        yield 'per million' => ['per1M', 2.0, 10.0];
+        yield 'per thousand' => ['per1000', 0.002, 0.01];
+        yield 'per thousand, the short name' => ['per1K', 0.002, 0.01];
+        yield 'per token' => ['per1', 0.000002, 0.00001];
+    }
+
+    public function testARowThatIsNotPricedPerTokenIsStillRefusedAboveTheLimit(): void
+    {
+        $cost = $this->costs('persec', 2.0, 10.0)->calculateCost(300_000, 10_000, 0, 0, 1);
+
+        self::assertSame(['0.000000', '0.000000'], [$cost->inputCost, $cost->outputCost]);
+        self::assertSame(['persec', 'persec'], [$cost->priceSnapshot['in_unit'], $cost->priceSnapshot['out_unit']]);
+        self::assertSame(
+            ['price_in' => '4.00000000', 'price_out' => '15.00000000', 'cache_price_in' => '0.20000000', 'out_unit' => LongContextTier::RATE_UNIT],
+            LongContextTier::ratesOf(['in_unit' => 'persec', 'out_unit' => 'per1000'], self::MODEL, self::LIMIT + 1),
+            'each side by its own unit',
+        );
     }
 
     #[DataProvider('promptsToJudge')]
@@ -191,15 +241,15 @@ final class LongContextTierTest extends TestCase
         self::assertSame(150_000, $billed[LongContextTier::USAGE_KEY] ?? null);
     }
 
-    private function costs(): CostCalculationService
+    private function costs(string $unit = 'per1M', float $priceIn = 2.0, float $priceOut = 10.0): CostCalculationService
     {
         $model = $this->createStub(Model::class);
         $model->method('getService')->willReturn('OpenAI');
         $model->method('getProviderId')->willReturn(self::MODEL);
-        $model->method('getPriceIn')->willReturn(2.0);
-        $model->method('getPriceOut')->willReturn(10.0);
-        $model->method('getInUnit')->willReturn('per1M');
-        $model->method('getOutUnit')->willReturn('per1M');
+        $model->method('getPriceIn')->willReturn($priceIn);
+        $model->method('getPriceOut')->willReturn($priceOut);
+        $model->method('getInUnit')->willReturn($unit);
+        $model->method('getOutUnit')->willReturn($unit);
         $model->method('getJson')->willReturn(['cache_read_price_per_1M' => 0.10]);
 
         $models = $this->createStub(ModelRepository::class);
