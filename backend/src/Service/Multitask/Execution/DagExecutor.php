@@ -41,19 +41,6 @@ final readonly class DagExecutor
     /** Cap for the resolved media prompt forwarded on a failed media node (retry payload). */
     private const MAX_PROMPT_LENGTH = 4000;
 
-    /**
-     * Capabilities that turn upstream output into the user's answer.
-     * A reportable failure (the remote system answered with an error) does
-     * not skip these — they explain it. Every other capability still skips.
-     */
-    private const ANSWER_CAPABILITIES = [
-        Capability::Chat,
-        Capability::Summarize,
-        Capability::Translate,
-        Capability::RagQuery,
-        Capability::ComposeReply,
-    ];
-
     public function __construct(
         private RunnerRegistry $registry,
         private ResultAssembler $assembler,
@@ -594,11 +581,6 @@ final readonly class DagExecutor
         return false;
     }
 
-    private function isAnswerNode(TaskNode $node): bool
-    {
-        return in_array($node->capability, self::ANSWER_CAPABILITIES, true);
-    }
-
     /**
      * 'ready' if the node may consume this dependency now, 'failed' if it must
      * skip, 'pending' if the dependency has not settled yet.
@@ -612,7 +594,8 @@ final readonly class DagExecutor
         if ($result->isSuccessful()) {
             return 'ready';
         }
-        if ($result->isReportableFailure() && $this->isAnswerNode($node)) {
+        // A reportable failure (the remote system answered with an error) does not skip a step that answers: it explains it.
+        if ($result->isReportableFailure() && AnswerSteps::has($node)) {
             return 'ready';
         }
 
