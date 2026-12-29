@@ -212,25 +212,25 @@ final class StuckChatReaperTest extends TestCase
      */
     public function testAStuckVisitorMessageOfTheWidgetNoLongerCountsForItsSession(): void
     {
-        $visitor = $this->stored($this->visitorMessage(41), 501);
+        $visitor = $this->stored($this->visitorMessage(41, 11), 501);
         $session = $this->stored((new WidgetSession())->setMessageCount(3), 11);
         $asked = [];
         $refunds = [];
         $sessions = $this->createStub(WidgetSessionRepository::class);
-        $sessions->method('findOnlySessionsOfChats')->willReturnCallback(static function (array $chatIds) use (&$asked, $session): array {
-            $asked[] = $chatIds;
+        $sessions->method('findByIds')->willReturnCallback(static function (array $ids) use (&$asked, $session): array {
+            $asked[] = $ids;
 
-            return [41 => $session];
+            return [11 => $session];
         });
-        $sessions->method('refundFailedVisitorMessage')->willReturnCallback(static function (int $sessionId, int $messageId, ?string $onlyFromStatus) use (&$refunds): bool {
+        $sessions->method('refundFailedVisitorMessage')->willReturnCallback(static function (?int $sessionId, int $messageId, ?string $onlyFromStatus) use (&$refunds): bool {
             $refunds[] = [$sessionId, $messageId, $onlyFromStatus];
 
             return true;
         });
 
         // The answer of the same chat hangs too, and a second visitor message of it.
-        $answer = $this->stored($this->visitorMessage(41)->setDirection('OUT'), 502);
-        $second = $this->stored($this->visitorMessage(41), 503);
+        $answer = $this->stored($this->visitorMessage(41, 11)->setDirection('OUT'), 502);
+        $second = $this->stored($this->visitorMessage(41, 11), 503);
 
         $read = [];
         $rows = $this->createStub(EntityManagerInterface::class);
@@ -244,26 +244,49 @@ final class StuckChatReaperTest extends TestCase
         self::assertSame([$visitor, $session, $second, $session], $read, 'a refunded message is read again');
         self::assertSame('processing', $visitor->getStatus(), 'the reaper sets no status of its own: its flush would write it over a later one');
         self::assertSame(Message::STATUS_FAILED, $answer->getStatus());
-        self::assertSame([[41]], $asked, 'the sessions of the whole batch are read once');
+        self::assertSame([[11]], $asked, 'the sessions of the whole batch are read once');
         self::assertSame([[11, 501, 'processing'], [11, 503, 'processing']], $refunds, 'only while the row is still stuck the way the reaper found it, and never for an answer');
     }
 
     /**
-     * Earlier releases took the chat id from the browser, so two sessions
-     * can name one chat. Which of them counted the message is not known:
-     * it is failed, and neither counter is touched.
+     * A visitor message from before the widget noted the counting session
+     * names none. Its chat does not say who counted it: earlier releases
+     * took the chat id from the browser. It is failed, only while it is
+     * still stuck, and no session is asked for and no counter is touched.
      */
-    public function testAVisitorMessageInAChatSeveralSessionsNameIsFailedAndMovesNoCounter(): void
+    public function testAVisitorMessageThatNamesNoSessionIsFailedWhileStuckAndMovesNoCounter(): void
     {
         $visitor = $this->stored($this->visitorMessage(41), 501);
+        $refunds = [];
         $sessions = $this->createMock(WidgetSessionRepository::class);
-        $sessions->method('findOnlySessionsOfChats')->willReturn([]);
-        $sessions->expects(self::never())->method('refundFailedVisitorMessage');
+        $sessions->expects(self::never())->method('findByIds');
+        $sessions->method('refundFailedVisitorMessage')->willReturnCallback(static function (?int $sessionId, int $messageId, ?string $onlyFromStatus) use (&$refunds): bool {
+            $refunds[] = [$sessionId, $messageId, $onlyFromStatus];
+
+            return true;
+        });
 
         $result = $this->reaperFor([$visitor], $sessions)->reap(1_700_000_000);
 
         self::assertSame(1, $result['messages']);
-        self::assertSame(Message::STATUS_FAILED, $visitor->getStatus());
+        self::assertSame([[null, 501, 'processing']], $refunds, 'no session, and only from the status the reaper found');
+        self::assertSame('processing', $visitor->getStatus(), 'the statement wrote the status; the reaper schedules none');
+    }
+
+    /**
+     * Its request answered it between the reaper's read and its write. No
+     * session is known, and the answered message is still left alone.
+     */
+    public function testAVisitorMessageThatNamesNoSessionAndWasAnsweredMeanwhileIsLeftAlone(): void
+    {
+        $visitor = $this->stored($this->visitorMessage(41), 501);
+        $sessions = $this->createStub(WidgetSessionRepository::class);
+        $sessions->method('refundFailedVisitorMessage')->willReturn(false);
+
+        $result = $this->reaperFor([$visitor], $sessions)->reap(1_700_000_000);
+
+        self::assertSame(0, $result['messages']);
+        self::assertSame('processing', $visitor->getStatus(), 'no failed status is left for the flush to write over the answer');
     }
 
     /**
@@ -273,9 +296,9 @@ final class StuckChatReaperTest extends TestCase
      */
     public function testAVisitorMessageItsOwnRequestMovedOnIsLeftAlone(): void
     {
-        $visitor = $this->stored($this->visitorMessage(41), 501);
+        $visitor = $this->stored($this->visitorMessage(41, 11), 501);
         $sessions = $this->createStub(WidgetSessionRepository::class);
-        $sessions->method('findOnlySessionsOfChats')->willReturn([41 => $this->stored((new WidgetSession())->setMessageCount(3), 11)]);
+        $sessions->method('findByIds')->willReturn([11 => $this->stored((new WidgetSession())->setMessageCount(3), 11)]);
         $sessions->method('refundFailedVisitorMessage')->willReturn(false);
 
         $result = $this->reaperFor([$visitor], $sessions)->reap(1_700_000_000);
@@ -290,11 +313,11 @@ final class StuckChatReaperTest extends TestCase
      */
     public function testAStuckRowThatNoSessionCountedMovesNoCounter(): void
     {
-        $answer = $this->visitorMessage(41)->setDirection('OUT');
-        $appMessage = $this->visitorMessage(41)->setMessageType('WEB');
-        $withoutChat = $this->visitorMessage(null);
+        $answer = $this->visitorMessage(41, 11)->setDirection('OUT');
+        $appMessage = $this->visitorMessage(41, 11)->setMessageType('WEB');
+        $withoutChat = $this->visitorMessage(null, 11);
         $sessions = $this->createMock(WidgetSessionRepository::class);
-        $sessions->expects(self::never())->method('findOnlySessionsOfChats');
+        $sessions->expects(self::never())->method('findByIds');
         $sessions->expects(self::never())->method('refundFailedVisitorMessage');
 
         $result = $this->reaperFor([$answer, $appMessage, $withoutChat], $sessions)->reap(1_700_000_000);
@@ -311,9 +334,9 @@ final class StuckChatReaperTest extends TestCase
      */
     public function testAStuckQuestionInASharedChatIsUnansweredAndMovesNoCounter(): void
     {
-        $question = $this->stored($this->visitorMessage(41), 501);
+        $question = $this->stored($this->visitorMessage(41, 11), 501);
         $sessions = $this->createMock(WidgetSessionRepository::class);
-        $sessions->method('findOnlySessionsOfChats')->willReturn([41 => $this->stored((new WidgetSession())->setMessageCount(3), 11)]);
+        $sessions->method('findByIds')->willReturn([11 => $this->stored((new WidgetSession())->setMessageCount(3), 11)]);
         $sessions->expects(self::never())->method('refundFailedVisitorMessage');
 
         $result = $this->reaperFor([$question], $sessions, ChatOfOnePerson::joinedByOthers())->reap(1_700_000_000);
@@ -324,9 +347,28 @@ final class StuckChatReaperTest extends TestCase
 
     public function testAVisitorMessageWhoseSessionIsGoneIsStillFailed(): void
     {
-        $visitor = $this->visitorMessage(41);
+        $visitor = $this->stored($this->visitorMessage(41, 11), 501);
+        $refunds = [];
         $sessions = $this->createStub(WidgetSessionRepository::class);
-        $sessions->method('findOnlySessionsOfChats')->willReturn([]);
+        $sessions->method('findByIds')->willReturn([]);
+        $sessions->method('refundFailedVisitorMessage')->willReturnCallback(static function (?int $sessionId, int $messageId, ?string $onlyFromStatus) use (&$refunds): bool {
+            $refunds[] = [$sessionId, $messageId, $onlyFromStatus];
+
+            return true;
+        });
+
+        $result = $this->reaperFor([$visitor], $sessions)->reap(1_700_000_000);
+
+        self::assertSame(1, $result['messages']);
+        self::assertSame([[null, 501, 'processing']], $refunds);
+    }
+
+    /** A row that was never stored has nothing in the database to decide on. */
+    public function testAVisitorMessageWithoutARowIsFailedInMemory(): void
+    {
+        $visitor = $this->visitorMessage(41);
+        $sessions = $this->createMock(WidgetSessionRepository::class);
+        $sessions->expects(self::never())->method('refundFailedVisitorMessage');
 
         $this->reaperFor([$visitor], $sessions)->reap(1_700_000_000);
 
@@ -347,15 +389,20 @@ final class StuckChatReaperTest extends TestCase
         return $entity;
     }
 
-    private function visitorMessage(?int $chatId): Message
+    /**
+     * @param int|null $countedBy the session the message names as the one that counted it
+     */
+    private function visitorMessage(?int $chatId, ?int $countedBy = null): Message
     {
-        return (new Message())
+        $message = (new Message())
             ->setStatus('processing')
             ->setDirection('IN')
             ->setMessageType('WDGT')
             ->setText('Do you ship to Austria?')
             ->setUnixTimestamp(1_699_000_000)
             ->setChatId($chatId);
+
+        return null === $countedBy ? $message : $message->setMeta('widget_session', (string) $countedBy);
     }
 
     /**

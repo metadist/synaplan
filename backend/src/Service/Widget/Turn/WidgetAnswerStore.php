@@ -107,6 +107,11 @@ final readonly class WidgetAnswerStore
      * count. A message the reaper failed in the meantime stays failed; the
      * answer is kept all the same.
      *
+     * Only those two rows are in the transaction. A generated file is
+     * registered after it: the registrar gives a file its name under a lock
+     * and queues its preview, and both need the file row committed before
+     * they let go.
+     *
      * @param array<string, mixed> $metadata
      */
     private function completed(WidgetTurn $turn, StoredVisitorMessage $stored, string $answer, array $metadata, string $topic, string $language): Message
@@ -121,6 +126,12 @@ final readonly class WidgetAnswerStore
             $connection->rollBack();
 
             throw $e;
+        }
+
+        $file = $this->keepGeneratedFile($turn, $metadata, $outgoing->getId());
+        if (null !== $file) {
+            $outgoing->addFile($file);
+            $this->em->flush();
         }
 
         return $outgoing;
@@ -191,12 +202,6 @@ final readonly class WidgetAnswerStore
 
         $this->em->persist($outgoing);
         $this->em->flush();
-
-        $file = $this->keepGeneratedFile($turn, $metadata, $outgoing->getId());
-        if (null !== $file) {
-            $outgoing->addFile($file);
-            $this->em->flush();
-        }
 
         return $outgoing;
     }

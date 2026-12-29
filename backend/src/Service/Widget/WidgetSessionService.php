@@ -38,6 +38,9 @@ final class WidgetSessionService
     /** The message type of what the widget stores; with direction IN it is a visitor's message. */
     private const VISITOR_MESSAGE_TYPE = 'WDGT';
 
+    /** Meta key of a visitor message: the id of the session that counted it. */
+    private const COUNTED_BY = 'widget_session';
+
     private int $maxMessages = self::DEFAULT_MAX_MESSAGES;
     private int $maxPerMinute = self::DEFAULT_MAX_PER_MINUTE;
     private int $maxFiles = self::DEFAULT_MAX_FILES;
@@ -212,6 +215,37 @@ final class WidgetSessionService
     }
 
     /**
+     * Counts a new visitor message on its session and writes on the message
+     * which session that was. The caller flushes both with the message.
+     *
+     * A refund later goes by that note ({@see countedBy()}), not by the
+     * chat: earlier releases took the chat id from the browser, so a chat
+     * can be named by a session that never counted the message.
+     */
+    public function countVisitorMessage(WidgetSession $session, Message $message): void
+    {
+        $this->incrementMessageCount($session, false);
+        if (null !== $session->getId()) {
+            $message->setMeta(self::COUNTED_BY, (string) $session->getId());
+        }
+    }
+
+    /**
+     * The id of the session that counted this visitor message, or null: a
+     * message from before the note was written, or one that is no visitor
+     * message, is on no session's count that anybody can name.
+     */
+    public static function countedBy(Message $message): ?int
+    {
+        if (!self::isVisitorMessage($message)) {
+            return null;
+        }
+        $id = $message->getMeta(self::COUNTED_BY);
+
+        return null !== $id && ctype_digit($id) && (int) $id > 0 ? (int) $id : null;
+    }
+
+    /**
      * Generate an AI summary title for the session after 5 user messages.
      * This should be called asynchronously to not block the response.
      * Note: Only generates if no title exists (preserves manually set titles).
@@ -309,23 +343,26 @@ final class WidgetSessionService
      * so the message is refunded once and from the count the row holds then.
      * The session is read again afterwards and is not left changed in memory:
      * a later flush writes no count of its own. A session that was deleted
-     * in the meantime has no count; its message is failed all the same.
+     * in the meantime has no count; its message is failed all the same. So
+     * is a message whose counting session is not known (null): it fails
+     * under the same condition, and no count moves.
      *
-     * @param string|null $onlyFromStatus fail the message only while its row still has this status;
-     *                                    for a caller that does not own the message. Its copy of the
-     *                                    message is read again and has nothing left to write
+     * @param WidgetSession|null $session        the session that counted the message; null when it is not known
+     * @param string|null        $onlyFromStatus fail the message only while its row still has this status;
+     *                                           for a caller that does not own the message. Its copy of the
+     *                                           message is read again and has nothing left to write
      *
      * @return bool whether this call failed the message; false when it was failed already or another
      *              worker moved it on first (the message is then read again)
      */
-    public function failVisitorMessage(WidgetSession $session, Message $message, ?string $onlyFromStatus = null): bool
+    public function failVisitorMessage(?WidgetSession $session, Message $message, ?string $onlyFromStatus = null): bool
     {
         if (Message::STATUS_FAILED === $message->getStatus()) {
             return false;
         }
-        $sessionId = $session->getId();
+        $sessionId = $session?->getId();
         $messageId = $message->getId();
-        if (null === $sessionId || null === $messageId) {
+        if (null === $messageId || (null !== $session && null === $sessionId)) {
             // Nothing is stored yet, so nothing was counted.
             $message->setStatus(Message::STATUS_FAILED);
 
@@ -341,7 +378,9 @@ final class WidgetSessionService
             // owner of the message wrote in between.
             $this->em->refresh($message);
         }
-        $this->em->refresh($session);
+        if (null !== $session) {
+            $this->em->refresh($session);
+        }
 
         return $failed;
     }
@@ -379,10 +418,10 @@ final class WidgetSessionService
 
     /**
      * The sessions that counted these messages when the widget stored them,
-     * by chat id, read in one query: the session of the chat of each
-     * visitor message. Nothing for any other message (an answer, an
-     * operator's message, a chat outside the widget), and nothing for a
-     * chat that several sessions name, where the counting one is not known.
+     * by session id, read in one query: the session each visitor message
+     * names ({@see countedBy()}). Nothing for any other message (an answer,
+     * an operator's message, a chat outside the widget), for a visitor
+     * message without the note, or for a session that is gone.
      *
      * @param iterable<Message> $messages
      *
@@ -390,14 +429,15 @@ final class WidgetSessionService
      */
     public function sessionsOfVisitorMessages(iterable $messages): array
     {
-        $chatIds = [];
+        $ids = [];
         foreach ($messages as $message) {
-            if (self::isVisitorMessage($message)) {
-                $chatIds[(int) $message->getChatId()] = (int) $message->getChatId();
+            $id = self::countedBy($message);
+            if (null !== $id) {
+                $ids[$id] = $id;
             }
         }
 
-        return [] === $chatIds ? [] : $this->sessionRepository->findOnlySessionsOfChats(array_values($chatIds));
+        return [] === $ids ? [] : $this->sessionRepository->findByIds(array_values($ids));
     }
 
     /** Whether the widget counted this message on a session when it stored it. */

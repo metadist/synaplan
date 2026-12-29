@@ -330,18 +330,27 @@ message only while its row is not failed: completed again it would be answered
 and uncounted, and a failure after that would take it off the count twice.
 `WidgetAnswerStore` completes the message and stores the answer in one
 transaction, so a worker that stops in between leaves the message waiting and
-the reaper still finds it. A session that was deleted after the reaper read
+the reaper still finds it. Only those two rows are in it: a generated file is
+registered after the commit, because `GeneratedFileRegistrar` names the file
+under a lock and queues its preview, and both need the file row committed.
+`ChatTurnCompletedListener` queues its event with a delay when the flush ran
+inside a caller's transaction, so a watcher that reloads on it finds the
+answer. A session that was deleted after the reaper read
 its batch has no count to take from; its message is failed all the same. The
 reaper reads a message again after its refund and holds no status to write, so
 its one flush for the batch puts nothing over what the message's own request
-stored in between. The visitor's row, its count and the session's chat
-are written in one flush, so a refund never takes back a count a message did
-not add. Counting a new message is still a write of the number the request
-holds, as it was before. The reaper reads the sessions of a whole batch of
-stuck visitor messages in one query; a chat that several sessions name (an
-earlier release took the chat id from the browser) has no session it could
-refund, so such a message is failed and no counter moves. Rows an earlier
-release stored as `error` are not rewritten and stay counted.
+stored in between. The visitor's row, its count, the session's chat and a
+note on the message of which session counted it (meta `widget_session`,
+`WidgetSessionService::countVisitorMessage()`) are written in one flush, so a
+refund never takes back a count a message did not add. Counting a new message
+is still a write of the number the request holds, as it was before. The
+reaper refunds by that note and reads the sessions of a whole batch in one
+query. It does not go by the chat: an earlier release took the chat id from
+the browser, so the session a chat names today need not be the one that
+counted a message in it. A visitor message without the note (stored by an
+earlier release) or whose session is gone is failed under the same condition,
+only while it is still stuck, and no counter moves. Rows an earlier release
+stored as `error` are not rewritten and stay counted.
 
 `WidgetTurnCharacterizationTest` pins every way the turn's output leaves —
 frames, stored rows, realtime events, Slack, Discord, usage, generated

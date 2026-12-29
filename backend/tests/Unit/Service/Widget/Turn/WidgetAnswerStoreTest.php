@@ -118,6 +118,32 @@ final class WidgetAnswerStoreTest extends TestCase
         self::assertSame([1, 'generated/cat.png', 'png', 1], [$this->answer()->getFile(), $this->answer()->getFilePath(), $this->answer()->getFileType(), count($this->answer()->getFiles())]);
     }
 
+    /**
+     * The registrar names the file under a lock and queues its preview. Both
+     * need the file row committed when they let go, so the file is
+     * registered after the transaction of the answer, not inside it.
+     */
+    public function testAGeneratedFileIsRegisteredAfterTheAnswerIsCommitted(): void
+    {
+        $this->store(new File())->store($this->turn(), $this->stored(), 'Here', ['response' => ['metadata' => ['file' => ['path' => 'generated/cat.png', 'type' => 'png'], 'local_path' => 'generated/cat.png']]]);
+
+        self::assertSame(['begin', 'complete', 'flush', 'commit', 'register', 'flush'], \array_slice($this->steps, 0, 6));
+    }
+
+    public function testAnAnswerThatCannotBeStoredRegistersNoFile(): void
+    {
+        $this->answerIsRefused = true;
+
+        try {
+            $this->store(new File())->store($this->turn(), $this->stored(), 'Here', ['response' => ['metadata' => ['file' => ['path' => 'generated/cat.png', 'type' => 'png'], 'local_path' => 'generated/cat.png']]]);
+            self::fail('The failure has to reach the turn.');
+        } catch (\RuntimeException) {
+        }
+
+        self::assertSame(['begin', 'complete', 'flush', 'rollback'], $this->steps);
+        self::assertSame([], $this->registeredFor);
+    }
+
     public function testTheOwnersUsageIsRecordedForTheWidgetChannel(): void
     {
         $this->store()->store($this->turn(), $this->stored([4]), 'Answer', ['response' => ['metadata' => ['provider' => 'test', 'model' => 'm', 'model_id' => 12, 'usage' => ['total' => 9]]]]);
@@ -189,6 +215,7 @@ final class WidgetAnswerStoreTest extends TestCase
         $files = $this->createStub(GeneratedFileRegistrar::class);
         $files->method('register')->willReturnCallback(function (mixed $userId, ?string $path, string $type, ?int $messageId) use ($generated): ?File {
             $this->registeredFor[] = $messageId;
+            $this->steps[] = 'register';
 
             return $generated;
         });

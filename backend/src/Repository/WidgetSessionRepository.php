@@ -68,15 +68,18 @@ class WidgetSessionRepository extends ServiceEntityRepository
      * from a number a worker read earlier, and never below zero.
      *
      * A session that was deleted since the caller read it has no count to
-     * take from. The message is failed all the same (the join is a left
-     * join), so the reaper does not leave it stuck for its next run.
+     * take from, and neither has a message no session is known for (null).
+     * The message is failed all the same (the join is a left join), under
+     * the same condition, so the reaper does not leave it stuck for its
+     * next run and does not write over a message that moved on.
      *
+     * @param int|null    $sessionId      the session that counted the message; null when it is not known
      * @param string|null $onlyFromStatus the status the caller found the message in; a message
      *                                    another worker moved on since then is left alone
      *
      * @return bool whether this call failed the message
      */
-    public function refundFailedVisitorMessage(int $sessionId, int $messageId, ?string $onlyFromStatus = null): bool
+    public function refundFailedVisitorMessage(?int $sessionId, int $messageId, ?string $onlyFromStatus = null): bool
     {
         $statement = $this->getEntityManager()->getConnection()->prepare(
             'UPDATE BMESSAGES m LEFT JOIN BWIDGET_SESSIONS s ON s.BID = :session'
@@ -84,7 +87,8 @@ class WidgetSessionRepository extends ServiceEntityRepository
             .' WHERE m.BID = :message AND m.BSTATUS <> :failed'
             .(null !== $onlyFromStatus ? ' AND m.BSTATUS = :from' : '')
         );
-        $statement->bindValue('session', $sessionId, ParameterType::INTEGER);
+        // No session has the id 0, so an unknown session joins nothing.
+        $statement->bindValue('session', $sessionId ?? 0, ParameterType::INTEGER);
         $statement->bindValue('message', $messageId, ParameterType::INTEGER);
         $statement->bindValue('failed', Message::STATUS_FAILED);
         if (null !== $onlyFromStatus) {
@@ -357,31 +361,24 @@ class WidgetSessionRepository extends ServiceEntityRepository
     }
 
     /**
-     * The one session of each of these chats, by chat id, in one query. A
-     * chat that several sessions name is left out: earlier releases took the
-     * chat id from the browser, so which of them counted a message there is
-     * not known.
+     * These sessions by their id, in one query. A session that was deleted
+     * is not in the answer.
      *
-     * @param list<int> $chatIds
+     * @param list<int> $ids
      *
      * @return array<int, WidgetSession>
      */
-    public function findOnlySessionsOfChats(array $chatIds): array
+    public function findByIds(array $ids): array
     {
-        if ([] === $chatIds) {
+        if ([] === $ids) {
             return [];
         }
-        $only = [];
-        $shared = [];
-        foreach ($this->findBy(['chatId' => $chatIds]) as $session) {
-            $chatId = (int) $session->getChatId();
-            if (isset($only[$chatId])) {
-                $shared[$chatId] = true;
-            }
-            $only[$chatId] = $session;
+        $found = [];
+        foreach ($this->findBy(['id' => $ids]) as $session) {
+            $found[(int) $session->getId()] = $session;
         }
 
-        return array_diff_key($only, $shared);
+        return $found;
     }
 
     /**

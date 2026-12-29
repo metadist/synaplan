@@ -62,7 +62,7 @@ final readonly class StuckChatReaper
 
         $cutoff = $now - self::MESSAGE_TTL_SECONDS;
         $stale = $this->messages->findStaleNonTerminal($cutoff, self::MESSAGE_STATUSES);
-        // One read for the whole batch: the sessions have no index on their chat.
+        // One read for the whole batch.
         $sessions = $this->widgetSessions->sessionsOfVisitorMessages($stale);
         foreach ($stale as $message) {
             if (!$this->stillStaleMessage($message, $cutoff)) {
@@ -131,10 +131,12 @@ final readonly class StuckChatReaper
     }
 
     /**
-     * A visitor message of the widget also steps its session's counter down,
-     * as every failed visitor message does. That happens only while the row
-     * is still stuck: the request that owns it may fail or finish it at the
-     * same moment, and then the message is theirs.
+     * A visitor message of the widget fails only while the row is still
+     * stuck: the request that owns it may fail or finish it at the same
+     * moment, and then the message is theirs. With the session that counted
+     * it, that session's counter steps down, as for every failed visitor
+     * message. Without one (a message from before sessions were noted, or a
+     * session that is gone) no counter moves.
      *
      * @param WidgetSession|null $session the widget session that counted the message
      *
@@ -149,7 +151,7 @@ final readonly class StuckChatReaper
             return true;
         }
 
-        if (null !== $session) {
+        if (WidgetSessionService::isVisitorMessage($message)) {
             if (!$this->widgetSessions->failVisitorMessage($session, $message, $message->getStatus())) {
                 return false;
             }
@@ -173,11 +175,13 @@ final readonly class StuckChatReaper
     }
 
     /**
-     * @param array<int, WidgetSession> $sessions the sessions of the batch's visitor messages, by chat id
+     * @param array<int, WidgetSession> $sessions the sessions of the batch's visitor messages, by session id
      */
     private function counted(Message $message, array $sessions): ?WidgetSession
     {
-        return WidgetSessionService::isVisitorMessage($message) ? ($sessions[(int) $message->getChatId()] ?? null) : null;
+        $id = WidgetSessionService::countedBy($message);
+
+        return null !== $id ? ($sessions[$id] ?? null) : null;
     }
 
     private function failFile(File $file): void

@@ -335,41 +335,96 @@ class WidgetSessionServiceTest extends TestCase
         $this->assertSame(3, $session->getMessageCount());
     }
 
-    public function testTheSessionsOfVisitorMessagesAreReadOnceForAllTheirChats(): void
+    public function testTheSessionsVisitorMessagesNameAreReadOnce(): void
     {
         $session = $this->session(1);
         $asked = [];
         $repository = $this->createStub(WidgetSessionRepository::class);
-        $repository->method('findOnlySessionsOfChats')->willReturnCallback(static function (array $chatIds) use (&$asked, $session): array {
-            $asked[] = $chatIds;
+        $repository->method('findByIds')->willReturnCallback(static function (array $ids) use (&$asked, $session): array {
+            $asked[] = $ids;
 
-            return [41 => $session];
+            return [11 => $session];
         });
-        $visitor = static fn (?int $chatId): Message => (new Message())->setMessageType('WDGT')->setDirection('IN')->setChatId($chatId);
+        $visitor = static fn (?int $chatId, string $countedBy): Message => (new Message())->setMessageType('WDGT')->setDirection('IN')->setChatId($chatId)->setMeta('widget_session', $countedBy);
 
         $sessions = $this->createService(['sessionRepository' => $repository])->sessionsOfVisitorMessages([
-            $visitor(41),
-            $visitor(41),
-            $visitor(52),
-            $visitor(null),
-            $visitor(63)->setDirection('OUT'),
-            $visitor(74)->setMessageType('WEB'),
+            $visitor(41, '11'),
+            $visitor(41, '11'),
+            $visitor(52, '12'),
+            $visitor(null, '13'),
+            $visitor(63, '14')->setDirection('OUT'),
+            $visitor(74, '15')->setMessageType('WEB'),
         ]);
 
-        $this->assertSame([41 => $session], $sessions);
-        $this->assertSame([[41, 52]], $asked, 'one read, each chat once, only chats of visitor messages');
+        $this->assertSame([11 => $session], $sessions);
+        $this->assertSame([[11, 12]], $asked, 'one read, each session once, only sessions that visitor messages name');
+    }
+
+    public function testAVisitorMessageNamesTheSessionThatCountsIt(): void
+    {
+        $session = $this->stored($this->session(2), 11);
+        $message = (new Message())->setMessageType('WDGT')->setDirection('IN')->setChatId(41);
+        $em = $this->createMock(EntityManagerInterface::class);
+        $em->expects($this->never())->method('flush');
+
+        $this->createService(['em' => $em])->countVisitorMessage($session, $message);
+
+        $this->assertSame(3, $session->getMessageCount());
+        $this->assertSame('11', $message->getMeta('widget_session'));
+        $this->assertSame(11, WidgetSessionService::countedBy($message));
+    }
+
+    public function testASessionWithoutARowIsNotNamed(): void
+    {
+        $session = $this->session(0);
+        $message = (new Message())->setMessageType('WDGT')->setDirection('IN')->setChatId(41);
+
+        $this->createService()->countVisitorMessage($session, $message);
+
+        $this->assertSame(1, $session->getMessageCount());
+        $this->assertNull(WidgetSessionService::countedBy($message));
+    }
+
+    public function testOnlyAVisitorMessageWithAUsableNoteNamesASession(): void
+    {
+        $visitor = static fn (): Message => (new Message())->setMessageType('WDGT')->setDirection('IN')->setChatId(41);
+
+        $this->assertNull(WidgetSessionService::countedBy($visitor()), 'a message from before the note');
+        foreach (['', '0', '-3', '11a', ' 11', '1.5'] as $note) {
+            $this->assertNull(WidgetSessionService::countedBy($visitor()->setMeta('widget_session', $note)), var_export($note, true));
+        }
+        $this->assertNull(WidgetSessionService::countedBy($visitor()->setMeta('widget_session', '11')->setDirection('OUT')), 'an answer');
+        $this->assertNull(WidgetSessionService::countedBy($visitor()->setMeta('widget_session', '11')->setMessageType('WEB')), 'another channel');
+        $this->assertSame(11, WidgetSessionService::countedBy($visitor()->setMeta('widget_session', '11')));
+    }
+
+    public function testAMessageWhoseSessionIsNotKnownFailsWithoutACount(): void
+    {
+        $message = $this->stored((new Message())->setStatus('processing'), 501);
+        $repository = $this->createMock(WidgetSessionRepository::class);
+        $repository->expects($this->once())->method('refundFailedVisitorMessage')->with(null, 501, 'processing')->willReturn(true);
+        $read = [];
+        $em = $this->createStub(EntityManagerInterface::class);
+        $em->method('refresh')->willReturnCallback(static function (object $entity) use (&$read): void {
+            $read[] = $entity;
+        });
+
+        $this->assertTrue($this->createService(['em' => $em, 'sessionRepository' => $repository])->failVisitorMessage(null, $message, 'processing'));
+        $this->assertSame([$message], $read, 'the message is read again, and there is no session to read');
+        $this->assertSame('processing', $message->getStatus(), 'the statement wrote the status');
     }
 
     public function testMessagesTheWidgetDidNotCountAskForNoSession(): void
     {
         $repository = $this->createMock(WidgetSessionRepository::class);
-        $repository->expects($this->never())->method('findOnlySessionsOfChats');
+        $repository->expects($this->never())->method('findByIds');
         $service = $this->createService(['sessionRepository' => $repository]);
 
         $this->assertSame([], $service->sessionsOfVisitorMessages([
-            (new Message())->setMessageType('WDGT')->setDirection('OUT')->setChatId(41),
-            (new Message())->setMessageType('WEB')->setDirection('IN')->setChatId(41),
-            (new Message())->setMessageType('WDGT')->setDirection('IN'),
+            (new Message())->setMessageType('WDGT')->setDirection('OUT')->setChatId(41)->setMeta('widget_session', '11'),
+            (new Message())->setMessageType('WEB')->setDirection('IN')->setChatId(41)->setMeta('widget_session', '11'),
+            (new Message())->setMessageType('WDGT')->setDirection('IN')->setMeta('widget_session', '11'),
+            (new Message())->setMessageType('WDGT')->setDirection('IN')->setChatId(41),
         ]));
         $this->assertFalse(WidgetSessionService::isVisitorMessage((new Message())->setMessageType('WDGT')->setDirection('OUT')->setChatId(41)), 'an answer or an operator message');
         $this->assertFalse(WidgetSessionService::isVisitorMessage((new Message())->setMessageType('WEB')->setDirection('IN')->setChatId(41)), 'a message of another channel');

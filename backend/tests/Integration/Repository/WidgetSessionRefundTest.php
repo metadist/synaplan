@@ -251,25 +251,81 @@ final class WidgetSessionRefundTest extends KernelTestCase
     }
 
     /**
-     * Earlier releases took the chat id from the browser, so an old session
-     * can name the chat of another one. Whose message it was is not known
-     * then: the lookup gives no session, and no counter is touched.
+     * Earlier releases took the chat id from the browser, so the session a
+     * chat names today need not be the one that counted a message in it: a
+     * test session was unlinked from the chat and a visitor's session uses
+     * it now. The message names its session, and only that one is refunded.
      */
-    public function testAChatThatTwoSessionsNameHasNoSessionToRefund(): void
+    public function testTheRefundGoesToTheSessionTheMessageNamesNotToTheOneOfItsChat(): void
     {
-        [$session, $message] = $this->sessionWithMessages(3, ['processing']);
-        [$alone, $other] = $this->sessionWithMessages(2, ['processing']);
-        $older = (new WidgetSession())->setWidgetId('wdg_refund')->setSessionId('sess_'.bin2hex(random_bytes(6)));
-        $older->setChatId($session->getChatId());
-        $older->setMessageCount(7);
-        $this->em->persist($older);
+        [$visitors, $unrelated] = $this->sessionWithMessages(7, ['complete']);
+        $counting = (new WidgetSession())->setWidgetId('wdg_refund')->setSessionId('test_'.bin2hex(random_bytes(6)));
+        $counting->setMessageCount(3);
+        $this->em->persist($counting);
+        $this->em->flush();
+        $message = $this->visitorMessage($unrelated->getChat(), 'processing');
+        $this->service->countVisitorMessage($counting, $message);
         $this->em->flush();
 
-        $found = $this->service->sessionsOfVisitorMessages([$message, $other]);
+        $found = $this->service->sessionsOfVisitorMessages([$message, $unrelated]);
+        self::assertSame([(int) $counting->getId()], array_keys($found), 'the session the message names, not the one of its chat');
+        self::assertTrue($this->service->failVisitorMessage($found[(int) $counting->getId()], $message, 'processing'));
 
-        self::assertSame([(int) $alone->getChatId()], array_keys($found), 'only the chat of one session');
-        self::assertSame($alone->getId(), $found[(int) $alone->getChatId()]->getId());
-        self::assertSame([3, 7], [$this->storedCount($session), $this->storedCount($older)]);
+        self::assertSame(Message::STATUS_FAILED, $this->storedStatus($message));
+        self::assertSame([3, 7], [$this->storedCount($counting), $this->storedCount($visitors)], 'the count it added is taken back; the session of the chat keeps its own');
+    }
+
+    /**
+     * A message from before the widget noted its session names none. It is
+     * failed while it is still stuck, and the session of its chat keeps its
+     * count: nobody knows that this session counted it.
+     */
+    public function testAMessageThatNamesNoSessionIsFailedAndMovesNoCount(): void
+    {
+        [$session, $message] = $this->sessionWithMessages(3, ['processing']);
+
+        self::assertSame([], $this->service->sessionsOfVisitorMessages([$message]));
+        self::assertTrue($this->service->failVisitorMessage(null, $message, 'processing'));
+        $this->em->flush();
+
+        self::assertSame(Message::STATUS_FAILED, $this->storedStatus($message));
+        self::assertSame(Message::STATUS_FAILED, $message->getStatus());
+        self::assertSame(3, $this->storedCount($session));
+    }
+
+    /**
+     * No session is known, and the request that owns the message answered
+     * it after the reaper read it. The answered message stays answered, and
+     * the reaper's later flush has no status of its own to write.
+     */
+    public function testAMessageThatNamesNoSessionAndWasAnsweredMeanwhileStaysAnswered(): void
+    {
+        [$session, $message] = $this->sessionWithMessages(3, ['processing']);
+        self::assertTrue($this->sessions->completeVisitorMessage((int) $message->getId()));
+
+        self::assertFalse($this->service->failVisitorMessage(null, $message, 'processing'));
+        $this->em->flush();
+
+        self::assertSame('complete', $this->storedStatus($message));
+        self::assertSame('complete', $message->getStatus());
+        self::assertSame(3, $this->storedCount($session));
+    }
+
+    /** A session that was deleted is not found, and its message names nobody to refund. */
+    public function testASessionThatIsGoneIsNotFound(): void
+    {
+        [$session, $unrelated] = $this->sessionWithMessages(3, ['complete']);
+        $message = $this->visitorMessage($unrelated->getChat(), 'processing');
+        $this->service->countVisitorMessage($session, $message);
+        $this->em->flush();
+        self::assertSame((int) $session->getId(), WidgetSessionService::countedBy($message));
+        $this->em->getConnection()->delete('BWIDGET_SESSIONS', ['BID' => $session->getId()]);
+        $this->em->clear();
+
+        $stale = $this->em->find(Message::class, $message->getId());
+        self::assertInstanceOf(Message::class, $stale);
+        self::assertSame((int) $session->getId(), WidgetSessionService::countedBy($stale), 'the note is stored with the message');
+        self::assertSame([], $this->service->sessionsOfVisitorMessages([$stale]));
     }
 
     /**
@@ -290,24 +346,32 @@ final class WidgetSessionRefundTest extends KernelTestCase
 
         $messages = [];
         foreach ($statuses as $status) {
-            $message = (new Message())
-                ->setUserId(self::USER_ID)
-                ->setChat($chat)
-                ->setChatId($chat->getId())
-                ->setText('Do you ship to Austria?')
-                ->setDirection('IN')
-                ->setStatus($status)
-                ->setMessageType('WDGT')
-                ->setTrackingId(time())
-                ->setProviderIndex('widget')
-                ->setDateTime(date('YmdHis'))
-                ->setUnixTimestamp(time());
-            $this->em->persist($message);
-            $messages[] = $message;
+            $messages[] = $this->visitorMessage($chat, $status);
         }
         $this->em->flush();
 
         return [$session, ...$messages];
+    }
+
+    /** A visitor message of this chat, persisted and not flushed. It names no session. */
+    private function visitorMessage(?Chat $chat, string $status): Message
+    {
+        self::assertInstanceOf(Chat::class, $chat);
+        $message = (new Message())
+            ->setUserId(self::USER_ID)
+            ->setChat($chat)
+            ->setChatId($chat->getId())
+            ->setText('Do you ship to Austria?')
+            ->setDirection('IN')
+            ->setStatus($status)
+            ->setMessageType('WDGT')
+            ->setTrackingId(time())
+            ->setProviderIndex('widget')
+            ->setDateTime(date('YmdHis'))
+            ->setUnixTimestamp(time());
+        $this->em->persist($message);
+
+        return $message;
     }
 
     private function storedStatus(Message $message): string

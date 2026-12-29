@@ -110,8 +110,9 @@ final class WidgetConversationTest extends TestCase
 
     /**
      * One flush is one transaction. A worker that dies around it leaves the
-     * row, its count and the session's chat, or none of them: a later refund
-     * never takes back a count this message did not add.
+     * row, its count, the note of the counting session and the session's
+     * chat, or none of them: a later refund never takes back a count this
+     * message did not add.
      */
     public function testTheVisitorsRowItsCountAndTheChatLinkShareOneFlush(): void
     {
@@ -119,7 +120,7 @@ final class WidgetConversationTest extends TestCase
 
         $row = array_search(['persist', 'IN', 'Hi'], $this->steps, true);
         self::assertIsInt($row);
-        self::assertSame([['increment', false], ['attach_chat', false], ['flush']], array_slice($this->steps, $row + 1, 3));
+        self::assertSame([['count', 'IN', 'Hi'], ['attach_chat', false], ['flush']], array_slice($this->steps, $row + 1, 3));
         self::assertSame('Hi', $this->session->getLastMessagePreview());
     }
 
@@ -146,8 +147,8 @@ final class WidgetConversationTest extends TestCase
         $files->method('find')->willReturnCallback(fn (int $id): ?File => $this->files[$id] ?? null);
 
         $sessions = $this->createStub(WidgetSessionService::class);
-        $sessions->method('incrementMessageCount')->willReturnCallback(function (WidgetSession $session, bool $flush): void {
-            $this->steps[] = ['increment', $flush];
+        $sessions->method('countVisitorMessage')->willReturnCallback(function (WidgetSession $session, Message $message): void {
+            $this->steps[] = ['count', $message->getDirection(), $message->getText()];
         });
         $sessions->method('attachChat')->willReturnCallback(function (WidgetSession $session, Chat $chat, bool $flush): void {
             $this->steps[] = ['attach_chat', $flush];
