@@ -53,10 +53,4 @@ final class ProjectItemQuestions
         $shown = array_shift($questions);
         $item->setProposedChange(null === $shown || [] === $questions ? $shown : [...$shown, 'behind' => $questions]);
     }
-
-    /** After a no: the next question, or none. */
-    public static function next(ProjectItem $item): void
-    {
-        self::put($item, \array_slice(self::of($item), 1));
-    }
 }
