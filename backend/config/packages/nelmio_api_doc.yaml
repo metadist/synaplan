@@ -51,7 +51,7 @@ nelmio_api_doc:
                         instructions: {type: string, nullable: true}
                         pinned: {type: boolean, description: Pinned projects are listed first}
                         timezone: {type: string, example: "Europe/Berlin", description: "IANA zone the board's times are read and said in: the project's own, else the owner's, else UTC"}
-                        currency: {type: string, nullable: true, example: "EUR", description: "ISO 4217 code of the board's costs"}
+                        currency: {type: string, nullable: true, example: "EUR", description: "ISO 4217 code of the board's costs: the project's own, else the one the owner's account language stands for"}
                         createdAt: {type: string, format: date-time}
                         updatedAt: {type: string, format: date-time}
                 ProjectSource:
@@ -101,7 +101,7 @@ nelmio_api_doc:
                 ProjectBoardItem:
                     type: object
                     description: "One item of a project's board. An all-day time is a calendar day (2026-11-30), any other time ISO 8601 in UTC."
-                    # `place` and what proposed a change are not required: an app can be newer than the server it talks to.
+                    # `place`, `currency` and what proposed a change are not required: an app can be newer than the server it talks to.
                     required: [id, kind, state, parentId, sort, visibility, waitingSince, title, detail, startAt, endAt, dueAt, allDay, rrule, contact, amount, estimated, sourceKind, sourceChat, sourceFile, sourceFileGone, proposedChange, createdAt, updatedAt]
                     properties:
                         id: {type: string, format: uuid}
@@ -120,7 +120,8 @@ nelmio_api_doc:
                         rrule: {type: string, nullable: true, example: "FREQ=WEEKLY;BYDAY=MO", description: "Repetition of a date, a subset of RFC 5545"}
                         place: {type: string, nullable: true, example: "Schloss Berg, Seestrasse 17", description: "Where a date takes place"}
                         contact: {type: string, nullable: true, example: "Mr Vogt, kitchen studio"}
-                        amount: {type: string, nullable: true, example: "8400.00", description: "A cost's amount in the project's currency"}
+                        amount: {type: string, nullable: true, example: "8400.00", description: "A cost's amount, in the currency of the cost (`currency`), else in the project's"}
+                        currency: {type: string, nullable: true, example: "USD", description: "ISO 4217 code of a cost that is in another currency than the project's; null for the project's currency. The cost's detail starts with this code."}
                         estimated: {type: boolean, description: "The amount is an estimate"}
                         sourceKind: {type: string, enum: [message, file, manual]}
                         sourceChat:

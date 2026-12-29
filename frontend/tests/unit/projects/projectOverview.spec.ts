@@ -184,6 +184,13 @@ describe('the amount of a cost', () => {
     expect(boardAmountText('1200.5', 'EUR', 'de').replace(/\s/g, ' ')).toBe('1.200,50 €')
   })
 
+  it('keeps its cents in a currency that is written without them: nothing is rounded', () => {
+    expect(boardAmountText('2560', 'JPY', 'en')).toBe('¥2,560')
+    expect(boardAmountText('2560.50', 'JPY', 'en')).toBe('¥2,560.50')
+    expect(boardAmountText('2560.50', 'KRW', 'en')).toBe('₩2,560.50')
+    expect(boardAmountText('2560.5', 'KWD', 'en').replace(/\s/g, ' ')).toBe('KWD 2,560.500')
+  })
+
   it('is the plain number without a currency, or with one the browser does not know', () => {
     expect(boardAmountText('80', null, 'en')).toBe('80.00')
     expect(boardAmountText('80', 'not a code', 'en')).toBe('80.00')

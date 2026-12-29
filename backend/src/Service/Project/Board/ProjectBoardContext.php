@@ -9,6 +9,7 @@ use App\Prompt\PromptCatalog;
 use App\Repository\ProjectItemRepository;
 use App\Service\Context\TokenEstimator;
 use App\Service\Project\Item\ProjectZone;
+use App\Service\Project\ProjectCurrency;
 use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectsConfig;
 use Psr\Clock\ClockInterface;
@@ -33,6 +34,7 @@ final readonly class ProjectBoardContext
         private ProjectZone $zone,
         private ClockInterface $clock,
         private TokenEstimator $estimator,
+        private ProjectCurrency $currency,
     ) {
     }
 
@@ -55,7 +57,7 @@ final readonly class ProjectBoardContext
         }
         $total = \count($items) < $limit ? \count($items) : $this->items->countConfirmedForAnswer($projectId, $viewerId);
 
-        return ProjectBoardBlock::render(self::intro(), $this->clock->now(), $this->zone->of($project, $screen), $items, $total, $this->config->boardPromptMaxTokens(), $this->estimator);
+        return ProjectBoardBlock::render(self::intro(), $this->clock->now(), $this->zone->of($project, $screen), $items, $total, $this->config->boardPromptMaxTokens(), $this->estimator, $this->currency->of($project));
     }
 
     public static function intro(): string

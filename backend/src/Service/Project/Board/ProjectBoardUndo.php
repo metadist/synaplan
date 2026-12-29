@@ -10,6 +10,7 @@ use App\Entity\ProjectItemLog;
 use App\Repository\ProjectItemLogRepository;
 use App\Repository\ProjectItemRepository;
 use App\Service\Project\Item\ProjectItemSnapshot;
+use App\Service\Project\ProjectCurrency;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -20,6 +21,11 @@ use Doctrine\ORM\EntityManagerInterface;
  * An item that was changed since is kept as it is and counted, so the
  * person's own later work is never overwritten. A second undo of the same
  * answer changes nothing.
+ *
+ * A project that took its currency from a cost of this answer has none of
+ * its own again, unless the person picked a currency since or anything
+ * else was written in the project after that cost: what came later may
+ * have been written in that currency.
  */
 final readonly class ProjectBoardUndo
 {
@@ -27,6 +33,7 @@ final readonly class ProjectBoardUndo
         private ProjectItemRepository $items,
         private ProjectItemLogRepository $logs,
         private EntityManagerInterface $em,
+        private ProjectCurrency $currency,
     ) {
     }
 
@@ -36,16 +43,23 @@ final readonly class ProjectBoardUndo
     public function ofAnswer(Project $project, int $userId, int $messageId): array
     {
         $projectId = (int) $project->getId();
-        /** @var array<int, ProjectItemLog> $first the oldest row of this answer per item */
-        $first = [];
-        foreach ($this->logs->ofAnswers($projectId, $userId, [$messageId]) as $row) {
-            if (ProjectItemLog::ACTION_UNDONE !== $row->getAction()) {
-                $first[$row->getItemId()] ??= $row;
-            }
-        }
-
         $result = ['restored' => 0, 'kept' => 0];
-        $this->em->wrapInTransaction(function () use ($first, $projectId, $userId, $messageId, &$result): void {
+        $this->em->wrapInTransaction(function () use ($project, $projectId, $userId, $messageId, &$result): void {
+            // The log is read once the project is held: a currency the person picks in this moment is in it or not, never half.
+            $project = $this->currency->hold($project);
+            /** @var array<int, ProjectItemLog> $first the oldest row of this answer per item */
+            $first = [];
+            /** @var array<int, ProjectItemLog> $taught the newest row of this answer per item the project took its currency with */
+            $taught = [];
+            foreach ($this->logs->ofAnswers($projectId, $userId, [$messageId]) as $row) {
+                if (ProjectItemLog::ACTION_UNDONE === $row->getAction()) {
+                    continue;
+                }
+                $first[$row->getItemId()] ??= $row;
+                if (null !== ProjectCurrency::learnedWith($row->getBefore())) {
+                    $taught[$row->getItemId()] = $row;
+                }
+            }
             $items = $this->items->lockInProject($projectId, array_keys($first));
             foreach ($first as $itemId => $row) {
                 $item = $items[$itemId] ?? null;
@@ -77,6 +91,9 @@ final readonly class ProjectBoardUndo
                 $undone->setMessageId($messageId);
                 $this->em->persist($undone);
                 ++$result['restored'];
+                if (isset($taught[$itemId])) {
+                    $this->currency->forget($project, $taught[$itemId], $userId, $messageId);
+                }
             }
             $this->em->flush();
         });

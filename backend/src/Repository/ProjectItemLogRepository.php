@@ -7,6 +7,7 @@ namespace App\Repository;
 use App\Entity\ProjectItem;
 use App\Entity\ProjectItemLog;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\Query;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -150,6 +151,46 @@ final class ProjectItemLogRepository extends ServiceEntityRepository
             ->getSingleScalarResult();
 
         return null === $id ? null : (int) $id;
+    }
+
+    /**
+     * Whether anything was written in the project after this row that is
+     * not this person's answer: another answer, a file, a change by hand.
+     */
+    public function othersWroteAfter(int $projectId, int $rowId, int $userId, int $messageId): bool
+    {
+        return (int) $this->createQueryBuilder('l')
+            ->select('COUNT(l.id)')
+            ->where('l.projectId = :project')
+            ->andWhere('l.id > :row')
+            ->andWhere('l.messageId IS NULL OR l.messageId <> :message OR l.byUserId IS NULL OR l.byUserId <> :user')
+            ->setParameter('project', $projectId)
+            ->setParameter('row', $rowId)
+            ->setParameter('message', $messageId)
+            ->setParameter('user', $userId)
+            ->getQuery()
+            ->getSingleScalarResult() > 0;
+    }
+
+    /**
+     * Takes one note out of the `before` of every row of a project that
+     * has it. A `before` that held nothing else is empty again.
+     *
+     * @param string $key a key at the top of `before`, letters and digits
+     */
+    public function withoutNote(int $projectId, string $key): void
+    {
+        if (!ctype_alnum($key)) {
+            throw new \InvalidArgumentException('A note is named by letters and digits.');
+        }
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            'UPDATE BPROJECTITEMLOG SET BBEFORE = NULLIF(JSON_REMOVE(BBEFORE, :path), :empty)'
+            .' WHERE BPROJECTID = :project AND BBEFORE IS NOT NULL AND JSON_EXISTS(BBEFORE, :path)'
+        );
+        $statement->bindValue('path', '$.'.$key);
+        $statement->bindValue('empty', '{}');
+        $statement->bindValue('project', $projectId, ParameterType::INTEGER);
+        $statement->executeStatement();
     }
 
     /**

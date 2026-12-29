@@ -43,7 +43,11 @@ export function proposedChangeText(
   return parts.join(', ')
 }
 
-/** A cost in the project's currency; without a known currency, the plain number. */
+/**
+ * A cost in its currency; without a known currency, the plain number.
+ * Nothing is converted or rounded: a currency that is written without cents
+ * (yen, won) still shows the cents a cost was written with.
+ */
 export function boardAmountText(
   amount: string | number | null,
   currency: string | null | undefined,
@@ -55,7 +59,10 @@ export function boardAmountText(
   const plain = { minimumFractionDigits: 2, maximumFractionDigits: 2 }
   if (currency) {
     try {
-      return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(value)
+      const money = new Intl.NumberFormat(locale, { style: 'currency', currency })
+      const cents = (money.resolvedOptions().maximumFractionDigits ?? 2) < 2
+      if (!cents || Number.isInteger(value)) return money.format(value)
+      return new Intl.NumberFormat(locale, { style: 'currency', currency, ...plain }).format(value)
     } catch {
       // Not a code this browser knows: the number alone is still right.
     }

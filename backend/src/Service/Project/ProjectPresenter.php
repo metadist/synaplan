@@ -13,7 +13,7 @@ use App\Service\Project\Item\ProjectZone;
  */
 final readonly class ProjectPresenter
 {
-    public function __construct(private ProjectZone $zone)
+    public function __construct(private ProjectZone $zone, private ProjectCurrency $currency)
     {
     }
 
@@ -29,7 +29,7 @@ final readonly class ProjectPresenter
             'instructions' => $project->getInstructions(),
             'pinned' => $project->isPinned(),
             'timezone' => $this->zone->of($project)->getName(),
-            'currency' => $project->getCurrency(),
+            'currency' => $this->currency->of($project),
             'createdAt' => $project->getCreated()->format('c'),
             'updatedAt' => $project->getUpdated()->format('c'),
         ];

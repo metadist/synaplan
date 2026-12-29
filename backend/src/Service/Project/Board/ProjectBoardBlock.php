@@ -25,10 +25,11 @@ final class ProjectBoardBlock
     }
 
     /**
-     * @param list<ProjectItem> $items the items to show, the most important first
-     * @param int               $total how many confirmed items the board holds
+     * @param list<ProjectItem> $items    the items to show, the most important first
+     * @param int               $total    how many confirmed items the board holds
+     * @param string|null       $currency the ISO 4217 code of the project's costs
      */
-    public static function render(string $intro, \DateTimeImmutable $now, \DateTimeZone $zone, array $items, int $total, int $maxTokens, TokenEstimator $estimator): string
+    public static function render(string $intro, \DateTimeImmutable $now, \DateTimeZone $zone, array $items, int $total, int $maxTokens, TokenEstimator $estimator, ?string $currency = null): string
     {
         $head = "\n\n".trim($intro)."\n".'Today: '.$now->setTimezone($zone)->format('l, Y-m-d').' ('.$zone->getName().")\n".self::OPEN."\n";
         $foot = self::CLOSE."\n";
@@ -36,7 +37,7 @@ final class ProjectBoardBlock
         $shown = '';
         $count = 0;
         foreach ($items as $item) {
-            $line = '- '.ProjectBoardItemLine::of($item, $zone, self::state($item))."\n";
+            $line = '- '.ProjectBoardItemLine::of($item, $zone, self::state($item), $currency)."\n";
             if ($estimator->estimate($head.$shown.$line.self::more($all - $count - 1).$foot) > $maxTokens) {
                 continue;
             }

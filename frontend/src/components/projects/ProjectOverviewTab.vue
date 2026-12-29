@@ -55,7 +55,7 @@
         v-if="view.toConfirm.length > 0"
         :items="view.toConfirm"
         :busy="board.busy.value"
-        :currency="currency"
+        :currency="project.currency"
         @done="(item, done) => keepingFocus(item, () => board.setDone(item, done))"
         @answer="(item, yes) => keepingFocus(item, () => board.answer(item, yes))"
         @answer-all="answerAll"
@@ -91,7 +91,7 @@
             :busy="board.busy.value.has(item.id)"
             :downloadable="board.savesDates.value"
             :late="view.overdue.has(item.id)"
-            :currency="currency"
+            :currency="project.currency"
             @done="(done) => keepingFocus(item, () => board.setDone(item, done))"
             @answer="(yes) => keepingFocus(item, () => board.answer(item, yes))"
             @remove="keepingFocus(item, () => board.remove(item))"
@@ -117,6 +117,16 @@
 
       <ProjectItemsRest v-if="board.rest.value === 'failed'" :board="board" />
     </template>
+
+    <!-- Under whatever the tab shows: the currency can be set before the first cost is there or confirmed. -->
+    <label
+      v-if="project.currency && !board.loading.value && !board.failed.value"
+      class="mt-6 flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-sm txt-secondary"
+      data-testid="line-project-currency"
+    >
+      {{ $t('projects.overview.currency') }}
+      <ProjectCurrencySelect :project-id="project.id" :currency="project.currency" />
+    </label>
   </section>
 </template>
 
@@ -126,6 +136,7 @@ import { useI18n } from 'vue-i18n'
 import { PlusIcon, Squares2X2Icon } from '@heroicons/vue/24/outline'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ProjectBoardFilesLine from './ProjectBoardFilesLine.vue'
+import ProjectCurrencySelect from './ProjectCurrencySelect.vue'
 import ProjectItemRow from './ProjectItemRow.vue'
 import ProjectItemsRest from './ProjectItemsRest.vue'
 import ProjectStatusLine from './ProjectStatusLine.vue'
@@ -136,6 +147,7 @@ import { useBoardSpot } from '@/composables/useBoardSpot'
 import type { ProjectItems } from '@/composables/useProjectItems'
 import type { ProjectStatus } from '@/composables/useProjectStatus'
 import type { BoardFiles, BoardItem } from '@/services/api/projectBoardApi'
+import type { ProjectItem } from '@/services/api/projectsApi'
 import { overviewOf } from '@/utils/projectOverview'
 import { statusAsOfText } from '@/utils/projectStatusText'
 
@@ -143,12 +155,13 @@ import { statusAsOfText } from '@/utils/projectStatusText'
  * The Overview tab of a project: its written status, how far its tasks are, what waits for a
  * yes, the next tasks and dates, and its costs and decisions. It reads the
  * list the Tasks and Calendar tabs read, so the three never differ. A card
- * is there only when it has something in it.
+ * is there only when it has something in it; the currency of the costs is
+ * always there.
  */
 const props = defineProps<{
   board: ProjectItems
-  /** The ISO 4217 code of the project's costs. */
-  currency?: string | null
+  /** The project, for the currency of its costs. */
+  project: Pick<ProjectItem, 'id' | 'currency'>
   /** The written status of the board, once there is one. */
   status?: ProjectStatus
   /** The files the board has not read yet, once the server said so. */

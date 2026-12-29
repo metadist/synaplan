@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Service\Project\Board;
 
 use App\Entity\ProjectItem;
+use App\Service\Project\ProjectCurrency;
 
 /**
  * One board item as one line a model reads: kind, state, title and, where
- * set, the time with its weekday, the place, the amount and the contact.
+ * set, the time with its weekday, the place, the amount with its currency
+ * and the contact.
  * The weekday is there because a model that works it out from the date gets
  * it wrong now and then.
  *
@@ -29,9 +31,10 @@ final class ProjectBoardItemLine
     }
 
     /**
-     * @param string|null $state the word for the item's state, when the reader needs another one than the stored state
+     * @param string|null $state    the word for the item's state, when the reader needs another one than the stored state
+     * @param string|null $currency the ISO 4217 code of the project's costs; a cost in another one names its own
      */
-    public static function of(ProjectItem $item, \DateTimeZone $zone, ?string $state = null): string
+    public static function of(ProjectItem $item, \DateTimeZone $zone, ?string $state = null, ?string $currency = null): string
     {
         $parts = [
             $item->getKind(),
@@ -46,7 +49,7 @@ final class ProjectBoardItemLine
             $parts[] = 'at "'.self::value($item->getPlace()).'"';
         }
         if (null !== $item->getAmount()) {
-            $parts[] = $item->getAmount().($item->isEstimated() ? ' (estimate)' : '');
+            $parts[] = $item->getAmount().(null === $currency ? '' : ' '.ProjectCurrency::ofItem($item, $currency)).($item->isEstimated() ? ' (estimate)' : '');
         }
         if (null !== $item->getContact() && !self::names($item->getTitle(), $item->getContact())) {
             $parts[] = 'with "'.self::value($item->getContact()).'"';

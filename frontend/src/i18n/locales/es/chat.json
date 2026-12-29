@@ -1770,6 +1770,10 @@
       "allTasks": "Todas ({count})",
       "showAll": "Mostrar las {count}",
       "showLess": "Mostrar menos",
+      "currency": "Moneda de los costes",
+      "currencyCommon": "Más usadas",
+      "currencyOthers": "Todas las demás",
+      "currencyFailed": "No se pudo cambiar la moneda. Inténtalo de nuevo.",
       "filesReading": "La IA está leyendo un archivo. Lo que encuentre aparecerá aquí para que lo confirmes. | La IA está leyendo {n} archivos. Lo que encuentre aparecerá aquí para que lo confirmes.",
       "filesWait": {
         "budget": "Un archivo aún no se ha leído porque tu presupuesto de uso está agotado. La IA sigue sola en cuanto haya presupuesto de nuevo. | {n} archivos aún no se han leído porque tu presupuesto de uso está agotado. La IA sigue sola en cuanto haya presupuesto de nuevo.",

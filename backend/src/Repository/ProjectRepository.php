@@ -6,6 +6,7 @@ namespace App\Repository;
 
 use App\Entity\Project;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\LockMode;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -66,6 +67,25 @@ final class ProjectRepository extends ServiceEntityRepository
     public function findById(int $id): ?Project
     {
         $project = $this->find($id);
+
+        return $project instanceof Project ? $project : null;
+    }
+
+    /**
+     * The project as it is stored now, its row held until the transaction
+     * ends. It is the object this entity manager manages: the one the
+     * caller has when that is managed, read again; else a new one.
+     *
+     * What Doctrine remembers as stored is read again with it. A writer
+     * that loaded the project before a long model call would otherwise
+     * compare a value it sets with the one it loaded: set back to that
+     * value after somebody cleared it in between, it would not be written.
+     * What this process changed on the project and has not flushed is read
+     * over, and no setter runs, so the project is not touched as edited.
+     */
+    public function held(int $id): ?Project
+    {
+        $project = $this->find($id, LockMode::PESSIMISTIC_WRITE);
 
         return $project instanceof Project ? $project : null;
     }
