@@ -56,14 +56,30 @@ final readonly class ChatRunDelivery
             return false;
         }
 
-        return $this->once->once($state->runId, function () use ($state): void {
+        $answered = null;
+        $delivered = $this->once->once($state->runId, function () use ($state, &$answered): void {
             $chat = $this->chats->find($state->chatId);
             $question = $this->question($state);
             if (!$chat instanceof Chat || ($chat->getUserId() !== $state->userId && (null === $question || !$this->em->getRepository(User::class)->exists($state->userId)))) {
                 return;
             }
+            if ($this->continued($state)) {
+                return;
+            }
             $this->followUp->afterAnswer($state, $chat, $this->post($state, $chat, $question));
+            $answered = $chat;
         });
+        if ($answered instanceof Chat) {
+            $this->followUp->afterDelivery($state, $answered);
+        }
+
+        return $delivered;
+    }
+
+    /** Whether nothing is left to post: the answer is in its chat, or this run has none to post into. */
+    public function isDone(ChatRunState $state): bool
+    {
+        return !$state->isTerminal() || null !== $state->incognito || $this->once->wasDelivered($state->runId);
     }
 
     public static function text(ChatRunState $state): string
@@ -185,6 +201,16 @@ final readonly class ChatRunDelivery
     private function replyRow(ChatRunState $state): ?Message
     {
         return $this->ownRow($state, $state->replyMessageId, 'OUT');
+    }
+
+    /**
+     * Whether the message belongs to a run that went on from this one: a late
+     * delivery leaves its answer alone. An earlier run named there is the one
+     * this run went on from. Ids sort by the time a run started.
+     */
+    private function continued(ChatRunState $state): bool
+    {
+        return strcmp($this->replyRow($state)?->getMeta(self::META) ?? '', $state->runId) > 0;
     }
 
     private function ownRow(ChatRunState $state, ?int $id, string $direction): ?Message

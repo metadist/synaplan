@@ -72,6 +72,40 @@ final class ChatRunDeliveryTest extends TestCase
         self::assertSame(self::RUN_ID, $row->getMeta(ChatRunDelivery::META));
     }
 
+    /** A delivery may come late and a second time, when the first one never said that it was done. */
+    public function testALateDeliveryLeavesTheAnswerOfTheRunThatWentOnAlone(): void
+    {
+        $row = $this->row(self::CHAT_ID, self::OWNER);
+        $row->setText('The answer of the next run.')->setMeta(ChatRunDelivery::META, self::startedAt('7'));
+
+        $this->delivery($row)->deliver($this->finished());
+
+        self::assertSame('The answer of the next run.', $row->getText());
+        self::assertSame([], $this->persisted);
+    }
+
+    /** "Keep going" opens the new run before the message names it; the answer must not wait for that name. */
+    public function testARunThatGoesOnPostsWhileTheMessageStillNamesTheOneBefore(): void
+    {
+        $row = $this->row(self::CHAT_ID, self::OWNER);
+        $row->setMeta(ChatRunDelivery::META, self::startedAt('0'));
+
+        $this->delivery($row)->deliver($this->finished());
+
+        self::assertSame('The answer.', $row->getText());
+        self::assertSame(self::RUN_ID, $row->getMeta(ChatRunDelivery::META));
+    }
+
+    public function testNothingIsLeftToPostOnceTheAnswerIsThere(): void
+    {
+        $delivery = $this->delivery($this->row(self::CHAT_ID, self::OWNER));
+        $state = $this->finished();
+
+        self::assertFalse($delivery->isDone($state));
+        $delivery->deliver($state);
+        self::assertTrue($delivery->isDone($state));
+    }
+
     public function testAMessageOfAnotherChatOrPersonIsNeverWritten(): void
     {
         foreach ([$this->row(self::CHAT_ID + 1, self::OWNER), $this->row(self::CHAT_ID, self::OWNER + 1)] as $foreign) {
@@ -317,6 +351,12 @@ final class ChatRunDeliveryTest extends TestCase
         $this->delivery($this->row(self::CHAT_ID, self::OWNER))->deliver($this->finished());
 
         self::assertSame([], $this->forwarded);
+    }
+
+    /** The id of a run started long before ('0') or long after ('7') the one under test. */
+    private static function startedAt(string $first): string
+    {
+        return $first.str_repeat('0', 25);
     }
 
     private function finished(int $person = self::OWNER, ?int $incoming = null): ChatRunState

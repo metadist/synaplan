@@ -74,6 +74,13 @@ final class ChatRunSettleTest extends TestCase
         self::assertNotContains('row synced', $this->order);
     }
 
+    /** Another process is posting it, or died while it did: the reaper asks again until the answer is there. */
+    public function testARunSomebodyElseIsDeliveringIsNotSettledYet(): void
+    {
+        self::assertFalse($this->handler(delivered: false)->settle($this->ended()));
+        self::assertTrue($this->handler(delivered: false, done: true)->settle($this->ended()), 'delivered by another process');
+    }
+
     /** The reaper may settle a run minutes later; the row keeps when the run really ended. */
     public function testARowSettledLateKeepsTheTimeTheRunEnded(): void
     {
@@ -110,7 +117,7 @@ final class ChatRunSettleTest extends TestCase
         return $state;
     }
 
-    private function handler(bool $failToPost = false, int $lostLocks = 0): ChatRunUnitHandler
+    private function handler(bool $failToPost = false, int $lostLocks = 0, bool $delivered = true, bool $done = false): ChatRunUnitHandler
     {
         $doctrine = $this->createStub(ManagerRegistry::class);
         $doctrine->method('resetManager')->willReturnCallback(function (): ObjectManager {
@@ -123,7 +130,7 @@ final class ChatRunSettleTest extends TestCase
             $this->order[] = 'row synced';
         });
         $delivery = $this->createStub(ChatRunDelivery::class);
-        $delivery->method('deliver')->willReturnCallback(function () use ($failToPost, &$lostLocks): bool {
+        $delivery->method('deliver')->willReturnCallback(function () use ($failToPost, &$lostLocks, $delivered): bool {
             if ($lostLocks > 0) {
                 --$lostLocks;
                 $this->order[] = 'lost lock';
@@ -133,10 +140,13 @@ final class ChatRunSettleTest extends TestCase
             if ($failToPost) {
                 throw new \RuntimeException('The database went away.');
             }
-            $this->order[] = 'answer posted';
+            if ($delivered) {
+                $this->order[] = 'answer posted';
+            }
 
-            return true;
+            return $delivered;
         });
+        $delivery->method('isDone')->willReturn($done);
 
         return new ChatRunUnitHandler(
             $this->createStub(ChatRunStep::class),

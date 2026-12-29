@@ -34,6 +34,11 @@ final readonly class ChatRunFollowUp
             $this->projectBoard->afterAnswer($chat, ChatRunQuestions::answeredIn($state->messages));
         }
         $this->memory->afterAnswer($state, ChatRunDelivery::text($state));
+    }
+
+    /** A model writes the title and may take its time, so the answer counts as delivered before. */
+    public function afterDelivery(ChatRunState $state, Chat $chat): void
+    {
         $this->title->afterAnswer($state, $chat);
     }
 }
