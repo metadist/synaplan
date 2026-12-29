@@ -180,7 +180,7 @@ final readonly class ChatRunContinuation
             }
             break;
         }
-        $messages = array_values(array_filter($messages, static fn (array $message): bool => ChatRunCostGuard::NEARLY_USED !== ($message['content'] ?? null)));
+        $messages = ChatRunCostGuard::withoutNote($messages);
         if (null !== $old->answer && '' !== trim($old->answer)) {
             $messages[] = ['role' => 'assistant', 'content' => $old->answer];
         }

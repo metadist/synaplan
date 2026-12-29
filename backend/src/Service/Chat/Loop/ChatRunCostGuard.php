@@ -66,6 +66,18 @@ final readonly class ChatRunCostGuard
         return new ChatRunCostCheck(null, $planned * 100 >= $limit * self::SOFT_PERCENT);
     }
 
+    /**
+     * The transcript without {@see self::NEARLY_USED}, for a call the note is not meant for.
+     *
+     * @param list<array<string, mixed>> $messages
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function withoutNote(array $messages): array
+    {
+        return array_values(array_filter($messages, static fn (array $message): bool => self::NEARLY_USED !== ($message['content'] ?? null)));
+    }
+
     /** The reserve for the wrap-up: its estimate, at least the configured share of the limit. */
     public function reserve(int $wrapUpMicro, int $limitMicro): int
     {
