@@ -90,6 +90,39 @@ final class ChatRunRatesTest extends TestCase
         self::assertArrayNotHasKey('tier', $rates->encode());
     }
 
+    /**
+     * The long-context rates are per million tokens whatever the unit of
+     * the row. Read with the row's unit, a row priced per thousand was
+     * estimated at a thousand times its bill above the limit, and a run
+     * the month could pay for was refused.
+     *
+     * @return iterable<string, array{0: string, 1: float, 2: float}>
+     */
+    public static function tokenUnits(): iterable
+    {
+        yield 'per million' => ['per1M', 2.0, 10.0];
+        yield 'per thousand' => ['per1000', 0.002, 0.01];
+        yield 'per thousand, short' => ['per1K', 0.002, 0.01];
+        yield 'per token' => ['per1', 0.000002, 0.00001];
+    }
+
+    #[DataProvider('tokenUnits')]
+    public function testTheLongContextRatesAreEstimatedPerMillionWhateverTheRowsUnit(string $unit, float $priceIn, float $priceOut): void
+    {
+        Clock::set(new MockClock(new \DateTimeImmutable('2026-12-25 12:00:00', new \DateTimeZone('UTC'))));
+        $catalog = ChatRunRates::of(self::catalogModel('openai:gpt-6.2-sol:chat'), 0.0);
+        $row = self::catalogModel('openai:gpt-6.2-sol:chat')->setPriceIn($priceIn)->setInUnit($unit)->setPriceOut($priceOut)->setOutUnit($unit);
+
+        $rates = ChatRunRates::of($row, 0.0);
+
+        self::assertNotNull($catalog);
+        self::assertNotNull($rates);
+        self::assertEqualsWithDelta($catalog->inMicroPerChar, $rates->inMicroPerChar, 1e-9);
+        self::assertEqualsWithDelta($catalog->tierInMicroPerChar, $rates->tierInMicroPerChar, 1e-9, 'the same model costs the same above the limit');
+        self::assertSame($catalog->tierAnswerMicro, $rates->tierAnswerMicro);
+        self::assertSame($catalog->call(900_000), $rates->call(900_000));
+    }
+
     public function testAWriteMultipleBelowOneNeverLowersTheEstimate(): void
     {
         $rates = ChatRunRates::of((new Model())->setService('OpenAI')->setProviderId('some-model')

@@ -101,6 +101,7 @@ final class LongContextTierTest extends TestCase
     {
         self::assertSame([], LongContextTier::rates('no-such-model', 5_000_000));
         self::assertSame([], LongContextTier::ratesOf(['in_unit' => 'per1000', 'out_unit' => 'per1000'], 'no-such-model', 5_000_000));
+        self::assertSame(['per1M', 'per1M', 'per1M', 'persec', '-'], array_map(LongContextTier::unitOf(...), ['per1M', 'per1k', 'per1', 'persec', '-']));
         self::assertSame([], LongContextTier::ratesOf(['in_unit' => 'per1000', 'out_unit' => 'per1000'], self::MODEL, self::LIMIT), 'below the limit a row keeps its own unit');
     }
 

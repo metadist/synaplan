@@ -118,12 +118,29 @@ final class LongContextTier
         if ([] === $rates) {
             return [];
         }
-        foreach (['in_unit', 'out_unit'] as $unit) {
-            if (null !== TokenRates::perToken(1.0, $prices[$unit])) {
-                $rates[$unit] = self::RATE_UNIT;
+        foreach (['in_unit', 'out_unit'] as $side) {
+            if (self::countsTokens($prices[$side])) {
+                $rates[$side] = self::RATE_UNIT;
             }
         }
 
         return $rates;
+    }
+
+    /**
+     * The unit a long-context rate is read in on a side of a row priced in
+     * `$unit`: per million tokens where the row counts tokens, else the
+     * row's own unit, at which tokens are not billed. Billing and the
+     * budget estimate of a chat run read the rates through this, so the
+     * estimate is of what the bill will be.
+     */
+    public static function unitOf(string $unit): string
+    {
+        return self::countsTokens($unit) ? self::RATE_UNIT : $unit;
+    }
+
+    private static function countsTokens(string $unit): bool
+    {
+        return null !== TokenRates::perToken(1.0, $unit);
     }
 }

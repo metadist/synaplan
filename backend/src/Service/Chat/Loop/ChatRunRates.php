@@ -10,6 +10,7 @@ use App\Model\ModelCatalog;
 use App\Model\ScheduledPriceSteps;
 use App\Service\Usage\CachePriceResolver;
 use App\Service\Usage\CostCalculationService;
+use App\Service\Usage\LongContextTier;
 use Symfony\Component\Clock\Clock;
 
 /**
@@ -28,7 +29,9 @@ use Symfony\Component\Clock\Clock;
  *   others). A prompt read from the cache is cheaper; that is not assumed.
  * - A call whose context can pass the model's long-context limit
  *   ({@see ModelCatalog::contextPricing()}) is priced at the rates above it,
- *   input and answer. The limit is compared at {@see TIER_CHARS_PER_TOKEN}
+ *   input and answer, in the unit billing reads them in
+ *   ({@see LongContextTier::unitOf()}): per million tokens, also on a row
+ *   an operator priced per thousand. The limit is compared at {@see TIER_CHARS_PER_TOKEN}
  *   characters per token, fewer than the estimate counts with, so text of
  *   three to four characters a token reaches the higher rates in the
  *   estimate before it does in the bill.
@@ -101,8 +104,8 @@ final readonly class ChatRunRates
             max(0.0, $in),
             self::micro($answer),
             $tier['threshold_tokens'] * self::TIER_CHARS_PER_TOKEN,
-            max($in, CostCalculationService::normaliseToPerUnit($tier['price_in_above'], $model->getInUnit()) * $perChar),
-            max(self::micro($answer), self::micro(CostCalculationService::normaliseToPerUnit($tier['price_out_above'], $model->getOutUnit()) * $perAnswer)),
+            max($in, CostCalculationService::normaliseToPerUnit($tier['price_in_above'], LongContextTier::unitOf($model->getInUnit())) * $perChar),
+            max(self::micro($answer), self::micro(CostCalculationService::normaliseToPerUnit($tier['price_out_above'], LongContextTier::unitOf($model->getOutUnit())) * $perAnswer)),
         );
     }
 

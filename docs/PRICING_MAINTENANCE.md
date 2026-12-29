@@ -48,7 +48,7 @@ Tokens are billed only at a unit that counts tokens: `per1m`/`per1mtokens` (÷1e
 
 The cache-read price is always per million tokens, whatever the input unit of the row is: `cache_read_price_per_1M` on the model, `BCACHEPRICEIN` in the price history and `cache_price_in_above` of a long-context tier are all written that way. A row priced `per1k` with a cache-read price of `0.30` bills cached tokens at $0.30 per million. Cached tokens with such a price are billed at it on every row; cached tokens without one pay a share of the input price and are refused together with it.
 
-The rates of a long-context tier (`ModelCatalog::CONTEXT_PRICING`) are per million tokens as well. Above the limit a row takes them together with their unit (`LongContextTier::ratesOf()`): a row priced `per1k` or `per1` is billed at the tier's rates per million, and its price snapshot says `per1M` for that request. A side whose unit counts no tokens keeps its unit, so it is refused as described above and not billed at the tier's rate.
+The rates of a long-context tier (`ModelCatalog::CONTEXT_PRICING`) are per million tokens as well. Above the limit a row takes them together with their unit (`LongContextTier::ratesOf()`): a row priced `per1k` or `per1` is billed at the tier's rates per million, and its price snapshot says `per1M` for that request. A side whose unit counts no tokens keeps its unit, so it is refused as described above and not billed at the tier's rate. The budget estimate of a chat run (`ChatRunRates`) reads the tier's rates in the same unit (`LongContextTier::unitOf()`), so it is an estimate of that bill.
 
 ## Verification playbook (do this for EVERY model)
 
