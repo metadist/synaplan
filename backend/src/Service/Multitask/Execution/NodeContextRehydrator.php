@@ -7,6 +7,7 @@ namespace App\Service\Multitask\Execution;
 use App\Entity\Message;
 use App\Entity\SavedTaskRun;
 use App\Repository\MessageRepository;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\Multitask\Execution\Runner\FileAnalysisRunner;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\TaskPlanStore;
@@ -20,6 +21,7 @@ final readonly class NodeContextRehydrator
     public function __construct(
         private TaskPlanStore $planStore,
         private MessageRepository $messages,
+        private SharedChats $shared,
     ) {
     }
 
@@ -67,7 +69,8 @@ final readonly class NodeContextRehydrator
             [],
             Message::personOf($message),
             $classification,
-            $options,
+            // Asked again: another person may have joined the chat since the plan paused.
+            $this->shared->turnOptions($message) + $options,
             $planCapabilities,
         );
 

@@ -249,7 +249,7 @@ final class ProjectExportAttackTest extends KernelTestCase
         }
         self::assertSame("# Notes\n\n- Grey it is (2026-12-01 10:00)\n- White is out (2026-12-01 10:00)\n", $zip->getFromName('notes.md'));
         self::assertSame([null, null, null], array_column($this->projectJson($zip)['items'], 'createdBy'));
-        self::assertStringContainsString("\n## Member · 20231114221320\n\nAnd in white?\n", (string) $zip->getFromName('chats/Tiles.md'));
+        self::assertStringContainsString("\n## Another person · 20231114221320\n\nAnd in white?\n", (string) $zip->getFromName('chats/Tiles.md'));
     }
 
     /** "You" is the person who takes the ZIP. What another member asked carries that member's name. */

@@ -561,6 +561,9 @@ writing into calendars (§0 #103).
   chat of a project can get "Can write" before PJ20 (§0 #71 changed), the
   answers come one after the other (§0 #37), and the sender's model answers
   (§0 #67).
+- **2026-12-28 (built):** part 2 holds who may write and what a shared
+  chat does not see. The order of the answers (§0 #37) is built as well and
+  proposed as part 3, because both together are about 3,000 new lines.
 
 ### PJ13 — names on messages and "Can write" in the share dialog
 

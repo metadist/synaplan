@@ -28,6 +28,7 @@ use App\Service\Chat\Loop\ChatRunStore;
 use App\Service\Chat\Loop\FacadeChatRunModel;
 use App\Service\Chat\Loop\MessengerChatRunUnitBus;
 use App\Service\ModelConfigService;
+use App\Tests\Support\ChatOfOnePerson;
 use App\Tests\Unit\Service\Run\MemoryRunKeys;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -297,7 +298,7 @@ final class ChatRunEdgesTest extends TestCase
         return new ChatRunStarter(
             new ChatRunStore($keys, $clock),
             new MessengerChatRunUnitBus($bus),
-            new ChatRunRecords($runs, $clock, new IncognitoSessions(new MemoryRunKeys($clock))),
+            new ChatRunRecords($runs, $clock, new IncognitoSessions(new MemoryRunKeys($clock)), ChatOfOnePerson::writers()),
             new ChatRunEvents($keys),
             new ChatLoopConfig($this->createStub(ConfigRepository::class), $env),
             $clock,

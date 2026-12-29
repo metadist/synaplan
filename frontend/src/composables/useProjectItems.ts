@@ -80,6 +80,21 @@ function useUndoOffer(): OfferUndo {
   }
 }
 
+/** What a yes to several proposals did, by the items the server changed: some may have been left alone. */
+function doneByYes(asked: BoardItem[], answered: BoardItem[]): string {
+  if (answered.every((item) => item.state === 'dropped')) return 'projects.items.removedAll'
+  const isNew = new Set(asked.filter((item) => item.state === 'proposed').map((item) => item.id))
+  return answered.every((item) => isNew.has(item.id))
+    ? 'projects.items.addedAll'
+    : 'projects.items.acceptedAll'
+}
+
+/** What the answer to one proposal did. */
+function doneByAnswer(isNew: boolean, yes: boolean, answered: BoardItem): string {
+  if (!yes) return isNew ? 'projects.items.rejected' : 'projects.items.changeRejected'
+  return answered.state === 'dropped' ? 'projects.items.removed' : 'projects.items.changeAccepted'
+}
+
 /** One answer to several proposals of a project, and the Undo of a yes or no. */
 function useProposalAnswers(
   projectId: Ref<string>,
@@ -129,7 +144,7 @@ function useProposalAnswers(
     const answered = await send(project, ids, yes ? 'accept' : 'reject')
     if (!answered || answered.length === 0) return
     const count = answered.length
-    const key = yes ? 'projects.items.addedAll' : 'projects.items.rejectedAll'
+    const key = yes ? doneByYes(items, answered) : 'projects.items.rejectedAll'
     offerBack(project, answered, t(key, { count }, count))
   }
 
@@ -202,18 +217,14 @@ export function useProjectItems(projectId: Ref<string>): ProjectItems {
   /** Yes or no to an item the AI proposed, or to a change it proposed to one. */
   async function answer(item: BoardItem, yes: boolean): Promise<void> {
     const project = projectId.value
-    const answered =
-      item.state === 'proposed'
-        ? await change(item, { state: yes ? 'open' : 'dropped' })
-        : await change(item, { proposedChange: yes ? 'accept' : 'reject' })
-    // A no leaves nothing on the page to correct it with.
-    if (answered && !yes) {
-      offerBack(project, [answered], t('projects.items.rejected', { title: item.title }))
-    }
-    // Nor does a yes to removing it.
-    if (yes && answered?.state === 'dropped') {
-      offerUndo(t('projects.items.removed', { title: item.title }), () => restore(project, item))
-    }
+    const isNew = item.state === 'proposed'
+    const answered = isNew
+      ? await change(item, { state: yes ? 'open' : 'dropped' })
+      : await change(item, { proposedChange: yes ? 'accept' : 'reject' })
+    if (!answered) return
+    // Only a yes to a new entry needs no way back: it stands on the page with its cross.
+    if (isNew && yes) return
+    offerBack(project, [answered], t(doneByAnswer(isNew, yes, answered), { title: answered.title }))
   }
 
   /** Back on the board as it was: open, and done again when it was done. */

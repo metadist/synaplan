@@ -1710,10 +1710,16 @@
       "fromGoneFile": "Artık projede olmayan bir dosyadan",
       "fromPasted": "Sohbetteki bir metinden veya dosyadan",
       "addAll": "Tümünü ekle ({count})",
+      "removeAll": "Tümünü kaldır ({count})",
+      "acceptAll": "Tümünü kabul et ({count})",
       "rejectAll": "Tümünü reddet ({count})",
       "addedAll": "{count} öneri eklendi. | {count} öneri eklendi.",
+      "removedAll": "{count} kayıt kaldırıldı. | {count} kayıt kaldırıldı.",
+      "acceptedAll": "{count} öneri kabul edildi. | {count} öneri kabul edildi.",
       "rejectedAll": "{count} öneri reddedildi. | {count} öneri reddedildi.",
       "rejected": "“{title}” reddedildi.",
+      "changeAccepted": "“{title}” değiştirildi.",
+      "changeRejected": "“{title}” olduğu gibi kalıyor.",
       "answerKept": "{count} kayıt bu arada değişti ve olduğu gibi kalıyor. | {count} kayıt bu arada değişti ve olduğu gibi kalıyor.",
       "quick": {
         "placeholder": {

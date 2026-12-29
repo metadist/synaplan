@@ -35,10 +35,11 @@ final readonly class DocumentCombineService
     }
 
     /**
-     * @param list<int> $fileIds
-     * @param bool      $ephemeral true in an incognito chat: the PDF stays out of the Files list and the reaper deletes it
+     * @param list<int>  $fileIds
+     * @param bool       $ephemeral true in an incognito chat: the PDF stays out of the Files list and the reaper deletes it
+     * @param list<File> $ofOthers  the files among them that belong to somebody else; the caller took them from a chat the person writes in with them
      */
-    public function combineToPdf(User $user, array $fileIds, ?string $filename = null, bool $ephemeral = false): File
+    public function combineToPdf(User $user, array $fileIds, ?string $filename = null, bool $ephemeral = false, array $ofOthers = []): File
     {
         $ids = array_values(array_unique(array_map(static fn (mixed $id): int => (int) $id, $fileIds)));
         if (count($ids) < 2) {
@@ -48,7 +49,7 @@ final readonly class DocumentCombineService
             throw new DocumentCombineException('too_many', 'Too many files to combine', 400);
         }
 
-        $found = $this->fileRepository->findByUserAndIds($user->getId(), $ids);
+        $found = [...$this->fileRepository->findByUserAndIds($user->getId(), $ids), ...$ofOthers];
         $byId = [];
         foreach ($found as $file) {
             $byId[$file->getId()] = $file;

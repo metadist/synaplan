@@ -415,7 +415,7 @@ final readonly class ChatRunFileTools
     /** @return array{int, int, ?string} */
     private function where(ChatRunScope $scope): array
     {
-        return [(int) $scope->user->getId(), $scope->chatId(), $scope->project?->groupKey];
+        return [$scope->accountId(), $scope->chatId(), $scope->project?->groupKey];
     }
 
     private function line(File $file): string

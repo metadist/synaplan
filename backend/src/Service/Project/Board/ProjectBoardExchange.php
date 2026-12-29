@@ -18,7 +18,8 @@ use Psr\Clock\ClockInterface;
 /**
  * The last exchange of a chat as the board's extraction reads it: the
  * newest answer and the person's message before it, read from the chat as
- * it is stored and only for the chat's owner.
+ * it is stored and only for the chat's owner. What somebody else asked in
+ * the chat, and the answer to it, is passed over.
  *
  * A person who writes on before the job runs does not lose that exchange:
  * their newer messages are passed over while the answer is fresh. An old
@@ -60,8 +61,7 @@ final readonly class ProjectBoardExchange
 
         $answer = null;
         $waiting = false;
-        /** @var list<Message> $rows */
-        $rows = array_reverse($this->messages->findChatHistory($userId, $chatId, self::RECENT, self::RECENT_CHARS));
+        $rows = $this->recent($chatId, $userId);
         foreach ($rows as $at => $message) {
             // The request behind "Continue response" is not something the person said.
             if ($message->isHidden() || $message->isContinuationRequest() || '' === trim($message->getText())) {
@@ -133,8 +133,7 @@ final readonly class ProjectBoardExchange
         }
 
         $reply = null;
-        /** @var Message $message */
-        foreach (array_reverse($this->messages->findChatHistory($userId, $chatId, self::RECENT, self::RECENT_CHARS)) as $message) {
+        foreach ($this->recent($chatId, $userId) as $message) {
             if ('OUT' === $message->getDirection() && $message->getMeta(ChatRunDelivery::META) === $runId) {
                 $reply = $message;
 
@@ -148,5 +147,14 @@ final readonly class ProjectBoardExchange
         }
 
         return null;
+    }
+
+    /** @return list<Message> the person's own messages and the answers to them, newest first */
+    private function recent(int $chatId, int $userId): array
+    {
+        return array_values(array_filter(
+            array_reverse($this->messages->findChatHistory($userId, $chatId, self::RECENT, self::RECENT_CHARS)),
+            static fn (Message $message): bool => Message::personOf($message) === $userId,
+        ));
     }
 }

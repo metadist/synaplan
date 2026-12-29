@@ -31,6 +31,7 @@ final class ChatRunPdfsTest extends TestCase
 {
     private const RUN_ID = '01JD6Q3Z8Y9X7W6V5T4S3R2Q1P';
     private const USER = 7;
+    private const OWNER = 70;
     private const CHAT = 11;
     private const INCOMING = 90;
 
@@ -131,11 +132,42 @@ final class ChatRunPdfsTest extends TestCase
         }
     }
 
-    private function tool(?DocumentExportService $export = null, ?DocumentCombineService $combine = null, ?GeneratedDocumentStore $store = null): ChatRunPdfs
+    /** The files lie in the account of the chat; the PDF belongs to the person who asked for it. */
+    public function testWhereSeveralPeopleWriteAPdfOfAFileOfSomebodyElseBelongsToTheAsker(): void
+    {
+        $this->incoming->setUserId(self::OWNER)->setAuthorId(self::USER);
+        $export = $this->createStub(DocumentExportService::class);
+        $export->method('isEnabled')->willReturn(true);
+        $export->method('exportToPdf')->willReturn('/tmp/concept.export.pdf');
+        $store = $this->createMock(GeneratedDocumentStore::class);
+        $store->expects(self::once())->method('storePdfFor')
+            ->willReturnCallback(function (File $source, string $path, string $text, bool $ephemeral, bool $keepOriginal, ?int $ownerId): File {
+                self::assertSame([55, self::USER], [$source->getId(), $ownerId]);
+
+                return $this->file(70, 'Concept.pdf', 'pdf');
+            });
+        $combine = $this->createMock(DocumentCombineService::class);
+        $combine->expects(self::once())->method('combineToPdf')
+            ->willReturnCallback(function (User $user, array $ids, ?string $filename, bool $ephemeral, array $ofOthers): File {
+                self::assertSame([self::USER, [55, 56]], [$user->getId(), $ids]);
+                self::assertSame([55], array_map(static fn (File $file): ?int => $file->getId(), $ofOthers));
+
+                return $this->file(71, 'Pack.pdf', 'pdf');
+            });
+        $tool = $this->tool($export, $combine, $store, account: self::OWNER);
+
+        self::assertFalse($tool->run($this->scope(shared: true), $this->state(), ChatRunPdfs::EXPORT, ['file_id' => 55])->failed);
+        self::assertFalse($tool->run($this->scope(shared: true), $this->state(), ChatRunPdfs::COMBINE, ['file_ids' => [55, 56]])->failed);
+        self::assertSame(ChatRunPdfs::NOT_IN_CHAT, $tool->run($this->scope(shared: true), $this->state(), ChatRunPdfs::EXPORT, ['file_id' => 999])->text);
+        self::assertSame(ChatRunPdfs::NOT_IN_CHAT, $tool->run($this->scope(), $this->state(), ChatRunPdfs::EXPORT, ['file_id' => 55])->text, 'only where several people write');
+    }
+
+    /** @param int $account whose chat it is; file 56 is always the asker's own, the others are of this account */
+    private function tool(?DocumentExportService $export = null, ?DocumentCombineService $combine = null, ?GeneratedDocumentStore $store = null, int $account = self::USER): ChatRunPdfs
     {
         $files = $this->createStub(ChatFileRepository::class);
-        $files->method('findInChat')->willReturnCallback(fn (int $userId, int $chatId, ?string $groupKey, int $id): ?File => self::USER === $userId && self::CHAT === $chatId && \in_array($id, [55, 56, 57], true)
-            ? $this->file($id, 57 === $id ? 'Scan.pdf' : 'Concept.docx', 57 === $id ? 'pdf' : 'docx')
+        $files->method('findInChat')->willReturnCallback(fn (int $userId, int $chatId, ?string $groupKey, int $id): ?File => $account === $userId && self::CHAT === $chatId && \in_array($id, [55, 56, 57], true)
+            ? $this->file($id, 57 === $id ? 'Scan.pdf' : 'Concept.docx', 57 === $id ? 'pdf' : 'docx', 56 === $id ? self::USER : $account)
             : null);
         $messages = $this->createStub(MessageRepository::class);
         $messages->method('find')->willReturnCallback(fn (int $id): ?Message => self::INCOMING === $id ? $this->incoming : null);
@@ -149,10 +181,11 @@ final class ChatRunPdfsTest extends TestCase
         );
     }
 
-    private function file(int $id, string $name, string $type): File
+    private function file(int $id, string $name, string $type, int $owner = self::USER): File
     {
         $file = $this->createStub(File::class);
         $file->method('getId')->willReturn($id);
+        $file->method('getUserId')->willReturn($owner);
         $file->method('getFileName')->willReturn($name);
         $file->method('getFileType')->willReturn($type);
         $file->method('getFileText')->willReturn('text');
@@ -160,14 +193,15 @@ final class ChatRunPdfsTest extends TestCase
         return $file;
     }
 
-    private function scope(): ChatRunScope
+    private function scope(bool $shared = false): ChatRunScope
     {
         $user = $this->createStub(User::class);
         $user->method('getId')->willReturn(self::USER);
         $chat = $this->createStub(Chat::class);
         $chat->method('getId')->willReturn(self::CHAT);
+        $chat->method('getUserId')->willReturn(self::OWNER);
 
-        return new ChatRunScope($user, $chat, null);
+        return new ChatRunScope($user, $chat, null, shared: $shared);
     }
 
     private function state(): ChatRunState

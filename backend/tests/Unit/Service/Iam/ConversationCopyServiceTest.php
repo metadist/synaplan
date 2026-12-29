@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Service\Iam;
 
 use App\Entity\Chat;
 use App\Entity\Message;
+use App\Entity\MessageMeta;
 use App\Entity\User;
 use App\Repository\FileRepository;
 use App\Repository\MessageRepository;
@@ -88,6 +89,28 @@ final class ConversationCopyServiceTest extends TestCase
             [$copied[0]->getUserId(), $copied[0]->authorId(), Message::personOf($copied[0])],
             'the copy holds no user id of the chat it came from, and a turn on it runs for its new account',
         );
+    }
+
+    /** The copy is a chat of one person, and their memory learns from it: only from what they wrote themself. */
+    public function testWhatOthersWroteStaysOutOfTheMemoryOfWhoeverCopiesTheChat(): void
+    {
+        $em = $this->createStub(EntityManagerInterface::class);
+        $messages = $this->createStub(MessageRepository::class);
+        $files = $this->createStub(FileRepository::class);
+        $row = static fn (string $direction, ?int $person): Message => (new Message())->setUserId(1)->setAuthorId($person)->setTrackingId(10)->setDirection($direction)->setText('Two metres.')->setFile(0);
+        $messages->method('findBy')->willReturn([$row('IN', null), $row('OUT', null), $row('IN', 3), $row('IN', 7), $row('OUT', 7)]);
+        $files->method('findBy')->willReturn([]);
+        $persisted = [];
+        $em->method('persist')->willReturnCallback(static function (object $entity) use (&$persisted): void {
+            $persisted[] = $entity;
+        });
+
+        $member = $this->createStub(User::class);
+        $member->method('getId')->willReturn(7);
+        (new ConversationCopyService($em, $messages, $files))->copyForUser((new Chat())->setUserId(1)->setTitle('Written together'), $member);
+
+        $copied = array_values(array_filter($persisted, static fn (object $e): bool => $e instanceof Message));
+        self::assertSame(['0', '0', '0', null, null], array_map(static fn (Message $m): ?string => $m->getMeta(MessageMeta::KEY_PROJECT), $copied));
     }
 
     public function testCopyStripsOwnerMemoryReferencesFromMessageText(): void

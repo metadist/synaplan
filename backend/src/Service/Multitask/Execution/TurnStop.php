@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Multitask\Execution;
 
+use App\Entity\Message;
 use App\Service\Exception\StreamCancelledException;
 use App\Service\Media\MediaCancellationStore;
 
@@ -31,7 +32,7 @@ final readonly class TurnStop
             return;
         }
 
-        if ($this->cancellations->isCancelled(trim((string) $trackId))) {
+        if ($this->cancellations->isCancelled(Message::personOf($context->message), trim((string) $trackId))) {
             throw new StreamCancelledException('Stream cancelled by user');
         }
     }

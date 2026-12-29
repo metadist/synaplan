@@ -83,6 +83,23 @@ final class VoiceTranscriptWriterTest extends TestCase
         self::assertSame($question, $writer->record($this->session(), $turn));
     }
 
+    /** What somebody else wrote in the chat is no turn of this call, however much it reads the same. */
+    public function testACallNeverChangesWhatSomebodyElseWrote(): void
+    {
+        $theirs = (new Message())->setUserId(4)->setAuthorId(9)->setDirection('IN')->setText('Draw a fox');
+        $theirs->setMeta('voice_session_id', '77');
+        [$writer, $em] = $this->writer([$theirs]);
+        $em->expects($this->once())->method('persist')->with($this->isInstanceOf(Message::class));
+
+        $stored = $writer->record($this->session(), [
+            ['role' => 'user', 'text' => 'Draw a fox in the snow', 'startMs' => 0, 'endMs' => 0],
+        ]);
+
+        self::assertNotSame($theirs, $stored);
+        self::assertSame('Draw a fox', $theirs->getText());
+        self::assertSame(4, $stored?->authorId());
+    }
+
     /**
      * A typed message is never folded into a spoken turn that happens to
      * read the same, and one with only files still gets its row.

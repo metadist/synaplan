@@ -8,6 +8,7 @@ use App\Entity\Message;
 use App\Repository\MessageRepository;
 use App\Service\Message\ConversationSummaryService;
 use App\Service\Message\Processing\TurnHistoryLoader;
+use App\Tests\Support\ChatOfOnePerson;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -56,7 +57,7 @@ final class TurnHistoryAgainTest extends TestCase
         ]);
         $summaries = (new \ReflectionClass(ConversationSummaryService::class))->newInstanceWithoutConstructor();
 
-        return new TurnHistoryLoader($repository, $summaries, new NullLogger());
+        return new TurnHistoryLoader($repository, $summaries, new NullLogger(), ChatOfOnePerson::shared());
     }
 
     private function current(): Message

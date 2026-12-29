@@ -93,6 +93,18 @@ final class ProjectCalendarControllerTest extends WebTestCase
         self::assertStringContainsString('DTSTART;TZID=Europe/Berlin:20270111T180000', (string) $this->client->getResponse()->getContent());
     }
 
+    public function testASeriesIsWrittenInAZoneTheScreenGivesByItsOlderName(): void
+    {
+        $project = $this->signedInProject();
+        $id = $this->createDate($project, ['title' => 'Yoga', 'startAt' => '2027-01-11T17:00:00Z', 'rrule' => 'FREQ=WEEKLY;BYDAY=MO']);
+
+        $this->download($project, $id, '?timezone=Asia/Calcutta');
+
+        $file = (string) $this->client->getResponse()->getContent();
+        self::assertStringContainsString('DTSTART;TZID=Asia/Calcutta:20270111T223000', $file);
+        self::assertStringContainsString("TZID:Asia/Calcutta\r\n", $file, 'the file describes the zone it names');
+    }
+
     public function testAnUnknownZoneIsIgnored(): void
     {
         $project = $this->signedInProject();

@@ -6,18 +6,22 @@ namespace App\Service\Iam\ResourceKind;
 
 use App\Entity\Chat;
 use App\Entity\ModerationBlock;
+use App\Entity\Share;
 use App\Repository\ChatRepository;
 use App\Repository\ModerationBlockRepository;
+use App\Service\Chat\Shared\WritableChats;
 use App\Service\Iam\ConversationFeedbackCleanup;
 use App\Service\Iam\Exception\ShareNotAllowedException;
 use App\Service\Iam\Permission;
 use App\Service\Moderation\ContentBlockedException;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
- * Conversation identity is BCHATS.BID. Shareable permissions in v1: read, use.
+ * Conversation identity is BCHATS.BID. Shareable permissions: read and use, and
+ * edit ("Can write") for a chat in a project ({@see WritableChats}).
  */
-final readonly class ConversationKind implements ShareableResourceKindInterface
+final readonly class ConversationKind implements ShareableResourceKindInterface, ChecksEachGrant
 {
     public const KEY = 'conversation';
 
@@ -26,6 +30,8 @@ final readonly class ConversationKind implements ShareableResourceKindInterface
         private ConversationFeedbackCleanup $feedbackCleanup,
         private LoggerInterface $logger,
         private ModerationBlockRepository $moderationBlocks,
+        // Every write to the database builds all kinds; only a new share asks this.
+        #[Autowire(lazy: true)] private WritableChats $writable,
     ) {
     }
 
@@ -121,6 +127,25 @@ final readonly class ConversationKind implements ShareableResourceKindInterface
     public function supportedPermissions(): array
     {
         return [Permission::Read, Permission::Use];
+    }
+
+    /**
+     * Writing is for people and groups, in a project chat, while writing
+     * together is on for the owner. Without the switch the refusal is the one
+     * for a level this kind does not have.
+     */
+    public function assertGrantable(string $resourceId, string $subjectType, Permission $level): void
+    {
+        $chat = $this->findChat($resourceId);
+        if (Permission::Edit !== $level || null === $chat || !$this->writable->isOnFor($chat)) {
+            throw KindVeto::unsupported($level);
+        }
+        if (Share::SUBJECT_EVERYONE === $subjectType) {
+            throw new ShareNotAllowedException('This chat cannot be shared with everyone to write in. Choose people or groups.');
+        }
+        if (!$this->writable->accepts($chat)) {
+            throw new ShareNotAllowedException('This chat cannot be shared to write in. Only a chat in a project can.');
+        }
     }
 
     /**

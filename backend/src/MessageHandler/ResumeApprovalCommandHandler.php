@@ -114,6 +114,12 @@ final readonly class ResumeApprovalCommandHandler
             return;
         }
 
+        if ($this->continuation->isForSharedChat($approval)) {
+            $this->fail($approval, 'chat_shared', null);
+
+            return;
+        }
+
         $descriptor = $this->registry->get($approval->getOwnerId(), $approval->getTool());
         if (null === $descriptor) {
             $this->logger->warning('ResumeApproval: tool left the registry', ['tool' => $approval->getTool()]);

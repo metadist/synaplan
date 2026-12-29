@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Chat\Stream;
 
+use App\Repository\UserRepository;
 use App\Service\Chat\Stream\StreamFailureReporter;
 use App\Service\Chat\Stream\StreamMessageMeta;
 use App\Service\Message\ChatErrorNotifier;
@@ -27,6 +28,8 @@ class StreamCancellationTest extends TestCase
 
     protected function setUp(): void
     {
+        $users = $this->createStub(UserRepository::class);
+        $users->method('exists')->willReturn(true);
         $this->failures = new StreamFailureReporter(
             $this->createStub(EntityManagerInterface::class),
             $this->createStub(ChatErrorPresenter::class),
@@ -35,6 +38,7 @@ class StreamCancellationTest extends TestCase
             $this->createStub(ModelConfigService::class),
             new StreamMessageMeta(new NullLogger()),
             new NullLogger(),
+            $users,
         );
     }
 

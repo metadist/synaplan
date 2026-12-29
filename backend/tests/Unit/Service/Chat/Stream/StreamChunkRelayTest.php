@@ -20,6 +20,7 @@ final class StreamChunkRelayTest extends TestCase
         return new StreamChunkRelay(
             $this->createStub(SseWriter::class),
             $this->createStub(MediaCancellationStore::class),
+            7,
             '',
             fn (): int => $this->now,
         );
@@ -172,7 +173,7 @@ final class StreamChunkRelayTest extends TestCase
             $sent->append([$status, $data['chunk'] ?? null]);
         });
 
-        return [new StreamChunkRelay($sse, $this->createStub(MediaCancellationStore::class), '', fn (): int => $this->now, new ContinuationSeam($written)), $sent];
+        return [new StreamChunkRelay($sse, $this->createStub(MediaCancellationStore::class), 7, '', fn (): int => $this->now, new ContinuationSeam($written)), $sent];
     }
 
     public function testAContinuationKeepsTheDurationAlreadyStored(): void

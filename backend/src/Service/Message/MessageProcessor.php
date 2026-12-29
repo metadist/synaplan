@@ -6,6 +6,7 @@ namespace App\Service\Message;
 
 use App\AI\Exception\ProviderException;
 use App\Entity\Message;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\Exception\StreamCancelledException;
 use App\Service\Exception\VisionModelRequiredException;
 use App\Service\Infrastructure\PerfTimer;
@@ -39,6 +40,7 @@ final readonly class MessageProcessor
         private TurnWebSearch $webSearch,
         private TurnDispatcher $dispatcher,
         private LoggerInterface $logger,
+        private SharedChats $shared,
         private ?AutoResearchTurn $autoResearch = null,
         private ?FreshInfoRetry $freshInfo = null,
     ) {
@@ -68,7 +70,7 @@ final readonly class MessageProcessor
             $perfTimer->stop('preprocess');
 
             $isAgainRequest = !empty($options['is_again']);
-            $options = $this->classifications->pinAgent($message, $options);
+            $options = $this->shared->turnOptions($message) + $this->classifications->pinAgent($message, $options);
             $hasFixedPrompt = TurnClassificationResolver::hasFixedPrompt($options);
             $sorting = [null, null, null];
 
@@ -172,7 +174,7 @@ final readonly class MessageProcessor
             [$message, $preprocessed] = $this->preprocess($message, $status);
 
             $isAgainRequest = !empty($options['is_again']);
-            $options = $this->classifications->pinAgent($message, $options);
+            $options = $this->shared->turnOptions($message) + $this->classifications->pinAgent($message, $options);
             $hasFixedPrompt = TurnClassificationResolver::hasFixedPrompt($options);
             $sorting = [null, null, null];
             if (!$hasFixedPrompt && !$isAgainRequest) {

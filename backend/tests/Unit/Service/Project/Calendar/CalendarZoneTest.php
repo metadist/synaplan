@@ -37,7 +37,7 @@ final class CalendarZoneTest extends TestCase
      */
     public static function zones(): iterable
     {
-        foreach (['Europe/Berlin', 'America/New_York', 'Australia/Lord_Howe', 'America/Santiago', 'Africa/Cairo', 'Africa/Casablanca', 'Europe/Istanbul', 'Asia/Kolkata', 'Asia/Jerusalem'] as $zone) {
+        foreach (['Europe/Berlin', 'America/New_York', 'Australia/Lord_Howe', 'America/Santiago', 'Africa/Cairo', 'Africa/Casablanca', 'Europe/Istanbul', 'Asia/Kolkata', 'Asia/Calcutta', 'Europe/Kiev', 'Asia/Jerusalem'] as $zone) {
             yield $zone => [$zone, '2027-02-01 09:00'];
         }
         yield 'a series that began when Istanbul still changed its clocks' => ['Europe/Istanbul', '2014-02-01 09:00'];

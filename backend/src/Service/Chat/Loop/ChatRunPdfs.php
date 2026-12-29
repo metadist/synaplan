@@ -101,7 +101,7 @@ final readonly class ChatRunPdfs
             return ChatToolResult::failed(self::NO_ENGINE);
         }
         $path = $this->export->exportToPdf($source);
-        $pdf = null === $path ? null : $this->store->storePdfFor($source, $path, $source->getFileText(), null !== $state->incognito);
+        $pdf = null === $path ? null : $this->store->storePdfFor($source, $path, $source->getFileText(), null !== $state->incognito, ownerId: $state->userId);
         if (null === $pdf) {
             return ChatToolResult::failed(self::NOT_CONVERTED);
         }
@@ -126,15 +126,20 @@ final readonly class ChatRunPdfs
             return ChatToolResult::failed(self::TOO_MANY);
         }
         // Every file is checked against the chat here: the service below only knows the owner.
+        $ofOthers = [];
         foreach ($ids as $id) {
-            if (null === $this->inChat($scope, $id)) {
+            $file = $this->inChat($scope, $id);
+            if (null === $file) {
                 return ChatToolResult::failed(self::NOT_IN_CHAT);
+            }
+            if ($file->getUserId() !== $state->userId) {
+                $ofOthers[] = $file;
             }
         }
 
         $name = \is_string($args['filename'] ?? null) ? trim(preg_replace('/[^\p{L}\p{N} _-]+/u', ' ', $args['filename']) ?? '') : '';
         try {
-            $pdf = $this->combine->combineToPdf($scope->user, $ids, '' !== $name ? mb_substr($name, 0, 80) : null);
+            $pdf = $this->combine->combineToPdf($scope->user, $ids, '' !== $name ? mb_substr($name, 0, 80) : null, ofOthers: $ofOthers);
         } catch (DocumentCombineException $e) {
             return ChatToolResult::failed(match ($e->reason) {
                 'too_few' => self::TOO_FEW,

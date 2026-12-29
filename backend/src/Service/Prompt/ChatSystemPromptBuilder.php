@@ -8,6 +8,7 @@ use App\Entity\File;
 use App\Entity\Message;
 use App\Entity\Model;
 use App\Entity\User;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\File\ConnectedFolderReadHonestyPrompt;
 use App\Service\File\ConversationFile;
 use App\Service\File\ConversationFileCatalog;
@@ -166,6 +167,7 @@ final readonly class ChatSystemPromptBuilder
                 $isWidget,
                 $docsHits,
                 $modelId,
+                empty($options[SharedChats::TURN_OPTION]),
             ),
             'docs' => $docsList,
         ];

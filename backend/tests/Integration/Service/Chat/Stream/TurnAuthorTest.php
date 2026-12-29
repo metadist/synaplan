@@ -57,7 +57,7 @@ final class TurnAuthorTest extends KernelTestCase
         parent::tearDown();
     }
 
-    public function testAPersonsMessageNamesThemAndItsAnswerNamesNobody(): void
+    public function testAPersonsMessageAndItsAnswerNameThem(): void
     {
         $processor = $this->createMock(MessageProcessor::class);
         $processor->method('processStream')->willReturnCallback(static function (Message $message, callable $stream): array {
@@ -76,7 +76,7 @@ final class TurnAuthorTest extends KernelTestCase
         $person = (int) $this->person->getId();
         self::assertSame([
             ['BDIRECT' => 'IN', 'BUSERID' => $person, 'BAUTHORID' => $person],
-            ['BDIRECT' => 'OUT', 'BUSERID' => $person, 'BAUTHORID' => null],
+            ['BDIRECT' => 'OUT', 'BUSERID' => $person, 'BAUTHORID' => $person],
         ], $this->rows());
     }
 
@@ -92,7 +92,11 @@ final class TurnAuthorTest extends KernelTestCase
         ] as $caller) {
             $turn = $this->turn($caller);
             $state = new StreamTurnState($turn, new PerfTimer(), ['id' => null, 'name' => null, 'provider' => null]);
-            $this->quietly(static fn (SseWriter $sse) => static::getContainer()->get(StreamTurnPreparer::class)->prepare($sse, $turn, $state));
+            $this->quietly(static function (SseWriter $sse) use ($turn, $state): void {
+                $preparer = static::getContainer()->get(StreamTurnPreparer::class);
+                self::assertTrue($preparer->admit($sse, $turn, $state));
+                $preparer->prepare($sse, $turn, $state);
+            });
         }
 
         $stored = ['BDIRECT' => 'IN', 'BUSERID' => (int) $this->person->getId(), 'BAUTHORID' => null];

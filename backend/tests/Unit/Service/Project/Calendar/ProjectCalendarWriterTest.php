@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Project\Calendar;
 
 use App\Entity\ProjectItem;
+use App\Service\Project\Calendar\CalendarFileSteps;
+use App\Service\Project\Calendar\CalendarZoneClock;
 use App\Service\Project\Calendar\ProjectCalendarWriter;
 use ICal\Event;
 use ICal\ICal;
@@ -69,6 +71,47 @@ final class ProjectCalendarWriterTest extends TestCase
         self::assertStringContainsString('BEGIN:VTIMEZONE', $file);
         $utc = array_map(static fn (Event $event): string => gmdate('Y-m-d H:i', (int) $event->additionalProperties['dtstart_array'][2]), self::readBack($file));
         self::assertSame(['2027-03-15 17:00', '2027-03-22 17:00', '2027-03-29 16:00', '2027-04-05 16:00'], $utc);
+    }
+
+    /**
+     * A zone keeps the name it came with. Calendar programs know the older
+     * name too, and the file describes the zone for one that does not.
+     *
+     * @param list<string> $utc
+     */
+    #[DataProvider('olderNames')]
+    public function testASeriesInAZoneByItsOlderNameKeepsItsHour(string $zone, string $start, string $local, array $utc): void
+    {
+        $date = self::date('Yoga', $start);
+        $date->setRrule('FREQ=WEEKLY;BYDAY=MO;COUNT=4');
+
+        $file = self::write([$date], [], $zone);
+
+        self::assertStringContainsString("\r\nDTSTART;TZID=".$zone.':'.$local."\r\n", $file);
+        self::assertSame(1, preg_match('/^BEGIN:VTIMEZONE\r\nTZID:(.+)\r$/m', $file, $described));
+        self::assertSame($zone, $described[1]);
+        self::assertSame([], Reader::read($file)->validate());
+        self::assertSame($utc, array_map(static fn (Event $event): string => gmdate('Y-m-d H:i', (int) $event->additionalProperties['dtstart_array'][2]), self::readBack($file)));
+        // The same with a name no program knows: what is left is the description.
+        $clock = CalendarZoneClock::of(Reader::read($file)->select('VTIMEZONE')[0]);
+        $steps = new CalendarFileSteps();
+        foreach ($utc as $at) {
+            $moment = new \DateTimeImmutable($at, new \DateTimeZone('UTC'));
+            $wall = new \DateTimeImmutable($moment->setTimezone(new \DateTimeZone($zone))->format('Y-m-d H:i:s'), new \DateTimeZone('UTC'));
+            self::assertSame($moment->setTimezone(new \DateTimeZone($zone))->format('P'), $clock?->at($wall, $steps)?->getName(), $at);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{0: string, 1: string, 2: string, 3: list<string>}>
+     */
+    public static function olderNames(): iterable
+    {
+        yield 'India has no summer time' => ['Asia/Calcutta', '2027-03-15 12:30', '20270315T180000', ['2027-03-15 12:30', '2027-03-22 12:30', '2027-03-29 12:30', '2027-04-05 12:30']];
+        yield 'into summer time' => ['Europe/Kiev', '2027-03-15 16:00', '20270315T180000', ['2027-03-15 16:00', '2027-03-22 16:00', '2027-03-29 15:00', '2027-04-05 15:00']];
+        yield 'out of summer time' => ['Europe/Kiev', '2027-10-18 15:00', '20271018T180000', ['2027-10-18 15:00', '2027-10-25 15:00', '2027-11-01 16:00', '2027-11-08 16:00']];
+        yield 'a name that is no place' => ['US/Eastern', '2027-03-08 23:00', '20270308T180000', ['2027-03-08 23:00', '2027-03-15 22:00', '2027-03-22 22:00', '2027-03-29 22:00']];
+        yield 'a plain offset, its sign the other way round' => ['Etc/GMT-12', '2027-03-15 06:00', '20270315T180000', ['2027-03-15 06:00', '2027-03-22 06:00', '2027-03-29 06:00', '2027-04-05 06:00']];
     }
 
     public function testASeriesInUtcNamesNoZone(): void

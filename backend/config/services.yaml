@@ -277,6 +277,8 @@ parameters:
     env(PROJECTS_BOARD_ENABLED): ''
     env(PROJECTS_CALENDAR_FEED_ENABLED): ''
     env(PROJECTS_EXPORT_ENABLED): ''
+    # Writing together in a project chat. Empty = the stored row decides, off by default.
+    env(PROJECTS_SHARING_ENABLED): ''
     # Research runs. Empty = off. Set to 1 to pin research on.
     env(RESEARCH_ENABLED): ''
     # Chat loop (a chat turn as a run). Empty = the admin row decides, off by default.
@@ -1600,6 +1602,7 @@ services:
             $boardEnvValue: '%env(PROJECTS_BOARD_ENABLED)%'
             $calendarEnvValue: '%env(PROJECTS_CALENDAR_FEED_ENABLED)%'
             $exportEnvValue: '%env(PROJECTS_EXPORT_ENABLED)%'
+            $sharingEnvValue: '%env(PROJECTS_SHARING_ENABLED)%'
 
     App\Service\Project\Export\ProjectExportFiles:
         arguments:

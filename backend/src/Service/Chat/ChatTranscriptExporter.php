@@ -10,31 +10,35 @@ use App\Service\Message\MessageVersionService;
 use App\Service\Usage\ContinuedAnswerUsage;
 
 /**
- * One chat as Markdown, JSON, or a plain-text PDF.
+ * One chat as Markdown, JSON, or a plain-text PDF. "You" is what the reader
+ * of the file wrote, and nobody else's message.
  */
 final class ChatTranscriptExporter
 {
     private const YOU = 'You';
     private const ASSISTANT = 'Assistant';
-    private const MEMBER = 'Member';
+    private const SOMEBODY = 'Another person';
 
     /**
-     * @param list<Message> $messages oldest first
+     * The file for the owner of the chat.
+     *
+     * @param list<Message>                 $messages oldest first
+     * @param (\Closure(int): ?string)|null $nameOf   see {@see self::markdownParts()}
      */
-    public function markdown(Chat $chat, array $messages): string
+    public function markdown(Chat $chat, array $messages, ?\Closure $nameOf = null): string
     {
-        return implode('', iterator_to_array($this->markdownParts($chat->getTitle(), $messages), false));
+        return implode('', iterator_to_array($this->markdownParts($chat->getTitle(), $messages, null, $nameOf), false));
     }
 
     /**
      * The same text piece by piece, for a chat too long to hold at once.
      *
-     * A chat can hold questions of several people. With `$readerId`, only
-     * the reader's own are headed "You"; another person's are headed with
-     * what `$nameOf` says of them, or "Member".
+     * A chat can hold questions of several people. Only the reader's own are
+     * headed "You"; another person's are headed with what `$nameOf` says of
+     * them, or "Another person".
      *
      * @param iterable<Message>             $messages oldest first
-     * @param int|null                      $readerId who the file is written for; null heads every question "You"
+     * @param int|null                      $readerId who the file is written for; null for the account the chat lies in
      * @param (\Closure(int): ?string)|null $nameOf   the name of another person, on one line
      *
      * @return \Generator<int, string>
@@ -83,15 +87,14 @@ final class ChatTranscriptExporter
      */
     private static function asker(Message $message, ?int $readerId, ?\Closure $nameOf): string
     {
-        // Without a reader the file is its owner's, and nobody is looked up.
-        $author = null === $readerId ? null : $message->authorId();
-        if (null === $author || $author === $readerId) {
+        $author = Message::personOf($message);
+        if ($author === ($readerId ?? $message->getUserId())) {
             return self::YOU;
         }
-        $name = null === $nameOf ? null : $nameOf($author);
+        $name = (null === $nameOf ? null : $nameOf($author)) ?? '';
 
-        // A person called "You" or "Assistant" does not speak as the reader or as the AI.
-        return null === $name || \in_array(mb_strtolower($name), [mb_strtolower(self::YOU), mb_strtolower(self::ASSISTANT)], true) ? self::MEMBER : $name;
+        // Letters only: a person called "**You**" or "Assistant" does not speak as the reader or as the AI.
+        return \in_array(mb_strtolower((string) preg_replace('/[^\p{L}]+/u', '', $name)), ['', mb_strtolower(self::YOU), mb_strtolower(self::ASSISTANT)], true) ? self::SOMEBODY : $name;
     }
 
     /**
@@ -125,11 +128,12 @@ final class ChatTranscriptExporter
     }
 
     /**
-     * @param list<Message> $messages
+     * @param list<Message>                 $messages
+     * @param (\Closure(int): ?string)|null $nameOf   see {@see self::markdownParts()}
      */
-    public function pdf(Chat $chat, array $messages): string
+    public function pdf(Chat $chat, array $messages, ?\Closure $nameOf = null): string
     {
-        return (new PlainTextPdf())->render($chat->getTitle() ?: 'Chat', $this->markdown($chat, $messages));
+        return (new PlainTextPdf())->render($chat->getTitle() ?: 'Chat', $this->markdown($chat, $messages, $nameOf));
     }
 
     private function include(Message $message): bool

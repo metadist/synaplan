@@ -152,7 +152,8 @@ final readonly class ProjectBriefUpdater
         $personSpoke = false;
         /** @var Message $message */
         foreach ($this->messages->findChatHistory($userId, $chatId, $messages, $chars) as $message) {
-            if ('' === trim($message->getText())) {
+            // What somebody else asked in this chat, and the answer to it, is not the owner's.
+            if ('' === trim($message->getText()) || Message::personOf($message) !== $userId) {
                 continue;
             }
             $fromPerson = 'IN' === $message->getDirection();

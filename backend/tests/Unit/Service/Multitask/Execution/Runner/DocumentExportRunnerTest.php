@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Service\Multitask\Execution\Runner;
 use App\Entity\File;
 use App\Entity\Message;
 use App\Repository\FileRepository;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\File\ConversationFileCatalog;
 use App\Service\File\GeneratedDocumentStore;
 use App\Service\File\Office\DocumentExportService;
@@ -160,6 +161,28 @@ final class DocumentExportRunnerTest extends TestCase
 
         self::assertFalse($result->isSuccessful());
         self::assertStringContainsString('foreign.xlsx', (string) $result->error);
+    }
+
+    public function testWhereSeveralPeopleWriteTheFileMayBeAnybodysAndThePdfIsTheAskers(): void
+    {
+        $theirs = $this->file(40, 'offer.docx', 'the offer', messageId: 300, userId: 8);
+        $message = (new Message())->setUserId(8)->setAuthorId(7)->setDirection('IN')->setText('als pdf bitte');
+        $export = $this->createMock(DocumentExportService::class);
+        $export->method('isEnabled')->willReturn(true);
+        $export->expects(self::once())->method('exportToPdf')->with($theirs)->willReturn($this->uploadDir.'/offer.export.pdf');
+        $store = $this->createMock(GeneratedDocumentStore::class);
+        $store->expects(self::once())->method('storePdfFor')
+            ->willReturnCallback(function (File $source, string $path, string $text, bool $ephemeral, bool $keepOriginal, ?int $ownerId): File {
+                self::assertSame(7, $ownerId);
+
+                return $this->file(42, 'offer_1.pdf', 'the offer');
+            });
+        $runner = $this->runner($export, $store, $this->repository($theirs), [$theirs]);
+        $node = new TaskNode('n1', Capability::DocumentExport, [], [], ['file' => 'file:40']);
+        $thread = [$this->threadMessage(300)];
+
+        self::assertFalse($runner->run($node, $this->context($message, $thread))->isSuccessful());
+        self::assertTrue($runner->run($node, new NodeContext($message, $thread, 7, ['language' => 'de'], [SharedChats::TURN_OPTION => true]))->isSuccessful());
     }
 
     public function testCapabilityIsOfferedToThePlannerOnlyWhenTheEngineIsConfigured(): void

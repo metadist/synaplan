@@ -8,6 +8,7 @@ use App\Entity\Message;
 use App\Entity\Run;
 use App\Repository\MessageRepository;
 use App\Repository\RunRepository;
+use App\Service\Chat\Shared\ChatWriters;
 use App\Service\Run\RunCheckpointStore;
 use App\Service\Run\RunNotFound;
 use App\Service\Run\RunStart;
@@ -18,10 +19,11 @@ use App\Service\Run\RunStart;
  * message below what is already there, and is paid from the monthly budget
  * like any other run.
  *
- * Only the person who started the old run may ask, only for a run that was
- * stopped, was interrupted, or gave up without finishing, only while that
- * answer is still the end of the chat, and only once per run. Nothing is
- * charged before the button is pressed.
+ * Only the person who started the old run may ask, and only while they may
+ * write in the chat; only for a run that was stopped, was interrupted, or gave
+ * up without finishing, and that did not begin before others came into the
+ * chat; only while that answer is still the end of the chat, and only once per
+ * run. Nothing is charged before the button is pressed.
  */
 final readonly class ChatRunContinuation
 {
@@ -51,6 +53,7 @@ final readonly class ChatRunContinuation
         private ChatRunStarter $starter,
         private RunRepository $runs,
         private MessageRepository $messages,
+        private ChatWriters $writers,
     ) {
     }
 
@@ -93,6 +96,9 @@ final readonly class ChatRunContinuation
             throw new ChatRunNotContinuable($runId);
         }
         $reply = $this->reply($old) ?? throw new ChatRunNotContinuable($runId);
+        if (!$this->writers->mayGoOn($reply->getChat(), $old->userId, $old->shared)) {
+            throw new ChatRunNotContinuable($runId);
+        }
         if ($this->busy($callerId, $old->chatId) || $this->messages->hasInboundAfter($old->chatId, (int) $reply->getId())) {
             throw new ChatRunNotContinuable($runId);
         }
@@ -102,7 +108,7 @@ final readonly class ChatRunContinuation
             $callerId,
             $old->chatId,
             $old->incomingMessageId,
-            new ChatRunPrompt($old->provider, $old->model, $old->locale, $old->basePrompt, self::transcript($old), $old->rates, $old->window, maxOutput: $old->maxOutput),
+            new ChatRunPrompt($old->provider, $old->model, $old->locale, $old->basePrompt, self::transcript($old), $old->rates, new ChatRunTokenLimits($old->window, $old->maxOutput), shared: $old->shared),
             $run->getJob(),
             self::KEY.$runId,
             null,
@@ -179,7 +185,7 @@ final readonly class ChatRunContinuation
     private function reply(ChatRunState $old): ?Message
     {
         $row = null === $old->replyMessageId ? null : $this->messages->find($old->replyMessageId);
-        if (!$row instanceof Message || $row->getChatId() !== $old->chatId || $row->getUserId() !== $old->userId
+        if (!$row instanceof Message || $row->getChatId() !== $old->chatId || Message::personOf($row) !== $old->userId
             || 'OUT' !== $row->getDirection() || $row->getMeta(ChatRunDelivery::META) !== $old->runId) {
             return null;
         }

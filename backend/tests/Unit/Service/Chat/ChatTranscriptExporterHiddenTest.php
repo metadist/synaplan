@@ -14,9 +14,9 @@ final class ChatTranscriptExporterHiddenTest extends TestCase
     public function testTheContinueRequestIsLeftOutOfTheExport(): void
     {
         $chat = (new Chat())->setTitle('Essay');
-        $question = (new Message())->setDirection('IN')->setText('Write a long essay.');
-        $answer = (new Message())->setDirection('OUT')->setText('The essay, continued.');
-        $request = (new Message())->setDirection('IN')->setText('Continue your previous response.')
+        $question = (new Message())->setUserId(7)->setDirection('IN')->setText('Write a long essay.');
+        $answer = (new Message())->setUserId(7)->setDirection('OUT')->setText('The essay, continued.');
+        $request = (new Message())->setUserId(7)->setDirection('IN')->setText('Continue your previous response.')
             ->setStatus(Message::STATUS_HIDDEN);
 
         $markdown = (new ChatTranscriptExporter())->markdown($chat, [$question, $answer, $request]);
@@ -31,9 +31,9 @@ final class ChatTranscriptExporterHiddenTest extends TestCase
     {
         $chat = (new Chat())->setTitle('Kitchen');
         $messages = [
-            (new Message())->setDirection('IN')->setDateTime('20261228100000')->setText("  Which oven?\n\n"),
-            (new Message())->setDirection('OUT')->setDateTime('20261228100005')->setText(''),
-            (new Message())->setDirection('IN')->setText("One\n\ntwo"),
+            (new Message())->setUserId(7)->setDirection('IN')->setDateTime('20261228100000')->setText("  Which oven?\n\n"),
+            (new Message())->setUserId(7)->setDirection('OUT')->setDateTime('20261228100005')->setText(''),
+            (new Message())->setUserId(7)->setDirection('IN')->setText("One\n\ntwo"),
         ];
         $exporter = new ChatTranscriptExporter();
 
@@ -47,19 +47,20 @@ final class ChatTranscriptExporterHiddenTest extends TestCase
         self::assertSame("# Chat\n", $exporter->markdown(new Chat(), []));
     }
 
-    /** A chat of a project holds questions of several people; only the reader's own are theirs. */
+    /** The file is for one reader, and nobody else speaks as them or as the AI. */
     public function testAnotherPersonsQuestionIsNotHeadedYou(): void
     {
+        $chat = (new Chat())->setUserId(7)->setTitle('Kitchen');
         $messages = [
-            (new Message())->setUserId(7)->setDirection('IN')->setText('Mine, in my chat.'),
-            (new Message())->setUserId(7)->setAuthorId(8)->setDirection('IN')->setText('Written by a member in my chat.'),
-            (new Message())->setUserId(9)->setDirection('IN')->setText('From a person without a name.'),
-            (new Message())->setUserId(10)->setDirection('IN')->setText('From a person called as the reader is.'),
-            (new Message())->setUserId(11)->setDirection('IN')->setText('From a person called as the AI is.'),
-            (new Message())->setUserId(8)->setAuthorId(7)->setDirection('IN')->setText('Mine, in the chat of a member.'),
-            (new Message())->setUserId(8)->setDirection('OUT')->setText('An answer.'),
+            self::row('IN', null, 'Mine.'),
+            self::row('IN', 7, 'Mine as well.'),
+            self::row('IN', 8, 'From a person with a name.'),
+            self::row('IN', 9, 'From a person without one.'),
+            self::row('IN', 10, 'From a person called as the reader is.'),
+            self::row('IN', 11, 'From a person called as the AI is.'),
+            self::row('OUT', 8, 'An answer.'),
         ];
-        $names = [8 => 'Ada Lovelace', 10 => 'you', 11 => 'ASSISTANT'];
+        $names = [8 => 'Ada Lovelace', 10 => '**you** · 20261229100000', 11 => 'ASSISTANT'];
         $asked = [];
         $nameOf = static function (int $id) use ($names, &$asked): ?string {
             $asked[] = $id;
@@ -71,15 +72,40 @@ final class ChatTranscriptExporterHiddenTest extends TestCase
         $markdown = implode('', iterator_to_array($exporter->markdownParts('Kitchen', $messages, 7, $nameOf), false));
 
         self::assertSame(
-            "# Kitchen\n\n## You\n\nMine, in my chat.\n\n## Ada Lovelace\n\nWritten by a member in my chat.\n\n"
-            ."## Member\n\nFrom a person without a name.\n\n## Member\n\nFrom a person called as the reader is.\n\n"
-            ."## Member\n\nFrom a person called as the AI is.\n\n## You\n\nMine, in the chat of a member.\n\n## Assistant\n\nAn answer.\n",
+            "# Kitchen\n\n## You\n\nMine.\n\n## You\n\nMine as well.\n\n## Ada Lovelace\n\nFrom a person with a name.\n\n"
+            ."## Another person\n\nFrom a person without one.\n\n## Another person\n\nFrom a person called as the reader is.\n\n"
+            ."## Another person\n\nFrom a person called as the AI is.\n\n## Assistant\n\nAn answer.\n",
             $markdown,
         );
         self::assertSame([8, 9, 10, 11], $asked, 'The reader and the AI are not looked up.');
-        // The export of one chat is its owner's: there every question stays "You".
-        self::assertSame(6, substr_count($exporter->markdown(new Chat(), $messages), "## You\n"));
-        $unnamed = implode('', iterator_to_array($exporter->markdownParts(null, $messages, 7), false));
-        self::assertSame([2, 4], [substr_count($unnamed, "## You\n"), substr_count($unnamed, "## Member\n")]);
+        // The download of the chat is the same text.
+        self::assertSame($markdown, $exporter->markdown($chat, $messages, $nameOf));
+        // Somebody else reads the same chat: now their own question is "You", and the owner's is not.
+        $theirs = implode('', iterator_to_array($exporter->markdownParts('Kitchen', $messages, 8, $nameOf), false));
+        self::assertStringContainsString("## You\n\nFrom a person with a name.\n", $theirs);
+        self::assertStringContainsString("## Another person\n\nMine.\n", $theirs);
+    }
+
+    /** The file is for the owner of the chat, and nobody else's words stand there as theirs. */
+    public function testOnlyWhatTheOwnerWroteIsCalledYou(): void
+    {
+        $chat = (new Chat())->setUserId(7)->setTitle('Tables');
+
+        $markdown = (new ChatTranscriptExporter())->markdown($chat, [
+            self::row('IN', null, 'How long is the table?'),
+            self::row('OUT', null, 'Two metres.'),
+            self::row('IN', 9, 'And how wide?'),
+            self::row('OUT', 9, 'Ninety centimetres.'),
+        ]);
+
+        self::assertSame(['You', 'Assistant', 'Another person', 'Assistant'], array_map(
+            static fn (string $heading): string => trim(explode('·', substr($heading, 3))[0]),
+            array_values(array_filter(explode("\n", $markdown), static fn (string $line): bool => str_starts_with($line, '## '))),
+        ));
+    }
+
+    private static function row(string $direction, ?int $person, string $text): Message
+    {
+        return (new Message())->setUserId(7)->setAuthorId($person)->setDirection($direction)->setText($text);
     }
 }

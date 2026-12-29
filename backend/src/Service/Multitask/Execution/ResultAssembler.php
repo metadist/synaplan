@@ -497,7 +497,7 @@ final class ResultAssembler
 
         foreach ($plan->topologicalOrder() as $node) {
             $result = $context->getResult($node->id);
-            if (null === $result || !$result->isSuccessful()) {
+            if (null === $result || !$result->isSuccessful() || SharedChatPlanSteps::keepsBack($node->capability, $context)) {
                 continue;
             }
             if (null !== $result->text && '' !== $result->text) {

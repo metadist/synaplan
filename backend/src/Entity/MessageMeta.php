@@ -11,8 +11,11 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(columns: ['BMETAKEY'], name: 'idx_messagemeta_key')]
 class MessageMeta
 {
-    /** Set on a message written while its chat was in a project; the value is the project id. */
+    /** Set on a message written while its chat was in a project, or in one several people wrote in; the value is the project id, 0 without a project. */
     public const KEY_PROJECT = 'project';
+
+    /** Set on a message written while several people write in its chat: what it asks for may go on there. */
+    public const KEY_SHARED = 'shared';
 
     /** Set once per chat, on the message whose file found the chat's project full. */
     public const KEY_PROJECT_FULL = 'project_full';

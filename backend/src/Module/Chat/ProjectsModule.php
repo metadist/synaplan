@@ -68,12 +68,13 @@ final class ProjectsModule implements FeatureModuleInterface
     public function configuredBy(): ConfiguredBy
     {
         return new ConfiguredBy(
-            envKeys: ['PROJECTS_ENABLED', 'PROJECTS_BOARD_ENABLED', 'PROJECTS_CALENDAR_FEED_ENABLED', 'PROJECTS_EXPORT_ENABLED'],
+            envKeys: ['PROJECTS_ENABLED', 'PROJECTS_BOARD_ENABLED', 'PROJECTS_CALENDAR_FEED_ENABLED', 'PROJECTS_EXPORT_ENABLED', 'PROJECTS_SHARING_ENABLED'],
             bconfigKeys: [
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::ENABLED,
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::BOARD_ENABLED,
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::CALENDAR_FEED_ENABLED,
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::CALENDAR_FILE_MAX_EVENTS,
+                ProjectsConfig::GROUP.'.'.ProjectsConfig::SHARING_ENABLED,
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::MAX_ITEMS,
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::BOARD_ITEMS_IN_PROMPT,
                 ProjectsConfig::GROUP.'.'.ProjectsConfig::BOARD_PROMPT_MAX_TOKENS,

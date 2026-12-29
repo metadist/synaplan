@@ -638,6 +638,12 @@ final class ProjectBoardExtractionTest extends KernelTestCase
         yield 'the screen is elsewhere than the account' => [['project' => null, 'account' => 'Europe/Berlin', 'screen' => 'America/New_York'], '2026-12-25 15:00'];
         yield 'a turn without a screen has the account' => [['project' => null, 'account' => 'Asia/Tokyo', 'screen' => null], '2026-12-25 01:00'];
         yield 'only the screen has one' => [['project' => null, 'account' => null, 'screen' => 'Europe/Berlin'], '2026-12-25 09:00'];
+        yield 'the screen has the older name Chrome gives' => [['project' => null, 'account' => 'Europe/Berlin', 'screen' => 'Asia/Calcutta'], '2026-12-25 04:30'];
+        yield 'only the account has one, by its older name' => [['project' => null, 'account' => 'Asia/Calcutta', 'screen' => null], '2026-12-25 04:30'];
+        yield 'the project has one by its older name' => [['project' => 'Europe/Kiev', 'account' => null, 'screen' => 'Asia/Calcutta'], '2026-12-25 08:00'];
+        yield 'only the account has one, by a name that is no place' => [['project' => null, 'account' => 'US/Eastern', 'screen' => null], '2026-12-25 15:00'];
+        yield 'the screen of a Windows set to a plain offset' => [['project' => null, 'account' => 'Europe/Berlin', 'screen' => 'Etc/GMT+5'], '2026-12-25 15:00'];
+        yield 'the screen names an offset, the account a place' => [['project' => null, 'account' => 'Asia/Tokyo', 'screen' => '+05:30'], '2026-12-25 01:00'];
         yield 'the screen names no zone there is, the account does' => [['project' => null, 'account' => 'Asia/Tokyo', 'screen' => 'Mars/Olympus'], '2026-12-25 01:00'];
         yield 'the screen names no zone there is' => [['project' => null, 'account' => null, 'screen' => 'Mars/Olympus'], '2026-12-25 10:00'];
         yield 'nothing names a zone' => [['project' => null, 'account' => null, 'screen' => null], '2026-12-25 10:00'];
@@ -983,7 +989,7 @@ final class ProjectBoardExtractionTest extends KernelTestCase
 
         return new ProjectBoardExtractor(
             $access,
-            new ProjectChatScope($config, $container->get(ProjectRepository::class), $access, $container->get(ProjectOverview::class), $container->get(\App\Repository\ProjectBriefRepository::class), $container->get(\App\Service\Project\Board\ProjectBoardContext::class), $container->get(\App\Service\Project\Board\ProjectNotesContext::class)),
+            new ProjectChatScope($config, $container->get(ProjectRepository::class), $access, $container->get(ProjectOverview::class), $container->get(\App\Repository\ProjectBriefRepository::class), $container->get(\App\Service\Project\Board\ProjectBoardContext::class), $container->get(\App\Service\Project\Board\ProjectNotesContext::class), $container->get(\App\Service\Chat\Shared\SharedChats::class)),
             new ProjectBoardExchange($container->get(ChatRepository::class), $container->get(MessageRepository::class), $container->get(UserRepository::class), $container->get(\App\Repository\RunRepository::class), new MockClock($this->now)),
             $this->items,
             $container->get(ProjectItemLogRepository::class),

@@ -24,6 +24,7 @@ use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
 use App\Service\RateLimitService;
 use App\Service\Security\SsrfGuard;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -238,7 +239,15 @@ final class CodeRunRunnerTest extends TestCase
         $this->assertSame(['kind' => 'user', 'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAV'], $capturedOn->workspace);
     }
 
-    public function testAnIncognitoChatRunsWithoutTheLastingFolder(): void
+    /**
+     * The lasting folder is one person's: an incognito chat leaves it alone,
+     * and the others in a shared chat never see into it.
+     *
+     * @param array<string, bool> $options
+     */
+    #[TestWith([['incognito' => true]])]
+    #[TestWith([['shared_chat' => true]])]
+    public function testAnIncognitoOrSharedChatRunsWithoutTheLastingFolder(array $options): void
     {
         $captured = null;
         $client = $this->createMock(ComputeClient::class);
@@ -268,7 +277,7 @@ final class CodeRunRunnerTest extends TestCase
                 'script' => 'print(1)',
                 'useWorkspace' => true,
             ]),
-            $this->context(['incognito' => true]),
+            $this->context($options),
         );
 
         $this->assertInstanceOf(ComputeRunRequest::class, $captured);

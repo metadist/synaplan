@@ -13,6 +13,7 @@ use App\Service\Message\ConversationSummaryConfigService;
 use App\Service\Message\ConversationSummaryService;
 use App\Service\Message\Processing\TurnHistoryLoader;
 use App\Service\ModelConfigService;
+use App\Tests\Support\ChatOfOnePerson;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -65,7 +66,7 @@ final class TurnHistoryContinuationTest extends TestCase
         );
         $repository->method('countByChatId')->willReturn(\count($rows));
         $repository->method('findAllByChatId')->willReturn($rows);
-        $loader = new TurnHistoryLoader($repository, $this->summaries($repository), new NullLogger());
+        $loader = new TurnHistoryLoader($repository, $this->summaries($repository), new NullLogger(), ChatOfOnePerson::shared());
         $current = $this->row(14, 'IN', 'Continue your previous response.');
 
         [, $history] = $loader->applyRollingSummary($current, ['intent' => 'chat'], $options, $loader->load($current, $options));

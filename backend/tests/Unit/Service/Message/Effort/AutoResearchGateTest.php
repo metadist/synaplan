@@ -81,7 +81,7 @@ final class AutoResearchGateTest extends ResearchUnitCase
         $gate = $this->gate();
         $rated = $this->rated('research', 'comparison');
 
-        foreach ([['incognito' => true], ['is_widget_mode' => true], ['is_again' => true], ['fixed_task_prompt' => 'x'], ['saved_task_id' => 3]] as $options) {
+        foreach ([['incognito' => true], ['shared_chat' => true], ['is_widget_mode' => true], ['is_again' => true], ['fixed_task_prompt' => 'x'], ['saved_task_id' => 3]] as $options) {
             $decision = $gate->decide($this->message(), $rated, $options);
             self::assertFalse($decision->startedRun(), json_encode($options) ?: '');
             self::assertNull($decision->heldBackBy());

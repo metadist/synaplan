@@ -7,6 +7,8 @@ namespace App\Tests\Unit\Service\Multitask\Execution\Runner;
 use App\Entity\File;
 use App\Entity\Message;
 use App\Repository\FileRepository;
+use App\Service\Chat\Shared\SharedChats;
+use App\Service\File\ConversationFileCatalog;
 use App\Service\Message\Handler\FileAnalysisHandler;
 use App\Service\Multitask\Execution\NodeContext;
 use App\Service\Multitask\Execution\NodeResult;
@@ -116,6 +118,31 @@ final class FileAnalysisRunnerTest extends TestCase
 
         self::assertInstanceOf(Message::class, $seen);
         self::assertSame([$legacy, $invoice], $seen->getFiles()->toArray());
+    }
+
+    /** A question about "the offer" reads the file of the chat, also when somebody else who writes there added it. */
+    public function testWhereSeveralPeopleWriteAFollowUpReadsAFileOfSomebodyElseInTheChat(): void
+    {
+        $theirs = $this->storedFile(11, 'offer.pdf');
+        $theirs->setFileText('ACME: 12.00');
+        $repository = $this->createStub(FileRepository::class);
+        $repository->method('findFilesByChatId')->willReturn([$theirs]);
+        $repository->method('find')->willReturn($theirs);
+        $seen = [];
+        $handler = $this->createStub(FileAnalysisHandler::class);
+        $handler->method('handle')->willReturnCallback(static function (Message $message) use (&$seen): array {
+            $seen[] = $message->getFiles()->toArray();
+
+            return ['content' => 'The offer is 12.00.', 'metadata' => []];
+        });
+        $question = (new Message())->setUserId(self::OWNER)->setAuthorId(self::OWNER + 1)->setChatId(11)->setDirection('IN')->setText('What does the offer say?');
+        $runner = new FileAnalysisRunner($handler, new NullLogger(), new ConversationFileCatalog($repository, sys_get_temp_dir()), $repository);
+
+        foreach ([[SharedChats::TURN_OPTION => true], []] as $options) {
+            $runner->run(new TaskNode('n1', Capability::FileAnalysis), new NodeContext($question, [], self::OWNER + 1, ['language' => 'en'], $options));
+        }
+
+        self::assertSame([[$theirs], []], $seen);
     }
 
     /**

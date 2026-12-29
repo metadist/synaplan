@@ -114,7 +114,7 @@ final readonly class ChatRunDocumentEdits
         $result = $this->editor->editCopy($file, $incoming, [
             ['role' => 'system', 'content' => self::SYSTEM],
             ['role' => 'user', 'content' => $changes],
-        ], [...$editor, 'usage_turn_id' => 'chat-run-'.$state->runId]);
+        ], [...$editor, 'usage_turn_id' => 'chat-run-'.$state->runId], $scope->shared);
         if (null === $result) {
             return ChatToolResult::failed(self::FAILED);
         }

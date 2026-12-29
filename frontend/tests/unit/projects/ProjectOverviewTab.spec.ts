@@ -322,6 +322,28 @@ describe('the Overview tab of a project', () => {
     expect(document.activeElement).toBe(w.element)
   })
 
+  const waitsAs = {
+    new: { state: 'proposed' },
+    change: { proposedChange: { startAt: '2027-01-08' } },
+    removal: { proposedChange: { state: 'dropped' } },
+    done: { proposedChange: { state: 'done' } },
+  } satisfies Record<string, Partial<BoardItem>>
+
+  it.each<[string, Array<keyof typeof waitsAs>]>([
+    ['Add all 2', ['new', 'new']],
+    ['Remove all 2', ['removal', 'removal']],
+    ['Accept all 2', ['change', 'done']],
+    ['Accept all 2', ['new', 'removal']],
+    ['Accept all 3', ['new', 'change', 'removal']],
+  ])('says "%s" for the yes to all of %j', (label, kinds) => {
+    const w = overview(boardOf(kinds.map((kind, n) => boardItem({ id: id(n), ...waitsAs[kind] }))))
+
+    expect(w.get('[data-testid="btn-project-confirm-add-all"]').text()).toBe(label)
+    expect(w.get('[data-testid="btn-project-confirm-reject-all"]').text()).toBe(
+      `Reject all ${kinds.length}`
+    )
+  })
+
   it('starts a long list short and opens the rest on request', async () => {
     const costs = [1, 2, 3, 4, 5, 6, 7].map((n) =>
       boardItem({ id: id(n), kind: 'cost', title: `Cost ${n}`, amount: '1.00' as never })

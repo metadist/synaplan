@@ -10,6 +10,7 @@ use App\AI\Stream\VisibleAnswer;
 use App\Entity\Message;
 use App\Entity\Prompt;
 use App\Service\Agent\Policy\AssistantPlanLimits;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\Exception\StreamCancelledException;
 use App\Service\Knowledge\KnowledgeContextFormatter;
 use App\Service\Message\SlashCommandCopy;
@@ -345,6 +346,10 @@ final readonly class ChatRunner implements TaskRunner
                 $context->userId ?? Message::personOf($context->message),
             );
         }
+        if (!empty($context->options[SharedChats::TURN_OPTION])) {
+            // Everybody there reads the answer, so nobody's own library is searched.
+            $explicitScopes = $this->knowledge?->turnScopes($profile, $context->message, $context->options) ?? [];
+        }
 
         $groupKey = is_string($groupKey) && '' !== $groupKey ? $groupKey : null;
         $limit = null !== $limit ? max(1, min(50, (int) $limit)) : 20;
@@ -441,6 +446,7 @@ final readonly class ChatRunner implements TaskRunner
             $isWidget,
             $docsHits,
             $modelId,
+            empty($context->options[SharedChats::TURN_OPTION]),
         );
     }
 

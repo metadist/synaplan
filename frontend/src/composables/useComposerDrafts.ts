@@ -1,10 +1,18 @@
 import type { Ref } from 'vue'
 import {
+  hasPersistedDraft,
   useAttachmentPersist,
   useAutoPersist,
   usePastedBlocksPersist,
   type PersistedChatAttachment,
 } from '@/composables/useInputPersistence'
+
+const CHAT_DRAFTS = 'chat'
+
+/** Whether the chat composer holds something unsent for this chat in this browser. */
+export function hasComposerDraft(chatId: number): boolean {
+  return hasPersistedDraft(CHAT_DRAFTS, chatId)
+}
 
 interface ComposerDraft<T extends PersistedChatAttachment> {
   text: Ref<string>
@@ -27,11 +35,17 @@ export function useComposerDrafts<T extends PersistedChatAttachment>(
   scope: ComposerDraftScope
 ): { clearDrafts: () => void } {
   const { chatId, disabled, held } = scope
-  const { clearInput } = useAutoPersist(draft.text, 'chat', chatId, disabled, held)
-  const { clearAttachments } = useAttachmentPersist(draft.files, 'chat', chatId, disabled, held)
+  const { clearInput } = useAutoPersist(draft.text, CHAT_DRAFTS, chatId, disabled, held)
+  const { clearAttachments } = useAttachmentPersist(
+    draft.files,
+    CHAT_DRAFTS,
+    chatId,
+    disabled,
+    held
+  )
   const { clearPastedBlocks } = usePastedBlocksPersist(
     draft.pastedBlocks,
-    'chat',
+    CHAT_DRAFTS,
     chatId,
     disabled,
     held

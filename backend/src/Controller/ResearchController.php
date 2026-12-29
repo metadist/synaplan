@@ -11,6 +11,7 @@ use App\Module\Chat\ResearchModule;
 use App\Service\Exception\BudgetExhaustedException;
 use App\Service\RateLimitService;
 use App\Service\Research\Run\ResearchCapabilities;
+use App\Service\Research\Run\ResearchChatGate;
 use App\Service\Research\Run\ResearchConfig;
 use App\Service\Research\Run\ResearchEventLog;
 use App\Service\Research\Run\ResearchEventStream;
@@ -52,6 +53,7 @@ final class ResearchController extends AbstractController
         private readonly ResearchConfig $config,
         private readonly ResearchQueueWait $queue,
         private readonly RateLimitService $rateLimits,
+        private readonly ResearchChatGate $chats,
     ) {
     }
 
@@ -141,7 +143,7 @@ final class ResearchController extends AbstractController
             new OA\Property(property: 'events', type: 'array', items: new OA\Items(type: 'object')),
         ]
     ))]
-    #[OA\Response(response: 400, description: 'The request is not valid', content: new OA\JsonContent(ref: new Model(type: ResearchErrorView::class)))]
+    #[OA\Response(response: 400, description: 'The request is not valid, or several people write in the chat', content: new OA\JsonContent(ref: new Model(type: ResearchErrorView::class)))]
     #[OA\Response(response: 404, description: 'Research is turned off, or the chat was not found')]
     #[OA\Response(response: 409, description: 'A start with the same Idempotency-Key is still being set up', content: new OA\JsonContent(ref: new Model(type: ResearchErrorView::class)))]
     #[OA\Response(response: 429, description: 'Too many research runs are already going (too_many), or the account budget is used up (insufficient_quota)', content: new OA\JsonContent(ref: new Model(type: ResearchErrorView::class)))]
@@ -150,8 +152,10 @@ final class ResearchController extends AbstractController
     {
         return $this->respond($user, true, function (User $user) use ($request): Response {
             $session = str_starts_with((string) $request->attributes->get('_route'), self::SESSION_ROUTE_PREFIX);
+            $body = $this->body($request);
             SpendAdmission::budget($this->rateLimits, $user);
-            $state = $this->runs->start($user, $this->body($request), $session, $request->headers->get('Idempotency-Key'));
+            $this->chats->check($user, $body['chat_id'] ?? null);
+            $state = $this->runs->start($user, $body, $session, $request->headers->get('Idempotency-Key'));
 
             return $this->accepted($state);
         });
@@ -285,7 +289,7 @@ final class ResearchController extends AbstractController
             new OA\Property(property: 'events', type: 'array', items: new OA\Items(type: 'object')),
         ]
     ))]
-    #[OA\Response(response: 400, description: 'The follow-up is not valid', content: new OA\JsonContent(ref: new Model(type: ResearchErrorView::class)))]
+    #[OA\Response(response: 400, description: 'The follow-up is not valid, or several people write in the chat of the run', content: new OA\JsonContent(ref: new Model(type: ResearchErrorView::class)))]
     #[OA\Response(response: 404, description: 'Research is turned off, or no such run')]
     #[OA\Response(response: 409, description: 'The research has not finished yet, or it has no report to revise', content: new OA\JsonContent(ref: new Model(type: ResearchErrorView::class)))]
     #[OA\Response(response: 429, description: 'Too many research runs are already going (too_many), or the account budget is used up (insufficient_quota)', content: new OA\JsonContent(ref: new Model(type: ResearchErrorView::class)))]
@@ -293,6 +297,7 @@ final class ResearchController extends AbstractController
     {
         return $this->respond($user, true, function (User $user) use ($id, $request): Response {
             SpendAdmission::budget($this->rateLimits, $user);
+            $this->chats->check($user, $this->runs->state($user, $id)->ref->chatId);
 
             return $this->accepted($this->runs->followUp($user, $id, $this->body($request), $request->headers->get('Idempotency-Key')));
         });

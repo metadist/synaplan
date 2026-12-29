@@ -127,9 +127,12 @@ each one starts)
    them on), then R3 with shared projects. `06` §5 has the order; their
    Ask rows in `00` §0 come first.
 4. **R3 has started beside them, on 2026-12-28: PJ12**, writing together in
-   a project chat, in two pull requests. Part 1 (`refactor/message-author`)
-   stores who wrote a message. Part 2 is the writing itself, behind
-   `PROJECTS.SHARING_ENABLED`, off.
+   a project chat, behind `PROJECTS.SHARING_ENABLED`, off. Part 1 (#4208)
+   stores who wrote a message. Part 2 (`feat/projects-write-together`) says
+   who may write and what such a chat does not see. Part 3 is built and
+   comes next: the answers come one after the other (§0 #37). Then PJ13
+   puts names on the screen; what it needs is in `STATUS.md`, "PJ12, part
+   2".
 
 **Owner decisions of 2026-12-24** (in force)
 
@@ -196,6 +199,12 @@ each one starts)
   apps, memories, model, language and budget of a turn go by it. New code
   that runs for a message asks `personOf()`; `MessageAccountReadersTest`
   lists every place that means the account, with the reason.
+- **A chat several people write in is a room of its own** (PJ12).
+  `SharedChats::counts()` says whether it is one; a turn carries the answer
+  as `SharedChats::TURN_OPTION`. New code that gives a turn something
+  personal (a memory, an app, a file by its number, another chat, a note of
+  the project) asks it first. `ChatWriters` says who may write, and is
+  asked again at every step, because the right can be gone.
 - **Merging needs the owner's word for each pull request**, also when CI
   is green. A "merge without review" covered only the one it was said for.
 - **Ask first, short and simple**, when the plan leaves something open or

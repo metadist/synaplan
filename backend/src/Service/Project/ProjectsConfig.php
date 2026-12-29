@@ -19,7 +19,9 @@ use App\Service\Config\PositiveIntSetting;
  * (`PROJECTS.BOARD_ENABLED`, `PROJECTS_BOARD_ENABLED`) has the same four
  * values, and so have the one for calendar files and the subscription
  * (`PROJECTS.CALENDAR_FEED_ENABLED`, `PROJECTS_CALENDAR_FEED_ENABLED`) and
- * the export's (`PROJECTS.EXPORT_ENABLED`, `PROJECTS_EXPORT_ENABLED`).
+ * the export's (`PROJECTS.EXPORT_ENABLED`, `PROJECTS_EXPORT_ENABLED`) and
+ * the one for writing together in a project chat
+ * (`PROJECTS.SHARING_ENABLED`, `PROJECTS_SHARING_ENABLED`).
  * Whether one person has projects, the board, the calendar or the export is
  * {@see ProjectsAccess}.
  */
@@ -32,6 +34,7 @@ final readonly class ProjectsConfig
     public const BOARD_ENABLED = 'BOARD_ENABLED';
     public const CALENDAR_FEED_ENABLED = 'CALENDAR_FEED_ENABLED';
     public const CALENDAR_FILE_MAX_EVENTS = 'CALENDAR_FILE_MAX_EVENTS';
+    public const SHARING_ENABLED = 'SHARING_ENABLED';
     public const MAX_ITEMS = 'MAX_ITEMS';
     public const BOARD_ITEMS_IN_PROMPT = 'BOARD_ITEMS_IN_PROMPT';
     public const BOARD_PROMPT_MAX_TOKENS = 'BOARD_PROMPT_MAX_TOKENS';
@@ -55,6 +58,7 @@ final readonly class ProjectsConfig
         private string $boardEnvValue = '',
         private string $calendarEnvValue = '',
         private string $exportEnvValue = '',
+        private string $sharingEnvValue = '',
     ) {
     }
 
@@ -162,6 +166,22 @@ final readonly class ProjectsConfig
         $megabytes = PositiveIntSetting::read($this->configRepository, self::GROUP, self::EXPORT_MAX_MB);
 
         return null === $megabytes ? null : $megabytes * 1024 * 1024;
+    }
+
+    /**
+     * Whose project chats other people can write in
+     * (`PROJECTS.SHARING_ENABLED`). The owner of the chat needs it, the
+     * people they invite do not. Never wider than projects, like the board.
+     */
+    public function sharingAudience(): ProjectsAudience
+    {
+        return $this->withinProjects($this->sharingEnvValue, self::SHARING_ENABLED);
+    }
+
+    /** Whether writing together exists on this install, for someone. */
+    public function isSharingEnabled(): bool
+    {
+        return ProjectsAudience::Off !== $this->sharingAudience();
     }
 
     /**

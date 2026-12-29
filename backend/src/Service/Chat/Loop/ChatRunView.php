@@ -96,7 +96,7 @@ final readonly class ChatRunView
             return [];
         }
 
-        return array_map($this->describe(...), $this->runs->chatRunsStartedBy($callerId, $chatId, self::CHAT_RUNS_MAX));
+        return array_map($this->describe(...), $this->records->startedBy($callerId, $chatId, self::CHAT_RUNS_MAX));
     }
 
     /**

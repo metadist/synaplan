@@ -10,12 +10,12 @@ use App\Repository\UserRepository;
 use App\Service\Chat\ChatActionPolicy;
 use App\Service\Chat\ChatDeletionService;
 use App\Service\Chat\ChatListing;
+use App\Service\Chat\EmptyChatTidying;
 use App\Service\Chat\Run\ChatRunService;
+use App\Service\Chat\Shared\ChatWriters;
 use App\Service\File\ConversationFileHistory;
 use App\Service\File\OgImageService;
-use App\Service\Iam\AccessGate;
 use App\Service\Iam\ConversationCopyService;
-use App\Service\Iam\IamConfig;
 use App\Service\Iam\Permission;
 use App\Service\Iam\ResourceKind\ConversationKind;
 use App\Service\Iam\ShareService;
@@ -29,6 +29,7 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Attribute\MapQueryParameter;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
@@ -45,8 +46,7 @@ class ChatController extends AbstractController
         private InProgressTurnResolver $inProgressTurnResolver,
         private ChatRunService $chatRunService,
         private LoggerInterface $logger,
-        private AccessGate $accessGate,
-        private IamConfig $iamConfig,
+        private ChatWriters $writers,
         private ConversationCopyService $conversationCopyService,
         private ShareService $shareService,
         private UserRepository $userRepository,
@@ -254,7 +254,7 @@ class ChatController extends AbstractController
                                 new OA\Property(property: 'shareToken', type: 'string', nullable: true, description: 'Public link token; only returned to the owner'),
                                 new OA\Property(property: 'shareBlocked', type: 'boolean', description: 'Removed from sharing after a content report; always false for a non-owner'),
                                 new OA\Property(property: 'widgetSession', type: 'object', nullable: true),
-                                new OA\Property(property: 'access', type: 'string', enum: ['owner', 'read', 'use'], example: 'owner'),
+                                new OA\Property(property: 'access', type: 'string', enum: ['owner', 'edit', 'use', 'read'], example: 'owner', description: '`edit`: the viewer writes in this chat of someone else'),
                                 new OA\Property(
                                     property: 'owner',
                                     type: 'object',
@@ -316,11 +316,10 @@ class ChatController extends AbstractController
             return $denied;
         }
         \assert($chat instanceof Chat);
-        $access = $this->conversationAccess($user, $chat);
-        \assert(null !== $access);
+        $level = $this->writers->levelOf($user, $chat);
 
         $sessionInfo = $this->widgetSessionService->getSessionMapForChats([$chat->getId()]);
-        $isOwner = 'owner' === $access;
+        $isOwner = Permission::Manage === $level;
 
         return $this->json([
             'success' => true,
@@ -335,7 +334,7 @@ class ChatController extends AbstractController
                 'shareToken' => $isOwner ? $chat->getShareToken() : null,
                 'shareBlocked' => $isOwner && $this->chatActionPolicy->isShareBlocked($chat),
                 'widgetSession' => $isOwner ? ($sessionInfo[$chat->getId()] ?? null) : null,
-                'access' => $access,
+                'access' => $isOwner ? 'owner' : $level?->value,
                 'owner' => $this->conversationOwner($chat),
                 'sharedVia' => $isOwner ? null : $this->shareService->sharedViaFor(
                     (int) $user->getId(),
@@ -491,22 +490,53 @@ class ChatController extends AbstractController
     #[OA\Delete(
         path: '/api/v1/chats/{id}',
         summary: 'Delete a chat',
+        description: 'Deletes the chat with its messages. With `onlyIfEmpty=true` the chat goes only while it is empty and nobody keeps it on purpose: with a message, a file or a running answer in it, or when it is named, pinned or shared, it stays and the answer is 409. The app uses that to tidy up empty chats by itself, because its own list can be out of date.',
         tags: ['Chats'],
         parameters: [
             new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+            new OA\Parameter(name: 'onlyIfEmpty', in: 'query', required: false, description: 'Delete the chat only if it is empty. Send `true` or `false`; the name alone, without a value, is refused.', schema: new OA\Schema(type: 'boolean', default: false)),
         ],
         responses: [
-            new OA\Response(response: 200, description: 'Chat deleted successfully'),
+            new OA\Response(
+                response: 200,
+                description: 'Chat deleted successfully',
+                content: new OA\JsonContent(
+                    required: ['success'],
+                    properties: [
+                        new OA\Property(property: 'success', type: 'boolean', example: true),
+                    ]
+                )
+            ),
+            new OA\Response(response: 400, description: 'onlyIfEmpty is not a boolean, or has no value'),
             new OA\Response(response: 401, description: 'Not authenticated'),
             new OA\Response(response: 404, description: 'Chat not found'),
+            new OA\Response(
+                response: 409,
+                description: 'Only with onlyIfEmpty: the chat was kept, because it is not empty, somebody is writing into it, or it is named, pinned or shared',
+                content: new OA\JsonContent(
+                    required: ['error', 'code'],
+                    properties: [
+                        new OA\Property(property: 'error', type: 'string', example: 'Chat was kept: it is not empty, in use, named, pinned or shared'),
+                        new OA\Property(property: 'code', type: 'string', example: 'chat_not_empty'),
+                    ]
+                )
+            ),
         ]
     )]
     public function delete(
         int $id,
+        Request $request,
         #[CurrentUser] ?User $user,
+        EmptyChatTidying $tidying,
+        #[MapQueryParameter(validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] bool $onlyIfEmpty = false,
     ): JsonResponse {
         if (!$user) {
             return $this->json(['error' => 'Not authenticated'], Response::HTTP_UNAUTHORIZED);
+        }
+
+        // "?onlyIfEmpty" without a value reads as false, and would take the messages along.
+        if ($request->query->has('onlyIfEmpty') && '' === trim($request->query->getString('onlyIfEmpty'))) {
+            return $this->json(['error' => 'onlyIfEmpty must be true or false'], Response::HTTP_BAD_REQUEST);
         }
 
         $chat = $this->chatRepository->find($id);
@@ -515,11 +545,19 @@ class ChatController extends AbstractController
             return $this->json(['error' => 'Chat not found'], Response::HTTP_NOT_FOUND);
         }
 
-        $this->chatDeletionService->deleteOwnedChat($user->getId(), $chat);
+        if (!$onlyIfEmpty) {
+            $this->chatDeletionService->deleteOwnedChat($user->getId(), $chat);
+        } elseif (!$tidying->deleteIfEmpty((int) $user->getId(), $chat)) {
+            return $this->json(
+                ['error' => 'Chat was kept: it is not empty, in use, named, pinned or shared', 'code' => 'chat_not_empty'],
+                Response::HTTP_CONFLICT,
+            );
+        }
 
         $this->logger->info('Chat deleted', [
             'chat_id' => $id,
             'user_id' => $user->getId(),
+            'only_if_empty' => $onlyIfEmpty,
         ]);
 
         return $this->json(['success' => true]);
@@ -634,6 +672,8 @@ class ChatController extends AbstractController
                                     new OA\Property(property: 'voiceReplyFailed', type: 'string', nullable: true, description: 'Voice-reply failure reason when TTS was requested but no audio was stored (provider_error, empty_text, rate_limited)'), new OA\Property(property: 'thinking_seconds', type: 'integer', nullable: true, description: 'Seconds from the first reasoning chunk to the first answer token. Null when none was stored.'),
                                     new OA\Property(property: 'projectFull', type: 'boolean', example: false, description: 'True on the one message of a chat whose file found the chat\'s project full: the file stays an attachment of the chat and is not in the project'),
                                     new OA\Property(property: 'truncated', type: 'boolean', example: false, description: 'True on an answer that stopped at the output limit of the model and can be continued'),
+                                    new OA\Property(property: 'authorId', type: 'integer', nullable: true, example: 12, description: 'Who wrote this message; null on an answer. Only in a chat several people write in. GET /api/v1/chats/{id}/members has the names.'),
+                                    new OA\Property(property: 'replyTo', type: 'integer', nullable: true, example: null, description: 'The person this answer is for; null on a message of a person. Only in a chat several people write in.'),
                                 ]
                             )
                         ),
@@ -1018,34 +1058,13 @@ class ChatController extends AbstractController
         if (!$user instanceof User) {
             return $this->json(['error' => 'Not authenticated'], Response::HTTP_UNAUTHORIZED);
         }
-        if (!$chat instanceof Chat) {
-            return $this->json(['error' => 'Chat not found'], Response::HTTP_NOT_FOUND);
-        }
-        if ($chat->getUserId() === (int) $user->getId()) {
-            return null;
-        }
-        if (!$this->iamConfig->isSharingEnabled((int) $user->getId())) {
-            return $this->json(['error' => 'Chat not found'], Response::HTTP_NOT_FOUND);
-        }
+        $level = $chat instanceof Chat ? $this->writers->levelOf($user, $chat) : null;
 
         return match (true) { // unreadable answers like missing; 403 only when readable but not usable
-            $this->accessGate->decide($user, ConversationKind::KEY, (string) $chat->getId(), $needed) => null,
-            $this->accessGate->decide($user, ConversationKind::KEY, (string) $chat->getId(), Permission::Read) => $this->json(['error' => 'Access denied'], Response::HTTP_FORBIDDEN),
-            default => $this->json(['error' => 'Chat not found'], Response::HTTP_NOT_FOUND),
+            null === $level => $this->json(['error' => 'Chat not found'], Response::HTTP_NOT_FOUND),
+            !$level->implies($needed) => $this->json(['error' => 'Access denied'], Response::HTTP_FORBIDDEN),
+            default => null,
         };
-    }
-
-    private function conversationAccess(User $user, Chat $chat): ?string
-    {
-        if ($chat->getUserId() === (int) $user->getId()) {
-            return 'owner';
-        }
-        $granted = $this->accessGate->highestGranted($user, ConversationKind::KEY, (string) $chat->getId());
-        if (null === $granted || !$granted->implies(Permission::Read)) {
-            return null;
-        }
-
-        return $granted->implies(Permission::Use) ? 'use' : 'read';
     }
 
     /**

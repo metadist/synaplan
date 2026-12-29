@@ -1769,10 +1769,16 @@
       "fromGoneFile": "D’un fichier qui n’est plus dans le projet",
       "fromPasted": "D’un texte ou d’un fichier dans la conversation",
       "addAll": "Tout ajouter ({count})",
+      "removeAll": "Tout retirer ({count})",
+      "acceptAll": "Tout accepter ({count})",
       "rejectAll": "Tout refuser ({count})",
       "addedAll": "{count} suggestion ajoutée. | {count} suggestions ajoutées.",
+      "removedAll": "{count} élément retiré. | {count} éléments retirés.",
+      "acceptedAll": "{count} suggestion acceptée. | {count} suggestions acceptées.",
       "rejectedAll": "{count} suggestion refusée. | {count} suggestions refusées.",
       "rejected": "« {title} » refusé.",
+      "changeAccepted": "« {title} » modifié.",
+      "changeRejected": "« {title} » reste tel quel.",
       "answerKept": "{count} élément a changé entre-temps et reste tel quel. | {count} éléments ont changé entre-temps et restent tels quels.",
       "quick": {
         "placeholder": {

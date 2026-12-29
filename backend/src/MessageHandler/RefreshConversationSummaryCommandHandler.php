@@ -31,7 +31,7 @@ final readonly class RefreshConversationSummaryCommandHandler
         $userId = $command->getUserId();
 
         try {
-            $wrote = $this->conversationSummaryService->refresh($chatId, $userId);
+            $wrote = $this->conversationSummaryService->refresh($chatId, $userId, $command->getPayerId());
             $this->logger->info('RefreshConversationSummaryCommand: finished', [
                 'chat_id' => $chatId,
                 'user_id' => $userId,

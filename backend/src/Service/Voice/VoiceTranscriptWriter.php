@@ -139,7 +139,7 @@ final readonly class VoiceTranscriptWriter
     private function storeTurn(VoiceSession $session, Chat $chat, User $user, array $turn): Message
     {
         $direction = 'assistant' === $turn['role'] ? 'OUT' : 'IN';
-        $latest = $this->latestTurn($chat);
+        $latest = $this->latestTurn($chat, $user);
         if ($latest instanceof Message && $latest->getDirection() === $direction) {
             if ($latest->getText() === $turn['text']) {
                 if ('OUT' === $direction) {
@@ -253,13 +253,14 @@ final readonly class VoiceTranscriptWriter
     /**
      * The last spoken or typed turn of the chat. A picture made during the
      * call sits between the question and its transcript, which can arrive
-     * after it; looking past that row keeps the question stored once.
+     * after it; looking past that row keeps the question stored once. What
+     * somebody else wrote in the chat is no turn of this call either.
      */
-    private function latestTurn(Chat $chat): ?Message
+    private function latestTurn(Chat $chat, User $user): ?Message
     {
         $recent = $this->messages->findBy(['chatId' => $chat->getId()], ['id' => 'DESC'], self::TURN_LOOKBACK);
         foreach ($recent as $candidate) {
-            if (null === $candidate->getMeta(VoiceLiveArtifact::META_SESSION)) {
+            if (null === $candidate->getMeta(VoiceLiveArtifact::META_SESSION) && Message::personOf($candidate) === $user->getId()) {
                 return $candidate;
             }
         }

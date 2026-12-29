@@ -14,6 +14,7 @@ use App\Service\Document\Tool\DocumentFileAccess;
 use App\Service\File\ConversationFileCatalog;
 use App\Service\File\DocumentImageCatalog;
 use App\Service\File\DocumentImageReferenceResolver;
+use App\Tests\Support\ChatOfOnePerson;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -130,8 +131,7 @@ class DocumentImageReferenceResolverTest extends TestCase
         return new DocumentImageReferenceResolver(
             $repository,
             new DocumentImageCatalog($catalog),
-            new DocumentFileAccess($repository, $users, $catalog),
-            $this->createStub(MessageRepository::class),
+            new DocumentFileAccess($repository, $users, $catalog, $this->createStub(MessageRepository::class), ChatOfOnePerson::shared()),
             new NullLogger(),
         );
     }

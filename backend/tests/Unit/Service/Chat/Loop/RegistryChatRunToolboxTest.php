@@ -15,6 +15,7 @@ use App\Repository\ChatFileRepository;
 use App\Repository\ChatMessageSearchRepository;
 use App\Repository\ConfigRepository;
 use App\Repository\ProjectChatSearchRepository;
+use App\Repository\UserRepository;
 use App\Service\Chat\GuestSessionService;
 use App\Service\Chat\Loop\ChatRunAccount;
 use App\Service\Chat\Loop\ChatRunActions;
@@ -40,6 +41,7 @@ use App\Service\Chat\Loop\ChatRunWebPages;
 use App\Service\Chat\Loop\ChatToolResult;
 use App\Service\Chat\Loop\ConnectedToolCatalog;
 use App\Service\Chat\Loop\RegistryChatRunToolbox;
+use App\Service\Chat\Shared\WriterNames;
 use App\Service\File\ConversationFileCatalog;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\Multitask\MultitaskRoutingConfig;
@@ -289,6 +291,47 @@ final class RegistryChatRunToolboxTest extends TestCase
         }
     }
 
+    public function testARunWhereSeveralPeopleWriteUsesWhatBelongsToTheChatAndNoApp(): void
+    {
+        $invoker = $this->createMock(ToolInvoker::class);
+        $invoker->expects(self::never())->method('invoke');
+        $knowledge = $this->createMock(KnowledgeSearchTool::class);
+        $knowledge->method('declaration')->willReturn(['name' => KnowledgeSearchTool::NAME, 'description' => 'x', 'input_schema' => ['type' => 'object']]);
+        $knowledge->expects(self::never())->method('executeInLibrary');
+        $knowledge->expects(self::once())->method('executeInFolder')
+            ->with(['query' => 'launch'], self::anything(), 'project-key', 70)
+            ->willReturn(['text' => 'chunk', 'isError' => false, 'summary' => '']);
+        $account = $this->createMock(ChatRunAccount::class);
+        $account->method('declarations')->willReturn(array_map(self::declared(...), ChatRunAccount::NAMES));
+        $account->expects(self::never())->method('run');
+        $toolbox = $this->toolbox(registry: true, knowledge: $knowledge, invoker: $invoker, account: $account);
+        $scope = new ChatRunScope($this->person(), (new Chat())->setUserId(70), new ProjectTurnContext('project-key', 'Launch', null), shared: true);
+
+        $names = array_map(static fn (array $d): string => (string) $d['function']['name'], $toolbox->declarations($scope, ['custom_order']));
+
+        self::assertSame(['web_search', KnowledgeSearchTool::NAME, ...self::LOOKUPS], $names);
+        self::assertSame('chunk', $toolbox->run($scope, $this->state(), ['id' => 'c1', 'name' => KnowledgeSearchTool::NAME, 'args' => ['query' => 'launch']])->text);
+        foreach (['custom_order', ConnectedToolCatalog::NAME, ...ChatRunAccount::NAMES] as $name) {
+            self::assertSame(RegistryChatRunToolbox::NOT_AVAILABLE, $toolbox->run($scope, $this->state(), ['id' => 'c1', 'name' => $name, 'args' => []])->text, $name);
+        }
+    }
+
+    /** A chat that left its project keeps what several people wrote in it. */
+    public function testWithoutAProjectNobodysLibraryIsSearchedWhereSeveralPeopleWrote(): void
+    {
+        $knowledge = $this->createMock(KnowledgeSearchTool::class);
+        $knowledge->method('declaration')->willReturn(['name' => KnowledgeSearchTool::NAME, 'description' => 'x', 'input_schema' => ['type' => 'object']]);
+        $knowledge->expects(self::never())->method('executeInLibrary');
+        $knowledge->expects(self::never())->method('executeInFolder');
+        $toolbox = $this->toolbox(registry: false, knowledge: $knowledge);
+        $scope = new ChatRunScope($this->person(), (new Chat())->setUserId(7), null, savedContext: true, shared: true);
+
+        $names = array_map(static fn (array $d): string => (string) $d['function']['name'], $toolbox->declarations($scope));
+
+        self::assertSame(self::LOOKUPS, $names);
+        self::assertSame(RegistryChatRunToolbox::NOT_AVAILABLE, $toolbox->run($scope, $this->state(), ['id' => 'c1', 'name' => KnowledgeSearchTool::NAME, 'args' => ['query' => 'launch']])->text);
+    }
+
     public function testAGuestIsNotOfferedToRunCode(): void
     {
         $code = ['type' => 'function', 'function' => ['name' => ChatRunCode::NAME]];
@@ -486,6 +529,7 @@ final class RegistryChatRunToolboxTest extends TestCase
                 new ChatRunConversationSearch(
                     $this->createStub(ChatMessageSearchRepository::class),
                     new ChatRunProjectChats(new ProjectChatFinder($this->createStub(ProjectChatSearchRepository::class)), $this->createStub(ProjectChatSearchRepository::class), $this->createStub(ChatMessageSearchRepository::class)),
+                    new WriterNames($this->createStub(UserRepository::class)),
                 ),
                 new ChatRunFileTools($this->createStub(ChatFileRepository::class), $this->createStub(ConversationFileCatalog::class), $this->createStub(AnalyzeImageTool::class), null, new TableFileCounts(new TableTextReader(), new TableCounter()), new TableQuery()),
                 new ChatRunProjectNotes(),

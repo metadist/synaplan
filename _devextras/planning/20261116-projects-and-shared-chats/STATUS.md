@@ -56,7 +56,7 @@ to them.
 | PJ56 | merged 2026-12-28, both parts | #4207, #4227 | Calendar files, flag off (`PROJECTS.CALENDAR_FEED_ENABLED`). Part 1: a date as an `.ics` file, and its place. Part 2: dates from a calendar file or an invitation in a mail, as proposals. The file part of G35 is met; the feed is PJ37. See "2026-12-28 — PJ56" below. |
 | PJ37, PJ58 | not started | — | The rest of R2, `06` §5 |
 | PJ57 | under way | #4228 | Take a project with you as one ZIP, off by default, also in the phone app (§0 #152). G36 is met without `dates.ics`, which is a pull request of its own. See "PJ57: a project as one ZIP" at the end. |
-| PJ12 | part 1 of 2 open | `refactor/message-author` | Every message knows who wrote it, and a turn runs for that person. Nothing looks different. Part 2 (writing together, behind `PROJECTS.SHARING_ENABLED`) comes next. See "PJ12, part 1" at the end. |
+| PJ12 | parts 1 and 2 merged | #4208, #4250 | Part 1: every message knows who wrote it, and a turn runs for that person. Part 2: "Can write" on a chat of a project, behind `PROJECTS.SHARING_ENABLED`, off. Part 3 (the answers come one after the other) follows. See "PJ12, part 1" and "part 2" at the end. |
 | The rest of R3 and the final set | not started | — | `06` §5; every ☐ and Ask row of §0 waits for its step |
 
 ---
@@ -5906,6 +5906,108 @@ The flag migration that turns projects and mails as files on is #3778.
     `OIDC_CLIENT_ID` from `backend/.env` wins over `.env.test`, and two of
     its tests answer 503. With `OIDC_CLIENT_ID=test-client` they pass, as
     they do on GitHub.
+- **PJ12, part 2: who may write in a project chat** (branch
+  `feat/projects-write-together`, flag `PROJECTS.SHARING_ENABLED`, off,
+  `PROJECTS_SHARING_ENABLED` in the environment). API only.
+  - **The right.** A share on a chat of a project can have the level `edit`,
+    for people and groups. `POST /shares` answers 422 and tells the owner
+    why for "everyone" and for a chat outside a project. While the flag is
+    off for the owner of the chat, and to anybody who may not share it, the
+    answer is the one from before. `ChatWriters` asks the shares at every
+    step and remembers nothing, so a right that is taken back ends at once:
+    an answer that is still being worked on ends with its current step, and
+    whoever was removed reaches neither that answer nor their own runs in
+    the chat. When a chat leaves its project, `edit` becomes `use` for good.
+  - **One person, one turn.** Whoever writes is answered as themselves: their
+    model, their budget, their files. "Again", "Continue response", "Keep
+    going", versions, edit and Stop work only on what they asked themselves,
+    for the owner too.
+  - **What such a chat does not see** (`SharedChats::counts()`: an `edit`
+    share, or one message of somebody else, for good): memories, digests,
+    other chats, connected apps, mail, research runs, plugins, the person's
+    own library, and the project's other chats, notes, brief and board. The
+    files and the instructions of the project stay. A file named by its
+    number has to be in the chat.
+  - **What was begun alone does not go on there.** A run
+    (`ChatRunState::$shared`), a plan (the mark `shared` on its message), a
+    research and an approved call from before end with a sentence that says
+    so, and a job on somebody's computer says only that it is done. What
+    stood in the chat already stays, and a picture that is being made still
+    arrives.
+  - **After such a chat left its project**, what was written while others
+    wrote there stays out of the owner's memory, digests and tail:
+    `ProjectMemoryWall::mark()` marks each message. What the owner wrote
+    before the chat came into the project is theirs again. No query changed:
+    a `NOT EXISTS` in the tail query took 11 ms instead of 0.3 ms with a
+    million messages.
+  - **The project stays its owner's.** On every project route such a person
+    is a stranger (404). Only the owner's own messages teach the brief and
+    the board.
+  - **New in the API:** `GET /chats/{id}/members`; `authorId` and `replyTo`
+    in the message list of such a chat; `chat.access` can be `edit`. A
+    report names the person who wrote the message, and a downloaded chat
+    says "Another person" above what others wrote.
+  - **Also with the flag off:** a file is taken out of a chat only by
+    somebody who may write in it; a Stop counts for the person who sent it;
+    a copy of somebody else's chat keeps their words out of the copier's
+    memory; a lowered share is seen by every process at once; an empty chat
+    is not tidied away (#4248) while a run or a call of anybody is open in
+    it; the old `POST /messages/again` answers 404 for a message that is not
+    the person's own, no longer 500.
+  - **Red first:** the first commit holds the tests alone: 23 classes,
+    603 tests, 1,348 assertions, 99 errors, 82 failures.
+  - **Now:** `phpunit --filter` with the same 23 classes: 617 tests, 1,876
+    assertions, green.
+  - **The whole PHP suite:** `vendor/bin/paratest --processes=4`: 23,428 tests,
+    165,674 assertions, 36 skipped, 2 red, both `OidcDiscoveryRouteTest` in
+    the dev container (see part 1). PHPStan, deptrac, php-cs-fixer, the
+    container lint and the type check of the app: green.
+  - **Gates.** G10: `SharedChatMemoryTest`, `SharedChatPromptTest`,
+    `SharedChatConnectionsTest`, `SharedChatLeftProjectTest`. G24: the same,
+    and `ProjectMemoryReadersTest` still lists every class that touches
+    personal memory. G38: `ProjectAccessMatrixTest`, somebody with `edit` on
+    one chat of the project, and somebody it was taken from, on every
+    project route; `SharedChatEveryRouteTest`, the 218 routes that can name
+    a chat, a message, a file, a run or a project, for seven people;
+    `SharedChatAccessTest`. The rest of G38 (members of a project, private
+    chats and items) is PJ20.
+  - **By hand** on the running stack with a real model and five accounts: the
+    switch off, on and off again; sharing and its refusals; writing, reading
+    and being refused; 28 project routes for three people; files; Stop,
+    "Keep going", "Continue response" and versions of one's own answer and of
+    the other's; a right taken back while an answer is written; a run and a
+    planned answer that were begun alone; a group; "Can use" again; out of
+    the project and back; a copy; a deleted account and both searches; research,
+    report and download; tidying empty chats; in the app a plain chat (Stop,
+    "Again", an edited question). Found by hand: a removed person still read
+    the events of their own earlier run. Now one check stands before all run
+    routes (`ChatWriters::stillReads()`).
+  - **Second pass:** with only the diff, the card and the rules: 71 tests,
+    33 red at first, now all green and part of the suite. No way was found
+    for a stranger to read or write such a chat, nor for anybody to open a
+    private file or note of somebody else. Somebody who was removed could
+    still follow and go on with their own answers. The table is in the pull
+    request.
+  - **Not tested:** two requests at the very same moment by test (by hand,
+    see the review); an approval given late, a job on the desktop app and a
+    live call by hand (by test only); the app with several people beyond
+    writing, "Again" and an edited question.
+  - **Review, before the merge:** tried by hand what was left: two people
+    send in the same moment (both are answered, each answer names its
+    person), the realtime channel of another person (refused), an account
+    that is deleted while its answer is written. Two rules came of it.
+    Whether a chat is shared is read from the table at every step, so work
+    that runs for a while sees a right given in another request
+    (`ShareRepository::grantsAnyone`). And a turn ends with its account:
+    nothing more is stored under its name, neither the answer nor an error
+    message (`StreamFailureReporter::endedWithItsAccount`).
+  - **For PJ13:** the app reads an access it does not know as "owner"
+    (`stores/chats.ts`, `useChatWindowEvents.ts`, `sharedConversationLock.ts`,
+    `chatAccessError.ts`, `SharedConversationBanner.vue`), so somebody with
+    `edit` is shown the owner's buttons; the server refuses them. Deleted
+    accounts are in `authorId` but not in the members list. Other members
+    cannot follow an answer while it is written. `GET /messages/{id}/status`
+    and `/memories` answer the owner of the chat only.
 - **PJ57: a project as one ZIP** (branch `feat/projects-export`, #4228,
   2026-12-28). "Export" in the project's menu and an icon on the project
   page, off by default (`PROJECTS_EXPORT_ENABLED`). The owner's eight

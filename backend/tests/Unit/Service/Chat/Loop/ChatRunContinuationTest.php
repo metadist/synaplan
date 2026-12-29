@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service\Chat\Loop;
 
+use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\Run;
 use App\Repository\ConfigRepository;
@@ -24,9 +25,11 @@ use App\Service\Chat\Loop\ChatRunStarter;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStep;
 use App\Service\Chat\Loop\MessengerChatRunUnitBus;
+use App\Service\Chat\Shared\ChatWriters;
 use App\Service\Run\RunCheckpointStore;
 use App\Service\Run\RunIds;
 use App\Service\Run\RunNotFound;
+use App\Tests\Support\ChatOfOnePerson;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
 
@@ -48,6 +51,12 @@ final class ChatRunContinuationTest extends ChatLoopCase
     private array $meta = [];
     private string $replyStatus = 'complete';
     private bool $newerMessage = false;
+    /** Whom the reply message answers, when that is not the account of the chat. */
+    private ?int $answers = null;
+    /** The person may still write there, and nobody came into the chat since the run began. */
+    private bool $writes = true;
+    /** @var list<array{int, bool}> whose run it was asked for, and whether that run began in a shared chat */
+    private array $asked = [];
 
     public function testKeepGoingStartsANewRunFromWhereTheOldOneStopped(): void
     {
@@ -103,6 +112,30 @@ final class ChatRunContinuationTest extends ChatLoopCase
 
             self::assertSame($expected, $new->remembers, $end->value.': a completed run already learned from the message, so it is learned from once');
         }
+    }
+
+    /** Somebody else came into the chat, or the person was taken out of it. */
+    public function testARunDoesNotGoOnWhereItsWorkIsNotForTheChatAnyMore(): void
+    {
+        $this->model(new ScriptedChatRunModel(new ChatRunModelFailed('down'), new ChatRunModelFailed('down')));
+        $old = $this->ended();
+        $this->writes = false;
+
+        $this->refused($old->runId);
+
+        self::assertSame([[self::USER_ID, false]], $this->asked);
+        self::assertSame($old->runId, $this->meta[ChatRunDelivery::META]);
+    }
+
+    public function testWhatGoesOnKnowsThatItBeganInASharedChat(): void
+    {
+        $this->model(new ScriptedChatRunModel(new ChatRunModelFailed('down'), new ChatRunModelFailed('down')));
+        $old = $this->ended(shared: true);
+
+        $new = $this->stored($this->continuation()->open($old->runId, self::USER_ID));
+
+        self::assertTrue($new->shared);
+        self::assertSame([[self::USER_ID, true]], $this->asked);
     }
 
     public function testAnotherAccountFindsNoRunAndStartsNothing(): void
@@ -172,6 +205,16 @@ final class ChatRunContinuationTest extends ChatLoopCase
         $this->refused($old->runId);
     }
 
+    public function testNotWhenTheMessageAnswersSomebodyElseInTheChat(): void
+    {
+        $this->model(new ScriptedChatRunModel(new ChatRunModelFailed('down'), new ChatRunModelFailed('down')));
+        $old = $this->ended();
+        $this->answers = self::STRANGER_ID;
+
+        $this->refused($old->runId);
+        self::assertSame($old->runId, $this->meta[ChatRunDelivery::META]);
+    }
+
     public function testNotAfterTheCheckpointIsGone(): void
     {
         $this->model(new ScriptedChatRunModel(new ChatRunModelFailed('down'), new ChatRunModelFailed('down')));
@@ -234,7 +277,7 @@ final class ChatRunContinuationTest extends ChatLoopCase
         foreach (['stopped_by_user', 'worker_lost', 'model_failed', 'circling', 'no_progress', 'context_full'] as $reason) {
             self::assertTrue(ChatRunContinuation::offered($reason, $now - 60, true, $now), $reason);
         }
-        foreach (['answered', 'finished', 'finish_fallback', 'cost_limit', 'payer_empty', 'budget_used', 'loop_off', 'account_gone', 'chat_gone', null, 'nonsense'] as $reason) {
+        foreach (['answered', 'finished', 'finish_fallback', 'cost_limit', 'payer_empty', 'budget_used', 'loop_off', 'account_gone', 'chat_gone', 'chat_shared', null, 'nonsense'] as $reason) {
             self::assertFalse(ChatRunContinuation::offered($reason, $now - 60, true, $now), (string) $reason);
         }
         self::assertFalse(ChatRunContinuation::offered('stopped_by_user', $now - 60, false, $now), 'Without its message there is nothing to go on in.');
@@ -254,21 +297,22 @@ final class ChatRunContinuationTest extends ChatLoopCase
     }
 
     /** A run with a reply message, drained until it ended. */
-    private function ended(string $said = ''): ChatRunState
+    private function ended(string $said = '', bool $shared = false): ChatRunState
     {
-        $state = $this->working($said);
+        $state = $this->working($said, $shared);
         $this->drain(40);
 
         return $this->stored($state->runId);
     }
 
-    private function working(string $said = ''): ChatRunState
+    private function working(string $said = '', bool $shared = false): ChatRunState
     {
         $state = new ChatRunState(RunIds::newId($this->clock), self::USER_ID, self::CHAT_ID, 5, 'test', 'test-model', 'de', 'Base', [['role' => 'user', 'content' => 'What changed?']], $this->clock->now()->getTimestamp());
         $state->head = 1;
         $state->replyMessageId = self::REPLY_ID;
         $state->said = $said;
         $state->notes = new ChatRunNotes('Find what changed.');
+        $state->shared = $shared;
         $this->store->runs()->open($state);
         $this->bus->dispatch($state->runId, ChatRunStep::UNIT, 1, 0);
         $row = new Run($state->runId, Run::KIND_CHAT, self::USER_ID, ChatRunRecords::ORIGIN, 'What changed?', 1);
@@ -303,6 +347,7 @@ final class ChatRunContinuationTest extends ChatLoopCase
         $reply->method('getChatId')->willReturn(self::CHAT_ID);
         $reply->method('getUserId')->willReturn(self::USER_ID);
         $reply->method('getDirection')->willReturn('OUT');
+        (new \ReflectionProperty(Message::class, 'authorId'))->setValue($reply, $this->answers);
         $reply->method('getMeta')->willReturnCallback(fn (string $key): ?string => $this->meta[$key] ?? null);
         $reply->method('setMeta')->willReturnCallback(function (string $key, string $value) use ($reply): Message {
             $this->meta[$key] = $value;
@@ -323,9 +368,16 @@ final class ChatRunContinuationTest extends ChatLoopCase
 
             return new Envelope($message);
         });
-        $records = new ChatRunRecords($runs, $this->clock, $this->createStub(IncognitoSessions::class));
+        $records = new ChatRunRecords($runs, $this->clock, $this->createStub(IncognitoSessions::class), ChatOfOnePerson::writers());
         $starter = new ChatRunStarter($this->store, new MessengerChatRunUnitBus($bus), $records, $this->events, new ChatLoopConfig($this->createStub(ConfigRepository::class), '1'), $this->clock, $this->keys);
 
-        return new ChatRunContinuation($this->store, $records, $starter, $runs, $messages);
+        $writers = $this->createStub(ChatWriters::class);
+        $writers->method('mayGoOn')->willReturnCallback(function (?Chat $chat, int $personId, bool $begunShared): bool {
+            $this->asked[] = [$personId, $begunShared];
+
+            return $this->writes;
+        });
+
+        return new ChatRunContinuation($this->store, $records, $starter, $runs, $messages, $writers);
     }
 }

@@ -241,14 +241,15 @@ for any of these.
 | `BCHATS` | `BPROJECTID` | bigint null, index | the project the chat is in |
 | `BCHATS` | `BPROJECTSHARED` | tinyint, default 0 | visible to the project's members |
 | `BCHATS` | `BMEMORYMODE` | varchar(20) null | `project` \| `project_personal`; null outside a project |
-| `BMESSAGES` | `BAUTHORID` | bigint null, index | who wrote an incoming message (`BDIRECT = 'IN'`); null on answers (`'OUT'`). On an incoming row, null means `BUSERID` (every existing row) |
+| `BMESSAGES` | `BAUTHORID` | bigint null, index | who wrote an incoming message (`BDIRECT = 'IN'`); on an answer (`'OUT'`) the person it answers, null in answers from before PJ12. On an incoming row, null means `BUSERID` (every existing row) |
 | `BRUNS` (AH8) | `BNOTES` | mediumtext null | run notes, §1.5; created by AH8a's migration (§0 #63) |
 | `BRUNS` (AH8) | `BKIND` | value `chat` | no type change; listed in AH8a's migration comment (§0 #63) |
 
 `BMESSAGES.BUSERID` keeps its meaning: the account the chat lies under. In
 a shared chat that is the chat's owner for every row. Code that means "who
 wrote this" reads `Message::authorId()`: `BAUTHORID ?? BUSERID` on incoming
-rows (`BDIRECT = 'IN'`), `null` on answers (`'OUT'`).
+rows (`BDIRECT = 'IN'`), `null` on answers (`'OUT'`). Whom an answer is
+for says `Message::replyTo()`.
 
 ### 2.2 `BPROJECTS`
 
@@ -588,17 +589,19 @@ member's own budget; nobody pays for someone else.
   (`POST /api/v1/runs/{uuid}/hint`). A message from someone else is stored
   and shown at once; its run is `queued` behind the active one and starts
   when the active run ends (§0 #37).
+- "Again", "Continue response", versions, edit and Stop work only on what
+  the person asked themselves, for the owner too (PJ12).
 - A message that starts with `@` and the display name of a member gets no
   answer (§0 #36).
 - Only a chat with `BPROJECTID` set can get an `edit` share (§0 #124), for
   a person or a group, while `PROJECTS.SHARING_ENABLED` is on (§0 #34,
   #71, 2026-12-28). Everything else: `POST /shares` answers 422 with a
-  reason. Its turns read the project's sources and instructions, so whoever
-  writes learns them from the answers; the owner decided that knowingly.
-  `read` and `use` stay.
+  reason, to the owner of the chat only. Its turns read the project's
+  sources and instructions, so whoever writes learns them from the answers;
+  the owner decided that knowingly. `read` and `use` stay.
 - Members' clients learn about new messages through the existing
   `chat.activity` event and fetch them. A run's event stream is readable by
-  every member of the chat.
+  every member of the chat (PJ13; so far only by the person who asked).
 
 ### 6.2 What is switched off
 
@@ -610,6 +613,10 @@ member's own budget; nobody pays for someone else.
 | "Most recent other chat" tail | a shared chat is never the source and never gets one |
 | Connected apps | on for their owner, used only when the owner's own message asks, §6.3 |
 | "Always allow" for writes | ignored, §6.3 |
+| The asker's own library; the project's other chats, brief, notes and board | left out, whoever asks (PJ12) |
+| A file named by its number | only one that is in the chat (PJ12) |
+| Research runs | no start and no follow-up (PJ12) |
+| What was begun alone: a run, a planned answer, a research, a waiting approval, a job on the person's computer | ends, and its result is not posted (PJ12) |
 
 ### 6.3 Apps
 
@@ -694,22 +701,25 @@ card read-only.
 
 ### 6.5 What an answer records
 
-`BMESSAGEMETA` on the answer: `reply_to` is the `authorId` of the incoming
-message it answers; `apps_used` = `[{userId, app}]`. The chip
-reads `apps_used`.
+`BAUTHORID` of an answer is the person whose question it answers
+(`Message::replyTo()`, in the API `replyTo`). It was planned as a meta row
+`reply_to`; the column is there anyway, and a query can ask for it (PJ12,
+2026-12-28). `BMESSAGEMETA` on the answer: `apps_used` = `[{userId, app}]`.
+The chip reads `apps_used`.
 
 ### 6.6 Leaving and deleting
 
 - A member leaves or is removed: their grants are deleted, their running
-  run is stopped, their messages stay with their name. In a project their
-  sources go with them (§7, §0 #162).
+  run ends with its current step and is closed to them (PJ12), their
+  messages stay with their name. In a project their sources go with them
+  (§7, §0 #162).
 - An account is deleted: its messages in other people's chats stay as
   rows, the text becomes "Message deleted" and the name a neutral label
   (§0 #72). The AI's answers stay. Its project memory entries are
   deleted.
 - Export of personal data includes incoming messages where
   `Message::authorId()` is the person; answers have `authorId = null` and
-  stay with the chat under `BUSERID`.
+  stay with the chat under `BUSERID`. There is no such export yet.
 
 ## 7. Projects
 
@@ -902,8 +912,11 @@ regenerated in the same PR.
 | `GET /projects/{uuid}/export/plan` | PJ57 | what the ZIP will hold: groups, number of files, bytes, whether chats come along; asked before the download starts |
 | `GET` · `PUT` · `DELETE /projects/{uuid}/model` | PJ60 | the pinned model (§24.2); the owner only |
 
-The message list and the stream gain `authorId` (`int | null`, `null` on
-answers) on every message and `replyTo`, `appsUsed`, `paidBy` on answers.
+In a chat several people write in, the message list and
+`GET /messages/{id}` gain `authorId` (`int | null`, `null` on answers) on
+every message and `replyTo` on answers (PJ12); `appsUsed` and `paidBy`
+follow. The stream does not repeat them: only the person who asked reads
+it.
 
 ## 11. Configuration (`BCONFIG`)
 
@@ -1202,7 +1215,9 @@ owner.
 - **Also after the chat has left.** A message written while its chat was
   in a project is marked (the per-message meta, key `project`). A marked
   message is never input to personal memory, to a digest or to the tail,
-  also after the chat was moved out of the project.
+  also after the chat was moved out of the project. The same mark, with the
+  value `0`, is on a message written after that in a chat several people
+  wrote in: the answers there know what the others wrote (PJ12).
 - **The other direction.** A project chat gets the project's instructions,
   its files and, from R2 on, its notes (§13, `05` §4). It gets nothing the
   person said elsewhere.

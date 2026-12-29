@@ -119,6 +119,9 @@ final class ChatRunState implements ShortLivedRunState
      */
     public bool $savedContext = false;
 
+    /** Whether several people wrote in the chat when the run began: a run that began before them does not go on there. */
+    public bool $shared = false;
+
     /** When the run started, Unix seconds; an incognito run has no row to keep it. */
     public int $startedAt = 0;
 

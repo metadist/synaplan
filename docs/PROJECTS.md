@@ -89,6 +89,16 @@ A chat started in a project (**Chats → New chat**) answers from the project's 
 
 **Sharing a project chat.** Share it like any chat. The person you shared it with sees the answer and opens the passages it cites, but not the rest of your project. When they continue the chat, their copy keeps those sources for as long as your share lasts.
 
+**Writing together in a project chat** (`PROJECTS / SHARING_ENABLED`, off by default, so far in the API only). A chat in a project can be shared at a third level, **Can write** (`edit`), with people and groups, not with everyone. A chat outside a project is written in by one person. Whoever may write there:
+
+- gets answers from the files and the instructions of the project, and does not see or change the project itself: its files, notes, board and other chats stay the owner's;
+- uses their own chat model and pays for their own messages;
+- can repeat, continue, edit or stop only what they asked themselves. That holds for the owner too.
+
+While several people write in a chat, nothing personal goes into it, for the owner neither: no memories, no connected apps, no mail, no research runs, no notes, no board and no other chats of the project. One message of somebody else is enough, and it counts for good, also after the person was removed. What somebody began while they were alone in the chat does not go on in front of the others: a long answer, a research or a call that waits for a go ends with a sentence that says so instead of its result, and a job on their computer says only that it is done. The brief and the board of the project learn from the owner's own messages only. `GET /api/v1/chats/{id}/members` lists the people of a chat.
+
+Somebody who is removed, or set to **Can use**, no longer writes from that moment on; an answer that is still being worked on ends with its current step. When the chat leaves its project, **Can write** becomes **Can use** for good. When an account is deleted, its messages in the chats of others read "Message deleted"; the answers stay. An answer that is being written for that account in that moment is not stored, and no error message takes its place.
+
 ---
 
 ## Delete a project
@@ -111,7 +121,7 @@ A chat started in a project (**Chats → New chat**) answers from the project's 
 
 - The ZIP holds what you see in the project, nothing another person keeps private.
 - Names are changed where a system could not unpack them: `/` and similar signs become `-`, and two names that differ only in upper and lower case get a number. A long name is cut, so that Windows can unpack the ZIP: a path inside it has at most 150 characters, the name of the ZIP at most 60. `project.json` keeps the original name.
-- People are written with the name they gave themselves, never with their mail address. A person without a name has none in the ZIP. In a chat, your own messages stand under **You**, those of another member under their name, or under **Member**.
+- People are written with the name they gave themselves, never with their mail address. A person without a name has none in the ZIP. In a chat, your own messages stand under **You**, those of somebody else under their name, or under **Another person**.
 - A cell that a spreadsheet would run as a formula starts with an apostrophe.
 - A German Excel shows a comma-separated file in one column when it is opened with a double click. Use **Data → From Text/CSV** there.
 - One export runs at a time per person. A server sends only a few exports at the same time (a quarter of its workers for long answers, 4 by default), so that chat answers keep their places; when they are taken, the app says that other people's exports are running and to try again in a few minutes. There is no size limit unless the operator sets one with `PROJECTS / EXPORT_MAX_MB`; above it, the app offers the files group by group.
@@ -132,6 +142,7 @@ Projects are on for everyone. An operator turns them off, on for paid plans, or 
 | `PROJECTS / BOARD_ENABLED` | `PROJECTS_BOARD_ENABLED` | The project board (tasks, dates, decisions, costs, notes), off by default. `1` on for everyone who has projects · `paid` on for paid plans · `admins` on for administrators only · `0` off. It never reaches further than `PROJECTS_ENABLED`. |
 | `PROJECTS / CALENDAR_FEED_ENABLED` | `PROJECTS_CALENDAR_FEED_ENABLED` | Dates of the board as calendar files, off by default. `1` on for everyone who has the board · `paid` on for paid plans · `admins` on for administrators only · `0` off. It never reaches further than `PROJECTS_BOARD_ENABLED`. |
 | `PROJECTS / EXPORT_ENABLED` | `PROJECTS_EXPORT_ENABLED` | Taking a project along as a ZIP, off by default. The same values, and it never reaches further than `PROJECTS_ENABLED`. It does not need the board: without it, the ZIP has no tables and notes. |
+| `PROJECTS / SHARING_ENABLED` | `PROJECTS_SHARING_ENABLED` | Writing together in project chats, off by default. `1` on for everyone who has projects · `paid` on for paid plans · `admins` on for administrators only · `0` off. It is asked for the owner of the chat and never reaches further than `PROJECTS_ENABLED`. |
 | `FILES / MAIL_ENABLED` | `FEATURE_FILES_MAIL_ENABLED` | `1` (the default) lets projects take `.eml` and `.msg` files. Off, a mail is refused like any unknown file type. |
 
 With the board on, a project page has the tabs **Overview**, **Tasks**, **Calendar**, **Files** and **AI** beside the chat. A project with a task or a date opens on the Overview, a project without one on Files; a link with `?tab=` opens that tab. The **Overview** says how many tasks are done and shows a card for each of these that has something in it: what the AI proposed and waits for a yes (**To confirm**), the next three open tasks, the next three dates, the costs and the decisions. It reads the same list as the Tasks and Calendar tabs, so a tick or a removal there shows at once. A cost is written in the project's currency (`currency` of the project, an ISO 4217 code); without one it is the plain number. A cost or a decision is removed with its cross, with **Undo** for twelve seconds.
@@ -144,7 +155,7 @@ The same switch lets a project take dates **from a calendar file** (`.ics`). Dro
 
 - **A new version of an invitation** updates a date that still waits. For a date already on the board it is a proposed change, and a cancellation is a proposal to remove it. An older version that arrives late changes nothing, and the same file read twice changes nothing.
 - **A repeating date** comes in as one when its rule is daily, weekly, monthly or yearly with an interval, weekdays and an end. With exceptions, with a rule the board cannot hold, or from a time zone whose clocks change on other days, only its next date comes in, and the detail says that it repeats.
-- **A time zone** is taken by its name, a Windows name included. A zone under a name of its own, as Outlook writes one, is read from the description the file gives of it. Where the name is unknown and the description is missing or cannot be followed, the time is read in the project's time zone, and the detail asks to check it.
+- **A time zone** is taken by its name, a Windows name and an older one (`Europe/Kiev`, `Asia/Calcutta`) included. A zone under a name of its own, as Outlook writes one, is read from the description the file gives of it. Where the name is unknown and the description is missing or cannot be followed, the time is read in the project's time zone, and the detail asks to check it.
 - **People** invited to an event, and their addresses, are not taken over.
 - **A date that a mail names in its text and in its invitation** is proposed once.
 - A file of more than 1 MB or more than 500 dates (`PROJECTS / CALENDAR_FILE_MAX_EVENTS`) is refused as a whole, and the page says so. So is a file that takes too long to follow, such as a time zone described in thousands of parts. A single event that cannot be read is left out, and the rest of the file comes in.

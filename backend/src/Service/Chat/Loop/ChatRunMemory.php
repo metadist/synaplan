@@ -58,7 +58,7 @@ final readonly class ChatRunMemory
     {
         $message = $this->messages->find($incomingMessageId);
         if (!$message instanceof Message || $message->getChatId() !== $state->chatId
-            || $message->getUserId() !== $state->userId || 'IN' !== $message->getDirection()) {
+            || Message::personOf($message) !== $state->userId || 'IN' !== $message->getDirection()) {
             return;
         }
 
@@ -66,7 +66,7 @@ final readonly class ChatRunMemory
         $this->pendingMemory->dispatch($this->pendingMemory->build(
             $message,
             $answer,
-            $this->messages->findChatHistory($state->userId, $state->chatId, self::HISTORY, before: $message),
+            $this->messages->findChatHistory($message->getUserId(), $state->chatId, self::HISTORY, before: $message),
             loadedMemories: [],
             disabledByRequest: false,
             disabledByUser: false,

@@ -172,6 +172,7 @@ final class ContinuationSeamTest extends TestCase
         $relay = new StreamChunkRelay(
             $sse,
             $this->createStub(MediaCancellationStore::class),
+            7,
             '7',
             seam: new ContinuationSeam('into blades and arrow'),
         );
@@ -194,7 +195,7 @@ final class ContinuationSeamTest extends TestCase
         $sse->method('send')->willReturnCallback(static function (string $status, array $data) use (&$events): void {
             $events[] = [$status, $data];
         });
-        $relay = new StreamChunkRelay($sse, $this->createStub(MediaCancellationStore::class), '7');
+        $relay = new StreamChunkRelay($sse, $this->createStub(MediaCancellationStore::class), 7, '7');
 
         $relay->onChunk('Hello');
         $relay->finish();

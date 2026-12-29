@@ -66,6 +66,8 @@ final readonly class ChatTitleService
      * same response, or null when the chat was left as it was — which is not an
      * error: an untitled chat falls back to the first-message preview and then
      * to the localized "New Chat" label in the sidebar.
+     *
+     * @param int $userId who wrote last and pays for the title; the chat may be somebody else's
      */
     public function titleWebChatIfNeeded(Chat $chat, int $userId): ?string
     {
@@ -74,7 +76,7 @@ final readonly class ChatTitleService
         }
 
         $messages = $this->messageRepository->findChatHistory(
-            $userId,
+            $chat->getUserId(),
             (int) $chat->getId(),
             self::HISTORY_MAX_MESSAGES,
             self::HISTORY_MAX_CHARS,

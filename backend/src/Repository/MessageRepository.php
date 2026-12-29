@@ -33,7 +33,8 @@ class MessageRepository extends ServiceEntityRepository
     }
 
     /**
-     * Distinct two-letter language codes from this user's recent messages.
+     * Distinct two-letter language codes from this user's recent messages,
+     * not from what others wrote in their chats.
      * `NN` is the "not yet detected" placeholder and is not a language they speak.
      *
      * @return list<string>
@@ -44,6 +45,7 @@ class MessageRepository extends ServiceEntityRepository
         $rows = $this->createQueryBuilder('m')
             ->select('m.language')
             ->where('m.userId = :userId')
+            ->andWhere('m.authorId IS NULL OR m.authorId = :userId')
             ->andWhere('m.language NOT IN (:ignored)')
             ->setParameter('userId', $userId)
             ->setParameter('ignored', ['NN', ''])
