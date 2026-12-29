@@ -78,7 +78,7 @@ abstract class ChatProviderContractTest extends TestCase
 
         $provider->chatStream(
             [['role' => 'user', 'content' => 'Count to 3']],
-            function ($chunk) use (&$chunks) {
+            function ($chunk) use (&$chunks): void {
                 $chunks[] = $chunk;
             },
             ['model' => 'test-model']

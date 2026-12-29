@@ -129,7 +129,7 @@ class MediaPromptExtractorTest extends TestCase
         // Expect logging when using sorter-provided media_type (among other info logs)
         $logger->expects($this->atLeastOnce())
             ->method('info')
-            ->willReturnCallback(function (string $message, array $context = []) {
+            ->willReturnCallback(function (string $message, array $context = []): void {
                 // Verify the specific log message is called
                 if ('MediaPromptExtractor: Using media_type from sorter' === $message) {
                     $this->assertSame('video', $context['media_type']);
@@ -162,7 +162,7 @@ class MediaPromptExtractorTest extends TestCase
         // Verify the sorter log is NOT called (since classification doesn't provide media_type)
         $logger->expects($this->atLeastOnce())
             ->method('info')
-            ->willReturnCallback(function (string $message) {
+            ->willReturnCallback(function (string $message): void {
                 // This specific log should NOT be called
                 $this->assertNotSame(
                     'MediaPromptExtractor: Using media_type from sorter',

@@ -76,7 +76,7 @@ class TtsController extends AbstractController
         try {
             $result = $this->readAloud->open($user, (string) $text, $language, $options);
 
-            return new StreamedResponse(function () use ($result) {
+            return new StreamedResponse(function () use ($result): void {
                 foreach ($result['generator'] as $chunk) {
                     echo $chunk;
                     flush();

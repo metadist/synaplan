@@ -1011,7 +1011,7 @@ class ChatHandlerTest extends TestCase
         ]);
 
         $callbackCalled = 0;
-        $callback = function ($status) use (&$callbackCalled) {
+        $callback = function ($status) use (&$callbackCalled): void {
             ++$callbackCalled;
             $this->assertArrayHasKey('status', $status);
             $this->assertArrayHasKey('message', $status);
@@ -1067,7 +1067,7 @@ class ChatHandlerTest extends TestCase
         $this->modelConfigService->method('getDefaultModel')->willReturn(null);
 
         $chunks = [];
-        $streamCallback = function ($chunk) use (&$chunks) {
+        $streamCallback = function ($chunk) use (&$chunks): void {
             $chunks[] = $chunk;
         };
 
@@ -1914,7 +1914,7 @@ class ChatHandlerTest extends TestCase
         $model->method('getJson')->willReturn(['supportsStreaming' => true]);
         $this->modelRepository->method('find')->willReturn($model);
 
-        $streamCallback = function ($chunk) {};
+        $streamCallback = function ($chunk): void {};
 
         $this->aiFacade
             ->expects($this->once())

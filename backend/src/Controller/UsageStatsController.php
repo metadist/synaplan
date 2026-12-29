@@ -204,7 +204,7 @@ class UsageStatsController extends AbstractController
     ): StreamedResponse {
         if (!$user) {
             return new StreamedResponse(
-                function () {
+                function (): void {
                     echo 'Unauthorized';
                 },
                 Response::HTTP_UNAUTHORIZED
@@ -215,7 +215,7 @@ class UsageStatsController extends AbstractController
 
         $csv = $this->usageStatsService->exportUsageAsCsv($user, $sinceTimestamp);
 
-        $response = new StreamedResponse(function () use ($csv) {
+        $response = new StreamedResponse(function () use ($csv): void {
             echo $csv;
         });
 

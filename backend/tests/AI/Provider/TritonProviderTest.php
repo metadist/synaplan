@@ -85,7 +85,7 @@ class TritonProviderTest extends TestCase
 
         $this->unavailableProvider->chatStream(
             [['role' => 'user', 'content' => 'hello']],
-            function () {},
+            function (): void {},
             ['model' => 'test']
         );
     }

@@ -48,7 +48,7 @@ class MessageEnqueueServiceTest extends TestCase
         // Mock persist to set ID on message
         $this->em->expects($this->once())
             ->method('persist')
-            ->willReturnCallback(function ($message) {
+            ->willReturnCallback(function ($message): void {
                 $reflection = new \ReflectionClass($message);
                 $property = $reflection->getProperty('id');
                 $property->setAccessible(true);
@@ -85,7 +85,7 @@ class MessageEnqueueServiceTest extends TestCase
 
         $this->em->expects($this->once())
             ->method('persist')
-            ->willReturnCallback(function ($message) {
+            ->willReturnCallback(function ($message): void {
                 $reflection = new \ReflectionClass($message);
                 $property = $reflection->getProperty('id');
                 $property->setAccessible(true);
@@ -119,7 +119,7 @@ class MessageEnqueueServiceTest extends TestCase
         $capturedMessage = null;
         $this->em->expects($this->once())
             ->method('persist')
-            ->willReturnCallback(function ($message) use (&$capturedMessage) {
+            ->willReturnCallback(function ($message) use (&$capturedMessage): void {
                 $capturedMessage = $message;
                 $reflection = new \ReflectionClass($message);
                 $property = $reflection->getProperty('id');
@@ -266,7 +266,7 @@ class MessageEnqueueServiceTest extends TestCase
             });
 
         $this->em->method('persist')
-            ->willReturnCallback(function ($message) {
+            ->willReturnCallback(function ($message): void {
                 $reflection = new \ReflectionClass($message);
                 $property = $reflection->getProperty('id');
                 $property->setAccessible(true);

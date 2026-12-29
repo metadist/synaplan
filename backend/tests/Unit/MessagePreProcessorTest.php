@@ -98,7 +98,7 @@ class MessagePreProcessorTest extends TestCase
         $message->method('getFilePath')->willReturn('test.pdf');
 
         $callbackCalled = false;
-        $callback = function ($data) use (&$callbackCalled) {
+        $callback = function ($data) use (&$callbackCalled): void {
             $callbackCalled = true;
             $this->assertArrayHasKey('status', $data);
             $this->assertArrayHasKey('message', $data);

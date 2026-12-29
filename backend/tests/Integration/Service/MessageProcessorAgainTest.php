@@ -58,7 +58,7 @@ class MessageProcessorAgainTest extends KernelTestCase
 
         // Track status updates to verify classification is skipped
         $statusUpdates = [];
-        $statusCallback = function ($status, $message = null, $metadata = []) use (&$statusUpdates) {
+        $statusCallback = function ($status, $message = null, $metadata = []) use (&$statusUpdates): void {
             $statusUpdates[] = [
                 'status' => $status,
                 'message' => $message,
@@ -67,7 +67,7 @@ class MessageProcessorAgainTest extends KernelTestCase
         };
 
         // Track response chunks (we don't need to test content here)
-        $streamCallback = function ($chunk) {
+        $streamCallback = function ($chunk): void {
             // Just consume the chunks
         };
 
@@ -150,7 +150,7 @@ class MessageProcessorAgainTest extends KernelTestCase
 
         // Track status updates
         $statusUpdates = [];
-        $statusCallback = function ($status, $message = null, $metadata = []) use (&$statusUpdates) {
+        $statusCallback = function ($status, $message = null, $metadata = []) use (&$statusUpdates): void {
             $statusUpdates[] = [
                 'status' => $status,
                 'message' => $message,
@@ -158,7 +158,7 @@ class MessageProcessorAgainTest extends KernelTestCase
             ];
         };
 
-        $streamCallback = function ($chunk) {
+        $streamCallback = function ($chunk): void {
             // Just consume the chunks
         };
 

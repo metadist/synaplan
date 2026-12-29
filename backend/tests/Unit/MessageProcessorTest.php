@@ -236,7 +236,7 @@ class MessageProcessorTest extends TestCase
         ]);
 
         $statuses = [];
-        $callback = function ($status) use (&$statuses) {
+        $callback = function ($status) use (&$statuses): void {
             $statuses[] = $status['status'];
         };
 
@@ -357,7 +357,7 @@ class MessageProcessorTest extends TestCase
         ]);
 
         $streamCalled = false;
-        $streamCallback = function ($chunk) use (&$streamCalled) {
+        $streamCallback = function ($chunk) use (&$streamCalled): void {
             $streamCalled = true;
         };
 
@@ -423,7 +423,7 @@ class MessageProcessorTest extends TestCase
             )
             ->willReturn(['metadata' => ['provider' => 'test', 'model' => 'test']]);
 
-        $this->processor->processStream($message, function () {}, null, $options);
+        $this->processor->processStream($message, function (): void {}, null, $options);
     }
 
     /**

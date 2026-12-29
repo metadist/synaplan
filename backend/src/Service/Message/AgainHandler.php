@@ -175,7 +175,7 @@ final readonly class AgainHandler
     {
         $buffer = '';
 
-        $streamCallback = function ($chunk) use (&$buffer) {
+        $streamCallback = function ($chunk) use (&$buffer): void {
             if (is_array($chunk) && isset($chunk['message']) && !isset($chunk['content'])) {
                 $buffer .= (string) $chunk['message'];
 
@@ -187,7 +187,7 @@ final readonly class AgainHandler
             $buffer .= StreamChunk::visibleText($chunk);
         };
 
-        $statusCallback = function (array $status) {
+        $statusCallback = function (array $status): void {
             // Optional: log status updates for debugging
         };
 

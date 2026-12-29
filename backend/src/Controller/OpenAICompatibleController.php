@@ -384,7 +384,7 @@ class OpenAICompatibleController extends AbstractController
         // Read now: the request stack is empty once the callback runs.
         $requestId = $this->currentRequestId();
 
-        $response->setCallback(function () use ($user, $messages, $options, $completionId, $created, $displayModel, $dbModelId, $incognito, $requestId) {
+        $response->setCallback(function () use ($user, $messages, $options, $completionId, $created, $displayModel, $dbModelId, $incognito, $requestId): void {
             // Real HTTP (FrankenPHP / php-fpm) must drop leftover output
             // buffers or SSE never reaches the client. PHPUnit captures via
             // its own buffer and PHP_SAPI is cli — leave those alone, and
@@ -409,7 +409,7 @@ class OpenAICompatibleController extends AbstractController
             $announcedIndexes = [];
 
             try {
-                $onChunk = function ($chunk) use ($completionId, $created, $displayModel, &$firstChunk, &$accumulatedContent, &$finishReason, &$clientGone, $accumulator, &$announcedIndexes, $flushToClient) {
+                $onChunk = function ($chunk) use ($completionId, $created, $displayModel, &$firstChunk, &$accumulatedContent, &$finishReason, &$clientGone, $accumulator, &$announcedIndexes, $flushToClient): void {
                     if (connection_aborted()) {
                         $clientGone = true;
                     }

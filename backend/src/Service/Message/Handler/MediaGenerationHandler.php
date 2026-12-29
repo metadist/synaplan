@@ -64,7 +64,7 @@ final readonly class MediaGenerationHandler implements MessageHandlerInterface
 
         // Simple accumulator callback. visibleText() keeps only answer text —
         // structured reasoning chunks must never end up in the message (#1067).
-        $streamCallback = function ($chunk) use (&$content, &$metadata) {
+        $streamCallback = function ($chunk) use (&$content, &$metadata): void {
             $content .= StreamChunk::visibleText($chunk);
             // Merge metadata if present in chunk
             if (is_array($chunk) && isset($chunk['metadata']) && is_array($chunk['metadata'])) {
