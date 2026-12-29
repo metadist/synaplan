@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
+import type { ZodType } from 'zod'
 import {
   endTurnLocally,
   stopStreamingTurn,
@@ -126,6 +127,23 @@ describe('stopStreamingTurn', () => {
     expect(session.trackId).toBeUndefined()
     expect(session.chatId).toBeUndefined()
     expect(session.stopStreaming).toBeNull()
+  })
+
+  it('accepts the reply of the server to a turn that wrote nothing', async () => {
+    const reply = { success: true, messageId: null, topic: 'general', provider: null, model: null }
+    api.httpClient.mockImplementationOnce((async (_url: string, options: { schema: ZodType }) =>
+      options.schema.parse(reply)) as never)
+    const failed = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const message = answer('')
+    const ctx = context(message)
+
+    await stopStreamingTurn(runningSession(), ctx)
+    await flushPromises()
+
+    expect(failed).not.toHaveBeenCalled()
+    expect(ctx.history.messages).not.toContain(message)
+    expect(message.backendMessageId).toBeUndefined()
+    failed.mockRestore()
   })
 
   it('stops a continuation on the server and keeps it in the answer it continues', async () => {
