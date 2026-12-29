@@ -115,6 +115,23 @@ describe('BuilderInstructions derived texts', () => {
     expect(store.dirty).toBe(false)
   })
 
+  it('leaves the next agent alone when saving outlasts the switch', async () => {
+    getPromptMock.mockResolvedValue({ prompt: 'You are a helpful AI assistant.' })
+    let finishSave: (value: object) => void = () => {}
+    updatePromptMock.mockReturnValue(new Promise((resolve) => (finishSave = resolve)))
+    const { wrapper, store } = mountInstructions(agent())
+    await writeInstructions(wrapper, 'Write an offer from the price list.')
+
+    store.current = agent({ id: 4, promptId: 10 })
+    await flushPromises()
+    finishSave({})
+    await flushPromises()
+
+    expect(store.current?.description).toBeNull()
+    expect(store.current?.draft?.behaviour.greeting).toBe('')
+    expect(store.dirty).toBe(false)
+  })
+
   it('derives nothing when the instructions are empty', async () => {
     getPromptMock.mockResolvedValue({ prompt: 'You are a helpful AI assistant.' })
     const { wrapper, store } = mountInstructions(agent())

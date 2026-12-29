@@ -50,7 +50,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import MainLayout from '@/components/MainLayout.vue'
@@ -89,32 +89,6 @@ const headerSubtitle = computed(() =>
       : t('assistants.intro')
 )
 
-const untouchedDraft = ref<{ id: number; snapshot: string } | null>(null)
-
-function editableSnapshot(agent: Agent): string {
-  return JSON.stringify({
-    name: agent.name ?? '',
-    description: agent.description ?? '',
-    icon: agent.icon ?? '',
-    routable: agent.routable ?? false,
-    draft: agent.draft ?? null,
-  })
-}
-
-async function discardUntouchedDraft(): Promise<void> {
-  const mark = untouchedDraft.value
-  const current = store.current
-  if (!mark || mark.snapshot === '' || !current || current.id !== mark.id) return
-  if (store.hasUnsavedWork || current.status !== 'draft') return
-  if (editableSnapshot(current) !== mark.snapshot) return
-  untouchedDraft.value = null
-  try {
-    await store.remove(mark.id)
-  } catch {
-    // Leave the row in place if the delete fails; the person can remove it from the list.
-  }
-}
-
 async function openBuilder(id: string): Promise<void> {
   if (id === 'new') return
   const numericId = Number(id)
@@ -122,17 +96,10 @@ async function openBuilder(id: string): Promise<void> {
     await router.replace({ name: 'ai-assistants' })
     return
   }
-  if (untouchedDraft.value?.id === numericId && store.current?.id === numericId) {
-    if (untouchedDraft.value.snapshot === '') {
-      untouchedDraft.value = { id: numericId, snapshot: editableSnapshot(store.current) }
-    }
-    return
-  }
+  // Just created: loading it again could replace what is being typed.
+  if (store.current?.id === numericId) return
   try {
-    const agent = await store.load(numericId)
-    if (untouchedDraft.value?.id === numericId && untouchedDraft.value.snapshot === '') {
-      untouchedDraft.value = { id: numericId, snapshot: editableSnapshot(agent) }
-    }
+    await store.load(numericId)
   } catch {
     error(t('assistants.loadFailed'))
     await router.replace({ name: 'ai-assistants' })
@@ -150,7 +117,6 @@ async function startEmpty(): Promise<void> {
       error(t('assistants.createFailed'))
       return
     }
-    untouchedDraft.value = { id: agent.id, snapshot: '' }
     await router.replace({ name: 'ai-assistant-builder', params: { id: String(agent.id) } })
   } catch {
     error(t('assistants.createFailed'))
@@ -207,7 +173,6 @@ async function deleteAssistant(id: number, status: Agent['status']): Promise<boo
     danger: true,
   })
   if (!ok) return false
-  if (untouchedDraft.value?.id === id) untouchedDraft.value = null
   try {
     if (published) {
       await agentsApi.update(id, { status: 'archived' })
@@ -252,12 +217,6 @@ function setupBuilderLeaveGuard(): () => void {
       to.name === 'ai-assistant-builder' &&
       String(to.params.id) !== String(from.params.id)
     if (!hasPendingWork() || (!leavingBuilder && !switchingAssistant)) {
-      if (
-        (leavingBuilder || switchingAssistant) &&
-        String(to.params.id) !== String(untouchedDraft.value?.id ?? '')
-      ) {
-        await discardUntouchedDraft()
-      }
       if (leavingBuilder) {
         store.clear()
       }
@@ -272,7 +231,6 @@ function setupBuilderLeaveGuard(): () => void {
       danger: true,
     })
     if (ok && leavingBuilder) {
-      await discardUntouchedDraft()
       store.clear()
     }
     next(ok)

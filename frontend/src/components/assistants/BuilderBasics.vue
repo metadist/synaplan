@@ -27,7 +27,9 @@
       <summary class="txt-primary text-sm font-medium cursor-pointer">
         {{ $t('assistants.advancedSettings') }}
       </summary>
-      <p class="txt-secondary text-sm">{{ $t('assistants.textsDerivedHint') }}</p>
+      <p v-if="description || greeting" class="txt-secondary text-sm" data-testid="hint-derived">
+        {{ $t('assistants.textsDerivedHint') }}
+      </p>
       <label class="block">
         <span class="txt-secondary text-sm">{{ $t('assistants.description') }}</span>
         <textarea

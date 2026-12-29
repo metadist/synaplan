@@ -79,7 +79,10 @@ async function save(): Promise<void> {
     return
   }
   await promptsApi.updatePrompt(promptId, { prompt: text.value })
-  applyDerived()
+  // Another agent may be open by now: these instructions are not its own.
+  if (store.current?.promptId === promptId) {
+    applyDerived()
+  }
 }
 
 onMounted(() => {
