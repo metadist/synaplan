@@ -134,6 +134,20 @@ describe('calendar files on the Calendar tab', () => {
     expect(w.get('[data-testid="text-project-calendar-file-done"]').text()).toBe('dates.ics: Read.')
   })
 
+  it('says that a file is older than the date', async () => {
+    const { w, calendar, list } = page()
+    calendar.take(drop(ics()))
+    list.value = list.value.map((file) =>
+      file.id === 10 ? { ...file, state: 'ready', calendar: 'nothing', calendarOlder: true } : file
+    )
+    await flushPromises()
+
+    expect(w.find('[data-testid="text-project-calendar-file-nothing"]').exists()).toBe(false)
+    expect(w.get('[data-testid="text-project-calendar-file-older"]').text()).toBe(
+      'dates.ics: Read. This file is older than the date in the project and was left out.'
+    )
+  })
+
   it.each(['nothing', 'unreadable', 'tooMany', 'full'] as const)(
     'says what came of a file: %s',
     async (outcome) => {

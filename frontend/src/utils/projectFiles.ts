@@ -161,8 +161,16 @@ type Translate = (key: string, named?: Record<string, unknown>, plural?: number)
 
 /** What a file did not bring into the project, and why; empty when it brought everything. */
 export function missingLineOf(file: ProjectSourceItem, t: Translate): string {
-  const missing = ['unreadable', 'tooMany', 'full'].includes(file.calendar ?? '')
-  return missing ? t(`projects.calendarFile.${file.calendar}`) : leftOutLineOf(file, t)
+  const outcome = calendarOutcomeOf(file) ?? ''
+  const missing = ['older', 'unreadable', 'tooMany', 'full'].includes(outcome)
+  return missing ? t(`projects.calendarFile.${outcome}`) : leftOutLineOf(file, t)
+}
+
+/** What came of reading a calendar file; `older` comes beside the outcome, for apps that do not know it. */
+export function calendarOutcomeOf(
+  file: ProjectSourceItem
+): NonNullable<ProjectSourceItem['calendar']> | 'older' | null {
+  return file.calendarOlder ? 'older' : (file.calendar ?? null)
 }
 
 /** What a mail did not bring into the project, and why; empty when it brought everything. */

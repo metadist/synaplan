@@ -57,7 +57,7 @@ final class ChatLibraryController extends AbstractController
                 ['chatId' => $chat->getId()],
                 ['unixTimestamp' => 'ASC', 'id' => 'ASC'],
             );
-            $documents[] = $this->exporter->jsonDocument($chat, $messages);
+            $documents[] = $this->exporter->jsonDocument($chat, $messages, (int) $user->getId());
         }
 
         return new JsonResponse(['chats' => $documents], Response::HTTP_OK, [
@@ -189,14 +189,14 @@ final class ChatLibraryController extends AbstractController
         $slug = preg_replace('/[^a-z0-9]+/i', '-', $chat->getTitle() ?: 'chat') ?: 'chat';
 
         return match ($format) {
-            'json' => new JsonResponse($this->exporter->jsonDocument($chat, $messages), Response::HTTP_OK, [
+            'json' => new JsonResponse($this->exporter->jsonDocument($chat, $messages, (int) $user->getId()), Response::HTTP_OK, [
                 'Content-Disposition' => 'attachment; filename="'.$slug.'.json"',
             ]),
-            'pdf' => new Response($this->exporter->pdf($chat, $messages, $this->people->inFile(...)), Response::HTTP_OK, [
+            'pdf' => new Response($this->exporter->pdf($chat, $messages, (int) $user->getId(), $this->people->inFile(...)), Response::HTTP_OK, [
                 'Content-Type' => 'application/pdf',
                 'Content-Disposition' => 'attachment; filename="'.$slug.'.pdf"',
             ]),
-            default => new Response($this->exporter->markdown($chat, $messages, $this->people->inFile(...)), Response::HTTP_OK, [
+            default => new Response($this->exporter->markdown($chat, $messages, (int) $user->getId(), $this->people->inFile(...)), Response::HTTP_OK, [
                 'Content-Type' => 'text/markdown; charset=utf-8',
                 'Content-Disposition' => 'attachment; filename="'.$slug.'.md"',
             ]),

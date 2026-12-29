@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Voice;
 
 use App\AI\Credential\ProviderKeyStore;
+use App\Entity\Message;
 use App\Entity\Model;
 use App\Entity\User;
 use App\Entity\VoiceSession;
@@ -13,14 +14,18 @@ use App\Module\Sidecar\LiveVoiceModule;
 use App\Repository\ConfigRepository;
 use App\Repository\MessageRepository;
 use App\Repository\ModelRepository;
+use App\Repository\SearchResultRepository;
 use App\Repository\UserRepository;
 use App\Repository\VoiceSessionRepository;
+use App\Service\Auth\ProviderDiagnosticsAccess;
 use App\Service\Billing\PremiumFeatureGate;
+use App\Service\File\DataUrlFixer;
 use App\Service\Infrastructure\RedisService;
 use App\Service\Message\MessageApiFormatter;
 use App\Service\RateLimitService;
 use App\Service\Voice\VoiceLiveCompatibleEndpoint;
 use App\Service\Voice\VoiceLiveConcurrency;
+use App\Service\Voice\VoiceLiveDecision;
 use App\Service\Voice\VoiceLiveDelegationService;
 use App\Service\Voice\VoiceLiveInstructions;
 use App\Service\Voice\VoiceLiveSessionService;
@@ -112,6 +117,33 @@ final class VoiceLiveSessionServiceTest extends TestCase
         self::assertSame(390, $options['defaultModelId']);
     }
 
+    /** The open conversation shows what the reply cost, to the person who speaks and to nobody else. */
+    public function testTheDetailsOfAReplyNameTheCostsOfTheSpeakerOnly(): void
+    {
+        foreach ([3 => '0.041000', 4 => null] as $askedBy => $cost) {
+            $reply = (new Message())->setUserId(3)->setAuthorId($askedBy)->setDirection('OUT')->setText('Two metres.');
+            (new \ReflectionProperty(Message::class, 'id'))->setValue($reply, 31);
+            $reply->setMeta('ai_chat_usage', '{"total_tokens":4711}')
+                ->setMeta('ai_chat_cost', '0.041000')
+                ->setMeta('ai_usage_extra', '[{"kind":"LIVE","totalTokens":9,"cost":"0.001100"}]');
+            $transcripts = $this->createStub(VoiceTranscriptWriter::class);
+            $transcripts->method('attributeVoice')->willReturn($reply);
+            $transcripts->method('record')->willReturn($reply);
+            $usage = $this->createStub(VoiceLiveUsageService::class);
+            $usage->method('tick')->willReturn(new VoiceLiveDecision('continue', 60, 'ok'));
+            $service = $this->service($this->session(client: 'web'), usage: $usage, transcripts: $transcripts, formatter: new MessageApiFormatter(
+                $this->createStub(SearchResultRepository::class),
+                $this->createStub(DataUrlFixer::class),
+                $this->createStub(ProviderDiagnosticsAccess::class),
+            ));
+
+            foreach ([$service->applyUsage(5, []), $service->recordTranscript(5, ['turns' => [['role' => 'assistant', 'text' => 'Two metres.']]])] as $result) {
+                self::assertSame($cost, $result['details']['usage']['cost'] ?? null);
+                self::assertSame(null === $cost ? null : '0.001100', $result['details']['usageExtra'][0]['cost'] ?? null);
+            }
+        }
+    }
+
     private function voiceModels(): ModelRepository
     {
         $rows = [];
@@ -154,6 +186,8 @@ final class VoiceLiveSessionServiceTest extends TestCase
         ?RedisService $redis = null,
         ?ModelRepository $models = null,
         ?ConfigRepository $config = null,
+        ?VoiceTranscriptWriter $transcripts = null,
+        ?MessageApiFormatter $formatter = null,
     ): VoiceLiveSessionService {
         $em = $this->createStub(EntityManagerInterface::class);
         $em->method('find')->willReturn($session);
@@ -166,7 +200,7 @@ final class VoiceLiveSessionServiceTest extends TestCase
             $tickets ?? $this->createStub(VoiceLiveTicketService::class),
             $this->createStub(VoiceLiveConcurrency::class),
             $this->createStub(VoiceLiveDelegationService::class),
-            $this->createStub(VoiceTranscriptWriter::class),
+            $transcripts ?? $this->createStub(VoiceTranscriptWriter::class),
             new VoiceLiveInstructions(),
             $models ?? CatalogKeyModels::storedReferences($this->createStub(ModelRepository::class)),
             $keys,
@@ -181,7 +215,7 @@ final class VoiceLiveSessionServiceTest extends TestCase
             new NullLogger(),
             new VoiceLiveSocketUrl('/voice/ws', ''),
             $this->createStub(VoiceLiveCompatibleEndpoint::class),
-            $this->createStub(MessageApiFormatter::class),
+            $formatter ?? $this->createStub(MessageApiFormatter::class),
         );
     }
 }

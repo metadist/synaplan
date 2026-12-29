@@ -1,6 +1,7 @@
 <template>
   <MainLayout data-testid="view-assistants">
-    <div class="min-h-screen overflow-x-hidden bg-chat px-3 py-4 sm:p-4 md:p-8">
+    <!-- clip, not hidden: hidden would make this box the scroller the sticky test panel looks at. -->
+    <div class="min-h-screen overflow-x-clip bg-chat px-3 py-4 sm:p-4 md:p-8">
       <div class="mx-auto w-full max-w-[100rem]">
         <PageHeader
           :title="headerTitle"

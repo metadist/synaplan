@@ -21,7 +21,7 @@ final class MessageApiFormatterDiagnosticsTest extends TestCase
 {
     public function testAccountOwnerGetsTheSentenceWithoutTheDump(): void
     {
-        $row = $this->formatter(maySee: false)->format($this->failedMessage());
+        $row = $this->formatter(maySee: false)->format($this->failedMessage(), null);
 
         self::assertSame('The video could not be created.', $row['text']);
         self::assertNull($row['errorDebug']);
@@ -30,7 +30,7 @@ final class MessageApiFormatterDiagnosticsTest extends TestCase
 
     public function testImpersonatingAdministratorGetsTheDump(): void
     {
-        $row = $this->formatter(maySee: true)->format($this->failedMessage());
+        $row = $this->formatter(maySee: true)->format($this->failedMessage(), null);
 
         self::assertSame('The video could not be created.', $row['text']);
         self::assertSame('Provider: google status 500', $row['errorDebug']);
@@ -53,12 +53,12 @@ final class MessageApiFormatterDiagnosticsTest extends TestCase
             'video' => 'job 91 failed',
         ], \JSON_THROW_ON_ERROR));
 
-        $hidden = $this->formatter(maySee: false)->format($message)['taskPlan'];
+        $hidden = $this->formatter(maySee: false)->format($message, null)['taskPlan'];
         self::assertIsArray($hidden);
         self::assertSame('The video could not be created.', $hidden['cards'][0]['error']);
         self::assertArrayNotHasKey('errorDebug', $hidden['cards'][0]);
 
-        $shown = $this->formatter(maySee: true)->format($message)['taskPlan'];
+        $shown = $this->formatter(maySee: true)->format($message, null)['taskPlan'];
         self::assertIsArray($shown);
         self::assertSame('job 91 failed', $shown['cards'][0]['errorDebug']);
     }
@@ -78,11 +78,11 @@ final class MessageApiFormatterDiagnosticsTest extends TestCase
             ]],
         ], \JSON_THROW_ON_ERROR));
 
-        $hidden = $this->formatter(maySee: false)->format($message)['taskPlan'];
+        $hidden = $this->formatter(maySee: false)->format($message, null)['taskPlan'];
         self::assertIsArray($hidden);
         self::assertArrayNotHasKey('errorDebug', $hidden['cards'][0]);
 
-        $shown = $this->formatter(maySee: true)->format($message)['taskPlan'];
+        $shown = $this->formatter(maySee: true)->format($message, null)['taskPlan'];
         self::assertIsArray($shown);
         self::assertSame('Provider: openai\nError: invalid_image_url', $shown['cards'][0]['errorDebug']);
     }

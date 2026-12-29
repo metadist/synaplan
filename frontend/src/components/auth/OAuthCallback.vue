@@ -1,16 +1,14 @@
 <!-- OAuth Callback Handler Component -->
 <!-- With cookie-based auth, tokens are set automatically by the redirect -->
 <template>
-  <div
-    class="min-h-screen bg-light-bg dark:bg-dark-bg flex items-center justify-center px-4 relative overflow-hidden"
-  >
+  <div class="min-h-screen flex items-center justify-center px-4 relative overflow-hidden">
     <!-- Background decoration -->
     <div class="absolute inset-0 overflow-hidden pointer-events-none">
       <div
-        class="absolute top-0 left-1/4 w-96 h-96 bg-primary/5 dark:bg-primary/10 rounded-full blur-3xl animate-float"
+        class="absolute top-0 left-1/4 w-96 h-96 bg-brand/5 dark:bg-brand/10 rounded-full blur-3xl animate-float"
       ></div>
       <div
-        class="absolute bottom-0 right-1/4 w-96 h-96 bg-primary/5 dark:bg-primary/10 rounded-full blur-3xl animate-float-delayed"
+        class="absolute bottom-0 right-1/4 w-96 h-96 bg-brand/5 dark:bg-brand/10 rounded-full blur-3xl animate-float-delayed"
       ></div>
     </div>
 

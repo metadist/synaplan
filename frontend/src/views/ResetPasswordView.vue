@@ -1,6 +1,6 @@
 <template>
   <div
-    class="app-screen bg-light-bg dark:bg-dark-bg flex items-start justify-center px-4 py-12"
+    class="app-screen flex items-start justify-center px-4 py-12"
     data-testid="page-reset-password"
   >
     <div class="w-full max-w-md my-auto">

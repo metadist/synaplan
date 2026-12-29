@@ -12,6 +12,7 @@ import { getRefusalMessage } from '@/utils/errorMessage'
 import { isValidIanaTimezone } from '@/utils/zonedDay'
 import { useDialog } from '@/composables/useDialog'
 import { isIamSharingEnabled } from '@/composables/useIamFeature'
+import { useSavedTaskTrigger } from '@/composables/useSavedTaskTrigger'
 import { isWorkflowsBuilderEnabled } from '@/composables/useWorkflowsFeature'
 import ShareDialog from '@/components/iam/ShareDialog.vue'
 import DeliveryChoice from '@/components/config/DeliveryChoice.vue'
@@ -102,44 +103,13 @@ function applyScheduleFromTask(task: SavedTask): void {
     return
   }
   scheduleTz.value = ''
-  scheduleKind.value = task.triggerType === 'webhook' ? 'webhook' : 'off'
+  const named = ['webhook', 'inbound_email'].includes(task.triggerType)
+  scheduleKind.value = named ? task.triggerType : 'off'
 }
 
 watch(() => props.task, applyScheduleFromTask, { immediate: true })
 
-/**
- * A trigger the select cannot offer: a cron schedule, or a watched file or
- * folder. The card says in words what starts the task.
- */
-const fixedTrigger = computed((): string => {
-  const config = props.task.triggerConfig ?? {}
-  if (props.task.triggerType === 'file_event') {
-    return t('config.savedTasks.schedule.watchedFolder')
-  }
-  if (props.task.triggerType !== 'schedule' || config.kind !== 'cron') return ''
-  // The scheduler reads `cron` when `expression` is missing; so does this line.
-  const written = [config.expression, config.cron].find(
-    (value): value is string => typeof value === 'string' && value !== ''
-  )
-  const params = {
-    expression: written ?? '',
-    tz: typeof config.tz === 'string' && config.tz ? config.tz : 'UTC',
-  }
-  return typeof config.agentTrigger === 'string'
-    ? t('config.savedTasks.schedule.setByAgent', params)
-    : t('config.savedTasks.schedule.custom', params)
-})
-
-/**
- * The agent's own schedule and a watch are changed where they were made: any
- * choice here would replace them. A cron schedule that no agent set keeps the
- * select, so its owner can still replace it or turn it off.
- */
-const lockedTrigger = computed(
-  (): boolean =>
-    props.task.triggerType === 'file_event' ||
-    (fixedTrigger.value !== '' && typeof props.task.triggerConfig?.agentTrigger === 'string')
-)
+const { fixedTrigger, lockedTrigger, ownTriggerOption } = useSavedTaskTrigger(() => props.task)
 
 onMounted(() => {
   if (!props.sharedView) {
@@ -599,8 +569,8 @@ const onRunCopy = async () => {
         :disabled="!task.enabled"
         @change="onSchedule"
       >
-        <option v-if="scheduleKind === 'cron'" value="cron" disabled>
-          {{ $t('config.savedTasks.schedule.customOption') }}
+        <option v-if="ownTriggerOption" :value="ownTriggerOption.value" disabled>
+          {{ ownTriggerOption.label }}
         </option>
         <option value="off">{{ $t('config.savedTasks.schedule.off') }}</option>
         <option value="interval">{{ $t('config.savedTasks.schedule.hourly') }}</option>

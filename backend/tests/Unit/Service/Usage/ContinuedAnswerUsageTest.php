@@ -72,15 +72,15 @@ final class ContinuedAnswerUsageTest extends TestCase
         $this->store($continued, 'openai', 'gpt-5', 2_000, '0.020000');
 
         $exporter = new ChatTranscriptExporter();
-        $document = $exporter->jsonDocument(new Chat(), [$plain, $continued]);
+        $document = $exporter->jsonDocument(new Chat(), [$plain, $continued], 7);
 
         self::assertSame(['0.03', '0.050000'], array_column($document['messages'], 'cost'));
-        self::assertStringContainsString('Cost: 0.050000', $exporter->markdown(new Chat(), [$continued]));
+        self::assertStringContainsString('Cost: 0.050000', $exporter->markdown(new Chat(), [$continued], 7));
     }
 
     private function answer(string $provider, string $model, int $tokens, string $cost): Message
     {
-        $answer = (new Message())->setDirection('OUT')->setText('Answer');
+        $answer = (new Message())->setUserId(7)->setDirection('OUT')->setText('Answer');
         $this->store($answer, $provider, $model, $tokens, $cost);
 
         return $answer;

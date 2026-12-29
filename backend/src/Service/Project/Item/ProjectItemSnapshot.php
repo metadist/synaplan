@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace App\Service\Project\Item;
 
 use App\Entity\ProjectItem;
+use App\Model\ProjectItemEvent;
 
 /**
  * The changeable fields of an item as plain values, for the `before` of a
  * log row, and the way back from such a row. Times are ISO 8601 in UTC.
+ *
+ * @phpstan-import-type ProposedChange from ProjectItem
  */
 final class ProjectItemSnapshot
 {
@@ -34,6 +37,12 @@ final class ProjectItemSnapshot
             'estimated' => $item->isEstimated(),
             'proposedChange' => $item->getProposedChange(),
             ...(ProjectItem::SOURCE_FILE === $item->getSourceKind() ? ['sourceFileId' => $item->getSourceId()] : []),
+            ...(null === $item->getSourceUid() ? [] : ['sourceEvent' => [
+                'occurrence' => self::time($item->getSourceOccurrence()),
+                'version' => $item->getSourceVersion(),
+                'organizer' => $item->getSourceOrganizer(),
+                'refused' => $item->getSourceRefused(),
+            ]]),
         ];
     }
 
@@ -63,13 +72,14 @@ final class ProjectItemSnapshot
                 'estimated' => $item->setEstimated(true === $value),
                 'proposedChange' => $item->setProposedChange(self::change($value)),
                 'sourceFileId' => ProjectItem::SOURCE_FILE === $item->getSourceKind() ? $item->setSourceId(\is_int($value) ? $value : null) : null,
+                'sourceEvent' => \is_array($value) ? self::restoreEvent($item, $value) : null,
                 default => null,
             };
         }
     }
 
     /**
-     * @return array{fields: array<string, mixed>, stage: int, messageId: int, fileId?: int}|null
+     * @return ProposedChange|null
      */
     public static function change(mixed $value): ?array
     {
@@ -83,7 +93,22 @@ final class ProjectItemSnapshot
 
         $change = ['fields' => $fields, 'stage' => $value['stage'], 'messageId' => $value['messageId']];
 
-        return \is_int($value['fileId'] ?? null) ? [...$change, 'fileId' => $value['fileId']] : $change;
+        $event = ProjectItemEvent::fromArray($value['event'] ?? null);
+        $behind = array_values(array_filter(array_map(self::change(...), \is_array($value['behind'] ?? null) ? $value['behind'] : [])));
+
+        return [
+            ...$change,
+            ...(\is_int($value['fileId'] ?? null) ? ['fileId' => $value['fileId']] : []),
+            ...(null === $event ? [] : ['event' => $event->toArray()]),
+            ...([] === $behind ? [] : ['behind' => $behind]),
+        ];
+    }
+
+    /** @param array<mixed> $event */
+    private static function restoreEvent(ProjectItem $item, array $event): void
+    {
+        $text = static fn (string $field): ?string => \is_string($event[$field] ?? null) ? $event[$field] : null;
+        $item->restoreSourceEvent(self::read($text('occurrence')), $text('version'), $text('organizer'), $text('refused'));
     }
 
     private static function read(mixed $at): ?\DateTimeImmutable

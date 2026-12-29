@@ -46,14 +46,22 @@ final class CalendarItemMatches
 
     /**
      * A UID is only ever compared as its hash, or with the id of a date of
-     * this project: one that is written like a hash finds nothing.
+     * this project: one that is written like a hash finds nothing. An event
+     * another organizer names is another event, unless it has the date's own
+     * id: the project wrote that one, and a calendar program may have put
+     * its user into it.
      *
-     * @return list<ProjectItem>
+     * @return list<ProjectItem> the date with that id first, then those with the same organizer, then those where one side names none
      */
-    public function of(string $uid): array
+    public function of(CalendarEventGroup $group): array
     {
-        $own = $this->byUuid[strtolower($uid)] ?? null;
-        $found = $this->bySource[hash('sha256', $uid)] ?? [];
+        $own = $this->byUuid[strtolower($group->uid)] ?? null;
+        $by = $group->organizer();
+        $found = array_values(array_filter(
+            $this->bySource[hash('sha256', $group->uid)] ?? [],
+            static fn (ProjectItem $date): bool => null === $by || null === $date->getSourceOrganizer() || $by === $date->getSourceOrganizer(),
+        ));
+        usort($found, static fn (ProjectItem $a, ProjectItem $b): int => ($b->getSourceOrganizer() === $by) <=> ($a->getSourceOrganizer() === $by));
 
         return null === $own || \in_array($own, $found, true) ? $found : [$own, ...$found];
     }

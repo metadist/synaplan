@@ -4,7 +4,7 @@
   "updated": "2026-12-29",
   "counts": {
     "files": 97,
-    "uses": 518
+    "uses": 517
   },
   "files": {
     "src/components/ChatBrowser.vue": 7,
@@ -18,7 +18,7 @@
     "src/components/FileSelectionModal.vue": 3,
     "src/components/FolderMoveMenu.vue": 1,
     "src/components/MemoryFormDialog.vue": 9,
-    "src/components/MemoryListView.vue": 2,
+    "src/components/MemoryListView.vue": 1,
     "src/components/MessageAudio.vue": 1,
     "src/components/MessageCode.vue": 1,
     "src/components/MessageFeedbacks.vue": 4,

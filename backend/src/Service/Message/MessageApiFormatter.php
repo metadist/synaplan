@@ -44,12 +44,13 @@ final readonly class MessageApiFormatter
      * who wrote it (`authorId`) or whose question it answers (`replyTo`).
      *
      * @param list<Message> $messages oldest first
+     * @param int           $readerId who reads them, see {@see self::format()}
      *
      * @return list<array<string, mixed>>
      */
-    public function formatMany(array $messages): array
+    public function formatMany(array $messages, int $readerId): array
     {
-        return $this->rows($messages, [] !== $messages && $this->severalWriteWith($messages[0]));
+        return $this->rows($messages, $readerId, [] !== $messages && $this->severalWriteWith($messages[0]));
     }
 
     /**
@@ -57,9 +58,9 @@ final readonly class MessageApiFormatter
      *
      * @return array<string, mixed>
      */
-    public function formatOne(Message $message): array
+    public function formatOne(Message $message, int $readerId): array
     {
-        return $this->format($message) + ($this->severalWriteWith($message) ? self::people($message) : []);
+        return $this->format($message, $readerId) + ($this->severalWriteWith($message) ? self::people($message) : []);
     }
 
     private function severalWriteWith(Message $message): bool
@@ -72,12 +73,12 @@ final readonly class MessageApiFormatter
      *
      * @return list<array<string, mixed>>
      */
-    private function rows(array $messages, bool $withPeople): array
+    private function rows(array $messages, ?int $readerId, bool $withPeople): array
     {
         $rows = [];
         foreach ($messages as $message) {
             if (!$message->isContinuationRequest()) {
-                $rows[] = $this->format($message) + ($withPeople ? self::people($message) : []);
+                $rows[] = $this->format($message, $readerId) + ($withPeople ? self::people($message) : []);
             }
         }
 
@@ -102,7 +103,7 @@ final readonly class MessageApiFormatter
     /**
      * The rows of a publicly shared chat. Its reader is not told about the
      * owner's project, so no row says that the project is full, and not who
-     * wrote in the chat. An answer that is still being written is left out:
+     * wrote in the chat or what an answer cost. An answer that is still being written is left out:
      * until its turn ends, its row holds nothing, or only what the AI said
      * before it started working. {@see self::isAnswering()} tells the reader
      * to come back for it.
@@ -121,7 +122,7 @@ final readonly class MessageApiFormatter
 
         return array_map(
             static fn (array $row): array => ['projectFull' => false, 'truncated' => false] + $row,
-            $this->rows($finished, withPeople: false),
+            $this->rows($finished, null, withPeople: false),
         );
     }
 
@@ -215,9 +216,15 @@ final readonly class MessageApiFormatter
     }
 
     /**
+     * One row. Each person sees only what they used themselves, so the tokens
+     * and costs of an answer are there for the person who asked for it, and
+     * null for everybody else.
+     *
+     * @param int|null $readerId who reads it; null when nobody in particular does, as with a public link
+     *
      * @return array<string, mixed>
      */
-    public function format(Message $m): array
+    public function format(Message $m, ?int $readerId): array
     {
         $filesData = self::files($m);
 
@@ -290,8 +297,9 @@ final readonly class MessageApiFormatter
             // a page reload can reconstruct the session totals. Tokens live in
             // ai_chat_usage; the charged cost in ai_chat_cost (may be absent for
             // non-web channels); the model identity in ai_chat_provider/model.
-            $usage = $this->buildUsage($m);
-            $usageExtra = $this->buildUsageExtra($m);
+            if (null !== $readerId && Message::personOf($m) === $readerId) {
+                [$usage, $usageExtra] = [$this->buildUsage($m), $this->buildUsageExtra($m)];
+            }
 
             // Web Search metadata
             $searchQuery = $m->getMeta('web_search_query');
@@ -379,7 +387,7 @@ final readonly class MessageApiFormatter
             'webSearch' => $webSearchData, // Web search metadata
             'searchResults' => !empty($searchResultsData) ? $searchResultsData : null, // Actual search results
             'ragSources' => $this->decodeRagSources($m),
-            'usage' => $usage, // Per-message token/cost usage (taximeter); null when absent
+            'usage' => $usage, // Per-message token/cost usage (taximeter); null when absent or not the reader's
             'usageExtra' => $usageExtra, // Auxiliary usage of this turn (sorting/planning/transcription/media/TTS); null when absent
             'multitask' => $wasMultitask, // True when the turn ran the multi-task DAG
             // Per-node task-plan render state for reload (issue #1070 — DAG divergence).

@@ -345,7 +345,7 @@ final class SharedChatLaterWorkTest extends KernelTestCase
         $hers = $this->said($this->chat, 'We paint it white.');
         $his = $this->said($this->chat, 'Black is better.', $this->ben);
 
-        $text = (new ChatTranscriptExporter())->markdown($this->chat, [$hers, $his]);
+        $text = (new ChatTranscriptExporter())->markdown($this->chat, [$hers, $his], (int) $this->ana->getId());
 
         self::assertSame(1, substr_count($text, '## You'), 'only one of the two is hers: '.$text);
     }

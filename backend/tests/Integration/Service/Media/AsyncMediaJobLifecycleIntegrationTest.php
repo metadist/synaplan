@@ -338,7 +338,7 @@ final class AsyncMediaJobLifecycleIntegrationTest extends KernelTestCase
         // running placeholder gone and the generated file exposed via the
         // `files` channel (the frontend's `messageMapper` projects those into
         // the `parts` array on reload — see `frontend/src/utils/messageMapper.ts`).
-        $payload = $this->apiFormatter->format($message);
+        $payload = $this->apiFormatter->format($message, null);
         self::assertSame('done', $payload['mediaJob']['state'] ?? null);
         self::assertSame(GeneratedMediaTextRenderer::MARKER_VIDEO, $payload['text']);
 

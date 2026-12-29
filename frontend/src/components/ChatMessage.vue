@@ -738,7 +738,7 @@
                       <span class="text-xs txt-tertiary">{{ t('chatMessage.infoAiModel') }}</span>
                       <button
                         type="button"
-                        class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-xl text-xs font-medium bg-brand-alpha-light hover:bg-brand-alpha transition-colors cursor-pointer"
+                        class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-xl text-xs font-medium bg-[var(--brand-alpha-light)] hover:bg-brand/20 transition-colors cursor-pointer"
                         @click="handleInfoModelClick('chat')"
                       >
                         <Icon :icon="getModelTypeIcon" class="w-3.5 h-3.5" />

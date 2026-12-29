@@ -134,7 +134,7 @@
           v-model="searchQuery"
           type="text"
           :placeholder="$t('chat.browser.searchPlaceholder')"
-          class="w-full pl-9 md:pl-10 pr-10 py-2.5 md:py-3 bg-app border border-light-border dark:border-dark-border rounded-xl txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-primary transition-all text-sm md:text-base"
+          class="w-full pl-9 md:pl-10 pr-10 py-2.5 md:py-3 bg-app border border-light-border dark:border-dark-border rounded-xl txt-primary placeholder:txt-secondary focus:outline-none focus:ring-2 focus:ring-brand transition-all text-sm md:text-base"
           data-testid="input-search-chats"
         />
         <button
@@ -170,7 +170,7 @@
           </label>
           <select
             v-model="selectedDateRange"
-            class="w-full px-3 py-2.5 bg-app border border-light-border dark:border-dark-border rounded-xl txt-primary focus:outline-none focus:ring-2 focus:ring-primary transition-all text-sm md:text-base"
+            class="w-full px-3 py-2.5 bg-app border border-light-border dark:border-dark-border rounded-xl txt-primary focus:outline-none focus:ring-2 focus:ring-brand transition-all text-sm md:text-base"
             data-testid="select-date-filter"
           >
             <option value="all">{{ $t('chat.browser.allDates') }}</option>
@@ -190,7 +190,7 @@
           </label>
           <select
             v-model="sortBy"
-            class="w-full px-3 py-2.5 bg-app border border-light-border dark:border-dark-border rounded-xl txt-primary focus:outline-none focus:ring-2 focus:ring-primary transition-all text-sm md:text-base"
+            class="w-full px-3 py-2.5 bg-app border border-light-border dark:border-dark-border rounded-xl txt-primary focus:outline-none focus:ring-2 focus:ring-brand transition-all text-sm md:text-base"
             data-testid="select-sort"
           >
             <option value="newest">{{ $t('chat.browser.sortNewest') }}</option>
@@ -410,7 +410,7 @@
       <!-- Previous Button -->
       <button
         :disabled="currentPage === 1"
-        class="px-2 md:px-3 py-2 rounded-xl txt-secondary hover-surface transition-all disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-primary"
+        class="px-2 md:px-3 py-2 rounded-xl txt-secondary hover-surface transition-all disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-brand"
         data-testid="btn-prev-page"
         @click="goToPage(currentPage - 1)"
       >
@@ -420,7 +420,7 @@
       <!-- First Page -->
       <button
         v-if="currentPage > 3"
-        class="px-2 md:px-3 py-2 rounded-xl txt-secondary hover-surface transition-all focus:outline-none focus:ring-2 focus:ring-primary min-w-[36px] md:min-w-[44px] text-sm md:text-base"
+        class="px-2 md:px-3 py-2 rounded-xl txt-secondary hover-surface transition-all focus:outline-none focus:ring-2 focus:ring-brand min-w-[36px] md:min-w-[44px] text-sm md:text-base"
         @click="goToPage(1)"
       >
         1
@@ -432,9 +432,9 @@
         v-for="page in visiblePages"
         :key="page"
         :class="[
-          'px-2 md:px-3 py-2 rounded-xl transition-all focus:outline-none focus:ring-2 focus:ring-primary min-w-[36px] md:min-w-[44px] text-sm md:text-base',
+          'px-2 md:px-3 py-2 rounded-xl transition-all focus:outline-none focus:ring-2 focus:ring-brand min-w-[36px] md:min-w-[44px] text-sm md:text-base',
           page === currentPage
-            ? 'bg-primary text-white font-medium'
+            ? 'bg-brand text-[var(--on-brand)] font-medium'
             : 'txt-secondary hover-surface',
         ]"
         :data-testid="`btn-page-${page}`"
@@ -449,7 +449,7 @@
       >
       <button
         v-if="currentPage < totalPages - 2"
-        class="px-2 md:px-3 py-2 rounded-xl txt-secondary hover-surface transition-all focus:outline-none focus:ring-2 focus:ring-primary min-w-[36px] md:min-w-[44px] text-sm md:text-base"
+        class="px-2 md:px-3 py-2 rounded-xl txt-secondary hover-surface transition-all focus:outline-none focus:ring-2 focus:ring-brand min-w-[36px] md:min-w-[44px] text-sm md:text-base"
         @click="goToPage(totalPages)"
       >
         {{ totalPages }}
@@ -458,7 +458,7 @@
       <!-- Next Button -->
       <button
         :disabled="currentPage === totalPages"
-        class="px-2 md:px-3 py-2 rounded-xl txt-secondary hover-surface transition-all disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-primary"
+        class="px-2 md:px-3 py-2 rounded-xl txt-secondary hover-surface transition-all disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-brand"
         data-testid="btn-next-page"
         @click="goToPage(currentPage + 1)"
       >
