@@ -20,6 +20,18 @@ export function useJumpToBottom(chatContainer: Ref<HTMLElement | null>) {
     }
   }
 
+  /**
+   * The list or its area changed height, which sends no scroll event. A reader
+   * who follows the newest message gets no button for text that grows below the
+   * view. A hidden list has no height and says nothing about where it stands.
+   */
+  const noteResize = (following: boolean) => {
+    const el = chatContainer.value
+    if (!el || el.clientHeight === 0) return
+    if (following && !showJumpToBottom.value) return
+    updateJumpToBottom(el.scrollTop, el.scrollHeight, el.clientHeight)
+  }
+
   const jumpToBottom = (): boolean => {
     const el = chatContainer.value
     if (!el) return false
@@ -55,5 +67,5 @@ export function useJumpToBottom(chatContainer: Ref<HTMLElement | null>) {
     return 'consume'
   }
 
-  return { showJumpToBottom, jumpToBottom, noteScroll }
+  return { showJumpToBottom, jumpToBottom, noteScroll, noteResize }
 }

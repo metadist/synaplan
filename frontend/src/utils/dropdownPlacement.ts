@@ -1,8 +1,11 @@
+import { visibleSpan } from './visibleSpan'
+
 /**
  * Every `.dropdown-panel` and `.dropdown-up` opens toward the side that can
  * show it. Down is the default when both sides fit; composer menus prefer up.
  * When neither side can hold the menu, it uses the larger side and scrolls
- * inside that space instead of growing the page.
+ * inside that space instead of growing the page. A menu that would run off
+ * the left or right edge moves sideways until it can be seen whole.
  */
 
 const GAP_PX = 8
@@ -145,6 +148,27 @@ function enableMenuScroll(panel: HTMLElement): void {
   }
 }
 
+/**
+ * A menu hangs on one edge of its button, so a button near the edge of a phone
+ * pushes it out of view. The place comes from the layout, not from the painted
+ * box: the opening animation scales that one. `translate` moves the menu
+ * whichever edge it hangs on and leaves the animation's `transform` alone.
+ */
+function keepInsideSpan(panel: HTMLElement): void {
+  const origin = panel.offsetParent
+  if (!(origin instanceof HTMLElement)) return
+  const left = origin.getBoundingClientRect().left + origin.clientLeft + panel.offsetLeft
+  const right = left + panel.offsetWidth
+  const span = visibleSpan(panel)
+
+  let shift = 0
+  if (left < span.left) shift = span.left + GAP_PX - left
+  else if (right > span.right) {
+    shift = Math.max(span.right - GAP_PX - right, span.left + GAP_PX - left)
+  }
+  panel.style.translate = shift === 0 ? '' : `${shift}px`
+}
+
 /** A wheel or scrollbar inside the menu must not be treated as the page moving. */
 export function scrollStartedInsideMenu(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest(MENU_SELECTOR) !== null
@@ -199,6 +223,7 @@ export function applyDropdownPlacement(panel: HTMLElement): void {
     panel.style.bottom = 'auto'
     panel.style.top = `${top}px`
   }
+  keepInsideSpan(panel)
   panel.dataset.dropdownPlacement = placement.openAbove ? 'above' : 'below'
 }
 

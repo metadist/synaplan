@@ -444,9 +444,11 @@ const focusFilter = async () => {
 
 const openMenu = async (fromKeyboard = false) => {
   filterQuery.value = ''
+  // Before it opens: dropdownPlacement looks at the panel the moment it is in
+  // the page and would move one that still hangs in its default place.
+  placePanel()
   isOpen.value = true
   await nextTick()
-  placePanel()
   if (showFilter.value && (fromKeyboard || finePointer())) {
     await focusFilter()
     return
