@@ -14,7 +14,9 @@ use App\Service\Chat\Loop\ChatRunPicturesTogether;
 use App\Service\Chat\Loop\ChatRunScope;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\File\ConversationFileCatalog;
+use App\Service\Multitask\Execution\InputFileText;
 use App\Service\Project\ProjectTurnContext;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -100,6 +102,37 @@ final class ChatRunFileToolsTest extends TestCase
         self::assertTrue($result->failed);
         self::assertSame(ChatRunFileTools::NOT_IN_CHAT, $result->text);
         self::assertSame(ChatRunFileTools::NOT_IN_CHAT, $invented->text, 'a file_id that is not a number never reaches the database');
+    }
+
+    #[TestWith(['report.pdf'])]
+    #[TestWith(['report.csv'])]
+    public function testADocumentFromAFolderIsReadOnFirstUse(string $name): void
+    {
+        $file = $this->file(8, $name, '07/'.$name, 'nextcloud', '', File::STATUS_UNREAD);
+        $files = $this->createStub(ChatFileRepository::class);
+        $files->method('findInChat')->willReturn($file);
+        $texts = $this->createMock(InputFileText::class);
+        $texts->expects(self::once())->method('ensure')->with($file)->willReturn('Project number 482913');
+
+        $result = $this->tools($files, texts: $texts)->run($this->scope(), $this->state(), ChatRunFileTools::READ_DOCUMENT, ['file_id' => 8]);
+
+        self::assertFalse($result->failed);
+        self::assertStringContainsString('Project number 482913', $result->text);
+    }
+
+    #[TestWith(['photo.jpg', File::STATUS_UNREAD])]
+    #[TestWith(['meeting.mp3', File::STATUS_UNREAD])]
+    #[TestWith(['scan.pdf', 'extracted'])]
+    public function testAPictureARecordingAndADocumentReadBeforeAreNotExtracted(string $name, string $status): void
+    {
+        $files = $this->createStub(ChatFileRepository::class);
+        $files->method('findInChat')->willReturn($this->file(9, $name, '07/'.$name, 'nextcloud', '', $status));
+        $texts = $this->createMock(InputFileText::class);
+        $texts->expects(self::never())->method('ensure');
+
+        $result = $this->tools($files, texts: $texts)->run($this->scope(), $this->state(), ChatRunFileTools::READ_DOCUMENT, ['file_id' => 9]);
+
+        self::assertSame(ChatRunFileTools::NO_TEXT, $result->text);
     }
 
     public function testAFileWithoutTextPointsToTheVisionTool(): void
@@ -349,16 +382,16 @@ final class ChatRunFileToolsTest extends TestCase
         return $files;
     }
 
-    private function tools(ChatFileRepository $files, ?AnalyzeImageTool $vision = null, bool $onDisk = true, ?ChatRunPicturesTogether $together = null): ChatRunFileTools
+    private function tools(ChatFileRepository $files, ?AnalyzeImageTool $vision = null, bool $onDisk = true, ?ChatRunPicturesTogether $together = null, ?InputFileText $texts = null): ChatRunFileTools
     {
         $catalog = $this->createStub(ConversationFileCatalog::class);
         $catalog->method('normalizeRelativePath')->willReturnArgument(0);
         $catalog->method('absolutePath')->willReturn($onDisk ? '/var/uploads/x' : null);
 
-        return new ChatRunFileTools($files, $catalog, $vision ?? $this->createStub(AnalyzeImageTool::class), $together);
+        return new ChatRunFileTools($files, $catalog, $vision ?? $this->createStub(AnalyzeImageTool::class), $together, texts: $texts);
     }
 
-    private function file(int $id, string $name, string $path, string $source, string $text): File
+    private function file(int $id, string $name, string $path, string $source, string $text, string $status = 'extracted'): File
     {
         $file = $this->createStub(File::class);
         $file->method('getId')->willReturn($id);
@@ -366,6 +399,7 @@ final class ChatRunFileToolsTest extends TestCase
         $file->method('getFilePath')->willReturn($path);
         $file->method('getSource')->willReturn($source);
         $file->method('getFileText')->willReturn($text);
+        $file->method('getStatus')->willReturn($status);
         $file->method('getCreatedAt')->willReturn(1_795_000_000);
 
         return $file;

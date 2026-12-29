@@ -458,7 +458,7 @@ final readonly class FolderFetchRunner implements TaskRunner
         $file->setFileSize($stored['size']);
         $file->setFileMime('application/octet-stream');
         $file->setFileType(pathinfo($name, PATHINFO_EXTENSION) ?: 'bin');
-        $file->setStatus('complete');
+        $file->setStatus(File::STATUS_UNREAD);
         $config = $connection->getConfig() ?? [];
         $channel = is_string($config['channel'] ?? null) ? $config['channel'] : '';
         $file->setSource(in_array($channel, File::SOURCES, true) ? $channel : 'api');
