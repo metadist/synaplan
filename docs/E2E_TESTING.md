@@ -506,6 +506,12 @@ These are already configured in `playwright.config.ts` — do not duplicate or o
 | `retries` | `1` (CI) / `0` (local) | Safety net, not a fix for flaky tests. |
 | `timeout` | `60_000` | Do not use `test.setTimeout()` unless genuinely needed (document why). |
 
+Every job of the shared E2E matrix that ran to its end, green or red, keeps
+the log of its containers for 7 days as
+`test-results/backend-logs/containers.log` in its `playwright-results-*`
+artifact (`gh run download <run-id> -p 'playwright-results-*'`). A flaky test that ran into a 500 is explained there:
+its trace only shows the status.
+
 The CI stack (`docker-compose.test.ci.yml`) runs the test environment with
 `APP_DEBUG=0` and without OPcache timestamp checks, like prod. Debug mode and
 per-request revalidation doubled every test's duration on the shared 4-vCPU

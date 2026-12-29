@@ -2173,8 +2173,10 @@ jobs:
 
       # Written into test-results/ so the existing artifact keeps its layout;
       # e2e-flaky-notify reads reports/results.json at a fixed relative path.
+      # Also after a green job: a flaky test passes on its retry, and only this
+      # log says what the backend answered on the first attempt.
       - name: Collect backend logs
-        if: failure()
+        if: ${{ !cancelled() }}
         run: |
           COMPOSE="docker compose -f docker-compose.test.yml -f docker-compose.test.ci.yml ${{ matrix.compose_overlay }}"
           PROFILE="${{ matrix.compose_profiles }}"
