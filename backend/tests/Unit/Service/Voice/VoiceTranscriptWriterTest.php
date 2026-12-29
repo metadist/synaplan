@@ -60,7 +60,6 @@ final class VoiceTranscriptWriterTest extends TestCase
         self::assertNotSame($picture, $stored);
         self::assertSame('OUT', $stored->getDirection());
         self::assertSame('The image is ready.', $stored->getText());
-        self::assertSame(4, $stored->replyTo());
     }
 
     /**

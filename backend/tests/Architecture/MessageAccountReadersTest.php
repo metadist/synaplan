@@ -84,6 +84,9 @@ final class MessageAccountReadersTest extends TestCase
         'a command for messages from before the author was stored' => [
             'Command/BackfillMediaFilesCommand.php' => 2,
         ],
+        'an answer for the owner is told from one for somebody else who writes in the chat' => [
+            'Service/Message/PersonalThinking.php' => 1,
+        ],
         'the message itself tells the two apart' => [
             'Entity/Message.php' => 2,
         ],

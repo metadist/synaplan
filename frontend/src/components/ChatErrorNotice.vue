@@ -128,7 +128,11 @@ const retry = () => {
         <p v-if="onlySameModel" class="text-sm txt-secondary" data-testid="chat-error-same-model">
           {{ t('chatError.retrySameHint') }}
         </p>
-        <p v-else-if="!suggestsOtherModel" class="text-sm txt-secondary" data-testid="chat-error-no-retry">
+        <p
+          v-else-if="!suggestsOtherModel"
+          class="text-sm txt-secondary"
+          data-testid="chat-error-no-retry"
+        >
           {{ t('chatError.noRetry') }}
         </p>
       </div>

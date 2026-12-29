@@ -1,6 +1,5 @@
 import { setActivePinia, createPinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ownPeople } from '@/utils/messagePeople'
 
 // Control the gating dependencies deterministically (no runtime config / no
 // real auth store) so the store logic can be exercised in isolation.
