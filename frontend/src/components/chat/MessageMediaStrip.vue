@@ -1,9 +1,12 @@
 <template>
+  <!-- The padding is the room for the focus ring, which the scroll box would cut off. -->
   <div
     v-if="files.length > 0"
-    class="flex max-h-72 max-w-full flex-wrap gap-2 overflow-y-auto overscroll-contain"
+    class="-mx-0.5 flex max-h-72 flex-wrap gap-2 overflow-y-auto overscroll-contain p-0.5 scroll-p-0.5"
     :class="[
-      files.length > 1 ? 'w-[min(100%,17.5rem)] sm:w-[min(100%,22.5rem)]' : '',
+      files.length > 1
+        ? 'w-[min(calc(100%+0.25rem),17.75rem)] sm:w-[min(calc(100%+0.25rem),22.75rem)]'
+        : '',
       align === 'end' ? 'justify-end' : '',
     ]"
     data-testid="section-message-media"
