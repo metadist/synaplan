@@ -15,9 +15,9 @@ import { eventually, removeAll } from '../support/app'
 import { BROWSER_ZONE, tomorrowAt } from '../support/documents'
 import * as microsoft from '../support/microsoft'
 import { LiveStop, must } from '../support/results'
-import { ask, newChat } from '../support/talk'
+import { allow, ask, newChat } from '../support/talk'
 
-/** An appointment is in the calendar within this time after the answer ended. */
+/** An appointment is in the calendar within this time after the answer ended or asked for permission. */
 const DELIVERED_WITHIN_MS = 30_000
 const HOUR_MS = 60 * 60 * 1000
 
@@ -67,13 +67,16 @@ test.describe('My Outlook calendar', () => {
       })
 
       await newChat(page, own)
-      await ask(
+      const bubble = await ask(
         page,
         `${live.marker}: Trag mir morgen um 10 Uhr einen Termin mit dem Steuerberater in meinen Outlook-Kalender ein.`,
         150_000
       )
 
-      const entered = await eventually(fresh, DELIVERED_WITHIN_MS)
+      const entered = await eventually(async () => {
+        await allow(app, bubble, 'calendar_event')
+        return fresh()
+      }, DELIVERED_WITHIN_MS)
       must(entered.length > 0, 'event_missing', 'the Outlook calendar has no new appointment')
       // Asked just before midnight, "tomorrow" may already be the day after.
       const wanted = [tomorrowAt(10, zone, askedAt), tomorrowAt(10, zone)].map((at) => at.getTime())

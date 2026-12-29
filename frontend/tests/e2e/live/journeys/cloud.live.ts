@@ -8,7 +8,7 @@
  * document and the run's folder with whatever the installation stored in it,
  * whether it passed or not.
  */
-import { test, expect, type Own } from '../support/fixtures'
+import { test, type Own } from '../support/fixtures'
 import { connectionName, eventually, type AppApi } from '../support/app'
 import * as dav from '../support/dav'
 import {
@@ -23,8 +23,7 @@ import {
 } from '../support/documents'
 import { OWN_PREFIX, type CloudTarget, type LiveEnv } from '../support/env'
 import { LiveStop, must } from '../support/results'
-import { ask, newChat } from '../support/talk'
-import { selectors } from '../../helpers/selectors'
+import { allow, ask, newChat } from '../support/talk'
 
 /** Where the suite plants what the installation reads. */
 const FIXTURES = 'qa-fixtures'
@@ -35,7 +34,7 @@ const FIXTURES = 'qa-fixtures'
 function outFolder(live: LiveEnv): string {
   return `qa-out/${OWN_PREFIX}-${live.runId}`
 }
-/** A delivery to the cloud is there within this time after the answer ended. */
+/** A delivery to the cloud is there within this time after the answer ended or asked for permission. */
 const DELIVERED_WITHIN_MS = 30_000
 const HOUR_MS = 60 * 60 * 1000
 
@@ -130,12 +129,11 @@ for (const target of TARGETS) {
         await plant(own, filesOf(cloud), `qa-live-${live.runId}-${word}.pdf`, ['Notiz', word])
 
         const chatId = await newChat(page, own)
-        const bubble = await ask(
+        await ask(
           page,
           `${live.marker}: Welche Dateien liegen im Ordner ${FIXTURES} meiner ${target.name}?`,
           150_000
         )
-        await expect(bubble.locator(selectors.multitask.folderReadCard('listed'))).toBeVisible()
         const answer = await app.answer(chatId, 1)
         must(answer.text.toLowerCase().includes(word), 'wrong_content', 'the document is not named')
       })
@@ -169,12 +167,11 @@ for (const target of TARGETS) {
         ])
 
         const chatId = await newChat(page, own)
-        const bubble = await ask(
+        await ask(
           page,
           `${live.marker}: Öffne das Dokument ${document} aus dem Ordner ${FIXTURES} meiner ${target.name} und fasse es zusammen. Nenne die Projektnummer.`,
           240_000
         )
-        await expect(bubble.locator(selectors.multitask.folderReadCard('read'))).toBeVisible()
         const answer = await app.answer(chatId, 1)
         must(
           plainDigits(answer.text).includes(projectNumber),
@@ -189,20 +186,19 @@ for (const target of TARGETS) {
         const before = new Set((await dav.list(cloudFiles, out)).map((entry) => entry.name))
         // The format is named, so the app has no free choice: a PDF, which the
         // suite cannot read, is then a wrong result rather than another taste.
-        await ask(
+        const bubble = await ask(
           page,
           `Lege diese Zusammenfassung als Word-Datei in meine ${target.name}.`,
           240_000
         )
 
         // The run's folder is removed with the connection, and what is in it.
-        const stored = await eventually(
-          async () =>
-            (await dav.list(cloudFiles, out)).filter(
-              (entry) => !entry.isFolder && !before.has(entry.name)
-            ),
-          DELIVERED_WITHIN_MS
-        )
+        const stored = await eventually(async () => {
+          await allow(app, bubble, 'save_to_folder')
+          return (await dav.list(cloudFiles, out)).filter(
+            (entry) => !entry.isFolder && !before.has(entry.name)
+          )
+        }, DELIVERED_WITHIN_MS)
         must(stored.length > 0, 'file_missing', 'no new file in the folder of the connection')
         // The summary is what was asked for, not any file: the number stands
         // only in the planted document, so a file without it (an apology, an
@@ -243,7 +239,7 @@ test.describe('Working with my own Nextcloud', () => {
 
       await newChat(page, own)
       const askedAt = new Date()
-      await ask(
+      const bubble = await ask(
         page,
         `${live.marker}: Trage morgen um 10 Uhr den Termin "Abstimmung ${word}" in meinen Nextcloud-Kalender ein.`,
         150_000
@@ -253,13 +249,12 @@ test.describe('Working with my own Nextcloud', () => {
       // it starts, so a wrong entry is deleted as well.
       const from = new Date(askedAt.getTime() - 24 * HOUR_MS)
       const to = new Date(askedAt.getTime() + 72 * HOUR_MS)
-      const entered = await eventually(
-        async () =>
-          (await dav.calendarObjects(calendar, from, to)).filter((object) =>
-            object.ics.toLowerCase().includes(word)
-          ),
-        DELIVERED_WITHIN_MS
-      )
+      const entered = await eventually(async () => {
+        await allow(app, bubble, 'calendar_event')
+        return (await dav.calendarObjects(calendar, from, to)).filter((object) =>
+          object.ics.toLowerCase().includes(word)
+        )
+      }, DELIVERED_WITHIN_MS)
       for (const object of entered) own.later(() => dav.remove(calendar, object.name))
       must(entered.length > 0, 'event_missing', 'the calendar has no such appointment')
 

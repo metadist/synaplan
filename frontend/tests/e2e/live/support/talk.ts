@@ -9,7 +9,7 @@ import { ChatHelper } from '../../helpers/chat'
 import { selectors } from '../../helpers/selectors'
 import { assertStreamSucceeded } from '../../helpers/stream'
 import { TIMEOUTS } from '../../config/config'
-import { activeChatId } from './app'
+import { activeChatId, type AppApi } from './app'
 import type { Own } from './fixtures'
 
 /** Open the app and a fresh chat, and register the chat for deletion. */
@@ -33,6 +33,29 @@ export async function ask(page: Page, sentence: string, withinMs: number): Promi
   await bubble.waitFor({ state: 'visible', timeout: TIMEOUTS.VERY_LONG })
   await assertStreamSucceeded(bubble, withinMs)
   return bubble
+}
+
+/**
+ * Allow the one action the check asked for. A chat that works in steps asks
+ * before it saves or enters something outside the chat, and the card comes
+ * and goes on its own time; so the caller looks for it each time it looks for
+ * the result. Without a card this does nothing. A card for another action, a
+ * mail for instance, is left alone, and the check then misses its result.
+ */
+export async function allow(
+  app: AppApi,
+  bubble: Locator,
+  action: 'save_to_folder' | 'calendar_event'
+): Promise<void> {
+  const approve = bubble.locator(selectors.approval.approve)
+  if (!(await approve.isVisible())) return
+  if ((await app.newestApproval()) !== `skill:${action}`) return
+  try {
+    await approve.click({ timeout: 5_000 })
+  } catch (error) {
+    // The click before this one may take the card away only now.
+    if (await approve.isVisible()) throw error
+  }
 }
 
 /**

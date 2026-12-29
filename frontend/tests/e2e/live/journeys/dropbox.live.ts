@@ -16,9 +16,9 @@ import { colognePostalCodes, docxText } from '../support/documents'
 import * as dropbox from '../support/dropbox'
 import type { DropboxTarget, LiveEnv } from '../support/env'
 import { LiveStop, must } from '../support/results'
-import { ask, newChat } from '../support/talk'
+import { allow, ask, newChat } from '../support/talk'
 
-/** A delivery to the Dropbox is there within this time after the answer ended. */
+/** A delivery to the Dropbox is there within this time after the answer ended or asked for permission. */
 const DELIVERED_WITHIN_MS = 30_000
 /** Where the installation files when the connection names no folder. */
 const DEFAULT_FOLDER = 'Synaplan'
@@ -88,16 +88,16 @@ test.describe('Filing in my Dropbox', () => {
       })
 
       await newChat(page, own)
-      await ask(
+      const bubble = await ask(
         page,
         `${live.marker}: Erstelle mir eine Liste von Möbelhändlern in Köln mit Adresse und lege sie als Word-Dokument in meine Dropbox.`,
         240_000
       )
 
-      const documents = await eventually(
-        async () => (await fresh()).filter((file) => file.name.toLowerCase().endsWith('.docx')),
-        DELIVERED_WITHIN_MS
-      )
+      const documents = await eventually(async () => {
+        await allow(app, bubble, 'save_to_folder')
+        return (await fresh()).filter((file) => file.name.toLowerCase().endsWith('.docx'))
+      }, DELIVERED_WITHIN_MS)
       if (documents.length === 0) {
         must(
           (await fresh()).length > 0,
