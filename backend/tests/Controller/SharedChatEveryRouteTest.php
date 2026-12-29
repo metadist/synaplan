@@ -55,6 +55,12 @@ final class SharedChatEveryRouteTest extends WebTestCase
     /** Stands in both. The searches ask for it, so that an answer that repeats the question shows neither. */
     private const SEARCHED_WORD = 'walnut';
 
+    /** What Ana's own answers cost, in tokens and in money: nobody else ever reads it, not in the shared chat either. */
+    private const HER_AMOUNTS = ['987654321', '0.424242'];
+
+    /** What Ben's answer in the shared chat cost: Ana does not read it, and it is her chat. */
+    private const HIS_AMOUNTS = ['876543219', '0.535353'];
+
     private const PLACES = [
         '/api/v1/approvals', '/api/v1/chats', '/api/v1/cloud/files', '/api/v1/desktop/jobs', '/api/v1/feedback', '/api/v1/files', '/api/v1/iam',
         '/api/v1/me/shared', '/api/v1/media-jobs', '/api/v1/messages', '/api/v1/moderation', '/api/v1/projects', '/api/v1/prompts', '/api/v1/rag',
@@ -120,6 +126,7 @@ final class SharedChatEveryRouteTest extends WebTestCase
         $this->member = (int) $ben->getId();
         $this->shareChat($this->chatNumber($this->shared), $ben);
         $this->said($this->chatNumber($this->shared), self::SHARED_WORD.' from Ben', $ben);
+        $this->cost($this->said($this->chatNumber($this->shared), self::SHARED_WORD.' for Ben', $ben, 'OUT'), self::HIS_AMOUNTS);
         foreach ([$this->private, $this->neighbour, $this->shared] as $number) {
             static::getContainer()->get(SearchIndexer::class)->refresh(ChatDocumentSource::KIND, (int) $this->ana->getId(), (string) $number);
         }
@@ -157,6 +164,14 @@ final class SharedChatEveryRouteTest extends WebTestCase
             'POST /api/v1/files/{id}/public-link adds something',
         ] as $expected) {
             self::assertContains($expected, $found, implode("\n", $found));
+        }
+        foreach (self::HER_AMOUNTS as $amount) {
+            self::assertContains('GET /api/v1/chats/{id}/messages shows '.$amount, $found, implode("\n", $found));
+        }
+        self::assertContains('GET /api/v1/chats/{id}/export shows '.self::HER_AMOUNTS[1], $found, implode("\n", $found));
+        self::assertContains('GET /api/v1/chats/export-all shows '.self::HER_AMOUNTS[1], $found, implode("\n", $found));
+        foreach (self::HIS_AMOUNTS as $amount) {
+            self::assertSame([], array_values(array_filter($found, static fn (string $line): bool => str_ends_with($line, $amount))));
         }
     }
 
@@ -198,6 +213,7 @@ final class SharedChatEveryRouteTest extends WebTestCase
     private function callEverything(?User $caller, ?string $level, bool $isAna, array $own = []): array
     {
         $words = $isAna || null === $level ? [self::PRIVATE_WORD, self::SHARED_WORD] : [self::PRIVATE_WORD];
+        $words = [...$words, ...self::HER_AMOUNTS, ...self::HIS_AMOUNTS];
         $connection = $this->em->getConnection();
         $before = $this->herRows();
         $found = [];
@@ -360,6 +376,9 @@ final class SharedChatEveryRouteTest extends WebTestCase
         $this->em->clear();
         foreach (['IN' => $number, 'OUT' => $number + 1] as $direction => $id) {
             $message = $this->said($this->chatNumber($number), $word.' '.self::SEARCHED_WORD.' '.$direction, null, $direction, track: $number);
+            if ('OUT' === $direction && 'zqown' !== $word) {
+                $this->cost($message, self::HER_AMOUNTS);
+            }
             $connection->executeStatement('UPDATE BMESSAGEMETA SET BMESSAGEID = ? WHERE BMESSAGEID = ?', [$id, $message->getId()]);
             $connection->executeStatement('UPDATE BMESSAGES SET BID = ? WHERE BID = ?', [$id, $message->getId()]);
             $this->em->clear();
@@ -392,6 +411,17 @@ final class SharedChatEveryRouteTest extends WebTestCase
         $this->projects[$number] = $notesIn->getUuid();
 
         return $number;
+    }
+
+    /** @param list<string> $amounts tokens and money */
+    private function cost(Message $answer, array $amounts): void
+    {
+        [$tokens, $money] = $amounts;
+        $answer->setMeta('ai_chat_model', 'test-model')
+            ->setMeta('ai_chat_usage', (string) json_encode(['total_tokens' => (int) $tokens]))
+            ->setMeta('ai_chat_cost', $money)
+            ->setMeta('ai_usage_extra', (string) json_encode([['kind' => 'SORT', 'totalTokens' => (int) $tokens, 'cost' => $money]]));
+        $this->em->flush();
     }
 
     private function chatNumber(int $number): Chat

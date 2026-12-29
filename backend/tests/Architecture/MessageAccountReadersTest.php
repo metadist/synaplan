@@ -66,9 +66,6 @@ final class MessageAccountReadersTest extends TestCase
         'the owner of a chat may always write in it' => [
             'Service/Chat/Shared/ChatWriters.php' => 1,
         ],
-        'who owns the chat is "You" in its transcript, and nobody else is' => [
-            'Service/Chat/ChatTranscriptExporter.php' => 1,
-        ],
         'a project lies in the account of its chats' => [
             'Service/Project/File/ProjectFileIntake.php' => 1,
             'Service/RAG/ChatKnowledgeContextLoader.php' => 3,

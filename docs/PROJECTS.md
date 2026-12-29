@@ -89,6 +89,8 @@ A chat started in a project (**Chats → New chat**) answers from the project's 
 
 **Sharing a project chat.** Share it like any chat. The person you shared it with sees the answer and opens the passages it cites, but not the rest of your project. When they continue the chat, their copy keeps those sources for as long as your share lasts.
 
+**Costs are for the person who asked.** In every chat, in a project or not, each person sees the tokens and costs of the answers they asked for themselves. Who is only shown a chat sees none, the owner of a chat does not see what others used in it, and a public link shows none to anybody. The downloads of a chat keep the same rule. In `GET /api/v1/chats/{id}/messages` and `GET /api/v1/messages/{id}`, `usage` and `usageExtra` are `null` on the answers of others.
+
 **Writing together in a project chat** (`PROJECTS / SHARING_ENABLED`, off by default, so far in the API only). A chat in a project can be shared at a third level, **Can write** (`edit`), with people and groups, not with everyone. A chat outside a project is written in by one person. Whoever may write there:
 
 - gets answers from the files and the instructions of the project, and does not see or change the project itself: its files, notes, board and other chats stay the owner's;

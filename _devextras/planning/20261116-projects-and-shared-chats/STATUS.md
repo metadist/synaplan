@@ -57,7 +57,8 @@ to them.
 | PJ37 | built, in review | this pull request | The project's dates as a calendar subscription, flag off (`PROJECTS.CALENDAR_FEED_ENABLED`). G22 and the feed part of G35 are met. The check by hand in Outlook, Thunderbird and Google Calendar is open. See "2026-12-29 — PJ37" below. |
 | PJ58 | not started | — | The rest of R2, `06` §5 |
 | PJ57 | under way | #4228 | Take a project with you as one ZIP, off by default, also in the phone app (§0 #152). G36 is met; `dates.ics` came in a second pull request. See "PJ57: a project as one ZIP" at the end. |
-| PJ12 | parts 1 and 2 merged, part 3 open | #4208, #4250, `feat/shared-chat-order` | Part 1: every message knows who wrote it, and a turn runs for that person. Part 2: "Can write" on a chat of a project, behind `PROJECTS.SHARING_ENABLED`, off. Part 3: the answers in such a chat come one after the other. See "PJ12, part 1" to "part 3" at the end. |
+| PJ12 | merged | #4208, #4250, #4252 | Part 1: every message knows who wrote it, and a turn runs for that person. Part 2: "Can write" on a chat of a project, behind `PROJECTS.SHARING_ENABLED`, off. Part 3: the answers in such a chat come one after the other. See "PJ12, part 1" to "part 3" at the end. |
+| PJ13 | part 1 built, in review | this pull request | Two pull requests (§0 #233). Part 1, on the server: each person sees only their own tokens and costs, in every chat and with the switch off as well (§0 #227, #232). Part 2 is the app. See "PJ13, part 1" at the end. |
 | The rest of R3 and the final set | not started | — | `06` §5; every ☐ and Ask row of §0 waits for its step |
 
 ---
@@ -6155,7 +6156,7 @@ The flag migration that turns projects and mails as files on is #3778.
     "Assistant" by their name or by a line in their message. The ZIP leaves
     out the cost of an answer somebody else asked for (owner, 2026-12-29:
     each person sees only their own tokens and costs); the download of one
-    chat and the app still name it and follow with PJ13. Their files are no
+    chat follows the same rule since PJ13, part 1. Their files are no
     files of the project and stay out. Whoever may only write in a chat gets
     404 on both export routes (`ProjectAccessMatrixTest`).
   - **Walked** in the browser: five languages, light and dark, phone width,
@@ -6172,8 +6173,8 @@ The flag migration that turns projects and mails as files on is #3778.
     3) `FolderFileQuery` still counts a file
     that was deleted in its cloud. 4) `unzip` on the command line of macOS
     cannot read names with umlauts; the Finder can.
-- **PJ12, part 3: one answer after the other** (branch
-  `feat/shared-chat-order`, the same flag, off). API only.
+- **PJ12, part 3: one answer after the other** (#4252, the same
+  flag, off). API only.
   - **The order.** In a chat several people write in, a message that arrives
     while another answer is being written, or while others wait, gets the
     status `waiting`: stored, seen at once (`waiting: true`), its stream ends
@@ -6267,3 +6268,36 @@ The flag migration that turns projects and mails as files on is #3778.
     message only). With one worker, the news of a message that comes in
     while that worker writes an answer arrives after that answer. The costs
     of others: §0 #227.
+- **PJ13, part 1: each person sees only their own tokens and costs**
+  (branch `feat/costs-own-only`, 2026-12-29). No switch: it holds for every
+  chat (§0 #232).
+  - **One rule in two places.** `MessageApiFormatter::format()` and
+    `ChatTranscriptExporter` take the person who reads, and nobody can leave
+    it out: `usage`, `usageExtra` and `cost` are there when
+    `Message::personOf()` is that person, else null. No person (a public
+    link) sees none. The model of an answer stays visible.
+  - **It covers** the message list, the single message, the public link, one
+    chat or all chats as a file (Markdown, JSON, PDF), and the ZIP of a
+    project. `SharedChatEveryRouteTest` puts amounts on the answers and calls
+    every route that can name a chat, a message, a file, a run or a project,
+    as seven people. A run, its events and its steps answer only the person
+    who asked; a copy of a chat takes no amounts along.
+  - **For part 2:** the usage counter of the app counts the questions of the
+    others as prompts, not their tokens. When the others read an answer
+    along (§0 #234), the event `complete` has `usage`, `usage_extra` and the
+    totals of the person: none of it is for them.
+  - **Walked** with three people at once and a real model: owner, writer and
+    reader of a project chat, a plain chat shared as "Can view" and "Can use",
+    a continued copy, the public page, the three downloads, all chats as one
+    file, the ZIP; the flag on and off; the details of an answer in the
+    browser at desktop and phone width; a new question and its amounts live.
+  - **Review, 2026-12-29.** The guest chat names the account of the guests as
+    its reader, instead of taking the person from each message. New tests: a
+    guest chat, the details of a spoken reply, a deleted account. Walked as
+    well: a guest chat, live, after a reload and taken over by an account; a
+    conversation over the voice gateway with typed text; a picture that is
+    finished later; "Again with" and "Continue response" in a chat of two; an
+    administrator in the account of a reader; five languages.
+  - **For part 2:** a spoken answer in a chat several people write in has no
+    `replyTo`, because the voice turn stores no author.
+  - **Not tested by hand:** a real phone, and speech with a microphone.

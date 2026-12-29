@@ -379,7 +379,7 @@ final readonly class VoiceLiveSessionService
             'action' => $decision->action,
             'allowedSeconds' => $decision->allowedSeconds,
             'reason' => $decision->reason,
-            'details' => $updated instanceof Message ? $this->replyDetails($updated) : null,
+            'details' => $updated instanceof Message ? $this->replyDetails($updated, $session->getUserId()) : null,
         ];
     }
 
@@ -434,7 +434,7 @@ final readonly class VoiceLiveSessionService
             'ok' => true,
             'messageId' => is_int($messageId) ? $messageId : null,
             'details' => $message instanceof Message && 'OUT' === $message->getDirection()
-                ? $this->replyDetails($message)
+                ? $this->replyDetails($message, $session->getUserId())
                 : null,
         ];
     }
@@ -505,9 +505,9 @@ final readonly class VoiceLiveSessionService
      *
      * @return array<string, mixed>
      */
-    private function replyDetails(Message $message): array
+    private function replyDetails(Message $message, int $readerId): array
     {
-        $row = $this->formatter->format($message);
+        $row = $this->formatter->format($message, $readerId);
 
         return [
             'role' => 'assistant',
