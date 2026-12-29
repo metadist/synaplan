@@ -6,7 +6,7 @@
       :href="item.url"
       target="_blank"
       rel="noopener noreferrer"
-      class="block p-3 surface-chip hover:ring-1 hover:ring-primary/30 transition-all"
+      class="block p-3 surface-chip hover:ring-1 hover:ring-brand/30 transition-all"
     >
       <div class="flex items-start gap-3">
         <div class="flex-1 min-w-0">

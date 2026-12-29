@@ -17,9 +17,8 @@
       />
     </span>
 
-    <!-- `.surface-chip` owns background and box-shadow, so the selected state
-         cannot use `bg-*` or `ring-*` here: it reads through the outline plus
-         the brand-coloured name. -->
+    <!-- `.surface-chip` owns the background, so the selected state cannot use
+         `bg-*` here: it reads through the outline plus the brand-coloured name. -->
     <span
       class="text-sm font-semibold leading-tight break-words"
       :class="selected ? 'txt-brand' : 'txt-primary'"
