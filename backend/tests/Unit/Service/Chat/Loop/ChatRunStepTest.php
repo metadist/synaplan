@@ -290,6 +290,23 @@ final class ChatRunStepTest extends ChatLoopCase
         self::assertSame(ChatRunWrapUp::opening(ChatRunEnd::PayerEmpty, 'de')."\n\nWhat I found so far.", $stored->answer);
     }
 
+    public function testInAChatOfSeveralPeopleTheWrapUpNamesNoBudget(): void
+    {
+        $model = $this->model(new ScriptedChatRunModel(
+            ScriptedChatRunModel::calls('web_search', ['query' => 'x']),
+            ScriptedChatRunModel::says('What I found so far.'),
+        ));
+        $state = $this->open(shared: true);
+        $unit = new \App\Service\Run\RunUnit($this->store->runs(), $this->handler, $this->bus);
+        $first = array_shift($this->bus->queued);
+        $unit->handle($first['runId'], $first['unit'], $first['seq']);
+        $this->budget->leftMicro = 0;
+        $this->drain();
+
+        self::assertSame("Ein Nutzungslimit ist fast erreicht. Hier ist, was ich bisher habe.\n\nWhat I found so far.", $this->stored($state->runId)->answer);
+        self::assertStringNotContainsString('monthly budget', (string) json_encode($model->calls[1]['messages']));
+    }
+
     public function testAStopEndsTheRunWithoutAnotherCall(): void
     {
         $model = $this->model(new ScriptedChatRunModel());

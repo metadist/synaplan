@@ -79,7 +79,7 @@ final readonly class ChatLoopTurn
         $held = $this->gate->holdsBack($scope->user, $model->model, $messages);
         if (null !== $held) {
             // No run that could only stop at once: an answer without tools that says why.
-            $messages[0]['content'] = rtrim($system['content'])."\n\n".ChatLoopPrompt::LOW_BUDGET;
+            $messages[0]['content'] = rtrim($system['content'])."\n\n".($scope->shared ? ChatLoopPrompt::LOW_BUDGET_SHARED : ChatLoopPrompt::LOW_BUDGET);
 
             return new ChatLoopCall($messages, $aiOptions, $basePrompt, $transcript, $scope);
         }

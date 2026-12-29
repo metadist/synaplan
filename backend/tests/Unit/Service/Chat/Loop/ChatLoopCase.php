@@ -141,7 +141,7 @@ abstract class ChatLoopCase extends TestCase
     }
 
     /** @param string|null $incognito the hash of the incognito session that starts the run; it has no chat */
-    protected function open(string $question = 'What changed in the release?', ?string $incognito = null): ChatRunState
+    protected function open(string $question = 'What changed in the release?', ?string $incognito = null, bool $shared = false): ChatRunState
     {
         $state = new ChatRunState(
             RunIds::newId($this->clock),
@@ -161,6 +161,7 @@ abstract class ChatLoopCase extends TestCase
         $state->head = \count($state->messages);
         $state->analyzed = $this->analyzed;
         $state->incognito = $incognito;
+        $state->shared = $shared;
         $this->store->runs()->open($state);
         $this->bus->dispatch($state->runId, ChatRunStep::UNIT, 1, 0);
 
