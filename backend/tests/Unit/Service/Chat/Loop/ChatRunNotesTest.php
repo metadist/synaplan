@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Chat\Loop;
 
 use App\Service\Chat\Loop\ChatLoopPrompt;
+use App\Service\Chat\Loop\ChatRunCostGuard;
 use App\Service\Chat\Loop\ChatRunEnd;
 use App\Service\Chat\Loop\ChatRunEvents;
 use App\Service\Chat\Loop\ChatRunModelFailed;
@@ -349,6 +350,29 @@ final class ChatRunNotesTest extends ChatLoopCase
         // Every working call and the answer at 1,000 each, and each compaction at 5,000.
         self::assertSame(\count($model->work->calls) * 1_000 + \count($model->compactions) * 5_000, $stored->costMicro);
         self::assertGreaterThanOrEqual(1, \count($model->compactions));
+    }
+
+    public function testARunToldToFinishUpIsToldAgainWhenThatStepWasFolded(): void
+    {
+        $this->tools->echo = true;
+        $model = $this->compacting(new CompactingChatRunModel(
+            new ScriptedChatRunModel(...[...$this->working('a', 100), ScriptedChatRunModel::says('Done.')]),
+            [$this->notes(['goal' => 'Find the price of the hob.'])],
+        ));
+        $state = $this->open();
+        // Told at about 70 calls, the end at about 90: the window fills more than once between them.
+        $this->budget->leftMicro = 100_000;
+        $this->budget->spent = fn (): int => $this->stored($state->runId)->costMicro;
+
+        $this->drain(300);
+
+        self::assertSame(ChatRunEnd::PayerEmpty, $this->stored($state->runId)->end);
+        $told = array_map(static fn (array $call): bool => \in_array(ChatRunCostGuard::NEARLY_USED, array_column($call['messages'], 'content'), true), $model->work->calls);
+        array_pop($told); // the wrap-up call has an instruction of its own
+        $first = array_search(true, $told, true);
+        self::assertIsInt($first);
+        self::assertGreaterThan(10, \count($told) - $first);
+        self::assertNotContains(false, \array_slice($told, $first));
     }
 
     protected function setUp(): void
