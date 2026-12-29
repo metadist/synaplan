@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Iam;
 
+use App\Doctrine\ReadCommitted;
 use App\Entity\User;
 use App\Service\Iam\Erasure\UserDataEraserInterface;
 use App\Service\Iam\Erasure\UserErasure;
@@ -17,6 +18,8 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
  * erases its own rows ({@see UserDataEraserInterface}); external cleanups the
  * erasers queued run after the commit, and a failing one is logged without
  * reporting the committed deletion as failed.
+ *
+ * Other people go on using the installation meanwhile, see {@see ReadCommitted}.
  */
 final readonly class UserDeletionService
 {
@@ -69,6 +72,31 @@ final readonly class UserDeletionService
             'email' => $email,
         ]);
 
+        $erasure = ReadCommitted::during($this->em->getConnection(), fn (): ?UserErasure => $this->eraseRows($user, $stillEligible));
+        if (null === $erasure) {
+            return false;
+        }
+
+        $this->runCleanups($erasure);
+
+        $this->logger->info('User and all related data deleted successfully', [
+            'user_id' => $userId,
+            'email' => $email,
+        ]);
+
+        return true;
+    }
+
+    /**
+     * @param (\Closure(User): bool)|null $stillEligible
+     *
+     * @return UserErasure|null null when the account no longer qualified and nothing was deleted
+     */
+    private function eraseRows(User $user, ?\Closure $stillEligible): ?UserErasure
+    {
+        $userId = $user->getId();
+        $email = $user->getMail();
+
         $this->em->getConnection()->beginTransaction();
 
         try {
@@ -78,7 +106,7 @@ final readonly class UserDeletionService
                     $this->em->getConnection()->rollBack();
                     $this->logger->info('User deletion skipped: the account no longer qualifies', ['user_id' => $userId]);
 
-                    return false;
+                    return null;
                 }
             }
 
@@ -104,14 +132,7 @@ final readonly class UserDeletionService
             throw $e;
         }
 
-        $this->runCleanups($erasure);
-
-        $this->logger->info('User and all related data deleted successfully', [
-            'user_id' => $userId,
-            'email' => $email,
-        ]);
-
-        return true;
+        return $erasure;
     }
 
     private function rollBackAfterFailure(?int $userId): void

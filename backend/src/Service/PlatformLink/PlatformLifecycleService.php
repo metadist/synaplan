@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\PlatformLink;
 
+use App\Doctrine\ReadCommitted;
 use App\Entity\ApiKey;
 use App\Entity\AuditLogEntry;
 use App\Entity\ExternalIdentity;
@@ -106,12 +107,15 @@ final readonly class PlatformLifecycleService
         }
 
         /** @var array{success: bool, account: string, status: string, message: string} $result */
-        $result = $this->entityManager->wrapInTransaction(function () use ($row, $instance, $event, $ip): array {
-            $this->entityManager->lock($row, LockMode::PESSIMISTIC_WRITE);
-            $this->entityManager->refresh($row);
+        $result = ReadCommitted::during(
+            $this->entityManager->getConnection(),
+            fn (): array => $this->entityManager->wrapInTransaction(function () use ($row, $instance, $event, $ip): array {
+                $this->entityManager->lock($row, LockMode::PESSIMISTIC_WRITE);
+                $this->entityManager->refresh($row);
 
-            return $this->applyLocked($row, $instance, $event, $ip);
-        });
+                return $this->applyLocked($row, $instance, $event, $ip);
+            }),
+        );
 
         return $result;
     }
