@@ -93,7 +93,10 @@ All seeders are idempotent and safe to re-run any number of times:
   (`ModelSeeder::adopt()`); the container entrypoint seeds right after the
   migrations. `ModelCatalog::upsert()` does not write the key, because older
   migrations call it on databases that predate the column; insert a catalog
-  model through `ModelCatalog::insert()` or `add()`.
+  model through `ModelCatalog::insert()` or `add()`. The releases up to 6.4
+  also marked a row under another id with `BJSON.__catalog_id`. The seeders
+  still read that mark on the rows that carry it (to give the row its key,
+  and to retire an entry the catalog dropped); nothing writes it any more.
 
   This means **container restarts no longer overwrite manual UI edits** to model
   prices, names, JSON, etc. — admin changes survive forever (until the admin
