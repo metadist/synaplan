@@ -134,6 +134,53 @@ describe('ApprovalsInbox', () => {
     expect(wrapper.find('[data-testid="approvals-empty"]').exists()).toBe(true)
   })
 
+  it('names a decided action in words, not by the internal name it was stored with', async () => {
+    const row = (id: number, tool: string, preview: string | null) => ({
+      id,
+      tool,
+      preview,
+      status: 'executed',
+      expiresAt: 1,
+      created: 1,
+      decidedAt: 2,
+      requestedBy: { kind: 'chat' as const },
+      sideEffect: 'write' as const,
+      canAlwaysAllow: false,
+      canDecide: true,
+    })
+    mockList.mockResolvedValue({
+      pendingCount: 0,
+      approvals: [
+        row(1, 'skill:email_me', 'email_me — to: ada@example.com, subject: Offer — draft'),
+        row(2, 'skill:save_to_folder', null),
+        row(3, 'code_run', 'File work — language: python'),
+        row(4, 'mcp:17:search-flight', 'search-flight — to: Berlin'),
+        row(5, 'agent.publish', 'Offer helper'),
+      ],
+    })
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/approvals', component: { template: '<div />' } }],
+    })
+    await router.push('/approvals')
+    const wrapper = mount(ApprovalsInbox, {
+      global: { plugins: [router], stubs: { Icon: true } },
+    })
+    await flushPromises()
+    await wrapper.get('[data-testid="approvals-tab-decided"]').trigger('click')
+    await flushPromises()
+
+    expect(
+      wrapper.findAll('[data-testid="approval-decided-action"]').map((line) => line.text())
+    ).toEqual([
+      'Send a mail — to: ada@example.com, subject: Offer — draft',
+      'Save to your folder',
+      'Work on files with code — language: python',
+      'search-flight — to: Berlin',
+      'Offer helper',
+    ])
+  })
+
   it('opens the decided list when the audit link names an approval', async () => {
     const decided = {
       id: 812,

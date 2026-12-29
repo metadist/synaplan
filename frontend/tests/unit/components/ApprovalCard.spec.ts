@@ -83,6 +83,19 @@ describe('ApprovalCard', () => {
     expect(shown.classes()).toContain('whitespace-pre-wrap')
   })
 
+  it('names file work in the words of the Skills page', () => {
+    const wrapper = mountCard(
+      approval({
+        tool: 'code_run',
+        preview: 'File work — language: python, code: print("a — b")',
+      })
+    )
+    expect(wrapper.get('[data-testid="approval-title"]').text()).toBe('Work on files with code')
+    expect(wrapper.get('[data-testid="approval-preview"]').text()).toBe(
+      'language: python, code: print("a — b")'
+    )
+  })
+
   it('says always allow covers the whole connection for an MCP tool', () => {
     const mcp = mountCard(approval())
     expect(mcp.get('[data-testid="approval-always-allow"]').text()).toBe(

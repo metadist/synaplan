@@ -6,6 +6,7 @@ namespace App\Command;
 
 use App\Entity\Approval;
 use App\Service\Email\InternalEmailService;
+use App\Service\Tool\ApprovalActionName;
 use App\Service\Tool\ApprovalExpiryService;
 use App\Service\Tool\ToolsConfig;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -26,6 +27,7 @@ final class DigestApprovalsCommand extends Command
         private readonly ToolsConfig $toolsConfig,
         private readonly InternalEmailService $mail,
         private readonly LockFactory $lockFactory,
+        private readonly ApprovalActionName $actionName,
     ) {
         parent::__construct();
     }
@@ -51,11 +53,12 @@ final class DigestApprovalsCommand extends Command
                 if ('' === $address || str_ends_with(strtolower($address), '@synaplan.local')) {
                     continue;
                 }
-                $previews = array_map(
-                    static fn (Approval $approval): string => (string) $approval->getPreview(),
+                $locale = $user->getLocale();
+                $actions = array_map(
+                    fn (Approval $approval): string => $this->actionName->summary($approval, $locale),
                     $row['approvals'],
                 );
-                $this->mail->sendApprovalDigestEmail($address, $previews, count($row['approvals']), $user->getLocale());
+                $this->mail->sendApprovalDigestEmail($address, $actions, count($actions), $locale);
                 ++$sent;
             }
             $io->writeln(sprintf('Sent %d approval digests.', $sent));
