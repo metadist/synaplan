@@ -25,7 +25,7 @@
         <span class="txt-primary text-sm">{{ $t('assistants.routable') }}</span>
         <span class="block txt-secondary text-sm">{{ $t('assistants.routableHint') }}</span>
         <span
-          v-if="store.current?.status === 'draft'"
+          v-if="iamSharingEnabled && store.current?.status === 'draft'"
           class="block txt-secondary text-sm"
           data-testid="hint-share-draft"
           >{{ $t('assistants.shareDraftHint') }}</span
@@ -55,6 +55,7 @@
         {{ $t('assistants.publish') }}
       </button>
       <button
+        v-if="iamSharingEnabled"
         type="button"
         class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-medium"
         :disabled="!store.current || store.current.status === 'archived'"
@@ -111,7 +112,13 @@
 
     <div v-if="descriptionAskOpen" class="space-y-3" data-testid="section-share-description">
       <p class="txt-primary text-sm font-medium">{{ $t('assistants.shareDescriptionTitle') }}</p>
-      <p class="txt-secondary text-sm">{{ $t('assistants.shareDescriptionHint') }}</p>
+      <p class="txt-secondary text-sm" data-testid="hint-description-ask">
+        {{
+          afterDescription === 'publish'
+            ? $t('assistants.publishDescriptionHint')
+            : $t('assistants.shareDescriptionHint')
+        }}
+      </p>
       <textarea
         v-model="descriptionDraft"
         rows="3"
@@ -126,7 +133,11 @@
           data-testid="btn-share-description-save"
           @click="onConfirmDescription"
         >
-          {{ $t('assistants.shareDescriptionSave') }}
+          {{
+            afterDescription === 'publish'
+              ? $t('assistants.publishDescriptionSave')
+              : $t('assistants.shareDescriptionSave')
+          }}
         </button>
         <button
           type="button"
@@ -163,6 +174,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDialog } from '@/composables/useDialog'
+import { isIamSharingEnabled } from '@/composables/useIamFeature'
 import { useNotification } from '@/composables/useNotification'
 import {
   agentFieldPath,
@@ -186,6 +198,7 @@ const { t } = useI18n()
 const { confirm } = useDialog()
 const { success, error, warning } = useNotification()
 
+const iamSharingEnabled = computed(() => isIamSharingEnabled())
 const changelog = ref('')
 const publishing = ref(false)
 const shareOpen = ref(false)
@@ -248,7 +261,7 @@ async function reload(): Promise<void> {
 }
 
 /**
- * Sharing and publishing show the description to other people. If there is
+ * Sharing and publishing put the description in front of a reader. If there is
  * none yet, offer the sentence derived from the instructions — once,
  * prefilled — instead of sending the user back to a form field.
  * Returns false when the ask is open and the caller must wait for it.

@@ -266,6 +266,8 @@
     "shareDescriptionHint": "Paylaştığın kişiler önce bu cümleyi görür. Talimatlarından taslak olarak oluşturduk; dilersen düzenle.",
     "shareDescriptionSave": "Kaydet ve paylaş",
     "shareDescriptionFailed": "Açıklama kaydedilemedi.",
+    "publishDescriptionHint": "Bu cümle, ajanı listelerde ve aramada tanıtır. Talimatlarından taslak olarak oluşturduk; dilersen düzenle.",
+    "publishDescriptionSave": "Kaydet ve yayınla",
     "intro": "Ajan; kendi talimatları, dosyaları ve araçları olan bir yapay zekadır. Biriyle sohbet edin veya kendinizinkini oluşturun.",
     "noResults": "“{query}” ile eşleşen ajan yok.",
     "filterHint": {

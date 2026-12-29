@@ -266,6 +266,8 @@
     "shareDescriptionHint": "Quien lo reciba verá primero esta frase. La redactamos a partir de tus instrucciones; edítala si quieres.",
     "shareDescriptionSave": "Guardar y compartir",
     "shareDescriptionFailed": "No se pudo guardar la descripción.",
+    "publishDescriptionHint": "Esta frase describe el agente en las listas y en la búsqueda. La redactamos a partir de tus instrucciones; edítala si quieres.",
+    "publishDescriptionSave": "Guardar y publicar",
     "intro": "Un agente es una IA con sus propias instrucciones, archivos y herramientas. Chatea con uno o crea el tuyo.",
     "noResults": "Ningún agente coincide con «{query}».",
     "filterHint": {
