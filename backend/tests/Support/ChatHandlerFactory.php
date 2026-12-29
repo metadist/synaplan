@@ -8,7 +8,6 @@ use App\AI\Service\AiFacade;
 use App\AI\StructuredOutput\StructuredOutputConfig;
 use App\AI\ToolCalling\ToolCallingTranslator;
 use App\AI\ToolCalling\ToolCallParser;
-use App\Repository\ChatBeginQuery;
 use App\Repository\ConnectionRepository;
 use App\Repository\ModelRepository;
 use App\Repository\PromptRepository;
@@ -38,7 +37,6 @@ use App\Service\File\UserUploadPathBuilder;
 use App\Service\Infrastructure\DatabaseConnectionRelease;
 use App\Service\Knowledge\KnowledgeContextFormatter;
 use App\Service\Memory\ChatMemoryContextLoader;
-use App\Service\Memory\ConversationTimes;
 use App\Service\Memory\MemoryExtractionDispatcher;
 use App\Service\Memory\PendingMemoryExtraction;
 use App\Service\Memory\UserMemoryService;
@@ -95,22 +93,6 @@ final class ChatHandlerFactory
         };
 
         return $case->repo();
-    }
-
-    /** No chat in these tests has a summarized part, so its beginning is never asked for. */
-    private static function chatBeginStub(): ChatBeginQuery
-    {
-        $case = new class('chatBeginStub') extends \PHPUnit\Framework\TestCase {
-            public function query(): ChatBeginQuery
-            {
-                $chatBegin = $this->createStub(ChatBeginQuery::class);
-                $chatBegin->method('firstMessageTime')->willReturn(null);
-
-                return $chatBegin;
-            }
-        };
-
-        return $case->query();
     }
 
     private static function pickupServiceStub(): PickupService
@@ -219,7 +201,7 @@ final class ChatHandlerFactory
             new ChatTurnContextLoader(
                 $promptService,
                 new ChatKnowledgeContextLoader($vectorSearchService, $knowledgeContextFormatter, $logger),
-                new ChatMemoryContextLoader($memoryService, $modelConfigService, $feedbackConfig, $knowledgeContextFormatter, $digestSearchService, $digestConfig, $history, $logger, $wall ?? ProjectWallStub::open(), new ConversationTimes($history, self::chatBeginStub())),
+                new ChatMemoryContextLoader($memoryService, $modelConfigService, $feedbackConfig, $knowledgeContextFormatter, $digestSearchService, $digestConfig, $history, $logger, $wall ?? ProjectWallStub::open()),
                 new SlashCommandReplies($slashCommandCopy),
                 $em,
                 $logger,

@@ -39,7 +39,6 @@ final readonly class ChatMemoryContextLoader
         private ConversationHistoryRenderer $history,
         private LoggerInterface $logger,
         private ProjectMemoryWall $wall,
-        private ConversationTimes $conversation,
     ) {
     }
 
@@ -254,11 +253,7 @@ final readonly class ChatMemoryContextLoader
 
         $memoriesContext = '';
         if (!empty($loadedMemories)) {
-            $memoriesContext = $this->knowledgeContextFormatter->formatMemoriesContext(
-                $loadedMemories,
-                $this->conversation->earlier($thread, $options),
-                $this->conversation->summarizedSince($message, $options),
-            );
+            $memoriesContext = $this->knowledgeContextFormatter->formatMemoriesContext($loadedMemories, $this->saidEarlier($thread, $options));
 
             $this->logger->info('ChatHandler: User memories loaded', [
                 'user_id' => Message::personOf($message),
@@ -621,8 +616,39 @@ final readonly class ChatMemoryContextLoader
      * digests.
      *
      * @param array<string, mixed> $options
-     * @param array<string, mixed> $classification
      */
+    /**
+     * When the earlier messages of the turn were written, for the marks of
+     * the memory block: only what the prompt replays, and only a time that
+     * is real.
+     *
+     * A failed turn is left out as the prompt leaves it out. The message of
+     * the turn itself is not in the thread, and the question a "Continue
+     * response" goes on with is replayed, so it counts. An incognito chat
+     * brings its history in the request and those messages get made-up
+     * times: it has none to give.
+     *
+     * @param array<int, mixed>    $thread
+     * @param array<string, mixed> $options
+     *
+     * @return list<array{at: int, user: bool}>
+     */
+    private function saidEarlier(array $thread, array $options): array
+    {
+        if (!empty($options['incognito'])) {
+            return [];
+        }
+
+        $earlier = [];
+        foreach ($thread as $said) {
+            if ($said instanceof Message && !$this->history->isFailedTurn($said)) {
+                $earlier[] = ['at' => $said->getUnixTimestamp(), 'user' => 'IN' === $said->getDirection()];
+            }
+        }
+
+        return $earlier;
+    }
+
     private function disabledByRequest(Message $message, array $options, array $classification): bool
     {
         return $this->wall->holds($message)

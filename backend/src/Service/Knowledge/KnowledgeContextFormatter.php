@@ -47,18 +47,6 @@ final class KnowledgeContextFormatter
     private const NEWER_UP_TO_LAST_MESSAGE = 'newer than everything said here before the user\'s last message';
     private const NEWER_UP_TO_LAST_MESSAGES = 'newer than everything said here before the user\'s last %d messages';
 
-    /**
-     * Older turns the prompt holds only as a summary cannot be placed one by
-     * one. A memory that changed since the conversation began wins over the
-     * summary as a whole.
-     *
-     * The other direction is not a rule here: a correction that survives
-     * only in the summary loses to a memory that is older than the
-     * conversation, with or without a sentence about it (checked against
-     * the model, and the same on the block as it was before #3527).
-     */
-    public const SUMMARY_IS_OLDER_RULE = 'A marked memory also replaces what the "Summary of earlier conversation" says.';
-
     /** The same rule, seen from a block of older messages. */
     public const OLDER_MESSAGES_RULE = 'They show what was said on that date, not what holds now. Where they differ from the user\'s memories, the memories are current.';
 
@@ -183,19 +171,15 @@ final class KnowledgeContextFormatter
      * A message of the same second counts as older than the change: a memory
      * is written after the message it was taken from.
      *
-     * Turns the prompt holds only as a summary count as said when that part
-     * began: a memory that changed since then is marked, and the mark counts
-     * the user's replayed messages after the change.
-     *
      * @param list<array{at: int, user: bool}> $earlier
      */
-    private static function placeInConversation(int $changedAt, array $earlier, int $summarizedSince): string
+    private static function placeInConversation(int $changedAt, array $earlier): string
     {
         if ($changedAt <= 0) {
             return '';
         }
 
-        $saidBefore = $summarizedSince > 0 && $summarizedSince <= $changedAt;
+        $saidBefore = false;
         $userSaidAfter = 0;
         foreach ($earlier as $said) {
             if ($said['at'] <= $changedAt) {
@@ -217,10 +201,9 @@ final class KnowledgeContextFormatter
 
     /**
      * @param list<array<string, mixed>>       $memories
-     * @param list<array{at: int, user: bool}> $earlier         the earlier messages of this conversation the prompt replays: when each was written, and whether the user wrote it
-     * @param int                              $summarizedSince when the part of this conversation began that the prompt holds as a summary; 0 when it holds none
+     * @param list<array{at: int, user: bool}> $earlier  the earlier messages of this conversation the turn has: when each was written, and whether the user wrote it
      */
-    public function formatMemoriesContext(array $memories, array $earlier = [], int $summarizedSince = 0): string
+    public function formatMemoriesContext(array $memories, array $earlier = []): string
     {
         if ([] === $memories) {
             return '';
@@ -229,24 +212,18 @@ final class KnowledgeContextFormatter
         usort($memories, static fn (array $a, array $b): int => ((int) ($a['id'] ?? 0)) <=> ((int) ($b['id'] ?? 0)));
 
         $memoriesContext = "\n\n## User Memories (relevant to this conversation):\n";
-        $marked = false;
         foreach ($memories as $memory) {
             $updated = (int) ($memory['updated'] ?? 0);
-            $place = self::placeInConversation($updated, $earlier, $summarizedSince);
-            $marked = $marked || '' !== $place;
             $memoriesContext .= sprintf(
                 "[ID: %d%s%s] %s: %s\n",
                 (int) $memory['id'],
                 $updated > 0 ? ' | updated '.gmdate('Y-m-d', $updated) : '',
-                $place,
+                self::placeInConversation($updated, $earlier),
                 (string) $memory['key'],
                 (string) $memory['value'],
             );
         }
         $memoriesContext .= "\n".self::MEMORIES_ARE_CURRENT_RULE."\n";
-        if ($marked && $summarizedSince > 0) {
-            $memoriesContext .= self::SUMMARY_IS_OLDER_RULE."\n";
-        }
         $memoriesContext .= "Only use memories that are directly relevant to the user's current question. Ignore memories that are not clearly related.\n";
         $memoriesContext .= "REFERENCES: Use [Memory:ID] (clickable). Rules:\n";
         $memoriesContext .= "- ONE ID per bracket. Good: [Memory:42] and [Memory:15]. Bad: [Memory:42, 15].\n";

@@ -6,14 +6,12 @@ namespace App\Tests\Unit\Service\Memory;
 
 use App\Entity\Message;
 use App\Entity\User;
-use App\Repository\ChatBeginQuery;
 use App\Service\Digest\DigestSearchService;
 use App\Service\Digest\MessageDigestConfig;
 use App\Service\Feedback\FeedbackConfigService;
 use App\Service\Infrastructure\PerfTimer;
 use App\Service\Knowledge\KnowledgeContextFormatter;
 use App\Service\Memory\ChatMemoryContextLoader;
-use App\Service\Memory\ConversationTimes;
 use App\Service\Memory\UserMemoryService;
 use App\Service\Message\Chat\ConversationHistoryRenderer;
 use App\Service\ModelConfigService;
@@ -128,41 +126,6 @@ final class MemoryBlockKnowsTheConversationTest extends TestCase
         self::assertStringNotContainsString('newer than everything', self::memoryLines($context));
     }
 
-    public function testAMemoryChangedSinceTheConversationBeganWinsOverItsSummary(): void
-    {
-        // The statement about Teal is only in the summary; every replayed message is newer than the change.
-        $context = $this->contextFor(self::SAID + 60, [
-            $this->said('IN', self::SAID + 300, 'Wie wird das Wetter?'),
-            $this->said('OUT', self::SAID + 305, 'Sonnig.'),
-            $this->said('IN', self::SAID + 400, 'Danke.'),
-            $this->said('OUT', self::SAID + 405, 'Gern.'),
-        ], ['conversation_summary' => 'The user said their favourite colour is teal.'], chatBegan: self::SAID);
-
-        self::assertStringContainsString("| newer than everything said here before the user's last 2 messages] favorite_color:", $context);
-        self::assertStringContainsString(KnowledgeContextFormatter::SUMMARY_IS_OLDER_RULE, $context);
-    }
-
-    public function testAMemoryOlderThanTheWholeConversationDoesNotWinOverItsSummary(): void
-    {
-        $context = $this->contextFor(self::SAID - 86400, [
-            $this->said('IN', self::SAID + 300, 'Wie wird das Wetter?'),
-            $this->said('OUT', self::SAID + 305, 'Sonnig.'),
-        ], ['conversation_summary' => 'The user said they moved to Hamburg.'], chatBegan: self::SAID);
-
-        self::assertStringContainsString('[ID: 9 | updated 2027-01-14] favorite_color:', $context);
-        self::assertStringNotContainsString(KnowledgeContextFormatter::SUMMARY_IS_OLDER_RULE, $context);
-    }
-
-    public function testWithoutASummaryTheChatsBeginningIsNotLookedUp(): void
-    {
-        $chatBegin = $this->createMock(ChatBeginQuery::class);
-        $chatBegin->expects(self::never())->method('firstMessageTime');
-
-        $this->contextFor(self::SAID + 300, [
-            $this->said('IN', self::SAID, 'Meine Lieblingsfarbe ist Teal.'),
-        ], [], $chatBegin);
-    }
-
     /** The lines of the memory list, without the rule that names the marks. */
     private static function memoryLines(string $context): string
     {
@@ -173,7 +136,7 @@ final class MemoryBlockKnowsTheConversationTest extends TestCase
      * @param array<int, Message|array{role: string, content: string}> $thread
      * @param array<string, mixed>                                     $options
      */
-    private function contextFor(int $memoryChangedAt, array $thread, array $options = [], ?ChatBeginQuery $chatBegin = null, ?int $chatBegan = null, ?Message $asked = null): string
+    private function contextFor(int $memoryChangedAt, array $thread, array $options = [], ?Message $asked = null): string
     {
         $memories = $this->createStub(UserMemoryService::class);
         $memories->method('isAvailable')->willReturn(true);
@@ -191,10 +154,9 @@ final class MemoryBlockKnowsTheConversationTest extends TestCase
             new KnowledgeContextFormatter(),
             $this->createStub(DigestSearchService::class),
             $this->createStub(MessageDigestConfig::class),
-            $this->createStub(ConversationHistoryRenderer::class),
+            $this->failedTurnsKnown(),
             new NullLogger(),
             ProjectWallStub::open(),
-            new ConversationTimes($this->failedTurnsKnown(), $chatBegin ?? $this->chatBegin($chatBegan)),
         );
 
         $question = $asked;
@@ -217,14 +179,6 @@ final class MemoryBlockKnowsTheConversationTest extends TestCase
         $history->method('isFailedTurn')->willReturnCallback(static fn (Message $said): bool => Message::FAILED_TOPIC === $said->getTopic());
 
         return $history;
-    }
-
-    private function chatBegin(?int $began): ChatBeginQuery
-    {
-        $chatBegin = $this->createStub(ChatBeginQuery::class);
-        $chatBegin->method('firstMessageTime')->willReturn($began);
-
-        return $chatBegin;
     }
 
     private function said(string $direction, int $at, string $text): Message

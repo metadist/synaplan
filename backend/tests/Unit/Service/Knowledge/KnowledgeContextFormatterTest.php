@@ -204,45 +204,6 @@ final class KnowledgeContextFormatterTest extends TestCase
         $this->assertStringContainsString("[ID: 2 | updated 1970-01-01] city: Berlin\n", $block);
     }
 
-    public function testAMemoryChangedSinceTheSummarizedPartBeganIsMarkedAndBeatsTheSummary(): void
-    {
-        // The conversation began at 1000; the turns up to 2999 are only in the summary.
-        $replayed = [
-            ['at' => 3_000, 'user' => true],
-            ['at' => 3_010, 'user' => false],
-        ];
-
-        $block = (new KnowledgeContextFormatter())->formatMemoriesContext([
-            ['id' => 1, 'key' => 'older', 'value' => 'than the conversation', 'updated' => 900],
-            ['id' => 2, 'key' => 'during', 'value' => 'the summarized part', 'updated' => 1_500],
-            ['id' => 3, 'key' => 'after', 'value' => 'everything', 'updated' => 3_500],
-        ], $replayed, 1_000);
-
-        $this->assertStringContainsString("[ID: 1 | updated 1970-01-01] older: than the conversation\n", $block);
-        $this->assertStringContainsString("[ID: 2 | updated 1970-01-01 | newer than everything said here before the user's last message] during:", $block);
-        $this->assertStringContainsString('[ID: 3 | updated 1970-01-01 | newer than everything said here so far] after:', $block);
-        $this->assertStringContainsString(KnowledgeContextFormatter::MEMORIES_ARE_CURRENT_RULE."\n".KnowledgeContextFormatter::SUMMARY_IS_OLDER_RULE."\n", $block);
-    }
-
-    public function testTheSummaryRuleIsLeftOutWhenNoMemoryIsMarked(): void
-    {
-        $block = (new KnowledgeContextFormatter())->formatMemoriesContext([
-            ['id' => 1, 'key' => 'older', 'value' => 'than the conversation', 'updated' => 900],
-        ], [['at' => 3_000, 'user' => true]], 1_000);
-
-        $this->assertStringNotContainsString(KnowledgeContextFormatter::SUMMARY_IS_OLDER_RULE, $block);
-    }
-
-    public function testWithoutASummaryItsRuleIsLeftOut(): void
-    {
-        $block = (new KnowledgeContextFormatter())->formatMemoriesContext([
-            ['id' => 3, 'key' => 'after', 'value' => 'everything', 'updated' => 3_500],
-        ], [['at' => 3_000, 'user' => true]]);
-
-        $this->assertStringContainsString('newer than everything said here so far] after:', $block);
-        $this->assertStringNotContainsString(KnowledgeContextFormatter::SUMMARY_IS_OLDER_RULE, $block);
-    }
-
     public function testOlderMessagesSayThatTheMemoriesAreCurrent(): void
     {
         $fmt = new KnowledgeContextFormatter();

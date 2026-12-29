@@ -11,7 +11,6 @@ use App\Service\Feedback\FeedbackConfigService;
 use App\Service\Infrastructure\PerfTimer;
 use App\Service\Knowledge\KnowledgeContextFormatter;
 use App\Service\Memory\ChatMemoryContextLoader;
-use App\Service\Memory\ConversationTimes;
 use App\Service\Memory\UserMemoryService;
 use App\Service\Message\Chat\ConversationHistoryRenderer;
 use App\Service\Message\Processing\TurnHistoryLoader;
@@ -78,7 +77,6 @@ final class ContinuationReadsNoOtherChatTest extends TestCase
             $this->createStub(ConversationHistoryRenderer::class),
             new NullLogger(),
             ProjectWallStub::open(),
-            $this->createStub(ConversationTimes::class),
         );
 
         $request = new Message();
