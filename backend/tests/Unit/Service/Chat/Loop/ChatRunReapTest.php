@@ -16,6 +16,7 @@ use App\Service\Chat\Loop\ChatRunMediaWake;
 use App\Service\Chat\Loop\ChatRunNotRun;
 use App\Service\Chat\Loop\ChatRunReapPolicy;
 use App\Service\Chat\Loop\ChatRunRejectNote;
+use App\Service\Chat\Loop\ChatRunReply;
 use App\Service\Chat\Loop\ChatRunResume;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStatus;
@@ -25,6 +26,7 @@ use App\Service\Chat\Loop\ChatToolResult;
 use App\Service\Chat\Loop\MessengerChatRunUnitBus;
 use App\Service\Run\RunIds;
 use App\Service\Run\RunReaper;
+use App\Service\Run\RunStoreUnavailable;
 use App\Tests\Support\ApprovalArgsFactory;
 use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Log\NullLogger;
@@ -343,6 +345,209 @@ final class ChatRunReapTest extends ChatLoopCase
         self::assertSame(Approval::STATUS_EXECUTED, $this->waitingApproval()->getStatus());
     }
 
+    /** The worker died after it took the unit: nothing had run yet. */
+    public function testAWorkerLostBeforeAnActionLeavesItToTheNext(): void
+    {
+        $model = $this->acting('send_mail');
+        $state = $this->open();
+        $this->drain(1);
+        $next = array_shift($this->bus->queued);
+        self::assertNotNull($next);
+        self::assertNotNull($this->store->runs()->claim($state->runId, $next['seq'], ChatRunUnitHandler::LEASE_MS));
+
+        $this->takeOver();
+
+        self::assertSame(['send_mail'], $this->ran());
+        self::assertSame(['send_mail' => 'send_mail is done.'], $this->told($model));
+    }
+
+    public function testAnActionItsWorkerWasLostInIsNotRepeated(): void
+    {
+        $model = $this->acting('send_mail');
+        $this->tools->played['send_mail'] = static fn (): never => throw new \LogicException('The worker died.');
+        $state = $this->open();
+        $this->drainFailing();
+
+        $this->takeOver();
+
+        self::assertSame(['send_mail'], $this->ran());
+        self::assertSame(['send_mail' => ChatToolResult::UNKNOWN], $this->told($model));
+        self::assertSame(['declined' => false, 'failed' => true], $this->shownStep($state->runId));
+        self::assertNull($this->stored($state->runId)->began);
+    }
+
+    /** The long model call after the action is where a worker is lost most often. */
+    public function testAWorkerLostInTheModelCallKeepsWhatItsActionsDid(): void
+    {
+        $this->model(new ScriptedChatRunModel(self::step('create_video', 'send_mail')));
+        $film = ['job' => 'job1', 'kind' => 'video', 'label' => 'a sailing boat', 'file' => 41, 'told' => true];
+        $this->tools->played['create_video'] = static function (ChatRunState $state) use ($film): ChatToolResult {
+            $state->media[] = $film;
+
+            return ChatToolResult::text('Started as m1.');
+        };
+        $this->tools->results['send_mail'] = 'Sent to Ada.';
+        $state = $this->open();
+        $this->drainFailing();
+
+        $model = $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::says('The mail is out.')));
+        $this->takeOver();
+
+        self::assertSame(['create_video', 'send_mail'], $this->ran());
+        self::assertSame(['create_video' => 'Started as m1.', 'send_mail' => 'Sent to Ada.'], $this->told($model, 0));
+        self::assertSame([$film], $this->stored($state->runId)->media, 'what an action changed in the run is kept with it');
+        self::assertSame(ChatRunEnd::Answered, $this->stored($state->runId)->end);
+    }
+
+    public function testOfThreeActionsOnlyTheOneTheWorkerWasLostInIsUnknown(): void
+    {
+        $model = $this->acting('send_mail', 'create_event', 'share_file');
+        $this->tools->played['create_event'] = static fn (): never => throw new \LogicException('The worker died.');
+        $this->open();
+        $this->drainFailing();
+
+        $this->takeOver();
+
+        self::assertSame(['send_mail', 'create_event', 'share_file'], $this->ran());
+        self::assertSame(['send_mail' => 'send_mail is done.', 'create_event' => ChatToolResult::UNKNOWN, 'share_file' => 'share_file is done.'], $this->told($model));
+    }
+
+    /** Redis wrote it, but its answer came too late: the worker cannot know, so it does not act. */
+    public function testAnActionThatIsNotKnownToBeStoredAsBegunDoesNotRun(): void
+    {
+        $model = $this->acting('web_search', 'send_mail');
+        $this->tools->played['web_search'] = function (): ChatToolResult {
+            $this->keys->losesAnswerOf = 'set';
+            $this->keys->lostAnswers = 2;
+
+            return ChatToolResult::text('Found.');
+        };
+        $this->open();
+        $this->drainFailing();
+        self::assertSame(['web_search'], $this->ran());
+
+        $this->takeOver();
+
+        self::assertSame(['web_search'], $this->ran());
+        self::assertSame(['web_search' => 'Found.', 'send_mail' => ChatToolResult::UNKNOWN], $this->told($model));
+    }
+
+    /** Before the action and after it: a store that answers late once costs neither the action nor its result. */
+    #[TestWith(['web_search'])]
+    #[TestWith(['send_mail'])]
+    public function testOneLateAnswerOfTheStoreCostsNothing(string $during): void
+    {
+        $model = $this->acting('web_search', 'send_mail');
+        $this->tools->played[$during] = function () use ($during): ChatToolResult {
+            $this->keys->losesAnswerOf = 'set';
+
+            return ChatToolResult::text($during.' is done.');
+        };
+        $state = $this->open();
+
+        $this->drain();
+
+        self::assertSame(['web_search', 'send_mail'], $this->ran());
+        self::assertSame(['web_search' => 'web_search is done.', 'send_mail' => 'send_mail is done.'], $this->told($model));
+        self::assertSame(ChatRunEnd::Answered, $this->stored($state->runId)->end);
+    }
+
+    /** The worker had only asked for the approval: nothing ran, and the card the person sees still counts, also when they answered it meanwhile. */
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testAWorkerLostAfterItAskedForAnApprovalLeavesTheCardInPlace(bool $answeredMeanwhile): void
+    {
+        $model = $this->acting('custom:order');
+        $state = $this->lostAfterAsking();
+        if ($answeredMeanwhile) {
+            $this->waitingApproval()->markApproved(self::USER_ID);
+            $this->resume()->decided(FakeChatRunToolbox::APPROVAL_ID);
+        }
+
+        $this->takeOver();
+
+        $stored = $this->stored($state->runId);
+        self::assertSame(ChatRunStatus::Waiting, $stored->status);
+        self::assertSame(FakeChatRunToolbox::APPROVAL_ID, $stored->awaitedApproval());
+        self::assertSame(['custom:order'], $this->ran(), 'nobody is asked twice');
+
+        $answeredMeanwhile || $this->waitingApproval()->markApproved(self::USER_ID);
+        self::assertSame(1, $this->reaper()->reap()['waited']);
+        $this->forwardMessages();
+        $this->drain();
+
+        self::assertSame([null, FakeChatRunToolbox::APPROVAL_ID], array_column($this->tools->runs, 'approvalId'), 'it runs once, with its approval');
+        self::assertSame(['custom:order' => 'custom:order is done.'], $this->told($model));
+    }
+
+    public function testAStopAfterTheWorkerOnlyAskedNamesNothingAsUnknown(): void
+    {
+        $this->acting('custom:order');
+        $state = $this->lostAfterAsking();
+        $this->store->runs()->requestCancel($state->runId);
+
+        $this->takeOver();
+
+        $stored = $this->stored($state->runId);
+        self::assertSame(ChatRunEnd::StoppedByUser, $stored->end);
+        self::assertNull($stored->began);
+        self::assertNotContains(ChatRunEvents::TOOL_RESULT, $this->eventNames($state->runId));
+    }
+
+    /** One worker is lost in the first action, the next one in the second: the run ends there. */
+    public function testARunThatEndsOnAnUnknownActionSaysSoInItsSteps(): void
+    {
+        $this->acting('send_mail', 'create_event');
+        $dies = static fn (): never => throw new \LogicException('The worker died.');
+        $this->tools->played = ['send_mail' => $dies, 'create_event' => $dies];
+        $state = $this->open();
+        $this->drainFailing();
+        $this->clock->modify('+'.(ChatRunUnitHandler::LEASE_MS / 1000 + 1).' seconds');
+        self::assertSame(1, $this->reaper()->reap()['redispatched']);
+        $this->drainFailing();
+        $this->clock->modify('+'.(ChatRunUnitHandler::LEASE_MS / 1000 + 1).' seconds');
+        self::assertSame(1, $this->reaper()->reap()['interrupted']);
+
+        $steps = array_values(array_filter($this->events->replay($state->runId, 0), static fn (array $event): bool => ChatRunEvents::TOOL_RESULT === $event['event']));
+
+        self::assertSame(ChatRunEnd::WorkerLost, $this->stored($state->runId)->end);
+        self::assertSame(['send_mail' => true, 'create_event' => true], array_column(array_column($steps, 'data'), 'unknown', 'tool'));
+        self::assertCount(2, $steps);
+    }
+
+    /** Reading a folder is no action, but the files it brought in are in the chat: a second fetch would add them again. */
+    public function testWhatAFetchBroughtInIsKeptWhenTheWorkerIsLostInTheModelCall(): void
+    {
+        $this->tools->results['fetch_from_folder'] = 'Two files.';
+        $this->model(new ScriptedChatRunModel(self::step('fetch_from_folder')));
+        $this->open();
+        $this->drainFailing();
+
+        $model = $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::says('Two files came in.')));
+        $this->takeOver();
+
+        self::assertSame(['fetch_from_folder'], $this->ran());
+        self::assertSame(['fetch_from_folder' => 'Two files.'], $this->told($model, 0));
+    }
+
+    public function testAnActionWhoseResultCouldNotBeStoredIsNotRepeated(): void
+    {
+        $model = $this->acting('send_mail');
+        $this->tools->played['send_mail'] = function (): ChatToolResult {
+            $this->keys->away = true;
+
+            return ChatToolResult::text('Sent to Ada.');
+        };
+        $this->open();
+        $this->drainFailing();
+
+        $this->keys->away = false;
+        $this->takeOver();
+
+        self::assertSame(['send_mail'], $this->ran());
+        self::assertSame(['send_mail' => ChatToolResult::UNKNOWN], $this->told($model));
+    }
+
     public function testADeclinedActionIsNotNamedWhenLongRunsWereSwitchedOff(): void
     {
         $this->model(new ScriptedChatRunModel(ScriptedChatRunModel::calls('custom:order')));
@@ -378,6 +583,65 @@ final class ChatRunReapTest extends ChatLoopCase
         self::assertSame([], $this->messages);
     }
 
+    /** The approval card is open, but the worker died before it could store that the run waits for it. */
+    private function lostAfterAsking(): ChatRunState
+    {
+        $this->tools->played['custom:order'] = static fn (): never => throw new \LogicException('The worker died.');
+        $state = $this->open();
+        $this->drainFailing();
+        unset($this->tools->played['custom:order']);
+        $this->tools->asked = FakeChatRunToolbox::APPROVAL_ID;
+        $this->approval = $this->card($state->runId);
+
+        return $state;
+    }
+
+    private function card(string $runId): Approval
+    {
+        $card = new Approval(self::USER_ID, ChatRunApprovals::requestedBy($runId), 'custom:order', 'write', time() + 3600);
+        (new \ReflectionProperty(Approval::class, 'id'))->setValue($card, FakeChatRunToolbox::APPROVAL_ID);
+
+        return $card;
+    }
+
+    /** A model that asks for these actions in one step and then answers. */
+    private function acting(string ...$names): ScriptedChatRunModel
+    {
+        foreach ($names as $name) {
+            $this->tools->results[$name] = $name.' is done.';
+        }
+
+        return $this->model(new ScriptedChatRunModel(self::step(...$names), ScriptedChatRunModel::says('Done.')));
+    }
+
+    private static function step(string ...$names): ChatRunReply
+    {
+        return new ChatRunReply('', array_map(static fn (string $name): array => ['id' => 'call_'.$name, 'name' => $name, 'args' => []], array_values($names)), 1_000);
+    }
+
+    /** The lease of the lost worker runs out, and another one takes the unit. */
+    private function takeOver(): void
+    {
+        $this->clock->modify('+'.(ChatRunUnitHandler::LEASE_MS / 1000 + 1).' seconds');
+        self::assertSame(1, $this->reaper()->reap()['redispatched']);
+        $this->drain();
+    }
+
+    /** @return list<string> every call that ran, in order */
+    private function ran(): array
+    {
+        return array_column($this->tools->runs, 'name');
+    }
+
+    /** @return array<string, string> what the model read about each call of the last step, by the tool's name */
+    private function told(ScriptedChatRunModel $model, int $call = 1): array
+    {
+        $results = array_values(array_filter($model->calls[$call]['messages'], static fn (array $message): bool => 'tool' === $message['role']));
+        self::assertSame(array_unique(array_column($results, 'tool_call_id')), array_column($results, 'tool_call_id'), 'a call has one result');
+
+        return array_column($results, 'content', 'name');
+    }
+
     /** The person approves the waiting action, and the next step of the run is queued. */
     private function approve(): void
     {
@@ -397,8 +661,8 @@ final class ChatRunReapTest extends ChatLoopCase
         $this->drain();
         $stored = $this->stored($state->runId);
         self::assertSame(ChatRunStatus::Waiting, $stored->status);
-        $this->approval = new Approval(self::USER_ID, ChatRunApprovals::requestedBy($state->runId), 'custom:order', 'write', time() + 3600);
-        (new \ReflectionProperty(Approval::class, 'id'))->setValue($this->approval, FakeChatRunToolbox::APPROVAL_ID);
+        self::assertSame(FakeChatRunToolbox::APPROVAL_ID, $stored->lastApproval);
+        $this->approval = $this->card($state->runId);
 
         return $stored;
     }
@@ -429,7 +693,7 @@ final class ChatRunReapTest extends ChatLoopCase
     {
         try {
             $this->drain();
-        } catch (\LogicException) {
+        } catch (\LogicException|RunStoreUnavailable) {
         }
     }
 

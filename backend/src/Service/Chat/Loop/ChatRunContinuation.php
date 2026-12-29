@@ -48,10 +48,6 @@ final readonly class ChatRunContinuation
     /** The result of a call the old run had not come to when it ended. */
     public const NOT_CARRIED_OUT = 'Not carried out: the run ended before this call. Make it again only if the work still needs it.';
 
-    /** The result of a call a lost worker may have made without a trace. */
-    public const MAY_HAVE_RUN = 'No result: the run broke off, and nobody knows whether this call was carried out. '
-        .'If it sends, creates or changes something, do not simply make it again: find out whether it happened, or ask the person.';
-
     public const KEY = 'chat-continue-';
 
     /** The checkpoint is read a little before it expires, never in its last minutes. */
@@ -119,7 +115,7 @@ final readonly class ChatRunContinuation
             $callerId,
             $old->chatId,
             $old->incomingMessageId,
-            new ChatRunPrompt($old->provider, $old->model, $old->locale, $old->basePrompt, self::transcript($old, $this->store->brokeOff($old)), $old->rates, new ChatRunTokenLimits($old->window, $old->maxOutput, $old->thinking), shared: $old->shared),
+            new ChatRunPrompt($old->provider, $old->model, $old->locale, $old->basePrompt, self::transcript($old), $old->rates, new ChatRunTokenLimits($old->window, $old->maxOutput, $old->thinking), shared: $old->shared),
             $run->getJob(),
             self::KEY.$runId,
             null,
@@ -166,14 +162,11 @@ final readonly class ChatRunContinuation
      * The answer the old run delivered is added, and the request to keep
      * going closes it.
      *
-     * @param bool $brokeOff the unit that ended the run was lost before ({@see ChatRunStore::brokeOff()})
-     *
      * @return list<array<string, mixed>>
      */
-    public static function transcript(ChatRunState $old, bool $brokeOff): array
+    public static function transcript(ChatRunState $old): array
     {
-        $unanswered = $brokeOff || ChatRunEnd::WorkerLost === $old->end ? self::MAY_HAVE_RUN : self::NOT_CARRIED_OUT;
-        $messages = self::answered(ChatRunCostGuard::withoutNote($old->messages), $old->head, $unanswered);
+        $messages = self::answered(ChatRunCostGuard::withoutNote($old->messages), $old->head, $old->began);
         if (null !== $old->answer && '' !== trim($old->answer)) {
             $messages[] = ['role' => 'assistant', 'content' => $old->answer];
         }
@@ -185,15 +178,16 @@ final readonly class ChatRunContinuation
 
     /**
      * The transcript with a result for every call of its last step. A call
-     * the run did not come to gets $unanswered: a provider refuses a call
-     * without its result, and without the step the new run would not know
-     * what its other calls did, and send the same mail again.
+     * the run did not come to was not carried out; of the one it lost its
+     * worker in ($began) nobody knows. A provider refuses a call without its
+     * result, and without the step the new run would not know what its other
+     * calls did, and send the same mail again.
      *
      * @param list<array<string, mixed>> $messages
      *
      * @return list<array<string, mixed>>
      */
-    private static function answered(array $messages, int $head, string $unanswered): array
+    private static function answered(array $messages, int $head, ?string $began): array
     {
         for ($step = \count($messages) - 1; $step >= $head; --$step) {
             if ('assistant' === ($messages[$step]['role'] ?? null)) {
@@ -212,7 +206,7 @@ final readonly class ChatRunContinuation
         $open = [];
         foreach (\is_array($messages[$step]['tool_calls'] ?? null) ? $messages[$step]['tool_calls'] : [] as $call) {
             if (!\in_array($call['id'], $results, true)) {
-                $open[] = ['role' => 'tool', 'tool_call_id' => $call['id'], 'name' => $call['function']['name'], 'content' => $unanswered];
+                $open[] = ['role' => 'tool', 'tool_call_id' => $call['id'], 'name' => $call['function']['name'], 'content' => $call['id'] === $began ? ChatToolResult::UNKNOWN : self::NOT_CARRIED_OUT];
             }
         }
 

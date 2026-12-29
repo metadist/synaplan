@@ -187,6 +187,11 @@ final readonly class ChatRunAnswer
 
     public function end(ChatRunState $state, ChatRunEnd $end, ?string $answer = null): void
     {
+        $call = $state->pending[0] ?? null;
+        if (null !== $call && $call['id'] === $state->began) {
+            // Its worker was lost in it and the run does not go on: the step list and every later turn say so.
+            $this->events->append($state->runId, ChatRunEvents::TOOL_RESULT, ChatRunStepDetail::tool($call, ChatToolResult::unknown($state->locale), 0));
+        }
         $state->finish($end, $answer);
         $this->events->append($state->runId, ChatRunEvents::ENDED, ['status' => $state->status->value, 'reason' => $end->value]);
     }

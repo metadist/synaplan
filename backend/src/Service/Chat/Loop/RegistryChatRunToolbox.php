@@ -15,6 +15,7 @@ use App\Service\Tool\Execution\ToolInvocation;
 use App\Service\Tool\Execution\ToolInvoker;
 use App\Service\Tool\Execution\ToolOutcomeKind;
 use App\Service\Tool\Policy\PolicyContext;
+use App\Service\Tool\SideEffect;
 use App\Service\Tool\ToolDescriptor;
 use App\Service\Tool\ToolRegistry;
 use App\Service\Tool\ToolsConfig;
@@ -44,8 +45,6 @@ use App\Service\Tool\ToolSource;
 final readonly class RegistryChatRunToolbox implements ChatRunToolbox
 {
     public const NOT_AVAILABLE = 'This tool is not available in this chat.';
-    public const ALREADY_RAN = 'This action already ran earlier in this run, but its result was lost. Do not run it again; tell the person to check the outcome.';
-    public const ALREADY_FAILED = 'This approved action did not succeed earlier in this run, and the reason was lost: it may have run in part or not at all. Do not run it again in this run; tell the person that it did not work, to check the outcome, and that they can ask for it again in the chat.';
     public const SOURCES_DESCRIPTION = 'Search the sources of this chat\'s project. Returns the file name, file id, chunk id, score and text.';
     public const LIBRARY_DESCRIPTION = 'Search the person\'s own library: files they uploaded and texts they added to their knowledge, and folders shared with them; not their project folders. Use it when they ask about their documents, notes or knowledge. Returns the file name, file id, chunk id, score and text.';
 
@@ -176,10 +175,35 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
 
     public function declined(ChatRunScope $scope, string $name, string $text): ChatToolResult
     {
-        $result = ChatToolResult::declined($text);
-        $descriptor = $this->find($scope, $name);
+        return $this->titled($scope, $name, ChatToolResult::declined($text));
+    }
 
-        return null === $descriptor ? $result : $result->named($descriptor->title, $descriptor->source->value);
+    public function asked(ChatRunState $state): ?int
+    {
+        return $this->approvals->asked($state);
+    }
+
+    public function lost(ChatRunScope $scope, ChatRunState $state, string $name, ?int $approvalId): ChatToolResult
+    {
+        if (null !== $approvalId) {
+            $this->approvals->executed($approvalId, false);
+        }
+
+        return $this->titled($scope, $name, ChatToolResult::unknown($state->locale));
+    }
+
+    public function acts(ChatRunScope $scope, string $name): bool
+    {
+        // Reading a connected folder again changes nothing, though what it fetches comes into the chat.
+        if ($this->isRead($name) || \in_array($name, [ChatRunMedia::WAIT, ChatRunFolderFetch::NAME], true)) {
+            return false;
+        }
+        if ($this->actions->handles($name) || $this->account->handles($name)) {
+            return true;
+        }
+
+        // A server that is silent now may list the tool again when the call runs.
+        return SideEffect::Read !== $this->find($scope, $name)?->sideEffect;
     }
 
     public function isRead(string $name): bool
@@ -212,6 +236,13 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
     private function searchesKnowledge(ChatRunScope $scope): bool
     {
         return null !== $scope->project || $scope->readsSaved();
+    }
+
+    private function titled(ChatRunScope $scope, string $name, ChatToolResult $result): ChatToolResult
+    {
+        $descriptor = $this->find($scope, $name);
+
+        return null === $descriptor ? $result : $result->named($descriptor->title, $descriptor->source->value);
     }
 
     private function find(ChatRunScope $scope, string $name): ?ToolDescriptor

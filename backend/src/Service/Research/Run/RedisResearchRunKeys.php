@@ -59,9 +59,9 @@ LUA;
         return $this->guard(fn (): bool => $this->kernel->renew($claimKey, $token, $ttlMillis, $indexKey, $score, $member));
     }
 
-    public function compareAndSet(string $claimKey, string $token, string $stateKey, string $state, ?int $ttlSeconds): bool
+    public function compareAndSet(string $claimKey, string $token, string $stateKey, string $state, ?int $ttlSeconds, bool $release = true): bool
     {
-        return $this->guard(fn (): bool => $this->kernel->compareAndSet($claimKey, $token, $stateKey, $state, $ttlSeconds));
+        return $this->guard(fn (): bool => $this->kernel->compareAndSet($claimKey, $token, $stateKey, $state, $ttlSeconds, $release));
     }
 
     public function deleteIfEquals(string $key, string $expected): bool

@@ -405,40 +405,89 @@ final class RegistryChatRunToolboxTest extends TestCase
         self::assertNull($gone->title);
     }
 
-    public function testAnApprovedCallThatAlreadyRanIsNotRunAgainAndNotCalledDeclined(): void
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testAnApprovalThatWasUsedRunsNothingAgainAndIsNotCalledDeclined(bool $worked): void
     {
-        $approval = new Approval(7, 'chat_run:'.self::RUN_ID, 'custom:order', 'write', time() + 3600);
-        $approval->markApproved(7);
-        $approval->markExecuted('chat_run');
-        $repo = $this->createStub(ApprovalRepository::class);
-        $repo->method('find')->willReturn($approval);
-        $invoker = $this->createMock(ToolInvoker::class);
-        $invoker->expects(self::never())->method('invoke');
-        $toolbox = $this->toolbox(registry: true, invoker: $invoker, approvals: $repo);
-
-        $result = $toolbox->run($this->scope(), $this->state(), ['id' => 'c1', 'name' => 'custom_order', 'args' => []], 77);
-
-        self::assertSame(RegistryChatRunToolbox::ALREADY_RAN, $result->text);
-        self::assertSame(ChatRunStepText::ResultLost->in('en'), $result->shown);
-        self::assertFalse($result->declined, 'the action happened');
-    }
-
-    public function testAnApprovedCallThatAlreadyFailedIsNotCalledDone(): void
-    {
-        $approval = new Approval(7, 'chat_run:'.self::RUN_ID, 'custom:order', 'write', time() + 3600);
-        $approval->markApproved(7);
-        $approval->markFailed('chat_run');
-        $repo = $this->createStub(ApprovalRepository::class);
-        $repo->method('find')->willReturn($approval);
+        $approval = $this->approved();
+        $worked ? $approval->markExecuted('chat_run') : $approval->markFailed('chat_run');
         $invoker = $this->createMock(ToolInvoker::class);
         $invoker->expects(self::never())->method('invoke');
 
-        $result = $this->toolbox(registry: true, invoker: $invoker, approvals: $repo)->run($this->scope(), $this->state(), ['id' => 'c1', 'name' => 'custom_order', 'args' => []], 77);
+        $result = $this->toolbox(registry: true, invoker: $invoker, approvals: $this->holding($approval))->run($this->scope(), $this->state(), ['id' => 'c1', 'name' => 'custom_order', 'args' => []], 77);
 
-        self::assertSame(RegistryChatRunToolbox::ALREADY_FAILED, $result->text);
-        self::assertSame(ChatRunStepText::ReasonLost->in('en'), $result->shown);
+        self::assertSame(ChatToolResult::UNKNOWN, $result->text);
+        self::assertSame(ChatRunStepText::OutcomeUnknown->in('en'), $result->shown);
         self::assertTrue($result->failed);
         self::assertFalse($result->declined);
+    }
+
+    public function testACallItsWorkerWasLostInRunsNothingAndUsesUpItsApproval(): void
+    {
+        $approval = $this->approved();
+        $invoker = $this->createMock(ToolInvoker::class);
+        $invoker->expects(self::never())->method('invoke');
+
+        $result = $this->toolbox(registry: true, invoker: $invoker, approvals: $this->holding($approval))->lost($this->scope(), $this->state(), 'custom_order', 77);
+
+        self::assertSame(ChatToolResult::UNKNOWN, $result->text);
+        self::assertSame(self::descriptor('custom:order', ToolSource::Custom)->title, $result->title);
+        self::assertSame(Approval::STATUS_FAILED, $approval->getStatus());
+    }
+
+    #[TestWith([77, 78])]
+    #[TestWith([78, null])]
+    public function testOnlyAnApprovalNewerThanTheLastOneTheRunWaitedForWasAskedByALostWorker(int $waitedFor, ?int $asked): void
+    {
+        $latest = $this->approved();
+        (new \ReflectionProperty(Approval::class, 'id'))->setValue($latest, 78);
+        $repo = $this->createStub(ApprovalRepository::class);
+        $repo->method('findLatestForRequestedBy')->willReturnCallback(static fn (string $of): ?Approval => 'chat_run:'.self::RUN_ID === $of ? $latest : null);
+        $state = $this->state();
+        $state->lastApproval = $waitedFor;
+
+        self::assertSame($asked, $this->toolbox(registry: true, approvals: $repo)->asked($state));
+    }
+
+    #[TestWith(['web_search', false])]
+    #[TestWith(['knowledge_search', false])]
+    #[TestWith(['list_files', false])]
+    #[TestWith(['search_mail', false])]
+    #[TestWith(['fetch_from_folder', false])]
+    #[TestWith(['wait_for_media', false])]
+    #[TestWith(['a_tool_nobody_lists_now', true])]
+    #[TestWith(['custom_look_up', false])]
+    #[TestWith(['custom_order', true])]
+    #[TestWith(['send_mail', true])]
+    #[TestWith(['create_document', true])]
+    #[TestWith(['create_video', true])]
+    #[TestWith(['run_code', true])]
+    #[TestWith(['add_to_knowledge', true])]
+    public function testOnlyACallThatChangesSomethingActs(string $name, bool $acts): void
+    {
+        $actions = $this->createStub(ChatRunActions::class);
+        $actions->method('handles')->willReturnCallback(static fn (string $tool): bool => \in_array($tool, ChatRunActions::NAMES, true));
+        $account = $this->createStub(ChatRunAccount::class);
+        $account->method('handles')->willReturnCallback(static fn (string $tool): bool => \in_array($tool, ChatRunAccount::NAMES, true));
+        $reads = new ToolDescriptor('custom:look_up', 'Look up', 'Looks something up.', ['type' => 'object'], SideEffect::Read, ToolSource::Custom, 7);
+
+        self::assertSame($acts, $this->toolbox(registry: true, extra: [$reads], actions: $actions, account: $account)->acts($this->scope(), $name));
+    }
+
+    private function approved(): Approval
+    {
+        $approval = new Approval(7, 'chat_run:'.self::RUN_ID, 'custom:order', 'write', time() + 3600);
+        $approval->markApproved(7);
+
+        return $approval;
+    }
+
+    private function holding(Approval $approval): ApprovalRepository
+    {
+        $repo = $this->createStub(ApprovalRepository::class);
+        $repo->method('find')->willReturn($approval);
+
+        return $repo;
     }
 
     /** What the model has to do instead is not for the person who approved. */

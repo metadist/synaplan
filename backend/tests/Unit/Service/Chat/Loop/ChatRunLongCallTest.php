@@ -91,7 +91,7 @@ final class ChatRunLongCallTest extends ChatLoopCase
         self::assertSame(['completed'], $this->synced, 'the answer is delivered once');
     }
 
-    /** The claim ran out during a tool call: what is left of the step belongs to the other worker. */
+    /** The claim ran out during a tool call: what is left of the step belongs to the other worker, which does not repeat the call. */
     public function testAWorkerThatLostItsUnitRunsNoFurtherToolAndMakesNoCall(): void
     {
         $calls = 0;
@@ -100,14 +100,10 @@ final class ChatRunLongCallTest extends ChatLoopCase
                 ? new ChatRunReply('', [['id' => 'a', 'name' => 'slow', 'args' => []], ['id' => 'b', 'name' => 'send', 'args' => []]], 1_000)
                 : ScriptedChatRunModel::says('Done.');
         }));
-        $taken = false;
-        $this->tools->played['slow'] = function (ChatRunState $state) use (&$taken): ChatToolResult {
-            if (!$taken) {
-                $taken = true;
-                $this->clock->sleep(ChatRunUnitHandler::LEASE_MS / 1000 + 1);
-                $this->bus->dispatch($state->runId, 'step', 2, 0);
-                $this->drain();
-            }
+        $this->tools->played['slow'] = function (ChatRunState $state): ChatToolResult {
+            $this->clock->sleep(ChatRunUnitHandler::LEASE_MS / 1000 + 1);
+            $this->bus->dispatch($state->runId, 'step', 2, 0);
+            $this->drain();
 
             return ChatToolResult::text('ready');
         };
@@ -115,9 +111,35 @@ final class ChatRunLongCallTest extends ChatLoopCase
 
         $this->drain();
 
-        self::assertSame(['slow', 'slow', 'send'], array_column($this->tools->runs, 'name'), 'the message is sent once, by the worker that took over');
+        self::assertSame(['slow', 'send'], array_column($this->tools->runs, 'name'), 'each runs once, the message by the worker that took over');
+        self::assertContains(ChatToolResult::UNKNOWN, array_column($this->stored($run->runId)->messages, 'content'));
         self::assertSame(2, $calls);
         self::assertSame('Done.', $this->stored($run->runId)->answer);
+    }
+
+    /** Each action is shorter than the lease, both together are longer: the claim is renewed between them. */
+    public function testTwoSlowActionsOfOneStepKeepTheUnit(): void
+    {
+        $calls = 0;
+        $this->build($this->modelThat(static function () use (&$calls): ChatRunReply {
+            return 1 === ++$calls
+                ? new ChatRunReply('', [['id' => 'a', 'name' => 'slow', 'args' => []], ['id' => 'b', 'name' => 'slower', 'args' => []]], 1_000)
+                : ScriptedChatRunModel::says('Done.');
+        }));
+        foreach (['slow', 'slower'] as $name) {
+            $this->tools->played[$name] = function () use ($name): ChatToolResult {
+                $this->clock->sleep(ChatRunUnitHandler::LEASE_MS / 1000 * 0.6);
+
+                return ChatToolResult::text($name.' is ready');
+            };
+        }
+        $run = $this->open();
+
+        $this->drain();
+
+        self::assertSame(['slow', 'slower'], array_column($this->tools->runs, 'name'));
+        self::assertSame('Done.', $this->stored($run->runId)->answer);
+        self::assertContains('slower is ready', array_column($this->stored($run->runId)->messages, 'content'));
     }
 
     /** @param \Closure(ChatRunState, callable(string): void): ChatRunReply $call */

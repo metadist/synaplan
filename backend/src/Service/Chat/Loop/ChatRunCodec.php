@@ -36,6 +36,8 @@ final readonly class ChatRunCodec implements RunStateCodec
             'basePrompt' => $state->basePrompt,
             'messages' => $state->messages,
             'pending' => $state->pending,
+            'began' => $state->began,
+            'lastApproval' => $state->lastApproval,
             'plan' => $state->plan,
             'reads' => (object) $state->reads,
             'opened' => $state->opened,
@@ -162,6 +164,9 @@ final readonly class ChatRunCodec implements RunStateCodec
         $state->wrapUp = ChatRunWrapUp::reason($data['wrapUp'] ?? null);
         $state->stall = ChatRunStallDetector::decode($data['stall'] ?? null);
         $state->pending = self::pending($data['pending'] ?? []);
+        $state->began = self::optionalString($data['began'] ?? null);
+        // A run stored before this was kept may have asked already: no approval of it counts as new.
+        $state->lastApproval = max(0, (int) ($data['lastApproval'] ?? \PHP_INT_MAX));
         $state->plan = self::plan($data['plan'] ?? []);
         $state->reads = self::reads($data['reads'] ?? []);
         $state->opened = self::opened($data['opened'] ?? []);

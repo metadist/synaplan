@@ -23,6 +23,8 @@ final class ChatRunCodecTest extends TestCase
     {
         $state = new ChatRunState(self::RUN_ID, 7, 11, 5, 'anthropic', 'claude-sonnet-5-5', 'de', 'Base prompt', [['role' => 'user', 'content' => 'Hallo ü']], 100);
         $state->pending = [['id' => 'c1', 'name' => 'custom:order', 'args' => ['n' => 2], 'approval' => 77, 'decision' => ChatRunState::DECISION_APPROVED]];
+        $state->began = 'c1';
+        $state->lastApproval = 77;
         $state->plan = [['text' => 'Search', 'state' => ChatRunState::PLAN_DONE]];
         $state->reads = ['r:abc' => 0];
         $state->mode = ChatRunState::MODE_FINISH;
@@ -47,6 +49,7 @@ final class ChatRunCodecTest extends TestCase
         self::assertSame([7, 11, 5, 'anthropic', 'claude-sonnet-5-5', 'de', 'Base prompt'], [$read->userId, $read->chatId, $read->incomingMessageId, $read->provider, $read->model, $read->locale, $read->basePrompt]);
         self::assertSame($state->messages, $read->messages);
         self::assertSame($state->pending, $read->pending);
+        self::assertSame(['c1', 77], [$read->began, $read->lastApproval]);
         self::assertSame($state->plan, $read->plan);
         self::assertSame($state->reads, $read->reads);
         self::assertSame(ChatRunStatus::Waiting, $read->status);
@@ -62,6 +65,20 @@ final class ChatRunCodecTest extends TestCase
         self::assertSame("Let me look.\n\nFound it.", $read->said);
         self::assertSame("---\n\nNot backed.", $read->note);
         self::assertSame([4, 3, 200, 9_999], [$read->expectedSeq(), $read->checkpointSeq(), $read->updatedAt(), $read->expiresAt()]);
+    }
+
+    /** Such a run may have asked for an approval already, and nobody knows which: none of them may pass for a new one. */
+    public function testARunStoredBeforeItsLastApprovalWasKeptTakesNoneForNew(): void
+    {
+        $stored = json_decode((new ChatRunState(self::RUN_ID, 7, 11, null, null, null, 'en', '', [], 1))->stored(2, 1, 5, null), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertSame(0, $stored['lastApproval']);
+        unset($stored['lastApproval'], $stored['began']);
+
+        $read = (new ChatRunCodec())->decode(json_encode($stored, \JSON_THROW_ON_ERROR));
+
+        self::assertInstanceOf(ChatRunState::class, $read);
+        self::assertSame(\PHP_INT_MAX, $read->lastApproval);
+        self::assertNull($read->began);
     }
 
     public function testAFinishedRunKeepsItsEndAndAnswer(): void

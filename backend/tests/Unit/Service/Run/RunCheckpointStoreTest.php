@@ -65,6 +65,35 @@ final class RunCheckpointStoreTest extends RunKernelCase
         self::assertSame([], $this->store->activeRuns());
     }
 
+    public function testARunSavedInTheMiddleOfItsUnitWaitsForTheSameUnitAndKeepsItsClaim(): void
+    {
+        $run = $this->openRun();
+        $token = $this->store->claim($run->id, 1, 1000);
+        self::assertNotNull($token);
+        $run->done[] = 'half';
+
+        self::assertTrue($this->store->save($run, $token));
+
+        self::assertSame(['half'], $this->stored($run->id)->done);
+        self::assertSame([1, 0], [$this->stored($run->id)->expectedSeq(), $this->stored($run->id)->checkpointSeq()]);
+        self::assertTrue($this->store->isClaimed($run->id, 1));
+        self::assertTrue($this->store->checkpoint($run, $token), 'the unit still ends as always');
+        self::assertSame(2, $this->stored($run->id)->expectedSeq());
+    }
+
+    public function testAWorkerThatLostItsClaimSavesNothing(): void
+    {
+        $run = $this->openRun();
+        $token = $this->store->claim($run->id, 1, 1000);
+        self::assertNotNull($token);
+        $this->clock->sleep(2);
+        $run->done[] = 'late';
+
+        self::assertFalse($this->store->save($run, $token));
+
+        self::assertSame([], $this->stored($run->id)->done);
+    }
+
     public function testUnderClaimRefusesARunThatMovedOn(): void
     {
         $run = $this->openRun();

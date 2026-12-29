@@ -19,7 +19,7 @@ use App\Service\Chat\Loop\ChatRunSendGate;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStep;
 use App\Service\Chat\Loop\ChatRunUnitHandler;
-use App\Service\Chat\Loop\RegistryChatRunToolbox;
+use App\Service\Chat\Loop\ChatToolResult;
 use App\Service\Compute\ComputeConfig;
 use App\Service\File\FileGroupDeletionService;
 use App\Service\Multitask\Execution\Runner\CodeRunRunner;
@@ -272,7 +272,7 @@ final class ChatRunCodeTest extends TestCase
 
         $result = $this->tool(runner: $runner, approvals: $approvals)->run($this->scope(), $this->state(), ['language' => 'python', 'code' => self::SCRIPT], 91);
 
-        self::assertSame(RegistryChatRunToolbox::ALREADY_RAN, $result->text);
+        self::assertSame(ChatToolResult::UNKNOWN, $result->text);
     }
 
     /**

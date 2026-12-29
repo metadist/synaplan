@@ -32,6 +32,15 @@ interface ChatRunToolbox
     /** A call the person did not approve, under the tool's own title where it has one: nothing runs. */
     public function declined(ChatRunScope $scope, string $name, string $text): ChatToolResult;
 
+    /** The approval a lost worker asked for before it could store that the run waits for it, or null. */
+    public function asked(ChatRunState $state): ?int;
+
+    /** A call whose worker was lost in it, under the tool's own title where it has one: nothing runs, and its approval is used up. */
+    public function lost(ChatRunScope $scope, ChatRunState $state, string $name, ?int $approvalId): ChatToolResult;
+
+    /** Whether the call sends, creates or changes something, so it must not run a second time. */
+    public function acts(ChatRunScope $scope, string $name): bool;
+
     /** A read whose repeat with the same arguments may be answered from the transcript. */
     public function isRead(string $name): bool;
 }

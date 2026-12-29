@@ -27,6 +27,8 @@ use App\Service\Chat\Loop\ChatRunReply;
 use App\Service\Chat\Loop\ChatRunStarter;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStep;
+use App\Service\Chat\Loop\ChatRunUnitHandler;
+use App\Service\Chat\Loop\ChatToolResult;
 use App\Service\Chat\Loop\MessengerChatRunUnitBus;
 use App\Service\Chat\Shared\ChatWriters;
 use App\Service\Chat\Shared\SharedChatTurns;
@@ -260,29 +262,34 @@ final class ChatRunContinuationTest extends ChatLoopCase
         self::assertSame(['mail' => 'Sent to Ada.', 'order' => ChatRunContinuation::NOT_CARRIED_OUT], $this->results($model->calls[1]['messages']));
     }
 
-    /** A worker that is gone leaves no trace of the calls of its unit: each may have run. */
-    public function testAfterALostWorkerNobodyKnowsWhichCallsRan(): void
+    /** Only the call the worker was lost in may have been carried out; the one behind it had not begun. */
+    public function testAfterALostWorkerOnlyTheCallItWasLostInIsUnknown(): void
     {
         $model = $this->model(new ScriptedChatRunModel(
             new ChatRunReply('', [['id' => 'mail', 'name' => 'send_mail', 'args' => []], ['id' => 'entry', 'name' => 'create_event', 'args' => []]], 1_000),
             ScriptedChatRunModel::says('Both are done.'),
         ));
+        $this->tools->played['send_mail'] = static fn (): never => throw new \LogicException('The worker died.');
         $old = $this->working();
         $this->drain(1);
-        $next = array_shift($this->bus->queued);
-        self::assertNotNull($next);
-        // The worker that took the calls died, and the person stopped the run that hung.
-        $this->store->runs()->noteLostClaim($old->runId, $next['seq']);
+        $unit = $this->bus->queued[0];
+        try {
+            $this->drain();
+            self::fail('The worker did not die.');
+        } catch (\LogicException) {
+        }
+        // The person stops the run that hangs, and its unit is delivered once more.
         $this->store->runs()->requestCancel($old->runId);
-        $this->bus->dispatch($next['runId'], $next['unit'], $next['seq'], 0);
+        $this->clock->sleep(ChatRunUnitHandler::LEASE_MS / 1000 + 1);
+        $this->bus->dispatch($unit['runId'], $unit['unit'], $unit['seq'], 0);
         $this->drain();
         self::assertSame(ChatRunEnd::StoppedByUser, $this->stored($old->runId)->end);
-        self::assertSame([], $this->tools->runs);
 
         $this->continuation()->open($old->runId, self::USER_ID);
         $this->drain(40);
 
-        self::assertSame(['mail' => ChatRunContinuation::MAY_HAVE_RUN, 'entry' => ChatRunContinuation::MAY_HAVE_RUN], $this->results($model->calls[1]['messages']));
+        self::assertSame(['mail' => ChatToolResult::UNKNOWN, 'entry' => ChatRunContinuation::NOT_CARRIED_OUT], $this->results($model->calls[1]['messages']));
+        self::assertCount(1, $this->tools->runs);
     }
 
     /** The transcript names them, so the new run waits for the ones still being made and says which were stopped. */
@@ -313,12 +320,13 @@ final class ChatRunContinuationTest extends ChatLoopCase
             ['role' => 'user', 'content' => ChatRunCostGuard::NEARLY_USED],
         ], 1);
         $state->head = 1;
+        $state->began = 'c';
         $state->finish(ChatRunEnd::WorkerLost);
 
-        $transcript = ChatRunContinuation::transcript($state, false);
+        $transcript = ChatRunContinuation::transcript($state);
 
         self::assertSame(['user', 'assistant', 'tool', 'assistant', 'tool', 'tool', 'user'], array_column($transcript, 'role'));
-        self::assertSame(['role' => 'tool', 'tool_call_id' => 'c', 'name' => 'web_fetch', 'content' => ChatRunContinuation::MAY_HAVE_RUN], $transcript[5]);
+        self::assertSame(['role' => 'tool', 'tool_call_id' => 'c', 'name' => 'web_fetch', 'content' => ChatToolResult::UNKNOWN], $transcript[5]);
         self::assertSame(ChatRunContinuation::INSTRUCTION, $transcript[6]['content']);
     }
 
@@ -332,7 +340,7 @@ final class ChatRunContinuationTest extends ChatLoopCase
         $state->head = 1;
         $state->finish(ChatRunEnd::StoppedByUser);
 
-        self::assertSame(['What changed?', ChatRunContinuation::INSTRUCTION], array_column(ChatRunContinuation::transcript($state, false), 'content'));
+        self::assertSame(['What changed?', ChatRunContinuation::INSTRUCTION], array_column(ChatRunContinuation::transcript($state), 'content'));
     }
 
     public function testARunThatGaveUpIsToldToTryDifferentlyAndKeepsItsAnswer(): void
@@ -344,7 +352,7 @@ final class ChatRunContinuationTest extends ChatLoopCase
         $state->said = 'Looking.';
         $state->finish(ChatRunEnd::Circling, 'I was going in circles. So far: nothing.');
 
-        $transcript = ChatRunContinuation::transcript($state, false);
+        $transcript = ChatRunContinuation::transcript($state);
 
         self::assertSame(['role' => 'assistant', 'content' => 'I was going in circles. So far: nothing.'], $transcript[1]);
         self::assertSame(ChatRunContinuation::INSTRUCTION.ChatRunContinuation::DIFFERENTLY, $transcript[2]['content']);

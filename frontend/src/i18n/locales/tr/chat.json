@@ -190,6 +190,7 @@
         "app": "{count} araç | {count} araç",
         "made": "{count} yeni dosya",
         "failed": "{count} başarısız",
+        "unknown": "{count} belirsiz",
         "declined": "{count} onaylanmadı"
       },
       "table": {
@@ -214,6 +215,7 @@
       "noResult": "Hiçbir şey dönmedi.",
       "truncated": "Kısaltıldı: yalnızca başı gösteriliyor.",
       "failed": "başarısız",
+      "unknown": "işe yarayıp yaramadığı belirsiz",
       "declined": "onaylanmadı",
       "notApproved": "Bu onaylanmadı, bu yüzden çalıştırılmadı.",
       "yourNote": "Notun:"

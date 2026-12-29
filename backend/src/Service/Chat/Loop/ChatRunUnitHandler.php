@@ -91,7 +91,7 @@ final readonly class ChatRunUnitHandler implements RunUnitHandler
                 $approved = $chat->approvedCall();
                 $next = $this->step->run($chat, $claim);
                 if (null === $next) {
-                    $this->noteNotRun($chat, $approved, $claim);
+                    $this->noteNotRun($chat, $approved);
                     $this->checkBeforeDelivery($chat);
                 }
 
@@ -176,13 +176,13 @@ final readonly class ChatRunUnitHandler implements RunUnitHandler
      * The run ended before the action its person had approved, for example
      * because long runs were switched off meanwhile. The sentence for why it
      * ended does not tell what became of that action. A person who stopped
-     * the run is told nothing more. After a lost unit nobody knows whether
-     * the action ran, so nothing is said about it.
+     * the run is told nothing more. When a worker was lost in the action
+     * nobody knows whether it ran, so nothing is said about it.
      */
-    private function noteNotRun(ChatRunState $state, ?int $approvalId, RunClaim $claim): void
+    private function noteNotRun(ChatRunState $state, ?int $approvalId): void
     {
         if (null !== $approvalId && $state->isTerminal() && null === $state->answer
-            && ChatRunEnd::StoppedByUser !== $state->end && $this->approvals->isUnused($approvalId) && !$claim->wasLostBefore()) {
+            && ChatRunEnd::StoppedByUser !== $state->end && null === $state->began && $this->approvals->isUnused($approvalId)) {
             $state->note = ChatRunNotRun::sentence($state->locale);
         }
     }

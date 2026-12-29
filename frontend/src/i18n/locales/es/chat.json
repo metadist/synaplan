@@ -190,6 +190,7 @@
         "app": "{count} herramienta | {count} herramientas",
         "made": "{count} archivo nuevo | {count} archivos nuevos",
         "failed": "{count} fallido | {count} fallidos",
+        "unknown": "{count} sin confirmar",
         "declined": "{count} no aprobado | {count} no aprobados"
       },
       "table": {
@@ -214,6 +215,7 @@
       "noResult": "No se devolvió nada.",
       "truncated": "Acortado: solo se muestra el principio.",
       "failed": "falló",
+      "unknown": "no se sabe si funcionó",
       "declined": "no aprobado",
       "notApproved": "Esto no se aprobó, así que no se ejecutó.",
       "yourNote": "Tu nota:"

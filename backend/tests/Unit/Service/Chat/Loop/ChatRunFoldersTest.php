@@ -16,7 +16,7 @@ use App\Service\Chat\Loop\ChatRunScope;
 use App\Service\Chat\Loop\ChatRunSendGate;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStep;
-use App\Service\Chat\Loop\RegistryChatRunToolbox;
+use App\Service\Chat\Loop\ChatToolResult;
 use App\Service\Connection\PlannerChannel;
 use App\Service\Connection\PlannerChannelCatalog;
 use App\Service\Destination\RequestedFolderDelivery;
@@ -171,7 +171,7 @@ final class ChatRunFoldersTest extends TestCase
 
         $result = $this->tool(delivery: $delivery, approvals: $approvals)->run($this->scope(), $this->state(), ['file_ids' => [55]], 91);
 
-        self::assertSame(RegistryChatRunToolbox::ALREADY_RAN, $result->text);
+        self::assertSame(ChatToolResult::UNKNOWN, $result->text);
         self::assertFalse($result->declined, 'the action happened');
     }
 

@@ -66,14 +66,13 @@ final readonly class ChatRunApprovals
     }
 
     /**
-     * What a call gives back whose approval lets nothing run: it is settled
+     * What a call gives back whose approval lets nothing run: it was used
      * already, its arguments cannot be read any more, or it was not approved.
      */
     public function notRun(int $approvalId, ChatRunState $state, string $tool): ChatToolResult
     {
-        $ran = $this->alreadyRan($approvalId, $state);
-        if (null !== $ran) {
-            return $ran;
+        if ($this->used($approvalId, $state)) {
+            return ChatToolResult::unknown($state->locale);
         }
         if (null !== $this->approved($approvalId, $state, $tool)) {
             $this->executed($approvalId, false);
@@ -95,23 +94,15 @@ final readonly class ChatRunApprovals
             && $approval->getTool() === $tool ? $approval : null;
     }
 
-    /**
-     * What a call gives back that this run ran already, or null. A unit that
-     * was lost after the call comes back to it: the action happened or
-     * did not succeed, only its result is gone.
-     */
-    private function alreadyRan(int $approvalId, ChatRunState $state): ?ChatToolResult
+    /** An approval of this run is good for one try. A call that comes back to it is not repeated. */
+    private function used(int $approvalId, ChatRunState $state): bool
     {
         $approval = $this->approvals->find($approvalId);
-        if (!$approval instanceof Approval || $approval->getOwnerId() !== $state->userId || $approval->getRequestedBy() !== self::requestedBy($state->runId)) {
-            return null;
-        }
 
-        return match ($approval->getStatus()) {
-            Approval::STATUS_EXECUTED => ChatToolResult::text(RegistryChatRunToolbox::ALREADY_RAN)->shownAs(ChatRunStepText::ResultLost->in($state->locale)),
-            Approval::STATUS_FAILED => ChatToolResult::failed(RegistryChatRunToolbox::ALREADY_FAILED)->shownAs(ChatRunStepText::ReasonLost->in($state->locale)),
-            default => null,
-        };
+        return $approval instanceof Approval
+            && $approval->getOwnerId() === $state->userId
+            && $approval->getRequestedBy() === self::requestedBy($state->runId)
+            && \in_array($approval->getStatus(), [Approval::STATUS_EXECUTED, Approval::STATUS_FAILED], true);
     }
 
     /**
@@ -134,6 +125,14 @@ final readonly class ChatRunApprovals
         foreach ($this->approvals->findOpenForRequestedBy(...array_map(self::requestedBy(...), array_values($runIds))) as $approval) {
             $this->approvals->closeIfOpen($approval, self::RUN_ENDED);
         }
+    }
+
+    /** The approval a lost worker asked for and the run does not wait for yet, answered meanwhile or not; null when it asked for none. */
+    public function asked(ChatRunState $state): ?int
+    {
+        $latest = $this->approvals->findLatestForRequestedBy(self::requestedBy($state->runId))?->getId();
+
+        return null !== $latest && $latest > $state->lastApproval ? $latest : null;
     }
 
     /** Whether this approval was given and its action has not run. */
