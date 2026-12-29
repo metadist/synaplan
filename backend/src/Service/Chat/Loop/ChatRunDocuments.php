@@ -40,6 +40,9 @@ final readonly class ChatRunDocuments
     private const PICTURE_FORMATS = ['docx', 'pptx'];
     private const PICTURE_MARKER = '/\{\{IMAGE:([a-z]+):(\d+)}}/i';
 
+    /** What a new document can take the place of: an earlier one or its PDF copy, never a picture that stands in it. */
+    private const DRAFT_FORMATS = [...self::FORMATS, 'pdf'];
+
     private const NAME_CHARS = 80;
     /**
      * A pair of tags that speaks as the system, the person or the assistant
@@ -56,6 +59,7 @@ final readonly class ChatRunDocuments
         private ChatRunReplyFiles $reply,
         private ChatFileRepository $files,
         private DocumentImageCatalog $pictures,
+        private ChatRunDrafts $drafts,
     ) {
     }
 
@@ -70,7 +74,8 @@ final readonly class ChatRunDocuments
                     .'Write "content" as Markdown for docx, txt and md (headings, lists, tables, bold), as CSV text with a header row for xlsx and csv, '
                     .'and as Markdown for pptx where every "# " heading starts a new slide. Pass the whole text; nothing is added to it. '
                     .'To place a picture of this chat in a docx or pptx (one you made with create_image too), write {{IMAGE:file:<file_id>}} on its own line where it goes. '
-                    .'The file is attached to your answer by itself: do not paste the whole file there, but still answer a question the person asked in a few sentences. Returns the file_id, which other tools take.',
+                    .'The file is attached to your answer by itself: do not paste the whole file there, but still answer a question the person asked in a few sentences. Returns the file_id, which other tools take. '
+                    .'When you write a file of this same answer anew, name the earlier one in "replaces_file_ids": it is removed and only the new one shows.',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
@@ -78,6 +83,11 @@ final readonly class ChatRunDocuments
                         'format' => ['type' => 'string', 'enum' => self::FORMATS],
                         'content' => ['type' => 'string', 'description' => 'The full content of the file.'],
                         'also_pdf' => ['type' => 'boolean', 'description' => 'Also make a PDF copy. Only when the person asked for a PDF.'],
+                        'replaces_file_ids' => [
+                            'type' => 'array',
+                            'items' => ['type' => 'integer'],
+                            'description' => 'Files you made earlier in this answer that this one takes the place of, with their PDF copy. Leave it out when the person wants both. A file of the person is never removed.',
+                        ],
                     ],
                     'required' => ['filename', 'format', 'content'],
                 ],
@@ -133,8 +143,36 @@ final readonly class ChatRunDocuments
         if ($wantsPdf && null === $bundle->export) {
             $text .= "\n".self::NO_PDF;
         }
+        foreach ($this->replaced($scope, $state, $args['replaces_file_ids'] ?? null, $bundle->source) as $line) {
+            $text .= "\n".$line;
+        }
 
         return ChatToolResult::text($text)->named($bundle->source->getFileName(), 'document');
+    }
+
+    /**
+     * Drafts of this run that the new file takes the place of.
+     *
+     * @return list<string> a line for each one that is gone
+     */
+    private function replaced(ChatRunScope $scope, ChatRunState $state, mixed $ids, File $by): array
+    {
+        $lines = [];
+        foreach (\is_array($ids) ? $ids : [$ids] as $raw) {
+            $id = is_numeric($raw) ? (int) $raw : 0;
+            // The new file and a file already gone are not among the drafts any more.
+            $draft = \in_array($id, $state->made, true) && $id !== $by->getId() ? $scope->file($this->files, $id) : null;
+            if (null === $draft || !\in_array(strtolower(pathinfo($draft->getFileName(), \PATHINFO_EXTENSION)), self::DRAFT_FORMATS, true)) {
+                continue;
+            }
+            $line = $this->drafts->giveWay($state, $draft);
+            if (null !== $line) {
+                $state->changed[$id] = ['to' => (int) $by->getId(), 'step' => $state->steps];
+                $lines[] = $line;
+            }
+        }
+
+        return $lines;
     }
 
     /** Why a picture named in the content may not go into this file, or null when every one may. */
