@@ -81,15 +81,15 @@
             />
             <p
               v-if="newPassword && confirmPassword && newPassword !== confirmPassword"
-              class="text-sm text-yellow-600 dark:text-yellow-400 mt-1"
+              class="text-sm text-[var(--status-warning-text)] mt-1"
               data-testid="text-password-mismatch"
             >
               {{ $t('forcedPasswordChange.mismatch') }}
             </p>
           </div>
 
-          <div v-if="errorMessage" class="alert-error" data-testid="alert-change-error">
-            <p class="text-sm alert-error-text">{{ errorMessage }}</p>
+          <div v-if="errorKey" class="alert-error" data-testid="alert-change-error">
+            <p class="text-sm alert-error-text">{{ $t(errorKey) }}</p>
           </div>
 
           <Button
@@ -128,7 +128,9 @@ import { useBrandLogo } from '@/composables/useBrandLogo'
 import { usePasswordValidation } from '@/composables/usePasswordValidation'
 import { useNotification } from '@/composables/useNotification'
 import { profileApi } from '@/services/api'
-import { getApiErrorMessage } from '@/utils/errorMessage'
+import { ApiError } from '@/services/api/httpClient'
+import { signupBlockedI18nKey } from '@/utils/signupBlockedMessage'
+import { isWrongCurrentPassword } from '@/utils/wrongCurrentPassword'
 
 const router = useRouter()
 const { t } = useI18n()
@@ -151,7 +153,7 @@ const currentPassword = ref('')
 const newPassword = ref('')
 const confirmPassword = ref('')
 const passwordErrors = ref<string[]>([])
-const errorMessage = ref('')
+const errorKey = ref('')
 const loading = ref(false)
 
 const canSubmit = computed(
@@ -162,8 +164,15 @@ const canSubmit = computed(
     newPassword.value === confirmPassword.value
 )
 
+/** The server answers in English, so the page picks its own sentence. */
+const failureKey = (err: unknown): string => {
+  if (isWrongCurrentPassword(err)) return 'forcedPasswordChange.wrongCurrentPassword'
+  const known = err instanceof ApiError ? signupBlockedI18nKey(err.code, err.message) : null
+  return known ?? 'forcedPasswordChange.failed'
+}
+
 const handleSubmit = async () => {
-  errorMessage.value = ''
+  errorKey.value = ''
   passwordErrors.value = []
 
   const validation = usePasswordValidation(newPassword.value)
@@ -180,7 +189,7 @@ const handleSubmit = async () => {
     success(t('forcedPasswordChange.done'))
     await router.replace('/')
   } catch (err: unknown) {
-    errorMessage.value = getApiErrorMessage(err) || t('forcedPasswordChange.failed')
+    errorKey.value = failureKey(err)
   } finally {
     loading.value = false
   }

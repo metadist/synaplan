@@ -1,10 +1,10 @@
 {
   "_comment": "Raw Tailwind status ink per file (tests/unit/style/rawColorLedger.spec.ts). Frozen uses only; entries may shrink or disappear, never grow or be added. Regenerate with UPDATE_RAW_COLOR_LEDGER=1 and review the diff.",
   "recorded": "2026-12-09",
-  "updated": "2026-12-11",
+  "updated": "2026-12-29",
   "counts": {
-    "files": 101,
-    "uses": 534
+    "files": 97,
+    "uses": 518
   },
   "files": {
     "src/components/ChatBrowser.vue": 7,
@@ -88,13 +88,12 @@
     "src/views/ErrorView.vue": 2,
     "src/views/FeedbackView.vue": 6,
     "src/views/FilesView.vue": 4,
-    "src/views/ForcedPasswordChangeView.vue": 2,
     "src/views/LoginView.vue": 4,
     "src/views/MemoriesView.vue": 1,
     "src/views/NotFoundView.vue": 2,
     "src/views/PlatformConnectView.vue": 1,
     "src/views/RegisterView.vue": 9,
-    "src/views/ResetPasswordView.vue": 4,
+    "src/views/ResetPasswordView.vue": 2,
     "src/views/SharedChatView.vue": 1,
     "src/views/SubscriptionCancelView.vue": 1,
     "src/views/SubscriptionSuccessView.vue": 5,

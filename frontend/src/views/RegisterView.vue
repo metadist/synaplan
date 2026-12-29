@@ -400,25 +400,7 @@
               </button>
             </form>
 
-            <!-- Terms -->
-            <p class="mt-4 text-center text-[11px] txt-secondary leading-relaxed opacity-60">
-              {{ $t('auth.termsAgree') }}
-              <a
-                :href="config.branding.termsUrl"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="text-brand hover:underline underline-offset-2"
-                >{{ $t('auth.termsOfService') }}</a
-              >
-              {{ $t('auth.and') }}
-              <a
-                :href="config.branding.privacyUrl"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="text-brand hover:underline underline-offset-2"
-                >{{ $t('auth.privacyPolicy') }}</a
-              >
-            </p>
+            <SignupTermsNote class="mt-4" />
 
             <p class="mt-5 text-center text-sm txt-secondary">
               {{ $t('auth.hasAccount') }}
@@ -491,6 +473,7 @@ import { isNativeApp } from '@/services/api/nativeRuntime'
 import { useSocialAuth } from '@/composables/useSocialAuth'
 import { consumePendingRedirect, isSafeRedirectPath } from '@/utils/pendingAuthRedirect'
 import RegisterAdmissionStep from '@/components/auth/RegisterAdmissionStep.vue'
+import SignupTermsNote from '@/components/auth/SignupTermsNote.vue'
 import { useRegisterAdmission } from '@/composables/useRegisterAdmission'
 
 const router = useRouter()

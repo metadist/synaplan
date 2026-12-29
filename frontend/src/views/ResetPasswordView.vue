@@ -7,7 +7,9 @@
       <div class="text-center mb-8">
         <img :src="logoSrc" :alt="config.branding.name" class="h-12 mx-auto mb-6" />
         <h1 class="text-3xl font-bold txt-primary mb-2">{{ $t('pageTitles.resetPassword') }}</h1>
-        <p class="txt-secondary">{{ $t('forcedPasswordChange.newPasswordPlaceholder') }}</p>
+        <p v-if="!success" class="txt-secondary">
+          {{ $t('forcedPasswordChange.newPasswordPlaceholder') }}
+        </p>
       </div>
 
       <div class="surface-card p-8" data-testid="section-reset-card">
@@ -57,7 +59,7 @@
               />
               <p
                 v-if="password && confirmPassword && password !== confirmPassword"
-                class="text-sm text-yellow-600 dark:text-yellow-400 mt-1"
+                class="text-sm text-[var(--status-warning-text)] mt-1"
                 data-testid="text-password-mismatch"
               >
                 {{ $t('auth.passwordMismatch') }}
@@ -78,6 +80,17 @@
               <span v-else>{{ $t('forcedPasswordChange.submit') }}</span>
             </Button>
           </form>
+
+          <div class="mt-6 text-center">
+            <router-link
+              to="/login"
+              class="text-sm txt-secondary hover:txt-primary transition-colors inline-flex items-center gap-2"
+              data-testid="link-back"
+            >
+              <ArrowLeftIcon class="w-4 h-4" />
+              {{ $t('auth.backToLogin') }}
+            </router-link>
+          </div>
         </div>
 
         <div v-else class="text-center py-8" data-testid="section-reset-success">
@@ -116,6 +129,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
+import { ArrowLeftIcon } from '@heroicons/vue/24/outline'
 import { useTheme } from '../composables/useTheme'
 import { useBrandLogo } from '@/composables/useBrandLogo'
 import { useConfigStore } from '@/stores/config'

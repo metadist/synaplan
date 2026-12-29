@@ -83,7 +83,7 @@
 </template>
 
 <script setup lang="ts">
-import { getErrorMessage } from '@/utils/errorMessage'
+import { oauthErrorText } from '@/utils/oauthErrorMessage'
 import { signupBlockedI18nKey } from '@/utils/signupBlockedMessage'
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
@@ -125,18 +125,8 @@ const oauthErrorMessage = (
   scope: string | null,
   errorParam: string | null
 ): string => {
-  if (errorCode === 'oidc_invalid_scope') {
-    return scope ? t('auth.oidcInvalidScope', { scope }) : t('auth.oidcInvalidScopeUnknown')
-  }
-  if (errorCode === 'oidc_access_denied') return t('auth.oidcAccessDenied')
-  if (errorCode === 'oidc_auth_failed') return t('auth.oidcAuthFailed')
-  if (errorCode === 'oidc_not_authorized') return t('auth.oidcNotAuthorized')
-  if (errorCode === 'oidc_partner_unavailable') return t('auth.oidcPartnerUnavailable')
-  if (errorCode === 'login_restart') return t('auth.loginRestart')
-  const blockedKey = signupBlockedI18nKey(errorCode)
-  if (blockedKey) return t(blockedKey)
-  if (errorParam) return decodeURIComponent(errorParam)
-  return t('auth.socialLoginError')
+  console.error('OAuth sign-in failed:', errorCode, errorParam)
+  return oauthErrorText(t, { errorCode, scope }) ?? t('auth.socialLoginError')
 }
 
 onMounted(async () => {
@@ -193,7 +183,8 @@ onMounted(async () => {
     }
   } catch (e: unknown) {
     clearPendingRedirect()
-    error.value = getErrorMessage(e) || t('auth.socialLoginError')
+    console.error('OAuth callback failed:', e)
+    error.value = t('auth.socialLoginError')
   }
 })
 </script>

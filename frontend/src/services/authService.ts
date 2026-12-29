@@ -673,7 +673,7 @@ export const authService = {
    * Handle OAuth callback - cookies are already set by redirect
    * Uses retry mechanism to handle race conditions where cookies aren't immediately available
    */
-  async handleOAuthCallback(): Promise<{ success: boolean; error?: string }> {
+  async handleOAuthCallback(): Promise<{ success: boolean }> {
     try {
       // Fetch current user with retries to handle OAuth cookie race conditions
       // Retry up to 3 times with exponential backoff (200ms, 400ms, 800ms = max ~1.4s total)
@@ -685,10 +685,10 @@ export const authService = {
       }
 
       console.error('❌ OAuth callback failed: No user after retries')
-      return { success: false, error: 'Failed to get user after OAuth' }
+      return { success: false }
     } catch (error) {
       console.error('OAuth callback error:', error)
-      return { success: false, error: 'OAuth callback failed' }
+      return { success: false }
     }
   },
 

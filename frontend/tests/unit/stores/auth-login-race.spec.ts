@@ -3,8 +3,10 @@ import { createPinia, setActivePinia } from 'pinia'
 
 import { useAuthStore } from '@/stores/auth'
 import { useChatModelPickStore } from '@/stores/chatModelPick'
+import { signupBlockedI18nKey } from '@/utils/signupBlockedMessage'
 
 const loginApiMock = vi.fn()
+const handleOAuthCallback = vi.fn()
 
 vi.mock('@/services/api/httpClient', () => ({
   getApiBaseUrl: () => 'http://localhost:8000',
@@ -42,6 +44,7 @@ vi.mock('@/services/authService', async () => {
       getSessionCheck: () => ({ value: 'signed-out' }),
       getInFlightRefresh: vi.fn().mockReturnValue(null),
       login: (...args: unknown[]) => loginApiMock(...args),
+      handleOAuthCallback: () => handleOAuthCallback(),
       logout: vi.fn(),
       isAuthenticated: vi.fn().mockReturnValue(false),
     },
@@ -215,5 +218,25 @@ describe('useAuthStore — login cookie race', () => {
     expect(ok).toBe(false)
     expect(httpClient.beginAuthMutation).toHaveBeenCalledTimes(1)
     expect(httpClient.endAuthMutation).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('useAuthStore — provider sign-in that fails on the way back', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  it.each([
+    ['no account came back', () => handleOAuthCallback.mockResolvedValue({ success: false })],
+    ['the answer broke off', () => handleOAuthCallback.mockRejectedValue(new Error('gone'))],
+  ])('leaves a reason the sign-in page can translate: %s', async (_case, fail) => {
+    fail()
+    const store = useAuthStore()
+
+    await expect(store.handleOAuthCallback()).resolves.toBe(false)
+
+    expect(signupBlockedI18nKey(store.errorCode, store.error)).toBe(
+      'auth.signupBlocked.loginFailed'
+    )
   })
 })
