@@ -120,7 +120,18 @@ export const useAgentsStore = defineStore('agents', () => {
   }
 
   async function remove(id: number): Promise<void> {
-    await agentsApi.remove(id)
+    if (current.value?.id === id) {
+      // No save may reach the server after the delete, or still count as unsaved work.
+      clearDebounce()
+      await inFlightSave?.catch(() => undefined)
+      clearDebounce()
+    }
+    try {
+      await agentsApi.remove(id)
+    } catch (error) {
+      if (current.value?.id === id && dirty.value) scheduleSave()
+      throw error
+    }
     if (current.value?.id === id) {
       clearDebounce()
       resetCurrent(null)
