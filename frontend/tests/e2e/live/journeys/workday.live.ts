@@ -214,18 +214,17 @@ test.describe('Workday without connected systems', () => {
         150_000
       )
       const answer = await app.answer(chatId, 1)
-      must(
-        (answer.searchResults ?? []).length > 0,
-        'wrong_content',
-        'the answer has no web sources'
-      )
       // "Not found", a guess or an older release names none of these.
       must(
         namesVersion(answer.text, versions),
         'wrong_content',
         `the answer does not name ${versions.join(' or ')}`
       )
-      await expect(bubble.locator(selectors.chat.sourcesToggle)).toBeVisible()
+      // An answer made in steps links its sources in the text, any other
+      // lists them below it.
+      const inSteps = await page.locator(selectors.chat.runSteps).isVisible()
+      const sources = inSteps ? selectors.chat.messageWebLink : selectors.chat.sourcesToggle
+      await expect(bubble.locator(sources).first()).toBeVisible()
     })
   })
 

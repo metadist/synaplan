@@ -15,10 +15,11 @@
  * configuration (../playwright.config.ts) does not see this folder.
  *
  * What the suite never does: sign out, call an admin route, change a default
- * of the account or the installation, give analytics consent. Every chat
- * starts with `qa-live <run>`, every file and folder it makes is named
- * `qa-live-…`, every check deletes what it made, and the first step deletes
- * leftovers of an earlier run that carry that mark and are older than an hour.
+ * of the account or the installation, give analytics consent, allow an action
+ * the check did not ask for. Every chat starts with `qa-live <run>`, every
+ * file and folder it makes is named `qa-live-…`, every check deletes what it
+ * made, and the first step deletes leftovers of an earlier run that carry that
+ * mark and are older than an hour.
  * Four things may stay: the one chat of the guest check, which belongs to no
  * account, memories the installation derives on its own from the suite's
  * sentences, a file the installation names itself that reaches the Dropbox

@@ -268,7 +268,6 @@ export interface ChatMessage {
   text: string
   files?: MessageFile[]
   aiModels?: { chat?: { model?: string } } | null
-  searchResults?: unknown[] | null
 }
 
 export interface FileRow {
@@ -403,6 +402,17 @@ export class AppApi {
       this.url('/api/v1/profile')
     )
     return body.profile?.timezone || null
+  }
+
+  /** What the newest approval that waits for the account would run; null without one. */
+  async newestApproval(): Promise<string | null> {
+    const api = await this.session.api()
+    const { approvals } = await json<{ approvals: { id: number; tool: string }[] }>(
+      api,
+      'get',
+      this.url('/api/v1/approvals?status=pending')
+    )
+    return approvals.sort((a, b) => b.id - a.id)[0]?.tool ?? null
   }
 
   async chatModelCount(): Promise<number> {

@@ -251,6 +251,10 @@ export const selectors = {
     summarizeOptions: '[data-testid="summarize-options"]',
     /** Sources (N) dropdown toggle — appears on messages that used web search */
     sourcesToggle: '[data-testid="btn-message-sources-toggle"]',
+    /** The steps of an answer that was made in steps, above its bubble */
+    runSteps: '[data-testid="run-steps"]',
+    /** A web page an answer links in its text */
+    messageWebLink: '[data-testid="message-text"] a[href^="http"]',
     /** Download button on a file an answer or a question carries */
     messageFileDownload: '[data-testid="btn-message-file-download"]',
     knowledgeFolderBtn: '[data-testid="btn-knowledge-folder"]',
@@ -291,6 +295,10 @@ export const selectors = {
     /** Admin tab: research on or off for the installation; `aria-checked` is the state */
     adminEnabled: '[data-testid="research-admin-enabled"]',
   },
+  approval: {
+    /** The card an answer shows before it saves or sends something outside the chat. */
+    approve: '[data-testid="approval-approve"]',
+  },
   multitask: {
     /** Task-plan block inside the assistant bubble (multi-node DAG turns) */
     plan: '[data-testid="task-plan"]',
@@ -299,9 +307,6 @@ export const selectors = {
     /** Assembled answer text outside the task-plan block (compose_reply output) */
     answerTextOutsidePlan:
       '[data-testid="message-text"]:not([data-testid="task-plan"] [data-testid="message-text"])',
-    /** What a step read from a connected folder; outcome is `listed`, `read`, `not_found`, … */
-    folderReadCard: (outcome: string) =>
-      `[data-testid="folder-read-card"][data-outcome="${outcome}"]`,
   },
   share: {
     shareButton: '[data-testid="btn-chat-share"]',
