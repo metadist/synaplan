@@ -176,6 +176,23 @@ final class ChatRunLookupRepositoryTest extends KernelTestCase
         self::assertSame([], $this->messages->around(self::STRANGER_ID, (int) $chat->getId(), (int) $list[3]->getId(), 2));
     }
 
+    /** Or the model would answer them along with the question it is asked. */
+    public function testMessagesThatWaitOrGetNoAnswerAreNotFound(): void
+    {
+        $chat = $this->chat(self::OWNER_ID);
+        $said = $this->message($chat, 'IN', 'budget one');
+        $left = [];
+        foreach (Message::NOT_FOR_THE_MODEL as $status) {
+            $left[] = $this->message($chat, 'IN', 'budget '.$status)->setStatus($status);
+        }
+        $last = $this->message($chat, 'IN', 'budget two');
+        $this->em->flush();
+
+        self::assertSame([$last->getId(), $said->getId()], $this->ids($this->messages->search(self::OWNER_ID, (int) $chat->getId(), ['budget'], 10)));
+        self::assertSame([$said->getId(), $last->getId()], $this->ids($this->messages->around(self::OWNER_ID, (int) $chat->getId(), (int) $said->getId(), 3)));
+        self::assertSame([], $this->messages->around(self::OWNER_ID, (int) $chat->getId(), (int) $left[0]->getId(), 3));
+    }
+
     /**
      * @param list<Message> $messages
      *

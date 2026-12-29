@@ -17,7 +17,8 @@ use App\Service\Iam\ResourceKind\ConversationKind;
  * shared with right now. A revoked share is absent from the live list, so the
  * token's remaining lifetime never keeps a watcher subscribed (#2057).
  *
- * The payload never includes message text. An everyone-share is paged into
+ * The payload never includes message text; it names who wrote, so a reader's
+ * own message is not news to them. An everyone-share is paged into
  * broadcasts of {@see self::EVERYONE_PAGE_SIZE} so nobody past a cutoff is
  * dropped and no single gateway call carries the whole user table.
  * An everyone-share that grants nothing right now ({@see IamConfig::everyoneShareReaches()})
@@ -36,7 +37,7 @@ final readonly class ChatAudienceNotifier
     ) {
     }
 
-    public function publish(Chat $chat, string $direction): void
+    public function publish(Chat $chat, string $direction, ?int $authorId = null): void
     {
         $ids = [(int) $chat->getUserId()];
         $chatId = $chat->getId();
@@ -66,7 +67,7 @@ final readonly class ChatAudienceNotifier
         }
 
         if (!$includeEveryone) {
-            $this->activity->publishToUsers($chat, $recipients, $direction);
+            $this->activity->publishToUsers($chat, $recipients, $direction, $authorId);
 
             return;
         }
@@ -78,7 +79,7 @@ final readonly class ChatAudienceNotifier
             $batch = $sentExplicit ? $page : array_merge($recipients, $page);
             $sentExplicit = true;
             if ([] !== $batch) {
-                $this->activity->publishToUsers($chat, $batch, $direction);
+                $this->activity->publishToUsers($chat, $batch, $direction, $authorId);
             }
             if (count($page) < self::EVERYONE_PAGE_SIZE) {
                 break;

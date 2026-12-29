@@ -266,6 +266,37 @@ class ConversationSummaryServiceTest extends TestCase
         self::assertFalse($this->makeService()->refresh(100, 7));
     }
 
+    /** What a summary passed over never comes back into it, so it stops where somebody still waits for an answer. */
+    public function testASummaryStopsAtAMessageThatWaitsAndLeavesOutOneThatGetsNoAnswer(): void
+    {
+        $chat = $this->makeChat(60);
+        $statuses = new \ArrayObject([2 => 'unanswered', 40 => 'waiting']);
+        foreach ([2, 40] as $id) {
+            $message = $this->makeMessage($id, 'IN', "message-{$id} ");
+            $message->method('getStatus')->willReturnCallback(static fn (): string => (string) $statuses[$id]);
+            $chat[$id - 1] = $message;
+        }
+        $this->messageRepository->method('findAllByChatId')->willReturn($chat);
+        $told = [];
+        $this->aiFacade->method('chat')->willReturnCallback(static function (array $messages) use (&$told): array {
+            $told[] = $messages[1]['content'] ?? '';
+
+            return ['content' => 'SUMMARY', 'provider' => 'groq', 'model' => 'gpt-oss-120b'];
+        });
+
+        // The last 15 messages are read as they are, so they are not in the summary yet.
+        self::assertTrue($this->makeService()->refresh(100, 7));
+        self::assertSame(24, $this->durableRows[100]->getUpToMessageId());
+        $statuses[40] = 'complete';
+        self::assertTrue($this->makeService()->refresh(100, 7));
+        self::assertSame(45, $this->durableRows[100]->getUpToMessageId());
+
+        self::assertCount(2, $told);
+        self::assertStringNotContainsString('message-2 ', $told[0]);
+        self::assertStringContainsString('message-24 ', $told[0]);
+        self::assertStringContainsString('message-40 ', $told[1], 'answered, it is told like any other');
+    }
+
     public function testRefreshIncrementalFoldsOnlyNewMessages(): void
     {
         $chat = $this->makeChat(40);

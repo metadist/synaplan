@@ -6,6 +6,7 @@ namespace App\Service\Chat\Loop;
 
 use App\Entity\Chat;
 use App\Entity\Message;
+use App\Entity\User;
 use App\Repository\ChatRepository;
 use App\Repository\MessageMetaRepository;
 use App\Repository\MessageRepository;
@@ -27,10 +28,11 @@ use Psr\Clock\ClockInterface;
  * names a chat that has no title yet.
  *
  * A run in somebody else's chat posts under the question its person asked
- * there, also when they were removed while it worked: the result stays. A
- * project learns from the exchanges of its owner only. A run that ended
- * because others came into the chat posts the reason alone: what it said was
- * for one person, and nobody else has read it yet.
+ * there, also when they were removed while it worked: the result stays. When
+ * their account is deleted meanwhile, nothing is posted. A project learns
+ * from the exchanges of its owner only. A run that ended because others came
+ * into the chat posts the reason alone: what it said was for one person, and
+ * nobody else has read it yet.
  */
 final readonly class ChatRunDelivery
 {
@@ -64,7 +66,7 @@ final readonly class ChatRunDelivery
         return $this->once->once($state->runId, function () use ($state): void {
             $chat = $this->chats->find($state->chatId);
             $question = $this->question($state);
-            if (!$chat instanceof Chat || ($chat->getUserId() !== $state->userId && null === $question)) {
+            if (!$chat instanceof Chat || ($chat->getUserId() !== $state->userId && (null === $question || !$this->em->getRepository(User::class)->exists($state->userId)))) {
                 return;
             }
             $this->post($state, $chat, $question);

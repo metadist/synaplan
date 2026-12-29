@@ -14,8 +14,11 @@ use App\Service\Chat\ChatTitleService;
 use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunState;
 use App\Service\Chat\Loop\ChatRunStore;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\Chat\StuckChatReaper;
 use App\Service\Widget\WidgetSessionService;
+use App\Tests\Support\ChatOfOnePerson;
+use App\Tests\Support\ChatRunServiceFactory;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -64,7 +67,7 @@ final class StuckChatReaperTest extends TestCase
         $translator = $this->createStub(TranslatorInterface::class);
         $translator->method('trans')->willReturn('The selected model took too long to answer. Please try again or switch to a different model.');
 
-        $reaper = new StuckChatReaper($messages, $files, $em, $translator, $this->runs(), $this->widgetSessions());
+        $reaper = new StuckChatReaper($messages, $files, $em, $translator, $this->runs(), ChatRunServiceFactory::withoutRedis($messages), ChatOfOnePerson::shared(), $this->widgetSessions());
         $result = $reaper->reap(1_700_000_000);
 
         self::assertSame(2, $result['messages']);
@@ -110,6 +113,8 @@ final class StuckChatReaperTest extends TestCase
             $em,
             $this->createStub(TranslatorInterface::class),
             $this->runs(),
+            ChatRunServiceFactory::withoutRedis($messages),
+            ChatOfOnePerson::shared(),
             $this->widgetSessions(),
         );
 
@@ -138,7 +143,7 @@ final class StuckChatReaperTest extends TestCase
         $translator = $this->createMock(TranslatorInterface::class);
         $translator->expects(self::never())->method('trans');
 
-        $reaper = new StuckChatReaper($messages, $files, $em, $translator, $this->runs(), $this->widgetSessions());
+        $reaper = new StuckChatReaper($messages, $files, $em, $translator, $this->runs(), ChatRunServiceFactory::withoutRedis($messages), ChatOfOnePerson::shared(), $this->widgetSessions());
         $result = $reaper->reap(1_700_000_000);
 
         self::assertSame(1, $result['messages']);
@@ -161,6 +166,8 @@ final class StuckChatReaperTest extends TestCase
             $em,
             $this->createStub(TranslatorInterface::class),
             $this->runs(),
+            ChatRunServiceFactory::withoutRedis($messages),
+            ChatOfOnePerson::shared(),
             $this->widgetSessions(),
         );
 
@@ -189,7 +196,7 @@ final class StuckChatReaperTest extends TestCase
         $runs = $this->createStub(ChatRunStore::class);
         $runs->method('load')->willReturnMap([['run-waiting', $live], ['run-gone', null], ['run-ended', $over]]);
 
-        $result = (new StuckChatReaper($messages, $files, $em, $translator, $runs, $this->widgetSessions()))->reap(1_700_000_000);
+        $result = (new StuckChatReaper($messages, $files, $em, $translator, $runs, ChatRunServiceFactory::withoutRedis($messages), ChatOfOnePerson::shared(), $this->widgetSessions()))->reap(1_700_000_000);
 
         self::assertSame(2, $result['messages']);
         self::assertSame('processing', $waiting->getStatus(), 'A run that waits for its person has no deadline.');
@@ -267,6 +274,23 @@ final class StuckChatReaperTest extends TestCase
         self::assertSame(Message::STATUS_FAILED, $withoutChat->getStatus());
     }
 
+    /**
+     * Where several people write, a stuck question gets no answer and says
+     * so. No widget session counted it, so none is asked.
+     */
+    public function testAStuckQuestionInASharedChatIsUnansweredAndMovesNoCounter(): void
+    {
+        $question = $this->stored($this->visitorMessage(41), 501);
+        $sessions = $this->createMock(WidgetSessionRepository::class);
+        $sessions->expects(self::never())->method('findOneBy');
+        $sessions->expects(self::never())->method('refundFailedVisitorMessage');
+
+        $result = $this->reaperFor([$question], $sessions, ChatOfOnePerson::joinedByOthers())->reap(1_700_000_000);
+
+        self::assertSame(1, $result['messages']);
+        self::assertSame(Message::STATUS_UNANSWERED, $question->getStatus());
+    }
+
     public function testAVisitorMessageWhoseSessionIsGoneIsStillFailed(): void
     {
         $visitor = $this->visitorMessage(41);
@@ -306,7 +330,7 @@ final class StuckChatReaperTest extends TestCase
     /**
      * @param list<Message> $stale
      */
-    private function reaperFor(array $stale, WidgetSessionRepository $sessions): StuckChatReaper
+    private function reaperFor(array $stale, WidgetSessionRepository $sessions, ?SharedChats $shared = null): StuckChatReaper
     {
         $messages = $this->createStub(MessageRepository::class);
         $messages->method('findStaleNonTerminal')->willReturn($stale);
@@ -315,7 +339,7 @@ final class StuckChatReaperTest extends TestCase
         $em = $this->createStub(EntityManagerInterface::class);
         $em->method('contains')->willReturn(false);
 
-        return new StuckChatReaper($messages, $files, $em, $this->createStub(TranslatorInterface::class), $this->runs(), $this->widgetSessions($sessions));
+        return new StuckChatReaper($messages, $files, $em, $this->createStub(TranslatorInterface::class), $this->runs(), ChatRunServiceFactory::withoutRedis($messages), $shared ?? ChatOfOnePerson::shared(), $this->widgetSessions($sessions));
     }
 
     private function runRow(string $runId): Message

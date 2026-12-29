@@ -40,4 +40,5 @@ freeapi:
     user: 'Pour continuer à discuter maintenant, demande à ton administrateur d’ajouter un fournisseur IA.'
 
 plan:
+  limit_reached: 'Une limite d’utilisation est atteinte, donc aucune réponse n’a été générée.'
   no_model: 'Aucun modèle de ta formule n’est disponible sur cette installation pour le moment, donc aucune réponse n’a été générée.'

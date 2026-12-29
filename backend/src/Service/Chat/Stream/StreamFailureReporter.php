@@ -6,7 +6,9 @@ namespace App\Service\Chat\Stream;
 
 use App\AI\Exception\ProviderException;
 use App\Entity\Message;
+use App\Repository\SharedChatRepository;
 use App\Repository\UserRepository;
+use App\Service\Infrastructure\PerfTimer;
 use App\Service\Message\ChatErrorNotifier;
 use App\Service\Message\ChatErrorPresenter;
 use App\Service\Message\ChatErrorView;
@@ -39,13 +41,15 @@ final readonly class StreamFailureReporter
         private StreamMessageMeta $meta,
         private LoggerInterface $logger,
         private UserRepository $users,
+        private SharedChatRepository $sharedChats,
     ) {
     }
 
     /**
      * The account of the turn was deleted while its answer was written. What
      * it asked is gone by then, and the turn ends with it: it leaves no answer
-     * and no error message, in a chat of its own or in somebody else's.
+     * and no error message, in a chat of its own or in somebody else's. What
+     * the turn noted there since then goes as well.
      */
     public function endedWithItsAccount(SseWriter $sse, StreamTurnRequest $turn, StreamTurnState $state): bool
     {
@@ -60,11 +64,12 @@ final readonly class StreamFailureReporter
         ]);
         try {
             $state->dropContinuation();
-            $state->incoming?->setStatus('cancelled');
+            $state->incoming?->setStatus(Message::STATUS_UNANSWERED);
             $this->em->flush();
         } catch (\Exception $e) {
             $this->logger->warning('Could not close the question of a deleted account', ['error' => $e->getMessage()]);
         }
+        $this->sharedChats->forget($userId);
         $sse->send('error', ['error' => self::ACCOUNT_GONE, 'trackId' => $turn->trackId]);
 
         return true;
@@ -95,6 +100,20 @@ final readonly class StreamFailureReporter
         $error = $result['error'] ?? null;
 
         return \is_string($error) && 1 === preg_match('/cancell?ed by user/i', $error);
+    }
+
+    /**
+     * A message that waited gets no answer: the reason stands under it as
+     * the reply. Nobody reads a stream here, so no event is sent.
+     */
+    public function storeRefusal(StreamTurnRequest $turn, Message $incoming, string $reason): void
+    {
+        $state = new StreamTurnState($turn, new PerfTimer(), ['id' => null, 'name' => null, 'provider' => null]);
+        $state->incoming = $incoming;
+        $state->chat = $incoming->getChat();
+
+        $this->em->persist($this->errorReply($turn, $state, $turn->caller->uiLanguage, $reason));
+        $this->markIncomingFailed($turn, $state);
     }
 
     /**
@@ -270,7 +289,8 @@ final readonly class StreamFailureReporter
     }
 
     /**
-     * A non-streaming model threw; nothing is stored.
+     * A non-streaming model threw; nothing is stored. Nobody watches the turn
+     * of a message that waited, so there the reason becomes the reply.
      */
     public function reportBufferedException(SseWriter $sse, StreamTurnRequest $turn, StreamTurnState $state, \Exception $e): void
     {
@@ -286,6 +306,9 @@ final readonly class StreamFailureReporter
         $this->chatErrorNotifier->notify($errorView, 'system', $turn->caller->user->getId(), [
             'chat_id' => $state->chat?->getId(),
         ]);
+        if (null !== $turn->input->waitingMessageId) {
+            $this->storeRefusal($turn, $state->incoming(), $errorView->userText);
+        }
         $sse->send('error', [
             'error' => $errorView->userText,
             'topic' => Message::FAILED_TOPIC,

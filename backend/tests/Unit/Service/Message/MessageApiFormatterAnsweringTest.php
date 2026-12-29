@@ -27,6 +27,7 @@ final class MessageApiFormatterAnsweringTest extends TestCase
     public function testAQueuedQuestionCounts(): void
     {
         self::assertTrue(MessageApiFormatter::isAnswering([$this->message('IN', 'queued')]));
+        self::assertTrue(MessageApiFormatter::isAnswering([$this->message('IN', 'waiting')]));
     }
 
     public function testFinishedFailedAndCancelledTurnsDoNot(): void

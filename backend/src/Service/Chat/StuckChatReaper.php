@@ -10,6 +10,8 @@ use App\Repository\FileRepository;
 use App\Repository\MessageRepository;
 use App\Service\Chat\Loop\ChatRunDelivery;
 use App\Service\Chat\Loop\ChatRunStore;
+use App\Service\Chat\Run\ChatRunService;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\Widget\WidgetSessionService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -21,7 +23,9 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  *
  * The answer of a chat run is not stuck while its run lives: a run may work
  * for long, and one that asked its person waits with no deadline. Its row
- * is failed here only once the run is gone.
+ * is failed here only once the run is gone. Nor is a question stuck whose
+ * answer is being written right now: it may have waited its turn for longer
+ * than the TTL.
  */
 final readonly class StuckChatReaper
 {
@@ -40,6 +44,8 @@ final readonly class StuckChatReaper
         private EntityManagerInterface $em,
         private TranslatorInterface $translator,
         private ChatRunStore $runs,
+        private ChatRunService $answers,
+        private SharedChats $shared,
         private WidgetSessionService $widgetSessions,
     ) {
     }
@@ -97,7 +103,8 @@ final readonly class StuckChatReaper
 
         return in_array($message->getStatus(), self::MESSAGE_STATUSES, true)
             && $message->getUnixTimestamp() < $cutoff
-            && !$this->heldByRun($message);
+            && !$this->heldByRun($message)
+            && !$this->answers->isAnswering($message);
     }
 
     /** Whether the row is the answer of a chat run that still works or waits. */
@@ -132,6 +139,13 @@ final readonly class StuckChatReaper
      */
     private function failMessage(Message $message): bool
     {
+        // Where several people write, the model must not answer it along with the question of the next one.
+        if ('IN' === $message->getDirection() && $this->shared->countsId($message->getChatId())) {
+            $message->setStatus(Message::STATUS_UNANSWERED);
+
+            return true;
+        }
+
         $session = $this->widgetSessions->sessionOfVisitorMessage($message);
         if (null !== $session) {
             if (!$this->widgetSessions->failVisitorMessage($session, $message, $message->getStatus())) {

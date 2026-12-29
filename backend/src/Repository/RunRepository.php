@@ -78,6 +78,32 @@ class RunRepository extends ServiceEntityRepository
         return array_map(static fn (array $row): array => ['chatId' => (int) $row['chatId'], 'status' => $row['status'], 'waitReason' => $row['waitReason']], $rows);
     }
 
+    /**
+     * The chat runs of these people in one chat that have not ended.
+     *
+     * @param list<int> $userIds
+     *
+     * @return list<array{uuid: string, userId: int, status: string, waitReason: ?string}>
+     */
+    public function openChatRunsIn(int $chatId, array $userIds): array
+    {
+        /** @var list<array{uuid: string, userId: int, status: string, waitReason: ?string}> $rows */
+        $rows = $this->createQueryBuilder('r')
+            ->select('r.uuid AS uuid', 'r.userId AS userId', 'r.status AS status', 'r.waitReason AS waitReason')
+            ->where('r.userId IN (:userIds)')
+            ->andWhere('r.status IN (:statuses)')
+            ->andWhere('r.chatId = :chatId')
+            ->andWhere('r.kind = :kind')
+            ->setParameter('userIds', $userIds)
+            ->setParameter('statuses', [Run::STATUS_QUEUED, Run::STATUS_RUNNING, Run::STATUS_WAITING])
+            ->setParameter('chatId', $chatId)
+            ->setParameter('kind', Run::KIND_CHAT)
+            ->getQuery()
+            ->getArrayResult();
+
+        return $rows;
+    }
+
     private function startedBy(int $userId): QueryBuilder
     {
         return $this->createQueryBuilder('r')

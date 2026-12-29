@@ -18,9 +18,10 @@ use App\Service\Realtime\SseWriter;
  *
  *  1. A person over a limit gets the report, and nothing is stored.
  *  2. {@see StreamTurnPreparer} loads the chat; who may not write there gets
- *     the error, and nothing else happens. Then the resumable run opens (not
- *     for incognito, which keeps nothing), so a client that reloads can
- *     re-attach.
+ *     the error, and nothing else happens. Where several people write, a
+ *     message may have to wait: it is stored, and its turn comes later. Then
+ *     the resumable run opens (not for incognito, which keeps nothing), so a
+ *     client that reloads can re-attach.
  *  3. The preparer stores the incoming message with its files.
  *  4. {@see StreamModelRouting}: a model that cannot stream takes
  *     {@see NonStreamingTurn}.
@@ -85,6 +86,7 @@ final readonly class ChatStreamOrchestrator
             $errorMessageId = $this->failures->reportException($sse, $turn, $state, $e);
             $run?->finish(ChatRun::STATUS_ERROR, $errorMessageId);
         } finally {
+            $state->letNextIn();
             $run?->finishFromRecordedOutcome();
             $sse->attachRun(null);
         }
@@ -95,6 +97,7 @@ final readonly class ChatStreamOrchestrator
         if (!$this->preparer->prepare($sse, $turn, $state)) {
             return;
         }
+        $state->letNextIn();
 
         $processingOptions = $this->routing->withContinuedModel($this->preparer->processingOptions($turn, $state), $state->continued);
         $modelId = $this->routing->expectedModelId($turn, $processingOptions, $state->intendedChat);
