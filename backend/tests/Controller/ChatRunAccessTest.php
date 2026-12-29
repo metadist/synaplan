@@ -242,11 +242,14 @@ final class ChatRunAccessTest extends WebTestCase implements RouteAccessProbe
         $chat = $this->chat($owner);
         $runId = $this->openRun($owner, $chat, Run::STATUS_WAITING);
         $approval = $this->persistEntity(new Approval((int) $owner->getId(), ChatRunApprovals::requestedBy($runId), 'mail_send', 'write', time() + 3600));
+        $other = $this->persistEntity(new Approval((int) $owner->getId(), ChatRunApprovals::requestedBy($this->openRun($owner, $this->chat($owner), Run::STATUS_WAITING)), 'mail_send', 'write', time() + 3600));
 
         static::getContainer()->get(ChatDeletionService::class)->deleteOwnedChat((int) $owner->getId(), $chat);
         $this->em->refresh($approval);
+        $this->em->refresh($other);
 
         self::assertSame(Approval::STATUS_EXPIRED, $approval->getStatus());
+        self::assertSame(Approval::STATUS_PENDING, $other->getStatus(), 'Another chat still waits for its answer.');
     }
 
     public function testStopAsksARunningRunToStopAndLeavesAFinishedOneAlone(): void

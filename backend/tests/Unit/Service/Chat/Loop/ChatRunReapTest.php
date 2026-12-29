@@ -295,7 +295,7 @@ final class ChatRunReapTest extends ChatLoopCase
     {
         $repo = $this->createStub(ApprovalRepository::class);
         $repo->method('find')->willReturnCallback(fn (): ?Approval => $this->approval);
-        $repo->method('findLatestForRequestedBy')->willReturnCallback(fn (): ?Approval => $this->approval);
+        $repo->method('pendingIdsOf')->willReturnCallback(fn (): array => Approval::STATUS_PENDING === $this->approval?->getStatus() ? [(int) $this->approval->getId()] : []);
         $repo->method('expireIfPending')->willReturnCallback(function (int $id): bool {
             $this->expired[] = $id;
             $this->approval?->markExpired();

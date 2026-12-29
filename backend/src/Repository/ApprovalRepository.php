@@ -209,6 +209,30 @@ class ApprovalRepository extends ServiceEntityRepository
         return $affected > 0;
     }
 
+    /**
+     * The open approvals of these askers. Read without a lock: a statement
+     * that changes them by asker would lock every open approval there is.
+     *
+     * @param list<string> $requestedBy
+     *
+     * @return list<int>
+     */
+    public function pendingIdsOf(array $requestedBy): array
+    {
+        if ([] === $requestedBy) {
+            return [];
+        }
+
+        return array_map(intval(...), $this->createQueryBuilder('a')
+            ->select('a.id')
+            ->where('a.requestedBy IN (:requestedBy)')
+            ->andWhere('a.status = :pending')
+            ->setParameter('requestedBy', $requestedBy)
+            ->setParameter('pending', Approval::STATUS_PENDING)
+            ->getQuery()
+            ->getSingleColumnResult());
+    }
+
     public function flush(): void
     {
         $this->getEntityManager()->flush();

@@ -53,7 +53,7 @@
       "overviewEmpty": "Henüz görev yok. Bir tane oluşturun ve örneğin her sabah çalışmasını sağlayın.",
       "loadFailed": "Kayıtlı görevler yüklenemedi.",
       "delete": "Sil",
-      "deleteConfirm": "\"{name}\" kayıtlı görevi silinsin mi? Bu görevin paylaşımları da kaldırılır.",
+      "deleteConfirm": "\"{name}\" kayıtlı görevi silinsin mi? Bu görevin paylaşımları da kaldırılır. Konusu yalnızca bu görev için oluşturulduysa ve üzerinde hiç değişiklik kaydetmediyseniz, konu da silinir.",
       "deleteSuccess": "Kayıtlı görev silindi",
       "deleteFailed": "Kayıtlı görev silinemedi.",
       "watches": {

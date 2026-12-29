@@ -522,7 +522,7 @@
       "overviewEmpty": "Pas encore de tâches. Créez-en une et laissez-la tourner chaque matin, par exemple.",
       "loadFailed": "Impossible de charger les tâches enregistrées.",
       "delete": "Supprimer",
-      "deleteConfirm": "Supprimer la tâche enregistrée « {name} » ? Les partages de cette tâche sont aussi retirés.",
+      "deleteConfirm": "Supprimer la tâche enregistrée « {name} » ? Les partages de cette tâche sont aussi retirés. Si son sujet a été créé uniquement pour cette tâche et que vous n’y avez jamais enregistré de modification, il est aussi supprimé.",
       "deleteSuccess": "Tâche enregistrée supprimée",
       "deleteFailed": "Impossible de supprimer la tâche enregistrée.",
       "watches": {

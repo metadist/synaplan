@@ -120,12 +120,11 @@ final readonly class ChatRunApprovals
         $this->approvals->expireIfPending($approvalId, $this->clock->now()->getTimestamp());
     }
 
-    /** The run ended: expire the approval it still had open, if any. A run asks for one at a time. */
-    public function expireOpen(string $runId): void
+    /** The runs ended: expire the approvals they still had open, if any. */
+    public function expireOpen(string ...$runIds): void
     {
-        $approval = $this->approvals->findLatestForRequestedBy(self::requestedBy($runId));
-        if ($approval instanceof Approval && Approval::STATUS_PENDING === $approval->getStatus() && null !== $approval->getId()) {
-            $this->expire($approval->getId());
+        foreach ($this->approvals->pendingIdsOf(array_map(self::requestedBy(...), array_values($runIds))) as $approvalId) {
+            $this->expire($approvalId);
         }
     }
 

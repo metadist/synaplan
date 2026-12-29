@@ -7,6 +7,7 @@ namespace App\Service\Chat\Loop;
 use App\Entity\Chat;
 use App\Repository\RunRepository;
 use App\Repository\RunStepRepository;
+use App\Service\Run\RunStoreUnavailable;
 use Doctrine\Bundle\DoctrineBundle\Attribute\AsEntityListener;
 use Doctrine\ORM\Events;
 use Psr\Log\LoggerInterface;
@@ -43,12 +44,26 @@ final readonly class ChatRunRemoval
         // The runs first: a step is only kept while its run has a row.
         $this->runs->deleteByUuids($runIds);
         $this->steps->deleteForRuns($runIds);
-        foreach ($runIds as $runId) {
-            $this->approvals->expireOpen($runId);
+        // Its stop flag before its approvals: a unit at work asks for no new one then.
+        $this->eraseCheckpoints($runIds);
+        $this->approvals->expireOpen(...$runIds);
+    }
+
+    /**
+     * The chat is deleted also when Redis is away. Each further run would wait
+     * for the connection again, so the first one that finds no store is the last.
+     *
+     * @param list<string> $runIds
+     */
+    private function eraseCheckpoints(array $runIds): void
+    {
+        foreach ($runIds as $done => $runId) {
             try {
                 $this->store->runs()->forget($runId);
-            } catch (\Throwable $e) {
-                $this->logger->warning('A run was not erased from Redis with its chat', ['run_id' => $runId, 'exception' => $e]);
+            } catch (RunStoreUnavailable $e) {
+                $this->logger->warning('Runs were not erased from Redis with their chat', ['run_ids' => \array_slice($runIds, $done), 'exception' => $e]);
+
+                return;
             }
         }
     }

@@ -523,7 +523,7 @@
       "overviewEmpty": "Noch keine Aufgaben. Lege eine an und lass sie zum Beispiel jeden Morgen laufen.",
       "loadFailed": "Gespeicherte Aufgaben konnten nicht geladen werden.",
       "delete": "Löschen",
-      "deleteConfirm": "Die gespeicherte Aufgabe \"{name}\" löschen? Freigaben dieser Aufgabe werden ebenfalls entfernt.",
+      "deleteConfirm": "Die gespeicherte Aufgabe \"{name}\" löschen? Freigaben dieser Aufgabe werden ebenfalls entfernt. Wurde ihr Thema nur für diese Aufgabe angelegt und hast du daran nie Änderungen gespeichert, wird es mitgelöscht.",
       "deleteSuccess": "Gespeicherte Aufgabe gelöscht",
       "deleteFailed": "Die gespeicherte Aufgabe konnte nicht gelöscht werden.",
       "watches": {

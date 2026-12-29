@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Service\Chat\Loop;
 
+use App\Service\Exception\StreamCancelledException;
 use App\Service\Run\RunClaim;
+use App\Service\Run\RunNotFound;
 use App\Service\Run\RunStoreUnavailable;
 
 /**
@@ -146,7 +148,12 @@ final class ChatRunSpeaker
     /**
      * A short outage of the store must not end a call that is being paid for:
      * the piece goes out with the next one. The last one is only kept for the
-     * stored answer then.
+     * stored answer then. A run that was deleted meanwhile, with its chat,
+     * has no listener any more: that ends the call like a stop, so what it
+     * cost until then is billed and the provider is not blamed.
+     *
+     * @throws StreamCancelledException during the call, when the run is gone
+     * @throws RunNotFound              after the call, when the run is gone
      */
     private function flush(bool $last = false): void
     {
@@ -167,6 +174,8 @@ final class ChatRunSpeaker
 
                 return;
             }
+        } catch (RunNotFound $gone) {
+            throw $last ? $gone : new StreamCancelledException('The run was deleted during its model call.', 0, $gone);
         }
         $this->state->said .= $piece;
     }
