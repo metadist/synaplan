@@ -385,9 +385,10 @@ jobs:
 
       # After the offer, and only when nothing is in flight and nothing was just
       # submitted: AWS works on one change set per product at a time. Which
-      # versions are closed is decided in scripts/marketplace-change-set.mjs —
-      # none while the pinned release is not public on the listing, and never
-      # that release or anything newer.
+      # versions are closed is decided in scripts/marketplace-change-set.mjs:
+      # everything older than the pinned release, or older than the newest
+      # public version while the pinned one is not on the listing, at most 50
+      # delivery options a run because AWS accepts no more in one change.
       - name: Restrict the versions older than the release
         id: restrict
         if: steps.config.outputs.configured == 'true' && steps.finished.outputs.inflight == '0' && steps.offer.outputs.submitted == ''
@@ -411,12 +412,15 @@ jobs:
           )"
 
           count="$(printf '%s' "$plan" | jq -r '.titles | length')"
+          remaining="$(printf '%s' "$plan" | jq -r .remaining)"
+          # The version everything older than is closed: the pinned release, or
+          # the newest public one while the pinned release is not on the listing.
+          anchor="$(printf '%s' "$plan" | jq -r '.anchor // ""')"
           if [ "$(printf '%s' "$plan" | jq -r .live)" != true ]; then
-            echo "\`${VERSION}\` is not live on the listing yet, so no older version is restricted." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
+            echo "\`${VERSION}\` is not live on the listing; the newest public version is \`${anchor:-none}\`." >> "$GITHUB_STEP_SUMMARY"
           fi
           if [ "$count" -eq 0 ]; then
-            echo "No version older than \`${VERSION}\` is public; nothing to restrict." >> "$GITHUB_STEP_SUMMARY"
+            echo "No version older than \`${anchor:-${VERSION}}\` is public; nothing to restrict." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
@@ -430,7 +434,11 @@ jobs:
           )"
 
           {
-            echo "Asked AWS to restrict ${count} version(s) older than \`${VERSION}\`, as change set \`${id}\`. New buyers stop seeing them once it is applied; existing subscribers keep theirs. A later run reports a rejection."
+            echo "Asked AWS to restrict ${count} version(s) older than \`${anchor}\`, as change set \`${id}\`. New buyers stop seeing them once it is applied; existing subscribers keep theirs. A later run reports a rejection."
+            if [ "$remaining" -gt 0 ]; then
+              echo ""
+              echo "${remaining} more version(s) follow in later runs: AWS accepts at most 50 delivery options in one change."
+            fi
             echo ""
             printf '%s' "$plan" | jq -r '.titles[] | "- `\(.)`"'
           } >> "$GITHUB_STEP_SUMMARY"

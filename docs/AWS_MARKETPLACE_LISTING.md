@@ -297,8 +297,8 @@ for the older versions to be restricted, and restricts the whole product for
 new buyers when they stay public.
 
 So the workflow closes them itself. In each run, after the offer step, it reads
-the listing and restricts every version that was created before the release the
-catalog pins, with one `RestrictDeliveryOptions` change that names all their
+the listing and restricts the versions that were created before the release the
+catalog pins, with one `RestrictDeliveryOptions` change that names their
 delivery options. Restricting hides a version from new buyers. Whoever already
 subscribed keeps using it, and AWS expects support for it for another 90 days.
 
@@ -306,12 +306,20 @@ The decision is `versionsToRestrict` in
 [`scripts/marketplace-change-set.mjs`](../scripts/marketplace-change-set.mjs),
 under test:
 
-- **Nothing is restricted while the pinned release is not public on the
-  listing.** A release AWS is still ingesting, or one it rejected, leaves every
-  older version as it is.
-- **The pinned release and anything created after it stay public**, so the
-  newest version is never restricted. Age is the listing's `CreationDate`, not
-  the number in the title.
+- **Everything older than the pinned release is restricted** once that
+  release is public on the listing. The pinned release and anything created
+  after it stay public. Age is the listing's `CreationDate`, not the number in
+  the title.
+- **While the pinned release is not on the listing, the newest public version
+  takes its place.** A release whose image fails the smoke test, or one AWS
+  rejects, never arrives. Waiting for it once left 59 old versions public
+  beside the release that had replaced them. The newest public version is
+  never restricted.
+- **At most 50 delivery options in one change**
+  (`RESTRICT_DELIVERY_OPTIONS_MAX`). AWS rejects a longer list with a
+  `ValidationException`, which is how the first restriction, of 60, failed
+  every hour. A longer backlog goes out oldest first, in whole versions, one
+  batch a run; the summary says how many versions are left.
 - **Only delivery options that are `Public` are named.** AWS rejects the whole
   change set for one that is not, and a version somebody limited by hand stays
   as they left it.
