@@ -71,12 +71,20 @@ final readonly class AgentTriggerMaterializer
      * archived: its schedules and mail rules. Archiving left the widgets, the
      * WhatsApp number and the mail departments alone, and their owner may
      * have given one to another agent since, so a restore does not take them
-     * back. The next publish binds what the definition names.
+     * back. The next publish binds what the definition names. A task the
+     * person deleted stays deleted, although the live version still names its
+     * trigger: the draft has it off.
      */
     public function restore(Agent $agent): void
     {
         [$events, $schedules] = $this->triggers($agent);
-        $this->syncTasks($agent, $events, $schedules);
+        $kept = function (mixed $trigger) use ($agent): bool {
+            $id = is_array($trigger) ? (string) ($trigger['id'] ?? '') : '';
+
+            return !AgentTriggerTasks::isOffInDraft($agent, $id)
+                || null !== $this->savedTasks->findAgentTrigger($agent->getOwnerId(), $agent->getPromptId(), $this->key($agent, $id));
+        };
+        $this->syncTasks($agent, array_filter($events, $kept), array_filter($schedules, $kept));
     }
 
     /**

@@ -94,8 +94,9 @@
             :key="item.id"
             kind="schedule"
             :trigger="item"
-            :sentence="scheduleSentence(item, t)"
+            :sentence="scheduleLine(item, t)"
             :detail="String(item.instruction ?? item.name ?? '')"
+            :next="nextRunLine(nextRun(item.id), item.tz, locale, t)"
             :status="taskStatus(item.id)"
             :live="isLive(item.id)"
             editable
@@ -162,7 +163,8 @@ import {
   eventSentence,
   mailFilter,
   newTriggerId,
-  scheduleSentence,
+  nextRunLine,
+  scheduleLine,
   type TriggerEvent,
   type TriggerSchedule,
 } from '@/utils/agentTriggerText'
@@ -174,14 +176,15 @@ type EventKind = NonNullable<TriggerEvent['kind']>
 
 const store = useAgentsStore()
 const auth = useAuthStore()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { described, settle, mailFormRequests } = useAgentBuilder()
 const picker = ref('')
 const eventKind = ref('')
 /** The trigger whose form is open. */
 const editing = ref('')
 const mailForm = ref<InstanceType<typeof AddEventMailForm> | null>(null)
-const { savedTasksEnabled, availableKinds, taskStatus, isLive, placeName } = useAgentTriggerState()
+const { savedTasksEnabled, availableKinds, taskStatus, isLive, nextRun, placeName } =
+  useAgentTriggerState()
 
 const KINDS = [
   { id: 'mail', label: 'assistants.triggers.kindMail' },

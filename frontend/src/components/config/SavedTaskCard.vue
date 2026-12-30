@@ -377,9 +377,12 @@ const openResults = () => {
 }
 
 const onDelete = async () => {
+  const { name, agent } = props.task
   const ok = await dialog.confirm({
     title: t('config.savedTasks.delete'),
-    message: t('config.savedTasks.deleteConfirm', { name: props.task.name }),
+    message: agent?.hasTrigger
+      ? t('config.savedTasks.deleteConfirmAgent', { name, agent: agent.name })
+      : t('config.savedTasks.deleteConfirm', { name }),
     confirmText: t('config.savedTasks.delete'),
     danger: true,
   })
@@ -561,6 +564,14 @@ const onRunCopy = async () => {
       >
         {{ fixedTrigger }}
       </p>
+      <RouterLink
+        v-if="!sharedView && task.agent"
+        :to="`/ai/agents/${task.agent.id}`"
+        class="btn-secondary px-4 py-2.5 text-sm font-medium"
+        data-testid="link-saved-task-agent"
+      >
+        {{ $t('config.savedTasks.schedule.openAgent') }}
+      </RouterLink>
       <select
         v-if="!sharedView && !lockedTrigger"
         v-model="scheduleKind"

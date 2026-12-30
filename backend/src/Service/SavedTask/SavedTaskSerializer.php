@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Service\SavedTask;
 
+use App\Entity\Agent;
 use App\Entity\Prompt;
 use App\Entity\SavedTask;
 use App\Entity\SavedTaskRun;
 use App\Repository\AgentRepository;
 use App\Repository\PromptRepository;
 use App\Repository\SavedTaskRunRepository;
+use App\Service\Agent\AgentTriggerTasks;
 use App\Service\Multitask\Plan\Capability;
 use App\Service\SavedTask\Graph\SavedTaskSummary;
 
@@ -39,6 +41,10 @@ final readonly class SavedTaskSerializer
     public function task(SavedTask $task, ?string $revealWebhookSecret = null): array
     {
         $summary = $this->summary->describe($task);
+        // The same rule leaves the task of a stopped agent out when it is due
+        // ({@see \App\Repository\SavedTaskRepository::findDueScheduled()}):
+        // the agent on the task's prompt, of the same owner.
+        $agent = $this->agents->findByPromptIdAndOwner($task->getPromptId(), $task->getOwnerId());
 
         $data = [
             'id' => $task->getId(),
@@ -54,7 +60,8 @@ final readonly class SavedTaskSerializer
             'lastRunAt' => $task->getLastRunAt()?->format(\DateTimeInterface::ATOM),
             'consecutiveFailures' => $task->getConsecutiveFailures(),
             'autoPaused' => $task->isAutoPaused(),
-            'stoppedAgent' => $this->stoppedAgent($task),
+            'stoppedAgent' => true === $agent?->isStopped() ? $agent->getStatus() : null,
+            'agent' => $this->agentOfTrigger($agent, $task),
             'summary' => $summary,
             'delivery' => $this->delivery->summaryCode($task),
             'instructionPreview' => $this->instructionPreview($task),
@@ -136,15 +143,23 @@ final readonly class SavedTaskSerializer
     }
 
     /**
-     * How the agent of the task is stopped, or null. The same rule leaves the
-     * task out when it is due ({@see \App\Repository\SavedTaskRepository::findDueScheduled()}):
-     * the agent on the task's prompt, of the same owner. The task itself stays on.
+     * The agent whose schedule or mail rule the task carries out. Null for a
+     * task of a person's own.
+     *
+     * @return array{id: int, name: string, hasTrigger: bool}|null
      */
-    private function stoppedAgent(SavedTask $task): ?string
+    private function agentOfTrigger(?Agent $agent, SavedTask $task): ?array
     {
-        $agent = $this->agents->findByPromptIdAndOwner($task->getPromptId(), $task->getOwnerId());
+        $triggerId = null === $agent ? null : AgentTriggerTasks::triggerId($agent, $task);
+        if (null === $agent || null === $triggerId) {
+            return null;
+        }
 
-        return null !== $agent && $agent->isStopped() ? $agent->getStatus() : null;
+        return [
+            'id' => (int) $agent->getId(),
+            'name' => $agent->getName(),
+            'hasTrigger' => null !== AgentTriggerTasks::inDraft($agent, $triggerId),
+        ];
     }
 
     private function instructionPreview(SavedTask $task): ?string

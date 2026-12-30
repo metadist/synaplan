@@ -395,7 +395,7 @@ const router = createRouter({
       meta: {
         requiresAuth: true,
         titleKey: 'pageTitles.savedTasks',
-        i18n: ['config'],
+        i18n: ['config', 'assistants'],
         tour: 'tasks',
       },
       beforeEnter: savedTasksRouteGuard,
@@ -417,7 +417,11 @@ const router = createRouter({
       path: '/ai/models',
       name: 'ai-models',
       component: () => import('@/views/ConfigView.vue'),
-      meta: { requiresAuth: true, titleKey: 'pageTitles.configAiModels', i18n: ['config'] },
+      meta: {
+        requiresAuth: true,
+        titleKey: 'pageTitles.configAiModels',
+        i18n: ['config', 'assistants'],
+      },
       beforeEnter: aiModelsTabRedirect,
     },
     {

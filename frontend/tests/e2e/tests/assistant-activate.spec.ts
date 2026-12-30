@@ -1,6 +1,7 @@
 import { test, expect } from '../test-setup'
 import { getAuthHeaders } from '../helpers/auth'
 import { isAgentsEnabled } from '../helpers/features'
+import { selectors } from '../helpers/selectors'
 import { getApiUrl, TIMEOUTS } from '../config/config'
 
 test.describe('@ci Agents activate', () => {
@@ -13,9 +14,10 @@ test.describe('@ci Agents activate', () => {
 
     const headers = await getAuthHeaders(request, credentials)
     const agentsUrl = `${getApiUrl()}/api/v1/agents`
+    const name = `Activate ${Date.now()}`
     const created = await request.post(agentsUrl, {
       headers,
-      data: { name: `Activate ${Date.now()}`, description: 'Collects the news' },
+      data: { name, description: 'Collects the news' },
     })
     expect(created.ok()).toBeTruthy()
     const agent = ((await created.json()) as { agent: { id: number; draft: AgentDraft } }).agent
@@ -65,6 +67,31 @@ test.describe('@ci Agents activate', () => {
       await activate.click()
       await expect(activate).toBeHidden({ timeout: TIMEOUTS.STANDARD })
       await expect(status).toHaveText('Active')
+
+      if (savedTasksEnabled) {
+        // Its task belongs to the agent: deleted there, no later change brings it back.
+        const task = page.getByTestId('saved-task-card').filter({ hasText: name })
+        await page.goto('/tasks')
+        await expect(task).toContainText('Every day at 07:00 (Europe/Berlin)', {
+          timeout: TIMEOUTS.STANDARD,
+        })
+        await task.getByTestId('btn-delete-saved-task').click()
+        await expect(page.locator(selectors.dialog.panel)).toContainText(name)
+        await page.locator(selectors.dialog.confirmBtn).click()
+        await expect(task).toHaveCount(0)
+
+        await page.goto(`/ai/agents/${agent.id}`)
+        await expect(activate).toHaveText('Apply changes', { timeout: TIMEOUTS.STANDARD })
+        await expect(card).not.toContainText('Every day at 07:00')
+        await activate.click()
+        await expect(activate).toBeHidden({ timeout: TIMEOUTS.STANDARD })
+        await page.goto('/tasks')
+        await expect(page.getByTestId('page-saved-tasks')).toBeVisible({
+          timeout: TIMEOUTS.STANDARD,
+        })
+        await expect(page.getByText('Loading')).toHaveCount(0)
+        await expect(task).toHaveCount(0)
+      }
     } finally {
       await request.patch(url, { headers, data: { status: 'archived' } })
       await request.delete(url, { headers })

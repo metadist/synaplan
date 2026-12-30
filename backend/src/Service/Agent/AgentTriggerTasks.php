@@ -52,16 +52,54 @@ final readonly class AgentTriggerTasks
         if (!$this->config->isEnabled($agent->getOwnerId())) {
             return [];
         }
-        $prefix = self::key($agent, '');
         $out = [];
         foreach ($this->savedTasks->listAgentTriggers($agent->getOwnerId(), $agent->getPromptId()) as $task) {
-            $key = (string) ($task->getTriggerConfig()['agentTrigger'] ?? '');
-            if (str_starts_with($key, $prefix)) {
-                $out[substr($key, \strlen($prefix))] ??= self::status($task);
+            $triggerId = self::triggerId($agent, $task);
+            if (null !== $triggerId) {
+                $out[$triggerId] ??= self::status($task);
             }
         }
 
         return $out;
+    }
+
+    /** Which schedule or mail rule of the agent the task was made for. Null for any other task. */
+    public static function triggerId(Agent $agent, SavedTask $task): ?string
+    {
+        $key = $task->getTriggerConfig()['agentTrigger'] ?? null;
+        $prefix = self::key($agent, '');
+
+        return is_string($key) && str_starts_with($key, $prefix) ? substr($key, \strlen($prefix)) : null;
+    }
+
+    /**
+     * The schedule or event as the page of the agent shows it now. Null when
+     * the person removed it there.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function inDraft(Agent $agent, string $triggerId): ?array
+    {
+        $triggers = $agent->getDraft()['triggers'] ?? [];
+        foreach ([...($triggers['schedules'] ?? []), ...($triggers['events'] ?? [])] as $trigger) {
+            if (is_array($trigger) && $triggerId === (string) ($trigger['id'] ?? '')) {
+                return $trigger;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The agent has the trigger off. Without a task that says that its person
+     * deleted the task ({@see AgentTriggerDraft::turnOff()}), and only a
+     * publish of a trigger they turned on again makes a new one.
+     */
+    public static function isOffInDraft(Agent $agent, string $triggerId): bool
+    {
+        $trigger = self::inDraft($agent, $triggerId);
+
+        return null !== $trigger && !($trigger['enabled'] ?? true);
     }
 
     /**

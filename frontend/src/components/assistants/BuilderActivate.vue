@@ -112,7 +112,7 @@ import { useDialog } from '@/composables/useDialog'
 import { useNotification } from '@/composables/useNotification'
 import { agentsApi } from '@/services/api/agentsApi'
 import { takeAgent, useAgentsStore } from '@/stores/agents'
-import { eventSentence, scheduleSentence, testMessages } from '@/utils/agentTriggerText'
+import { eventSentence, nextRunLine, scheduleLine, testMessages } from '@/utils/agentTriggerText'
 
 type Line = { id: string; text: string; next?: string; stopped?: string }
 
@@ -146,18 +146,12 @@ const lines = computed((): Line[] => {
   const triggers = store.current?.draft?.triggers
   const schedules = (savedTasksEnabled.value ? (triggers?.schedules ?? []) : [])
     .filter((item) => item.enabled !== false)
-    .map((item): Line => {
-      const next = nextRun(item.id)
-      const result = item.delivery === 'email' ? 'resultEmail' : 'resultChat'
-      return {
-        id: String(item.id),
-        text: `${scheduleSentence(item, t)}. ${t(`assistants.activate.${result}`)}`,
-        next: next
-          ? t('assistants.activate.nextRun', { when: formatWhen(next, item.tz) })
-          : undefined,
-        stopped: stoppedLine(item.id),
-      }
-    })
+    .map((item): Line => ({
+      id: String(item.id),
+      text: scheduleLine(item, t),
+      next: nextRunLine(nextRun(item.id), item.tz, locale.value, t),
+      stopped: stoppedLine(item.id),
+    }))
   const events = (triggers?.events ?? [])
     .filter((event) => event.enabled !== false && (savedTasksEnabled.value || !event.rule))
     .map((event) => ({
@@ -175,27 +169,6 @@ const hint = computed(() => {
   if (status.value === 'paused') return t('assistants.activate.pausedHint')
   return ''
 })
-
-/** In the time zone of the schedule, so that it is the hour the line above names. */
-function formatWhen(iso: string, zone: unknown): string {
-  const options: Intl.DateTimeFormatOptions = {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    hour: '2-digit',
-    minute: '2-digit',
-  }
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return iso
-  try {
-    return date.toLocaleString(locale.value, {
-      ...options,
-      timeZone: String(zone ?? '') || undefined,
-    })
-  } catch {
-    return date.toLocaleString(locale.value, options)
-  }
-}
 
 async function onSave(): Promise<void> {
   try {

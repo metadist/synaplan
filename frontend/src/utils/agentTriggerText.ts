@@ -63,10 +63,8 @@ export function scheduleTime(item: TriggerSchedule): ScheduleTime | null {
   }
 }
 
-/** "Every day at 07:00", without a full stop. */
-export function scheduleSentence(item: TriggerSchedule, t: Translate): string {
-  const time = scheduleTime(item)
-  switch (time?.unit) {
+function timeSentence(time: ScheduleTime, t: Translate): string {
+  switch (time.unit) {
     case 'hour':
       return t('assistants.triggers.everyHour')
     case 'day':
@@ -80,11 +78,55 @@ export function scheduleSentence(item: TriggerSchedule, t: Translate): string {
       })
     case 'month':
       return t('assistants.triggers.sentenceMonthly', { day: time.on, at: time.at })
-    default:
-      return t('assistants.triggers.sentenceSchedule', {
+  }
+}
+
+/** "Every day at 07:00", without a full stop. */
+export function scheduleSentence(item: TriggerSchedule, t: Translate): string {
+  const time = scheduleTime(item)
+  return time
+    ? timeSentence(time, t)
+    : t('assistants.triggers.sentenceSchedule', {
         name: String(item.name ?? item.instruction ?? ''),
       })
+}
+
+/** The same for the cron line of a task. Null for one the schedule form cannot make. */
+export function cronSentence(cron: string, t: Translate): string | null {
+  const time = timeOfCron(cron)
+  return time ? timeSentence(time, t) : null
+}
+
+/** "Every day at 07:00. You get the result by email." */
+export function scheduleLine(item: TriggerSchedule, t: Translate): string {
+  const result = item.delivery === 'email' ? 'resultEmail' : 'resultChat'
+  return `${scheduleSentence(item, t)}. ${t(`assistants.activate.${result}`)}`
+}
+
+/** When a schedule runs next, in its own time zone, so that it is the hour its sentence names. */
+export function nextRunLine(
+  iso: string | null,
+  zone: unknown,
+  locale: string,
+  t: Translate
+): string {
+  if (!iso) return ''
+  const options: Intl.DateTimeFormatOptions = {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    hour: '2-digit',
+    minute: '2-digit',
   }
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return t('assistants.activate.nextRun', { when: iso })
+  let when: string
+  try {
+    when = date.toLocaleString(locale, { ...options, timeZone: String(zone ?? '') || undefined })
+  } catch {
+    when = date.toLocaleString(locale, options)
+  }
+  return t('assistants.activate.nextRun', { when })
 }
 
 const MAX_NAME_LENGTH = 70

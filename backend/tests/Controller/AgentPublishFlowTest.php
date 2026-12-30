@@ -518,6 +518,91 @@ final class AgentPublishFlowTest extends WebTestCase
     }
 
     /**
+     * Publishing twice and deleting once used to leave tasks nobody could
+     * tell apart: the next publish made the deleted one again.
+     */
+    public function testADeletedTaskStaysDeletedUntilItsScheduleIsTurnedOnAgain(): void
+    {
+        $id = $this->publishedBriefing('agent-once-');
+        $this->patchJson('/api/v1/agents/'.$id, ['draft' => ['triggers' => $this->dailyAt('0 8 * * *')]]);
+        $this->postJson('/api/v1/agents/'.$id.'/publish', ['changelog' => 'Later']);
+        $tasks = $this->tasksOfTheOwner();
+        self::assertCount(1, $tasks, 'A second publish made a second task.');
+        self::assertSame(['id' => $id, 'name' => 'Daily briefing', 'hasTrigger' => true], $tasks[0]['agent']);
+
+        $this->client->request('DELETE', '/api/v1/saved-tasks/'.$tasks[0]['id']);
+        self::assertResponseIsSuccessful();
+        self::assertSame('off', $this->scheduleRow($id)['status'], 'The agent says "on" for a schedule nothing runs.');
+        self::assertFalse($this->draftSchedule($id)['enabled']);
+
+        $this->patchJson('/api/v1/agents/'.$id, ['status' => 'archived']);
+        self::assertResponseIsSuccessful();
+        $this->scheduleRow($id);
+        self::assertSame([], $this->json()['startsOnRestore']);
+        $this->patchJson('/api/v1/agents/'.$id, ['status' => 'published']);
+        self::assertSame([], $this->tasksOfTheOwner(), 'The restore brought the deleted task back.');
+
+        $this->postJson('/api/v1/agents/'.$id.'/publish', ['changelog' => 'After the delete']);
+        self::assertResponseIsSuccessful((string) $this->client->getResponse()->getContent());
+        self::assertSame([], $this->tasksOfTheOwner(), 'The publish brought the deleted task back.');
+
+        $this->patchJson('/api/v1/agents/'.$id, ['draft' => ['triggers' => $this->dailyAt('0 8 * * *')]]);
+        $this->postJson('/api/v1/agents/'.$id.'/publish', ['changelog' => 'On again']);
+        self::assertCount(1, $this->tasksOfTheOwner());
+    }
+
+    /** The tasks page and the page of the agent hold one choice, and a publish does not undo it. */
+    public function testWhereTheResultOfAScheduleGoesIsOneChoice(): void
+    {
+        $id = $this->publishedBriefing('agent-delivery-');
+        $task = $this->tasksOfTheOwner()[0];
+        self::assertSame('reply', $task['delivery']);
+
+        $this->patchJson('/api/v1/saved-tasks/'.$task['id'], ['delivery' => 'email']);
+        self::assertResponseIsSuccessful();
+        self::assertSame('email', $this->draftSchedule($id)['delivery']);
+
+        $this->postJson('/api/v1/agents/'.$id.'/publish', ['changelog' => 'By mail']);
+        self::assertResponseIsSuccessful((string) $this->client->getResponse()->getContent());
+        self::assertSame('email', $this->tasksOfTheOwner()[0]['delivery']);
+    }
+
+    /** A schedule that was removed on the agent leaves its task, turned off. The task says so. */
+    public function testATaskSaysThatItsAgentNoLongerHasTheSchedule(): void
+    {
+        $id = $this->publishedBriefing('agent-leftover-');
+        $this->patchJson('/api/v1/agents/'.$id, ['draft' => ['triggers' => ['events' => [], 'schedules' => []]]]);
+        $this->postJson('/api/v1/agents/'.$id.'/publish', ['changelog' => 'No schedule']);
+
+        $task = $this->tasksOfTheOwner()[0];
+        self::assertFalse($task['enabled']);
+        self::assertFalse($task['agent']['hasTrigger']);
+    }
+
+    private function publishedBriefing(string $mail): int
+    {
+        $owner = $this->createUser($mail.uniqid().'@synaplan.internal');
+        static::getContainer()->get(ConfigRepository::class)->setValue((int) $owner->getId(), SavedTaskConfig::CONFIG_GROUP, SavedTaskConfig::KEY_ENABLED, '1');
+        $this->em->flush();
+        $this->authenticateClient($this->client, $owner);
+        $this->postJson('/api/v1/agents', ['name' => 'Daily briefing', 'draft' => ['triggers' => $this->dailyAt('0 7 * * *')]]);
+        $id = (int) $this->json()['agent']['id'];
+        $this->postJson('/api/v1/agents/'.$id.'/publish', ['changelog' => 'First cut']);
+        self::assertResponseIsSuccessful((string) $this->client->getResponse()->getContent());
+
+        return $id;
+    }
+
+    /** @return array<string, mixed> */
+    private function draftSchedule(int $agentId): array
+    {
+        $this->client->request('GET', '/api/v1/agents/'.$agentId);
+        self::assertResponseIsSuccessful((string) $this->client->getResponse()->getContent());
+
+        return $this->json()['agent']['draft']['triggers']['schedules'][0];
+    }
+
+    /**
      * @return array{events: list<mixed>, schedules: list<array<string, mixed>>}
      */
     private function dailyAt(string $cron): array

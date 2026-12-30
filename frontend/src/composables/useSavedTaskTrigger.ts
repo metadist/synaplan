@@ -1,6 +1,7 @@
 import { computed, type ComputedRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { SavedTask } from '@/services/api/savedTasksApi'
+import { cronSentence } from '@/utils/agentTriggerText'
 
 /**
  * What starts a saved task when that is not one of the schedules its card can
@@ -24,8 +25,12 @@ export function useSavedTaskTrigger(task: () => SavedTask): {
     if (task().triggerType === 'file_event') {
       return t('config.savedTasks.schedule.watchedFolder')
     }
+    const agent = task().agent
+    if (agent && !agent.hasTrigger) {
+      return t('config.savedTasks.schedule.goneFromAgent', { agent: agent.name })
+    }
     if (isMail.value) {
-      return isSetByAgent.value ? t('config.savedTasks.schedule.mailRuleByAgent') : ''
+      return agent ? t('config.savedTasks.schedule.mailRuleByAgent', { agent: agent.name }) : ''
     }
     if (!isCron.value) return ''
     const config = task().triggerConfig ?? {}
@@ -33,13 +38,15 @@ export function useSavedTaskTrigger(task: () => SavedTask): {
     const written = [config.expression, config.cron].find(
       (value): value is string => typeof value === 'string' && value !== ''
     )
-    const params = {
-      expression: written ?? '',
-      tz: typeof config.tz === 'string' && config.tz ? config.tz : 'UTC',
-    }
-    return isSetByAgent.value
-      ? t('config.savedTasks.schedule.setByAgent', params)
-      : t('config.savedTasks.schedule.custom', params)
+    const expression = written ?? ''
+    const tz = typeof config.tz === 'string' && config.tz ? config.tz : 'UTC'
+    return agent
+      ? t('config.savedTasks.schedule.setByAgent', {
+          agent: agent.name,
+          when: cronSentence(expression, t) ?? expression,
+          tz,
+        })
+      : t('config.savedTasks.schedule.custom', { expression, tz })
   })
 
   /**

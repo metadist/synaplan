@@ -14,6 +14,9 @@
         {{ filter }}
       </p>
       <p v-if="detail" class="txt-secondary text-sm line-clamp-2">{{ detail }}</p>
+      <p v-if="next" class="txt-secondary text-sm" :data-testid="`text-row-next-run-${trigger.id}`">
+        {{ next }}
+      </p>
       <div class="flex flex-wrap items-center gap-2">
         <label class="inline-flex items-center gap-2 text-sm txt-primary">
           <input
@@ -72,6 +75,8 @@ const props = defineProps<{
   /** Which of them, when not every one counts. */
   filter?: string
   detail?: string
+  /** When it runs next. */
+  next?: string
   /** How the saved task behind it is right now; null when no task carries it out. */
   status: TriggerTaskStatus | null
   /** Whether the published version has it on. */

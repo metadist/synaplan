@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import SavedTaskCard from '@/components/config/SavedTaskCard.vue'
 import { resetAccountTimezone } from '@/composables/useAccountTimezone'
 import type { SavedTask, SavedTaskRun } from '@/services/api/savedTasksApi'
@@ -99,6 +99,7 @@ function task(overrides: Partial<SavedTask> = {}): SavedTask {
     consecutiveFailures: 0,
     autoPaused: false,
     stoppedAgent: null,
+    agent: null,
     summary: {
       key: 'config.savedTasks.summary.simple',
       params: { when: 'manual' },
@@ -129,7 +130,12 @@ const mountCard = (value: SavedTask, extra: { sharedView?: boolean } = {}) =>
   mount(SavedTaskCard, {
     props: { task: value, sharedView: extra.sharedView },
     global: {
-      stubs: { Icon: true, ShareDialog: true, SavedTaskStepsEditor: true },
+      stubs: {
+        Icon: true,
+        ShareDialog: true,
+        SavedTaskStepsEditor: true,
+        RouterLink: RouterLinkStub,
+      },
     },
   })
 
@@ -325,13 +331,45 @@ describe('SavedTaskCard', () => {
           agentId: 7,
           agentTrigger: 'daily-briefing:morning',
         },
+        agent: { id: 7, name: 'Daily briefing', hasTrigger: true },
       })
     )
 
     expect(wrapper.get('[data-testid="saved-task-fixed-trigger"]').text()).toBe(
-      'Its agent set this schedule: 0 8 * * 1-5 (Europe/Berlin). Change it on the agent.'
+      'A schedule of the agent “Daily briefing”: Every weekday at 08:00 (Europe/Berlin).'
     )
     expect(wrapper.find('[data-testid="saved-task-schedule"]').exists()).toBe(false)
+    expect(wrapper.findComponent(RouterLinkStub).props('to')).toBe('/ai/agents/7')
+  })
+
+  it('shows the cron line of an agent when there are no words for it', () => {
+    const wrapper = mountCard(
+      task({
+        triggerType: 'schedule',
+        triggerConfig: { kind: 'cron', expression: '*/15 9 * * *', agentTrigger: 'news:s1' },
+        agent: { id: 7, name: 'News', hasTrigger: true },
+      })
+    )
+
+    expect(wrapper.get('[data-testid="saved-task-fixed-trigger"]').text()).toBe(
+      'A schedule of the agent “News”: */15 9 * * * (UTC).'
+    )
+  })
+
+  // Several tasks of one agent with the same name: the one that is left over says so.
+  it('says that its agent no longer uses the task', () => {
+    const wrapper = mountCard(
+      task({
+        enabled: false,
+        triggerType: 'schedule',
+        triggerConfig: { kind: 'cron', expression: '0 8 * * *', agentTrigger: 'news:s1' },
+        agent: { id: 7, name: 'News', hasTrigger: false },
+      })
+    )
+
+    expect(wrapper.get('[data-testid="saved-task-fixed-trigger"]').text()).toBe(
+      'The agent “News” no longer uses this task. If you do not need it either, delete it.'
+    )
   })
 
   it('names a cron schedule that no agent set', () => {
@@ -394,12 +432,13 @@ describe('SavedTaskCard', () => {
       task({
         triggerType: 'inbound_email',
         triggerConfig: { accountId: 1, agentId: 7, agentTrigger: 'offers:inbox' },
+        agent: { id: 7, name: 'Offers', hasTrigger: true },
         summary: { key: 'config.savedTasks.summary.simple', params: { when: 'inboundEmail' } },
       })
     )
 
     expect(wrapper.get('[data-testid="saved-task-fixed-trigger"]').text()).toBe(
-      'A mail rule of its agent starts this task. You manage the rule on the agent.'
+      'A mail rule of the agent “Offers” starts this task.'
     )
     expect(wrapper.find('[data-testid="saved-task-schedule"]').exists()).toBe(false)
     expect(wrapper.text()).toContain('Runs when new mail arrives.')
@@ -771,6 +810,21 @@ describe('SavedTaskCard', () => {
         triggerConfig: expect.objectContaining({ kind: 'daily', tz: device }),
       })
     )
+  })
+
+  it('says before it deletes the task of an agent what that means for the agent', async () => {
+    const agent = { id: 7, name: 'News', hasTrigger: true }
+    const asked = async (value: SavedTask) => {
+      mockConfirm.mockClear()
+      await mountCard(value).get('[data-testid="btn-delete-saved-task"]').trigger('click')
+      return mockConfirm.mock.calls[0][0].message as string
+    }
+
+    expect(await asked(task({ agent }))).toContain(
+      'The agent “News” then stops doing this by itself.'
+    )
+    expect(await asked(task({ agent: { ...agent, hasTrigger: false } }))).not.toContain('News')
+    expect(await asked(task())).not.toContain('agent')
   })
 
   it('does not delete when the confirm is cancelled', async () => {

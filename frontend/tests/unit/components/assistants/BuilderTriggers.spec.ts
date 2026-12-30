@@ -187,6 +187,37 @@ describe('BuilderTriggers', () => {
     )
   })
 
+  it('says when a schedule runs next and where its result goes', async () => {
+    answerRows([
+      {
+        id: 'sch-1',
+        kind: 'schedule',
+        status: 'on',
+        savedTaskId: 12,
+        nextRunAt: '2026-12-31T06:00:00+00:00',
+      },
+    ])
+    const { wrapper } = mountTriggers({
+      events: [],
+      schedules: [
+        {
+          id: 'sch-1',
+          name: 'Morning news',
+          enabled: true,
+          cron: '0 7 * * *',
+          tz: 'Europe/Berlin',
+          delivery: 'email',
+        },
+      ],
+    })
+    await flushPromises()
+
+    const row = wrapper.get('[data-testid="row-schedule-sch-1"]')
+    expect(row.text()).toContain('Every day at 07:00. You get the result by email.')
+    const next = row.get('[data-testid="text-row-next-run-sch-1"]').text()
+    expect(next).toMatch(/^Next run: Thursday, December 31 at 0?7:00/)
+  })
+
   it('says that the task is on when it is', async () => {
     answerRows([{ id: 'sch-1', kind: 'schedule', status: 'on', savedTaskId: 12 }])
     const { wrapper } = mountTriggers({
