@@ -2001,5 +2001,6 @@ assert_compute_token_follows_env_file() {
 assert_compute_token_follows_env_file
 
 bash "$(dirname "$0")/test-local-tls.sh"
+bash "$(dirname "$0")/test-smoke-test.sh"
 
 echo "Lifecycle contract tests passed."
