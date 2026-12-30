@@ -137,7 +137,6 @@ final readonly class ProjectViews
      */
     private function chatView(Chat $chat, int $viewerId, array $names): array
     {
-
         return [
             ...$this->presenter->chat($chat),
             'shared' => $chat->isProjectShared(),

@@ -94,6 +94,7 @@ final readonly class ProjectMembers
         if (!$this->access->sharingExists()) {
             return [];
         }
+
         return [...$this->open($this->sharedAmong($this->projects->findByOwner($userId))), ...$this->projectsOf($userId)];
     }
 
