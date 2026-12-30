@@ -775,17 +775,23 @@ The chip reads `apps_used`.
 | Owner | plus: remove and move **every** source, invite and remove members, instructions, delete the project |
 
   The share of kind `project` is stored with permission `edit`; the invite
-  row offers no choice. A member's share implies `edit` on the project's
-  knowledge folder and on chats with `BPROJECTSHARED = 1`. `AccessGate`
-  derives it; no rows are copied into `BSHARES`.
+  row offers no choice. A member's share implies `edit` on chats with
+  `BPROJECTSHARED = 1`; `AccessGate` derives it and no rows are copied into
+  `BSHARES`. It opens **no** knowledge folder: the folder also holds the
+  private files of others, so each file says who reads it
+  (`ProjectFileAccess`, §23).
+  Inviting and removing is `POST` and `DELETE /shares` with kind `project`
+  and the UUID as `resource`; the owner's switches count (§0 #237).
 - **Leaving.** A member leaves on their own, or the owner removes them.
-  Either way every file of the project with `BPROJECTFILES.BADDEDBY` =
-  that member is deleted from the project: uploads, links, notes, mails
-  and their attachments, files from their chats, private files too. Before
-  that a dialog says so and how many files go ("Your 12 sources will be
-  removed from the project"); removing a member says the same to the
-  owner. Their memory entries go the same way; their messages stay
-  (§6.6). The owner cannot leave; the owner deletes the project.
+  Losing the group that brought them in is the same (§0 #236). In every
+  case `ProjectDepartures` clears up: the calendar address goes with its
+  row, private chats leave as ordinary chats, chats shared with the project
+  pass to its owner with every message under its author's name (§0 #235),
+  and items only they saw are deleted. Every file with
+  `BPROJECTFILES.BADDEDBY` = that member leaves the project and stays in
+  their own library (§0 #162 as changed on 2026-12-30, second pull request
+  of PJ20). The owner cannot leave; the owner deletes the project, and the
+  chats of the members stay with them as ordinary chats.
 - **Memory.**
   - Written after a turn in a chat that every member can see (in a project
     without members: every chat). Source: the sender's own messages of the
@@ -902,7 +908,10 @@ regenerated in the same PR.
 | `POST /projects/{uuid}/sources/{fileId}/refresh` · `DELETE …/{fileId}` | PJ3 | |
 | `GET /projects/{uuid}/chats` · `POST /projects/{uuid}/chats` | PJ3 | list · new chat in the project `{title}` |
 | `PUT` · `DELETE /projects/{uuid}/chats/{chatId}` | PJ3 | move a chat into the project · out of it |
-| project-scoped chat settings | PJ20, PJ22 | `sharedWithProject`, `memoryMode`. Not on `POST /chats` / `PATCH /chats/{id}`: `ChatController` is in the size ledger (PJ3 deviation); they go on a `/projects/{uuid}/chats/{chatId}` route |
+| `PATCH /projects/{uuid}/chats/{chatId}` | PJ20, PJ22 | `{sharedWithProject}` → `{chat}`, for its author only; `memoryMode` follows with PJ22. 422 `project_not_shared` while nobody else is in the project. Not on `POST /chats` / `PATCH /chats/{id}`: `ChatController` is in the size ledger (PJ3 deviation) |
+| `POST /projects/{uuid}/chats/share` | PJ20 | `{shared: n}`: every chat the caller has in the project, for "Share my chats so far too" |
+| `GET /projects/{uuid}/members` | PJ20 | `{userId, name, role, isYou, invited, groups[]}`, the owner first. `invited` is by themselves, `groups` those that bring them in |
+| `DELETE /projects/{uuid}/members/me` | PJ20 | leave. 403 for the owner, 409 `member_by_group` for a person a group brings in |
 | `POST /runs/{uuid}/answer` | PJ9 | §3.1 |
 | `POST /runs` with `continueFrom` | PJ8 | "Keep going" |
 | `POST /runs/{uuid}/seen` | PJ27 | |
@@ -1010,12 +1019,13 @@ if one turns out to be, it is an ask-first item.
 ## 12. Audit events
 
 `chat.write_shared`, `chat.app.on`, `chat.app.off`, `chat.app.denied`, `project.created`,
-`project.shared`, `project.deleted`, `project.memory.deleted`,
+`share.grant` and `share.revoke` with kind `project`, `project.deleted`, `project.memory.deleted`,
 `push.device.added`, `push.device.removed`, `project.item.undone`,
 `project.mail.sent`, `project.mail.failed`, `project.inbox.accepted`,
 `project.inbox.refused`, `project.watch.created`, `project.watch.reported`,
 `project.feed.created`, `project.feed.renewed`, `project.feed.removed`,
 `project.sender.confirmed`, `project.item.shared`,
+`project.chat.shared`, `project.chat.unshared`,
 `project.exported`, `project.model.pinned`, `project.budget.set`,
 `project.link.created`, `project.link.removed`.
 Tool calls keep
@@ -1650,13 +1660,31 @@ Adds to §6, §7 and §13, for §0 #55 and #99.
   search, in the export and in the context of an answer. Sharing the chat
   with the project, or "Show to everyone" on the file, makes it
   `project`.
-- How the search leaves the private files of others out is decided in the
-  brief of PJ20 and tested by G38: a list of file IDs to leave out, or a
-  folder key of its own per member.
-- Every way out of a project is on one list in a test (G38): board,
-  status text, overview mail, calendar feed, search, export, "Since you
-  were here", realtime events, files list, the context of an answer. A
-  new way out without a row fails the build.
+- The search is given the IDs of the files its readers see
+  (`ProjectFolder.fileIds`), never the bare folder.
+- **The first invitation closes what is there** (§0 #55, #99). In one
+  transaction with the share, while the project's row is held
+  (`ProjectOpening`): every chat is unshared; files a chat brought, with
+  what came in their mails, and items read from such a chat or file, or
+  changed by one, become `private`; a proposed change from a private chat
+  is taken off a shared item; the status text and the brief are emptied and
+  written anew from what everybody sees. Uploads, links, notes and items
+  added by hand stay `project`. When everybody left and somebody is
+  invited again, the same happens again.
+- **Sharing a chat** shows its files and items. An item a second, private
+  chat changed too stays private. Taking the chat back hides the chat only.
+- The board learns from the owner's messages, and in a shared project from
+  those of its members too, answered or not (2026-12-30). Who may only write
+  in a single chat never changes it (`ProjectBoardVoices`).
+- What the board, the status and the brief are written from is what
+  everybody sees; a private chat writes private items and nothing else.
+- A chat shared with the project and with nobody else gets the notes, the
+  board and the brief that everybody sees. One that is also shared with
+  single people or by a link gets the instructions and the shared files only.
+- Every way out of a project is read in a test (G38,
+  `SharedProjectPrivacyTest`): each `GET` route under `/projects` is found
+  in the router, so a new one fails until the test can read it; the files,
+  the smart search and the context of an answer are read beside them.
 
 ## 24. The AI in a project chat (R3)
 
@@ -1767,6 +1795,7 @@ may pick a better one of the same kind.
 | G26 | integration | `backend/tests/Integration/Service/Project/` |
 | G27 | live corpus with a second reader, and recorded answers and verdicts | `backend/tests/Eval/ProjectFiles/` (`corpus.json`, `recorded.json`), `app:eval:project-files`, unit tests for the clean-up |
 | G28, G38 | route list test | `backend/tests/Controller/ProjectAccessMatrixTest.php` |
+| G21, G38 | every way out, private things | `backend/tests/Controller/SharedProjectPrivacyTest.php` |
 | G29 | table list test | `backend/tests/Integration/Service/Project/ProjectErasureCoverageTest.php` |
 | G30, G32, G34, G42 | Playwright | `frontend/tests/e2e/tests/projects*.spec.ts`, `layout.spec.ts`; the pictures of G34 `visual.spec.ts` |
 | G31, G37 | query count; G37 also the size as sent | `backend/tests/Integration/Service/Project/` |

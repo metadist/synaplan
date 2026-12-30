@@ -40,6 +40,12 @@ final readonly class ChatRunKnowledge
     ) {
     }
 
+    /** A run adds to the person's own knowledge or their own project, never to the project of somebody else. */
+    public function offered(ChatRunScope $scope): bool
+    {
+        return false !== $scope->project?->isOwnOf((int) $scope->user->getId());
+    }
+
     /** @return array<string, mixed> */
     public function declaration(ChatRunScope $scope): array
     {
@@ -55,6 +61,9 @@ final readonly class ChatRunKnowledge
     /** @param array<string, mixed> $args */
     public function run(ChatRunScope $scope, ChatRunState $state, array $args, ?int $approvalId = null): ChatToolResult
     {
+        if (!$this->offered($scope)) {
+            return ChatToolResult::failed(self::NOT_AVAILABLE);
+        }
         $content = \is_string($args['content'] ?? null) ? $args['content'] : '';
         if ('' === trim($content)) {
             return ChatToolResult::failed(self::NO_CONTENT);

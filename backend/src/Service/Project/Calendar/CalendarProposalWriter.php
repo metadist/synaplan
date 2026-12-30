@@ -18,6 +18,7 @@ use App\Service\Project\Item\ProjectItemQuestions;
 use App\Service\Project\Item\ProjectItemService;
 use App\Service\Project\Item\ProjectItemSnapshot;
 use App\Service\Project\ProjectException;
+use App\Service\Project\Sharing\ProjectPrivacy;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
@@ -48,6 +49,7 @@ final readonly class CalendarProposalWriter
         private CalendarEventText $text,
         private EntityManagerInterface $em,
         private ClockInterface $clock,
+        private ProjectPrivacy $privacy,
     ) {
     }
 
@@ -67,14 +69,19 @@ final readonly class CalendarProposalWriter
         $changes = [];
         $complete = true;
         $older = false;
-        $this->em->wrapInTransaction(function () use ($projectId, $userId, $fileId, $groups, $mailId, $zone, $locale, $room, $plan, &$changes, &$complete, &$older): void {
+        $this->em->wrapInTransaction(function () use ($project, $projectId, $userId, $fileId, $groups, $mailId, $zone, $locale, $room, $plan, &$changes, &$complete, &$older): void {
             // Everything it may touch is locked before anything else is read.
-            $held = $this->items->lockDatesOfEvents($projectId, $userId, self::uids($groups, true), self::uids($groups, false), self::starts($groups));
+            $place = $this->privacy->ofFile($this->privacy->hold($project), $fileId, $userId);
+            $held = $this->items->lockDatesOfEvents($projectId, $place->readerId, self::uids($groups, true), self::uids($groups, false), self::starts($groups));
             $this->items->lockChildren($projectId, array_map(static fn (ProjectItem $item): int => (int) $item->getId(), $held));
             $matches = new CalendarItemMatches($held, $mailId);
-            $write = new CalendarWriting($projectId, $userId, $fileId, $zone, $locale, $room, $matches, $plan, new CalendarVersions($this->versions->of($held)));
+            $write = new CalendarWriting($projectId, $userId, $fileId, $zone, $locale, $room, $matches, $plan, new CalendarVersions($this->versions->of($held)), $place);
             foreach ($groups as $group) {
                 foreach ($plan->of($group, $matches->of($group)) as $proposal) {
+                    if (null !== $proposal->item && !$place->mayChange($proposal->item)) {
+                        // The project has the date already, for everybody: a private file says nothing about it.
+                        continue;
+                    }
                     if (null !== $proposal->item && !$write->versions->isNews($proposal->event, $proposal->item)) {
                         $older = $older || $this->isLeftOutAsOlder($proposal->event, $proposal->item, $write);
                         continue;
@@ -121,6 +128,9 @@ final readonly class CalendarProposalWriter
             $item = $write->matches->sameDate($event, $this->text->title($event, $write->locale));
             if (null === $item) {
                 return $this->add($proposal, $write);
+            }
+            if (!$write->place->mayChange($item)) {
+                return null;
             }
             if (null !== $item->getSourceUid()) {
                 // Another calendar has the same date.
@@ -169,6 +179,7 @@ final readonly class CalendarProposalWriter
         ], ProjectItem::KIND_DATE, $write->zone, true);
         $item = new ProjectItem(Uuid::v4()->toRfc4122(), $write->projectId, ProjectItem::KIND_DATE, ProjectItem::STATE_PROPOSED, $title, ProjectItem::SOURCE_FILE, $write->userId);
         $item->setSourceId($write->fileId);
+        $item->setVisibility($write->place->visibility);
         $item->holdSourceEvent($event->asSource());
         $this->changer->apply($item, $fields);
         $this->changer->checkTimes($item);

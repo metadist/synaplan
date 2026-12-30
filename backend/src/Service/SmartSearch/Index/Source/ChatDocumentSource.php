@@ -15,6 +15,7 @@ use App\Service\Iam\Permission;
 use App\Service\Iam\ResourceKind\ChatDisplayTitle;
 use App\Service\Iam\ResourceKind\ConversationKind;
 use App\Service\Iam\SharedResourceIds;
+use App\Service\Project\Sharing\ProjectSharedChats;
 use App\Service\SmartSearch\Index\ResolvedItem;
 use App\Service\SmartSearch\Index\SearchDocument;
 use App\Service\SmartSearch\Index\SearchDocumentSourceInterface;
@@ -38,6 +39,7 @@ final readonly class ChatDocumentSource implements SearchDocumentSourceInterface
         private SharedResourceIds $sharedIds,
         private AccessGate $accessGate,
         private UserRepository $users,
+        private ProjectSharedChats $projectChats,
     ) {
     }
 
@@ -107,7 +109,7 @@ final readonly class ChatDocumentSource implements SearchDocumentSourceInterface
 
     public function sharedRefIds(int $userId): array
     {
-        $ids = array_slice($this->sharedIds->forUser($userId, ConversationKind::KEY, Permission::Read), 0, self::MAX_SHARED);
+        $ids = array_slice(array_values(array_unique([...$this->projectChats->idsFor($userId), ...$this->sharedIds->forUser($userId, ConversationKind::KEY, Permission::Read)])), 0, self::MAX_SHARED);
         $byOwner = [];
         foreach ($this->chats->findOwnerIdsByChatId($ids) as $chatId => $ownerId) {
             if ($ownerId !== $userId) {

@@ -31,8 +31,8 @@ final readonly class ChatRunFollowUp
         $this->forwarding->afterAnswer($state, $chat, $reply);
         if ($chat->getUserId() === $state->userId) {
             $this->projectBrief->afterAnswer($chat);
-            $this->projectBoard->afterAnswer($chat, ChatRunQuestions::answeredIn($state->messages));
         }
+        $this->projectBoard->afterAnswer($chat, $state->userId, ChatRunQuestions::answeredIn($state->messages));
         $this->memory->afterAnswer($state, ChatRunDelivery::text($state));
     }
 

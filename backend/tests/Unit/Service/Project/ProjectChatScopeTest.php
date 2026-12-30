@@ -8,7 +8,9 @@ use App\Entity\Chat;
 use App\Entity\Project;
 use App\Entity\ProjectItem;
 use App\Repository\ProjectBriefRepository;
+use App\Repository\ProjectFileRepository;
 use App\Repository\ProjectRepository;
+use App\Repository\ShareRepository;
 use App\Service\Project\Board\ProjectBoardContext;
 use App\Service\Project\Board\ProjectNotes;
 use App\Service\Project\Board\ProjectNotesContext;
@@ -16,6 +18,9 @@ use App\Service\Project\ProjectChatScope;
 use App\Service\Project\ProjectOverview;
 use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectsConfig;
+use App\Service\Project\Sharing\ProjectChatReaders;
+use App\Service\Project\Sharing\ProjectFileSight;
+use App\Service\Project\Sharing\ProjectMembers;
 use App\Tests\Support\ChatOfOnePerson;
 use PHPUnit\Framework\TestCase;
 
@@ -134,8 +139,8 @@ final class ProjectChatScopeTest extends TestCase
     {
         $config = $this->createStub(ProjectsConfig::class);
         $config->method('isEnabled')->willReturn($enabled);
-        $access = $this->createMock(ProjectsAccess::class);
-        $access->method('allowsOwner')->with(7)->willReturn($enabled && $allowed);
+        $access = $this->createStub(ProjectsAccess::class);
+        $access->method('allowsOwner')->willReturn($enabled && $allowed);
         $access->method('allowsBoardOwner')->willReturn($boardOn);
         $config->method('instructionsMaxChars')->willReturn(4000);
         $repo = $this->createStub(ProjectRepository::class);
@@ -158,6 +163,9 @@ final class ProjectChatScopeTest extends TestCase
         $noteBlocks = $this->createMock(ProjectNotesContext::class);
         $noteBlocks->method('notes')->with($project, 7)->willReturn($notes);
 
-        return new ProjectChatScope($config, $repo, $access, $overview, $briefs, $boards, $noteBlocks, ChatOfOnePerson::shared());
+        $members = $this->createStub(ProjectMembers::class);
+        $members->method('has')->willReturnCallback(static fn (Project $in, int $userId): bool => $userId === $in->getUserId());
+
+        return new ProjectChatScope($config, $repo, $access, $overview, $briefs, $boards, $noteBlocks, ChatOfOnePerson::shared(), new ProjectChatReaders($repo, $access, $members, $this->createStub(ProjectFileSight::class), $this->createStub(ProjectFileRepository::class), $this->createStub(ShareRepository::class)));
     }
 }

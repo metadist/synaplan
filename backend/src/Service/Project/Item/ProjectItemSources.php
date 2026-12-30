@@ -38,9 +38,9 @@ final readonly class ProjectItemSources
     /**
      * @param list<ProjectItem> $items
      *
-     * @return array<int, array{id: int, name: string}> file id => the file, or the mail an invitation came in
+     * @return array<int, array{id: int, name: string}|null> file id => the file, or the mail an invitation came in; null for one the person does not see
      */
-    public function filesOf(int $projectId, array $items): array
+    public function filesOf(int $projectId, array $items, int $viewerId): array
     {
         $ids = array_fill_keys(self::ids($items, ProjectItem::SOURCE_FILE), true);
         foreach ($items as $item) {
@@ -49,7 +49,7 @@ final readonly class ProjectItemSources
             }
         }
 
-        return $this->files->sourcesInProject($projectId, array_keys($ids));
+        return $this->files->sourcesInProject($projectId, array_keys($ids), $viewerId);
     }
 
     /**

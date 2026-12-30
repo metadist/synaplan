@@ -14,6 +14,7 @@ use App\Service\Project\Item\ProjectItemLimit;
 use App\Service\Project\ProjectCurrency;
 use App\Service\Project\ProjectCurrencyCode;
 use App\Service\Project\ProjectException;
+use App\Service\Project\Sharing\ProjectPrivacy;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Uid\Uuid;
 
@@ -37,6 +38,7 @@ final readonly class ProjectBoardFileWriter
         private ProjectItemLimit $limit,
         private EntityManagerInterface $em,
         private ProjectCurrency $currency,
+        private ProjectPrivacy $privacy,
     ) {
     }
 
@@ -53,6 +55,7 @@ final readonly class ProjectBoardFileWriter
         $changes = [];
         $this->em->wrapInTransaction(function () use ($project, $ops, $projectId, $userId, $fileId, $turnedDownShown, $zone, $room, &$changes): void {
             $project = $this->currency->hold($project);
+            $place = $this->privacy->ofFile($project, $fileId, $userId);
             $known = [];
             $invited = $this->items->startsFromCalendarFilesOf($projectId, $fileId);
             foreach ($ops as $op) {
@@ -68,10 +71,11 @@ final readonly class ProjectBoardFileWriter
                 } catch (ProjectException) {
                     continue;
                 }
+                $item->setVisibility($place->visibility);
                 $kind = $item->getKind();
                 $title = ProjectBoardWriter::plain($item->getTitle());
                 $facts = ['amount' => $item->getAmount(), 'startAt' => $item->getStartAt(), 'endAt' => $item->getEndAt(), 'mark' => $item->getDetail()];
-                $known[$kind] ??= $this->known($projectId, $kind);
+                $known[$kind] ??= $this->known($projectId, $place->readerId, $kind);
                 // Before the project has a currency the cost is not marked, so the currency the file named is handed along.
                 if (self::isKnown($facts, $known[$kind][$title] ?? [], $project->getCurrency(), $op->currency) || (ProjectItem::KIND_DATE === $kind && \in_array($item->getStartAt(), $invited))) {
                     continue;
@@ -79,7 +83,7 @@ final readonly class ProjectBoardFileWriter
                 $this->em->persist($item);
                 $this->em->flush();
                 $this->em->persist(new ProjectItemLog($projectId, (int) $item->getId(), ProjectItemLog::ACTION_CREATED, null, $userId, ProjectBoardStage::TO_CONFIRM));
-                $learned = $this->currency->learns($project, $op);
+                $learned = $place->isPrivate() ? null : $this->currency->learns($project, $op);
                 if (null !== $learned) {
                     $project->setCurrency($learned);
                 }
@@ -127,10 +131,10 @@ final readonly class ProjectBoardFileWriter
      *
      * @return array<string, list<array{amount: string|null, startAt: \DateTimeImmutable|null, endAt: \DateTimeImmutable|null, mark: string|null}>>
      */
-    private function known(int $projectId, string $kind): array
+    private function known(int $projectId, int $readerId, string $kind): array
     {
         $known = [];
-        foreach ($this->items->factsOfKind($projectId, $kind) as $facts) {
+        foreach ($this->items->factsOfKind($projectId, $readerId, $kind) as $facts) {
             $title = ProjectBoardWriter::plain($facts['title']);
             unset($facts['title']);
             $known[$title][] = $facts;

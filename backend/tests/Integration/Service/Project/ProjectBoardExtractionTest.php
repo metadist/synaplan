@@ -12,6 +12,7 @@ use App\Entity\ProjectItemLog;
 use App\Entity\Run;
 use App\Entity\User;
 use App\Realtime\Notifier\ProjectItemNotifier;
+use App\Realtime\Notifier\ProjectStatusNotifier;
 use App\Realtime\Publisher\NullPublisher;
 use App\Repository\ChatRepository;
 use App\Repository\ConfigRepository;
@@ -27,16 +28,18 @@ use App\Service\Project\Board\ProjectBoardExchange;
 use App\Service\Project\Board\ProjectBoardExtractor;
 use App\Service\Project\Board\ProjectBoardStage;
 use App\Service\Project\Board\ProjectBoardUndo;
+use App\Service\Project\Board\ProjectBoardVoices;
 use App\Service\Project\Board\ProjectBoardWriter;
 use App\Service\Project\Board\ProjectPlanWriter;
 use App\Service\Project\Board\ProjectQuickAdd;
 use App\Service\Project\Item\ProjectItemService;
 use App\Service\Project\Item\ProjectZone;
-use App\Service\Project\ProjectChatScope;
 use App\Service\Project\ProjectCurrency;
-use App\Service\Project\ProjectOverview;
 use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectsConfig;
+use App\Service\Project\Sharing\ProjectLive;
+use App\Service\Project\Sharing\ProjectMembers;
+use App\Service\Project\Sharing\ProjectPrivacy;
 use App\Tests\Trait\ProjectFixturesTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -1021,16 +1024,15 @@ final class ProjectBoardExtractionTest extends KernelTestCase
         $zone = $container->get(ProjectZone::class);
 
         return new ProjectBoardExtractor(
-            $access,
-            new ProjectChatScope($config, $container->get(ProjectRepository::class), $access, $container->get(ProjectOverview::class), $container->get(\App\Repository\ProjectBriefRepository::class), $container->get(\App\Service\Project\Board\ProjectBoardContext::class), $container->get(\App\Service\Project\Board\ProjectNotesContext::class), $container->get(\App\Service\Chat\Shared\SharedChats::class)),
+            new ProjectBoardVoices($access, $container->get(ProjectRepository::class), $container->get(ProjectMembers::class), $container->get(ChatRepository::class)),
             new ProjectBoardExchange($container->get(ChatRepository::class), $container->get(MessageRepository::class), $container->get(UserRepository::class), $container->get(\App\Repository\RunRepository::class), new MockClock($this->now)),
             $this->items,
             $container->get(ProjectItemLogRepository::class),
             $zone,
             $call,
-            new ProjectBoardWriter($this->items, new \App\Service\Project\Item\ProjectItemInput(), new \App\Service\Project\Item\ProjectItemChanger($this->items), $zone, new \App\Service\Project\Item\ProjectItemLimit($this->items, $config), $this->em, $container->get(ProjectCurrency::class)),
+            new ProjectBoardWriter($this->items, new \App\Service\Project\Item\ProjectItemInput(), new \App\Service\Project\Item\ProjectItemChanger($this->items), $zone, new \App\Service\Project\Item\ProjectItemLimit($this->items, $config), $this->em, $container->get(ProjectCurrency::class), $container->get(ProjectPrivacy::class)),
             new MockClock($this->now),
-            new ProjectItemNotifier(new NullPublisher(), new NullLogger()),
+            new ProjectLive(new ProjectItemNotifier(new NullPublisher(), new NullLogger()), $container->get(ProjectStatusNotifier::class), $container->get(ProjectItemRepository::class), $container->get(ProjectMembers::class)),
         );
     }
 

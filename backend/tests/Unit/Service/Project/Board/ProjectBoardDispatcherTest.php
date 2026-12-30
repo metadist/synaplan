@@ -6,18 +6,23 @@ namespace App\Tests\Unit\Service\Project\Board;
 
 use App\Entity\Chat;
 use App\Entity\Message;
+use App\Entity\Project;
 use App\Entity\User;
 use App\Message\ExtractProjectItemsCommand;
 use App\Message\ExtractProjectItemsFromTalkCommand;
 use App\Message\ExtractProjectItemsWhileAskingCommand;
+use App\Repository\ChatRepository;
 use App\Repository\ConfigRepository;
+use App\Repository\ProjectRepository;
 use App\Repository\UserRepository;
 use App\Service\Billing\BillingService;
 use App\Service\Billing\PremiumFeatureGate;
 use App\Service\Billing\StripePriceMap;
 use App\Service\Project\Board\ProjectBoardDispatcher;
+use App\Service\Project\Board\ProjectBoardVoices;
 use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectsConfig;
+use App\Service\Project\Sharing\ProjectMembers;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Messenger\Envelope;
@@ -32,17 +37,19 @@ final class ProjectBoardDispatcherTest extends TestCase
     /** @var list<object> */
     private array $queued = [];
 
+    private int $chatOwner = 3;
+
     public function testAnAnswerInAProjectChatQueuesTheExtraction(): void
     {
-        $this->dispatcher('1')->afterAnswer($this->chat(7));
+        $this->dispatcher('1')->afterAnswer($this->chat(7), 3);
 
         self::assertEquals([new ExtractProjectItemsCommand(11, 3)], $this->queued);
     }
 
     public function testWhatThePersonAnsweredOnACardTravelsWithTheJobAndIsCut(): void
     {
-        $this->dispatcher('1')->afterAnswer($this->chat(7), '- time (What time on Friday?): 10:00');
-        $this->dispatcher('1')->afterAnswer($this->chat(7), str_repeat('ä', 5000));
+        $this->dispatcher('1')->afterAnswer($this->chat(7), 3, '- time (What time on Friday?): 10:00');
+        $this->dispatcher('1')->afterAnswer($this->chat(7), 3, str_repeat('ä', 5000));
 
         self::assertEquals(new ExtractProjectItemsCommand(11, 3, '- time (What time on Friday?): 10:00'), $this->queued[0]);
         self::assertInstanceOf(ExtractProjectItemsCommand::class, $this->queued[1]);
@@ -68,7 +75,7 @@ final class ProjectBoardDispatcherTest extends TestCase
     public function testARunThatAsksBackQueuesNothingWithTheBoardOffForAnotherLevelOrWithoutAChat(): void
     {
         $this->dispatcher('0')->whileAsking(11, 3, 'run-1', 'What time on Friday?');
-        $this->dispatcher('admins')->whileAsking(11, 4, 'run-1', 'What time on Friday?');
+        $this->dispatcher('admins')->whileAsking(12, 4, 'run-1', 'What time on Friday?');
         $this->dispatcher('1')->whileAsking(0, 3, 'run-1', 'What time on Friday?');
 
         self::assertSame([], $this->queued);
@@ -79,14 +86,14 @@ final class ProjectBoardDispatcherTest extends TestCase
         $bus = $this->createStub(MessageBusInterface::class);
         $bus->method('dispatch')->willThrowException(new \RuntimeException('redis is down'));
 
-        (new ProjectBoardDispatcher($this->access('1'), $bus, new NullLogger()))->whileAsking(11, 3, 'run-1', 'What time on Friday?');
+        (new ProjectBoardDispatcher($this->voices('1'), $bus, new NullLogger()))->whileAsking(11, 3, 'run-1', 'What time on Friday?');
 
         $this->addToAssertionCount(1);
     }
 
     public function testWithTheBoardOffNothingIsQueued(): void
     {
-        $this->dispatcher('0')->afterAnswer($this->chat(7));
+        $this->dispatcher('0')->afterAnswer($this->chat(7), 3);
 
         self::assertSame([], $this->queued);
     }
@@ -94,28 +101,28 @@ final class ProjectBoardDispatcherTest extends TestCase
     public function testWithTheBoardForAdminsOnlyAnAdminsChatIsQueued(): void
     {
         $dispatcher = $this->dispatcher('admins');
-        $dispatcher->afterAnswer($this->chat(7, 4));
+        $dispatcher->afterAnswer($this->chat(7, 4), 4);
         self::assertSame([], $this->queued, 'not an admin: nothing is queued and no model is paid');
 
-        $dispatcher->afterAnswer($this->chat(7));
+        $dispatcher->afterAnswer($this->chat(7), 3);
         self::assertEquals([new ExtractProjectItemsCommand(11, 3)], $this->queued);
     }
 
     public function testWithTheBoardForPaidPlansAFreeAccountsChatIsNotQueued(): void
     {
         $dispatcher = $this->dispatcher('paid');
-        $dispatcher->afterAnswer($this->chat(7, 5));
+        $dispatcher->afterAnswer($this->chat(7, 5), 5);
         self::assertSame([], $this->queued, 'a free account: nothing is queued and no model is paid');
 
-        $dispatcher->afterAnswer($this->chat(7, 4));
+        $dispatcher->afterAnswer($this->chat(7, 4), 4);
         self::assertEquals([new ExtractProjectItemsCommand(11, 4)], $this->queued);
     }
 
     public function testOutsideAProjectNothingIsQueued(): void
     {
         $dispatcher = $this->dispatcher('1');
-        $dispatcher->afterAnswer($this->chat(null));
-        $dispatcher->afterAnswer(null);
+        $dispatcher->afterAnswer($this->chat(null), 3);
+        $dispatcher->afterAnswer(null, 3);
 
         self::assertSame([], $this->queued);
     }
@@ -125,7 +132,7 @@ final class ProjectBoardDispatcherTest extends TestCase
         $bus = $this->createStub(MessageBusInterface::class);
         $bus->method('dispatch')->willThrowException(new \RuntimeException('redis is down'));
 
-        (new ProjectBoardDispatcher($this->access('1'), $bus, new NullLogger()))->afterAnswer($this->chat(7));
+        (new ProjectBoardDispatcher($this->voices('1'), $bus, new NullLogger()))->afterAnswer($this->chat(7), 3);
 
         $this->addToAssertionCount(1);
     }
@@ -166,7 +173,20 @@ final class ProjectBoardDispatcherTest extends TestCase
             return new Envelope($message);
         });
 
-        return new ProjectBoardDispatcher($this->access($board), $bus, new NullLogger());
+        return new ProjectBoardDispatcher($this->voices($board), $bus, new NullLogger());
+    }
+
+    /** Nobody was invited: every chat's owner owns its project too. Chat 11 is of account 3, chat 12 of account 4. */
+    private function voices(string $board): ProjectBoardVoices
+    {
+        $projects = $this->createStub(ProjectRepository::class);
+        $projects->method('findById')->willReturnCallback(fn (): Project => new Project($this->chatOwner, 'Kitchen', 'uuid-1', 'project:uuid-1'));
+        $members = $this->createStub(ProjectMembers::class);
+        $members->method('has')->willReturnCallback(static fn (Project $project, int $userId): bool => $userId === $project->getUserId());
+        $chats = $this->createStub(ChatRepository::class);
+        $chats->method('find')->willReturnCallback(fn (int $id): Chat => $this->chat(7, 12 === $id ? 4 : 3));
+
+        return new ProjectBoardVoices($this->access($board), $projects, $members, $chats);
     }
 
     /** The chat's owner (3) is an admin, account 4 is on a paid plan, account 5 pays nothing. Stripe billing is set up. */
@@ -187,6 +207,7 @@ final class ProjectBoardDispatcherTest extends TestCase
 
     private function chat(?int $projectId, int $ownerId = 3): Chat
     {
+        $this->chatOwner = $ownerId;
         $chat = $this->createStub(Chat::class);
         $chat->method('getId')->willReturn(11);
         $chat->method('getUserId')->willReturn($ownerId);

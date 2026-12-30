@@ -163,6 +163,15 @@ class Message
         return $message->authorId ?? $message->getUserId();
     }
 
+    /** Its chat belongs to this account now. Who wrote it, or asked for it, stays with the message. */
+    public function passTo(int $accountId): void
+    {
+        if ($accountId !== $this->userId) {
+            $this->authorId ??= $this->userId;
+            $this->userId = $accountId;
+        }
+    }
+
     /** Makes this a working copy for one step of the turn of that message. */
     public function forTurnOf(self $message): self
     {

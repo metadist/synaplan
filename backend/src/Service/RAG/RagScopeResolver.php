@@ -305,6 +305,9 @@ final readonly class RagScopeResolver
             return true;
         }
         $resourceId = KnowledgeFolderKind::resourceId($ownerId, $groupKey);
+        if (null === KnowledgeFolderKind::parseId($resourceId)) {
+            return false;
+        }
         foreach ($this->sharesReaching($userId, KnowledgeFolderKind::KEY) as $share) {
             if ($share->getResourceId() !== $resourceId) {
                 continue;

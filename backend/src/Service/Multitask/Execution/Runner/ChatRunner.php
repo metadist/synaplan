@@ -349,6 +349,9 @@ final readonly class ChatRunner implements TaskRunner
         if (!empty($context->options[SharedChats::TURN_OPTION])) {
             // Everybody there reads the answer, so nobody's own library is searched.
             $explicitScopes = $this->knowledge?->turnScopes($profile, $context->message, $context->options) ?? [];
+        } elseif (null === $explicitScopes) {
+            // A project of somebody else, or one the person sees a part of, names its own folder.
+            $explicitScopes = $this->knowledge?->turnScopes($profile, $context->message, $context->options);
         }
 
         $groupKey = is_string($groupKey) && '' !== $groupKey ? $groupKey : null;

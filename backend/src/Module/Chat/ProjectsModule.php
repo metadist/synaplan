@@ -131,6 +131,11 @@ final class ProjectsModule implements FeatureModuleInterface
             'api_projects_calendar_feed_remove',
             'api_projects_export_plan',
             'api_projects_export_download',
+            'api_projects_sharing_members',
+            'api_projects_sharing_leave',
+            'api_projects_sharing_chat',
+            'api_projects_sharing_chats',
+            'api_projects_sharing_item',
         ];
     }
 

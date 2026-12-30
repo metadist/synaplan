@@ -25,6 +25,7 @@ use App\Service\Project\Item\ProjectItemLimit;
 use App\Service\Project\ProjectCurrency;
 use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectsConfig;
+use App\Service\Project\Sharing\ProjectPrivacy;
 use App\Service\RateLimitService;
 use App\Tests\Trait\ProjectFixturesTrait;
 use Doctrine\ORM\EntityManagerInterface;
@@ -171,7 +172,7 @@ final class ProjectBoardFileCatchUpTest extends KernelTestCase
             $container->get(ProjectFileRows::class),
             $access,
             $rates,
-            new ProjectBoardFileWriter($items, new ProjectItemInput(), new ProjectItemChanger($items), new ProjectItemLimit($items, new ProjectsConfig($config)), $this->em, $container->get(ProjectCurrency::class)),
+            new ProjectBoardFileWriter($items, new ProjectItemInput(), new ProjectItemChanger($items), new ProjectItemLimit($items, new ProjectsConfig($config)), $this->em, $container->get(ProjectCurrency::class), $container->get(ProjectPrivacy::class)),
             new ProjectBoardFileDispatcher($access, $this->rows, $bus, $this->em, new NullLogger()),
             new LockFactory(new InMemoryStore()),
         ))->opened($this->project, (int) $this->owner->getId());

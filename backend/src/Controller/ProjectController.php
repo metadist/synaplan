@@ -14,11 +14,13 @@ use App\Service\Project\File\ProjectFileGroups;
 use App\Service\Project\File\ProjectSourcePresenter;
 use App\Service\Project\ProjectChatMembership;
 use App\Service\Project\ProjectException;
-use App\Service\Project\ProjectPresenter;
 use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectService;
 use App\Service\Project\ProjectSource;
 use App\Service\Project\ProjectSourceService;
+use App\Service\Project\Sharing\ProjectDoor;
+use App\Service\Project\Sharing\ProjectFeature;
+use App\Service\Project\Sharing\ProjectViews;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -41,21 +43,22 @@ final class ProjectController extends AbstractController
         private readonly ProjectService $projects,
         private readonly ProjectSourceService $sources,
         private readonly ProjectChatMembership $membership,
-        private readonly ProjectPresenter $presenter,
         private readonly ChatRepository $chats,
         private readonly ProjectsAccess $access,
         private readonly ProjectFileGroups $groups,
+        private readonly ProjectDoor $door,
+        private readonly ProjectViews $views,
     ) {
     }
 
     #[Route('', name: 'list', methods: ['GET'])]
     #[OA\Get(
         path: '/api/v1/projects',
-        summary: 'List the signed-in account\'s projects',
+        summary: 'List the signed-in account\'s projects and those shared with it',
         tags: ['Projects'],
         responses: [
             // `calendarFiles` is not required: an app can be newer than the server it talks to.
-            new OA\Response(response: 200, description: 'Projects, most recently changed first', content: new OA\JsonContent(
+            new OA\Response(response: 200, description: 'The own projects, then those shared with the account, each most recently changed first', content: new OA\JsonContent(
                 required: ['success', 'projects', 'board'],
                 properties: [
                     new OA\Property(property: 'success', type: 'boolean', example: true),
@@ -64,6 +67,7 @@ final class ProjectController extends AbstractController
                     new OA\Property(property: 'calendarFiles', type: 'boolean', description: 'A date of the board can be downloaded as a calendar file by this account', example: false),
                     // Not required: an app can be newer than the server it talks to.
                     new OA\Property(property: 'export', type: 'boolean', description: 'This account can take a project along as one ZIP', example: false),
+                    new OA\Property(property: 'canCreate', type: 'boolean', description: 'This account can have projects of its own; false for somebody who only works in projects shared with them', example: true),
                 ]
             )),
             new OA\Response(response: 401, description: 'Not authenticated'),
@@ -72,18 +76,11 @@ final class ProjectController extends AbstractController
     )]
     public function list(#[CurrentUser] ?User $user): JsonResponse
     {
-        if (null !== $denied = $this->deny($user)) {
-            return $denied;
+        if ($user instanceof User && $this->access->exists() && $this->door->opensList($user)) {
+            return $this->json(['success' => true, ...$this->views->list($user)]);
         }
-        \assert($user instanceof User);
 
-        return $this->json([
-            'success' => true,
-            'projects' => array_map($this->presenter->project(...), $this->projects->list((int) $user->getId())),
-            'board' => $this->access->allowsBoard($user),
-            'calendarFiles' => $this->access->allowsCalendar($user),
-            'export' => $this->access->allowsExport($user),
-        ]);
+        return $this->deny($user) ?? $this->unavailable();
     }
 
     #[Route('', name: 'create', methods: ['POST'])]
@@ -117,7 +114,7 @@ final class ProjectController extends AbstractController
 
         return $this->respond(fn (): JsonResponse => $this->json([
             'success' => true,
-            'project' => $this->presenter->project($this->projects->create((int) $user->getId(), \is_string($name) ? $name : '')),
+            'project' => $this->views->project($this->projects->create((int) $user->getId(), \is_string($name) ? $name : ''), (int) $user->getId()),
         ], Response::HTTP_CREATED));
     }
 
@@ -141,12 +138,12 @@ final class ProjectController extends AbstractController
     )]
     public function get(string $uuid, #[CurrentUser] ?User $user): JsonResponse
     {
-        if (null !== $denied = $this->deny($user)) {
+        if (null !== $denied = $this->deny($user, $uuid)) {
             return $denied;
         }
         \assert($user instanceof User);
 
-        return $this->respond(fn (): JsonResponse => $this->json(['success' => true, 'project' => $this->presenter->project($this->owned($uuid, $user))]));
+        return $this->respond(fn (): JsonResponse => $this->json(['success' => true, 'project' => $this->views->project($this->entered($uuid, $user), (int) $user->getId())]));
     }
 
     #[Route('/{uuid}', name: 'update', methods: ['PATCH'], requirements: ['uuid' => '[0-9a-fA-F-]{36}'])]
@@ -178,14 +175,14 @@ final class ProjectController extends AbstractController
     )]
     public function update(string $uuid, Request $request, #[CurrentUser] ?User $user): JsonResponse
     {
-        if (null !== $denied = $this->deny($user)) {
+        if (null !== $denied = $this->deny($user, $uuid)) {
             return $denied;
         }
         \assert($user instanceof User);
 
         return $this->respond(fn (): JsonResponse => $this->json([
             'success' => true,
-            'project' => $this->presenter->project($this->projects->update($this->owned($uuid, $user), $this->body($request))),
+            'project' => $this->views->project($this->projects->update($this->owned($uuid, $user), $this->body($request)), (int) $user->getId()),
         ]));
     }
 
@@ -207,7 +204,7 @@ final class ProjectController extends AbstractController
     )]
     public function delete(string $uuid, Request $request, #[CurrentUser] ?User $user): JsonResponse
     {
-        if (null !== $denied = $this->deny($user)) {
+        if (null !== $denied = $this->deny($user, $uuid)) {
             return $denied;
         }
         \assert($user instanceof User);
@@ -247,14 +244,15 @@ final class ProjectController extends AbstractController
     )]
     public function sourcesList(string $uuid, Request $request, #[CurrentUser] ?User $user): JsonResponse
     {
-        if (null !== $denied = $this->deny($user)) {
+        if (null !== $denied = $this->deny($user, $uuid)) {
             return $denied;
         }
         \assert($user instanceof User);
         $after = $request->query->get('after');
 
         return $this->respond(function () use ($uuid, $user, $after): JsonResponse {
-            $sources = $this->sources->list($this->owned($uuid, $user), \is_string($after) ? ProjectSourcePresenter::before($after) : null);
+            $project = $this->entered($uuid, $user);
+            $sources = $this->sources->list($project, \is_string($after) ? ProjectSourcePresenter::before($after) : null, $this->views->files($project, (int) $user->getId()));
 
             return $this->json([
                 'success' => true,
@@ -304,7 +302,7 @@ final class ProjectController extends AbstractController
     )]
     public function sourcesAdd(string $uuid, Request $request, #[CurrentUser] ?User $user): JsonResponse
     {
-        if (null !== $denied = $this->deny($user)) {
+        if (null !== $denied = $this->deny($user, $uuid)) {
             return $denied;
         }
         \assert($user instanceof User);
@@ -355,7 +353,7 @@ final class ProjectController extends AbstractController
     )]
     public function sourcesRefresh(string $uuid, int $fileId, #[CurrentUser] ?User $user): JsonResponse
     {
-        if (null !== $denied = $this->deny($user)) {
+        if (null !== $denied = $this->deny($user, $uuid)) {
             return $denied;
         }
         \assert($user instanceof User);
@@ -389,7 +387,7 @@ final class ProjectController extends AbstractController
     )]
     public function sourcesRead(string $uuid, #[CurrentUser] ?User $user): JsonResponse
     {
-        if (null !== $denied = $this->deny($user)) {
+        if (null !== $denied = $this->deny($user, $uuid)) {
             return $denied;
         }
         \assert($user instanceof User);
@@ -417,7 +415,7 @@ final class ProjectController extends AbstractController
     )]
     public function sourcesRemove(string $uuid, int $fileId, #[CurrentUser] ?User $user): JsonResponse
     {
-        if (null !== $denied = $this->deny($user)) {
+        if (null !== $denied = $this->deny($user, $uuid)) {
             return $denied;
         }
         \assert($user instanceof User);
@@ -457,7 +455,7 @@ final class ProjectController extends AbstractController
     )]
     public function sourcesMove(string $uuid, int $fileId, Request $request, #[CurrentUser] ?User $user): JsonResponse
     {
-        if (null !== $denied = $this->deny($user)) {
+        if (null !== $denied = $this->deny($user, $uuid)) {
             return $denied;
         }
         \assert($user instanceof User);
@@ -498,7 +496,7 @@ final class ProjectController extends AbstractController
     )]
     public function groupsRename(string $uuid, Request $request, #[CurrentUser] ?User $user): JsonResponse
     {
-        if (null !== $denied = $this->deny($user)) {
+        if (null !== $denied = $this->deny($user, $uuid)) {
             return $denied;
         }
         \assert($user instanceof User);
@@ -530,18 +528,15 @@ final class ProjectController extends AbstractController
     )]
     public function chatsList(string $uuid, #[CurrentUser] ?User $user): JsonResponse
     {
-        if (null !== $denied = $this->deny($user)) {
+        if (null !== $denied = $this->deny($user, $uuid)) {
             return $denied;
         }
         \assert($user instanceof User);
 
-        return $this->respond(function () use ($uuid, $user): JsonResponse {
-            $project = $this->owned($uuid, $user);
-            /** @var list<Chat> $chats */
-            $chats = $this->chats->findBy(['userId' => $project->getUserId(), 'projectId' => $project->getId()], ['updatedAt' => 'DESC']);
-
-            return $this->json(['success' => true, 'chats' => array_map($this->presenter->chat(...), $chats)]);
-        });
+        return $this->respond(fn (): JsonResponse => $this->json([
+            'success' => true,
+            'chats' => $this->views->chats($this->entered($uuid, $user), (int) $user->getId()),
+        ]));
     }
 
     #[Route('/{uuid}/chats', name: 'chats_create', methods: ['POST'], requirements: ['uuid' => '[0-9a-fA-F-]{36}'])]
@@ -565,16 +560,16 @@ final class ProjectController extends AbstractController
     )]
     public function chatsCreate(string $uuid, Request $request, #[CurrentUser] ?User $user): JsonResponse
     {
-        if (null !== $denied = $this->deny($user)) {
+        if (null !== $denied = $this->deny($user, $uuid)) {
             return $denied;
         }
         \assert($user instanceof User);
 
         return $this->respond(function () use ($uuid, $request, $user): JsonResponse {
             $title = $this->body($request)['title'] ?? null;
-            $chat = $this->membership->start($this->owned($uuid, $user), \is_string($title) ? $title : null);
+            $chat = $this->membership->start($this->entered($uuid, $user), (int) $user->getId(), \is_string($title) ? $title : null);
 
-            return $this->json(['success' => true, 'chat' => $this->presenter->chat($chat)], Response::HTTP_CREATED);
+            return $this->json(['success' => true, 'chat' => $this->views->chat($chat, (int) $user->getId())], Response::HTTP_CREATED);
         });
     }
 
@@ -596,13 +591,13 @@ final class ProjectController extends AbstractController
     )]
     public function chatsJoin(string $uuid, int $chatId, #[CurrentUser] ?User $user): JsonResponse
     {
-        if (null !== $denied = $this->deny($user)) {
+        if (null !== $denied = $this->deny($user, $uuid)) {
             return $denied;
         }
         \assert($user instanceof User);
 
         return $this->respond(function () use ($uuid, $chatId, $user): JsonResponse {
-            $project = $this->owned($uuid, $user);
+            $project = $this->entered($uuid, $user);
             $this->membership->move($this->ownChat($chatId, $user), $project->getUuid());
 
             return $this->json(['success' => true]);
@@ -626,13 +621,13 @@ final class ProjectController extends AbstractController
     )]
     public function chatsLeave(string $uuid, int $chatId, #[CurrentUser] ?User $user): JsonResponse
     {
-        if (null !== $denied = $this->deny($user)) {
+        if (null !== $denied = $this->deny($user, $uuid)) {
             return $denied;
         }
         \assert($user instanceof User);
 
         return $this->respond(function () use ($uuid, $chatId, $user): JsonResponse {
-            $project = $this->owned($uuid, $user);
+            $project = $this->entered($uuid, $user);
             $chat = $this->ownChat($chatId, $user);
             if ($chat->getProjectId() !== $project->getId()) {
                 throw ProjectException::notFound('Chat');
@@ -643,9 +638,16 @@ final class ProjectController extends AbstractController
         });
     }
 
+    /** The project for its owner alone; a member gets 403. */
     private function owned(string $uuid, User $user): Project
     {
-        return $this->projects->get($uuid, (int) $user->getId());
+        return $this->door->own($uuid, (int) $user->getId());
+    }
+
+    /** The project for its owner or a member. */
+    private function entered(string $uuid, User $user): Project
+    {
+        return $this->door->enter($uuid, (int) $user->getId());
     }
 
     private function ownChat(int $chatId, User $user): Chat
@@ -687,7 +689,7 @@ final class ProjectController extends AbstractController
      * whose gate row is missing must still answer 404 while projects are off.
      * While projects are for admins only, everyone else gets the same 404.
      */
-    private function deny(?User $user): ?JsonResponse
+    private function deny(?User $user, ?string $uuid = null): ?JsonResponse
     {
         if (!$this->access->exists()) {
             return $this->unavailable();
@@ -696,7 +698,7 @@ final class ProjectController extends AbstractController
             return $this->json(['error' => 'Not authenticated'], Response::HTTP_UNAUTHORIZED);
         }
 
-        return $this->access->allows($user) ? null : $this->unavailable();
+        return $this->door->opens($user, ProjectFeature::Projects, $uuid) ? null : $this->unavailable();
     }
 
     private function unavailable(): JsonResponse

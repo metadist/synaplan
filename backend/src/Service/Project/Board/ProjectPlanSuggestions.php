@@ -44,7 +44,7 @@ final readonly class ProjectPlanSuggestions
     }
 
     /**
-     * Locks the suggestions, so it comes first in its transaction.
+     * Locks the suggestions, so only the lock on the project comes before it in its transaction.
      *
      * @param list<ProjectItemLog> $made
      *

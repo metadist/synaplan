@@ -13,7 +13,8 @@ use App\Service\Project\Board\ProjectBoardUndo;
 use App\Service\Project\Board\ProjectBoardUsage;
 use App\Service\Project\ProjectException;
 use App\Service\Project\ProjectsAccess;
-use App\Service\Project\ProjectService;
+use App\Service\Project\Sharing\ProjectDoor;
+use App\Service\Project\Sharing\ProjectFeature;
 use App\Service\Project\Status\ProjectStatusRefresh;
 use App\Service\Project\Status\ProjectStatusView;
 use OpenApi\Attributes as OA;
@@ -35,7 +36,7 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 final class ProjectBoardController extends AbstractController
 {
     public function __construct(
-        private readonly ProjectService $projects,
+        private readonly ProjectDoor $door,
         private readonly ProjectBoardChanges $changes,
         private readonly ProjectBoardUndo $undo,
         private readonly ProjectStatusView $status,
@@ -70,14 +71,14 @@ final class ProjectBoardController extends AbstractController
     )]
     public function board(string $uuid, #[CurrentUser] ?User $user): JsonResponse
     {
-        if (null !== $denied = $this->deny($user)) {
+        if (null !== $denied = $this->deny($user, $uuid)) {
             return $denied;
         }
         \assert($user instanceof User);
 
         return $this->respond(fn (): JsonResponse => $this->json([
             'success' => true,
-            ...$this->status->of($this->projects->get($uuid, (int) $user->getId()), (int) $user->getId()),
+            ...$this->status->of($this->door->enter($uuid, (int) $user->getId()), (int) $user->getId()),
         ]));
     }
 
@@ -99,13 +100,13 @@ final class ProjectBoardController extends AbstractController
     )]
     public function opened(string $uuid, #[CurrentUser] ?User $user): JsonResponse
     {
-        if (null !== $denied = $this->deny($user)) {
+        if (null !== $denied = $this->deny($user, $uuid)) {
             return $denied;
         }
         \assert($user instanceof User);
 
         return $this->respond(function () use ($uuid, $user): JsonResponse {
-            $this->usage->opened($this->projects->get($uuid, (int) $user->getId()));
+            $this->usage->opened($this->door->enter($uuid, (int) $user->getId()));
 
             return $this->json(['success' => true]);
         });
@@ -137,7 +138,7 @@ final class ProjectBoardController extends AbstractController
     )]
     public function refresh(string $uuid, Request $request, #[CurrentUser] ?User $user): JsonResponse
     {
-        if (null !== $denied = $this->deny($user)) {
+        if (null !== $denied = $this->deny($user, $uuid)) {
             return $denied;
         }
         \assert($user instanceof User);
@@ -145,7 +146,7 @@ final class ProjectBoardController extends AbstractController
         return $this->respond(fn (): JsonResponse => $this->json([
             'success' => true,
             'queued' => $this->refresh->ask(
-                $this->projects->get($uuid, (int) $user->getId()),
+                $this->door->enter($uuid, (int) $user->getId()),
                 (int) $user->getId(),
                 AccountLanguage::normalize($request->getPayload()->all()['language'] ?? null),
             ),
@@ -175,14 +176,14 @@ final class ProjectBoardController extends AbstractController
     )]
     public function files(string $uuid, #[CurrentUser] ?User $user): JsonResponse
     {
-        if (null !== $denied = $this->deny($user)) {
+        if (null !== $denied = $this->deny($user, $uuid)) {
             return $denied;
         }
         \assert($user instanceof User);
 
         return $this->respond(fn (): JsonResponse => $this->json([
             'success' => true,
-            ...$this->files->opened($this->projects->get($uuid, (int) $user->getId()), (int) $user->getId()),
+            ...$this->files->opened($this->door->enter($uuid, (int) $user->getId()), (int) $user->getId()),
         ]));
     }
 
@@ -210,7 +211,7 @@ final class ProjectBoardController extends AbstractController
     )]
     public function changes(string $uuid, Request $request, #[CurrentUser] ?User $user): JsonResponse
     {
-        if (null !== $denied = $this->deny($user)) {
+        if (null !== $denied = $this->deny($user, $uuid)) {
             return $denied;
         }
         \assert($user instanceof User);
@@ -223,7 +224,7 @@ final class ProjectBoardController extends AbstractController
 
         return $this->respond(fn (): JsonResponse => $this->json([
             'success' => true,
-            'answers' => $this->changes->ofAnswers($this->projects->get($uuid, (int) $user->getId()), (int) $user->getId(), array_values(array_unique($ids))),
+            'answers' => $this->changes->ofAnswers($this->door->enter($uuid, (int) $user->getId()), (int) $user->getId(), array_values(array_unique($ids))),
         ]));
     }
 
@@ -255,7 +256,7 @@ final class ProjectBoardController extends AbstractController
     )]
     public function undo(string $uuid, Request $request, #[CurrentUser] ?User $user): JsonResponse
     {
-        if (null !== $denied = $this->deny($user)) {
+        if (null !== $denied = $this->deny($user, $uuid)) {
             return $denied;
         }
         \assert($user instanceof User);
@@ -263,7 +264,7 @@ final class ProjectBoardController extends AbstractController
         $messageId = \is_array($body) ? ($body['messageId'] ?? null) : null;
 
         return $this->respond(function () use ($uuid, $user, $messageId): JsonResponse {
-            $project = $this->projects->get($uuid, (int) $user->getId());
+            $project = $this->door->enter($uuid, (int) $user->getId());
             if (!\is_int($messageId) || $messageId < 1) {
                 throw ProjectException::invalid('messageId must be a positive integer');
             }
@@ -286,7 +287,7 @@ final class ProjectBoardController extends AbstractController
     }
 
     /** While the board is for admins only, everyone else gets the 404 of a board that is off. */
-    private function deny(?User $user): ?JsonResponse
+    private function deny(?User $user, string $uuid): ?JsonResponse
     {
         if (!$this->access->boardExists()) {
             return $this->json(ProjectsModule::notConfigured(), Response::HTTP_NOT_FOUND);
@@ -295,6 +296,6 @@ final class ProjectBoardController extends AbstractController
             return $this->json(['error' => 'Not authenticated'], Response::HTTP_UNAUTHORIZED);
         }
 
-        return $this->access->allowsBoard($user) ? null : $this->json(ProjectsModule::notConfigured(), Response::HTTP_NOT_FOUND);
+        return $this->door->opens($user, ProjectFeature::Board, $uuid) ? null : $this->json(ProjectsModule::notConfigured(), Response::HTTP_NOT_FOUND);
     }
 }

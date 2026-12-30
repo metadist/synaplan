@@ -16,6 +16,7 @@ use App\Service\Iam\Permission;
 use App\Service\Iam\ResourceKind\ConversationKind;
 use App\Service\Iam\ResourceKind\KnowledgeFolderKind;
 use App\Service\Iam\SharedFileAccess;
+use App\Service\Project\Sharing\ProjectFileAccess;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -46,6 +47,7 @@ final class SharedFileAccessTest extends TestCase
             $this->messages,
             $this->meta,
             $this->files,
+            $this->createStub(ProjectFileAccess::class),
         );
     }
 

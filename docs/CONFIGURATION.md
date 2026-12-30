@@ -1979,8 +1979,9 @@ never replaces a limit that is stored.
 The projects switches keep their own names: `PROJECTS_ENABLED`,
 `PROJECTS_BOARD_ENABLED`, `PROJECTS_CALENDAR_FEED_ENABLED` (dates of the
 board as calendar files and as a calendar subscription, off by default), `PROJECTS_EXPORT_ENABLED` (a
-project as a ZIP, off by default) and `PROJECTS_SHARING_ENABLED` (several
-people write in one chat of a project, off by default), each `1`, `paid`,
+project as a ZIP, off by default) and `PROJECTS_SHARING_ENABLED` (a
+project is shared, and several people write in one of its chats, off by
+default), each `1`, `paid`,
 `admins` or `0`. `admins` turns
 the feature on for accounts with the admin level only. `paid` turns it on
 for accounts on a paid plan (EDU, CORE, PRO, Legacy Pro, Team, Business)

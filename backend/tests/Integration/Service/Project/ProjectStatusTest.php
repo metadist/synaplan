@@ -9,6 +9,7 @@ use App\Entity\ProjectItem;
 use App\Entity\ProjectItemLog;
 use App\Entity\User;
 use App\Message\RefreshProjectStatusCommand;
+use App\Realtime\Notifier\ProjectItemNotifier;
 use App\Realtime\Notifier\ProjectStatusNotifier;
 use App\Repository\ProjectItemLogRepository;
 use App\Repository\ProjectItemRepository;
@@ -19,7 +20,11 @@ use App\Service\Project\Item\ProjectItemService;
 use App\Service\Project\Item\ProjectZone;
 use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectService;
+use App\Service\Project\Sharing\ProjectLive;
+use App\Service\Project\Sharing\ProjectMembers;
+use App\Service\Project\Sharing\ProjectPrivacy;
 use App\Service\Project\Status\ProjectStatusRefresh;
+use App\Service\Project\Status\ProjectStatusStore;
 use App\Service\Project\Status\ProjectStatusTrigger;
 use App\Service\Project\Status\ProjectStatusView;
 use App\Service\Project\Status\ProjectStatusWriter;
@@ -505,8 +510,7 @@ final class ProjectStatusTest extends KernelTestCase
             $access,
             $container->get(ProjectZone::class),
             $call,
-            $notifier,
-            $this->em,
+            new ProjectStatusStore($container->get(ProjectPrivacy::class), new ProjectLive($container->get(ProjectItemNotifier::class), $notifier, $container->get(ProjectItemRepository::class), $container->get(ProjectMembers::class)), $this->em, new MockClock(self::NOW)),
             new MockClock(self::NOW),
         );
     }

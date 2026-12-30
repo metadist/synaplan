@@ -1383,7 +1383,8 @@
         "saved_task": "Tâche enregistrée",
         "widget": "Widget de chat",
         "agent": "Agent",
-        "tool": "Outil"
+        "tool": "Outil",
+        "project": "Projet"
       },
       "manualHint": "Créé à la main dans Synaplan, pas depuis la connexion.",
       "fromLoginHint": "Créé depuis la connexion de l'entreprise.",

@@ -139,6 +139,16 @@ final class StreamDeferredMemoryDispatchTest extends TestCase
         $this->briefFinisher($brief)->afterReply($this->turn(false), $this->chatOf(self::CALLER + 1), [], 'reply text');
     }
 
+    /** Whose words the board takes is decided there; it is told who was answered. */
+    public function testTheBoardIsToldWhoWasAnswered(): void
+    {
+        $chat = $this->chatOf(self::CALLER + 1);
+        $board = $this->createMock(ProjectBoardDispatcher::class);
+        $board->expects(self::once())->method('afterAnswer')->with($chat, self::CALLER);
+
+        $this->boardFinisher($board)->afterReply($this->turn(false), $chat, [], 'reply text');
+    }
+
     /** The summary reads the chat of its owner, and the person who wrote pays for it. */
     public function testTheSummaryIsReadFromTheOwnersChatAndPaidByThePersonWhoWrote(): void
     {
@@ -217,6 +227,11 @@ final class StreamDeferredMemoryDispatchTest extends TestCase
         );
     }
 
+    private function boardFinisher(ProjectBoardDispatcher $board): StreamTurnFinisher
+    {
+        return $this->finisher($this->createStub(MemoryExtractionDispatcher::class), $this->createStub(ProjectBriefDispatcher::class), board: $board);
+    }
+
     private function channelFinisher(MessageForwardingService $channel): StreamTurnFinisher
     {
         return $this->finisher(
@@ -231,6 +246,7 @@ final class StreamDeferredMemoryDispatchTest extends TestCase
         ProjectBriefDispatcher $brief,
         ?ConversationSummaryRefreshDispatcher $summaries = null,
         ?MessageForwardingService $channel = null,
+        ?ProjectBoardDispatcher $board = null,
     ): StreamTurnFinisher {
         return new StreamTurnFinisher(
             $this->createStub(EntityManagerInterface::class),
@@ -239,7 +255,7 @@ final class StreamDeferredMemoryDispatchTest extends TestCase
             $channel ?? $this->createStub(MessageForwardingService::class),
             $this->createStub(ChatTitleService::class),
             $brief,
-            $this->createStub(ProjectBoardDispatcher::class),
+            $board ?? $this->createStub(ProjectBoardDispatcher::class),
         );
     }
 

@@ -151,6 +151,7 @@ final readonly class ProjectService
         }
         $this->em->flush();
 
+        $this->sideRows->letOthersGo($project);
         $this->items->deleteByProject($projectId);
         $this->folders->deleteGroup($userId, $project->getGroupKey());
         $this->sideRows->deleteByProject($projectId);

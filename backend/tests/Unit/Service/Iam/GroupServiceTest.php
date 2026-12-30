@@ -17,6 +17,7 @@ use App\Repository\UserRepository;
 use App\Service\Iam\AuditLogWriter;
 use App\Service\Iam\Exception\DirectoryGroupReadOnlyException;
 use App\Service\Iam\GroupService;
+use App\Service\Project\Sharing\ProjectDepartures;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -42,6 +43,7 @@ final class GroupServiceTest extends TestCase
             new AuditLogWriter($this->audit),
             $this->createMock(ShareRepository::class),
             $this->createMock(GroupConfigRepository::class),
+            $this->createStub(ProjectDepartures::class),
         );
         $this->actor = $this->userWithId(1);
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Project;
 
+use App\Model\ProjectFolder;
 use App\Service\Project\Board\ProjectNotes;
 
 /**
@@ -33,14 +34,22 @@ final readonly class ProjectTurnContext
         public int $projectId = 0,
         /** The project has a board: a step after each answer writes to it, its calendar among it. */
         public bool $boardOn = false,
+        /** The project's folder where the chat's readers see a part of it, or it lies in another account; null when it is the person's own. */
+        public ?ProjectFolder $folder = null,
     ) {
         $this->overview = $project.($notes?->block() ?? '').$board;
+    }
+
+    /** Whether the project is this person's own: only then may a run add to it. */
+    public function isOwnOf(int $userId): bool
+    {
+        return null === $this->folder || $this->folder->ownerId === $userId;
     }
 
     /** The same context with as many notes as go along with a model of this context window in tokens. */
     public function within(?int $window): self
     {
-        return null === $this->notes ? $this : new self($this->groupKey, $this->name, $this->instructions, $this->project, $this->notes->within($window), $this->board, $this->projectId, $this->boardOn);
+        return null === $this->notes ? $this : new self($this->groupKey, $this->name, $this->instructions, $this->project, $this->notes->within($window), $this->board, $this->projectId, $this->boardOn, $this->folder);
     }
 
     /**

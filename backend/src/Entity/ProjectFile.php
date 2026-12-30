@@ -31,6 +31,8 @@ class ProjectFile
     public const ORIGIN_MAIL = 'mail';
 
     public const VISIBILITY_PROJECT = 'project';
+    /** Only who added it sees it. */
+    public const VISIBILITY_PRIVATE = 'private';
 
     /** What came of a calendar file that was read; a refused one carries why. */
     public const CALENDAR_READ = 'read';
@@ -269,6 +271,27 @@ class ProjectFile
     public function getMeta(): ?array
     {
         return $this->meta;
+    }
+
+    public function isSeenBy(int $userId): bool
+    {
+        return self::VISIBILITY_PROJECT === $this->visibility || $this->addedBy === $userId;
+    }
+
+    /** Shows the file to everybody in the project, or to the person who added it alone. */
+    public function showTo(string $visibility): self
+    {
+        $this->visibility = $visibility;
+
+        return $this;
+    }
+
+    /** The chat of the project the file came through; null for one that was added to the project itself. */
+    public function cameThroughChat(?int $chatId): self
+    {
+        $this->chatId = $chatId;
+
+        return $this;
     }
 
     public function getVisibility(): string

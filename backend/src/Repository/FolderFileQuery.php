@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace App\Repository;
 
 use App\Entity\File;
+use App\Entity\ProjectFile;
 use App\Model\FileTypes;
 use App\Model\FolderFile;
 use App\Model\FolderFileOrigin;
 use App\Model\FolderFileState;
+use App\Model\ProjectFileViewer;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
+use Doctrine\DBAL\Statement;
 
 /**
  * The files of one knowledge folder, read without their texts. Loading them
@@ -40,16 +43,17 @@ final readonly class FolderFileQuery
      *
      * @return list<FolderFile>
      */
-    public function part(int $userId, string $groupKey, ?int $before = null): array
+    public function part(int $userId, string $groupKey, ?int $before = null, ?ProjectFileViewer $viewer = null): array
     {
         $statement = $this->connection->prepare(
             'SELECT BID, BFILENAME, BFILETYPE, BSTATUS, BVECTORSTATE, BFAILURE, BSOURCE, BSOURCEID, BORIGINKIND,
                     BFILESIZE, BCREATEDAT, BUPDATEDAT, BTHUMBPATH IS NOT NULL AS BHASTHUMB
                FROM BFILES
-              WHERE BUSERID = :user AND BGROUPKEY = :folder AND BID < :before
+              WHERE BUSERID = :user AND BGROUPKEY = :folder AND BID < :before'.self::seenBy($viewer).'
               ORDER BY BID DESC
               LIMIT '.self::PART
         );
+        self::bindViewer($statement, $viewer);
         $statement->bindValue('user', $userId, ParameterType::INTEGER);
         $statement->bindValue('folder', $groupKey);
         $statement->bindValue('before', $before ?? \PHP_INT_MAX, ParameterType::INTEGER);
@@ -73,11 +77,12 @@ final readonly class FolderFileQuery
     /**
      * @return array<int, string> the name of every file by its ID, the newest first
      */
-    public function names(int $userId, string $groupKey): array
+    public function names(int $userId, string $groupKey, ?ProjectFileViewer $viewer = null): array
     {
         $statement = $this->connection->prepare(
-            'SELECT BID, BFILENAME FROM BFILES WHERE BUSERID = :user AND BGROUPKEY = :folder ORDER BY BCREATEDAT DESC, BID DESC'
+            'SELECT BID, BFILENAME FROM BFILES WHERE BUSERID = :user AND BGROUPKEY = :folder'.self::seenBy($viewer).' ORDER BY BCREATEDAT DESC, BID DESC'
         );
+        self::bindViewer($statement, $viewer);
         $statement->bindValue('user', $userId, ParameterType::INTEGER);
         $statement->bindValue('folder', $groupKey);
 
@@ -144,6 +149,22 @@ final readonly class FolderFileQuery
                 'mails' => ArrayParameterType::INTEGER,
             ],
         )->fetchAllKeyValue());
+    }
+
+    /** Leaves out what the person may not see; a file without a project row is among it. */
+    private static function seenBy(?ProjectFileViewer $viewer): string
+    {
+        return null === $viewer ? '' : ' AND EXISTS (SELECT 1 FROM BPROJECTFILES pf
+                    WHERE pf.BFILEID = BFILES.BID AND pf.BPROJECTID = :project AND (pf.BVISIBILITY = :shown OR pf.BADDEDBY = :viewer))';
+    }
+
+    private static function bindViewer(Statement $statement, ?ProjectFileViewer $viewer): void
+    {
+        if (null !== $viewer) {
+            $statement->bindValue('project', $viewer->projectId, ParameterType::INTEGER);
+            $statement->bindValue('shown', ProjectFile::VISIBILITY_PROJECT);
+            $statement->bindValue('viewer', $viewer->userId, ParameterType::INTEGER);
+        }
     }
 
     private static function text(mixed $value): ?string

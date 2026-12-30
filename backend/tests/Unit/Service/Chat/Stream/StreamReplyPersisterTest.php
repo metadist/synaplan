@@ -166,6 +166,22 @@ final class StreamReplyPersisterTest extends TestCase
         self::assertSame($row, $handedOver->outgoing);
     }
 
+    /** The person left the project while the run answered: the chat and the row are the owner's by now. */
+    public function testAHandedOverTurnFindsItsMessageInTheAccountTheChatPassedTo(): void
+    {
+        $chat = $this->chat()->setUserId(5);
+        $theirs = $this->reply($chat->getId(), 5)->setAuthorId(7);
+        $ofSomebodyElse = $this->reply($chat->getId(), 5)->setAuthorId(8);
+        $question = (new Message())->setUserId(7)->setAuthorId(7)->setDirection('IN')->setProviderIndex('WEB')->setText('Make me slides');
+        $this->em->method('find')->willReturnOnConsecutiveCalls($theirs, $ofSomebodyElse);
+
+        [$found] = $this->persist('Let me look.', 'chat', [ChatLoopTurn::REPLY_ID => 31], $chat, question: $question);
+        [$other] = $this->persist('Let me look.', 'chat', [ChatLoopTurn::REPLY_ID => 31], $chat, question: $question);
+
+        self::assertSame($theirs, $found->outgoing);
+        self::assertNotSame($ofSomebodyElse, $other->outgoing);
+    }
+
     public function testAContinuationAppendsToItsAnswerAndKeepsItsRequestHidden(): void
     {
         $answer = (new Message())->setUserId(7)->setDirection('OUT')->setText('First half, ')->setStatus('complete');

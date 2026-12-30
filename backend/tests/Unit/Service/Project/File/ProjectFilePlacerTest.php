@@ -16,6 +16,7 @@ use App\Service\Project\File\ProjectFileSorter;
 use App\Service\Project\File\ProjectSortContext;
 use App\Service\Project\File\ProjectSortReply;
 use App\Service\Project\File\ProjectSourcePresenter;
+use App\Service\Project\Sharing\ProjectPrivacy;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Lock\LockFactory;
@@ -167,7 +168,7 @@ final class ProjectFilePlacerTest extends TestCase
             )),
         );
 
-        return new ProjectFilePlacer($single, $drops, $rows, $repository, new LockFactory(new InMemoryStore()), $em ?? $this->createStub(EntityManagerInterface::class));
+        return new ProjectFilePlacer($single, $drops, $rows, $repository, new LockFactory(new InMemoryStore()), $em ?? $this->createStub(EntityManagerInterface::class), $this->createStub(ProjectPrivacy::class));
     }
 
     private static function project(): Project

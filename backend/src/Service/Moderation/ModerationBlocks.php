@@ -55,6 +55,10 @@ final readonly class ModerationBlocks
             $chat->setOgImagePath(null);
             $this->chats->save($chat);
         }
+        if ($chat->isProjectShared()) {
+            $chat->shareWithProject(false);
+            $this->chats->save($chat);
+        }
         $this->revokeShares((string) $chatId, $operatorId);
         $this->messageShares->closeForChat($chatId);
 

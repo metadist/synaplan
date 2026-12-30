@@ -219,9 +219,12 @@ final readonly class RegistryChatRunToolbox implements ChatRunToolbox
         if (!$this->searchesKnowledge($scope)) {
             return ChatToolResult::text(self::NOT_AVAILABLE);
         }
-        $result = null !== $scope->project
-            ? $this->knowledge->executeInFolder($args, $scope->user, $scope->project->groupKey, $scope->shared ? $scope->accountId() : null)
-            : $this->knowledge->executeInLibrary($args, $scope->user);
+        $folder = $scope->folder();
+        $result = match (true) {
+            null === $folder => $this->knowledge->executeInLibrary($args, $scope->user),
+            $scope->shared || null !== $folder->fileIds => $this->knowledge->executeInFolderOf($args, $scope->user, $folder),
+            default => $this->knowledge->executeInFolder($args, $scope->user, $folder->groupKey),
+        };
 
         return ChatToolResult::text($result['text']);
     }

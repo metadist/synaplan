@@ -9,7 +9,8 @@ use App\Module\Chat\ProjectsModule;
 use App\Service\Project\Calendar\ProjectCalendarFiles;
 use App\Service\Project\ProjectException;
 use App\Service\Project\ProjectsAccess;
-use App\Service\Project\ProjectService;
+use App\Service\Project\Sharing\ProjectDoor;
+use App\Service\Project\Sharing\ProjectFeature;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\HeaderUtils;
@@ -28,7 +29,7 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 final class ProjectCalendarController extends AbstractController
 {
     public function __construct(
-        private readonly ProjectService $projects,
+        private readonly ProjectDoor $door,
         private readonly ProjectCalendarFiles $files,
         private readonly ProjectsAccess $access,
     ) {
@@ -66,13 +67,13 @@ final class ProjectCalendarController extends AbstractController
         if (!$user instanceof User) {
             return $this->json(['error' => 'Not authenticated'], Response::HTTP_UNAUTHORIZED);
         }
-        if (!$this->access->allowsCalendar($user)) {
+        if (!$this->door->opens($user, ProjectFeature::Calendar, $uuid)) {
             return $this->unavailable();
         }
 
         $viewerId = (int) $user->getId();
         try {
-            $file = $this->files->ofDate($this->projects->get($uuid, $viewerId), $itemId, $viewerId, $request->query->getString('timezone'));
+            $file = $this->files->ofDate($this->door->enter($uuid, $viewerId), $itemId, $viewerId, $request->query->getString('timezone'));
         } catch (ProjectException $e) {
             return $this->json(array_filter(['error' => $e->getMessage(), 'code' => $e->reason], \is_string(...)), $e->getCode());
         }

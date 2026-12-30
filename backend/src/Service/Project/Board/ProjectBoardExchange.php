@@ -18,10 +18,13 @@ use Psr\Clock\ClockInterface;
 
 /**
  * The last exchange of a chat as the board's extraction reads it: the
- * newest answer and the question it answers, read from the chat as it is
- * stored and only for the chat's owner. What somebody else asked in the
- * chat, and the answer to it, is passed over, and so is what people said to
+ * newest answer to one person and the question it answers, read from the
+ * chat as it is stored. What somebody else asked in the chat, and the
+ * answer to it, is passed over, and so is what people said to
  * each other: that is read by itself ({@see said()}).
+ *
+ * Whether that person's words count is not asked here but by the caller
+ * ({@see ProjectBoardVoices}).
  *
  * A person who writes on before the job runs does not lose that exchange:
  * their newer messages are passed over while the answer is fresh. An old
@@ -46,8 +49,8 @@ final readonly class ProjectBoardExchange
     }
 
     /**
-     * Null when the chat is not this person's, the person wrote nothing, or
-     * no fresh answer is stored. `before` is the message the person had
+     * Null when there is no such chat, the person wrote nothing in it, or
+     * no fresh answer to them is stored. `before` is the message the person had
      * written when the assistant asked them back on a card and they answered
      * with this message instead of on the card.
      *
@@ -57,14 +60,14 @@ final readonly class ProjectBoardExchange
     {
         $chat = $this->chats->find($chatId);
         $user = $this->users->find($userId);
-        if (!$chat instanceof Chat || !$user instanceof User || $chat->getUserId() !== $userId) {
+        if (!$chat instanceof Chat || !$user instanceof User) {
             return null;
         }
 
         $answer = null;
         $asked = null;
         $waiting = false;
-        $rows = $this->recent($chatId, $userId);
+        $rows = $this->recent($chat, $userId);
         foreach ($rows as $at => $message) {
             // The request behind "Continue response" is not something the person said.
             if ($message->isHidden() || $message->isContinuationRequest() || '' === trim($message->getText())) {
@@ -131,8 +134,8 @@ final readonly class ProjectBoardExchange
      * The person's newest message while its answer waits for them: the
      * run asked something back. The row of that run's own answer is open and
      * holds at most what it said so far; it is where the answer will stand.
-     * Null when the chat is not this person's, or an answer of another run
-     * stands after the message.
+     * Null when there is no such chat, the person wrote nothing in it, or an
+     * answer of another run stands after the message.
      *
      * @return array{chat: Chat, user: User, question: Message, reply: ?Message}|null
      */
@@ -140,12 +143,12 @@ final readonly class ProjectBoardExchange
     {
         $chat = $this->chats->find($chatId);
         $user = $this->users->find($userId);
-        if (!$chat instanceof Chat || !$user instanceof User || $chat->getUserId() !== $userId) {
+        if (!$chat instanceof Chat || !$user instanceof User) {
             return null;
         }
 
         $reply = null;
-        foreach ($this->recent($chatId, $userId) as $message) {
+        foreach ($this->recent($chat, $userId) as $message) {
             if ('OUT' === $message->getDirection() && $message->getMeta(ChatRunDelivery::META) === $runId) {
                 $reply = $message;
 
@@ -162,8 +165,8 @@ final readonly class ProjectBoardExchange
     }
 
     /**
-     * What the owner of the chat said to the others there. Null when it is
-     * not theirs, or the AI was asked after all.
+     * What this person said to the others in the chat. Null when somebody
+     * else said it, or the AI was asked after all.
      *
      * @return array{chat: Chat, user: User, said: Message}|null
      */
@@ -172,7 +175,7 @@ final readonly class ProjectBoardExchange
         $chat = $this->chats->find($chatId);
         $user = $this->users->find($userId);
         $said = $this->messages->find($messageId);
-        if (!$chat instanceof Chat || !$user instanceof User || $chat->getUserId() !== $userId
+        if (!$chat instanceof Chat || !$user instanceof User
             || !$said instanceof Message || $said->getChatId() !== $chatId || Message::personOf($said) !== $userId
             || null === $said->getMeta(MessageMeta::KEY_AMONG_PEOPLE) || '' === trim($said->getText())) {
             return null;
@@ -182,10 +185,10 @@ final readonly class ProjectBoardExchange
     }
 
     /** @return list<Message> the person's own messages and the answers to them, newest first */
-    private function recent(int $chatId, int $userId): array
+    private function recent(Chat $chat, int $userId): array
     {
         return array_values(array_filter(
-            array_reverse($this->messages->findChatHistory($userId, $chatId, self::RECENT, self::RECENT_CHARS)),
+            array_reverse($this->messages->findChatHistory($chat->getUserId(), (int) $chat->getId(), self::RECENT, self::RECENT_CHARS)),
             static fn (Message $message): bool => Message::personOf($message) === $userId && null === $message->getMeta(MessageMeta::KEY_AMONG_PEOPLE),
         ));
     }
