@@ -401,13 +401,13 @@ final class LooplingProviderTest extends TestCase
         self::assertGreaterThan(3600, $this->now() - $started);
     }
 
-    public function testNoStatusRequestStartsAfterTheDeadline(): void
+    public function testTheLastStatusRequestIsAtTheDeadlineAndAWholePauseAfterTheOneBefore(): void
     {
         $started = $this->now();
-        // The deadline is 100 seconds and a minute away, a status request is due every 15 seconds.
-        $running = array_map(fn (): MockResponse => $this->generation(['status' => 'running', 'deadline_at' => $this->in(100)]), range(1, 30));
+        // The deadline is 91 seconds and a minute away, a status request is due every 15 seconds.
+        $running = array_map(fn (): MockResponse => $this->generation(['status' => 'running', 'deadline_at' => $this->in(91)]), range(1, 30));
         $asked = [];
-        $provider = $this->provider([$this->accepted(['deadline_at' => $this->in(100)]), ...$running]);
+        $provider = $this->provider([$this->accepted(['deadline_at' => $this->in(91)]), ...$running]);
 
         try {
             $provider->generateVideo('A lake', ['progress_callback' => function () use (&$asked, $started): void {
@@ -415,11 +415,36 @@ final class LooplingProviderTest extends TestCase
             }]);
             self::fail('The deadline has passed.');
         } catch (ProviderException $e) {
-            self::assertStringContainsString('timed out after 160 seconds', $e->getMessage());
+            self::assertStringContainsString('timed out after 151 seconds', $e->getMessage());
         }
 
-        self::assertSame(160, end($asked), 'The last look is at the deadline, not a whole pause after it.');
-        self::assertSame(150, $asked[\count($asked) - 2]);
+        // Not at 150 and 151: a request one second after another is the one
+        // the API turns away, and a finished render would count as late.
+        self::assertSame([15, 30, 45, 60, 75, 90, 105, 120, 135, 151], $asked);
+    }
+
+    public function testNoStatusRequestStartsAfterTheDeadline(): void
+    {
+        $started = $this->now();
+        $running = array_map(fn (): MockResponse => $this->generation(['status' => 'running', 'deadline_at' => $this->in(100)]), range(1, 30));
+        $provider = $this->provider([$this->accepted(['deadline_at' => $this->in(100)]), ...$running]);
+
+        try {
+            // The deadline is at 160 seconds. The look for a cancellation at 135 comes back 30 seconds late.
+            $provider->generateVideo('A lake', ['cancel_check' => function () use ($started): bool {
+                if (135 === $this->now() - $started) {
+                    $this->clock->sleep(30);
+                }
+
+                return false;
+            }]);
+            self::fail('The deadline has passed.');
+        } catch (ProviderException $e) {
+            self::assertStringContainsString('timed out after 165 seconds', $e->getMessage());
+        }
+
+        // Nine status requests, from 15 to 135 seconds, and none at 165.
+        self::assertCount(9, preg_grep('#^GET .*/video/generations/#', $this->calls()));
     }
 
     public function testEveryRequestToTheApiEndsAfterALimitOfItsOwn(): void

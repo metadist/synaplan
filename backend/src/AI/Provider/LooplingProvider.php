@@ -199,8 +199,15 @@ final class LooplingProvider implements DescribesProviderInterface, SupportsAsyn
                     throw new ProviderCancelledException('loopling video generation cancelled', self::PROVIDER_NAME, ['generation_id' => $handle['id']]);
                 }
 
-                // The last look is at the deadline, not a whole pause after it.
-                $this->pause(max(0, min($wait, $deadline - $this->now())));
+                // Two status requests stay a whole pause apart, and the last one
+                // is at the deadline: a pause that would leave less than another
+                // one before the deadline runs up to it instead.
+                $left = $deadline - $this->now();
+                $this->pause($left < 2 * $wait ? max(0, $left) : $wait);
+                if ($this->now() > $deadline) {
+                    // The cancel check came back late. No status request starts after the deadline.
+                    break;
+                }
                 $result = $this->pollVideoOperationOnce($operation['operationName'], $options);
                 $deadline = max($deadline, $result['deadline_at'] ?? 0);
 
