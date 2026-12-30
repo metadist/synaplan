@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Command;
 
+use App\Service\CloudWatch\TaskFile;
 use App\Service\CloudWatch\WatchLocks;
 use App\Service\CloudWatch\WatchPromoter;
 use App\Service\CloudWatch\WatchRecovery;
@@ -25,6 +26,7 @@ final class SweepCloudWatchesCommand extends Command
     public function __construct(
         private readonly WatchPromoter $promoter,
         private readonly WatchRecovery $recovery,
+        private readonly TaskFile $files,
         private readonly WatchLocks $locks,
     ) {
         parent::__construct();
@@ -41,6 +43,7 @@ final class SweepCloudWatchesCommand extends Command
         try {
             $handedOn = $this->promoter->promote(time());
             $stuck = $this->recovery->recover(time() - self::STUCK_SECONDS);
+            $this->files->holdForWaiting(time());
         } finally {
             $lock->release();
         }

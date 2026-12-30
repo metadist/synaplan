@@ -447,6 +447,7 @@ final readonly class FileProcessor
      * @return array{
      *     verdict: string,
      *     passed: bool,
+     *     down?: bool,
      *     converted?: array{path: string, ext: string, mime: string}
      * }
      */
@@ -456,9 +457,10 @@ final readonly class FileProcessor
             return ['verdict' => 'unsupported', 'passed' => false];
         }
 
-        $converted = $this->convertLegacyOffice($request->absolutePath, $request->ext);
+        $noAnswer = false;
+        $converted = $this->convertLegacyOffice($request->absolutePath, $request->ext, $noAnswer);
         if (null === $converted) {
-            return ['verdict' => 'empty', 'passed' => false];
+            return self::notConverted($noAnswer);
         }
 
         $newExt = strtolower(pathinfo($converted, PATHINFO_EXTENSION));
@@ -498,12 +500,13 @@ final readonly class FileProcessor
 
         // Office→PDF here is Tika's own fallback (how it reads a DOCX Tika
         // could not parse), not the `office_convert` chain step (.doc→.docx).
-        $viaPdf = $this->extractTikaViaOfficePdf($request->absolutePath, $request->ext, $meta);
+        $noAnswer = false;
+        $viaPdf = $this->extractTikaViaOfficePdf($request->absolutePath, $request->ext, $meta, $noAnswer);
         if (null !== $viaPdf) {
             return $this->gatePair($viaPdf, $this->asPdfRequest($request));
         }
 
-        return $this->gatePair(['', ['strategy' => 'tika_failed'] + $this->tikaError($tikaMeta) + $meta], $request);
+        return $this->gatePair(['', ['strategy' => 'tika_failed', ReaderOutage::KEY => $noAnswer] + $this->tikaError($tikaMeta) + $meta], $request);
     }
 
     /**
@@ -528,9 +531,10 @@ final readonly class FileProcessor
             return ['verdict' => 'unsupported', 'passed' => false];
         }
 
-        $pdf = $this->officeConverter->convert($request->absolutePath, 'pdf');
+        $noAnswer = false;
+        $pdf = $this->officeConverter->convert($request->absolutePath, 'pdf', [], $noAnswer);
         if (null === $pdf || !is_file($pdf)) {
-            return ['verdict' => 'empty', 'passed' => false];
+            return self::notConverted($noAnswer);
         }
 
         try {
@@ -623,10 +627,11 @@ final readonly class FileProcessor
 
     /**
      * @param array<string, mixed> $meta
+     * @param bool                 $noAnswer set to true when the converter or Tika did not answer
      *
      * @return array{0: string, 1: array<string, mixed>}|null
      */
-    private function extractTikaViaOfficePdf(string $absolutePath, string $ext, array $meta): ?array
+    private function extractTikaViaOfficePdf(string $absolutePath, string $ext, array $meta, bool &$noAnswer): ?array
     {
         $convertible = isset(self::LEGACY_OFFICE_TARGETS[$ext])
             || \in_array($ext, ['docx', 'xlsx', 'pptx'], true);
@@ -634,7 +639,7 @@ final readonly class FileProcessor
             return null;
         }
 
-        $pdf = $this->officeConverter->convert($absolutePath, 'pdf');
+        $pdf = $this->officeConverter->convert($absolutePath, 'pdf', [], $noAnswer);
         if (null === $pdf || !is_file($pdf)) {
             return null;
         }
@@ -642,6 +647,8 @@ final readonly class FileProcessor
         try {
             [$tikaText, $tikaMeta] = $this->tikaClient->extractText($pdf, 'application/pdf');
             if (!\is_string($tikaText)) {
+                $noAnswer = ReaderOutage::in($this->tikaError($tikaMeta));
+
                 return null;
             }
             $tikaText = $this->textCleaner->clean($tikaText);
@@ -696,10 +703,16 @@ final readonly class FileProcessor
         return '' === trim($pair[0]) ? ['down' => ReaderOutage::in($pair[1])] + $step : $step;
     }
 
-    /** @return array{error?: mixed} why Tika gave no answer; nothing when it answered with an empty text */
+    /** @return array{error?: mixed, refused?: bool} why Tika gave no text; nothing when it answered with an empty one */
     private function tikaError(mixed $tikaMeta): array
     {
-        return \is_array($tikaMeta) && isset($tikaMeta['error']) ? ['error' => $tikaMeta['error']] : [];
+        return \is_array($tikaMeta) && isset($tikaMeta['error']) ? ['error' => $tikaMeta['error'], 'refused' => true === ($tikaMeta['refused'] ?? false)] : [];
+    }
+
+    /** @return array{verdict: string, passed: false, down: bool} the converter was down, or it could not make anything of the file */
+    private static function notConverted(bool $noAnswer): array
+    {
+        return ['verdict' => $noAnswer ? 'unavailable' : 'empty', 'passed' => false, 'down' => $noAnswer];
     }
 
     /**
@@ -755,14 +768,14 @@ final readonly class FileProcessor
         return [$text, ['strategy' => 'structured_office'] + $meta];
     }
 
-    private function convertLegacyOffice(string $absolutePath, string $ext): ?string
+    private function convertLegacyOffice(string $absolutePath, string $ext, bool &$noAnswer = false): ?string
     {
         $target = self::LEGACY_OFFICE_TARGETS[$ext] ?? null;
         if (null === $target || null === $this->officeConverter || !$this->officeConverter->isEnabled()) {
             return null;
         }
 
-        $converted = $this->officeConverter->convert($absolutePath, $target);
+        $converted = $this->officeConverter->convert($absolutePath, $target, [], $noAnswer);
         if (null === $converted || !is_file($converted)) {
             $this->logger->info('FileProcessor: legacy office convert skipped', [
                 'ext' => $ext,

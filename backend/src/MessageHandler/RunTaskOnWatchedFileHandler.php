@@ -17,6 +17,6 @@ final readonly class RunTaskOnWatchedFileHandler
 
     public function __invoke(RunTaskOnWatchedFile $message): void
     {
-        $this->run->run($message->itemId, time());
+        $this->run->run($message->itemId, time(), $message->attempt);
     }
 }

@@ -312,7 +312,7 @@ final class UpstreamHandover
 
         $blocks = [];
         foreach ($missing as $label => $text) {
-            $blocks[] = '['.$label."]\n".mb_substr($text, 0, self::MAX_CHARS_PER_STEP);
+            $blocks[] = '['.$label."]\n".TaskFileText::shorten($text, self::MAX_CHARS_PER_STEP);
         }
 
         return "\n\n".implode("\n\n", $blocks);

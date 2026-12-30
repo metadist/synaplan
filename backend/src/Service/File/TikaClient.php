@@ -17,6 +17,8 @@ class TikaClient
 {
     private const RMETA_MAX_BYTES = 32 * 1024 * 1024;
     private const UNPACK_MAX_BYTES = 192 * 1024 * 1024;
+    /** Answers about the file itself, such as one that is damaged or has a password. Any other 4xx is about the setup or the load. */
+    private const REFUSES_THE_FILE = [400, 413, 415, 422];
 
     private bool $healthCheckDone = false;
 
@@ -38,7 +40,8 @@ class TikaClient
      * @param string      $absoluteFilePath Path to the file
      * @param string|null $mimeType         MIME type of the file
      *
-     * @return array [text, meta] where meta contains endpoint, attempts, elapsed_ms, http_code
+     * @return array [text, meta] where meta contains endpoint, attempts, elapsed_ms, http_code; without a text
+     *               also error, and refused when the error is about this file and stays the same later
      */
     public function extractText(string $absoluteFilePath, ?string $mimeType = null): array
     {
@@ -50,7 +53,7 @@ class TikaClient
         if (!is_file($absoluteFilePath) || 0 === filesize($absoluteFilePath)) {
             $this->logger->warning('Tika: Input file missing or empty', ['file' => $absoluteFilePath]);
 
-            return [null, ['endpoint' => $this->tikaUrl, 'error' => 'File missing or empty']];
+            return [null, ['endpoint' => $this->tikaUrl, 'error' => 'File missing or empty', 'refused' => true]];
         }
 
         $size = filesize($absoluteFilePath);
@@ -64,6 +67,7 @@ class TikaClient
         $attempt = 0;
         $startTs = microtime(true);
         $lastError = '';
+        $refused = false;
 
         while ($attempt <= $this->tikaRetries) {
             ++$attempt;
@@ -108,6 +112,7 @@ class TikaClient
                 ]];
             } catch (\Throwable $e) {
                 $lastError = $e->getMessage();
+                $refused = $e instanceof ClientExceptionInterface && \in_array($e->getResponse()->getStatusCode(), self::REFUSES_THE_FILE, true);
                 $elapsedMs = (int) ((microtime(true) - $startTs) * 1000);
 
                 $this->logger->warning('Tika extraction attempt failed', [
@@ -127,7 +132,7 @@ class TikaClient
             }
         }
 
-        return [null, ['endpoint' => $this->tikaUrl, 'attempts' => $attempt, 'error' => $lastError]];
+        return [null, ['endpoint' => $this->tikaUrl, 'attempts' => $attempt, 'error' => $lastError, 'refused' => $refused]];
     }
 
     /**

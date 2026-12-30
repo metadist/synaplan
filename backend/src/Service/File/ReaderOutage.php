@@ -17,7 +17,10 @@ final class ReaderOutage
     /** @param array<string, mixed> $meta what the reader said besides the text */
     public static function in(array $meta): bool
     {
+        // `refused`: the reader did answer, it cannot read this file.
         // `vision_failed` without an error: no page of the PDF got an answer.
-        return true === ($meta[self::KEY] ?? false) || isset($meta['error']) || 'vision_failed' === ($meta['strategy'] ?? null);
+        return true === ($meta[self::KEY] ?? false)
+            || (isset($meta['error']) && true !== ($meta['refused'] ?? false))
+            || 'vision_failed' === ($meta['strategy'] ?? null);
     }
 }

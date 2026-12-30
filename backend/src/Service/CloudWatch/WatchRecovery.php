@@ -9,6 +9,7 @@ use App\Entity\CloudWatchItem;
 use App\Entity\SavedTaskRun;
 use App\Message\ReadWatchedFile;
 use App\Message\RunTaskOnWatchedFile;
+use App\Model\WatchTry;
 use App\Repository\CloudWatchItemRepository;
 use App\Repository\CloudWatchRepository;
 use App\Repository\SavedTaskRunRepository;
@@ -57,7 +58,7 @@ final readonly class WatchRecovery
                 $message = $this->next($watch, $item);
                 if (null === $message) {
                     ++$ended;
-                } elseif ($this->items->putBack((int) $item->getId(), CloudWatchItem::REASON_INTERRUPTED)) {
+                } elseif ($this->items->putBack((int) $item->getId(), WatchTry::of($item->getReason())->afterAnInterruption())) {
                     $messages[] = $message;
                 }
             } finally {
@@ -90,12 +91,13 @@ final readonly class WatchRecovery
 
             return null;
         }
-        $secondTime = CloudWatchItem::REASON_INTERRUPTED === $item->getReason();
+        $try = WatchTry::of($item->getReason());
+        $next = $try->afterAnInterruption()->number;
         if ($watch->isSearchable()) {
-            return new ReadWatchedFile((int) $item->getId(), $secondTime ? WatchedFileReading::GIVE_UP : 1);
+            return new ReadWatchedFile((int) $item->getId(), $next);
         }
-        if (null === $item->getRunId() && !$secondTime) {
-            return new RunTaskOnWatchedFile((int) $item->getId());
+        if (null === $item->getRunId() && !$try->interrupted) {
+            return new RunTaskOnWatchedFile((int) $item->getId(), $next);
         }
         $run = null !== $item->getRunId() ? $this->runs->find($item->getRunId()) : null;
         $done = $run instanceof SavedTaskRun && in_array($run->getStatus(), [SavedTaskRun::STATUS_COMPLETED, SavedTaskRun::STATUS_WAITING_APPROVAL], true);

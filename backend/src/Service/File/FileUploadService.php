@@ -684,8 +684,9 @@ final readonly class FileUploadService
             );
 
             if ($vectorResult['success']) {
-                $file->markVectorized();
-                $this->em->flush();
+                if (!CloudFileVersion::publish($this->em, $file, $version)) {
+                    return ['success' => false, 'status' => $file->getStatus(), 'error' => 'The file changed meanwhile'];
+                }
 
                 // Dedup on (user_id, file_id, version) — issue #887 RAG double-count.
                 $this->rateLimitService->recordFileAnalysisOnce($user, (int) $file->getId(), [

@@ -8,14 +8,19 @@ use App\Entity\CloudWatch;
 use App\Entity\CloudWatchItem;
 use App\Entity\File;
 use App\Entity\User;
+use App\Repository\CloudWatchItemRepository;
 use App\Repository\FileRepository;
+use App\Service\File\FileProcessor;
 use App\Service\File\FileReadingLimit;
 use App\Service\File\FileStorageService;
+use App\Service\File\ReaderOutage;
 use App\Service\RateLimitService;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\LoggerInterface;
 
 /**
- * The working copy a task runs on: whether it can be used, and how long it stays.
+ * The working copy a task runs on: whether it can be used, its text, and how
+ * long it stays.
  */
 final readonly class TaskFile
 {
@@ -32,6 +37,9 @@ final readonly class TaskFile
         private FileStorageService $storage,
         private RateLimitService $rates,
         private EntityManagerInterface $entityManager,
+        private CloudWatchItemRepository $items,
+        private FileProcessor $reader,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -49,6 +57,40 @@ final readonly class TaskFile
         $owner = $this->entityManager->find(User::class, $watch->getOwnerId());
 
         return $this->hasText($file) || !$owner instanceof User || null === FileReadingLimit::refusal($this->rates, $owner);
+    }
+
+    /**
+     * Reads the file for its run. The steps then find the text, or that there
+     * is none, and nothing is read a second time.
+     *
+     * @return bool false when no reader could read it just now
+     */
+    public function read(File $file): bool
+    {
+        if ($this->hasText($file)) {
+            return true;
+        }
+        try {
+            [$text, $details] = $this->reader->extractText($file->getFilePath(), $file->getFileType(), $file->getUserId());
+        } catch (\Throwable $error) {
+            $this->logger->warning('The file of a watched task could not be read', ['file_id' => $file->getId(), 'error' => $error->getMessage()]);
+
+            return false;
+        }
+        if ('' === trim($text) && ReaderOutage::in($details)) {
+            return false;
+        }
+        $file->setFileText($text);
+        $file->setStatus('extracted');
+        $this->entityManager->flush();
+
+        return true;
+    }
+
+    /** Files still wait for their run, for example because their watch is paused: their copies stay. */
+    public function holdForWaiting(int $now): void
+    {
+        $this->items->holdWorkingCopies($now + intdiv(self::HOLD_SECONDS, 2), $now + self::HOLD_SECONDS);
     }
 
     /** The file has had its run. It goes after a while, unless the run still waits for somebody. */

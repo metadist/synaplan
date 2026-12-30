@@ -6,7 +6,9 @@ namespace App\Repository;
 
 use App\Entity\CloudWatch;
 use App\Entity\CloudWatchItem;
+use App\Model\WatchTry;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -211,19 +213,16 @@ class CloudWatchItemRepository extends ServiceEntityRepository
     }
 
     /**
-     * Takes a queued file for this worker. Null when another worker has it or
-     * it is finished, so a message that comes twice starts nothing twice.
+     * Takes a queued file for this worker. Null when another worker has it, it
+     * is finished, or it waits for another try than this one, so a message
+     * that comes twice or late starts nothing twice and nothing too early.
      */
-    public function take(int $itemId, int $now): ?CloudWatchItem
+    public function take(int $itemId, int $now, int $attempt = 1): ?CloudWatchItem
     {
-        $taken = $this->getEntityManager()->createQuery(
-            'UPDATE '.CloudWatchItem::class.' i SET i.state = :running, i.updated = :now WHERE i.id = :id AND i.state = :queued'
-        )
-            ->setParameter('running', CloudWatchItem::STATE_RUNNING)
-            ->setParameter('now', $now)
-            ->setParameter('id', $itemId)
-            ->setParameter('queued', CloudWatchItem::STATE_QUEUED)
-            ->execute();
+        $taken = (int) $this->getEntityManager()->getConnection()->executeStatement(
+            'UPDATE BCLOUDWATCHITEMS SET BSTATE = :running, BUPDATED = :now WHERE BID = :id AND '.self::forTry($attempt),
+            ['running' => CloudWatchItem::STATE_RUNNING, 'now' => $now, 'id' => $itemId] + self::tryParameters($attempt),
+        );
         if (1 !== $taken) {
             return null;
         }
@@ -237,25 +236,100 @@ class CloudWatchItemRepository extends ServiceEntityRepository
 
     /**
      * Back into the queue after a try that did not end. False when the file
-     * is no longer with a worker. Written past the entities: after a database
-     * error they cannot be saved any more.
+     * is no longer with a worker. An interruption is remembered. Written past
+     * the entities: after a database error they cannot be saved any more.
      */
-    public function putBack(int $itemId, ?string $reason = null): bool
+    public function putBack(int $itemId, WatchTry $next): bool
     {
-        return $this->intoQueue($itemId, CloudWatchItem::STATE_RUNNING, $reason);
+        return 1 === (int) $this->getEntityManager()->getConnection()->executeStatement(
+            'UPDATE BCLOUDWATCHITEMS SET BSTATE = :queued, BUPDATED = GREATEST(BUPDATED + 1, :now), BREASON = IF(BREASON LIKE :interrupted, :again, :next) WHERE BID = :id AND BSTATE = :running',
+            [
+                'queued' => CloudWatchItem::STATE_QUEUED,
+                'now' => time(),
+                'interrupted' => WatchTry::INTERRUPTED.'%',
+                'again' => (new WatchTry($next->number, true))->reason(),
+                'next' => $next->reason(),
+                'id' => $itemId,
+                'running' => CloudWatchItem::STATE_RUNNING,
+            ],
+        );
     }
 
     /** The file waits for another one, so its place in the queue is not lost. */
-    public function keepInQueue(int $itemId): bool
-    {
-        return $this->intoQueue($itemId, CloudWatchItem::STATE_QUEUED, null);
-    }
-
-    private function intoQueue(int $itemId, string $from, ?string $reason): bool
+    public function keepInQueue(int $itemId, int $attempt = 1): bool
     {
         return 1 === (int) $this->getEntityManager()->getConnection()->executeStatement(
-            'UPDATE BCLOUDWATCHITEMS SET BSTATE = :queued, BUPDATED = GREATEST(BUPDATED + 1, :now), BREASON = COALESCE(:reason, BREASON) WHERE BID = :id AND BSTATE = :from',
-            ['queued' => CloudWatchItem::STATE_QUEUED, 'now' => time(), 'reason' => $reason, 'id' => $itemId, 'from' => $from],
+            'UPDATE BCLOUDWATCHITEMS SET BUPDATED = GREATEST(BUPDATED + 1, :now) WHERE BID = :id AND '.self::forTry($attempt),
+            ['now' => time(), 'id' => $itemId] + self::tryParameters($attempt),
+        );
+    }
+
+    /** Queued, and for this try. The first try has no reason, or that its worker ended in the middle. */
+    private static function forTry(int $attempt): string
+    {
+        return 'BSTATE = :queued AND (BREASON IN (:plain, :interrupted)'.(1 === $attempt ? ' OR BREASON IS NULL)' : ')');
+    }
+
+    /** @return array<string, string> */
+    private static function tryParameters(int $attempt): array
+    {
+        return [
+            'queued' => CloudWatchItem::STATE_QUEUED,
+            'plain' => (new WatchTry($attempt))->reason() ?? WatchTry::INTERRUPTED,
+            'interrupted' => (string) (new WatchTry($attempt, true))->reason(),
+        ];
+    }
+
+    /**
+     * Whether the cloud sent this version of a file before the other one, to
+     * any of these watches. False when one of the two was never seen: then
+     * nothing says which one is older.
+     *
+     * @param list<int> $watchIds
+     */
+    public function cameBefore(array $watchIds, string $sourceId, string $version, string $other): bool
+    {
+        if ([] === $watchIds || $version === $other) {
+            return false;
+        }
+        $first = function (string $of) use ($watchIds, $sourceId): ?int {
+            $id = $this->createQueryBuilder('i')
+                ->select('MIN(i.id)')
+                ->where('i.watchId IN (:watches)')
+                ->andWhere('i.sourceId = :source')
+                ->andWhere('i.version = :version')
+                ->setParameter('watches', $watchIds)
+                ->setParameter('source', $sourceId)
+                ->setParameter('version', $of)
+                ->getQuery()
+                ->getSingleScalarResult();
+
+            return null !== $id ? (int) $id : null;
+        };
+        $ours = $first($version);
+        $theirs = null !== $ours ? $first($other) : null;
+
+        return null !== $theirs && $ours < $theirs;
+    }
+
+    /**
+     * The copies whose run is still to come end no earlier than $until, for as
+     * long as their watch is there. Only those that end before $soon are
+     * written, so a sweep does not touch every waiting file.
+     */
+    public function holdWorkingCopies(int $soon, int $until): int
+    {
+        return (int) $this->getEntityManager()->getConnection()->executeStatement(
+            'UPDATE BFILES f INNER JOIN BCLOUDWATCHITEMS i ON i.BFILEID = f.BID INNER JOIN BCLOUDWATCHES w ON w.BID = i.BWATCHID'
+            .' SET f.BEXPIRESAT = :until'
+            .' WHERE w.BSTATE <> :stopped AND i.BSTATE IN (:open) AND f.BEPHEMERAL = 1 AND f.BEXPIRESAT < :soon',
+            [
+                'until' => $until,
+                'stopped' => CloudWatch::STATE_STOPPED,
+                'open' => [CloudWatchItem::STATE_WAITING, CloudWatchItem::STATE_QUEUED, CloudWatchItem::STATE_RUNNING],
+                'soon' => $soon,
+            ],
+            ['open' => ArrayParameterType::STRING],
         );
     }
 

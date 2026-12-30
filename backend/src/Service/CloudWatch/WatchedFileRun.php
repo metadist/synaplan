@@ -11,6 +11,7 @@ use App\Entity\File;
 use App\Entity\SavedTask;
 use App\Entity\SavedTaskRun;
 use App\Message\RunTaskOnWatchedFile;
+use App\Model\WatchTry;
 use App\Repository\CloudWatchItemRepository;
 use App\Repository\CloudWatchRepository;
 use App\Service\SavedTask\SavedTaskRunner;
@@ -24,6 +25,11 @@ use Symfony\Component\Messenger\Stamp\DelayStamp;
  *
  * The files of one task run one after the other: the first run opens the chat
  * of the task, and each failure counts towards its automatic pause.
+ *
+ * The file is read before the run starts, so a task never sends a mail about a
+ * file that no reader could read just now. Such a file is tried again, and
+ * says that it was not read after the last try. A file without text is an
+ * answer: the task runs, and its steps are told.
  *
  * A failure is a terminal state. A watch whose task is gone or no longer
  * bound to it stops here and tells the cloud why, instead of failing every
@@ -46,7 +52,7 @@ final readonly class WatchedFileRun
     ) {
     }
 
-    public function run(int $itemId, int $now): void
+    public function run(int $itemId, int $now, int $attempt = 1): void
     {
         $watchId = $this->items->find($itemId)?->getWatchId();
         $watch = null !== $watchId ? $this->watches->find($watchId) : null;
@@ -55,22 +61,22 @@ final readonly class WatchedFileRun
         }
         $lock = $this->locks->ofTask($watch);
         if (!$lock->acquire()) {
-            if ($this->items->keepInQueue($itemId)) {
-                $this->bus->dispatch(new RunTaskOnWatchedFile($itemId), [new DelayStamp(self::BUSY_MILLISECONDS)]);
+            if ($this->items->keepInQueue($itemId, $attempt)) {
+                $this->bus->dispatch(new RunTaskOnWatchedFile($itemId, $attempt), [new DelayStamp(self::BUSY_MILLISECONDS)]);
             }
 
             return;
         }
         try {
-            $this->runLocked($watch, $itemId, $now);
+            $this->runLocked($watch, $itemId, $now, $attempt);
         } finally {
             $lock->release();
         }
     }
 
-    private function runLocked(CloudWatch $watch, int $itemId, int $now): void
+    private function runLocked(CloudWatch $watch, int $itemId, int $now, int $attempt): void
     {
-        $item = $this->items->take($itemId, $now);
+        $item = $this->items->take($itemId, $now, $attempt);
         if (!$item instanceof CloudWatchItem) {
             return;
         }
@@ -83,7 +89,7 @@ final readonly class WatchedFileRun
 
             return;
         }
-        $stopped = $this->handle($watch, $item, $now);
+        $stopped = $this->handle($watch, $item, $now, $attempt);
         $this->entityManager->flush();
         if ($stopped instanceof ExternalIdentity) {
             $this->publisher->changed($watch, $stopped);
@@ -93,7 +99,7 @@ final readonly class WatchedFileRun
     /**
      * @return ExternalIdentity|null the cloud person to tell when the watch stopped
      */
-    private function handle(CloudWatch $watch, CloudWatchItem $item, int $now): ?ExternalIdentity
+    private function handle(CloudWatch $watch, CloudWatchItem $item, int $now, int $attempt): ?ExternalIdentity
     {
         $lost = $this->tasks->lostReason($watch);
         if (null !== $lost) {
@@ -113,6 +119,11 @@ final readonly class WatchedFileRun
             $item->mark(CloudWatchItem::STATE_WAITING, CloudWatchItem::REASON_LIMIT_WAITING);
             $this->entityManager->flush();
             $this->watches->tally((int) $watch->getId(), 'waiting');
+
+            return null;
+        }
+        if (!$this->file->read($file)) {
+            $this->notRead($watch, $item, $file, $now, $attempt);
 
             return null;
         }
@@ -146,6 +157,20 @@ final readonly class WatchedFileRun
         $this->file->release($file, $stillNeeded, $now);
 
         return $failed ? $this->stopWhenFailing($watch) : null;
+    }
+
+    /** No reader answered. The file goes back into the queue, or fails after the last try. */
+    private function notRead(CloudWatch $watch, CloudWatchItem $item, File $file, int $now, int $attempt): void
+    {
+        if ($attempt >= WatchTry::LAST) {
+            $this->end($watch, $item, CloudWatchItem::REASON_NOT_READ);
+            $this->file->release($file, false, $now);
+
+            return;
+        }
+        if ($this->items->putBack((int) $item->getId(), new WatchTry($attempt + 1))) {
+            $this->bus->dispatch(new RunTaskOnWatchedFile((int) $item->getId(), $attempt + 1), [new DelayStamp(1000 * WatchTry::pauseAfter($attempt))]);
+        }
     }
 
     /** The file is done, or it failed for this reason. */

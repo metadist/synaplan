@@ -18,6 +18,7 @@ final class ReaderOutageTest extends TestCase
         yield 'every reader of the chain answered' => [['strategy' => 'chain_exhausted', ReaderOutage::KEY => false], false];
         yield 'one reader of the chain is down' => [['strategy' => 'chain_exhausted', ReaderOutage::KEY => true], true];
         yield 'the reader gave an error' => [['strategy' => 'tika_failed', 'error' => 'Connection refused'], true];
+        yield 'the reader cannot read this file' => [['strategy' => 'tika_failed', 'error' => 'HTTP 422', 'refused' => true], false];
         yield 'no page got an answer' => [['strategy' => 'vision_failed'], true];
     }
 

@@ -71,6 +71,23 @@ final class TikaClientRetryTest extends TestCase
         self::assertSame(3, $requests);
     }
 
+    /** A damaged file stays damaged; a server that restarts, or that does not let Synaplan in, says nothing about the file. */
+    public function testOnlyAnAnswerAboutTheFileIsARefusal(): void
+    {
+        $refused = function (int $status): bool {
+            [, $meta] = $this->extract([new MockResponse('', ['http_code' => 200]), ...array_fill(0, 3, new MockResponse('', ['http_code' => $status]))]);
+
+            return $meta['refused'];
+        };
+
+        self::assertSame([true, true], [$refused(422), $refused(415)]);
+        self::assertSame([false, false, false, false], [$refused(401), $refused(429), $refused(500), $refused(503)]);
+
+        file_put_contents($this->file, '');
+        [, $meta] = $this->extract([new MockResponse('', ['http_code' => 200])]);
+        self::assertTrue($meta['refused'], 'An empty file was taken for an outage.');
+    }
+
     /**
      * @param list<MockResponse> $responses the health check first, then one per extraction attempt
      *

@@ -11,7 +11,6 @@ use App\Entity\PlatformInstance;
 use App\Entity\User;
 use App\Repository\CloudWatchItemRepository;
 use App\Repository\CloudWatchRepository;
-use App\Service\File\CloudFileState;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -80,16 +79,9 @@ final readonly class WatchUpload
         if (!$upload instanceof UploadedFile) {
             throw new CloudWatchException(400, 'The file itself is missing.');
         }
-        $current = $watch->isSearchable() ? $this->store->current($user, $instance, $sourceId) : null;
-        if ($current instanceof File && $current->getGroupKey() === $watch->getGroupKey() && CloudFileState::SEARCHABLE === CloudFileState::of($current, $version)) {
-            return $this->alreadySearchable($watch, $current, $sourceId, $version, $now);
-        }
-        $this->store->requireRoom($user, $size, $current);
-        foreach ($this->items->waitingForSource((int) $watch->getId(), $sourceId) as $previous) {
-            if (!$this->quiet->due($previous->getUpdated(), $now)) {
-                $previous->mark(CloudWatchItem::STATE_SKIPPED, CloudWatchItem::REASON_GONE);
-                $this->store->dropWorkingCopy($previous->getFileId());
-            }
+        $searchable = $watch->isSearchable() ? $this->store->searchableAlready($watch, $user, $instance, $sourceId, $version) : null;
+        if ($searchable instanceof File) {
+            return $this->alreadySearchable($watch, $searchable, $sourceId, $version, $now);
         }
         $claimed = $this->claim((int) $watch->getId(), $sourceId, $version, $now);
         if (!$claimed instanceof CloudWatchItem) {
@@ -99,7 +91,7 @@ final readonly class WatchUpload
         $waiting = $this->overLimit($watch, $instanceWatchIds, $now);
         try {
             $stored = $watch->isSearchable()
-                ? $this->store->searchable($watch, $user, $instance, $upload, $sourceId, $version, $name, $this->text($fields, 'path'))
+                ? $this->store->searchable($watch, $user, $instance, $upload, $sourceId, $version, $name, $this->text($fields, 'path'), $instanceWatchIds)
                 : $this->store->workingCopy($user, $instance, $upload, $sourceId, $version, $name);
         } catch (\Throwable $e) {
             $this->entityManager->remove($claimed);
@@ -107,6 +99,14 @@ final readonly class WatchUpload
             throw $e;
         }
         $item = $claimed;
+        if (null === $stored) {
+            // The cloud sent this version late: a newer one is here already.
+            $item->mark(CloudWatchItem::STATE_SKIPPED, CloudWatchItem::REASON_GONE);
+            $this->entityManager->flush();
+
+            return ['item_id' => (int) $item->getId(), 'state' => $item->getState(), 'reason' => $item->getReason()];
+        }
+        $this->leaveOutPrevious($item, $now);
         $item->setFileId($stored);
         if ($waiting) {
             $item->mark(CloudWatchItem::STATE_WAITING, CloudWatchItem::REASON_LIMIT_WAITING);
@@ -122,6 +122,20 @@ final readonly class WatchUpload
             'state' => $item->getState(),
             'reason' => $item->getReason(),
         ];
+    }
+
+    /**
+     * Versions of this file that still settle are not needed any more. Only
+     * once the new one is stored: until then the last one is all there is.
+     */
+    private function leaveOutPrevious(CloudWatchItem $new, int $now): void
+    {
+        foreach ($this->items->waitingForSource($new->getWatchId(), $new->getSourceId()) as $previous) {
+            if ($previous->getId() !== $new->getId() && !$this->quiet->due($previous->getUpdated(), $now)) {
+                $previous->mark(CloudWatchItem::STATE_SKIPPED, CloudWatchItem::REASON_GONE);
+                $this->store->dropWorkingCopy($previous->getFileId());
+            }
+        }
     }
 
     /**

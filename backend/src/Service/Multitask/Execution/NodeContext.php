@@ -7,6 +7,7 @@ namespace App\Service\Multitask\Execution;
 use App\Entity\Message;
 use App\Service\Message\AttachedFileText;
 use App\Service\Message\Chat\FreshInfoRequest;
+use App\Service\Multitask\Plan\Capability;
 use App\Service\Multitask\Plan\TaskNode;
 use App\Service\Multitask\Plan\TaskPlan;
 
@@ -107,6 +108,9 @@ final class NodeContext
      * @var array<string, TaskNode>
      */
     private array $planNodes = [];
+
+    /** @var (\Closure(string): string)|null what stands for the text of an attached file, see {@see quotingFiles()} */
+    private ?\Closure $fileQuote = null;
 
     /**
      * @param array<int, Message|array{role: string, content: string}> $thread
@@ -279,6 +283,26 @@ final class NodeContext
         return $this->planNodes[$nodeId] ?? null;
     }
 
+    /**
+     * A copy to build a prompt from: wherever a step refers to the text of an
+     * attached file, itself or through a step that extracted it, it gets what
+     * $quote makes of that text. Run the step on the original.
+     *
+     * @param \Closure(string): string $quote
+     */
+    public function quotingFiles(\Closure $quote): self
+    {
+        $copy = clone $this;
+        $copy->fileQuote = $quote;
+        foreach ($this->results as $id => $result) {
+            if (Capability::ExtractText === $this->planNode($id)?->capability && '' !== trim((string) $result->text)) {
+                $copy->results[$id] = new NodeResult($result->status, $quote((string) $result->text), $result->files, $result->metadata, $result->error);
+            }
+        }
+
+        return $copy;
+    }
+
     public function getResult(string $nodeId): ?NodeResult
     {
         return $this->results[$nodeId] ?? null;
@@ -397,7 +421,9 @@ final class NodeContext
     /** The text of the attached files; a message of an older channel carries it itself. */
     private function messageFileText(): string
     {
-        return $this->message->getFileText() ?: AttachedFileText::of($this->message);
+        $text = $this->message->getFileText() ?: AttachedFileText::of($this->message);
+
+        return null !== $this->fileQuote && '' !== $text ? ($this->fileQuote)($text) : $text;
     }
 
     /**

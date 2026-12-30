@@ -8,6 +8,7 @@ use App\Entity\CloudWatch;
 use App\Entity\CloudWatchItem;
 use App\Message\ReadWatchedFile;
 use App\Message\RunTaskOnWatchedFile;
+use App\Model\WatchTry;
 use App\Repository\CloudWatchItemRepository;
 use App\Repository\CloudWatchRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -92,10 +93,12 @@ final readonly class WatchPromoter
     private function handOn(CloudWatch $watch, CloudWatchItem $item, WatchHour $hour): ReadWatchedFile|RunTaskOnWatchedFile
     {
         $hour->use($watch);
-        $item->mark(CloudWatchItem::STATE_QUEUED, null);
+        // A file whose message was lost goes on with the try it was at.
+        $try = WatchTry::of($item->getReason());
+        $item->mark(CloudWatchItem::STATE_QUEUED, $try->reason());
 
         return $watch->isSearchable()
-            ? new ReadWatchedFile((int) $item->getId())
-            : new RunTaskOnWatchedFile((int) $item->getId());
+            ? new ReadWatchedFile((int) $item->getId(), $try->number)
+            : new RunTaskOnWatchedFile((int) $item->getId(), $try->number);
     }
 }

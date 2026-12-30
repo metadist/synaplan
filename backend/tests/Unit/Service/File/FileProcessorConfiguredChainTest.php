@@ -348,7 +348,44 @@ final class FileProcessorConfiguredChainTest extends TestCase
     {
         yield 'every reader answered' => [false, [], false];
         yield 'Tika is down' => [false, ['error' => 'Connection refused'], true];
+        yield 'Tika cannot read this file' => [false, ['error' => 'HTTP 422', 'refused' => true], false];
         yield 'a reader before Tika is down' => [true, [], true];
+    }
+
+    /** Office files go through the converter in three steps of the chain. */
+    #[DataProvider('officeSteps')]
+    public function testAConverterThatIsDownIsSaid(string $step, string $extension): void
+    {
+        $dir = sys_get_temp_dir();
+        $relative = 'chain-converter-'.uniqid('', true).'.'.$extension;
+        file_put_contents($dir.'/'.$relative, 'not a document');
+        $tika = $this->createStub(TikaClient::class);
+        $tika->method('isEnabled')->willReturn(true);
+        $tika->method('extractText')->willReturn([null, ['error' => 'HTTP 422', 'refused' => true]]);
+
+        foreach ([true, false] as $down) {
+            $converter = $this->createStub(OfficeConverterClient::class);
+            $converter->method('isEnabled')->willReturn(true);
+            $converter->method('convert')->willReturnCallback(static function (string $path, string $format, array $options = [], bool &$noAnswer = false) use ($down): ?string {
+                $noAnswer = $down;
+
+                return null;
+            });
+
+            [$text, $meta] = $this->processor($dir, [$step], tika: $tika, officeConverter: $converter)->extractText($relative, $extension, 1);
+
+            self::assertSame('', $text);
+            self::assertSame($down, ReaderOutage::in($meta));
+        }
+        @unlink($dir.'/'.$relative);
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function officeSteps(): iterable
+    {
+        yield 'an old format is made a new one' => ['office_convert', 'doc'];
+        yield 'the pages are looked at' => ['pdf_vision', 'docx'];
+        yield 'Tika reads the PDF of it' => ['tika', 'docx'];
     }
 
     public function testDoclingOnlyDoesNotFallThroughToBuiltins(): void

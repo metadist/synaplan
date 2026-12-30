@@ -9,6 +9,7 @@ use App\Entity\CloudWatchItem;
 use App\Entity\File;
 use App\Entity\User;
 use App\Message\ReadWatchedFile;
+use App\Model\WatchTry;
 use App\Repository\CloudWatchItemRepository;
 use App\Repository\CloudWatchRepository;
 use App\Repository\FileRepository;
@@ -38,13 +39,7 @@ use Symfony\Component\Messenger\Stamp\DelayStamp;
  */
 final readonly class WatchedFileReading
 {
-    public const ATTEMPTS = 5;
-    /** The try after the last one reads nothing: it says that the file could not be read. */
-    public const GIVE_UP = self::ATTEMPTS + 1;
-
     private const BUSY_MILLISECONDS = 30000;
-    /** Seconds after each try. All shorter than WatchPromoter::LOST_SECONDS, so a file that waits here is not taken for lost. */
-    private const PAUSES = [1 => 60, 2 => 300, 3 => 900, 4 => 2700];
 
     public function __construct(
         private CloudWatchItemRepository $items,
@@ -64,7 +59,7 @@ final readonly class WatchedFileReading
     {
         $fileId = $this->items->find($itemId)?->getFileId();
         if (null === $fileId) {
-            $item = $this->items->take($itemId, $now);
+            $item = $this->items->take($itemId, $now, $attempt);
             $item?->mark(CloudWatchItem::STATE_FAILED, CloudWatchItem::REASON_GONE);
             $this->entityManager->flush();
 
@@ -72,7 +67,7 @@ final readonly class WatchedFileReading
         }
         $lock = $this->locks->ofFile($fileId);
         if (!$lock->acquire()) {
-            if ($this->items->keepInQueue($itemId)) {
+            if ($this->items->keepInQueue($itemId, $attempt)) {
                 $this->bus->dispatch(new ReadWatchedFile($itemId, $attempt), [new DelayStamp(self::BUSY_MILLISECONDS)]);
             }
 
@@ -86,15 +81,15 @@ final readonly class WatchedFileReading
         } finally {
             $lock->release();
         }
-        if ($again && $attempt <= self::ATTEMPTS && $this->items->putBack($itemId)) {
-            $this->bus->dispatch(new ReadWatchedFile($itemId, $attempt + 1), [new DelayStamp(1000 * (self::PAUSES[$attempt] ?? 0))]);
+        if ($again && $attempt <= WatchTry::LAST && $this->items->putBack($itemId, new WatchTry($attempt + 1))) {
+            $this->bus->dispatch(new ReadWatchedFile($itemId, $attempt + 1), [new DelayStamp(1000 * WatchTry::pauseAfter($attempt))]);
         }
     }
 
     /** @return bool whether the file has to be tried again */
     private function readLocked(int $itemId, int $fileId, int $now, int $attempt): bool
     {
-        $item = $this->items->take($itemId, $now);
+        $item = $this->items->take($itemId, $now, $attempt);
         if (!$item instanceof CloudWatchItem) {
             return false;
         }
@@ -114,7 +109,7 @@ final readonly class WatchedFileReading
             $item->mark(CloudWatchItem::STATE_WAITING, null);
         } elseif (!$this->isCurrent($file, $item)) {
             $item->mark(CloudWatchItem::STATE_SKIPPED, CloudWatchItem::REASON_GONE);
-        } elseif ($attempt > self::ATTEMPTS) {
+        } elseif ($attempt > WatchTry::LAST && !$this->isSearchable($file, $item)) {
             $file->setStatus('error');
             $file->setVectorState(File::VECTOR_STATE_FAILED, FileFailure::NOT_SAVED);
             $this->end($watch, $item, CloudWatchItem::REASON_NOT_READ);
@@ -130,7 +125,8 @@ final readonly class WatchedFileReading
     /** @return bool whether the file has to be tried again */
     private function index(CloudWatch $watch, CloudWatchItem $item, File $file, User $user, int $attempt): bool
     {
-        if (CloudFileState::SEARCHABLE !== CloudFileState::of($file, $item->getVersion())) {
+        // Another watch may have had this version read, or this one before its worker ended.
+        if (!$this->isSearchable($file, $item)) {
             // The first try starts from nothing. A later one keeps the text the
             // one before it got, so an outage of the vectors costs no second reading.
             $this->startOver($file, $attempt > 1);
@@ -196,6 +192,11 @@ final readonly class WatchedFileReading
         $item->mark(null === $failure ? CloudWatchItem::STATE_DONE : CloudWatchItem::STATE_FAILED, $failure);
         $this->entityManager->flush();
         $this->watches->tally((int) $watch->getId(), null === $failure ? 'done' : 'failed');
+    }
+
+    private function isSearchable(File $file, CloudWatchItem $item): bool
+    {
+        return CloudFileState::SEARCHABLE === CloudFileState::of($file, $item->getVersion());
     }
 
     private function isCurrent(File $file, CloudWatchItem $item): bool
