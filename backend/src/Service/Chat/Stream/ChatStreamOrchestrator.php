@@ -16,10 +16,12 @@ use App\Service\Realtime\SseWriter;
 /**
  * Runs one streamed chat turn and narrates it as server-sent events.
  *
- *  1. A person over a limit gets the report, and nothing is stored.
+ *  1. A person over a limit gets the report, and nothing is stored, unless
+ *     the message is for the other people in the chat.
  *  2. {@see StreamTurnPreparer} loads the chat; who may not write there gets
  *     the error, and nothing else happens. Where several people write, a
- *     message may have to wait: it is stored, and its turn comes later. Then
+ *     message may have to wait: it is stored, and its turn comes later. Or it
+ *     is for the others there: it is stored, and gets no answer. Then
  *     the resumable run opens (not for incognito, which keeps nothing), so a
  *     client that reloads can re-attach.
  *  3. The preparer stores the incoming message with its files.
@@ -61,17 +63,15 @@ final readonly class ChatStreamOrchestrator
         // connection setup; `perf` reports it before `complete`.
         $perfTimer = new PerfTimer();
 
-        if (null !== $turn->rateLimitError) {
-            $sse->send('message', $turn->rateLimitError);
-
-            return;
-        }
-
         $state = new StreamTurnState($turn, $perfTimer, $this->routing->intendedChat($turn->options->modelIdAsInt(), $turn->caller->user));
         $run = null;
 
         try {
-            if ($this->preparer->admit($sse, $turn, $state)) {
+            if (null !== $turn->rateLimitError) {
+                if (!$this->preparer->storesTalk($sse, $turn, $state)) {
+                    $sse->send('message', $turn->rateLimitError);
+                }
+            } elseif ($this->preparer->admit($sse, $turn, $state)) {
                 $run = $this->openRun($sse, $turn);
                 $this->stream($sse, $turn, $state, $run);
             }

@@ -22,7 +22,8 @@ use Symfony\Component\Messenger\Stamp\DelayStamp;
  * Who may write in a chat, and whose turn it is where several people do.
  * Answers come one after the other there: a message that comes in while
  * another answer is being written, or while others wait, is stored and waits
- * as well. {@see WaitingAnswers} answers it when the chat is free.
+ * as well. {@see WaitingAnswers} answers it when the chat is free. What people
+ * say to each other there gets no answer ({@see TalkAmongPeople}).
  *
  * In a chat one person writes in there is no such order. It is not locked,
  * and nobody looks whether an answer is being written.
@@ -44,6 +45,7 @@ final readonly class SharedChatTurns
         private EntityManagerInterface $em,
         private MessageBusInterface $bus,
         private LoggerInterface $logger,
+        private TalkAmongPeople $talk,
     ) {
     }
 
@@ -87,6 +89,25 @@ final readonly class SharedChatTurns
                 $this->logger->warning('A shared chat was not unlocked', ['chat_id' => $chat->getId(), 'exception' => $e]);
             }
         };
+    }
+
+    /** Whether the message is for the others in the chat and not for the AI. Ask only while the chat is locked. */
+    public function isTalk(StreamTurnRequest $turn, Chat $chat, ?int $repliesTo): bool
+    {
+        return $this->talk->has($turn, $chat, $repliesTo);
+    }
+
+    /** What this turn words differently, when that was said to the others too: the same message gets the new words. */
+    public function reworded(StreamTurnRequest $turn, Chat $chat): ?Message
+    {
+        return $this->talk->reworded($turn, $chat);
+    }
+
+    /** The stored message gets no answer and waits for none, also while another answer is being written. */
+    public function keepTalk(Message $message, bool $reworded): void
+    {
+        $this->talk->keep($message, $reworded);
+        $this->announce($message);
     }
 
     public function isBusy(Chat $chat): bool

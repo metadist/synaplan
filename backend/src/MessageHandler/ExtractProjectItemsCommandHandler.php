@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\MessageHandler;
 
 use App\Message\ExtractProjectItemsCommand;
+use App\Message\ExtractProjectItemsFromTalkCommand;
 use App\Message\ExtractProjectItemsWhileAskingCommand;
 use App\Service\Project\Board\ProjectBoardExtractor;
 use Psr\Log\LoggerInterface;
@@ -42,6 +43,13 @@ final readonly class ExtractProjectItemsCommandHandler
     public function whileAsking(ExtractProjectItemsWhileAskingCommand $command): void
     {
         $this->locked($command->chatId, fn (): array => $this->extractor->whileAsking($command->chatId, $command->userId, $command->runId, $command->asked, $command->answered));
+    }
+
+    /** No answer comes: the person spoke to the others in the chat. */
+    #[AsMessageHandler]
+    public function fromTalk(ExtractProjectItemsFromTalkCommand $command): void
+    {
+        $this->locked($command->chatId, fn (): array => $this->extractor->afterTalk($command->chatId, $command->userId, $command->messageId, $command->reworded));
     }
 
     /**

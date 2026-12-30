@@ -161,6 +161,7 @@ export function useTurnRewrites(options: TurnRewriteOptions) {
     await options.stream(content, {
       ...options.standingChoice(),
       fileIds: savedFileIds(message),
+      asksAi: true,
     })
   }
 
@@ -173,7 +174,7 @@ export function useTurnRewrites(options: TurnRewriteOptions) {
       [...history.messages].reverse().find((m) => m.taskPlan && isOwnTurn(m, auth.user?.id ?? null))
     const index = plan ? history.messages.indexOf(plan) : -1
     const question = index >= 0 ? questionBefore(history.messages, index) : null
-    await options.stream(prompt.trim(), { fileIds: savedFileIds(question) })
+    await options.stream(prompt.trim(), { fileIds: savedFileIds(question), asksAi: true })
   }
 
   /** One failed plan step again with another model; the rest of the turn stays. */

@@ -370,7 +370,15 @@
       "onlyCanAnswer": "Bunu yalnızca {name} yanıtlayabilir.",
       "andMore": "{names} ve {count} kişi daha",
       "writers": "{names} burada yazıyor.",
-      "notUsed": "Anılar ve bağlı uygulamalar burada kullanılmaz."
+      "notUsed": "Anılar ve bağlı uygulamalar burada kullanılmaz.",
+      "aiHandle": "YZ",
+      "askAi": "Yanıt için {'@'}{handle} yazın.",
+      "reply": "Yanıtla",
+      "anAnswer": "bir yanıt",
+      "mentionHint": "Yapay zekâyı, bir kişiyi veya dosyayı seçip Enter'a basın",
+      "mentionNothing": "Sonuç bulunamadı",
+      "mentionAi": "Bu mesajı yanıtlar",
+      "mentionPerson": "Bu sohbette yazıyor"
     }
   },
   "moderation": {

@@ -182,7 +182,7 @@ final class SharedChatStopTest extends KernelTestCase
             caller: new StreamCaller($person, 'en', clientCountry: 'DE', clientTimezone: 'Europe/Berlin'),
             chatId: (string) $this->chat->getId(),
             trackId: (string) $this->track,
-            input: new StreamUserInput($text, [], null, null),
+            input: new StreamUserInput($text, [], null, null, asksAi: true),
             options: new StreamTurnOptions(),
         );
         ob_start();

@@ -28,7 +28,8 @@ use Psr\Log\LoggerInterface;
  * Sets a streamed turn up before the model runs: the chat, the answer to
  * continue, the quoted source, the incoming message with its files, and the
  * processing options for the message pipeline. In a chat several people
- * write in, a message may have to wait for its turn ({@see SharedChatTurns}).
+ * write in, a message may have to wait for its turn, or may not be for the AI
+ * at all ({@see SharedChatTurns}).
  *
  * An incognito turn stays in memory: no chat is loaded and the incoming
  * message is never persisted, so every write below is guarded.
@@ -95,17 +96,32 @@ final readonly class StreamTurnPreparer
     }
 
     /**
+     * What a person says to the others in the chat asks no model, so somebody
+     * over a limit may still say it.
+     *
+     * @return bool true when the message is stored and the client got the event that says so
+     */
+    public function storesTalk(SseWriter $sse, StreamTurnRequest $turn, StreamTurnState $state): bool
+    {
+        $chat = $turn->incognito ? null : $this->em->getRepository(Chat::class)->find((int) $turn->chatId);
+        if (!$chat instanceof Chat || !$this->turns->mayWrite($turn->caller, $chat) || !$this->turns->takesTurns($turn, $chat)) {
+            return false;
+        }
+        $state->chat = $chat;
+
+        return $this->mayWriteOnceLocked($turn, $state, $chat) && $this->isStoredAsTalk($sse, $turn, $state, $chat);
+    }
+
+    /**
      * Where several people write, one answer comes after the other. A message
      * that comes too early is stored and seen like any other; a worker
      * answers it when its turn comes. The chat stays locked until this turn
      * has its message stored, so of two people who write in the same moment
-     * one is first. The other had to wait for that, so the right to write is
-     * asked once more.
+     * one is first.
      */
     private function isNext(SseWriter $sse, StreamTurnRequest $turn, StreamTurnState $state, Chat $chat): bool
     {
-        $state->unlock = $this->turns->lock($chat);
-        if (!$this->turns->mayWrite($turn->caller, $chat)) {
+        if (!$this->mayWriteOnceLocked($turn, $state, $chat)) {
             $sse->send('error', ['error' => self::NO_ACCESS]);
 
             return false;
@@ -114,6 +130,9 @@ final readonly class StreamTurnPreparer
             $state->incoming = $this->turns->claim($turn->input->waitingMessageId, $chat);
 
             return null !== $state->incoming;
+        }
+        if ($this->isStoredAsTalk($sse, $turn, $state, $chat)) {
+            return false;
         }
         if ($this->turns->isFree($chat)) {
             $this->turns->closeBrokenOff($chat);
@@ -126,7 +145,6 @@ final readonly class StreamTurnPreparer
             return false;
         }
 
-        $state->quotedMessageId = $this->provenQuoteSource($turn, $state);
         $this->createIncoming($turn, $state, Message::STATUS_WAITING);
         if ($this->attachFiles($sse, $turn, $state)) {
             $message = $state->incoming();
@@ -135,6 +153,43 @@ final readonly class StreamTurnPreparer
         }
 
         return false;
+    }
+
+    /** Getting the lock can take a while, so the right to write is asked once more behind it. */
+    private function mayWriteOnceLocked(StreamTurnRequest $turn, StreamTurnState $state, Chat $chat): bool
+    {
+        $state->unlock = $this->turns->lock($chat);
+
+        return $this->turns->mayWrite($turn->caller, $chat);
+    }
+
+    /**
+     * A message for the others is stored and shown, and that is all of it.
+     * Said again in other words, it stays the message it was: a second one
+     * would hide what its author said since.
+     *
+     * @return bool false when the message is for the AI, and nothing happened yet
+     */
+    private function isStoredAsTalk(SseWriter $sse, StreamTurnRequest $turn, StreamTurnState $state, Chat $chat): bool
+    {
+        $state->quotedMessageId = $this->provenQuoteSource($turn, $state);
+        if (!$this->turns->isTalk($turn, $chat, $state->quotedMessageId)) {
+            return false;
+        }
+        $reworded = $this->turns->reworded($turn, $chat);
+        if (null === $reworded) {
+            $this->createIncoming($turn, $state, 'complete');
+        } else {
+            $state->incoming = $reworded->setText($state->messageText);
+            $this->em->flush();
+        }
+        if ($this->attachFiles($sse, $turn, $state)) {
+            $message = $state->incoming();
+            $this->turns->keepTalk($message, null !== $reworded);
+            $sse->send('message_stored', ['messageId' => $message->getId(), 'chatId' => $message->getChatId(), 'trackId' => $turn->trackId]);
+        }
+
+        return true;
     }
 
     /**

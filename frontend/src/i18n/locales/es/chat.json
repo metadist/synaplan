@@ -370,7 +370,15 @@
       "onlyCanAnswer": "Solo {name} puede responder.",
       "andMore": "{names} y {count} más",
       "writers": "{names} escriben aquí.",
-      "notUsed": "Aquí no se usan recuerdos ni aplicaciones conectadas."
+      "notUsed": "Aquí no se usan recuerdos ni aplicaciones conectadas.",
+      "aiHandle": "IA",
+      "askAi": "Escribe {'@'}{handle} para obtener una respuesta.",
+      "reply": "Responder",
+      "anAnswer": "una respuesta",
+      "mentionHint": "Elige la IA, una persona o un archivo y pulsa Intro",
+      "mentionNothing": "No se ha encontrado nada",
+      "mentionAi": "Responde a este mensaje",
+      "mentionPerson": "Escribe en este chat"
     }
   },
   "moderation": {

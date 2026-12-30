@@ -139,6 +139,7 @@
           :visible="mentionPaletteVisible"
           :query="mentionQuery"
           @select="handleMentionSelect"
+          @mention="(handle) => finishMention(withHandle(message, handle))"
           @close="mentionPaletteVisible = false"
         />
 
@@ -518,6 +519,8 @@ import { Icon } from '@iconify/vue'
 import Textarea from './Textarea.vue'
 import CommandPalette from './CommandPalette.vue'
 import FileMentionPalette from './FileMentionPalette.vue'
+import { useMentionTargets } from '@/composables/useMentionTargets'
+import { withHandle, withoutMention } from '@/utils/mention'
 import ToolsDropdown from './ToolsDropdown.vue'
 import ToolBadge from './ToolBadge.vue'
 import DesktopJobCard from './DesktopJobCard.vue'
@@ -707,6 +710,7 @@ const paletteRef = ref<InstanceType<typeof CommandPalette> | null>(null)
 const mentionPaletteVisible = ref(false)
 const mentionPaletteRef = ref<InstanceType<typeof FileMentionPalette> | null>(null)
 const mentionQuery = ref('')
+const { mentionQuery: mentionQueryOf } = useMentionTargets()
 const textareaRef = ref<InstanceType<typeof Textarea> | null>(null)
 
 bindComposerTyping(
@@ -1205,19 +1209,14 @@ watch(
       paletteVisible.value = false
     }
 
-    // Detect @mention trigger: match @ preceded by start-of-string or whitespace, at end of input.
-    // The mention palette lists the user's knowledge-base files via the
-    // auth-guarded /api/v1/files endpoint. Opening it as a guest returns 401
-    // and the http client force-redirects to /login (issue #1037). Guests have
-    // no knowledge-base files anyway, so we never open the palette for them and
-    // let "@" stay as plain text (e.g. when typing an email address). Gate on
-    // authentication rather than the isGuestMode prop, which can still be false
-    // at mount while the guest session is initializing.
-    const mentionMatch = newValue.match(/(?:^|\s)@(\S*)$/)
-    if (mentionMatch && !paletteVisible.value && authStore.isAuthenticated) {
-      mentionQuery.value = mentionMatch[1]
+    // The mention palette lists files via the auth-guarded /api/v1/files: opened
+    // for a guest it would redirect to /login (issue #1037). Gate on
+    // authentication, because isGuestMode can still be false at mount.
+    const mention = mentionQueryOf(newValue)
+    if (mention !== null && !paletteVisible.value && authStore.isAuthenticated) {
+      mentionQuery.value = mention
       mentionPaletteVisible.value = true
-    } else if (!mentionMatch) {
+    } else if (mention === null) {
       mentionPaletteVisible.value = false
       mentionQuery.value = ''
     }
@@ -1475,14 +1474,14 @@ const handleMentionSelect = (file: FileItem) => {
     success(t('fileMention.fileAttached', { name: file.filename }))
   }
 
-  // Remove the @query text from the message
-  message.value = message.value.replace(/(?:^|\s)@\S*$/, '').trimEnd()
+  finishMention(withoutMention(message.value))
+}
+
+const finishMention = (text: string) => {
+  message.value = text
   mentionPaletteVisible.value = false
   mentionQuery.value = ''
-
-  nextTick(() => {
-    textareaRef.value?.focus()
-  })
+  nextTick(() => textareaRef.value?.focus())
 }
 
 const handleFileSelect = async (event: Event) => {

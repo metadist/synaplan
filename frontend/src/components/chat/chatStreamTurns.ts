@@ -39,6 +39,8 @@ export interface StreamTurnOptions {
   fileIds?: number[]
   voiceReply?: boolean
   isAgain?: boolean
+  /** Sent by a control that asks the AI: it is answered whoever else is in the chat. */
+  asksAi?: boolean
   /** Record this answer as a version once the server has saved it. */
   linkVersion?: VersionLink
   ragGroupKey?: string
@@ -227,6 +229,17 @@ export function memberTurnFor(
         ctx.shared.askedAgain.delete(turn.trackId)
         void hooks.reloadEditedTranscript(chatId)
       },
+      saidToOthers: () => {
+        void ctx.shared.loadMembers()
+        // A new wording has gone into the message it changes; and a page that
+        // did not know of the others yet has to learn that they are here.
+        if (linkVersion?.kind === 'edit' || !ctx.shared.active) {
+          ctx.shared.askedAgain.delete(turn.trackId)
+          void hooks.reloadEditedTranscript(chatId)
+        } else {
+          ctx.shared.lookNow()
+        }
+      },
       busyRefused: (text) => refuseBusyTurn(text, ctx.t, hooks.chatInput(), busyCurrent),
       scheduleMemoryPoll: (messageId) => {
         // Nothing is remembered from a chat several people write in.
@@ -291,6 +304,7 @@ export function memberStreamRequest(
     fileIds: options?.fileIds || [],
     voiceReply: options?.voiceReply,
     isAgain: options?.isAgain,
+    asksAi: options?.asksAi,
     againOf: options?.linkVersion?.kind === 'again' ? options.linkVersion.previousId : undefined,
     editOf: options?.linkVersion?.kind === 'edit' ? options.linkVersion.previousId : undefined,
     ragGroupKey: options?.ragGroupKey,

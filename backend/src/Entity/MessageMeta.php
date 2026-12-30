@@ -17,6 +17,9 @@ class MessageMeta
     /** Set on a message written while several people write in its chat: what it asks for may go on there. */
     public const KEY_SHARED = 'shared';
 
+    /** Set on what a person said to the others in a chat several people write in: the AI was not asked and gave no answer. */
+    public const KEY_AMONG_PEOPLE = 'among_people';
+
     /** Set once per chat, on the message whose file found the chat's project full. */
     public const KEY_PROJECT_FULL = 'project_full';
 

@@ -141,7 +141,7 @@ describe('useTurnRewrites', () => {
     expect(options.stream).toHaveBeenCalledWith('First', { modelId: 2, isAgain: true })
     await rewrites.retry(history.messages[0], 'First')
     expect(history.clearMessageError).toHaveBeenCalledWith('q1')
-    expect(options.stream).toHaveBeenLastCalledWith('First', { fileIds: [3] })
+    expect(options.stream).toHaveBeenLastCalledWith('First', { fileIds: [3], asksAi: true })
   })
 
   it('retries after a limit with the files and what the composer shows', async () => {
@@ -151,6 +151,7 @@ describe('useTurnRewrites', () => {
       modelId: 7,
       includeReasoning: true,
       fileIds: [3],
+      asksAi: true,
     })
   })
 
@@ -162,17 +163,17 @@ describe('useTurnRewrites', () => {
       question('q2', 'Now', [3]),
     ]
     await rewrites.retry(history.messages[2], 'Now')
-    expect(options.stream).toHaveBeenLastCalledWith('Now', { fileIds: [3] })
+    expect(options.stream).toHaveBeenLastCalledWith('Now', { fileIds: [3], asksAi: true })
     history.messages = [question('q1', 'Earlier', [8]), answer('a1', 11), question('q2', 'Now')]
     await rewrites.retry(history.messages[2], 'Now')
-    expect(options.stream).toHaveBeenLastCalledWith('Now', { fileIds: [] })
+    expect(options.stream).toHaveBeenLastCalledWith('Now', { fileIds: [], asksAi: true })
   })
 
   it('sends a plan step follow-up with the plan question files, never for a guest', async () => {
     history.messages = [question('q1', 'Plan', [5]), answer('a1', 11, { taskPlan: {} as never })]
     const { rewrites, options } = setup()
     await rewrites.followUpStep('  Next  ')
-    expect(options.stream).toHaveBeenCalledWith('Next', { fileIds: [5] })
+    expect(options.stream).toHaveBeenCalledWith('Next', { fileIds: [5], asksAi: true })
     const guest = setup({ guest: true })
     await guest.rewrites.followUpStep('Next')
     await guest.rewrites.retryStep({ prompt: 'p', modelId: 2 })

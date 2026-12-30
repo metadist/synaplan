@@ -161,6 +161,13 @@ describe('TogetherLine', () => {
     expect(mounted(TogetherLine).text()).toBe('Memories and connected apps are not used here.')
   })
 
+  it('says how to ask the AI only while somebody else may write here', async () => {
+    expect(mounted(TogetherLine).text()).toContain('Write @AI for an answer.')
+    api.members.mockResolvedValue([person(ANA, 'Ana', 'owner'), person(BEN, 'Ben', 'former')])
+    await useSharedChatStore().loadMembers()
+    expect(mounted(TogetherLine).find('[data-testid="together-ask-ai"]').exists()).toBe(false)
+  })
+
   it('counts the people who do not fit', async () => {
     api.members.mockResolvedValue(['A', 'B', 'C', 'D', 'E', 'F'].map((n, i) => person(i + 1, n)))
     await useSharedChatStore().loadMembers()

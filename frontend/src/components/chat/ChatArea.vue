@@ -68,6 +68,7 @@
         :busy="turns.isStreaming.value || runWorking"
         @pick="(prompt) => chatInputRef?.submitText(prompt)"
         @reattach-file="reattachMessageFile"
+        @reply-to="composerDock?.replyTo($event)"
       />
     </div>
 

@@ -6392,3 +6392,30 @@ The flag migration that turns projects and mails as files on is #3778.
     writer has it open, difficult names, five languages at 320 px.
   - **For PJ20:** a project itself cannot be shared yet, so "the chat leaves
     its project" has a test and no walk with a member of the project.
+- **PJ59: the AI answers when it is asked** (branch
+  `feat/projects-ai-when-asked`, the same flag, off). G39 met.
+  - **The rule** is `03` §24.1. `ProjectChatAddressing` reads the text
+    (handles in any casing; quotes, code and pasted text left out),
+    `TalkAmongPeople` decides for a turn, `ChatMembers::othersWhoMayWrite()`
+    says who else may write now. `MessageProcessor` and `TurnDispatcher` are
+    unchanged.
+  - **The corpus of G39**: 60 messages, twelve in each of five languages, in
+    `ProjectChatAddressingTest`.
+  - **A message for the others** is stored with `among_people`, seen live,
+    does not wait for a running answer, and calls no chat model. The stream
+    ends with `message_stored` (owner's yes, 2026-12-30: a new end event in
+    the existing stream, no new route, no schema change).
+  - **The board** learns from it, the owner's messages only (owner's
+    decision, 2026-12-30, until PJ20), with the line and Undo under the
+    message.
+  - **What the AI reads later:** the messages stand in the history with the
+    names in front. Between two answers people can say a lot, so in a chat of
+    several people up to 12,000 characters stand in for a summary that is not
+    written yet (3,000 in any other chat). No model is called for it.
+  - **On the screen:** `@` lists the AI, the people and the files in one
+    list; "Reply" under an answer; the line above the message field says how
+    to ask the AI. An ordinary chat and a project chat of one person are
+    unchanged.
+  - **Left as it is:** a call over the voice gateway and the older routes
+    `/messages/send` and `/messages/enqueue` speak to the AI by themselves.
+    The project brief is not updated from talk alone.

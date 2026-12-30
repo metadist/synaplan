@@ -370,7 +370,15 @@
       "onlyCanAnswer": "Only {name} can answer this.",
       "andMore": "{names} and {count} more",
       "writers": "{names} write here.",
-      "notUsed": "Memories and connected apps are not used here."
+      "notUsed": "Memories and connected apps are not used here.",
+      "aiHandle": "AI",
+      "askAi": "Write {'@'}{handle} for an answer.",
+      "reply": "Reply",
+      "anAnswer": "an answer",
+      "mentionHint": "Pick the AI, a person or a file, then press Enter",
+      "mentionNothing": "Nothing found",
+      "mentionAi": "Answers this message",
+      "mentionPerson": "Writes in this chat"
     }
   },
   "moderation": {

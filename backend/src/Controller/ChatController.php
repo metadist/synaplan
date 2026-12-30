@@ -680,6 +680,7 @@ class ChatController extends AbstractController
                                     new OA\Property(property: 'waiting', type: 'boolean', example: false, description: 'True on a message whose answer has not started yet, because another answer in the chat comes first. Only in a chat several people write in.'),
                                     new OA\Property(property: 'unanswered', type: 'boolean', example: false, description: 'True on a message that gets no answer, because its person may no longer write here or the answer broke off. Only in a chat several people write in.'),
                                     new OA\Property(property: 'stopped', type: 'boolean', example: false, description: 'True on a message its person took back or whose answer they stopped. Only in a chat several people write in.'),
+                                    new OA\Property(property: 'amongPeople', type: 'boolean', example: false, description: 'True on a message its person wrote to the others and not to the AI, so it has no answer. Only in a chat several people write in.'),
                                     new OA\Property(property: 'trackId', type: 'integer', example: 1767000000000, description: 'The turn of its person: a message and its answer have the same number. Only in a chat several people write in.'),
                                 ]
                             )

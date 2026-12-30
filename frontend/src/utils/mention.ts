@@ -1,0 +1,28 @@
+/**
+ * The "@" somebody is typing at the end of a message. In a chat several
+ * people write in, it calls the AI or a person; everywhere it finds a file.
+ */
+const OPEN_MENTION = /(?:^|\s)@(\S*)$/
+
+/** What the AI is called by, as the server knows it (`ProjectChatAddressing::HANDLES`). */
+export const AI_HANDLES = ['ai', 'ki', 'ia', 'yz', 'synaplan'] as const
+
+/** What stands behind that "@"; null when the message does not end with one. */
+export function openMention(text: string): string | null {
+  return text.match(OPEN_MENTION)?.[1] ?? null
+}
+
+/** The message without it: a file is attached, not written. */
+export function withoutMention(text: string): string {
+  return text.replace(OPEN_MENTION, '').trimEnd()
+}
+
+/** The message with the whole handle in its place, ready to write on. */
+export function withHandle(text: string, handle: string): string {
+  return text.replace(/@\S*$/, () => `@${handle} `)
+}
+
+/** The AI is called already, with or without a comma behind it: there is nothing left to pick. */
+export function isAiHandle(query: string): boolean {
+  return (AI_HANDLES as readonly string[]).includes(query.toLowerCase().replace(/\p{P}+$/u, ''))
+}

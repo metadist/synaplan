@@ -10,6 +10,7 @@ use App\Entity\Message;
 use App\Repository\ChatSummaryRepository;
 use App\Repository\ConfigRepository;
 use App\Repository\MessageRepository;
+use App\Service\Chat\Shared\SharedChats;
 use App\Service\Message\ConversationSummaryConfigService;
 use App\Service\Message\ConversationSummaryService;
 use App\Service\ModelConfigService;
@@ -95,7 +96,7 @@ class ConversationSummaryServiceTest extends TestCase
     /**
      * @param array<string, string> $configOverrides
      */
-    private function makeService(array $configOverrides = []): ConversationSummaryService
+    private function makeService(array $configOverrides = [], ?SharedChats $shared = null): ConversationSummaryService
     {
         $repo = $this->createStub(ConfigRepository::class);
         $repo->method('getValue')->willReturnCallback(
@@ -110,6 +111,7 @@ class ConversationSummaryServiceTest extends TestCase
             $this->chatSummaryRepository,
             $this->cache,
             new NullLogger(),
+            $shared,
         );
     }
 
@@ -226,6 +228,32 @@ class ConversationSummaryServiceTest extends TestCase
         self::assertStringContainsString('not yet condensed', $result->summary);
         self::assertStringContainsString('message-24', $result->summary);
         self::assertStringContainsString('message-25', $result->summary);
+    }
+
+    /** People can say a lot to each other between two answers, and the store is brought up to date after an answer only. */
+    public function testWhatSeveralPeopleSaidSinceTheLastAnswerIsReadFromItsEnd(): void
+    {
+        $chat = $this->makeShortWindow(1, 300);
+        $this->messageRepository->method('findIdBefore')->willReturn(285);
+        $limits = [];
+        $this->messageRepository->method('findMessagesBetween')->willReturnCallback(static function (int $userId, int $chatId, int $after, int $upTo, int $limit = 0) use ($chat, &$limits): array {
+            $limits[] = $limit;
+
+            return array_slice($chat, 0, 285);
+        });
+        $this->aiFacade->expects($this->never())->method('chat');
+        $shared = $this->createStub(SharedChats::class);
+        $shared->method('countsId')->willReturn(true);
+        $shared->method('named')->willReturnArgument(1);
+
+        $alone = (string) $this->makeService()->buildRollingContext(array_slice($chat, -15), 300, 7, 100)->summary;
+        $together = (string) $this->makeService(shared: $shared)->buildRollingContext(array_slice($chat, -15), 300, 7, 100)->summary;
+
+        self::assertSame([20, 150], $limits);
+        self::assertLessThan(4000, mb_strlen($alone));
+        self::assertGreaterThan(8000, mb_strlen($together));
+        self::assertStringContainsString('message-285 ', $together, 'the newest words count');
+        self::assertStringNotContainsString('message-1 ', $together);
     }
 
     public function testRefreshBootstrapsFromScratch(): void
