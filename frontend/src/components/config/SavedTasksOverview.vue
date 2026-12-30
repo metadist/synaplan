@@ -151,6 +151,7 @@ const sharedTasks = computed(() =>
       consecutiveFailures: 0,
       autoPaused: false,
       stoppedAgent: null,
+      agent: null,
       summary: { key: 'config.savedTasks.summary.simple', params: { when: 'manual' } },
       instructionPreview: null,
       delivery: 'reply',

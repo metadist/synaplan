@@ -84,7 +84,7 @@ class TestProvider implements ChatProviderInterface, ToolCallingChatProviderInte
             return $toolResponse;
         }
         $schema = $options['structured_output'] ?? null;
-        $research = TestResearchStages::answer($messages, $schema instanceof StructuredOutputSchema ? $schema : null);
+        $research = TestDescribedAgent::answer($messages) ?? TestResearchStages::answer($messages, $schema instanceof StructuredOutputSchema ? $schema : null);
         if (null !== $research) {
             return $this->wrapChatText($research);
         }

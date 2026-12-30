@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
 import { createI18n } from 'vue-i18n'
 import AssistantTestPanel from '@/components/assistants/AssistantTestPanel.vue'
+import { useAgentBuilder } from '@/composables/useAgentBuilder'
 import { emptyAgentDraft } from '@/services/api/agentsApi'
 import { useAgentsStore } from '@/stores/agents'
 import { useAuthStore } from '@/stores/auth'
@@ -79,6 +80,58 @@ describe('AssistantTestPanel', () => {
         message: 'hello draft',
       })
     )
+  })
+
+  it('offers what the agent is asked for and sends it with one click', async () => {
+    const wrapper = mountPanel()
+    const store = useAgentsStore()
+    const draft = emptyAgentDraft()
+    draft.behaviour.greeting = 'Hi, I collect news.'
+    draft.behaviour.starterPrompts = ['What is new?']
+    draft.triggers.schedules = [
+      { id: 'sch-1', enabled: true, instruction: 'Collect the news' },
+    ] as never
+    store.current = { ...store.current!, draft }
+    await nextTick()
+    expect(wrapper.get('[data-testid="section-test-suggestions"]').text()).toContain(
+      'Hi, I collect news.'
+    )
+
+    await wrapper.get('[data-testid="btn-test-suggestion-0"]').trigger('click')
+    expect(chatApi.streamMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ message: 'Collect the news', webSearch: true, draft: true })
+    )
+    expect(wrapper.find('[data-testid="section-test-suggestions"]').exists()).toBe(false)
+  })
+
+  it('tries what the card asks for once the edits are saved, and starts over for another agent', async () => {
+    const wrapper = mountPanel()
+    const store = useAgentsStore()
+    let saved: () => void = () => {}
+    vi.spyOn(store, 'flushSave').mockReturnValue(new Promise((resolve) => (saved = resolve)))
+    vi.mocked(chatApi.streamMessage).mockClear()
+
+    useAgentBuilder().tryNow({ text: 'What is new?', searches: false })
+    await flushPromises()
+    expect(chatApi.streamMessage).not.toHaveBeenCalled()
+
+    saved()
+    await flushPromises()
+    const sent = vi.mocked(chatApi.streamMessage).mock.calls[0]?.[0]
+    expect(sent).toMatchObject({ message: 'What is new?', agentId: 7 })
+    expect(sent).not.toHaveProperty('webSearch')
+
+    store.current = { ...store.current!, id: 8 }
+    await nextTick()
+    expect(wrapper.get('[data-testid="list-test-messages"]').text()).not.toContain('What is new?')
+  })
+
+  it('puts the cursor into the field when there is nothing to try yet', async () => {
+    const wrapper = mountPanel(true)
+    useAgentBuilder().tryNow(null)
+    await flushPromises()
+    expect(document.activeElement).toBe(wrapper.get('[data-testid="input-test-message"]').element)
+    wrapper.unmount()
   })
 
   it('keeps the input focused after sending', async () => {

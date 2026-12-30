@@ -43,6 +43,15 @@ final class SavedTaskSerializerTest extends TestCase
         );
     }
 
+    public function testAnAgentsScheduleShowsWhatItIsAskedNotWhoTheAgentIs(): void
+    {
+        $this->prompts->method('find')->willReturn($this->prompt('You are a friendly news editor.'));
+        $task = new SavedTask(1, 12, 'Morning news');
+        $task->setGraph(['version' => 1, 'instruction' => 'Mail me the open-source news.', 'nodes' => []]);
+
+        self::assertSame('Mail me the open-source news.', $this->serializer->task($task)['instructionPreview']);
+    }
+
     #[DataProvider('agentsOfATask')]
     public function testATaskSaysHowItsAgentIsStopped(?string $agentStatus, ?string $expected): void
     {

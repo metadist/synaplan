@@ -261,6 +261,13 @@ agent's own schedule or mail rule into the task again and turns it on, so
 another trigger, or a task turned off, lasts until the next publish. A publish
 that would change nothing is refused and leaves the tasks as they are.
 
+Deleting the task on the tasks page turns the schedule or mail rule off on the
+agent too, and the page says so before it deletes. No later publish or restore
+makes the task again until the schedule is turned on again on the agent's page.
+Where the result goes is one choice as well: changed on the task, it is changed
+on the agent. A schedule that was removed on the agent leaves its task turned
+off with its run history, and the task says that the agent no longer uses it.
+
 Restoring an archived agent does the same with what its published version
 says: every schedule and mail rule that is on there runs again, also one that
 was off on the tasks page before the agent was archived. Before it publishes or

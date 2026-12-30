@@ -303,6 +303,16 @@ const EXPECTED_MINIMUM: readonly ExpectedMinimum[] = [
     namespaces: ['tools', 'config', 'assistants'],
     reason: 'app panels reuse connection/key labels (config) and the assistant picker (assistants)',
   },
+  {
+    path: '/tasks',
+    namespaces: ['config', 'assistants'],
+    reason: 'the card of a task says when its agent runs it, in the words of agentTriggerText.ts',
+  },
+  {
+    path: '/ai/models',
+    namespaces: ['config', 'assistants'],
+    reason: 'the topics tab shows the same card of a task',
+  },
 ]
 
 function srcFiles(dir: string): string[] {

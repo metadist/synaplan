@@ -98,7 +98,12 @@ final readonly class SavedTaskResumeReply
     {
         $content = is_string($assembled['content'] ?? null) ? trim($assembled['content']) : '';
 
-        return $this->resultMail->deliver($task, $user, '' !== $content ? $content : $report);
+        if ('' === $content) {
+            return $this->resultMail->deliver($task, $user, $report);
+        }
+        $metadata = is_array($assembled['metadata'] ?? null) ? $assembled['metadata'] : [];
+
+        return $this->resultMail->deliver($task, $user, $content, RunWebSearch::found($metadata));
     }
 
     /**

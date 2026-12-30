@@ -20,7 +20,10 @@ test.describe('@ci Agents knowledge upload', () => {
       timeout: TIMEOUTS.STANDARD,
     })
     await page.getByTestId('card-template-empty').click()
+    await page.getByTestId('input-start-task').fill('Answer from the files I add')
+    await page.getByTestId('btn-start-create').click()
     await expect(page).toHaveURL(/\/ai\/agents\/\d+/, { timeout: TIMEOUTS.STANDARD })
+    await page.getByTestId('details-builder-more').locator('> summary').click()
     await expect(page.getByTestId('section-builder-knowledge')).toBeVisible({
       timeout: TIMEOUTS.STANDARD,
     })
