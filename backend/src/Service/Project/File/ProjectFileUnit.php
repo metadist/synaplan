@@ -70,7 +70,7 @@ final readonly class ProjectFileUnit
 
     private function work(Project $project, File $file, ProjectFile $row, User $user): void
     {
-        if (ProjectSourcePresenter::isUnread($file, null) && !$this->reader->read($project, $file, $row, $user)) {
+        if (ProjectSourcePresenter::needsReading($file, $row) && !$this->reader->read($project, $file, $row, $user)) {
             return;
         }
         if (File::VECTOR_STATE_VECTORIZED !== $file->getVectorState() && !$this->reader->index($project, $file, $row, $user)) {

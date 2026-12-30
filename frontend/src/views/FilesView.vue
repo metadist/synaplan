@@ -878,7 +878,7 @@
                   <div
                     v-for="file in paginatedFiles"
                     :key="file.id"
-                    class="flex items-center gap-1.5 sm:gap-2 p-2.5 sm:p-3 rounded-xl border border-light-border/15 dark:border-dark-border/5 hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors"
+                    class="flex flex-wrap items-center gap-1.5 sm:gap-2 p-2.5 sm:p-3 rounded-xl border border-light-border/15 dark:border-dark-border/5 hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors"
                     data-testid="item-file"
                   >
                     <input
@@ -893,7 +893,7 @@
                     >
                       <Icon :icon="getFileIcon(file.filename)" class="w-4 h-4" />
                     </div>
-                    <div class="flex-1 min-w-0">
+                    <div class="flex-1 min-w-32">
                       <p class="text-xs font-medium txt-primary truncate" :title="file.filename">
                         {{ displayName(file) }}
                       </p>
@@ -909,8 +909,11 @@
                           @open="enterFolder"
                         />
                       </div>
+                      <p v-if="file.vector_state === 'failed'" class="mt-1 type-meta txt-secondary">
+                        {{ refusal.ofStored(file.failure) ?? $t('files.help.failed') }}
+                      </p>
                     </div>
-                    <div class="flex items-center gap-0 shrink-0">
+                    <div class="flex items-center gap-0 shrink-0 ml-auto">
                       <FolderMoveMenu
                         :open="folderMenuOpen === file.id"
                         :folders="displayedFolders"
@@ -1149,7 +1152,7 @@
                 <div
                   v-for="file in paginatedFiles"
                   :key="file.id"
-                  class="flex items-center gap-1.5 sm:gap-2 p-2.5 sm:p-3 rounded-xl border border-light-border/15 dark:border-dark-border/5 hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors"
+                  class="flex flex-wrap items-center gap-1.5 sm:gap-2 p-2.5 sm:p-3 rounded-xl border border-light-border/15 dark:border-dark-border/5 hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors"
                   data-testid="item-file"
                 >
                   <input
@@ -1164,7 +1167,7 @@
                   >
                     <Icon :icon="getFileIcon(file.filename)" class="w-4 h-4" />
                   </div>
-                  <div class="flex-1 min-w-0">
+                  <div class="flex-1 min-w-32">
                     <p class="text-xs font-medium txt-primary truncate" :title="file.filename">
                       {{ displayName(file) }}
                     </p>
@@ -1174,8 +1177,11 @@
                         formatFileSize(file.file_size)
                       }}</span>
                     </div>
+                    <p v-if="file.vector_state === 'failed'" class="mt-1 type-meta txt-secondary">
+                      {{ refusal.ofStored(file.failure) ?? $t('files.help.failed') }}
+                    </p>
                   </div>
-                  <div class="flex items-center gap-0 shrink-0">
+                  <div class="flex items-center gap-0 shrink-0 ml-auto">
                     <FolderMoveMenu
                       v-if="!openSharedFolder"
                       :open="folderMenuOpen === file.id"
@@ -1413,10 +1419,11 @@ import {
   previewIconForName,
 } from '@/services/filePreview'
 import { isDocumentToolsEnabled } from '@/composables/useDocumentToolsFeature'
-import { filesAccept, notStored, unreadUploads } from '@/utils/uploadAccept'
+import { filesAccept, notStored } from '@/utils/uploadAccept'
 import { isModuleConfigured } from '@/composables/useModuleFeature'
 import { useNotification } from '@/composables/useNotification'
 import { useUploadRefusal } from '@/composables/useFileRefusal'
+import { useFilesBeingRead } from '@/composables/useFilesBeingRead'
 import { useNotionFilePush } from '@/composables/useNotionFilePush'
 import { useDialog } from '@/composables/useDialog'
 import { ApiError } from '@/services/api/httpClient'
@@ -1862,7 +1869,7 @@ const moveFileToFolder = async (fileId: number, folderName: string) => {
     await loadFileGroups()
     await loadFiles()
   } catch (err: unknown) {
-    showError(getErrorMessage(err) || 'Failed to move file')
+    refusal.sayRequest(err, 'files.moveFailed')
   }
 }
 
@@ -1884,7 +1891,9 @@ const describeAndSort = async (file: FileItem) => {
       ? await filesService.indexPromptFile(file.id)
       : await filesService.describeVectorizeSortFile(file.id)
     if (res.success) {
-      if (res.groupKey) {
+      if (res.pending) {
+        showSuccess(t('files.describeSortPending'))
+      } else if (res.groupKey) {
         showSuccess(t('files.describeSortDoneGroup', { group: res.groupKey }))
       } else {
         showSuccess(t('files.describeSortDone'))
@@ -1911,7 +1920,7 @@ const removeFileFromFolder = async (fileId: number) => {
     await loadFileGroups()
     await loadFiles()
   } catch (err: unknown) {
-    showError(getErrorMessage(err) || 'Failed to remove file from folder')
+    refusal.sayRequest(err, 'files.removeFromFolderFailed')
   }
 }
 
@@ -2085,7 +2094,7 @@ function cancelUpload(): void {
 const showWhatArrived = async (result?: UploadResponse): Promise<void> => {
   if (result) {
     refusal.sayFiles(result.errors)
-    unreadUploads(result).forEach((line) => showError(line))
+    refusal.sayUnread(result.files)
   }
   await Promise.all([loadFileGroups(), loadFiles()])
   if (storageWidget.value) await storageWidget.value.refresh()
@@ -2181,9 +2190,10 @@ const activeListFilters = () => {
   }
 }
 
-const loadFiles = async (page = currentPage.value) => {
+const loadFiles = async (page = currentPage.value, quiet = false) => {
+  if (quiet && isLoading.value) return
   const seq = ++loadFilesSeq
-  isLoading.value = true
+  isLoading.value = !quiet
 
   const { groupKey, sharedFolder, ...listingFilters } = activeListFilters()
 
@@ -2213,7 +2223,7 @@ const loadFiles = async (page = currentPage.value) => {
     totalCount.value = response.pagination.total
     currentPage.value = response.pagination.page
   } catch (error: unknown) {
-    if (seq !== loadFilesSeq) return
+    if (seq !== loadFilesSeq || quiet) return
     console.error('Failed to load files:', error)
 
     const msg = getErrorMessage(error) ?? ''
@@ -2221,7 +2231,7 @@ const loadFiles = async (page = currentPage.value) => {
       files.value = []
       totalCount.value = 0
     } else {
-      showError('Failed to load files')
+      showError(t('files.loadFailed'))
     }
   } finally {
     if (seq === loadFilesSeq) {
@@ -2229,6 +2239,8 @@ const loadFiles = async (page = currentPage.value) => {
     }
   }
 }
+
+useFilesBeingRead(files, () => loadFiles(currentPage.value, true))
 
 const onSearchInput = () => {
   if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
@@ -2442,12 +2454,12 @@ const confirmDeleteSelected = async () => {
     const successCount = results.filter((r) => r.success).length
     const failCount = results.filter((r) => !r.success).length
 
-    if (successCount > 0) {
-      showSuccess(`Deleted ${successCount} file(s)`)
+    if (failCount === 0) {
+      showSuccess(t('fileSelection.bulkDeleteSuccess', { count: successCount }))
     }
 
     if (failCount > 0) {
-      showError(`Failed to delete ${failCount} file(s)`)
+      showError(t('fileSelection.bulkDeletePartial', { success: successCount, failed: failCount }))
     }
 
     selectedFileIds.value = []
@@ -2456,7 +2468,7 @@ const confirmDeleteSelected = async () => {
     if (storageWidget.value) await storageWidget.value.refresh()
   } catch (error) {
     console.error('Delete error:', error)
-    showError('Failed to delete files')
+    showError(t('fileSelection.deleteFailed'))
   } finally {
     isDeletingFiles.value = false
     isDeleteSelectedOpen.value = false
@@ -2477,13 +2489,13 @@ const confirmDelete = async () => {
   isDeletingFiles.value = true
   try {
     await filesService.deleteFile(fileToDelete.value)
-    showSuccess('File deleted successfully')
+    showSuccess(t('fileSelection.fileDeleted'))
     await loadFiles()
     await loadFileGroups()
     if (storageWidget.value) await storageWidget.value.refresh()
   } catch (error) {
     console.error('Delete error:', error)
-    showError('Failed to delete file')
+    showError(t('fileSelection.deleteFailed'))
   } finally {
     isDeletingFiles.value = false
     isConfirmOpen.value = false
@@ -2604,10 +2616,10 @@ const closeModal = () => {
 const downloadFile = async (fileId: number, filename: string) => {
   try {
     await filesService.downloadFile(fileId, filename)
-    showSuccess('File downloaded successfully')
+    showSuccess(t('files.downloaded'))
   } catch (error) {
     console.error('Download error:', error)
-    showError('Failed to download file')
+    showError(t('files.downloadFailed'))
   }
 }
 

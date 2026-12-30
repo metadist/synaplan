@@ -77,7 +77,7 @@ final readonly class MailFileIntake
                     $leftOut[] = new LeftOut($attachment->name, \sprintf(LeftOut::TREE_FULL, MailFilesConfig::TREE_MAX_FILES));
                     continue;
                 }
-                $refusal = $this->store($attachment, $mail, $user, $processLevel, ($options->mail->depth ?? 0) + 1, $budget);
+                $refusal = $this->store($attachment, $mail, $user, $processLevel, ($options->mail->depth ?? 0) + 1, $budget, $options->indexUntil);
                 if (null === $refusal) {
                     $stored[] = $attachment->name;
                 } else {
@@ -137,14 +137,14 @@ final readonly class MailFileIntake
     /**
      * @return string|null why the attachment was not stored, null when it was
      */
-    private function store(MailAttachment $attachment, File $mail, User $user, string $processLevel, int $depth, MailBudget $budget): ?string
+    private function store(MailAttachment $attachment, File $mail, User $user, string $processLevel, int $depth, MailBudget $budget, ?float $indexUntil): ?string
     {
         $upload = new UploadedFile($attachment->tempPath, $attachment->name, $attachment->mime, null, true);
-        $options = new UploadOptions(
+        $options = (new UploadOptions(
             source: self::SOURCE,
             sourceId: (string) $mail->getId(),
             mail: new MailLineage($depth, $budget, $mail->isEphemeral()),
-        );
+        ))->indexedBy($indexUntil);
 
         try {
             $result = ($this->uploader)()->uploadBatch([$upload], $user, $mail->getGroupKey(), $processLevel, $options);

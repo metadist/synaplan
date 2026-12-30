@@ -10,7 +10,9 @@ use App\Entity\File;
 use App\Entity\Message;
 use App\Entity\Project;
 use App\Entity\User;
+use App\Repository\FileListRowQuery;
 use App\Repository\FileRepository;
+use App\Repository\StaleFileQuery;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
@@ -51,6 +53,67 @@ class FileRepositoryTest extends KernelTestCase
         $this->em->flush();
 
         parent::tearDown();
+    }
+
+    public function testAListedFileBringsItsTextOnlyWhenAsked(): void
+    {
+        $user = $this->createUser('file-text-'.bin2hex(random_bytes(4)));
+        $file = $this->storedFile($user, 'vectorized', str_repeat('ä', 300));
+        $id = (int) $file->getId();
+        $this->em->clear();
+
+        $listed = $this->repository->findByUserPaginated((int) $user->getId(), null, 0, 50)['files'][0];
+        $text = new \ReflectionProperty(File::class, 'fileText');
+        self::assertTrue($text->isLazy($listed));
+
+        $query = new FileListRowQuery($this->em->getConnection());
+        $head = $query->heads([$id])[$id];
+        self::assertSame(str_repeat('ä', 200), $head->text);
+        self::assertSame(600, $head->bytes);
+
+        $query->storeVectorState($listed->setChunkCount(3)->setVectorState(File::VECTOR_STATE_VECTORIZED));
+        $query->storeVectorState($listed->setStatus('error')->setChunkCount(9));
+        $query->storeMissingGroupKey($id, 'Letters');
+        $query->storeMissingGroupKey($id, 'Other');
+        self::assertTrue($text->isLazy($listed));
+        $this->em->clear();
+        $stored = $this->em->find(File::class, $id);
+        self::assertSame(3, $stored->getChunkCount(), 'the second change belonged to a state the file is not in');
+        self::assertSame(File::VECTOR_STATE_VECTORIZED, $stored->getVectorState());
+        self::assertSame('Letters', $stored->getGroupKey());
+        self::assertSame(str_repeat('ä', 300), $stored->getFileText());
+        $this->toRemove = [$this->em->find(User::class, $user->getId()), $stored];
+    }
+
+    public function testOnlyFilesWithoutASignAreStale(): void
+    {
+        $user = $this->createUser('file-text-'.bin2hex(random_bytes(4)));
+        $dead = $this->storedFile($user, 'extracting', 'a')->setUpdatedAt(1000);
+        $alive = $this->storedFile($user, 'extracting', 'b')->setUpdatedAt(3000);
+        $done = $this->storedFile($user, 'vectorized', 'c')->setUpdatedAt(1000);
+        $this->em->flush();
+
+        $found = iterator_to_array((new StaleFileQuery($this->em))->find(2000, ['extracting'], 200), false);
+
+        self::assertContains($dead, $found);
+        self::assertNotContains($alive, $found);
+        self::assertNotContains($done, $found);
+    }
+
+    private function storedFile(User $user, string $status, string $text): File
+    {
+        $file = new File();
+        $file->setUserId((int) $user->getId());
+        $file->setFileName('a.txt');
+        $file->setFilePath('a.txt');
+        $file->setFileType('txt');
+        $file->setStatus($status);
+        $file->setFileText($text);
+        $this->em->persist($file);
+        $this->em->flush();
+        $this->toRemove[] = $file;
+
+        return $file;
     }
 
     public function testFindFilesByChatIdReturnsEmptyForInvalidChatId(): void

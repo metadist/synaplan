@@ -172,6 +172,12 @@
     "describeSortAction": "Yapay zekâ ile aranabilir yap",
     "describeSortDone": "Artık yapay zekâ ile aranabilir.",
     "describeSortDoneGroup": "Artık yapay zekâ ile aranabilir · \"{group}\" içine eklendi.",
+    "describeSortPending": "Bu dosya büyük. Arka planda okunuyor ve bitince aranabilir olacak.",
+    "moveFailed": "Dosya taşınamadı. Lütfen tekrar dene.",
+    "removeFromFolderFailed": "Dosya klasörden çıkarılamadı. Lütfen tekrar dene.",
+    "loadFailed": "Dosyaların yüklenemedi. Lütfen tekrar dene.",
+    "downloaded": "Dosya indirildi",
+    "contentFailed": "Bu dosyanın metni yüklenemedi. Lütfen tekrar dene.",
     "describeSortFailed": "Bu dosya aranabilir yapılamadı.",
     "voiceMemo": "Sesli not",
     "voiceMemoNamed": "Sesli not · {time}",
@@ -374,7 +380,11 @@
       "page_unsupported": "Bu bağlantı metin içeren bir sayfaya gitmiyor. Bir dosyaya gidiyorsa dosyayı indirip buraya yükle.",
       "page_no_text": "Bu sayfada metin bulunamadı. Gerekeni kopyalayıp kendin ekle.",
       "page_unreachable": "Bu sayfaya ulaşılamadı. Adresi kontrol et ya da daha sonra tekrar dene.",
-      "not_saved": "Metin kaydedilemedi. Daha sonra tekrar dene."
+      "not_saved": "Metin kaydedilemedi. Daha sonra tekrar dene.",
+      "interrupted": "Bu dosyanın okunması bitmeden durdu. Tekrar dene.",
+      "too_much_text": "Bu dosyada tek seferde okunabilecekten fazla metin var. Daha küçük dosyalara böl.",
+      "file_missing": "Kaydedilen dosya artık yok. Yeniden yükle.",
+      "unknown": "Bu okunamadı. Tekrar deneyebilirsin."
     },
     "refusal": {
       "limit": {
@@ -389,6 +399,7 @@
         "only": "Depolama alanın dolu. Yer açmak için dosya sil."
       },
       "budget": "Kullanım bütçen tükendi. Yeniden bütçe olduğunda dosyalar tekrar okunabilir.",
+      "reading": "Bu dosya hâlâ okunuyor. Bitmesini bekle.",
       "limitOrBudget": "Dosya okuma limitin doldu veya kullanım bütçen tükendi.",
       "names": "{names} ve bir dosya daha | {names} ve {n} dosya daha",
       "file": {

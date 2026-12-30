@@ -76,7 +76,7 @@ final class VectorizationServiceTimeLimitTest extends TestCase
         $modelConfig = $this->createStub(ModelConfigService::class);
         $modelConfig->method('getDefaultModel')->willReturn(99);
         $chunker = $this->createStub(TextChunker::class);
-        $chunker->method('chunkify')->willReturn([['content' => 'chunk one', 'start_line' => 1, 'end_line' => 1]]);
+        $chunker->method('eachChunk')->willReturnCallback(static fn (): \Generator => yield from [['content' => 'chunk one', 'start_line' => 1, 'end_line' => 1]]);
         $ai = $this->createStub(AiFacade::class);
         $ai->method('embedBatch')->willReturn([
             'embeddings' => [array_fill(0, 1024, 0.1)],

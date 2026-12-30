@@ -7,7 +7,10 @@ namespace App\Service\File;
 use App\Entity\File;
 use App\Entity\User;
 use App\Model\FileCategory;
+use App\Model\FileIndexingRow;
 use App\Repository\FileRepository;
+use App\Service\File\Index\FileIndexer;
+use App\Service\File\Index\IndexRequest;
 use App\Service\File\Mail\MailFileIntake;
 use App\Service\File\Mail\MailFilesConfig;
 use App\Service\File\Office\DocumentThumbnailDispatcher;
@@ -23,7 +26,7 @@ final readonly class FileUploadService
     public function __construct(
         private FileStorageService $storageService,
         private FileProcessor $fileProcessor,
-        private VectorizationService $vectorizationService,
+        private FileIndexer $indexer,
         private VectorStorageFacade $vectorStorageFacade,
         private StorageQuotaService $storageQuotaService,
         private RateLimitService $rateLimitService,
@@ -45,7 +48,7 @@ final readonly class FileUploadService
      */
     public function uploadBatch(array $uploadedFiles, User $user, ?string $groupKey, string $processLevel, ?UploadOptions $options = null): array
     {
-        $options ??= new UploadOptions();
+        $options = ($options ?? new UploadOptions())->indexedBy(FileIndexer::deadline());
         $startTime = microtime(true);
         $results = [];
         $errors = [];
@@ -302,26 +305,8 @@ final readonly class FileUploadService
 
         $extractedText = $file->getFileText();
         if (in_array($processLevel, ['vectorize', 'full'], true) && '' !== trim($extractedText)) {
-            $result = $this->vectorize(
-                $file,
-                $extractedText,
-                $user,
-                $groupKey,
-                $fileExtension,
-                $result,
-                is_string($result['extraction_markdown'] ?? null) ? $result['extraction_markdown'] : null,
-                $options->vectorizeModelId,
-            );
-
-            // Delete-after-embed (CORE-4): when the caller does not want the
-            // binary retained, drop it once vectors exist. We keep the row, the
-            // extracted text and the vectors, so RAG + re-vectorize (from stored
-            // text) still work while the external system stays the source of
-            // truth for the binary.
-            if (!$options->retainSource && ($result['vectorized'] ?? false)) {
-                $this->discardStoredBinary($file);
-                $result['source_retained'] = false;
-            }
+            $markdown = $result['extraction_markdown'] ?? null;
+            $result = $this->vectorize($file, $user, $groupKey ?? '', $fileExtension, $result, is_string($markdown) ? $markdown : null, $options);
         }
 
         if ('full' === $processLevel) {
@@ -341,25 +326,30 @@ final readonly class FileUploadService
     }
 
     private const EMPTY_DOCUMENT_EXTRACT = 'Unable to extract information from this file.';
+    private const NOT_INDEXED = 'The text of the file could not be made searchable.';
+    /** @var array{success: false, error: string, errorType: string, code: string} */
+    private const ALREADY_READING = ['success' => false, 'error' => 'The file is still being read.', 'errorType' => 'already_reading', 'code' => 'already_reading'];
+    /** @var array{success: false, error: string, errorType: string, code: string} */
+    private const FILE_MISSING = ['success' => false, 'error' => 'File not found on disk', 'errorType' => 'not_found', 'code' => FileFailure::FILE_MISSING];
 
     /**
      * Empty extract is a terminal failure: never mark the file vectorized with
      * 0 chunks (that showed as "Ready for chat" with nothing to find).
      *
-     * @return array{success: false, status: 'error', error: string}
+     * @return array{success: false, status: 'error', error: string, code: string}
      */
     private function failEmptyExtract(File $file, string $fileExtension, ?string $reason = null): array
     {
         $media = FileProcessor::isTranscribableMediaExtension($fileExtension);
-        $file->setStatus('error');
-        $file->setVectorState(File::VECTOR_STATE_FAILED, FileFailure::of($reason, $media));
+        $code = FileFailure::of($reason, $media);
+        $file->markReadFailed($code);
         $this->em->flush();
 
         $error = $reason ?? ($media
             ? 'Transcription produced no text — the file may be silent or in an unsupported codec.'
             : self::EMPTY_DOCUMENT_EXTRACT);
 
-        return ['success' => false, 'status' => 'error', 'error' => $error];
+        return ['success' => false, 'status' => 'error', 'error' => $error, 'code' => $code];
     }
 
     /**
@@ -471,27 +461,6 @@ final readonly class FileUploadService
     }
 
     /**
-     * Discard the stored binary for a delete-after-embed upload, keeping the
-     * BFILES row, extracted text and vectors intact (CORE-4 retain_source=0).
-     */
-    private function discardStoredBinary(File $file): void
-    {
-        $path = $file->getFilePath();
-        if ('' === $path) {
-            return;
-        }
-
-        try {
-            $this->storageService->deleteFile($path);
-        } catch (\Throwable $e) {
-            $this->logger->warning('FileUploadService: delete-after-embed binary discard failed', [
-                'file_id' => $file->getId(),
-                'error' => $e->getMessage(),
-            ]);
-        }
-    }
-
-    /**
      * @return array<string, mixed>
      */
     private function extractText(
@@ -503,6 +472,9 @@ final readonly class FileUploadService
         UploadOptions $options,
     ): array {
         try {
+            // Said before the work: a process that dies in it leaves a file the reaper ends.
+            $file->setStatus('extracting');
+            $this->em->flush();
             [$extractedText, $extractMeta] = $this->read($file, $user, $fileExtension, $processLevel, $options);
             $file->setFileText($extractedText);
 
@@ -537,12 +509,11 @@ final readonly class FileUploadService
                 'error' => $e->getMessage(),
             ]);
 
-            $file->setStatus('error');
-            $this->em->flush();
+            $this->failRead($file, $e);
 
             // The row is stored: it is answered with the failure on it, in the sentence
             // of an empty extract, never as a refused upload. What broke is in the log.
-            return array_merge($result, ['success' => true, 'status' => 'error', 'extracted_text_length' => 0, 'error' => self::EMPTY_DOCUMENT_EXTRACT]);
+            return array_merge($result, ['success' => true, 'status' => 'error', 'extracted_text_length' => 0, 'error' => self::EMPTY_DOCUMENT_EXTRACT, 'code' => FileFailure::ofError($e)]);
         }
 
         return $result;
@@ -556,50 +527,43 @@ final readonly class FileUploadService
             : $this->fileProcessor->extractText($file->getFilePath(), $extension, $user->getId(), $describe);
     }
 
+    private function failRead(File $file, \Throwable $e): void
+    {
+        $file->markReadFailed(FileFailure::ofError($e));
+        $this->em->flush();
+    }
+
     /**
+     * Delete-after-embed (CORE-4, `retainSource` false): the binary goes once
+     * the text is in the index. The row, the text and the index entries stay,
+     * so search and indexing again still work.
+     *
+     * @param array<string, mixed> $result
+     *
      * @return array<string, mixed>
      */
-    private function vectorize(
-        File $file,
-        string $extractedText,
-        User $user,
-        ?string $groupKey,
-        string $fileExtension,
-        array $result,
-        ?string $markdown = null,
-        ?int $embeddingModelId = null,
-    ): array {
-        try {
-            $vectorResult = $this->vectorizationService->vectorizeAndStore(
-                $extractedText,
-                $user->getId(),
-                $file->getId(),
-                $groupKey ?? '',
-                FileHelper::getFileTypeCode($fileExtension),
-                $markdown,
-                $embeddingModelId,
-            );
-
-            if ($vectorResult['success']) {
-                $file->markVectorized();
-                $this->em->flush();
-                $result['chunks_created'] = $vectorResult['chunks_created'];
-                $result['vectorized'] = true;
-            } else {
-                $this->logger->warning('FileUploadService: Vectorization failed', [
-                    'file_id' => $file->getId(),
-                    'error' => $vectorResult['error'],
-                ]);
-                $result['vectorized'] = false;
-                $result['vectorization_error'] = $vectorResult['error'];
-            }
-        } catch (\Throwable $e) {
-            $this->logger->error('FileUploadService: Vectorization exception', [
-                'file_id' => $file->getId(),
-                'error' => $e->getMessage(),
-            ]);
-            $result['vectorized'] = false;
-            $result['vectorization_error'] = $e->getMessage();
+    private function vectorize(File $file, User $user, string $groupKey, string $fileExtension, array $result, ?string $markdown, UploadOptions $options): array
+    {
+        $indexed = $this->indexer->index($file, new IndexRequest(
+            $file->getFileText(),
+            (int) $user->getId(),
+            $groupKey,
+            FileHelper::getFileTypeCode($fileExtension),
+            $markdown,
+            $options->vectorizeModelId,
+            $options->indexUntil,
+            $options->retainSource,
+        ));
+        $result['vectorized'] = $indexed->success && !$indexed->pending;
+        if (!$indexed->success) {
+            return [...$result, 'vectorization_error' => self::NOT_INDEXED, 'code' => FileFailure::NOT_SAVED];
+        }
+        $result['chunks_created'] = $indexed->chunks;
+        if ($indexed->pending) {
+            // The rest is indexed in the background; the file's own status says when it is done.
+            $result['status'] = $file->getStatus();
+        } elseif (!$options->retainSource) {
+            $result['source_retained'] = false;
         }
 
         return $result;
@@ -617,7 +581,7 @@ final readonly class FileUploadService
         }
 
         if ('error' === $file->getStatus()) {
-            return ['success' => false, 'status' => 'error', 'error' => 'File is in error state'];
+            return array_filter(['success' => false, 'status' => 'error', 'error' => 'File is in error state', 'code' => $file->getFailure()], static fn (mixed $value): bool => null !== $value);
         }
 
         $fileExtension = strtolower($file->getFileType() ?: (string) pathinfo($file->getFilePath(), PATHINFO_EXTENSION));
@@ -648,14 +612,13 @@ final readonly class FileUploadService
                 $file->setStatus('extracted');
                 $this->em->flush();
             } catch (\Throwable $e) {
-                $file->setStatus('error');
-                $this->em->flush();
+                $this->failRead($file, $e);
                 $this->logger->error('FileUploadService: Async extraction failed', [
                     'file_id' => $file->getId(),
                     'error' => $e->getMessage(),
                 ]);
 
-                return ['success' => false, 'status' => 'error', 'error' => 'Text extraction failed: '.$e->getMessage()];
+                return ['success' => false, 'status' => 'error', 'error' => self::EMPTY_DOCUMENT_EXTRACT, 'code' => FileFailure::ofError($e)];
             }
         }
 
@@ -664,66 +627,45 @@ final readonly class FileUploadService
             return $this->failEmptyExtract($file, $fileExtension, $extractMeta['failure'] ?? null);
         }
 
-        $file->setStatus('vectorizing');
-        $this->em->flush();
-
-        $groupKey = $file->getGroupKey() ?? '';
-
-        try {
-            $vectorResult = $this->vectorizationService->vectorizeAndStore(
-                $extractedText,
-                $user->getId(),
-                $file->getId(),
-                $groupKey,
-                FileHelper::getFileTypeCode($fileExtension),
-                $this->markdownFromMeta($extractMeta),
-                $hints?->vectorizeModelId,
-            );
-
-            if ($vectorResult['success']) {
-                $file->markVectorized();
-                $this->em->flush();
-
-                // Dedup on (user_id, file_id) — issue #887 RAG double-count.
-                $this->rateLimitService->recordFileAnalysisOnce($user, (int) $file->getId(), [
-                    'filename' => $file->getFileName(),
-                    'source' => 'WEB_ASYNC',
-                ]);
-
-                return [
-                    'success' => true,
-                    'status' => 'vectorized',
-                    'extracted_text_length' => strlen($extractedText),
-                    'chunks_created' => $vectorResult['chunks_created'],
-                ];
-            }
-
-            $file->setStatus('extracted');
-            $this->em->flush();
-
-            return ['success' => false, 'status' => 'extracted', 'error' => $vectorResult['error'] ?? 'Vectorization failed'];
-        } catch (\Throwable $e) {
-            $file->setStatus('extracted');
-            $this->em->flush();
-            $this->logger->error('FileUploadService: Async vectorization failed', [
-                'file_id' => $file->getId(),
-                'error' => $e->getMessage(),
-            ]);
-
-            return ['success' => false, 'status' => 'extracted', 'error' => 'Vectorization failed: '.$e->getMessage()];
+        $indexed = $this->indexer->index($file, new IndexRequest(
+            $extractedText,
+            (int) $user->getId(),
+            $file->getGroupKey() ?? '',
+            FileHelper::getFileTypeCode($fileExtension),
+            $this->markdownFromMeta($extractMeta),
+            $hints?->vectorizeModelId,
+            usageSource: 'WEB_ASYNC',
+            readerId: $user->getId(),
+        ));
+        if (!$indexed->success) {
+            return ['success' => false, 'status' => $file->getStatus(), 'error' => self::NOT_INDEXED, 'code' => FileFailure::NOT_SAVED];
         }
+
+        return [
+            'success' => true,
+            'status' => $file->getStatus(),
+            'extracted_text_length' => strlen($extractedText),
+            'chunks_created' => $indexed->chunks,
+        ];
     }
 
     /**
      * Delete existing vectors, re-extract text if needed, and re-vectorize.
      *
-     * @return array{success: bool, status?: string, error?: string, errorType?: string, chunksCreated?: int, extractedTextLength?: int, groupKey?: string, provider?: string}
+     * @return array{success: bool, pending?: bool, status?: string, error?: string, errorType?: string, code?: string, chunksCreated?: int, extractedTextLength?: int, groupKey?: string, provider?: string}
      */
     public function reVectorize(File $file, User $user, string $groupKey): array
     {
         if ('' !== $groupKey && 'DEFAULT' !== $groupKey) {
             $file->setGroupKey($groupKey);
             $this->em->flush();
+        }
+        if (FileIndexingRow::STATUS === $file->getStatus()) {
+            // The run that indexes it takes the new folder over.
+            return ['success' => true, 'pending' => true, 'status' => $file->getStatus(), 'groupKey' => $groupKey, 'chunksCreated' => $file->getChunkCount()];
+        }
+        if ('extracting' === $file->getStatus()) {
+            return self::ALREADY_READING;
         }
 
         $this->vectorStorageFacade->deleteByFile($user->getId(), $file->getId());
@@ -747,7 +689,7 @@ final readonly class FileUploadService
         if ('' === trim($extractedText)) {
             $absolutePath = $this->storageService->getAbsolutePath($file->getFilePath());
             if (!FileHelper::fileExistsNfs($absolutePath)) {
-                return ['success' => false, 'error' => 'File not found on disk', 'errorType' => 'not_found'];
+                return self::FILE_MISSING;
             }
 
             try {
@@ -756,7 +698,7 @@ final readonly class FileUploadService
                 $file->setStatus('extracted');
                 $this->em->flush();
             } catch (\Throwable $e) {
-                return ['success' => false, 'error' => 'Text extraction failed: '.$e->getMessage(), 'errorType' => 'extraction_failed'];
+                return $this->readBroke($file, $e);
             }
         }
 
@@ -764,35 +706,43 @@ final readonly class FileUploadService
             return ['errorType' => 'empty_content'] + $this->failEmptyExtract($file, $fileExtension, $extractMeta['failure'] ?? null);
         }
 
-        try {
-            $vectorResult = $this->vectorizationService->vectorizeAndStore(
-                $extractedText,
-                $user->getId(),
-                $file->getId(),
-                $groupKey,
-                FileHelper::getFileTypeCode($fileExtension),
-                $this->markdownFromMeta($extractMeta),
-            );
-
-            if ($vectorResult['success']) {
-                $file->markVectorized();
-                // Fresh vectors clear any prior "source changed" marker (CORE-4).
-                $file->setStale(false);
-                $this->em->flush();
-
-                return [
-                    'success' => true,
-                    'chunksCreated' => $vectorResult['chunks_created'],
-                    'extractedTextLength' => strlen($extractedText),
-                    'groupKey' => $groupKey,
-                    'provider' => $vectorResult['provider'] ?? 'unknown',
-                ];
-            }
-
-            return ['success' => false, 'error' => 'Vectorization failed: '.($vectorResult['error'] ?? 'Unknown error')];
-        } catch (\Throwable $e) {
-            return ['success' => false, 'error' => 'Vectorization failed: '.$e->getMessage()];
+        // A new index clears any prior "source changed" marker (CORE-4).
+        $file->setStale(false);
+        $indexed = $this->indexer->index($file, new IndexRequest(
+            $extractedText,
+            (int) $user->getId(),
+            $groupKey,
+            FileHelper::getFileTypeCode($fileExtension),
+            $this->markdownFromMeta($extractMeta),
+        ));
+        if (!$indexed->success) {
+            return self::notIndexed();
         }
+
+        return [
+            'success' => true,
+            'pending' => $indexed->pending,
+            'status' => $file->getStatus(),
+            'chunksCreated' => $indexed->chunks,
+            'extractedTextLength' => strlen($extractedText),
+            'groupKey' => $indexed->groupKey,
+            'provider' => $indexed->provider,
+        ];
+    }
+
+    /** @return array{success: false, error: string, errorType: string, code: string} */
+    private function readBroke(File $file, \Throwable $e): array
+    {
+        $this->logger->error('FileUploadService: Reading the file failed', ['file_id' => $file->getId(), 'error' => $e->getMessage()]);
+        $this->failRead($file, $e);
+
+        return ['success' => false, 'error' => self::EMPTY_DOCUMENT_EXTRACT, 'errorType' => 'extraction_failed', 'code' => FileFailure::ofError($e)];
+    }
+
+    /** @return array{success: false, error: string, errorType: string, code: string} */
+    private static function notIndexed(): array
+    {
+        return ['success' => false, 'error' => self::NOT_INDEXED, 'errorType' => 'vectorization_failed', 'code' => FileFailure::NOT_SAVED];
     }
 
     /**
@@ -802,10 +752,13 @@ final readonly class FileUploadService
      * file the result into an AI-chosen knowledge group when the user has not
      * already picked one. Idempotent — existing vectors are cleared first.
      *
-     * @return array{success: bool, error?: string, errorType?: string, code?: string, resetAt?: int, chunksCreated?: int, extractedTextLength?: int, groupKey?: string}
+     * @return array{success: bool, pending?: bool, status?: string, error?: string, errorType?: string, code?: string, resetAt?: int, chunksCreated?: int, extractedTextLength?: int, groupKey?: string}
      */
     public function describeVectorizeAndSort(File $file, User $user): array
     {
+        if (in_array($file->getStatus(), ['extracting', FileIndexingRow::STATUS], true)) {
+            return self::ALREADY_READING;
+        }
         $refusal = FileReadingLimit::refusal($this->rateLimitService, $user);
         if (null !== $refusal) {
             return ['success' => false, 'errorType' => 'rate_limited', ...$refusal];
@@ -813,7 +766,7 @@ final readonly class FileUploadService
 
         $absolutePath = $this->storageService->getAbsolutePath($file->getFilePath());
         if (!FileHelper::fileExistsNfs($absolutePath)) {
-            return ['success' => false, 'error' => 'File not found on disk', 'errorType' => 'not_found'];
+            return self::FILE_MISSING;
         }
 
         // #1251: generated TTS/media stores BFILETYPE as a GENERIC kind ("audio"),
@@ -856,19 +809,16 @@ final readonly class FileUploadService
                 $markdown = $this->markdownFromMeta($extractMeta);
                 $failure = $extractMeta['failure'] ?? null;
             } catch (\Throwable $e) {
-                $file->setStatus('error');
-                $this->em->flush();
-
-                return ['success' => false, 'error' => 'Description failed: '.$e->getMessage(), 'errorType' => 'extraction_failed'];
+                return $this->readBroke($file, $e);
             }
         }
 
         if ('' === trim($extractedText)) {
-            $file->setStatus('error');
-            $file->setVectorState(File::VECTOR_STATE_FAILED, FileFailure::of($failure, FileProcessor::isTranscribableMediaExtension($fileExtension)));
+            $code = FileFailure::of($failure, FileProcessor::isTranscribableMediaExtension($fileExtension));
+            $file->markReadFailed($code);
             $this->em->flush();
 
-            return ['success' => false, 'error' => $failure ?? 'Could not derive any searchable content from this file.', 'errorType' => 'empty_content'];
+            return ['success' => false, 'error' => $failure ?? 'Could not derive any searchable content from this file.', 'errorType' => 'empty_content', 'code' => $code];
         }
 
         $file->setFileText($extractedText);
@@ -888,48 +838,26 @@ final readonly class FileUploadService
             }
         }
 
-        $file->setStatus('vectorizing');
-        $this->em->flush();
-
-        try {
-            $vectorResult = $this->vectorizationService->vectorizeAndStore(
-                $extractedText,
-                $user->getId(),
-                (int) $file->getId(),
-                $groupKey,
-                FileHelper::getFileTypeCode($fileExtension),
-                $markdown,
-            );
-        } catch (\Throwable $e) {
-            $file->setStatus('extracted');
-            $this->em->flush();
-
-            return ['success' => false, 'error' => 'Vectorization failed: '.$e->getMessage(), 'errorType' => 'vectorization_failed'];
+        $indexed = $this->indexer->index($file, new IndexRequest(
+            $extractedText,
+            (int) $user->getId(),
+            $groupKey,
+            FileHelper::getFileTypeCode($fileExtension),
+            $markdown,
+            usageSource: 'WEB_DESCRIBE',
+            readerId: $user->getId(),
+        ));
+        if (!$indexed->success) {
+            return self::notIndexed();
         }
-
-        if (!$vectorResult['success']) {
-            $file->setStatus('extracted');
-            $this->em->flush();
-
-            return ['success' => false, 'error' => 'Vectorization failed: '.($vectorResult['error'] ?? 'Unknown error'), 'errorType' => 'vectorization_failed'];
-        }
-
-        if ('' !== trim($groupKey) && 'DEFAULT' !== $groupKey) {
-            $file->setGroupKey($groupKey);
-        }
-        $file->markVectorized();
-        $this->em->flush();
-
-        $this->rateLimitService->recordFileAnalysisOnce($user, (int) $file->getId(), [
-            'filename' => $file->getFileName(),
-            'source' => 'WEB_DESCRIBE',
-        ]);
 
         return [
             'success' => true,
-            'chunksCreated' => $vectorResult['chunks_created'],
+            'pending' => $indexed->pending,
+            'status' => $file->getStatus(),
+            'chunksCreated' => $indexed->chunks,
             'extractedTextLength' => strlen($extractedText),
-            'groupKey' => $groupKey,
+            'groupKey' => $indexed->groupKey,
         ];
     }
 
@@ -938,7 +866,7 @@ final readonly class FileUploadService
      * supplied generation prompt so the artefact becomes findable by what the
      * user asked for. Idempotent — existing vectors are cleared first.
      *
-     * @return array{success: bool, error?: string, errorType?: string, chunksCreated?: int, groupKey?: string}
+     * @return array{success: bool, pending?: bool, status?: string, error?: string, errorType?: string, code?: string, chunksCreated?: int, groupKey?: string}
      */
     public function indexGenerationPrompt(File $file, User $user, string $prompt): array
     {
@@ -963,33 +891,12 @@ final readonly class FileUploadService
 
         $fileExtension = strtolower($file->getFileType() ?: (string) pathinfo($file->getFilePath(), PATHINFO_EXTENSION));
 
-        try {
-            $vectorResult = $this->vectorizationService->vectorizeAndStore(
-                $prompt,
-                $user->getId(),
-                (int) $file->getId(),
-                $groupKey,
-                FileHelper::getFileTypeCode($fileExtension),
-            );
-        } catch (\Throwable $e) {
-            return ['success' => false, 'error' => 'Vectorization failed: '.$e->getMessage(), 'errorType' => 'vectorization_failed'];
+        $indexed = $this->indexer->index($file, new IndexRequest($prompt, (int) $user->getId(), $groupKey, FileHelper::getFileTypeCode($fileExtension)));
+        if (!$indexed->success) {
+            return self::notIndexed();
         }
 
-        if (!$vectorResult['success']) {
-            return ['success' => false, 'error' => 'Vectorization failed: '.($vectorResult['error'] ?? 'Unknown error'), 'errorType' => 'vectorization_failed'];
-        }
-
-        if ('' !== trim($groupKey) && 'DEFAULT' !== $groupKey) {
-            $file->setGroupKey($groupKey);
-        }
-        $file->markVectorized();
-        $this->em->flush();
-
-        return [
-            'success' => true,
-            'chunksCreated' => $vectorResult['chunks_created'],
-            'groupKey' => $groupKey,
-        ];
+        return ['success' => true, 'pending' => $indexed->pending, 'status' => $file->getStatus(), 'chunksCreated' => $indexed->chunks, 'groupKey' => $indexed->groupKey];
     }
 
     /**

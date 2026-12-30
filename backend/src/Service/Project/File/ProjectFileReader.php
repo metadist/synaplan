@@ -37,7 +37,7 @@ final readonly class ProjectFileReader
      * {@see release()} once the file is sorted, so the list says "Reading…"
      * until then. A stopped file loses it at once and shows "Read now".
      *
-     * @return bool whether the file is read now
+     * @return bool whether the file is read now; false also while a worker indexes the rest of it ({@see ProjectFileIndexed})
      */
     public function read(Project $project, File $file, ProjectFile $row, User $user): bool
     {
@@ -59,11 +59,11 @@ final readonly class ProjectFileReader
 
                 return false;
             }
-            $this->indexer->fail($file, $result['error'] ?? 'The file could not be read');
+            $this->indexer->failRead($file, $result);
         }
         $this->em->flush();
 
-        return $result['success'];
+        return $result['success'] && File::VECTOR_STATE_VECTORIZED === $file->getVectorState();
     }
 
     /**
@@ -77,7 +77,7 @@ final readonly class ProjectFileReader
      */
     public function index(Project $project, File $file, ProjectFile $row, User $user): bool
     {
-        if (!ProjectSourcePresenter::isFromChat($row)
+        if (!ProjectSourcePresenter::isFromChat($row) || ProjectSourcePresenter::isBeingRead($file->getStatus())
             || \in_array($file->getVectorState(), [File::VECTOR_STATE_FAILED, File::VECTOR_STATE_NOT_APPLICABLE], true)
         ) {
             return false;

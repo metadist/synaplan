@@ -137,6 +137,12 @@
     "describeSortAction": "Für die KI durchsuchbar machen",
     "describeSortDone": "Jetzt KI-durchsuchbar.",
     "describeSortDoneGroup": "Jetzt KI-durchsuchbar · abgelegt in \"{group}\".",
+    "describeSortPending": "Diese Datei ist groß. Sie wird im Hintergrund gelesen und ist danach durchsuchbar.",
+    "moveFailed": "Die Datei konnte nicht verschoben werden. Bitte versuche es erneut.",
+    "removeFromFolderFailed": "Die Datei konnte nicht aus dem Ordner entfernt werden. Bitte versuche es erneut.",
+    "loadFailed": "Deine Dateien konnten nicht geladen werden. Bitte versuche es erneut.",
+    "downloaded": "Datei heruntergeladen",
+    "contentFailed": "Der Text dieser Datei konnte nicht geladen werden. Bitte versuche es erneut.",
     "describeSortFailed": "Diese Datei konnte nicht durchsuchbar gemacht werden.",
     "voiceMemo": "Sprachmemo",
     "voiceMemoNamed": "Sprachmemo · {time}",
@@ -338,7 +344,11 @@
       "page_unsupported": "Dieser Link führt nicht zu einer Seite mit Text. Ist es eine Datei, lade sie herunter und füge sie hier hinzu.",
       "page_no_text": "Auf dieser Seite wurde kein Text gefunden. Kopiere, was du brauchst, und füge es selbst hinzu.",
       "page_unreachable": "Diese Seite war nicht erreichbar. Prüfe die Adresse oder versuch es später noch einmal.",
-      "not_saved": "Der Text konnte nicht gespeichert werden. Versuch es später noch einmal."
+      "not_saved": "Der Text konnte nicht gespeichert werden. Versuch es später noch einmal.",
+      "interrupted": "Das Lesen dieser Datei wurde vorzeitig unterbrochen. Versuch es noch einmal.",
+      "too_much_text": "Diese Datei enthält mehr Text, als auf einmal gelesen werden kann. Teile sie in kleinere Dateien auf.",
+      "file_missing": "Die gespeicherte Datei ist nicht mehr da. Lade sie noch einmal hoch.",
+      "unknown": "Das konnte nicht gelesen werden. Versuch es noch einmal."
     },
     "refusal": {
       "limit": {
@@ -353,6 +363,7 @@
         "only": "Dein Speicher ist voll. Lösche Dateien, um Platz zu schaffen."
       },
       "budget": "Dein Nutzungsguthaben ist aufgebraucht. Sobald wieder Guthaben da ist, können wieder Dateien gelesen werden.",
+      "reading": "Diese Datei wird noch gelesen. Warte, bis das fertig ist.",
       "limitOrBudget": "Dein Limit zum Lesen von Dateien oder dein Nutzungsguthaben ist aufgebraucht.",
       "names": "{names} und eine weitere | {names} und {n} weitere",
       "file": {

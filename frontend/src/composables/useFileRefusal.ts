@@ -11,6 +11,8 @@ import { formatFileSize } from '@/utils/messageFileDisplay'
 const LIMIT_USED_UP = 'rate_limited'
 const STORAGE_FULL = 'storage_full'
 const BUDGET_USED_UP = 'budget_used_up'
+/** Somebody, or a worker, is reading the file already. */
+const ALREADY_READING = 'already_reading'
 const TOO_LARGE = 'too_large'
 /** Every other code is one this page does not know: the file could not be added. */
 const FILE_CODES = new Set([LIMIT_USED_UP, STORAGE_FULL, 'type_refused', TOO_LARGE, 'empty'])
@@ -33,6 +35,13 @@ export interface RefusedFile {
   maxSize?: number
 }
 
+/** A stored file, with the code that says why it could not be read or found by the AI. */
+export interface UnreadFile {
+  filename: string
+  status?: string
+  code?: string | null
+}
+
 /**
  * What is left to do about a limit or a storage that never frees by itself:
  * `plan` where a larger plan can be bought, `ask` where the server sells none
@@ -46,6 +55,20 @@ function wayOut(): 'plan' | 'ask' | 'only' {
 }
 
 /**
+ * When a used-up limit frees again, in the reader's own time. The minute
+ * after it does, so nobody who tries at the time they read is turned away
+ * once more. Null when it never frees by itself.
+ */
+function freeAgain(resetAt: unknown, locale: string): string | null {
+  if (typeof resetAt !== 'number' || !Number.isFinite(resetAt) || resetAt <= 0) return null
+  const minute = (Math.floor(resetAt / MINUTE_S) + 1) * MINUTE_S
+  return new Date(minute * 1000).toLocaleString(locale, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  })
+}
+
+/**
  * Why a file was not taken or read, in the person's language: for the Files
  * page, the chat and the projects alike. The server's English sentence is
  * never shown.
@@ -53,20 +76,6 @@ function wayOut(): 'plan' | 'ask' | 'only' {
 export function useFileRefusal() {
   const { t, te, locale } = useI18n()
   const { error: showError } = useNotification()
-
-  /**
-   * When a used-up limit frees again, in the reader's own time. The minute
-   * after it does, so nobody who tries at the time they read is turned away
-   * once more. Null when it never frees by itself.
-   */
-  function freeAgain(resetAt: unknown): string | null {
-    if (typeof resetAt !== 'number' || !Number.isFinite(resetAt) || resetAt <= 0) return null
-    const minute = (Math.floor(resetAt / MINUTE_S) + 1) * MINUTE_S
-    return new Date(minute * 1000).toLocaleString(locale.value, {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    })
-  }
 
   function storageFull(): string {
     return t(`files.refusal.storage.${wayOut()}`)
@@ -76,13 +85,15 @@ export function useFileRefusal() {
   function ofRequest(error: unknown, otherwise: string): string {
     if (!(error instanceof ApiError)) return t(otherwise)
     if (error.code === LIMIT_USED_UP) {
-      const date = freeAgain(error.details?.resetAt)
+      const date = freeAgain(error.details?.resetAt, locale.value)
       return date ? t('files.refusal.limit.until', { date }) : t(`files.refusal.limit.${wayOut()}`)
     }
     if (error.code === STORAGE_FULL) return storageFull()
     if (error.code === BUDGET_USED_UP) return t('files.refusal.budget')
+    if (error.code === ALREADY_READING) return t('files.refusal.reading')
     // A server that is older than this page does not say which of the two it is.
-    return t(error.status === 429 ? 'files.refusal.limitOrBudget' : otherwise)
+    if (error.status === 429) return t('files.refusal.limitOrBudget')
+    return ofStored(error.code) ?? t(otherwise)
   }
 
   /** Why a file of the list could not be read, or null for a reason this page does not know. */
@@ -104,7 +115,7 @@ export function useFileRefusal() {
     const { resetAt, maxSize } = files[0]
     const name = namesOf(files)
     if (code === LIMIT_USED_UP) {
-      const date = freeAgain(resetAt)
+      const date = freeAgain(resetAt, locale.value)
       return date
         ? t('files.refusal.file.limit.until', { name, date })
         : t(`files.refusal.file.limit.${wayOut()}`, { name })
@@ -136,7 +147,22 @@ export function useFileRefusal() {
     for (const [code, files] of byReason) say(ofSameReason(code, files), isAboutLimit(files[0]))
   }
 
-  return { ofRequest, ofStored, storageFull, namesOf, sayRequest, sayFiles }
+  /**
+   * A file the server stored but could not read (an encrypted mail, a silent
+   * recording) still counts as uploaded: one sentence each says what is wrong.
+   */
+  function sayUnread(files: UnreadFile[]): void {
+    for (const { filename, status, code } of files) {
+      if (status !== 'error' && !code) continue
+      const reason = ofStored(code)
+      say(
+        reason ? `${filename}: ${reason}` : t('fileSelection.readFailed', { name: filename }),
+        false
+      )
+    }
+  }
+
+  return { ofRequest, ofStored, storageFull, namesOf, sayRequest, sayFiles, sayUnread }
 }
 
 /**

@@ -270,6 +270,31 @@ describe('useFileRefusal', () => {
     expect(ofStored(undefined)).toBeNull()
   })
 
+  it('says why a stored file could not be read, and never the words of the server', () => {
+    const { ofRequest, sayUnread } = refusalIn('de')
+    const { failure, refusal } = de.files
+    const answer = (status: number, code?: string) => new ApiError(status, 'cURL error 28', code)
+
+    expect(ofRequest(answer(500, 'interrupted'), OTHERWISE)).toBe(failure.interrupted)
+    expect(ofRequest(answer(422, 'no_text'), OTHERWISE)).toBe(failure.no_text)
+    expect(ofRequest(answer(409, 'already_reading'), OTHERWISE)).toBe(refusal.reading)
+    expect(ofRequest(answer(500), OTHERWISE)).toBe(de.files.describeSortFailed)
+
+    error.mockClear()
+    sayUnread([
+      { filename: 'ok.txt', status: 'vectorized' },
+      { filename: 'waits.txt', status: 'vectorizing' },
+      { filename: 'secret.eml', status: 'error', code: 'mail_encrypted' },
+      { filename: 'plan.txt', status: 'extracted', code: 'not_saved' },
+      { filename: 'old.txt', status: 'error', code: 'a_newer_reason' },
+    ])
+    expect(error.mock.calls).toEqual([
+      [`secret.eml: ${failure.mail_encrypted}`],
+      [`plan.txt: ${failure.not_saved}`],
+      [de.fileSelection.readFailed.replace('{name}', 'old.txt')],
+    ])
+  })
+
   it('names the minute after the limit frees, so trying at that time works', () => {
     const { ofRequest } = refusalIn('en')
     const noon = RESET_AT - 30

@@ -7,11 +7,12 @@ namespace App\Tests\Service\File;
 use App\Entity\File;
 use App\Entity\User;
 use App\Repository\FileRepository;
+use App\Service\File\FileFailure;
 use App\Service\File\FileGroupSorter;
 use App\Service\File\FileProcessor;
 use App\Service\File\FileStorageService;
 use App\Service\File\FileUploadService;
-use App\Service\File\VectorizationService;
+use App\Service\File\Index\FileIndexer;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use App\Service\RateLimitService;
 use App\Service\Usage\StorageQuotaService;
@@ -53,7 +54,7 @@ final class FileUploadServiceTranscriptionErrorTest extends TestCase
         return new FileUploadService(
             $this->storageService,
             $this->fileProcessor,
-            $this->createStub(VectorizationService::class),
+            $this->createStub(FileIndexer::class),
             $this->createStub(VectorStorageFacade::class),
             $this->createStub(StorageQuotaService::class),
             $this->rateLimitService,
@@ -261,21 +262,14 @@ final class FileUploadServiceTranscriptionErrorTest extends TestCase
             ->willThrowException(new \RuntimeException('tika down'));
 
         $file = $this->makeFileMock('pdf');
-        $statuses = [];
-        $file->expects(self::atLeastOnce())
-            ->method('setStatus')
-            ->willReturnCallback(function (string $status) use (&$statuses, $file): File {
-                $statuses[] = $status;
-
-                return $file;
-            });
+        $file->expects(self::once())->method('markReadFailed')->with(FileFailure::INTERRUPTED)->willReturnSelf();
         $this->em->expects(self::atLeastOnce())->method('flush');
 
         $result = $this->makeService()->processFile($file, $this->makeUser());
 
         $this->assertFalse($result['success']);
         $this->assertSame('error', $result['status']);
-        $this->assertContains('error', $statuses);
-        $this->assertStringContainsString('Text extraction failed', $result['error']);
+        $this->assertSame(FileFailure::INTERRUPTED, $result['code'] ?? null);
+        $this->assertSame('Unable to extract information from this file.', $result['error']);
     }
 }

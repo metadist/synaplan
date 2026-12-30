@@ -69,7 +69,7 @@ final class VectorizationServiceHintTest extends TestCase
         $em = $this->createMock(EntityManagerInterface::class);
 
         $em->method('getRepository')->willReturn($modelRepo);
-        $chunker->method('chunkify')->willReturn([
+        $chunker->method('eachChunk')->willReturnCallback(static fn (): \Generator => yield from [
             ['content' => 'chunk', 'start_line' => 1, 'end_line' => 1],
         ]);
         $aiFacade->method('embedBatch')->willReturn([

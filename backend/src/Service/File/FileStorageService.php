@@ -3,6 +3,7 @@
 namespace App\Service\File;
 
 use App\Model\FileTypes;
+use App\Service\File\Index\IndexSpool;
 use App\Service\File\Mail\MailFilesConfig;
 use App\Service\File\Office\DocumentExportService;
 use Psr\Log\LoggerInterface;
@@ -352,6 +353,9 @@ final readonly class FileStorageService
         }
 
         $this->thumbnailService->deleteThumbnail($relativePath);
+        foreach (IndexSpool::relativePaths($relativePath) as $rest) {
+            @unlink($this->getAbsolutePath($rest));
+        }
         foreach (DocumentExportService::cachedRelativePaths($relativePath) as $exportRelative) {
             $exportAbsolute = $this->getAbsolutePath($exportRelative);
             if (is_file($exportAbsolute)) {

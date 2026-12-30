@@ -22,21 +22,34 @@ use App\Service\File\Mail\MailLineage;
  *                           the source of truth; Synaplan keeps text + vectors).
  *  - mail                   set for an attachment of a mail file: how deep it
  *                           sits, and the file count the whole mail has left.
+ *  - indexUntil             when the request stops indexing itself and leaves
+ *                           the rest to a worker; shared by every file of it.
  */
-final readonly class UploadOptions
+final class UploadOptions
 {
+    public private(set) ?float $indexUntil = null;
+
     public function __construct(
-        public string $source = 'web_upload',
-        public ?string $originalName = null,
-        public ?string $sourceId = null,
-        public ?string $sourceEtag = null,
-        public bool $overwrite = false,
-        public bool $retainSource = true,
-        public ?int $vectorizeModelId = null,
-        public ?string $sourceInstance = null,
-        public ?bool $keepSynced = null,
-        public ?MailLineage $mail = null,
+        public readonly string $source = 'web_upload',
+        public readonly ?string $originalName = null,
+        public readonly ?string $sourceId = null,
+        public readonly ?string $sourceEtag = null,
+        public readonly bool $overwrite = false,
+        public readonly bool $retainSource = true,
+        public readonly ?int $vectorizeModelId = null,
+        public readonly ?string $sourceInstance = null,
+        public readonly ?bool $keepSynced = null,
+        public readonly ?MailLineage $mail = null,
     ) {
+    }
+
+    /** The same options with an end for the indexing, unless they name one already. */
+    public function indexedBy(?float $until): self
+    {
+        $options = clone $this;
+        $options->indexUntil ??= $until;
+
+        return $options;
     }
 
     public const UPLOAD_SOURCES = [

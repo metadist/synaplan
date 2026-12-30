@@ -7,6 +7,7 @@ namespace App\Service\Project\File;
 use App\Entity\File;
 use App\Entity\Project;
 use App\Entity\ProjectFile;
+use App\Model\FileIndexingRow;
 use App\Model\FolderFile;
 use App\Model\FolderFileOrigin;
 use App\Model\FolderFileState;
@@ -28,6 +29,8 @@ final readonly class ProjectSourcePresenter
     /** A hand-over to the reader older than this shows as unread again. */
     public const QUEUE_STALE_SECONDS = 6 * 3600;
     public const SORT_STALE_SECONDS = 600;
+    /** The request that stores a file starts to read it well within this. */
+    private const FRESH_SECONDS = 60;
     /** A reason is a sentence. */
     private const REASON_MAX = 500;
 
@@ -195,7 +198,8 @@ final readonly class ProjectSourcePresenter
             $file->name,
             $isLink ? ProjectSource::KIND_LINK : (ProjectSourceService::SOURCE_TEXT === $source ? ProjectSource::KIND_TEXT : ProjectSource::KIND_FILE),
             self::state($file, $row, $failed, $ready),
-            $failed && '' !== $file->text ? mb_substr($file->text, 0, self::REASON_MAX) : null,
+            // Only this status has the reason in place of the text.
+            'failed' === $file->state->status && '' !== $file->text ? mb_substr($file->text, 0, self::REASON_MAX) : null,
             new ProjectSourceLink(
                 $isLink ? $file->origin->sourceId : null,
                 $isLink && $ready ? $file->updatedAt : null,
@@ -288,18 +292,47 @@ final readonly class ProjectSourcePresenter
      * take) it is `unread` with "Read now", so a row never spins forever.
      * The same holds for a file a project chat dropped or made: it is
      * indexed in the background, and when that did not happen it waits
-     * with "Read now".
+     * with "Read now". And for every other file that nobody reads any more:
+     * the process that read it died, or an older version left it like that.
      */
     public static function isUnread(File|FolderFile $file, ?ProjectFile $row): bool
     {
         $file = $file instanceof File ? self::ofFolder($file) : $file;
-        $media = $file->isMedia() && 'uploaded' === $file->state->status;
-        if (!$media && !self::waitsFromChat($file, $row)) {
+        if (self::isBeingRead($file->state->status)
+            || (!self::isUnreadMedia($file) && !self::waitsFromChat($file, $row) && !self::isLeftBehind($file))
+        ) {
             return false;
         }
         $queuedAt = $row?->getReadQueuedAt();
 
         return null === $queuedAt || $queuedAt < time() - self::QUEUE_STALE_SECONDS;
+    }
+
+    /** A request or a worker is at it; the reaper ends a file that says so for too long. */
+    public static function isBeingRead(string $status): bool
+    {
+        return \in_array($status, ['extracting', FileIndexingRow::STATUS], true);
+    }
+
+    /**
+     * Whether the background unit reads the file from its stored original. A
+     * document from a chat has its text already and only goes into the index.
+     */
+    public static function needsReading(File $file, ProjectFile $row): bool
+    {
+        return self::isUnread($file, null) && (self::isUnreadMedia(self::ofFolder($file)) || !self::isFromChat($row));
+    }
+
+    private static function isUnreadMedia(FolderFile $file): bool
+    {
+        return $file->isMedia() && 'uploaded' === $file->state->status;
+    }
+
+    private static function isLeftBehind(FolderFile $file): bool
+    {
+        return \in_array($file->state->vectorState, [File::VECTOR_STATE_NONE, File::VECTOR_STATE_PENDING], true)
+            && !File::couldNotBeRead($file->state->status, $file->state->vectorState)
+            && $file->updatedAt < time() - self::FRESH_SECONDS;
     }
 
     public static function isFromChat(?ProjectFile $row): bool

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Embedding;
 
+use App\AI\Service\AiEmbeddingExecutor;
 use App\AI\Service\AiFacade;
 use App\Entity\RevectorizeRun;
 use App\Entity\UserMemory;
@@ -136,7 +137,7 @@ final readonly class EmbeddingReindexService
             $texts = array_map(static fn (array $r): string => (string) $r['BTEXT'], $rows);
             try {
                 $batch = $this->aiFacade->embedBatch($texts, 0, $provider, [
-                    'model' => $modelName,
+                    'model' => $modelName, AiEmbeddingExecutor::OPTION_CACHE => false,
                     'provider' => $provider,
                 ]);
                 $embeddings = $batch['embeddings'];
@@ -306,7 +307,7 @@ final readonly class EmbeddingReindexService
 
             try {
                 $batch = $this->aiFacade->embedBatch($texts, 0, $provider, [
-                    'model' => $modelName,
+                    'model' => $modelName, AiEmbeddingExecutor::OPTION_CACHE => false,
                     'provider' => $provider,
                 ]);
                 $embeddings = $batch['embeddings'];

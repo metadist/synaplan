@@ -48,7 +48,7 @@ final class VectorizationServiceZeroChunksTest extends TestCase
 
         $modelConfig->method('getDefaultModel')->willReturn(99);
 
-        $chunker->method('chunkify')->willReturn([
+        $chunker->method('eachChunk')->willReturnCallback(static fn (): \Generator => yield from [
             ['content' => 'chunk one', 'start_line' => 1, 'end_line' => 1],
             ['content' => 'chunk two', 'start_line' => 2, 'end_line' => 2],
         ]);
@@ -111,7 +111,7 @@ final class VectorizationServiceZeroChunksTest extends TestCase
         for ($i = 0; $i < 10; ++$i) {
             $chunks[] = ['content' => 'chunk '.$i, 'start_line' => $i + 1, 'end_line' => $i + 1];
         }
-        $chunker->method('chunkify')->willReturn($chunks);
+        $chunker->method('eachChunk')->willReturnCallback(static fn (): \Generator => yield from $chunks);
 
         $vector = array_fill(0, 1024, 0.1);
         $aiFacade->method('embedBatch')->willReturnCallback(

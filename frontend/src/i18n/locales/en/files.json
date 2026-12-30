@@ -96,6 +96,12 @@
     "describeSortAction": "Make searchable by AI",
     "describeSortDone": "Now searchable by AI.",
     "describeSortDoneGroup": "Now searchable by AI · filed in \"{group}\".",
+    "describeSortPending": "This is a large file. It is read in the background and becomes searchable when that is done.",
+    "moveFailed": "The file could not be moved. Please try again.",
+    "removeFromFolderFailed": "The file could not be removed from the folder. Please try again.",
+    "loadFailed": "Your files could not be loaded. Please try again.",
+    "downloaded": "File downloaded",
+    "contentFailed": "The text of this file could not be loaded. Please try again.",
     "describeSortFailed": "Couldn't make this file searchable.",
     "voiceMemo": "Voice memo",
     "voiceMemoNamed": "Voice memo · {time}",
@@ -297,7 +303,11 @@
       "page_unsupported": "This link does not lead to a page with text. If it leads to a file, download it and upload it here.",
       "page_no_text": "No text was found on this page. Copy what you need and add that instead.",
       "page_unreachable": "This page could not be reached. Check the address or try again later.",
-      "not_saved": "The text could not be saved. Try again later."
+      "not_saved": "The text could not be saved. Try again later.",
+      "interrupted": "Reading this file stopped before it was done. Try again.",
+      "too_much_text": "This file holds more text than can be read at once. Split it into smaller files.",
+      "file_missing": "The stored file is no longer there. Upload it again.",
+      "unknown": "This could not be read. You can try again."
     },
     "refusal": {
       "limit": {
@@ -312,6 +322,7 @@
         "only": "Your storage is full. Delete files to make room."
       },
       "budget": "Your usage budget is used up. Files can be read again as soon as there is budget.",
+      "reading": "This file is still being read. Wait until that is done.",
       "limitOrBudget": "Your limit for reading files or your usage budget is used up.",
       "names": "{names} and one more | {names} and {n} more",
       "file": {

@@ -31,6 +31,8 @@ class FileRepository extends ServiceEntityRepository
     }
 
     /**
+     * Rows to read: they come without their texts, and Doctrine stores no change to them ({@see FileListRowQuery}).
+     *
      * @param array<int>                                                                                                                                                                                                  $vectorFileIds
      * @param array{search?: ?string, file_type?: ?string, date_from?: ?int, date_to?: ?int, source?: ?string, exclude_source?: ?string, vector_state?: ?string, origin_kind?: ?string, incoming?: ?bool, sort?: ?string} $filters
      *
@@ -65,7 +67,8 @@ class FileRepository extends ServiceEntityRepository
 
         $total = (int) (clone $qb)->select('COUNT(DISTINCT mf.id)')->getQuery()->getSingleScalarResult();
 
-        $files = $qb->select('DISTINCT mf')
+        $fields = array_diff($this->getClassMetadata()->getFieldNames(), ['fileText']);
+        $files = $qb->select('DISTINCT partial mf.{'.implode(', ', $fields).'}')
             ->setFirstResult($offset)
             ->setMaxResults($limit)
             ->getQuery()
@@ -634,28 +637,6 @@ class FileRepository extends ServiceEntityRepository
             ->getResult();
     }
 
-    /**
-     * Files stuck in extracting/vectorizing after the /process request died.
-     * Ages from last status change so a re-process of an old upload is not
-     * treated as already expired.
-     *
-     * @param list<string> $statuses
-     *
-     * @return File[]
-     */
-    public function findStaleProcessing(int $cutoffUnix, array $statuses, int $limit = 200): array
-    {
-        return $this->createQueryBuilder('f')
-            ->where('f.status IN (:statuses)')
-            ->andWhere('COALESCE(f.updatedAt, f.createdAt) < :cutoff')
-            ->setParameter('statuses', $statuses, \Doctrine\DBAL\ArrayParameterType::STRING)
-            ->setParameter('cutoff', $cutoffUnix)
-            ->orderBy('f.createdAt', 'ASC')
-            ->setMaxResults($limit)
-            ->getQuery()
-            ->getResult();
-    }
-
     public function delete(File ...$files): void
     {
         foreach ($files as $file) {
@@ -673,28 +654,6 @@ class FileRepository extends ServiceEntityRepository
     {
         $file->setGroupKey($groupKey);
         $this->getEntityManager()->flush();
-    }
-
-    /**
-     * Backfill missing groupKey values from vector store data.
-     *
-     * @param File[]             $files          files to check
-     * @param array<int, string> $vectorGroupMap file ID => group key
-     */
-    public function backfillGroupKeys(array $files, array $vectorGroupMap): void
-    {
-        $changed = false;
-        foreach ($files as $file) {
-            $resolvedKey = $vectorGroupMap[$file->getId()] ?? null;
-            if ($resolvedKey && null === $file->getGroupKey()) {
-                $file->setGroupKey($resolvedKey);
-                $changed = true;
-            }
-        }
-
-        if ($changed) {
-            $this->getEntityManager()->flush();
-        }
     }
 
     /**

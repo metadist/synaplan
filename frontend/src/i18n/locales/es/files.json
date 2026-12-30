@@ -172,6 +172,12 @@
     "describeSortAction": "Hacer consultable por IA",
     "describeSortDone": "Ya es consultable por IA.",
     "describeSortDoneGroup": "Ya es consultable por IA · archivado en \"{group}\".",
+    "describeSortPending": "Este archivo es grande. Se lee en segundo plano y será consultable cuando termine.",
+    "moveFailed": "No se pudo mover el archivo. Inténtalo de nuevo.",
+    "removeFromFolderFailed": "No se pudo quitar el archivo de la carpeta. Inténtalo de nuevo.",
+    "loadFailed": "No se pudieron cargar tus archivos. Inténtalo de nuevo.",
+    "downloaded": "Archivo descargado",
+    "contentFailed": "No se pudo cargar el texto de este archivo. Inténtalo de nuevo.",
     "describeSortFailed": "No se pudo hacer consultable este archivo.",
     "voiceMemo": "Nota de voz",
     "voiceMemoNamed": "Nota de voz · {time}",
@@ -374,7 +380,11 @@
       "page_unsupported": "Este enlace no lleva a una página con texto. Si lleva a un archivo, descárgalo y súbelo aquí.",
       "page_no_text": "No se encontró texto en esta página. Copia lo que necesites y añádelo tú.",
       "page_unreachable": "No se pudo acceder a esta página. Revisa la dirección o inténtalo más tarde.",
-      "not_saved": "No se pudo guardar el texto. Inténtalo más tarde."
+      "not_saved": "No se pudo guardar el texto. Inténtalo más tarde.",
+      "interrupted": "La lectura de este archivo se detuvo antes de terminar. Inténtalo de nuevo.",
+      "too_much_text": "Este archivo contiene más texto del que se puede leer de una vez. Divídelo en archivos más pequeños.",
+      "file_missing": "El archivo guardado ya no está. Súbelo de nuevo.",
+      "unknown": "No se pudo leer. Puedes intentarlo de nuevo."
     },
     "refusal": {
       "limit": {
@@ -389,6 +399,7 @@
         "only": "Tu almacenamiento está lleno. Borra archivos para liberar espacio."
       },
       "budget": "Tu presupuesto de uso está agotado. Se podrán volver a leer archivos en cuanto haya presupuesto.",
+      "reading": "Este archivo todavía se está leyendo. Espera a que termine.",
       "limitOrBudget": "Has alcanzado tu límite de lectura de archivos o has agotado tu presupuesto de uso.",
       "names": "{names} y uno más | {names} y {n} más",
       "file": {

@@ -64,18 +64,20 @@ describe('ProjectFileRow', () => {
   })
 
   it('shows why a file failed and offers "Try again"', async () => {
-    const wrapper = mountRow(projectFile({ state: 'failed', reason: 'The page needs a login.' }))
+    const wrapper = mountRow(projectFile({ state: 'failed', reason: 'cURL error 28' }))
     const failed = find(wrapper, 'text-project-file-failed')
     expect(failed.text()).toContain('Could not be read')
-    expect(failed.text()).toContain('The page needs a login.')
+    expect(failed.text()).toContain(en.files.failure.unknown)
+    expect(failed.text()).not.toContain('cURL')
     await find(wrapper, 'btn-project-file-retry').trigger('click')
     expect(wrapper.emitted('read')).toEqual([[7]])
   })
 
-  it('has nothing to try again for pasted text', () => {
-    const wrapper = mountRow(projectFile({ kind: 'text', state: 'failed' }))
-    expect(find(wrapper, 'btn-project-file-retry').exists()).toBe(false)
-    expect(find(wrapper, 'btn-project-file-download').exists()).toBe(false)
+  it('offers "Try again" for pasted text that could not be indexed, not for a file that is gone', () => {
+    const retry = (row: Partial<ProjectSourceItem>) =>
+      find(mountRow(projectFile({ state: 'failed', ...row })), 'btn-project-file-retry').exists()
+    expect(retry({ kind: 'text', failure: 'not_saved' })).toBe(true)
+    expect(retry({ failure: 'file_missing' })).toBe(false)
   })
 
   it('says in the page language why an encrypted mail could not be read, with nothing to retry', () => {

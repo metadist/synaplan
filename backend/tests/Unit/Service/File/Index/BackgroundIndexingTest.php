@@ -1,0 +1,526 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Service\File\Index;
+
+use App\AI\Service\AiFacade;
+use App\Entity\File;
+use App\Entity\Model;
+use App\Message\IndexFileChunks;
+use App\Model\FileIndexingRow;
+use App\Repository\FileIndexingQuery;
+use App\Repository\FileRepository;
+use App\Repository\UserRepository;
+use App\Service\File\FileFailure;
+use App\Service\File\FileStorageService;
+use App\Service\File\Index\FileIndexed;
+use App\Service\File\Index\FileIndexer;
+use App\Service\File\Index\IndexCompletion;
+use App\Service\File\Index\IndexOutcome;
+use App\Service\File\Index\IndexRequest;
+use App\Service\File\Index\IndexSpool;
+use App\Service\File\Index\IndexStep;
+use App\Service\File\TextChunker;
+use App\Service\File\VectorizationService;
+use App\Service\ModelConfigService;
+use App\Service\RAG\VectorStorage\DTO\VectorChunk;
+use App\Service\RAG\VectorStorage\VectorStorageFacade;
+use App\Service\RateLimitService;
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\EntityRepository;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
+use Symfony\Component\EventDispatcher\EventDispatcher;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\Store\InMemoryStore;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\MessageBusInterface;
+
+/**
+ * A file too large for its request: what the request leaves, how a worker goes
+ * on, and that every way it can break ends in a state that says so.
+ */
+final class BackgroundIndexingTest extends TestCase
+{
+    private const FILE = 46;
+    private const USER = 7;
+
+    private string $dir;
+    private ?File $file;
+    private string $folder = 'plans';
+    private LockFactory $locks;
+
+    /** @var array<int, VectorChunk> by position, as the vector store keeps them */
+    private array $index = [];
+    /** @var list<IndexFileChunks> */
+    private array $queue = [];
+    /** @var list<FileIndexed> */
+    private array $indexed = [];
+    /** Run in place of storing a window: an outage, or what somebody else does meanwhile. */
+    private ?\Closure $onStore = null;
+    private bool $modelAnswers = true;
+    private bool $storeTakes = true;
+    private string $store = 'qdrant';
+
+    protected function setUp(): void
+    {
+        $this->dir = sys_get_temp_dir().'/index-'.bin2hex(random_bytes(4));
+        mkdir($this->dir);
+        file_put_contents($this->dir.'/a.txt', 'the stored file');
+        $this->file = (new File())->setUserId(self::USER)->setFilePath('a.txt')->setFileName('a.txt')->setGroupKey('plans')->setStatus('extracted');
+        (new \ReflectionProperty(File::class, 'id'))->setValue($this->file, self::FILE);
+        $this->locks = new LockFactory(new InMemoryStore());
+    }
+
+    protected function tearDown(): void
+    {
+        array_map(unlink(...), glob($this->dir.'/*') ?: []);
+        rmdir($this->dir);
+        set_time_limit(0);
+    }
+
+    public function testAFileThatFitsIntoTheRequestIsDoneWhenItAnswers(): void
+    {
+        $outcome = $this->start(microtime(true) + 60);
+
+        self::assertTrue($outcome->success);
+        self::assertFalse($outcome->pending);
+        self::assertSame('vectorized', $this->file()->getStatus());
+        self::assertSame([], $this->queue);
+        self::assertSame(['a.txt'], $this->storedNames());
+    }
+
+    public function testTheRestOfALargeFileIsIndexedByAWorkerToTheSameEntries(): void
+    {
+        $this->start(microtime(true) + 60);
+        $atOnce = $this->entries();
+        $this->index = [];
+
+        $outcome = $this->start(0.0);
+
+        self::assertTrue($outcome->pending);
+        self::assertSame('vectorizing', $this->file()->getStatus());
+        self::assertSame(File::VECTOR_STATE_PENDING, $this->file()->getVectorState());
+        self::assertCount(8, $this->index, 'the request indexes at least one window itself');
+        self::assertCount(1, $this->queue);
+
+        $this->work();
+
+        self::assertSame($atOnce, $this->entries());
+        self::assertSame('vectorized', $this->file()->getStatus());
+        self::assertSame(\count($atOnce), $this->file()->getChunkCount());
+        self::assertSame(['a.txt'], $this->storedNames(), 'nothing of the text stays behind');
+        self::assertEquals([new FileIndexed(self::FILE, self::USER, 'plans')], $this->indexed);
+    }
+
+    public function testAWorkerThatDiesIsFollowedByOneThatGoesOnWhereItStopped(): void
+    {
+        $this->start(0.0);
+        $message = $this->queue[0];
+        $calls = 0;
+        $this->onStore = static function () use (&$calls): void {
+            if (3 === ++$calls) {
+                throw new \RuntimeException('killed');
+            }
+        };
+        $this->step($message);
+        $this->onStore = null;
+        self::assertCount(8 * 3, $this->index);
+
+        $stored = [];
+        $this->onStore = static function (array $chunks) use (&$stored): void {
+            $stored = [...$stored, ...array_map(static fn (VectorChunk $chunk): int => $chunk->chunkIndex, $chunks)];
+        };
+        $this->step($message);
+
+        self::assertSame(24, min($stored), 'no window is stored twice');
+        self::assertSame('vectorized', $this->file()->getStatus());
+    }
+
+    public function testAMessageThatArrivesTwiceDoesNothingTheSecondTime(): void
+    {
+        $this->start(0.0);
+        $message = $this->queue[0];
+        $this->step($message);
+        $before = $this->entries();
+        $this->onStore = static fn () => self::fail('a finished run is not worked on again');
+
+        $this->step($message);
+
+        self::assertSame($before, $this->entries());
+        self::assertCount(1, $this->indexed);
+    }
+
+    public function testAnOutageOfTheModelIsWaitedForAndThenEndsAsFailed(): void
+    {
+        $this->start(0.0);
+        $this->modelAnswers = false;
+
+        $runs = $this->work();
+
+        self::assertGreaterThan(2, $runs, 'it is tried more than once');
+        self::assertFailed($this->file(), FileFailure::NOT_SAVED);
+        self::assertSame([], $this->index, 'half a file is not searchable');
+        self::assertSame(['a.txt'], $this->storedNames());
+    }
+
+    public function testAnOutageThatEndsLeavesNothingOut(): void
+    {
+        $this->start(0.0);
+        $this->modelAnswers = false;
+        $this->step(array_shift($this->queue));
+        $this->modelAnswers = true;
+
+        $this->work();
+
+        self::assertSame('vectorized', $this->file()->getStatus());
+        self::assertSame(range(0, \count($this->index) - 1), array_keys($this->index));
+    }
+
+    public function testAnOutageOfTheVectorStoreLeavesNothingOut(): void
+    {
+        $this->start(0.0);
+        $this->storeTakes = false;
+        $this->step(array_shift($this->queue));
+        self::assertCount(8, $this->index);
+        self::assertSame('vectorizing', $this->file()->getStatus());
+        $this->storeTakes = true;
+
+        $this->work();
+
+        self::assertSame('vectorized', $this->file()->getStatus());
+        self::assertSame(range(0, $this->file()->getChunkCount() - 1), array_keys($this->entries()));
+    }
+
+    public function testAFileStaysInOneStoreWhenSearchTurnsToAnother(): void
+    {
+        $this->start(0.0);
+        $this->store = 'mariadb';
+        for ($i = 0; $i < 20 && [] !== $this->queue; ++$i) {
+            $this->step(array_shift($this->queue));
+        }
+        self::assertCount(8, $this->index, 'nothing goes into the other store');
+        self::assertSame([], $this->queue, 'then the reaper goes on looking');
+        self::assertSame('vectorizing', $this->file()->getStatus());
+
+        $this->store = 'qdrant';
+        self::assertTrue($this->indexer()->revive($this->file()));
+        $this->work();
+
+        self::assertSame('vectorized', $this->file()->getStatus());
+        self::assertSame(range(0, $this->file()->getChunkCount() - 1), array_keys($this->entries()));
+    }
+
+    public function testAStoreThatGoesAwayDuringTheRequestIsWaitedFor(): void
+    {
+        $windows = 0;
+        $this->onStore = function () use (&$windows): void {
+            if (3 === ++$windows) {
+                $this->storeTakes = false;
+                $this->store = 'mariadb';
+            }
+        };
+        self::assertTrue($this->start(microtime(true) + 60)->pending);
+        $this->onStore = null;
+        $this->storeTakes = true;
+        $this->store = 'qdrant';
+
+        $this->work();
+
+        self::assertSame('vectorized', $this->file()->getStatus());
+        self::assertSame(range(0, $this->file()->getChunkCount() - 1), array_keys($this->entries()));
+    }
+
+    public function testARequestWithoutAVectorStoreEndsAsFailed(): void
+    {
+        $this->storeTakes = false;
+
+        self::assertFalse($this->start(microtime(true) + 60)->success);
+        self::assertFailed($this->file(), FileFailure::NOT_SAVED);
+    }
+
+    public function testAFileThatIsDeletedMeanwhileLeavesNothingInTheIndex(): void
+    {
+        $this->start(0.0);
+        $this->onStore = function (): void {
+            $this->file = null;
+            unlink($this->dir.'/a.txt.index.json');
+            unlink($this->dir.'/a.txt.index.jsonl');
+        };
+
+        $this->work();
+
+        self::assertSame([], $this->index, 'also the window that was on its way when the file went');
+        self::assertSame([], $this->queue);
+        self::assertSame([], $this->indexed);
+    }
+
+    public function testTheEntriesGoAlsoWhenTheRowIsDeletedAfterTheStoredText(): void
+    {
+        $this->start(0.0);
+        $this->onStore = function (): void {
+            @unlink($this->dir.'/a.txt.index.json');
+            @unlink($this->dir.'/a.txt.index.jsonl');
+        };
+
+        $this->work();
+
+        self::assertSame([], $this->index);
+    }
+
+    public function testAMessageOfADeletedFileClearsWhatWasStoredLast(): void
+    {
+        $this->start(0.0);
+        $this->file = null;
+
+        $this->work();
+
+        self::assertSame([], $this->index);
+    }
+
+    public function testAFileDeletedWhileItsRequestIndexesItLeavesNothing(): void
+    {
+        $file = $this->file();
+        $this->onStore = function (): void {
+            $this->file = null;
+        };
+
+        $outcome = $this->indexer()->index($file, new IndexRequest(str_repeat("Some text.\n", 90), self::USER, 'plans', 0, until: microtime(true) + 60));
+
+        self::assertFalse($outcome->success);
+        self::assertSame([], $this->index);
+    }
+
+    public function testAFileMovedMeanwhileIsIndexedInItsNewFolder(): void
+    {
+        $this->start(0.0);
+        $this->onStore = function (): void {
+            $this->folder = 'private';
+        };
+
+        $this->work();
+
+        self::assertSame(['private'], array_values(array_unique(array_map(static fn (VectorChunk $chunk): string => $chunk->groupKey, $this->index))));
+        self::assertSame('private', $this->indexed[0]->groupKey);
+    }
+
+    public function testNewTextReplacesARunThatStillWorksOnTheOldOne(): void
+    {
+        $this->start(0.0);
+        $old = $this->queue[0];
+        $this->start(microtime(true) + 60, 'Something else entirely, and short.');
+        $this->onStore = static fn () => self::fail('the old text is not indexed any more');
+
+        $this->step($old);
+
+        self::assertCount(1, $this->index);
+        self::assertSame('vectorized', $this->file()->getStatus());
+    }
+
+    public function testNewTextWaitsForTheWorkerThatStoresTheOldOne(): void
+    {
+        $this->start(0.0);
+        $old = $this->queue[0];
+        $this->queue = [];
+        // While the worker of the old text stores a window, the person saves new text.
+        $this->onStore = function (): void {
+            $this->onStore = null;
+            self::assertTrue($this->start(microtime(true) + 60, 'Something else entirely, and short.')->pending);
+        };
+
+        $this->step($old);
+        self::assertSame([], $this->index, 'nothing of the old text stays');
+        $this->work();
+
+        self::assertSame(['Something else entirely, and short.'], array_column($this->entries(), 0));
+        self::assertSame('vectorized', $this->file()->getStatus());
+    }
+
+    public function testASilentRunIsWokenAndGivenUpInTheEnd(): void
+    {
+        $this->start(0.0);
+        $this->queue = [];
+
+        self::assertTrue($this->indexer()->revive($this->file()));
+        self::assertCount(1, $this->queue);
+
+        for ($i = 0; $i < 20 && $this->indexer()->revive($this->file()); ++$i) {
+        }
+        self::assertLessThan(20, $i);
+        self::assertFailed($this->file(), FileFailure::INTERRUPTED);
+        self::assertSame([], $this->index);
+    }
+
+    public function testARequestThatDiedWithoutLeavingARunEndsAsFailed(): void
+    {
+        $this->file()->setStatus('vectorizing');
+
+        self::assertFalse($this->indexer()->revive($this->file()));
+
+        self::assertFailed($this->file(), FileFailure::INTERRUPTED);
+    }
+
+    public function testAnErrorInTheRequestLeavesAFailedFileThatKeepsItsText(): void
+    {
+        $this->file()->setFileText('text');
+        $this->onStore = static fn () => throw new \RuntimeException('storage is down');
+
+        $outcome = $this->start(microtime(true) + 60);
+
+        self::assertFalse($outcome->success);
+        self::assertFailed($this->file(), FileFailure::NOT_SAVED);
+        self::assertSame('text', $this->file()->getFileText());
+    }
+
+    private static function assertFailed(File $file, string $code): void
+    {
+        self::assertSame('extracted', $file->getStatus());
+        self::assertSame(File::VECTOR_STATE_FAILED, $file->getVectorState());
+        self::assertSame($code, $file->getFailure());
+    }
+
+    private function start(float $until, ?string $text = null): IndexOutcome
+    {
+        $text ??= implode("\n", array_map(static fn (int $i): string => "Line $i ".str_repeat(\chr(97 + $i % 26), 60), range(1, 400)));
+
+        return $this->indexer()->index($this->file(), new IndexRequest($text, self::USER, 'plans', 0, until: $until));
+    }
+
+    /** Every message the queue gets, one after the other. */
+    private function work(): int
+    {
+        for ($runs = 0; [] !== $this->queue && $runs < 50; ++$runs) {
+            $this->step(array_shift($this->queue));
+        }
+        self::assertLessThan(50, $runs, 'a run always ends');
+
+        return $runs;
+    }
+
+    private function step(IndexFileChunks $message): void
+    {
+        $files = $this->createStub(FileRepository::class);
+        $files->method('find')->willReturnCallback(fn (): ?File => $this->file);
+        $events = new EventDispatcher();
+        $events->addListener(FileIndexed::class, function (FileIndexed $event): void {
+            $this->indexed[] = $event;
+        });
+
+        (new IndexStep($this->vectors(), $this->storage(), $this->spool(), $this->rows(), $files, $this->completion(), $this->bus(), $events, new NullLogger()))
+            ->run($message->userId, $message->fileId, $message->token, $message->step);
+    }
+
+    private function file(): File
+    {
+        return $this->file ?? self::fail('the file is gone');
+    }
+
+    /** @return array<int, array{string, int, int}> */
+    private function entries(): array
+    {
+        ksort($this->index);
+
+        return array_map(static fn (VectorChunk $chunk): array => [$chunk->text, $chunk->startLine, $chunk->endLine], $this->index);
+    }
+
+    /** @return list<string> */
+    private function storedNames(): array
+    {
+        return array_map(basename(...), glob($this->dir.'/*') ?: []);
+    }
+
+    private function indexer(): FileIndexer
+    {
+        return new FileIndexer($this->vectors(), $this->storage(), $this->spool(), $this->rows(), $this->completion(), $this->bus(), $this->createStub(EntityManagerInterface::class), new NullLogger());
+    }
+
+    private function files(): FileStorageService
+    {
+        $files = $this->createStub(FileStorageService::class);
+        $files->method('getAbsolutePath')->willReturnCallback(fn (string $path): string => $this->dir.'/'.$path);
+
+        return $files;
+    }
+
+    private function spool(): IndexSpool
+    {
+        return new IndexSpool($this->files());
+    }
+
+    private function completion(): IndexCompletion
+    {
+        return new IndexCompletion($this->files(), $this->storage(), $this->spool(), $this->createStub(RateLimitService::class), $this->createStub(UserRepository::class), $this->locks, $this->createStub(EntityManagerInterface::class), new NullLogger());
+    }
+
+    private function rows(): FileIndexingQuery
+    {
+        $rows = $this->createStub(FileIndexingQuery::class);
+        $rows->method('find')->willReturnCallback(fn (): ?FileIndexingRow => null === $this->file ? null : new FileIndexingRow(self::USER, 'a.txt', $this->file->getStatus(), $this->folder));
+
+        return $rows;
+    }
+
+    private function bus(): MessageBusInterface
+    {
+        $bus = $this->createStub(MessageBusInterface::class);
+        $bus->method('dispatch')->willReturnCallback(function (object $message): Envelope {
+            self::assertInstanceOf(IndexFileChunks::class, $message);
+            $this->queue[] = $message;
+
+            return new Envelope($message);
+        });
+
+        return $bus;
+    }
+
+    private function storage(): VectorStorageFacade
+    {
+        $storage = $this->createStub(VectorStorageFacade::class);
+        $storage->method('getProviderName')->willReturnCallback(fn (): string => $this->store);
+        $storage->method('storeChunkBatch')->willReturnCallback(function (array $chunks): int {
+            null === $this->onStore || ($this->onStore)($chunks);
+            if (!$this->storeTakes) {
+                return 0;
+            }
+            foreach ($chunks as $chunk) {
+                $this->index[$chunk->chunkIndex] = $chunk;
+            }
+
+            return \count($chunks);
+        });
+        $storage->method('deleteByFile')->willReturnCallback(function (): int {
+            $this->index = [];
+
+            return 1;
+        });
+        $storage->method('updateGroupKey')->willReturnCallback(function (int $user, int $file, string $folder): int {
+            $this->index = array_map(static fn (VectorChunk $c): VectorChunk => new VectorChunk($c->userId, $c->fileId, $folder, $c->fileType, $c->chunkIndex, $c->startLine, $c->endLine, $c->text, $c->vector), $this->index);
+
+            return \count($this->index);
+        });
+
+        return $storage;
+    }
+
+    private function vectors(): VectorizationService
+    {
+        $model = $this->createStub(Model::class);
+        $model->method('getProviderId')->willReturn('bge-m3');
+        $model->method('getService')->willReturn('ollama');
+        $models = $this->createStub(EntityRepository::class);
+        $models->method('find')->willReturn($model);
+        $em = $this->createStub(EntityManagerInterface::class);
+        $em->method('getRepository')->willReturnCallback(fn (string $class): EntityRepository => str_ends_with($class, 'Model') ? $models : $this->createStub(EntityRepository::class));
+        $config = $this->createStub(ModelConfigService::class);
+        $config->method('getDefaultModel')->willReturn(99);
+        $ai = $this->createStub(AiFacade::class);
+        $ai->method('embedBatch')->willReturnCallback(fn (array $texts): array => [
+            'embeddings' => $this->modelAnswers ? array_fill(0, \count($texts), array_fill(0, 1024, 0.1)) : throw new \RuntimeException('model is away'),
+            'usage' => ['prompt_tokens' => 1, 'total_tokens' => 1],
+        ]);
+        $ai->method('embed')->willThrowException(new \RuntimeException('model is away'));
+
+        return new VectorizationService($ai, new TextChunker(500, 50, 100), $config, $this->storage(), $this->createStub(RateLimitService::class), $em, new NullLogger());
+    }
+}

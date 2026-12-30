@@ -416,7 +416,7 @@ final readonly class FileProcessor
             return ['verdict' => 'unsupported', 'passed' => false];
         }
 
-        $text = $this->textCleaner->clean(@file_get_contents($request->absolutePath) ?: '');
+        $text = $this->textCleaner->clean(TextTooLarge::read($request->absolutePath));
         $this->logger->info('FileProcessor: Native text extraction', [
             'strategy' => 'native_text',
             'bytes' => strlen($text),
@@ -785,7 +785,7 @@ final readonly class FileProcessor
     ): array {
         // Strategy 1: Native plain text
         if ($this->isPlainTextMime($mime)) {
-            $text = @file_get_contents($absolutePath) ?: '';
+            $text = TextTooLarge::read($absolutePath);
             $text = $this->textCleaner->clean($text);
 
             $this->logger->info('FileProcessor: Native text extraction', [

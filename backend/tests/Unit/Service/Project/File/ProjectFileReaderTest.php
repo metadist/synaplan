@@ -51,7 +51,7 @@ final class ProjectFileReaderTest extends TestCase
         $uploads = $this->createStub(FileUploadService::class);
         $uploads->method('describeVectorizeAndSort')->willReturn(['success' => false, 'error' => 'No text in this picture', 'errorType' => 'empty_content']);
         $indexer = $this->createMock(ProjectSourceIndexer::class);
-        $indexer->expects(self::once())->method('fail')->with($picture, 'No text in this picture');
+        $indexer->expects(self::once())->method('failRead')->with($picture, ['success' => false, 'error' => 'No text in this picture', 'errorType' => 'empty_content']);
 
         self::assertFalse($this->reader($uploads, indexer: $indexer)->read($this->project(), $picture, $row, new User()));
     }
@@ -60,7 +60,11 @@ final class ProjectFileReaderTest extends TestCase
     {
         [$picture, $row] = $this->waiting();
         $uploads = $this->createStub(FileUploadService::class);
-        $uploads->method('describeVectorizeAndSort')->willReturn(['success' => true]);
+        $uploads->method('describeVectorizeAndSort')->willReturnCallback(static function (File $file): array {
+            $file->markVectorized();
+
+            return ['success' => true];
+        });
 
         $reader = $this->reader($uploads);
 
@@ -68,6 +72,17 @@ final class ProjectFileReaderTest extends TestCase
         self::assertNotNull($row->getReadQueuedAt(), 'still "Reading…" until the sorter placed it');
         $reader->release($row);
         self::assertNull($row->getReadQueuedAt());
+    }
+
+    public function testALargeFileIsNotReadYetWhileAWorkerIndexesTheRest(): void
+    {
+        [$picture, $row] = $this->waiting();
+        $uploads = $this->createStub(FileUploadService::class);
+        $uploads->method('describeVectorizeAndSort')->willReturn(['success' => true, 'pending' => true]);
+        $indexer = $this->createMock(ProjectSourceIndexer::class);
+        $indexer->expects(self::never())->method('failRead');
+
+        self::assertFalse($this->reader($uploads, indexer: $indexer)->read($this->project(), $picture, $row, new User()));
     }
 
     public function testAMadeDocumentIsIndexedFromItsOwnTextAndKeepsItsFile(): void
