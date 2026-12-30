@@ -6,6 +6,7 @@ namespace App\Tests\Controller;
 
 use App\Entity\Chat;
 use App\Entity\Group;
+use App\Entity\MessageDigest;
 use App\Entity\Project;
 use App\Entity\ProjectItem;
 use App\Entity\User;
@@ -49,7 +50,6 @@ final class SharedProjectMembersTest extends WebTestCase
         $this->client = static::createClient();
         $this->client->disableReboot();
         $this->em = static::getContainer()->get('doctrine')->getManager();
-        $this->em->beginTransaction();
         static::getContainer()->set(BillingService::class, new BillingService('sk_live_test', new StripePriceMap(['PRO' => 'price_1RealPro'])));
         static::getContainer()->set(ProjectsConfig::class, new ProjectsConfig(static::getContainer()->get(ConfigRepository::class), '', '1', '1', '1'));
         $this->projectsFor('1');
@@ -57,12 +57,6 @@ final class SharedProjectMembersTest extends WebTestCase
         $this->ana = $this->newPerson('Ana Keller');
         $this->ben = $this->newPerson('Ben Maler');
         $this->project = $this->newProject($this->ana);
-    }
-
-    protected function tearDown(): void
-    {
-        $this->em->rollback();
-        parent::tearDown();
     }
 
     protected function entityManager(): EntityManagerInterface
@@ -391,13 +385,21 @@ final class SharedProjectMembersTest extends WebTestCase
         $private = $this->newChat($this->ben, $this->project)->setTitle('Mine');
         $this->said($private, 'Only for me.');
         $shared = $this->newChat($this->ben, $this->project)->setTitle('Paint');
-        $this->said($shared, 'The paint is grey.');
+        $paint = $this->said($shared, 'The paint is grey.');
         $this->said($shared, 'Grey is fine.', null, 'OUT', 50);
         $this->said($shared, 'Ana answers.', $this->ana, 'IN', 40);
         $shared->shareWithProject(true);
         $item = new ProjectItem(Uuid::v4()->toRfc4122(), (int) $this->project->getId(), ProjectItem::KIND_TASK, ProjectItem::STATE_OPEN, 'Ben alone', ProjectItem::SOURCE_MESSAGE, (int) $this->ben->getId());
         $item->setVisibility(ProjectItem::VISIBILITY_PRIVATE);
         $this->em->persist($item);
+        $this->em->flush();
+        $this->em->persist((new MessageDigest())
+            ->setId(987_655_000_200)
+            ->setUserId((int) $this->ben->getId())
+            ->setChatId((int) $shared->getId())
+            ->setMessageId((int) $paint->getId())
+            ->setTitle('Paint')
+            ->setCreated(time()));
         $this->em->flush();
         $token = ProjectFeedToken::create();
         static::getContainer()->get(ProjectMemberFeedRepository::class)->put((int) $this->project->getId(), (int) $this->ben->getId(), ProjectFeedToken::hash($token), '', null, new \DateTimeImmutable(), true);
@@ -434,6 +436,7 @@ final class SharedProjectMembersTest extends WebTestCase
         $ana = (int) $this->ana->getId();
         $ben = (int) $this->ben->getId();
         self::assertSame([[$ana, $ben, 'The paint is grey.'], [$ana, $ben, 'Grey is fine.'], [$ana, $ana, 'Ana answers.']], array_map(static fn (array $r): array => [(int) $r[0], (int) $r[1], $r[2]], $rows));
+        self::assertSame([0], array_map(intval(...), $this->em->getConnection()->fetchFirstColumn('SELECT BACTIVE FROM BMESSAGEDIGESTS WHERE BCHATID = ?', [$chatId])), 'The other chats of Ben do not find it any more.');
         $this->as($this->ana);
         $this->send('GET', '/api/v1/chats/'.$chatId.'/messages');
         self::assertResponseIsSuccessful();

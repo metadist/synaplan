@@ -62,7 +62,7 @@ final readonly class ProjectChatHandOver
             $this->ogImages->deleteOgImage($chat);
             // Whom the person let in one by one, they let into their own chat.
             $this->shares->deleteByResource(ConversationKind::KEY, (string) $chatId);
-            $this->digests->deactivateForChat($userId, $chatId);
+            $this->digests->deletePoints($userId, $this->digests->deactivateRowsOfChats($userId, [$chatId]));
             $this->rows->handOver($chatId, $ownerId);
             $this->em->refresh($chat);
         }
