@@ -285,6 +285,15 @@ class WidgetSession
     }
 
     /**
+     * Whether nothing was written to the session since it was emptied.
+     */
+    public function isForgotten(): bool
+    {
+        return null === $this->chatId && 0 === $this->messageCount && 0 === $this->fileCount
+            && null === $this->title && null === $this->lastMessagePreview && null === $this->customFieldValues;
+    }
+
+    /**
      * Get messages sent in the last minute.
      */
     public function getMessagesInLastMinute(): int

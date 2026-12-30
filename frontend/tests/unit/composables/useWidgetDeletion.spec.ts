@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   deleteWidget: vi.fn(),
   removeDeletedChat: vi.fn(),
   chats: [] as { id: number; widgetSession?: { widgetId: string } | null }[],
+  pagedChats: [] as { id: number; widgetSession?: { widgetId: string } | null }[],
+  archivedChats: [] as { id: number; widgetSession?: { widgetId: string } | null }[],
 }))
 
 vi.mock('vue-i18n', () => ({
@@ -21,7 +23,15 @@ vi.mock('@/composables/useNotification', () => ({
 }))
 vi.mock('@/services/api/widgetsApi', () => ({ deleteWidget: mocks.deleteWidget }))
 vi.mock('@/stores/chats', () => ({
-  useChatsStore: () => ({ chats: mocks.chats, removeDeletedChat: mocks.removeDeletedChat }),
+  useChatsStore: () => ({
+    chats: mocks.chats,
+    railChats: [],
+    historyChats: mocks.pagedChats,
+    removeDeletedChat: mocks.removeDeletedChat,
+  }),
+}))
+vi.mock('@/stores/chatArchive', () => ({
+  useChatArchiveStore: () => ({ chats: mocks.archivedChats }),
 }))
 
 const widget = { widgetId: 'wdg_1', name: 'Shop' }
@@ -38,6 +48,14 @@ describe('useWidgetDeletion', () => {
       { id: 2, widgetSession: { widgetId: 'wdg_2' } },
       { id: 3, widgetSession: null },
       { id: 4, widgetSession: { widgetId: 'wdg_1' } },
+    ]
+    mocks.pagedChats = [
+      { id: 4, widgetSession: { widgetId: 'wdg_1' } },
+      { id: 5, widgetSession: { widgetId: 'wdg_1' } },
+    ]
+    mocks.archivedChats = [
+      { id: 6, widgetSession: { widgetId: 'wdg_1' } },
+      { id: 7, widgetSession: { widgetId: 'wdg_2' } },
     ]
   })
 
@@ -56,7 +74,7 @@ describe('useWidgetDeletion', () => {
     await useWidgetDeletion(reload).confirmDelete(widget)
 
     expect(mocks.deleteWidget).toHaveBeenCalledWith('wdg_1')
-    expect(mocks.removeDeletedChat.mock.calls).toEqual([[1], [4]])
+    expect(mocks.removeDeletedChat.mock.calls).toEqual([[1], [4], [5], [6]])
     expect(mocks.success).toHaveBeenCalledWith('widgets.deleteSuccess')
     expect(reload).toHaveBeenCalledOnce()
   })

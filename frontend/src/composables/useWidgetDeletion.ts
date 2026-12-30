@@ -3,6 +3,7 @@ import { deleteWidget } from '@/services/api/widgetsApi'
 import { useDialog } from '@/composables/useDialog'
 import { useNotification } from '@/composables/useNotification'
 import { useChatsStore } from '@/stores/chats'
+import { useChatArchiveStore } from '@/stores/chatArchive'
 
 /**
  * Deletes a widget after a clear question: its visitor chats and uploads go
@@ -16,11 +17,18 @@ export function useWidgetDeletion(reload: () => Promise<void>) {
   const { confirm } = useDialog()
   const { success, error } = useNotification()
   const chatsStore = useChatsStore()
+  const archiveStore = useChatArchiveStore()
 
   async function forgetChatsOf(widgetId: string) {
-    const gone = chatsStore.chats.filter((chat) => chat.widgetSession?.widgetId === widgetId)
-    for (const chat of gone) {
-      await chatsStore.removeDeletedChat(chat.id)
+    const listed = [
+      ...chatsStore.chats,
+      ...chatsStore.railChats,
+      ...chatsStore.historyChats,
+      ...archiveStore.chats,
+    ]
+    const gone = listed.filter((chat) => chat.widgetSession?.widgetId === widgetId)
+    for (const chatId of new Set(gone.map((chat) => chat.id))) {
+      await chatsStore.removeDeletedChat(chatId)
     }
   }
 

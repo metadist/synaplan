@@ -93,7 +93,7 @@
     "selectAll": "Select all",
     "deselectAll": "Deselect all",
     "deleteSelectedTitle": "Delete selected chats?",
-    "deleteSelectedConfirm": "Are you sure you want to delete {count} selected chat(s)? This action cannot be undone.",
+    "deleteSelectedConfirm": "Are you sure you want to delete {count} selected chat(s)? The files visitors uploaded in them are deleted too. This action cannot be undone.",
     "deleteSuccess": "{count} chat(s) deleted successfully",
     "deleteFailed": "Failed to delete chats"
   },

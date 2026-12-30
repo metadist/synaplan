@@ -29,4 +29,22 @@ final readonly class UserUploadPathBuilder
 
         return $level1.'/'.$level2.'/'.$padded;
     }
+
+    /**
+     * The account whose folder a stored path is in, or null when the path is
+     * in none. The first releases used `{userId}/{year}/{month}/`.
+     */
+    public function userIdOf(string $relativePath): ?int
+    {
+        if (1 === preg_match('#^(\d{2}/\d{3}/(\d{5,}))/#', $relativePath, $match)) {
+            $userId = (int) $match[2];
+
+            return $userId > 0 && $this->buildUserBaseRelativePath($userId) === $match[1] ? $userId : null;
+        }
+        if (1 === preg_match('#^([1-9]\d*)/\d{4}/\d{2}/#', $relativePath, $match)) {
+            return (int) $match[1];
+        }
+
+        return null;
+    }
 }

@@ -91,7 +91,6 @@
         "src/Controller/WidgetPublicController.php::WidgetPublicController::humanHandoff": 57,
         "src/Controller/WidgetPublicController.php::WidgetPublicController::processWidgetFile": 110,
         "src/Controller/WidgetPublicController.php::WidgetPublicController::upload": 136,
-        "src/Controller/WidgetSessionController.php::WidgetSessionController::deleteSessions": 66,
         "src/Controller/WidgetSessionController.php::WidgetSessionController::get": 126,
         "src/Controller/WidgetSessionController.php::WidgetSessionController::rename": 61,
         "src/Controller/WidgetSessionController.php::WidgetSessionController::updateCustomFields": 70,

@@ -93,7 +93,7 @@
     "selectAll": "Alle auswählen",
     "deselectAll": "Auswahl aufheben",
     "deleteSelectedTitle": "Ausgewählte Chats löschen?",
-    "deleteSelectedConfirm": "Möchten Sie wirklich {count} ausgewählte(n) Chat(s) löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
+    "deleteSelectedConfirm": "Möchten Sie wirklich {count} ausgewählte(n) Chat(s) löschen? Die Dateien, die Besucher darin hochgeladen haben, werden mitgelöscht. Diese Aktion kann nicht rückgängig gemacht werden.",
     "deleteSuccess": "{count} Chat(s) erfolgreich gelöscht",
     "deleteFailed": "Chats konnten nicht gelöscht werden"
   },

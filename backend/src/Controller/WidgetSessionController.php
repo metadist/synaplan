@@ -10,10 +10,9 @@ use App\Repository\ChatRepository;
 use App\Repository\MessageRepository;
 use App\Repository\WidgetRepository;
 use App\Repository\WidgetSessionRepository;
-use App\Service\Chat\ChatDeletionService;
 use App\Service\Message\AiResponseSanitizer;
+use App\Service\Widget\VisitorChatDeletion;
 use App\Service\Widget\WidgetService;
-use App\Service\Widget\WidgetSessionErasure;
 use App\Service\Widget\WidgetSessionId;
 use App\Service\Widget\WidgetSessionListing;
 use App\Service\Widget\WidgetSessionService;
@@ -39,7 +38,6 @@ class WidgetSessionController extends AbstractController
         private WidgetRepository $widgetRepository,
         private WidgetSessionRepository $sessionRepository,
         private ChatRepository $chatRepository,
-        private ChatDeletionService $chatDeletionService,
         private MessageRepository $messageRepository,
         private LoggerInterface $logger,
         private WidgetService $widgetService,
@@ -530,6 +528,7 @@ class WidgetSessionController extends AbstractController
     #[OA\Delete(
         path: '/api/v1/widgets/{widgetId}/sessions',
         summary: 'Delete multiple sessions',
+        description: 'Deletes the sessions with their chats and the files the visitors uploaded.',
         security: [['Bearer' => []]],
         tags: ['Widget Sessions']
     )]
@@ -561,7 +560,7 @@ class WidgetSessionController extends AbstractController
         string $widgetId,
         Request $request,
         #[CurrentUser] ?User $user,
-        WidgetSessionErasure $erasure,
+        VisitorChatDeletion $deletion,
     ): JsonResponse {
         if (!$user) {
             return $this->json(['error' => 'Not authenticated'], Response::HTTP_UNAUTHORIZED);
@@ -585,27 +584,9 @@ class WidgetSessionController extends AbstractController
                 return $this->json(['error' => 'No session IDs provided'], Response::HTTP_BAD_REQUEST);
             }
 
-            // Find sessions to delete
-            $sessions = $this->sessionRepository->findBySessionIds($widgetId, $sessionIds);
-
-            if (empty($sessions)) {
-                return $this->json([
-                    'success' => true,
-                    'deleted' => 0,
-                ]);
-            }
-
-            $chatIds = array_filter(array_map(static fn (WidgetSession $session): ?int => $session->getChatId(), $sessions));
-            if ([] !== $chatIds) {
-                $this->chatDeletionService->deleteOwnedChats($user->getId(), array_map('intval', $chatIds));
-            }
-
-            $erasure->deleteUploads($sessions, $widget->getOwnerId());
-            $this->sessionRepository->removeAll($sessions);
-
             return $this->json([
                 'success' => true,
-                'deleted' => count($sessions),
+                'deleted' => $deletion->delete($widget, array_values(array_filter($sessionIds, 'is_string'))),
             ]);
         } catch (\Exception $e) {
             $this->logger->error('Failed to delete sessions', [

@@ -86,7 +86,7 @@ SynaplanWidget.init({
 
 ### Deleting a Widget
 
-Deleting a widget deletes what its visitors left: their chats, the files they uploaded, and the summaries written from those chats. The owner's internal chats of the widget go as well. The dialog says so first; chats that are still needed have to be exported before. This starts right away in the background. The hourly job `app:widget:reap-tests` finishes it, and also deletes the chats of widgets that an earlier release deleted without them; `--dry-run` shows how many there are.
+Deleting a widget deletes what its visitors left: their chats, the files they uploaded, and the summaries written from those chats. The owner's internal chats of the widget go as well. The dialog says so first; chats that are still needed have to be exported before. This starts right away in the background. The hourly job `app:widget:reap-tests` finishes it, and also deletes the chats of widgets that an earlier release deleted without them; `--dry-run` shows how many sessions that affects. An emptied session row stays for an hour, in case a message was still on its way.
 
 Knowledge files of the widget and files the AI generated stay in the owner's file manager.
 

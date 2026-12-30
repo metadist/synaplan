@@ -6,10 +6,9 @@ namespace App\Command;
 
 use App\Entity\WidgetSession;
 use App\Repository\WidgetSessionRepository;
+use App\Service\Infrastructure\EntityManagerRecovery;
 use App\Service\Widget\DeletedWidgetCleanup;
-use App\Service\Widget\DeletedWidgetCleanupResult;
 use App\Service\Widget\WidgetTestSessionCleanup;
-use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -45,7 +44,7 @@ final class ReapWidgetTestsCommand extends Command
         private readonly WidgetSessionRepository $sessions,
         private readonly WidgetTestSessionCleanup $cleanup,
         private readonly DeletedWidgetCleanup $deletedWidgets,
-        private readonly EntityManagerInterface $em,
+        private readonly EntityManagerRecovery $recovery,
         private readonly LockFactory $lockFactory,
         private readonly LoggerInterface $logger,
     ) {
@@ -72,8 +71,7 @@ final class ReapWidgetTestsCommand extends Command
         try {
             $until = time() + self::SECONDS;
             [$deleted, $failed] = $this->sweep(time() - self::IDLE_HOURS * 3600, $dryRun);
-            // A failed write closed the entity manager: the next run goes on.
-            $orphans = $this->em->isOpen() ? $this->deletedWidgets->ofAll($until, $dryRun) : new DeletedWidgetCleanupResult(0, 0, null);
+            $orphans = $this->deletedWidgets->ofAll($until, $dryRun);
         } finally {
             $lock->release();
         }
@@ -93,8 +91,8 @@ final class ReapWidgetTestsCommand extends Command
             $failed,
         ));
         $io->writeln(sprintf(
-            '%s the contents of %d session(s) of deleted widgets; %d failed.%s',
-            $dryRun ? 'Would delete' : 'Deleted',
+            '%s %d session(s) of deleted widgets; %d failed.%s',
+            $dryRun ? 'Would clean up' : 'Cleaned up',
             $orphans->sessions,
             $orphans->failed,
             null !== $orphans->continueAfter ? ' The next run goes on.' : '',
@@ -126,10 +124,6 @@ final class ReapWidgetTestsCommand extends Command
                     continue;
                 }
                 ++$failed;
-                if (!$this->em->isOpen()) {
-                    // A failed write closes the entity manager; the next run goes on.
-                    return [$deleted, $failed];
-                }
             }
         } while (self::PAGE_SIZE === \count($page));
 
@@ -153,7 +147,7 @@ final class ReapWidgetTestsCommand extends Command
 
             return false;
         } finally {
-            $this->em->clear();
+            $this->recovery->betweenRows();
         }
     }
 }

@@ -93,7 +93,7 @@
     "selectAll": "Tout sélectionner",
     "deselectAll": "Tout désélectionner",
     "deleteSelectedTitle": "Supprimer les chats sélectionnés ?",
-    "deleteSelectedConfirm": "Voulez-vous vraiment supprimer {count} chat(s) sélectionné(s) ? Cette action est irréversible.",
+    "deleteSelectedConfirm": "Voulez-vous vraiment supprimer {count} chat(s) sélectionné(s) ? Les fichiers que les visiteurs y ont envoyés seront aussi supprimés. Cette action est irréversible.",
     "deleteSuccess": "{count} chat(s) supprimé(s) avec succès",
     "deleteFailed": "Échec de la suppression des chats"
   },

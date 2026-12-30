@@ -487,7 +487,7 @@
     "selectAll": "Tümünü seç",
     "deselectAll": "Seçimi kaldır",
     "deleteSelectedTitle": "Seçili sohbetler silinsin mi?",
-    "deleteSelectedConfirm": "{count} seçili sohbeti silmek istediğinizden emin misiniz? Bu işlem geri alınamaz.",
+    "deleteSelectedConfirm": "{count} seçili sohbeti silmek istediğinizden emin misiniz? Ziyaretçilerin bu sohbetlerde yüklediği dosyalar da silinir. Bu işlem geri alınamaz.",
     "deleteSuccess": "{count} sohbet başarıyla silindi",
     "deleteFailed": "Sohbetler silinemedi"
   }

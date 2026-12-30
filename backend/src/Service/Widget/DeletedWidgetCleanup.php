@@ -12,9 +12,9 @@ use App\Repository\VisitorUploadRepository;
 use App\Repository\WidgetEventRepository;
 use App\Repository\WidgetSessionRepository;
 use App\Repository\WidgetSummaryRepository;
-use App\Service\File\FileGroupDeletionService;
-use Doctrine\ORM\EntityManagerInterface;
+use App\Service\Infrastructure\EntityManagerRecovery;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Lock\LockFactory;
 
 /**
  * Deletes what is left of deleted widgets: the chats with their visitors, the
@@ -28,11 +28,14 @@ final readonly class DeletedWidgetCleanup
     public const PAGE_SIZE = 50;
 
     /**
-     * An emptied session row stays this long after its last message. By then
-     * an answer or an upload that was on its way has arrived, and the run that
-     * deletes the row deletes it as well.
+     * An emptied session row stays this long. By then a message, an answer or
+     * an upload that was on its way has arrived, and the next run empties the
+     * row once more or deletes it.
      */
     public const ROW_KEPT_SECONDS = 3600;
+
+    /** Only a run that was killed keeps its lock this long. */
+    private const LOCK_SECONDS = 300;
 
     public function __construct(
         private WidgetSessionRepository $sessions,
@@ -41,8 +44,9 @@ final readonly class DeletedWidgetCleanup
         private WidgetSummaryRepository $summaries,
         private WidgetEventRepository $events,
         private WidgetSessionErasure $erasure,
-        private FileGroupDeletionService $files,
-        private EntityManagerInterface $em,
+        private VisitorUploadDeletion $uploadDeletion,
+        private EntityManagerRecovery $recovery,
+        private LockFactory $locks,
         private LoggerInterface $logger,
     ) {
     }
@@ -70,7 +74,7 @@ final readonly class DeletedWidgetCleanup
             $this->deleteSummariesAndEvents();
         }
         $result = $this->sweepSessions(null, 0, $until, $dryRun);
-        if ($dryRun || null !== $result->continueAfter || !$this->em->isOpen()) {
+        if ($dryRun || null !== $result->continueAfter) {
             return $result;
         }
 
@@ -87,7 +91,7 @@ final readonly class DeletedWidgetCleanup
     {
         $done = 0;
         $failed = 0;
-        while ([] !== $page = $this->sessions->ofDeletedWidgetsAfter($afterId, self::PAGE_SIZE, $widgetId)) {
+        while ([] !== $page = $this->sessions->ofDeletedWidgetsAfter($afterId, self::PAGE_SIZE, time() - self::ROW_KEPT_SECONDS, $widgetId)) {
             $inUse = $this->sessions->chatsOfExistingWidgets(array_values(array_map(intval(...), array_filter($page))));
             foreach (array_keys($page) as $id) {
                 if ($done + $failed > 0 && time() >= $until) {
@@ -99,10 +103,6 @@ final readonly class DeletedWidgetCleanup
                     continue;
                 }
                 ++$failed;
-                if (!$this->em->isOpen()) {
-                    // A failed write closes the entity manager; the next hourly run goes on.
-                    return new DeletedWidgetCleanupResult($done, $failed, null);
-                }
             }
         }
 
@@ -114,18 +114,45 @@ final readonly class DeletedWidgetCleanup
      */
     private function eraseSession(int $id, array $inUse): void
     {
+        // The job of the widget and the hourly run can come to the same row at
+        // once. One of them does it; both would end in a deadlock.
+        $lock = $this->locks->createLock('deleted-widget-session-'.$id, self::LOCK_SECONDS);
+        if (!$lock->acquire()) {
+            return;
+        }
+        try {
+            $this->eraseLockedSession($id, $inUse);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * @param list<int> $inUse
+     */
+    private function eraseLockedSession(int $id, array $inUse): void
+    {
         $session = $this->sessions->find($id);
         if (!$session instanceof WidgetSession) {
             return;
         }
 
+        if ($session->isForgotten()) {
+            // Emptied a moment ago by the other run: its hour is not over.
+            if (max($session->getLastMessage(), $session->getCreated()) < time() - self::ROW_KEPT_SECONDS) {
+                $this->erasure->deleteUploads([$session], 0);
+                $this->sessions->remove($session, true);
+            }
+
+            return;
+        }
+
         $chat = $this->ownChat($session, $inUse);
+        // The hour starts now, also for a visitor who wrote long ago: one who
+        // came back this minute may have a message on its way.
+        $session->setLastMessage(time());
         // The widget is gone; its chat still names the account it belonged to.
         $this->erasure->erase($session, $chat, $chat?->getUserId() ?? 0);
-
-        if (max($session->getLastMessage(), $session->getCreated()) < time() - self::ROW_KEPT_SECONDS) {
-            $this->sessions->remove($session, true);
-        }
     }
 
     /**
@@ -155,7 +182,7 @@ final readonly class DeletedWidgetCleanup
         $afterId = 0;
         while ([] !== $page = $this->uploads->idsWithoutSessionAfter($afterId, time() - self::ROW_KEPT_SECONDS, self::PAGE_SIZE)) {
             foreach ($page as $id) {
-                if (time() >= $until || !$this->em->isOpen()) {
+                if (time() >= $until) {
                     return $failed;
                 }
                 $afterId = $id;
@@ -172,7 +199,7 @@ final readonly class DeletedWidgetCleanup
     {
         $file = $this->uploads->find($id);
         if ($file instanceof File) {
-            $this->files->deleteFile($file->getUserId(), $file);
+            $this->uploadDeletion->delete($file);
         }
     }
 
@@ -190,7 +217,8 @@ final readonly class DeletedWidgetCleanup
 
             return false;
         } finally {
-            $this->em->clear();
+            // A row that fails every hour must not keep the rows after it from being deleted.
+            $this->recovery->betweenRows();
         }
     }
 }

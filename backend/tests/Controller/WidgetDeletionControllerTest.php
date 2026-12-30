@@ -112,6 +112,52 @@ final class WidgetDeletionControllerTest extends WebTestCase
     }
 
     /**
+     * Earlier releases took the chat id from the visitor's browser.
+     */
+    public function testDeletingASingleVisitorChatKeepsAChatThatIsNotItsOwn(): void
+    {
+        $owner = $this->createUser('widget-delete-owner');
+        $widget = $this->widgetOf($owner);
+        $ordinary = $this->chatOf($owner, 'web');
+        $shared = $this->chatOf($owner);
+        $rows = [
+            $this->sessionOn($widget, 'sess_ordinary', $ordinary, time())->getId(),
+            $this->sessionOn($widget, 'sess_shared', $shared, time())->getId(),
+        ];
+        $kept = $this->sessionOn($widget, 'sess_kept', $shared, time())->getId();
+        $chats = [$ordinary->getId(), $shared->getId()];
+        $uri = '/api/v1/widgets/'.$widget->getWidgetId().'/sessions';
+
+        $this->delete($uri, $owner, ['sessionIds' => ['sess_ordinary', 'sess_shared']]);
+
+        self::assertResponseIsSuccessful();
+        foreach ($rows as $row) {
+            self::assertFalse($this->isStored(WidgetSession::class, $row));
+        }
+        self::assertTrue($this->isStored(WidgetSession::class, $kept));
+        self::assertTrue($this->isStored(Chat::class, $chats[0]), 'An ordinary chat of the owner stays.');
+        self::assertTrue($this->isStored(Chat::class, $chats[1]), 'The chat of another visitor stays.');
+
+        $this->delete($uri, $owner, ['sessionIds' => ['sess_kept']]);
+        self::assertFalse($this->isStored(Chat::class, $chats[1]), 'The last session that uses a chat takes it along.');
+    }
+
+    public function testOnlyTheOwnerDeletesSingleVisitorChats(): void
+    {
+        $owner = $this->createUser('widget-delete-owner');
+        $widget = $this->widgetOf($owner);
+        $session = $this->sessionOn($widget, 'sess_a', $this->chatOf($owner), time())->getId();
+        $manager = $this->createUser('widget-delete-manager');
+        $this->share($widget, $manager, Permission::Manage);
+
+        foreach ([$this->createUser('widget-delete-stranger'), $manager] as $refused) {
+            $this->delete('/api/v1/widgets/'.$widget->getWidgetId().'/sessions', $refused, ['sessionIds' => ['sess_a']]);
+            self::assertResponseStatusCodeSame(403);
+        }
+        self::assertTrue($this->isStored(WidgetSession::class, $session));
+    }
+
+    /**
      * @param array<string, mixed>|null $body
      */
     private function delete(string $uri, User $as, ?array $body = null): void

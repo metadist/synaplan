@@ -187,18 +187,24 @@ class WidgetSessionRepository extends ServiceEntityRepository
 
     /**
      * Sessions whose widget is deleted, in id order: tests, visitors and the
-     * owner's internal chats.
+     * owner's internal chats. A row that is empty already
+     * ({@see WidgetSession::isForgotten()}) is among them only when it is
+     * older than $emptyBefore: until then there is nothing to do for it.
      *
      * @param string|null $widgetId only the sessions of this widget
      *
      * @return array<int, int|null> chat id by row id
      */
-    public function ofDeletedWidgetsAfter(int $afterId, int $limit, ?string $widgetId = null): array
+    public function ofDeletedWidgetsAfter(int $afterId, int $limit, int $emptyBefore, ?string $widgetId = null): array
     {
         $query = $this->createQueryBuilder('ws')
             ->select('ws.id, ws.chatId')
             ->where('ws.id > :after')
             ->andWhere(sprintf('NOT EXISTS (SELECT w.id FROM %s w WHERE w.widgetId = ws.widgetId)', Widget::class))
+            ->andWhere('ws.chatId IS NOT NULL OR ws.messageCount <> 0 OR ws.fileCount <> 0'
+                .' OR ws.title IS NOT NULL OR ws.lastMessagePreview IS NOT NULL OR ws.customFieldValues IS NOT NULL'
+                .' OR (ws.lastMessage < :emptyBefore AND ws.created < :emptyBefore)')
+            ->setParameter('emptyBefore', $emptyBefore)
             ->setParameter('after', $afterId)
             ->orderBy('ws.id', 'ASC')
             ->setMaxResults($limit);
@@ -225,6 +231,28 @@ class WidgetSessionRepository extends ServiceEntityRepository
             ->where('ws.chatId IN (:chatIds)')
             ->andWhere(sprintf('EXISTS (SELECT w.id FROM %s w WHERE w.widgetId = ws.widgetId)', Widget::class))
             ->setParameter('chatIds', $chatIds)
+            ->getQuery()
+            ->getSingleColumnResult());
+    }
+
+    /**
+     * @param list<int> $chatIds
+     * @param list<int> $rowIds
+     *
+     * @return list<int> the chats among them that a session outside these rows uses
+     */
+    public function chatsOfOtherSessions(array $chatIds, array $rowIds): array
+    {
+        if ([] === $chatIds) {
+            return [];
+        }
+
+        return array_map(intval(...), $this->createQueryBuilder('ws')
+            ->select('DISTINCT ws.chatId')
+            ->where('ws.chatId IN (:chatIds)')
+            ->andWhere('ws.id NOT IN (:rowIds)')
+            ->setParameter('chatIds', $chatIds)
+            ->setParameter('rowIds', $rowIds)
             ->getQuery()
             ->getSingleColumnResult());
     }

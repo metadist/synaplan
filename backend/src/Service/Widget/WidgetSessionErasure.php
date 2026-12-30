@@ -8,7 +8,6 @@ use App\Entity\Chat;
 use App\Entity\WidgetSession;
 use App\Repository\VisitorUploadRepository;
 use App\Service\Chat\ChatDeletionService;
-use App\Service\File\FileGroupDeletionService;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -28,7 +27,7 @@ final readonly class WidgetSessionErasure
     public function __construct(
         private ChatDeletionService $chatDeletion,
         private VisitorUploadRepository $uploads,
-        private FileGroupDeletionService $files,
+        private VisitorUploadDeletion $uploadDeletion,
         private EntityManagerInterface $em,
     ) {
     }
@@ -55,7 +54,7 @@ final readonly class WidgetSessionErasure
     {
         foreach ($sessions as $session) {
             foreach ($this->uploads->ofSession((int) $session->getId()) as $upload) {
-                $this->files->deleteFile($ownerId, $upload);
+                $this->uploadDeletion->delete($upload, $ownerId);
             }
         }
     }
