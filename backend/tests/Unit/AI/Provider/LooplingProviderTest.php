@@ -401,11 +401,14 @@ final class LooplingProviderTest extends TestCase
         self::assertGreaterThan(3600, $this->now() - $started);
     }
 
-    public function testTheLastStatusRequestIsAtTheDeadlineAndAWholePauseAfterTheOneBefore(): void
+    #[DataProvider('deadlinesBetweenTwoPauses')]
+    public function testStatusRequestsStayAWholePauseApartAndNoneStartsAfterTheDeadline(int $movedTo): void
     {
         $started = $this->now();
         // The deadline is 91 seconds and a minute away, a status request is due every 15 seconds.
-        $running = array_map(fn (): MockResponse => $this->generation(['status' => 'running', 'deadline_at' => $this->in(91)]), range(1, 30));
+        // The tenth answer, at 150 seconds, may move the deadline.
+        $deadlines = [...array_fill(0, 9, $this->in(91)), ...array_fill(0, 21, $this->in($movedTo))];
+        $running = array_map(fn (string $deadline): MockResponse => $this->generation(['status' => 'running', 'deadline_at' => $deadline]), $deadlines);
         $asked = [];
         $provider = $this->provider([$this->accepted(['deadline_at' => $this->in(91)]), ...$running]);
 
@@ -415,12 +418,22 @@ final class LooplingProviderTest extends TestCase
             }]);
             self::fail('The deadline has passed.');
         } catch (ProviderException $e) {
-            self::assertStringContainsString('timed out after 151 seconds', $e->getMessage());
+            self::assertStringContainsString('timed out after 150 seconds', $e->getMessage());
         }
 
-        // Not at 150 and 151: a request one second after another is the one
-        // the API turns away, and a finished render would count as late.
-        self::assertSame([15, 30, 45, 60, 75, 90, 105, 120, 135, 151], $asked);
+        // Not at 151 or 152 as well: a request one second after another is the
+        // one the API turns away, and a finished render would count as late.
+        self::assertSame([15, 30, 45, 60, 75, 90, 105, 120, 135, 150], $asked);
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function deadlinesBetweenTwoPauses(): iterable
+    {
+        yield 'the deadline stays at 151 seconds' => [91];
+        yield 'the last answer moves it to 152 seconds' => [92];
+        yield 'the last answer moves it to 164 seconds' => [104];
     }
 
     public function testNoStatusRequestStartsAfterTheDeadline(): void
