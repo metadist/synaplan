@@ -48,6 +48,7 @@ final class MessageAccountReadersTest extends TestCase
         'an answer lies in the account of its question' => [
             'MessageHandler/ExtractMemoriesCommandHandler.php' => 1,
             'MessageHandler/ProcessMessageCommandHandler.php' => 2,
+            'Service/Chat/Stream/StreamReplyPersister.php' => 2,
             'Service/Tool/ChatApprovalAnswer.php' => 2,
         ],
         'the rows and files of a chat are found by the account it lies in' => [
