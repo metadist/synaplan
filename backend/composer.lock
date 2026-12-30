@@ -3570,27 +3570,27 @@
         },
         {
             "name": "google/recaptcha",
-            "version": "2.4.0",
+            "version": "2.4.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/google/recaptcha.git",
-                "reference": "458a61e8a3aa4ffd05cedf2f933b8a2f39503870"
+                "reference": "c25ad7aa7fd105f32378341e5707e10c067c623b"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/google/recaptcha/zipball/458a61e8a3aa4ffd05cedf2f933b8a2f39503870",
-                "reference": "458a61e8a3aa4ffd05cedf2f933b8a2f39503870",
+                "url": "https://api.github.com/repos/google/recaptcha/zipball/c25ad7aa7fd105f32378341e5707e10c067c623b",
+                "reference": "c25ad7aa7fd105f32378341e5707e10c067c623b",
                 "shasum": ""
             },
             "require": {
                 "php": ">=8.4"
             },
             "require-dev": {
-                "friendsofphp/php-cs-fixer": "^3.95.32",
-                "phpstan/phpstan": "^2.3.6",
-                "phpstan/phpstan-phpunit": "^2.1.2",
-                "phpstan/phpstan-strict-rules": "^2.1.1",
-                "phpunit/phpunit": "^13.4.7"
+                "friendsofphp/php-cs-fixer": "^3.95.33",
+                "phpstan/phpstan": "^2.4.1",
+                "phpstan/phpstan-phpunit": "^2.1.11",
+                "phpstan/phpstan-strict-rules": "^2.1.3",
+                "phpunit/phpunit": "^13.5.6"
             },
             "suggest": {
                 "ext-curl": "Recommended for sending requests via CurlPost",
@@ -3624,8 +3624,8 @@
                 "issues": "https://github.com/google/recaptcha/issues",
                 "source": "https://github.com/google/recaptcha"
             },
-            "time": "2026-12-23T22:06:21+00:00",
-            "published-time": "2026-12-23T22:09:39+00:00"
+            "time": "2026-12-27T17:53:23+00:00",
+            "published-time": "2026-12-27T17:54:30+00:00"
         },
         {
             "name": "graham-campbell/result-type",
@@ -6885,16 +6885,16 @@
         },
         {
             "name": "phpoffice/phpspreadsheet",
-            "version": "5.13.0",
+            "version": "5.14.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/PHPOffice/PhpSpreadsheet.git",
-                "reference": "5b1987f100a008392e774da82413fb08c9ff13dd"
+                "reference": "b1228021e744ac7c9815651642e6906ff4cf95cd"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/PHPOffice/PhpSpreadsheet/zipball/5b1987f100a008392e774da82413fb08c9ff13dd",
-                "reference": "5b1987f100a008392e774da82413fb08c9ff13dd",
+                "url": "https://api.github.com/repos/PHPOffice/PhpSpreadsheet/zipball/b1228021e744ac7c9815651642e6906ff4cf95cd",
+                "reference": "b1228021e744ac7c9815651642e6906ff4cf95cd",
                 "shasum": ""
             },
             "require": {
@@ -6993,10 +6993,10 @@
             ],
             "support": {
                 "issues": "https://github.com/PHPOffice/PhpSpreadsheet/issues",
-                "source": "https://github.com/PHPOffice/PhpSpreadsheet/tree/5.13.0"
+                "source": "https://github.com/PHPOffice/PhpSpreadsheet/tree/5.14.0"
             },
-            "time": "2026-12-14T06:20:14+00:00",
-            "published-time": "2026-12-14T07:19:40+00:00"
+            "time": "2026-12-27T10:31:30+00:00",
+            "published-time": "2026-12-27T10:42:18+00:00"
         },
         {
             "name": "phpoffice/phpword",
