@@ -608,10 +608,15 @@ Create a key at [loopling.ai/developers/keys](https://loopling.ai/developers/key
 it is checked against `GET /v1/me`. An uploaded first frame is sent to loopling
 and named by its file id, so the installation needs no public address. The clip
 is billed at what loopling charged; the catalog price is the estimate. A render
-can take up to the deadline loopling names for it, and the job waits that long.
+can take up to the deadline loopling names for it, and the job waits that long,
+six hours at most.
 Every request carries `metadata.client = synaplan` and nothing about the user.
 With `EGRESS.MODE = enforce`, also put the host of the finished clips on
-`EGRESS.ALLOW`.
+`EGRESS.ALLOW`, and a host that one redirects to.
+
+A media job downloads a finished clip from loopling, Higgsfield or xAI without
+the provider's key and over https only, also after a redirect. It does not
+store a clip larger than 256 MiB.
 Docs: [loopling.ai/developers](https://loopling.ai/developers).
 
 ### Cloudflare Workers AI (embeddings)

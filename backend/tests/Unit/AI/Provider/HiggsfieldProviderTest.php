@@ -10,6 +10,8 @@ use App\AI\Exception\ProviderException;
 use App\AI\Provider\HiggsfieldProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
@@ -336,6 +338,37 @@ class HiggsfieldProviderTest extends TestCase
         $this->expectExceptionMessageMatches('/no images/i');
 
         $provider->generateImage('hi', ['model' => 'higgsfield-ai/soul/standard']);
+    }
+
+    public function testTheVideoIsDownloadedWithoutCredentialsAndOnlyOverHttps(): void
+    {
+        $asked = [];
+        $answers = [
+            new MockResponse('', ['http_code' => 302, 'response_headers' => ['Location' => 'https://cdn.example.net/clip.mp4']]),
+            new MockResponse('MP4BYTES'),
+            new MockResponse('', ['http_code' => 302, 'response_headers' => ['Location' => 'http://cdn.example.net/clip.mp4']]),
+        ];
+        $client = new MockHttpClient(static function (string $method, string $url, array $opts) use (&$asked, &$answers): MockResponse {
+            $asked[] = [$url, $opts['max_redirects'], preg_grep('/^authorization:/i', $opts['headers'])];
+
+            return array_shift($answers) ?? new MockResponse('', ['http_code' => 500]);
+        });
+        $provider = new HiggsfieldProvider($client, new NullLogger(), $this->createStub(ProviderKeyStore::class), 0);
+
+        self::assertSame('MP4BYTES', $provider->downloadVideoRaw('https://cdn.higgsfield.example/clip.mp4'));
+        self::assertSame([
+            ['https://cdn.higgsfield.example/clip.mp4', 0, []],
+            ['https://cdn.example.net/clip.mp4', 0, []],
+        ], $asked);
+
+        try {
+            $provider->downloadVideoRaw('https://cdn.higgsfield.example/clip.mp4');
+            self::fail('The redirect leaves https.');
+        } catch (ProviderException $e) {
+            self::assertSame('Higgsfield sent the video download to an address that is not https.', $e->getMessage());
+            self::assertSame('higgsfield', $e->getProviderName());
+        }
+        self::assertCount(3, $asked, 'Nothing is asked of the address that is not https.');
     }
 
     public function testMetadataAndCapabilities(): void

@@ -10,6 +10,7 @@ use App\Entity\File;
 use App\Entity\Model;
 use App\Entity\User;
 use App\Model\ImageFrame;
+use App\Model\ProviderReportedCost;
 use App\Service\Egress\HttpBytes;
 use App\Service\Exception\BudgetExhaustedException;
 use App\Service\Exception\NoModelAvailableException;
@@ -145,7 +146,7 @@ final readonly class MediaGenerationService implements MediaGenerationServiceInt
             $usedResolution,
             'image' === $type ? 'standard' : null,
             'image' === $type ? ($renderedSize ?? self::DEFAULT_IMAGE_SIZE) : null,
-            $result['images'] ?? [],
+            (array) ($result['image' === $type ? 'images' : 'videos'] ?? []),
         );
 
         $response = [
@@ -384,10 +385,7 @@ final readonly class MediaGenerationService implements MediaGenerationServiceInt
         }
 
         if ('finalizing' === $status) {
-            return [
-                'status' => 'processing',
-                'elapsed_seconds' => $elapsed,
-            ];
+            return ['status' => 'processing', 'elapsed_seconds' => $elapsed];
         }
 
         if (isset($jobData['videoUri'])) {
@@ -405,10 +403,7 @@ final readonly class MediaGenerationService implements MediaGenerationServiceInt
             }
 
             if (!$result['done']) {
-                return [
-                    'status' => 'processing',
-                    'elapsed_seconds' => $elapsed,
-                ];
+                return ['status' => 'processing', 'elapsed_seconds' => $elapsed];
             }
 
             if ($result['error']) {
@@ -426,6 +421,8 @@ final readonly class MediaGenerationService implements MediaGenerationServiceInt
 
         $jobData['status'] = 'finalizing';
         $jobData['videoUri'] = $result['videoUri'];
+        // Kept with the job: a download that is tried again no longer has the poll's answer.
+        $jobData['providerCost'] ??= $result[ProviderReportedCost::USAGE_KEY] ?? null;
         $this->storeVideoJobState($jobId, $jobData);
 
         try {
@@ -453,6 +450,7 @@ final readonly class MediaGenerationService implements MediaGenerationServiceInt
             $jobData['modelId'] ?? null,
             (float) ($jobData['duration'] ?? self::DEFAULT_VIDEO_DURATION),
             isset($jobData['resolution']) && is_string($jobData['resolution']) ? $jobData['resolution'] : null,
+            items: [[ProviderReportedCost::USAGE_KEY => $jobData['providerCost']]],
         );
         $completedResult = $this->buildCompletedVideoJobResult($jobData['provider'], $jobData['model'], $localPath, $elapsed);
         $jobData['status'] = 'completed';
@@ -805,7 +803,7 @@ final readonly class MediaGenerationService implements MediaGenerationServiceInt
         ?string $resolution = null,
         ?string $quality = null,
         ?string $size = null,
-        array $images = [],
+        array $items = [],
     ): void {
         $action = 'image' === $type ? 'IMAGES' : 'VIDEOS';
 
@@ -813,7 +811,7 @@ final readonly class MediaGenerationService implements MediaGenerationServiceInt
             'provider' => $provider ?? 'unknown',
             'model' => $modelName ?? 'unknown',
             'model_id' => $modelId,
-            'media_usage' => MediaUsageFields::of($type, $durationSeconds ?? (float) self::DEFAULT_VIDEO_DURATION, $resolution, $quality, $size, $images),
+            'media_usage' => MediaUsageFields::of($type, $durationSeconds ?? (float) self::DEFAULT_VIDEO_DURATION, $resolution, $quality, $size, $items),
         ]);
     }
 }

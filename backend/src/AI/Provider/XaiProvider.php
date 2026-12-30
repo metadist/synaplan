@@ -716,15 +716,7 @@ final class XaiProvider implements ChatProviderInterface, ToolCallingChatProvide
      */
     public function downloadVideoRaw(string $videoUri, array $options = []): string
     {
-        try {
-            $response = $this->httpClient->request('GET', $videoUri, [
-                'timeout' => self::TIMEOUT_DOWNLOAD_SECONDS,
-            ]);
-
-            return $response->getContent();
-        } catch (HttpExceptionInterface $e) {
-            throw new ProviderException('xAI video download failed: '.$e->getMessage(), self::PROVIDER_NAME, null, 0, $e);
-        }
+        return (new FinishedVideoDownload($this->httpClient))->fetch($videoUri, self::PROVIDER_NAME, 'xAI', self::TIMEOUT_DOWNLOAD_SECONDS);
     }
 
     /**

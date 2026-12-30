@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Media;
 
 use App\AI\Exception\ChatFailureReason;
+use App\AI\Interface\SupportsAsyncVideo;
 use App\Service\Message\StoredAdminDiagnostics;
 use Psr\Log\LoggerInterface;
 
@@ -33,7 +34,7 @@ final class MediaJobService
     private const DEFAULT_DEADLINE_SECONDS = 900;
 
     /** The rail for a render whose provider names its own deadline ({@see extendDeadline()}). */
-    private const MAX_DEADLINE_SECONDS = 21600; // 6 h
+    private const MAX_DEADLINE_SECONDS = SupportsAsyncVideo::MAX_WAIT_SECONDS;
 
     public function __construct(
         private readonly MediaJobStore $store,

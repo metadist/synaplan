@@ -401,6 +401,36 @@ final class LooplingProviderTest extends TestCase
         self::assertGreaterThan(3600, $this->now() - $started);
     }
 
+    public function testADeadlineThatKeepsMovingEndsTheWaitSixHoursAfterTheSubmit(): void
+    {
+        $started = $this->now();
+        // Every answer moves the deadline ten minutes on, and no answer is the last one.
+        $running = array_fill(0, 2000, fn (): MockResponse => $this->generation(['status' => 'running', 'deadline_at' => $this->in(600)]));
+
+        try {
+            $this->provider([$this->accepted(['deadline_at' => $this->in(600)]), ...$running])->generateVideo('A lake');
+            self::fail('Six hours have passed.');
+        } catch (ProviderException $e) {
+            self::assertStringContainsString('timed out', $e->getMessage());
+            self::assertSame(self::ID, $e->getContext()['generation_id'] ?? null, 'The video can still be collected.');
+        }
+        self::assertEqualsWithDelta(SupportsAsyncVideo::MAX_WAIT_SECONDS, $this->now() - $started, 30);
+    }
+
+    public function testNoDeadlineIsLaterThanSixHoursAfterTheSubmit(): void
+    {
+        $startedAt = $this->now();
+        $latest = $startedAt + SupportsAsyncVideo::MAX_WAIT_SECONDS;
+
+        $operation = $this->provider([$this->accepted(['deadline_at' => $this->in(86400)])])->startVideoOperation('A lake');
+        self::assertSame($latest, $operation['deadline_at']);
+
+        // Five hours later the API names a deadline two hours on.
+        $this->clock->sleep(5 * 3600);
+        $result = $this->provider([$this->generation(['status' => 'running', 'deadline_at' => $this->in(7200)])])->pollVideoOperationOnce($this->handle($startedAt));
+        self::assertSame($latest, $result['deadline_at'] ?? null);
+    }
+
     public function testAStoppedWaitCancelsTheVideo(): void
     {
         try {
@@ -419,6 +449,23 @@ final class LooplingProviderTest extends TestCase
         self::assertSame('MP4', $this->provider([new MockResponse('MP4')])->downloadVideoRaw(self::VIDEO_URL));
         self::assertSame(['GET '.self::VIDEO_URL], $this->calls());
         self::assertArrayNotHasKey('authorization', $this->requests[0]['headers']);
+    }
+
+    public function testADownloadFollowsARedirectOnlyToAnHttpsAddress(): void
+    {
+        $to = static fn (string $address): MockResponse => new MockResponse('', ['http_code' => 302, 'response_headers' => ['Location' => $address]]);
+
+        self::assertSame('MP4', $this->provider([$to('https://cdn.example.com/clip.mp4?sig=s3cret'), new MockResponse('MP4')])->downloadVideoRaw(self::VIDEO_URL));
+        self::assertSame([0, 0], array_column($this->requests, 'redirects'), 'Each redirect is checked before it is followed.');
+
+        $this->requests = [];
+        try {
+            $this->provider([$to('http://cdn.example.com/clip.mp4?sig=s3cret'), new MockResponse('MP4')])->downloadVideoRaw(self::VIDEO_URL);
+            self::fail('The redirect leaves https.');
+        } catch (ProviderException $e) {
+            self::assertSame('loopling sent the video download to an address that is not https.', $e->getMessage());
+        }
+        self::assertSame(['GET '.self::VIDEO_URL], $this->calls());
     }
 
     #[DataProvider('failedDownloads')]
