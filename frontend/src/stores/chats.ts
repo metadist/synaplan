@@ -1481,6 +1481,7 @@ export const useChatsStore = defineStore('chats', () => {
     toggleChatPin,
     applyChatTitle,
     deleteChat,
+    removeDeletedChat,
     setChatArchived,
     downloadChatExport,
     shareChat,

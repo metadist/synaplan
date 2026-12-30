@@ -345,7 +345,8 @@
       }
     },
     "deleteTitle": "¿Eliminar Widget?",
-    "deleteDescription": "¿Estás seguro de que deseas eliminar \"{name}\"? Esta acción no se puede deshacer.",
+    "deleteDescription": "Se eliminará «{name}», junto con todos los chats de los visitantes y los archivos que subieron. Esta acción no se puede deshacer. Si aún necesitas los chats, expórtalos antes.",
+    "deleteFailed": "No se pudo eliminar el widget. Inténtalo de nuevo.",
     "deleteConfirm": "Eliminar",
     "buttonIcon": "Ícono del Botón",
     "customIcon": "Subir Ícono Personalizado",

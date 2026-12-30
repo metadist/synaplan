@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
+use App\Entity\Widget;
 use App\Entity\WidgetEvent;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -144,5 +145,17 @@ class WidgetEventRepository extends ServiceEntityRepository
             ->setParameter('now', $now)
             ->getQuery()
             ->execute();
+    }
+
+    /**
+     * Events carry the text of messages, so they go with the widget.
+     */
+    public function deleteOfDeletedWidgets(): int
+    {
+        return (int) $this->getEntityManager()->createQuery(sprintf(
+            'DELETE FROM %s e WHERE NOT EXISTS (SELECT w.id FROM %s w WHERE w.widgetId = e.widgetId)',
+            WidgetEvent::class,
+            Widget::class,
+        ))->execute();
     }
 }

@@ -84,6 +84,12 @@ SynaplanWidget.init({
 
 **Test** on the widget's card opens the chat as visitors see it. The test is not part of the widget's statistics, export or summaries. Closing it deletes its messages and uploaded files. A test nobody closed (crashed browser) is deleted by the hourly job `app:widget:reap-tests` after 12 hours without a message. The AI usage of a test counts like any other usage, and files the AI generated stay in the owner's file manager.
 
+### Deleting a Widget
+
+Deleting a widget deletes what its visitors left: their chats, the files they uploaded, and the summaries written from those chats. The owner's internal chats of the widget go as well. The dialog says so first; chats that are still needed have to be exported before. This starts right away in the background. The hourly job `app:widget:reap-tests` finishes it, and also deletes the chats of widgets that an earlier release deleted without them; `--dry-run` shows how many there are.
+
+Knowledge files of the widget and files the AI generated stay in the owner's file manager.
+
 ### Widget Settings
 
 | Setting | Description |

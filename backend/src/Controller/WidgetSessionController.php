@@ -13,6 +13,7 @@ use App\Repository\WidgetSessionRepository;
 use App\Service\Chat\ChatDeletionService;
 use App\Service\Message\AiResponseSanitizer;
 use App\Service\Widget\WidgetService;
+use App\Service\Widget\WidgetSessionErasure;
 use App\Service\Widget\WidgetSessionId;
 use App\Service\Widget\WidgetSessionListing;
 use App\Service\Widget\WidgetSessionService;
@@ -560,6 +561,7 @@ class WidgetSessionController extends AbstractController
         string $widgetId,
         Request $request,
         #[CurrentUser] ?User $user,
+        WidgetSessionErasure $erasure,
     ): JsonResponse {
         if (!$user) {
             return $this->json(['error' => 'Not authenticated'], Response::HTTP_UNAUTHORIZED);
@@ -593,18 +595,12 @@ class WidgetSessionController extends AbstractController
                 ]);
             }
 
-            // Collect chat IDs for deletion
-            $chatIds = [];
-            foreach ($sessions as $session) {
-                if ($session->getChatId()) {
-                    $chatIds[] = $session->getChatId();
-                }
-            }
-
+            $chatIds = array_filter(array_map(static fn (WidgetSession $session): ?int => $session->getChatId(), $sessions));
             if ([] !== $chatIds) {
                 $this->chatDeletionService->deleteOwnedChats($user->getId(), array_map('intval', $chatIds));
             }
 
+            $erasure->deleteUploads($sessions, $widget->getOwnerId());
             $this->sessionRepository->removeAll($sessions);
 
             return $this->json([

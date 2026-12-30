@@ -345,7 +345,8 @@
       }
     },
     "deleteTitle": "Widget Silinsin mi?",
-    "deleteDescription": "\"{name}\" silmek istediğinizden emin misiniz? Bu işlem geri alınamaz.",
+    "deleteDescription": "“{name}”, ziyaretçilerin tüm sohbetleri ve yükledikleri dosyalarla birlikte silinecek. Bu işlem geri alınamaz. Sohbetlere hâlâ ihtiyacınız varsa önce dışa aktarın.",
+    "deleteFailed": "Widget silinemedi. Lütfen tekrar deneyin.",
     "deleteConfirm": "Sil",
     "buttonIcon": "Buton İkonu",
     "customIcon": "Özel İkon Yükle",

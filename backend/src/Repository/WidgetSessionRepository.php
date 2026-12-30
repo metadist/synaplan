@@ -3,6 +3,7 @@
 namespace App\Repository;
 
 use App\Entity\Message;
+use App\Entity\Widget;
 use App\Entity\WidgetSession;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\ArrayParameterType;
@@ -182,6 +183,50 @@ class WidgetSessionRepository extends ServiceEntityRepository
             ->getArrayResult();
 
         return array_column($rows, 'sessionId', 'id');
+    }
+
+    /**
+     * Sessions whose widget is deleted, in id order: tests, visitors and the
+     * owner's internal chats.
+     *
+     * @param string|null $widgetId only the sessions of this widget
+     *
+     * @return array<int, int|null> chat id by row id
+     */
+    public function ofDeletedWidgetsAfter(int $afterId, int $limit, ?string $widgetId = null): array
+    {
+        $query = $this->createQueryBuilder('ws')
+            ->select('ws.id, ws.chatId')
+            ->where('ws.id > :after')
+            ->andWhere(sprintf('NOT EXISTS (SELECT w.id FROM %s w WHERE w.widgetId = ws.widgetId)', Widget::class))
+            ->setParameter('after', $afterId)
+            ->orderBy('ws.id', 'ASC')
+            ->setMaxResults($limit);
+        if (null !== $widgetId) {
+            $query->andWhere('ws.widgetId = :widgetId')->setParameter('widgetId', $widgetId);
+        }
+
+        return array_column($query->getQuery()->getArrayResult(), 'chatId', 'id');
+    }
+
+    /**
+     * @param list<int> $chatIds
+     *
+     * @return list<int> the chats among them that a session of an existing widget uses
+     */
+    public function chatsOfExistingWidgets(array $chatIds): array
+    {
+        if ([] === $chatIds) {
+            return [];
+        }
+
+        return array_map(intval(...), $this->createQueryBuilder('ws')
+            ->select('DISTINCT ws.chatId')
+            ->where('ws.chatId IN (:chatIds)')
+            ->andWhere(sprintf('EXISTS (SELECT w.id FROM %s w WHERE w.widgetId = ws.widgetId)', Widget::class))
+            ->setParameter('chatIds', $chatIds)
+            ->getQuery()
+            ->getSingleColumnResult());
     }
 
     /**

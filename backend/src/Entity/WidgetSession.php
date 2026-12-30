@@ -263,10 +263,11 @@ class WidgetSession
     }
 
     /**
-     * Empties a closed test: what it named, counted and noted is forgotten.
-     * The row stays for an answer or an upload that is still on its way.
+     * Empties the session of a closed test or a deleted widget: what it
+     * named, counted and noted is forgotten. The row stays for an answer or
+     * an upload that is still on its way.
      */
-    public function forgetTest(): self
+    public function forgetContent(): self
     {
         $this->chatId = null;
         $this->messageCount = 0;
