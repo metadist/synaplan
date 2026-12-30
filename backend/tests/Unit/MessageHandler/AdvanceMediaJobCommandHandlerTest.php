@@ -249,6 +249,32 @@ final class AdvanceMediaJobCommandHandlerTest extends TestCase
         self::assertSame('RAW-MP4-BYTES', file_get_contents($this->uploadDir.'/'.$relative));
     }
 
+    public function testTheClipIsLetGoBeforeTheFinishedJobRegistersItsFile(): void
+    {
+        $clipBytes = 16 * 1024 * 1024;
+        $job = $this->job(MediaJob::STATUS_FINALIZING);
+        $job->setOptions(['_outputUri' => 'https://cdn/out.mp4']);
+        $this->jobService->method('findByKey')->willReturn($job);
+        // A new string for every call, so that nothing but the handler holds the clip.
+        $this->aiFacade->method('downloadVideoRaw')->willReturnCallback(static fn (): string => str_repeat('a', $clipBytes));
+        $this->jobService->method('markCompleted')->willReturn(true);
+
+        // The sync registers the file, and marking it reads it again. With
+        // the download still in memory, a clip at the size limit would be
+        // there twice.
+        $held = null;
+        $before = memory_get_usage();
+        $this->messageSync->expects(self::once())
+            ->method('syncTerminalState')
+            ->willReturnCallback(static function () use (&$held, $before): void {
+                $held = memory_get_usage() - $before;
+            });
+
+        $this->handler->__invoke(new AdvanceMediaJobCommand($job->getJobKey()));
+
+        self::assertLessThan(intdiv($clipBytes, 2), $held, 'The clip is still in memory while its file is registered.');
+    }
+
     public function testPollErrorRetriesTransientlyThenFailsWithLocalizedNonLeakyMessage(): void
     {
         $job = $this->job(MediaJob::STATUS_RUNNING);

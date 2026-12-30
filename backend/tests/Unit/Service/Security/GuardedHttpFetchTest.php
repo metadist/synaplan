@@ -34,6 +34,30 @@ final class GuardedHttpFetchTest extends TestCase
         ];
     }
 
+    #[DataProvider('relativeTargets')]
+    public function testARedirectTargetIsReadAgainstTheAddressThatSentIt(string $location, string $expected): void
+    {
+        self::assertSame($expected, GuardedHttpFetch::absoluteUrl('https://files.example.com/v/clip.mp4?sig=old', $location));
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function relativeTargets(): iterable
+    {
+        yield 'another address' => ['https://cdn.example.net/clip.mp4', 'https://cdn.example.net/clip.mp4'];
+        yield 'another host, same scheme' => ['//cdn.example.net/clip.mp4', 'https://cdn.example.net/clip.mp4'];
+        yield 'a path from the root' => ['/other/clip.mp4', 'https://files.example.com/other/clip.mp4'];
+        yield 'a file beside this one' => ['copy.mp4?sig=new', 'https://files.example.com/v/copy.mp4?sig=new'];
+        yield 'only a query: the same file' => ['?sig=new', 'https://files.example.com/v/clip.mp4?sig=new'];
+        yield 'only a fragment: the same file and query' => ['#t=10', 'https://files.example.com/v/clip.mp4?sig=old'];
+        yield 'another scheme is left for the guard to refuse' => ['file:///etc/passwd', 'file:///etc/passwd'];
+    }
+
+    public function testAQueryOnlyTargetOfAnAddressWithoutAPathNamesTheRoot(): void
+    {
+        self::assertSame('https://files.example.com/?page=2', GuardedHttpFetch::absoluteUrl('https://files.example.com', '?page=2'));
+        self::assertSame('https://files.example.com:8443/a/b?x=1', GuardedHttpFetch::absoluteUrl('https://files.example.com:8443/a/b', '?x=1'));
+    }
+
     #[DataProvider('internalTargets')]
     public function testARedirectToAnInternalAddressIsNeverRequested(string $location): void
     {
