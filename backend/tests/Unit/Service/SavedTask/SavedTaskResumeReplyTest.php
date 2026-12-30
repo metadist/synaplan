@@ -9,6 +9,7 @@ use App\Entity\File;
 use App\Entity\Message;
 use App\Entity\SavedTask;
 use App\Entity\SavedTaskRun;
+use App\Entity\User;
 use App\Repository\ChatRepository;
 use App\Repository\FileRepository;
 use App\Repository\MessageRepository;
@@ -152,6 +153,26 @@ final class SavedTaskResumeReplyTest extends TestCase
         self::assertSame($listed ? ['09/report.pdf', '09/invoice.pdf'] : ['09/report.pdf'], $this->stored[0][3]);
     }
 
+    public function testTheMailGetsThePagesItsTextCites(): void
+    {
+        $found = ['query' => 'ferries', 'results' => [['url' => 'https://ferries.example/']]];
+        $task = $this->task();
+        $user = new User();
+        $delivered = [];
+        $mail = $this->createStub(SavedTaskResultMail::class);
+        $mail->method('deliver')->willReturnCallback(function (SavedTask $task, User $user, string $content, ?array $searchResults = null) use (&$delivered): ?string {
+            $delivered[] = [$content, $searchResults];
+
+            return null;
+        });
+
+        $this->reply([], $mail)->mail($task, $user, ['content' => 'Hourly [1].', 'metadata' => ['search_results' => $found]], 'A report [1].');
+        $this->reply([], $mail)->mail($task, $user, ['content' => 'Hourly [1].']);
+        $this->reply([], $mail)->mail($task, $user, ['metadata' => ['search_results' => $found]], 'A report [1].');
+
+        self::assertSame([['Hourly [1].', $found], ['Hourly [1].', null], ['A report [1].', null]], $delivered);
+    }
+
     /**
      * @return array{string, string, string, list<string>}
      */
@@ -199,7 +220,7 @@ final class SavedTaskResumeReplyTest extends TestCase
     /**
      * @param list<Message> $shown the replies the run has posted so far
      */
-    private function reply(array $shown): SavedTaskResumeReply
+    private function reply(array $shown, ?SavedTaskResultMail $mail = null): SavedTaskResumeReply
     {
         $chats = $this->createStub(ChatRepository::class);
         $chats->method('find')->willReturn((new Chat())->setUserId(9));
@@ -232,6 +253,6 @@ final class SavedTaskResumeReplyTest extends TestCase
         });
         $files->method('findAllFilesByMessageIds')->willReturnCallback(static fn (int $userId, array $ids): array => [] === $ids ? [] : array_merge(...array_map(static fn (Message $message): array => $message->getFiles()->toArray(), $shown)));
 
-        return new SavedTaskResumeReply($chats, $em, new NullLogger(), $this->createStub(SavedTaskResultMail::class), $this->openToolGate(), $messages, new SavedTaskReplyFiles($registrar, $files), ApprovalsTranslator::taskWording());
+        return new SavedTaskResumeReply($chats, $em, new NullLogger(), $mail ?? $this->createStub(SavedTaskResultMail::class), $this->openToolGate(), $messages, new SavedTaskReplyFiles($registrar, $files), ApprovalsTranslator::taskWording());
     }
 }

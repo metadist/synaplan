@@ -12,8 +12,14 @@ namespace App\Service\SavedTask;
  */
 final class MailedSources
 {
-    /** One or more marks in a row, `[1][3]` or `[1], [3]`. A mark that is a link already is left alone. */
-    private const MARKS = '/[ \t]*\[\d{1,3}\](?:,?[ \t]*\[\d{1,3}\])*(?![(\[:])/';
+    /**
+     * One or more marks in a row, `[1][3]` or `[1], [3]`. A mark that is a
+     * link already is left alone, and so is a number in inline code.
+     */
+    private const MARKS = '/(`+)(?!`).*?(?<!`)\1(?!`)(*SKIP)(*F)|[ \t]*\[\d{1,3}\](?:,?[ \t]*\[\d{1,3}\])*(?![(\[:])/';
+
+    /** The first or last line of a block of code. */
+    private const FENCE = '/^\s*(?:>\s*)*(`{3,}|~{3,})/';
 
     /**
      * @param array<string, mixed>|null $searchResults what the run found, as the web search returns it
@@ -26,10 +32,20 @@ final class MailedSources
         }
         $results = array_values($results);
 
-        return implode("\n", array_map(
-            static fn (string $line): string => self::linkedLine($line, $results),
-            explode("\n", $content),
-        ));
+        $lines = explode("\n", $content);
+        $code = null;
+        foreach ($lines as $i => $line) {
+            $fence = 1 === preg_match(self::FENCE, $line, $match) ? $match[1][0] : null;
+            if (null !== $code) {
+                $code = $fence === $code ? null : $code;
+            } elseif (null !== $fence) {
+                $code = $fence;
+            } else {
+                $lines[$i] = self::linkedLine($line, $results);
+            }
+        }
+
+        return implode("\n", $lines);
     }
 
     /**
@@ -47,13 +63,19 @@ final class MailedSources
                 if (null === $url) {
                     return $marks[0];
                 }
-                if (!str_contains($line, $url)) {
+                if (!self::shows($line, $url)) {
                     $links[$url] = self::link($url);
                 }
             }
 
             return [] === $links ? '' : ' ('.implode(', ', $links).')';
         }, $line) ?? $line;
+    }
+
+    /** The whole address stands in the line, not only the beginning of a longer one. */
+    private static function shows(string $line, string $url): bool
+    {
+        return 1 === preg_match('~'.preg_quote($url, '~').'(?=$|[\s)\]>"\'*,;|]|[.:!?](?:\s|$))~', $line);
     }
 
     /** The page of a search result, or null when the number names none. */

@@ -386,7 +386,7 @@ final readonly class SavedTaskRunner
      */
     private function persistWebSearchMeta(Message $incoming, Message $out, array $result, array $metadata): void
     {
-        $searchResults = self::foundOnTheWeb($result, $metadata);
+        $searchResults = RunWebSearch::found($metadata, $result['search_results'] ?? null);
         if (null === $searchResults) {
             return;
         }
@@ -397,19 +397,6 @@ final readonly class SavedTaskRunner
             $row->setMeta('web_search_query', $query);
             $row->setMeta('web_search_results_count', $count);
         }
-    }
-
-    /**
-     * @param array<string, mixed> $result   processor result
-     * @param array<string, mixed> $metadata handler response metadata
-     *
-     * @return array<string, mixed>|null null when the run found nothing on the web
-     */
-    private static function foundOnTheWeb(array $result, array $metadata): ?array
-    {
-        $found = $result['search_results'] ?? ($metadata['search_results'] ?? null);
-
-        return is_array($found) && is_array($found['results'] ?? null) && [] !== $found['results'] ? $found : null;
     }
 
     /**
@@ -566,7 +553,7 @@ final readonly class SavedTaskRunner
 
         $content = $result['response']['content'] ?? null;
         $metadata = $result['response']['metadata'] ?? null;
-        $mailError = $this->resultMail->deliver($task, $user, is_string($content) ? $content : '', self::foundOnTheWeb($result, is_array($metadata) ? $metadata : []));
+        $mailError = $this->resultMail->deliver($task, $user, is_string($content) ? $content : '', RunWebSearch::found(is_array($metadata) ? $metadata : [], $result['search_results'] ?? null));
         if (null !== $mailError) {
             return $this->fail($task, $run, $mailError, $messageId, $snapshot);
         }
