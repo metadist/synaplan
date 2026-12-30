@@ -1,7 +1,7 @@
 # Journeys, wireframes and copy
 
 Plan of record: [`00_master_plan.md`](./00_master_plan.md). Binding:
-[`docs/UX_CONTRACT.md`](../../../docs/UX_CONTRACT.md) — U1 (journey
+[`docs/UX_CONTRACT.md`](../../../../docs/UX_CONTRACT.md) — U1 (journey
 before Vue), U10 (walk before merge), §6 (sprint-file contract).
 
 Each journey is an acceptance demo, walked in a browser against the local
@@ -11,7 +11,7 @@ recorded as a dated STATUS entry. Journeys are walked on the cloud of the
 current phase (`00` row 42): Nextcloud in P1, OpenCloud in P2,
 ownCloud.online in P3. A journey is done for the plan when it is walked on all
 three clouds — at the latest at the P3 exit. J-NC-1…3 are defined in
-[`../2026-archive/20260903_more_nextcloud/00_master_plan.md`](../2026-archive/20260903_more_nextcloud/00_master_plan.md)
+[`../2026-archive/20260903_more_nextcloud/00_master_plan.md`](../20260903_more_nextcloud/00_master_plan.md)
 §5.
 
 ---
