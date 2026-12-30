@@ -177,24 +177,40 @@ const publicOptionIds = (entry) =>
     .filter((option) => option?.Visibility === PUBLIC && typeof option.Id === 'string' && option.Id)
     .map((option) => option.Id)
 
+// AWS accepts at most this many delivery option ids in one
+// `RestrictDeliveryOptions` change and rejects a longer list outright
+// (ValidationException: "must have at most 50 elements"). The first restriction
+// of this listing named 60 and failed every hour until it was sent by hand.
+export const RESTRICT_DELIVERY_OPTIONS_MAX = 50
+
 // Which versions of the listing to close to new buyers, given the entity
 // document `describe-entity` returns and the release the catalog pins.
 //
-// `live` says whether that release is on the listing and public. While it is
-// not, nothing is restricted: the listing would otherwise lose versions with
-// nothing newer to offer in their place, and AWS refuses to restrict the last
-// public one anyway (ALL_DELIVERY_OPTIONS_RESTRICTED).
+// Everything older than the anchor is restricted. The anchor is the pinned
+// release when it is public on the listing (`live`). When it is not, the anchor
+// is the newest public version: a pinned release whose image failed its smoke
+// test never reaches the listing, and waiting for it left every old version
+// public beside the one that had replaced them. The anchor itself always stays,
+// so the listing never loses its last public version, which AWS refuses anyway
+// (ALL_DELIVERY_OPTIONS_RESTRICTED).
 //
-// Older means created before the pinned release was, by the listing's own
-// CreationDate — not by comparing version numbers, which a title edited in the
-// Management Portal need not carry. A version created after the pinned one is
-// left alone, so the newest version is never restricted, and neither is one
-// whose date cannot be read.
+// Older means created before the anchor was, by the listing's own
+// CreationDate, not by comparing version numbers, which a title edited in the
+// Management Portal need not carry. A version created after the anchor is left
+// alone, and so is one whose date cannot be read.
 //
 // Only delivery options that are `Public` are named. AWS rejects the whole
 // change set for one that is not (INVALID_DELIVERY_OPTION), and an option the
 // owner limited by hand is the owner's decision.
-export const versionsToRestrict = (entity, version, kept = PUBLIC_VERSIONS_KEPT) => {
+//
+// `versions` is one batch, oldest first, of whole versions whose ids together
+// fit one change; `remaining` counts the versions left for later runs.
+export const versionsToRestrict = (
+  entity,
+  version,
+  kept = PUBLIC_VERSIONS_KEPT,
+  limit = RESTRICT_DELIVERY_OPTIONS_MAX
+) => {
   if (!version) {
     throw new Error('missing: version')
   }
@@ -204,38 +220,56 @@ export const versionsToRestrict = (entity, version, kept = PUBLIC_VERSIONS_KEPT)
   if (!Number.isInteger(kept) || kept < 1) {
     throw new Error('at least one version stays public')
   }
+  if (!Number.isInteger(limit) || limit < 1) {
+    throw new Error('a change names at least one delivery option')
+  }
 
   const dated = entity.Versions.map((entry) => ({
     title: String(entry?.VersionTitle ?? ''),
     created: Date.parse(entry?.CreationDate ?? ''),
     deliveryOptionIds: publicOptionIds(entry),
-  })).filter((entry) => entry.deliveryOptionIds.length > 0)
+  }))
+    .filter((entry) => entry.deliveryOptionIds.length > 0 && !Number.isNaN(entry.created))
+    .sort((a, b) => a.created - b.created)
 
-  const patterns = ARCHITECTURES.map((architecture) => titlePattern(version, architecture))
-  const pinned = dated.filter(
-    (entry) => !Number.isNaN(entry.created) && patterns.some((pattern) => pattern.test(entry.title))
-  )
-  if (pinned.length === 0) {
-    return { live: false, versions: [] }
+  if (dated.length === 0) {
+    return { live: false, anchor: null, versions: [], remaining: 0 }
   }
 
+  const patterns = ARCHITECTURES.map((architecture) => titlePattern(version, architecture))
   // The earliest, should a release ever be on the listing twice: everything
   // from there on stays.
-  const since = Math.min(...pinned.map((entry) => entry.created))
+  const pinned = dated.find((entry) => patterns.some((pattern) => pattern.test(entry.title)))
+  const anchor = pinned ?? dated[dated.length - 1]
 
-  const older = dated.filter((entry) => entry.created < since).sort((a, b) => a.created - b.created)
+  const older = dated.filter((entry) => entry.created < anchor.created)
+  // The newest `kept - 1` of the older ones stay public beside the anchor.
+  const due = older.slice(0, Math.max(0, older.length - (kept - 1)))
 
-  // The newest `kept - 1` of the older ones stay public beside the pinned one.
-  const versions = older
-    .slice(0, Math.max(0, older.length - (kept - 1)))
-    .map(({ title, deliveryOptionIds }) => ({ title, deliveryOptionIds }))
+  const versions = []
+  let ids = 0
+  for (const { title, deliveryOptionIds } of due) {
+    if (deliveryOptionIds.length > limit) {
+      throw new Error(`${title} has more delivery options than one change may name`)
+    }
+    if (ids + deliveryOptionIds.length > limit) {
+      break
+    }
+    ids += deliveryOptionIds.length
+    versions.push({ title, deliveryOptionIds })
+  }
 
-  return { live: true, versions }
+  return {
+    live: pinned !== undefined,
+    anchor: anchor.title,
+    versions,
+    remaining: due.length - versions.length,
+  }
 }
 
-// One change for all of them. `RestrictDeliveryOptions` takes the delivery
-// option ids of any number of versions, and a single change keeps the rule of
-// one change set in flight per product.
+// One change per batch. `RestrictDeliveryOptions` takes the delivery option
+// ids of several versions, up to RESTRICT_DELIVERY_OPTIONS_MAX, and a single
+// change keeps the rule of one change set in flight per product.
 export const buildRestrictChangeSet = ({ product, deliveryOptionIds }) => {
   if (!product) {
     throw new Error('missing: product')
@@ -244,11 +278,18 @@ export const buildRestrictChangeSet = ({ product, deliveryOptionIds }) => {
     throw new Error('missing: deliveryOptionIds')
   }
 
+  const unique = [...new Set(deliveryOptionIds)]
+  if (unique.length > RESTRICT_DELIVERY_OPTIONS_MAX) {
+    throw new Error(
+      `one change names at most ${RESTRICT_DELIVERY_OPTIONS_MAX} delivery options, got ${unique.length}`
+    )
+  }
+
   return [
     {
       ChangeType: 'RestrictDeliveryOptions',
       Entity: { Identifier: product, Type: 'AmiProduct@1.0' },
-      DetailsDocument: { DeliveryOptionIds: [...new Set(deliveryOptionIds)] },
+      DetailsDocument: { DeliveryOptionIds: unique },
     },
   ]
 }
@@ -274,7 +315,7 @@ export const runCli = (arguments_ = []) => {
     if (!file) {
       throw new Error('missing: entity-file')
     }
-    const { live, versions } = versionsToRestrict(
+    const { live, anchor, versions, remaining } = versionsToRestrict(
       JSON.parse(readFileSync(file, 'utf8')),
       readOption(options, '--version')
     )
@@ -286,7 +327,8 @@ export const runCli = (arguments_ = []) => {
             deliveryOptionIds,
           })
         : []
-    return `${JSON.stringify({ live, titles: versions.map((entry) => entry.title), changeSet })}\n`
+    const titles = versions.map((entry) => entry.title)
+    return `${JSON.stringify({ live, anchor, titles, remaining, changeSet })}\n`
   }
 
   if (command !== 'change-set') {

@@ -345,13 +345,14 @@ final readonly class AdvanceMediaJobCommandHandler
         }
 
         try {
-            $bytes = $this->aiFacade->downloadVideoRaw(
-                $outputUri,
-                $job->getProvider(),
+            // No variable holds the clip here: it can be 256 MiB, and the file is
+            // read again when the finished job registers and marks it.
+            $relativePath = $this->saveBytes(
+                $this->aiFacade->downloadVideoRaw($outputUri, $job->getProvider(), $job->getUserId(), $job->getOptions()),
                 $job->getUserId(),
-                $job->getOptions(),
+                $job->getProvider(),
+                $job->getType(),
             );
-            $relativePath = $this->saveBytes($bytes, $job->getUserId(), $job->getProvider(), $job->getType());
         } catch (\Throwable $e) {
             // The render is DONE at the provider — a download blip must not throw
             // away a finished video. Retry finalize with backoff (providerRef +

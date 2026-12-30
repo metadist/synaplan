@@ -19,12 +19,20 @@ final readonly class ContentCredentialsMark
     public const PROVIDER = 'provider';
     public const BOTH = 'both';
 
+    /**
+     * A larger file is recorded as generated and its bytes stay as they are.
+     * Signing holds the file several times over (base64, the JSON request, the
+     * answer), which a long clip does not leave room for.
+     */
+    public const MAX_MARKED_BYTES = 32 * 1024 * 1024;
+
     public function __construct(
         private FileRepository $files,
         private C2paSignerClient $signer,
         private XmpDigitalSource $xmp,
         #[Autowire('%app.upload_dir%')]
         private string $uploadDir,
+        private int $maxMarkedBytes = self::MAX_MARKED_BYTES,
     ) {
     }
 
@@ -105,6 +113,9 @@ final readonly class ContentCredentialsMark
     {
         if (str_contains($original, 'c2pa') || str_contains($original, 'trainedAlgorithmicMedia')) {
             return self::PROVIDER;
+        }
+        if (\strlen($original) > $this->maxMarkedBytes) {
+            return self::NONE;
         }
         $label = $file->getGeneratedModel() ?: ($file->getProvider() ?: 'model');
         $signed = $this->signer->sign($original, basename($absolute), (string) $label, false);

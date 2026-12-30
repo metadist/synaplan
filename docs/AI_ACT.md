@@ -10,7 +10,7 @@ Synaplan is a tool an organisation deploys. This note says what the product does
 
 ## What Synaplan does
 
-- **Article 50, machine-readable marking.** A generated image, audio, or video is stored once. Synaplan does not re-encode that original, so a mark the model provider already put on the file stays. When the signer is configured, Synaplan signs the file inside the app. The private key stays with uid 65532. When the signer is absent, a PNG or JPEG gets an XMP fallback (`trainedAlgorithmicMedia`) and the file list says "Not signed".
+- **Article 50, machine-readable marking.** A generated image, audio, or video is stored once. Synaplan does not re-encode that original, so a mark the model provider already put on the file stays. When the signer is configured, Synaplan signs the file inside the app. The private key stays with uid 65532. When the signer is absent, a PNG or JPEG gets an XMP fallback (`trainedAlgorithmicMedia`) and the file list says "Not signed". A file over 32 MiB, such as a long video, is not signed by Synaplan either: it is stored as it arrived, a mark of the provider stays, and the file list says "Not signed" when there is none.
 - **Article 50, telling a person.** Mail adds the sentence to every AI reply. WhatsApp and Telegram say it on the first reply of a conversation and again after 24 hours of silence. The website widget shows the sentence, the company name when the owner set one, and the privacy link. The sentence cannot be removed.
 - **Article 4, AI literacy.** "Using AI well" is ten short sections. An administrator can ask everyone to read it once. The card offers "Read now" and "Remind me tomorrow". Nobody is blocked. The switch is off until an administrator turns it on.
 

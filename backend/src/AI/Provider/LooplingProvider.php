@@ -188,7 +188,7 @@ final class LooplingProvider implements DescribesProviderInterface, SupportsAsyn
             $deadline = $operation['deadline_at'];
             $wait = $operation['poll_after_seconds'];
 
-            for ($attempt = 1; $this->now() <= $deadline; ++$attempt) {
+            for ($attempt = 1;; ++$attempt) {
                 // A render takes minutes and max_execution_time is wall-clock
                 // under FrankenPHP, so every round gets a short budget of its own.
                 $this->extendExecutionTime($wait + 60);
@@ -199,6 +199,11 @@ final class LooplingProvider implements DescribesProviderInterface, SupportsAsyn
                     throw new ProviderCancelledException('loopling video generation cancelled', self::PROVIDER_NAME, ['generation_id' => $handle['id']]);
                 }
 
+                // Two status requests are a whole pause apart, and none starts
+                // after the deadline: the wait ends when the next one would.
+                if ($this->now() + $wait > $deadline) {
+                    break;
+                }
                 $this->pause($wait);
                 $result = $this->pollVideoOperationOnce($operation['operationName'], $options);
                 $deadline = max($deadline, $result['deadline_at'] ?? 0);

@@ -22,7 +22,7 @@ final class FinishedVideoDownloadTest extends TestCase
     private const TOO_LARGE = 'loopling video download failed: the video is larger than 1 MiB';
     private const TOO_SLOW = 'loopling video download failed: the video did not arrive in time';
 
-    /** @var list<array{url: string, headers: list<string>, redirects: int, seconds: float, idle: float}> */
+    /** @var list<array{url: string, headers: list<string>, redirects: int, seconds: float, idle: float, kept: mixed}> */
     private array $requests = [];
     private MockClock $clock;
 
@@ -39,6 +39,15 @@ final class FinishedVideoDownloadTest extends TestCase
         self::assertSame(0, $this->requests[0]['redirects']);
         self::assertSame([], preg_grep('/^(authorization|cookie):/i', $this->requests[0]['headers']));
         self::assertSame([120.0, 120.0], [$this->requests[0]['seconds'], $this->requests[0]['idle']]);
+    }
+
+    public function testTheClientIsAskedByNameToKeepTheVideo(): void
+    {
+        $this->fetch([new MockResponse('MP4', ['response_headers' => ['Content-Type' => 'video/mp4']])]);
+
+        // The video is handed over as one string at the end. Left to itself the
+        // client keeps only text, JSON and XML, and nothing would be there.
+        self::assertTrue($this->requests[0]['kept']);
     }
 
     #[DataProvider('redirects')]
@@ -59,6 +68,8 @@ final class FinishedVideoDownloadTest extends TestCase
         yield 'a path on the same host' => ['/files/clip.mp4', 'https://media.example.com/files/clip.mp4'];
         yield 'a host without a scheme' => ['//cdn.example.net/clip.mp4', 'https://cdn.example.net/clip.mp4'];
         yield 'the scheme in capitals' => ['HTTPS://cdn.example.net/clip.mp4', 'https://cdn.example.net/clip.mp4'];
+        yield 'only a new signature: the same file' => ['?sig=n3w', 'https://media.example.com/v/clip.mp4?sig=n3w'];
+        yield 'only a fragment: the same file' => ['#t=10', self::URL];
     }
 
     #[DataProvider('addressesThatAreNotHttps')]
@@ -203,6 +214,7 @@ final class FinishedVideoDownloadTest extends TestCase
                 'redirects' => $options['max_redirects'],
                 'seconds' => (float) $options['max_duration'],
                 'idle' => (float) $options['timeout'],
+                'kept' => $options['buffer'],
             ];
             $answer = array_shift($answers) ?? throw new TransportException('No answer is prepared for '.$url);
 

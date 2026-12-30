@@ -25,7 +25,12 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  */
 final readonly class FinishedVideoDownload
 {
-    /** The video is held in memory, so the limit stays well under PHP's own. */
+    /**
+     * The video is returned as one string, so it has to fit into PHP's memory
+     * limit (512 MB) once. The caller lets go of it before the stored file is
+     * read again ({@see \App\Service\Media\ContentCredentialsMark}), so
+     * there are never two copies.
+     */
     public const MAX_BYTES = 256 * 1024 * 1024;
 
     public const MAX_REDIRECTS = 5;
@@ -63,7 +68,8 @@ final readonly class FinishedVideoDownload
                     'timeout' => $remaining,
                     'max_duration' => $remaining,
                     'max_redirects' => 0,
-                    'buffer' => false,
+                    // Asked for by name: left alone, the client keeps only text, JSON and XML.
+                    'buffer' => true,
                 ]);
                 $status = $response->getStatusCode();
                 $location = $status >= 300 && $status < 400 ? trim($response->getHeaders(false)['location'][0] ?? '') : '';
@@ -100,7 +106,11 @@ final readonly class FinishedVideoDownload
             throw $this->failure($provider, $label, $tooLarge);
         }
 
-        $bytes = '';
+        // The parts are only counted here. The client keeps them (see 'buffer'),
+        // on disk once they pass 2 MiB, and hands them over as one string at
+        // the end: a string that grows part by part can need twice its size
+        // while it grows.
+        $size = 0;
         foreach ($this->http->stream($response, max(0.0, $deadline - $this->now())) as $chunk) {
             if ($chunk->isTimeout() || $this->now() > $deadline) {
                 $response->cancel();
@@ -108,15 +118,15 @@ final readonly class FinishedVideoDownload
                 throw $this->failure($provider, $label, self::TOO_SLOW);
             }
 
-            $bytes .= $chunk->getContent();
-            if (\strlen($bytes) > $this->maxBytes) {
+            $size += \strlen($chunk->getContent());
+            if ($size > $this->maxBytes) {
                 $response->cancel();
 
                 throw $this->failure($provider, $label, $tooLarge);
             }
         }
 
-        return '' !== $bytes ? $bytes : throw $this->failure($provider, $label, 'the answer was empty');
+        return 0 !== $size ? $response->getContent(false) : throw $this->failure($provider, $label, 'the answer was empty');
     }
 
     private function failure(string $provider, string $label, string $reason): ProviderException
