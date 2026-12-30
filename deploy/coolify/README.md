@@ -187,15 +187,22 @@ keys.
 
 Restore all three from the same point in time.
 
-1. **Backups → Import Backup → File**, enter the server path of the database
+1. Stop the scheduler, or a nightly job can run on tables that are half
+   loaded. On the server, as root, with the resource's UUID from its URL:
+
+   ```bash
+   UUID=your-resource-uuid
+   docker stop $(docker ps -q --filter label=com.docker.compose.service=scheduler --filter name=$UUID)
+   ```
+
+2. **Backups → Import Backup → File**, enter the server path of the database
    backup, **Check File**, then **Restore From File**. This replaces the
    tables. The dumps are in
    `/data/coolify/backups/databases/<team>/<resource>-db-<UUID>/`;
    **Download backup** under **Executions** gives a copy.
-2. Click **Stop** on the resource.
-3. Coolify does not restore volumes itself. On the server, as root, unpack
-   each archive into its volume. The volume names start with the resource's
-   UUID, shown in the URL of the resource:
+3. Click **Stop** on the resource.
+4. Coolify does not restore volumes itself. On the server, as root, unpack
+   each archive into its volume. The volume names start with the same UUID:
 
    ```bash
    UUID=your-resource-uuid
@@ -206,7 +213,7 @@ Restore all three from the same point in time.
    done
    ```
 
-4. Click **Start**.
+5. Click **Start**. This starts the scheduler again.
 
 ## Not included
 

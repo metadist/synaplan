@@ -928,6 +928,7 @@
           "syncDocs": "Dokumentation abgleichen",
           "approvalsDigest": "E-Mail mit Freigabeübersicht",
           "computeWorkspaceExpiry": "Ablauf ungenutzter Arbeitsbereiche",
+          "runsPrune": "Aufräumen gelöschter Chats",
           "syncPrices": "Modellpreise abgleichen",
           "modelHealth": "Prüfung der Modellgesundheit"
         }

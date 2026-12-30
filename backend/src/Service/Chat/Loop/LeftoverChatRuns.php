@@ -1,0 +1,98 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\Chat\Loop;
+
+use App\Doctrine\ReadCommitted;
+use App\Repository\ChatRepository;
+use App\Repository\RunRepository;
+use App\Repository\RunStepRepository;
+use Doctrine\DBAL\Connection;
+
+/**
+ * Chat runs whose chat is gone. {@see ChatRunRemoval} takes the runs of a chat
+ * along when it is deleted; before it did, they stayed with the question the
+ * person asked and what their tools read. What this deletes cannot be brought
+ * back, so it deletes too little rather than too much:
+ *
+ * - A run is a leftover only below the highest chat there is. While a backup
+ *   is played back, `BCHATS` can be empty or half full although `BRUNS` is not.
+ * - A run whose chat a message still names is none. When a chat is deleted,
+ *   its foreign key takes it out of every message (`ON DELETE SET NULL`), so
+ *   there the chat is missing, not deleted.
+ * - Nothing goes while the table of the chats, messages or runs is younger
+ *   than a day. Playing back a dump makes the tables anew, and one that loads
+ *   them in pieces and out of order can get past the two rules above.
+ * - Choosing and deleting share one transaction. A table it has read cannot
+ *   be dropped or truncated before it ends.
+ */
+final readonly class LeftoverChatRuns
+{
+    /** A run opens moments after its chat; a day is far from any run at work. */
+    public const MIN_AGE_SECONDS = 86400;
+
+    public const PAGE_SIZE = 100;
+
+    private const SETTLED_AFTER_SECONDS = 86400;
+
+    public function __construct(
+        private Connection $db,
+        private ChatRepository $chats,
+        private RunRepository $runs,
+        private RunStepRepository $steps,
+        private ChatRunTraces $traces,
+        private int $settledAfterSeconds = self::SETTLED_AFTER_SECONDS,
+    ) {
+    }
+
+    /** False for a day after the tables were made anew: by a restore, or by an update that changed one of them. */
+    public function mayDelete(): bool
+    {
+        return $this->runs->tablesAreOlderThan($this->settledAfterSeconds);
+    }
+
+    public function count(): int
+    {
+        return $this->runs->countLeftovers($this->chats->highestId(), time() - self::MIN_AGE_SECONDS);
+    }
+
+    /**
+     * @return array{runs: int, steps: int} what was deleted
+     */
+    public function delete(int $atMost): array
+    {
+        $createdBefore = time() - self::MIN_AGE_SECONDS;
+        $deleted = ['runs' => 0, 'steps' => 0];
+        $afterId = 0;
+        do {
+            $limit = min(self::PAGE_SIZE, $atMost - $deleted['runs']);
+            // Runs at work write their steps meanwhile; that must not refuse the deletion of others.
+            [$found, $gone, $steps] = ReadCommitted::during(
+                $this->db,
+                fn (): array => $this->db->transactional(fn (): array => $this->deletePage($afterId, $createdBefore, $limit)),
+            );
+            $this->traces->erase($gone);
+            $deleted['runs'] += \count($gone);
+            $deleted['steps'] += $steps;
+            $afterId = array_key_last($found) ?? $afterId;
+        } while ($limit === \count($found) && $deleted['runs'] < $atMost);
+
+        return $deleted;
+    }
+
+    /**
+     * @return array{array<int, string>, list<string>, int} the runs found, those deleted, and how many steps went with them
+     */
+    private function deletePage(int $afterId, int $createdBefore, int $limit): array
+    {
+        $highestChat = $this->chats->highestId();
+        $found = $this->runs->leftovers($highestChat, $createdBefore, $afterId, $limit);
+        if (!$this->mayDelete()) {
+            return [[], [], 0];
+        }
+        $gone = $this->runs->deleteLeftovers(array_keys($found), $highestChat, $createdBefore);
+
+        return [$found, $gone, $this->steps->deleteForRuns($gone)];
+    }
+}

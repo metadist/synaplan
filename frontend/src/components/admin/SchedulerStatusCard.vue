@@ -142,6 +142,7 @@ const JOB_LABEL_KEYS: Record<string, string> = {
   'app:selfaware:sync-docs': 'settings.features.scheduler.jobs.syncDocs',
   'app:approvals:digest': 'settings.features.scheduler.jobs.approvalsDigest',
   'app:compute:expire-workspaces': 'settings.features.scheduler.jobs.computeWorkspaceExpiry',
+  'app:runs:prune': 'settings.features.scheduler.jobs.runsPrune',
   'app:sync-model-prices': 'settings.features.scheduler.jobs.syncPrices',
   'app:model:health-check': 'settings.features.scheduler.jobs.modelHealth',
 }
