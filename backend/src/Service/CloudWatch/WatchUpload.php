@@ -11,13 +11,7 @@ use App\Entity\PlatformInstance;
 use App\Entity\User;
 use App\Repository\CloudWatchItemRepository;
 use App\Repository\CloudWatchRepository;
-use App\Repository\FileRepository;
 use App\Service\File\CloudFileState;
-use App\Service\File\FileStorageService;
-use App\Service\File\FileUploadService;
-use App\Service\File\UploadOptions;
-use App\Service\File\UploadRefusal;
-use App\Service\Usage\StorageQuotaService;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -34,12 +28,9 @@ final readonly class WatchUpload
         private LoopGuard $loops,
         private WatchLimits $limits,
         private QuietPeriod $quiet,
-        private FileStorageService $storage,
+        private WatchedFileStore $store,
         private EntityManagerInterface $entityManager,
-        private StorageQuotaService $quota,
         private CloudWatchRepository $watches,
-        private FileUploadService $uploads,
-        private FileRepository $files,
     ) {
     }
 
@@ -89,20 +80,15 @@ final readonly class WatchUpload
         if (!$upload instanceof UploadedFile) {
             throw new CloudWatchException(400, 'The file itself is missing.');
         }
-        try {
-            $this->quota->checkStorageLimit($user, $size);
-        } catch (\RuntimeException $e) {
-            throw new CloudWatchException(409, $e->getMessage(), 'storage_quota');
+        $current = $watch->isSearchable() ? $this->store->current($user, $instance, $sourceId) : null;
+        if ($current instanceof File && $current->getGroupKey() === $watch->getGroupKey() && CloudFileState::SEARCHABLE === CloudFileState::of($current, $version)) {
+            return $this->alreadySearchable($watch, $current, $sourceId, $version, $now);
         }
-        if ($watch->isSearchable()) {
-            $current = $this->files->findForOverwrite((int) $user->getId(), $instance->getClient(), $sourceId, null, null, $instance->getInstanceId());
-            if ($current instanceof File && $current->getGroupKey() === $watch->getGroupKey() && CloudFileState::SEARCHABLE === CloudFileState::of($current, $version)) {
-                return $this->alreadySearchable($watch, $current, $sourceId, $version, $now);
-            }
-        }
+        $this->store->requireRoom($user, $size, $current);
         foreach ($this->items->waitingForSource((int) $watch->getId(), $sourceId) as $previous) {
             if (!$this->quiet->due($previous->getUpdated(), $now)) {
                 $previous->mark(CloudWatchItem::STATE_SKIPPED, CloudWatchItem::REASON_GONE);
+                $this->store->dropWorkingCopy($previous->getFileId());
             }
         }
         $claimed = $this->claim((int) $watch->getId(), $sourceId, $version, $now);
@@ -113,8 +99,8 @@ final readonly class WatchUpload
         $waiting = $this->overLimit($watch, $instanceWatchIds, $now);
         try {
             $stored = $watch->isSearchable()
-                ? $this->storeSearchable($watch, $user, $instance, $upload, $sourceId, $version, $name, $this->text($fields, 'path'))
-                : $this->storeWorkingCopy($user, $instance, $upload, $sourceId, $version, $name);
+                ? $this->store->searchable($watch, $user, $instance, $upload, $sourceId, $version, $name, $this->text($fields, 'path'))
+                : $this->store->workingCopy($user, $instance, $upload, $sourceId, $version, $name);
         } catch (\Throwable $e) {
             $this->entityManager->remove($claimed);
             $this->entityManager->flush();
@@ -124,10 +110,12 @@ final readonly class WatchUpload
         $item->setFileId($stored);
         if ($waiting) {
             $item->mark(CloudWatchItem::STATE_WAITING, CloudWatchItem::REASON_LIMIT_WAITING);
-            $watch->addCount('waiting');
         }
         $this->entityManager->persist($item);
         $this->entityManager->flush();
+        if ($waiting) {
+            $this->watches->tally((int) $watch->getId(), 'waiting');
+        }
 
         return [
             'item_id' => (int) $item->getId(),
@@ -202,8 +190,8 @@ final readonly class WatchUpload
         // The person may have added it by hand. From now on it follows the cloud.
         $file->setKeepSynced(true);
         $item->setFileId($file->getId())->mark(CloudWatchItem::STATE_DONE, null);
-        $watch->addCount('done');
         $this->entityManager->flush();
+        $this->watches->tally((int) $watch->getId(), 'done');
 
         return ['item_id' => (int) $item->getId(), 'state' => $item->getState(), 'reason' => null];
     }
@@ -247,69 +235,6 @@ final readonly class WatchUpload
         $this->entityManager->flush();
 
         return ['item_id' => (int) $item->getId(), 'state' => CloudWatchItem::STATE_SKIPPED, 'reason' => $reason];
-    }
-
-    /**
-     * One cloud file is one file in Synaplan: a new version takes the place of
-     * the one before, also when the person made that one searchable by hand.
-     * The worker reads it once it has settled, and waits there when the
-     * person's limit for reading files is used up.
-     */
-    private function storeSearchable(CloudWatch $watch, User $user, PlatformInstance $instance, UploadedFile $upload, string $sourceId, string $version, string $name, string $path): int
-    {
-        $answer = $this->uploads->uploadBatch([$upload], $user, $watch->getGroupKey(), FileUploadService::STORE_FOR_WORKER, new UploadOptions(
-            source: $instance->getClient(),
-            originalName: mb_substr('' !== $path ? $path : $name, 0, 255),
-            sourceId: $sourceId,
-            sourceEtag: $version,
-            overwrite: true,
-            sourceInstance: $instance->getInstanceId(),
-            keepSynced: true,
-        ));
-        $refused = $answer['errors'][0] ?? null;
-        if (null !== $refused) {
-            throw match ($refused['code']) {
-                UploadRefusal::STORAGE_FULL => new CloudWatchException(409, $refused['error'], 'storage_quota'),
-                default => new CloudWatchException(400, $refused['error']),
-            };
-        }
-        $file = $this->files->find((int) $answer['files'][0]['id']);
-        if (!$file instanceof File) {
-            throw new CloudWatchException(400, 'The file could not be stored.');
-        }
-        $file->setFileName($name);
-        $file->setVectorState(File::VECTOR_STATE_PENDING);
-        $this->entityManager->flush();
-
-        return (int) $file->getId();
-    }
-
-    /** The copy a task works on. It is in no list and goes after a week. */
-    private function storeWorkingCopy(User $user, PlatformInstance $instance, UploadedFile $upload, string $sourceId, string $version, string $name): int
-    {
-        $stored = $this->storage->storeUploadedFile($upload, (int) $user->getId());
-        if (true !== $stored['success']) {
-            throw new CloudWatchException(400, is_string($stored['error']) ? $stored['error'] : 'The file could not be stored.');
-        }
-        $file = new File();
-        $file->setUserId((int) $user->getId());
-        $file->setFilePath($stored['path']);
-        $file->setFileName($name);
-        $file->setFileSize($stored['size']);
-        $file->setFileMime($stored['mime']);
-        $file->setFileType((string) ($stored['extension'] ?? pathinfo($name, PATHINFO_EXTENSION)));
-        $file->setStatus('uploaded');
-        $file->setSource($instance->getClient());
-        $file->setSourceId($sourceId);
-        $file->setSourceInstance($instance->getInstanceId());
-        $file->setSourceEtag($version);
-        $file->setEphemeral(true);
-        $file->setExpiresAt(time() + self::GRACE_SECONDS);
-        $file->setVectorState(File::VECTOR_STATE_NOT_APPLICABLE);
-        $this->entityManager->persist($file);
-        $this->entityManager->flush();
-
-        return (int) $file->getId();
     }
 
     /** @param array<string, mixed> $fields */

@@ -136,6 +136,12 @@ class CloudWatchItem
         return $this;
     }
 
+    /** The run of the task that was started for this file. */
+    public function getRunId(): ?int
+    {
+        return $this->runId;
+    }
+
     public function setRunId(?int $runId): self
     {
         $this->runId = $runId;

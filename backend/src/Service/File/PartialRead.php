@@ -16,7 +16,7 @@ use App\Plug\Extraction\GateVerdict;
  * gate's verdict in `meta.gate`.
  *
  * @phpstan-type Pair array{0: string, 1: array<string, mixed>}
- * @phpstan-type Step array{verdict: string, passed: bool, pair?: Pair, gate?: array<string, mixed>, converted?: array{path: string, ext: string, mime: string}}
+ * @phpstan-type Step array{verdict: string, passed: bool, down?: bool, pair?: Pair, gate?: array<string, mixed>, converted?: array{path: string, ext: string, mime: string}}
  * @phpstan-type Count array{units: int, unread: int, substance: int}
  */
 final class PartialRead

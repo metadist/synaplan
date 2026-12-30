@@ -31,6 +31,20 @@ class CloudWatchRepository extends ServiceEntityRepository
         }
     }
 
+    /**
+     * Counts files of a watch as done, failed or waiting. One statement, so two
+     * workers that end a file at the same time are both counted.
+     *
+     * @param 'done'|'failed'|'waiting' $bucket
+     */
+    public function tally(int $watchId, string $bucket, int $by = 1): void
+    {
+        $this->getEntityManager()->getConnection()->executeStatement(
+            'UPDATE BCLOUDWATCHES SET BCOUNTS = JSON_SET(COALESCE(BCOUNTS, :none), :path, GREATEST(0, CAST(COALESCE(JSON_VALUE(BCOUNTS, :path), 0) AS SIGNED) + :by)), BUPDATED = :now WHERE BID = :id',
+            ['none' => '{"searchable":0,"done":0,"failed":0,"waiting":0}', 'path' => '$.'.$bucket, 'by' => $by, 'now' => time(), 'id' => $watchId],
+        );
+    }
+
     public function deleteByOwner(int $ownerId): void
     {
         /** @var list<array{id: int|string, instanceId: string}> $rows */

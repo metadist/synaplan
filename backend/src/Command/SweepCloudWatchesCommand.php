@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Command;
 
+use App\Service\CloudWatch\WatchLocks;
 use App\Service\CloudWatch\WatchPromoter;
 use App\Service\CloudWatch\WatchRecovery;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -24,14 +25,25 @@ final class SweepCloudWatchesCommand extends Command
     public function __construct(
         private readonly WatchPromoter $promoter,
         private readonly WatchRecovery $recovery,
+        private readonly WatchLocks $locks,
     ) {
         parent::__construct();
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $handedOn = $this->promoter->promote(time());
-        $stuck = $this->recovery->recover(time() - self::STUCK_SECONDS);
+        $lock = $this->locks->ofSweep();
+        if (!$lock->acquire()) {
+            $output->writeln('Another sweep is running.');
+
+            return Command::SUCCESS;
+        }
+        try {
+            $handedOn = $this->promoter->promote(time());
+            $stuck = $this->recovery->recover(time() - self::STUCK_SECONDS);
+        } finally {
+            $lock->release();
+        }
         $output->writeln(sprintf('Handed on %d settled watch item(s). Of the stuck ones, %d are tried again and %d ended.', $handedOn, $stuck['again'], $stuck['ended']));
 
         return Command::SUCCESS;

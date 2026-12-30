@@ -13,11 +13,8 @@ use App\Entity\SavedTaskRun;
 use App\Message\RunTaskOnWatchedFile;
 use App\Repository\CloudWatchItemRepository;
 use App\Repository\CloudWatchRepository;
-use App\Repository\FileRepository;
-use App\Service\File\FileStorageService;
 use App\Service\SavedTask\SavedTaskRunner;
 use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\DelayStamp;
 
@@ -34,20 +31,17 @@ use Symfony\Component\Messenger\Stamp\DelayStamp;
  */
 final readonly class WatchedFileRun
 {
-    private const LOCK_PREFIX = 'watched-task-run-';
-    private const LOCK_SECONDS = 3600;
     private const BUSY_MILLISECONDS = 30000;
 
     public function __construct(
         private CloudWatchItemRepository $items,
         private CloudWatchRepository $watches,
-        private FileRepository $files,
+        private TaskFile $file,
         private SavedTaskRunner $runner,
         private EntityManagerInterface $entityManager,
         private WatchTasks $tasks,
         private WatchPublisher $publisher,
-        private FileStorageService $storage,
-        private LockFactory $locks,
+        private WatchLocks $locks,
         private MessageBusInterface $bus,
     ) {
     }
@@ -59,7 +53,7 @@ final readonly class WatchedFileRun
         if (!$watch instanceof CloudWatch) {
             return;
         }
-        $lock = $this->locks->createLock(self::LOCK_PREFIX.($watch->getTaskId() ?? 'of-watch-'.$watchId), self::LOCK_SECONDS);
+        $lock = $this->locks->ofTask($watch);
         if (!$lock->acquire()) {
             if ($this->items->keepInQueue($itemId)) {
                 $this->bus->dispatch(new RunTaskOnWatchedFile($itemId), [new DelayStamp(self::BUSY_MILLISECONDS)]);
@@ -103,19 +97,26 @@ final readonly class WatchedFileRun
     {
         $lost = $this->tasks->lostReason($watch);
         if (null !== $lost) {
-            $item->mark(CloudWatchItem::STATE_FAILED, CloudWatchItem::REASON_FAILED_RUN);
-            $watch->addCount('failed');
+            $this->end($watch, $item, CloudWatchItem::REASON_FAILED_RUN);
 
             return $this->stop($watch, $lost);
         }
-        $file = null !== $item->getFileId() ? $this->files->find($item->getFileId()) : null;
-        if (!$file instanceof File || !$this->hasContent($file)) {
+        $file = $this->file->of($item);
+        if (!$file instanceof File) {
             // A task that is told to work on a file never runs without it.
-            $item->mark(CloudWatchItem::STATE_FAILED, CloudWatchItem::REASON_GONE);
-            $watch->addCount('failed');
+            $this->end($watch, $item, CloudWatchItem::REASON_GONE);
 
             return null;
         }
+        if (!$this->file->mayBeRead($file, $watch)) {
+            // The person's own limit for reading files: tried again later.
+            $item->mark(CloudWatchItem::STATE_WAITING, CloudWatchItem::REASON_LIMIT_WAITING);
+            $this->entityManager->flush();
+            $this->watches->tally((int) $watch->getId(), 'waiting');
+
+            return null;
+        }
+        $stillNeeded = false;
         try {
             $result = $this->runner->run($watch->getOwnerId(), (int) $watch->getTaskId(), '', SavedTask::TRIGGER_FILE_EVENT, [
                 'watch' => [
@@ -125,28 +126,34 @@ final readonly class WatchedFileRun
                     'target_path' => $watch->getTargetPath(),
                 ],
                 'files' => [['id' => $file->getId(), 'name' => $file->getFileName(), 'cloud' => $file->getSource()]],
-            ], [$file]);
+            ], [$file], function (SavedTaskRun $run) use ($item): void {
+                // Written before the first step, so a file whose worker dies is known by its run.
+                $item->setRunId($run->getId());
+                $this->entityManager->flush();
+            });
             // A run that started and failed comes back as a result, not as an
             // exception: the file is listed by what its run says.
             $failed = SavedTaskRun::STATUS_FAILED === $result['run']->getStatus();
-            $item->mark($failed ? CloudWatchItem::STATE_FAILED : CloudWatchItem::STATE_DONE, $failed ? CloudWatchItem::REASON_FAILED_RUN : null);
-            $item->setRunId($result['run']->getId());
+            $stillNeeded = SavedTaskRun::STATUS_WAITING_APPROVAL === $result['run']->getStatus();
             $watch->setLastRunAt($now);
-            $watch->addCount($failed ? 'failed' : 'done');
+            $this->end($watch, $item, $failed ? CloudWatchItem::REASON_FAILED_RUN : null);
         } catch (\Throwable $error) {
             // A refused start is listed as not started and is no part of the
             // failing; an error that is no refusal is a failed run.
             $failed = RefusedStart::isAFailedRun($error, $this->tasks->pausedAutomatically($watch));
-            $item->mark(CloudWatchItem::STATE_FAILED, $failed ? CloudWatchItem::REASON_FAILED_RUN : CloudWatchItem::REASON_NOT_STARTED);
-            $watch->addCount('failed');
+            $this->end($watch, $item, $failed ? CloudWatchItem::REASON_FAILED_RUN : CloudWatchItem::REASON_NOT_STARTED);
         }
+        $this->file->release($file, $stillNeeded, $now);
 
         return $failed ? $this->stopWhenFailing($watch) : null;
     }
 
-    private function hasContent(File $file): bool
+    /** The file is done, or it failed for this reason. */
+    private function end(CloudWatch $watch, CloudWatchItem $item, ?string $failure): void
     {
-        return '' !== trim($file->getFileText()) || $this->storage->fileExists($file->getFilePath());
+        $item->mark(null === $failure ? CloudWatchItem::STATE_DONE : CloudWatchItem::STATE_FAILED, $failure);
+        $this->entityManager->flush();
+        $this->watches->tally((int) $watch->getId(), null === $failure ? 'done' : 'failed');
     }
 
     /**

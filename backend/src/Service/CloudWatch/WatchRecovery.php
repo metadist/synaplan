@@ -13,6 +13,7 @@ use App\Repository\CloudWatchItemRepository;
 use App\Repository\CloudWatchRepository;
 use App\Repository\SavedTaskRunRepository;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\Lock\SharedLockInterface;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
@@ -28,6 +29,7 @@ final readonly class WatchRecovery
         private CloudWatchItemRepository $items,
         private CloudWatchRepository $watches,
         private SavedTaskRunRepository $runs,
+        private WatchLocks $locks,
         private EntityManagerInterface $entityManager,
         private MessageBusInterface $bus,
     ) {
@@ -41,13 +43,25 @@ final readonly class WatchRecovery
         $messages = [];
         $ended = 0;
         foreach ($this->items->stuckRunning($cutoff) as $item) {
-            $message = $this->next($item);
-            if (null === $message) {
-                // Written at once: the next file must not find the run of this one.
-                $this->entityManager->flush();
-                ++$ended;
-            } elseif ($this->items->putBack((int) $item->getId(), CloudWatchItem::REASON_INTERRUPTED)) {
-                $messages[] = $message;
+            $watch = $this->watches->find($item->getWatchId());
+            $lock = $watch instanceof CloudWatch ? $this->lockOf($watch, $item) : null;
+            if (null !== $lock && !$lock->acquire()) {
+                // Not stuck, only slow: a worker is still on it.
+                continue;
+            }
+            try {
+                $this->entityManager->refresh($item);
+                if (CloudWatchItem::STATE_RUNNING !== $item->getState() || $item->getUpdated() > $cutoff) {
+                    continue;
+                }
+                $message = $this->next($watch, $item);
+                if (null === $message) {
+                    ++$ended;
+                } elseif ($this->items->putBack((int) $item->getId(), CloudWatchItem::REASON_INTERRUPTED)) {
+                    $messages[] = $message;
+                }
+            } finally {
+                $lock?->release();
             }
         }
         foreach ($messages as $message) {
@@ -57,12 +71,22 @@ final readonly class WatchRecovery
         return ['again' => count($messages), 'ended' => $ended];
     }
 
-    /** What to do with the file once more, or null when it ends here. */
-    private function next(CloudWatchItem $item): ReadWatchedFile|RunTaskOnWatchedFile|null
+    /** The lock the worker of this file holds while it is alive. */
+    private function lockOf(CloudWatch $watch, CloudWatchItem $item): ?SharedLockInterface
     {
-        $watch = $this->watches->find($item->getWatchId());
+        if (!$watch->isSearchable()) {
+            return $this->locks->ofTask($watch);
+        }
+
+        return null !== $item->getFileId() ? $this->locks->ofFile($item->getFileId()) : null;
+    }
+
+    /** What to do with the file once more, or null when it ends here. */
+    private function next(?CloudWatch $watch, CloudWatchItem $item): ReadWatchedFile|RunTaskOnWatchedFile|null
+    {
         if (!$watch instanceof CloudWatch) {
             $item->mark(CloudWatchItem::STATE_FAILED, CloudWatchItem::REASON_GONE);
+            $this->entityManager->flush();
 
             return null;
         }
@@ -70,14 +94,14 @@ final readonly class WatchRecovery
         if ($watch->isSearchable()) {
             return new ReadWatchedFile((int) $item->getId(), $secondTime ? WatchedFileReading::GIVE_UP : 1);
         }
-        $run = $this->runs->startedByFileSince((int) $watch->getTaskId(), $item->getUpdated());
-        if (!$run instanceof SavedTaskRun && !$secondTime) {
+        if (null === $item->getRunId() && !$secondTime) {
             return new RunTaskOnWatchedFile((int) $item->getId());
         }
+        $run = null !== $item->getRunId() ? $this->runs->find($item->getRunId()) : null;
         $done = $run instanceof SavedTaskRun && in_array($run->getStatus(), [SavedTaskRun::STATUS_COMPLETED, SavedTaskRun::STATUS_WAITING_APPROVAL], true);
-        $item->setRunId($run?->getId());
         $item->mark($done ? CloudWatchItem::STATE_DONE : CloudWatchItem::STATE_FAILED, $done ? null : CloudWatchItem::REASON_FAILED_RUN);
-        $watch->addCount($done ? 'done' : 'failed');
+        $this->entityManager->flush();
+        $this->watches->tally((int) $watch->getId(), $done ? 'done' : 'failed');
 
         return null;
     }

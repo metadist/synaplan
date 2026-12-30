@@ -225,10 +225,18 @@ final readonly class FileUploadService
             return ['success' => false, ...$refusal];
         }
 
+        // Overwrite-in-place (CORE-4): when the caller asks to overwrite and the
+        // same logical file already exists (matched by source identity, else by
+        // group + original name), replace that row's content and keep its id so
+        // the KB never accumulates duplicates of a synced source file.
+        $existing = $options->overwrite
+            ? $this->fileRepository->findForOverwrite($user->getId(), $options->source, $options->sourceId, $groupKey, $options->originalName, $options->sourceInstance)
+            : null;
+
         try {
             // A file PHP did not take has no size to ask about: the checks of the file say why.
             if (UPLOAD_ERR_OK === $uploadedFile->getError()) {
-                $this->storageQuotaService->checkStorageLimit($user, $uploadedFile->getSize());
+                $this->storageQuotaService->checkStorageLimit($user, $uploadedFile->getSize(), $existing?->getFileSize() ?? 0);
             }
         } catch (\RuntimeException $e) {
             return ['success' => false, 'error' => $e->getMessage(), 'code' => UploadRefusal::STORAGE_FULL, 'storage_exceeded' => true];
@@ -247,14 +255,6 @@ final readonly class FileUploadService
         // extraction/vectorization on the final stored extension, not the
         // client's original ".heic".
         $fileExtension = strtolower($storageResult['extension'] ?? $uploadedFile->getClientOriginalExtension());
-
-        // Overwrite-in-place (CORE-4): when the caller asks to overwrite and the
-        // same logical file already exists (matched by source identity, else by
-        // group + original name), replace that row's content and keep its id so
-        // the KB never accumulates duplicates of a synced source file.
-        $existing = $options->overwrite
-            ? $this->fileRepository->findForOverwrite($user->getId(), $options->source, $options->sourceId, $groupKey, $options->originalName, $options->sourceInstance)
-            : null;
 
         if (null !== $existing) {
             $file = $this->overwriteFileEntity($existing, $uploadedFile, $storageResult, $groupKey, $options);
@@ -611,7 +611,7 @@ final readonly class FileUploadService
     /**
      * Run extraction + vectorization for a stored file (used for async processing after fast upload). A `$version` is metered once for each version of the file.
      *
-     * @return array{success: bool, status: string, error?: string, code?: string, resetAt?: int, extracted_text_length?: int, chunks_created?: int, extraction_skipped?: bool, message?: string}
+     * @return array{success: bool, status: string, error?: string, code?: string, resetAt?: int, extracted_text_length?: int, chunks_created?: int, extraction_skipped?: bool, message?: string, reader_down?: bool}
      */
     public function processFile(File $file, User $user, ?ProcessModelHints $hints = null, ?string $version = null): array
     {
@@ -664,7 +664,7 @@ final readonly class FileUploadService
 
         $extractedText = $file->getFileText();
         if ('' === trim($extractedText)) {
-            return $this->failEmptyExtract($file, $fileExtension, $extractMeta['failure'] ?? null);
+            return $this->failEmptyExtract($file, $fileExtension, $extractMeta['failure'] ?? null) + [ReaderOutage::KEY => ReaderOutage::in($extractMeta)];
         }
 
         $file->setStatus('vectorizing');

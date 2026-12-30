@@ -139,7 +139,7 @@ final readonly class ChatRunner implements TaskRunner
         }
 
         $messages = [
-            ['role' => 'system', 'content' => $systemPrompt],
+            ['role' => 'system', 'content' => $systemPrompt.TaskFileText::systemRule($node, $context)],
             ...StepConversation::forStep($node, $context),
             ['role' => 'user', 'content' => $text.TaskFileText::render($node, $context, $text.UpstreamHandover::renderBlocks($handover)).UpstreamHandover::render($handover, $node, $context, $text)],
         ];

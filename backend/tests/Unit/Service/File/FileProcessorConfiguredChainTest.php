@@ -19,11 +19,13 @@ use App\Service\File\FileProcessor;
 use App\Service\File\HeicConverter;
 use App\Service\File\Office\OfficeConverterClient;
 use App\Service\File\PdfRasterizer;
+use App\Service\File\ReaderOutage;
 use App\Service\File\TextCleaner;
 use App\Service\File\TikaClient;
 use App\Service\File\VideoAnalysisService;
 use App\Service\Stt\WhisperService;
 use App\Tests\Support\PdfPageReaderFactory;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -311,6 +313,42 @@ final class FileProcessorConfiguredChainTest extends TestCase
         self::assertSame('unavailable', $meta['attempts'][0]['verdict'] ?? null);
         self::assertSame('tika', $meta['strategy'] ?? null);
         @unlink($dir.'/'.$relative);
+    }
+
+    /**
+     * An empty text means two things: nothing is in the file, or nobody could
+     * look. A watched file is read again only for the second.
+     *
+     * @param array<string, mixed> $tikaMeta
+     */
+    #[DataProvider('emptyReadings')]
+    public function testAReaderThatDidNotAnswerIsSaid(bool $extraDown, array $tikaMeta, bool $down): void
+    {
+        $dir = sys_get_temp_dir();
+        $relative = 'chain-down-'.uniqid('', true).'.docx';
+        file_put_contents($dir.'/'.$relative, 'not a document');
+        $tika = $this->createStub(TikaClient::class);
+        $tika->method('isEnabled')->willReturn(true);
+        $tika->method('extractText')->willReturn([null, $tikaMeta]);
+
+        [$text, $meta] = $this->processor(
+            $dir,
+            $extraDown ? ['docling', 'tika'] : ['tika'],
+            tika: $tika,
+            extra: $extraDown ? $this->throwingDocling(new DoclingUnavailableException('Docling unavailable')) : null,
+        )->extractText($relative, 'docx', 1);
+        @unlink($dir.'/'.$relative);
+
+        self::assertSame('', $text);
+        self::assertSame($down, ReaderOutage::in($meta));
+    }
+
+    /** @return iterable<string, array{bool, array<string, mixed>, bool}> */
+    public static function emptyReadings(): iterable
+    {
+        yield 'every reader answered' => [false, [], false];
+        yield 'Tika is down' => [false, ['error' => 'Connection refused'], true];
+        yield 'a reader before Tika is down' => [true, [], true];
     }
 
     public function testDoclingOnlyDoesNotFallThroughToBuiltins(): void

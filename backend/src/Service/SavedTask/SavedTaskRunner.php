@@ -70,15 +70,16 @@ final readonly class SavedTaskRunner
      * is refused, whatever picked the task: a schedule, a webhook, a mailbox,
      * a watched page or folder.
      *
-     * @param array<string, mixed> $triggerPayload JSON body from an inbound webhook, if any
-     * @param list<File>           $files          files the run works on, attached like files in a chat
+     * @param array<string, mixed>                $triggerPayload JSON body from an inbound webhook, if any
+     * @param list<File>                          $files          files the run works on, attached like files in a chat
+     * @param (\Closure(SavedTaskRun): void)|null $started        called once the run is stored, before its first step
      *
      * @return array{run: SavedTaskRun, task: SavedTask}
      *
      * @throws SavedTaskDisabledException when Saved Tasks are off, the task is turned off and the start is automatic, or its agent is paused or archived
      * @throws SavedTaskNotFoundException
      */
-    public function run(int $ownerId, int $taskId, string $messageText = '', string $trigger = 'manual', array $triggerPayload = [], array $files = []): array
+    public function run(int $ownerId, int $taskId, string $messageText = '', string $trigger = 'manual', array $triggerPayload = [], array $files = [], ?\Closure $started = null): array
     {
         if (!$this->config->isEnabled($ownerId)) {
             throw new SavedTaskDisabledException();
@@ -94,10 +95,7 @@ final readonly class SavedTaskRunner
 
         $user = $this->ownerWhoCanRun($task, $ownerId);
 
-        $run = new SavedTaskRun((int) $task->getId(), $trigger);
-        $this->runs->save($run);
-        $run->markRunning();
-        $this->runs->save($run);
+        $run = $this->open($task, $trigger, $started);
 
         $limit = $this->rateLimits->checkLimit($user, 'MESSAGES');
         if (empty($limit['allowed'])) {
@@ -178,6 +176,20 @@ final readonly class SavedTaskRunner
                 [] !== $snapshot ? $snapshot : null,
             );
         }
+    }
+
+    /** @param (\Closure(SavedTaskRun): void)|null $started */
+    private function open(SavedTask $task, string $trigger, ?\Closure $started): SavedTaskRun
+    {
+        $run = new SavedTaskRun((int) $task->getId(), $trigger);
+        $this->runs->save($run);
+        if (null !== $started) {
+            $started($run);
+        }
+        $run->markRunning();
+        $this->runs->save($run);
+
+        return $run;
     }
 
     /**

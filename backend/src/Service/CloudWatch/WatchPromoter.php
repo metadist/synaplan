@@ -42,10 +42,26 @@ final readonly class WatchPromoter
     {
         $hour = new WatchHour($this->items, $this->watches, $this->entityManager, $this->limits, $now - 3600);
         $messages = [];
+        /** @var array<int, int> $waiting watch id => files that wait more, or fewer, than before */
+        $waiting = [];
         // These had their place in an earlier hour, so they are not held back again.
         foreach ($this->items->lostInQueue($now - self::LOST_SECONDS) as $item) {
             $watch = $this->watches->find($item->getWatchId());
             if ($watch instanceof CloudWatch) {
+                $messages[] = $this->handOn($watch, $item, $hour);
+            }
+        }
+        // Files that were held back came first, so they go first: new files
+        // could otherwise take every hour, and these would never have a turn.
+        $held = $now - self::LIMIT_WAIT_SECONDS;
+        foreach ($this->items->watchesHeldByLimit($held) as $watchId) {
+            $watch = $this->watches->find($watchId);
+            $room = $watch instanceof CloudWatch ? $hour->room($watch) : 0;
+            if (!$watch instanceof CloudWatch || 0 === $room) {
+                continue;
+            }
+            foreach ($this->items->heldByLimit($watchId, $held, $room) as $item) {
+                $waiting[$watchId] = ($waiting[$watchId] ?? 0) - 1;
                 $messages[] = $this->handOn($watch, $item, $hour);
             }
         }
@@ -59,22 +75,13 @@ final readonly class WatchPromoter
                 continue;
             }
             $item->mark(CloudWatchItem::STATE_WAITING, CloudWatchItem::REASON_LIMIT_WAITING);
-            $watch->addCount('waiting');
-        }
-        $held = $now - self::LIMIT_WAIT_SECONDS;
-        foreach ($this->items->watchesHeldByLimit($held) as $watchId) {
-            $watch = $this->watches->find($watchId);
-            $room = $watch instanceof CloudWatch ? $hour->room($watch) : 0;
-            if (!$watch instanceof CloudWatch || 0 === $room) {
-                continue;
-            }
-            foreach ($this->items->heldByLimit($watchId, $held, $room) as $item) {
-                $watch->takeCount('waiting');
-                $messages[] = $this->handOn($watch, $item, $hour);
-            }
+            $waiting[$item->getWatchId()] = ($waiting[$item->getWatchId()] ?? 0) + 1;
         }
         // Written before the hand-over, so a fast worker finds the file queued.
         $this->entityManager->flush();
+        foreach ($waiting as $watchId => $by) {
+            $this->watches->tally($watchId, 'waiting', $by);
+        }
         foreach ($messages as $message) {
             $this->bus->dispatch($message);
         }
