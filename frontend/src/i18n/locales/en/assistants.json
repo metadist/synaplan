@@ -297,6 +297,7 @@
       "everyMonth": "Every month",
       "onDay": "On",
       "onMonthDay": "On day",
+      "shortMonths": "A month without this day is skipped.",
       "atTime": "At",
       "timezoneHint": "Time zone: {tz}",
       "timezoneLoading": "Loading your time zone…",

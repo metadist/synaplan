@@ -6,7 +6,8 @@
   >
     <button
       type="button"
-      class="btn-secondary px-4 py-2.5 text-sm font-medium"
+      class="btn-secondary px-4 py-2.5 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+      :disabled="creating"
       data-testid="btn-start-back"
       @click="emit('back')"
     >
@@ -73,7 +74,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ChoiceCards from '@/components/config/ChoiceCards.vue'
 import DeliveryChoice from '@/components/config/DeliveryChoice.vue'
@@ -141,7 +142,7 @@ const places = computed(() => [
   },
 ])
 
-onMounted(() => taskField.value?.focus({ preventScroll: true }))
+defineExpose({ focus: () => taskField.value?.focus({ preventScroll: true }) })
 
 async function schedules(asked: string): Promise<AgentDraft['triggers']['schedules']> {
   if (place.value !== 'schedule') return []
@@ -164,7 +165,8 @@ async function schedules(asked: string): Promise<AgentDraft['triggers']['schedul
 async function openPoints(): Promise<DescribedAgent['openPoints']> {
   if (place.value !== 'mail') return []
   const mailboxes = await inboundEmailHandlersApi.list().catch(() => [])
-  return [mailboxes.length === 0 ? 'connect_mailbox' : 'choose_mailbox']
+  const connected = mailboxes.some((mailbox) => mailbox.status === 'active')
+  return [connected ? 'choose_mailbox' : 'connect_mailbox']
 }
 
 async function create(): Promise<void> {

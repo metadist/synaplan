@@ -297,6 +297,7 @@
       "everyMonth": "Cada mes",
       "onDay": "El",
       "onMonthDay": "El día",
+      "shortMonths": "Un mes sin ese día se omite.",
       "atTime": "A las",
       "timezoneHint": "Zona horaria: {tz}",
       "timezoneLoading": "Cargando tu zona horaria…",

@@ -94,7 +94,8 @@ describe('StartEmptyForm', () => {
 
   it.each([
     [[], 'connect_mailbox'],
-    [[{ id: '7', name: 'Invoices' }], 'choose_mailbox'],
+    [[{ id: '7', name: 'Invoices', status: 'inactive' }], 'connect_mailbox'],
+    [[{ id: '7', name: 'Invoices', status: 'active' }], 'choose_mailbox'],
   ])('leaves the mailbox to the page of the agent', async (mailboxes, point) => {
     vi.spyOn(inboundEmailHandlersApi, 'list').mockResolvedValue(mailboxes as never)
     const { wrapper, at, submit } = mountForm()

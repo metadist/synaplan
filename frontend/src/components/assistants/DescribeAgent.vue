@@ -72,7 +72,8 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const field = ref<HTMLTextAreaElement | null>(null)
 const text = ref('')
-const creating = ref(false)
+/** The page around it keeps the person here until the agent is there. */
+const creating = defineModel<boolean>('creating', { default: false })
 const failed = ref<'' | 'failed' | 'tooMany'>('')
 
 async function use(example: (typeof EXAMPLES)[number]): Promise<void> {

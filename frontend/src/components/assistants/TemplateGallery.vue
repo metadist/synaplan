@@ -1,21 +1,23 @@
 <template>
   <div data-testid="section-template-gallery">
+    <!-- Hidden, not gone, both here and below: what is typed is still there after a look around. -->
     <StartEmptyForm
-      v-if="startingEmpty"
+      v-if="formOpened"
+      v-show="startingEmpty"
+      ref="emptyForm"
       @back="showList"
       @created="(agent) => emit('described', agent)"
     />
     <TemplateDetail
-      v-else-if="selected"
+      v-if="selected"
       :template="selected"
       :people-count="peopleCount"
       :publish-review-required="publishReviewRequired"
       @back="showList"
       @installed="onInstalled"
     />
-    <!-- Hidden, not gone: what is typed here is still here after a look at an example. -->
     <div v-show="!startingEmpty && !selected">
-      <DescribeAgent @created="(agent) => emit('described', agent)" />
+      <DescribeAgent v-model:creating="describing" @created="(agent) => emit('described', agent)" />
       <h2 class="txt-primary text-lg font-semibold mb-3">{{ $t('templates.readyMade') }}</h2>
 
       <div v-if="loading" class="surface-card rounded-xl p-12 text-center">
@@ -89,7 +91,8 @@
               v-for="template in group.items"
               :key="template.id"
               type="button"
-              class="btn-secondary rounded-xl p-5 text-left space-y-2 focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
+              class="btn-secondary rounded-xl p-5 text-left space-y-2 focus:outline-none focus:ring-2 focus:ring-[var(--brand)] disabled:opacity-50 disabled:cursor-not-allowed"
+              :disabled="describing"
               :data-testid="`card-template-${template.id}`"
               @click="openTemplate($event, template)"
             >
@@ -120,7 +123,8 @@
             <button
               v-if="group.id === 'chat'"
               type="button"
-              class="btn-secondary rounded-xl p-5 text-left space-y-2 border-dashed focus:outline-none focus:ring-2 focus:ring-[var(--brand)]"
+              class="btn-secondary rounded-xl p-5 text-left space-y-2 border-dashed focus:outline-none focus:ring-2 focus:ring-[var(--brand)] disabled:opacity-50 disabled:cursor-not-allowed"
+              :disabled="describing"
               data-testid="card-template-empty"
               @click="openForm($event)"
             >
@@ -165,6 +169,10 @@ const search = ref('')
 const category = ref('all')
 const selectedId = ref<string | null>(null)
 const startingEmpty = ref(false)
+const formOpened = ref(false)
+const emptyForm = ref<InstanceType<typeof StartEmptyForm> | null>(null)
+/** An agent is being made of the description, and its page opens when it is done. */
+const describing = ref(false)
 /** The card that was pressed. The way back to the list ends on it. */
 let pressedCard: HTMLElement | null = null
 
@@ -236,9 +244,12 @@ function openTemplate(event: MouseEvent, template: AgentTemplate): void {
   selectedId.value = template.id ?? null
 }
 
-function openForm(event: MouseEvent): void {
+async function openForm(event: MouseEvent): Promise<void> {
   pressedCard = event.currentTarget as HTMLElement
   startingEmpty.value = true
+  formOpened.value = true
+  await nextTick()
+  emptyForm.value?.focus()
 }
 
 async function showList(): Promise<void> {

@@ -297,6 +297,7 @@
       "everyMonth": "Her ay",
       "onDay": "Gün",
       "onMonthDay": "Ayın günü",
+      "shortMonths": "Bu günün olmadığı aylar atlanır.",
       "atTime": "Saat",
       "timezoneHint": "Saat dilimi: {tz}",
       "timezoneLoading": "Saat dilimin yükleniyor…",

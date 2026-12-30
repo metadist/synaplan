@@ -28,6 +28,13 @@
       <span class="txt-secondary text-sm">{{ $t('assistants.triggers.atTime') }}</span>
       <input v-model="at" type="time" required :class="FIELD" data-testid="input-schedule-at" />
     </label>
+    <p
+      v-if="unit === 'month' && Number(on) > 28"
+      class="col-span-full txt-secondary text-sm"
+      data-testid="text-schedule-short-months"
+    >
+      {{ $t('assistants.triggers.shortMonths') }}
+    </p>
   </div>
 </template>
 

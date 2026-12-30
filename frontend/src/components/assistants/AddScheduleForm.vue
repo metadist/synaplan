@@ -1,6 +1,6 @@
 <template>
   <div class="@container space-y-4" data-testid="form-add-schedule">
-    <ScheduleTimeFields v-model="time" />
+    <ScheduleTimeFields :model-value="time" @update:model-value="setTime" />
     <p class="txt-secondary text-sm" data-testid="schedule-timezone">{{ timezoneMessage }}</p>
     <label class="block">
       <span class="txt-secondary text-sm">{{ $t('assistants.triggers.askItTo') }}</span>
@@ -13,7 +13,7 @@
     </label>
     <DeliveryChoice v-model="delivery" />
     <p class="txt-secondary text-sm">{{ $t('assistants.triggers.scheduleHint') }}</p>
-    <details class="txt-secondary text-sm">
+    <details class="txt-secondary text-sm" :open="ownCron">
       <summary class="cursor-pointer">{{ $t('assistants.triggers.advancedCron') }}</summary>
       <input
         v-model="cron"
@@ -80,6 +80,7 @@ const delivery = ref<SavedTaskDeliveryChoice>(
 )
 // A cron line none of the choices above stands for is shown as it is.
 const cron = ref(props.schedule && !stored ? String(props.schedule.cron ?? '') : '')
+const ownCron = cron.value !== ''
 const resolving = ref(true)
 const ensured = ref<EnsuredAccountTimezone | null>(null)
 
@@ -109,6 +110,12 @@ onMounted(() => {
     resolving.value = false
   })
 })
+
+/** The choices and the cron line both say when it runs. The one touched last counts. */
+function setTime(next: ScheduleTime): void {
+  time.value = next
+  cron.value = ''
+}
 
 function onSave(): void {
   if (!canSave.value || !zone.value) {

@@ -297,6 +297,7 @@
       "everyMonth": "Chaque mois",
       "onDay": "Le",
       "onMonthDay": "Le jour",
+      "shortMonths": "Un mois sans ce jour est ignoré.",
       "atTime": "À",
       "timezoneHint": "Fuseau horaire : {tz}",
       "timezoneLoading": "Chargement de votre fuseau horaire…",

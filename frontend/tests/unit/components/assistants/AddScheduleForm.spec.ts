@@ -175,6 +175,7 @@ describe('AddScheduleForm', () => {
         instruction: 'Look',
       },
     })
+    expect(wrapper.get('details').attributes('open')).toBeDefined()
     await wrapper.get('[data-testid="btn-save-schedule"]').trigger('click')
     expect(wrapper.emitted('save')?.[0]?.[0]).toMatchObject({ cron: '*/15 8-18 * * 1-5' })
     expect(wrapper.emitted('save')?.[0]?.[0]).not.toHaveProperty('every')
@@ -183,5 +184,23 @@ describe('AddScheduleForm', () => {
     await wrapper.get('[data-testid="btn-save-schedule"]').trigger('click')
     expect(wrapper.emitted('save')?.[1]?.[0]).not.toHaveProperty('cron')
     expect(wrapper.emitted('save')?.[1]?.[0]).toHaveProperty('every')
+  })
+
+  it('takes the choices above once one of them is changed', async () => {
+    const wrapper = mountForm({
+      schedule: { id: 'sch-1', cron: '*/15 * * * *', tz: 'Europe/Berlin', instruction: 'Look' },
+    })
+    await wrapper.get('[data-testid="select-schedule-unit"]').setValue('day')
+    await wrapper.get('[data-testid="btn-save-schedule"]').trigger('click')
+    expect(wrapper.emitted('save')?.[0]?.[0]).toMatchObject({ every: { unit: 'day' } })
+    expect(wrapper.emitted('save')?.[0]?.[0]).not.toHaveProperty('cron')
+  })
+
+  it('says that a month without the chosen day is skipped', async () => {
+    const wrapper = mountForm()
+    await wrapper.get('[data-testid="select-schedule-unit"]').setValue('month')
+    expect(wrapper.find('[data-testid="text-schedule-short-months"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="select-schedule-month-day"]').setValue('31')
+    expect(wrapper.find('[data-testid="text-schedule-short-months"]').exists()).toBe(true)
   })
 })

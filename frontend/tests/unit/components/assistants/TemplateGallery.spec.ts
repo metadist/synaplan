@@ -28,6 +28,8 @@ function template(overrides: Partial<AgentTemplate> = {}): AgentTemplate {
   } as AgentTemplate
 }
 
+const focusForm = vi.fn()
+
 function mountGallery(templates: AgentTemplate[]) {
   vi.spyOn(agentTemplatesApi, 'list').mockResolvedValue({
     peopleCount: null,
@@ -38,7 +40,16 @@ function mountGallery(templates: AgentTemplate[]) {
     attachTo: document.body,
     global: {
       plugins: [i18n],
-      stubs: { TemplateDetail: true, DescribeAgent: true, StartEmptyForm: true, Icon: true },
+      stubs: {
+        TemplateDetail: true,
+        DescribeAgent: true,
+        StartEmptyForm: {
+          name: 'StartEmptyForm',
+          template: '<div />',
+          methods: { focus: focusForm },
+        },
+        Icon: true,
+      },
     },
   })
 }
@@ -128,8 +139,30 @@ describe('TemplateGallery', () => {
 
     form.vm.$emit('back')
     await wrapper.vm.$nextTick()
-    expect(wrapper.findComponent({ name: 'StartEmptyForm' }).exists()).toBe(false)
+    // Hidden with what was typed in it.
+    expect(wrapper.findComponent({ name: 'StartEmptyForm' }).isVisible()).toBe(false)
     expect(wrapper.findComponent({ name: 'DescribeAgent' }).isVisible()).toBe(true)
     expect(document.activeElement?.getAttribute('data-testid')).toBe('card-template-empty')
+
+    focusForm.mockClear()
+    await wrapper.get('[data-testid="card-template-empty"]').trigger('click')
+    await wrapper.vm.$nextTick()
+    expect(form.isVisible()).toBe(true)
+    expect(focusForm).toHaveBeenCalledOnce()
+  })
+
+  it('opens nothing else while an agent is made of the description', async () => {
+    const wrapper = mountGallery([template({ id: 'offer-writer' })])
+    await flushPromises()
+    const describeAgent = wrapper.findComponent({ name: 'DescribeAgent' })
+    const cards = ['card-template-empty', 'card-template-offer-writer'].map((id) =>
+      wrapper.get<HTMLButtonElement>(`[data-testid="${id}"]`)
+    )
+    describeAgent.vm.$emit('update:creating', true)
+    await wrapper.vm.$nextTick()
+    expect(cards.map((card) => card.element.disabled)).toEqual([true, true])
+    describeAgent.vm.$emit('update:creating', false)
+    await wrapper.vm.$nextTick()
+    expect(cards.map((card) => card.element.disabled)).toEqual([false, false])
   })
 })
