@@ -42,6 +42,16 @@ describe('DescribeAgent', () => {
     })
   })
 
+  it('has something to lose only when the person wrote it', async () => {
+    const { wrapper, field } = mountField()
+    expect(wrapper.vm.hasOwnText()).toBe(false)
+    await wrapper.get('[data-testid="btn-describe-example-news"]').trigger('click')
+    expect(field.element.value).not.toBe('')
+    expect(wrapper.vm.hasOwnText()).toBe(false)
+    await field.setValue(`${field.element.value} And only in German.`)
+    expect(wrapper.vm.hasOwnText()).toBe(true)
+  })
+
   it('makes an agent of the text, in the time zone of the account', async () => {
     const { call, finish } = openCall()
     const { wrapper, field, button } = mountField()

@@ -12,6 +12,7 @@ import { asI18nSchema, loadAllMessages } from '@/i18n/loadAllMessages'
 const successMock = vi.fn()
 const errorMock = vi.fn()
 const confirmMock = vi.fn()
+const hasOwnText = vi.fn()
 
 vi.mock('@/services/api/agentsApi', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/services/api/agentsApi')>()
@@ -84,7 +85,7 @@ async function openPage(
           MainLayout: { template: '<main><slot /></main>' },
           PageHeader: true,
           AssistantGallery: true,
-          TemplateGallery: true,
+          TemplateGallery: { template: '<div />', methods: { hasOwnText } },
           TemplateChecklist: true,
           BuilderBasics: true,
           BuilderInstructions: true,
@@ -107,6 +108,7 @@ function resetMocks(): void {
   setActivePinia(createPinia())
   vi.clearAllMocks()
   confirmMock.mockResolvedValue(true)
+  hasOwnText.mockReturnValue(false)
   vi.mocked(agentsApi.gallery).mockResolvedValue([])
   vi.mocked(agentsApi.get).mockResolvedValue(agent())
   vi.mocked(agentsApi.versions).mockResolvedValue([])
@@ -149,6 +151,31 @@ describe('AssistantsView, a new agent', () => {
     expect(wrapper.get('[data-testid="notice-described-agent"]').text()).toContain(
       'The closest ones are set'
     )
+  })
+
+  it('asks before what was typed for it is lost', async () => {
+    const { router } = await openPage('/ai/agents/new')
+    hasOwnText.mockReturnValue(true)
+    confirmMock.mockResolvedValue(false)
+    await router.push('/ai/agents')
+    expect(router.currentRoute.value.path).toBe('/ai/agents/new')
+    const leaving = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(leaving)
+    expect(leaving.defaultPrevented).toBe(true)
+
+    confirmMock.mockResolvedValue(true)
+    await router.push('/ai/agents')
+    expect(router.currentRoute.value.path).toBe('/ai/agents')
+  })
+
+  it('does not ask once the agent is there', async () => {
+    vi.mocked(agentsApi.get).mockResolvedValue(agent({ id: 8 }))
+    const { router, wrapper } = await openPage('/ai/agents/new')
+    hasOwnText.mockReturnValue(true)
+    wrapper.getComponent(TemplateGallery).vm.$emit('installed', 8)
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/ai/agents/8')
+    expect(confirmMock).not.toHaveBeenCalled()
   })
 })
 

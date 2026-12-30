@@ -76,6 +76,15 @@ const text = ref('')
 const creating = defineModel<boolean>('creating', { default: false })
 const failed = ref<'' | 'failed' | 'tooMany'>('')
 
+/** Whether there is something to lose here. An example is one press away again. */
+function hasOwnText(): boolean {
+  const written = text.value.trim()
+  return (
+    written !== '' && !EXAMPLES.some((name) => t(`assistants.describe.example.${name}`) === written)
+  )
+}
+defineExpose({ hasOwnText })
+
 async function use(example: (typeof EXAMPLES)[number]): Promise<void> {
   text.value = t(`assistants.describe.example.${example}`)
   await nextTick()

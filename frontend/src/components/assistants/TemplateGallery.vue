@@ -17,7 +17,11 @@
       @installed="onInstalled"
     />
     <div v-show="!startingEmpty && !selected">
-      <DescribeAgent v-model:creating="describing" @created="(agent) => emit('described', agent)" />
+      <DescribeAgent
+        ref="describeForm"
+        v-model:creating="describing"
+        @created="(agent) => emit('described', agent)"
+      />
       <h2 class="txt-primary text-lg font-semibold mb-3">{{ $t('templates.readyMade') }}</h2>
 
       <div v-if="loading" class="surface-card rounded-xl p-12 text-center">
@@ -171,10 +175,16 @@ const selectedId = ref<string | null>(null)
 const startingEmpty = ref(false)
 const formOpened = ref(false)
 const emptyForm = ref<InstanceType<typeof StartEmptyForm> | null>(null)
+const describeForm = ref<InstanceType<typeof DescribeAgent> | null>(null)
 /** An agent is being made of the description, and its page opens when it is done. */
 const describing = ref(false)
 /** The card that was pressed. The way back to the list ends on it. */
 let pressedCard: HTMLElement | null = null
+
+/** What was typed for a new agent is only here, so the page asks before it goes. */
+defineExpose({
+  hasOwnText: () => [describeForm.value, emptyForm.value].some((form) => form?.hasOwnText()),
+})
 
 const selected = computed(
   () => templates.value.find((template) => template.id === selectedId.value) ?? null

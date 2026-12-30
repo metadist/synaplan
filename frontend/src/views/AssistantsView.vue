@@ -32,6 +32,7 @@
 
         <TemplateGallery
           v-if="pickingTemplate"
+          ref="newAgent"
           @installed="openInstalled"
           @described="openDescribed"
         />
@@ -75,6 +76,9 @@ const { confirm } = useDialog()
 const { error, success } = useNotification()
 
 const pageRef = ref<HTMLElement | null>(null)
+const newAgent = ref<InstanceType<typeof TemplateGallery> | null>(null)
+/** The new agent is there, and what was typed for it is in it. */
+let openingNew = false
 const builderMode = computed(() => route.name === 'ai-assistant-builder')
 const pickingTemplate = computed(() => builderMode.value && String(route.params.id ?? '') === 'new')
 const headerTitle = computed(() =>
@@ -112,7 +116,12 @@ async function createAssistant(): Promise<void> {
 }
 
 async function openInstalled(id: number): Promise<void> {
-  await router.replace({ name: 'ai-assistant-builder', params: { id: String(id) } })
+  openingNew = true
+  try {
+    await router.replace({ name: 'ai-assistant-builder', params: { id: String(id) } })
+  } finally {
+    openingNew = false
+  }
 }
 
 async function openDescribed(agent: DescribedAgent): Promise<void> {
@@ -192,7 +201,8 @@ async function cloneAssistant(id: number): Promise<void> {
 }
 
 function setupBuilderLeaveGuard(): () => void {
-  const hasPendingWork = () => store.hasUnsavedWork
+  const hasPendingWork = () =>
+    store.hasUnsavedWork || (!openingNew && newAgent.value?.hasOwnText() === true)
   const handleBeforeUnload = (event: BeforeUnloadEvent) => {
     if (!hasPendingWork()) {
       return

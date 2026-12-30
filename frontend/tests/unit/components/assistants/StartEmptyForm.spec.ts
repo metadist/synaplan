@@ -116,9 +116,11 @@ describe('StartEmptyForm', () => {
   })
 
   it('takes the suggestion again when the name is emptied', async () => {
-    const { at } = mountForm()
+    const { wrapper, at } = mountForm()
     const name = at('input-start-name')
+    expect(wrapper.vm.hasOwnText()).toBe(false)
     await at('input-start-task').setValue('Answer customers')
+    expect(wrapper.vm.hasOwnText()).toBe(true)
     await name.setValue('  ')
     await name.trigger('blur')
     expect((name.element as HTMLInputElement).value).toBe('Answer customers')

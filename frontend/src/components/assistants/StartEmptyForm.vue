@@ -142,7 +142,10 @@ const places = computed(() => [
   },
 ])
 
-defineExpose({ focus: () => taskField.value?.focus({ preventScroll: true }) })
+defineExpose({
+  focus: () => taskField.value?.focus({ preventScroll: true }),
+  hasOwnText: () => task.value.trim() !== '' || !!ownName.value?.trim(),
+})
 
 async function schedules(asked: string): Promise<AgentDraft['triggers']['schedules']> {
   if (place.value !== 'schedule') return []
