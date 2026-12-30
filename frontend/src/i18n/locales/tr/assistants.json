@@ -128,18 +128,20 @@
       },
       "creating": "Ajanınız hazırlanıyor…",
       "nothingRuns": "Siz etkinleştirmeden hiçbir şey çalışmaz.",
-      "failed": "Ajan oluşturulamadı. Metniniz hâlâ burada, lütfen yeniden deneyin."
+      "failed": "Ajan oluşturulamadı. Metniniz hâlâ burada, lütfen yeniden deneyin.",
+      "tooMany": "Kısa sürede çok fazla açıklama gönderildi. Metniniz hâlâ burada, lütfen bir dakika sonra yeniden deneyin."
     },
     "described": {
       "title": "Anlattıklarınıza göre hazırlandı",
       "next": "Ne yapacağına bakın, deneyin, sonra etkinleştirin.",
       "point": {
         "as_typed": "Anlattıklarınız ayarlara bölünemedi, bu yüzden yazdığınız gibi “Talimatlar” altında duruyor. Ajan kendi başına çalışacaksa aşağıdan bir zamanlama ya da olay ekleyin.",
+        "allowance_used": "Planınızda şu anda mesaj hakkı ya da bütçe kalmadı, bu yüzden anlattıklarınız okunamadı. Yazdığınız gibi “Talimatlar” altında duruyor. Ajan kendi başına çalışacaksa aşağıdan bir zamanlama ya da olay ekleyin.",
         "closest_times": "Tam olarak anlattığınız saatlerde çalışamaz. En yakın saatler ayarlandı, lütfen aşağıdaki zamanlamayı kontrol edin.",
         "no_schedules": "Bu sunucuda ajanlar kendi başına çalışamaz. Bu ajan, onunla sohbet ettiğinizde yanıt verir.",
         "connect_mailbox": "İzleyeceği bir posta kutusu gerekiyor ve henüz bağlı bir kutu yok. Bir tane bağlayın, sonra burada seçin.",
-        "choose_mailbox": "Birden fazla posta kutunuz var. İzlemesi gerekeni seçin.",
-        "add_sender": "Gönderen, adresinden tanınır; anlattıklarınızda adresi olmayan bir gönderen var. Aşağıdaki posta olayında “Düzenle”ye basıp adresi “Kimden” alanına ekleyin."
+        "choose_mailbox": "İzleyeceği posta kutusunu seçin.",
+        "add_sender": "Gönderen, adresinden tanınır; anlattıklarınızda adresi olmayan bir gönderen var. Aşağıdaki posta olayında adresi “Kimden” alanına ekleyin."
       }
     },
     "publishTitle": "Paylaşım ve sürümler",

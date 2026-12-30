@@ -369,6 +369,34 @@ describe('BuilderTriggers', () => {
       enabled: true,
     })
     expect(described.value?.openPoints).toEqual([])
+    expect(described.value?.mail).toBeNull()
+    setDescribed(null)
+  })
+
+  it('asks for the sender until the mail event has the address of one', async () => {
+    vi.mocked(inboundEmailHandlersApi.list).mockResolvedValue([
+      { id: '7', name: 'Invoices' },
+    ] as never)
+    const { wrapper } = mountTriggers()
+    const { setDescribed, described, openMailForm } = useAgentBuilder()
+    setDescribed({
+      success: true,
+      agentId: 3,
+      openPoints: ['connect_mailbox', 'add_sender'],
+      mail: { instruction: 'Tell me the amount', from: [], contains: ['invoice'] },
+    })
+    openMailForm()
+    await flushPromises()
+    await wrapper.get('[data-testid="select-mailbox"]').setValue('4:7')
+    await wrapper.get('[data-testid="btn-save-mail-event"]').trigger('click')
+    expect(described.value?.openPoints).toEqual(['add_sender'])
+
+    openMailForm()
+    await flushPromises()
+    await wrapper.get('[data-testid="select-mailbox"]').setValue('4:7')
+    await wrapper.get('[data-testid="input-mail-from"]').setValue('ada@example.org')
+    await wrapper.get('[data-testid="btn-save-mail-event"]').trigger('click')
+    expect(described.value?.openPoints).toEqual([])
     setDescribed(null)
   })
 })

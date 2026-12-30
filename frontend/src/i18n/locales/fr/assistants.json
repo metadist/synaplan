@@ -128,18 +128,20 @@
       },
       "creating": "Préparation de votre agent…",
       "nothingRuns": "Rien ne s’exécute avant que vous l’activiez.",
-      "failed": "L’agent n’a pas pu être créé. Votre texte est toujours là, veuillez réessayer."
+      "failed": "L’agent n’a pas pu être créé. Votre texte est toujours là, veuillez réessayer.",
+      "tooMany": "Cela fait beaucoup de descriptions en peu de temps. Votre texte est toujours là, veuillez réessayer dans une minute."
     },
     "described": {
       "title": "Préparé d’après votre description",
       "next": "Vérifiez ce qu’il fera, essayez-le, puis activez-le.",
       "point": {
         "as_typed": "Votre description n’a pas pu être répartie en réglages ; elle figure donc telle quelle sous « Instructions ». Ajoutez plus bas un horaire ou un événement si l’agent doit travailler seul.",
+        "allowance_used": "Votre forfait n’a plus de messages ou de budget pour le moment ; votre description n’a donc pas pu être lue. Elle figure telle quelle sous « Instructions ». Ajoutez plus bas un horaire ou un événement si l’agent doit travailler seul.",
         "closest_times": "Il ne peut pas s’exécuter exactement aux heures décrites. Les plus proches sont réglées ; vérifiez l’horaire plus bas.",
         "no_schedules": "Sur ce serveur, les agents ne peuvent pas travailler seuls. Celui-ci répond quand vous discutez avec lui.",
         "connect_mailbox": "Il lui faut une boîte mail à surveiller, et aucune n’est encore connectée. Connectez-en une, puis choisissez-la ici.",
-        "choose_mailbox": "Vous avez plusieurs boîtes mail. Choisissez celle qu’il doit surveiller.",
-        "add_sender": "Un expéditeur est reconnu à son adresse, et votre description en cite un sans adresse. Cliquez sur « Modifier » à côté de l’événement plus bas et ajoutez l’adresse sous « De »."
+        "choose_mailbox": "Choisissez la boîte mail qu’il doit surveiller.",
+        "add_sender": "Un expéditeur est reconnu à son adresse, et votre description en cite un sans adresse. Ajoutez l’adresse sous « De » dans l’événement e-mail plus bas."
       }
     },
     "publishTitle": "Partage et versions",

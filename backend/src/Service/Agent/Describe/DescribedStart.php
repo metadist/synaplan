@@ -20,8 +20,10 @@ final readonly class DescribedStart
     public const UNITS = ['hour', 'day', 'weekday', 'week', 'month'];
 
     private const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+    /** The last day every month has. A schedule for the 31st skips the months without one. */
+    private const LAST_COMMON_DAY = 28;
     private const NO_TIME_GIVEN = ['unit' => 'day', 'on' => '', 'at' => '08:00'];
-    private const MOST_SCHEDULES = 4;
+    private const MOST_SCHEDULES = 7;
     private const MOST_WORDS = 10;
     private const WORD_LENGTH = 200;
     private const TASK_LENGTH = 4000;
@@ -61,7 +63,7 @@ final readonly class DescribedStart
         $delivery = SavedTaskDelivery::EMAIL === ($reply['delivery'] ?? null) ? SavedTaskDelivery::EMAIL : SavedTaskDelivery::CHAT;
 
         return match ($reply['when'] ?? null) {
-            self::SCHEDULE => self::bySchedule(self::schedules($reply['schedules'] ?? null), false !== ($reply['exact'] ?? true), $task, $delivery),
+            self::SCHEDULE => self::bySchedule($reply['schedules'] ?? null, false !== ($reply['exact'] ?? true), $task, $delivery),
             self::MAIL => self::byMail(
                 ReplyText::lines($reply['mail_from'] ?? null, self::MOST_WORDS, self::WORD_LENGTH),
                 ReplyText::lines($reply['mail_contains'] ?? null, self::MOST_WORDS, self::WORD_LENGTH),
@@ -72,13 +74,47 @@ final readonly class DescribedStart
     }
 
     /**
-     * @param list<array{unit: string, on: string, at: string}> $schedules
+     * The times of the answer as a schedule can have them. Whatever has to be
+     * replaced or left out makes them the closest ones, never silently.
      */
-    private static function bySchedule(array $schedules, bool $exact, string $task, string $delivery): self
+    private static function bySchedule(mixed $listed, bool $exact, string $task, string $delivery): self
     {
-        return [] === $schedules
-            ? new self(self::SCHEDULE, [self::NO_TIME_GIVEN], false, $task, $delivery)
-            : new self(self::SCHEDULE, $schedules, $exact, $task, $delivery);
+        $schedules = [];
+        foreach (is_array($listed) ? $listed : [] as $item) {
+            $unit = is_array($item) ? ($item['unit'] ?? null) : null;
+            if (!is_string($unit) || !in_array($unit, self::UNITS, true)) {
+                $exact = false;
+                continue;
+            }
+            $on = self::said($item['on'] ?? null);
+            $at = self::said($item['at'] ?? null);
+            $time = self::time($at);
+            $day = match ($unit) {
+                'week' => in_array($on, self::WEEKDAYS, true) ? $on : null,
+                'month' => self::monthDay($on),
+                default => in_array($on, self::WEEKDAYS, true) ? null : '',
+            };
+            $exact = $exact && ('' === $on || null !== $day) && ('' === $at || 'hour' === $unit || null !== $time);
+            $schedule = [
+                'unit' => $unit,
+                'on' => $day ?? self::closestDay($unit, $on),
+                'at' => $time ?? ('hour' === $unit ? '00:00' : self::NO_TIME_GIVEN['at']),
+            ];
+            if (!in_array($schedule, $schedules, true)) {
+                $schedules[] = $schedule;
+            }
+        }
+        if ([] === $schedules) {
+            return new self(self::SCHEDULE, [self::NO_TIME_GIVEN], false, $task, $delivery);
+        }
+
+        return new self(
+            self::SCHEDULE,
+            array_slice($schedules, 0, self::MOST_SCHEDULES),
+            $exact && count($schedules) <= self::MOST_SCHEDULES,
+            $task,
+            $delivery,
+        );
     }
 
     /**
@@ -94,6 +130,9 @@ final readonly class DescribedStart
         $addresses = [];
         $names = [];
         foreach ($senders as $sender) {
+            // "Ada <ada@example.org>" and "*@example.org" say an address too.
+            $sender = 1 === preg_match('/<([^<>\s]+@[^<>\s]+)>/', $sender, $inside) ? $inside[1] : $sender;
+            $sender = str_starts_with($sender, '*@') ? substr($sender, 1) : $sender;
             if (1 === preg_match('/^[^\s@]*@[^\s@]+\.[^\s@]+$/', $sender)) {
                 $addresses[] = $sender;
             } elseif (1 === preg_match('/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/i', $sender)) {
@@ -112,39 +151,44 @@ final readonly class DescribedStart
         );
     }
 
-    /**
-     * @return list<array{unit: string, on: string, at: string}>
-     */
-    private static function schedules(mixed $listed): array
+    private static function said(mixed $value): string
     {
-        $schedules = [];
-        foreach (is_array($listed) ? $listed : [] as $item) {
-            $unit = is_array($item) ? ($item['unit'] ?? null) : null;
-            if (!is_string($unit) || !in_array($unit, self::UNITS, true)) {
-                continue;
-            }
-            $on = is_scalar($item['on'] ?? null) ? strtolower(trim((string) $item['on'])) : '';
-            $schedule = [
-                'unit' => $unit,
-                'on' => match ($unit) {
-                    'week' => in_array($on, self::WEEKDAYS, true) ? $on : 'monday',
-                    'month' => (string) max(1, min(31, (int) $on)),
-                    default => '',
-                },
-                'at' => self::time($item['at'] ?? null) ?? ('hour' === $unit ? '00:00' : '08:00'),
-            ];
-            if (!in_array($schedule, $schedules, true)) {
-                $schedules[] = $schedule;
-            }
-        }
-
-        return array_slice($schedules, 0, self::MOST_SCHEDULES);
+        return is_scalar($value) ? strtolower(trim((string) $value)) : '';
     }
 
-    private static function time(mixed $at): ?string
+    /** The day of the month, null when not every month has it or it is none. */
+    private static function monthDay(string $on): ?string
     {
-        return is_string($at) && 1 === preg_match('/^([01]?\d|2[0-3]):([0-5]\d)$/', trim($at), $time)
-            ? sprintf('%02d:%s', (int) $time[1], $time[2])
-            : null;
+        $day = 1 === preg_match('/^(\d{1,2})(?:\.|st|nd|rd|th)?$/', $on, $match) ? (int) $match[1] : 0;
+
+        return $day >= 1 && $day <= self::LAST_COMMON_DAY ? (string) $day : null;
+    }
+
+    private static function closestDay(string $unit, string $on): string
+    {
+        return match ($unit) {
+            'week' => self::WEEKDAYS[0],
+            'month' => 'last' === $on || (int) $on > self::LAST_COMMON_DAY ? (string) self::LAST_COMMON_DAY : '1',
+            default => '',
+        };
+    }
+
+    /** "7:00", "16.30", "16:30:00", "7 pm" and "7:30 PM" as HH:MM. */
+    private static function time(string $at): ?string
+    {
+        if (1 !== preg_match('/^(\d{1,2})(?:[:.](\d{2})(?::\d{2})?)?\s*(am|pm)?$/', $at, $time)) {
+            return null;
+        }
+        $hour = (int) $time[1];
+        $minute = (int) ($time[2] ?? 0);
+        $half = $time[3] ?? '';
+        if ('' !== $half) {
+            if ($hour < 1 || $hour > 12) {
+                return null;
+            }
+            $hour = $hour % 12 + ('pm' === $half ? 12 : 0);
+        }
+
+        return $hour <= 23 && $minute <= 59 ? sprintf('%02d:%02d', $hour, $minute) : null;
     }
 }

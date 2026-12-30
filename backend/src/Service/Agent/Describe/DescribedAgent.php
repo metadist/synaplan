@@ -11,6 +11,8 @@ final readonly class DescribedAgent
 {
     /** The sentence could not be read, so it became the instructions as it stands. */
     public const AS_TYPED = 'as_typed';
+    /** The plan has no room for the question to the model, so the sentence stands as it was typed. */
+    public const ALLOWANCE_USED = 'allowance_used';
     /** A schedule cannot run at the times asked for; the closest ones are set. */
     public const CLOSEST_TIMES = 'closest_times';
     /** Tasks are turned off here, so nothing runs by itself. */
@@ -22,7 +24,7 @@ final readonly class DescribedAgent
     /** A sender was named without an address, and only an address is exact. */
     public const ADD_SENDER = 'add_sender';
 
-    public const OPEN_POINTS = [self::AS_TYPED, self::CLOSEST_TIMES, self::NO_SCHEDULES, self::CONNECT_MAILBOX, self::CHOOSE_MAILBOX, self::ADD_SENDER];
+    public const OPEN_POINTS = [self::AS_TYPED, self::ALLOWANCE_USED, self::CLOSEST_TIMES, self::NO_SCHEDULES, self::CONNECT_MAILBOX, self::CHOOSE_MAILBOX, self::ADD_SENDER];
 
     /**
      * @param list<string>                                                                $openPoints of {@see OPEN_POINTS}

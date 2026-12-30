@@ -14,6 +14,7 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
@@ -23,6 +24,7 @@ final class AgentDescribeController extends AbstractController
     public function __construct(
         private readonly AgentConfig $config,
         private readonly AgentDescriber $describer,
+        private readonly RateLimiterFactoryInterface $agentDescribeLimiter,
     ) {
     }
 
@@ -30,7 +32,7 @@ final class AgentDescribeController extends AbstractController
     #[OA\Post(
         path: '/api/v1/agents/describe',
         summary: 'Create an agent draft from a sentence',
-        description: 'Reads a plain description ("every morning at 7, mail me the open-source news") and creates an owner-only draft with a name, instructions, what starts it and where the result goes. Nothing runs before the draft is published. When the description cannot be read, it becomes the instructions of the draft as it was typed (openPoints: as_typed).',
+        description: 'Reads a plain description ("every morning at 7, mail me the open-source news") and creates an owner-only draft with a name, instructions, what starts it and where the result goes. Nothing runs before the draft is published. When the description cannot be read, it becomes the instructions of the draft as it was typed (openPoints: as_typed, or allowance_used when the plan has no message or budget left for the question to the model).',
         tags: ['Agents'],
         requestBody: new OA\RequestBody(
             required: true,
@@ -74,6 +76,11 @@ final class AgentDescribeController extends AbstractController
             ),
             new OA\Response(response: 401, description: 'Not authenticated'),
             new OA\Response(response: 404, description: 'Agents are turned off'),
+            new OA\Response(
+                response: 429,
+                description: 'Too many descriptions in a short time',
+                content: new OA\JsonContent(properties: [new OA\Property(property: 'error', type: 'string', example: 'Too many descriptions. Try again in a minute.')])
+            ),
         ]
     )]
     public function describe(Request $request, #[CurrentUser] ?User $user): JsonResponse
@@ -83,6 +90,9 @@ final class AgentDescribeController extends AbstractController
         }
         if (!$this->config->isEnabled((int) $user->getId())) {
             return $this->json(['error' => 'Not found'], Response::HTTP_NOT_FOUND);
+        }
+        if (!$this->agentDescribeLimiter->create('user:'.$user->getId())->consume()->isAccepted()) {
+            return $this->json(['error' => 'Too many descriptions. Try again in a minute.'], Response::HTTP_TOO_MANY_REQUESTS);
         }
 
         $data = $request->toArray();

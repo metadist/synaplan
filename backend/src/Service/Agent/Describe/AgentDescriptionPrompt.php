@@ -50,7 +50,7 @@ Return one JSON object and nothing else, with these keys:
   unit "hour": every hour. "day": every day. "weekday": all days from Monday
   to Friday, only for "on weekdays" or "every working day". "week": once a
   week, on is the English name of the day. "month": once a month, on is the
-  day of the month. on is null for the others.
+  day of the month, "last" for the last one. on is null for the others.
   Named days are one entry each: "on Mondays and Thursdays" is two entries
   with unit "week", never "weekday".
   at is the time of day as "HH:MM" in 24 hours. "in the morning" is "08:00",

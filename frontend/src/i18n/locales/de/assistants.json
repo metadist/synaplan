@@ -128,18 +128,20 @@
       },
       "creating": "Dein Agent wird eingerichtet …",
       "nothingRuns": "Es läuft nichts, bevor du ihn aktivierst.",
-      "failed": "Der Agent konnte nicht erstellt werden. Dein Text ist noch da, versuch es bitte noch einmal."
+      "failed": "Der Agent konnte nicht erstellt werden. Dein Text ist noch da, versuch es bitte noch einmal.",
+      "tooMany": "Das waren viele Beschreibungen in kurzer Zeit. Dein Text ist noch da, versuch es bitte in einer Minute noch einmal."
     },
     "described": {
       "title": "Aus deiner Beschreibung eingerichtet",
       "next": "Schau nach, was er tun wird, probier ihn aus und aktivier ihn dann.",
       "point": {
         "as_typed": "Deine Beschreibung ließ sich nicht in Einstellungen aufteilen. Sie steht deshalb so, wie du sie geschrieben hast, unter „Anweisungen“. Füg unten einen Zeitplan oder ein Ereignis hinzu, wenn der Agent von allein arbeiten soll.",
+        "allowance_used": "In deinem Tarif sind gerade keine Nachrichten oder kein Guthaben mehr übrig, deshalb konnte deine Beschreibung nicht gelesen werden. Sie steht so, wie du sie geschrieben hast, unter „Anweisungen“. Füg unten einen Zeitplan oder ein Ereignis hinzu, wenn der Agent von allein arbeiten soll.",
         "closest_times": "Genau zu den beschriebenen Zeiten kann er nicht laufen. Die nächstliegenden sind eingestellt, bitte prüf den Zeitplan unten.",
         "no_schedules": "Auf diesem Server können Agenten nicht von allein arbeiten. Dieser antwortet, wenn du mit ihm chattest.",
         "connect_mailbox": "Er braucht ein Postfach, das er beobachtet, und es ist noch keins verbunden. Verbinde eins und wähl es dann hier.",
-        "choose_mailbox": "Du hast mehrere Postfächer. Wähl das, das er beobachten soll.",
-        "add_sender": "Ein Absender wird an der Adresse erkannt, und deine Beschreibung nennt einen ohne Adresse. Klick unten beim Mail-Ereignis auf „Bearbeiten“ und trag die Adresse bei „Von“ ein."
+        "choose_mailbox": "Wähle das Postfach, das er beobachten soll.",
+        "add_sender": "Ein Absender wird an der Adresse erkannt, und deine Beschreibung nennt einen ohne Adresse. Trag die Adresse unten beim Mail-Ereignis unter „Von“ ein."
       }
     },
     "publishTitle": "Teilen und Versionen",

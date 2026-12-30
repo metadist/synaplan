@@ -45,10 +45,23 @@
 </template>
 
 <script setup lang="ts">
+import { watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAgentBuilder } from '@/composables/useAgentBuilder'
+import { inboundEmailHandlersApi } from '@/services/api/inboundEmailHandlersApi'
 
 /** What became of the sentence, and what it left open, until the agent is in use. */
 const router = useRouter()
-const { described, openMailForm } = useAgentBuilder()
+const { described, openMailForm, mailboxConnected } = useAgentBuilder()
+
+// The person comes back here from connecting one.
+watch(
+  () => described.value?.openPoints.includes('connect_mailbox') === true,
+  async (missing) => {
+    if (!missing) return
+    const mailboxes = await inboundEmailHandlersApi.list().catch(() => [])
+    if (mailboxes.some((mailbox) => mailbox.status === 'active')) mailboxConnected()
+  },
+  { immediate: true }
+)
 </script>

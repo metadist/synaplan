@@ -8,6 +8,7 @@ use App\AI\Service\AiFacade;
 use App\AI\StructuredOutput\Schema\AgentDescriptionSchema;
 use App\AI\StructuredOutput\StructuredOutputConfig;
 use App\Entity\User;
+use App\Service\Chat\Stream\TurnLimits;
 use App\Service\Context\ModelContextWindow;
 use App\Service\ModelConfigService;
 use App\Service\RateLimitService;
@@ -15,15 +16,15 @@ use App\Service\Usage\LegacyUsageWriter;
 use Psr\Log\LoggerInterface;
 
 /**
- * Asks the person's chat model which agent a sentence describes, once, paid
- * from their budget. The answer is what the agent works by from then on, so it
+ * Asks the person's chat model which agent a sentence describes. It is one
+ * question to a model like a message in a chat, so it counts as one. The answer is what the agent works by from then on, so it
  * is not a call for a smaller model. No model, no room in the budget, a failed
  * call or an answer that does not fit: the sentence itself is what the agent
  * is told.
  */
 final readonly class AgentDescriptionReader
 {
-    private const USAGE_ACTION = 'PLANNING';
+    private const USAGE_ACTION = 'MESSAGES';
     private const TEMPERATURE = 0.2;
 
     /** Room for the texts and for what a reasoning model thinks before them. */
@@ -33,6 +34,7 @@ final readonly class AgentDescriptionReader
         private AiFacade $ai,
         private ModelConfigService $models,
         private ModelContextWindow $windows,
+        private TurnLimits $limits,
         private RateLimitService $rates,
         private StructuredOutputConfig $structuredOutput,
         private LoggerInterface $logger,
@@ -41,6 +43,9 @@ final readonly class AgentDescriptionReader
 
     public function read(User $user, string $sentence): AgentDescription
     {
+        if (null !== $this->limits->errorFor($user)) {
+            return AgentDescription::asTyped($sentence, DescribedAgent::ALLOWANCE_USED);
+        }
         $reply = $this->ask($user, AgentDescriptionPrompt::build($sentence));
 
         return (null === $reply ? null : AgentDescription::fromReply($reply, $sentence)) ?? AgentDescription::asTyped($sentence);
@@ -49,9 +54,6 @@ final readonly class AgentDescriptionReader
     private function ask(User $user, string $prompt): ?string
     {
         $userId = (int) $user->getId();
-        if (!$this->rates->checkCostBudget($user)['allowed']) {
-            return null;
-        }
         $modelId = $this->models->getDefaultModel('CHAT', $userId);
         $provider = null === $modelId ? null : $this->models->getProviderForModel($modelId);
         $model = null === $modelId ? null : $this->models->getModelName($modelId);

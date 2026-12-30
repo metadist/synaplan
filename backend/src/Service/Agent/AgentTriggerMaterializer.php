@@ -14,6 +14,7 @@ use App\Repository\InboundEmailHandlerRepository;
 use App\Repository\WidgetRepository;
 use App\Service\Agent\Definition\AgentDefinition;
 use App\Service\Agent\Definition\AgentDefinitionValidator;
+use App\Service\AgentTemplate\AgentTemplateRef;
 use App\Service\SavedTask\SavedTaskConfig;
 use App\Service\SavedTask\SavedTaskService;
 use App\Service\WhatsApp\WhatsAppAgentBinding;
@@ -40,6 +41,7 @@ final readonly class AgentTriggerMaterializer
     private const KIND_MAIL = 'mail';
     private const KIND_WIDGET = 'widget';
     private const KIND_WHATSAPP = 'whatsapp';
+    private const MAILBOX_TEMPLATE = 'daily-briefing';
 
     public function __construct(
         private AgentDefinitionValidator $validator,
@@ -410,13 +412,15 @@ final readonly class AgentTriggerMaterializer
     }
 
     /**
+     * The template says it, or the text of the schedule. What a person calls
+     * their own agent does not: "Daily briefing" may be about the weather.
+     *
      * @param array<string, mixed> $schedule
      */
     private function scheduleReadsMailbox(Agent $agent, array $schedule): bool
     {
-        $text = strtolower((string) ($schedule['instruction'] ?? '')).' '.strtolower($agent->getSlug());
-
-        return str_contains($text, 'mailbox') || str_contains($text, 'daily-briefing');
+        return self::MAILBOX_TEMPLATE === AgentTemplateRef::idFromSource($agent->getSource())
+            || str_contains(strtolower((string) ($schedule['instruction'] ?? '')), 'mailbox');
     }
 
     /**

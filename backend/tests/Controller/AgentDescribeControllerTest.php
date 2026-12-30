@@ -14,6 +14,8 @@ use App\Repository\ConfigRepository;
 use App\Service\Agent\AgentConfig;
 use App\Service\Agent\Describe\AgentDescriber;
 use App\Service\Agent\Describe\DescribedAgent;
+use App\Service\Billing\PlanLimitEnforcement;
+use App\Service\RateLimitService;
 use App\Service\SavedTask\SavedTaskConfig;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use Doctrine\ORM\EntityManagerInterface;
@@ -116,7 +118,7 @@ final class AgentDescribeControllerTest extends WebTestCase
         $text = ['text' => 'When a mail arrives with an invoice from Ada, name the amount.'];
 
         $without = $this->describe($user, $text);
-        self::assertSame([DescribedAgent::CONNECT_MAILBOX], $without['openPoints']);
+        self::assertSame([DescribedAgent::CONNECT_MAILBOX, DescribedAgent::ADD_SENDER], $without['openPoints']);
         self::assertSame([], $this->agent($without)->getDraft()['triggers']['events']);
         self::assertSame(
             ['instruction' => 'Collect the news of the last 24 hours.', 'from' => [], 'contains' => ['invoice']],
@@ -135,7 +137,42 @@ final class AgentDescribeControllerTest extends WebTestCase
 
         $this->mailbox($user);
         $two = $this->describe($user, $text);
-        self::assertSame([DescribedAgent::CHOOSE_MAILBOX], $two['openPoints']);
+        self::assertSame([DescribedAgent::CHOOSE_MAILBOX, DescribedAgent::ADD_SENDER], $two['openPoints']);
+    }
+
+    public function testADescriptionCountsAsAMessageAndNoneLeftIsSaid(): void
+    {
+        $this->config->setValue(0, PlanLimitEnforcement::CONFIG_GROUP, PlanLimitEnforcement::KEY_WITHOUT_BILLING, '1');
+        $user = $this->createUser();
+        $rates = static::getContainer()->get(RateLimitService::class);
+        $before = $rates->checkLimit($user, 'MESSAGES');
+        self::assertTrue($before['allowed']);
+
+        $this->describe($user, ['text' => 'News every day at 9']);
+        $rates = static::getContainer()->get(RateLimitService::class);
+        self::assertSame($before['used'] + 1, $rates->checkLimit($user, 'MESSAGES')['used']);
+
+        for ($left = $rates->checkLimit($user, 'MESSAGES')['remaining']; $left > 0; --$left) {
+            $rates->recordUsage($user, 'MESSAGES');
+        }
+        $answer = $this->describe($user, ['text' => 'News every day at 9']);
+
+        self::assertSame([DescribedAgent::ALLOWANCE_USED], $answer['openPoints']);
+        self::assertSame('News every day at 9', $this->em->find(Prompt::class, $this->agent($answer)->getPromptId())?->getPrompt());
+    }
+
+    public function testAScriptIsSlowedDown(): void
+    {
+        $user = $this->createUser();
+        for ($i = 0; $i < 10; ++$i) {
+            $this->describe($user, ['text' => ' ']);
+            self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
+        }
+        $this->describe($user, ['text' => 'News']);
+        self::assertResponseStatusCodeSame(Response::HTTP_TOO_MANY_REQUESTS);
+
+        $this->describe($this->createUser(), ['text' => 'News']);
+        self::assertResponseStatusCodeSame(Response::HTTP_CREATED);
     }
 
     public function testATextIsNeededAndHasALimit(): void

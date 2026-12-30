@@ -23,6 +23,7 @@ export function useAgentBuilder(): {
   described: ComputedRef<DescribedAgent | null>
   setDescribed: (agent: DescribedAgent | null) => void
   settle: (points: OpenPoint[]) => void
+  mailboxConnected: () => void
   mailFormRequests: Ref<number>
   openMailForm: () => void
 } {
@@ -44,13 +45,24 @@ export function useAgentBuilder(): {
     justDescribed.value = agent
   }
 
-  /** The person has taken care of these. */
+  /** The person has taken care of these. Once the mailbox is chosen, its form starts empty again. */
   function settle(points: OpenPoint[]): void {
+    const agent = justDescribed.value
+    if (!agent) return
+    const openPoints = agent.openPoints.filter((point) => !points.includes(point))
+    const mailboxOpen = openPoints.some((point) => point.endsWith('_mailbox'))
+    justDescribed.value = { ...agent, openPoints, mail: mailboxOpen ? agent.mail : null }
+  }
+
+  /** There is a mailbox by now, and only the choice is left. */
+  function mailboxConnected(): void {
     const agent = justDescribed.value
     if (!agent) return
     justDescribed.value = {
       ...agent,
-      openPoints: agent.openPoints.filter((point) => !points.includes(point)),
+      openPoints: agent.openPoints.map((point) =>
+        point === 'connect_mailbox' ? 'choose_mailbox' : point
+      ),
     }
   }
 
@@ -66,6 +78,7 @@ export function useAgentBuilder(): {
     described,
     setDescribed,
     settle,
+    mailboxConnected,
     mailFormRequests,
     openMailForm,
   }

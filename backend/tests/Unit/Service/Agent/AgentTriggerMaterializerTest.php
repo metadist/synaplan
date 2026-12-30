@@ -17,6 +17,7 @@ use App\Service\SavedTask\SavedTaskConfig;
 use App\Service\SavedTask\SavedTaskService;
 use App\Service\WhatsApp\WhatsAppAgentBinding;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -203,7 +204,16 @@ final class AgentTriggerMaterializerTest extends TestCase
         ]));
     }
 
-    public function testMailboxScheduleMaterializesWithEmailSearchNode(): void
+    /** @return iterable<string, array{string, string, string, bool}> */
+    public static function mailboxReaders(): iterable
+    {
+        yield 'the schedule names the mailbox' => ['morning', 'manual', "Prepare today's briefing from the mailbox.", true];
+        yield 'the template of the briefing, reworded' => ['briefing-2', 'template:daily-briefing@2026.11.1', 'What needs a decision?', true];
+        yield 'an agent that only has the name' => ['daily-briefing', 'manual', 'What is the weather today?', false];
+    }
+
+    #[DataProvider('mailboxReaders')]
+    public function testAScheduleSearchesTheMailboxOnlyWhenItIsAboutOne(string $slug, string $source, string $instruction, bool $searches): void
     {
         $savedTaskConfig = $this->createMock(SavedTaskConfig::class);
         $savedTaskConfig->method('isEnabled')->willReturn(true);
@@ -223,9 +233,12 @@ final class AgentTriggerMaterializerTest extends TestCase
             self::OWNER,
             20,
             'Weekday morning briefing',
-            'daily-briefing:morning',
-            self::callback(static function (array $data): bool {
+            $slug.':morning',
+            self::callback(static function (array $data) use ($searches): bool {
                 $nodes = $data['graph']['nodes'] ?? [];
+                if (!$searches) {
+                    return ['chat'] === array_column($nodes, 'capability');
+                }
 
                 return 2 === count($nodes)
                     && 'email_search' === ($nodes[0]['capability'] ?? null)
@@ -242,12 +255,13 @@ final class AgentTriggerMaterializerTest extends TestCase
                 'name' => 'Weekday morning briefing',
                 'cron' => '30 7 * * 1-5',
                 'tz' => 'Europe/Berlin',
-                'instruction' => 'Prepare today\'s briefing from the mailbox.',
+                'instruction' => $instruction,
                 'allowUnattended' => true,
                 'enabled' => true,
             ]],
         ];
-        $agent = new Agent(self::OWNER, 20, 'daily-briefing', 'Daily briefing', $draft);
+        $agent = new Agent(self::OWNER, 20, $slug, 'Daily briefing', $draft);
+        $agent->setSource($source);
         (new \ReflectionProperty(Agent::class, 'id'))->setValue($agent, self::AGENT);
 
         $materializer->sync($agent);

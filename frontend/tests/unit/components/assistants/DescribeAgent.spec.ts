@@ -5,6 +5,7 @@ import DescribeAgent from '@/components/assistants/DescribeAgent.vue'
 import { ensureAccountTimezone } from '@/composables/useAccountTimezone'
 import { asI18nSchema, loadAllMessages } from '@/i18n/loadAllMessages'
 import { agentsApi, type DescribedAgent } from '@/services/api/agentsApi'
+import { ApiError } from '@/services/api/httpClient'
 import { browserTimezone } from '@/utils/zonedDay'
 
 vi.mock('@/composables/useAccountTimezone', () => ({ ensureAccountTimezone: vi.fn() }))
@@ -97,8 +98,11 @@ describe('DescribeAgent', () => {
     expect(describeCall).not.toHaveBeenCalled()
   })
 
-  it('keeps the text when the agent could not be created', async () => {
-    vi.spyOn(agentsApi, 'describe').mockRejectedValueOnce(new Error('offline'))
+  it.each([
+    [new Error('offline'), 'could not be created'],
+    [new ApiError(429, 'Too many descriptions.'), 'try again in a minute'],
+  ])('keeps the text when the agent could not be created: %s', async (reason, text) => {
+    vi.spyOn(agentsApi, 'describe').mockRejectedValueOnce(reason)
     const { wrapper, field, button } = mountField()
     await field.setValue('Read contracts')
     await wrapper.get('form').trigger('submit')
@@ -107,6 +111,7 @@ describe('DescribeAgent', () => {
     expect(wrapper.get('[data-testid="text-describe-failed"]').text()).toContain(
       'Your text is still here'
     )
+    expect(wrapper.get('[data-testid="text-describe-failed"]').text()).toContain(text)
     expect(field.element.value).toBe('Read contracts')
     expect(button.element.disabled).toBe(false)
     expect(wrapper.emitted('created')).toBeUndefined()

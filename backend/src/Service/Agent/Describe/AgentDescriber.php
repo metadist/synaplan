@@ -67,7 +67,7 @@ final readonly class AgentDescriber
 
         return new DescribedAgent(
             $agent,
-            $description->understood ? $openPoints : [DescribedAgent::AS_TYPED],
+            null === $description->unread ? $openPoints : [$description->unread],
             $mailboxOpen ? ['instruction' => $start->task, 'from' => $start->mailFrom, 'contains' => $start->mailContains] : null,
         );
     }
@@ -92,15 +92,13 @@ final readonly class AgentDescriber
             ];
         }
 
+        $open = $start->senderKnown ? [] : [DescribedAgent::ADD_SENDER];
         $mailboxes = $this->mailboxes->findActiveByUser((int) $user->getId());
         if (1 !== count($mailboxes)) {
-            return [$none, [[] === $mailboxes ? DescribedAgent::CONNECT_MAILBOX : DescribedAgent::CHOOSE_MAILBOX]];
+            return [$none, [[] === $mailboxes ? DescribedAgent::CONNECT_MAILBOX : DescribedAgent::CHOOSE_MAILBOX, ...$open]];
         }
 
-        return [
-            ['events' => [self::mailEvent($start, $user, $mailboxes[0])]] + $none,
-            $start->senderKnown ? [] : [DescribedAgent::ADD_SENDER],
-        ];
+        return [['events' => [self::mailEvent($start, $user, $mailboxes[0])]] + $none, $open];
     }
 
     /**

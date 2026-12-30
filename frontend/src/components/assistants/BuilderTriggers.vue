@@ -151,7 +151,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useAgentBuilder } from '@/composables/useAgentBuilder'
+import { useAgentBuilder, type OpenPoint } from '@/composables/useAgentBuilder'
 import { useAgentTriggerState } from '@/composables/useAgentTriggerState'
 import { emptyAgentDraft, type AgentDraft } from '@/services/api/agentsApi'
 import { listWidgets } from '@/services/api/widgetsApi'
@@ -239,13 +239,19 @@ watch(mailFormRequests, async () => {
   mailForm.value?.$el.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
 })
 
+/** Named by its address, a sender is no open point any more. A department has senders of its own. */
+function senderPoint(event: TriggerEvent): OpenPoint[] {
+  return event.department || (event.rule?.from ?? []).length > 0 ? ['add_sender'] : []
+}
+
 function addEvent(payload: Record<string, unknown>): void {
   patchTriggers({
     events: [...events.value, payload as TriggerEvent],
     schedules: schedules.value,
   })
   closePicker()
-  if (payload.kind === 'mail') settle(['connect_mailbox', 'choose_mailbox', 'add_sender'])
+  if (payload.kind === 'mail')
+    settle(['connect_mailbox', 'choose_mailbox', ...senderPoint(payload as TriggerEvent)])
 }
 
 function changeEvent(payload: Record<string, unknown>): void {
@@ -256,7 +262,7 @@ function changeEvent(payload: Record<string, unknown>): void {
     schedules: schedules.value,
   })
   editing.value = ''
-  settle(['add_sender'])
+  settle(senderPoint(payload as TriggerEvent))
 }
 
 function addSchedule(payload: Record<string, unknown>): void {

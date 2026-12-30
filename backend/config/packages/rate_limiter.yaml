@@ -113,6 +113,15 @@ framework:
             limit: 20
             interval: '1 minute'
             cache_pool: 'cache.rate_limiter'
+        # An agent from a sentence (POST /api/v1/agents/describe). Each call is
+        # one long model answer and one new draft, so the cap is far above what
+        # a person types and far below what a script would do. It also spends
+        # MESSAGES quota.
+        agent_describe:
+            policy: 'sliding_window'
+            limit: 10
+            interval: '1 minute'
+            cache_pool: 'cache.rate_limiter'
         # Public Saved Task webhook (`POST /api/v1/webhooks/saved-tasks/{token}`,
         # PUBLIC_ACCESS), keyed per task in SavedTaskWebhookIngress. One start
         # per second is far beyond any real integration and keeps a leaked

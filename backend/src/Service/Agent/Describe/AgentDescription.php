@@ -20,7 +20,8 @@ final readonly class AgentDescription
 
     /**
      * @param list<string> $starters
-     * @param bool         $understood false when the sentence itself became the instructions
+     * @param string|null  $unread   why the sentence itself became the instructions, one of
+     *                               {@see DescribedAgent::OPEN_POINTS}; null when it was read
      */
     private function __construct(
         public string $name,
@@ -30,7 +31,7 @@ final readonly class AgentDescription
         public array $starters,
         public bool $internet,
         public DescribedStart $start,
-        public bool $understood,
+        public ?string $unread = null,
     ) {
     }
 
@@ -57,12 +58,11 @@ final readonly class AgentDescription
             ReplyText::lines($data['starters'] ?? null, self::MOST_STARTERS, self::LINE_LENGTH),
             false !== ($data['internet'] ?? true),
             DescribedStart::fromReply($data, $sentence),
-            true,
         );
     }
 
     /** What was typed is never lost: it is what the agent is told to do. */
-    public static function asTyped(string $sentence): self
+    public static function asTyped(string $sentence, string $why = DescribedAgent::AS_TYPED): self
     {
         $sentence = trim($sentence);
         $words = array_slice(preg_split('/\s+/u', $sentence) ?: [], 0, self::NAME_WORDS);
@@ -76,7 +76,7 @@ final readonly class AgentDescription
             [],
             true,
             DescribedStart::byChat(),
-            false,
+            $why,
         );
     }
 }

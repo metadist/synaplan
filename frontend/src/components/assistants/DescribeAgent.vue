@@ -38,7 +38,7 @@
       role="alert"
       data-testid="text-describe-failed"
     >
-      {{ $t('assistants.describe.failed') }}
+      {{ $t(`assistants.describe.${failed}`) }}
     </p>
     <div class="flex flex-wrap items-center gap-3">
       <button
@@ -59,6 +59,7 @@ import { nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ensureAccountTimezone } from '@/composables/useAccountTimezone'
 import { agentsApi, type DescribedAgent } from '@/services/api/agentsApi'
+import { ApiError } from '@/services/api/httpClient'
 import { browserTimezone } from '@/utils/zonedDay'
 
 const MAX_LENGTH = 2000
@@ -72,7 +73,7 @@ const { t } = useI18n()
 const field = ref<HTMLTextAreaElement | null>(null)
 const text = ref('')
 const creating = ref(false)
-const failed = ref(false)
+const failed = ref<'' | 'failed' | 'tooMany'>('')
 
 async function use(example: (typeof EXAMPLES)[number]): Promise<void> {
   text.value = t(`assistants.describe.example.${example}`)
@@ -91,12 +92,12 @@ async function create(): Promise<void> {
   const sentence = text.value.trim()
   if (sentence === '' || creating.value) return
   creating.value = true
-  failed.value = false
+  failed.value = ''
   try {
     const zone = await ensureAccountTimezone()
     emit('created', await agentsApi.describe(sentence, zone?.tz ?? browserTimezone()))
-  } catch {
-    failed.value = true
+  } catch (error) {
+    failed.value = error instanceof ApiError && error.status === 429 ? 'tooMany' : 'failed'
   } finally {
     creating.value = false
   }

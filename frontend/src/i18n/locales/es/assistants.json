@@ -128,18 +128,20 @@
       },
       "creating": "Preparando tu agente…",
       "nothingRuns": "Nada se ejecuta antes de que lo actives.",
-      "failed": "No se pudo crear el agente. Tu texto sigue aquí; inténtalo de nuevo."
+      "failed": "No se pudo crear el agente. Tu texto sigue aquí; inténtalo de nuevo.",
+      "tooMany": "Han sido muchas descripciones en poco tiempo. Tu texto sigue aquí; inténtalo de nuevo en un minuto."
     },
     "described": {
       "title": "Preparado a partir de tu descripción",
       "next": "Revisa lo que hará, pruébalo y después actívalo.",
       "point": {
         "as_typed": "Tu descripción no se pudo dividir en ajustes, así que está en «Instrucciones» tal como la escribiste. Añade abajo un horario o un evento si el agente debe trabajar solo.",
+        "allowance_used": "Tu plan no tiene ahora mensajes ni saldo disponibles, así que no se pudo leer tu descripción. Está en «Instrucciones» tal como la escribiste. Añade abajo un horario o un evento si el agente debe trabajar solo.",
         "closest_times": "No puede ejecutarse exactamente a las horas que describiste. Están puestas las más cercanas; revisa el horario de abajo.",
         "no_schedules": "En este servidor los agentes no pueden trabajar solos. Este responde cuando chateas con él.",
         "connect_mailbox": "Necesita un buzón que vigilar y todavía no hay ninguno conectado. Conecta uno y elígelo aquí.",
-        "choose_mailbox": "Tienes más de un buzón. Elige el que debe vigilar.",
-        "add_sender": "Un remitente se reconoce por su dirección, y tu descripción nombra uno sin ella. Pulsa «Editar» en el evento de correo de abajo y añade la dirección en «De»."
+        "choose_mailbox": "Elige el buzón que debe vigilar.",
+        "add_sender": "Un remitente se reconoce por su dirección, y tu descripción nombra uno sin ella. Añade la dirección en «De» en el evento de correo de abajo."
       }
     },
     "publishTitle": "Compartir y versiones",

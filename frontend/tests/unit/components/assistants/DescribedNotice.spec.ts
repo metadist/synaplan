@@ -1,15 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createI18n } from 'vue-i18n'
 import DescribedNotice from '@/components/assistants/DescribedNotice.vue'
 import { useAgentBuilder, type OpenPoint } from '@/composables/useAgentBuilder'
 import { asI18nSchema, loadAllMessages } from '@/i18n/loadAllMessages'
 import { emptyAgentDraft, type Agent } from '@/services/api/agentsApi'
+import { inboundEmailHandlersApi } from '@/services/api/inboundEmailHandlersApi'
 import { useAgentsStore } from '@/stores/agents'
 
 const push = vi.fn()
 vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
+vi.mock('@/services/api/inboundEmailHandlersApi', () => ({
+  inboundEmailHandlersApi: { list: vi.fn() },
+}))
 
 const NOTICE = '[data-testid="notice-described-agent"]'
 
@@ -45,6 +49,7 @@ describe('DescribedNotice', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     push.mockReset()
+    vi.mocked(inboundEmailHandlersApi.list).mockResolvedValue([])
   })
 
   afterEach(() => useAgentBuilder().setDescribed(null))
@@ -64,14 +69,26 @@ describe('DescribedNotice', () => {
 
   it.each([
     ['as_typed', 'as you wrote it'],
+    ['allowance_used', 'no messages or budget left'],
     ['closest_times', 'The closest ones are set'],
     ['no_schedules', 'cannot work on their own'],
     ['connect_mailbox', 'none is connected yet'],
-    ['choose_mailbox', 'more than one mailbox'],
-    ['add_sender', 'add the address under “From”'],
+    ['choose_mailbox', 'Choose the mailbox'],
+    ['add_sender', 'Add the address under “From”'],
   ] as const)('says what is open: %s', (point, text) => {
     const { wrapper } = mountNotice([point])
     expect(wrapper.get(`[data-testid="text-open-point-${point}"]`).text()).toContain(text)
+  })
+
+  it.each([
+    ['active', 'choose_mailbox'],
+    ['inactive', 'connect_mailbox'],
+  ])('asks what is left once a mailbox is there and %s', async (status, point) => {
+    vi.mocked(inboundEmailHandlersApi.list).mockResolvedValue([{ id: '7', status }] as never)
+    const { wrapper } = mountNotice(['connect_mailbox', 'add_sender'])
+    await flushPromises()
+    expect(useAgentBuilder().described.value?.openPoints).toEqual([point, 'add_sender'])
+    expect(wrapper.find(`[data-testid="text-open-point-${point}"]`).exists()).toBe(true)
   })
 
   it('leads to the mailboxes and to the form that chooses one', async () => {
