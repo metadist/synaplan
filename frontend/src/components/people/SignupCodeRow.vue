@@ -88,11 +88,15 @@ import type { SignupCode } from '@/services/api/signupCodesApi'
 const props = defineProps<{ code: SignupCode }>()
 const emit = defineEmits<{ edit: []; revoke: []; restore: [] }>()
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const { formatDate } = useDateFormat()
 const showUses = ref(false)
 
-const levelName = computed(() => t(`admin.signupCodes.levels.${props.code.level}`))
+// A code this build has no name for, from a newer server, shows as it is.
+const levelName = computed(() => {
+  const key = `admin.signupCodes.levels.${props.code.level}`
+  return te(key) ? t(key) : props.code.level
+})
 
 const validity = computed(() =>
   props.code.expiresAt === null

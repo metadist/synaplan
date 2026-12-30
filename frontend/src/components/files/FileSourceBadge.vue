@@ -28,7 +28,7 @@ const props = withDefaults(
   }
 )
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 
 const visible = computed(() => props.source !== 'web_upload')
 
@@ -55,5 +55,9 @@ const icon = computed(() => {
   return map[props.source] ?? 'mdi:tray-arrow-up'
 })
 
-const label = computed(() => t(`files.sourceLabel.${props.source}`))
+// A source this build has no name for, from a newer server, shows as it is.
+const label = computed(() => {
+  const key = `files.sourceLabel.${props.source}`
+  return te(key) ? t(key) : props.source
+})
 </script>

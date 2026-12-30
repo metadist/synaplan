@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { GetApiConfigRuntimeConfigResponseSchema } from '@/generated/api-schemas'
 import { clearSessionHint } from '@/services/sessionHint'
 import { readStoredSession } from '@/services/storedSession'
+import { parseResponse } from '@/services/api/parseResponse'
 import { refusalCode } from '@/services/api/refreshVerdict'
 import { isNativeApp } from '@/services/api/nativeRuntime'
 import { readResponseBody, type ResponseType } from '@/services/api/responseBody'
@@ -165,7 +166,11 @@ async function fetchRuntimeConfigOnce(epoch: number): Promise<RuntimeConfig> {
     }
 
     const data = await response.json()
-    const validated = GetApiConfigRuntimeConfigResponseSchema.parse(data)
+    const validated = parseResponse(
+      GetApiConfigRuntimeConfigResponseSchema,
+      data,
+      '/api/v1/config/runtime'
+    )
     // A login reload can overlap the anonymous load that was already in flight.
     // The slower one must not publish over the newer payload.
     if (epoch !== configEpoch) {
@@ -807,7 +812,7 @@ async function httpClient<T = unknown, S extends z.Schema | undefined = undefine
   // Validate with schema if provided
   if (schema && responseType === 'json') {
     try {
-      return schema.parse(data) as z.output<NonNullable<S>>
+      return parseResponse(schema, data, endpoint) as z.output<NonNullable<S>>
     } catch (error) {
       console.error('Schema validation failed for endpoint:', endpoint)
       if (import.meta.env.DEV) {
@@ -815,13 +820,8 @@ async function httpClient<T = unknown, S extends z.Schema | undefined = undefine
         console.error('Validation error:', error)
       }
       if (error instanceof z.ZodError) {
-        const zodError = error
-        const errors = zodError.issues || []
-        if (import.meta.env.DEV) {
-          console.error('Zod errors:', errors)
-        }
         throw new Error(
-          `Invalid API response format: ${errors.map((e) => `${e.path.join('.')}: ${e.message}`).join(', ')}`,
+          `Invalid API response format: ${error.issues.map((e) => `${e.path.join('.')}: ${e.message}`).join(', ')}`,
           { cause: error }
         )
       }

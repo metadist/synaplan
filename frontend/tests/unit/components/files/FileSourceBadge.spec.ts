@@ -63,4 +63,9 @@ describe('FileSourceBadge', () => {
     expect(wrapper.find('[data-testid="file-source-badge"]').exists()).toBe(true)
     expect(wrapper.text()).toBe('From a mail')
   })
+
+  it('shows the code of an origin this build does not know', () => {
+    const wrapper = mountBadge('dropbox' as FileSource)
+    expect(wrapper.text()).toBe('dropbox')
+  })
 })
