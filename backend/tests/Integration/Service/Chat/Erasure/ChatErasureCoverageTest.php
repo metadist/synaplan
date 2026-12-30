@@ -23,7 +23,8 @@ final class ChatErasureCoverageTest extends KernelTestCase
         $tables = $this->tables();
 
         self::assertSame([], array_values(array_diff($tables, $listed)), <<<'TEXT'
-            Nobody has said what happens to this table when a chat is deleted. Look at what is written into it:
+            Nobody has said what happens to this table when a chat is deleted. Look at everything that writes into it, also
+            the buttons at an answer, the tools of a chat and the steps of a plan:
             - Text of a chat, or a row that is of no use without the chat: delete it (or empty the text) in an eraser in
               src/Service/Chat/Erasure/ and name the table in that eraser's covers().
             - It takes something from a chat or names one, and has to stay: add it to ChatTables::KEPT with the reason.
