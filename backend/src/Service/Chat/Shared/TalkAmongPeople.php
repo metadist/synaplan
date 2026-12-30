@@ -8,10 +8,13 @@ use App\Entity\Chat;
 use App\Entity\Message;
 use App\Entity\MessageMeta;
 use App\Service\Chat\Stream\StreamTurnRequest;
+use App\Service\Http\LimitWindow;
 use App\Service\Message\MessageVersionService;
+use App\Service\Message\SlashCommandParser;
 use App\Service\Project\Board\ProjectBoardDispatcher;
 use App\Service\Project\ProjectChatAddressing;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * What people write to each other in a chat the AI is in as well (§0 #141).
@@ -28,6 +31,8 @@ final readonly class TalkAmongPeople
         private ChatMembers $members,
         private EntityManagerInterface $em,
         private ProjectBoardDispatcher $board,
+        #[Autowire(service: 'app.limit_window.project_talk')]
+        private LimitWindow $window,
     ) {
     }
 
@@ -47,7 +52,7 @@ final readonly class TalkAmongPeople
             return false;
         }
         $others = $this->members->othersWhoMayWrite($chat, $personId);
-        if ([] === $others || ProjectChatAddressing::namesAi($input->message)) {
+        if ([] === $others || ProjectChatAddressing::namesAi($input->message, $others) || self::isCommand($input->message)) {
             return false;
         }
 
@@ -63,6 +68,16 @@ final readonly class TalkAmongPeople
             && Message::personOf($said) === $turn->caller->personId() && (new MessageVersionService())->isActive($said) ? $said : null;
     }
 
+    /**
+     * What is said to the others costs nothing and counts against no allowance,
+     * so a script could fill the chat of everybody. A window of its own stops
+     * that; nobody writes that fast by hand.
+     */
+    public function comesTooFast(StreamTurnRequest $turn): bool
+    {
+        return null !== $this->window->take('person-'.$turn->caller->personId());
+    }
+
     /** The message is part of the chat now. No answer will tell anybody that something happened here. */
     public function keep(Message $message, bool $reworded): void
     {
@@ -76,6 +91,12 @@ final readonly class TalkAmongPeople
     public static function isTalk(Message $message): bool
     {
         return 'IN' === $message->getDirection() && null !== $message->getMeta(MessageMeta::KEY_AMONG_PEOPLE);
+    }
+
+    /** `/pic`, `/tts` and the like are tools of the AI, whichever client sends them. */
+    private static function isCommand(string $text): bool
+    {
+        return true === (new SlashCommandParser())->parse($text)?->isKnown();
     }
 
     private function isAnswer(?int $messageId): bool

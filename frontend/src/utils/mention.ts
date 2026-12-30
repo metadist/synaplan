@@ -12,9 +12,11 @@ const AI_HANDLE = new RegExp(`@(?:${AI_HANDLES.join('|')})`, 'i')
 /**
  * Whether the message could name the AI. Only the server decides that, and it
  * looks closer: quotes and code do not count there. Where this says no, it says no.
+ * "@Ki Nguyen" is a person of the chat, when `names` has that name.
  */
-export function mayNameAi(text: string): boolean {
-  return AI_HANDLE.test(text)
+export function mayNameAi(text: string, names: string[] = []): boolean {
+  const people = names.filter((name) => name !== '' && !isAiHandle(name))
+  return AI_HANDLE.test(people.reduce((rest, name) => rest.replaceAll(`@${name}`, ' '), text))
 }
 
 /** What stands behind that "@"; null when the message does not end with one. */

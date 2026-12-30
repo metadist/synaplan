@@ -375,7 +375,7 @@
       "askAi": "Écrivez {'@'}{handle} pour obtenir une réponse.",
       "reply": "Répondre",
       "anAnswer": "une réponse",
-      "mentionHint": "Choisissez l’IA, une personne ou un fichier, puis appuyez sur Entrée",
+      "mentionHint": "Choisissez l’IA, une personne ou un fichier",
       "mentionNothing": "Aucun résultat",
       "mentionAi": "Répond à ce message",
       "mentionPerson": "Écrit dans ce chat"

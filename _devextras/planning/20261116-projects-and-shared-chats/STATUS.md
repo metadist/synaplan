@@ -6431,3 +6431,9 @@ The flag migration that turns projects and mails as files on is #3778.
   - **Not tested:** a recording without text by microphone, and the native
     apps on a device.
     The project brief is not updated from talk alone.
+  - **Review** (2026-12-30). Fixed: a handle between two quotes was lost; a
+    text full of backticks held the chat for seconds; nothing slowed down a
+    script that writes to the others (`PROJECTS_TALK_LIMIT`, 60 a minute);
+    `/tts`, `/docs`, "Summarize", a spoken reply, starter and saved prompts
+    got no answer; a person called "Ki" could not be spoken to; after an edit
+    of the first message the others saw both versions until a reload.

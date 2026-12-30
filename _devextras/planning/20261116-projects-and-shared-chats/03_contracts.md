@@ -1687,6 +1687,14 @@ otherwise:
   (`asksAi=1`, `againOf`, `editOf`). A message that names a person and the
   AI is answered; a reply to an answer that begins with `@Name` is for that
   person.
+- A command the server knows (`/pic`, `/tts`, `/docs` and the like), a
+  request to summarize a document, a spoken reply and a starter or saved
+  prompt ask the AI too. `@Whole Name` of a person is taken out before the
+  handles are read, so somebody called "Ki" or "Ai" can be spoken to.
+- **How fast:** one person writes at most 60 messages without an answer per
+  minute, over all chats (`PROJECTS_TALK_LIMIT`, `0` = no limit). What comes
+  faster is not stored; the stream ends with `error`, `code: server_busy`,
+  and the app puts the text back into the message field.
 - **The stream** of a message without an answer ends with `message_stored`
   (`messageId`, `chatId`, `trackId`). `GET /chats/{id}/messages` has
   `amongPeople: true` on it. A client that does not know the event sees a

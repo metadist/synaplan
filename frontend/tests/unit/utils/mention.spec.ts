@@ -29,8 +29,13 @@ describe('an "@" at the end of a message', () => {
   })
 
   it('says no only where the server says no as well', () => {
-    expect(['@AI when?', 'so, @ki: when?', 'Write `@AI`'].every(mayNameAi)).toBe(true)
-    expect(['AI is fine', '@Ben when?', ''].some(mayNameAi)).toBe(false)
+    expect(['@AI when?', 'so, @ki: when?', 'Write `@AI`'].every((text) => mayNameAi(text))).toBe(
+      true
+    )
+    expect(['AI is fine', '@Ben when?', ''].some((text) => mayNameAi(text))).toBe(false)
+    expect(mayNameAi('@Ki Nguyen when?', ['Ki Nguyen'])).toBe(false)
+    expect(mayNameAi('@Ki Nguyen and @KI: when?', ['Ki Nguyen'])).toBe(true)
+    expect(mayNameAi('@Ki when?', ['Ki'])).toBe(true)
   })
 
   it.each(['en', 'de', 'es', 'fr', 'tr'])('offers a handle in %s that the server knows', (lang) => {

@@ -56,6 +56,8 @@ Built, behind `PROJECTS.SHARING_ENABLED`, off. Detail: `STATUS.md`,
   owner's only. PJ20 has to change both, and `ProjectBoardExchange`.
 - **A control that asks the AI sends `asksAi=1`.** A new button that starts
   an answer needs it, or it stays silent where others may write.
+- **`TalkAmongPeople` needs the names of the others** to tell "@Ki Nguyen"
+  from "@KI". Whoever extends `othersWhoMayWrite()` keeps them in it.
 
 ### Update 2026-12-29 — PJ89, forged calendar files
 

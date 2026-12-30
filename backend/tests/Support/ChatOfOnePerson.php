@@ -18,6 +18,7 @@ use App\Service\Chat\Shared\SharedChatTurns;
 use App\Service\Chat\Shared\TalkAmongPeople;
 use App\Service\Chat\Shared\WritableChats;
 use App\Service\Chat\Shared\WriterNames;
+use App\Service\Http\LimitWindow;
 use App\Service\Iam\AccessGate;
 use App\Service\Project\Board\ProjectBoardDispatcher;
 use App\Service\Project\ProjectsAccess;
@@ -28,6 +29,7 @@ use Psr\Log\NullLogger;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\InMemoryStore;
 use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 
 /**
  * The rules for writing together over empty tables, for tests about a chat
@@ -76,6 +78,7 @@ final class ChatOfOnePerson
             new ChatMembers(self::stub(ChatRepository::class), self::writers(), self::stub(WritableChats::class), self::stub(SharedChatRepository::class), self::stub(ShareRepository::class), self::stub(GroupMemberRepository::class), self::stub(UserRepository::class)),
             self::stub(EntityManagerInterface::class),
             new ProjectBoardDispatcher(self::stub(ProjectsAccess::class), self::stub(MessageBusInterface::class), new NullLogger()),
+            new LimitWindow(self::stub(RateLimiterFactoryInterface::class), 0),
         );
     }
 

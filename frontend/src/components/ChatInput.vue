@@ -519,6 +519,7 @@ import { Icon } from '@iconify/vue'
 import Textarea from './Textarea.vue'
 import CommandPalette from './CommandPalette.vue'
 import FileMentionPalette from './FileMentionPalette.vue'
+import type { SendOptions } from '@/composables/useChatSend'
 import { useMentionTargets } from '@/composables/useMentionTargets'
 import { withHandle, withoutMention } from '@/utils/mention'
 import ToolsDropdown from './ToolsDropdown.vue'
@@ -710,7 +711,7 @@ const paletteRef = ref<InstanceType<typeof CommandPalette> | null>(null)
 const mentionPaletteVisible = ref(false)
 const mentionPaletteRef = ref<InstanceType<typeof FileMentionPalette> | null>(null)
 const mentionQuery = ref('')
-const { mentionQuery: mentionQueryOf } = useMentionTargets()
+const { mentionQuery: mentionQueryOf, askingAi } = useMentionTargets()
 const textareaRef = ref<InstanceType<typeof Textarea> | null>(null)
 
 bindComposerTyping(
@@ -1086,21 +1087,7 @@ const editingPastedBlock = computed(
 )
 
 const emit = defineEmits<{
-  send: [
-    message: string,
-    options?: {
-      includeReasoning?: boolean
-      reasoningEffort?: string
-      webSearch?: boolean
-      fileIds?: number[]
-      voiceReply?: boolean
-      modelId?: number
-      ragGroupKey?: string
-      quotedText?: string
-      quotedMessageId?: number
-      language?: string
-    },
-  ]
+  send: [message: string, options?: SendOptions]
   stop: []
   guestFeatureGate: [featureKey: string]
   clearQuote: []
@@ -1285,6 +1272,8 @@ const sendMessage = async () => {
     webSearch: hasWebSearch,
     fileIds: uploadedFiles.value.filter((f) => !f.processing).map((f) => f.file_id),
     voiceReply: voiceReply.value,
+    // Both are for the AI, whoever else reads the chat.
+    asksAi: voiceReply.value || summarizeArmed.value || undefined,
     quotedText: props.quote?.text || undefined,
     quotedMessageId: props.quote?.messageId || undefined,
     ...(summarizeArmed.value ? { language: summarizeLanguage.value } : {}),
@@ -1340,7 +1329,7 @@ const toggleVoiceReply = () => {
 const handleCommandSelect = (cmd: Command) => {
   paletteVisible.value = false
   if (cmd.promptBody) {
-    message.value = cmd.promptBody
+    message.value = askingAi(cmd.promptBody)
   } else if (isToolCommand(cmd.name)) {
     setActiveTool(cmd.name)
     // Drop the partial "/cmd" the user was typing so only the query remains.

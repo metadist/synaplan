@@ -66,8 +66,11 @@ describe('the list an "@" opens', () => {
     expect(rows[0]).toContain('@AI')
     expect(rows[1]).toContain('@Ben Smith')
     expect(rows[2]).toContain('offer.pdf')
+    const spoken = () => wrapper.get('[role="status"]').text()
+    expect(spoken()).toBe('@AI, Answers this message')
 
     await press('ArrowDown')
+    expect(spoken()).toBe('@Ben Smith, Writes in this chat')
     await press('Enter')
     expect(wrapper.emitted('mention')).toEqual([['Ben Smith']])
     await press('ArrowDown')
@@ -121,6 +124,26 @@ describe('mentionQuery', () => {
     expect(mentionQuery('Hey @Be')).toBe('Be')
     useSharedChatStore().opened(5, null)
     expect(mentionQuery('Hey @AI')).toBe('AI')
+  })
+
+  it('goes on looking for a person whose first name is a name of the AI', async () => {
+    api.members.mockResolvedValue([person(1, 'Ana', 'owner'), person(2, 'Ki Nguyen')])
+    await useSharedChatStore().loadMembers()
+    const { mentionQuery, targetsFor } = useMentionTargets()
+    expect(mentionQuery('Hey @ki')).toBe('ki')
+    expect(targetsFor('ki').map((target) => target.handle)).toEqual(['AI', 'Ki Nguyen'])
+    expect(mentionQuery('Hey @AI')).toBeNull()
+  })
+})
+
+describe('askingAi', () => {
+  it('names the AI in a text that is written for it, only where people write', () => {
+    const { askingAi } = useMentionTargets()
+    expect(askingAi('Sum this up')).toBe('@AI Sum this up')
+    expect(askingAi('@ki sum this up')).toBe('@ki sum this up')
+    expect(askingAi('/pic a cat')).toBe('/pic a cat')
+    useSharedChatStore().opened(5, null)
+    expect(askingAi('Sum this up')).toBe('Sum this up')
   })
 })
 

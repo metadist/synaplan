@@ -277,9 +277,14 @@ export function notePeople(
   if (!answer || !ctx.shared.active) return
   answer.people = ctx.shared.peopleOfNewTurn('assistant', trackId)
   const { asksAi, isAgain, attach, linkVersion, quotedMessageId } = asked.options ?? {}
-  const calledOtherwise = asksAi || isAgain || attach || linkVersion || quotedMessageId
-  if (answer.people && !calledOtherwise && !mayNameAi(asked.text)) {
-    answer.people.unasked = ctx.shared.others.length > 0
+  const stored = (id: number | undefined) => messages.find((row) => row.backendMessageId === id)
+  const repliesToAi = quotedMessageId && stored(quotedMessageId)?.role !== 'user'
+  const rewords = linkVersion && !stored(linkVersion.previousId)?.people?.amongPeople
+  const calledOtherwise = asksAi || isAgain || attach || rewords || repliesToAi
+  const { others } = ctx.shared
+  const names = others.map((person) => person.name)
+  if (answer.people && !calledOtherwise && !mayNameAi(asked.text, names)) {
+    answer.people.unasked = others.length > 0
   }
   const own = messages.filter((row) => row !== answer && isOwnTurn(row, ctx.shared.readerId))
   const question = own.at(-1)

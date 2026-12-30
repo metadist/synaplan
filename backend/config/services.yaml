@@ -277,6 +277,7 @@ parameters:
     env(PROJECTS_BOARD_ENABLED): ''
     env(PROJECTS_CALENDAR_FEED_ENABLED): ''
     env(PROJECTS_CALENDAR_FEED_LIMIT): '120'
+    env(PROJECTS_TALK_LIMIT): '60'
     env(PROJECTS_EXPORT_ENABLED): ''
     # Writing together in a project chat. Empty = the stored row decides, off by default.
     env(PROJECTS_SHARING_ENABLED): ''
@@ -1448,6 +1449,12 @@ services:
         arguments:
             $limiter: '@limiter.project_calendar_feed'
             $limit: '%env(int:PROJECTS_CALENDAR_FEED_LIMIT)%'
+
+    app.limit_window.project_talk:
+        class: App\Service\Http\LimitWindow
+        arguments:
+            $limiter: '@limiter.project_talk'
+            $limit: '%env(int:PROJECTS_TALK_LIMIT)%'
 
     # File Processing Services
     App\Service\File\TikaClient:

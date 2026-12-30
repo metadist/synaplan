@@ -375,7 +375,7 @@
       "askAi": "Write {'@'}{handle} for an answer.",
       "reply": "Reply",
       "anAnswer": "an answer",
-      "mentionHint": "Pick the AI, a person or a file, then press Enter",
+      "mentionHint": "Pick the AI, a person or a file",
       "mentionNothing": "Nothing found",
       "mentionAi": "Answers this message",
       "mentionPerson": "Writes in this chat"

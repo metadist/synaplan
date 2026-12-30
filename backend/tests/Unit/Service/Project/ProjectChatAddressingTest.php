@@ -135,6 +135,11 @@ final class ProjectChatAddressingTest extends TestCase
         yield 'a quoted line with Windows line ends' => [false, "> @AI one\r\n\r\ntwo"];
         yield 'bytes that are no text' => [true, "\xC3\x28 @AI go on"];
         yield 'a very long message' => [true, str_repeat('word "quote" `code` ', 5000).'@AI'];
+        yield 'German book quotes around the question' => [true, '»Eiche« @KI »Buche«: was hält länger?'];
+        yield 'inside German book quotes' => [false, 'Er schrieb »@KI was kostet das« und wartet'];
+        yield 'French quotes around the question' => [true, '« chêne » @IA « hêtre » ?'];
+        yield 'right to left' => [true, "\u{200F}@AI מה הרוחב?"];
+        yield 'code of two kinds' => [true, 'Use ``a ` b`` or `c`, @AI?'];
         yield 'many open quotes' => [true, str_repeat(' "', 9001).' @AI'];
     }
 
@@ -142,6 +147,33 @@ final class ProjectChatAddressingTest extends TestCase
     public function testEdges(bool $forTheAi, string $text): void
     {
         self::assertSame($forTheAi, ProjectChatAddressing::namesAi($text));
+    }
+
+    /** @return iterable<string, array{0: string}> */
+    public static function slowTexts(): iterable
+    {
+        yield 'runs of backticks, each of another length' => [implode(' ', array_map(static fn (int $length): string => str_repeat('`', $length), range(1, 1000)))];
+        yield 'one long run of backticks' => ['a '.str_repeat('`', 200_000).str_repeat(' a', 100_000)];
+        yield 'open quotes' => [str_repeat('“', 100_000).str_repeat('„', 100_000).str_repeat('«', 100_000)];
+    }
+
+    #[DataProvider('slowTexts')]
+    public function testNoTextHoldsTheChatUp(string $text): void
+    {
+        $start = hrtime(true);
+
+        self::assertTrue(ProjectChatAddressing::namesAi($text."\n@AI"));
+        self::assertLessThan(2.0, (hrtime(true) - $start) / 1e9);
+    }
+
+    public function testAPersonWhoseNameBeginsLikeTheAiIsAPerson(): void
+    {
+        $people = [7 => 'Ki Nguyen', 8 => 'Ai Weiwei', 9 => 'AI'];
+
+        self::assertFalse(ProjectChatAddressing::namesAi('@Ki Nguyen and @ai weiwei, who brings the tiles?', $people));
+        self::assertTrue(ProjectChatAddressing::namesAi('@Ki Nguyen, let us ask: @KI how wide?', $people));
+        self::assertTrue(ProjectChatAddressing::namesAi('@AI how wide?', $people), 'a person who is called exactly that does not take the handle away');
+        self::assertTrue(ProjectChatAddressing::namesAi('@Ki Nguyen how wide?'), 'nobody of that name is here');
     }
 
     public function testItKnowsAMessageToAPerson(): void

@@ -47,6 +47,7 @@ final readonly class StreamTurnPreparer
         .'Continue from where you left off: write only the text that comes next, starting at the exact point where it stopped. '
         .'Add no introduction, no apology and no comment, and do not repeat what is already written.';
 
+    private const TOO_FAST = 'Too many messages at once';
     private const NO_ACCESS = 'Chat not found or access denied';
 
     /** "Continue" writes on in an answer of the chat. Waiting would not help: by then the chat has gone on. */
@@ -99,7 +100,7 @@ final readonly class StreamTurnPreparer
      * What a person says to the others in the chat asks no model, so somebody
      * over a limit may still say it.
      *
-     * @return bool true when the message is stored and the client got the event that says so
+     * @return bool false when the message is for the AI, and nothing happened yet; else the client got its last event
      */
     public function storesTalk(SseWriter $sse, StreamTurnRequest $turn, StreamTurnState $state): bool
     {
@@ -168,13 +169,18 @@ final readonly class StreamTurnPreparer
      * Said again in other words, it stays the message it was: a second one
      * would hide what its author said since.
      *
-     * @return bool false when the message is for the AI, and nothing happened yet
+     * @return bool false when the message is for the AI, and nothing happened yet; else the client got its last event
      */
     private function isStoredAsTalk(SseWriter $sse, StreamTurnRequest $turn, StreamTurnState $state, Chat $chat): bool
     {
         $state->quotedMessageId = $this->provenQuoteSource($turn, $state);
         if (!$this->turns->isTalk($turn, $chat, $state->quotedMessageId)) {
             return false;
+        }
+        if ($this->turns->talkComesTooFast($turn)) {
+            $sse->send('error', ['error' => self::TOO_FAST, 'code' => 'server_busy', 'trackId' => $turn->trackId]);
+
+            return true;
         }
         $reworded = $this->turns->reworded($turn, $chat);
         if (null === $reworded) {

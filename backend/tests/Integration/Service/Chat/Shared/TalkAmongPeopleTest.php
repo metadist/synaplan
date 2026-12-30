@@ -24,6 +24,7 @@ use App\Service\Chat\Stream\StreamQuote;
 use App\Service\Chat\Stream\StreamTurnOptions;
 use App\Service\Chat\Stream\StreamTurnRequest;
 use App\Service\Chat\Stream\StreamUserInput;
+use App\Service\Http\LimitWindow;
 use App\Service\Message\ConversationSummaryService;
 use App\Service\Message\MessageApiFormatter;
 use App\Service\Message\Processing\TurnHistoryLoader;
@@ -36,6 +37,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\InMemoryStore;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 
 /**
  * In a chat several people write in, the AI answers when it is asked (§0
@@ -101,6 +104,7 @@ final class TalkAmongPeopleTest extends KernelTestCase
     {
         yield 'by its handle' => ['@AI how wide is the niche?'];
         yield 'in another language' => ['Wie breit ist die Nische, @ki?'];
+        yield 'with a command' => ['/tts The tiles come on Friday'];
         yield 'together with a person' => ['@Ben Maler and @AI, how wide is it?'];
     }
 
@@ -112,6 +116,25 @@ final class TalkAmongPeopleTest extends KernelTestCase
         self::assertSame('complete', end($events)['status']);
         self::assertSame([$text], array_column($this->asked, 'text'));
         self::assertFalse($this->formatted($this->idOf($text), $this->ana)['amongPeople']);
+    }
+
+    public function testAPersonWhoseNameBeginsLikeTheAiIsAPerson(): void
+    {
+        $ki = $this->newPerson('Ki Nguyen');
+        $this->shareChat($this->chat, $ki);
+
+        $this->say($this->ana, '@Ki Nguyen can you bring the tiles?');
+        self::assertSame([], $this->asked);
+
+        $this->say($this->ana, '@Ki Nguyen says 62 cm, @KI is that enough?');
+        self::assertCount(1, $this->asked);
+    }
+
+    public function testAWordBehindASlashIsNoCommand(): void
+    {
+        $this->say($this->ana, '/shrug no idea');
+
+        self::assertSame([], $this->asked);
     }
 
     public function testAReplyToAnAnswerGetsOne(): void
@@ -343,6 +366,24 @@ final class TalkAmongPeopleTest extends KernelTestCase
         self::assertSame(['limit_reached'], array_column($asked, 'code'));
         self::assertSame([['IN', (int) $this->ben->getId(), 'complete']], $this->chatRows(), 'the question to the AI is not stored');
         self::assertSame([], $this->asked);
+    }
+
+    public function testNobodyFloodsTheChat(): void
+    {
+        $limiter = new RateLimiterFactory(['id' => 'project_talk', 'policy' => 'sliding_window', 'limit' => 2, 'interval' => '1 minute'], new InMemoryStorage());
+        static::getContainer()->set('app.limit_window.project_talk', new LimitWindow($limiter, 2));
+        $limit = ['status' => 'error', 'code' => 'limit_reached'];
+
+        $this->say($this->ben, 'One', limit: $limit);
+        $this->say($this->ben, 'Two');
+        $refused = [...$this->say($this->ben, 'Three', limit: $limit), ...$this->say($this->ben, 'Four', editOf: $this->idOf('One'))];
+        $asked = $this->say($this->ben, '@AI how wide?');
+        $other = $this->say($this->ana, 'Five');
+
+        self::assertSame(['server_busy', 'server_busy'], array_column($refused, 'code'));
+        self::assertSame('complete', end($asked)['status'], 'a question to the AI has the limits of its person');
+        self::assertSame(['message_stored'], array_column($other, 'status'), 'everybody has a window of their own');
+        self::assertSame(['One', 'Two', '@AI how wide?', 'Two metres.', 'Five'], $this->shown());
     }
 
     // --- what the AI knows of it later ---

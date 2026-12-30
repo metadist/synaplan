@@ -97,6 +97,12 @@ final readonly class SharedChatTurns
         return $this->talk->has($turn, $chat, $repliesTo);
     }
 
+    /** Whether this person sends the others more than anybody can write. Counts the message. */
+    public function talkComesTooFast(StreamTurnRequest $turn): bool
+    {
+        return $this->talk->comesTooFast($turn);
+    }
+
     /** What this turn words differently, when that was said to the others too: the same message gets the new words. */
     public function reworded(StreamTurnRequest $turn, Chat $chat): ?Message
     {

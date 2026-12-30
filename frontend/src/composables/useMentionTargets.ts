@@ -2,7 +2,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ChatMember } from '@/services/api/sharedChatApi'
 import { useSharedChatStore } from '@/stores/sharedChat'
-import { AI_HANDLES, isAiHandle, openMention } from '@/utils/mention'
+import { AI_HANDLES, isAiHandle, mayNameAi, openMention } from '@/utils/mention'
 
 /** Somebody a message can be for: a person of the chat, or the AI when `person` is null. */
 export interface MentionTarget {
@@ -40,8 +40,22 @@ export function useMentionTargets() {
   /** What to look for while an "@" is typed; null when there is nothing to pick. */
   function mentionQuery(text: string): string | null {
     const query = openMention(text)
-    return query !== null && callsPeople.value && isAiHandle(query) ? null : query
+    if (query === null || !callsPeople.value || !isAiHandle(query)) return query
+    // "@Ki" can also be the beginning of "@Ki Nguyen".
+    const isFirstName = shared.others.some((person) =>
+      person.name.toLocaleLowerCase().startsWith(`${query.toLocaleLowerCase()} `)
+    )
+    return isFirstName ? query : null
   }
 
-  return { aiHandle, callsPeople, targetsFor, mentionQuery }
+  const names = () => shared.others.map((person) => person.name)
+
+  /** A text that is written for the AI, like a saved prompt: with its handle where it would not answer without. */
+  function askingAi(text: string): string {
+    return callsPeople.value && !text.startsWith('/') && !mayNameAi(text, names())
+      ? `@${aiHandle.value} ${text}`
+      : text
+  }
+
+  return { aiHandle, callsPeople, targetsFor, mentionQuery, askingAi }
 }

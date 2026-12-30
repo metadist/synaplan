@@ -120,10 +120,14 @@
       </div>
     </div>
   </Transition>
+
+  <!-- The cursor stays in the message field, so a screen reader hears the marked row from here. -->
+  <p class="sr-only" role="status" data-testid="text-mention-spoken">{{ spoken }}</p>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, type ComponentPublicInstance } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { Icon } from '@iconify/vue'
 import filesService, { type FileItem } from '@/services/filesService'
 import MentionTargetRow from '@/components/chat/together/MentionTargetRow.vue'
@@ -135,6 +139,7 @@ const ROW =
 const ROW_SELECTED = 'bg-[var(--brand)]/[0.08] text-[var(--brand)]'
 const ROW_OTHER = 'hover:bg-gray-50 dark:hover:bg-gray-800/50 text-gray-900 dark:text-gray-100'
 
+const { t } = useI18n()
 const authStore = useAuthStore()
 const { callsPeople, targetsFor } = useMentionTargets()
 
@@ -175,6 +180,19 @@ const count = computed(() => targets.value.length + filteredFiles.value.length)
 const fileRows = computed(() =>
   filteredFiles.value.map((file, at) => ({ file, index: targets.value.length + at }))
 )
+
+const spoken = computed(() => {
+  if (!props.visible) return ''
+  const target = targets.value[selectedIndex.value]
+  if (target) {
+    const who = t(target.person ? 'chat.together.mentionPerson' : 'chat.together.mentionAi')
+    return `@${target.handle}, ${who}`
+  }
+  const file = filteredFiles.value[selectedIndex.value - targets.value.length]
+  if (file) return file.filename
+  if (isLoading.value) return ''
+  return t(callsPeople.value ? 'chat.together.mentionNothing' : 'fileMention.noResults')
+})
 
 const loadFiles = async () => {
   // /api/v1/files is auth-guarded — calling it as a guest returns 401 and the

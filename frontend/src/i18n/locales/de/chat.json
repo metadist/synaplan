@@ -370,7 +370,7 @@
       "askAi": "Für eine Antwort {'@'}{handle} schreiben.",
       "reply": "Antworten",
       "anAnswer": "eine Antwort",
-      "mentionHint": "KI, Person oder Datei wählen, dann Enter drücken",
+      "mentionHint": "KI, Person oder Datei wählen",
       "mentionNothing": "Nichts gefunden",
       "mentionAi": "Antwortet auf diese Nachricht",
       "mentionPerson": "Schreibt in diesem Chat"
