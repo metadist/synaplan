@@ -54,7 +54,7 @@ final readonly class FileIndexer
      * The index holds nothing of the file yet: a caller that replaces its
      * text has deleted the old entries.
      *
-     * @param string|null $version the version of a cloud file the text is of, when a newer one can take its place meanwhile
+     * @param string|null $version the version of a cloud file the text is of, when each one is counted as read
      */
     public function index(File $file, IndexRequest $request, ?string $version = null): IndexOutcome
     {
@@ -63,6 +63,9 @@ final readonly class FileIndexer
         $rowGroup = $file->getGroupKey();
 
         try {
+            if ($this->isReplaced($file, $path)) {
+                return IndexOutcome::failed($request->groupKey);
+            }
             $free = $this->dropEarlierRun($file);
             $file->setStatus(FileIndexingRow::STATUS);
             $file->setVectorState(File::VECTOR_STATE_PENDING);
@@ -94,9 +97,7 @@ final readonly class FileIndexer
                 // Without a stored file there is no place for the rest.
                 '' === $path ? null : $pause,
             );
-            $row = null !== $version ? $this->rows->find($fileId) : null;
-            if (null !== $row && $row->path !== $path) {
-                // A newer version took its place. That one is read next, and nothing said here may be about it.
+            if ($this->isReplaced($file, $path)) {
                 return IndexOutcome::failed($request->groupKey);
             }
             $part = $result['part'];
@@ -126,10 +127,26 @@ final readonly class FileIndexer
                 : IndexOutcome::failed($groupKey);
         } catch (\Throwable $e) {
             $this->logger->error('FileIndexer: the file could not be indexed', ['file_id' => $fileId, 'error' => $e->getMessage()]);
-            $this->completion->fail($file, $request->userId, FileFailure::NOT_SAVED);
+            if (!$this->isReplaced($file, $path)) {
+                $this->completion->fail($file, $request->userId, FileFailure::NOT_SAVED);
+            }
 
             return IndexOutcome::failed($request->groupKey);
         }
+    }
+
+    /**
+     * Whether a newer version of a cloud file took the place of the one that
+     * was read. That one is read for itself, and nothing said here may be
+     * about it.
+     *
+     * @phpstan-impure the row is looked up each time
+     */
+    private function isReplaced(File $file, string $path): bool
+    {
+        $row = null !== $file->getSourceId() ? $this->rows->find((int) $file->getId()) : null;
+
+        return null !== $row && $row->path !== $path;
     }
 
     /**

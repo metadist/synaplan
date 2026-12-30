@@ -474,6 +474,17 @@ final class BackgroundIndexingTest extends TestCase
         self::assertSame(['a.txt'], $this->storedNames(), 'no text of the old version is put aside');
     }
 
+    /** The text took minutes to read, and nothing was said about the file yet. */
+    public function testAVersionReplacedBeforeItIsIndexedIsLeftAlone(): void
+    {
+        $this->file()->setSourceId('doc-1')->setStatus('uploaded');
+        $this->path = 'b.txt';
+
+        self::assertFalse($this->indexer()->index($this->file(), new IndexRequest('The old text.', self::USER, 'plans', 0))->success);
+        self::assertSame('uploaded', $this->file()->getStatus());
+        self::assertSame([[], []], [$this->index, $this->queue]);
+    }
+
     public function testAVersionReplacedAtTheEndOfItsRunIsNotCalledSearchable(): void
     {
         $this->start(0.0, version: 'v1');
@@ -596,7 +607,7 @@ final class BackgroundIndexingTest extends TestCase
 
     private function start(float $until, ?string $text = null, ?string $version = null): IndexOutcome
     {
-        $this->file()->setSourceEtag($version);
+        $this->file()->setSourceEtag($version)->setSourceId(null === $version ? null : 'doc-1');
         $text ??= implode("\n", array_map(static fn (int $i): string => "Line $i ".str_repeat(\chr(97 + $i % 26), 60), range(1, 400)));
 
         return $this->indexer()->index($this->file(), new IndexRequest($text, self::USER, 'plans', 0, until: $until), $version);

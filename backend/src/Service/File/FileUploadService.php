@@ -436,28 +436,28 @@ final readonly class FileUploadService
         }
         $this->vectorStorageFacade->deleteByFile($file->getUserId(), (int) $file->getId());
 
-        $file->setFilePath($newPath);
-        $file->setFileType(strtolower($storageResult['extension'] ?? $uploadedFile->getClientOriginalExtension()));
-        $file->setFileName($storageResult['display_name'] ?? $uploadedFile->getClientOriginalName());
-        $file->setFileSize($storageResult['size']);
-        $file->setFileMime($storageResult['mime']);
-        if (null !== $groupKey) {
-            $file->setGroupKey($groupKey);
-        }
-        $file->setIncoming($file->isIncoming() && !File::namesKnowledgeFolder($options->source, $groupKey));
-        $file->setStatus('uploaded');
-        $file->setFileText('');
-        $file->setSource($options->source);
-        $file->setSourceInstance($options->sourceInstance ?? $file->getSourceInstance())->setKeepSynced($options->keepSynced ?? $file->isKeepSynced())->setSourceDeletedAt(null);
-        $file->setOriginalName($options->originalName ?? (null !== $convertedFrom ? $uploadedFile->getClientOriginalName() : $file->getOriginalName()));
-        $file->setSourceId($options->sourceId ?? $file->getSourceId());
-        $file->setSourceEtag($options->sourceEtag);
-        // Fresh content supersedes any prior "source changed" marker.
-        $file->setStale(false);
-        $file->setVectorState(File::VECTOR_STATE_PENDING);
-        $file->setThumbPath(null);
-
-        $this->em->flush();
+        CloudFileVersion::replace($this->em, $file, static function () use ($file, $uploadedFile, $storageResult, $groupKey, $options, $convertedFrom, $newPath): void {
+            $file->setFilePath($newPath);
+            $file->setFileType(strtolower($storageResult['extension'] ?? $uploadedFile->getClientOriginalExtension()));
+            $file->setFileName($storageResult['display_name'] ?? $uploadedFile->getClientOriginalName());
+            $file->setFileSize($storageResult['size']);
+            $file->setFileMime($storageResult['mime']);
+            if (null !== $groupKey) {
+                $file->setGroupKey($groupKey);
+            }
+            $file->setIncoming($file->isIncoming() && !File::namesKnowledgeFolder($options->source, $groupKey));
+            $file->setStatus('uploaded');
+            $file->setFileText('');
+            $file->setSource($options->source);
+            $file->setSourceInstance($options->sourceInstance ?? $file->getSourceInstance())->setKeepSynced($options->keepSynced ?? $file->isKeepSynced())->setSourceDeletedAt(null);
+            $file->setOriginalName($options->originalName ?? (null !== $convertedFrom ? $uploadedFile->getClientOriginalName() : $file->getOriginalName()));
+            $file->setSourceId($options->sourceId ?? $file->getSourceId());
+            $file->setSourceEtag($options->sourceEtag);
+            // Fresh content supersedes any prior "source changed" marker.
+            $file->setStale(false);
+            $file->setVectorState(File::VECTOR_STATE_PENDING);
+            $file->setThumbPath(null);
+        });
         $this->documentThumbnailDispatcher?->dispatchIfNeeded($file);
 
         return $file;

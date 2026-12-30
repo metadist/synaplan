@@ -38,13 +38,13 @@ final readonly class IndexCompletion
 
     /**
      * @param string      $path    where the file was stored when its text was read
-     * @param string|null $version the version of a cloud file that was read
+     * @param string|null $version the version of a cloud file that was read, when each one is counted
      *
      * @return bool false when the file holds another version or was moved by now; it is left as it is
      */
     public function succeed(File $file, int $chunks, IndexRequest|IndexRun $of, string $path, ?string $version): bool
     {
-        if (!CloudFileVersion::publish($this->em, $file, $chunks, $version, $path)) {
+        if (!CloudFileVersion::publish($this->em, $file, $chunks, $path)) {
             return false;
         }
         $this->spool->discard($file->getFilePath());

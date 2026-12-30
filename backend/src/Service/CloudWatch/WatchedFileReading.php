@@ -142,10 +142,8 @@ final readonly class WatchedFileReading
             $result = $this->uploads->processFile($file, $user, null, $item->getVersion());
             $this->entityManager->refresh($file);
             if (!$this->isCurrent($file, $item)) {
-                // A newer version came in while this one was read. What was read
-                // here must not pass for it; it is read next.
-                $this->startOver($file, false);
                 $item->mark(CloudWatchItem::STATE_SKIPPED, CloudWatchItem::REASON_GONE);
+                $this->makeWayFor($file, $user);
 
                 return false;
             }
@@ -160,6 +158,31 @@ final readonly class WatchedFileReading
         $this->end($watch, $item, null);
 
         return false;
+    }
+
+    /**
+     * A newer version came in while the one before was read. What was read of
+     * that one must not stay among its vectors. The newer one is read next;
+     * when it was already, nobody would do it again, so it is done here.
+     */
+    private function makeWayFor(File $newer, User $user): void
+    {
+        if (in_array($newer->getStatus(), ['extracting', FileIndexingRow::STATUS], true)) {
+            // The person has it read right now. Without its first vectors it would have holes.
+            return;
+        }
+        $version = $newer->getSourceEtag() ?? '';
+        $wasRead = CloudFileState::SEARCHABLE === CloudFileState::of($newer, $version);
+        $this->startOver($newer, false);
+        if (!$wasRead) {
+            return;
+        }
+        $result = $this->uploads->processFile($newer, $user, null, $version);
+        $this->entityManager->refresh($newer);
+        if (true !== $result['success'] && $version === $newer->getSourceEtag() && File::VECTOR_STATE_FAILED !== $newer->getVectorState()) {
+            // It shows as failed, and the person can have it read again.
+            $newer->setVectorState(File::VECTOR_STATE_FAILED, FileFailure::INTERRUPTED);
+        }
     }
 
     /** Text and vectors of what was read before must not mix with what is read next. */

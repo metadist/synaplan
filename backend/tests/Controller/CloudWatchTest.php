@@ -43,6 +43,7 @@ use App\Service\File\FileProcessor;
 use App\Service\File\FileStorageService;
 use App\Service\File\FileUploadService;
 use App\Service\File\ReaderOutage;
+use App\Service\File\UploadOptions;
 use App\Service\Iam\Erasure\CloudWatchEraser;
 use App\Service\Iam\Erasure\UserErasure;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
@@ -573,24 +574,49 @@ final class CloudWatchTest extends WebTestCase
         $this->enable();
         $cloud = $this->cloud('publish');
         $item = $this->queued($this->searchableWatch($cloud['server'], 'Contracts'), $cloud['server']);
-        foreach (['BSOURCEETAG' => 'v2', 'BGROUPKEY' => 'Archive', 'BFILEPATH' => 'the/same/version/stored/again.txt'] as $column => $value) {
+        foreach (['BGROUPKEY' => 'Archive', 'BFILEPATH' => 'another/version.txt'] as $column => $value) {
             $this->em->clear();
             $file = $this->em->find(File::class, $item->getFileId());
             self::assertInstanceOf(File::class, $file);
-            [$read, $path] = [(string) $file->getSourceEtag(), $file->getFilePath()];
+            $path = $file->getFilePath();
             $this->em->getConnection()->executeStatement('UPDATE BFILES SET '.$column.' = ? WHERE BID = ?', [$value, $file->getId()]);
 
-            self::assertFalse(CloudFileVersion::publish($this->em, $file, 3, $read, $path));
+            self::assertFalse(CloudFileVersion::publish($this->em, $file, 3, $path));
             $this->em->clear();
             self::assertSame(File::VECTOR_STATE_PENDING, $this->em->find(File::class, $item->getFileId())?->getVectorState());
         }
 
         $file = $this->em->find(File::class, $item->getFileId());
         self::assertInstanceOf(File::class, $file);
-        self::assertTrue(CloudFileVersion::publish($this->em, $file, 3, 'v2', $file->getFilePath()));
+        self::assertTrue(CloudFileVersion::publish($this->em, $file, 3, $file->getFilePath()));
         $this->em->clear();
         $file = $this->em->find(File::class, $item->getFileId());
         self::assertSame([File::VECTOR_STATE_VECTORIZED, 3], [$file?->getVectorState(), $file?->getChunkCount()]);
+    }
+
+    /** The old version is marked while the new one is uploaded, after the upload has looked at the row. */
+    public function testANewVersionIsNotSearchableBecauseTheOneBeforeJustBecameSo(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('replace');
+        $item = $this->queued($this->searchableWatch($cloud['server'], 'Contracts'), $cloud['server']);
+        $file = $this->em->find(File::class, $item->getFileId());
+        self::assertInstanceOf(File::class, $file);
+        self::assertSame(File::VECTOR_STATE_PENDING, $file->getVectorState());
+        $this->em->getConnection()->executeStatement('UPDATE BFILES SET BSTATUS = ?, BVECTORSTATE = ? WHERE BID = ?', ['vectorized', File::VECTOR_STATE_VECTORIZED, $file->getId()]);
+
+        $answer = static::getContainer()->get(FileUploadService::class)->uploadBatch(
+            [new UploadedFile($this->notes('The contract runs until May.'), 'notes.txt', 'text/plain', null, true)],
+            $cloud['user'],
+            'Contracts',
+            FileUploadService::STORE_FOR_WORKER,
+            new UploadOptions(source: $file->getSource(), originalName: $file->getOriginalName(), sourceId: $file->getSourceId(), sourceEtag: 'v2', overwrite: true, sourceInstance: $file->getSourceInstance()),
+        );
+
+        self::assertSame($file->getId(), $answer['files'][0]['id'] ?? null);
+        $this->em->clear();
+        $file = $this->em->find(File::class, $item->getFileId());
+        self::assertSame(['v2', 'uploaded', File::VECTOR_STATE_PENDING], [$file?->getSourceEtag(), $file?->getStatus(), $file?->getVectorState()], 'The new version counts as read and nobody has read it.');
     }
 
     /** A task may send a mail: it never says something about a file nobody could read just now. */
@@ -828,10 +854,10 @@ final class CloudWatchTest extends WebTestCase
             // Another request replaces the file; then the text of the old version is stored.
             $file->setSourceEtag('v2');
             $file->setFileText('The contract runs until March.');
-            $file->markVectorized();
+            $file->setStatus('extracted');
             $this->em->flush();
 
-            return ['success' => true, 'status' => 'vectorized'];
+            return ['success' => false, 'status' => 'extracted'];
         });
 
         $this->reading($uploads)->read((int) $item->getId(), time());
@@ -840,6 +866,34 @@ final class CloudWatchTest extends WebTestCase
         self::assertSame(CloudWatchItem::STATE_SKIPPED, $this->itemOf($watchId, 'doc-1', 'v1')->getState());
         $file = $this->em->find(File::class, $item->getFileId());
         self::assertSame(['uploaded', '', File::VECTOR_STATE_PENDING], [$file?->getStatus(), $file?->getFileText(), $file?->getVectorState()], 'The text of the old version passes for the new one.');
+    }
+
+    /** What was read of the old version is taken out of the index, and that must not leave the new one without its text. */
+    public function testAVersionThatWasReadMeanwhileIsReadOnceMore(): void
+    {
+        $this->enable();
+        $cloud = $this->cloud('overtakenread');
+        $watchId = $this->searchableWatch($cloud['server'], 'Contracts');
+        $item = $this->queued($watchId, $cloud['server']);
+        $read = [];
+        $uploads = $this->createMock(FileUploadService::class);
+        $uploads->method('processFile')->willReturnCallback(function (File $file, User $user, mixed $hints, ?string $version) use (&$read): array {
+            $read[] = [$version, $file->getStatus(), $file->getFileText()];
+            // The person had the new version read while the old one was; the second time it is read here.
+            $file->setSourceEtag('v2');
+            $file->setFileText('The contract runs until May.');
+            $file->markVectorized();
+            $this->em->flush();
+
+            return ['success' => 'v2' === $version, 'status' => 'vectorized'];
+        });
+
+        $this->reading($uploads)->read((int) $item->getId(), time());
+
+        self::assertSame([['v1', 'uploaded', ''], ['v2', 'uploaded', '']], $read);
+        $this->em->clear();
+        self::assertSame(CloudWatchItem::STATE_SKIPPED, $this->itemOf($watchId, 'doc-1', 'v1')->getState());
+        self::assertSame(File::VECTOR_STATE_VECTORIZED, $this->em->find(File::class, $item->getFileId())?->getVectorState());
     }
 
     public function testAnOutageIsTriedAgainAndOnlyTheLastTrySaysItFailed(): void
