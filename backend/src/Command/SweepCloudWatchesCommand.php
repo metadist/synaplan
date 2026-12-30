@@ -14,10 +14,11 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
- * A file that has been "running" for 30 minutes did not finish. Mark it failed
- * so the watch does not stay on it.
+ * Hands every watched file that has settled to the worker. A file that has been
+ * "running" for 30 minutes did not finish: it is marked failed, so the watch
+ * does not stay on it.
  */
-#[AsCommand(name: 'app:cloud-watches:sweep', description: 'Fail watch items that have been running for more than 30 minutes')]
+#[AsCommand(name: 'app:cloud-watches:sweep', description: 'Hand settled files of cloud watches to the worker, and fail those running for more than 30 minutes')]
 final class SweepCloudWatchesCommand extends Command
 {
     public const STUCK_SECONDS = 1800;
@@ -32,13 +33,13 @@ final class SweepCloudWatchesCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $promoted = $this->promoter->promote(time());
+        $handedOn = $this->promoter->promote(time());
         $stuck = $this->items->stuckRunning(time() - self::STUCK_SECONDS);
         foreach ($stuck as $item) {
             $item->mark(CloudWatchItem::STATE_FAILED, CloudWatchItem::REASON_FAILED_RUN);
         }
         $this->entityManager->flush();
-        $output->writeln(sprintf('Finished %d quiet watch item(s). Failed %d stuck watch item(s).', $promoted, count($stuck)));
+        $output->writeln(sprintf('Handed on %d settled watch item(s). Failed %d stuck watch item(s).', $handedOn, count($stuck)));
 
         return Command::SUCCESS;
     }

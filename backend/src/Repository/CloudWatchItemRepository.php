@@ -76,14 +76,15 @@ class CloudWatchItemRepository extends ServiceEntityRepository
         return $rows;
     }
 
+    /** Files nobody has started on: for the person, one handed to the worker still waits. */
     public function countWaiting(int $watchId): int
     {
         return (int) $this->createQueryBuilder('i')
             ->select('COUNT(i.id)')
             ->where('i.watchId = :watch')
-            ->andWhere('i.state = :waiting')
+            ->andWhere('i.state IN (:waiting)')
             ->setParameter('watch', $watchId)
-            ->setParameter('waiting', CloudWatchItem::STATE_WAITING)
+            ->setParameter('waiting', [CloudWatchItem::STATE_WAITING, CloudWatchItem::STATE_QUEUED])
             ->getQuery()
             ->getSingleScalarResult();
     }
@@ -112,6 +113,93 @@ class CloudWatchItemRepository extends ServiceEntityRepository
             ->getResult();
 
         return $rows;
+    }
+
+    /**
+     * Files kept back by a limit since $cutoff or longer, oldest first.
+     *
+     * @return list<CloudWatchItem>
+     */
+    public function heldByLimit(int $cutoff): array
+    {
+        /** @var list<CloudWatchItem> $rows */
+        $rows = $this->createQueryBuilder('i')
+            ->innerJoin(CloudWatch::class, 'w', 'WITH', 'w.id = i.watchId')
+            ->where('i.state = :waiting')
+            ->andWhere('i.reason = :held')
+            ->andWhere('i.updated <= :cutoff')
+            ->andWhere('w.state = :active')
+            ->setParameter('waiting', CloudWatchItem::STATE_WAITING)
+            ->setParameter('held', CloudWatchItem::REASON_LIMIT_WAITING)
+            ->setParameter('cutoff', $cutoff)
+            ->setParameter('active', CloudWatch::STATE_ACTIVE)
+            ->orderBy('i.id', 'ASC')
+            ->setMaxResults(100)
+            ->getQuery()
+            ->getResult();
+
+        return $rows;
+    }
+
+    /** How many files of the watch were handed on or finished since then. */
+    public function countHandledSince(int $watchId, int $since): int
+    {
+        return (int) $this->createQueryBuilder('i')
+            ->select('COUNT(i.id)')
+            ->where('i.watchId = :watch')
+            ->andWhere('i.updated >= :since')
+            ->andWhere('i.state NOT IN (:open)')
+            ->setParameter('watch', $watchId)
+            ->setParameter('since', $since)
+            ->setParameter('open', [CloudWatchItem::STATE_WAITING, CloudWatchItem::STATE_SKIPPED])
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    /**
+     * Files handed to the worker that nobody took: the message was lost.
+     *
+     * @return list<CloudWatchItem>
+     */
+    public function lostInQueue(int $cutoff): array
+    {
+        /** @var list<CloudWatchItem> $rows */
+        $rows = $this->createQueryBuilder('i')
+            ->where('i.state = :queued')
+            ->andWhere('i.updated <= :cutoff')
+            ->setParameter('queued', CloudWatchItem::STATE_QUEUED)
+            ->setParameter('cutoff', $cutoff)
+            ->orderBy('i.id', 'ASC')
+            ->setMaxResults(100)
+            ->getQuery()
+            ->getResult();
+
+        return $rows;
+    }
+
+    /**
+     * Takes a queued file for this worker. Null when another worker has it or
+     * it is finished, so a message that comes twice starts nothing twice.
+     */
+    public function take(int $itemId, int $now): ?CloudWatchItem
+    {
+        $taken = $this->getEntityManager()->createQuery(
+            'UPDATE '.CloudWatchItem::class.' i SET i.state = :running, i.updated = :now WHERE i.id = :id AND i.state = :queued'
+        )
+            ->setParameter('running', CloudWatchItem::STATE_RUNNING)
+            ->setParameter('now', $now)
+            ->setParameter('id', $itemId)
+            ->setParameter('queued', CloudWatchItem::STATE_QUEUED)
+            ->execute();
+        if (1 !== $taken) {
+            return null;
+        }
+        $item = $this->find($itemId);
+        if ($item instanceof CloudWatchItem) {
+            $this->getEntityManager()->refresh($item);
+        }
+
+        return $item;
     }
 
     /**

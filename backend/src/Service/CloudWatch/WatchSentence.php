@@ -19,8 +19,8 @@ final class WatchSentence
 
         return match ($watch->getState()) {
             CloudWatch::STATE_PAUSED => match ($watch->getReason()) {
-                CloudWatch::REASON_IDENTITY_OFF => 'Paused — Nextcloud is disconnected from your Synaplan account',
-                CloudWatch::REASON_PLATFORM_USER_DISABLED => 'Paused — your Nextcloud account is disabled',
+                CloudWatch::REASON_IDENTITY_OFF => 'Paused — this cloud is disconnected from your Synaplan account',
+                CloudWatch::REASON_PLATFORM_USER_DISABLED => 'Paused — your account in this cloud is disabled',
                 CloudWatch::REASON_PERMISSION => 'Paused — Synaplan needs your permission to watch folders',
                 default => 'Paused by you',
             },

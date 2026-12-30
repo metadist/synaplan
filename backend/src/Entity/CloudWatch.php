@@ -360,6 +360,19 @@ class CloudWatch
         return $this;
     }
 
+    /** A file that waited does so no longer. */
+    public function takeCount(string $bucket): self
+    {
+        $counts = $this->getCounts();
+        if (isset($counts[$bucket]) && $counts[$bucket] > 0) {
+            --$counts[$bucket];
+        }
+        $this->counts = $counts;
+        $this->updated = time();
+
+        return $this;
+    }
+
     public function getLastEventAt(): ?int
     {
         return $this->lastEventAt;

@@ -18,6 +18,8 @@ use Doctrine\ORM\Mapping as ORM;
 class CloudWatchItem
 {
     public const STATE_WAITING = 'waiting';
+    /** Handed to the worker, not taken yet. */
+    public const STATE_QUEUED = 'queued';
     public const STATE_RUNNING = 'running';
     public const STATE_DONE = 'done';
     public const STATE_SKIPPED = 'skipped';
