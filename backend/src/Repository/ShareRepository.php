@@ -353,12 +353,23 @@ class ShareRepository extends ServiceEntityRepository
 
     public function deleteByResource(string $kind, string $resourceId): void
     {
+        $this->deleteByResources($kind, [$resourceId]);
+    }
+
+    /**
+     * @param list<string> $resourceIds
+     */
+    public function deleteByResources(string $kind, array $resourceIds): void
+    {
+        if ([] === $resourceIds) {
+            return;
+        }
         $this->createQueryBuilder('s')
             ->delete()
             ->where('s.resourceKind = :kind')
-            ->andWhere('s.resourceId = :resourceId')
+            ->andWhere('s.resourceId IN (:resourceIds)')
             ->setParameter('kind', $kind)
-            ->setParameter('resourceId', $resourceId)
+            ->setParameter('resourceIds', $resourceIds)
             ->getQuery()
             ->execute();
     }

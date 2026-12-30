@@ -60,10 +60,31 @@ final readonly class UserDeletionService
     }
 
     /**
+     * {@see self::deleteUserIf()} as part of a transaction the caller has
+     * open. That one can still take everything back, so nothing outside the
+     * database is touched here: the caller hands the result to
+     * {@see self::runCleanups()} after its commit.
+     *
+     * @param \Closure(User): bool $stillEligible
+     *
+     * @return UserErasure|null null when the account no longer qualified and nothing was deleted
+     *
+     * @throws \Throwable if deletion fails
+     */
+    public function eraseUserIf(User $user, \Closure $stillEligible): ?UserErasure
+    {
+        return $this->eraseRows($user, $stillEligible);
+    }
+
+    /**
      * @param (\Closure(User): bool)|null $stillEligible
      */
     private function erase(User $user, ?\Closure $stillEligible): bool
     {
+        if ($this->em->getConnection()->isTransactionActive()) {
+            throw new \LogicException('An account is deleted in a transaction of its own, because files, Redis and the vector stores follow its commit. Inside another one call eraseUserIf() and run the cleanups after that one.');
+        }
+
         $userId = $user->getId();
         $email = $user->getMail();
 
@@ -153,7 +174,8 @@ final readonly class UserDeletionService
         }
     }
 
-    private function runCleanups(UserErasure $erasure): void
+    /** What the erasers left for after the commit. A failure is logged; the rows are gone already. */
+    public function runCleanups(UserErasure $erasure): void
     {
         foreach ($erasure->pendingCleanups() as $cleanup) {
             try {

@@ -5,231 +5,188 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Chat;
 
 use App\Entity\Chat;
-use App\Entity\File;
-use App\Entity\Message;
+use App\Repository\ChatMessagePurge;
 use App\Repository\ChatRepository;
-use App\Repository\ChatSummaryRepository;
-use App\Repository\DocumentRevisionRepository;
-use App\Repository\FileRepository;
-use App\Repository\MessageRepository;
-use App\Repository\ShareRepository;
+use App\Repository\RunRepository;
 use App\Service\Chat\ChatDeletionService;
-use App\Service\Digest\MessageDigestMaintenance;
-use App\Service\File\FileStorageService;
-use App\Service\File\OgImageService;
-use App\Service\Iam\ConversationFeedbackCleanup;
-use App\Service\RAG\VectorStorage\VectorStorageInterface;
+use App\Service\Chat\Erasure\ChatDataEraserInterface;
+use App\Service\Chat\Erasure\ChatEraser;
+use App\Service\Chat\Erasure\ChatErasure;
+use App\Service\Chat\Erasure\LoadedChatEntities;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\DeadlockException;
+use Doctrine\DBAL\TransactionIsolationLevel;
 use Doctrine\ORM\EntityManagerInterface;
-use PHPUnit\Framework\MockObject\MockObject;
+use Doctrine\ORM\UnitOfWork;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 
 /**
- * Deleting a chat used to delete every file attached to or generated in it
- * (#1826). Files are library content that happened to enter through a chat:
- * they are detached and kept; only incognito (ephemeral) files die with the
- * conversation, together with their vectors and revisions.
+ * One transaction for the whole chat: the erasers in order, the chat, the
+ * commit, and only then the cleanups outside the database.
  */
 final class ChatDeletionServiceTest extends TestCase
 {
     private const USER_ID = 7;
     private const CHAT_ID = 164;
 
-    private EntityManagerInterface&MockObject $em;
-    private FileRepository&MockObject $fileRepository;
-    private FileStorageService&MockObject $fileStorage;
-    private VectorStorageInterface&MockObject $vectorStorage;
-    private DocumentRevisionRepository&MockObject $documentRevisions;
+    /** @var list<string> */
+    private array $events = [];
+    private bool $inTransaction = false;
+    /** Commits that end in a deadlock before one succeeds. */
+    private int $deadlocks = 0;
 
-    protected function setUp(): void
+    public function testErasersRunInOrderInsideTheTransactionAndCleanupsAfterTheCommit(): void
     {
-        $this->em = $this->createMock(EntityManagerInterface::class);
-        $this->fileRepository = $this->createMock(FileRepository::class);
-        $this->fileStorage = $this->createMock(FileStorageService::class);
-        $this->vectorStorage = $this->createMock(VectorStorageInterface::class);
-        $this->documentRevisions = $this->createMock(DocumentRevisionRepository::class);
+        $this->service($this->eraser('files'), $this->eraser('messages'))->deleteOwnedChat(self::USER_ID, $this->chat());
+
+        self::assertSame(['begin', 'files', 'messages', 'chat', 'commit', 'cleanup:files', 'cleanup:messages'], $this->events);
     }
 
-    public function testLibraryFilesAreDetachedAndKeptOnDisk(): void
+    public function testACleanupThatFailsIsLoggedAndTheOthersStillRun(): void
     {
-        $message = $this->message(901, 'uploads/7/report.pdf');
-        $file = $this->file(93, 'uploads/7/report.pdf', ephemeral: false, messageId: 901);
-
-        $this->fileRepository->expects($this->once())->method('findAllFilesByMessageIds')
-            ->with(self::USER_ID, [901])
-            ->willReturn([$file]);
-
-        // Neither the library file nor the legacy message copy (same path) is removed.
-        $this->fileStorage->expects($this->never())->method('deleteFile');
-        $this->vectorStorage->expects($this->never())->method('deleteByFile');
-        $this->documentRevisions->expects($this->never())->method('deleteForFile');
-
-        $chat = $this->chat();
-        $this->em->expects($this->once())->method('remove')->with($chat);
-
-        $this->service([$message])->deleteOwnedChat(self::USER_ID, $chat);
-
-        self::assertNull($file->getMessageId(), 'File must be detached from the deleted message');
-    }
-
-    public function testEphemeralFilesAreRemovedWithVectorsAndRevisions(): void
-    {
-        $message = $this->message(902, 'incognito/7/scan.png');
-        $file = $this->file(94, 'incognito/7/scan.png', ephemeral: true, messageId: 902);
-
-        $this->fileRepository->method('findAllFilesByMessageIds')->willReturn([$file]);
-
-        $this->documentRevisions->expects($this->once())->method('deleteForFile')->with(94);
-        $this->vectorStorage->expects($this->once())->method('deleteByFile')->with(self::USER_ID, 94);
-
-        $deletedPaths = [];
-        $this->fileStorage->method('deleteFile')->willReturnCallback(
-            static function (string $path) use (&$deletedPaths): bool {
-                $deletedPaths[] = $path;
-
-                return true;
-            }
+        $failing = $this->createStub(ChatDataEraserInterface::class);
+        $failing->method('erase')->willReturnCallback(static function (ChatErasure $erasure): void {
+            $erasure->afterCommit(static fn () => throw new \RuntimeException('Redis is down'));
+        });
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('error')->with(
+            'Chat deletion cleanup failed after the commit',
+            self::callback(static fn (array $context): bool => [self::CHAT_ID] === $context['chat_ids'] && 'Redis is down' === $context['exception']->getMessage()),
         );
 
-        $chat = $this->chat();
-        $removed = [];
-        $this->em->method('remove')->willReturnCallback(static function (object $entity) use (&$removed): void {
-            $removed[] = $entity;
-        });
+        $this->serviceWith([$failing, $this->eraser('messages')], $logger)->deleteOwnedChat(self::USER_ID, $this->chat());
 
-        $this->service([$message])->deleteOwnedChat(self::USER_ID, $chat);
-
-        self::assertSame(['incognito/7/scan.png', 'incognito/7/scan.png'], $deletedPaths);
-        self::assertSame([$file, $chat], $removed);
+        self::assertSame(['begin', 'messages', 'chat', 'commit', 'cleanup:messages'], $this->events);
     }
 
-    public function testGeneratedDocumentsLinkedOnlyThroughAttachmentsAreReleased(): void
+    /** What an attempt queued that the database took back must not run. */
+    public function testADeadlockRepeatsEverythingAndCleansUpOnce(): void
     {
-        $message = $this->message(904, '');
-        $file = $this->file(95, 'generated/7/brief.docx', ephemeral: true, messageId: null);
-        $message->addFile($file);
+        $this->deadlocks = 2;
 
-        $this->fileRepository->method('findAllFilesByMessageIds')->willReturn([]);
+        $this->service($this->eraser('messages'))->deleteOwnedChat(self::USER_ID, $this->chat());
 
-        $this->documentRevisions->expects($this->once())->method('deleteForFile')->with(95);
-        $this->vectorStorage->expects($this->once())->method('deleteByFile')->with(self::USER_ID, 95);
-        $this->fileStorage->expects($this->once())->method('deleteFile')->with('generated/7/brief.docx')->willReturn(true);
-
-        $removed = [];
-        $this->em->method('remove')->willReturnCallback(static function (object $entity) use (&$removed): void {
-            $removed[] = $entity;
-        });
-
-        $this->service([$message])->deleteOwnedChat(self::USER_ID, $this->chat());
-
-        self::assertContains($file, $removed);
+        $attempt = ['begin', 'messages', 'chat'];
+        self::assertSame([...$attempt, 'rollback', ...$attempt, 'rollback', ...$attempt, 'commit', 'cleanup:messages'], $this->events);
     }
 
-    public function testLegacyMessagePathWithoutLibraryFileIsStillRemoved(): void
+    public function testTheThirdDeadlockIsReported(): void
     {
-        $message = $this->message(903, 'legacy/7/voice.ogg');
-        $this->fileRepository->method('findAllFilesByMessageIds')->willReturn([]);
+        $this->deadlocks = 3;
 
-        $this->fileStorage->expects($this->once())->method('deleteFile')->with('legacy/7/voice.ogg')->willReturn(true);
-
-        $this->service([$message])->deleteOwnedChat(self::USER_ID, $this->chat());
-    }
-
-    public function testForeignChatIsIgnored(): void
-    {
-        $chat = $this->chat(ownerId: 99);
-        $this->fileRepository->expects($this->never())->method('findAllFilesByMessageIds');
-        $this->em->expects($this->never())->method('remove');
-
-        $this->service([])->deleteOwnedChat(self::USER_ID, $chat);
-    }
-
-    /**
-     * A digest job stores a digest only while its message exists. So the
-     * messages go first: a digest stored before they are gone is caught by
-     * the deactivation that follows.
-     */
-    public function testMessagesAreDeletedBeforeTheChatsDigestsAreDeactivated(): void
-    {
-        $calls = [];
-        $messageRepository = $this->createMock(MessageRepository::class);
-        $messageRepository->method('findAllByChatId')->willReturn([]);
-        $messageRepository->expects($this->once())->method('deleteByChatIds')->with([self::CHAT_ID])
-            ->willReturnCallback(static function () use (&$calls): int {
-                $calls[] = 'messages';
-
-                return 0;
-            });
-        $digestMaintenance = $this->createMock(MessageDigestMaintenance::class);
-        $digestMaintenance->expects($this->once())->method('deactivateForChat')->with(self::USER_ID, self::CHAT_ID)
-            ->willReturnCallback(static function () use (&$calls): int {
-                $calls[] = 'digests';
-
-                return 0;
-            });
-
-        $this->service([], $messageRepository, $digestMaintenance)->deleteOwnedChat(self::USER_ID, $this->chat());
-
-        self::assertSame(['messages', 'digests'], $calls);
-    }
-
-    /**
-     * @param list<Message> $messages
-     */
-    private function service(
-        array $messages,
-        ?MessageRepository $messageRepository = null,
-        ?MessageDigestMaintenance $digestMaintenance = null,
-    ): ChatDeletionService {
-        if (null === $messageRepository) {
-            $messageRepository = $this->createMock(MessageRepository::class);
-            $messageRepository->method('findAllByChatId')->willReturn($messages);
-            $messageRepository->method('deleteByChatIds')->willReturn(count($messages));
+        try {
+            $this->service($this->eraser('messages'))->deleteOwnedChat(self::USER_ID, $this->chat());
+            self::fail('The chat is still there, so the caller must hear it.');
+        } catch (DeadlockException) {
         }
 
-        return new ChatDeletionService(
-            $this->em,
-            $this->createMock(ChatRepository::class),
-            $this->createMock(ChatSummaryRepository::class),
-            $messageRepository,
-            $this->fileRepository,
-            $this->fileStorage,
-            $digestMaintenance ?? $this->createMock(MessageDigestMaintenance::class),
-            $this->createMock(ShareRepository::class),
-            $this->createMock(OgImageService::class),
-            $this->vectorStorage,
-            $this->documentRevisions,
-            $this->createMock(ConversationFeedbackCleanup::class),
-        );
+        self::assertCount(3, array_keys($this->events, 'rollback', true));
+        self::assertNotContains('cleanup:messages', $this->events);
     }
 
-    private function chat(int $ownerId = self::USER_ID): Chat
+    public function testAChatOfSomebodyElseStays(): void
     {
-        $chat = new Chat();
-        $chat->setUserId($ownerId);
+        $this->service($this->eraser('messages'))->deleteOwnedChat(99, $this->chat());
+
+        self::assertSame(['begin', 'commit'], $this->events);
+    }
+
+    public function testAChatThatIsNotEligibleAnyMoreStays(): void
+    {
+        $service = $this->service($this->eraser('messages'));
+
+        self::assertFalse($service->deleteOwnedChatIf(self::USER_ID, $this->chat(), static fn (): bool => false));
+        self::assertSame(['begin', 'commit'], $this->events);
+    }
+
+    public function testInsideAnotherTransactionTheDeletionIsRefused(): void
+    {
+        $service = $this->service($this->eraser('messages'));
+        $this->inTransaction = true;
+
+        $this->expectException(\LogicException::class);
+        $service->deleteOwnedChat(self::USER_ID, $this->chat());
+    }
+
+    public function testChatsAreNotErasedWithoutATransaction(): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->chatEraser([])->erase(self::USER_ID, [self::CHAT_ID]);
+    }
+
+    private function eraser(string $name): ChatDataEraserInterface
+    {
+        $eraser = $this->createStub(ChatDataEraserInterface::class);
+        $eraser->method('erase')->willReturnCallback(function (ChatErasure $erasure) use ($name): void {
+            $this->events[] = $name;
+            $erasure->afterCommit(function () use ($name): void {
+                $this->events[] = 'cleanup:'.$name;
+            });
+        });
+
+        return $eraser;
+    }
+
+    private function service(ChatDataEraserInterface ...$erasers): ChatDeletionService
+    {
+        return $this->serviceWith($erasers, new NullLogger());
+    }
+
+    /**
+     * @param array<ChatDataEraserInterface> $erasers
+     */
+    private function serviceWith(array $erasers, LoggerInterface $logger): ChatDeletionService
+    {
+        return new ChatDeletionService($this->entityManager(), $this->chatEraser($erasers), $logger);
+    }
+
+    /**
+     * @param array<ChatDataEraserInterface> $erasers
+     */
+    private function chatEraser(array $erasers): ChatEraser
+    {
+        $chats = $this->createStub(ChatRepository::class);
+        $chats->method('lockOwned')->willReturnCallback(static fn (int $ownerId, array $chatIds): array => self::USER_ID === $ownerId ? $chatIds : []);
+        $chats->method('deleteByIds')->willReturnCallback(function (): void {
+            $this->events[] = 'chat';
+        });
+        $em = $this->entityManager();
+
+        return new ChatEraser($erasers, $chats, $this->createStub(ChatMessagePurge::class), $this->createStub(RunRepository::class), new LoadedChatEntities($em), $em);
+    }
+
+    private function entityManager(): EntityManagerInterface
+    {
+        $connection = $this->createStub(Connection::class);
+        $connection->method('getTransactionIsolation')->willReturn(TransactionIsolationLevel::REPEATABLE_READ);
+        $connection->method('isTransactionActive')->willReturnCallback(fn (): bool => $this->inTransaction);
+        $connection->method('transactional')->willReturnCallback(function (\Closure $work): mixed {
+            $this->events[] = 'begin';
+            $this->inTransaction = true;
+            $result = $work();
+            $this->inTransaction = false;
+            if ($this->deadlocks-- > 0) {
+                $this->events[] = 'rollback';
+                throw $this->createStub(DeadlockException::class);
+            }
+            $this->events[] = 'commit';
+
+            return $result;
+        });
+        $em = $this->createStub(EntityManagerInterface::class);
+        $em->method('getConnection')->willReturn($connection);
+        $em->method('getUnitOfWork')->willReturn($this->createStub(UnitOfWork::class));
+
+        return $em;
+    }
+
+    private function chat(): Chat
+    {
+        $chat = (new Chat())->setUserId(self::USER_ID);
         (new \ReflectionProperty(Chat::class, 'id'))->setValue($chat, self::CHAT_ID);
 
         return $chat;
-    }
-
-    private function message(int $id, string $legacyPath): Message
-    {
-        $message = new Message();
-        $message->setUserId(self::USER_ID);
-        $message->setFilePath($legacyPath);
-        (new \ReflectionProperty(Message::class, 'id'))->setValue($message, $id);
-
-        return $message;
-    }
-
-    private function file(int $id, string $path, bool $ephemeral, ?int $messageId): File
-    {
-        $file = new File();
-        $file->setUserId(self::USER_ID);
-        $file->setFilePath($path);
-        $file->setEphemeral($ephemeral);
-        $file->setMessageId($messageId);
-        (new \ReflectionProperty(File::class, 'id'))->setValue($file, $id);
-
-        return $file;
     }
 }

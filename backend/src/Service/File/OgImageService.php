@@ -110,17 +110,20 @@ final readonly class OgImageService
     public function deleteOgImage(Chat $chat): void
     {
         $ogPath = $chat->getOgImagePath();
-        if (!$ogPath) {
-            return;
+        if ($ogPath) {
+            $this->deleteStoredImage($ogPath);
         }
+    }
 
+    /**
+     * For a chat that is gone: only the path of its image is left.
+     */
+    public function deleteStoredImage(string $ogPath): void
+    {
         $absolutePath = $this->uploadDir.'/'.ltrim($ogPath, '/');
         if (FileHelper::fileExistsNfs($absolutePath)) {
             @unlink($absolutePath);
-            $this->logger->info('OgImageService: Deleted OG image', [
-                'chat_id' => $chat->getId(),
-                'path' => $ogPath,
-            ]);
+            $this->logger->info('OgImageService: Deleted OG image', ['path' => $ogPath]);
         }
     }
 

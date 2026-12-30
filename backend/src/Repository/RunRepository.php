@@ -154,6 +154,30 @@ class RunRepository extends ServiceEntityRepository
             ->execute();
     }
 
+    /**
+     * @param list<int> $chatIds
+     *
+     * @return list<string> the chat runs of these chats, whoever asked for them
+     */
+    public function uuidsOfChats(array $chatIds): array
+    {
+        if ([] === $chatIds) {
+            return [];
+        }
+
+        /** @var list<string> $uuids */
+        $uuids = $this->createQueryBuilder('r')
+            ->select('r.uuid')
+            ->where('r.chatId IN (:chatIds)')
+            ->andWhere('r.kind = :kind')
+            ->setParameter('chatIds', $chatIds)
+            ->setParameter('kind', Run::KIND_CHAT)
+            ->getQuery()
+            ->getSingleColumnResult();
+
+        return $uuids;
+    }
+
     /** @return list<string> the chat runs of one chat, whoever asked for them */
     public function uuidsOfChat(int $chatId): array
     {

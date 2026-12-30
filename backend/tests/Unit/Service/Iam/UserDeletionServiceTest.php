@@ -121,6 +121,34 @@ final class UserDeletionServiceTest extends TestCase
         self::assertSame(['begin', 'refresh', 'erase:files:42:ada@example.test', 'remove', 'flush', 'commit'], $this->events);
     }
 
+    public function testInsideATransactionOfTheCallerTheCleanupsAreLeftToTheCaller(): void
+    {
+        $user = $this->user(42, 'ada@example.test');
+        $eraser = $this->eraser('files', function (UserErasure $erasure): void {
+            $erasure->afterCommit(function (): void {
+                $this->events[] = 'cleanup';
+            });
+        });
+        $service = new UserDeletionService($this->entityManager($user), [$eraser], new NullLogger());
+
+        $erasure = $service->eraseUserIf($user, static fn (User $fresh): bool => true);
+
+        self::assertNotContains('cleanup', $this->events);
+        self::assertInstanceOf(UserErasure::class, $erasure);
+        $service->runCleanups($erasure);
+        self::assertSame(['begin', 'refresh', 'erase:files:42:ada@example.test', 'remove', 'flush', 'commit', 'cleanup'], $this->events);
+    }
+
+    public function testADeletionThatWouldCleanUpTooEarlyIsRefused(): void
+    {
+        $user = $this->user(42, 'ada@example.test');
+        $service = new UserDeletionService($this->entityManager($user), [$this->eraser('never')], new NullLogger());
+        $this->inTransaction = true;
+
+        $this->expectException(\LogicException::class);
+        $service->deleteUser($user);
+    }
+
     public function testAFlushThatEndedTheTransactionKeepsTheRealCause(): void
     {
         $user = $this->user(42, 'ada@example.test');
