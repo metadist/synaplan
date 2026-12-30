@@ -29,7 +29,7 @@ final class LooplingProviderTest extends TestCase
     private const VIDEO_URL = 'https://media.example.com/v/clip.mp4?sig=s3cret';
     private const JOB_KEY = '3b1f8a6c5d2e49f7a0c4b8d6e1f23579';
 
-    /** @var list<array{method: string, url: string, headers: array<string, string>, body: string, redirects: int}> */
+    /** @var list<array{method: string, url: string, headers: array<string, string>, body: string, redirects: int, seconds: float}> */
     private array $requests = [];
     private string $uploadDir;
     private MockClock $clock;
@@ -401,6 +401,89 @@ final class LooplingProviderTest extends TestCase
         self::assertGreaterThan(3600, $this->now() - $started);
     }
 
+    #[DataProvider('deadlinesBetweenTwoPauses')]
+    public function testStatusRequestsStayAWholePauseApartAndNoneStartsAfterTheDeadline(int $movedTo): void
+    {
+        $started = $this->now();
+        // The deadline is 91 seconds and a minute away, a status request is due every 15 seconds.
+        // The tenth answer, at 150 seconds, may move the deadline.
+        $deadlines = [...array_fill(0, 9, $this->in(91)), ...array_fill(0, 21, $this->in($movedTo))];
+        $running = array_map(fn (string $deadline): MockResponse => $this->generation(['status' => 'running', 'deadline_at' => $deadline]), $deadlines);
+        $asked = [];
+        $provider = $this->provider([$this->accepted(['deadline_at' => $this->in(91)]), ...$running]);
+
+        try {
+            $provider->generateVideo('A lake', ['progress_callback' => function () use (&$asked, $started): void {
+                $asked[] = $this->now() - $started;
+            }]);
+            self::fail('The deadline has passed.');
+        } catch (ProviderException $e) {
+            self::assertStringContainsString('timed out after 150 seconds', $e->getMessage());
+        }
+
+        // Not at 151 or 152 as well: a request one second after another is the
+        // one the API turns away, and a finished render would count as late.
+        self::assertSame([15, 30, 45, 60, 75, 90, 105, 120, 135, 150], $asked);
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function deadlinesBetweenTwoPauses(): iterable
+    {
+        yield 'the deadline stays at 151 seconds' => [91];
+        yield 'the last answer moves it to 152 seconds' => [92];
+        yield 'the last answer moves it to 164 seconds' => [104];
+    }
+
+    public function testNoStatusRequestStartsAfterTheDeadline(): void
+    {
+        $started = $this->now();
+        $running = array_map(fn (): MockResponse => $this->generation(['status' => 'running', 'deadline_at' => $this->in(100)]), range(1, 30));
+        $provider = $this->provider([$this->accepted(['deadline_at' => $this->in(100)]), ...$running]);
+
+        try {
+            // The deadline is at 160 seconds. The look for a cancellation at 135 comes back 30 seconds late.
+            $provider->generateVideo('A lake', ['cancel_check' => function () use ($started): bool {
+                if (135 === $this->now() - $started) {
+                    $this->clock->sleep(30);
+                }
+
+                return false;
+            }]);
+            self::fail('The deadline has passed.');
+        } catch (ProviderException $e) {
+            self::assertStringContainsString('timed out after 165 seconds', $e->getMessage());
+        }
+
+        // Nine status requests, from 15 to 135 seconds, and none at 165.
+        self::assertCount(9, preg_grep('#^GET .*/video/generations/#', $this->calls()));
+    }
+
+    public function testEveryRequestToTheApiEndsAfterALimitOfItsOwn(): void
+    {
+        $this->image('frame.png');
+        $provider = $this->provider([
+            new MockResponse((string) json_encode(['id' => self::FILE_ID])),
+            $this->accepted(),
+            $this->generation(['status' => 'running']),
+            $this->generation(['status' => 'cancelled']),
+        ]);
+
+        $operation = $provider->startVideoOperation('A lake', ['image_url' => 'frame.png']);
+        $provider->pollVideoOperationOnce($operation['operationName']);
+        $provider->cancelVideoOperation($operation['operationName']);
+
+        // The whole request, not only the pause between two bytes: an answer
+        // that never ends must not hold a wait open past its deadline.
+        self::assertSame([
+            'POST '.self::API.'/files' => 30.0,
+            'POST '.self::API.'/video/generations' => 15.0,
+            'GET '.self::API.'/video/generations/'.self::ID => 30.0,
+            'POST '.self::API.'/video/generations/'.self::ID.'/cancel' => 30.0,
+        ], array_combine($this->calls(), array_column($this->requests, 'seconds')));
+    }
+
     public function testADeadlineThatKeepsMovingEndsTheWaitSixHoursAfterTheSubmit(): void
     {
         $started = $this->now();
@@ -534,7 +617,7 @@ final class LooplingProviderTest extends TestCase
                 for ($body = ''; '' !== $chunk = $read(16372); $body .= $chunk) {
                 }
             }
-            $this->requests[] = ['method' => $method, 'url' => $url, 'headers' => $headers, 'body' => $body, 'redirects' => $options['max_redirects']];
+            $this->requests[] = ['method' => $method, 'url' => $url, 'headers' => $headers, 'body' => $body, 'redirects' => $options['max_redirects'], 'seconds' => (float) $options['max_duration']];
             $answer = array_shift($answers) ?? throw new TransportException('No answer is prepared for '.$url);
 
             return $answer instanceof \Closure ? $answer() : $answer;

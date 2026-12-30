@@ -35,6 +35,8 @@ final readonly class LooplingApi
     private const TIMEOUT_SUBMIT_SECONDS = 15;
     private const TIMEOUT_UPLOAD_SECONDS = 30;
     private const TIMEOUT_POLL_SECONDS = 30;
+    /** For the whole request, not only between two bytes: an answer that never ends must not hold a wait open. */
+    private const POLL_LIMITS = ['timeout' => self::TIMEOUT_POLL_SECONDS, 'max_duration' => self::TIMEOUT_POLL_SECONDS];
 
     public function __construct(private HttpClientInterface $httpClient)
     {
@@ -82,7 +84,7 @@ final readonly class LooplingApi
      */
     public function generation(#[\SensitiveParameter] string $key, string $id): ?array
     {
-        [$status, $data] = $this->send('GET', '/video/generations/'.rawurlencode($id), $key, ['timeout' => self::TIMEOUT_POLL_SECONDS]);
+        [$status, $data] = $this->send('GET', '/video/generations/'.rawurlencode($id), $key, self::POLL_LIMITS);
         if ($status < 500 && 429 !== $status) {
             $this->throwWhenRefused($status, $data);
         }
@@ -95,7 +97,7 @@ final readonly class LooplingApi
      */
     public function cancel(#[\SensitiveParameter] string $key, string $id): int
     {
-        return $this->send('POST', '/video/generations/'.rawurlencode($id).'/cancel', $key, ['timeout' => self::TIMEOUT_POLL_SECONDS])[0];
+        return $this->send('POST', '/video/generations/'.rawurlencode($id).'/cancel', $key, self::POLL_LIMITS)[0];
     }
 
     /**

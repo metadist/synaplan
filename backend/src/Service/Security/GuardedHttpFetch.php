@@ -100,6 +100,14 @@ final readonly class GuardedHttpFetch
         }
 
         $path = $parsed['path'] ?? '/';
+        // Only a query or only a fragment: the same document (RFC 3986 §5.2.2).
+        // A fragment is never sent, so it is left out.
+        if (str_starts_with($location, '?')) {
+            return $origin.$path.$location;
+        }
+        if (str_starts_with($location, '#')) {
+            return $origin.$path.(isset($parsed['query']) ? '?'.$parsed['query'] : '');
+        }
         $dir = substr($path, 0, (int) strrpos($path, '/') + 1);
 
         return $origin.$dir.$location;
