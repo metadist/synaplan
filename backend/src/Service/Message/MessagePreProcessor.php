@@ -6,6 +6,7 @@ use App\AI\Service\AiFacade;
 use App\Entity\File;
 use App\Entity\Message;
 use App\Model\FileCategory;
+use App\Model\FileIndexingRow;
 use App\Model\FileTypes;
 use App\Repository\MessageRepository;
 use App\Repository\UserRepository;
@@ -140,7 +141,7 @@ final readonly class MessagePreProcessor
             }
 
             $this->logger->warning("File not found: {$fullPath}");
-            $messageFile->setStatus('error');
+            $messageFile->markReadFailed(FileFailure::FILE_MISSING);
 
             return;
         }
@@ -156,8 +157,8 @@ final readonly class MessagePreProcessor
             // Issue #1191: re-attaching an already-vectorized file must NOT
             // downgrade its status to 'processed' — the Qdrant vectors are
             // still valid, so the DB status would become inconsistent. Only
-            // promote files that have not already reached a terminal state.
-            if (!in_array($messageFile->getStatus(), ['vectorized', 'processed'], true)) {
+            // promote files that reached no terminal state and are not being indexed.
+            if (!in_array($messageFile->getStatus(), ['vectorized', 'processed', FileIndexingRow::STATUS], true)) {
                 $messageFile->setStatus('processed');
             }
 
@@ -214,14 +215,14 @@ final readonly class MessagePreProcessor
                         'strategy' => $extractMeta['strategy'] ?? 'unknown',
                     ]);
                 } else {
-                    $messageFile->setStatus('error');
+                    $messageFile->markReadFailed(FileFailure::of($extractMeta['failure'] ?? null, $isVideo));
                     $this->logger->warning($isVideo ? 'PreProcessor: Video transcription produced empty text' : 'PreProcessor: Document extraction produced empty text', [
                         'file_id' => $messageFile->getId(),
                         'strategy' => $extractMeta['strategy'] ?? 'unknown',
                     ]);
                 }
             } catch (\Throwable $e) {
-                $messageFile->setStatus('error');
+                $messageFile->markReadFailed(FileFailure::ofError($e));
                 $this->logger->error($isVideo ? 'PreProcessor: Video transcription failed' : 'PreProcessor: Document extraction failed', [
                     'file_id' => $messageFile->getId(),
                     'error' => $e->getMessage(),
@@ -244,7 +245,7 @@ final readonly class MessagePreProcessor
                     'file' => basename($fullPath),
                     'file_id' => $messageFile->getId(),
                 ]);
-                $messageFile->setStatus('error');
+                $messageFile->markReadFailed(FileFailure::INTERRUPTED);
 
                 return;
             }
@@ -274,7 +275,7 @@ final readonly class MessagePreProcessor
 
                     $this->billFileAnalysis($messageFile, $message, 'audio');
                 } else {
-                    $messageFile->setStatus('error');
+                    $messageFile->markReadFailed(FileFailure::NO_SPEECH);
                     $this->logger->warning('PreProcessor: Audio transcription produced empty text', [
                         'file_id' => $messageFile->getId(),
                     ]);
@@ -284,7 +285,7 @@ final readonly class MessagePreProcessor
                     'file_id' => $messageFile->getId(),
                     'error' => $e->getMessage(),
                 ]);
-                $messageFile->setStatus('error');
+                $messageFile->markReadFailed(FileFailure::ofError($e));
             }
         }
 
@@ -311,7 +312,7 @@ final readonly class MessagePreProcessor
                     'file_id' => $messageFile->getId(),
                     'error' => $e->getMessage(),
                 ]);
-                $messageFile->setStatus('error');
+                $messageFile->markReadFailed(FileFailure::ofError($e));
             }
         }
     }
@@ -345,10 +346,7 @@ final readonly class MessagePreProcessor
         }
         $this->joinAttachments($messageFile, $message);
         $messageFile->setFileText($text);
-        $messageFile->setStatus('' === trim($text) ? 'error' : 'processed');
-        if ('' === trim($text)) {
-            $messageFile->setVectorState(File::VECTOR_STATE_FAILED, FileFailure::of($meta['failure'] ?? null, false));
-        }
+        '' === trim($text) ? $messageFile->markReadFailed(FileFailure::of($meta['failure'] ?? null, false)) : $messageFile->setStatus('processed');
         $this->billFileAnalysis($messageFile, $message, 'document');
 
         return true;

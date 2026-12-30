@@ -23,6 +23,7 @@ export interface SendOptions {
   modelId?: number
   fileIds?: number[]
   voiceReply?: boolean
+  asksAi?: boolean
   ragGroupKey?: string
   quotedText?: string
   quotedMessageId?: number
@@ -298,7 +299,8 @@ export function useChatSend(options: ChatSendOptions) {
       chats.bumpChatActivity(chats.activeChatId, { firstMessagePreview: sidebarPreview(display) })
     }
     options.noteSent()
-    await options.stream(backend, { ...sendOptions, agentId })
+    // A tool is something only the AI can use, also where other people read along.
+    await options.stream(backend, { ...sendOptions, ...(tool ? { asksAi: true } : {}), agentId })
   }
 
   return { send }

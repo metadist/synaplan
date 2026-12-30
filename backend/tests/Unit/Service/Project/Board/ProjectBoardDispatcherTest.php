@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service\Project\Board;
 
 use App\Entity\Chat;
+use App\Entity\Message;
 use App\Entity\User;
 use App\Message\ExtractProjectItemsCommand;
+use App\Message\ExtractProjectItemsFromTalkCommand;
 use App\Message\ExtractProjectItemsWhileAskingCommand;
 use App\Repository\ConfigRepository;
 use App\Repository\UserRepository;
@@ -126,6 +128,33 @@ final class ProjectBoardDispatcherTest extends TestCase
         (new ProjectBoardDispatcher($this->access('1'), $bus, new NullLogger()))->afterAnswer($this->chat(7));
 
         $this->addToAssertionCount(1);
+    }
+
+    public function testWhatTheOwnerSaysToTheOthersIsReadByItself(): void
+    {
+        $this->dispatcher('1')->afterTalk($this->chat(7), $this->said(3));
+        $this->dispatcher('1')->afterTalk($this->chat(7), $this->said(3), true);
+
+        self::assertEquals([new ExtractProjectItemsFromTalkCommand(11, 3, 21), new ExtractProjectItemsFromTalkCommand(11, 3, 21, true)], $this->queued);
+    }
+
+    public function testNobodyElsesWordsAndNothingEmptyOutsideAProjectOrWithTheBoardOffIsRead(): void
+    {
+        $this->dispatcher('1')->afterTalk($this->chat(7), $this->said(4));
+        $this->dispatcher('1')->afterTalk($this->chat(7), $this->said(3, ' '));
+        $this->dispatcher('1')->afterTalk($this->chat(null), $this->said(3));
+        $this->dispatcher('1')->afterTalk(null, $this->said(3));
+        $this->dispatcher('0')->afterTalk($this->chat(7), $this->said(3));
+
+        self::assertSame([], $this->queued);
+    }
+
+    private function said(int $personId, string $text = 'I call the notary.'): Message
+    {
+        $message = (new Message())->setUserId($personId)->setText($text);
+        (new \ReflectionProperty(Message::class, 'id'))->setValue($message, 21);
+
+        return $message;
     }
 
     private function dispatcher(string $board): ProjectBoardDispatcher

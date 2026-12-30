@@ -314,3 +314,13 @@ framework:
             limit: '%env(int:PROJECTS_CALENDAR_FEED_LIMIT)%'
             interval: '1 hour'
             cache_pool: 'cache.rate_limiter'
+        # What people write to each other in a project chat
+        # (PROJECTS_TALK_LIMIT, default 60 per minute), read through
+        # App\Service\Http\LimitWindow: 0 switches it off. Keyed per person.
+        # Such a message gets no answer and counts against no allowance, so
+        # this window alone stops a script; nobody writes that fast by hand.
+        project_talk:
+            policy: 'sliding_window'
+            limit: '%env(int:PROJECTS_TALK_LIMIT)%'
+            interval: '1 minute'
+            cache_pool: 'cache.rate_limiter'

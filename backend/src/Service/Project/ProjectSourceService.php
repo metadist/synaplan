@@ -88,6 +88,12 @@ final readonly class ProjectSourceService
             }
         }
         $this->em->flush();
+        foreach ($changed as [$file]) {
+            if (ProjectSourcePresenter::isBeingRead($file->getStatus())) {
+                // A worker may have finished it before the project knew the file.
+                $this->em->refresh($file);
+            }
+        }
         $this->queue->addedAll($project, $changed);
         $added = [] === $changed ? [] : $this->presenter->presentAll($project, $changed);
 
@@ -154,9 +160,7 @@ final readonly class ProjectSourceService
         }
 
         $state = $this->present($project, $file)->state;
-        if (self::SOURCE_TEXT === $file->getSource()
-            || !\in_array($state, [ProjectSource::STATE_UNREAD, ProjectSource::STATE_FAILED], true)
-        ) {
+        if (!\in_array($state, [ProjectSource::STATE_UNREAD, ProjectSource::STATE_FAILED], true)) {
             throw ProjectException::invalid('Only a link, or a file that is unread or could not be read, can be read again');
         }
 
@@ -182,7 +186,7 @@ final readonly class ProjectSourceService
             if ('rate_limited' === ($result['errorType'] ?? null)) {
                 throw ProjectException::rateLimited($result['resetAt'] ?? null);
             }
-            $this->indexer->fail($file, $result['error'] ?? 'The file could not be read');
+            $this->indexer->failRead($file, $result);
         }
         $this->queue->added($project, $file);
 

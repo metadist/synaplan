@@ -6,6 +6,7 @@ namespace App\Service\Project\Board;
 
 use App\Entity\Chat;
 use App\Entity\Message;
+use App\Entity\MessageMeta;
 use App\Entity\User;
 use App\Repository\ChatRepository;
 use App\Repository\MessageRepository;
@@ -19,7 +20,8 @@ use Psr\Clock\ClockInterface;
  * The last exchange of a chat as the board's extraction reads it: the
  * newest answer and the question it answers, read from the chat as it is
  * stored and only for the chat's owner. What somebody else asked in the
- * chat, and the answer to it, is passed over.
+ * chat, and the answer to it, is passed over, and so is what people said to
+ * each other: that is read by itself ({@see said()}).
  *
  * A person who writes on before the job runs does not lose that exchange:
  * their newer messages are passed over while the answer is fresh. An old
@@ -27,8 +29,8 @@ use Psr\Clock\ClockInterface;
  */
 final readonly class ProjectBoardExchange
 {
-    /** The last exchange is among the newest rows of the chat. */
-    private const RECENT = 6;
+    /** The last exchange is among the newest rows of the chat. Where several people write, much can be said before an answer is there. */
+    private const RECENT = 40;
     private const RECENT_CHARS = 40000;
 
     /** The job of an answer runs within seconds; ten minutes covers a busy queue. */
@@ -159,12 +161,32 @@ final readonly class ProjectBoardExchange
         return null;
     }
 
+    /**
+     * What the owner of the chat said to the others there. Null when it is
+     * not theirs, or the AI was asked after all.
+     *
+     * @return array{chat: Chat, user: User, said: Message}|null
+     */
+    public function said(int $chatId, int $userId, int $messageId): ?array
+    {
+        $chat = $this->chats->find($chatId);
+        $user = $this->users->find($userId);
+        $said = $this->messages->find($messageId);
+        if (!$chat instanceof Chat || !$user instanceof User || $chat->getUserId() !== $userId
+            || !$said instanceof Message || $said->getChatId() !== $chatId || Message::personOf($said) !== $userId
+            || null === $said->getMeta(MessageMeta::KEY_AMONG_PEOPLE) || '' === trim($said->getText())) {
+            return null;
+        }
+
+        return ['chat' => $chat, 'user' => $user, 'said' => $said];
+    }
+
     /** @return list<Message> the person's own messages and the answers to them, newest first */
     private function recent(int $chatId, int $userId): array
     {
         return array_values(array_filter(
             array_reverse($this->messages->findChatHistory($userId, $chatId, self::RECENT, self::RECENT_CHARS)),
-            static fn (Message $message): bool => Message::personOf($message) === $userId,
+            static fn (Message $message): bool => Message::personOf($message) === $userId && null === $message->getMeta(MessageMeta::KEY_AMONG_PEOPLE),
         ));
     }
 }

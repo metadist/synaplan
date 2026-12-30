@@ -583,7 +583,7 @@ final class SharedChatAccessTest extends WebTestCase
         // The frames go into the response instead of the test's output.
         (new \ReflectionProperty(StreamController::class, 'sseCaptureMode'))->setValue(static::getContainer()->get(StreamController::class), true);
         $this->client->request('POST', '/api/v1/messages/stream', server: ['CONTENT_TYPE' => 'application/json'], content: json_encode(
-            $more + ['message' => $text, 'chatId' => $chat->getId(), 'trackId' => ++$this->track],
+            $more + ['message' => $text, 'chatId' => $chat->getId(), 'trackId' => ++$this->track, 'asksAi' => '1'],
             \JSON_THROW_ON_ERROR,
         ));
 

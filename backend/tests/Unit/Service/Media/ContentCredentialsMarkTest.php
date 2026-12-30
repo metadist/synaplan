@@ -130,6 +130,48 @@ final class ContentCredentialsMarkTest extends TestCase
         self::assertSame('openai gpt-image-1', $calls[1]['model']);
     }
 
+    public function testAFileOverTheSizeLimitIsRecordedAsGeneratedAndItsBytesStayAsTheyAre(): void
+    {
+        $dir = $this->directory();
+        $png = (string) base64_decode(self::PNG, true);
+        $limit = \strlen($png);
+        $asked = 0;
+        $http = new MockHttpClient(static function () use (&$asked, $png): MockResponse {
+            ++$asked;
+
+            return new MockResponse((string) json_encode(['bytes' => base64_encode($png.'jumdc2pa')]));
+        });
+        $files = $this->createMock(FileRepository::class);
+        $files->expects($this->exactly(3))->method('save');
+        $mark = new ContentCredentialsMark($files, new C2paSignerClient($http, 'http://127.0.0.1:8787', 'secret-token'), new XmpDigitalSource(), $dir, $limit);
+
+        // One byte over: not sent to the signer, and not rewritten with the XMP packet either.
+        file_put_contents($dir.'/long.mp4', $png.'x');
+        $long = $this->file('long.mp4');
+        $mark->apply($long);
+        self::assertSame(0, $asked);
+        self::assertSame($png.'x', file_get_contents($dir.'/long.mp4'));
+        self::assertSame(ContentCredentialsMark::NONE, $long->getCredentials());
+        self::assertTrue($long->isGenerated());
+        self::assertSame('gpt-image', $long->getGeneratedModel());
+
+        // A provider's own mark is still seen in a file of that size.
+        file_put_contents($dir.'/marked.mp4', $png.'c2pa');
+        $marked = $this->file('marked.mp4');
+        $mark->apply($marked);
+        self::assertSame(ContentCredentialsMark::PROVIDER, $marked->getCredentials());
+
+        // At the limit the file is signed as before.
+        file_put_contents($dir.'/short.png', $png);
+        $short = $this->file('short.png');
+        $mark->apply($short);
+        self::assertSame(1, $asked);
+        self::assertSame(ContentCredentialsMark::SIGNED, $short->getCredentials());
+
+        // Signing holds a file several times over: 32 MiB leaves room for that in 512 MB.
+        self::assertSame(32 * 1024 * 1024, ContentCredentialsMark::MAX_MARKED_BYTES);
+    }
+
     private function marker(string $dir, int $saves): ContentCredentialsMark
     {
         $files = $this->createMock(FileRepository::class);

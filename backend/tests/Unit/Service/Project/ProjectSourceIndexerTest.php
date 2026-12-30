@@ -9,7 +9,8 @@ use App\Entity\Project;
 use App\Entity\User;
 use App\Service\File\FileFailure;
 use App\Service\File\FileStorageService;
-use App\Service\File\VectorizationService;
+use App\Service\File\Index\FileIndexer;
+use App\Service\File\Index\IndexOutcome;
 use App\Service\Project\ProjectSourceIndexer;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use App\Service\RateLimitService;
@@ -38,21 +39,18 @@ final class ProjectSourceIndexerTest extends TestCase
     public function testATextThatCannotBeIndexedDropsTheReasonOfTheReadBefore(): void
     {
         $file = $this->link()->setVectorState(File::VECTOR_STATE_FAILED, FileFailure::PAGE_LOGIN);
-        $vectors = $this->createStub(VectorizationService::class);
-        $vectors->method('vectorizeAndStore')->willReturn(['success' => false, 'error' => 'No embedding model']);
 
-        $this->indexer($this->storageThatWorks(), $vectors)->index($file, new User(), $this->project(), 'Body', 'Title');
+        $this->indexer($this->storageThatWorks(), $this->indexing(IndexOutcome::failed('project:u-1')))->index($file, new User(), $this->project(), 'Body', 'Title');
 
-        $this->assertFailed($file, FileFailure::NOT_SAVED, 'No embedding model');
+        self::assertSame(FileFailure::NOT_SAVED, $file->getFailure());
+        self::assertSame('Body', $file->getFileText(), 'the text is there to be indexed again');
     }
 
     public function testATextThatIsIndexedHasNoReasonLeft(): void
     {
         $file = $this->link()->setVectorState(File::VECTOR_STATE_FAILED, FileFailure::PAGE_LOGIN);
-        $vectors = $this->createStub(VectorizationService::class);
-        $vectors->method('vectorizeAndStore')->willReturn(['success' => true, 'chunks_created' => 1]);
 
-        $this->indexer($this->storageThatWorks(), $vectors)->index($file, new User(), $this->project(), 'Body', 'Title');
+        $this->indexer($this->storageThatWorks(), $this->indexing(IndexOutcome::done(1, 'project:u-1', 'mariadb')))->index($file, new User(), $this->project(), 'Body', 'Title');
 
         self::assertSame(File::VECTOR_STATE_VECTORIZED, $file->getVectorState());
         self::assertNull($file->getFailure());
@@ -67,6 +65,29 @@ final class ProjectSourceIndexerTest extends TestCase
         $this->assertFailed($file, FileFailure::NO_SPEECH, 'Nothing was said');
     }
 
+    public function testATextInTheIndexOfWhichAPartIsMissingIsNotReplacedByAReason(): void
+    {
+        $file = $this->link()->setFileText('The whole text');
+
+        $this->indexer($this->storageThatWorks())->failRead($file, ['success' => false, 'error' => 'x', 'errorType' => 'vectorization_failed']);
+        $this->indexer($this->storageThatWorks())->failRead($file, ['success' => false, 'error' => 'x', 'errorType' => 'already_reading']);
+
+        self::assertSame('The whole text', $file->getFileText());
+    }
+
+    /** The indexer leaves the state on the file itself. */
+    private function indexing(IndexOutcome $outcome): FileIndexer
+    {
+        $indexer = $this->createStub(FileIndexer::class);
+        $indexer->method('index')->willReturnCallback(static function (File $file) use ($outcome): IndexOutcome {
+            $outcome->success ? $file->markVectorized() : $file->setVectorState(File::VECTOR_STATE_FAILED, FileFailure::NOT_SAVED);
+
+            return $outcome;
+        });
+
+        return $indexer;
+    }
+
     private function assertFailed(File $file, string $code, string $reason): void
     {
         self::assertSame(File::VECTOR_STATE_FAILED, $file->getVectorState());
@@ -74,11 +95,11 @@ final class ProjectSourceIndexerTest extends TestCase
         self::assertSame($reason, $file->getFileText());
     }
 
-    private function indexer(FileStorageService $storage, ?VectorizationService $vectors = null): ProjectSourceIndexer
+    private function indexer(FileStorageService $storage, ?FileIndexer $indexer = null): ProjectSourceIndexer
     {
         return new ProjectSourceIndexer(
             $storage,
-            $vectors ?? $this->createStub(VectorizationService::class),
+            $indexer ?? $this->createStub(FileIndexer::class),
             $this->createStub(VectorStorageFacade::class),
             $this->createStub(StorageQuotaService::class),
             $this->createStub(RateLimitService::class),

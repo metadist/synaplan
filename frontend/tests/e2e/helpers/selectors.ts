@@ -357,6 +357,9 @@ export const selectors = {
     author: '[data-testid="message-author"]',
     replyTo: '[data-testid="message-reply-to"]',
     line: '[data-testid="together-line"]',
+    askAiHint: '[data-testid="together-ask-ai"]',
+    replyToAnswer: '[data-testid="btn-reply-to-answer"]',
+    mentionTarget: '[data-testid="item-mention-target"]',
     editMessage: '[data-testid="btn-message-edit"]',
   },
   sharedChat: {

@@ -22,7 +22,6 @@
         "src/Controller/AuthController.php::AuthController::refreshOidcTokens": 105,
         "src/Controller/ChatController.php::ChatController::getMessages": 79,
         "src/Controller/DesktopController.php::DesktopController::enqueueJob": 75,
-        "src/Controller/FileController.php::FileController::indexPrompt": 52,
         "src/Controller/FileController.php::FileController::uploadFiles": 76,
         "src/Controller/FileServeController.php::FileServeController::serve": 146,
         "src/Controller/GitHubAuthController.php::GitHubAuthController::callback": 108,

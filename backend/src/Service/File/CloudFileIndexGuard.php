@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\File;
 
-use App\Entity\File;
-use App\Repository\FileRepository;
-use Doctrine\ORM\EntityManagerInterface;
+use App\Repository\FileIndexingQuery;
 use Symfony\Component\Lock\LockFactory;
 
 /**
@@ -17,8 +15,7 @@ final readonly class CloudFileIndexGuard
 {
     public function __construct(
         private LockFactory $locks,
-        private FileRepository $files,
-        private EntityManagerInterface $entityManager,
+        private FileIndexingQuery $files,
     ) {
     }
 
@@ -51,31 +48,6 @@ final readonly class CloudFileIndexGuard
 
     public function allowsWrite(int $fileId): bool
     {
-        $file = $this->withoutFilter(fn (): ?File => $this->files->find($fileId));
-
-        return !$file instanceof File || null === $file->getSourceDeletedAt();
-    }
-
-    /**
-     * @template T
-     *
-     * @param callable(): T $read
-     *
-     * @return T
-     */
-    private function withoutFilter(callable $read): mixed
-    {
-        $filters = $this->entityManager->getFilters();
-        $wasOn = $filters->isEnabled('source_deleted');
-        if ($wasOn) {
-            $filters->disable('source_deleted');
-        }
-        try {
-            return $read();
-        } finally {
-            if ($wasOn) {
-                $filters->enable('source_deleted');
-            }
-        }
+        return !$this->files->isDeletedAtSource($fileId);
     }
 }

@@ -11,7 +11,7 @@ use App\Service\File\FileGroupSorter;
 use App\Service\File\FileProcessor;
 use App\Service\File\FileStorageService;
 use App\Service\File\FileUploadService;
-use App\Service\File\VectorizationService;
+use App\Service\File\Index\FileIndexer;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use App\Service\RateLimitService;
 use App\Service\Usage\StorageQuotaService;
@@ -44,7 +44,7 @@ final class FileUploadServiceStoreOnlyTest extends TestCase
         return new FileUploadService(
             $this->createStub(FileStorageService::class),
             $this->fileProcessor,
-            $this->createStub(VectorizationService::class),
+            $this->createStub(FileIndexer::class),
             $this->createStub(VectorStorageFacade::class),
             $this->createStub(StorageQuotaService::class),
             $this->rateLimitService,

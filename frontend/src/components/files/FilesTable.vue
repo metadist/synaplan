@@ -78,7 +78,7 @@ function sizeOf(bytes: number): string {
           {{ t('files.size') }}
         </th>
         <th
-          class="hidden w-28 px-3 py-2.5 text-left text-xs font-medium txt-secondary lg:table-cell"
+          class="hidden w-28 px-3 py-2.5 text-left text-xs font-medium txt-secondary xl:table-cell"
         >
           {{ t('files.uploaded') }}
         </th>
@@ -143,7 +143,7 @@ function sizeOf(bytes: number): string {
         <td class="hidden whitespace-nowrap px-3 py-2.5 text-xs txt-secondary md:table-cell">
           {{ sizeOf(file.file_size) }}
         </td>
-        <td class="hidden px-3 py-2.5 text-xs txt-secondary lg:table-cell">
+        <td class="hidden px-3 py-2.5 text-xs txt-secondary xl:table-cell">
           {{ file.uploaded_date }}
           <FileProvenanceLine :file="file" />
         </td>

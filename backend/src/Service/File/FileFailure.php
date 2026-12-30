@@ -25,6 +25,12 @@ final class FileFailure
     public const STORAGE_FULL = 'storage_full';
     /** The text was there, but it could not be stored or made searchable. */
     public const NOT_SAVED = 'not_saved';
+    /** Reading stopped before it was done; nothing says the file is at fault. */
+    public const INTERRUPTED = 'interrupted';
+    /** The file holds more text than this server can take into memory. */
+    public const TOO_MUCH_TEXT = 'too_much_text';
+    /** The row is there, the stored file is not: reading it again cannot help. */
+    public const FILE_MISSING = 'file_missing';
 
     private const PAGE = [
         'login_wall' => self::PAGE_LOGIN,
@@ -46,6 +52,11 @@ final class FileFailure
     public static function of(?string $reason, bool $media): string
     {
         return self::MAIL[$reason ?? ''] ?? ($media ? self::NO_SPEECH : self::NO_TEXT);
+    }
+
+    public static function ofError(\Throwable $e): string
+    {
+        return $e instanceof TextTooLarge ? self::TOO_MUCH_TEXT : self::INTERRUPTED;
     }
 
     /**

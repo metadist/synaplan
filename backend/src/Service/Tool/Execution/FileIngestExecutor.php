@@ -89,9 +89,8 @@ final readonly class FileIngestExecutor implements ToolExecutorInterface
             $this->storage->deleteFile((string) $stored['path']);
             $this->em->remove($file);
             $this->em->flush();
-            $error = $vector['error'] ?? 'Vectorization failed.';
 
-            return $this->fail(is_string($error) ? $error : 'Vectorization failed.');
+            return $this->fail('Vectorization failed.');
         }
 
         $file->markVectorized();

@@ -61,6 +61,7 @@
       @report="answers.report.openFor"
       @click-memory="answers.memories.openOnMemoriesPage"
       @continue="controls.continueResponse"
+      @reply-to="emit('reply-to', $event)"
       @look-deeper="lookDeeper"
       @media-job-update="answers.mediaJobs.onUpdate"
       @media-job-completed="answers.mediaJobs.onCompleted"
@@ -110,7 +111,11 @@ const props = defineProps<{
   foreignMemory: boolean
   busy: boolean
 }>()
-const emit = defineEmits<{ pick: [prompt: string]; 'reattach-file': [file: MessageFile] }>()
+const emit = defineEmits<{
+  pick: [prompt: string]
+  'reattach-file': [file: MessageFile]
+  'reply-to': [message: Message]
+}>()
 
 const historyStore = useHistoryStore()
 const authStore = useAuthStore()

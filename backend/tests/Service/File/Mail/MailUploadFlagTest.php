@@ -15,6 +15,8 @@ use App\Service\File\FileProcessor;
 use App\Service\File\FileStorageService;
 use App\Service\File\FileUploadService;
 use App\Service\File\HeicConverter;
+use App\Service\File\Index\FileIndexer;
+use App\Service\File\Index\IndexOutcome;
 use App\Service\File\Mail\MailBudget;
 use App\Service\File\Mail\MailFileIntake;
 use App\Service\File\Mail\MailFileReader;
@@ -25,7 +27,6 @@ use App\Service\File\ThumbnailService;
 use App\Service\File\TikaClient;
 use App\Service\File\UploadOptions;
 use App\Service\File\UserUploadPathBuilder;
-use App\Service\File\VectorizationService;
 use App\Service\RAG\VectorStorage\VectorStorageFacade;
 use App\Service\RateLimitService;
 use App\Service\Usage\StorageQuotaService;
@@ -182,8 +183,12 @@ final class MailUploadFlagTest extends TestCase
         $rateLimit->method('checkLimit')->willReturn(['allowed' => true, 'used' => 0, 'limit' => 100]);
         $quota = $this->createStub(StorageQuotaService::class);
         $quota->method('getRemainingStorage')->willReturn(1_000_000);
-        $vectors = $this->createStub(VectorizationService::class);
-        $vectors->method('vectorizeAndStore')->willReturn(['success' => true, 'chunks_created' => 1]);
+        $indexer = $this->createStub(FileIndexer::class);
+        $indexer->method('index')->willReturnCallback(static function (File $file): IndexOutcome {
+            $file->markVectorized();
+
+            return IndexOutcome::done(1, '', 'mariadb');
+        });
 
         $box = new class {
             public ?FileUploadService $service = null;
@@ -200,7 +205,7 @@ final class MailUploadFlagTest extends TestCase
         $box->service = new FileUploadService(
             $storage,
             $processor ?? $this->createStub(FileProcessor::class),
-            $vectors,
+            $indexer,
             $this->createStub(VectorStorageFacade::class),
             $quota,
             $rateLimit,

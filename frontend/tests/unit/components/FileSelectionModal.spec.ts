@@ -3,7 +3,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import FileSelectionModal from '@/components/FileSelectionModal.vue'
 import files from '@/i18n/locales/en/files.json'
-import filesService, { UploadFailedError } from '@/services/filesService'
+import filesService, { UploadFailedError, type FileItem } from '@/services/filesService'
 
 const notify = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }))
 vi.mock('@/composables/useNotification', () => ({ useNotification: () => notify }))
@@ -15,9 +15,12 @@ const LIMIT_TOAST_MS = 10000
 const upload = vi.spyOn(filesService, 'uploadFiles')
 const process = vi.spyOn(filesService, 'processFile')
 
+/** What the list of the picker shows. */
+const listed: { files: Partial<FileItem>[] } = { files: [] }
+
 const PickerStub = {
   template: '<div />',
-  data: () => ({ files: [] }),
+  data: () => ({ files: listed.files }),
   methods: { reload: () => Promise.resolve(), resetToMine: () => Promise.resolve() },
 }
 
@@ -119,6 +122,25 @@ describe('FileSelectionModal refusals', () => {
     expect(notify.error.mock.calls).toEqual([
       [files.fileSelection.readFailed.replace('{name}', 'a.pdf')],
     ])
+  })
+
+  it('says how a large file ended that a worker went on with', async () => {
+    vi.useFakeTimers()
+    try {
+      listed.files = [{ id: 1, filename: 'a.ics', status: 'vectorizing' }]
+      upload.mockResolvedValueOnce(stored(1, 'a.ics'))
+      process.mockResolvedValueOnce({ success: true, status: 'vectorizing' })
+      await pick(mountModal(), ['a.ics'])
+      await vi.advanceTimersByTimeAsync(4000)
+      expect(notify.error).not.toHaveBeenCalled()
+
+      Object.assign(listed.files[0], { status: 'extracted', failure: 'not_saved' })
+      await vi.advanceTimersByTimeAsync(6000)
+      expect(notify.error.mock.calls).toEqual([[`a.ics: ${files.files.failure.not_saved}`]])
+    } finally {
+      vi.useRealTimers()
+      listed.files = []
+    }
   })
 
   it('never shows the words of the server or of the browser', async () => {

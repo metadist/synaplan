@@ -39,6 +39,9 @@ final readonly class ProjectBoardExtractor
     /** Stands where the answer would: the model learns that nothing was answered yet. */
     private const ASKED_BACK = "(No answer yet. The assistant asked the person back and waits for their reply.)\n";
 
+    /** Stands where the answer would, for what the person said to the others in the chat. */
+    private const TOLD_THE_OTHERS = '(No answer. The person wrote this to the other people in the chat, not to the assistant.)';
+
     public function __construct(
         private ProjectsAccess $access,
         private ProjectChatScope $scope,
@@ -127,6 +130,29 @@ final readonly class ProjectBoardExtractor
         $said = $question->getText().([] === $replies ? '' : self::ANSWERED.$answered);
 
         return $this->read($project, $exchange['user'], $question, $said, $logId, self::ASKED_BACK.$asked, implode("\n", [$question->getText(), ...$replies]), [...$replies, ...ChatRunQuestions::namedRepliesIn($answered)]);
+    }
+
+    /**
+     * The person said something to the others in the chat, so no answer will
+     * come. It is read by itself and logged under the message: its line in
+     * the chat names what was written, and Undo takes it back. Read once, and
+     * again when the person words it differently.
+     *
+     * @return list<array{action: string, stage: int, item: string, kind: string}> what was written or suggested
+     */
+    public function afterTalk(int $chatId, int $userId, int $messageId, bool $reworded = false): array
+    {
+        if (!$this->access->allowsBoardOwner($userId)) {
+            return [];
+        }
+        $talk = $this->exchange->said($chatId, $userId, $messageId);
+        $project = null === $talk ? null : $this->scope->projectOf($talk['chat']);
+        if (null === $talk || !$project instanceof Project || (!$reworded && $this->logs->hasForMessage((int) $project->getId(), $messageId))) {
+            return [];
+        }
+        $said = $talk['said'];
+
+        return $this->read($project, $talk['user'], $said, $said->getText(), $messageId, self::TOLD_THE_OTHERS, $said->getText());
     }
 
     /**

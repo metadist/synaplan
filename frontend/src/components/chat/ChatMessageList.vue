@@ -9,11 +9,7 @@
         {{ group.label }}
       </div>
     </div>
-    <div
-      v-for="message in group.messages"
-      :key="message.id"
-      :class="liveRows && !liveRows.has(message.id) ? 'max-md:hidden' : 'contents'"
-    >
+    <div v-for="message in group.messages" :key="message.id" :class="rowClass(message)">
       <RunStoppedRow
         v-if="stepsOnly(message) && !approvals.has(message.id)"
         :message-id="message.id"
@@ -120,6 +116,11 @@
         </template>
         <template v-if="message.people" #foot>
           <MessagePeopleFoot :message="message" />
+          <ReplyToAnswer
+            :message="message"
+            :can-write="canRewrite && !callActive"
+            @reply="emit('reply-to', $event)"
+          />
         </template>
         <template v-if="isApprovalsEnabled() && approvals.has(message.id)" #approvals>
           <ApprovalCard
@@ -148,7 +149,7 @@
         :busy="busy"
       />
       <ProjectBoardLine
-        v-if="message.role === 'assistant'"
+        v-if="message.role === 'assistant' || mayBeTalk(message)"
         :message-id="message.backendMessageId"
         :streaming="message.isStreaming === true"
       />
@@ -163,6 +164,7 @@ import ApprovalCard from '@/components/chat/ApprovalCard.vue'
 import MessagePeopleFoot from '@/components/chat/together/MessagePeopleFoot.vue'
 import MessagePeopleHead from '@/components/chat/together/MessagePeopleHead.vue'
 import UserAvatar from '@/components/common/UserAvatar.vue'
+import ReplyToAnswer from '@/components/chat/together/ReplyToAnswer.vue'
 import RunKeepGoing from '@/components/chat/run/RunKeepGoing.vue'
 import RunSteps from '@/components/chat/run/RunSteps.vue'
 import RunStoppedRow from '@/components/chat/run/RunStoppedRow.vue'
@@ -228,6 +230,7 @@ const emit = defineEmits<{
   report: [messageId: number]
   'click-memory': [memory: UserMemory]
   continue: [message: Message]
+  'reply-to': [message: Message]
   'look-deeper': [message: Message]
   'media-job-update': [message: Message, job: MediaJobInfo]
   'media-job-completed': [message: Message, payload: { url: string; type: string }]
@@ -247,6 +250,26 @@ const { answerParts, stepsOnly, owns: runOwns } = useChatRunView()
 
 /** Somebody else's turn in a chat several people write in: only that person can change it. */
 const isOwn = (message: Message): boolean => isOwnTurn(message, shared.readerId)
+/**
+ * What the reader says to the others gets no answer, so what the board took
+ * from it stands under the message itself. Until the message is stored nobody
+ * knows which it is, and the line is there to see it happen.
+ */
+const mayBeTalk = (message: Message): boolean =>
+  message.role === 'user' &&
+  message.people !== undefined &&
+  isOwn(message) &&
+  (message.people.amongPeople === true || message.backendMessageId === undefined)
+/** An answer nobody asked for is not announced: it shows once the server says that it writes one. */
+const isUnasked = (message: Message): boolean =>
+  message.people?.unasked === true &&
+  message.isStreaming === true &&
+  message.parts.every((part) => !part.content) &&
+  ['', 'started'].includes(props.processingStatus)
+const rowClass = (message: Message): string => {
+  if (isUnasked(message)) return 'hidden'
+  return props.liveRows && !props.liveRows.has(message.id) ? 'max-md:hidden' : 'contents'
+}
 /** The status line of the page belongs to the reader's own turn. */
 const streamsHere = (message: Message): boolean => message.isStreaming === true && isOwn(message)
 

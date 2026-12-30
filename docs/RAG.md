@@ -119,6 +119,8 @@ When uploading documents via the UI or API (`process_level`), you choose how far
 | **Extract + Vectorize** | `vectorize` | Extracts text, chunks it, and stores embeddings | Standard Knowledge Base / RAG search (default; any unknown value such as `analyze` falls back to `vectorize`) |
 | **Full Analysis** | `full` | Extracts and vectorizes; the AI-processing step currently returns `ai_processed: false` (*"AI processing not yet implemented"*) | Reserved for full upload-time AI processing |
 
+> **Large files:** a file is embedded and stored a few chunks at a time, so the memory it takes does not grow with their number. What is not in the index after about 20 seconds goes on in the worker: the answer then says `status: vectorizing` and `vectorized: false`, and the file turns `vectorized` on its own. The worker takes a few seconds of one file per message, so other files have their turn in between. The text still to be indexed lies beside the stored file until then. A run that breaks off goes on where it stood; one that cannot ends with `vector_state: failed` and a reason in `failure`, and can be started again. A single stretch of eight chunks that the model never takes is left out, and the rest of the file is searchable.
+
 > **Media uploads (images, audio, video):** Uploading an image, audio, or video file stores the file and returns `media_pending_describe: true` without running extraction or vectorization at upload time (even when `process_level` is `vectorize` or `full`). To transcribe or describe media and index it into RAG, call `POST /api/v1/files/{id}/describe` (the **Describe, vectorize & sort** action in the Library UI).
 
 ---

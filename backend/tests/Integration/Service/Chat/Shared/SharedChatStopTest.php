@@ -9,6 +9,7 @@ use App\Entity\Message;
 use App\Entity\Project;
 use App\Entity\User;
 use App\Service\Chat\Run\ChatRunService;
+use App\Service\Chat\Shared\TalkAmongPeople;
 use App\Service\Chat\Stream\CancelledTurns;
 use App\Service\Chat\Stream\ChatStreamOrchestrator;
 use App\Service\Chat\Stream\StreamCaller;
@@ -126,6 +127,19 @@ final class SharedChatStopTest extends KernelTestCase
         );
     }
 
+    /** The button is there until the message is stored, and can be pressed in just that moment. */
+    public function testWordsToTheOthersAreNotStopped(): void
+    {
+        $this->say($this->ben, 'I am away on Friday.', asksAi: false);
+
+        static::getContainer()->get(CancelledTurns::class)->saveReply($this->ben, ['trackId' => (string) $this->track, 'chatId' => $this->chat->getId(), 'content' => '']);
+
+        $said = $this->entityManager()->getRepository(Message::class)->findOneBy(['trackingId' => $this->track, 'direction' => 'IN']);
+        self::assertNotNull($said);
+        self::assertTrue(TalkAmongPeople::isTalk($said));
+        self::assertNotSame('cancelled', $said->getStatus());
+    }
+
     // --- whose answer a number names ---
 
     public function testARunningAnswerIsNotTakenForAnAnswerOfSomebodyElse(): void
@@ -176,13 +190,13 @@ final class SharedChatStopTest extends KernelTestCase
     /**
      * @return list<array<string, mixed>> the events of the stream
      */
-    private function say(User $person, string $text): array
+    private function say(User $person, string $text, bool $asksAi = true): array
     {
         $turn = new StreamTurnRequest(
             caller: new StreamCaller($person, 'en', clientCountry: 'DE', clientTimezone: 'Europe/Berlin'),
             chatId: (string) $this->chat->getId(),
             trackId: (string) $this->track,
-            input: new StreamUserInput($text, [], null, null),
+            input: new StreamUserInput($text, [], null, null, asksAi: $asksAi),
             options: new StreamTurnOptions(),
         );
         ob_start();

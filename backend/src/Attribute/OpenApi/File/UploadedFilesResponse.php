@@ -16,7 +16,16 @@ final class UploadedFilesResponse extends OA\Response
             required: ['success', 'files', 'errors', 'total_time_ms', 'process_level'],
             properties: [
                 new OA\Property(property: 'success', type: 'boolean', description: 'False as soon as one file was refused', example: false),
-                new OA\Property(property: 'files', type: 'array', items: new OA\Items(type: 'object')),
+                new OA\Property(property: 'files', type: 'array', items: new OA\Items(
+                    properties: [
+                        new OA\Property(property: 'id', type: 'integer', example: 41),
+                        new OA\Property(property: 'filename', type: 'string', example: 'plan.pdf'),
+                        new OA\Property(property: 'status', type: 'string', description: '`vectorizing` while a worker indexes the rest of a large file, `error` when the stored file could not be read', example: 'vectorized'),
+                        new OA\Property(property: 'vectorized', type: 'boolean', example: true),
+                        new OA\Property(property: 'code', type: 'string', description: 'Only when the stored file could not be read or indexed: the reason, as the `failure` of the file in the list', example: 'no_text'),
+                    ],
+                    type: 'object',
+                )),
                 new OA\Property(property: 'errors', type: 'array', items: new OA\Items(
                     required: ['filename', 'error', 'code'],
                     properties: [

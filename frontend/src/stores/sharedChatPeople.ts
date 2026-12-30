@@ -42,5 +42,10 @@ export function sharedChatPeople(chatId: Ref<number | null>) {
     return userId == null ? null : (byId.value.get(userId) ?? null)
   }
 
-  return { members, membersLoaded, forgetMembers, loadMembers, loadUnknown, member }
+  /** Who may write in the chat now, without the reader. */
+  function writersBut(readerId: number | null): ChatMember[] {
+    return members.value.filter((one) => one.role !== 'former' && one.userId !== readerId)
+  }
+
+  return { members, membersLoaded, forgetMembers, loadMembers, loadUnknown, member, writersBut }
 }

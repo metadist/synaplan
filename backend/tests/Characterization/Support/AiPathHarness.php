@@ -881,6 +881,7 @@ final class AiPathHarness
 
         $storage = $this->createStub(VectorStorageFacade::class);
         $storage->method('getProviderName')->willReturn('qdrant');
+        $storage->method('storeChunkBatch')->willReturnCallback(static fn (array $chunks): int => \count($chunks));
 
         $service = new VectorizationService(
             $facade,
@@ -893,6 +894,8 @@ final class AiPathHarness
         );
 
         $result = $service->vectorizeAndStore('Synaplan routes every AI call through one pipeline.', self::USER_ID, 101);
+        // For a run that goes on elsewhere; not part of what a caller answers with.
+        unset($result['rest'], $result['part']);
 
         return $this->pack($sdk, $http, $result);
     }

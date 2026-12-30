@@ -22,7 +22,7 @@ import { useI18n } from 'vue-i18n'
 import { Icon } from '@iconify/vue'
 import type { FileItem } from '@/services/filesService'
 import { extensionOf, skipsExtraction } from '@/services/filePreview'
-import { vectorStateOf } from '@/utils/fileDisplayName'
+import { isBeingRead, vectorStateOf } from '@/utils/fileDisplayName'
 
 defineProps<{
   file: FileItem
@@ -37,5 +37,6 @@ const { t } = useI18n()
 
 const canMakeSearchable = (file: FileItem): boolean =>
   vectorStateOf(file) !== 'vectorized' &&
+  !isBeingRead(file) &&
   !skipsExtraction(extensionOf(file.filename) || file.file_type)
 </script>

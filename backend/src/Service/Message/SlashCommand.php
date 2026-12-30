@@ -43,6 +43,12 @@ final readonly class SlashCommand
         return in_array($this->name, self::REQUIRES_ARGUMENT, true);
     }
 
+    /** Whether the AI knows the command: `/shrug` is only a word. */
+    public function isKnown(): bool
+    {
+        return null !== $this->toolTopic() || $this->requiresArgument();
+    }
+
     public function isBare(): bool
     {
         return '' === $this->argument;

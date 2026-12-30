@@ -151,6 +151,7 @@ final class SeatModelTakersTest extends TestCase
         'Service/Embedding/EmbeddingModelSwitch.php#provider' => [1, self::INSTALLATION],
         'Service/Embedding/VectorizeBindingService.php#stores' => [1, self::INSTALLATION],
         'Service/File/FileGroupSorter.php#provider' => [1, 'ModelConfigService::getDefaultModel'],
+        'Service/File/Index/IndexRun.php#named' => [1, 'The request that started the run chose the model; the run only carries its number to the next step.'],
         'Service/File/ProcessModelHints.php#row' => [1, 'Takes the embedding model an upload names, a purpose without a plan; the analysis key is checked and not used.'],
         'Service/Guard/PromptInjectionGuard.php#provider' => [1, 'ModelConfigService::getDefaultModel'],
         'Service/Iam/Policy/GroupPolicyService.php#row' => [5, 'GroupPolicyService::isModelAllowed'],

@@ -50,6 +50,17 @@ final readonly class ConversationSummaryService
      */
     private const GAP_CHAR_CAP = 3000;
 
+    /**
+     * The same where several people write. They can say a lot to each other
+     * between two answers, and the store is brought up to date after an
+     * answer only, so the gap is no single turn there.
+     */
+    private const SHARED_GAP_CHAR_CAP = 12000;
+
+    /** How many older messages stand in for a summary that is not written yet. */
+    private const EXCERPT_MESSAGES = 20;
+    private const SHARED_EXCERPT_MESSAGES = 150;
+
     public function __construct(
         private AiFacade $aiFacade,
         private ModelConfigService $modelConfigService,
@@ -113,6 +124,8 @@ final readonly class ConversationSummaryService
                 $olderLastId,
             );
             if ([] !== $gap) {
+                // Of a long talk its end counts; what is a turn late is cut at the end, as ever.
+                $gap = $this->isShared($chatId) ? $this->recentTail($gap, self::SHARED_GAP_CHAR_CAP) : $gap;
                 $summary = $this->appendRawGap($summary, $gap, $chatId);
             }
         }
@@ -484,24 +497,23 @@ final readonly class ConversationSummaryService
             $chatId,
             0,
             $olderLastId,
-            20,
+            $this->isShared($chatId) ? self::SHARED_EXCERPT_MESSAGES : self::EXCERPT_MESSAGES,
         );
         if ([] === $gap) {
             return '';
         }
 
-        $kept = [];
-        $chars = 0;
-        foreach (array_reverse($gap) as $msg) {
-            $len = $this->messageLength($msg);
-            if (count($kept) > 0 && ($chars + $len) > self::GAP_CHAR_CAP) {
-                break;
-            }
-            $kept[] = $msg;
-            $chars += $len;
-        }
+        return $this->appendRawGap('', $this->recentTail($gap, $this->gapCap($chatId)), $chatId);
+    }
 
-        return $this->appendRawGap('', array_reverse($kept), $chatId);
+    private function gapCap(int $chatId): int
+    {
+        return $this->isShared($chatId) ? self::SHARED_GAP_CHAR_CAP : self::GAP_CHAR_CAP;
+    }
+
+    private function isShared(int $chatId): bool
+    {
+        return true === $this->shared?->countsId($chatId);
     }
 
     /**
@@ -514,7 +526,7 @@ final readonly class ConversationSummaryService
             $lines[] = ConversationSummaryPrompts::renderMessage($msg);
         }
 
-        return $this->clip($summary.implode("\n", $lines), $this->config->getSummaryMaxChars() + self::GAP_CHAR_CAP);
+        return $this->clip($summary.implode("\n", $lines), $this->config->getSummaryMaxChars() + $this->gapCap($chatId));
     }
 
     /**

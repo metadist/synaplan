@@ -933,6 +933,38 @@ final class ProjectBoardExtractionTest extends KernelTestCase
         self::assertSame([], $this->byTitle($project, $owner));
     }
 
+    public function testWhatTheOwnerTellsTheOthersIsReadOnceAndAgainWhenItIsReworded(): void
+    {
+        [$owner, $project, $chat] = $this->projectChat();
+        $said = $this->say($chat, 'IN', "I'll call the notary on Monday.");
+        $said->setMeta(\App\Entity\MessageMeta::KEY_AMONG_PEOPLE, '1');
+        $this->em->flush();
+        $ids = [(int) $chat->getId(), (int) $owner->getId(), (int) $said->getId()];
+        $entry = [self::entry(['title' => 'Call the notary', 'due' => '2026-12-21', 'quote' => "I'll call the notary on Monday"])];
+
+        self::assertSame(['added'], array_column($this->extractor($entry)->afterTalk(...$ids), 'action'));
+        self::assertStringContainsString('to the other people in the chat', $this->prompts[0]);
+        self::assertSame([$said->getId()], array_map(static fn (ProjectItemLog $log): ?int => $log->getMessageId(), $this->logs($project)), 'the line under the message finds it');
+        self::assertSame([], $this->extractor($entry, asked: false)->afterTalk(...$ids), 'a job that runs twice reads it once');
+        $this->extractor([])->afterTalk(...[...$ids, true]);
+        self::assertCount(1, $this->byTitle($project, $owner));
+    }
+
+    public function testTalkIsNotReadForSomebodyElseNorWhenTheAiWasAsked(): void
+    {
+        [$owner, $project, $chat] = $this->projectChat();
+        $stranger = $this->newUser('board-other');
+        $asked = $this->say($chat, 'IN', "I'll call the notary.");
+        $said = $this->say($chat, 'IN', "I'll call the bank.");
+        $said->setMeta(\App\Entity\MessageMeta::KEY_AMONG_PEOPLE, '1');
+        $this->em->flush();
+        $extractor = $this->extractor([self::entry([])], asked: false);
+
+        self::assertSame([], $extractor->afterTalk((int) $chat->getId(), (int) $owner->getId(), (int) $asked->getId()));
+        self::assertSame([], $extractor->afterTalk((int) $chat->getId(), (int) $stranger->getId(), (int) $said->getId()));
+        self::assertSame([], $this->byTitle($project, $owner));
+    }
+
     public function testAFullProjectTakesNoMoreItems(): void
     {
         [$owner, $project, $chat] = $this->projectChat();

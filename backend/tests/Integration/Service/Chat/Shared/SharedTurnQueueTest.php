@@ -869,7 +869,7 @@ final class SharedTurnQueueTest extends KernelTestCase
             caller: new StreamCaller($person, 'de', clientCountry: 'DE', clientTimezone: 'Europe/Berlin'),
             chatId: (string) ($chat ?? $this->chat)->getId(),
             trackId: (string) ++$this->track,
-            input: new StreamUserInput($text, $fileIds, $continue, $quote, editOf: $editOf),
+            input: new StreamUserInput($text, $fileIds, $continue, $quote, editOf: $editOf, asksAi: true),
             options: $options ?? new StreamTurnOptions(),
         );
         ob_start();

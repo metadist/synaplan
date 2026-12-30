@@ -255,6 +255,20 @@ describe('ChatInput summarize tool', () => {
     ).toBe('keep my wording')
   })
 
+  it('asks the AI with a summary, and with nothing else', async () => {
+    const wrapper = mountInput()
+    await wrapper.get('[data-testid="input-chat-message"]').setValue('Dinner at eight?')
+    await wrapper.get('[data-testid="btn-chat-send"]').trigger('click')
+    ;(wrapper.vm as unknown as ChatInputExposed).armSummarize()
+    await attachPdf(wrapper)
+    await wrapper.get('[data-testid="btn-chat-send"]').trigger('click')
+
+    const asked = (wrapper.emitted('send') ?? []).map(
+      ([, options]) => (options as { asksAi?: boolean } | undefined)?.asksAi
+    )
+    expect(asked).toEqual([undefined, true])
+  })
+
   it('sends the selected summarize language with the attachment', async () => {
     const wrapper = mountInput()
     ;(wrapper.vm as unknown as ChatInputExposed).armSummarize()
