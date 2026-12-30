@@ -66,8 +66,9 @@
         :call-active="liveStage !== null"
         :foreign-memory="sharedConversationLocked"
         :busy="turns.isStreaming.value || runWorking"
-        @pick="(prompt) => chatInputRef?.submitText(prompt)"
+        @pick="(prompt) => chatInputRef?.submitText(askingAi(prompt))"
         @reattach-file="reattachMessageFile"
+        @reply-to="composerDock?.replyTo($event)"
       />
     </div>
 
@@ -131,6 +132,7 @@ import ChatDropOverlay from '@/components/chat/ChatDropOverlay.vue'
 import ChatDialogs from '@/components/chat/ChatDialogs.vue'
 import ChatComposerDock from '@/components/chat/ChatComposerDock.vue'
 import { useChatScroll } from '@/composables/useChatScroll'
+import { useMentionTargets } from '@/composables/useMentionTargets'
 import { useMessageQuoting } from '@/composables/useMessageQuoting'
 import { useMessageFocus } from '@/composables/useMessageFocus'
 import { useLiveStageChat } from '@/composables/useLiveStageChat'
@@ -186,6 +188,7 @@ const chatInputRef = computed(() => composerDock.value?.input ?? null)
 const chatFiles = useChatFiles(() => chatInputRef.value)
 const { drop: fileDrop, reattachMessageFile } = chatFiles
 const quoting = useMessageQuoting(chatContainer)
+const { askingAi } = useMentionTargets()
 const scroll = useChatScroll(chatContainer)
 const { showJumpToBottom, jumpToBottom, scrollToBottom, handleScroll } = scroll
 const { working: runWorking, stopping: runStopping, stop: stopRun } = useChatRunView()

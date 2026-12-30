@@ -678,6 +678,8 @@ export const chatApi = {
     fileIds?: number[]
     voiceReply?: boolean
     isAgain?: boolean
+    /** A control that asks the AI sent this. */
+    asksAi?: boolean
     /** The saved message this turn replaces: the answer (Again) or the question (Edit). */
     againOf?: number
     editOf?: number
@@ -710,24 +712,22 @@ export const chatApi = {
       paramsObj.incognito = '1'
       paramsObj.history = opts.history ?? []
     }
-    if (opts.disableMemories) paramsObj.disableMemories = '1'
-    if (opts.disableKnowledge) paramsObj.disableKnowledge = '1'
     if (opts.trackId) paramsObj.trackId = opts.trackId.toString()
     if (opts.includeReasoning) paramsObj.reasoning = '1'
-    if (opts.reasoningEffort) paramsObj.reasoningEffort = opts.reasoningEffort
-    if (opts.webSearch) paramsObj.webSearch = '1'
-    if (opts.language) paramsObj.language = opts.language
     // A project chat reads "Friday at 10" for its board on this screen's clock.
     if (!opts.incognito) paramsObj.timezone = browserTimezone()
     for (const id of ['modelId', 'againOf', 'editOf', 'continueMessageId', 'agentId'] as const) {
       if (opts[id]) paramsObj[id] = opts[id].toString()
     }
-    if (opts.voiceReply) paramsObj.voiceReply = '1'
-    if (opts.isAgain) paramsObj.isAgain = '1'
-    if (opts.ragGroupKey) paramsObj.ragGroupKey = opts.ragGroupKey
-    if (opts.quotedText) paramsObj.quotedText = opts.quotedText
+    for (const flag of ['webSearch', 'voiceReply', 'isAgain', 'asksAi', 'draft'] as const) {
+      if (opts[flag]) paramsObj[flag] = '1'
+    }
+    if (opts.disableMemories) paramsObj.disableMemories = '1'
+    if (opts.disableKnowledge) paramsObj.disableKnowledge = '1'
+    for (const text of ['reasoningEffort', 'language', 'ragGroupKey', 'quotedText'] as const) {
+      if (opts[text]) paramsObj[text] = opts[text]
+    }
     if (opts.quotedMessageId) paramsObj.quotedMessageId = opts.quotedMessageId.toString()
-    if (opts.draft) paramsObj.draft = '1'
 
     if (opts.fileIds && opts.fileIds.length > 0) {
       paramsObj.fileIds = opts.fileIds.join(',')

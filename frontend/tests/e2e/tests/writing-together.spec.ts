@@ -11,6 +11,8 @@ import { withNewProject } from '../helpers/projects'
  * J-PJ-6: the owner lets a second person write in a chat of a project. Both
  * write, each sees who wrote and whom an answer is for, without a reload, and
  * only their own messages can be changed. Taking the right away ends it.
+ * J-PJ-28: what they write to each other gets no answer; `@AI` or a reply to
+ * an answer does.
  * The chat is shared with a group both are in: finding single people by name
  * ships off.
  * The switch ships off; the test environment pins it on (backend/.env.test).
@@ -101,7 +103,7 @@ test.describe('@ci Writing together in a project chat', () => {
     browser,
     request,
   }) => {
-    // Two cold starts and three answers do not fit the default under shard load.
+    // Two cold starts and four answers do not fit the default under shard load.
     test.setTimeout(TIMEOUTS.EXTREME * 3)
     const stamp = `${Date.now()}-${test.info().parallelIndex}`
     const ana = { user: `ana-${stamp}@synaplan.test`, pass: PASSWORD }
@@ -175,7 +177,7 @@ test.describe('@ci Writing together in a project chat', () => {
 
         await test.step('Act and assert: their message and answer reach the owner without a reload', async () => {
           const chat = new ChatHelper(writer)
-          await chat.waitForAnswer(await chat.sendMessage(`Second question ${stamp}`))
+          await chat.waitForAnswer(await chat.sendMessage(`@AI Second question ${stamp}`))
           await expect(
             bubbleOf(writer, `Second question ${stamp}`).first().locator(TOGETHER.editMessage)
           ).toBeVisible()
@@ -189,6 +191,41 @@ test.describe('@ci Writing together in a project chat', () => {
             timeout: TIMEOUTS.VERY_LONG,
           })
           await expect(owner.getByText(ben.user)).toHaveCount(0)
+        })
+
+        await test.step('Act and assert: what one tells the other gets no answer', async () => {
+          await expect(writer.locator(TOGETHER.askAiHint)).toBeVisible()
+          const answers = await new ChatHelper(writer).conversationBubbles().count()
+          await new ChatHelper(writer).sendMessage(`I call the notary ${stamp}`)
+          const said = bubbleOf(writer, `I call the notary ${stamp}`).first()
+          await expect(said.locator(TOGETHER.editMessage)).toBeVisible({
+            timeout: TIMEOUTS.VERY_LONG,
+          })
+          await expect(bubbleOf(owner, `I call the notary ${stamp}`).first()).toBeVisible({
+            timeout: TIMEOUTS.VERY_LONG,
+          })
+          await expect(new ChatHelper(writer).conversationBubbles()).toHaveCount(answers)
+          await expect(new ChatHelper(owner).conversationBubbles()).toHaveCount(answers)
+        })
+
+        await test.step('Act and assert: "@" lists the AI and the other person, never an address', async () => {
+          const input = owner.locator(selectors.chat.textInput)
+          await input.fill('@')
+          const targets = owner.locator(TOGETHER.mentionTarget)
+          await expect(targets).toHaveCount(2, { timeout: TIMEOUTS.STANDARD })
+          await expect(targets.nth(1)).toContainText(benName)
+          await expect(targets.filter({ hasText: ben.user })).toHaveCount(0)
+          await input.press('Enter')
+          await expect(input).toHaveValue('@AI ')
+          await input.fill('')
+        })
+
+        await test.step('Act and assert: a reply to an answer is answered without the AI being named', async () => {
+          const chat = new ChatHelper(owner)
+          await owner.locator(TOGETHER.replyToAnswer).last().click()
+          await expect(owner.locator(selectors.chat.textInput)).toBeFocused()
+          await chat.waitForAnswer(await chat.sendMessage(`And the second one ${stamp}`))
+          await expect(owner.locator(TOGETHER.replyTo).last()).toContainText(anaName)
         })
 
         await test.step('Act and assert: without the right the chat closes for them', async () => {

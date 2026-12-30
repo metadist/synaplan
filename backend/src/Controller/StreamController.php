@@ -57,7 +57,7 @@ class StreamController extends AbstractController
     #[OA\Post(
         path: '/api/v1/messages/stream',
         summary: 'Stream AI chat response (POST body)',
-        description: 'Same SSE stream as the GET variant, but all parameters travel in a JSON body so arbitrarily long messages never hit URL length limits. Accepts every parameter the GET variant documents (message, chatId, trackId, reasoning, reasoningEffort, webSearch, language, timezone, modelId, fileIds, voiceReply, isAgain, againOf, editOf, promptTopic, promptId, agentId, draft, ragGroupKey, quotedText, quotedMessageId, continueMessageId, disableMemories, disableKnowledge, guestSession, incognito, history) as JSON properties; body values override query parameters. This is the default transport used by the web chat.',
+        description: 'Same SSE stream as the GET variant, but all parameters travel in a JSON body so arbitrarily long messages never hit URL length limits. Accepts every parameter the GET variant documents (message, chatId, trackId, reasoning, reasoningEffort, webSearch, language, timezone, modelId, fileIds, voiceReply, isAgain, againOf, editOf, asksAi, promptTopic, promptId, agentId, draft, ragGroupKey, quotedText, quotedMessageId, continueMessageId, disableMemories, disableKnowledge, guestSession, incognito, history) as JSON properties; body values override query parameters. This is the default transport used by the web chat.',
         security: [['Bearer' => []]],
         tags: ['Messages'],
         requestBody: new OA\RequestBody(
@@ -189,8 +189,15 @@ class StreamController extends AbstractController
         name: 'editOf',
         in: 'query',
         required: false,
-        description: 'ID of the question this message is a new wording of, a question of the same person in this chat. Only used when the message has to wait in a chat several people write in: its answer is then recorded as a version without another request. Ignored in an incognito chat.',
+        description: 'ID of the question this message is a new wording of, a question of the same person in this chat. Only used in a chat several people write in. When the message has to wait there, its answer is recorded as a version without another request. When the earlier message was written to the others and so is this one, that message gets the new words. Ignored in an incognito chat.',
         schema: new OA\Schema(type: 'integer', example: 4710)
+    )]
+    #[OA\Parameter(
+        name: 'asksAi',
+        in: 'query',
+        required: false,
+        description: 'Set to 1 by a control that asks the AI, such as "Retry" or a tool. In a project chat other people may write in, a message gets an answer when it names the AI (@AI), replies to one of its answers, or carries this. Any other message is stored and shown, and the stream ends with the event `message_stored`.',
+        schema: new OA\Schema(type: 'string', enum: ['0', '1'], default: '0')
     )]
     #[OA\Parameter(
         name: 'promptTopic',

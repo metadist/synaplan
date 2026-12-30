@@ -6,16 +6,22 @@ namespace App\Tests\Support;
 
 use App\Entity\Chat;
 use App\Repository\ChatRepository;
+use App\Repository\GroupMemberRepository;
 use App\Repository\SharedChatRepository;
 use App\Repository\ShareRepository;
 use App\Repository\UserRepository;
+use App\Service\Chat\Shared\ChatMembers;
 use App\Service\Chat\Shared\ChatWriters;
 use App\Service\Chat\Shared\RunningAnswers;
 use App\Service\Chat\Shared\SharedChats;
 use App\Service\Chat\Shared\SharedChatTurns;
+use App\Service\Chat\Shared\TalkAmongPeople;
 use App\Service\Chat\Shared\WritableChats;
 use App\Service\Chat\Shared\WriterNames;
+use App\Service\Http\LimitWindow;
 use App\Service\Iam\AccessGate;
+use App\Service\Project\Board\ProjectBoardDispatcher;
+use App\Service\Project\ProjectsAccess;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
@@ -23,6 +29,7 @@ use Psr\Log\NullLogger;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\InMemoryStore;
 use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 
 /**
  * The rules for writing together over empty tables, for tests about a chat
@@ -64,6 +71,17 @@ final class ChatOfOnePerson
         return new ChatWriters(self::stub(WritableChats::class), self::stub(AccessGate::class), self::stub(UserRepository::class), self::shared(), self::stub(ChatRepository::class));
     }
 
+    /** Nobody else may write, so every message is for the AI. */
+    private static function talk(): TalkAmongPeople
+    {
+        return new TalkAmongPeople(
+            new ChatMembers(self::stub(ChatRepository::class), self::writers(), self::stub(WritableChats::class), self::stub(SharedChatRepository::class), self::stub(ShareRepository::class), self::stub(GroupMemberRepository::class), self::stub(UserRepository::class)),
+            self::stub(EntityManagerInterface::class),
+            new ProjectBoardDispatcher(self::stub(ProjectsAccess::class), self::stub(MessageBusInterface::class), new NullLogger()),
+            new LimitWindow(self::stub(RateLimiterFactoryInterface::class), 0),
+        );
+    }
+
     /** Lets every answer of the owner start at once. */
     public static function turns(): SharedChatTurns
     {
@@ -76,6 +94,7 @@ final class ChatOfOnePerson
             self::stub(EntityManagerInterface::class),
             self::stub(MessageBusInterface::class),
             new NullLogger(),
+            self::talk(),
         );
     }
 

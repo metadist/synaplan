@@ -136,6 +136,7 @@ describe('member error handler', () => {
     expect(turn.history.removeMessage).toHaveBeenCalledWith('assistant-1')
     expect(turn.history.removeMessage).toHaveBeenCalledWith('user-1')
     expect(turn.outcome.busyRefused).toHaveBeenCalledWith('Summarise the attached report')
+    expect(turn.outcome.restoreUnpersistedEdit).toHaveBeenCalled()
     expect(turn.history.updateStreamingMessage).not.toHaveBeenCalled()
   })
 

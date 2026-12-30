@@ -8,6 +8,7 @@ import {
   type Contradiction,
 } from '@/services/api/feedbackApi'
 import type { Message } from '@/stores/history'
+import { questionBefore } from '@/utils/messagePeople'
 import {
   saveAnswerFeedback,
   type FeedbackClassification,
@@ -20,20 +21,17 @@ interface PendingSave extends FeedbackText {
   relatedMemoryIds: number[]
 }
 
-/** The text of the person's message before the answer with this id. */
-function questionBefore(messages: Message[], messageId: number): string {
-  const answerAt = messages.findIndex((m) => m.backendMessageId === messageId)
-  for (let i = answerAt - 1; i >= 0; i--) {
-    const message = messages[i]
-    if (message.role === 'user') {
-      return message.parts
-        .filter((p) => p.type === 'text' && p.content)
-        .map((p) => (p.content ?? '').trim())
-        .filter(Boolean)
-        .join('\n')
-    }
-  }
-  return ''
+/** The text of the question the answer with this id replies to. */
+function questionTextBefore(messages: Message[], messageId: number): string {
+  const question = questionBefore(
+    messages,
+    messages.findIndex((m) => m.backendMessageId === messageId)
+  )
+  return (question?.parts ?? [])
+    .filter((p) => p.type === 'text' && p.content)
+    .map((p) => (p.content ?? '').trim())
+    .filter(Boolean)
+    .join('\n')
 }
 
 function feedbackToasts() {
@@ -224,7 +222,7 @@ export function useAnswerFeedback(messages: () => Message[]) {
     dialog.fullText.value = text.trim()
     dialog.segments.value = parts.length > 0 ? parts : [text.trim()]
     dialog.messageId.value = id ?? null
-    dialog.userMessage.value = id ? questionBefore(messages(), id) : ''
+    dialog.userMessage.value = id ? questionTextBefore(messages(), id) : ''
     dialog.open.value = true
   }
 

@@ -732,7 +732,8 @@ export const useHistoryStore = defineStore('history', () => {
             loadedMessages,
             messages.value,
             protectedTurnIds(messages.value, idsAtFetch, liveIdsAtFetch),
-            silent && wasTogether && shared.isOpen(chatId) ? useAuthStore().user?.id : undefined
+            silent && wasTogether && shared.isOpen(chatId) ? useAuthStore().user?.id : undefined,
+            response.pagination?.hasMore === false
           )
         } else {
           messages.value = withOlderRows(loadedMessages, messages.value)

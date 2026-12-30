@@ -16,6 +16,10 @@ export interface MessagePeople {
   unanswered: boolean
   /** Its person took the message back, or stopped its answer. */
   stopped: boolean
+  /** Its person wrote to the others in the chat, not to the AI: no answer comes, and none is missing. */
+  amongPeople?: boolean
+  /** Nobody called the AI, so most likely no answer comes: it shows once the server starts one. */
+  unasked?: boolean
   /** The answer asked its person something: nobody else can go on with it. */
   asksPerson?: boolean
 }
@@ -33,6 +37,7 @@ export interface ApiMessagePeople {
   waiting?: boolean | null
   unanswered?: boolean | null
   stopped?: boolean | null
+  amongPeople?: boolean | null
 }
 
 /** A row outside such a chat has neither an author nor a person it answers. */
@@ -48,6 +53,7 @@ export function peopleFields(row: ApiMessagePeople): PeopledMessage {
       waiting: row.waiting === true,
       unanswered: row.unanswered === true,
       stopped: row.stopped === true,
+      ...(row.amongPeople ? { amongPeople: true } : {}),
     },
   }
 }

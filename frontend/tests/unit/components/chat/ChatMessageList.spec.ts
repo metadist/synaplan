@@ -93,6 +93,19 @@ describe('ChatMessageList', () => {
     expect(wrapper.findAllComponents({ name: 'RunKeepGoing' })).toHaveLength(1)
   })
 
+  it('announces an answer nobody asked for only once the server writes one', async () => {
+    const people = { ...ownPeople('assistant', 1, 9), unasked: true }
+    const coming = message('local-2', 'assistant', { people, isStreaming: true })
+    const wrapper = mountList({ groups: [{ label: 'Today', messages: [question, coming] }] })
+    const row = () => wrapper.findAllComponents({ name: 'ChatMessage' })[1].element.parentElement
+
+    await wrapper.setProps({ processingStatus: 'started' })
+    expect(row()?.classList.contains('hidden')).toBe(true)
+
+    await wrapper.setProps({ processingStatus: 'classifying' })
+    expect(row()?.classList.contains('hidden')).toBe(false)
+  })
+
   it('hands each action of a row up with the message it came from', () => {
     const wrapper = mountList()
     const row = wrapper.findAllComponents({ name: 'ChatMessage' })[1]

@@ -112,6 +112,7 @@
 
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import ChatInput from '@/components/ChatInput.vue'
 import ChatAccessErrorBanner from '@/components/ChatAccessErrorBanner.vue'
 import ChatComposerBanner from '@/components/chat/ChatComposerBanner.vue'
@@ -137,10 +138,11 @@ import { hasPendingIapRedemption } from '@/services/nativeIap'
 import { useAuthStore } from '@/stores/auth'
 import { useChatsStore } from '@/stores/chats'
 import { useGuestStore } from '@/stores/guest'
-import { useHistoryStore } from '@/stores/history'
+import { useHistoryStore, type Message } from '@/stores/history'
 import { useIncognitoStore } from '@/stores/incognito'
 import { useSharedChatStore } from '@/stores/sharedChat'
 import { isOwnTurn } from '@/utils/messagePeople'
+import { quoteOfAnswer } from '@/utils/quoteOfAnswer'
 
 /**
  * The bottom of a chat: the shared-chat banner, the chat's files, the
@@ -169,6 +171,7 @@ const emit = defineEmits<{
 
 const ChatFilePreview = defineAsyncComponent(() => import('@/components/chat/ChatFilePreview.vue'))
 
+const { t } = useI18n()
 const chatsStore = useChatsStore()
 const authStore = useAuthStore()
 const guestStore = useGuestStore()
@@ -242,5 +245,11 @@ function closePreview(): void {
 /** The live composer, or null while a read-only viewer has none. */
 const composer = computed<ComposerHandle | null>(() => input.value)
 
-defineExpose({ input: composer })
+/** The next message is about this answer. */
+function replyTo(message: Message): void {
+  pendingQuote.value = quoteOfAnswer(message, t('chat.together.anAnswer'))
+  input.value?.textareaRef?.focus()
+}
+
+defineExpose({ input: composer, replyTo })
 </script>

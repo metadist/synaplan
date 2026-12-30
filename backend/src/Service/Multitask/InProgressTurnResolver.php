@@ -36,7 +36,8 @@ final readonly class InProgressTurnResolver
      * message with status 'processing' — the OUT row is only written when the
      * turn completes, so an inbound-and-processing tail means the assistant is
      * still working. In a chat several people write in, messages that get
-     * their answer later or none may stand behind it.
+     * their answer later or none may stand behind it, and what people said to
+     * each other.
      *
      * @param list<Message> $messages oldest first
      * @param int|null      $askerId  only a turn this person asked for; null for anybody's
@@ -78,7 +79,8 @@ final readonly class InProgressTurnResolver
     {
         return 'IN' === $message->getDirection()
             && null !== $message->getMeta(MessageMeta::KEY_SHARED)
-            && \in_array($message->getStatus(), [Message::STATUS_WAITING, Message::STATUS_UNANSWERED, 'cancelled'], true);
+            && (null !== $message->getMeta(MessageMeta::KEY_AMONG_PEOPLE)
+                || \in_array($message->getStatus(), [Message::STATUS_WAITING, Message::STATUS_UNANSWERED, 'cancelled'], true));
     }
 
     /**

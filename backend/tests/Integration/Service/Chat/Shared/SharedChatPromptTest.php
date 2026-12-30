@@ -187,7 +187,7 @@ final class SharedChatPromptTest extends KernelTestCase
             caller: new StreamCaller($person, 'en'),
             chatId: (string) $this->chat->getId(),
             trackId: (string) random_int(1, 2_000_000_000),
-            input: new StreamUserInput($text),
+            input: new StreamUserInput($text, asksAi: true),
             options: $options ?? new StreamTurnOptions(fixedTaskPromptTopic: 'general'),
         );
         ob_start();

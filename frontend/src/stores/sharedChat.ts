@@ -44,6 +44,8 @@ export const useSharedChatStore = defineStore('sharedChat', () => {
     () => chatId.value !== null && chatId.value === chats.activeChatId && !incognito.active
   )
   const readerId = computed(() => auth.user?.id ?? null)
+  /** Who else may write here now. While there is somebody, the AI answers only when it is asked. */
+  const others = computed(() => (active.value ? people.writersBut(readerId.value) : []))
 
   function clear(): void {
     chatId.value = null
@@ -105,6 +107,7 @@ export const useSharedChatStore = defineStore('sharedChat', () => {
     askedAgain,
     active,
     readerId,
+    others,
     isOpen,
     opened,
     clear,

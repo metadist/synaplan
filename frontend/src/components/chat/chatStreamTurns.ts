@@ -25,6 +25,7 @@ import type { UserMemory } from '@/services/api/userMemoriesApi'
 import { incognitoHistory } from '@/utils/incognitoHistory'
 import { recordThenShow } from '@/services/chat/recordThenShow'
 import { userTextBefore } from '@/utils/chatTurns'
+import { mayNameAi } from '@/utils/mention'
 import { isOwnTurn } from '@/utils/messagePeople'
 import { createSmoothStream, type SmoothStream } from '@/utils/smoothStream'
 import { stripThinkingBlocks } from '@/utils/stripThinkingBlocks'
@@ -39,6 +40,8 @@ export interface StreamTurnOptions {
   fileIds?: number[]
   voiceReply?: boolean
   isAgain?: boolean
+  /** Sent by a control that asks the AI: it is answered whoever else is in the chat. */
+  asksAi?: boolean
   /** Record this answer as a version once the server has saved it. */
   linkVersion?: VersionLink
   ragGroupKey?: string
@@ -227,6 +230,17 @@ export function memberTurnFor(
         ctx.shared.askedAgain.delete(turn.trackId)
         void hooks.reloadEditedTranscript(chatId)
       },
+      saidToOthers: () => {
+        void ctx.shared.loadMembers()
+        // A new wording has gone into the message it changes; and a page that
+        // did not know of the others yet has to learn that they are here.
+        if (linkVersion?.kind === 'edit' || !ctx.shared.active) {
+          ctx.shared.askedAgain.delete(turn.trackId)
+          void hooks.reloadEditedTranscript(chatId)
+        } else {
+          ctx.shared.lookNow()
+        }
+      },
       busyRefused: (text) => refuseBusyTurn(text, ctx.t, hooks.chatInput(), busyCurrent),
       scheduleMemoryPoll: (messageId) => {
         // Nothing is remembered from a chat several people write in.
@@ -252,11 +266,26 @@ export function memberTurnFor(
  * in a chat several people write in. A question that was stored before, or is
  * asked again, keeps the turn it has.
  */
-export function notePeople(ctx: TurnContext, canvas: StreamCanvas, trackId: number): void {
+export function notePeople(
+  ctx: TurnContext,
+  canvas: StreamCanvas,
+  trackId: number,
+  asked: { text: string; options?: StreamTurnOptions }
+): void {
   const { messages } = ctx.history
   const answer = messages.find((message) => message.id === canvas.messageId)
   if (!answer || !ctx.shared.active) return
   answer.people = ctx.shared.peopleOfNewTurn('assistant', trackId)
+  const { asksAi, isAgain, attach, linkVersion, quotedMessageId } = asked.options ?? {}
+  const stored = (id: number | undefined) => messages.find((row) => row.backendMessageId === id)
+  const repliesToAi = quotedMessageId && stored(quotedMessageId)?.role !== 'user'
+  const rewords = linkVersion && !stored(linkVersion.previousId)?.people?.amongPeople
+  const calledOtherwise = asksAi || isAgain || attach || rewords || repliesToAi
+  const { others } = ctx.shared
+  const names = others.map((person) => person.name)
+  if (answer.people && !calledOtherwise && !mayNameAi(asked.text, names)) {
+    answer.people.unasked = others.length > 0
+  }
   const own = messages.filter((row) => row !== answer && isOwnTurn(row, ctx.shared.readerId))
   const question = own.at(-1)
   if (question?.role === 'user' && question.backendMessageId === undefined) {
@@ -291,6 +320,7 @@ export function memberStreamRequest(
     fileIds: options?.fileIds || [],
     voiceReply: options?.voiceReply,
     isAgain: options?.isAgain,
+    asksAi: options?.asksAi,
     againOf: options?.linkVersion?.kind === 'again' ? options.linkVersion.previousId : undefined,
     editOf: options?.linkVersion?.kind === 'edit' ? options.linkVersion.previousId : undefined,
     ragGroupKey: options?.ragGroupKey,

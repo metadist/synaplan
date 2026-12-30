@@ -152,16 +152,18 @@ export function mergeHydrationWithStreamingTail(
  *
  * `writerId` is set when the open chat, one several people write in, is read
  * again: then others may have written below the reader's own turn, and the
- * server's order holds ({@link mergeSharedTranscript}).
+ * server's order holds ({@link mergeSharedTranscript}). `isWholeChat` says that
+ * the server has nothing older than what was loaded.
  */
 export function mergedTranscript(
   loaded: Message[],
   current: Message[],
   protectedIds: ReadonlySet<string>,
-  writerId?: number
+  writerId?: number,
+  isWholeChat = false
 ): Message[] {
   if (writerId !== undefined) {
-    return mergeSharedTranscript(loaded, current, protectedIds, writerId)
+    return mergeSharedTranscript(loaded, current, protectedIds, writerId, isWholeChat)
   }
   if (current.some(isLiveStream) || protectedIds.size > 0) {
     return mergeHydrationWithStreamingTail(loaded, current, protectedIds)

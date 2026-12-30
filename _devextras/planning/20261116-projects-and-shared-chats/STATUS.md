@@ -6392,3 +6392,48 @@ The flag migration that turns projects and mails as files on is #3778.
     writer has it open, difficult names, five languages at 320 px.
   - **For PJ20:** a project itself cannot be shared yet, so "the chat leaves
     its project" has a test and no walk with a member of the project.
+- **PJ59: the AI answers when it is asked** (branch
+  `feat/projects-ai-when-asked`, the same flag, off). G39 met.
+  - **The rule** is `03` §24.1. `ProjectChatAddressing` reads the text
+    (handles in any casing; quotes, code and pasted text left out),
+    `TalkAmongPeople` decides for a turn, `ChatMembers::othersWhoMayWrite()`
+    says who else may write now. `MessageProcessor` and `TurnDispatcher` are
+    unchanged.
+  - **The corpus of G39**: 60 messages, twelve in each of five languages, in
+    `ProjectChatAddressingTest`.
+  - **A message for the others** is stored with `among_people`, seen live,
+    does not wait for a running answer, and calls no chat model. The stream
+    ends with `message_stored` (owner's yes, 2026-12-30: a new end event in
+    the existing stream, no new route, no schema change).
+  - **The board** learns from it, the owner's messages only (owner's
+    decision, 2026-12-30, until PJ20), with the line and Undo under the
+    message.
+  - **What the AI reads later:** the messages stand in the history with the
+    names in front. Between two answers people can say a lot, so in a chat of
+    several people up to 12,000 characters stand in for a summary that is not
+    written yet (3,000 in any other chat). No model is called for it.
+  - **On the screen:** `@` lists the AI, the people and the files in one
+    list; "Reply" under an answer; the line above the message field says how
+    to ask the AI. An ordinary chat and a project chat of one person are
+    unchanged.
+  - **Left as it is:** a call over the voice gateway and the older routes
+    `/messages/send` and `/messages/enqueue` speak to the AI by themselves.
+  - **Walked by hand** (2026-12-30, two accounts side by side): talk, `@AI`,
+    person plus AI, quote and code, edit in both directions, Again, Reply,
+    a reply to a person, a file without text, `/search`, the list by keyboard,
+    five languages at 320 px in dark, somebody removed, a reader. With a real
+    model: the board line and Undo under a message, words to the others
+    during an answer, a question that waits, the AI knowing what it had not
+    answered. An app without the new event neither hangs nor shows an error.
+    Found and fixed there: the "Just a moment" of an answer nobody asked for,
+    "Stopped" under words to the others, and a resting mouse that picked a
+    row of the `@` list.
+  - **Not tested:** a recording without text by microphone, and the native
+    apps on a device.
+    The project brief is not updated from talk alone.
+  - **Review** (2026-12-30). Fixed: a handle between two quotes was lost; a
+    text full of backticks held the chat for seconds; nothing slowed down a
+    script that writes to the others (`PROJECTS_TALK_LIMIT`, 60 a minute);
+    `/tts`, `/docs`, "Summarize", a spoken reply, starter and saved prompts
+    got no answer; a person called "Ki" could not be spoken to; after an edit
+    of the first message the others saw both versions until a reload.

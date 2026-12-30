@@ -16,6 +16,9 @@
       <span v-if="writers.length > 1" class="sr-only sm:not-sr-only sm:mr-1 txt-primary">
         {{ $t('chat.together.writers', { names }) }}
       </span>
+      <span v-if="shared.others.length > 0" class="mr-1 txt-primary" data-testid="together-ask-ai">
+        {{ $t('chat.together.askAi', { handle: aiHandle }) }}
+      </span>
       <span>{{ $t('chat.together.notUsed') }}</span>
     </p>
   </div>
@@ -25,13 +28,15 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import UserAvatar from '@/components/common/UserAvatar.vue'
+import { useMentionTargets } from '@/composables/useMentionTargets'
 import { useSharedChatStore } from '@/stores/sharedChat'
 
-/** Above the composer of a chat several people write in: who they are, and what is not used here. */
+/** Above the composer of a chat several people write in: who they are, how to ask the AI, and what is not used here. */
 const SHOWN = 4
 
 const { t } = useI18n()
 const shared = useSharedChatStore()
+const { aiHandle } = useMentionTargets()
 
 const writers = computed(() =>
   shared.active ? shared.members.filter((one) => one.role !== 'former') : []

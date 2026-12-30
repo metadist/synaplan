@@ -42,6 +42,7 @@ final class ChatTurnJob
             'fileIds' => $turn->input->fileIds,
             'continueMessageId' => $turn->input->continueMessageId,
             'editOf' => $turn->input->editOf,
+            'asksAi' => $turn->input->asksAi,
             'quote' => null === $quote ? null : ['text' => $quote->text, 'messageId' => $quote->messageId],
             'options' => [
                 'reasoning' => $turn->options->reasoning,
@@ -92,6 +93,7 @@ final class ChatTurnJob
                 quote: $quote,
                 waitingMessageId: is_int($payload['waitingMessageId'] ?? null) ? $payload['waitingMessageId'] : null,
                 editOf: is_int($payload['editOf'] ?? null) && $payload['editOf'] > 0 ? $payload['editOf'] : null,
+                asksAi: true === ($payload['asksAi'] ?? false),
             ),
             options: new StreamTurnOptions(
                 reasoning: true === ($options['reasoning'] ?? false),

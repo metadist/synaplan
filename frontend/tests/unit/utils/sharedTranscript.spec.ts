@@ -45,6 +45,14 @@ describe('mergeSharedTranscript', () => {
     expect(merged[1].backendMessageId).toBe(11)
   })
 
+  it('drops the old version of an edited first message, and keeps rows from further up', () => {
+    const shown = [row(10, 'user', BEN, 7, 1), row(11, 'user', ANA, 1, 2)]
+    const loaded = [row(11, 'user', ANA, 1, 2), row(12, 'user', BEN, 8, 4)]
+    const whole = mergeSharedTranscript(loaded, shown, new Set(), ANA, true)
+    expect(ids(whole)).toEqual(['backend-11', 'backend-12'])
+    expect(ids(merge(loaded, shown))).toEqual(['backend-10', 'backend-11', 'backend-12'])
+  })
+
   it('puts the stream in place of the row it already has', () => {
     const live = row('a', 'assistant', ANA, 1, 3, { isStreaming: true, backendMessageId: 12 })
     const merged = merge([row(11, 'user', ANA, 1, 2), row(12, 'assistant', ANA, 1, 3)], [live])

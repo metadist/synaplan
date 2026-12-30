@@ -18,6 +18,7 @@ import {
   progressHandlers,
 } from './handlers/progress'
 import { taskHandlers } from './handlers/tasks'
+import { storedHandlers } from './handlers/stored'
 import { waitingHandlers } from './handlers/waiting'
 import { endsTurn } from './turnEnd'
 import type { ContinueTurn, GuestTurn, MemberTurn, StreamHandlers, StreamTurn } from './streamTurn'
@@ -39,6 +40,7 @@ const memberHandlers: StreamHandlers<MemberTurn> = {
   ...chatRunHandlers,
   ...memberCompletionHandlers,
   ...waitingHandlers,
+  ...storedHandlers,
 }
 
 const guestTurnHandlers: StreamHandlers<GuestTurn> = {

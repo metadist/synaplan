@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Message;
 
 use App\Entity\Message;
+use App\Entity\MessageMeta;
 use App\Repository\MessageRepository;
 
 /**
@@ -88,7 +89,8 @@ final readonly class TurnVersions
 
     /**
      * What the edited question replaces: the turns this person had after the
-     * old one. What others wrote meanwhile stays.
+     * old one. What others wrote meanwhile stays, and so does what this person
+     * said to them.
      *
      * @return list<Message>
      */
@@ -98,7 +100,8 @@ final readonly class TurnVersions
             $this->messages->findBy(['chatId' => $oldQuestion->getChatId()]),
             static fn (Message $message): bool => $message->getId() > $oldQuestion->getId()
                 && $message->getId() < $newQuestion->getId()
-                && Message::personOf($message) === Message::personOf($newQuestion),
+                && Message::personOf($message) === Message::personOf($newQuestion)
+                && null === $message->getMeta(MessageMeta::KEY_AMONG_PEOPLE),
         ));
     }
 }

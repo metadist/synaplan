@@ -6,6 +6,7 @@ namespace App\Service\Message;
 
 use App\AI\Exception\ChatFailureReason;
 use App\Entity\Message;
+use App\Entity\MessageMeta;
 use App\Repository\SearchResultRepository;
 use App\Service\Auth\ProviderDiagnosticsAccess;
 use App\Service\Chat\Shared\SharedChats;
@@ -99,7 +100,7 @@ final readonly class MessageApiFormatter
     }
 
     /**
-     * @return array{authorId: ?int, replyTo: ?int, trackId: int, waiting: bool, unanswered: bool, stopped: bool}
+     * @return array{authorId: ?int, replyTo: ?int, trackId: int, waiting: bool, unanswered: bool, stopped: bool, amongPeople: bool}
      */
     private static function people(Message $message): array
     {
@@ -111,6 +112,7 @@ final readonly class MessageApiFormatter
             'waiting' => Message::STATUS_WAITING === $message->getStatus(),
             'unanswered' => Message::STATUS_UNANSWERED === $message->getStatus(),
             'stopped' => 'cancelled' === $message->getStatus(),
+            'amongPeople' => null !== $message->getMeta(MessageMeta::KEY_AMONG_PEOPLE),
         ];
     }
 

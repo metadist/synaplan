@@ -38,6 +38,27 @@ This section is newer than everything below and wins where they differ. It
 is in English because text that leaves the chat is English from now on
 (owner's rule); the older sections stay as they are.
 
+### Update 2026-12-30 — PJ59, the AI answers when it is asked
+
+Built, behind `PROJECTS.SHARING_ENABLED`, off. Detail: `STATUS.md`,
+2026-12-30; the rule: `03` §24.1. What to know before you write there:
+
+- **Three places decide, each one thing.** `ProjectChatAddressing` whether
+  a text names the AI (no model, no database), `TalkAmongPeople` whether a
+  turn gets an answer, `ChatMembers::othersWhoMayWrite()` who else may write
+  now. PJ20 reaches the rule by extending the last one, nothing else.
+- **It is asked while the chat is locked, for every message**, and never
+  remembered. A message for the others does not wait for a running answer.
+- **`among_people` marks such a message** (`MessageMeta`). Whoever looks for
+  "the last question" of a chat has to pass it over.
+- **Whose words fill the board** is decided in `ProjectBoardDispatcher::afterTalk()`
+  for talk and in `StreamTurnFinisher::afterReply()` for answered turns: the
+  owner's only. PJ20 has to change both, and `ProjectBoardExchange`.
+- **A control that asks the AI sends `asksAi=1`.** A new button that starts
+  an answer needs it, or it stays silent where others may write.
+- **`TalkAmongPeople` needs the names of the others** to tell "@Ki Nguyen"
+  from "@KI". Whoever extends `othersWhoMayWrite()` keeps them in it.
+
 ### Update 2026-12-29 — PJ89, forged calendar files
 
 Built, behind the same flag, off. Detail: `STATUS.md`, 2026-12-29; the

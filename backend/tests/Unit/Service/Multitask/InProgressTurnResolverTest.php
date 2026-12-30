@@ -91,6 +91,16 @@ final class InProgressTurnResolverTest extends TestCase
         self::assertSame(10, $result['questionId'] ?? null);
     }
 
+    /** What people say to each other while an answer is written is stored as complete and does not hide it. */
+    public function testFindsTheRunningTurnBehindWhatPeopleSaidToEachOther(): void
+    {
+        $this->store->method('loadCards')->with(10)->willReturn([['nodeId' => 'n1', 'capability' => 'chat', 'kind' => 'text', 'state' => 'running']]);
+        $talk = $this->message('IN', 'complete', 11)->setMeta('shared', '1')->setMeta('among_people', '1');
+
+        self::assertSame(10, $this->resolver->resolve([$this->message('IN', 'processing', 10), $talk])['questionId'] ?? null);
+        self::assertNull($this->resolver->resolve([$this->message('IN', 'processing', 10), $this->message('IN', 'complete', 11)->setMeta('shared', '1')]));
+    }
+
     /** An ordinary chat: a question that never ended does not come back once a later one was stopped. */
     public function testAStoppedMessageOfAnOrdinaryChatIsTheEnd(): void
     {

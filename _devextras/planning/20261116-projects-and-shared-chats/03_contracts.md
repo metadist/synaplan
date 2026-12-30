@@ -1680,6 +1680,27 @@ otherwise:
 - One run per chat and the queue of §6.1 stay.
 - `ProjectChatAddressing` is a rule class without a model. The corpus of
   G39 runs against it.
+- **Built (PJ59).** "Members who can write" counts accounts that may write
+  at that moment; readers and switched-off accounts do not count. A file or
+  a recording without a word is for the others. "Again", "Retry", a step of
+  a plan, a tool, and a new wording of a question to the AI ask the AI
+  (`asksAi=1`, `againOf`, `editOf`). A message that names a person and the
+  AI is answered; a reply to an answer that begins with `@Name` is for that
+  person.
+- A command the server knows (`/pic`, `/tts`, `/docs` and the like), a
+  request to summarize a document, a spoken reply and a starter or saved
+  prompt ask the AI too. `@Whole Name` of a person is taken out before the
+  handles are read, so somebody called "Ki" or "Ai" can be spoken to.
+- **How fast:** one person writes at most 60 messages without an answer per
+  minute, over all chats (`PROJECTS_TALK_LIMIT`, `0` = no limit). What comes
+  faster is not stored; the stream ends with `error`, `code: server_busy`,
+  and the app puts the text back into the message field.
+- **The stream** of a message without an answer ends with `message_stored`
+  (`messageId`, `chatId`, `trackId`). `GET /chats/{id}/messages` has
+  `amongPeople: true` on it. A client that does not know the event sees a
+  stream that ends without an answer and reads the chat again.
+- When such a message is changed, it gets the new words in its place, or an
+  answer when it names the AI now.
 
 ### 24.2 Which model (§0 #140)
 

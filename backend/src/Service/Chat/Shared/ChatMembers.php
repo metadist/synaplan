@@ -83,6 +83,32 @@ final readonly class ChatMembers
     }
 
     /**
+     * Everybody but this person who may write in the chat now: its owner and
+     * whoever has "Can write", but no account that is switched off. Who only
+     * reads the chat is not among them. This is what makes a chat one of
+     * several people for the AI ({@see TalkAmongPeople}).
+     *
+     * @return array<int, string> their names as the chat shows them, by user id
+     */
+    public function othersWhoMayWrite(Chat $chat, int $personId): array
+    {
+        $people = $this->mayWrite($chat);
+        // Nobody else was let in: the chat of its owner, whoever else wrote there once.
+        if ([] === $people) {
+            return [];
+        }
+        $others = array_diff([$chat->getUserId(), ...$people], [$personId]);
+        $names = [];
+        foreach ([] === $others ? [] : $this->users->findBy(['id' => array_values(array_unique($others))]) as $user) {
+            if ($user->isActive()) {
+                $names[(int) $user->getId()] = WriterNames::of($user);
+            }
+        }
+
+        return $names;
+    }
+
+    /**
      * @return list<int> everybody with "Can write", by themselves or through a group
      */
     private function mayWrite(Chat $chat): array
