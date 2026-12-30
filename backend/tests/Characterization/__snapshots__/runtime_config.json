@@ -65,6 +65,12 @@
                 "isMobileApp": "bool",
                 "platform": "string"
             },
+            "cloud_files": {
+                "glyphs": {
+                    "bird": "null",
+                    "bird_eyes": "null"
+                }
+            },
             "features": {
                 "agentsEnabled": "bool",
                 "bundleEnabled": "bool",
@@ -325,6 +331,12 @@
                 "isMobileApp": "bool",
                 "platform": "string"
             },
+            "cloud_files": {
+                "glyphs": {
+                    "bird": "null",
+                    "bird_eyes": "null"
+                }
+            },
             "features": {
                 "agentsEnabled": "bool",
                 "bundleEnabled": "bool",
@@ -584,6 +596,12 @@
                 "appVersion": "null",
                 "isMobileApp": "bool",
                 "platform": "string"
+            },
+            "cloud_files": {
+                "glyphs": {
+                    "bird": "null",
+                    "bird_eyes": "null"
+                }
             },
             "features": {
                 "agentsEnabled": "bool",

@@ -11,10 +11,11 @@ use App\Module\Contract\ModuleStatus;
 use App\Service\File\CloudFilesConfig;
 
 /**
- * Searchable state for files that came from a cloud (the bird).
+ * Searchable state for files that came from a cloud (the bird), and watches.
  *
- * Off by default. The status call, the file detail and source events answer
- * 404 while it is off, and the cloud's capability list omits them.
+ * On by default. The status call, the file detail and source events answer
+ * 404 while an administrator has it off, and the cloud's capability list
+ * omits them then.
  */
 final class CloudFilesModule implements FeatureModuleInterface
 {
