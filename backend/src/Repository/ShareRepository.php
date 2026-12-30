@@ -328,6 +328,29 @@ class ShareRepository extends ServiceEntityRepository
         return $this->count(['resourceKind' => $kind, 'resourceId' => $resourceId]) > 0;
     }
 
+    /**
+     * Which of these resources are shared with anybody at all.
+     *
+     * @param list<string> $resourceIds
+     *
+     * @return list<string> resource ids
+     */
+    public function sharedAmong(string $kind, array $resourceIds): array
+    {
+        if ([] === $resourceIds) {
+            return [];
+        }
+
+        return array_map(strval(...), $this->createQueryBuilder('s')
+            ->select('DISTINCT s.resourceId')
+            ->where('s.resourceKind = :kind')
+            ->andWhere('s.resourceId IN (:ids)')
+            ->setParameter('kind', $kind)
+            ->setParameter('ids', $resourceIds)
+            ->getQuery()
+            ->getSingleColumnResult());
+    }
+
     public function deleteByResource(string $kind, string $resourceId): void
     {
         $this->createQueryBuilder('s')

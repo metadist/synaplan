@@ -50,21 +50,18 @@ final readonly class ProjectChatMembership
      */
     public function move(Chat $chat, ?string $projectUuid): void
     {
-        $left = $chat->getProjectId();
-        if (null === $projectUuid || '' === $projectUuid) {
-            $chat->setProjectId(null);
-            $this->chats->save($chat);
-            $this->leftProject($left, $chat);
-
-            return;
+        $projectId = null;
+        if (null !== $projectUuid && '' !== $projectUuid) {
+            $projectId = (int) $this->projectFor($projectUuid, $chat->getUserId())->getId();
+            if (Chat::SOURCE_WEB !== $chat->getSource()) {
+                throw ProjectException::invalid('Only web chats can join a project');
+            }
         }
-        $project = $this->projectFor($projectUuid, $chat->getUserId());
-        if (Chat::SOURCE_WEB !== $chat->getSource()) {
-            throw ProjectException::invalid('Only web chats can join a project');
+        ['moved' => $moved, 'left' => $left] = $this->chats->moveTo($chat, $projectId);
+        if (!$moved) {
+            throw ProjectException::notFound('Chat');
         }
-        $chat->setProjectId((int) $project->getId());
-        $this->chats->save($chat);
-        if ($left !== $chat->getProjectId()) {
+        if ($left !== $projectId) {
             $this->leftProject($left, $chat);
         }
     }

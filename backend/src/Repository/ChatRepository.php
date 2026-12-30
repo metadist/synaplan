@@ -265,6 +265,61 @@ class ChatRepository extends ServiceEntityRepository
     }
 
     /**
+     * {@see lockForWrite()}, and the chat as it is stored now. Where it
+     * belongs and who sees it are changed only under this lock.
+     *
+     * @return bool false when the chat is gone
+     */
+    public function holdAnew(Chat $chat): bool
+    {
+        if (!$this->lockForWrite((int) $chat->getId())) {
+            return false;
+        }
+        $this->getEntityManager()->refresh($chat);
+
+        return true;
+    }
+
+    /**
+     * Puts the chat into a project or, with null, out of every one. It reads
+     * the chat again first: shared in the meantime, it does not stay so in
+     * another project.
+     *
+     * @return array{moved: bool, left: int|null} moved is false when the chat is gone or somebody else's by now; left is the project it was in
+     */
+    public function moveTo(Chat $chat, ?int $projectId): array
+    {
+        if (null === $chat->getId()) {
+            $this->save($chat->setProjectId($projectId));
+
+            return ['moved' => true, 'left' => null];
+        }
+        $userId = $chat->getUserId();
+
+        return $this->getEntityManager()->wrapInTransaction(function () use ($chat, $projectId, $userId): array {
+            if (!$this->holdAnew($chat) || $chat->getUserId() !== $userId) {
+                return ['moved' => false, 'left' => null];
+            }
+            $left = $chat->getProjectId();
+            $this->save($chat->setProjectId($projectId));
+
+            return ['moved' => true, 'left' => $left];
+        });
+    }
+
+    /**
+     * The chat may have passed to somebody else since it was read: a turn
+     * that began before goes on in the chat of its new owner.
+     */
+    public function followOwner(Chat $chat): void
+    {
+        $chatId = (int) $chat->getId();
+        if ($chat->getUserId() !== ($this->findOwnerIdsByChatId([$chatId])[$chatId] ?? $chat->getUserId())) {
+            $this->getEntityManager()->refresh($chat);
+        }
+    }
+
+    /**
      * Owner of each of these chats; ids of deleted chats are absent.
      *
      * @param list<int> $ids

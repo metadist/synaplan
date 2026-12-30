@@ -1379,7 +1379,8 @@
         "saved_task": "Tarea guardada",
         "widget": "Widget de chat",
         "agent": "Agente",
-        "tool": "Herramienta"
+        "tool": "Herramienta",
+        "project": "Proyecto"
       },
       "manualHint": "Creado a mano en Synaplan, no desde el inicio de sesión.",
       "fromLoginHint": "Creado desde el inicio de sesión de la empresa.",

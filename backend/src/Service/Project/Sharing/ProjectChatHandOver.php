@@ -46,7 +46,10 @@ final readonly class ProjectChatHandOver
         $chats = $this->chats->findBy(['userId' => $userId, 'projectId' => $projectId]);
         $passed = [];
         foreach ($chats as $chat) {
-            $this->em->refresh($chat);
+            // Moved to another project in the meantime: it left by itself.
+            if (!$this->chats->holdAnew($chat) || $chat->getProjectId() !== $projectId || $chat->getUserId() !== $userId) {
+                continue;
+            }
             if ($chat->isProjectShared()) {
                 $passed[] = $chat;
             } else {

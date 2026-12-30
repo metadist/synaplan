@@ -51,6 +51,20 @@ final readonly class ProjectMembers
         return $this->shares->existsFor(self::KIND, $project->getUuid());
     }
 
+    /**
+     * {@see isShared()} for a list, with one question to the database.
+     *
+     * @param list<Project> $projects
+     *
+     * @return list<Project>
+     */
+    public function sharedAmong(array $projects): array
+    {
+        $shared = $this->shares->sharedAmong(self::KIND, array_map(static fn (Project $project): string => $project->getUuid(), $projects));
+
+        return array_values(array_filter($projects, static fn (Project $project): bool => \in_array($project->getUuid(), $shared, true)));
+    }
+
     /** Whether the person is a member now. The owner is none. */
     public function isMember(Project $project, int $userId): bool
     {
@@ -80,9 +94,7 @@ final readonly class ProjectMembers
         if (!$this->access->sharingExists()) {
             return [];
         }
-        $own = array_filter($this->projects->findByOwner($userId), fn (Project $project): bool => $this->worksIn($project, $userId));
-
-        return [...array_values($own), ...$this->projectsOf($userId)];
+        return [...$this->open($this->sharedAmong($this->projects->findByOwner($userId))), ...$this->projectsOf($userId)];
     }
 
     /** The project behind an address, when the person is a member of it. */
@@ -103,10 +115,7 @@ final readonly class ProjectMembers
         }
         $uuids = $this->shares->grantedByName($userId, $this->groupsOf($userId), self::KIND, Permission::Edit);
 
-        return array_values(array_filter(
-            $this->projects->findByUuids($uuids),
-            fn (Project $project): bool => $project->getUserId() !== $userId && $this->isOpen($project),
-        ));
+        return $this->open(array_filter($this->projects->findByUuids($uuids), static fn (Project $project): bool => $project->getUserId() !== $userId));
     }
 
     /**
@@ -148,6 +157,23 @@ final readonly class ProjectMembers
         }
 
         return $uuids;
+    }
+
+    /**
+     * The projects that are open now. Each owner is asked about once.
+     *
+     * @param array<Project> $projects
+     *
+     * @return list<Project>
+     */
+    private function open(array $projects): array
+    {
+        $isOpen = [];
+        foreach ($projects as $project) {
+            $isOpen[$project->getUserId()] ??= $this->isOpen($project);
+        }
+
+        return array_values(array_filter($projects, static fn (Project $project): bool => $isOpen[$project->getUserId()]));
     }
 
     /** Projects and sharing them are on for the owner: a member needs neither (§0 #237). */

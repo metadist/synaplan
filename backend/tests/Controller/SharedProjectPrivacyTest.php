@@ -120,6 +120,20 @@ final class SharedProjectPrivacyTest extends WebTestCase
         }
     }
 
+    public function testWhatTheOwnerRemovedBeforeStaysTheirs(): void
+    {
+        $this->item(ProjectItem::KIND_TASK, 'Zebra present for Ben', ProjectItem::SOURCE_MANUAL, null)->setState(ProjectItem::STATE_DROPPED);
+        $this->em->flush();
+        $this->shareProject($this->project, $this->ana, $this->ben);
+
+        foreach ([[$this->ben, []], [$this->ana, ['Zebra present for Ben']]] as [$reader, $expected]) {
+            $this->authenticateClient($this->client, $reader);
+            $this->client->request('GET', '/api/v1/projects/'.$this->project->getUuid().'/items?state=dropped');
+            self::assertResponseIsSuccessful();
+            self::assertSame($expected, array_column(json_decode((string) $this->client->getResponse()->getContent(), true)['items'], 'title'));
+        }
+    }
+
     public function testTheOwnerKeepsWhatIsTheirs(): void
     {
         $this->shareProject($this->project, $this->ana, $this->ben);

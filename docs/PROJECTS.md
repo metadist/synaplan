@@ -103,9 +103,9 @@ While several people write in a chat, nothing personal goes into it, for the own
 
 - a member reads the project, its files, notes and board, starts chats in it, adds and changes items, and writes in the chats that were shared with the project. The name, instructions, files, members and deleting the project stay with the owner. A member deletes their own notes, the owner any;
 - a chat is seen by its author only until they share it with the project (`PATCH /api/v1/projects/{id}/chats/{chatId}` with `sharedWithProject`). Its files and what the board took from it are private just as long. One item can be shown alone (`POST …/items/{itemId}/share`);
-- the first invitation makes everything that came out of the owner's chats so far private, and the status and the brief are written anew. `POST …/chats/share` shares all of one's own chats in the project at once;
+- the first invitation makes everything that came out of the owner's chats so far private, with what the owner had removed from the board, and the status and the brief are written anew. `POST …/chats/share` shares all of one's own chats in the project at once;
 - the plan and the switches of the owner count. A free account can be invited; everybody pays for their own messages;
-- `GET …/members` lists who is in, and through which group. A member leaves with `DELETE …/members/me`. A person whom a group brings in leaves the group, and the owner removes a group only as a whole;
+- `GET …/members` lists who is in, and through which group. A member leaves with `DELETE …/members/me`. A person whom a group brings in leaves the group, and the owner removes a group only as a whole. An answer somebody is waiting for in that moment is stored with its chat, in the account the chat belongs to by then;
 - who is out loses everything at once, the calendar address too. Their private chats go with them as ordinary chats; a chat they shared stays, belongs to the owner from then on, and keeps every name.
 
 Taking a chat back hides the chat. What is already on the board and in the files stays there.

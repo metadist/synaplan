@@ -42,6 +42,19 @@ final class ResourceKindRegistryTest extends TestCase
         );
     }
 
+    public function testTheFolderOfAProjectIsNoKnowledgeFolder(): void
+    {
+        $files = $this->createStub(FileRepository::class);
+        $files->method('existsForUserAndGroupKey')->willReturn(true);
+        $project = 'project:0b7e2c1a-5d3f-4a6b-8c9d-1e2f3a4b5c6d';
+        $files->method('getGroupCountsByUser')->willReturn([$project => 3, 'project:notes' => 1]);
+        $kind = new KnowledgeFolderKind($files, $this->folderLabels());
+
+        self::assertNull($kind->ownerId('7:'.$project));
+        self::assertSame(7, $kind->ownerId('7:project:notes'), 'An ordinary folder may be called that.');
+        self::assertSame(['7:project:notes'], array_map(static fn ($card) => $card->id, iterator_to_array($kind->listOwnedBy(7), false)));
+    }
+
     public function testAKnowledgeFolderCardCarriesTheOwnersLabelNextToTheKey(): void
     {
         $files = $this->createStub(FileRepository::class);

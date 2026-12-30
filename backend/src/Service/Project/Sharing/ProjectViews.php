@@ -9,7 +9,7 @@ use App\Entity\Project;
 use App\Entity\User;
 use App\Model\ProjectFileViewer;
 use App\Repository\ChatRepository;
-use App\Repository\UserRepository;
+use App\Service\Chat\Shared\WriterNames;
 use App\Service\Project\ProjectPresenter;
 use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectService;
@@ -27,7 +27,7 @@ final readonly class ProjectViews
         private ProjectDoor $door,
         private ProjectsAccess $access,
         private ChatRepository $chats,
-        private UserRepository $users,
+        private WriterNames $names,
         private ProjectFileSight $sight,
     ) {
     }
@@ -43,9 +43,17 @@ final readonly class ProjectViews
         $canCreate = $this->access->allows($user);
         $projects = $canCreate ? $this->projects->list($userId) : [];
         $joined = $this->members->projectsOf($userId);
+        $shared = $this->members->sharedAmong($projects);
+        // Every project of one owner has the same parts: asked once, however many there are.
+        $byOwner = [];
+        $views = [];
+        foreach ([...$projects, ...$joined] as $project) {
+            $byOwner[$project->getUserId()] ??= $this->byOwner($project->getUserId(), $userId);
+            $views[] = $this->view($project, $userId, \in_array($project, $shared, true), $byOwner[$project->getUserId()]);
+        }
 
         return [
-            'projects' => array_map(fn (Project $project): array => $this->project($project, $userId), [...$projects, ...$joined]),
+            'projects' => $views,
             'board' => $this->access->allowsBoard($user),
             'calendarFiles' => $this->access->allowsCalendar($user),
             'export' => $this->access->allowsExport($user),
@@ -58,16 +66,37 @@ final readonly class ProjectViews
      */
     public function project(Project $project, int $viewerId): array
     {
-        $ownerId = $project->getUserId();
-        $isOwner = $ownerId === $viewerId;
+        return $this->view($project, $viewerId, $this->members->isShared($project), $this->byOwner($project->getUserId(), $viewerId));
+    }
+
+    /**
+     * @param array<string, mixed> $byOwner {@see byOwner()}
+     *
+     * @return array<string, mixed>
+     */
+    private function view(Project $project, int $viewerId, bool $isShared, array $byOwner): array
+    {
+        $isOwner = $project->getUserId() === $viewerId;
 
         return [
             ...$this->presenter->project($project),
             // The pin is one column of the project and the owner's (§0 #238).
             'pinned' => $isOwner && $project->isPinned(),
             'role' => $isOwner ? self::OWNER : self::MEMBER,
-            'shared' => !$isOwner || $this->members->isShared($project),
-            'owner' => $isOwner ? null : ['id' => $ownerId, 'name' => $this->name($ownerId)],
+            'shared' => !$isOwner || $isShared,
+            ...$byOwner,
+        ];
+    }
+
+    /**
+     * What a project says that depends on its owner alone.
+     *
+     * @return array{owner: array{id: int, name: string}|null, board: bool, calendarFiles: bool, export: bool}
+     */
+    private function byOwner(int $ownerId, int $viewerId): array
+    {
+        return [
+            'owner' => $ownerId === $viewerId ? null : ['id' => $ownerId, 'name' => $this->names->byId([$ownerId])[$ownerId]],
             'board' => $this->door->has($ownerId, ProjectFeature::Board),
             'calendarFiles' => $this->door->has($ownerId, ProjectFeature::Calendar),
             'export' => $this->door->has($ownerId, ProjectFeature::Export),
@@ -87,7 +116,10 @@ final readonly class ProjectViews
      */
     public function chats(Project $project, int $viewerId): array
     {
-        return array_map(fn (Chat $chat): array => $this->chat($chat, $viewerId), $this->chats->visibleInProject((int) $project->getId(), $viewerId));
+        $chats = $this->chats->visibleInProject((int) $project->getId(), $viewerId);
+        $names = $this->names->byId(array_values(array_diff(array_unique(array_map(static fn (Chat $chat): int => $chat->getUserId(), $chats)), [$viewerId])));
+
+        return array_map(fn (Chat $chat): array => $this->chatView($chat, $viewerId, $names), $chats);
     }
 
     /**
@@ -95,17 +127,21 @@ final readonly class ProjectViews
      */
     public function chat(Chat $chat, int $viewerId): array
     {
-        $isOwn = $chat->getUserId() === $viewerId;
+        return $this->chatView($chat, $viewerId, $this->names->byId($chat->getUserId() === $viewerId ? [] : [$chat->getUserId()]));
+    }
+
+    /**
+     * @param array<int, string> $names of the people whose chats are not the viewer's
+     *
+     * @return array<string, mixed>
+     */
+    private function chatView(Chat $chat, int $viewerId, array $names): array
+    {
 
         return [
             ...$this->presenter->chat($chat),
             'shared' => $chat->isProjectShared(),
-            'owner' => $isOwn ? null : ['id' => $chat->getUserId(), 'name' => $this->name($chat->getUserId())],
+            'owner' => $chat->getUserId() === $viewerId ? null : ['id' => $chat->getUserId(), 'name' => $names[$chat->getUserId()]],
         ];
-    }
-
-    private function name(int $userId): string
-    {
-        return $this->users->find($userId)?->getDisplayName() ?? '';
     }
 }

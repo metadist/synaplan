@@ -10,6 +10,7 @@ use App\Repository\GroupMemberRepository;
 use App\Repository\GroupRepository;
 use App\Repository\ShareRepository;
 use App\Repository\UserRepository;
+use App\Service\Chat\Shared\WriterNames;
 use App\Service\Iam\AuditLogWriter;
 use App\Service\Iam\Permission;
 use App\Service\Project\ProjectException;
@@ -41,7 +42,7 @@ final readonly class ProjectMembership
         $through = $this->through($groupIds);
         $names = [];
         foreach ($this->users->findBy(['id' => [$ownerId, ...$this->members->idsOf($project)]]) as $user) {
-            $names[(int) $user->getId()] = $user->getDisplayName();
+            $names[(int) $user->getId()] = WriterNames::of($user);
         }
         // The owner first, then by name.
         asort($names, \SORT_STRING | \SORT_FLAG_CASE);

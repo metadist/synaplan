@@ -35,12 +35,13 @@ final readonly class ProjectVisibilityRepository
     /**
      * Before the first other person comes in: no chat is shared, and what
      * came out of a chat is the owner's alone, with everything that was read
-     * from such a file or changed by such a message. What the owner put
-     * into the project by hand is for everybody.
+     * from such a file or changed by such a message, and what they removed
+     * from the board. What the owner put into the project by hand is for
+     * everybody.
      */
     public function hideWhatChatsBrought(int $projectId, int $ownerId, string $groupKey): void
     {
-        $this->run('UPDATE BCHATS SET BPROJECTSHARED = 0 WHERE BPROJECTID = :project', ['project' => $projectId]);
+        $this->closeChats($projectId);
         $this->recordFolder($projectId, $ownerId, $groupKey);
         $this->run("UPDATE BPROJECTFILES SET BVISIBILITY = 'private', BADDEDBY = :owner WHERE BPROJECTID = :project AND BORIGIN IN ('chat', 'made')", ['project' => $projectId, 'owner' => $ownerId]);
         // A row written before the origin was kept says "upload" of a file a chat brought.
@@ -56,6 +57,7 @@ final readonly class ProjectVisibilityRepository
              SET i.BVISIBILITY = 'private', i.BCREATEDBY = :owner
              WHERE i.BPROJECTID = :project AND (
                  i.BSOURCEKIND = 'message'
+                 OR i.BSTATE = 'dropped'
                  OR (i.BSOURCEKIND = 'file' AND (f.BFILEID IS NULL OR f.BVISIBILITY = 'private'))
                  OR (i.BSOURCEKIND = 'manual' AND i.BSOURCEUID IS NOT NULL)
                  OR ".self::PRIVATE_TRACE.')',
@@ -162,6 +164,20 @@ final readonly class ProjectVisibilityRepository
                AND NOT EXISTS (SELECT 1 FROM BPROJECTFILES p WHERE p.BFILEID = f.BID)",
             ['project' => $projectId, 'owner' => $ownerId, 'folder' => $groupKey],
         );
+    }
+
+    /**
+     * Chat by chat, each by its own number: found through the project, a chat
+     * that is moved in the same moment is locked the other way round, and one
+     * of the two requests fails.
+     */
+    private function closeChats(int $projectId): void
+    {
+        $statement = $this->connection->prepare('SELECT BID FROM BCHATS WHERE BPROJECTID = :project AND BPROJECTSHARED = 1 ORDER BY BID');
+        $statement->bindValue('project', $projectId);
+        foreach ($statement->executeQuery()->fetchFirstColumn() as $chatId) {
+            $this->run('UPDATE BCHATS SET BPROJECTSHARED = 0 WHERE BID = :chat AND BPROJECTID = :project', ['chat' => (int) $chatId, 'project' => $projectId]);
+        }
     }
 
     /** @param array<string, int|string> $values */

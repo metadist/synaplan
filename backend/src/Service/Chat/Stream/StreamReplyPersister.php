@@ -182,7 +182,7 @@ final readonly class StreamReplyPersister
     {
         $id = $metadata[ChatLoopTurn::REPLY_ID] ?? null;
         $row = \is_int($id) ? $this->em->find(Message::class, $id) : null;
-        if (!$row instanceof Message || $row->getChatId() !== $state->chat?->getId() || $row->getUserId() !== $state->incoming()->getUserId() || 'OUT' !== $row->getDirection()) {
+        if (!$row instanceof Message || $row->getChatId() !== $state->chat?->getId() || Message::personOf($row) !== Message::personOf($state->incoming()) || 'OUT' !== $row->getDirection()) {
             return null;
         }
 

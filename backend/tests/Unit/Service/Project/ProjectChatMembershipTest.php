@@ -79,6 +79,14 @@ final class ProjectChatMembershipTest extends TestCase
         $access = $this->createStub(ProjectsAccess::class);
         $access->method('allowsOwner')->willReturn($allowed);
 
-        return new ProjectChatMembership($projects, $access, $this->createStub(ChatRepository::class), $this->createStub(\App\Service\Project\Brief\ProjectBriefDispatcher::class), $this->createStub(ProjectMembers::class));
+        $chats = $this->createStub(ChatRepository::class);
+        $chats->method('moveTo')->willReturnCallback(static function (Chat $chat, ?int $projectId): array {
+            $left = $chat->getProjectId();
+            $chat->setProjectId($projectId);
+
+            return ['moved' => true, 'left' => $left];
+        });
+
+        return new ProjectChatMembership($projects, $access, $chats, $this->createStub(\App\Service\Project\Brief\ProjectBriefDispatcher::class), $this->createStub(ProjectMembers::class));
     }
 }

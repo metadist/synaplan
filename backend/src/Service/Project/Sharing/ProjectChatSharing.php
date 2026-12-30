@@ -64,13 +64,26 @@ final readonly class ProjectChatSharing
         return $this->store($project, array_values(array_filter($chats, fn (Chat $chat): bool => !$this->isBlocked($chat))));
     }
 
+    /** @throws ProjectException 404 when the chat is not the person's any more */
     public function takeBack(Project $project, Chat $chat): void
     {
         if (!$chat->isProjectShared()) {
             return;
         }
-        $chat->shareWithProject(false);
-        $this->em->flush();
+        $userId = $chat->getUserId();
+        $isTaken = $this->em->wrapInTransaction(function () use ($chat, $userId): bool {
+            // Its person left the project in the meantime: the chat stays there.
+            if (!$this->chats->holdAnew($chat) || $chat->getUserId() !== $userId) {
+                return false;
+            }
+            $chat->shareWithProject(false);
+            $this->em->flush();
+
+            return true;
+        });
+        if (!$isTaken) {
+            throw ProjectException::notFound('Chat');
+        }
         $this->audit->record($chat->getUserId(), 'project.chat.unshared', ConversationKind::KEY, (string) $chat->getId(), ['project' => $project->getUuid()]);
         $this->writeAnew($project, [$chat]);
         $this->feedback->withdrawDerivedFromChat($chat);
@@ -86,7 +99,9 @@ final readonly class ProjectChatSharing
             $projectId = (int) $held->getId();
             $fresh = [];
             foreach ($chats as $chat) {
-                $this->em->refresh($chat);
+                if (!$this->chats->holdAnew($chat)) {
+                    continue;
+                }
                 // Moved or shared in the meantime.
                 if ($chat->getProjectId() !== $projectId || $chat->isProjectShared()) {
                     continue;

@@ -190,17 +190,13 @@ final readonly class ShareService
         string $ip,
     ): Share {
         $kind = $kindImpl->key();
-        $share = $this->shareRepository->findOneForSubject($kind, $resourceId, $subjectType, $subjectId);
-        if (null === $share) {
-            $share = new Share();
-            $share->setResourceKind($kind);
-            $share->setResourceId($resourceId);
-            $share->setSubjectType($subjectType);
-            $share->setSubjectId($subjectId);
-        }
-        $share->setPermission($level->value);
-        $share->setGrantedBy($actorId);
-        $store = fn () => $this->shareRepository->save($share);
+        $share = new Share();
+        // Looked up when it is stored: a kind that takes one invitation after the other then sees the one before.
+        $store = function () use (&$share, $kind, $resourceId, $subjectType, $subjectId, $level, $actorId): void {
+            $share = $this->shareRepository->findOneForSubject($kind, $resourceId, $subjectType, $subjectId)
+                ?? $share->setResourceKind($kind)->setResourceId($resourceId)->setSubjectType($subjectType)->setSubjectId($subjectId);
+            $this->shareRepository->save($share->setPermission($level->value)->setGrantedBy($actorId));
+        };
         $kindImpl instanceof PreparesEachGrant ? $kindImpl->grant($resourceId, $store) : $store();
 
         $this->auditLogWriter->record(

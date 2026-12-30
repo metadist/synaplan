@@ -6435,3 +6435,20 @@ owner decided the open questions the same day: §0 #55, #56, #99, #162 and
 - **Left for part 3:** the app. Until then sharing a project is API only.
 - **For PJ59:** the board and the brief learn from the owner's own messages
   only. Messages of members come with PJ59 or part 2.
+- **After the review:**
+  - What the owner had removed from the board before the first invitation is
+    private too. It was in the list of removed items and in the ZIP.
+  - Names come from `WriterNames`: an account without a name was called by its
+    mail address in the lists of members, projects and chats.
+  - `ChatRepository::holdAnew()`: where a chat belongs and who sees it change
+    under the lock of its row, read again first. A chat that moved, was shared
+    or passed to the owner in the same moment ended in the wrong project.
+  - An answer that ends after its person left is stored in the account of the
+    chat's new owner (`ProjectMessageMarkListener`), and a run of theirs ends
+    (`ChatWriters::mayGoOn()`).
+  - Two invitations of one person in the same moment are one, not an error.
+  - The list of projects asks once per owner, not once per project: 32
+    queries for 43 projects, 326 before.
+  - Part 3: after a member wrote in the shared chat of somebody else, the
+    page jumps to their own newest chat, because `ensureValidActiveChat()`
+    (`stores/chats.ts`) does not know chats that a project shares.
