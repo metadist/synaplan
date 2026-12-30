@@ -1222,6 +1222,67 @@ wait_for_service_health() {
     done
 }
 
+# The verdict on one service for the smoke test: healthy, or the reason it is
+# not.
+#
+# "starting" is not a verdict: it is Docker's healthcheck start window (up to
+# start_period, 300s for the backend), and it resolves to healthy or unhealthy
+# on its own. A smoke test run right after boot, which is exactly when one is
+# run, used to fail on it while the API was already answering.
+#
+# "created" is not one either. Compose creates every container first and starts
+# a service only once the services it depends on are healthy, so the worker and
+# the scheduler sit in "created" until the backend's healthcheck passes. A
+# check that came in that moment found no running container, reported
+# "worker is not running" half a second before the worker started, and failed
+# the build of a release. `ps -a` lists a created container, so it is waited
+# for like a starting one.
+#
+# Both wait up to the longest start_period; any other state fails at once.
+assert_service_healthy() {
+    local service="$1"
+    local timeout="${2:-300}"
+    local container_id status waited=0
+
+    while :; do
+        container_id="$(compose ps -a -q "$service" | head -n 1)"
+        [[ -n "$container_id" ]] || {
+            echo "$service has no container" >&2
+            return 1
+        }
+        status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$container_id")"
+        case "$status" in
+            healthy | running)
+                printf 'ok: %s\n' "$service"
+                return 0
+                ;;
+            starting | created)
+                if ((waited >= timeout)); then
+                    if [[ "$status" == created ]]; then
+                        echo "$service was not started after ${waited}s; a service it depends on never became healthy" >&2
+                    else
+                        echo "$service is still starting after ${waited}s; its healthcheck never passed" >&2
+                    fi
+                    return 1
+                fi
+                if ((waited % 30 == 0)); then
+                    if [[ "$status" == created ]]; then
+                        echo "$service is not started yet; waiting for the services it depends on"
+                    else
+                        echo "$service is starting; waiting for its healthcheck to decide"
+                    fi
+                fi
+                sleep 5
+                waited=$((waited + 5))
+                ;;
+            *)
+                echo "$service is $status" >&2
+                return 1
+                ;;
+        esac
+    done
+}
+
 latest_backup_path() {
     local link="$BACKUP_DIR/latest"
     local backup_root resolved
