@@ -14,10 +14,8 @@ class MessageRepository extends ServiceEntityRepository
 {
     private const FIRST_TEXTS_CHUNK = 500;
 
-    public function __construct(
-        ManagerRegistry $registry,
-        private readonly ChatMessagePurge $chatMessagePurge,
-    ) {
+    public function __construct(ManagerRegistry $registry)
+    {
         parent::__construct($registry, Message::class);
     }
 
@@ -966,19 +964,6 @@ class MessageRepository extends ServiceEntityRepository
             ->setMaxResults(1)
             ->getQuery()
             ->getOneOrNullResult();
-    }
-
-    /**
-     * Delete all messages for the given chat IDs, and their BMESSAGEMETA rows
-     * ({@see ChatMessagePurge}).
-     *
-     * @param array<int> $chatIds
-     *
-     * @return int Number of deleted messages
-     */
-    public function deleteByChatIds(array $chatIds): int
-    {
-        return [] === $chatIds ? 0 : $this->chatMessagePurge->deleteByChatIds($chatIds);
     }
 
     /**

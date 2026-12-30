@@ -4,111 +4,65 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
-use App\Entity\Message;
-use App\Entity\MessageMeta;
-use Doctrine\DBAL\Exception\DeadlockException;
-use Doctrine\DBAL\LockMode;
-use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Connection;
 
 /**
- * Deletes the messages of chats together with their BMESSAGEMETA rows.
+ * Deletes the messages of chats together with their BMESSAGEMETA rows. What
+ * else hangs on a message (its steps, its search results, the links to its
+ * files) goes with it by foreign key.
  *
- * Bulk DQL skips Doctrine orphanRemoval, and BMESSAGEMETA has no
- * ON DELETE CASCADE, so meta must be removed first (#1811).
- *
- * A worker can still write into a chat while it is deleted: the memory
+ * A worker can still write to a message while its chat is deleted: the memory
  * extraction stamps its outcome on the turn's messages after the memory is
- * saved. Each batch therefore locks the chat's messages before it deletes
- * anything and runs both deletes in that transaction. Meta written
- * meanwhile waits for the commit and then finds its message gone, instead
- * of landing between the two deletes and failing the message delete on the
- * meta's foreign key. A message added to the chat meanwhile waits as well
- * and is detached when the chat row goes, as before.
+ * saved. So the messages are locked before anything of them is deleted. Meta
+ * written meanwhile waits for the commit and then finds its message gone,
+ * instead of landing between the two deletes and failing the message delete
+ * on the meta's foreign key.
  *
- * The lock holds on one database node only. On a multi-writer cluster a
- * write from another node shows up as a deadlock at the latest on commit,
- * so a batch that deadlocks runs again and deletes what arrived.
+ * Both methods work in the transaction of the caller, who has locked the
+ * chats before ({@see ChatRepository::lockOwned()}), so no message is added.
  */
 final readonly class ChatMessagePurge
 {
     private const BATCH = 500;
-    private const ATTEMPTS = 3;
 
     public function __construct(
-        private EntityManagerInterface $em,
+        private Connection $connection,
     ) {
     }
 
     /**
-     * @param array<int> $chatIds
+     * @param list<int> $chatIds
      *
-     * @return int Number of deleted messages
+     * @return array<int, int> who wrote it, by message id; a message without an author is its account's
      */
-    public function deleteByChatIds(array $chatIds): int
+    public function lock(array $chatIds): array
     {
-        $deleted = 0;
-        foreach (array_chunk(array_values(array_unique($chatIds)), self::BATCH) as $chatBatch) {
-            $deleted += $this->deleteBatch($chatBatch);
+        if ([] === $chatIds) {
+            return [];
         }
 
-        return $deleted;
+        $writers = [];
+        foreach ($this->connection->fetchAllKeyValue(
+            'SELECT BID, COALESCE(BAUTHORID, BUSERID) FROM BMESSAGES WHERE BCHATID IN (:chats) ORDER BY BID FOR UPDATE',
+            ['chats' => $chatIds],
+            ['chats' => ArrayParameterType::INTEGER],
+        ) as $messageId => $writer) {
+            $writers[(int) $messageId] = (int) $writer;
+        }
+
+        return $writers;
     }
 
     /**
-     * A deadlock rolls the whole transaction back. Inside a caller's
-     * transaction that took the caller's work too, so it is not retried.
-     *
-     * @param list<int> $chatIds
+     * @param list<int> $messageIds
      */
-    private function deleteBatch(array $chatIds): int
+    public function delete(array $messageIds): void
     {
-        $connection = $this->em->getConnection();
-        for ($attempt = 1;; ++$attempt) {
-            try {
-                return $connection->transactional(fn (): int => $this->deleteLocked($chatIds));
-            } catch (DeadlockException $e) {
-                if ($attempt >= self::ATTEMPTS || $connection->isTransactionActive()) {
-                    throw $e;
-                }
+        foreach (array_chunk($messageIds, self::BATCH) as $batch) {
+            foreach (['DELETE FROM BMESSAGEMETA WHERE BMESSAGEID IN (:ids)', 'DELETE FROM BMESSAGES WHERE BID IN (:ids)'] as $sql) {
+                $this->connection->executeStatement($sql, ['ids' => $batch], ['ids' => ArrayParameterType::INTEGER]);
             }
         }
-    }
-
-    /**
-     * Runs inside a transaction: the row locks of the first query hold until
-     * it ends.
-     *
-     * @param list<int> $chatIds
-     */
-    private function deleteLocked(array $chatIds): int
-    {
-        $ids = $this->em->createQueryBuilder()
-            ->select('m.id')
-            ->from(Message::class, 'm')
-            ->where('m.chatId IN (:chatIds)')
-            ->setParameter('chatIds', $chatIds)
-            ->getQuery()
-            ->setLockMode(LockMode::PESSIMISTIC_WRITE)
-            ->getSingleColumnResult();
-
-        $messageIds = array_values(array_map(static fn (mixed $id): int => (int) $id, $ids));
-        $deleted = 0;
-        foreach (array_chunk($messageIds, self::BATCH) as $idBatch) {
-            $this->em->createQueryBuilder()
-                ->delete(MessageMeta::class, 'meta')
-                ->where('meta.messageId IN (:ids)')
-                ->setParameter('ids', $idBatch)
-                ->getQuery()
-                ->execute();
-
-            $deleted += (int) $this->em->createQueryBuilder()
-                ->delete(Message::class, 'm')
-                ->where('m.id IN (:ids)')
-                ->setParameter('ids', $idBatch)
-                ->getQuery()
-                ->execute();
-        }
-
-        return $deleted;
     }
 }

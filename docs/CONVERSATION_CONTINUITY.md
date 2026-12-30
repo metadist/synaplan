@@ -40,7 +40,7 @@ condensed hardest). The newest turns are always replayed word for word.
 - **Storage:** written to the `BCHATSUMMARIES` table and cached in Redis
   (read-through: a Redis miss falls back to the DB row and re-warms the
   cache). A config-change fingerprint invalidates stale summaries.
-- **Cleanup:** deleting a chat deletes its summary row.
+- **Cleanup:** deleting a chat deletes its summary row and the copy in Redis.
 - **Admin knobs:** Admin → System Configuration → Routing → *Rolling
   conversation summary* (`CONVERSATION_SUMMARY.*` BCONFIG rows, ownerId 0).
   Kill switch: `CONVERSATION_SUMMARY_ENABLED`.

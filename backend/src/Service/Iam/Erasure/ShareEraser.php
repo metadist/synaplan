@@ -6,7 +6,6 @@ namespace App\Service\Iam\Erasure;
 
 use App\Entity\Share;
 use App\Repository\AgentRepository;
-use App\Repository\ChatRepository;
 use App\Repository\PluginDataRepository;
 use App\Repository\PromptRepository;
 use App\Repository\SavedTaskRepository;
@@ -18,14 +17,14 @@ use Symfony\Component\DependencyInjection\Attribute\AsTaggedItem;
 /**
  * Shares the user received or granted, and every share on a resource the user
  * owns. Runs before the resources themselves are removed, while they can
- * still be found.
+ * still be found. The shares of the user's chats go with the chats, see
+ * {@see ConversationEraser}.
  */
 #[AsTaggedItem(priority: 160)]
 final readonly class ShareEraser implements UserDataEraserInterface
 {
     public function __construct(
         private ShareRepository $shares,
-        private ChatRepository $chats,
         private PromptRepository $prompts,
         private WidgetRepository $widgets,
         private SavedTaskRepository $savedTasks,
@@ -39,9 +38,6 @@ final readonly class ShareEraser implements UserDataEraserInterface
         $userId = $erasure->userId;
         $this->shares->deleteBySubjectUser($userId);
         $this->shares->deleteByGrantedBy($userId);
-        foreach ($this->chats->findByUser($userId) as $chat) {
-            $this->shares->deleteByResource('conversation', (string) $chat->getId());
-        }
         foreach ($this->prompts->findBy(['ownerId' => $userId]) as $prompt) {
             $this->shares->deleteByResource('assistant', (string) $prompt->getId());
         }

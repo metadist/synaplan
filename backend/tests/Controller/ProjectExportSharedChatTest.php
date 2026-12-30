@@ -40,7 +40,6 @@ final class ProjectExportSharedChatTest extends WebTestCase
         $this->client = static::createClient();
         $this->client->disableReboot();
         $this->em = static::getContainer()->get('doctrine')->getManager();
-        $this->em->beginTransaction();
         static::getContainer()->set(ProjectsConfig::class, new ProjectsConfig(static::getContainer()->get(ConfigRepository::class), '1', '1', exportEnvValue: '1'));
         $this->switchSharing();
         $this->ana = $this->newPerson('Ana Keller');
@@ -48,12 +47,6 @@ final class ProjectExportSharedChatTest extends WebTestCase
         $this->project = $this->newProject($this->ana);
         $this->chat = $this->newChat($this->ana, $this->project)->setTitle('Tiles');
         $this->shareChat($this->chat, $this->ben);
-    }
-
-    protected function tearDown(): void
-    {
-        $this->em->rollback();
-        parent::tearDown();
     }
 
     protected function entityManager(): EntityManagerInterface

@@ -91,40 +91,23 @@ final class MessageDigestMaintenanceTest extends TestCase
         self::assertSame(1, $this->maintenance->pruneOverflow(self::USER_ID));
     }
 
-    public function testChatDeletionDeactivatesItsDigestsAndPoints(): void
+    /** The points follow the commit, so they are the caller's. */
+    public function testTheDigestsOfDeletedChatsAreDeactivatedAndNamed(): void
     {
-        $this->digestRepository->expects(self::atLeastOnce())->method('findActiveByChat')
-            ->willReturnCallback(fn (int $userId, int $chatId): array => (self::USER_ID === $userId && 42 === $chatId)
-                ? [$this->digest(201), $this->digest(202)]
-                : []);
+        $this->digestRepository->expects(self::once())->method('findActiveIdsByChats')->with(self::USER_ID, [42, 43])->willReturn([201, 202]);
+        $this->digestRepository->expects(self::once())->method('deactivateByIds')->with([201, 202])->willReturn(2);
+        $this->qdrantClient->expects(self::never())->method('deleteDigests');
 
-        $deactivated = null;
-        $this->digestRepository->method('deactivateByIds')
-            ->willReturnCallback(static function (array $ids) use (&$deactivated): int {
-                $deactivated = $ids;
-
-                return count($ids);
-            });
-
-        $deletedPoints = [];
-        $this->qdrantClient->expects(self::atLeastOnce())->method('deleteDigests')
-            ->willReturnCallback(static function (array $pointIds) use (&$deletedPoints): void {
-                $deletedPoints[] = $pointIds;
-            });
-
-        self::assertSame(2, $this->maintenance->deactivateForChat(self::USER_ID, 42));
-        self::assertSame([201, 202], $deactivated);
-        self::assertSame([['dig_7_201', 'dig_7_202']], $deletedPoints);
+        self::assertSame([201, 202], $this->maintenance->deactivateRowsOfChats(self::USER_ID, [42, 43]));
     }
 
-    public function testChatWithoutDigestsIsANoOp(): void
+    public function testChatsWithoutDigestsAreANoOp(): void
     {
-        $this->digestRepository->method('findActiveByChat')->willReturn([]);
-
+        $this->digestRepository->method('findActiveIdsByChats')->willReturn([]);
         $this->digestRepository->expects(self::never())->method('deactivateByIds');
         $this->qdrantClient->expects(self::never())->method('deleteDigests');
 
-        self::assertSame(0, $this->maintenance->deactivateForChat(self::USER_ID, 42));
+        self::assertSame([], $this->maintenance->deactivateRowsOfChats(self::USER_ID, [42]));
     }
 
     public function testDeactivateOwnedRemovesOnlyThatPoint(): void

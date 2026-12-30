@@ -80,29 +80,28 @@ final readonly class MessageDigestMaintenance
     }
 
     /**
-     * Deletion hygiene: deactivate every digest of a chat (DB) and drop the
-     * points (Qdrant, best-effort). Called before the chat itself is removed.
+     * Deactivates every digest of these chats. Their points are the caller's
+     * to delete ({@see self::deletePoints()}), once the rows are committed.
      *
-     * @return int number of digests deactivated
+     * @param list<int> $chatIds
+     *
+     * @return list<int> the digests deactivated
      */
-    public function deactivateForChat(int $userId, int $chatId): int
+    public function deactivateRowsOfChats(int $userId, array $chatIds): array
     {
-        $digests = $this->digestRepository->findActiveByChat($userId, $chatId);
-        if ([] === $digests) {
-            return 0;
+        $ids = $this->digestRepository->findActiveIdsByChats($userId, $chatIds);
+        if ([] === $ids) {
+            return [];
         }
-
-        $ids = array_map(static fn ($d): int => $d->getId(), $digests);
         $this->digestRepository->deactivateByIds($ids);
-        $this->deletePoints($userId, $ids);
 
-        $this->logger->info('Message digests deactivated for deleted chat', [
+        $this->logger->info('Message digests deactivated for deleted chats', [
             'user_id' => $userId,
-            'chat_id' => $chatId,
+            'chat_ids' => $chatIds,
             'count' => count($ids),
         ]);
 
-        return count($ids);
+        return $ids;
     }
 
     /**
@@ -200,9 +199,12 @@ final readonly class MessageDigestMaintenance
     }
 
     /**
+     * Best effort: a point that stays is dropped by every search, because its
+     * row is not active any more.
+     *
      * @param list<int> $digestIds
      */
-    private function deletePoints(int $userId, array $digestIds): void
+    public function deletePoints(int $userId, array $digestIds): void
     {
         if ([] === $digestIds) {
             return;

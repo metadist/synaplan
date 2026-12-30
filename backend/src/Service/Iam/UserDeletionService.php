@@ -60,29 +60,37 @@ final readonly class UserDeletionService
     }
 
     /**
+     * {@see self::deleteUserIf()} as part of a transaction the caller has
+     * open. That one can still take everything back, so nothing outside the
+     * database is touched here: the caller hands the result to
+     * {@see self::finish()} after its commit.
+     *
+     * @param \Closure(User): bool $stillEligible
+     *
+     * @return UserErasure|null null when the account no longer qualified and nothing was deleted
+     *
+     * @throws \Throwable if deletion fails
+     */
+    public function eraseUserIf(User $user, \Closure $stillEligible): ?UserErasure
+    {
+        return $this->eraseRows($user, $stillEligible);
+    }
+
+    /**
      * @param (\Closure(User): bool)|null $stillEligible
      */
     private function erase(User $user, ?\Closure $stillEligible): bool
     {
-        $userId = $user->getId();
-        $email = $user->getMail();
-
-        $this->logger->info('User deletion initiated', [
-            'user_id' => $userId,
-            'email' => $email,
-        ]);
+        if ($this->em->getConnection()->isTransactionActive()) {
+            throw new \LogicException('An account is deleted in a transaction of its own, because files, Redis and the vector stores follow its commit. Inside another one call eraseUserIf() and finish() after that one.');
+        }
 
         $erasure = ReadCommitted::during($this->em->getConnection(), fn (): ?UserErasure => $this->eraseRows($user, $stillEligible));
         if (null === $erasure) {
             return false;
         }
 
-        $this->runCleanups($erasure);
-
-        $this->logger->info('User and all related data deleted successfully', [
-            'user_id' => $userId,
-            'email' => $email,
-        ]);
+        $this->finish($erasure);
 
         return true;
     }
@@ -96,6 +104,11 @@ final readonly class UserDeletionService
     {
         $userId = $user->getId();
         $email = $user->getMail();
+
+        $this->logger->info('User deletion initiated', [
+            'user_id' => $userId,
+            'email' => $email,
+        ]);
 
         $this->em->getConnection()->beginTransaction();
 
@@ -153,7 +166,8 @@ final readonly class UserDeletionService
         }
     }
 
-    private function runCleanups(UserErasure $erasure): void
+    /** Does what the erasers left for after the commit. A failure is logged; the rows are gone already. */
+    public function finish(UserErasure $erasure): void
     {
         foreach ($erasure->pendingCleanups() as $cleanup) {
             try {
@@ -165,5 +179,10 @@ final readonly class UserDeletionService
                 ]);
             }
         }
+
+        $this->logger->info('User and all related data deleted successfully', [
+            'user_id' => $erasure->userId,
+            'email' => $erasure->email,
+        ]);
     }
 }

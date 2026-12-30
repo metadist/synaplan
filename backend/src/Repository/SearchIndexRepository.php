@@ -74,6 +74,20 @@ final readonly class SearchIndexRepository
         );
     }
 
+    /**
+     * @param list<string> $refIds
+     */
+    public function deleteItems(int $userId, string $kind, array $refIds): void
+    {
+        foreach (array_chunk($refIds, self::DELETE_CHUNK) as $chunk) {
+            $this->connection->executeStatement(
+                'DELETE FROM BSEARCHINDEX WHERE BUSERID = :userId AND BKIND = :kind AND BREFID IN (:refIds)',
+                ['userId' => $userId, 'kind' => $kind, 'refIds' => $chunk],
+                ['userId' => ParameterType::INTEGER, 'refIds' => ArrayParameterType::STRING],
+            );
+        }
+    }
+
     /** Every row of one person (account deletion). */
     public function deleteByUser(int $userId): int
     {

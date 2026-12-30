@@ -73,7 +73,8 @@ final readonly class FileEraser implements UserDataEraserInterface
         }
 
         $erasure->afterCommit(fn () => $this->deleteStoredFiles($userId, $paths));
-        $erasure->afterCommit(fn () => $this->removeEmptyUserDirectories($userId));
+        // Files of the chats that nobody names any more are deleted there too.
+        $erasure->afterTheOthers(fn () => $this->removeEmptyUserDirectories($userId));
     }
 
     public static function covers(): array

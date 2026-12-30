@@ -5,6 +5,7 @@ namespace App\Repository;
 use App\Entity\Chat;
 use App\Entity\Message;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\Persistence\ManagerRegistry;
 
 class ChatRepository extends ServiceEntityRepository
@@ -257,8 +258,8 @@ class ChatRepository extends ServiceEntityRepository
     /**
      * Holds the chat's row until the open transaction ends. A row written
      * into the chat takes this lock before it touches the chat's messages,
-     * as the deletion of a widget test does: taken in one order by both,
-     * neither can wait for a lock the other holds.
+     * as the deletion of a chat does: taken in one order by both, neither can
+     * wait for a lock the other holds.
      *
      * @return bool false when the chat is gone
      */
@@ -404,14 +405,80 @@ class ChatRepository extends ServiceEntityRepository
     }
 
     /**
-     * Remove a chat entity.
+     * @return list<int> every chat of this person, the oldest first
      */
-    public function remove(Chat $chat, bool $flush = false): void
+    public function idsOf(int $userId): array
     {
-        $this->getEntityManager()->remove($chat);
+        return array_map(intval(...), $this->getEntityManager()->getConnection()->fetchFirstColumn(
+            'SELECT BID FROM BCHATS WHERE BUSERID = :user ORDER BY BID',
+            ['user' => $userId],
+        ));
+    }
 
-        if ($flush) {
-            $this->getEntityManager()->flush();
-        }
+    /**
+     * Holds the rows of these chats until the open transaction ends, in one
+     * order for everybody, so no two deletions wait for each other at once.
+     *
+     * @param list<int> $chatIds
+     *
+     * @return list<int> those that still exist and belong to this person
+     */
+    public function lockOwned(int $ownerId, array $chatIds): array
+    {
+        return array_map(intval(...), $this->columnOf(
+            $chatIds,
+            'SELECT BID FROM BCHATS WHERE BID IN (:ids) AND BUSERID = :owner ORDER BY BID FOR UPDATE',
+            ['owner' => $ownerId],
+        ));
+    }
+
+    /**
+     * @param list<int> $chatIds
+     *
+     * @return list<int> the projects these chats are in
+     */
+    public function projectsOf(array $chatIds): array
+    {
+        return array_map(intval(...), $this->columnOf($chatIds, 'SELECT DISTINCT BPROJECTID FROM BCHATS WHERE BID IN (:ids) AND BPROJECTID IS NOT NULL'));
+    }
+
+    /**
+     * @param list<int> $chatIds
+     *
+     * @return list<string> the stored preview pictures of their public links
+     */
+    public function previewImagesOf(array $chatIds): array
+    {
+        return array_map(strval(...), $this->columnOf($chatIds, "SELECT BOGIMAGEPATH FROM BCHATS WHERE BID IN (:ids) AND BOGIMAGEPATH <> ''"));
+    }
+
+    /**
+     * Only the rows of the chats. What belongs to a chat goes before it, see
+     * {@see \App\Service\Chat\ChatDeletionService}.
+     *
+     * @param list<int> $chatIds
+     */
+    public function deleteByIds(array $chatIds): void
+    {
+        $this->getEntityManager()->getConnection()->executeStatement(
+            'DELETE FROM BCHATS WHERE BID IN (:ids)',
+            ['ids' => $chatIds],
+            ['ids' => ArrayParameterType::INTEGER],
+        );
+    }
+
+    /**
+     * @param list<int>          $chatIds
+     * @param array<string, int> $parameters
+     *
+     * @return list<mixed>
+     */
+    private function columnOf(array $chatIds, string $sql, array $parameters = []): array
+    {
+        return [] === $chatIds ? [] : $this->getEntityManager()->getConnection()->fetchFirstColumn(
+            $sql,
+            ['ids' => $chatIds] + $parameters,
+            ['ids' => ArrayParameterType::INTEGER],
+        );
     }
 }

@@ -14,6 +14,8 @@ use App\Repository\ChatSummaryRepository;
 use App\Repository\EmailVerificationAttemptRepository;
 use App\Repository\MessageRepository;
 use App\Repository\SharedChatRepository;
+use App\Service\Chat\Erasure\ChatEraser;
+use App\Service\Chat\Erasure\UnnamedStoredFiles;
 use App\Service\Message\ConversationSummaryService;
 use App\Service\SmartSearch\Index\Source\ChatDocumentSource;
 use Doctrine\ORM\EntityManagerInterface;
@@ -21,19 +23,26 @@ use Symfony\Component\DependencyInjection\Attribute\AsTaggedItem;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
- * The user's chats, messages, rolling conversation summaries and email
- * verification attempts. The summaries' Redis copies are evicted after the
- * commit; their TTL is the backstop, and it does not depend on any row.
+ * The user's chats, their other messages, rolling conversation summaries and
+ * email verification attempts. A chat goes the way every deleted chat goes
+ * ({@see ChatEraser}), as part of the account's transaction.
  *
  * What the user wrote in the chats of others keeps its place there without
  * its words. The summaries of those chats go, because they retell it, and
- * their search rows are written again.
+ * their search rows are written again. The summaries' Redis copies are
+ * evicted after the commit; their TTL is the backstop, and it does not depend
+ * on any row.
  */
 #[AsTaggedItem(priority: 130)]
 final readonly class ConversationEraser implements UserDataEraserInterface
 {
+    /** An account can hold thousands of chats; every table is asked once per batch. */
+    private const CHATS_AT_ONCE = 100;
+
     public function __construct(
         private EntityManagerInterface $em,
+        private ChatEraser $chatEraser,
+        private UnnamedStoredFiles $storedFiles,
         private ChatRepository $chats,
         private MessageRepository $messages,
         private ChatSummaryRepository $chatSummaries,
@@ -46,31 +55,41 @@ final readonly class ConversationEraser implements UserDataEraserInterface
 
     public function erase(UserErasure $erasure): void
     {
-        $chats = $this->chats->findBy(['userId' => $erasure->userId]);
+        $storedFiles = [];
+        foreach (array_chunk($this->chats->idsOf($erasure->userId), self::CHATS_AT_ONCE) as $chatIds) {
+            $chats = $this->chatEraser->erase($erasure->userId, $chatIds);
+            foreach ($chats->pendingCleanups() as $cleanup) {
+                $erasure->afterCommit($cleanup);
+            }
+            $storedFiles = [...$storedFiles, ...$chats->storedFilesToCheck()];
+        }
+
         $rows = [
-            ...$chats,
+            // Without a chat, as earlier releases left some.
             ...$this->messages->findBy(['userId' => $erasure->userId]),
             ...$this->emailVerificationAttempts->findBy(['email' => $erasure->email]),
         ];
         foreach ($rows as $row) {
             $this->em->remove($row);
         }
-
         $this->chatSummaries->deleteByUser($erasure->userId);
+
+        $this->leaveChatsOfOthers($erasure);
+        $erasure->afterTheOthers(fn () => $this->storedFiles->delete($storedFiles));
+    }
+
+    private function leaveChatsOfOthers(UserErasure $erasure): void
+    {
         $elsewhere = $this->sharedChats->forget($erasure->userId);
-        foreach ($elsewhere as $chatId) {
-            $this->chatSummaries->deleteByChatId($chatId);
-            $chat = $this->chats->find($chatId);
-            if (null !== $chat) {
-                $ownerId = $chat->getUserId();
-                $erasure->afterCommit(function () use ($chatId, $ownerId): void {
-                    $this->bus->dispatch(new SearchIndexMessage(ChatDocumentSource::KIND, $ownerId, (string) $chatId));
-                });
-            }
+        if ([] === $elsewhere) {
+            return;
         }
-        $chatIds = [...array_values(array_filter(array_map(static fn (Chat $chat): ?int => $chat->getId(), $chats))), ...$elsewhere];
-        if ([] !== $chatIds) {
-            $erasure->afterCommit(fn () => $this->summaries->evictCached($chatIds));
+        $this->chatSummaries->deleteByChatIds($elsewhere);
+        $erasure->afterCommit(fn () => $this->summaries->evictCached($elsewhere));
+        foreach ($this->chats->findOwnerIdsByChatId($elsewhere) as $chatId => $ownerId) {
+            $erasure->afterCommit(function () use ($chatId, $ownerId): void {
+                $this->bus->dispatch(new SearchIndexMessage(ChatDocumentSource::KIND, $ownerId, (string) $chatId));
+            });
         }
     }
 

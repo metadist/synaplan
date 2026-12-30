@@ -8,11 +8,13 @@ use App\Doctrine\ReadCommitted;
 use App\Repository\ChatRepository;
 use App\Repository\RunRepository;
 use App\Repository\RunStepRepository;
+use App\Service\Chat\Erasure\ChatRunEraser;
 use Doctrine\DBAL\Connection;
 
 /**
- * Chat runs whose chat is gone. {@see ChatRunRemoval} takes the runs of a chat
- * along when it is deleted; before it did, they stayed with the question the
+ * Chat runs whose chat is gone. {@see ChatRunEraser} takes the runs of a chat
+ * along when it is deleted. Left are those that earlier releases did not take,
+ * and one that was opened while its chat was deleted, with the question the
  * person asked and what their tools read. What this deletes cannot be brought
  * back, so it deletes too little rather than too much:
  *

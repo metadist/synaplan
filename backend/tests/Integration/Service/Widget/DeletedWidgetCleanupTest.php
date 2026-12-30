@@ -21,9 +21,8 @@ use App\Service\Widget\DeletedWidgetCleanup;
 use App\Service\Widget\WidgetDeletion;
 use App\Tests\Trait\CreatesTestEntities;
 use App\Tests\Trait\CreatesWidgetTests;
+use App\Tests\Trait\InterceptsSqlTrait;
 use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\ORM\Event\PreRemoveEventArgs;
-use Doctrine\ORM\Events;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Command\Command;
@@ -40,6 +39,7 @@ final class DeletedWidgetCleanupTest extends KernelTestCase
 {
     use CreatesTestEntities;
     use CreatesWidgetTests;
+    use InterceptsSqlTrait;
 
     private const LONG_AGO = 7200;
 
@@ -279,27 +279,9 @@ final class DeletedWidgetCleanupTest extends KernelTestCase
         $widgetId = $widget->getWidgetId();
         $this->em->remove($this->em->find(Widget::class, $widget->getId()));
         $this->em->flush();
-        $refuse = new class($stuck['chat']) {
-            public function __construct(private readonly int $chatId)
-            {
-            }
+        $this->refuseSqlOnce('/^DELETE FROM BCHATS /', static fn (array $parameters): bool => \in_array($stuck['chat'], $parameters, false));
 
-            public function preRemove(PreRemoveEventArgs $args): void
-            {
-                $entity = $args->getObject();
-                if ($entity instanceof Chat && (int) $entity->getId() === $this->chatId) {
-                    throw new \RuntimeException('refused');
-                }
-            }
-        };
-        $events = $this->em->getEventManager();
-        $events->addEventListener([Events::preRemove], $refuse);
-
-        try {
-            $result = static::getContainer()->get(DeletedWidgetCleanup::class)->ofWidget($widgetId, 0, time() + 60);
-        } finally {
-            $events->removeEventListener([Events::preRemove], $refuse);
-        }
+        $result = static::getContainer()->get(DeletedWidgetCleanup::class)->ofWidget($widgetId, 0, time() + 60);
 
         self::assertSame([1, 1, null], [$result->sessions, $result->failed, $result->continueAfter]);
         self::assertTrue($this->isStored(Chat::class, $stuck['chat']));

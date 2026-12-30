@@ -15,6 +15,7 @@ use App\Repository\ExternalIdentityRepository;
 use App\Repository\PlatformInstanceRepository;
 use App\Repository\UserRepository;
 use App\Service\Iam\AuditLogWriter;
+use App\Service\Iam\Erasure\UserErasure;
 use App\Service\Iam\UserDeletionService;
 use App\Service\PlatformLink\Exception\PlatformSsoException;
 use Doctrine\DBAL\LockMode;
@@ -106,24 +107,32 @@ final readonly class PlatformLifecycleService
             throw new PlatformSsoException(Response::HTTP_CONFLICT, 'identity_revoked', 'This person was removed from the cloud.');
         }
 
+        $erased = null;
         /** @var array{success: bool, account: string, status: string, message: string} $result */
         $result = ReadCommitted::during(
             $this->entityManager->getConnection(),
-            fn (): array => $this->entityManager->wrapInTransaction(function () use ($row, $instance, $event, $ip): array {
-                $this->entityManager->lock($row, LockMode::PESSIMISTIC_WRITE);
-                $this->entityManager->refresh($row);
+            function () use ($row, $instance, $event, $ip, &$erased): array {
+                return $this->entityManager->wrapInTransaction(function () use ($row, $instance, $event, $ip, &$erased): array {
+                    $this->entityManager->lock($row, LockMode::PESSIMISTIC_WRITE);
+                    $this->entityManager->refresh($row);
 
-                return $this->applyLocked($row, $instance, $event, $ip);
-            }),
+                    return $this->applyLocked($row, $instance, $event, $ip, $erased);
+                });
+            },
         );
+        if ($erased instanceof UserErasure) {
+            $this->deletion->finish($erased);
+        }
 
         return $result;
     }
 
     /**
+     * @param UserErasure|null $erased the account that was deleted; its cleanups are due after the commit
+     *
      * @return array{success: bool, account: string, status: string, message: string}
      */
-    private function applyLocked(ExternalIdentity $row, ?PlatformInstance $instance, string $event, string $ip): array
+    private function applyLocked(ExternalIdentity $row, ?PlatformInstance $instance, string $event, string $ip, ?UserErasure &$erased): array
     {
         $user = $this->users->find($row->getUserId());
         if ('deleted' === $event && ExternalIdentity::STATUS_REVOKED === $row->getStatus()) {
@@ -176,12 +185,12 @@ final readonly class PlatformLifecycleService
             return $this->answer('kept', ExternalIdentity::STATUS_REVOKED, $message);
         }
 
-        $deleted = $this->deletion->deleteUserIf($user, function (User $fresh) use ($row, $instance): bool {
+        $erased = $this->deletion->eraseUserIf($user, function (User $fresh) use ($row, $instance): bool {
             $again = $this->identities->findByUserId((int) $fresh->getId());
 
             return null === $this->policy->keepReason($fresh, $row, $instance, $again);
         });
-        if (!$deleted) {
+        if (null === $erased) {
             $message = $this->policy->sentence(ProvisionedAccountPolicy::ADMIN, null);
             $this->record($user, $row, 'platform_link.account_kept', $ip, ['reason' => ProvisionedAccountPolicy::ADMIN, 'message' => $message]);
             $this->notifier->identityRevoked($row);

@@ -6,6 +6,7 @@ namespace App\Repository;
 
 use App\Entity\UserMemory;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -91,18 +92,54 @@ final class UserMemoryRepository extends ServiceEntityRepository
         }
 
         /** @var list<UserMemory> $memories */
-        $memories = $this->createQueryBuilder('m')
+        $memories = $this->feedbackReferencingMessages($messageIds, $excludeUserId)->getQuery()->getResult();
+
+        return $memories;
+    }
+
+    /**
+     * Deletes the entries {@see self::findFeedbackReferencingMessages()} finds.
+     *
+     * @param list<int> $messageIds
+     *
+     * @return list<array{id: int, userId: int, namespace: string|null}> what was deleted, for the vector index
+     */
+    public function deleteFeedbackReferencingMessages(array $messageIds, int $excludeUserId): array
+    {
+        if ([] === $messageIds) {
+            return [];
+        }
+
+        /** @var list<array{id: int, userId: int, namespace: string|null}> $entries */
+        $entries = $this->feedbackReferencingMessages($messageIds, $excludeUserId)
+            ->select('m.id AS id', 'm.userId AS userId', 'm.namespace AS namespace')
+            ->getQuery()
+            ->getArrayResult();
+        if ([] !== $entries) {
+            $this->createQueryBuilder('m')
+                ->delete()
+                ->where('m.id IN (:ids)')
+                ->setParameter('ids', array_column($entries, 'id'))
+                ->getQuery()
+                ->execute();
+        }
+
+        return $entries;
+    }
+
+    /**
+     * @param list<int> $messageIds
+     */
+    private function feedbackReferencingMessages(array $messageIds, int $excludeUserId): QueryBuilder
+    {
+        return $this->createQueryBuilder('m')
             ->where('m.messageId IN (:messageIds)')
             ->andWhere('m.userId != :excludeUserId')
             ->andWhere('m.active = true')
             ->andWhere('m.category IN (:categories)')
             ->setParameter('messageIds', $messageIds)
             ->setParameter('excludeUserId', $excludeUserId)
-            ->setParameter('categories', ['feedback_negative', 'feedback_positive', 'feedback_false_positive'])
-            ->getQuery()
-            ->getResult();
-
-        return $memories;
+            ->setParameter('categories', ['feedback_negative', 'feedback_positive', 'feedback_false_positive']);
     }
 
     /**

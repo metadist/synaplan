@@ -37,8 +37,9 @@ use Symfony\Component\Routing\RouterInterface;
  * Ana: what is only hers, another chat of the same project, and the chat she
  * shares. What is only hers has one word in it, the shared chat another one.
  *
- * Each request runs in a transaction of its own that is rolled back, after a
- * look at the rows that belong to Ana.
+ * Each request is taken back to a savepoint, after a look at the rows that
+ * belong to Ana. A transaction around it would be seen by the request: a chat
+ * is only deleted outside of one.
  */
 #[AllowMockObjectsWithoutExpectations]
 final class SharedChatEveryRouteTest extends WebTestCase
@@ -223,7 +224,7 @@ final class SharedChatEveryRouteTest extends WebTestCase
                 $this->authenticateClient($this->client, $caller);
             }
             $depth = $connection->getTransactionNestingLevel();
-            $connection->beginTransaction();
+            $connection->executeStatement('SAVEPOINT before_the_request');
             try {
                 $query = http_build_query(array_filter($fields, static fn (mixed $value): bool => 'GET' === $method ? !\is_bool($value) : \is_int($value) || \is_string($value)));
                 $this->client->request($method, $address.'?'.$query, [], [], ['CONTENT_TYPE' => 'application/json'], 'GET' === $method ? null : json_encode($fields, \JSON_THROW_ON_ERROR));
@@ -244,6 +245,7 @@ final class SharedChatEveryRouteTest extends WebTestCase
                 while ($connection->getTransactionNestingLevel() > $depth) {
                     $connection->rollBack();
                 }
+                $connection->executeStatement('ROLLBACK TO SAVEPOINT before_the_request');
             }
         }
 

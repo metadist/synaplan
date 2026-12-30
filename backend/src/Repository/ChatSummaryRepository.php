@@ -6,6 +6,7 @@ namespace App\Repository;
 
 use App\Entity\ChatSummary;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -72,13 +73,19 @@ class ChatSummaryRepository extends ServiceEntityRepository
         return $stmt->executeStatement() > 0;
     }
 
-    public function deleteByChatId(int $chatId): void
+    /**
+     * @param list<int> $chatIds
+     */
+    public function deleteByChatIds(array $chatIds): void
     {
-        $stmt = $this->getEntityManager()->getConnection()->prepare(
-            'DELETE FROM BCHATSUMMARIES WHERE BCHATID = :chatId',
+        if ([] === $chatIds) {
+            return;
+        }
+        $this->getEntityManager()->getConnection()->executeStatement(
+            'DELETE FROM BCHATSUMMARIES WHERE BCHATID IN (:chatIds)',
+            ['chatIds' => $chatIds],
+            ['chatIds' => ArrayParameterType::INTEGER],
         );
-        $stmt->bindValue('chatId', $chatId);
-        $stmt->executeStatement();
     }
 
     public function deleteByUser(int $userId): void
