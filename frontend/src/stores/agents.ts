@@ -56,13 +56,19 @@ function createSaveTimer(save: () => void) {
   return { stop, restart }
 }
 
-/** What a save sends. A name that is not valid stays out, so the other fields still save. */
-function writePayload(agent: Agent, nameIsValid: boolean): AgentWritePayload {
+/**
+ * What a save sends. A name that is not valid stays out, so the other fields
+ * still save. So does a draft nobody changed here: the tasks page writes into
+ * it too, and what it wrote since must not be undone by a new name.
+ */
+function writePayload(agent: Agent, nameIsValid: boolean, savedDraft: string): AgentWritePayload {
   const payload: AgentWritePayload = {
     description: agent.description ?? null,
     icon: agent.icon,
-    draft: agent.draft,
     routable: agent.routable,
+  }
+  if (JSON.stringify(agent.draft) !== savedDraft) {
+    payload.draft = agent.draft
   }
   if (nameIsValid) {
     payload.name = (agent.name ?? '').trim()
@@ -93,12 +99,14 @@ export const useAgentsStore = defineStore('agents', () => {
   // nameless failures also toast so the builder is never silent.
   const saveTimer = createSaveTimer(() => void saveDraft().catch(() => undefined))
   let inFlightSave: Promise<void> | null = null
+  let savedDraft = ''
 
   const currentId = computed(() => current.value?.id ?? null)
   const hasUnsavedWork = computed(() => dirty.value || saving.value)
 
   function resetCurrent(agent: Agent | null): void {
     current.value = agent
+    savedDraft = JSON.stringify(agent?.draft)
     ownFileCount.value = 0
     dirty.value = false
     fieldErrors.value = {}
@@ -176,7 +184,7 @@ export const useAgentsStore = defineStore('agents', () => {
     saving.value = true
     dirty.value = false
     fieldErrors.value = nameError ? { name: nameError } : {}
-    const payload = writePayload(agent, !nameError)
+    const payload = writePayload(agent, !nameError, savedDraft)
     const run = (async () => {
       try {
         const saved = await agentsApi.update(agent.id!, payload)
@@ -185,6 +193,7 @@ export const useAgentsStore = defineStore('agents', () => {
           if (local?.id != null && dirty.value) saveTimer.restart()
           return
         }
+        savedDraft = JSON.stringify(saved.draft)
         if (dirty.value) {
           current.value = withEdits(saved, local)
           saveTimer.restart()

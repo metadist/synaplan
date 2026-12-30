@@ -591,6 +591,7 @@
         "setByAgent": "A schedule of the agent “{agent}”: {when} ({tz}).",
         "mailRuleByAgent": "A mail rule of the agent “{agent}” starts this task.",
         "goneFromAgent": "The agent “{agent}” no longer uses this task. If you do not need it either, delete it.",
+        "removedOnAgent": "The agent “{agent}” stops using this task when you press “Apply changes” there. Until then it keeps running.",
         "openAgent": "Open the agent",
         "mailOption": "New mail",
         "custom": "Custom schedule: {expression} ({tz})",

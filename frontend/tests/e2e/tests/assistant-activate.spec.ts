@@ -69,9 +69,17 @@ test.describe('@ci Agents activate', () => {
       await expect(status).toHaveText('Active')
 
       if (savedTasksEnabled) {
-        // Its task belongs to the agent: deleted there, no later change brings it back.
+        // Its task belongs to the agent: deleted on the tasks page, the
+        // schedule is off here at once, and no later change brings it back.
         const task = page.getByTestId('saved-task-card').filter({ hasText: name })
-        await page.goto('/tasks')
+        const openTasks = async () => {
+          await page.goto('/tasks')
+          await expect(page.getByTestId('page-saved-tasks')).toBeVisible({
+            timeout: TIMEOUTS.STANDARD,
+          })
+          await expect(page.getByText('Loading')).toHaveCount(0)
+        }
+        await openTasks()
         await expect(task).toContainText('Every day at 07:00 (Europe/Berlin)', {
           timeout: TIMEOUTS.STANDARD,
         })
@@ -81,16 +89,27 @@ test.describe('@ci Agents activate', () => {
         await expect(task).toHaveCount(0)
 
         await page.goto(`/ai/agents/${agent.id}`)
-        await expect(activate).toHaveText('Apply changes', { timeout: TIMEOUTS.STANDARD })
+        await expect(status).toHaveText('Active', { timeout: TIMEOUTS.STANDARD })
+        await expect(activate).toBeHidden()
         await expect(card).not.toContainText('Every day at 07:00')
+        await page.getByTestId('details-basics-advanced').locator('> summary').click()
+        await page.getByTestId('input-assistant-greeting').fill('Hi again.')
+        await expect(activate).toHaveText('Apply changes', { timeout: TIMEOUTS.STANDARD })
         await activate.click()
         await expect(activate).toBeHidden({ timeout: TIMEOUTS.STANDARD })
-        await page.goto('/tasks')
-        await expect(page.getByTestId('page-saved-tasks')).toBeVisible({
-          timeout: TIMEOUTS.STANDARD,
-        })
-        await expect(page.getByText('Loading')).toHaveCount(0)
+        await openTasks()
         await expect(task).toHaveCount(0)
+
+        // Turned on again on the agent, it runs again.
+        await page.goto(`/ai/agents/${agent.id}`)
+        await page.getByTestId('row-schedule-sch-news').getByRole('checkbox').check()
+        await expect(activate).toHaveText('Apply changes', { timeout: TIMEOUTS.STANDARD })
+        await activate.click()
+        await expect(activate).toBeHidden({ timeout: TIMEOUTS.STANDARD })
+        await expect(card).toContainText('Every day at 07:00.')
+        await expect(page.getByTestId('text-next-run-sch-news')).toContainText('Next run:')
+        await openTasks()
+        await expect(task).toHaveCount(1)
       }
     } finally {
       await request.patch(url, { headers, data: { status: 'archived' } })

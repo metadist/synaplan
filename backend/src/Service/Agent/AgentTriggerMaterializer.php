@@ -53,6 +53,7 @@ final readonly class AgentTriggerMaterializer
         private WhatsAppAgentBinding $whatsApp,
         private EntityManagerInterface $em,
         private LoggerInterface $logger,
+        private AgentTriggerTasks $tasks,
     ) {
     }
 
@@ -71,20 +72,13 @@ final readonly class AgentTriggerMaterializer
      * archived: its schedules and mail rules. Archiving left the widgets, the
      * WhatsApp number and the mail departments alone, and their owner may
      * have given one to another agent since, so a restore does not take them
-     * back. The next publish binds what the definition names. A task the
-     * person deleted stays deleted, although the live version still names its
-     * trigger: the draft has it off.
+     * back. The next publish binds what the definition names. What the person
+     * did on the tasks page stays: a task they deleted, and where a result
+     * goes ({@see AgentTriggerTasks::inEffect()}).
      */
     public function restore(Agent $agent): void
     {
-        [$events, $schedules] = $this->triggers($agent);
-        $kept = function (mixed $trigger) use ($agent): bool {
-            $id = is_array($trigger) ? (string) ($trigger['id'] ?? '') : '';
-
-            return !AgentTriggerTasks::isOffInDraft($agent, $id)
-                || null !== $this->savedTasks->findAgentTrigger($agent->getOwnerId(), $agent->getPromptId(), $this->key($agent, $id));
-        };
-        $this->syncTasks($agent, array_filter($events, $kept), array_filter($schedules, $kept));
+        $this->syncTasks($agent, ...$this->triggersInEffect($agent));
     }
 
     /**
@@ -92,7 +86,27 @@ final readonly class AgentTriggerMaterializer
      */
     public function triggers(Agent $agent): array
     {
-        $triggers = $this->definition($agent)->toArray()['triggers'] ?? ['events' => [], 'schedules' => []];
+        return self::lists($this->definition($agent)->toArray());
+    }
+
+    /**
+     * The same, without the tasks that were deleted on the tasks page.
+     *
+     * @return array{0: array<array-key, mixed>, 1: array<array-key, mixed>}
+     */
+    public function triggersInEffect(Agent $agent): array
+    {
+        return self::lists($this->tasks->inEffect($agent, $this->definition($agent)->toArray()));
+    }
+
+    /**
+     * @param array<string, mixed> $definition
+     *
+     * @return array{0: array<array-key, mixed>, 1: array<array-key, mixed>}
+     */
+    private static function lists(array $definition): array
+    {
+        $triggers = $definition['triggers'] ?? [];
 
         return [
             is_array($triggers['events'] ?? null) ? $triggers['events'] : [],

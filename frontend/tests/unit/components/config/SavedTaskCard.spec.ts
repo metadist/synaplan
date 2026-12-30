@@ -20,6 +20,7 @@ const {
   mockUpdateProfile,
   mockWorkflowsEnabled,
   mockIamSharing,
+  mockAgentsEnabled,
 } = vi.hoisted(() => ({
   mockUpdate: vi.fn(),
   mockRun: vi.fn(),
@@ -35,6 +36,7 @@ const {
   mockUpdateProfile: vi.fn(),
   mockWorkflowsEnabled: vi.fn(() => false),
   mockIamSharing: vi.fn(() => false),
+  mockAgentsEnabled: vi.fn(() => true),
 }))
 
 vi.mock('@/services/api/savedTasksApi', () => ({
@@ -68,6 +70,10 @@ vi.mock('@/stores/auth', () => ({
 
 vi.mock('@/composables/useIamFeature', () => ({
   isIamSharingEnabled: () => mockIamSharing(),
+}))
+
+vi.mock('@/composables/useAgentsFeature', () => ({
+  isAgentsEnabled: () => mockAgentsEnabled(),
 }))
 
 vi.mock('@/composables/useWorkflowsFeature', () => ({
@@ -370,6 +376,35 @@ describe('SavedTaskCard', () => {
     expect(wrapper.get('[data-testid="saved-task-fixed-trigger"]').text()).toBe(
       'The agent “News” no longer uses this task. If you do not need it either, delete it.'
     )
+  })
+
+  it('says that a task runs on until the agent is applied without its schedule', () => {
+    const wrapper = mountCard(
+      task({
+        enabled: true,
+        triggerType: 'schedule',
+        triggerConfig: { kind: 'cron', expression: '0 8 * * *', agentTrigger: 'news:s1' },
+        agent: { id: 7, name: 'News', hasTrigger: false },
+      })
+    )
+
+    expect(wrapper.get('[data-testid="saved-task-fixed-trigger"]').text()).toBe(
+      'The agent “News” stops using this task when you press “Apply changes” there. Until then it keeps running.'
+    )
+  })
+
+  it('names the agent but does not link to it while agents are switched off', () => {
+    mockAgentsEnabled.mockReturnValueOnce(false)
+    const wrapper = mountCard(
+      task({
+        triggerType: 'schedule',
+        triggerConfig: { kind: 'cron', expression: '0 8 * * *', agentTrigger: 'news:s1' },
+        agent: { id: 7, name: 'News', hasTrigger: true },
+      })
+    )
+
+    expect(wrapper.get('[data-testid="saved-task-fixed-trigger"]').text()).toContain('News')
+    expect(wrapper.find('[data-testid="link-saved-task-agent"]').exists()).toBe(false)
   })
 
   it('names a cron schedule that no agent set', () => {

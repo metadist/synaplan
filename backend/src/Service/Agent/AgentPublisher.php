@@ -24,6 +24,7 @@ final readonly class AgentPublisher
         private PromptRepository $prompts,
         private EntityManagerInterface $em,
         private ?AgentTriggerMaterializer $materializer = null,
+        private ?AgentTriggerTasks $tasks = null,
     ) {
     }
 
@@ -39,7 +40,7 @@ final readonly class AgentPublisher
         $payload = $definition->toArray();
 
         $latest = $this->versions->findLatest($agentId);
-        if (null !== $latest && $this->identical($latest, $payload, $promptText)) {
+        if (null !== $latest && $this->identical($agent, $latest, $payload, $promptText)) {
             throw AgentNothingChangedException::identical();
         }
 
@@ -76,6 +77,7 @@ final readonly class AgentPublisher
         $latest = $this->versions->findLatest((int) $agent->getId());
 
         return null === $latest || !$this->identical(
+            $agent,
             $latest,
             $this->validator->validate($agent->getDraft())->toArray(),
             $this->instructionText($agent->getPromptId()),
@@ -83,12 +85,18 @@ final readonly class AgentPublisher
     }
 
     /**
+     * What counts is what runs. After a task was deleted on the tasks page the
+     * draft has its schedule off, and there is nothing left to publish; turned
+     * on again it equals the version, and only a publish makes the task again.
+     *
      * @param array<string, mixed> $payload
      */
-    private function identical(AgentVersion $latest, array $payload, string $promptText): bool
+    private function identical(Agent $agent, AgentVersion $latest, array $payload, string $promptText): bool
     {
+        $definition = $latest->getDefinition();
+
         return $latest->getPromptText() === $promptText
-            && $latest->getDefinition() === $payload;
+            && ($this->tasks?->inEffect($agent, $definition) ?? $definition) === $payload;
     }
 
     private function instructionText(int $promptId): string

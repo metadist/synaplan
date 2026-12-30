@@ -534,6 +534,8 @@ final class AgentPublishFlowTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertSame('off', $this->scheduleRow($id)['status'], 'The agent says "on" for a schedule nothing runs.');
         self::assertFalse($this->draftSchedule($id)['enabled']);
+        $this->scheduleRow($id);
+        self::assertFalse($this->json()['unpublishedChanges'], 'The page asks to apply what is in effect already.');
 
         $this->patchJson('/api/v1/agents/'.$id, ['status' => 'archived']);
         self::assertResponseIsSuccessful();
@@ -542,6 +544,7 @@ final class AgentPublishFlowTest extends WebTestCase
         $this->patchJson('/api/v1/agents/'.$id, ['status' => 'published']);
         self::assertSame([], $this->tasksOfTheOwner(), 'The restore brought the deleted task back.');
 
+        $this->greet($id);
         $this->postJson('/api/v1/agents/'.$id.'/publish', ['changelog' => 'After the delete']);
         self::assertResponseIsSuccessful((string) $this->client->getResponse()->getContent());
         self::assertSame([], $this->tasksOfTheOwner(), 'The publish brought the deleted task back.');
@@ -549,6 +552,38 @@ final class AgentPublishFlowTest extends WebTestCase
         $this->patchJson('/api/v1/agents/'.$id, ['draft' => ['triggers' => $this->dailyAt('0 8 * * *')]]);
         $this->postJson('/api/v1/agents/'.$id.'/publish', ['changelog' => 'On again']);
         self::assertCount(1, $this->tasksOfTheOwner());
+    }
+
+    /** Then the draft equals the published version again, and still a publish has something to do. */
+    public function testAScheduleIsTurnedOnAgainRightAfterItsTaskWasDeleted(): void
+    {
+        $id = $this->publishedBriefing('agent-again-');
+        $this->client->request('DELETE', '/api/v1/saved-tasks/'.$this->tasksOfTheOwner()[0]['id']);
+
+        $this->patchJson('/api/v1/agents/'.$id, ['draft' => ['triggers' => $this->dailyAt('0 7 * * *')]]);
+        $this->scheduleRow($id);
+        self::assertTrue($this->json()['unpublishedChanges']);
+        self::assertSame(['Morning briefing'], $this->json()['startsOnPublish']);
+
+        $this->postJson('/api/v1/agents/'.$id.'/publish', ['changelog' => '']);
+        self::assertResponseIsSuccessful((string) $this->client->getResponse()->getContent());
+        self::assertTrue($this->tasksOfTheOwner()[0]['enabled']);
+        $this->scheduleRow($id);
+        self::assertFalse($this->json()['unpublishedChanges']);
+    }
+
+    /** Removed on the page of the agent, not published, and then the task was deleted. */
+    public function testARestoreDoesNotBringBackATaskWhoseScheduleIsGone(): void
+    {
+        $id = $this->publishedBriefing('agent-gone-');
+        $this->patchJson('/api/v1/agents/'.$id, ['draft' => ['triggers' => ['events' => [], 'schedules' => []]]]);
+        $this->client->request('DELETE', '/api/v1/saved-tasks/'.$this->tasksOfTheOwner()[0]['id']);
+        self::assertResponseIsSuccessful();
+
+        $this->patchJson('/api/v1/agents/'.$id, ['status' => 'archived']);
+        $this->patchJson('/api/v1/agents/'.$id, ['status' => 'published']);
+        self::assertResponseIsSuccessful();
+        self::assertSame([], $this->tasksOfTheOwner());
     }
 
     /** The tasks page and the page of the agent hold one choice, and a publish does not undo it. */
@@ -561,10 +596,41 @@ final class AgentPublishFlowTest extends WebTestCase
         $this->patchJson('/api/v1/saved-tasks/'.$task['id'], ['delivery' => 'email']);
         self::assertResponseIsSuccessful();
         self::assertSame('email', $this->draftSchedule($id)['delivery']);
+        $this->scheduleRow($id);
+        self::assertFalse($this->json()['unpublishedChanges'], 'It is in effect already.');
 
+        $this->patchJson('/api/v1/agents/'.$id, ['status' => 'archived']);
+        $this->patchJson('/api/v1/agents/'.$id, ['status' => 'published']);
+        self::assertSame('email', $this->tasksOfTheOwner()[0]['delivery'], 'The restore undid the choice.');
+
+        $this->greet($id);
         $this->postJson('/api/v1/agents/'.$id.'/publish', ['changelog' => 'By mail']);
         self::assertResponseIsSuccessful((string) $this->client->getResponse()->getContent());
         self::assertSame('email', $this->tasksOfTheOwner()[0]['delivery']);
+    }
+
+    public function testNothingIsLeftToApplyAfterATaskWithAnotherDeliveryWasDeleted(): void
+    {
+        $id = $this->publishedBriefing('agent-chosen-');
+        $task = $this->tasksOfTheOwner()[0]['id'];
+        $this->patchJson('/api/v1/saved-tasks/'.$task, ['delivery' => 'email']);
+        $this->client->request('DELETE', '/api/v1/saved-tasks/'.$task);
+        self::assertResponseIsSuccessful();
+
+        $this->scheduleRow($id);
+        self::assertFalse($this->json()['unpublishedChanges']);
+    }
+
+    /** Back to what the published version says, which the task no longer does. */
+    public function testTheChoiceIsTakenBackOnThePageOfTheAgent(): void
+    {
+        $id = $this->publishedBriefing('agent-back-');
+        $this->patchJson('/api/v1/saved-tasks/'.$this->tasksOfTheOwner()[0]['id'], ['delivery' => 'email']);
+
+        $this->patchJson('/api/v1/agents/'.$id, ['draft' => ['triggers' => $this->dailyAt('0 7 * * *')]]);
+        $this->postJson('/api/v1/agents/'.$id.'/publish', ['changelog' => '']);
+        self::assertResponseIsSuccessful((string) $this->client->getResponse()->getContent());
+        self::assertSame('reply', $this->tasksOfTheOwner()[0]['delivery']);
     }
 
     /** A schedule that was removed on the agent leaves its task, turned off. The task says so. */
@@ -591,6 +657,16 @@ final class AgentPublishFlowTest extends WebTestCase
         self::assertResponseIsSuccessful((string) $this->client->getResponse()->getContent());
 
         return $id;
+    }
+
+    /** Another change to publish, with the triggers left as they are. */
+    private function greet(int $agentId): void
+    {
+        $this->draftSchedule($agentId);
+        $draft = $this->json()['agent']['draft'];
+        $draft['behaviour']['greeting'] = 'Good morning.';
+        $this->patchJson('/api/v1/agents/'.$agentId, ['draft' => $draft]);
+        self::assertResponseIsSuccessful((string) $this->client->getResponse()->getContent());
     }
 
     /** @return array<string, mixed> */

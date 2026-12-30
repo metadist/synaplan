@@ -11,6 +11,7 @@ use App\Repository\ConfigRepository;
 use App\Repository\InboundEmailHandlerRepository;
 use App\Repository\WidgetRepository;
 use App\Service\Agent\AgentTriggerMaterializer;
+use App\Service\Agent\AgentTriggerTasks;
 use App\Service\Agent\Definition\AgentDefinition;
 use App\Service\Agent\Definition\AgentDefinitionValidator;
 use App\Service\SavedTask\SavedTaskConfig;
@@ -59,6 +60,7 @@ final class AgentTriggerMaterializerTest extends TestCase
             new WhatsAppAgentBinding($this->config),
             $this->createMock(EntityManagerInterface::class),
             $this->logger,
+            new AgentTriggerTasks($this->savedTasks, $savedTaskConfig),
         );
     }
 
@@ -227,6 +229,7 @@ final class AgentTriggerMaterializerTest extends TestCase
             new WhatsAppAgentBinding($this->config),
             $this->createMock(EntityManagerInterface::class),
             $this->logger,
+            new AgentTriggerTasks($this->savedTasks, $savedTaskConfig),
         );
 
         $this->savedTasks->expects(self::once())->method('upsertAgentTrigger')->with(

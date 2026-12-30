@@ -27,7 +27,8 @@ export function useSavedTaskTrigger(task: () => SavedTask): {
     }
     const agent = task().agent
     if (agent && !agent.hasTrigger) {
-      return t('config.savedTasks.schedule.goneFromAgent', { agent: agent.name })
+      const says = task().enabled ? 'removedOnAgent' : 'goneFromAgent'
+      return t(`config.savedTasks.schedule.${says}`, { agent: agent.name })
     }
     if (isMail.value) {
       return agent ? t('config.savedTasks.schedule.mailRuleByAgent', { agent: agent.name }) : ''

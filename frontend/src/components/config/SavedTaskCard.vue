@@ -10,6 +10,7 @@ import {
 import { useNotification } from '@/composables/useNotification'
 import { getRefusalMessage } from '@/utils/errorMessage'
 import { isValidIanaTimezone } from '@/utils/zonedDay'
+import { isAgentsEnabled } from '@/composables/useAgentsFeature'
 import { useDialog } from '@/composables/useDialog'
 import { isIamSharingEnabled } from '@/composables/useIamFeature'
 import { useSavedTaskTrigger } from '@/composables/useSavedTaskTrigger'
@@ -565,7 +566,7 @@ const onRunCopy = async () => {
         {{ fixedTrigger }}
       </p>
       <RouterLink
-        v-if="!sharedView && task.agent"
+        v-if="!sharedView && task.agent && isAgentsEnabled()"
         :to="`/ai/agents/${task.agent.id}`"
         class="btn-secondary px-4 py-2.5 text-sm font-medium"
         data-testid="link-saved-task-agent"

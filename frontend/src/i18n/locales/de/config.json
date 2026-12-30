@@ -589,6 +589,7 @@
         "setByAgent": "Ein Zeitplan des Agenten „{agent}“: {when} ({tz}).",
         "mailRuleByAgent": "Eine Mail-Regel des Agenten „{agent}“ startet diese Aufgabe.",
         "goneFromAgent": "Der Agent „{agent}“ nutzt diese Aufgabe nicht mehr. Wenn du sie auch nicht brauchst, lösche sie.",
+        "removedOnAgent": "Der Agent „{agent}“ nutzt diese Aufgabe nicht mehr, sobald du dort „Änderungen übernehmen“ drückst. Bis dahin läuft sie weiter.",
         "openAgent": "Agent öffnen",
         "mailOption": "Neue E-Mails",
         "custom": "Eigener Zeitplan: {expression} ({tz})",

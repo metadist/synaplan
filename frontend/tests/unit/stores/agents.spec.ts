@@ -6,6 +6,7 @@ import { ApiError } from '@/services/api/httpClient'
 import { useAgentsStore } from '@/stores/agents'
 
 const updateMock = vi.fn()
+const getMock = vi.fn()
 const removeMock = vi.fn()
 const errorMock = vi.fn()
 
@@ -15,6 +16,7 @@ vi.mock('@/services/api/agentsApi', async (importOriginal) => {
     ...actual,
     agentsApi: {
       ...actual.agentsApi,
+      get: (...args: unknown[]) => getMock(...args),
       update: (...args: unknown[]) => updateMock(...args),
       remove: (...args: unknown[]) => removeMock(...args),
     },
@@ -117,6 +119,32 @@ describe('agents store autosave', () => {
     expect(store.current?.updatedAt).toBe(9)
     expect(store.dirty).toBe(false)
     expect(store.saving).toBe(false)
+  })
+
+  // The tasks page writes into the draft too, for example when a task is deleted there.
+  it('sends the draft only when it was changed here', async () => {
+    const store = useAgentsStore()
+    getMock.mockResolvedValueOnce(agent())
+    updateMock.mockImplementation((_id: number, payload: Partial<Agent>) =>
+      Promise.resolve(agent({ ...payload }))
+    )
+    await store.load(7)
+
+    store.current!.name = 'Helper v2'
+    store.markDirty()
+    await vi.advanceTimersByTimeAsync(600)
+    expect(updateMock.mock.calls[0][1]).toMatchObject({ name: 'Helper v2' })
+    expect(updateMock.mock.calls[0][1]).not.toHaveProperty('draft')
+
+    store.current!.draft!.behaviour.greeting = 'Hi'
+    store.markDirty()
+    await vi.advanceTimersByTimeAsync(600)
+    expect(updateMock.mock.calls[1][1].draft.behaviour.greeting).toBe('Hi')
+
+    store.current!.name = 'Helper v3'
+    store.markDirty()
+    await vi.advanceTimersByTimeAsync(600)
+    expect(updateMock.mock.calls[2][1]).not.toHaveProperty('draft')
   })
 
   it('leaves the draft dirty when the save fails', async () => {

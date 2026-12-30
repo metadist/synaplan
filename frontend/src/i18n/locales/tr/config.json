@@ -118,6 +118,7 @@
         "setByAgent": "“{agent}” ajanının bir zamanlaması: {when} ({tz}).",
         "mailRuleByAgent": "“{agent}” ajanının bir e-posta kuralı bu görevi başlatır.",
         "goneFromAgent": "“{agent}” ajanı bu görevi artık kullanmıyor. Sana da gerekmiyorsa sil.",
+        "removedOnAgent": "Orada “Değişiklikleri uygula”ya bastığında “{agent}” ajanı bu görevi kullanmayı bırakır. O zamana kadar görev çalışmaya devam eder.",
         "openAgent": "Ajanı aç",
         "mailOption": "Yeni e-posta",
         "custom": "Özel zamanlama: {expression} ({tz})",

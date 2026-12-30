@@ -7,6 +7,7 @@ namespace App\Service\Agent;
 use App\Entity\Agent;
 use App\Entity\SavedTask;
 use App\Service\SavedTask\SavedTaskConfig;
+use App\Service\SavedTask\SavedTaskDelivery;
 use App\Service\SavedTask\SavedTaskService;
 
 /**
@@ -91,15 +92,44 @@ final readonly class AgentTriggerTasks
     }
 
     /**
-     * The agent has the trigger off. Without a task that says that its person
-     * deleted the task ({@see AgentTriggerDraft::turnOff()}), and only a
-     * publish of a trigger they turned on again makes a new one.
+     * A definition of the agent as its tasks carry it out now. A publish wrote
+     * it into them, and on the tasks page a person may since have deleted one,
+     * or chosen where its result goes. Those two are theirs to change there,
+     * so they count as part of what runs: a trigger without its task is off,
+     * and where its results would go is what the page of the agent says.
+     *
+     * @param array<string, mixed> $definition
+     *
+     * @return array<string, mixed>
      */
-    public static function isOffInDraft(Agent $agent, string $triggerId): bool
+    public function inEffect(Agent $agent, array $definition): array
     {
-        $trigger = self::inDraft($agent, $triggerId);
+        if (!$this->config->isEnabled($agent->getOwnerId())) {
+            return $definition;
+        }
+        $tasks = [];
+        foreach ($this->savedTasks->listAgentTriggers($agent->getOwnerId(), $agent->getPromptId()) as $task) {
+            $tasks[self::triggerId($agent, $task) ?? ''] ??= $task;
+        }
+        $triggers = $definition['triggers'] ?? [];
+        $on = self::carriedOut($triggers['events'] ?? [], $triggers['schedules'] ?? []);
+        foreach (['events', 'schedules'] as $list) {
+            foreach ($triggers[$list] ?? [] as $i => $trigger) {
+                $id = is_array($trigger) ? (string) ($trigger['id'] ?? '') : '';
+                if (!isset($on[$id])) {
+                    continue;
+                }
+                if (!isset($tasks[$id])) {
+                    $definition['triggers'][$list][$i]['enabled'] = false;
+                }
+                $delivery = isset($tasks[$id]) ? (new SavedTaskDelivery())->choice($tasks[$id]) : (self::inDraft($agent, $id)['delivery'] ?? null);
+                if ('schedules' === $list && null !== $delivery) {
+                    $definition['triggers'][$list][$i]['delivery'] = $delivery;
+                }
+            }
+        }
 
-        return null !== $trigger && !($trigger['enabled'] ?? true);
+        return $definition;
     }
 
     /**
