@@ -73,10 +73,10 @@ final readonly class DeletedMessageFiles
      * people has. Before one is deleted, {@see self::namedByNobody()} has to
      * be asked.
      *
-     * The web chat names a generated file by the address it is served at.
-     * That is no path of a stored file, so it is left out, like a picture that
-     * is written into the column itself and a path that leads out of the
-     * uploads.
+     * A message can also name a file by the address it is served at. Those are
+     * left out here, so a spoken answer, which has no entry in the library,
+     * stays on the disk. Left out too are a picture that is written into the
+     * column itself and a path that leads out of the uploads.
      *
      * @param list<int> $people
      * @param list<int> $messageIds

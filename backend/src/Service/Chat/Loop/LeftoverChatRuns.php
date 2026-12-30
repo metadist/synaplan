@@ -13,7 +13,8 @@ use Doctrine\DBAL\Connection;
 
 /**
  * Chat runs whose chat is gone. {@see ChatRunEraser} takes the runs of a chat
- * along when it is deleted; earlier releases left them, with the question the
+ * along when it is deleted. Left are those that earlier releases did not take,
+ * and one that was opened while its chat was deleted, with the question the
  * person asked and what their tools read. What this deletes cannot be brought
  * back, so it deletes too little rather than too much:
  *

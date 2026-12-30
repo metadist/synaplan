@@ -113,7 +113,7 @@ final class ProjectMemoryReadersTest extends TestCase
         'src/Service/SmartSearch/QueryVectors.php' => 'embeds a search-page query, reads no stored memory',
         'src/Service/SmartSearch/QueryVectorsFactory.php' => 'embeds a search-page query, reads no stored memory',
         'src/Service/Iam/Erasure/MemoryEraser.php' => 'deletes the memories of an account that is erased',
-        'src/Service/Iam/ConversationFeedbackCleanup.php' => 'withdraws feedback when a conversation is deleted',
+        'src/Service/Iam/ConversationFeedbackCleanup.php' => 'withdraws feedback when access to a conversation ends',
         'src/Service/Project/Sharing/ProjectChatHandOver.php' => 'takes a chat out of the digests of the person who left it behind; reads none',
         'src/Service/Chat/Erasure/ChatDigestEraser.php' => 'deactivates the digests of a deleted chat',
         'src/Service/Chat/Erasure/ChatFeedbackEraser.php' => 'deletes the feedback others gave in a deleted chat',

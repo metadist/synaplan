@@ -15,9 +15,9 @@ use Symfony\Component\DependencyInjection\Attribute\AsTaggedItem;
  * attached to or generated in a chat is an ordinary entry in the file manager
  * of the person it belongs to, so it is taken out of the message and kept.
  * Two things belong to the conversation itself and go: a session-only
- * (incognito) file with its vectors and revisions, and a stored file that only
- * the deleted messages name. As long as a file of anybody or another message
- * names it, it stays.
+ * (incognito) file with its vectors and revisions, and a stored file whose
+ * path only the deleted messages name. As long as a file of anybody or another
+ * message names it, it stays.
  *
  * Runs first, while the messages still lead to their files. The files go
  * after the commit. A session-only file that is left then goes with

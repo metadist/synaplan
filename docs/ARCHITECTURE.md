@@ -653,11 +653,12 @@ order is the tag priority and a test pins it.
 `UserDeletionService` runs every eraser inside one transaction, highest
 priority first, then deletes the user row and commits. Work outside the
 database is queued with `UserErasure::afterCommit()` and runs after the
-commit; a cleanup that fails there is logged and never reports the
-committed deletion as failed. `UserErasureCoverageTest` requires every
-user-owned entity to be named by an eraser's `covers()`, and
-`UserErasureLeavesNoRowTest` seeds one row in every user-owned table from
-the Doctrine mapping and proves that none is left.
+commit; what reads whole tables is queued with `afterTheOthers()` and runs
+last, so the files of the account do not wait for it. A cleanup that fails
+there is logged and never reports the committed deletion as failed.
+`UserErasureCoverageTest` requires every user-owned entity to be named by an
+eraser's `covers()`, and `UserErasureLeavesNoRowTest` seeds one row in every
+user-owned table from the Doctrine mapping and proves that none is left.
 
 | Priority | Eraser | Erases | After the commit |
 | -------- | ------ | ------ | ---------------- |

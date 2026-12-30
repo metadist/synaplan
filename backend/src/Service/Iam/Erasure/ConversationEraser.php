@@ -75,7 +75,7 @@ final readonly class ConversationEraser implements UserDataEraserInterface
         $this->chatSummaries->deleteByUser($erasure->userId);
 
         $this->leaveChatsOfOthers($erasure);
-        $erasure->afterCommit(fn () => $this->storedFiles->delete($storedFiles));
+        $erasure->afterTheOthers(fn () => $this->storedFiles->delete($storedFiles));
     }
 
     private function leaveChatsOfOthers(UserErasure $erasure): void

@@ -71,6 +71,10 @@ final class ConversationEraserTest extends TestCase
         $this->conversationEraser(chats: $chats, erasers: [$eraser], sharedChats: $sharedChats, connection: $connection)->erase($erasure);
 
         self::assertSame(array_chunk($chatIds, 100), $deleted, 'An account can hold thousands of chats, so they go in batches.');
+        // An eraser that runs later, as the one for the files does.
+        $erasure->afterCommit(static function () use (&$asked): void {
+            self::assertSame([], $asked, 'Nothing waits until whole tables are read.');
+        });
         self::assertSame([[], []], [$cleaned, $asked]);
         $this->runCleanups($erasure);
         self::assertSame($chatIds, $cleaned);
