@@ -36,7 +36,8 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  *     its own key (`job_key`), so a job that a worker submits twice still
  *     starts and pays for one render ({@see LooplingApi::submit()}).
  *   - A render names the latest moment it can end (`deadline_at`). The wait
- *     follows it instead of a fixed limit.
+ *     follows it instead of a fixed limit, for six hours at most
+ *     ({@see SupportsAsyncVideo::MAX_WAIT_SECONDS}).
  *   - The finished render names what it was charged. That amount is billed,
  *     the catalog price is the estimate.
  *   - A local first frame is uploaded and named by its file id.
@@ -70,10 +71,13 @@ final class LooplingProvider implements DescribesProviderInterface, SupportsAsyn
     private const POLL_AFTER_MIN_SECONDS = 5;
     private const POLL_AFTER_MAX_SECONDS = 15;
 
+    private const TIMEOUT_DOWNLOAD_SECONDS = 120;
+
     private const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
     private const IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif'];
 
     private readonly LooplingApi $api;
+    private readonly FinishedVideoDownload $download;
 
     public function __construct(
         HttpClientInterface $httpClient,
@@ -84,6 +88,7 @@ final class LooplingProvider implements DescribesProviderInterface, SupportsAsyn
         private readonly ClockInterface $clock = new Clock(),
     ) {
         $this->api = new LooplingApi($httpClient);
+        $this->download = new FinishedVideoDownload($httpClient, $clock);
     }
 
     public static function descriptor(): ProviderDescriptor
@@ -250,19 +255,20 @@ final class LooplingProvider implements DescribesProviderInterface, SupportsAsyn
         $generation = $this->api->submit($key, $body, $idempotencyKey, fn () => $this->pause(self::POLL_AFTER_MIN_SECONDS));
         $estimate = $generation['estimated_seconds'] ?? null;
         $estimate = is_numeric($estimate) && $estimate > 0 ? (int) $estimate : self::DEFAULT_ESTIMATED_SECONDS;
+        $startedAt = $this->now();
 
         return [
             'operationName' => json_encode([
                 'id' => $generation['id'],
                 'duration' => $body['duration'],
                 'resolution' => $resolution,
-                'started_at' => $this->now(),
+                'started_at' => $startedAt,
                 'estimated_seconds' => $estimate,
             ], \JSON_THROW_ON_ERROR),
             'model' => $body['model'],
             'duration' => $body['duration'],
             'resolution' => $resolution,
-            'deadline_at' => $this->deadlineOf($generation) ?? $this->now() + self::FALLBACK_DEADLINE_SECONDS,
+            'deadline_at' => $this->deadlineOf($generation, $startedAt) ?? $startedAt + self::FALLBACK_DEADLINE_SECONDS,
             'poll_after_seconds' => $this->pollAfter($estimate),
         ];
     }
@@ -319,17 +325,19 @@ final class LooplingProvider implements DescribesProviderInterface, SupportsAsyn
             'percent' => $this->percent($generation['progress'] ?? null, $handle),
             'poll_after_seconds' => $this->pollAfter($handle['estimated_seconds']),
         ];
-        $deadline = $this->deadlineOf($generation);
+        $deadline = $this->deadlineOf($generation, $handle['started_at']);
 
         return null !== $deadline ? $result + ['deadline_at' => $deadline] : $result;
     }
 
     /**
+     * The result is a signed link, so it is read without the key.
+     *
      * @param array<string, mixed> $options
      */
     public function downloadVideoRaw(string $videoUri, array $options = []): string
     {
-        return $this->api->download($videoUri);
+        return $this->download->fetch($videoUri, self::PROVIDER_NAME, 'loopling', self::TIMEOUT_DOWNLOAD_SECONDS);
     }
 
     /**
@@ -508,15 +516,18 @@ final class LooplingProvider implements DescribesProviderInterface, SupportsAsyn
     }
 
     /**
-     * When to stop waiting, or null when the answer names no deadline.
+     * When to stop waiting, or null when the answer names no deadline. Never
+     * later than {@see SupportsAsyncVideo::MAX_WAIT_SECONDS} after the submit,
+     * so a deadline that keeps moving cannot hold a request or a worker for
+     * good.
      *
      * @param array<string, mixed> $generation
      */
-    private function deadlineOf(array $generation): ?int
+    private function deadlineOf(array $generation, int $startedAt): ?int
     {
         $deadline = is_string($generation['deadline_at'] ?? null) ? strtotime($generation['deadline_at']) : false;
 
-        return false !== $deadline ? $deadline + self::DEADLINE_GRACE_SECONDS : null;
+        return false !== $deadline ? min($deadline + self::DEADLINE_GRACE_SECONDS, $startedAt + self::MAX_WAIT_SECONDS) : null;
     }
 
     private function resolveApiKey(): ?string

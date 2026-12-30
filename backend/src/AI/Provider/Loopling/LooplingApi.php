@@ -35,7 +35,6 @@ final readonly class LooplingApi
     private const TIMEOUT_SUBMIT_SECONDS = 15;
     private const TIMEOUT_UPLOAD_SECONDS = 30;
     private const TIMEOUT_POLL_SECONDS = 30;
-    private const TIMEOUT_DOWNLOAD_SECONDS = 120;
 
     public function __construct(private HttpClientInterface $httpClient)
     {
@@ -125,31 +124,6 @@ final readonly class LooplingApi
         }
 
         return $id;
-    }
-
-    /**
-     * The result is a signed link, so it is read without the key and it stays
-     * out of the error text.
-     */
-    public function download(string $url): string
-    {
-        if (!str_starts_with($url, 'https://')) {
-            throw new ProviderException('loopling returned a video address that is not https.', self::PROVIDER_NAME);
-        }
-
-        try {
-            $response = $this->httpClient->request('GET', $url, ['timeout' => self::TIMEOUT_DOWNLOAD_SECONDS]);
-            $status = $response->getStatusCode();
-            $bytes = 200 === $status ? $response->getContent(false) : '';
-        } catch (HttpExceptionInterface $e) {
-            throw new ProviderException('loopling video download failed: '.$e::class, self::PROVIDER_NAME);
-        }
-
-        if ('' === $bytes) {
-            throw new ProviderException(sprintf('loopling video download failed: HTTP %d', $status), self::PROVIDER_NAME);
-        }
-
-        return $bytes;
     }
 
     /**

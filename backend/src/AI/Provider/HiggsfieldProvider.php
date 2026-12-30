@@ -455,15 +455,7 @@ final class HiggsfieldProvider implements ImageGenerationProviderInterface, Vide
      */
     public function downloadVideoRaw(string $videoUri, array $options = []): string
     {
-        try {
-            $response = $this->httpClient->request('GET', $videoUri, [
-                'timeout' => self::TIMEOUT_DOWNLOAD_SECONDS,
-            ]);
-
-            return $response->getContent();
-        } catch (HttpExceptionInterface $e) {
-            throw new ProviderException('Higgsfield video download failed: '.$e->getMessage(), self::PROVIDER_NAME, null, 0, $e);
-        }
+        return (new FinishedVideoDownload($this->httpClient))->fetch($videoUri, self::PROVIDER_NAME, 'Higgsfield', self::TIMEOUT_DOWNLOAD_SECONDS);
     }
 
     /**

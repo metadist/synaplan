@@ -919,6 +919,25 @@ class XaiProviderTest extends TestCase
         $this->assertNotContains('Authorization: Bearer test-key', $captured['headers']);
     }
 
+    public function testDownloadVideoRawFollowsARedirectOnlyToAnHttpsAddress(): void
+    {
+        $asked = [];
+        $client = new MockHttpClient(static function (string $method, string $url, array $opts) use (&$asked): MockResponse {
+            $asked[] = [$url, $opts['max_redirects']];
+
+            return new MockResponse('', ['http_code' => 302, 'response_headers' => ['Location' => 'http://bucket.x.ai/req-123.mp4']]);
+        });
+
+        try {
+            $this->makeProvider(httpClient: $client)->downloadVideoRaw('https://bucket.x.ai/req-123.mp4');
+            $this->fail('The redirect leaves https.');
+        } catch (ProviderException $e) {
+            $this->assertSame('xAI sent the video download to an address that is not https.', $e->getMessage());
+            $this->assertSame('xai', $e->getProviderName());
+        }
+        $this->assertSame([['https://bucket.x.ai/req-123.mp4', 0]], $asked);
+    }
+
     public function testCancelVideoOperationIsANoOp(): void
     {
         $client = new MockHttpClient(function (): MockResponse {

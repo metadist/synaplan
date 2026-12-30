@@ -19,6 +19,7 @@ use App\Service\RateLimitService;
 use App\Tests\Support\OpenAiGatewayDoubles;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Cache\CacheItemPoolInterface;
@@ -27,6 +28,8 @@ use Psr\Log\NullLogger;
 class MediaGenerationServiceTest extends TestCase
 {
     use OpenAiGatewayDoubles;
+
+    private const VIDEO_JOB_ID = 'aabbccdd11223344aabbccdd11223344';
 
     private AiFacade&MockObject $aiFacade;
     private ModelConfigService&MockObject $modelConfigService;
@@ -519,6 +522,104 @@ class MediaGenerationServiceTest extends TestCase
         $this->service->checkVideoJob($user, $jobId);
     }
 
+    public function testAVideoJobIsBilledAtWhatTheProviderCharged(): void
+    {
+        $this->videoJobInTheCache();
+        $this->aiFacade->method('pollVideoOperation')
+            ->willReturn(['done' => true, 'videoUri' => 'https://example.com/vid.mp4', 'error' => null, 'provider_cost' => 0.39]);
+        $this->aiFacade->method('downloadVideoRaw')->willReturn('fake-mp4-bytes');
+
+        $this->rateLimitService->expects($this->once())
+            ->method('recordUsage')
+            ->with(
+                self::anything(),
+                'VIDEOS',
+                self::callback(static fn (array $meta): bool => ['duration_seconds' => 5.0, 'resolution' => '720p', 'provider_cost' => 0.39] === $meta['media_usage']),
+            );
+
+        $result = $this->service->checkVideoJob($this->createUser(1), self::VIDEO_JOB_ID);
+
+        $this->assertSame('completed', $result['status']);
+    }
+
+    public function testAVideoJobKeepsTheChargedAmountWhenItsDownloadIsTriedAgain(): void
+    {
+        $this->videoJobInTheCache();
+        $this->aiFacade->expects($this->once())
+            ->method('pollVideoOperation')
+            ->willReturn(['done' => true, 'videoUri' => 'https://example.com/vid.mp4', 'error' => null, 'provider_cost' => 0.39]);
+        $this->aiFacade->expects($this->exactly(2))
+            ->method('downloadVideoRaw')
+            ->willReturnOnConsecutiveCalls($this->throwException(new \RuntimeException('Network timeout')), 'fake-mp4-bytes');
+
+        $this->rateLimitService->expects($this->once())
+            ->method('recordUsage')
+            ->with(
+                self::anything(),
+                'VIDEOS',
+                self::callback(static fn (array $meta): bool => 0.39 === ($meta['media_usage']['provider_cost'] ?? null)),
+            );
+
+        try {
+            $this->service->checkVideoJob($this->createUser(1), self::VIDEO_JOB_ID);
+            self::fail('The first download fails.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('Video download/save failed', $e->getMessage());
+        }
+
+        // The second look does not ask the provider again: the address and the amount are with the job.
+        $this->assertSame('completed', $this->service->checkVideoJob($this->createUser(1), self::VIDEO_JOB_ID)['status']);
+    }
+
+    public function testAVideoJobWithoutAReportedAmountIsBilledAtTheCatalogPrice(): void
+    {
+        $this->videoJobInTheCache();
+        $this->aiFacade->method('pollVideoOperation')
+            ->willReturn(['done' => true, 'videoUri' => 'https://example.com/vid.mp4', 'error' => null]);
+        $this->aiFacade->method('downloadVideoRaw')->willReturn('fake-mp4-bytes');
+
+        $this->rateLimitService->expects($this->once())
+            ->method('recordUsage')
+            ->with(
+                self::anything(),
+                'VIDEOS',
+                self::callback(static fn (array $meta): bool => ['duration_seconds' => 5.0, 'resolution' => '720p'] === $meta['media_usage']),
+            );
+
+        $this->service->checkVideoJob($this->createUser(1), self::VIDEO_JOB_ID);
+    }
+
+    /**
+     * A video job of user 1 that is still rendering. The cache keeps what the
+     * service stores, so a second look sees the state the first one left.
+     */
+    private function videoJobInTheCache(): void
+    {
+        $stored = [
+            'operationName' => 'vgen_1',
+            'status' => 'processing',
+            'provider' => 'loopling',
+            'model' => 'happywan',
+            'duration' => 5,
+            'resolution' => '720p',
+            'userId' => 1,
+            'prompt' => 'A lake',
+            'startedAt' => time() - 20,
+            'modelId' => 487,
+        ];
+        $item = $this->createStub(\Psr\Cache\CacheItemInterface::class);
+        $item->method('isHit')->willReturn(true);
+        $item->method('get')->willReturnCallback(static function () use (&$stored): array {
+            return $stored;
+        });
+        $item->method('set')->willReturnCallback(static function (array $data) use (&$stored, $item): \Psr\Cache\CacheItemInterface {
+            $stored = $data;
+
+            return $item;
+        });
+        $this->cache->method('getItem')->willReturn($item);
+    }
+
     private function setUpModelResolution(int $modelId, ?Model $model): void
     {
         $repo = $this->createMock(EntityRepository::class);
@@ -835,6 +936,44 @@ class MediaGenerationServiceTest extends TestCase
 
         self::assertSame('1080p', $result['resolution']);
         self::assertSame('video', $result['file']['type']);
+    }
+
+    /**
+     * @param list<mixed>          $videos
+     * @param array<string, mixed> $expected
+     */
+    #[DataProvider('videosOfARequest')]
+    public function testAVideoMadeInTheRequestIsBilledAtWhatTheProviderCharged(array $videos, array $expected): void
+    {
+        $this->allowRateLimit();
+        $model = $this->createStub(Model::class);
+        $model->method('getService')->willReturn('loopling');
+        $model->method('getProviderId')->willReturn('happywan');
+        $model->method('getName')->willReturn('HappyWan');
+        $model->method('getJson')->willReturn(['default_resolution' => '720p', 'allowed_resolutions' => ['480p', '720p']]);
+        $model->method('getActive')->willReturn(1);
+        $model->method('getTag')->willReturn('text2vid');
+        $this->setUpModelResolution(487, $model);
+        $this->aiFacade->method('generateVideo')->willReturn(['videos' => $videos, 'provider' => 'loopling', 'model' => 'happywan', 'resolution' => '720p']);
+
+        $this->rateLimitService->expects(self::once())
+            ->method('recordUsage')
+            ->with(self::anything(), 'VIDEOS', self::callback(static fn (array $meta): bool => $expected === $meta['media_usage']));
+
+        $this->service->generate($this->createUser(), 'A lake', 'video', 487);
+    }
+
+    /**
+     * @return iterable<string, array{list<mixed>, array<string, mixed>}>
+     */
+    public static function videosOfARequest(): iterable
+    {
+        $address = 'data:video/mp4;base64,'.base64_encode('fake-mp4');
+        $catalogPrice = ['duration_seconds' => 8.0, 'resolution' => '720p'];
+
+        yield 'the provider names what it charged' => [[['url' => $address, 'duration' => 8, 'resolution' => '720p', 'provider_cost' => 0.39]], $catalogPrice + ['provider_cost' => 0.39]];
+        yield 'the provider names no amount' => [[['url' => $address, 'duration' => 8, 'resolution' => '720p']], $catalogPrice];
+        yield 'the video is only its address' => [[$address], $catalogPrice];
     }
 
     public function testGenerateImageDoesNotIncludeResolutionInResponse(): void

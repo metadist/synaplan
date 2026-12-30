@@ -32,11 +32,19 @@ interface SupportsAsyncVideo extends VideoGenerationProviderInterface
     public const OPT_JOB_KEY = 'job_key';
 
     /**
+     * The longest a render is waited for, counted from its submit, whatever
+     * deadline the provider names. It holds for the media job and for a
+     * provider that waits inside the request.
+     */
+    public const MAX_WAIT_SECONDS = 21600; // 6 h
+
+    /**
      * Submit a render and return immediately with an opaque handle.
      *
      * `deadline_at` (unix time) is the latest moment the render can end, for a
-     * provider that names one: the job then waits that long. `poll_after_seconds`
-     * is the shortest pause the provider asks for between two polls.
+     * provider that names one: the job then waits that long, and at most
+     * {@see MAX_WAIT_SECONDS}. `poll_after_seconds` is the shortest pause the
+     * provider asks for between two polls.
      *
      * @param array<string, mixed> $options provider options (prompt extras,
      *                                      reference image, resolution,
