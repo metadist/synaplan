@@ -17,6 +17,12 @@ class ChatRepository extends ServiceEntityRepository
         parent::__construct($registry, Chat::class);
     }
 
+    /** The id of the newest chat there is; 0 without any. */
+    public function highestId(): int
+    {
+        return (int) $this->getEntityManager()->getConnection()->fetchOne('SELECT MAX(BID) FROM BCHATS');
+    }
+
     public function findByUser(int $userId, ?bool $archived = null): array
     {
         $qb = $this->createQueryBuilder('c')

@@ -6,6 +6,9 @@ namespace App\Repository;
 
 use App\Entity\Run;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\ParameterType;
+use Doctrine\DBAL\Statement;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -14,6 +17,18 @@ use Doctrine\Persistence\ManagerRegistry;
  */
 class RunRepository extends ServiceEntityRepository
 {
+    /**
+     * A chat run whose chat is gone. The highest chat is a value the caller
+     * read before: read in here, a deletion would hold up every new chat until
+     * it is committed. The chat is looked up run by run (`IS NULL`, not `NOT
+     * EXISTS`): the other way the database may read the whole of `BCHATS`.
+     */
+    private const LEFTOVER = "BKIND = 'chat' AND BCHATID > 0 AND BCHATID < :highestChat AND BCREATED < :createdBefore"
+        .' AND (SELECT c.BID FROM BCHATS c WHERE c.BID = BRUNS.BCHATID) IS NULL';
+
+    /** Only when choosing: a chat that is gone gets no new message until the deletion. */
+    private const NO_MESSAGES = ' AND (SELECT m.BID FROM BMESSAGES m WHERE m.BCHATID = BRUNS.BCHATID LIMIT 1) IS NULL';
+
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, Run::class);
@@ -169,6 +184,79 @@ class RunRepository extends ServiceEntityRepository
             ->setParameter('uuids', $uuids)
             ->getQuery()
             ->execute();
+    }
+
+    /** Whether the tables that decide what a leftover is were all made at least $seconds ago; false when the database does not say. */
+    public function tablesAreOlderThan(int $seconds): bool
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare(
+            "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()
+             AND TABLE_NAME IN ('BCHATS', 'BMESSAGES', 'BRUNS') AND CREATE_TIME <= NOW() - INTERVAL :seconds SECOND",
+        );
+        $statement->bindValue('seconds', $seconds, ParameterType::INTEGER);
+
+        return 3 === (int) $statement->executeQuery()->fetchOne();
+    }
+
+    /** How many runs {@see self::leftovers()} would find without a limit. */
+    public function countLeftovers(int $highestChat, int $createdBefore): int
+    {
+        $statement = $this->leftoverStatement('SELECT COUNT(*) FROM BRUNS WHERE '.self::LEFTOVER.self::NO_MESSAGES, $highestChat, $createdBefore);
+
+        return (int) $statement->executeQuery()->fetchOne();
+    }
+
+    /**
+     * Chat runs created before $createdBefore whose chat is gone, oldest first.
+     *
+     * @return array<int, string> their UUID by row id
+     */
+    public function leftovers(int $highestChat, int $createdBefore, int $afterId, int $limit): array
+    {
+        $statement = $this->leftoverStatement(
+            'SELECT BID, BUUID FROM BRUNS WHERE BID > :afterId AND '.self::LEFTOVER.self::NO_MESSAGES.' ORDER BY BID LIMIT '.max(1, $limit),
+            $highestChat,
+            $createdBefore,
+        );
+        $statement->bindValue('afterId', $afterId, ParameterType::INTEGER);
+
+        /** @var array<int, string> $found */
+        $found = $statement->executeQuery()->fetchAllKeyValue();
+
+        return $found;
+    }
+
+    /**
+     * Deletes those of $ids that are leftovers now. The conditions are asked
+     * again here, so a run of an existing chat stays whatever id is passed.
+     *
+     * @param list<int> $ids
+     *
+     * @return list<string> the UUIDs of the rows this deleted
+     */
+    public function deleteLeftovers(array $ids, int $highestChat, int $createdBefore): array
+    {
+        if ([] === $ids) {
+            return [];
+        }
+
+        /** @var list<string> $gone */
+        $gone = $this->getEntityManager()->getConnection()->executeQuery(
+            'DELETE FROM BRUNS WHERE BID IN (:ids) AND '.self::LEFTOVER.' RETURNING BUUID',
+            ['ids' => $ids, 'highestChat' => $highestChat, 'createdBefore' => $createdBefore],
+            ['ids' => ArrayParameterType::INTEGER, 'highestChat' => ParameterType::INTEGER, 'createdBefore' => ParameterType::INTEGER],
+        )->fetchFirstColumn();
+
+        return $gone;
+    }
+
+    private function leftoverStatement(string $sql, int $highestChat, int $createdBefore): Statement
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare($sql);
+        $statement->bindValue('highestChat', $highestChat, ParameterType::INTEGER);
+        $statement->bindValue('createdBefore', $createdBefore, ParameterType::INTEGER);
+
+        return $statement;
     }
 
     /** Runs in other accounts that $userId started keep running, without the starter's id. */

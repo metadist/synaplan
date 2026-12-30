@@ -235,6 +235,7 @@ assert_contains "app:digest:run --no-interaction" "$COMMAND_LOG" "scheduler runs
 assert_contains "app:selfaware:sync-docs --no-interaction" "$COMMAND_LOG" "scheduler runs the daily platform docs sync"
 assert_contains "app:approvals:digest --no-interaction" "$COMMAND_LOG" "scheduler runs the approval digest"
 assert_contains "TIMEOUT --signal=TERM --kill-after=30 3600 php bin/console --env=prod app:compute:expire-workspaces --no-interaction" "$COMMAND_LOG" "scheduler runs the daily workspace expiry, capped at 3600s"
+assert_contains "TIMEOUT --signal=TERM --kill-after=30 900 php bin/console --env=prod app:runs:prune --no-interaction" "$COMMAND_LOG" "scheduler deletes the runs of deleted chats once a day, capped at 900s"
 assert_contains "app:model:health-check --jitter=120" "$COMMAND_LOG" "scheduler runs the model health check with request jitter"
 assert_not_contains "app:process-emails" "$COMMAND_LOG" "smart mailbox stays off unless SYNAPLAN_SCHEDULER_SMART_MAILBOX=1"
 assert_not_contains "app:sync-model-prices" "$COMMAND_LOG" "price sync stays off unless SYNAPLAN_SCHEDULER_PRICE_SYNC=1"

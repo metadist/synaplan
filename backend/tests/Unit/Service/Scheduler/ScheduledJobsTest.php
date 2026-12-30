@@ -46,6 +46,7 @@ final class ScheduledJobsTest extends TestCase
                 'app:selfaware:sync-docs',
                 'app:approvals:digest',
                 'app:compute:expire-workspaces',
+                'app:runs:prune',
                 'app:sync-model-prices',
             ],
             'health' => [

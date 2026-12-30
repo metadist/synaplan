@@ -924,6 +924,7 @@
           "syncDocs": "belge senkronizasyonu",
           "approvalsDigest": "onay özeti e-postası",
           "computeWorkspaceExpiry": "kullanılmayan çalışma alanlarının süresinin dolması",
+          "runsPrune": "silinen sohbetlerin temizliği",
           "syncPrices": "model fiyat senkronizasyonu",
           "modelHealth": "model sağlık kontrolü"
         }
