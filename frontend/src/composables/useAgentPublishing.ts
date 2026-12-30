@@ -4,7 +4,7 @@ import { useDialog } from '@/composables/useDialog'
 import { useNotification } from '@/composables/useNotification'
 import { agentFieldPath, agentsApi, type AgentTriggers } from '@/services/api/agentsApi'
 import { ApiError } from '@/services/api/httpClient'
-import { useAgentsStore } from '@/stores/agents'
+import { takeAgent, useAgentsStore } from '@/stores/agents'
 
 type Names = (state: AgentTriggers) => string[] | undefined
 
@@ -120,7 +120,7 @@ export function useAgentPublishing(): {
       const ok = await confirmTaskStarts(agentId, onPublish, options.question)
       if (!ok || !(await saved(store.saveDraft))) return 'stopped'
       await agentsApi.publish(agentId, options.changelog ?? '')
-      await store.load(agentId)
+      takeAgent(store, await agentsApi.get(agentId))
       success(options.texts.done)
       return 'published'
     } catch (err) {
@@ -129,7 +129,10 @@ export function useAgentPublishing(): {
       if (code === 'nothing_changed' || message.includes('nothing_changed')) {
         warning(t('assistants.nothingChanged'))
         // The toast explains already; the fresh status is best-effort.
-        await store.load(agentId).catch(() => undefined)
+        await agentsApi
+          .get(agentId)
+          .then((fresh) => takeAgent(store, fresh))
+          .catch(() => undefined)
         return 'unchanged'
       }
       const path = agentFieldPath(err)

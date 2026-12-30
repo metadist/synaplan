@@ -111,7 +111,7 @@ import { TASK_STATUS_KEYS, useAgentTriggerState } from '@/composables/useAgentTr
 import { useDialog } from '@/composables/useDialog'
 import { useNotification } from '@/composables/useNotification'
 import { agentsApi } from '@/services/api/agentsApi'
-import { useAgentsStore, withEdits } from '@/stores/agents'
+import { takeAgent, useAgentsStore } from '@/stores/agents'
 import { eventSentence, scheduleSentence, testMessages } from '@/utils/agentTriggerText'
 
 type Line = { id: string; text: string; next?: string; stopped?: string }
@@ -223,11 +223,7 @@ async function change(next: 'paused' | 'published', done: string): Promise<void>
   const id = store.current?.id
   if (id == null) return
   try {
-    const saved = await agentsApi.update(id, { status: next })
-    // What was typed and is not saved yet stays, and is saved in its turn.
-    if (store.current?.id === id) {
-      store.current = store.hasUnsavedWork ? withEdits(saved, store.current) : saved
-    }
+    takeAgent(store, await agentsApi.update(id, { status: next }))
     success(done)
   } catch {
     error(t('assistants.archiveFailed'))

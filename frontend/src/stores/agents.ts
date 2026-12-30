@@ -71,7 +71,7 @@ function writePayload(agent: Agent, nameIsValid: boolean): AgentWritePayload {
 }
 
 /** What the server answered, with the fields the person is still editing. */
-export function withEdits(saved: Agent, local: Agent): Agent {
+function withEdits(saved: Agent, local: Agent): Agent {
   return {
     ...saved,
     name: local.name,
@@ -265,3 +265,11 @@ export const useAgentsStore = defineStore('agents', () => {
     clear,
   }
 })
+
+/** The open agent as the server has it now. What is typed and not saved yet stays, and is saved in its turn. */
+export function takeAgent(store: ReturnType<typeof useAgentsStore>, saved: Agent): void {
+  const local = store.current
+  if (!local || local.id !== saved.id) return
+  store.current = store.hasUnsavedWork ? withEdits(saved, local) : saved
+  if (!store.hasUnsavedWork) store.fieldErrors = {}
+}

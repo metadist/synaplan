@@ -276,6 +276,23 @@ describe('BuilderActivate', () => {
     expect(wrapper.get('[data-testid="badge-assistant-status"]').text()).toBe('Paused')
   })
 
+  it('keeps what is typed while the agent is being activated', async () => {
+    const { wrapper, click } = await mountCard(agent())
+    const store = useAgentsStore()
+    vi.mocked(agentsApi.get).mockImplementation(async () => {
+      store.current!.name = 'Morning news'
+      store.markDirty()
+      return agent({ status: 'published' })
+    })
+
+    await click('btn-activate-assistant')
+
+    expect(store.current?.name).toBe('Morning news')
+    expect(store.hasUnsavedWork).toBe(true)
+    expect(wrapper.get('[data-testid="badge-assistant-status"]').text()).toBe('Active')
+    store.clear()
+  })
+
   it('names what a restore turns on and restores only after a yes', async () => {
     const { click } = await mountCard(
       agent({ status: 'archived' }),
