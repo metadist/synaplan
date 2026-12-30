@@ -709,9 +709,11 @@ collects its messages, runs and writers once, runs every eraser, and
 deletes the chat. `ChatDeletionService` wraps that in one transaction,
 repeats the whole of it after a deadlock, and runs what was queued with
 `ChatErasure::afterCommit()` after the commit. The account deletion calls
-`ChatEraser` inside its own transaction. Whether anybody still names a stored
-file is asked last and once for the whole deletion (`UnnamedStoredFiles`),
-because it reads whole tables.
+`ChatEraser` inside its own transaction, after `ProjectMembershipEraser`
+(priority 165): a chat the person shared with a project of somebody else
+belongs to the owner of that project by then and stays. Whether anybody still
+names a stored file is asked last and once for the whole deletion
+(`UnnamedStoredFiles`), because it reads whole tables.
 
 | Priority | Eraser | Erases | After the commit |
 | -------- | ------ | ------ | ---------------- |

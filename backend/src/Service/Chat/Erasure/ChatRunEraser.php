@@ -6,19 +6,26 @@ namespace App\Service\Chat\Erasure;
 
 use App\Repository\RunRepository;
 use App\Repository\RunStepRepository;
-use App\Service\Chat\Loop\ChatRunApprovals;
-use App\Service\Chat\Loop\ChatRunStore;
+use App\Service\Chat\Loop\ChatRunTraces;
+use App\Service\Chat\Loop\LeftoverChatRuns;
 use Symfony\Component\DependencyInjection\Attribute\AsTaggedItem;
 
-/** TEMPORARY until ChatRunTraces is on main. */
+/**
+ * The runs that worked in the chat, whoever asked for them: a run holds the
+ * question it was asked and the notes it took, its steps quote what its tools
+ * read, and its checkpoint in Redis holds all of it. A run that waits for its
+ * person's answer would keep that checkpoint alive without end. A run that
+ * still works stops at its next paid call. What a run cost stays in the usage
+ * log. {@see LeftoverChatRuns} takes the runs of chats that earlier releases
+ * deleted without them.
+ */
 #[AsTaggedItem(priority: 80)]
 final readonly class ChatRunEraser implements ChatDataEraserInterface
 {
     public function __construct(
         private RunRepository $runs,
         private RunStepRepository $steps,
-        private ChatRunApprovals $approvals,
-        private ChatRunStore $store,
+        private ChatRunTraces $traces,
     ) {
     }
 
@@ -31,12 +38,7 @@ final readonly class ChatRunEraser implements ChatDataEraserInterface
         // The runs first: a step is only kept while its run has a row.
         $this->runs->deleteByUuids($runIds);
         $this->steps->deleteForRuns($runIds);
-        $erasure->afterCommit(function () use ($runIds): void {
-            foreach ($runIds as $runId) {
-                $this->store->runs()->forget($runId);
-            }
-        });
-        $erasure->afterCommit(fn () => $this->approvals->closeOpen(...$runIds));
+        $erasure->afterCommit(fn () => $this->traces->erase($runIds));
     }
 
     public static function covers(): array

@@ -30,6 +30,7 @@ final class ChatTables
         'BCLOUDPICKUPS' => 'what was read from a cloud of the person, with the folder and the file pattern a chat asked for; the hourly limit is counted from it',
         'BCLOUDWATCHITEMS' => 'which cloud files a watch has seen; names a task run, no text of a chat',
         'BCOMPUTERUNS' => 'program, time and size of a calculation, for the limits; no text of a chat',
+        'BCOMPUTEWORKSPACES' => 'names the folder of the person that every chat works in; it belongs to none of them, has a page where the person sees and deletes it, and expires when it is not used',
         'BCONTENT_REPORTS' => 'the copy a report was made with is the evidence for the operator',
         'BDOCUMENT_REVISIONS' => 'versions of a file in the library, see BFILES',
         'BFILES' => 'a file belongs to the library of its person, wherever it came from (#1826); it is taken out of the message, and only a session-only file goes',
@@ -67,7 +68,7 @@ final class ChatTables
     public const UNRELATED = [
         'BAGENTS', 'BAGENTVERSIONS', 'BAI_LITERACY_ACK', 'BAPIKEYS', 'BBILLING_RELOADS', 'BCHANNELNOTICE',
         'BCLOUDPICKUPFILES', 'BCLOUDWATCHES', 'BCLOUDWATCHFEED', 'BCLOUDWATCHTOMBSTONES',
-        'BCOMPUTEWORKSPACES', 'BCONFIG', 'BCONNECTIONS', 'BCREDENTIALS', 'BDESKTOPDEVICES', 'BEMAILVERIFICATION',
+        'BCONFIG', 'BCONNECTIONS', 'BCREDENTIALS', 'BDESKTOPDEVICES', 'BEMAILVERIFICATION',
         'BEXTERNALIDENTITIES', 'BFEDERATIONPARTNER', 'BFILELINKS', 'BGROUPCONFIG', 'BGROUPMEMBERS', 'BGROUPS',
         'BINBOUNDEMAILHANDLER', 'BMCPSERVERS', 'BMODELS', 'BMODEL_PRICE_HISTORY',
         'BNOTIONWATCHES', 'BOAUTHTOKENS', 'BPARTNERCUSTOMERS', 'BPARTNERS', 'BPLATFORMINSTANCES',

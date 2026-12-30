@@ -178,22 +178,6 @@ class RunRepository extends ServiceEntityRepository
         return $uuids;
     }
 
-    /** @return list<string> the chat runs of one chat, whoever asked for them */
-    public function uuidsOfChat(int $chatId): array
-    {
-        /** @var list<string> $uuids */
-        $uuids = $this->createQueryBuilder('r')
-            ->select('r.uuid')
-            ->where('r.chatId = :chatId')
-            ->andWhere('r.kind = :kind')
-            ->setParameter('chatId', $chatId)
-            ->setParameter('kind', Run::KIND_CHAT)
-            ->getQuery()
-            ->getSingleColumnResult();
-
-        return $uuids;
-    }
-
     /**
      * By their unique id: `BCHATID` has no index, so a deletion by chat would
      * lock the rows of everybody's runs.
