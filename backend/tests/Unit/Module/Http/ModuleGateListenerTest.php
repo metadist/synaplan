@@ -119,6 +119,7 @@ final class ModuleGateListenerTest extends TestCase
                 new BillingService('sk_live_x', new StripePriceMap(['PRO' => 'price_1Real'])),
                 new StripePriceMap(['PRO' => 'price_1Real']),
                 new LegacyPriceSlot(new StripePriceMap(['PRO' => 'price_1Real']), $this->createStub(UserLevelGrantRepository::class)),
+                $this->appOnlyPlans(),
                 'sk_live_x',
                 'whsec_real',
             );

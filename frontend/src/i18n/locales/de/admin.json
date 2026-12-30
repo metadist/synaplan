@@ -438,7 +438,9 @@
       "saveError": "Plan-Aktualisierung fehlgeschlagen",
       "loadError": "Abonnements konnten nicht geladen werden",
       "noSubscriptions": "Keine Abo-Pläne gefunden. Erstellen Sie zuerst Abo-Pläne in der Datenbank.",
-      "budgetHint": "Das Budget definiert die maximalen Token-Kosten (in EUR) pro Abrechnungszeitraum. Setzen Sie es auf 0 für unbegrenzte Nutzung. Die Preise sind die öffentlichen Anzeigepreise; Käufe in der Mobil-App nutzen den App-Store-Preis."
+      "budgetHint": "Das Budget definiert die maximalen Token-Kosten (in EUR) pro Abrechnungszeitraum. Setzen Sie es auf 0 für unbegrenzte Nutzung. Die Preise sind die öffentlichen Anzeigepreise; Käufe in der Mobil-App nutzen den App-Store-Preis.",
+      "appOnly": "Nur in der App",
+      "appOnlyHint": "Pläne mit „Nur in der App“ werden in der Mobil-App verkauft und nicht im Web. Der Schalter „Aktiv“ gibt sie in der App zum Verkauf frei. Festgelegt wird die Liste mit {variable}."
     },
     "moderation": {
       "title": "Inhaltsmoderation",

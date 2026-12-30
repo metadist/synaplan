@@ -54,6 +54,7 @@ use App\Service\Plugin\PluginManifest;
 use App\Service\RateLimitService;
 use App\Service\Usage\CostCalculationService;
 use App\Service\Usage\UsageStatsService;
+use App\Tests\Support\BillingSettingsDoubles;
 use App\Tests\Support\MemoryLevelGrants;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -82,6 +83,8 @@ use Symfony\Component\Lock\Store\InMemoryStore;
  */
 final class AccountLevelCharacterizationTest extends TestCase
 {
+    use BillingSettingsDoubles;
+
     use MemoryLevelGrants;
 
     /** A code that is not an account level. */
@@ -237,7 +240,7 @@ final class AccountLevelCharacterizationTest extends TestCase
             $registration,
             $this->createStub(SignupCodeRepository::class),
             $this->createStub(EntityManagerInterface::class),
-            new PlanAvailability($billing, $this->createStub(SubscriptionRepository::class), new StripePriceMap(self::PRICES), $this->legacySlot()),
+            new PlanAvailability($billing, $this->createStub(SubscriptionRepository::class), new StripePriceMap(self::PRICES), $this->legacySlot(), $this->appOnlyPlans()),
             $this->levelGrants(),
         );
 

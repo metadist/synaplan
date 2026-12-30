@@ -6,6 +6,7 @@ namespace App\Service\Admin;
 
 use App\Entity\Subscription;
 use App\Repository\SubscriptionRepository;
+use App\Service\Billing\AppOnlyPlans;
 use Doctrine\ORM\EntityManagerInterface;
 
 final readonly class AdminSubscriptionsService
@@ -13,6 +14,7 @@ final readonly class AdminSubscriptionsService
     public function __construct(
         private EntityManagerInterface $em,
         private SubscriptionRepository $subscriptionRepository,
+        private AppOnlyPlans $appOnly,
     ) {
     }
 
@@ -101,6 +103,7 @@ final readonly class AdminSubscriptionsService
             'currency' => $subscription->getCurrency(),
             'description' => $subscription->getDescription(),
             'active' => $subscription->isActive(),
+            'appOnly' => $this->appOnly->contains($subscription->getLevel()),
             'costBudgetMonthly' => $subscription->getCostBudgetMonthly(),
             'costBudgetYearly' => $subscription->getCostBudgetYearly(),
         ];

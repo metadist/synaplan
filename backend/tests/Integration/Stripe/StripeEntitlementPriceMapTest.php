@@ -16,6 +16,7 @@ use App\Service\Iam\LevelGrantService;
 use App\Service\Iam\LevelGrantSource;
 use App\Tests\Integration\Stripe\Mock\StripeMockHttpClient;
 use App\Tests\Integration\Stripe\Mock\StripeSignatureHelper;
+use App\Tests\Support\BillingSettingsDoubles;
 use App\Tests\Trait\AuthenticatedTestTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -44,6 +45,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  */
 final class StripeEntitlementPriceMapTest extends WebTestCase
 {
+    use BillingSettingsDoubles;
+
     use AuthenticatedTestTrait;
 
     private const WEBHOOK_SECRET = 'whsec_fakeWebhookSecretForTests';
@@ -374,11 +377,11 @@ final class StripeEntitlementPriceMapTest extends WebTestCase
 
         self::assertTrue($billing->isEnabled(), 'Limits and budgets keep applying while the slots are wrong');
         $legacySlot = new LegacyPriceSlot($map, $this->createStub(UserLevelGrantRepository::class));
-        $status = (new StripeBillingModule($billing, $map, $legacySlot, 'sk_test_valid_key', 'whsec_test'))->status();
+        $status = (new StripeBillingModule($billing, $map, $legacySlot, $this->appOnlyPlans(), 'sk_test_valid_key', 'whsec_test'))->status();
         self::assertFalse($status->healthy);
         self::assertSame('Stripe price id used twice: STRIPE_PRICE_PRO, STRIPE_PRICE_LPRO', $status->message);
 
-        $plans = new PlanAvailability($billing, $this->createStub(SubscriptionRepository::class), $map, $legacySlot);
+        $plans = new PlanAvailability($billing, $this->createStub(SubscriptionRepository::class), $map, $legacySlot, $this->appOnlyPlans());
         self::assertFalse($plans->isPurchasable('EDU'));
         self::assertFalse($plans->isPurchasable('PRO'));
         self::assertNull($plans->checkoutPrice('EDU'));

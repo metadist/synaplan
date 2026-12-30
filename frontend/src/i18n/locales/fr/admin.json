@@ -438,7 +438,9 @@
       "saveError": "Échec de la mise à jour de la formule",
       "loadError": "Échec du chargement des abonnements",
       "noSubscriptions": "Aucune formule d’abonnement trouvée. Créez d’abord les formules dans la base de données.",
-      "budgetHint": "Le budget définit le coût maximal en jetons (en EUR) autorisé par période de facturation. Mettez 0 pour une utilisation illimitée. Les prix sont les prix publics affichés ; les achats dans l’application mobile utilisent le prix de la boutique."
+      "budgetHint": "Le budget définit le coût maximal en jetons (en EUR) autorisé par période de facturation. Mettez 0 pour une utilisation illimitée. Les prix sont les prix publics affichés ; les achats dans l’application mobile utilisent le prix de la boutique.",
+      "appOnly": "Uniquement dans l’app",
+      "appOnlyHint": "Les formules « Uniquement dans l’app » sont vendues dans l’application mobile et pas sur le web. L’interrupteur « Actif » les met en vente dans l’application. La liste est définie avec {variable}."
     },
     "moderation": {
       "title": "Modération des contenus",

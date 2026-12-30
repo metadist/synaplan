@@ -54,6 +54,10 @@ the app, the builds already in the stores included.
   that nobody bills, and an account that an app store bills get the store's list. The payer is
   the one the reload reads (`ReloadPayer`): a running Stripe subscription is Stripe, an ended
   one is nobody. The route stays public; the account is read only when the request is signed in.
+- **A plan can be kept for the app.** `CONFIG_BILLING_APP_ONLY_PLANS=TEAM,BUSINESS` takes these
+  plans off every other caller's list and refuses their Stripe checkout, with their
+  `STRIPE_PRICE_*` still filled (`App\Service\Billing\AppOnlyPlans`). Do not empty the slot for
+  this: it maps the renewals of the people who bought the plan on the web to their level.
 - A plan whose row an operator deactivated is in neither list. `stripeConfigured` and
   `iapConfigured` keep their meaning: whether each channel is set up at all.
 - The web page and the app filter the answer once more (`useSubscriptionPurchase`): the app

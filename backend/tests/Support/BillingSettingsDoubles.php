@@ -6,6 +6,7 @@ namespace App\Tests\Support;
 
 use App\Model\ConfigEnvOverride;
 use App\Repository\ConfigRepository;
+use App\Service\Billing\AppOnlyPlans;
 use App\Service\Billing\BillingSetting;
 use App\Service\Billing\BillingSettings;
 use Psr\Log\LoggerInterface;
@@ -36,5 +37,11 @@ trait BillingSettingsDoubles
         );
 
         return new BillingSettings($repository, $logger ?? new NullLogger());
+    }
+
+    /** The plans kept for the mobile app, as the variable names them. None by default. */
+    private function appOnlyPlans(string $pinned = ''): AppOnlyPlans
+    {
+        return new AppOnlyPlans($this->billingSettings([BillingSetting::APP_ONLY_PLANS->envVar() => $pinned]));
     }
 }

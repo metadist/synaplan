@@ -16,11 +16,14 @@ use App\Service\Billing\BillingService;
 use App\Service\Billing\LegacyPriceSlot;
 use App\Service\Billing\PlanAvailability;
 use App\Service\Billing\StripePriceMap;
+use App\Tests\Support\BillingSettingsDoubles;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 
 final class SignupAdmissionTest extends TestCase
 {
+    use BillingSettingsDoubles;
+
     use \App\Tests\Support\MemoryLevelGrants;
 
     public function testOpenModeIgnoresPlanAndCode(): void
@@ -57,6 +60,15 @@ final class SignupAdmissionTest extends TestCase
         $this->admission(true)->resolve('FREE', null);
     }
 
+    public function testAPlanThatIsSoldOnlyInTheAppIsRefused(): void
+    {
+        $admission = $this->admission(true, appOnly: 'TEAM');
+
+        self::assertSame('PRO', $admission->resolve('PRO', null)['plan'] ?? null);
+        $this->expectException(SignupBlockedException::class);
+        $admission->resolve('TEAM', null);
+    }
+
     public function testAPlanRequiresCheckout(): void
     {
         $this->expectException(SignupBlockedException::class);
@@ -83,7 +95,7 @@ final class SignupAdmissionTest extends TestCase
         $this->admission(true, true, $subscriptions)->resolve('PRO', null);
     }
 
-    private function admission(bool $admissionMode, bool $billingEnabled = true, ?SubscriptionRepository $subscriptions = null): SignupAdmission
+    private function admission(bool $admissionMode, bool $billingEnabled = true, ?SubscriptionRepository $subscriptions = null, string $appOnly = ''): SignupAdmission
     {
         $registration = $this->createMock(RegistrationConfig::class);
         $registration->method('isAdmissionMode')->willReturn($admissionMode);
@@ -96,7 +108,7 @@ final class SignupAdmissionTest extends TestCase
             $registration,
             $this->createMock(SignupCodeRepository::class),
             $this->createMock(EntityManagerInterface::class),
-            new PlanAvailability($billing, $subscriptions, $prices, new LegacyPriceSlot($prices, $this->createStub(UserLevelGrantRepository::class))),
+            new PlanAvailability($billing, $subscriptions, $prices, new LegacyPriceSlot($prices, $this->createStub(UserLevelGrantRepository::class)), $this->appOnlyPlans($appOnly)),
             $this->levelGrants(),
         );
     }

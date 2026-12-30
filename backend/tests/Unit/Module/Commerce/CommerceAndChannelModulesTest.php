@@ -14,10 +14,13 @@ use App\Service\Billing\StripePriceMap;
 use App\Service\Iap\AppleReceiptVerifierInterface;
 use App\Service\Iap\GooglePlayVerifierInterface;
 use App\Service\Iap\IapPricingService;
+use App\Tests\Support\BillingSettingsDoubles;
 use PHPUnit\Framework\TestCase;
 
 final class CommerceAndChannelModulesTest extends TestCase
 {
+    use BillingSettingsDoubles;
+
     public function testStripeAbsentNamesMissingKeysButNeverValues(): void
     {
         $module = $this->stripe(secret: '', pricePro: '', webhook: '');
@@ -142,6 +145,16 @@ final class CommerceAndChannelModulesTest extends TestCase
         $this->assertSame(['iap_verify'], $routes);
     }
 
+    public function testStripeReportsAnAppOnlyListThatNamesNoPlan(): void
+    {
+        $misspelled = $this->stripe('sk_test_valid_key', 'price_test_pro', 'whsec_test', appOnly: 'TEEM')->status();
+
+        $this->assertTrue($misspelled->configured);
+        $this->assertFalse($misspelled->healthy);
+        $this->assertStringStartsWith('CONFIG_BILLING_APP_ONLY_PLANS names a plan that does not exist.', $misspelled->message);
+        $this->assertTrue($this->stripe('sk_test_valid_key', 'price_test_pro', 'whsec_test', appOnly: 'TEAM,BUSINESS')->status()->healthy);
+    }
+
     public function testWhatsappNeedsTheAccessTokenAndTheAppSecret(): void
     {
         $this->assertFalse((new WhatsappModule(false, 'token', 'verify', 'secret'))->isConfigured());
@@ -184,13 +197,13 @@ final class CommerceAndChannelModulesTest extends TestCase
     /**
      * @param bool $legacyProIsPaidFor whether an account holds a Stripe grant of Legacy Pro
      */
-    private function stripe(string $secret, string $pricePro, string $webhook, bool $legacyProIsPaidFor = false, string $priceLegacyPro = ''): StripeBillingModule
+    private function stripe(string $secret, string $pricePro, string $webhook, bool $legacyProIsPaidFor = false, string $priceLegacyPro = '', string $appOnly = ''): StripeBillingModule
     {
         $prices = new StripePriceMap(['PRO' => $pricePro, 'LPRO' => $priceLegacyPro]);
         $grants = $this->createStub(UserLevelGrantRepository::class);
         $grants->method('anyHolds')->willReturn($legacyProIsPaidFor);
 
-        return new StripeBillingModule(new BillingService($secret, $prices), $prices, new LegacyPriceSlot($prices, $grants), $secret, $webhook);
+        return new StripeBillingModule(new BillingService($secret, $prices), $prices, new LegacyPriceSlot($prices, $grants), $this->appOnlyPlans($appOnly), $secret, $webhook);
     }
 
     private function apple(bool $configured): AppleReceiptVerifierInterface

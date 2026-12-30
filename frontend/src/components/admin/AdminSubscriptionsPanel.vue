@@ -72,6 +72,13 @@
                 >
                   {{ sub.level }}
                 </span>
+                <span
+                  v-if="sub.appOnly"
+                  class="block mt-1 text-xs txt-secondary whitespace-nowrap"
+                  :data-testid="`app-only-${sub.id}`"
+                >
+                  {{ $t('admin.subscriptions.appOnly') }}
+                </span>
               </td>
               <td class="py-3 px-4 txt-primary font-medium">
                 {{ sub.name }}
@@ -199,12 +206,19 @@
       <p class="text-xs txt-secondary mt-4">
         {{ $t('admin.subscriptions.budgetHint') }}
       </p>
+      <p
+        v-if="hasAppOnlyPlans"
+        class="text-xs txt-secondary mt-2 break-words"
+        data-testid="app-only-hint"
+      >
+        {{ $t('admin.subscriptions.appOnlyHint', { variable: 'CONFIG_BILLING_APP_ONLY_PLANS' }) }}
+      </p>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useNotification } from '@/composables/useNotification'
 import { adminSubscriptionsApi, type AdminSubscription } from '@/services/api/adminSubscriptionsApi'
@@ -214,6 +228,7 @@ const { t } = useI18n()
 const { success, error: notifyError } = useNotification()
 
 const subscriptions = ref<AdminSubscription[]>([])
+const hasAppOnlyPlans = computed(() => subscriptions.value.some((sub) => sub.appOnly))
 const loading = ref(true)
 const saving = ref(false)
 const editingId = ref<number | null>(null)

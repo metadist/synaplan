@@ -55,6 +55,7 @@ use App\Service\Research\Run\ResearchConfig;
 use App\Service\Research\Run\ResearchQueueWait;
 use App\Service\Research\Run\ResearchStateStore;
 use App\Service\Security\EncryptionService;
+use App\Tests\Support\BillingSettingsDoubles;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\HttpClient\MockHttpClient;
 
@@ -68,6 +69,8 @@ use Symfony\Component\HttpClient\MockHttpClient;
  */
 trait BuildsAllModules
 {
+    use BillingSettingsDoubles;
+
     /**
      * @return array<string, FeatureModuleInterface> keyed by module id
      */
@@ -97,6 +100,7 @@ trait BuildsAllModules
                 new BillingService('', new StripePriceMap([])),
                 new StripePriceMap([]),
                 new LegacyPriceSlot(new StripePriceMap([]), $this->createStub(UserLevelGrantRepository::class)),
+                $this->appOnlyPlans(),
                 '',
                 '',
             ),

@@ -437,7 +437,9 @@
       "saveError": "No se pudo actualizar el plan",
       "loadError": "No se pudieron cargar las suscripciones",
       "noSubscriptions": "No se encontraron planes de suscripción. Crea primero los planes en la base de datos.",
-      "budgetHint": "El presupuesto define el costo máximo de tokens (en EUR) por período de facturación. Establécelo en 0 para uso ilimitado. Los precios son los precios públicos mostrados; las compras en la app móvil usan el precio de la tienda de aplicaciones."
+      "budgetHint": "El presupuesto define el costo máximo de tokens (en EUR) por período de facturación. Establécelo en 0 para uso ilimitado. Los precios son los precios públicos mostrados; las compras en la app móvil usan el precio de la tienda de aplicaciones.",
+      "appOnly": "Solo en la app",
+      "appOnlyHint": "Los planes «Solo en la app» se venden en la app móvil y no en la web. El interruptor «Activo» los pone a la venta en la app. La lista se define con {variable}."
     },
     "moderation": {
       "title": "Moderación de contenido",
