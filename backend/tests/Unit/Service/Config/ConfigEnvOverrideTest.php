@@ -95,6 +95,14 @@ final class ConfigEnvOverrideTest extends TestCase
         self::assertNull($env->forced($group, $setting));
     }
 
+    public function testTheWatchLimitsOfCloudFilesArePinnableAndTheirSwitchHasOneName(): void
+    {
+        $env = new ConfigEnvOverride(['CONFIG_CLOUD_FILES_WATCHES_PER_PERSON' => '50', 'CONFIG_CLOUD_FILES_ENABLED' => '0']);
+
+        self::assertSame('50', $env->forced('CLOUD_FILES', 'WATCHES_PER_PERSON'));
+        self::assertNull($env->forced('CLOUD_FILES', 'ENABLED'));
+    }
+
     public function testNeighbouringKeysOfAnExcludedOneStayPinnable(): void
     {
         $env = new ConfigEnvOverride(['CONFIG_M365_CLIENT_ID' => 'app-id', 'CONFIG_M365_CLIENT_SECRET' => 'secret']);

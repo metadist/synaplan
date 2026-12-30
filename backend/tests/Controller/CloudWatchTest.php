@@ -62,8 +62,10 @@ final class CloudWatchTest extends WebTestCase
         $this->em = static::getContainer()->get('doctrine')->getManager();
     }
 
-    public function testWatchesAreAbsentUntilTheFeatureIsOn(): void
+    public function testWatchesAreAbsentWhileTheFeatureIsOff(): void
     {
+        static::getContainer()->get(ConfigRepository::class)->setValue(0, CloudFilesConfig::GROUP, CloudFilesConfig::ENABLED, '0');
+        $this->em->flush();
         $user = $this->person('off');
         $this->authenticateClient($this->client, $user);
 

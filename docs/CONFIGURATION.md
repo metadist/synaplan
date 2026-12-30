@@ -1184,6 +1184,29 @@ per IP per hour. See [Linked platforms](ADMIN.md#linked-platforms).
 
 ---
 
+## Files of a linked cloud (`CLOUD_FILES`)
+
+What the [file apps](CONNECTIONS.md#file-apps-opencloud-nextcloud-owncloudonline)
+for OpenCloud, Nextcloud and ownCloud.online build on: which of a person's
+cloud files Synaplan can search, and the folders and files it watches. On by
+default. Off, the routes under `/api/v1/cloud/` answer
+`404 feature_not_configured`, and a file app that asks no longer offers
+watching. No restart is needed for a stored value.
+
+| Setting | Variable | Default | Meaning |
+| ------- | -------- | ------- | ------- |
+| `ENABLED` | `CLOUD_FILES_ENABLED` | `1` | Master switch. `1` pins it on and `0` pins it off. Empty follows the stored row, and a missing row is on |
+| `WATCHES_PER_PERSON` | `CONFIG_CLOUD_FILES_WATCHES_PER_PERSON` | `20` | Folders and files one person may watch at the same time |
+| `WATCHES_PER_INSTANCE` | `CONFIG_CLOUD_FILES_WATCHES_PER_INSTANCE` | `1000` | Folders and files all people of one linked cloud may watch at the same time |
+| — | `CLOUD_FILES_GLYPH_BIRD` | empty | Address of your own sign for "Synaplan can search this file". Empty shows the bundled one |
+| — | `CLOUD_FILES_GLYPH_EYES` | empty | Address of your own sign for "Synaplan watches this" |
+
+A limit that is not a whole number above zero reads as its default. The
+scheduler (`app:cloud-watches:sweep`) and the worker have to run, or a
+watched file waits.
+
+---
+
 ## Messages gateway (`MESSAGES_GATEWAY`)
 
 Coding-client settings. What each mode does is in
