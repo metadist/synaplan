@@ -8,8 +8,10 @@ use App\Entity\File;
 use App\Entity\Project;
 use App\Entity\ProjectFile;
 use App\Entity\User;
+use App\Model\ProjectFileViewer;
 use App\Repository\FileRepository;
 use App\Repository\ProjectFileRepository;
+use App\Service\Project\Sharing\ProjectPrivacy;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Lock\LockFactory;
 
@@ -39,6 +41,7 @@ final readonly class ProjectFilePlacer
         private FileRepository $files,
         private LockFactory $locks,
         private EntityManagerInterface $em,
+        private ProjectPrivacy $privacy,
     ) {
     }
 
@@ -52,17 +55,19 @@ final readonly class ProjectFilePlacer
             if (!self::waits($row)) {
                 return;
             }
+            $viewer = $this->viewerFor($project, $row);
             $drop = [[$file, $row], ...$this->others($project, $file, $row)];
             $context = new ProjectSortContext(
                 $project->getName(),
                 $user->getLocale(),
-                $this->rows->groupsInProject($projectId),
+                $this->rows->groupsInProject($projectId, $viewer),
                 $this->rows->otherFilesInFolder(
                     $projectId,
                     $project->getUserId(),
                     $project->getGroupKey(),
                     array_map(static fn (array $pair): int => (int) $pair[0]->getId(), $drop),
                     ProjectSortContext::FILES_LISTED,
+                    $viewer,
                 ),
             );
             $replies = 1 === \count($drop)
@@ -72,7 +77,7 @@ final readonly class ProjectFilePlacer
                     $drop,
                 ), $context);
             // A group a person renamed or emptied while the call ran is not brought back.
-            $gone = array_diff($context->groups, $this->rows->groupsInProject($projectId));
+            $gone = array_diff($context->groups, $this->rows->groupsInProject($projectId, $viewer));
             foreach ($drop as $i => [, $placed]) {
                 $reply = $replies[$i] ?? ProjectSortReply::none();
                 if ((null === $reply->group && null === $reply->summary) || \in_array($reply->group, $gone, true)) {
@@ -91,6 +96,19 @@ final readonly class ProjectFilePlacer
     }
 
     /**
+     * What the call is told of the project: the group and the summary it
+     * writes are read by everybody who sees the file.
+     */
+    private function viewerFor(Project $project, ProjectFile $row): ?ProjectFileViewer
+    {
+        if (!$this->privacy->isShared($project)) {
+            return null;
+        }
+
+        return new ProjectFileViewer((int) $project->getId(), ProjectFile::VISIBILITY_PROJECT === $row->getVisibility() ? ProjectFileViewer::EVERYBODY : $row->getAddedBy());
+    }
+
+    /**
      * The other read files the same person added that wait for the sorter,
      * the oldest first.
      *
@@ -100,7 +118,7 @@ final readonly class ProjectFilePlacer
     {
         $waiting = [];
         foreach ($this->rows->unplacedBy((int) $project->getId(), $row->getAddedBy(), self::UNPLACED_SCANNED) as $other) {
-            if ($other->getFileId() !== (int) $file->getId() && self::waits($other)) {
+            if ($other->getFileId() !== (int) $file->getId() && $other->getVisibility() === $row->getVisibility() && self::waits($other)) {
                 $waiting[$other->getFileId()] = $other;
             }
         }

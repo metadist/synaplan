@@ -16,6 +16,7 @@ use App\Service\Chat\Shared\SharedChatTurns;
 use App\Service\Chat\Shared\WritableChats;
 use App\Service\Chat\Shared\WriterNames;
 use App\Service\Iam\AccessGate;
+use App\Service\Project\Sharing\ProjectSharedChats;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
@@ -39,6 +40,7 @@ final class ChatOfOnePerson
             self::stub(ShareRepository::class),
             self::stub(ChatRepository::class),
             self::stub(WriterNames::class),
+            self::stub(ProjectSharedChats::class),
         );
     }
 
@@ -55,7 +57,7 @@ final class ChatOfOnePerson
             return $chat;
         });
 
-        return new SharedChats($rows, self::stub(ShareRepository::class), $chats, self::stub(WriterNames::class));
+        return new SharedChats($rows, self::stub(ShareRepository::class), $chats, self::stub(WriterNames::class), self::stub(ProjectSharedChats::class));
     }
 
     /** Lets the owner of a chat write in it, and nobody else. */

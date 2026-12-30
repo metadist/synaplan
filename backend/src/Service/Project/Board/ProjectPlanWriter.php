@@ -12,6 +12,7 @@ use App\Service\Project\Item\ProjectItemChanger;
 use App\Service\Project\Item\ProjectItemInput;
 use App\Service\Project\Item\ProjectItemLimit;
 use App\Service\Project\ProjectException;
+use App\Service\Project\Sharing\ProjectPrivacy;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Uid\Uuid;
 
@@ -48,6 +49,7 @@ final readonly class ProjectPlanWriter
         private ProjectItemLimit $limit,
         private EntityManagerInterface $em,
         private ProjectPlanSuggestions $suggestions,
+        private ProjectPrivacy $privacy,
     ) {
     }
 
@@ -65,8 +67,12 @@ final readonly class ProjectPlanWriter
         $skipped = [];
 
         $made = $this->suggestions->made($projectId, $answerId);
-        $this->em->wrapInTransaction(function () use ($made, $steps, $projectId, $userId, $questionId, $answerId, $runId, $zone, &$titles, &$changes, &$skipped): void {
+        $this->em->wrapInTransaction(function () use ($project, $made, $steps, $projectId, $userId, $questionId, $answerId, $runId, $zone, &$titles, &$changes, &$skipped): void {
+            $project = $this->privacy->hold($project);
+            // Held before anything is read without a lock, see ProjectBoardWriter::write().
             $waiting = $this->suggestions->waiting($projectId, $made);
+            $place = $this->privacy->ofMessage($project, $questionId, $userId);
+            $waiting = array_filter($waiting, $place->mayChange(...));
             $sort = $this->items->countInProject($projectId);
             $room = $this->limit->room($projectId);
             // The plan is its tasks and dates: they come first, in their order, on the board, in the line under the answer and when the board runs full.
@@ -87,6 +93,7 @@ final readonly class ProjectPlanWriter
                 }
                 $item = new ProjectItem(Uuid::v4()->toRfc4122(), $projectId, $kind, ProjectItem::STATE_OPEN, (string) $fields['title'], ProjectItem::SOURCE_MESSAGE, $userId);
                 $item->setSourceId($questionId);
+                $item->setVisibility($place->visibility);
                 if (\in_array($kind, [ProjectItem::KIND_TASK, ProjectItem::KIND_DATE], true)) {
                     $fields['sort'] = $sort + 1;
                 }
@@ -97,7 +104,7 @@ final readonly class ProjectPlanWriter
                     $skipped[] = $name.': '.$e->getMessage();
                     continue;
                 }
-                $titles[$kind] ??= $this->taken($projectId, $kind);
+                $titles[$kind] ??= $this->taken($projectId, $place->readerId, $kind);
                 $key = self::plain($item->getTitle());
                 $covered = $this->suggestions->covered($waiting, $item);
                 $own = [] !== array_filter($covered, static fn (ProjectItem $suggestion): bool => self::plain($suggestion->getTitle()) === $key);
@@ -173,10 +180,10 @@ final readonly class ProjectPlanWriter
     /**
      * @return array<string, bool> the plain titles of one kind that are taken: true is on the board, false is turned down
      */
-    private function taken(int $projectId, string $kind): array
+    private function taken(int $projectId, int $readerId, string $kind): array
     {
-        $dropped = array_fill_keys(array_map(self::plain(...), $this->items->turnedDownTitlesOfKind($projectId, $kind)), false);
-        $onBoard = array_fill_keys(array_map(self::plain(...), $this->items->titlesOfKind($projectId, $kind, [ProjectItem::STATE_OPEN, ProjectItem::STATE_PROPOSED])), true);
+        $dropped = array_fill_keys(array_map(self::plain(...), $this->items->turnedDownTitlesOfKind($projectId, $readerId, $kind)), false);
+        $onBoard = array_fill_keys(array_map(self::plain(...), $this->items->titlesOfKind($projectId, $readerId, $kind, [ProjectItem::STATE_OPEN, ProjectItem::STATE_PROPOSED])), true);
 
         return [...$dropped, ...$onBoard];
     }

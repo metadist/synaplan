@@ -12,7 +12,9 @@ use App\Repository\GroupRepository;
 use App\Service\Auth\OidcClaimResolver;
 use App\Service\Auth\Provider\OidcProvider;
 use App\Service\Auth\Provider\OidcProviders;
+use App\Service\Project\Sharing\ProjectDepartures;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * Upserts directory groups from an OIDC claim and reconciles this user's
@@ -30,6 +32,7 @@ final readonly class DirectoryGroupSync
         private AuditLogWriter $auditLogWriter,
         private LoggerInterface $logger,
         private OidcProviders $providers,
+        #[Autowire(lazy: true)] private ProjectDepartures $departures,
     ) {
     }
 
@@ -118,6 +121,7 @@ final readonly class DirectoryGroupSync
             }
         }
 
+        $left = [];
         $existing = $this->groupMemberRepository->findDirectoryByUserId($userId);
         foreach ($existing as $member) {
             $groupId = $member->getGroupId();
@@ -126,6 +130,7 @@ final readonly class DirectoryGroupSync
                 continue;
             }
             $this->groupMemberRepository->remove($member);
+            $left[] = $groupId;
             $this->auditLogWriter->record(
                 $userId,
                 'directory.sync',
@@ -152,6 +157,10 @@ final readonly class DirectoryGroupSync
                 ['change' => 'add', 'targetUserId' => $userId, 'name' => $group->getName()],
                 $ip,
             );
+        }
+        // After the new groups are in: one of them may lead into the same project.
+        foreach ($left as $groupId) {
+            $this->departures->settleAll($this->departures->projectsOfGroup($groupId));
         }
     }
 

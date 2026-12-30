@@ -10,7 +10,8 @@ use App\Service\Project\Calendar\ProjectFeedAddress;
 use App\Service\Project\Calendar\ProjectFeedAddresses;
 use App\Service\Project\ProjectException;
 use App\Service\Project\ProjectsAccess;
-use App\Service\Project\ProjectService;
+use App\Service\Project\Sharing\ProjectDoor;
+use App\Service\Project\Sharing\ProjectFeature;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -28,7 +29,7 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 final class ProjectCalendarFeedController extends AbstractController
 {
     public function __construct(
-        private readonly ProjectService $projects,
+        private readonly ProjectDoor $door,
         private readonly ProjectFeedAddresses $addresses,
         private readonly ProjectsAccess $access,
     ) {
@@ -48,7 +49,7 @@ final class ProjectCalendarFeedController extends AbstractController
     )]
     public function show(string $uuid, #[CurrentUser] ?User $user): Response
     {
-        return $this->answer($user, fn (int $userId): ?ProjectFeedAddress => $this->addresses->of($this->projects->get($uuid, $userId), $userId));
+        return $this->answer($uuid, $user, fn (int $userId): ?ProjectFeedAddress => $this->addresses->of($this->door->enter($uuid, $userId), $userId));
     }
 
     #[Route('', name: 'create', methods: ['POST'])]
@@ -69,7 +70,7 @@ final class ProjectCalendarFeedController extends AbstractController
     )]
     public function create(string $uuid, Request $request, #[CurrentUser] ?User $user): Response
     {
-        return $this->answer($user, fn (int $userId): ?ProjectFeedAddress => $this->addresses->create($this->projects->get($uuid, $userId), $userId, self::zone($request)));
+        return $this->answer($uuid, $user, fn (int $userId): ?ProjectFeedAddress => $this->addresses->create($this->door->enter($uuid, $userId), $userId, self::zone($request)));
     }
 
     #[Route('/renew', name: 'renew', methods: ['POST'])]
@@ -90,7 +91,7 @@ final class ProjectCalendarFeedController extends AbstractController
     )]
     public function renew(string $uuid, Request $request, #[CurrentUser] ?User $user): Response
     {
-        return $this->answer($user, fn (int $userId): ?ProjectFeedAddress => $this->addresses->renew($this->projects->get($uuid, $userId), $userId, self::zone($request)));
+        return $this->answer($uuid, $user, fn (int $userId): ?ProjectFeedAddress => $this->addresses->renew($this->door->enter($uuid, $userId), $userId, self::zone($request)));
     }
 
     #[Route('', name: 'remove', methods: ['DELETE'])]
@@ -108,8 +109,8 @@ final class ProjectCalendarFeedController extends AbstractController
     )]
     public function remove(string $uuid, #[CurrentUser] ?User $user): Response
     {
-        return $this->answer($user, function (int $userId) use ($uuid): null {
-            $this->addresses->remove($this->projects->get($uuid, $userId), $userId);
+        return $this->answer($uuid, $user, function (int $userId) use ($uuid): null {
+            $this->addresses->remove($this->door->enter($uuid, $userId), $userId);
 
             return null;
         });
@@ -118,7 +119,7 @@ final class ProjectCalendarFeedController extends AbstractController
     /**
      * @param \Closure(int): ?ProjectFeedAddress $act what the signed-in person asked for
      */
-    private function answer(?User $user, \Closure $act): Response
+    private function answer(string $uuid, ?User $user, \Closure $act): Response
     {
         if (!$this->access->calendarExists()) {
             return $this->unavailable();
@@ -126,7 +127,7 @@ final class ProjectCalendarFeedController extends AbstractController
         if (!$user instanceof User) {
             return $this->json(['error' => 'Not authenticated'], Response::HTTP_UNAUTHORIZED);
         }
-        if (!$this->access->allowsCalendar($user)) {
+        if (!$this->door->opens($user, ProjectFeature::Calendar, $uuid)) {
             return $this->unavailable();
         }
         try {

@@ -6392,3 +6392,46 @@ The flag migration that turns projects and mails as files on is #3778.
     writer has it open, difficult names, five languages at 320 px.
   - **For PJ20:** a project itself cannot be shared yet, so "the chat leaves
     its project" has a test and no walk with a member of the project.
+
+## 2026-12-30 — PJ20, part 1: a project can be shared (server)
+
+Branch `feat/share-a-project`, behind `PROJECTS.SHARING_ENABLED` (off). The
+owner decided the open questions the same day: §0 #55, #56, #99, #162 and
+#235–#238. No change of the database.
+
+- **Kind `project`** (`ProjectKind`): people and groups, one level (`edit`),
+  never everyone. Inviting and removing goes through `/shares`.
+- **Who comes in** is asked in one place (`ProjectDoor`). A project route is
+  for the owner until it asks for `enter()` by name, so a forgotten route
+  answers a member with 403.
+- **The first invitation** makes private what the owner's chats brought, in
+  one transaction with the share (`ProjectOpening`), and empties the status
+  text and the brief, which are written anew from what everybody sees.
+- **Leaving** in every form ends in `ProjectDepartures`: left, removed, out
+  of the group, group removed or deleted, directory sync, account deleted,
+  project deleted.
+- **Files:** the folder opens for nobody. Each file says who reads it, and
+  every search is given the IDs its readers may see.
+- **Gates.** G21 and G38: `SharedProjectPrivacyTest` finds every `GET` route
+  under `/projects` in the router and reads it as a member;
+  `ProjectAccessMatrixTest` has the owner, a member, a member through a
+  group, a removed member, a member while sharing is off, a stranger and
+  nobody signed in; `SharedProjectMembersTest` has coming in and going out.
+- **Order of locks.** A board write holds the project's row, then the items,
+  and reads without a lock only after that. The other way round it ends with
+  "Record has changed since last read" when somebody clicks in the same
+  moment (`ProjectBoardConcurrencyTest`).
+- **Walked** on the running stack with a real model and four accounts:
+  inviting a person and a group, everyone and other levels refused, a word
+  that stands only in a private chat, its file, its items and the status
+  text, looked for by a member in every list, the search, the ZIP, the
+  calendar address, the file by its number and by asking the model; sharing
+  a chat and taking it back; leaving, removing, inviting again; leaving the
+  group; deleting the group, an account, the project; the switch off and on;
+  a member without a plan and an owner who loses theirs; the page of the
+  project as a member.
+- **Left for part 2:** files of members. A member gets 403 on every route
+  that adds, moves or removes a source.
+- **Left for part 3:** the app. Until then sharing a project is API only.
+- **For PJ59:** the board and the brief learn from the owner's own messages
+  only. Messages of members come with PJ59 or part 2.

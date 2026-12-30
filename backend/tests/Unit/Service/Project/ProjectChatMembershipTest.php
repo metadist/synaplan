@@ -11,13 +11,14 @@ use App\Service\Project\ProjectChatMembership;
 use App\Service\Project\ProjectException;
 use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectService;
+use App\Service\Project\Sharing\ProjectMembers;
 use PHPUnit\Framework\TestCase;
 
 final class ProjectChatMembershipTest extends TestCase
 {
     public function testStartCreatesAWebChatOfTheOwnerInTheProject(): void
     {
-        $chat = $this->membership()->start($this->project(), '  Tiles  ');
+        $chat = $this->membership()->start($this->project(), 7, '  Tiles  ');
 
         self::assertSame(7, $chat->getUserId());
         self::assertSame(42, $chat->getProjectId());
@@ -78,6 +79,6 @@ final class ProjectChatMembershipTest extends TestCase
         $access = $this->createStub(ProjectsAccess::class);
         $access->method('allowsOwner')->willReturn($allowed);
 
-        return new ProjectChatMembership($projects, $access, $this->createStub(ChatRepository::class), $this->createStub(\App\Service\Project\Brief\ProjectBriefDispatcher::class));
+        return new ProjectChatMembership($projects, $access, $this->createStub(ChatRepository::class), $this->createStub(\App\Service\Project\Brief\ProjectBriefDispatcher::class), $this->createStub(ProjectMembers::class));
     }
 }

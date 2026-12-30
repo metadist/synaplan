@@ -108,7 +108,7 @@ final readonly class ProjectFileIntake
         try {
             $chatId = $this->messages->find((int) $messageId)?->getChatId();
             $project = $this->scope->projectOf(null === $chatId ? null : $this->chats->find($chatId));
-            $row = $project instanceof Project ? $this->rows->record($project, $file, $file->getUserId(), ProjectFile::ORIGIN_MADE) : null;
+            $row = $project instanceof Project ? $this->rows->record($project, $file, $file->getUserId(), ProjectFile::ORIGIN_MADE, $chatId) : null;
             if ($project instanceof Project && ProjectSourcePresenter::isFromChat($row)) {
                 $file->setVectorState(File::VECTOR_STATE_NONE);
                 $this->queue->arrived($project, $file, $row);
@@ -165,12 +165,14 @@ final readonly class ProjectFileIntake
             $file->setGroupKey($project->getGroupKey());
             $this->em->flush();
         } elseif ($this->rows->has($project, $file)) {
+            $this->rows->attachedAgain($project, $file, $chat);
+
             return true;
         }
 
         // Also a file that is in the folder without its row yet: it gets the
         // row and the hand-over it missed.
-        $row = $this->rows->record($project, $file, $chat->getUserId(), $origin);
+        $row = $this->rows->record($project, $file, $chat->getUserId(), $origin, $chat->getId());
         $this->em->flush();
         if (File::VECTOR_STATE_VECTORIZED === $file->getVectorState()) {
             $this->vectors->updateGroupKey($file->getUserId(), (int) $file->getId(), $project->getGroupKey());

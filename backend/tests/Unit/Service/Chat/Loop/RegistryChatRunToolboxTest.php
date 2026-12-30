@@ -10,6 +10,7 @@ use App\AI\Messages\Tools\WebFetchTool;
 use App\Entity\Approval;
 use App\Entity\Chat;
 use App\Entity\User;
+use App\Model\ProjectFolder;
 use App\Repository\ApprovalRepository;
 use App\Repository\ChatFileRepository;
 use App\Repository\ChatMessageSearchRepository;
@@ -301,8 +302,8 @@ final class RegistryChatRunToolboxTest extends TestCase
         $knowledge = $this->createMock(KnowledgeSearchTool::class);
         $knowledge->method('declaration')->willReturn(['name' => KnowledgeSearchTool::NAME, 'description' => 'x', 'input_schema' => ['type' => 'object']]);
         $knowledge->expects(self::never())->method('executeInLibrary');
-        $knowledge->expects(self::once())->method('executeInFolder')
-            ->with(['query' => 'launch'], self::anything(), 'project-key', 70)
+        $knowledge->expects(self::once())->method('executeInFolderOf')
+            ->with(['query' => 'launch'], self::anything(), new ProjectFolder(70, 'project-key'))
             ->willReturn(['text' => 'chunk', 'isError' => false, 'summary' => '']);
         $account = $this->createMock(ChatRunAccount::class);
         $account->method('declarations')->willReturn(array_map(self::declared(...), ChatRunAccount::NAMES));

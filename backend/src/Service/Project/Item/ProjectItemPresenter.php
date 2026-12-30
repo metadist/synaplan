@@ -30,22 +30,28 @@ final readonly class ProjectItemPresenter
     public function items(int $projectId, array $items, int $viewerId): array
     {
         $parentIds = array_values(array_unique(array_filter(array_map(static fn (ProjectItem $i): ?int => $i->getParentId(), $items))));
-        $parents = $this->items->uuidsByIds($projectId, $parentIds);
+        $parents = $this->items->uuidsByIds($projectId, $parentIds, $viewerId);
 
         $chats = $this->sources->chatsOf($projectId, $viewerId, $items);
-        $files = $this->sources->filesOf($projectId, $items);
+        $files = $this->sources->filesOf($projectId, $items, $viewerId);
 
         // A message and a file can have the same number: the kind says which of the two is meant.
-        return array_map(function (ProjectItem $item) use ($parents, $chats, $files): array {
+        return array_map(function (ProjectItem $item) use ($parents, $chats, $files, $viewerId): array {
             $source = $item->getSourceId() ?? 0;
+            $changedBy = $item->getProposedChange()['fileId'] ?? 0;
 
-            return $this->shape(
+            return [...$this->shape(
                 $item,
                 $parents,
                 ProjectItem::SOURCE_MESSAGE === $item->getSourceKind() ? ($chats[$source] ?? null) : null,
                 ProjectItem::SOURCE_FILE === $item->getSourceKind() ? ($files[$source] ?? null) : null,
-                $files[$item->getProposedChange()['fileId'] ?? 0] ?? null,
-            );
+                $files[$changedBy] ?? null,
+            ),
+                'mine' => $item->getCreatedBy() === $viewerId,
+                // Without a number it was read out of a text or a file inside a chat. One the person does not see is not gone.
+                'sourceFileGone' => ProjectItem::SOURCE_FILE === $item->getSourceKind() && 0 !== $source && !\array_key_exists($source, $files),
+                'proposedChangeFileGone' => 0 !== $changedBy && !\array_key_exists($changedBy, $files),
+            ];
         }, $items);
     }
 
@@ -93,11 +99,8 @@ final readonly class ProjectItemPresenter
             'sourceKind' => $item->getSourceKind(),
             'sourceChat' => $chat,
             'sourceFile' => $file,
-            // Without a number it was read out of a text or a file inside a chat.
-            'sourceFileGone' => null === $file && ProjectItem::SOURCE_FILE === $item->getSourceKind() && null !== $item->getSourceId(),
             'proposedChange' => $item->getProposedChange()['fields'] ?? null,
             'proposedChangeFile' => $changeFile,
-            'proposedChangeFileGone' => null === $changeFile && isset($item->getProposedChange()['fileId']),
             'createdAt' => $item->getCreated()->format(\DateTimeInterface::ATOM),
             'updatedAt' => $item->getUpdated()->format(\DateTimeInterface::ATOM),
         ];

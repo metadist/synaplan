@@ -258,6 +258,76 @@ class ShareRepository extends ServiceEntityRepository
         return false;
     }
 
+    /**
+     * The resources of a kind this person holds at this level or a higher
+     * one, by themselves or through a group. A row for everyone names nobody
+     * and never counts.
+     *
+     * @param list<int> $groupIds
+     *
+     * @return list<string> resource ids
+     */
+    public function grantedByName(int $userId, array $groupIds, string $kind, Permission $level, ?string $resourceId = null): array
+    {
+        $query = $this->createQueryBuilder('s')
+            ->select('DISTINCT s.resourceId AS id, s.permission AS level')
+            ->where('s.resourceKind = :kind')
+            ->andWhere('(s.subjectType = :person AND s.subjectId = :user) OR (s.subjectType = :group AND s.subjectId IN (:groups))')
+            ->setParameter('kind', $kind)
+            ->setParameter('person', Share::SUBJECT_USER)
+            ->setParameter('user', $userId)
+            ->setParameter('group', Share::SUBJECT_GROUP)
+            // No group has the id 0; an empty list is no valid IN ().
+            ->setParameter('groups', [] === $groupIds ? [0] : $groupIds);
+        if (null !== $resourceId) {
+            $query->andWhere('s.resourceId = :resource')->setParameter('resource', $resourceId);
+        }
+        /** @var list<array{id: string, level: string}> $rows */
+        $rows = $query->getQuery()->getArrayResult();
+
+        return array_values(array_unique(array_column(array_filter(
+            $rows,
+            static fn (array $row): bool => true === Permission::tryFrom($row['level'])?->implies($level),
+        ), 'id')));
+    }
+
+    /**
+     * Who holds a resource at this level or a higher one, read from the
+     * columns: a process that runs for a while sees what another one changed.
+     *
+     * @return array{users: list<int>, groups: list<int>}
+     */
+    public function subjectsOf(string $kind, string $resourceId, Permission $level): array
+    {
+        /** @var list<array{type: string, id: int|string, level: string}> $rows */
+        $rows = $this->createQueryBuilder('s')
+            ->select('s.subjectType AS type, s.subjectId AS id, s.permission AS level')
+            ->where('s.resourceKind = :kind')
+            ->andWhere('s.resourceId = :resource')
+            ->setParameter('kind', $kind)
+            ->setParameter('resource', $resourceId)
+            ->getQuery()
+            ->getArrayResult();
+        $subjects = ['users' => [], 'groups' => []];
+        foreach ($rows as $row) {
+            if (true !== Permission::tryFrom($row['level'])?->implies($level)) {
+                continue;
+            }
+            match ($row['type']) {
+                Share::SUBJECT_USER => $subjects['users'][] = (int) $row['id'],
+                Share::SUBJECT_GROUP => $subjects['groups'][] = (int) $row['id'],
+                default => null,
+            };
+        }
+
+        return $subjects;
+    }
+
+    public function existsFor(string $kind, string $resourceId): bool
+    {
+        return $this->count(['resourceKind' => $kind, 'resourceId' => $resourceId]) > 0;
+    }
+
     public function deleteByResource(string $kind, string $resourceId): void
     {
         $this->createQueryBuilder('s')

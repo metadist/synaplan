@@ -14,6 +14,7 @@ use App\Service\Auth\Provider\OidcProvider;
 use App\Service\Iam\AuditLogWriter;
 use App\Service\Iam\DirectoryGroupSync;
 use App\Service\Iam\IamConfig;
+use App\Service\Project\Sharing\ProjectDepartures;
 use App\Tests\Support\OidcProvidersFixture;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -26,6 +27,7 @@ final class DirectoryGroupSyncTest extends TestCase
     private GroupMemberRepository&MockObject $members;
     private AuditLogWriter&MockObject $audit;
     private DirectoryGroupSync $sync;
+    private ProjectDepartures&MockObject $departures;
 
     protected function setUp(): void
     {
@@ -33,6 +35,7 @@ final class DirectoryGroupSyncTest extends TestCase
         $this->groups = $this->createMock(GroupRepository::class);
         $this->members = $this->createMock(GroupMemberRepository::class);
         $this->audit = $this->createMock(AuditLogWriter::class);
+        $this->departures = $this->createMock(ProjectDepartures::class);
         $this->sync = new DirectoryGroupSync(
             $this->iamConfig,
             new OidcClaimResolver(),
@@ -41,6 +44,7 @@ final class DirectoryGroupSyncTest extends TestCase
             $this->audit,
             new NullLogger(),
             OidcProvidersFixture::main('https://idp.example/realms/synaplan/.well-known/openid-configuration', 'synaplan'),
+            $this->departures,
         );
     }
 
@@ -99,6 +103,9 @@ final class DirectoryGroupSyncTest extends TestCase
         $this->members->method('findDirectoryByUserId')->willReturn([$staleDirectory]);
         $this->members->method('findMembership')->willReturn($manual);
         $this->members->expects(self::once())->method('remove')->with($staleDirectory);
+        // The projects of the group they are no longer in are cleared up.
+        $this->departures->expects(self::once())->method('projectsOfGroup')->with(12)->willReturn(['project-uuid']);
+        $this->departures->expects(self::once())->method('settleAll')->with(['project-uuid']);
         $this->members->expects(self::never())->method('save');
         $this->audit->expects(self::once())
             ->method('record')

@@ -21,6 +21,7 @@ use App\Service\Chat\Stream\StreamTurnState;
 use App\Service\Chat\Stream\StreamUserInput;
 use App\Service\Infrastructure\PerfTimer;
 use App\Service\Media\MediaCancellationStore;
+use App\Service\Project\Sharing\ProjectSharedChats;
 use App\Service\RateLimitService;
 use App\Service\Realtime\SseWriter;
 use App\Service\Usage\LegacyUsageWriter;
@@ -277,7 +278,7 @@ final class CancelledTurnsTest extends TestCase
             $this->createStub(MediaCancellationStore::class),
             new NullLogger(),
             ChatOfOnePerson::writers(),
-            $shared ? new SharedChats($writers, $this->createStub(ShareRepository::class), $this->createStub(ChatRepository::class), $this->createStub(WriterNames::class)) : ChatOfOnePerson::shared(),
+            $shared ? new SharedChats($writers, $this->createStub(ShareRepository::class), $this->createStub(ChatRepository::class), $this->createStub(WriterNames::class), $this->createStub(ProjectSharedChats::class)) : ChatOfOnePerson::shared(),
             ChatOfOnePerson::turns(),
         );
     }

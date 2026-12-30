@@ -697,6 +697,14 @@ writing into calendars (§0 #103).
   access matrix gets its roles, and the list of ways out of a project is
   written here.
 
+- **2026-12-30 (§0 #55, #99, #162, #235–#238):** three pull requests. The
+  first is the server without the files of members: a member gets 403 on
+  every route that adds, moves or removes a source. In a member's chat a
+  file stays an attachment of the chat, and the board learns from the
+  owner's own messages only until PJ59 and the second pull request. A
+  member who leaves keeps their files in their own library; this replaces
+  "takes every file with them" above.
+
 ### PJ47 — members on the board and "Since you were here"
 
 - **Goal:** §0 #56 and #94 in a shared project.

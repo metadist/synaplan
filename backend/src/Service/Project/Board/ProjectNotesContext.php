@@ -30,10 +30,10 @@ final readonly class ProjectNotesContext
     ) {
     }
 
-    /** The notes for a turn of `$viewerId`; null when the board is off for that person or there is no note. */
+    /** The notes for a turn of `$viewerId`; null when the board is off in the project or there is no note. */
     public function notes(Project $project, int $viewerId): ?ProjectNotes
     {
-        if (!$this->access->allowsBoardOwner($viewerId)) {
+        if (!$this->access->allowsBoardOwner($project->getUserId())) {
             return null;
         }
 

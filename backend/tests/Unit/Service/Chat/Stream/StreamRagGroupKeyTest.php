@@ -9,7 +9,9 @@ use App\Entity\Project;
 use App\Entity\User;
 use App\Entity\WidgetSession;
 use App\Repository\MessageRepository;
+use App\Repository\ProjectFileRepository;
 use App\Repository\ProjectRepository;
+use App\Repository\ShareRepository;
 use App\Service\Chat\GuestSessionService;
 use App\Service\Chat\Loop\ChatRunMessageAnswer;
 use App\Service\Chat\Stream\StreamAttachmentGate;
@@ -28,6 +30,9 @@ use App\Service\Project\ProjectChatScope;
 use App\Service\Project\ProjectOverview;
 use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectsConfig;
+use App\Service\Project\Sharing\ProjectChatReaders;
+use App\Service\Project\Sharing\ProjectFileSight;
+use App\Service\Project\Sharing\ProjectMembers;
 use App\Tests\Support\ChatOfOnePerson;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
@@ -125,12 +130,14 @@ final class StreamRagGroupKeyTest extends TestCase
         $overview = $this->createStub(ProjectOverview::class);
         $overview->method('block')->willReturn('[overview]');
 
+        $members = $this->createStub(ProjectMembers::class);
+        $members->method('has')->willReturnCallback(static fn (Project $in, int $userId): bool => $userId === $in->getUserId());
         $preparer = new StreamTurnPreparer(
             $this->createStub(EntityManagerInterface::class),
             $this->createStub(MessageForwardingService::class),
             new StreamMessageMeta(new NullLogger()),
             new NullLogger(),
-            new ProjectChatScope($config, $repo, $access, $overview, $this->createStub(\App\Repository\ProjectBriefRepository::class), $this->createStub(\App\Service\Project\Board\ProjectBoardContext::class), $this->createStub(\App\Service\Project\Board\ProjectNotesContext::class), ChatOfOnePerson::shared()),
+            new ProjectChatScope($config, $repo, $access, $overview, $this->createStub(\App\Repository\ProjectBriefRepository::class), $this->createStub(\App\Service\Project\Board\ProjectBoardContext::class), $this->createStub(\App\Service\Project\Board\ProjectNotesContext::class), ChatOfOnePerson::shared(), new ProjectChatReaders($repo, $access, $members, $this->createStub(ProjectFileSight::class), $this->createStub(ProjectFileRepository::class), $this->createStub(ShareRepository::class))),
             new StreamAttachmentGate($this->createStub(MessageRepository::class)),
             $this->createStub(ProjectFileIntake::class),
             $this->createStub(ChatRunMessageAnswer::class),

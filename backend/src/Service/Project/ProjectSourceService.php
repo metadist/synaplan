@@ -7,6 +7,7 @@ namespace App\Service\Project;
 use App\Entity\File;
 use App\Entity\Project;
 use App\Entity\User;
+use App\Model\ProjectFileViewer;
 use App\Repository\FileRepository;
 use App\Repository\ProjectFileRepository;
 use App\Service\File\FileFailure;
@@ -58,11 +59,13 @@ final readonly class ProjectSourceService
     /**
      * One part of the files, the newest first ({@see ProjectSourcePresenter::next()}).
      *
+     * @param ProjectFileViewer|null $viewer who reads the list; null for the owner, who sees all of it
+     *
      * @return list<ProjectSource>
      */
-    public function list(Project $project, ?int $before = null): array
+    public function list(Project $project, ?int $before = null, ?ProjectFileViewer $viewer = null): array
     {
-        return $this->presenter->list($project, $before);
+        return $this->presenter->list($project, $before, $viewer);
     }
 
     /**

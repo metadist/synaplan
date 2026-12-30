@@ -8,6 +8,7 @@ use App\Entity\Chat;
 use App\Entity\Group;
 use App\Entity\GroupMember;
 use App\Entity\Message;
+use App\Entity\Project;
 use App\Entity\Share;
 use App\Entity\User;
 use App\Repository\ConfigRepository;
@@ -15,6 +16,7 @@ use App\Repository\MessageRepository;
 use App\Service\Chat\Run\ChatRunBuffer;
 use App\Service\Chat\Run\ChatRunService;
 use App\Service\Iam\IamConfig;
+use App\Service\Iam\ShareService;
 use App\Service\Infrastructure\RedisService;
 use App\Service\Message\MessageProcessor;
 use Psr\Log\NullLogger;
@@ -92,6 +94,17 @@ trait SharedChatFixturesTrait
             $this->entityManager()->persist($share->setPermission($level));
         }
         $this->entityManager()->flush();
+    }
+
+    /** Invites into a project, or takes out of it, through the service behind the dialog. */
+    private function shareProject(Project|string $project, User $owner, User|Group $with, bool $in = true): void
+    {
+        $uuid = $project instanceof Project ? $project->getUuid() : $project;
+        $type = $with instanceof User ? Share::SUBJECT_USER : Share::SUBJECT_GROUP;
+        $shares = static::getContainer()->get(ShareService::class);
+        $in
+            ? $shares->grant($owner, 'project', $uuid, $type, (int) $with->getId(), 'edit')
+            : $shares->revoke($owner, 'project', $uuid, $type, (int) $with->getId());
     }
 
     /** What the share of this person or group says now; null when there is none. */

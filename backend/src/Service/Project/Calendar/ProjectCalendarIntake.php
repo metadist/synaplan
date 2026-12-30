@@ -8,12 +8,12 @@ use App\Entity\File;
 use App\Entity\Project;
 use App\Entity\ProjectFile;
 use App\Entity\User;
-use App\Realtime\Notifier\ProjectItemNotifier;
 use App\Service\File\FileStorageService;
 use App\Service\Project\Board\ProjectBoardFileReading;
 use App\Service\Project\Item\ProjectZone;
 use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectsConfig;
+use App\Service\Project\Sharing\ProjectLive;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 
@@ -34,7 +34,7 @@ final readonly class ProjectCalendarIntake
         private CalendarFileReader $reader,
         private CalendarProposalWriter $writer,
         private ProjectZone $zone,
-        private ProjectItemNotifier $notifier,
+        private ProjectLive $live,
         private EntityManagerInterface $em,
         private LoggerInterface $logger,
     ) {
@@ -63,7 +63,7 @@ final readonly class ProjectCalendarIntake
             return $this->finish($row, $hash, $e->reason->value);
         }
         $result = $this->writer->propose($project, (int) $user->getId(), (int) $file->getId(), $groups, $row->getParentFileId(), $zone, $user->getLocale());
-        $this->notifier->wrote($project->getUuid(), (int) $user->getId(), null, $result->changes);
+        $this->live->wrote($project, (int) $user->getId(), null, $result->changes);
 
         if (!$result->complete) {
             $row->setCalendarOutcome(ProjectFile::CALENDAR_FULL);

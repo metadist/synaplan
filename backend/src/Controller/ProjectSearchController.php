@@ -8,9 +8,10 @@ use App\Entity\User;
 use App\Module\Chat\ProjectsModule;
 use App\Service\Project\ProjectException;
 use App\Service\Project\ProjectsAccess;
-use App\Service\Project\ProjectService;
 use App\Service\Project\Search\ProjectSearch;
 use App\Service\Project\Search\ProjectSearchWords;
+use App\Service\Project\Sharing\ProjectDoor;
+use App\Service\Project\Sharing\ProjectFeature;
 use OpenApi\Attributes as OA;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -28,7 +29,7 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 final class ProjectSearchController extends AbstractController
 {
     public function __construct(
-        private readonly ProjectService $projects,
+        private readonly ProjectDoor $door,
         private readonly ProjectSearch $search,
         private readonly ProjectsAccess $access,
         private readonly RateLimiterFactoryInterface $smartSearchLimiter,
@@ -71,12 +72,12 @@ final class ProjectSearchController extends AbstractController
         if (!$user instanceof User) {
             return $this->json(['error' => 'Not authenticated'], Response::HTTP_UNAUTHORIZED);
         }
-        if (!$this->access->allows($user)) {
+        if (!$this->door->opens($user, ProjectFeature::Projects, $uuid)) {
             return $this->unavailable();
         }
 
         try {
-            $project = $this->projects->get($uuid, (int) $user->getId());
+            $project = $this->door->enter($uuid, (int) $user->getId());
         } catch (ProjectException $e) {
             return $this->json(['error' => $e->getMessage()], $e->getCode());
         }

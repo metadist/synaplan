@@ -9,6 +9,9 @@ use Doctrine\Persistence\ManagerRegistry;
 
 class ChatRepository extends ServiceEntityRepository
 {
+    /** The chats of a project a person sees: their own, and those shared with everybody in it. */
+    private const SEEN = '(c.userId = :user OR c.projectShared = true)';
+
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, Chat::class);
@@ -98,10 +101,11 @@ class ChatRepository extends ServiceEntityRepository
     }
 
     /**
-     * The titles of the owner's latest chats in one project, the most
-     * recently changed first. Owner and project are both named, so a chat of
-     * another account or another project never comes back. Chats without a
-     * title are left out.
+     * The titles of the latest chats of one project a person sees, the most
+     * recently changed first: their own and those shared with the project.
+     * Chats without a title are left out.
+     *
+     * @param int $userId 0 for the shared ones alone
      *
      * @return list<string>
      */
@@ -109,7 +113,7 @@ class ChatRepository extends ServiceEntityRepository
     {
         $query = $this->createQueryBuilder('c')
             ->select('c.title AS title')
-            ->where('c.userId = :user')
+            ->where(self::SEEN)
             ->andWhere('c.projectId = :project')
             ->andWhere('c.title IS NOT NULL')
             ->andWhere("c.title <> ''")
@@ -123,6 +127,99 @@ class ChatRepository extends ServiceEntityRepository
         }
 
         return array_values(array_map(static fn (array $row): string => (string) $row['title'], $query->getQuery()->getArrayResult()));
+    }
+
+    /**
+     * @param list<int> $projectIds
+     *
+     * @return list<int> the chats others shared with these projects, the newest first
+     */
+    public function idsSharedInProjects(array $projectIds, int $exceptUserId): array
+    {
+        return array_map(intval(...), $this->createQueryBuilder('c')
+            ->select('c.id')
+            ->where('c.projectId IN (:projects)')
+            ->andWhere('c.projectShared = true')
+            ->andWhere('c.userId <> :user')
+            ->orderBy('c.updatedAt', 'DESC')
+            ->setParameter('projects', $projectIds)
+            ->setParameter('user', $exceptUserId)
+            ->getQuery()
+            ->getSingleColumnResult());
+    }
+
+    /**
+     * The newest chats of one person in one project.
+     *
+     * @param bool $sharedOnly only those shared with the project, as it is stored now
+     *
+     * @return list<int>
+     */
+    public function latestIdsInProject(int $userId, int $projectId, bool $sharedOnly, int $limit): array
+    {
+        $query = $this->createQueryBuilder('c')
+            ->select('c.id')
+            ->where('c.userId = :user')
+            ->andWhere('c.projectId = :project')
+            ->orderBy('c.id', 'DESC')
+            ->setMaxResults($limit)
+            ->setParameter('user', $userId)
+            ->setParameter('project', $projectId);
+        if ($sharedOnly) {
+            $query->andWhere('c.projectShared = true');
+        }
+
+        return array_map(intval(...), $query->getQuery()->getSingleColumnResult());
+    }
+
+    /**
+     * The chats of one project a person sees, the most recently changed first.
+     *
+     * @return list<Chat>
+     */
+    public function visibleInProject(int $projectId, int $userId): array
+    {
+        /** @var list<Chat> $chats */
+        $chats = $this->createQueryBuilder('c')
+            ->where(self::SEEN)
+            ->andWhere('c.projectId = :project')
+            ->orderBy('c.updatedAt', 'DESC')
+            ->addOrderBy('c.id', 'DESC')
+            ->setParameter('user', $userId)
+            ->setParameter('project', $projectId)
+            ->getQuery()
+            ->getResult();
+
+        return $chats;
+    }
+
+    /**
+     * Whether the chat is in this project and shared with it, as it is
+     * stored now: a process that works for a while must not go by what it
+     * read before.
+     */
+    public function isSharedWithProject(int $chatId, int $projectId): bool
+    {
+        return $this->isShared('SELECT 1 FROM BCHATS c WHERE c.BID = :id AND c.BPROJECTID = :project AND c.BPROJECTSHARED = 1', $chatId, $projectId);
+    }
+
+    /** Like {@see isSharedWithProject()}, for the chat that holds this message. */
+    public function isMessageSharedWithProject(int $messageId, int $projectId): bool
+    {
+        return $this->isShared(
+            'SELECT 1 FROM BMESSAGES m INNER JOIN BCHATS c ON c.BID = m.BCHATID WHERE m.BID = :id AND c.BPROJECTID = :project AND c.BPROJECTSHARED = 1',
+            $messageId,
+            $projectId,
+        );
+    }
+
+    private function isShared(string $sql, int $id, int $projectId): bool
+    {
+        $statement = $this->getEntityManager()->getConnection()->prepare($sql);
+        $statement->bindValue('id', $id);
+        $statement->bindValue('project', $projectId);
+
+        return false !== $statement->executeQuery()->fetchOne();
     }
 
     /**
@@ -196,7 +293,7 @@ class ChatRepository extends ServiceEntityRepository
     }
 
     /**
-     * The chats of one person in one project that hold these messages.
+     * The chats of one project a person sees that hold these messages.
      *
      * @param list<int> $messageIds
      *
@@ -211,7 +308,7 @@ class ChatRepository extends ServiceEntityRepository
             ->innerJoin('m.chat', 'c')
             ->where('m.id IN (:messages)')
             ->andWhere('c.projectId = :project')
-            ->andWhere('c.userId = :user')
+            ->andWhere(self::SEEN)
             ->setParameter('messages', $messageIds)
             ->setParameter('project', $projectId)
             ->setParameter('user', $userId)

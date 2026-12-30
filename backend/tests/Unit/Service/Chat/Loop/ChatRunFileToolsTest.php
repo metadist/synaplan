@@ -8,6 +8,7 @@ use App\AI\Messages\Tools\AnalyzeImageTool;
 use App\Entity\Chat;
 use App\Entity\File;
 use App\Entity\User;
+use App\Model\ProjectFolder;
 use App\Repository\ChatFileRepository;
 use App\Service\Chat\Loop\ChatRunFileTools;
 use App\Service\Chat\Loop\ChatRunPicturesTogether;
@@ -33,7 +34,7 @@ final class ChatRunFileToolsTest extends TestCase
     {
         $files = $this->createMock(ChatFileRepository::class);
         $files->method('total')->willReturn(23);
-        $files->expects(self::once())->method('page')->with(self::USER, self::CHAT, 'project:abc', 20, 20)->willReturn([
+        $files->expects(self::once())->method('page')->with(self::USER, self::CHAT, new ProjectFolder(self::USER, 'project:abc'), 20, 20)->willReturn([
             $this->file(4711, 'floorplan.png', 'chat/floorplan.png', 'web_upload', "Floor plan\nof the kitchen"),
             $this->file(4712, 'brief.txt', 'project/brief.txt', 'project_text', str_repeat('word ', 60)),
             $this->file(4713, 'logo.png', 'chat/logo.png', 'generated', ''),
@@ -165,7 +166,7 @@ final class ChatRunFileToolsTest extends TestCase
     public function testAFileOutsideTheChatIsNotRead(): void
     {
         $files = $this->createMock(ChatFileRepository::class);
-        $files->expects(self::once())->method('findInChat')->with(self::USER, self::CHAT, 'project:abc', 99)->willReturn(null);
+        $files->expects(self::once())->method('findInChat')->with(self::USER, self::CHAT, new ProjectFolder(self::USER, 'project:abc'), 99)->willReturn(null);
         $tools = $this->tools($files);
 
         $result = $tools->run($this->scope('project:abc'), $this->state(), ChatRunFileTools::READ_DOCUMENT, ['file_id' => 99]);

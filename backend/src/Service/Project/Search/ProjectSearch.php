@@ -13,6 +13,7 @@ use App\Repository\FolderFileQuery;
 use App\Repository\ProjectChatSearchRepository;
 use App\Repository\ProjectItemRepository;
 use App\Service\Project\ProjectsAccess;
+use App\Service\Project\Sharing\ProjectFileSight;
 
 /**
  * The search field of a project: what was said in its chats, its tasks,
@@ -33,6 +34,7 @@ final readonly class ProjectSearch
         private ProjectItemRepository $items,
         private FolderFileQuery $files,
         private ProjectsAccess $access,
+        private ProjectFileSight $sight,
     ) {
     }
 
@@ -60,8 +62,8 @@ final readonly class ProjectSearch
                 'passage' => ProjectSearchText::passage(ProjectSearchText::withoutMarkdown($hit['text']), $found->words, self::PASSAGE_CHARS, self::PASSAGE_LEAD),
             ], $found->hits),
             'next' => $found->next,
-            'items' => $first && $this->access->allowsBoard($viewer) ? $this->items($projectId, $viewerId, $words) : [],
-            'files' => $first ? $this->files($project, $words) : [],
+            'items' => $first && $this->access->allowsBoardOwner($project->getUserId()) ? $this->items($projectId, $viewerId, $words) : [],
+            'files' => $first ? $this->files($project, $viewerId, $words) : [],
         ];
     }
 
@@ -125,9 +127,9 @@ final readonly class ProjectSearch
      *
      * @return list<array<string, mixed>>
      */
-    private function files(Project $project, array $words): array
+    private function files(Project $project, int $viewerId, array $words): array
     {
-        $names = $this->files->names($project->getUserId(), $project->getGroupKey());
+        $names = $this->files->names($project->getUserId(), $project->getGroupKey(), $this->sight->of($project, $viewerId));
 
         return array_map(static fn (int $id): array => [
             'id' => $id,

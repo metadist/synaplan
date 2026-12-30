@@ -12,6 +12,7 @@ use App\Service\Iam\IamConfig;
 use App\Service\Iam\Permission;
 use App\Service\Iam\ResourceKind\ResourceKindRegistry;
 use App\Service\Iam\ResourceKind\ShareableResourceKindInterface;
+use App\Service\Project\Sharing\ProjectSharedChats;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
@@ -39,6 +40,7 @@ final class AccessGateTest extends TestCase
             new RequestStack(),
             $this->shares,
             $this->members,
+            $this->createStub(ProjectSharedChats::class),
         );
     }
 
@@ -138,7 +140,7 @@ final class AccessGateTest extends TestCase
         $registry = new ResourceKindRegistry([$this->kind]);
         $this->iamConfig->method('isSharingEnabled')->willReturn(true);
 
-        $gate = new AccessGate($this->iamConfig, $registry, $stack, $this->shares, $this->members);
+        $gate = new AccessGate($this->iamConfig, $registry, $stack, $this->shares, $this->members, $this->createStub(ProjectSharedChats::class));
         $user = $this->userWithId(3);
 
         self::assertTrue($gate->decide($user, 'conversation', '8', Permission::Read));

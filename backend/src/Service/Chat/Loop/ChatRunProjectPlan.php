@@ -6,13 +6,13 @@ namespace App\Service\Chat\Loop;
 
 use App\Entity\Project;
 use App\Entity\ProjectItem;
-use App\Realtime\Notifier\ProjectItemNotifier;
 use App\Repository\RunRepository;
 use App\Service\Project\Board\ProjectBoardExchange;
 use App\Service\Project\Board\ProjectPlanWriter;
 use App\Service\Project\Item\ProjectZone;
 use App\Service\Project\ProjectChatScope;
 use App\Service\Project\ProjectsAccess;
+use App\Service\Project\Sharing\ProjectLive;
 
 /**
  * A run writes a plan into the board of its chat's project
@@ -43,13 +43,13 @@ final readonly class ChatRunProjectPlan
         private ProjectZone $zone,
         private RunRepository $runs,
         private ProjectPlanWriter $writer,
-        private ProjectItemNotifier $notifier,
+        private ProjectLive $live,
     ) {
     }
 
     public function offered(ChatRunScope $scope): bool
     {
-        return null !== $scope->project && null !== $scope->chat && !$scope->isIncognito() && $this->access->allowsBoardOwner((int) $scope->user->getId());
+        return null !== $scope->project && null !== $scope->chat && !$scope->isIncognito() && $scope->project->isOwnOf((int) $scope->user->getId()) && $this->access->allowsBoardOwner((int) $scope->user->getId());
     }
 
     /** @return array<string, mixed> */
@@ -111,7 +111,7 @@ final readonly class ChatRunProjectPlan
             array_values($steps),
             $this->zone->of($project, $question->getMeta(ProjectZone::TURN_META)),
         );
-        $this->notifier->wrote($project->getUuid(), $userId, $answerId, $written['changes']);
+        $this->live->wrote($project, $userId, $answerId, $written['changes']);
 
         return self::result($written['changes'], $written['skipped'])->named('Plan for the project', 'skill');
     }

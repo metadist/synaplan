@@ -45,7 +45,7 @@ final readonly class ProjectBoardFileCatchUp
     }
 
     /**
-     * @param int $userId who opened the project; a file without a row counts as added by them
+     * @param int $userId who opened the project; the numbers are about the files they see. A file without a row counts as added by the owner, whose folder it is in
      *
      * @return array{reading: int, waiting: int, waitsFor: string|null}
      */
@@ -55,7 +55,7 @@ final readonly class ProjectBoardFileCatchUp
         $lock = $this->locks->createLock(self::LOCK_PREFIX.$project->getId(), self::LOCK_SECONDS);
         $mayQueue = $lock->acquire();
         try {
-            $due = $this->due($project, $userId, $mayQueue);
+            $due = $this->due($project, $mayQueue);
             if ($mayQueue) {
                 $next = $this->toQueue($project, $due);
                 if ([] !== $next) {
@@ -68,13 +68,13 @@ final readonly class ProjectBoardFileCatchUp
             }
         }
 
-        return self::numbers($due);
+        return self::numbers(array_values(array_filter($due, static fn (ProjectFile $row): bool => $userId === $project->getUserId() || $row->isSeenBy($userId))));
     }
 
     /**
      * @return list<ProjectFile> the newest file first
      */
-    private function due(Project $project, int $userId, bool $mayRecord): array
+    private function due(Project $project, bool $mayRecord): array
     {
         $projectId = (int) $project->getId();
         $rows = $this->rows->byFileInProject($projectId);
@@ -84,7 +84,7 @@ final readonly class ProjectBoardFileCatchUp
             $row = $rows[$fileId] ?? null;
             if (null === $row && $mayRecord) {
                 $file = $this->files->find($fileId);
-                $row = $file instanceof File ? $this->recorder->record($project, $file, $userId) : null;
+                $row = $file instanceof File ? $this->recorder->record($project, $file, $project->getUserId()) : null;
             }
             if (null === $row || !ProjectBoardFileDispatcher::isDue($row)) {
                 continue;

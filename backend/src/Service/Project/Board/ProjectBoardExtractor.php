@@ -9,13 +9,13 @@ use App\Entity\Project;
 use App\Entity\ProjectItem;
 use App\Entity\User;
 use App\Prompt\PromptCatalog;
-use App\Realtime\Notifier\ProjectItemNotifier;
 use App\Repository\ProjectItemLogRepository;
 use App\Repository\ProjectItemRepository;
 use App\Service\Chat\Loop\ChatRunQuestions;
 use App\Service\Project\Item\ProjectZone;
 use App\Service\Project\ProjectChatScope;
 use App\Service\Project\ProjectsAccess;
+use App\Service\Project\Sharing\ProjectLive;
 use Psr\Clock\ClockInterface;
 
 /**
@@ -49,7 +49,7 @@ final readonly class ProjectBoardExtractor
         private ProjectBoardCall $call,
         private ProjectBoardWriter $writer,
         private ClockInterface $clock,
-        private ProjectItemNotifier $notifier,
+        private ProjectLive $live,
     ) {
     }
 
@@ -142,10 +142,12 @@ final readonly class ProjectBoardExtractor
         $projectId = (int) $project->getId();
         $userId = (int) $user->getId();
 
-        // What the extraction may refer to: the newest of what is open or proposed and the person may see.
-        $listed = $this->items->latestVisible($projectId, $userId, [ProjectItem::STATE_OPEN, ProjectItem::STATE_PROPOSED], ProjectBoardPrompt::ITEMS);
+        // What is written for everybody is written without a look at what is private to one of them.
+        $readerId = $this->writer->readerOf($project, (int) $question->getId(), $userId);
+        // What the extraction may refer to: the newest of what is open or proposed and may be seen.
+        $listed = $this->items->latestVisible($projectId, $readerId, [ProjectItem::STATE_OPEN, ProjectItem::STATE_PROPOSED], ProjectBoardPrompt::ITEMS);
         // Read before the model is asked: a "no" pressed meanwhile is not in it and holds.
-        $turnedDown = $this->items->latestVisible($projectId, $userId, [ProjectItem::STATE_DROPPED], ProjectBoardPrompt::TURNED_DOWN);
+        $turnedDown = $this->items->latestVisible($projectId, $readerId, [ProjectItem::STATE_DROPPED], ProjectBoardPrompt::TURNED_DOWN);
         // A project without a zone of its own: the times are the ones on the person's screen.
         $zone = $this->zone->of($project, $question->getMeta(ProjectZone::TURN_META));
         $prompt = ProjectBoardPrompt::build($project->getName(), $this->clock->now(), $zone, $listed, $said, $answer, $turnedDown, [] !== $replies);
@@ -155,7 +157,7 @@ final readonly class ProjectBoardExtractor
         }
 
         $changes = $this->writer->write($project, $userId, $own, (int) $question->getId(), $logId, ProjectBoardReply::parse($reply), $listed, $turnedDown, $zone, $replies);
-        $this->notifier->wrote($project->getUuid(), $userId, $logId, $changes);
+        $this->live->wrote($project, $userId, $logId, $changes);
 
         return $changes;
     }

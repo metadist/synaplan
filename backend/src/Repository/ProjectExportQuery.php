@@ -29,12 +29,12 @@ final readonly class ProjectExportQuery
     /** How many characters of messages are read at once; a longer one is read alone. */
     private const MESSAGES_LENGTH = 1000000;
 
-    /** A file without a project row reached the folder another way; it belongs to everyone who sees the folder. */
+    /** A file without a project row reached the folder another way; nothing says who may see it, so the owner alone does. */
     private const FILES = ' FROM BFILES f LEFT JOIN BPROJECTFILES pf ON pf.BFILEID = f.BID'
         .' WHERE f.BUSERID = :owner AND f.BGROUPKEY = :folder'
         // Deleted at its place in a cloud: gone everywhere else in Synaplan too.
         .' AND f.BSOURCEDELETEDAT IS NULL'
-        .' AND (pf.BFILEID IS NULL OR pf.BVISIBILITY = :shared OR pf.BADDEDBY = :viewer)';
+        .' AND ((pf.BFILEID IS NULL AND :viewer = :owner) OR pf.BVISIBILITY = :shared OR pf.BADDEDBY = :viewer)';
 
     /** Compared byte by byte: "Offers" and "offers" are two groups. */
     private const FILE_GROUP = "COALESCE(pf.BGROUP, '') COLLATE utf8mb4_bin";

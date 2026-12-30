@@ -7,6 +7,7 @@ namespace App\Tests\Integration\Repository;
 use App\Entity\Chat;
 use App\Entity\File;
 use App\Entity\Message;
+use App\Model\ProjectFolder;
 use App\Repository\ChatFileRepository;
 use App\Repository\ChatMessageSearchRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -63,8 +64,23 @@ final class ChatRunLookupRepositoryTest extends KernelTestCase
 
         self::assertNotNull($this->files->findInChat(self::OWNER_ID, (int) $chat->getId(), null, (int) $attached->getId()));
         self::assertNull($this->files->findInChat(self::OWNER_ID, (int) $chat->getId(), null, $source), 'outside the project the source is not part of the chat');
-        self::assertNotNull($this->files->findInChat(self::OWNER_ID, (int) $chat->getId(), 'project:abc', $source));
-        self::assertSame(2, $this->files->total(self::OWNER_ID, (int) $chat->getId(), 'project:abc'));
+        self::assertNotNull($this->files->findInChat(self::OWNER_ID, (int) $chat->getId(), new ProjectFolder(self::OWNER_ID, 'project:abc'), $source));
+        self::assertSame(2, $this->files->total(self::OWNER_ID, (int) $chat->getId(), new ProjectFolder(self::OWNER_ID, 'project:abc')));
+    }
+
+    /** The folder may lie in another account, and only a part of it is there for the readers of the chat. */
+    public function testOnlyTheSourcesItsReadersSeeArePartOfTheChat(): void
+    {
+        $chat = $this->chat(self::OWNER_ID);
+        $seen = $this->file(self::STRANGER_ID, 'seen.txt', null, 'project:abc');
+        $hidden = $this->file(self::STRANGER_ID, 'hidden.txt', null, 'project:abc');
+        $this->em->flush();
+        $folder = new ProjectFolder(self::STRANGER_ID, 'project:abc', [$seen]);
+
+        self::assertNotNull($this->files->findInChat(self::OWNER_ID, (int) $chat->getId(), $folder, $seen));
+        self::assertNull($this->files->findInChat(self::OWNER_ID, (int) $chat->getId(), $folder, $hidden));
+        self::assertSame(1, $this->files->total(self::OWNER_ID, (int) $chat->getId(), $folder));
+        self::assertSame(0, $this->files->total(self::OWNER_ID, (int) $chat->getId(), new ProjectFolder(self::STRANGER_ID, 'project:abc', [])));
     }
 
     public function testAHiddenProjectSourceIsNotPartOfTheChat(): void
@@ -74,9 +90,9 @@ final class ChatRunLookupRepositoryTest extends KernelTestCase
         $incognito = $this->persistFile(self::OWNER_ID, 'incognito.txt', null, 'project:abc')->setEphemeral(true);
         $this->em->flush();
 
-        self::assertNull($this->files->findInChat(self::OWNER_ID, (int) $chat->getId(), 'project:abc', (int) $deleted->getId()));
-        self::assertNull($this->files->findInChat(self::OWNER_ID, (int) $chat->getId(), 'project:abc', (int) $incognito->getId()));
-        self::assertSame(0, $this->files->total(self::OWNER_ID, (int) $chat->getId(), 'project:abc'));
+        self::assertNull($this->files->findInChat(self::OWNER_ID, (int) $chat->getId(), new ProjectFolder(self::OWNER_ID, 'project:abc'), (int) $deleted->getId()));
+        self::assertNull($this->files->findInChat(self::OWNER_ID, (int) $chat->getId(), new ProjectFolder(self::OWNER_ID, 'project:abc'), (int) $incognito->getId()));
+        self::assertSame(0, $this->files->total(self::OWNER_ID, (int) $chat->getId(), new ProjectFolder(self::OWNER_ID, 'project:abc')));
     }
 
     public function testAFileOfAnotherChatOrPersonDoesNotResolve(): void

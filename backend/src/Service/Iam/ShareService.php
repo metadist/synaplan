@@ -15,6 +15,7 @@ use App\Service\Iam\Exception\ShareNotAllowedException;
 use App\Service\Iam\Exception\UnknownResourceKindException;
 use App\Service\Iam\ResourceKind\ConversationKind;
 use App\Service\Iam\ResourceKind\KindVeto;
+use App\Service\Iam\ResourceKind\PreparesEachGrant;
 use App\Service\Iam\ResourceKind\ResourceCard;
 use App\Service\Iam\ResourceKind\ResourceKindRegistry;
 use App\Service\Iam\ResourceKind\ShareableResourceKindInterface;
@@ -199,7 +200,8 @@ final readonly class ShareService
         }
         $share->setPermission($level->value);
         $share->setGrantedBy($actorId);
-        $this->shareRepository->save($share);
+        $store = fn () => $this->shareRepository->save($share);
+        $kindImpl instanceof PreparesEachGrant ? $kindImpl->grant($resourceId, $store) : $store();
 
         $this->auditLogWriter->record(
             $actorId,

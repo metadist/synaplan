@@ -83,7 +83,7 @@ final readonly class ProjectBoardFileReader
         }
         $text = trim($file->getFileText());
         $hash = hash('sha256', $text);
-        if ('' !== $text && !$this->rows->wasReadForBoard($projectId, $hash)) {
+        if ('' !== $text && !$this->rows->wasReadForBoard($row, $hash)) {
             $reading = $this->readParts($project, $user, $file, $row, $text, $alive);
             if (null !== $reading) {
                 return $reading;

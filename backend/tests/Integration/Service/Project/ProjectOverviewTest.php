@@ -62,7 +62,7 @@ final class ProjectOverviewTest extends KernelTestCase
         $this->titled($stranger, 'Their chat', $project->getId());
         $this->em->flush();
 
-        $block = static::getContainer()->get(ProjectOverview::class)->block($project, $current);
+        $block = static::getContainer()->get(ProjectOverview::class)->block($project, $current, (int) $owner->getId());
 
         self::assertStringContainsString('Name: "Flat Hamburg"', $block);
         self::assertStringContainsString('Description: "Buying and renovating the flat."', $block);
@@ -108,7 +108,7 @@ final class ProjectOverviewTest extends KernelTestCase
         $holder = static::getContainer()->get('doctrine.debug_data_holder');
         self::assertInstanceOf(DebugDataHolder::class, $holder);
         $holder->reset();
-        $block = static::getContainer()->get(ProjectOverview::class)->block($project, null);
+        $block = static::getContainer()->get(ProjectOverview::class)->block($project, null, (int) $owner->getId());
 
         self::assertLessThanOrEqual(self::MAX_QUERIES, \count($holder->getData()['default'] ?? []));
         self::assertLessThanOrEqual(ProjectOverviewBlock::MAX_LENGTH, mb_strlen($block));

@@ -175,7 +175,10 @@ each one starts)
    costs, everywhere (§0 #227, #232, #4279). The second, the app (#4315):
    names, "Can write", waiting, the right buttons, and the others read an
    answer along (§0 #234); see `STATUS.md`, "PJ13, part 1" and "PJ13, the
-   app". Next in R3 is PJ20.
+   app". PJ20, sharing a project, is three pull requests (§0 #238). The
+   first (`feat/share-a-project`) has the server: roles, inviting, leaving,
+   and private things that stay private. Next are the files of members, then
+   the People tab. See `STATUS.md`, "PJ20, part 1".
 
 **Owner decisions of 2026-12-24** (in force)
 

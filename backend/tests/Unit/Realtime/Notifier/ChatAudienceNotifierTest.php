@@ -15,6 +15,7 @@ use App\Repository\GroupMemberRepository;
 use App\Repository\ShareRepository;
 use App\Repository\UserRepository;
 use App\Service\Iam\IamConfig;
+use App\Service\Project\Sharing\ProjectSharedChats;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -63,6 +64,7 @@ final class ChatAudienceNotifierTest extends TestCase
             $members,
             $users,
             $this->audience(true),
+            $this->createStub(ProjectSharedChats::class),
         ))->publish($chat, 'IN', 42);
 
         self::assertEqualsCanonicalizing(['user:3', 'user:42', 'user:8', 'user:15'], $published);
@@ -102,6 +104,7 @@ final class ChatAudienceNotifierTest extends TestCase
             $this->createStub(GroupMemberRepository::class),
             $users,
             $this->audience(false),
+            $this->createStub(ProjectSharedChats::class),
         ))->publish($chat, 'OUT');
     }
 

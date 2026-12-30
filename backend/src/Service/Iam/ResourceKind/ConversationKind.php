@@ -143,7 +143,7 @@ final readonly class ConversationKind implements ShareableResourceKindInterface,
         if (Share::SUBJECT_EVERYONE === $subjectType) {
             throw new ShareNotAllowedException('This chat cannot be shared with everyone to write in. Choose people or groups.');
         }
-        if (!$this->writable->accepts($chat)) {
+        if (!$this->writable->takesPeople($chat)) {
             throw new ShareNotAllowedException('This chat cannot be shared to write in. Only a chat in a project can.');
         }
     }

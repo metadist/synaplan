@@ -16,6 +16,8 @@ use App\Service\Project\Item\ProjectItemSnapshot;
 use App\Service\Project\Item\ProjectZone;
 use App\Service\Project\ProjectCurrency;
 use App\Service\Project\ProjectException;
+use App\Service\Project\Sharing\ProjectPlace;
+use App\Service\Project\Sharing\ProjectPrivacy;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Uid\Uuid;
 
@@ -67,6 +69,7 @@ final readonly class ProjectBoardWriter
         private ProjectItemLimit $limit,
         private EntityManagerInterface $em,
         private ProjectCurrency $currency,
+        private ProjectPrivacy $privacy,
     ) {
     }
 
@@ -102,16 +105,22 @@ final readonly class ProjectBoardWriter
         $changes = [];
         $this->em->wrapInTransaction(function () use ($project, $ops, $listed, $turn, $room, &$titles, &$changes): void {
             $project = $this->currency->hold($project);
+            // The items are held before anything is read without a lock: from the first such read on, one the person changes meanwhile could not be held any more.
             $locked = $this->lock($ops, $listed, $turn->projectId);
+            $place = $this->privacy->ofMessage($project, $turn->questionId, $turn->userId);
             foreach ($ops as $op) {
                 $item = $locked[self::idOf($op, $listed)] ?? null;
+                if (null !== $item && !$place->mayChange($item)) {
+                    // What is said in a private chat changes nothing the others see, nor the other way round.
+                    continue;
+                }
                 // A new amount in another currency is not asked about: the question would show the number alone.
                 $asked = null === $item || !$this->currency->changes($project, $op, $item);
                 $op = $this->currency->noted($project, $op, $item);
-                $learned = $this->currency->learns($project, $op);
+                $learned = $place->isPrivate() ? null : $this->currency->learns($project, $op);
                 try {
                     $change = ProjectBoardOp::ADD === $op->op
-                        ? $this->add($op, $turn, $room, $titles, $learned)
+                        ? $this->add($op, $turn, $place, $room, $titles, $learned)
                         : $this->change($op, $item, $turn, $asked, $learned);
                 } catch (ProjectException) {
                     continue;
@@ -132,15 +141,24 @@ final readonly class ProjectBoardWriter
     }
 
     /**
+     * Whose items the model may be shown for what this message says; {@see write()}
+     * decides anew where the entries go.
+     */
+    public function readerOf(Project $project, int $questionId, int $userId): int
+    {
+        return $this->privacy->ofMessage($project, $questionId, $userId)->readerId;
+    }
+
+    /**
      * @param array<string, array<string, bool>> $titles  the titles taken, by kind, read once per kind: true is on the board, false is turned down
      * @param string|null                        $learned the currency the project takes with this entry
      *
      * @return array{action: string, stage: int, item: string, kind: string}|null
      */
-    private function add(ProjectBoardOp $op, ProjectBoardTurn $turn, ProjectItemRoom $room, array &$titles, ?string $learned): ?array
+    private function add(ProjectBoardOp $op, ProjectBoardTurn $turn, ProjectPlace $place, ProjectItemRoom $room, array &$titles, ?string $learned): ?array
     {
         $fields = $this->input->read($op->fields, $op->kind, $turn->zone, true);
-        $titles[$op->kind] ??= $this->taken($turn->projectId, $op->kind);
+        $titles[$op->kind] ??= $this->taken($turn->projectId, $place->readerId, $op->kind);
         $key = self::plain((string) $fields['title']);
         $stage = ProjectBoardStage::of($op, $turn->message, null, false, $turn->replies);
         $written = ProjectBoardStage::WRITTEN === $stage;
@@ -165,6 +183,7 @@ final readonly class ProjectBoardWriter
         if (ProjectBoardStage::TO_CONFIRM !== $stage) {
             $item->setSourceId($turn->questionId);
         }
+        $item->setVisibility($place->visibility);
         $this->changer->apply($item, $fields);
         $this->changer->checkTimes($item);
         $this->em->persist($item);
@@ -321,10 +340,10 @@ final readonly class ProjectBoardWriter
     /**
      * @return array<string, bool> the plain titles of one kind that are taken: true is on the board, false is turned down
      */
-    private function taken(int $projectId, string $kind): array
+    private function taken(int $projectId, int $readerId, string $kind): array
     {
-        $dropped = array_fill_keys(array_map(self::plain(...), $this->items->titlesOfKind($projectId, $kind, [ProjectItem::STATE_DROPPED])), false);
-        $onBoard = array_fill_keys(array_map(self::plain(...), $this->items->titlesOfKind($projectId, $kind, self::ON_BOARD)), true);
+        $dropped = array_fill_keys(array_map(self::plain(...), $this->items->titlesOfKind($projectId, $readerId, $kind, [ProjectItem::STATE_DROPPED])), false);
+        $onBoard = array_fill_keys(array_map(self::plain(...), $this->items->titlesOfKind($projectId, $readerId, $kind, self::ON_BOARD)), true);
 
         return [...$dropped, ...$onBoard];
     }

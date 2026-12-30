@@ -10,6 +10,7 @@ use App\Entity\ProjectFile;
 use App\Model\FolderFile;
 use App\Model\FolderFileOrigin;
 use App\Model\FolderFileState;
+use App\Model\ProjectFileViewer;
 use App\Repository\FolderFileQuery;
 use App\Repository\ProjectFileRepository;
 use App\Service\File\Mail\MailFileIntake;
@@ -40,13 +41,14 @@ final readonly class ProjectSourcePresenter
     /**
      * One part of the list, the newest files first.
      *
-     * @param int|null $before what {@see before()} read; null for the first part
+     * @param int|null               $before what {@see before()} read; null for the first part
+     * @param ProjectFileViewer|null $viewer who reads the list; null for the owner, who sees all of it
      *
      * @return list<ProjectSource>
      */
-    public function list(Project $project, ?int $before = null): array
+    public function list(Project $project, ?int $before = null, ?ProjectFileViewer $viewer = null): array
     {
-        $out = $this->sources($project, $this->files->part($project->getUserId(), $project->getGroupKey(), $before));
+        $out = $this->sources($project, $this->files->part($project->getUserId(), $project->getGroupKey(), $before, $viewer), [], $viewer);
         usort($out, static fn (ProjectSource $a, ProjectSource $b): int => [$b->createdAt, $b->id] <=> [$a->createdAt, $a->id]);
 
         return $out;
@@ -111,13 +113,13 @@ final readonly class ProjectSourcePresenter
      *
      * @return ($files is non-empty-list ? non-empty-list<ProjectSource> : list<ProjectSource>)
      */
-    private function sources(Project $project, array $files, array $known = []): array
+    private function sources(Project $project, array $files, array $known = [], ?ProjectFileViewer $viewer = null): array
     {
         $projectId = (int) $project->getId();
         $ids = array_column($files, 'id');
         $rows = $known + $this->rows->byFiles($projectId, $ids);
         $withMails = $rows + $this->rows->mailsAndThoseAbove($projectId, self::mailsMissing($files, $rows));
-        $attachments = $this->rows->attachmentCounts($projectId, $project->getUserId(), $project->getGroupKey(), MailFileIntake::SOURCE, $ids);
+        $attachments = $this->rows->attachmentCounts($projectId, $project->getUserId(), $project->getGroupKey(), MailFileIntake::SOURCE, $ids, $viewer);
 
         return array_map(fn (FolderFile $file): ProjectSource => $this->source(
             $file,

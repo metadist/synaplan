@@ -12,6 +12,8 @@ use App\Repository\MessageMetaRepository;
 use App\Repository\MessageRepository;
 use App\Service\Iam\ResourceKind\ConversationKind;
 use App\Service\Iam\ResourceKind\KnowledgeFolderKind;
+use App\Service\Project\Sharing\ProjectFileAccess;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * Read access to a file I own, or one that reaches me through a share.
@@ -29,6 +31,7 @@ final readonly class SharedFileAccess
         private MessageRepository $messageRepository,
         private MessageMetaRepository $messageMetaRepository,
         private FileRepository $fileRepository,
+        #[Autowire(lazy: true)] private ProjectFileAccess $projectFiles,
     ) {
     }
 
@@ -81,7 +84,7 @@ final readonly class SharedFileAccess
             }
         }
 
-        return false;
+        return $this->projectFiles->reads($user, $file);
     }
 
     public function canReadFolder(User $user, string $resourceId): bool

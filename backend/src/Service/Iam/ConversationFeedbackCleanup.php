@@ -13,7 +13,9 @@ use App\Repository\UserMemoryRepository;
 use App\Repository\UserRepository;
 use App\Service\Iam\ResourceKind\ConversationKind;
 use App\Service\Memory\UserMemoryService;
+use App\Service\Project\Sharing\ProjectSharedChats;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * Withdraws feedback derived from a conversation when access to it ends.
@@ -44,6 +46,7 @@ final readonly class ConversationFeedbackCleanup
         private GroupMemberRepository $groupMemberRepository,
         private IamConfig $iamConfig,
         private LoggerInterface $logger,
+        #[Autowire(lazy: true)] private ProjectSharedChats $projectChats,
     ) {
     }
 
@@ -174,6 +177,6 @@ final readonly class ConversationFeedbackCleanup
             }
         }
 
-        return false;
+        return $this->projectChats->opensId($chatId, $userId);
     }
 }

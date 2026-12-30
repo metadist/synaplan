@@ -7,6 +7,7 @@ namespace App\AI\Messages\Tools;
 use App\AI\Messages\DesktopTurnOptions;
 use App\Entity\ApiKey;
 use App\Entity\User;
+use App\Model\ProjectFolder;
 use App\Security\ApiKeyScope;
 use App\Service\MessagesGateway\MessagesGatewayConfig;
 use App\Service\RAG\KnowledgeSearchHelper;
@@ -91,13 +92,25 @@ final readonly class KnowledgeSearchTool
      * run that has no request to read the folder from.
      *
      * @param array<string, mixed> $input
-     * @param int|null             $ownerId whose folder it is, when it is not the person's own; the caller has checked that they may read it
      *
      * @return array{text: string, isError: bool, summary: string}
      */
-    public function executeInFolder(array $input, User $user, string $ragGroupKey, ?int $ownerId = null): array
+    public function executeInFolder(array $input, User $user, string $ragGroupKey): array
     {
-        return $this->search($input, $user, null, $ragGroupKey, ownerId: $ownerId);
+        return $this->search($input, $user, null, $ragGroupKey);
+    }
+
+    /**
+     * The same search in a folder several people read, or in somebody
+     * else's. The caller has checked which of its files they may read.
+     *
+     * @param array<string, mixed> $input
+     *
+     * @return array{text: string, isError: bool, summary: string}
+     */
+    public function executeInFolderOf(array $input, User $user, ProjectFolder $folder): array
+    {
+        return $this->search($input, $user, null, null, folder: $folder);
     }
 
     /**
@@ -118,7 +131,7 @@ final readonly class KnowledgeSearchTool
      *
      * @return array{text: string, isError: bool, summary: string}
      */
-    private function search(array $input, User $user, ?RuntimeProfile $assistant, ?string $ragGroupKey, bool $library = false, ?int $ownerId = null): array
+    private function search(array $input, User $user, ?RuntimeProfile $assistant, ?string $ragGroupKey, bool $library = false, ?ProjectFolder $folder = null): array
     {
         $query = \is_string($input['query'] ?? null) ? trim($input['query']) : '';
         if ('' === $query) {
@@ -130,7 +143,7 @@ final readonly class KnowledgeSearchTool
         try {
             $found = match (true) {
                 $library => $this->knowledge->searchLibraryForTool($userId, $query, $limit),
-                null !== $ownerId && null !== $ragGroupKey => $this->knowledge->searchFolderOf($ownerId, $ragGroupKey, $userId, $query, $limit),
+                null !== $folder => $this->knowledge->searchFolderOf($folder, $userId, $query, $limit),
                 default => $this->knowledge->searchForTool($userId, $query, $ragGroupKey, $assistant, $limit),
             };
         } catch (\Throwable $e) {

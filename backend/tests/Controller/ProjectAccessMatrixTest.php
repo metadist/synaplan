@@ -8,6 +8,7 @@ use App\Entity\Chat;
 use App\Entity\File;
 use App\Entity\Project;
 use App\Entity\ProjectItem;
+use App\Entity\Share;
 use App\Entity\User;
 use App\Model\AccountLevel;
 use App\Repository\ConfigRepository;
@@ -31,8 +32,8 @@ use Symfony\Component\Uid\Uuid;
 
 /**
  * G28, fail closed: every route under `/api/v1/projects` has a row, and
- * every row answers as written for the owner, another signed-in account,
- * nobody signed in, the feature switched off, the feature on for admins
+ * every row answers as written for the owner, a member, a removed member,
+ * another signed-in account, nobody signed in, the feature switched off, the feature on for admins
  * only (a member gets what "off" gives, an admin what the owner gets), and
  * the feature on for paid plans (a free account gets what "off" gives, an
  * account on a plan what the owner gets). A route without a row fails the
@@ -47,50 +48,56 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
 
     /**
      * Route name => method, path, JSON body, the owner's status, a stranger's
-     * status. Signed out is always 401, the feature off always 404, and so is
+     * status, the status of a member the project is shared with. Whoever was
+     * a member is a stranger again. Signed out is always 401, the feature off always 404, and so is
      * a member while the feature is for admins only and a free account while
      * it is for paid plans.
      *
-     * @var array<string, array{0: string, 1: string, 2: array<string, mixed>|null, 3: int, 4: int}>
+     * @var array<string, array{0: string, 1: string, 2: array<string, mixed>|null, 3: int, 4: int, 5: int}>
      */
     private const MATRIX = [
-        'api_projects_list' => ['GET', '', null, 200, 200],
-        'api_projects_create' => ['POST', '', ['name' => 'Garden'], 201, 201],
-        'api_projects_get' => ['GET', '/{uuid}', null, 200, 404],
-        'api_projects_update' => ['PATCH', '/{uuid}', ['name' => 'Kitchen 2'], 200, 404],
-        'api_projects_delete' => ['DELETE', '/{uuid}?chats=keep', null, 200, 404],
-        'api_projects_sources_list' => ['GET', '/{uuid}/sources', null, 200, 404],
-        'api_projects_sources_add' => ['POST', '/{uuid}/sources', ['type' => 'text', 'title' => 'Note', 'text' => 'The niche is 560 mm'], 201, 404],
-        'api_projects_sources_refresh' => ['POST', '/{uuid}/sources/{linkId}/refresh', null, 200, 404],
-        'api_projects_sources_read' => ['POST', '/{uuid}/sources/read', null, 202, 404],
-        'api_projects_sources_remove' => ['DELETE', '/{uuid}/sources/{fileId}', null, 200, 404],
-        'api_projects_sources_move' => ['PATCH', '/{uuid}/sources/{fileId}', ['group' => 'Plans'], 200, 404],
-        'api_projects_groups_rename' => ['POST', '/{uuid}/groups/rename', ['from' => 'Offers', 'to' => 'Quotes'], 200, 404],
-        'api_projects_chats_list' => ['GET', '/{uuid}/chats', null, 200, 404],
-        'api_projects_chats_create' => ['POST', '/{uuid}/chats', ['title' => 'Tiles'], 201, 404],
-        'api_projects_chats_join' => ['PUT', '/{uuid}/chats/{freeChatId}', null, 200, 404],
-        'api_projects_chats_leave' => ['DELETE', '/{uuid}/chats/{chatId}', null, 200, 404],
-        'api_projects_items_list' => ['GET', '/{uuid}/items', null, 200, 404],
-        'api_projects_items_create' => ['POST', '/{uuid}/items', ['kind' => 'task', 'title' => 'Measure'], 201, 404],
-        'api_projects_items_quick' => ['POST', '/{uuid}/items/quick', ['kind' => 'task', 'text' => 'Measure'], 201, 404],
-        'api_projects_items_answer' => ['POST', '/{uuid}/items/answer', ['items' => ['{itemId}'], 'answer' => 'accept'], 200, 404],
-        'api_projects_items_get' => ['GET', '/{uuid}/items/{itemId}', null, 200, 404],
-        'api_projects_calendar_date' => ['GET', '/{uuid}/items/{dateId}.ics', null, 200, 404],
-        'api_projects_calendar_feed_get' => ['GET', '/{uuid}/calendar-feed', null, 200, 404],
-        'api_projects_calendar_feed_create' => ['POST', '/{uuid}/calendar-feed', null, 200, 404],
-        'api_projects_calendar_feed_renew' => ['POST', '/{uuid}/calendar-feed/renew', null, 200, 404],
-        'api_projects_calendar_feed_remove' => ['DELETE', '/{uuid}/calendar-feed', null, 200, 404],
-        'api_projects_feed_read' => ['GET', '/feed/{feedToken}.ics', null, 200, 200],
-        'api_projects_items_update' => ['PATCH', '/{uuid}/items/{itemId}', ['title' => 'Measure twice'], 200, 404],
-        'api_projects_export_plan' => ['GET', '/{uuid}/export/plan', null, 200, 404],
-        'api_projects_export_download' => ['GET', '/{uuid}/export', null, 200, 404],
-        'api_projects_search' => ['GET', '/{uuid}/search?q=tiles', null, 200, 404],
-        'api_projects_board_board' => ['GET', '/{uuid}/board', null, 200, 404],
-        'api_projects_board_opened' => ['POST', '/{uuid}/board/opened', null, 200, 404],
-        'api_projects_board_refresh' => ['POST', '/{uuid}/board/refresh', null, 200, 404],
-        'api_projects_board_files' => ['POST', '/{uuid}/board/files', null, 200, 404],
-        'api_projects_board_changes' => ['GET', '/{uuid}/changes?messageIds=1', null, 200, 404],
-        'api_projects_board_undo' => ['POST', '/{uuid}/undo', ['messageId' => 1], 200, 404],
+        'api_projects_list' => ['GET', '', null, 200, 200, 200],
+        'api_projects_create' => ['POST', '', ['name' => 'Garden'], 201, 201, 201],
+        'api_projects_get' => ['GET', '/{uuid}', null, 200, 404, 200],
+        'api_projects_update' => ['PATCH', '/{uuid}', ['name' => 'Kitchen 2'], 200, 404, 403],
+        'api_projects_delete' => ['DELETE', '/{uuid}?chats=keep', null, 200, 404, 403],
+        'api_projects_sources_list' => ['GET', '/{uuid}/sources', null, 200, 404, 200],
+        'api_projects_sources_add' => ['POST', '/{uuid}/sources', ['type' => 'text', 'title' => 'Note', 'text' => 'The niche is 560 mm'], 201, 404, 403],
+        'api_projects_sources_refresh' => ['POST', '/{uuid}/sources/{linkId}/refresh', null, 200, 404, 403],
+        'api_projects_sources_read' => ['POST', '/{uuid}/sources/read', null, 202, 404, 403],
+        'api_projects_sources_remove' => ['DELETE', '/{uuid}/sources/{fileId}', null, 200, 404, 403],
+        'api_projects_sources_move' => ['PATCH', '/{uuid}/sources/{fileId}', ['group' => 'Plans'], 200, 404, 403],
+        'api_projects_groups_rename' => ['POST', '/{uuid}/groups/rename', ['from' => 'Offers', 'to' => 'Quotes'], 200, 404, 403],
+        'api_projects_chats_list' => ['GET', '/{uuid}/chats', null, 200, 404, 200],
+        'api_projects_chats_create' => ['POST', '/{uuid}/chats', ['title' => 'Tiles'], 201, 404, 201],
+        'api_projects_chats_join' => ['PUT', '/{uuid}/chats/{freeChatId}', null, 200, 404, 404],
+        'api_projects_chats_leave' => ['DELETE', '/{uuid}/chats/{chatId}', null, 200, 404, 404],
+        'api_projects_items_list' => ['GET', '/{uuid}/items', null, 200, 404, 200],
+        'api_projects_items_create' => ['POST', '/{uuid}/items', ['kind' => 'task', 'title' => 'Measure'], 201, 404, 201],
+        'api_projects_items_quick' => ['POST', '/{uuid}/items/quick', ['kind' => 'task', 'text' => 'Measure'], 201, 404, 201],
+        'api_projects_items_answer' => ['POST', '/{uuid}/items/answer', ['items' => ['{itemId}'], 'answer' => 'accept'], 200, 404, 200],
+        'api_projects_items_get' => ['GET', '/{uuid}/items/{itemId}', null, 200, 404, 200],
+        'api_projects_calendar_date' => ['GET', '/{uuid}/items/{dateId}.ics', null, 200, 404, 200],
+        'api_projects_calendar_feed_get' => ['GET', '/{uuid}/calendar-feed', null, 200, 404, 200],
+        'api_projects_calendar_feed_create' => ['POST', '/{uuid}/calendar-feed', null, 200, 404, 200],
+        'api_projects_calendar_feed_renew' => ['POST', '/{uuid}/calendar-feed/renew', null, 200, 404, 200],
+        'api_projects_calendar_feed_remove' => ['DELETE', '/{uuid}/calendar-feed', null, 200, 404, 200],
+        'api_projects_feed_read' => ['GET', '/feed/{feedToken}.ics', null, 200, 200, 200],
+        'api_projects_items_update' => ['PATCH', '/{uuid}/items/{itemId}', ['title' => 'Measure twice'], 200, 404, 200],
+        'api_projects_export_plan' => ['GET', '/{uuid}/export/plan', null, 200, 404, 200],
+        'api_projects_export_download' => ['GET', '/{uuid}/export', null, 200, 404, 200],
+        'api_projects_search' => ['GET', '/{uuid}/search?q=tiles', null, 200, 404, 200],
+        'api_projects_board_board' => ['GET', '/{uuid}/board', null, 200, 404, 200],
+        'api_projects_board_opened' => ['POST', '/{uuid}/board/opened', null, 200, 404, 200],
+        'api_projects_board_refresh' => ['POST', '/{uuid}/board/refresh', null, 200, 404, 200],
+        'api_projects_board_files' => ['POST', '/{uuid}/board/files', null, 200, 404, 200],
+        'api_projects_board_changes' => ['GET', '/{uuid}/changes?messageIds=1', null, 200, 404, 200],
+        'api_projects_sharing_members' => ['GET', '/{uuid}/members', null, 200, 404, 200],
+        'api_projects_sharing_leave' => ['DELETE', '/{uuid}/members/me', null, 403, 404, 200],
+        'api_projects_sharing_chat' => ['PATCH', '/{uuid}/chats/{chatId}', ['sharedWithProject' => true], 200, 404, 404],
+        'api_projects_sharing_chats' => ['POST', '/{uuid}/chats/share', null, 200, 404, 200],
+        'api_projects_sharing_item' => ['POST', '/{uuid}/items/{itemId}/share', null, 200, 404, 200],
+        'api_projects_board_undo' => ['POST', '/{uuid}/undo', ['messageId' => 1], 200, 404, 200],
     ];
 
     /**
@@ -145,7 +152,7 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
     public static function cells(): iterable
     {
         foreach (array_keys(self::MATRIX) as $route) {
-            foreach (['owner', 'stranger', 'signed out', 'feature off', 'admins only: member', 'admins only: admin', 'paid plans: free account', 'paid plans: paid account', 'writes in a chat', 'wrote in a chat'] as $who) {
+            foreach (['owner', 'stranger', 'signed out', 'feature off', 'admins only: member', 'admins only: admin', 'paid plans: free account', 'paid plans: paid account', 'writes in a chat', 'wrote in a chat', 'member', 'member by group', 'removed member', 'member while sharing is off'] as $who) {
                 yield $route.' / '.$who => [$route, $who];
             }
         }
@@ -154,7 +161,7 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
     #[DataProvider('cells')]
     public function testEachCellAnswersAsWritten(string $route, string $who): void
     {
-        [$method, $path, $body, $ownerStatus, $strangerStatus] = self::MATRIX[$route];
+        [$method, $path, $body, $ownerStatus, $strangerStatus, $memberStatus] = self::MATRIX[$route];
         $this->switchFeature(match (true) {
             'feature off' === $who => '0',
             str_starts_with($who, 'admins only') => 'admins',
@@ -173,12 +180,14 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
             $this->em->flush();
         }
         $fixture = $this->fixture($owner);
+        $this->shareWhenTheRouteNeedsIt($route, $fixture, $owner);
         $url = self::PREFIX.strtr($path, $fixture);
 
         $expected = match ($who) {
             'owner', 'admins only: admin', 'paid plans: paid account' => $ownerStatus,
             // Writing in one chat of the project opens nothing else of it (G38).
-            'stranger', 'writes in a chat', 'wrote in a chat' => $strangerStatus,
+            'stranger', 'writes in a chat', 'wrote in a chat', 'removed member', 'member while sharing is off' => $strangerStatus,
+            'member', 'member by group' => 'member by group' === $who && 'api_projects_sharing_leave' === $route ? 409 : $memberStatus,
             'signed out' => \in_array($route, self::KEY_IN_THE_ADDRESS, true) ? $ownerStatus : 401,
             default => 404,
         };
@@ -186,6 +195,8 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
             $this->authenticateClient($this->client, $this->newUser('project-matrix-stranger'));
         } elseif (str_ends_with($who, 'in a chat')) {
             $this->authenticateClient($this->client, $this->writer((int) $fixture['{chatId}'], 'writes in a chat' === $who));
+        } elseif (str_contains($who, 'member') && !str_starts_with($who, 'admins only')) {
+            $this->authenticateClient($this->client, $this->member($owner, $fixture, $who));
         } elseif ('signed out' !== $who) {
             $this->authenticateClient($this->client, $owner);
         }
@@ -229,6 +240,7 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
         $this->switchFeature('1');
         $stranger = $this->newUser('project-matrix-stranger');
         $theirs = $this->fixture($stranger);
+        $this->shareWhenTheRouteNeedsIt($route, $theirs, $stranger);
         $mixed = ['{uuid}' => $theirs['{uuid}']] + $this->fixture($this->newUser('project-matrix'));
         $this->authenticateClient($this->client, $stranger);
 
@@ -253,6 +265,44 @@ final class ProjectAccessMatrixTest extends WebTestCase implements RouteAccessPr
         }
 
         return $writer;
+    }
+
+    /**
+     * Somebody the project is shared with, as the dialog does it.
+     *
+     * @param array<string, string> $fixture
+     */
+    private function member(User $owner, array $fixture, string $who): User
+    {
+        $member = $this->newUser('project-matrix-member');
+        $this->switchSharing();
+        $with = 'member by group' === $who ? $this->newGroup($owner, $member) : $member;
+        $this->shareProject($fixture['{uuid}'], $owner, $with);
+        if ('removed member' === $who) {
+            $this->shareProject($fixture['{uuid}'], $owner, $with, false);
+        }
+        if ('member while sharing is off' === $who) {
+            $this->switchSharing(writingTogether: false);
+        }
+
+        return $member;
+    }
+
+    /**
+     * What is only there once somebody was invited; the private chat of the
+     * fixture stays private.
+     *
+     * @param array<string, string> $fixture
+     */
+    private function shareWhenTheRouteNeedsIt(string $route, array $fixture, User $owner): void
+    {
+        if (str_starts_with($route, 'api_projects_sharing_')) {
+            $this->switchSharing();
+            // As a row: in some of the cells the owner may not share any more.
+            $this->em->persist((new Share())->setResourceKind('project')->setResourceId($fixture['{uuid}'])->setSubjectType(Share::SUBJECT_USER)
+                ->setSubjectId((int) $this->newUser('project-matrix-other')->getId())->setPermission('edit')->setGrantedBy((int) $owner->getId()));
+            $this->em->flush();
+        }
     }
 
     private function send(string $route, string $url): void

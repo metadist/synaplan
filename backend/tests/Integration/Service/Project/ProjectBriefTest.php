@@ -29,6 +29,8 @@ use App\Service\Project\ProjectOverview;
 use App\Service\Project\ProjectsAccess;
 use App\Service\Project\ProjectsConfig;
 use App\Service\Project\ProjectService;
+use App\Service\Project\Sharing\ProjectChatReaders;
+use App\Service\Project\Sharing\ProjectPrivacy;
 use App\Tests\Trait\ProjectFixturesTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -423,6 +425,7 @@ final class ProjectBriefTest extends KernelTestCase
             $container->get(\App\Service\Project\Board\ProjectBoardContext::class),
             $container->get(\App\Service\Project\Board\ProjectNotesContext::class),
             $container->get(\App\Service\Chat\Shared\SharedChats::class),
+            $container->get(ProjectChatReaders::class),
         );
     }
 
@@ -454,6 +457,7 @@ final class ProjectBriefTest extends KernelTestCase
             $call,
             $container->get(ProjectStaleNotes::class),
             new MockClock(),
+            $container->get(ProjectPrivacy::class),
         );
     }
 

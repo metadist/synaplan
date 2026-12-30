@@ -8,6 +8,7 @@ use App\Entity\Chat;
 use App\Entity\Project;
 use App\Repository\ChatRepository;
 use App\Service\Project\Brief\ProjectBriefDispatcher;
+use App\Service\Project\Sharing\ProjectMembers;
 
 /**
  * Moves a chat into a project or out of it. Moving out removes the access to
@@ -23,16 +24,18 @@ final readonly class ProjectChatMembership
         private ProjectsAccess $access,
         private ChatRepository $chats,
         private ProjectBriefDispatcher $brief,
+        private ProjectMembers $members,
     ) {
     }
 
     /**
-     * Starts a new web chat of the project's owner inside the project.
+     * Starts a new web chat of the person inside the project; it is theirs
+     * alone until they share it with the project.
      */
-    public function start(Project $project, ?string $title): Chat
+    public function start(Project $project, int $userId, ?string $title): Chat
     {
         $chat = new Chat();
-        $chat->setUserId($project->getUserId());
+        $chat->setUserId($userId);
         $title = null === $title ? '' : trim($title);
         if ('' !== $title) {
             $chat->setTitle(mb_substr($title, 0, self::TITLE_MAX));
@@ -55,18 +58,27 @@ final readonly class ProjectChatMembership
 
             return;
         }
-        if (!$this->access->allowsOwner($chat->getUserId())) {
-            throw ProjectException::notFound('Project');
-        }
+        $project = $this->projectFor($projectUuid, $chat->getUserId());
         if (Chat::SOURCE_WEB !== $chat->getSource()) {
             throw ProjectException::invalid('Only web chats can join a project');
         }
-        $project = $this->projects->get($projectUuid, $chat->getUserId());
         $chat->setProjectId((int) $project->getId());
         $this->chats->save($chat);
         if ($left !== $chat->getProjectId()) {
             $this->leftProject($left, $chat);
         }
+    }
+
+    private function projectFor(string $uuid, int $userId): Project
+    {
+        if (null !== $joined = $this->members->joined($uuid, $userId)) {
+            return $joined;
+        }
+        if (!$this->access->allowsOwner($userId)) {
+            throw ProjectException::notFound('Project');
+        }
+
+        return $this->projects->get($uuid, $userId);
     }
 
     /** What the chat said must not stay in the brief of the project it left. */

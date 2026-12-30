@@ -98,9 +98,12 @@ class Chat
 
     public function setProjectId(?int $projectId): self
     {
+        if ($projectId !== $this->getProjectId()) {
+            // Shared with the people of one project is not shared with those of the next.
+            $this->projectShared = false;
+        }
         $this->projectId = $projectId;
         if (null === $projectId) {
-            $this->projectShared = false;
             $this->memoryMode = null;
         }
 
@@ -110,6 +113,14 @@ class Chat
     public function isProjectShared(): bool
     {
         return $this->projectShared;
+    }
+
+    /** Shows the chat to everybody in its project, or to its person alone again. */
+    public function shareWithProject(bool $shared): self
+    {
+        $this->projectShared = $shared && null !== $this->projectId;
+
+        return $this;
     }
 
     public function getMemoryMode(): ?string

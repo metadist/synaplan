@@ -81,7 +81,7 @@ final readonly class ProjectExport
             $project,
             (int) $user->getId(),
             $group,
-            $this->access->allowsBoard($user),
+            $this->access->allowsBoardOwner($project->getUserId()),
             !$plan['chatsLeftOut'],
             $this->zone->of($project, $screen),
         );

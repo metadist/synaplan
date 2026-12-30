@@ -14,6 +14,8 @@ use App\Repository\ShareRepository;
 use App\Repository\UserRepository;
 use App\Service\Iam\Exception\DirectoryGroupReadOnlyException;
 use App\Service\Iam\Exception\GroupMembershipNotFoundException;
+use App\Service\Project\Sharing\ProjectDepartures;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * Manual group CRUD + membership. Directory groups cannot be renamed or
@@ -29,6 +31,7 @@ final readonly class GroupService
         private AuditLogWriter $auditLogWriter,
         private ShareRepository $shareRepository,
         private GroupConfigRepository $groupConfigRepository,
+        #[Autowire(lazy: true)] private ProjectDepartures $departures,
     ) {
     }
 
@@ -120,6 +123,7 @@ final readonly class GroupService
 
         $groupId = (int) $group->getId();
         $name = $group->getName();
+        $projects = $this->departures->projectsOfGroup($groupId);
         $this->groupMemberRepository->deleteByGroupId($groupId);
         $this->shareRepository->deleteBySubjectGroup($groupId);
         $this->groupConfigRepository->deleteByGroupId($groupId);
@@ -133,6 +137,7 @@ final readonly class GroupService
             ['name' => $name],
             $ip,
         );
+        $this->departures->settleAll($projects);
     }
 
     public function setMember(Group $group, int $userId, string $role, User $actor, string $ip = ''): GroupMember
@@ -190,6 +195,7 @@ final readonly class GroupService
             ['userId' => $userId],
             $ip,
         );
+        $this->departures->settleAll($this->departures->projectsOfGroup($groupId));
     }
 
     /**
@@ -215,6 +221,12 @@ final readonly class GroupService
      * only after those rows were deleted by an explicit "leave and stop sharing".
      */
     public function leave(Group $group, User $actor, string $ip = '', int $withdrawnShares = 0): void
+    {
+        $this->endMembership($group, $actor, $ip, $withdrawnShares);
+        $this->departures->settleAll($this->departures->projectsOfGroup((int) $group->getId()));
+    }
+
+    private function endMembership(Group $group, User $actor, string $ip, int $withdrawnShares): void
     {
         $this->assertCanLeave($group, $actor);
 
@@ -249,12 +261,13 @@ final readonly class GroupService
         $count = $this->groupRepository->transactional(
             function () use ($group, $actor, $ip, $shares, &$revoked): int {
                 $revoked = $shares->deleteOwnGrantsToGroup($actor, (int) $group->getId(), $ip);
-                $this->leave($group, $actor, $ip, \count($revoked));
+                $this->endMembership($group, $actor, $ip, \count($revoked));
 
                 return \count($revoked);
             }
         );
         $shares->notifyRevocations($revoked);
+        $this->departures->settleAll($this->departures->projectsOfGroup((int) $group->getId()));
 
         return $count;
     }

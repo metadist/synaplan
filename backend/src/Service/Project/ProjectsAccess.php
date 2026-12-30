@@ -93,6 +93,18 @@ final readonly class ProjectsAccess
         return $this->reachesOwner($this->config->calendarAudience(), $userId);
     }
 
+    /** Whether the owner of a project has the export. */
+    public function allowsExportOwner(?int $userId): bool
+    {
+        return $this->reachesOwner($this->config->exportAudience(), $userId);
+    }
+
+    /** Whether projects can be shared at all; false saves the question about one account. */
+    public function sharingExists(): bool
+    {
+        return $this->config->isSharingEnabled();
+    }
+
     /** Whether other people can write in the project chats of this account. */
     public function allowsSharingOwner(?int $userId): bool
     {
