@@ -426,8 +426,8 @@ final readonly class MediaGenerationService implements MediaGenerationServiceInt
         $this->storeVideoJobState($jobId, $jobData);
 
         try {
-            $videoBytes = $this->aiFacade->downloadVideoRaw($result['videoUri'], $jobData['provider']);
-            $localPath = $this->saveRawVideo($videoBytes, $user, $jobData['provider']);
+            // No variable holds the clip here: saveRawVideo() lets go of it before the file is registered.
+            $localPath = $this->saveRawVideo($this->aiFacade->downloadVideoRaw($result['videoUri'], $jobData['provider']), $user, $jobData['provider']);
         } catch (\Throwable $e) {
             $jobData['status'] = 'processing';
             $this->storeVideoJobState($jobId, $jobData);
@@ -662,6 +662,9 @@ final readonly class MediaGenerationService implements MediaGenerationServiceInt
         if (false === FileHelper::writeFile($absolutePath, $content)) {
             return null;
         }
+        // Registering the file reads it again to mark it ({@see ContentCredentialsMark}).
+        // A clip can be 256 MiB, so the copy in memory goes first.
+        unset($content);
         $this->registerGeneratedFile($user, $relativePath, $this->guessMimeType($relativePath, 'video'));
 
         return $relativePath;

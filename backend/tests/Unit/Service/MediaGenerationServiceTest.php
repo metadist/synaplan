@@ -30,6 +30,7 @@ class MediaGenerationServiceTest extends TestCase
     use OpenAiGatewayDoubles;
 
     private const VIDEO_JOB_ID = 'aabbccdd11223344aabbccdd11223344';
+    private const CLIP_BYTES = 16 * 1024 * 1024;
 
     private AiFacade&MockObject $aiFacade;
     private ModelConfigService&MockObject $modelConfigService;
@@ -569,6 +570,28 @@ class MediaGenerationServiceTest extends TestCase
 
         // The second look does not ask the provider again: the address and the amount are with the job.
         $this->assertSame('completed', $this->service->checkVideoJob($this->createUser(1), self::VIDEO_JOB_ID)['status']);
+    }
+
+    public function testAVideoJobLetsGoOfTheClipBeforeItsFileIsRegistered(): void
+    {
+        $this->videoJobInTheCache();
+        $this->aiFacade->method('pollVideoOperation')
+            ->willReturn(['done' => true, 'videoUri' => 'https://example.com/vid.mp4', 'error' => null]);
+        // A new string for every call, so that nothing but the service holds the clip.
+        $this->aiFacade->method('downloadVideoRaw')->willReturnCallback(static fn (): string => str_repeat('a', self::CLIP_BYTES));
+
+        // Registering the file reads it again to mark it. With the download
+        // still in memory, a clip at the size limit would be there twice.
+        $held = null;
+        $before = memory_get_usage();
+        $this->em->method('flush')->willReturnCallback(static function () use (&$held, $before): void {
+            $held = memory_get_usage() - $before;
+        });
+
+        $this->assertSame('completed', $this->service->checkVideoJob($this->createUser(1), self::VIDEO_JOB_ID)['status']);
+
+        $this->assertNotNull($held, 'The file is registered.');
+        $this->assertLessThan(intdiv(self::CLIP_BYTES, 2), $held, 'The clip is still in memory while its file is registered.');
     }
 
     public function testAVideoJobWithoutAReportedAmountIsBilledAtTheCatalogPrice(): void
