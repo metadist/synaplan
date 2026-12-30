@@ -8,7 +8,6 @@ use App\Entity\File;
 use App\Repository\DeletedMessageFiles;
 use App\Repository\FileRepository;
 use App\Service\File\FileGroupDeletionService;
-use App\Service\File\FileStorageService;
 use Symfony\Component\DependencyInjection\Attribute\AsTaggedItem;
 
 /**
@@ -31,7 +30,6 @@ final readonly class ChatFileEraser implements ChatDataEraserInterface
         private DeletedMessageFiles $messageFiles,
         private FileRepository $files,
         private FileGroupDeletionService $deletion,
-        private FileStorageService $storage,
     ) {
     }
 
@@ -49,13 +47,7 @@ final readonly class ChatFileEraser implements ChatDataEraserInterface
                 }
             });
         }
-        if ([] !== $paths) {
-            $erasure->afterCommit(function () use ($paths): void {
-                foreach ($this->messageFiles->namedByNobody($paths) as $path) {
-                    $this->storage->deleteFile($path);
-                }
-            });
-        }
+        $erasure->checkStoredFiles($paths);
     }
 
     public static function covers(): array

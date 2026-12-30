@@ -9,6 +9,7 @@ use App\Entity\File;
 use App\Entity\Message;
 use App\Entity\ProjectFile;
 use App\Entity\User;
+use App\Repository\DeletedMessageFiles;
 use App\Service\Chat\ChatDeletionService;
 use App\Service\Iam\UserDeletionService;
 use App\Service\Message\ConversationSummaryService;
@@ -146,7 +147,7 @@ final class ChatErasureOutsideTheDatabaseTest extends KernelTestCase
     {
         foreach (['the chat' => false, 'the account' => true] as $deleted => $withTheAccount) {
             foreach (['a file' => true, 'a message' => false] as $row => $isFile) {
-                foreach (['as a path' => '', 'as an address' => '/api/v1/files/uploads/', 'as an address with a host' => 'https://chat.example/api/v1/files/uploads/'] as $form => $prefix) {
+                foreach (['as a path' => '', 'as an address' => '/api/v1/files/uploads/', 'as an address with a host' => 'https://chat.example/api/v1/files/uploads/', 'as a path on the server' => '/var/www/backend/var/uploads/'] as $form => $prefix) {
                     yield $deleted.' goes, '.$row.' of somebody else names it '.$form => [$withTheAccount, $isFile, $prefix];
                 }
             }
@@ -184,28 +185,65 @@ final class ChatErasureOutsideTheDatabaseTest extends KernelTestCase
         self::assertFileExists($this->path('picture.png'));
     }
 
-    /**
-     * What stands in the column and is no path below the uploads.
-     *
-     * @return iterable<string, array{string}>
-     */
-    public static function noPaths(): iterable
+    /** The database takes both names for the same, the disk does not. */
+    public function testANameThatDiffersInItsCaseIsAnotherFile(): void
     {
-        yield 'a way out of the uploads' => ['%s/../%s/voice.ogg'];
-        yield 'a picture written into the column' => ['data:image/png;base64,%s/%s'];
-        yield 'a picture of a provider' => ['https://pictures.example/%s/%s'];
+        $other = (new Chat())->setUserId((int) $this->owner->getId())->setTitle('Another')->setSource('web');
+        $this->em->persist($other);
+        $this->message($this->store('Voice.ogg'));
+        $this->message($this->store('voice.ogg'), $other);
+        $this->message($this->folder.'/VOICE.ogg', $other);
+
+        $this->delete();
+
+        self::assertFileDoesNotExist($this->path('Voice.ogg'));
+        self::assertFileExists($this->path('voice.ogg'));
     }
 
-    #[DataProvider('noPaths')]
-    public function testWhatIsNoPathBelowTheUploadsIsLeftAlone(string $value): void
+    public function testAFileThatIsNamedInTwoSpellingsStays(): void
     {
-        $this->store('voice.ogg');
-        $this->message(sprintf($value, $this->folder, $this->folder));
+        $other = (new Chat())->setUserId((int) $this->owner->getId())->setTitle('Another')->setSource('web');
+        $this->em->persist($other);
+        $this->message($this->store('voice.ogg'));
+        $this->message($this->folder.'/VOICE.ogg', $other);
+        $this->message($this->folder.'/voice.ogg', $other);
 
         $this->delete();
 
         self::assertFileExists($this->path('voice.ogg'));
-        self::assertSame(0, (int) $this->em->getConnection()->fetchOne('SELECT COUNT(*) FROM BCHATS WHERE BUSERID = ?', [$this->owner->getId()]));
+    }
+
+    /** The same name in another folder is another file. */
+    public function testAFileOfTheSameNameElsewhereDoesNotKeepIt(): void
+    {
+        $other = (new Chat())->setUserId((int) $this->owner->getId())->setTitle('Another')->setSource('web');
+        $this->em->persist($other);
+        $this->message($this->store('voice.ogg'));
+        $this->message('elsewhere/voice.ogg', $other);
+
+        $this->delete();
+
+        self::assertFileDoesNotExist($this->path('voice.ogg'));
+    }
+
+    /** What stands in the column and is no path below the uploads is not even looked for. */
+    public function testOnlyPathsBelowTheUploadsAreLookedFor(): void
+    {
+        $messageIds = array_map(fn (string $value): int => (int) $this->message($value)->getId(), [
+            'a/plan.pdf',
+            '/a/v1..2.pdf',
+            '../a/out.pdf',
+            'a/../../out.pdf',
+            '/api/v1/files/uploads/a/voice.ogg',
+            'https://pictures.example/a/picture.png',
+            'data:image/png;base64,iVBORw0KGgo=',
+            'a/'.str_repeat('x', 253).'.pdf',
+        ]);
+
+        self::assertSame(
+            ['a/plan.pdf', 'a/v1..2.pdf'],
+            static::getContainer()->get(DeletedMessageFiles::class)->pathsOutsideTheLibrary([(int) $this->owner->getId()], $messageIds, []),
+        );
     }
 
     public function testThePreviewPictureOfThePublicLinkAndTheCachedSummaryGo(): void

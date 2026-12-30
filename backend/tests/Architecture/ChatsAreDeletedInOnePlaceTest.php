@@ -26,6 +26,16 @@ final class ChatsAreDeletedInOnePlaceTest extends TestCase
     /** The one query for it, by the name of the repository it is called on. */
     private const CALLS_THE_QUERY = '/\bchats?(?:Repository|Repo)?->deleteByIds\(/i';
 
+    /** An object that the entity manager removes, whatever its variable is called. */
+    private const REMOVES_AN_OBJECT = '/(?:\bem|\bentityManager|\bmanager|getEntityManager\(\))->remove\(\s*(\$[\w>-]+)/i';
+
+    /** What a class that knows chats removes. None of it is a chat. */
+    private const REMOVED_NEXT_TO_CHATS = [
+        'src/Service/Chat/Loop/ChatLoopTurn.php' => ['$row'],
+        'src/Service/Iam/Erasure/ConversationEraser.php' => ['$row'],
+        'src/Service/Project/ProjectService.php' => ['$project'],
+    ];
+
     public function testOnlyTheEraserDeletesAChat(): void
     {
         $deleting = $calling = [];
@@ -42,6 +52,19 @@ final class ChatsAreDeletedInOnePlaceTest extends TestCase
         self::assertSame([self::REPOSITORY], $deleting, $advice);
         self::assertSame([self::ERASER], $calling, $advice);
         self::assertSame(1, preg_match_all('/->delete\(|\bDELETE\s+FROM\b/', $this->sources()[self::REPOSITORY]), 'The repository of the chats has one query that deletes.');
+    }
+
+    /** `foreach ($rows as $row) { $em->remove($row); }` does not tell that a chat is among the rows. */
+    public function testWhatIsRemovedNextToChatsIsNoChat(): void
+    {
+        $removed = [];
+        foreach ($this->sources() as $file => $source) {
+            if (1 === preg_match('/\bChatRepository\b|\bApp\\\\Entity\\\\Chat\b|\bChat::class\b/', $source) && preg_match_all(self::REMOVES_AN_OBJECT, $source, $found) > 0) {
+                $removed[$file] = $found[1];
+            }
+        }
+
+        self::assertSame(self::REMOVED_NEXT_TO_CHATS, $removed, 'A class that knows chats removes an object. If it can be a chat, use ChatDeletionService. If not, add it to the list.');
     }
 
     /**

@@ -14,6 +14,9 @@ final class ChatErasure
     /** @var list<\Closure(): void> */
     private array $afterCommit = [];
 
+    /** @var list<string> */
+    private array $storedFiles = [];
+
     /**
      * @param int          $ownerId    whose chats these are
      * @param list<int>    $chatIds
@@ -50,5 +53,23 @@ final class ChatErasure
     public function pendingCleanups(): array
     {
         return $this->afterCommit;
+    }
+
+    /**
+     * Stored files that may have lost their last name with the messages. The
+     * check reads whole tables, so whoever deletes many chats makes it once
+     * for all of them, after the other cleanups ({@see UnnamedStoredFiles}).
+     *
+     * @param list<string> $paths
+     */
+    public function checkStoredFiles(array $paths): void
+    {
+        $this->storedFiles = [...$this->storedFiles, ...$paths];
+    }
+
+    /** @return list<string> */
+    public function storedFilesToCheck(): array
+    {
+        return $this->storedFiles;
     }
 }

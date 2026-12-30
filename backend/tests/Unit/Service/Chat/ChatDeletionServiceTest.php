@@ -7,12 +7,15 @@ namespace App\Tests\Unit\Service\Chat;
 use App\Entity\Chat;
 use App\Repository\ChatMessagePurge;
 use App\Repository\ChatRepository;
+use App\Repository\DeletedMessageFiles;
 use App\Repository\RunRepository;
 use App\Service\Chat\ChatDeletionService;
 use App\Service\Chat\Erasure\ChatDataEraserInterface;
 use App\Service\Chat\Erasure\ChatEraser;
 use App\Service\Chat\Erasure\ChatErasure;
 use App\Service\Chat\Erasure\LoadedChatEntities;
+use App\Service\Chat\Erasure\UnnamedStoredFiles;
+use App\Service\File\FileStorageService;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DeadlockException;
 use Doctrine\DBAL\TransactionIsolationLevel;
@@ -42,6 +45,17 @@ final class ChatDeletionServiceTest extends TestCase
         $this->service($this->eraser('files'), $this->eraser('messages'))->deleteOwnedChat(self::USER_ID, $this->chat());
 
         self::assertSame(['begin', 'files', 'messages', 'chat', 'commit', 'cleanup:files', 'cleanup:messages'], $this->events);
+    }
+
+    /** It reads whole tables. What it delays or takes along when the process ends must not be another cleanup. */
+    public function testWhoStillNamesAStoredFileIsAskedLast(): void
+    {
+        $files = $this->createStub(ChatDataEraserInterface::class);
+        $files->method('erase')->willReturnCallback(static fn (ChatErasure $erasure) => $erasure->checkStoredFiles(['voice.ogg']));
+
+        $this->service($files, $this->eraser('messages'))->deleteOwnedChat(self::USER_ID, $this->chat());
+
+        self::assertSame(['begin', 'messages', 'chat', 'commit', 'cleanup:messages', 'stored files', 'stored files'], $this->events, 'one question to the files, one to the messages');
     }
 
     public function testACleanupThatFailsIsLoggedAndTheOthersStillRun(): void
@@ -139,7 +153,19 @@ final class ChatDeletionServiceTest extends TestCase
      */
     private function serviceWith(array $erasers, LoggerInterface $logger): ChatDeletionService
     {
-        return new ChatDeletionService($this->entityManager(), $this->chatEraser($erasers), $logger);
+        return new ChatDeletionService($this->entityManager(), $this->chatEraser($erasers), new UnnamedStoredFiles($this->messageFiles(), $this->createStub(FileStorageService::class)), $logger);
+    }
+
+    private function messageFiles(): DeletedMessageFiles
+    {
+        $connection = $this->createStub(Connection::class);
+        $connection->method('fetchFirstColumn')->willReturnCallback(function (): array {
+            $this->events[] = 'stored files';
+
+            return [];
+        });
+
+        return new DeletedMessageFiles($connection);
     }
 
     /**

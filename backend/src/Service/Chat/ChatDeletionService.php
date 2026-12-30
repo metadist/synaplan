@@ -9,6 +9,7 @@ use App\Entity\Chat;
 use App\Service\Chat\Erasure\ChatDataEraserInterface;
 use App\Service\Chat\Erasure\ChatEraser;
 use App\Service\Chat\Erasure\ChatErasure;
+use App\Service\Chat\Erasure\UnnamedStoredFiles;
 use Doctrine\DBAL\Exception\DeadlockException;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -35,6 +36,7 @@ final readonly class ChatDeletionService
     public function __construct(
         private EntityManagerInterface $em,
         private ChatEraser $eraser,
+        private UnnamedStoredFiles $storedFiles,
         private LoggerInterface $logger,
     ) {
     }
@@ -65,7 +67,7 @@ final readonly class ChatDeletionService
     {
         $connection = $this->em->getConnection();
         if ($connection->isTransactionActive()) {
-            throw new \LogicException('A chat is deleted in a transaction of its own, because files, Redis and the vector stores follow its commit. Inside another one call ChatEraser and run its cleanups after that one.');
+            throw new \LogicException('A chat is deleted in a transaction of its own, because files, Redis and the vector stores follow its commit. Inside another one call ChatEraser, and run its cleanups and UnnamedStoredFiles after that one.');
         }
 
         $erasure = ReadCommitted::during($connection, fn (): ?ChatErasure => $this->eraseRows($userId, $chatId, $stillEligible));
@@ -100,7 +102,7 @@ final readonly class ChatDeletionService
 
     private function runCleanups(ChatErasure $erasure): void
     {
-        foreach ($erasure->pendingCleanups() as $cleanup) {
+        foreach ([...$erasure->pendingCleanups(), fn () => $this->storedFiles->delete($erasure->storedFilesToCheck())] as $cleanup) {
             try {
                 $cleanup();
             } catch (\Throwable $e) {

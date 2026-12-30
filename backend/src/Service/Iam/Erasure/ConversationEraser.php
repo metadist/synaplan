@@ -15,6 +15,7 @@ use App\Repository\EmailVerificationAttemptRepository;
 use App\Repository\MessageRepository;
 use App\Repository\SharedChatRepository;
 use App\Service\Chat\Erasure\ChatEraser;
+use App\Service\Chat\Erasure\UnnamedStoredFiles;
 use App\Service\Message\ConversationSummaryService;
 use App\Service\SmartSearch\Index\Source\ChatDocumentSource;
 use Doctrine\ORM\EntityManagerInterface;
@@ -41,6 +42,7 @@ final readonly class ConversationEraser implements UserDataEraserInterface
     public function __construct(
         private EntityManagerInterface $em,
         private ChatEraser $chatEraser,
+        private UnnamedStoredFiles $storedFiles,
         private ChatRepository $chats,
         private MessageRepository $messages,
         private ChatSummaryRepository $chatSummaries,
@@ -53,10 +55,13 @@ final readonly class ConversationEraser implements UserDataEraserInterface
 
     public function erase(UserErasure $erasure): void
     {
+        $storedFiles = [];
         foreach (array_chunk($this->chats->idsOf($erasure->userId), self::CHATS_AT_ONCE) as $chatIds) {
-            foreach ($this->chatEraser->erase($erasure->userId, $chatIds)->pendingCleanups() as $cleanup) {
+            $chats = $this->chatEraser->erase($erasure->userId, $chatIds);
+            foreach ($chats->pendingCleanups() as $cleanup) {
                 $erasure->afterCommit($cleanup);
             }
+            $storedFiles = [...$storedFiles, ...$chats->storedFilesToCheck()];
         }
 
         $rows = [
@@ -70,6 +75,7 @@ final readonly class ConversationEraser implements UserDataEraserInterface
         $this->chatSummaries->deleteByUser($erasure->userId);
 
         $this->leaveChatsOfOthers($erasure);
+        $erasure->afterCommit(fn () => $this->storedFiles->delete($storedFiles));
     }
 
     private function leaveChatsOfOthers(UserErasure $erasure): void

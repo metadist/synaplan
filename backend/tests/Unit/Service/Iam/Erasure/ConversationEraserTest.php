@@ -9,6 +9,7 @@ use App\Message\SearchIndexMessage;
 use App\Repository\ChatMessagePurge;
 use App\Repository\ChatRepository;
 use App\Repository\ChatSummaryRepository;
+use App\Repository\DeletedMessageFiles;
 use App\Repository\EmailVerificationAttemptRepository;
 use App\Repository\MessageRepository;
 use App\Repository\RunRepository;
@@ -17,6 +18,8 @@ use App\Service\Chat\Erasure\ChatDataEraserInterface;
 use App\Service\Chat\Erasure\ChatEraser;
 use App\Service\Chat\Erasure\ChatErasure;
 use App\Service\Chat\Erasure\LoadedChatEntities;
+use App\Service\Chat\Erasure\UnnamedStoredFiles;
+use App\Service\File\FileStorageService;
 use App\Service\Iam\Erasure\ConversationEraser;
 use App\Service\Iam\Erasure\UserErasure;
 use App\Service\Message\ConversationSummaryService;
@@ -52,17 +55,26 @@ final class ConversationEraserTest extends TestCase
             $chat->afterCommit(static function () use ($chat, &$cleaned): void {
                 $cleaned = [...$cleaned, ...$chat->chatIds];
             });
+            $chat->checkStoredFiles(['voice-'.$chat->chatIds[0].'.ogg']);
+        });
+        $asked = [];
+        $connection = $this->createStub(Connection::class);
+        $connection->method('fetchFirstColumn')->willReturnCallback(static function (string $sql, array $parameters) use (&$asked): array {
+            $asked[] = $parameters['names'];
+
+            return [];
         });
         $sharedChats = $this->createStub(SharedChatRepository::class);
         $sharedChats->method('forget')->willReturn([]);
 
         $erasure = new UserErasure(42, 'ada@example.test');
-        $this->conversationEraser(chats: $chats, erasers: [$eraser], sharedChats: $sharedChats)->erase($erasure);
+        $this->conversationEraser(chats: $chats, erasers: [$eraser], sharedChats: $sharedChats, connection: $connection)->erase($erasure);
 
         self::assertSame(array_chunk($chatIds, 100), $deleted, 'An account can hold thousands of chats, so they go in batches.');
-        self::assertSame([], $cleaned);
+        self::assertSame([[], []], [$cleaned, $asked]);
         $this->runCleanups($erasure);
         self::assertSame($chatIds, $cleaned);
+        self::assertSame(array_fill(0, 2, ['voice-1.ogg', 'voice-101.ogg']), $asked, 'Whole tables are read for it, so the files and the messages are asked once for all batches.');
     }
 
     public function testWhatTheUserWroteElsewhereIsForgottenAndItsSummariesGo(): void
@@ -117,6 +129,7 @@ final class ConversationEraserTest extends TestCase
         ?ConversationSummaryService $summaries = null,
         ?SharedChatRepository $sharedChats = null,
         ?MessageBusInterface $bus = null,
+        ?Connection $connection = null,
     ): ConversationEraser {
         $em ??= $this->entityManager();
         $chats ??= $this->createStub(ChatRepository::class);
@@ -124,6 +137,7 @@ final class ConversationEraserTest extends TestCase
         return new ConversationEraser(
             $em,
             new ChatEraser($erasers, $chats, $this->createStub(ChatMessagePurge::class), $this->createStub(RunRepository::class), new LoadedChatEntities($em), $em),
+            new UnnamedStoredFiles(new DeletedMessageFiles($connection ?? $this->createStub(Connection::class)), $this->createStub(FileStorageService::class)),
             $chats,
             $messages ?? $this->createStub(MessageRepository::class),
             $chatSummaries ?? $this->createStub(ChatSummaryRepository::class),

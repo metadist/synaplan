@@ -20,9 +20,6 @@ final readonly class DeletedMessageFiles
     /** The length of BFILES.BFILEPATH. What is longer was never stored under that name. */
     private const LONGEST_PATH = 255;
 
-    /** A path as BFILES holds it, also where a row holds the address the file is served at, with or without the host. */
-    private const BELOW_THE_UPLOADS = "TRIM(LEADING '/' FROM SUBSTRING_INDEX(BFILEPATH, 'api/v1/files/uploads/', -1))";
-
     private const TYPES = ['people' => ArrayParameterType::INTEGER, 'messages' => ArrayParameterType::INTEGER];
 
     public function __construct(
@@ -78,7 +75,8 @@ final readonly class DeletedMessageFiles
      *
      * The web chat names a generated file by the address it is served at.
      * That is no path of a stored file, so it is left out, like a picture that
-     * is written into the column itself.
+     * is written into the column itself and a path that leads out of the
+     * uploads.
      *
      * @param list<int> $people
      * @param list<int> $messageIds
@@ -92,10 +90,10 @@ final readonly class DeletedMessageFiles
             return [];
         }
         $paths = array_filter($this->connection->fetchFirstColumn(
-            "SELECT DISTINCT BFILEPATH FROM BMESSAGES WHERE BID IN (:messages) AND BFILEPATH <> '' AND CHAR_LENGTH(BFILEPATH) <= :longest",
+            "SELECT BFILEPATH FROM BMESSAGES WHERE BID IN (:messages) AND BFILEPATH <> '' AND CHAR_LENGTH(BFILEPATH) <= :longest",
             ['messages' => $messageIds, 'longest' => self::LONGEST_PATH],
             self::TYPES,
-        ), static fn (mixed $path): bool => \is_string($path) && 1 !== preg_match('#^(?:[a-z][a-z0-9+.-]*:|/*api/)|\.\.#i', $path));
+        ), static fn (mixed $path): bool => \is_string($path) && 1 !== preg_match('#^(?:[a-z][a-z0-9+.-]*:|/*api/)|(?:^|/)\.\.(?:/|$)#i', $path));
 
         return $this->without(
             array_map(static fn (string $path): string => ltrim($path, '/'), array_values($paths)),
@@ -105,10 +103,10 @@ final readonly class DeletedMessageFiles
     }
 
     /**
-     * Which of these paths no file of anybody and no message names any more,
-     * in whatever form. Asked after the deletion is committed: what it deleted
-     * names nothing then, and what was written meanwhile counts. No index
-     * helps here, so the tables are read once for all the paths together.
+     * Which of these paths no file of anybody and no message names any more.
+     * Asked after the deletion is committed: what it deleted names nothing
+     * then, and what was written meanwhile counts. No index helps here, so the
+     * tables are read once for all the paths together.
      *
      * @param list<string> $paths
      *
@@ -120,6 +118,12 @@ final readonly class DeletedMessageFiles
     }
 
     /**
+     * A row names a path when its own value is the path or ends with it. So it
+     * does not matter whether the row holds the plain path, an address with or
+     * without the host, or the full path on the server. The database looks for
+     * the file names and treats upper and lower case alike, the disk does not:
+     * the exact comparison is made here.
+     *
      * @param list<string>             $paths
      * @param array<string, list<int>> $parameters
      *
@@ -130,12 +134,20 @@ final readonly class DeletedMessageFiles
         if ([] === $paths) {
             return [];
         }
-        $named = $this->connection->fetchFirstColumn(
-            'SELECT DISTINCT '.self::BELOW_THE_UPLOADS.' FROM '.$rows.' AND '.self::BELOW_THE_UPLOADS.' IN (:paths)',
-            ['paths' => $paths] + $parameters,
-            ['paths' => ArrayParameterType::STRING] + array_map(static fn (): ArrayParameterType => ArrayParameterType::INTEGER, $parameters),
+        $values = $this->connection->fetchFirstColumn(
+            'SELECT BFILEPATH FROM '.$rows." AND SUBSTRING_INDEX(BFILEPATH, '/', -1) IN (:names)",
+            ['names' => array_values(array_unique(array_map(static fn (string $path): string => substr((string) strrchr('/'.$path, '/'), 1), $paths)))] + $parameters,
+            ['names' => ArrayParameterType::STRING] + array_map(static fn (): ArrayParameterType => ArrayParameterType::INTEGER, $parameters),
         );
 
-        return array_values(array_unique(array_diff($paths, $named)));
+        $named = [];
+        foreach ($values as $value) {
+            for ($rest = '/'.$value; false !== $rest; $rest = strpbrk($rest, '/')) {
+                $rest = substr($rest, 1);
+                $named[$rest] = true;
+            }
+        }
+
+        return array_values(array_unique(array_filter($paths, static fn (string $path): bool => !isset($named[$path]))));
     }
 }
