@@ -112,6 +112,16 @@ describe('SignupCodesTab', () => {
     expect(row.text()).not.toContain('R7KQ-')
   })
 
+  it('shows the code of a plan this build does not know', async () => {
+    list.mockResolvedValue([{ ...pilots, level: 'GOLD' } as unknown as SignupCode])
+    const wrapper = mountTab()
+    await flushPromises()
+
+    const facts = wrapper.get('[data-testid="text-signup-code-facts"]').text()
+    expect(facts).toContain('GOLD')
+    expect(facts).not.toContain('admin.signupCodes')
+  })
+
   it('names how many people keep their accounts before revoking', async () => {
     list.mockResolvedValue([pilots])
     confirm.mockResolvedValue(false)

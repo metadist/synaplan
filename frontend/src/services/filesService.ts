@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { api } from './apiService'
 import { httpClient, getApiBaseUrl, refreshAccessToken } from './api/httpClient'
+import { parseResponse } from './api/parseResponse'
 import { saveOrDownloadBlob } from './api/nativeDownload'
 import { isNativeApp } from './api/nativeRuntime'
 import { getNativeAccessToken } from './api/nativeAuth'
@@ -710,7 +711,7 @@ export const listFiles = async (options: FileListOptions = {}): Promise<FileList
   const params = fileListParams(options, true)
 
   const response = await api.get('/api/v1/files', { params })
-  return fileListResponseSchema.parse(response.data)
+  return parseResponse(fileListResponseSchema, response.data, '/api/v1/files')
 }
 
 /**
@@ -821,7 +822,8 @@ export const getFileGroups = async (
   const params = fileListParams(options, false)
 
   const response = await api.get('/api/v1/files/groups', { params })
-  return GetApiFilesGroupsResponseSchema.parse(response.data).groups
+  return parseResponse(GetApiFilesGroupsResponseSchema, response.data, '/api/v1/files/groups')
+    .groups
 }
 
 /**
